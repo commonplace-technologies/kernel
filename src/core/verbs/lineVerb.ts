@@ -31,6 +31,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { LINE_CODES } from './verbCodes';
 import { VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
+import { say } from '../messages/say';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -111,24 +112,24 @@ export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, r
         check: () => {
             const mesh = activeMesh(ctx);
             const points = params.points.map((p) => {
-                if (!p.every(Number.isFinite)) throw new VerbOperandError(`${name}: every coordinate must be a finite number.`);
+                if (!p.every(Number.isFinite)) throw new VerbOperandError(say('draw.line/invalid-operands', { why: 'not-finite' }));
                 return new Vector3(...p);
             });
             if (closed && points.length < 3) {
-                throw new VerbOperandError(`${name}: a closed polyline needs at least three points.`);
+                throw new VerbOperandError(say('draw.line/invalid-operands', { why: 'closed' }));
             }
             const pairs = points.length - 1 + (closed ? 1 : 0);
             for (let i = 0; i < pairs; i++) {
                 if (points[i].distanceTo(points[(i + 1) % points.length]) <= zeroLength()) {
-                    throw new VerbOperandError(`${name}: segment ${i + 1} has no length.`, 'zero-length-segment');
+                    throw new VerbOperandError(say('zero-length-segment', { why: 'short', segment: i + 1 }));
                 }
             }
             const hostId = params.surfaceHostFaceId;
             if (hostId) {
                 const host = mesh.faces.get(hostId);
-                if (!host) throw new VerbOperandError(`${name}: there is no face ${hostId} in the mesh.`, 'unknown-face');
+                if (!host) throw new VerbOperandError(say('unknown-face', { face: hostId }));
                 if (!isSurfaceTrimHost(host)) {
-                    throw new VerbOperandError(`${name}: face ${hostId} is neither a ruled face nor a trimmed-rail wall.`, 'not-a-ruled-host');
+                    throw new VerbOperandError(say('not-a-ruled-host', { face: hostId }));
                 }
             }
             return { mesh, points, pairs, hostId };
@@ -165,7 +166,7 @@ export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, r
                         surfaceHostId: hostId ?? null,
                     });
                     if (!drawn) {
-                        throw new VerbOperandError(`${name}: segment ${i + 1} ends where it starts.`, 'zero-length-segment');
+                        throw new VerbOperandError(say('zero-length-segment', { why: 'closes', segment: i + 1 }));
                     }
                     halfEdgeIds.push(...drawn.segments.map((h) => h.id));
                     from = drawn.vertex;

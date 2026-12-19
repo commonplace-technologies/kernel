@@ -3,6 +3,7 @@
  * courses, each within the bound by measurement, lapped, or refused with a
  * reason.
  */
+import { sentences } from '../../messages/say';
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
@@ -14,7 +15,7 @@ describe('fitCourses', () => {
         const mesh = new HalfEdgeMesh();
         const face = bulgeSkin(mesh);
         const res = fitCourses(mesh, [face], { bound: 0.01 });
-        if (!res.ok) throw new Error(res.reason);
+        if (!res.ok) throw new Error(sentences(res.reason));
         expect(res.courses.length).toBeGreaterThan(1);
         for (const c of res.courses) {
             expect(c.report.maxDeviation).toBeLessThanOrEqual(0.01);
@@ -28,7 +29,7 @@ describe('fitCourses', () => {
         const mesh = new HalfEdgeMesh();
         const face = curvedWallSkin(mesh, 0, 10, 10, 0);
         const res = fitCourses(mesh, [face], { bound: 0.01 });
-        if (!res.ok) throw new Error(res.reason);
+        if (!res.ok) throw new Error(sentences(res.reason));
         expect(res.courses).toHaveLength(1);
         expect(res.courses[0].report.pieces.cones).toBe(0);
     });
@@ -37,7 +38,7 @@ describe('fitCourses', () => {
         const mesh = new HalfEdgeMesh();
         const face = saddleSkin(mesh);
         const res = fitCourses(mesh, [face], { bound: 0.01 });
-        if (!res.ok) throw new Error(res.reason);
+        if (!res.ok) throw new Error(sentences(res.reason));
         for (const c of res.courses) expect(c.report.maxDeviation).toBeLessThanOrEqual(0.01);
     });
 

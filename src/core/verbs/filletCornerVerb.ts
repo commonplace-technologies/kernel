@@ -28,6 +28,7 @@ import {
 import { filletSolidEdgeStep } from './filletSolidEdgeVerb';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { FILLET_CODES } from './verbCodes';
+import { say } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -158,13 +159,13 @@ export function filletCornerVerb(
             const a = m.halfEdges.get(params.firstEdgeId);
             const b = m.halfEdges.get(params.secondEdgeId);
             for (const [id, e] of [[params.firstEdgeId, a], [params.secondEdgeId, b]] as const) {
-                if (!e) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
+                if (!e) throw new VerbOperandError(say('unknown-edge', { edge: id }));
             }
-            if (!a || !b) throw new VerbOperandError('Fillet needs two edges.', 'unknown-edge');
+            if (!a || !b) throw new VerbOperandError(say('fillet/unknown-edge'));
             if (a.curve.type !== 'line' || b.curve.type !== 'line') {
-                throw new VerbOperandError('Fillet rounds the corner of two straight edges.', 'not-a-line');
+                throw new VerbOperandError(say('fillet/not-a-line'));
             }
-            if (a === b || a.twin === b) throw new VerbOperandError('Fillet needs two different edges.', 'same-edge');
+            if (a === b || a.twin === b) throw new VerbOperandError(say('fillet/same-edge'));
             // ADR-108 K9 — two edges of one face of a solid: round the
             // solid's edge at the corner, as the tool does.
             const solid = solidEdgeAtCorner(m, a, b);
@@ -176,12 +177,12 @@ export function filletCornerVerb(
             return { m, a, b, solid };
         },
         body: (_notify, { m, a, b, solid }): { committed: boolean; value?: { arcIds: string[]; faceId?: string } } => {
-            if (params.radius === undefined) throw new VerbOperandError('Fillet takes a `radius`.', 'invalid-operands');
+            if (params.radius === undefined) throw new VerbOperandError(say('fillet/invalid-operands'));
             const sides = defaultFilletSides(a, b);
             const firstSide = params.firstSide ? new Vector3(params.firstSide.x, params.firstSide.y, params.firstSide.z) : sides.firstSide;
             const secondSide = params.secondSide ? new Vector3(params.secondSide.x, params.secondSide.y, params.secondSide.z) : sides.secondSide;
             const geometry = filletCornerGeometry(a, b, firstSide, secondSide, params.radius);
-            if (!geometry) throw new VerbOperandError('Fillet geometry is invalid at this radius.', 'invalid-geometry');
+            if (!geometry) throw new VerbOperandError(say('fillet/invalid-geometry'));
             if (solid) {
                 const step = filletSolidEdgeStep(ctx.commandManager, m, solid.edge.id, params.radius);
                 if (step.refusal) {

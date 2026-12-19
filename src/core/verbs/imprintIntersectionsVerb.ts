@@ -25,6 +25,7 @@ import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { kernelPart } from '../kernelPart';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { IMPRINT_CODES } from './verbCodes';
+import { say } from '../messages/say';
 
 type ImprintModule = typeof import('../half-edge/SurfaceIntersectionImprint');
 
@@ -112,9 +113,9 @@ export function imprintIntersections(
             const b = m.faces.get(secondId);
             if (!a || !b) {
                 const missing = a ? secondId : firstId;
-                throw new VerbOperandError(`There is no face ${missing} in the mesh.`, 'unknown-face');
+                throw new VerbOperandError(say('unknown-face', { face: missing }));
             }
-            if (a === b) throw new VerbOperandError('Imprint Intersections needs two different faces.', 'same-face');
+            if (a === b) throw new VerbOperandError(say('imprint/same-face'));
             return { m, a, b };
         },
         body: (notify, { m, a, b }) => {
@@ -130,7 +131,7 @@ export function imprintIntersections(
             } catch (e) {
                 if (e instanceof SurfaceImprintRejection) throw e;
                 notify({ level: 'error', code: 'imprint.kernel-rejected', message: String(e) });
-                throw new VerbOperandError('These two faces could not be cut.', 'kernel-rejected');
+                throw new VerbOperandError(say('imprint/kernel-rejected'), undefined, String(e));
             }
 
             let thrown: unknown = null;

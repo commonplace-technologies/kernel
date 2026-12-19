@@ -158,7 +158,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         kinds: options.kinds ?? ['plane', 'cylinder', 'cone'],
         seamCost,
     });
-    if (!run.ok) return { ok: false, error: { code: run.message.startsWith('The mesh') ? 'invalid-mesh' : 'failed', message: run.message } };
+    if (!run.ok) return { ok: false, error: { code: run.code, message: run.message } };
     return {
         ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance,
         ...(run.leftOff ? { leftOff: run.leftOff } : {}),

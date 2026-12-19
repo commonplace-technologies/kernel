@@ -979,7 +979,7 @@ export async function runVerbSequence(
 export async function minimizeVerbSequence(
     steps: readonly VerbStep[],
     signature: string,
-    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean } = {},
+    opts: { undoRedo?: boolean; knownPaper?: (signature: string) => boolean; frames?: boolean } = {},
 ): Promise<VerbStep[]> {
     let cur = [...steps];
     const failure = (await runVerbSequence(cur, opts)).failure;

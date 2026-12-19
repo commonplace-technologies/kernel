@@ -5,8 +5,6 @@
  */
 import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
-import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
-import { getPlanarityRel } from './useExactTopology';
 import { kernelLine } from './KernelLine.testutil';
 
 /** @internal */
@@ -215,18 +213,4 @@ export function randomEdgeOrder(solid: Solid, next: () => number): Edge[] {
         [order[i], order[j]] = [order[j], order[i]];
     }
     return order;
-}
-
-/** Does `mesh` hold a face of more than four corners that are not in one plane?
- * @internal */
-export function hasSkewFace(mesh: HalfEdgeMesh): boolean {
-    for (const f of mesh.faces.values()) {
-        const vs = mesh.getFaceVertices(f, 'outer');
-        if (vs.length <= 4) continue;
-        const n = mesh.computePathNormal(vs);
-        const p = vs.map((v) => v.position);
-        const band = planarityBand(scaleFor(p), getPlanarityRel());
-        if (p.some((q) => Math.abs(q.clone().sub(p[0]).dot(n)) > band)) return true;
-    }
-    return false;
 }

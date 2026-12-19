@@ -12,7 +12,7 @@
  * (`stats.refused`); it never approximates a solid it cannot read.
  * @internal
  */
-import type { ImportDefinition, ImportFace, ImportInstance, ImportIR, ImportLengthUnit, ImportShell } from '../generated-import/ImportIR';
+import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportInstance, type ImportIR, type ImportLengthUnit, type ImportShell } from '../generated-import/ImportIR';
 import type { AdapterLedgerEntry } from '../generated-import/ledger';
 import { readStepFile, type StepEntity, type StepFile, type StepValue } from '../StepFile';
 import { ifcClassName } from './ifcClasses';
@@ -34,6 +34,7 @@ import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
 import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../math/hypot';
 import type { Writable } from '../../math/Writable';
+import { say, sentences } from '../../messages/say';
 
 /**
  * What the reader found and did, for the ledger and the corpus.
@@ -173,9 +174,6 @@ const NO_BODY = 'no Body or Facetation representation';
 /** Elements past this count are left out: a guard against a file that names a billion. */
 const MAX_ELEMENTS = 500_000;
 
-/** The IR units nearest the file's: an exact match, or meters with the coordinates scaled. */
-const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
-
 /** A part of an element's body in the IR. */
 /**
  * How deep body items may nest (Booleans, CSG trees, mapped items): writers chain one difference per opening, 30 deep
@@ -212,16 +210,16 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     if (!OFFICIAL_SCHEMAS.has(schema.toUpperCase())) rules.note('IFC101');
     if (!file.ofType('IFCGEOMETRICREPRESENTATIONCONTEXT').length) rules.note('GEM051');
     const { meters, radians, precision, basis } = ifcUnits(file, rules);
-    const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= UNIT_ZERO * m);
-    const unitName: ImportLengthUnit = named ? named[0] : 'm';
+    const named = namedLengthUnit(meters);
+    const unitName: ImportLengthUnit = named ?? 'm';
     const scale = named ? 1 : meters;
     const tol = precision * scale;
     // Points closer than this are one point, and shorter pieces are dropped: the file's own precision, or a micron.
-    const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? named[1] : 1));
+    const eps = Math.max(tol, IFC_LENGTH_FLOOR / (named ? METERS_PER_UNIT[named] : 1));
     const g = new IfcModel(file, scale, radians, eps, rules);
     const selection = select ? new IfcSelection(file, select) : null;
     /** Meters in one unit of the IR. */
-    const irMeters = named ? named[1] : 1;
+    const irMeters = named ? METERS_PER_UNIT[named] : 1;
     const profiles = new IfcProfiles(g, eps);
     const grids = new IfcGrids(g, profiles, eps);
     g.grids = (e, placement) => grids.placement(e, placement);
@@ -631,25 +629,25 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     const skipped = Object.entries(stats.skipped);
     if (skipped.length) {
         ledger.push({ effect: 'lost', subject: 'elements', count: skipped.reduce((n, [, k]) => n + k, 0), reversible: 'from-source',
-            detail: `Left out as not building elements: ${skipped.map(([c, k]) => `${k} ${c}`).join(', ')}.` });
+            detail: sentences(say('ledger.read.ifc-not-elements', { classes: skipped.map(([c, k]) => `${k} ${c}`) })) });
     }
     if (stats.trianglesMissingPoints) {
         ledger.push({ effect: 'lost', subject: 'triangles naming missing points', count: stats.trianglesMissingPoints, reversible: 'from-source',
-            detail: 'Triangles of face sets and terrains whose index names a point past the end of the point list: left out, and the rest of the surface kept.' });
+            detail: sentences(say('ledger.read.ifc-missing-points')) });
     }
     if (stats.terrainHoles) {
         ledger.push({ effect: 'kept', subject: 'terrain triangles marked as holes or voids', count: stats.terrainHoles, reversible: 'exact',
-            detail: 'Left out of the surface, as the file marks them.' });
+            detail: sentences(say('ledger.read.ifc-terrain-holes')) });
     }
     stats.inferredSegmentStarts = alignmentCurves.inferredStarts;
     if (stats.inferredSegmentStarts) {
         ledger.push({ effect: 'changed', subject: 'alignment segment starts inferred', count: stats.inferredSegmentStarts, reversible: 'from-source',
-            detail: 'Curve segments that leave out their start (IFC requires one), where the segment before declares the same curvature on: each starts where its parent curve\'s curvature is the one the segment before ends with.' });
+            detail: sentences(say('ledger.read.ifc-segment-starts')) });
     }
     if (stats.fittedCurvePieces) {
         // A fit of exact geometry is said where it is made: alignment spirals and graded runs, and the rails of sectioned solids and sweeps.
         ledger.push({ effect: 'changed', subject: 'curve pieces fitted', count: stats.fittedCurvePieces, reversible: 'from-source',
-            detail: `Spirals, graded runs and the edges of sectioned solids and area sweeps along them, fitted as cubic pieces within ${eps} ${unitName} (the file's precision): the kernel holds no exact form for them.` });
+            detail: sentences(say('ledger.read.ifc-curves-fitted', { precision: eps, unit: `term.unit-${unitName}` })) });
     }
     g.release();
     const refusedCount = Object.values(stats.refused).reduce((n, k) => n + k, 0);

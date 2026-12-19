@@ -42,9 +42,9 @@ const turned = (deg: number): P[] => {
  * moving three of its corners onto the sheet's, by a rigid frame built on
  * them), over the sheet's size.
  */
-function stepMisses(text: string): number[] {
+async function stepMisses(text: string): Promise<number[]> {
     const doc = JSON.parse(text) as FoldDocument;
-    const read = readFold(text);
+    const read = await readFold(text);
     if (!read.ok) throw new Error(read.error.message);
     const q = kernelQuery(read.mesh);
     const stored = storedFoldSteps(q, q.faceIds());
@@ -75,7 +75,7 @@ function rigidMiss(pairs: [P, P][]): number {
 }
 
 describe('fold angles read off a folded state', () => {
-    it('signs them as FOLD does: positive is a valley, towards the faces\' front', () => {
+    it('signs them as FOLD does: positive is a valley, towards the faces\' front', async () => {
         for (const deg of [30, 90, 150, -30, -90, -150]) {
             const a = anglesFromCoords(turned(deg), square.faces, square.edges, ['B', 'B', 'B', 'B', 'U']);
             expect(a![4]).toBeCloseTo(deg, 9);
@@ -83,13 +83,13 @@ describe('fold angles read off a folded state', () => {
         }
     });
 
-    it('takes a crease folded shut from its assignment, and gives up when it has none', () => {
+    it('takes a crease folded shut from its assignment, and gives up when it has none', async () => {
         expect(anglesFromCoords(turned(180), square.faces, square.edges, ['B', 'B', 'B', 'B', 'V'])![4]).toBe(180);
         expect(anglesFromCoords(turned(-180), square.faces, square.edges, ['B', 'B', 'B', 'B', 'M'])![4]).toBe(-180);
         expect(anglesFromCoords(turned(180), square.faces, square.edges, ['B', 'B', 'B', 'B', 'U'])).toBeUndefined();
     });
 
-    it('knows a frame that changes a face\'s shape is no folded state', () => {
+    it('knows a frame that changes a face\'s shape is no folded state', async () => {
         const flat = turned(0);
         expect(keepsFaceShapes(flat, turned(90), square.faces)).toBe(true);
         const pulled = turned(90).map((p, i) => (i === 3 ? [p[0], p[1], p[2] * 1.1] : p));
@@ -98,7 +98,7 @@ describe('fold angles read off a folded state', () => {
 });
 
 describe('a folded state developed into the plane', () => {
-    it('lays a folded square flat, every face counter-clockwise and the same shape', () => {
+    it('lays a folded square flat, every face counter-clockwise and the same shape', async () => {
         const flat = developFaces(turned(120), square.faces)!;
         expect(flat).not.toBeNull();
         expect(keepsFaceShapes(turned(0), flat.map(([x, y]) => [x, y, 0]), square.faces)).toBe(true);
@@ -109,7 +109,7 @@ describe('a folded state developed into the plane', () => {
         }
     });
 
-    it('refuses a cone (the faces round a corner add to 270°) and faces in two pieces', () => {
+    it('refuses a cone (the faces round a corner add to 270°) and faces in two pieces', async () => {
         const cone: P[] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0]];
         expect(developFaces(cone, [[0, 4, 1], [0, 2, 4], [0, 3, 2], [0, 1, 3]])).toBeNull();
         expect(developFaces([[0, 0, 0], [1, 0, 0], [0, 1, 0], [5, 0, 0], [6, 0, 0], [5, 1, 0]], [[0, 1, 2], [3, 4, 5]])).toBeNull();
@@ -117,7 +117,7 @@ describe('a folded state developed into the plane', () => {
 });
 
 describe('a file of crossing lines', () => {
-    it('splits them where they cross and where one ends on another', () => {
+    it('splits them where they cross and where one ends on another', async () => {
         // A square's sides and both diagonals: the diagonals cross at the middle.
         const coords = [[0, 0], [1, 0], [1, 1], [0, 1]];
         const edges: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]];
@@ -126,7 +126,7 @@ describe('a file of crossing lines', () => {
         expect(s.coords[4]).toEqual([0.5, 0.5]);
         expect(s.edges).toHaveLength(8);
         expect(s.from.filter((f) => f === 4)).toHaveLength(2);
-        const read = readFold(JSON.stringify({ file_spec: 1.1, frame_unit: 'mm', vertices_coords: coords, edges_vertices: edges, edges_assignment: ['B', 'B', 'B', 'B', 'V', 'M'] }));
+        const read = await readFold(JSON.stringify({ file_spec: 1.1, frame_unit: 'mm', vertices_coords: coords, edges_vertices: edges, edges_assignment: ['B', 'B', 'B', 'B', 'V', 'M'] }));
         if (!read.ok) throw new Error(read.error.message);
         expect(kernelQuery(read.mesh).faceIds()).toHaveLength(4);
         expect(read.ledger.some((l) => l.subject === 'edges' && /split where they meet, into 8 edges/.test(l.detail))).toBe(true);
@@ -134,9 +134,9 @@ describe('a file of crossing lines', () => {
 });
 
 describe('the FOLD specification\'s examples', () => {
-    it('reads each as a valid sheet, every face it lists a face', () => {
+    it('reads each as a valid sheet, every face it lists a face', async () => {
         for (const [name, faces, steps] of [['simple', 4, 1], ['diagonal-cp', 2, 0], ['diagonal-folded', 2, 1], ['squaretwist', 9, 1], ['box', 42, 1]] as const) {
-            const read = readFold(spec(name));
+            const read = await readFold(spec(name));
             if (!read.ok) throw new Error(`${name}: ${read.error.message}`);
             expect(kernelQuery(read.mesh).faceIds(), name).toHaveLength(faces);
             expect(read.foldStepCount, name).toBe(steps);
@@ -145,8 +145,8 @@ describe('the FOLD specification\'s examples', () => {
         }
     });
 
-    it('reads a folded key frame laid flat, with the folded state as its first step', () => {
-        const read = readFold(spec('diagonal-folded'));
+    it('reads a folded key frame laid flat, with the folded state as its first step', async () => {
+        const read = await readFold(spec('diagonal-folded'));
         if (!read.ok) throw new Error(read.error.message);
         // Laid flat: the two triangles side by side, not stacked.
         const q = kernelQuery(read.mesh);
@@ -157,14 +157,14 @@ describe('the FOLD specification\'s examples', () => {
         expect(read.ledger.some((l) => l.subject === 'folded state' && /developed into the plane/.test(l.detail))).toBe(true);
     });
 
-    it('places each folded state where the file has it', () => {
+    it('places each folded state where the file has it', async () => {
         for (const name of ['simple', 'diagonal-folded', 'squaretwist', 'box']) {
-            for (const miss of stepMisses(spec(name))) expect(miss, name).toBeLessThan(1e-5);
+            for (const miss of await stepMisses(spec(name))) expect(miss, name).toBeLessThan(1e-5);
         }
     });
 
     it('refuses to fold the square twist to its state with Fold, from flat', async () => {
-        const read = readFold(spec('squaretwist'));
+        const read = await readFold(spec('squaretwist'));
         if (!read.ok) throw new Error(read.error.message);
         const r = await fold(meshVerbContext(read.mesh), { faceIds: kernelQuery(read.mesh).faceIds(), step: 1 });
         // A square twist is not rigidly foldable from flat (its panels bend
@@ -173,13 +173,13 @@ describe('the FOLD specification\'s examples', () => {
         if (!r.ok) expect(r.error?.code).toBe('no-rigid-path');
     });
 
-    it('writes each back as a file that reads back the same', () => {
+    it('writes each back as a file that reads back the same', async () => {
         for (const name of ['simple', 'diagonal-cp', 'diagonal-folded', 'squaretwist', 'box']) {
-            const read = readFold(spec(name));
+            const read = await readFold(spec(name));
             if (!read.ok) throw new Error(read.error.message);
             const w = writeFold(read.mesh, { units: 'mm' });
             if (!w.ok) throw new Error(`${name}: ${w.error.message}`);
-            const back = readFold(w.text);
+            const back = await readFold(w.text);
             if (!back.ok) throw new Error(back.error.message);
             expect(kernelQuery(back.mesh).faceIds().length, name).toBe(kernelQuery(read.mesh).faceIds().length);
             expect(back.foldStepCount, name).toBe(read.foldStepCount);
@@ -207,17 +207,17 @@ describe('the shapes FOLD tools write', () => {
         };
     };
 
-    it('reads a crease pattern followed by its folded form as coordinates (no angles) as one step', () => {
+    it('reads a crease pattern followed by its folded form as coordinates (no angles) as one step', async () => {
         for (const deg of [60, -60, 135]) {
-            const read = readFold(JSON.stringify(halves(deg)));
+            const read = await readFold(JSON.stringify(halves(deg)));
             if (!read.ok) throw new Error(read.error.message);
             expect(read.foldStepCount).toBe(1);
             expect(read.stepFrames).toEqual([1]);
-            for (const miss of stepMisses(JSON.stringify(halves(deg)))) expect(miss).toBeLessThan(1e-9);
+            for (const miss of await stepMisses(JSON.stringify(halves(deg)))) expect(miss).toBeLessThan(1e-9);
         }
     });
 
-    it('settles a folded form whose faces are not quite rigid onto the nearest state, and says so', () => {
+    it('settles a folded form whose faces are not quite rigid onto the nearest state, and says so', async () => {
         // A 2 × 2 square with a middle vertex, folded 90° (valley) along y = 1; the top-left
         // corner leaning a hair out of its face's plane, so the two halves of the fold line read different angles
         // and the loop round the middle does not close.
@@ -233,26 +233,26 @@ describe('the shapes FOLD tools write', () => {
                 vertices_coords: [[0, 0, 0], [1, 0, 0], [2, 0, 0], [2, 1, 0], top(2, 1), top(1, 1), [0, 1 + 1e-3, 1], [0, 1, 0], [1, 1, 0]],
             }],
         };
-        const read = readFold(JSON.stringify(doc));
+        const read = await readFold(JSON.stringify(doc));
         if (!read.ok) throw new Error(read.error.message);
         expect(read.foldStepCount).toBe(1);
         const moved = read.ledger.find((l) => l.subject === 'fold steps' && l.effect === 'changed');
         expect(moved?.detail).toMatch(/moved by up to [0-9.]+° to the nearest state the sheet can take/);
         const q = kernelQuery(read.mesh);
         expect(storedFoldSteps(q, q.faceIds()).ok).toBe(true);
-        expect(stepMisses(JSON.stringify(doc))[0]).toBeLessThan(1e-3);
+        expect((await stepMisses(JSON.stringify(doc)))[0]).toBeLessThan(1e-3);
     });
 
-    it('does not read a frame that changes the faces\' shape as a step, and says why', () => {
+    it('does not read a frame that changes the faces\' shape as a step, and says why', async () => {
         const pulled = halves(90);
         pulled.file_frames![0].vertices_coords![2] = [1.5, 0, 0.5];
-        const read = readFold(JSON.stringify(pulled));
+        const read = await readFold(JSON.stringify(pulled));
         if (!read.ok) throw new Error(read.error.message);
         expect(read.foldStepCount).toBe(0);
         expect(read.ledger.some((l) => l.subject === 'fold steps' && l.effect === 'lost' && /change the shape/i.test(l.detail))).toBe(true);
     });
 
-    it('writes a sheet in two pieces as one file, the pieces side by side', () => {
+    it('writes a sheet in two pieces as one file, the pieces side by side', async () => {
         const two = {
             file_spec: 1.1, frame_unit: 'mm',
             vertices_coords: [[0, 0], [1, 0], [1, 1], [0, 1], [3, 0], [4, 0], [4, 1], [3, 1]],
@@ -260,18 +260,18 @@ describe('the shapes FOLD tools write', () => {
             edges_assignment: ['B', 'B', 'B', 'B', 'V', 'B', 'B', 'B', 'B'],
             faces_vertices: [[0, 1, 2], [0, 2, 3], [4, 5, 6, 7]],
         };
-        const read = readFold(JSON.stringify(two));
+        const read = await readFold(JSON.stringify(two));
         if (!read.ok) throw new Error(read.error.message);
         const w = writeFold(read.mesh, { units: 'mm' });
         if (!w.ok) throw new Error(w.error.message);
         const doc = JSON.parse(w.text) as FoldDocument;
         expect(doc.faces_vertices).toHaveLength(3);
         expect(doc.edges_assignment!.filter((a) => a === 'V')).toHaveLength(1);
-        const back = readFold(w.text);
+        const back = await readFold(w.text);
         expect(back.ok && kernelQuery(back.mesh).faceIds().length).toBe(3);
     });
 
-    it('does not write a sheet that cannot lie flat, and says why', () => {
+    it('does not write a sheet that cannot lie flat, and says why', async () => {
         // Four faces round a corner adding to 270°: a cone, read as it is folded.
         const cone = {
             file_spec: 1.1, frame_unit: 'mm', frame_classes: ['foldedForm'],
@@ -280,11 +280,11 @@ describe('the shapes FOLD tools write', () => {
             edges_assignment: ['B', 'B', 'B', 'B', 'M', 'M', 'M', 'V'],
             faces_vertices: [[0, 4, 1], [0, 2, 4], [0, 3, 2], [0, 1, 3]],
         };
-        const read = readFold(JSON.stringify(cone));
+        const read = await readFold(JSON.stringify(cone));
         if (!read.ok) throw new Error(read.error.message);
         expect(read.ledger.some((l) => l.subject === 'folded state' && /do not develop/.test(l.detail))).toBe(true);
         const w = writeFold(read.mesh);
         expect(w.ok).toBe(false);
-        expect(w.ok ? '' : w.error.message).toMatch(/does not lie flat: the faces round one corner add to other than 360° \(by up to 90°\)/);
+        expect(w.ok ? '' : w.error.message).toMatch(/does not lie flat: the faces around one corner add to other than 360° \(by up to 90°\)/);
     });
 });

@@ -362,3 +362,13 @@ export function conicParam(f: Frame, a: number, b: number, p: Vec3): number {
     const s = (lo + hi) / 2;
     return q + s;
 }
+
+/**
+ * The diagonal of the box of `points`; 0 for none.
+ * @internal
+ */
+export function pointsDiagonal(points: readonly Vec3[]): number {
+    const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (const p of points) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+    return points.length ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+}

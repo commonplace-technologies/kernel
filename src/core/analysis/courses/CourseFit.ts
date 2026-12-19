@@ -22,6 +22,7 @@
  * Pure geometry: the verb builds the faces.
  * @internal
  */
+import { isSaid, say, type Said } from '../../messages/say';
 import { Vector3 } from '../../math/linear';
 import type { Face, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { tessellateFaceBoundary } from '../../half-edge/EdgeTessellation';
@@ -116,7 +117,7 @@ export type CourseFitCode =
 export interface CourseFitRefusal {
     ok: false;
     code: CourseFitCode;
-    reason: string;
+    reason: Said;
     course?: number;
     at?: Vector3;
 }
@@ -197,7 +198,7 @@ function pastOutline(q: Vector3, r: SkinPoint & { dist: number }): boolean {
  * The stretch's measured distance to the skin.
  * @internal
  */
-export function measureDistance(skin: Skin, ruled: RuledEdge, chain: CourseChain): CourseDistance {
+function measureDistance(skin: Skin, ruled: RuledEdge, chain: CourseChain): CourseDistance {
     let deviation = 0, overhang = 0;
     chain.pieces.forEach((p, i) => {
         let rowSeed: SkinPoint = ruled.nodes[i].at;
@@ -214,14 +215,6 @@ export function measureDistance(skin: Skin, ruled: RuledEdge, chain: CourseChain
         }
     });
     return { deviation, overhang };
-}
-
-/**
- * The stretch's largest measured deviation over the skin.
- * @internal
- */
-export function measureDeviation(skin: Skin, ruled: RuledEdge, chain: CourseChain): number {
-    return measureDistance(skin, ruled, chain).deviation;
 }
 
 /**
@@ -310,14 +303,11 @@ function fitStretchAt(
         dev = dist.deviation;
     }
     if (dev > opts.bound) {
-        return { ok: false, code: 'course-fit.bound-exceeded', reason: `The course stands ${fmtLen(dev)} off the skin at its narrowest width; the bound is ${fmtLen(opts.bound)}.`, at: ruled.nodes[0].at.p.clone() };
+        return { ok: false, code: 'course-fit.bound-exceeded', reason: say('course-fit.bound-exceeded', { deviation: dev, bound: opts.bound }), at: ruled.nodes[0].at.p.clone() };
     }
     return { ruled, chain, maxDeviation: dev, overhang: dist.overhang };
 }
 
-function fmtLen(x: number): string {
-    return x.toPrecision(3);
-}
 
 /**
  * Cover the skin `faces` with courses (plan §3). A refusal leaves nothing
@@ -328,20 +318,20 @@ export function fitCourses(mesh: HalfEdgeMesh, faces: readonly Face[], options: 
     const up = (options.up ?? new Vector3(0, 0, 1)).clone().normalize();
     const bound = options.bound;
     const lap = options.lap ?? bound;
-    if (!(bound > 0)) return { ok: false, code: 'course-fit.bound-exceeded', reason: 'The deviation bound must be positive.' };
+    if (!(bound > 0)) return { ok: false, code: 'course-fit.bound-exceeded', reason: say('course-fit.bound-exceeded#not-positive') };
     const skin = readSkin(mesh, faces);
-    if (typeof skin === 'string') return { ok: false, code: 'course-fit.not-a-surface', reason: skin };
+    if (isSaid(skin)) return { ok: false, code: 'course-fit.not-a-surface', reason: skin };
     const { lo, hi } = extentAlong(mesh, faces, up);
     const outline = outlineSegments(mesh, faces);
     const inset = SECTION_FIT_REL * bound;
     const sectionAt = (h: number) => {
         const plane = { point: up.clone().multiplyScalar(h), normal: up.clone() };
         const polys = sectionPolylines(mesh, skin, plane);
-        if (typeof polys === 'string') return polys;
+        if (isSaid(polys)) return polys;
         const edges = [];
         for (const poly of polys) {
             const e = fitSectionEdge(skin, poly, plane, SECTION_FIT_REL * bound);
-            if (typeof e === 'string') return e;
+            if (isSaid(e)) return e;
             edges.push(e);
         }
         return edges;
@@ -349,8 +339,8 @@ export function fitCourses(mesh: HalfEdgeMesh, faces: readonly Face[], options: 
 
     // Which way the courses flare: read the curvature across at the middle section.
     const midEdges = sectionAt((lo + hi) / 2);
-    if (typeof midEdges === 'string') return { ok: false, code: 'course-fit.no-section', reason: midEdges };
-    if (midEdges.length === 0) return { ok: false, code: 'course-fit.no-section', reason: 'The section planes miss the skin; check the course direction.' };
+    if (isSaid(midEdges)) return { ok: false, code: 'course-fit.no-section', reason: midEdges };
+    if (midEdges.length === 0) return { ok: false, code: 'course-fit.no-section', reason: say('course-fit.no-section#miss') };
     let kSum = 0;
     for (const e of midEdges) {
         const r = ruleEdge(skin, e, up.clone().negate());
@@ -368,7 +358,7 @@ export function fitCourses(mesh: HalfEdgeMesh, faces: readonly Face[], options: 
     // bound and the stock's width; `null` where any is not.
     const closeRegion = (near: readonly CourseEdge[], farH: number): CourseStretch[] | null => {
         const far = sectionAt(farH);
-        if (typeof far === 'string' || far.length !== near.length) return null;
+        if (isSaid(far) || far.length !== near.length) return null;
         const mid = (e: CourseEdge) => e.nodes[e.nodes.length >> 1].p;
         const out: CourseStretch[] = [];
         for (const e of near) {
@@ -390,7 +380,7 @@ export function fitCourses(mesh: HalfEdgeMesh, faces: readonly Face[], options: 
     const end = hang === 'down' ? lo : hi;
     while (courses.length < COURSE_MAX_COURSES) {
         const edges = sectionAt(h);
-        if (typeof edges === 'string') return { ok: false, code: 'course-fit.no-section', reason: edges, course: courses.length };
+        if (isSaid(edges)) return { ok: false, code: 'course-fit.no-section', reason: edges, course: courses.length };
         if (edges.length === 0) break;
         const room = Math.abs(h - end);
         // Near the end, a course touching the skin along both its edges
@@ -416,7 +406,7 @@ export function fitCourses(mesh: HalfEdgeMesh, faces: readonly Face[], options: 
                 if (wrong && standOff > COURSE_CLASH_SHARE * bound * (1 + SECTION_FIT_REL)) {
                     return {
                         ok: false, code: 'course-fit.lap-clash', course: courses.length, at: n.at.p.clone(),
-                        reason: 'The skin is convex across the courses in one place and concave in another; select the two parts separately.',
+                        reason: say('course-fit.lap-clash'),
                     };
                 }
             }
@@ -448,12 +438,10 @@ export function fitCourses(mesh: HalfEdgeMesh, faces: readonly Face[], options: 
         // The last course: what it leaves uncovered at the far end is under the lap.
         const reachesEnd = closing !== null || rise >= room - lap;
         if (minW < minWidth || (!reachesEnd && rise <= 2 * lap)) {
-            const why = narrowNode && !narrowNode.conjugate
-                ? 'the section runs close to a direction in which the skin does not bend (a saddle’s straight row), so no course touches it there; try another course direction'
-                : 'the skin bends too sharply across the course';
+            const why = narrowNode && !narrowNode.conjugate ? 'saddle' : 'bend';
             return {
                 ok: false, code: 'course-fit.too-curved', course: courses.length, at: narrowAt?.clone(),
-                reason: `Within ${fmtLen(bound)} a course can be only ${fmtLen(minW)} wide here${minWidth > 0 ? `, under the ${fmtLen(minWidth)} minimum` : `, too narrow to lap by ${fmtLen(lap)}`}: ${why}.`,
+                reason: say('course-fit.too-curved', { why, short: minWidth > 0 ? 'minimum' : 'lap', bound, width: minW, limit: minWidth > 0 ? minWidth : lap }),
             };
         }
         courses.push({
@@ -464,7 +452,7 @@ export function fitCourses(mesh: HalfEdgeMesh, faces: readonly Face[], options: 
         lastRise = rise;
         h += side * (rise - lap);
     }
-    if (courses.length === 0) return { ok: false, code: 'course-fit.no-section', reason: 'No section plane meets the skin.' };
+    if (courses.length === 0) return { ok: false, code: 'course-fit.no-section', reason: say('course-fit.no-section') };
     // Number the courses bottom to top.
     if (hang === 'down') courses.reverse();
     courses.forEach((c, i) => { c.report.index = i; });

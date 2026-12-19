@@ -8,6 +8,8 @@ import { METERS_PER_UNIT } from '../generated-import/ImportIR';
 import type { LengthUnit } from '../../kernelShapes';
 import { hypot3 } from '../../math/hypot';
 import type { Body } from '../../kernelShapes';
+import type { LedgerEntry } from '../generated-import/ledger';
+import { stlWriteLedger } from '../writeLedger';
 
 /** @internal */
 export interface StlWriteOptions {
@@ -29,17 +31,28 @@ export type StlWriteBody = Body;
 
 /** @internal */
 export interface StlWriteResult {
+    /** The file was written. An STL write always is. */
+    readonly ok: true;
     /** The STL file, binary. */
     readonly bytes: Uint8Array;
-    /** Triangles written. */
+    /** What went into the file, what changed on the way out, and what STL could not hold. */
+    readonly ledger: readonly LedgerEntry[];
+    /**
+     * Triangles written.
+     * @deprecated Read `ledger`; this field goes in 0.3.0.
+     */
     readonly triangles: number;
-    /** Faces that gave no triangles (a face that does not tessellate). */
+    /**
+     * Faces that gave no triangles (a face that does not tessellate).
+     * @deprecated Read `ledger`; this field goes in 0.3.0.
+     */
     readonly skippedFaces: number;
 }
 
 /** @internal */
 export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
-    const toFile = 1 / METERS_PER_UNIT[options.units ?? 'mm'];
+    const unit = options.units ?? 'mm';
+    const toFile = 1 / METERS_PER_UNIT[unit];
     const deviation = options.maxDeviation !== undefined ? options.maxDeviation / toFile : undefined;
     const corners: number[] = [];
     let skippedFaces = 0;
@@ -55,7 +68,12 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
         const drawn = new Set(soup.faceID ?? []);
         for (const k of ids.values()) if (!drawn.has(k)) skippedFaces++;
         const m = b.matrix;
-        for (const v of soup.triVerts) {
+        // A placement that mirrors turns each triangle inside out: its corners are written the other way round, so
+        // the file's triangles still run counterclockwise seen from outside.
+        const mirrors = m !== undefined && m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]) < 0;
+        const tri = soup.triVerts;
+        for (let i = 0; i < tri.length; i++) {
+            const v = mirrors && i % 3 !== 0 ? tri[i % 3 === 1 ? i + 1 : i - 1] : tri[i];
             const x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2];
             if (m) corners.push((m[0] * x + m[4] * y + m[8] * z + m[12]) * toFile, (m[1] * x + m[5] * y + m[9] * z + m[13]) * toFile, (m[2] * x + m[6] * y + m[10] * z + m[14]) * toFile);
             else corners.push(x * toFile, y * toFile, z * toFile);
@@ -79,7 +97,7 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
             lines.push('    endloop', '  endfacet');
         }
         lines.push(`endsolid ${name}`, '');
-        return { bytes: new TextEncoder().encode(lines.join('\n')), triangles: count, skippedFaces };
+        return { ok: true, bytes: new TextEncoder().encode(lines.join('\n')), ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
     }
     const bytes = new Uint8Array(84 + 50 * count);
     const view = new DataView(bytes.buffer);
@@ -93,5 +111,5 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
         for (let k = 0; k < 3; k++) view.setFloat32(base + 4 * k, n[k], true);
         for (let k = 0; k < 9; k++) view.setFloat32(base + 12 + 4 * k, corners[9 * t + k], true);
     }
-    return { bytes, triangles: count, skippedFaces };
+    return { ok: true, bytes, ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
 }

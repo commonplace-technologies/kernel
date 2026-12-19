@@ -43,6 +43,7 @@ import { FOLD_UP_NET_CODES, LAY_OUT_NET_CODES } from './verbCodes';
 import { reverseFreeSheet } from '../half-edge/MeshReverse';
 import { sheetMaterialFrom, type PlainSheetMaterial } from '../folding/SheetPlate';
 import { hypot2 } from '../math/hypot';
+import { say } from '../messages/say';
 
 function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
     try { return activeMesh(ctx); } catch { return undefined; }
@@ -142,20 +143,8 @@ export interface LayOutNetValue {
 /** Why a set of faces does not lay out as one net. */
 type LayOutRefusal = 'not-one-net' | 'not-flat' | 'has-hole' | 'curved-edge' | 'refused-face' | 'hem-mold-line' | 'curved-fold' | 'corner-relief' | 'failed';
 
-const LAY_OUT_REFUSALS: Readonly<Record<LayOutRefusal, string>> = {
-    'not-one-net': 'These faces do not unfold into one net: they must join across edges, and lay flat without overlapping.',
-    'not-flat': 'Lay Out Net lays out flat faces; one of these is curved.',
-    'has-hole': 'Lay Out Net lays out faces without holes; one of these has one.',
-    'curved-edge': 'Lay Out Net lays out straight-edged faces; one of these has a curved edge.',
-    'refused-face': 'One of these faces cannot be unfolded.',
-    'hem-mold-line': 'A closed hem has no mold line; draw the part as a sheet and fold it.',
-    'curved-fold': 'A fold here is not between straight edges, so it has no straight mold line to measure from.',
-    'corner-relief': 'With this thickness two folds that meet at a corner no longer meet on the net: a bent part needs a relief cut there. Lay out faces whose folds do not share a corner.',
-    failed: 'The net could not be drawn as faces.',
-};
-
-const layOutRefusal = (code: LayOutRefusal, detail = ''): VerbOperandError =>
-    new VerbOperandError(LAY_OUT_REFUSALS[code] + detail, code);
+const layOutRefusal = (code: Exclude<LayOutRefusal, 'refused-face'>): VerbOperandError =>
+    new VerbOperandError(say(`layOutNet/${code}`));
 
 /** One straight edge of the net on the page, and its fold angle if it is a crease. */
 interface PageEdge { a: number; b: number; fold?: number }
@@ -226,7 +215,7 @@ export function layOutNet(ctx: MeshVerbContext, params: LayOutNetParams, run?: V
             });
             if (pattern.refused.length > 0) {
                 const r = pattern.refused[0];
-                throw layOutRefusal('refused-face', ` (${r.faceId}: ${r.message})`);
+                throw new VerbOperandError(say('layOutNet/refused-face', { face: r.faceId }), undefined, r.message);
             }
             if (pattern.thickness && 'refused' in pattern.thickness) throw layOutRefusal(pattern.thickness.refused.code);
             if (pattern.islands.length !== 1) throw layOutRefusal('not-one-net');
@@ -412,12 +401,15 @@ class FoldUpRefusal extends Error {
     }
 }
 
-function gapMessage(open: readonly OpenSeam[], q: ReturnType<typeof kernelQuery>): string {
+function gapRefusal(open: readonly OpenSeam[], q: ReturnType<typeof kernelQuery>): VerbOperandError {
     const pairs = open.filter((s) => s.mateHalfEdgeId !== null && s.halfEdgeId < s.mateHalfEdgeId);
-    const named = pairs.slice(0, 3).map((s) =>
-        `edges ${q?.edgeIdOf(s.halfEdgeId) ?? s.halfEdgeId} and ${q?.edgeIdOf(s.mateHalfEdgeId!) ?? s.mateHalfEdgeId} are ${Number(s.gap!.toPrecision(3))} apart`);
-    const more = pairs.length > 3 ? `, and ${pairs.length - 3} more` : '';
-    return `The net's seams do not meet when folded: ${named.join('; ')}${more}.`;
+    const [s] = pairs;
+    return new VerbOperandError(say('seam-gap', {
+        first: q?.edgeIdOf(s.halfEdgeId) ?? s.halfEdgeId,
+        second: q?.edgeIdOf(s.mateHalfEdgeId!) ?? s.mateHalfEdgeId!,
+        gap: s.gap!,
+        more: pairs.length - 1,
+    }));
 }
 
 /**
@@ -455,7 +447,7 @@ export function foldUpNet(ctx: MeshVerbContext, params: FoldUpNetParams & FoldUp
             const { sheet, solver, outcome } = plan;
             if (outcome !== 'reached') {
                 const code = outcome === 'contact' ? 'contact' : 'locked';
-                throw new VerbOperandError(`${FOLD_REFUSALS[code]} The net stopped short of its angles.`, code);
+                throw new VerbOperandError(say(`foldUpNet/${code}`));
             }
             const positions = solver.positions();
             const angles: Record<string, number> = {};
@@ -480,12 +472,11 @@ export function foldUpNet(ctx: MeshVerbContext, params: FoldUpNetParams & FoldUp
                     const report = joinSeams(mesh, faces);
                     const q = kernelQuery(mesh);
                     if (report.open.some((s) => s.mateHalfEdgeId !== null)) {
-                        throw new FoldUpRefusal(new VerbOperandError(gapMessage(report.open, q), 'seam-gap'));
+                        throw new FoldUpRefusal(gapRefusal(report.open, q));
                     }
                     const closed = report.open.length === 0;
                     if (!closed && params.requireClosed !== false) {
-                        throw new FoldUpRefusal(new VerbOperandError(
-                            `The net folds, but ${report.open.length} of its edges have no seam to join: it does not close.`, 'not-closed'));
+                        throw new FoldUpRefusal(new VerbOperandError(say('not-closed', { count: report.open.length })));
                     }
                     return {
                         outcome,

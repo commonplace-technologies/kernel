@@ -189,7 +189,7 @@ export async function sweepAlong(drawProfile: (m: Model) => Promise<unknown>, dr
     const profileFaceId = newFace(m, before);
     const path = await drawPath(m);
     const pathEdgeIds = path.edgeIds ?? path.halfEdgeIds ?? [];
-    ok('sweep', await sweep(m.ctx, { profileFaceId, pathEdgeIds, orientation }));
+    ok('sweep', await sweep(m.ctx, { profileFaceId, pathEdgeIds }, { orientation }));
     return m;
 }
 

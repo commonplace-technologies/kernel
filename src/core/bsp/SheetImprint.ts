@@ -36,7 +36,7 @@
  */
 import { Vector3 } from '../math/linear';
 import { newEntityId } from '../half-edge/EntityId';
-import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import { findSolidShells, meshUnionOfParts } from '../half-edge/DisjointShells';
@@ -236,6 +236,35 @@ function onBoundary(mesh: HalfEdgeMesh, face: Face, p: Vector3, tol: number): bo
 }
 
 /**
+ * Whether joining the straight sheet edge `c` along the result edge `t`
+ * (`RadialEdgeOps.joinOverlap`, which moves the sheet edge's ends onto
+ * `t`) would move an end of `c` that is already a corner of the result:
+ * one an earlier join gave the sheet. Moved, it bends the result's faces
+ * at that corner out of their planes. Two sheet edges joined in a chain
+ * did that: the first carried a sheet corner onto a push's new floor,
+ * 1.5e-6 above where it stood, and the second, along an edge of the solid
+ * beside it at the old height, pulled that floor corner back down
+ * (fuzz hunt 472692e461).
+ */
+function movesResultCorner(c: HalfEdge, t: HalfEdge, corners: ReadonlySet<Vertex>, tol: number, still: number): boolean {
+    const a = t.twin!.vertex.position, b = t.vertex.position;
+    for (const v of [c.twin!.vertex, c.vertex]) {
+        if (!corners.has(v)) continue;
+        const moved = closestOnSegment(v.position, a, b).distanceTo(v.position);
+        if (moved > still && moved <= tol) return true;
+    }
+    return false;
+}
+
+/** The point of the segment `a`–`b` nearest `p`. */
+function closestOnSegment(p: Vector3, a: Vector3, b: Vector3): Vector3 {
+    const d = b.clone().sub(a);
+    const len2 = d.lengthSq();
+    const s = len2 > 0 ? Math.min(1, Math.max(0, p.clone().sub(a).dot(d) / len2)) : 0;
+    return a.clone().addScaledVector(d, s);
+}
+
+/**
  * The edges of `faces` with a face on one half only and no other use (not
  * joined to anything), one half each (the one with the face).
  */
@@ -323,6 +352,32 @@ function cutSheets(sheets: HalfEdgeMesh, cut: SheetCut): { mesh: HalfEdgeMesh; r
 }
 
 /**
+ * The result edges a sheet edge may join, its own seat first: an edge
+ * that ends at the sheet edge's two vertices, then one that ends at
+ * either, then the rest in their order. A sheet stood on its solid's
+ * edge, whose vertices the result keeps; another solid's edge along the
+ * same line within the join tolerance (two solids touching there) is
+ * not its seat. Joined to that one first, the sheet's corner merged
+ * onto the other solid's vertex up to the tolerance away, and moved its
+ * own solid's corner with it: a box side twisted off its plane (fuzz
+ * hunt 8365c9b4ee).
+ */
+function* seatsFirst(c: HalfEdge, targets: readonly HalfEdge[], atVertex: ReadonlyMap<string, readonly HalfEdge[]>): Generator<HalfEdge> {
+    const a = c.twin!.vertex.id, b = c.vertex.id;
+    const near = [...(atVertex.get(a) ?? []), ...(atVertex.get(b) ?? [])];
+    const ends = (t: HalfEdge): number => [t.twin!.vertex.id, t.vertex.id].filter((id) => id === a || id === b).length;
+    const tried = new Set<HalfEdge>();
+    for (const want of [2, 1]) {
+        for (const t of near) {
+            if (tried.has(t) || ends(t) !== want) continue;
+            tried.add(t);
+            yield t;
+        }
+    }
+    for (const t of targets) if (!tried.has(t)) yield t;
+}
+
+/**
  * ADR-110 Q6 — carry each part's attached sheets onto `result` (a
  * Boolean's or Solidify's), cut by what removes them, imprinted on the
  * result and joined where they stand on it (see the module docstring).
@@ -386,11 +441,21 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
         const live = new Set([...sheetSet].filter((f) => mesh.faces.get(f.id) === f));
         const targets = [...mesh.halfEdges.values()].filter((h) => h.face && h.twin?.face
             && !live.has(h.face) && !live.has(h.twin.face));
+        // The result's corners: a join moves the sheet onto the result, never the result onto the sheet.
+        const corners = new Set([...mesh.halfEdges.values()].filter((h) => h.face && !live.has(h.face)).map((h) => h.vertex));
+        const atVertex = new Map<string, HalfEdge[]>();
+        for (const t of targets) {
+            for (const id of new Set([t.twin!.vertex.id, t.vertex.id])) {
+                const list = atVertex.get(id);
+                if (list) list.push(t); else atVertex.set(id, [t]);
+            }
+        }
         for (const c of freeSidedEdges(mesh, live)) {
             const tol = TOLERANCES.booleanTessellationChord * scaleOf(c);
             if (within(freeBefore, c, tol)) continue;
-            for (const t of targets) {
+            for (const t of seatsFirst(c, targets, atVertex)) {
                 const pair = `${c.curve.type}|${t.curve.type}`;
+                if (pair === 'line|line' && movesResultCorner(c, t, corners, tol, TOLERANCES.zeroVectorLength * scaleOf(c))) continue;
                 if (pair === 'line|line' || pair === 'arc|arc') {
                     if (ops.joinOverlap(mesh, t, c, tol)) { joined = true; break; }
                     continue;
@@ -401,6 +466,8 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
                 const fwd = p.distanceTo(a) <= tol && q.distanceTo(b) <= tol;
                 const rev = p.distanceTo(b) <= tol && q.distanceTo(a) <= tol;
                 if (!fwd && !rev) continue;
+                const still = TOLERANCES.zeroVectorLength * scaleOf(c);
+                if ((corners.has(c.twin!.vertex) && a.distanceTo(fwd ? p : q) > still) || (corners.has(c.vertex) && b.distanceTo(fwd ? q : p) > still)) continue;
                 c.twin!.vertex.position.copy(fwd ? p : q);
                 c.vertex.position.copy(fwd ? q : p);
                 try {

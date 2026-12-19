@@ -32,7 +32,7 @@ import { StepTree, place, placed } from './StepExporter.testutil';
 import { readStepFile } from '../StepFile';
 import { readStep } from '../../stepApi';
 import { revolve, revolveSweepOfDegrees } from '../../half-edge/RevolveCompose';
-import { stepReal, stepString } from './Part21';
+import { stepReal, stepString } from '../Part21';
 import { compatibleRails, conicNurbs, curveNurbs, evalNurbs, fitCurve } from './StepNurbs';
 import { describeStepSummary, exportPlacements, exportStep, stepPlacements, type StepExportResult } from './StepExporter';
 import { setEdgeTolerance, setVertexTolerance } from '../../half-edge/ToleranceOps';
@@ -486,14 +486,18 @@ describe('an Offset wall on a lone developable sheet: its cap an OFFSET_SURFACE 
         offsetWall(mesh, [mesh.makeDevelopableBezierFace(ra, rb)!], d);
         return { mesh, d };
     };
-    const cases: [string, () => { mesh: HalfEdgeMesh; d: number }][] = [
-        ['bezier-cylinder', sheet((p) => p.clone().add(v(0, 0, 1)), 0.2)],
-        ['bezier-cone', sheet((p) => v(1.5, 0.5, 4).lerp(p, 0.7), 0.1)],
+    // Faces written fitted: the two walls from a rail to its offset curve,
+    // which have no exact form, unless they lie flat (a cylinder sheet's
+    // walls, square to its rulings, lie in the rails' planes).
+    const cases: [string, () => { mesh: HalfEdgeMesh; d: number }, number][] = [
+        ['bezier-cylinder', sheet((p) => p.clone().add(v(0, 0, 1)), 0.2), 0],
+        ['bezier-cone', sheet((p) => v(1.5, 0.5, 4).lerp(p, 0.7), 0.1), 2],
+        // A curve that leaves its plane: a planar curve's tangent developable is that plane, written as one.
         ['tangent-developable', () => {
             const mesh = new HalfEdgeMesh();
-            offsetWall(mesh, [mesh.makeTangentDevelopableFace(cubic([v(0, 0, 0), v(1, 0.5, 1), v(2, 0.5, 1), v(3, 0, 0)]), [0.2, 0.8])!], 0.05);
+            offsetWall(mesh, [mesh.makeTangentDevelopableFace(cubic([v(0, 0, 0), v(1, 0.5, 1), v(2, 1, 0.5), v(3, 0, 0)]), [0.2, 0.8])!], 0.05);
             return { mesh, d: 0.05 };
-        }],
+        }, 2],
     ];
     /** Points of the cap from the sheet's own rail pair: `S + d·N`, the kernel's chart, not the writer's. */
     const capPoints = (mesh: HalfEdgeMesh, d: number): Vector3[] => {
@@ -503,14 +507,14 @@ describe('an Offset wall on a lone developable sheet: its cap an OFFSET_SURFACE 
         const host = cap.rails.railA.host;
         return [0.1, 0.5, 0.9].flatMap((u) => [0.2, 0.5, 0.8].map((w) => railPairPoint(host, u, w).addScaledVector(railPairNormal(host, u, w), d)));
     };
-    for (const [name, make] of cases) {
+    for (const [name, make, fitted] of cases) {
         it(`${name}: the cap is written by reference, OCCT finds the kernel's lifted points on it, our reader the same volume`, async () => {
             const { mesh, d } = make();
             const world = new Matrix4().compose(new Vector3(3, -1, 2), new Quaternion().setFromAxisAngle(new Vector3(1, 1, 0).normalize(), 0.7), new Vector3(2, 2, 2));
             const r = exportPlacements([{ mesh, world }], { ...opts, units: 'mm' });
-            // The two ends are flat, the sheet and its cap exact; the two
-            // walls from a rail to its offset curve have no exact form.
-            expect(r.summary).toMatchObject({ offsetSurfaces: 1, faces: { exact: 4, fitted: 2, skipped: 0 } });
+            // The two ends are flat, the sheet and its cap exact.
+            expect(r.summary).toMatchObject({ offsetSurfaces: 1, faces: { exact: 6 - fitted, fitted, skipped: 0 } });
+            expect(count(r.text, 'PLANE')).toBe(fitted ? 2 : 4);
             expect(count(r.text, 'OFFSET_SURFACE')).toBe(1);
             const volume = kernelVolume(mesh) * 8;
             corpus(`offset-wall-${name}`, r, { solids: 1, volume, points: capPoints(mesh, d).map((p) => p.applyMatrix4(world)) });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SparseNormalSolver } from './NormalSolve';
+import { SparseNormalSolver } from './SparseNormalSolver';
 
 /** A seeded generator (mulberry32). */
 function rng(seed: number): () => number {
@@ -75,5 +75,34 @@ describe('SparseNormalSolver', () => {
     it('solves an empty system', () => {
         const y = new SparseNormalSolver(0, 0, new Int32Array(0), new Int32Array(0)).solve(new Float64Array(0), null, 1e-11, new Float64Array(0));
         expect(y.length).toBe(0);
+    });
+});
+
+describe('SparseNormalSolver.dependentRows', () => {
+    it('names the rows that repeat others, and only those', () => {
+        // Six random rows over ten columns, then row 6 = row 1 + 2·row 4 and
+        // row 7 = −row 2: rank 6, two rows dependent.
+        const rand = rng(7);
+        const dense: number[][] = Array.from({ length: 6 }, () => Array.from({ length: 10 }, () => rand() - 0.5));
+        dense.push(dense[1].map((v, c) => v + 2 * dense[4][c]));
+        dense.push(dense[2].map((v) => -v));
+        const er: number[] = [], ec: number[] = [], v: number[] = [];
+        dense.forEach((row, r) => row.forEach((x, c) => { er.push(r); ec.push(c); v.push(x); }));
+        const solver = new SparseNormalSolver(8, 10, Int32Array.from(er), Int32Array.from(ec));
+        solver.solve(Float64Array.from(v), null, 1e-12, new Float64Array(8));
+        const dependent = solver.dependentRows(1e-8);
+        expect(dependent).toHaveLength(2);
+        // Which of a dependent pair is named depends on the order; each named
+        // row is one of a dependent set.
+        for (const r of dependent) expect([1, 2, 4, 6, 7]).toContain(r);
+    });
+
+    it('finds none in rows that are independent', () => {
+        const rand = rng(11);
+        const er: number[] = [], ec: number[] = [], v: number[] = [];
+        for (let r = 0; r < 5; r++) for (let c = 0; c < 9; c++) { er.push(r); ec.push(c); v.push(rand() - 0.5); }
+        const solver = new SparseNormalSolver(5, 9, Int32Array.from(er), Int32Array.from(ec));
+        solver.solve(Float64Array.from(v), null, 0, new Float64Array(5));
+        expect(solver.dependentRows(1e-8)).toEqual([]);
     });
 });

@@ -43,7 +43,7 @@ export interface StraddleTolerance {
  * at it, just past it, well past it.
  * @internal
  */
-export const MULTIPLES = [0, 0.5, 1, 2, 10] as const;
+const MULTIPLES = [0, 0.5, 1, 2, 10] as const;
 
 /** Values outside this range are not gaps a model can hold (below float64 at the model's size) or are not near-miss tolerances. */
 const LOWEST = 1e-15;
@@ -111,11 +111,11 @@ export type StraddleTemplate = 'face' | 'corner' | 'edge' | 'tangent' | 'coaxial
 export type StraddleVerb = 'unite' | 'subtract' | 'intersect' | 'same-mesh';
 
 /** @internal */
-export const LENGTH_TEMPLATES: readonly StraddleTemplate[] = ['face', 'corner', 'edge', 'tangent', 'coaxial', 'axis', 'pull-to-face', 'push-to-plane'];
+const LENGTH_TEMPLATES: readonly StraddleTemplate[] = ['face', 'corner', 'edge', 'tangent', 'coaxial', 'axis', 'pull-to-face', 'push-to-plane'];
 /** @internal */
-export const ANGLE_TEMPLATES: readonly StraddleTemplate[] = ['twist-face', 'twist-stack'];
+const ANGLE_TEMPLATES: readonly StraddleTemplate[] = ['twist-face', 'twist-stack'];
 /** @internal */
-export const STRADDLE_VERBS: readonly StraddleVerb[] = ['unite', 'subtract', 'intersect', 'same-mesh'];
+const STRADDLE_VERBS: readonly StraddleVerb[] = ['unite', 'subtract', 'intersect', 'same-mesh'];
 
 /**
  * One case: what it straddles, and the steps that build and cut it.

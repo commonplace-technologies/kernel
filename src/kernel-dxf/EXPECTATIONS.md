@@ -33,7 +33,7 @@ And these jobs it is not meant for:
 
 ## What you get back
 
-`readDxf(file)` returns:
+`readDxf(file)` returns a promise of:
 
 - **The drawing**: its unit, its layers (name, color, line type, line weight, and whether the layer plots), and its entities, each on its layer.
 - **The version** of the file (for example, `AC1015` for AutoCAD 2000).
@@ -41,7 +41,7 @@ And these jobs it is not meant for:
 
 `drawDxf(ctx, drawing)` returns how many entities it drew, `notDrawn` (those it couldn't draw exactly, by kind), and `refusals` (any entity a drawing verb refused, with the verb's sentence).
 
-`writeDxf(drawing)` returns the file's text. `paperPageDxf(page)` turns a page of a paper model into a drawing to write.
+`writeDxf(drawing)` returns the file's `text` and a `ledger`: the unit, any line weight moved to the nearest of DXF's standard weights, and any text with characters the file cannot hold. A drawing it cannot write (a number that is not finite, a line weight below zero, a layer name DXF does not allow) is refused with `unwritable`, never thrown. `paperPageDxf(page)` turns a page of a paper model into a drawing to write.
 
 ## What it writes
 

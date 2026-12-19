@@ -27,13 +27,13 @@ import { readFold, writeFold } from '@commonplace-technologies/kernel-fold';
 
 await loadKernel(); // once, before the first read
 
-const read = readFold(text); // the file's text, or its bytes as a Uint8Array
+const read = await readFold(text); // the file's text, or its bytes as a Uint8Array
 if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
 // read.mesh is the kernel's HalfEdgeMesh, in meters.
 // read.foldStepCount counts the steps of its fold sequence.
 
 const written = writeFold(read.mesh, { units: 'mm', title: 'Miura-ori' });
-if (written.ok) save(written.text); // written.note says what could not go in as it was
+if (written.ok) save(written.text); // written.ledger says what could not go in as it was
 ```
 
 - `readFold` reads FOLD 1.1 and earlier. The key frame is the sheet, laid

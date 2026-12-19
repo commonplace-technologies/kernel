@@ -9,7 +9,7 @@ import { Vector3 } from '../math/linear';
 import { isArc } from './EdgeCurve';
 import { pointOnEllipse } from '../math/EllipseMath';
 import { pointOnArc } from '../math/ArcMath';
-import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
+import { sampleHalfEdgeAtParameters, selfLoopArcForward } from './EdgeTessellation';
 import { type RuledFaceSurface } from './FaceSurface';
 import { closedArcRailsSameSense } from './ClosedRailSense';
 import type { HalfEdge, Face } from './HalfEdgeMesh';
@@ -163,9 +163,13 @@ export function invertRuledBilinear(
         // Two circles pair the way that runs them round the same way, at
         // any twist (`ClosedRailSense`); the chord rule is that pairing
         // only under a quarter turn, and is kept for other rails.
-        const sameSense = closedArcRailsSameSense(surface.railA.curve, surface.railB.curve);
-        if (sameSense !== null) {
-            useFlippedB = !sameSense;
+        // The samples walk each rail as its half-edge does
+        // (`selfLoopArcForward`), as `RuledSurface.resolveRailBFlip`'s do,
+        // so the arcs' own sense is turned into the walks' sense first.
+        const arcsSameSense = closedArcRailsSameSense(surface.railA.curve, surface.railB.curve);
+        if (arcsSameSense !== null) {
+            const walksSameSense = arcsSameSense === (walksForward(surface.railA) === walksForward(surface.railB));
+            useFlippedB = !walksSameSense;
         } else {
             const aMid = sampleHalfEdgeAtParameter(surface.railA, 0.25);
             const bNatural = sampleHalfEdgeAtParameter(surface.railB, 0.25);
@@ -246,6 +250,18 @@ export function invertRuledBilinear(
  * Returns `null` if the half-edge has no twin (only possible for
  * wire edges that aren't participating in a face loop).
  */
+/**
+ * The way a closed rail (a self-loop circle or ellipse) walks its curve,
+ * read as every other sampler reads it (`selfLoopArcForward`): its ends
+ * are one vertex and cannot tell. Reading the curve's own sense instead
+ * put `u` the other way round the band from the strip that triangulates
+ * it (`RimSamplerFrames.buildTrimFrame`) whenever rail A walks its circle
+ * backward, so a hole's rim was split at mirrored columns.
+ */
+function walksForward(he: HalfEdge): boolean {
+    return he.curve.type !== 'arc' && he.curve.type !== 'ellipse' ? true : selfLoopArcForward(he);
+}
+
 function sampleHalfEdgeAtParameter(he: HalfEdge, u: number): Vector3 | null {
     if (!he.twin) return null;
     const originPos = he.twin.vertex.position;
@@ -266,18 +282,19 @@ function sampleHalfEdgeAtParameter(he: HalfEdge, u: number): Vector3 | null {
     if (isArc(he.curve)) {
         const arc = he.curve;
         const p0 = pointOnArc(arc, 0);
-        const reversed =
-            p0.distanceToSquared(originPos) > p0.distanceToSquared(destPos);
+        const reversed = he.twin.vertex === he.vertex
+            ? !walksForward(he)
+            : p0.distanceToSquared(originPos) > p0.distanceToSquared(destPos);
         return pointOnArc(arc, reversed ? 1 - u : u);
     }
     if (he.curve.type === 'ellipse') {
-        // ADR-107 — exactly the arc's reading above (the curve's own
-        // parameter, reversed by end proximity only), so a rail pair of
+        // ADR-107 — exactly the arc's reading above, so a rail pair of
         // ellipses pairs by `closedArcRailsSameSense` as two arcs do.
         const e = he.curve;
         const p0 = pointOnEllipse(e, 0);
-        const reversed =
-            p0.distanceToSquared(originPos) > p0.distanceToSquared(destPos);
+        const reversed = he.twin.vertex === he.vertex
+            ? !walksForward(he)
+            : p0.distanceToSquared(originPos) > p0.distanceToSquared(destPos);
         return pointOnEllipse(e, reversed ? 1 - u : u);
     }
     if (he.curve.type === 'bezier-cubic') {

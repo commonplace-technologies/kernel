@@ -72,7 +72,7 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         return { solids: r.solids, sheets: [], lost: 0 };
     }
     if (entry.kind === 'fold') {
-        const c = readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
+        const c = await readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
         if (!('read' in c)) return c;
         return { solids: [], sheets: [c.read.mesh], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, fold: c };
     }
@@ -84,7 +84,7 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         return model;
     }
     if (entry.kind === 'dxf') {
-        const c = readDxfCase(new Uint8Array(readFileSync(join(cache, entry.file))));
+        const c = await readDxfCase(new Uint8Array(readFileSync(join(cache, entry.file))));
         if (!('read' in c)) return c;
         return { solids: [], sheets: [], lost: 0, dxf: c };
     }
@@ -312,10 +312,10 @@ function ifcVolumeStep(entry: Entry, model: Model, op: 'reference' | 'quantities
 }
 
 /** The source document's checks (scripts/corpus/ifc-document.ts). */
-function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'attributes'): StepOutcome {
+async function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'attributes'): Promise<StepOutcome> {
     if (!model.ifcRead) return { status: 'unchecked', detail: 'not an IFC model' };
     const { read, bytes } = model.ifcRead;
-    if (op === 'document') return documentStep(bytes, read);
+    if (op === 'document') return await documentStep(bytes, read);
     const dir = dirname(process.env.CORPUS_MANIFEST!);
     const path = join(dir, 'attributes', `${entry.id}.json`);
     if (!existsSync(path)) return { status: 'unchecked', detail: 'no reference attributes (IfcOpenShell does not read this schema)' };
@@ -335,12 +335,12 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
             if (step.op === 'boolean') steps.boolean = await booleanStep(model, step);
             else if (step.op === 'import') steps.import = importStep(entry, model);
             else if (step.op === 'reference' || step.op === 'quantities' || step.op === 'placement') steps[step.op] = ifcVolumeStep(entry, model, step.op);
-            else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = ifcDocumentStep(entry, model, step.op);
+            else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = await ifcDocumentStep(entry, model, step.op);
             else if (step.op === 'fold-states') Object.assign(steps, model.fold ? await foldStatesSteps(model.fold) : {});
             else if (step.op === 'stl-fit') steps['stl-fit'] = model.stl ? await stlFitStep(model.stl) : { status: 'unchecked', detail: 'not an STL file' };
             else if (step.op === 'stl-roundtrip') steps['stl-roundtrip'] = await stlRoundTripStep(model.solids);
             else if (step.op === 'dxf-draw') steps['dxf-draw'] = model.dxf ? await dxfDrawStep(model.dxf) : { status: 'unchecked', detail: 'not a DXF file' };
-            else if (step.op === 'write') steps.write = model.fold ? foldWriteStep(model.fold) : model.dxf ? dxfWriteStep(model.dxf) : { status: 'unchecked', detail: 'not a FOLD or DXF file' };
+            else if (step.op === 'write') steps.write = model.fold ? await foldWriteStep(model.fold) : model.dxf ? await dxfWriteStep(model.dxf) : { status: 'unchecked', detail: 'not a FOLD or DXF file' };
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
             else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
         } catch (error) {

@@ -140,23 +140,6 @@ function metricOfJet(): { E: number; F: number; G: number } {
 }
 
 /**
- * Gaussian curvature at `(u, v)`: `K = −M²/(EG − F²)`, `M = S_uv·n`
- * (`N = S_vv·n = 0` on a ruled surface). For tests and diagnostics.
- * @internal
- */
-export function geodesicGaussianCurvature(s: GeodesicSurface, u: number, v: number): number {
-    jet(s, u, v);
-    const { E, F, G } = metricOfJet();
-    const nx = J[4] * J[8] - J[5] * J[7];
-    const ny = J[5] * J[6] - J[3] * J[8];
-    const nz = J[3] * J[7] - J[4] * J[6];
-    const nl = hypot3(nx, ny, nz);
-    if (!(nl > 0)) return NaN;
-    const M = (J[12] * nx + J[13] * ny + J[14] * nz) / nl;
-    return -(M * M) / (E * G - F * F);
-}
-
-/**
  * The unit FRONT normal `(S_u × S_v)/|…|` at `(u, v)` into `out[0..2]`;
  * `false` (and `out` untouched) where the tangent plane degenerates. The
  * normal an Offset lifts a geodesic ring along (ADR-108 D7, the bump).

@@ -32,6 +32,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
+import { rigidSpan } from './BooleanScale';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { shellBoundaryTest, shellClassifier } from '../half-edge/ExactSolidClassify';
 import { emitCoreSoup } from '../half-edge/MeshGLEmit';
@@ -70,16 +71,10 @@ function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
     return out;
 }
 
-function boxDiagonal(mesh: HalfEdgeMesh): number {
-    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
-    for (const v of mesh.vertices.values()) { lo.min(v.position); hi.max(v.position); }
-    return lo.x <= hi.x ? hi.distanceTo(lo) : 0;
-}
-
 /** Does `inner` lie within `outer`, up to the BSP's sag of `outer`'s walls? */
 function liesWithin(inner: HalfEdgeMesh, outer: HalfEdgeMesh): boolean {
     if (!(computeSignedVolume(inner) > 0) || !(computeSignedVolume(outer) > 0)) return false;
-    const cap = MAX_BAND_REL * boxDiagonal(outer);
+    const cap = MAX_BAND_REL * rigidSpan([outer]);
     if (!(cap > 0)) return false;
     // Cheap first: the inner solid's corners in or on the outer one at the cap.
     const inOuter = shellClassifier(outer);

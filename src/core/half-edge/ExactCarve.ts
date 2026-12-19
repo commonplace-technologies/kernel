@@ -47,6 +47,7 @@ import { newellNormal } from './ShortCurvedLoop';
 import { closedBandPastReach } from './ClosedBandPastReach';
 import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
+import { offsetSaid } from './OffsetSaid';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -368,7 +369,7 @@ function carveWithPrism(
     if (islands.length > 0 && throughBehind(host, face, distance, drill)) {
         if (!strict) return 'unused'; // the composer's own too-far check says it
         // Plan 101 Q8: the solid behind the face is thinner than the push; only what stands on it would be left.
-        refuse('offset.face-too-far', 'Too far: that push would go through the solid.', 'Offset: the solid behind the face is thinner than the push, so only what stands on the face would be left.');
+        refuse('offset.face-too-far', ...tooFar('through'));
         return false;
     }
     const undercut = moatAround(host, face, islands, prism, distance, drill);
@@ -387,7 +388,7 @@ function carveWithPrism(
     if (thirds) why = drill.carveCutterExactly(host, thirds);
     if (why === null) return true;
     if (!strict && !why.emptied) return 'unused';
-    if (why.emptied) refuse('offset.face-too-far', 'Too far: that push would remove the whole solid.', `Offset: the solid behind the face is thinner than the push, so nothing would be left. ${why.detail}`);
+    if (why.emptied) refuse('offset.face-too-far', ...tooFar('emptied', why.detail));
     else refuse('offset.carve-not-exact', FACETS, why.detail);
     return false;
 }
@@ -401,6 +402,12 @@ function loadedCarver(carver: () => CarverOrLoading, refuse: (code: string, mess
     if (drill === 'loading') refuse('offset.rail-sweep-loading', 'That push is still loading. Try the offset again in a moment.', 'the exact carve has not loaded');
     else if (!drill) refuse('offset.carve-not-exact', FACETS, 'the exact carve is not loaded in this build');
     return drill === 'loading' ? null : drill;
+}
+
+/** A push past the solid behind the face: the short sentence and the full one, with the carve's own reason after it. */
+function tooFar(what: 'through' | 'emptied', more?: string): [string, string] {
+    const said = offsetSaid('offset.face-too-far', { what }, String);
+    return [said.message, more ? `${said.detail} ${more}` : said.detail];
 }
 
 /**
@@ -806,7 +813,7 @@ export function pushCylinderWallPastReach(
         const why = band.carve ? drill.carveCutterExactly(host, band.cylinder) : drill.fuseSolidExactly(host, band.cylinder);
         if (why === null) return true;
         if (!why.emptied) return 'unused';
-        refuse('offset.face-too-far', 'Too far: that push would remove the whole solid.', `Offset: the solid behind the face is thinner than the push, so nothing would be left. ${why.detail}`);
+        refuse('offset.face-too-far', ...tooFar('emptied', why.detail));
         return false;
     }
     const nn = newellNormal(densifiedLoop(host, host.getFaceHalfEdges(face, 'outer')));
@@ -819,7 +826,7 @@ export function pushCylinderWallPastReach(
     const why = distance < 0 ? drill.carveCutterExactly(host, sector) : drill.fuseSolidExactly(host, sector);
     if (why === null) return true;
     if (!why.emptied) return 'unused';
-    refuse('offset.face-too-far', 'Too far: that push would remove the whole solid.', `Offset: the solid behind the face is thinner than the push, so nothing would be left. ${why.detail}`);
+    refuse('offset.face-too-far', ...tooFar('emptied', why.detail));
     return false;
 }
 
@@ -868,7 +875,7 @@ export function carveCurvedFaceExactly(
     // Pulled out, the sweep is joined on (a cone's tip drawn out along its axis).
     const why = seamed && sweep > 0 ? drill.fuseSolidExactly(host, prism) : drill.carveCutterExactly(host, prism);
     if (why === null) return true;
-    if (why.emptied) refuse('offset.face-too-far', 'Too far: that push would remove the whole solid.', `Offset: the solid behind the face is thinner than the push, so nothing would be left. ${why.detail}`);
+    if (why.emptied) refuse('offset.face-too-far', ...tooFar('emptied', why.detail));
     else refuse('offset.carve-not-exact', message, why.detail);
     return false;
 }

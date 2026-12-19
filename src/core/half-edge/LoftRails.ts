@@ -8,24 +8,26 @@ import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { loftFaceThroughProfiles, loftFaceToProfile } from './Loft';
 import { applyLoftRailTracks, planLoftRails, scaleTolerance, type RailPiece } from './LoftRailMath';
+import { say, sentences } from '../messages/say';
 
 /**
- * Why a set of rails cannot be lofted along (each with its sentence,
- * {@link LOFT_RAIL_REFUSAL}).
+ * Why a set of rails cannot be lofted along (each code's sentence is in
+ * the message catalog).
  * @internal
  */
 export type LoftRailRefusalCode = 'rail-misses-profile' | 'rail-curve-kind' | 'rails-share-corner' | 'rail-not-a-wire';
 
-/** @internal */
+
+/**
+ * Each rail refusal's English sentence, read from the message catalog
+ * (for hosts that show it themselves).
+ * @internal
+ */
 export const LOFT_RAIL_REFUSAL: Readonly<Record<LoftRailRefusalCode, string>> = {
-    'rail-misses-profile':
-        'Loft: a guide rail must run from a corner of the first profile to the matching corner of the last, through the matching corner of every profile between.',
-    'rail-curve-kind':
-        'Loft: a guide rail can be made of lines, arcs, ellipses and Béziers only, not a curve on a surface or where two surfaces meet.',
-    'rails-share-corner':
-        'Loft: two guide rails start at the same corner; keep one.',
-    'rail-not-a-wire':
-        'Loft: a guide rail must be loose edges, not the edge of a face.',
+    'rail-misses-profile': sentences(say('rail-misses-profile')),
+    'rail-curve-kind': sentences(say('rail-curve-kind')),
+    'rails-share-corner': sentences(say('rails-share-corner')),
+    'rail-not-a-wire': sentences(say('rail-not-a-wire')),
 };
 
 /**
@@ -35,7 +37,7 @@ export const LOFT_RAIL_REFUSAL: Readonly<Record<LoftRailRefusalCode, string>> = 
 export class LoftRailRefusal extends Error {
     readonly code: LoftRailRefusalCode;
     constructor(code: LoftRailRefusalCode) {
-        super(LOFT_RAIL_REFUSAL[code]);
+        super(sentences(say(code)));
         this.name = 'LoftRailRefusal';
         this.code = code;
     }

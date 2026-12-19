@@ -6,7 +6,8 @@ cost of having no tolerant entities. Built 2026-11-14.
 
 ## Context
 
-Parasolid (Jackson, *Tolerant modeling in Parasolid*, 1995) and OpenCASCADE
+Parasolid (Jackson, *Boundary representation modelling with local
+tolerances*, 1995) and OpenCASCADE
 give vertices and edges a tolerance of their own, decide coincidence near a
 tolerant entity against the sum of tolerances, grow a tolerance when
 topology joins, and can tighten one again by recomputing an edge from its

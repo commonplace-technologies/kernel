@@ -102,18 +102,58 @@ export function alongOwnPartnered(
  * @internal
  */
 export function sameSeam(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb: HalfEdge, band: number): boolean {
-    const tol = band + Math.max(tubeOf(ha), tubeOf(hb));
+    return seamEndsAt(ma, ha, mb, hb, band) !== null;
+}
+
+/**
+ * ADR-309 D1: the one decision of which end of `hb` is which end of `ha`
+ * on a seam they share, or `null` when they are no seam (`sameSeam`).
+ * `straight`: `hb`'s origin is `ha`'s origin. Where only one assignment
+ * puts both pairs of ends within the band, that one; where both do (a seam
+ * a band or two long), the one whose chords run the same way, then the one
+ * with the shorter sum of end gaps. The sew reads it and asks no more.
+ * @internal
+ */
+export function seamEndsAt(ma: HalfEdgeMesh, ha: HalfEdge, mb: HalfEdgeMesh, hb: HalfEdge, band: number): 'straight' | 'crossed' | null {
+    const tol = band + tubeOf(ha) + tubeOf(hb); // ADR-309 D2: the sum, as the seam finder reads an edge on another.
     const a0 = originOf(ha).position, a1 = ha.vertex.position;
     const b0 = originOf(hb).position, b1 = hb.vertex.position;
-    const ends = (a0.distanceTo(b0) <= tol && a1.distanceTo(b1) <= tol) || (a0.distanceTo(b1) <= tol && a1.distanceTo(b0) <= tol);
-    if (!ends) return false;
+    const straight = a0.distanceTo(b0) <= tol && a1.distanceTo(b1) <= tol;
+    const crossed = a0.distanceTo(b1) <= tol && a1.distanceTo(b0) <= tol;
+    if (!straight && !crossed) return null;
     const pa = sampleHalfEdgeUniform(ha, 5, ma);
     const pb = sampleHalfEdgeUniform(hb, 5, mb);
     // Each side's interior points lie on the other's edge, its ends
     // included: on an edge a few bands long they are within a band of an
     // end, where the interior test refuses them (a seam 3.5 to 6 bands
     // long was left unpartnered).
-    return pa.slice(1, -1).every((p) => edgeHolds(mb, hb, p, tol))
-        && pb.slice(1, -1).every((p) => edgeHolds(ma, ha, p, tol));
+    if (!(pa.slice(1, -1).every((p) => edgeHolds(mb, hb, p, tol)) && pb.slice(1, -1).every((p) => edgeHolds(ma, ha, p, tol)))) return null;
+    if (straight !== crossed) return straight ? 'straight' : 'crossed';
+    const way = a1.clone().sub(a0).dot(b1.clone().sub(b0));
+    if (way !== 0) return way > 0 ? 'straight' : 'crossed';
+    return a0.distanceTo(b0) + a1.distanceTo(b1) <= a0.distanceTo(b1) + a1.distanceTo(b0) ? 'straight' : 'crossed';
 }
 
+
+/**
+ * Lonely seams paired with the ends two bands apart: each operand placed
+ * its end within a band of the one true point, on opposite sides of it.
+ * A cylinder tangent to a box's edge puts the end of the cut along that
+ * edge anywhere in the band where the two surfaces stay within it, and
+ * each operand solves it on its own (verb soak: a box and an arc wedge
+ * whose curved wall grazes the box's top edge, intersected). Read only
+ * for seams left lonely after every other pairing, so it turns a refusal
+ * into a sew whose result is still validated.
+ * @internal
+ */
+export function pairAcrossTwoBands(ma: HalfEdgeMesh, lonelyA: HalfEdge[], mb: HalfEdgeMesh, lonelyB: HalfEdge[], band: number): Array<{ a: HalfEdge; b: HalfEdge; ends: 'straight' | 'crossed' }> {
+    const pairs: Array<{ a: HalfEdge; b: HalfEdge; ends: 'straight' | 'crossed' }> = [], used = new Set<HalfEdge>();
+    for (const ha of lonelyA) {
+        for (const hb of lonelyB) {
+            if (used.has(hb)) continue;
+            const ends = seamEndsAt(ma, ha, mb, hb, 2 * band);
+            if (ends) { used.add(hb); pairs.push({ a: ha, b: hb, ends }); break; }
+        }
+    }
+    return pairs;
+}

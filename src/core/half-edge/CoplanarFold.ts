@@ -67,6 +67,9 @@ export function checkCoplanarFold(
                 chordPts.push(h.vertex.position);
                 h = h.next;
             } while (h !== start);
+            // A closed band (its seam in the loop both ways) is not flat, however short its rulings: the wall of a hole
+            // through a plate thinner than the planarity band reads as flat, its normal along the axis (ABC-0007 00076501).
+            if (clean && face.surface.kind !== 'planar' && loopHasSeam(start)) clean = false;
             if (clean && pts.length >= 3) {
                 const n = newellNormal(chordPts).add(caps);
                 const len = n.length();
@@ -164,4 +167,13 @@ function addArcCap(h: HalfEdge, out: Vector3): boolean {
     const sign = Math.sign(c.sweepAngle) * (forward ? 1 : -1);
     out.addScaledVector(c.normal, (sign * twice) / c.normal.length());
     return true;
+}
+
+/** Whether a face loop runs along one of its edges both ways (a closed band's seam). */
+function loopHasSeam(start: HalfEdge): boolean {
+    const seen = new Set<HalfEdge>();
+    let h: HalfEdge | null = start;
+    do { seen.add(h!); h = h!.next; } while (h && h !== start && !seen.has(h));
+    for (const x of seen) if (x.twin && seen.has(x.twin)) return true;
+    return false;
 }

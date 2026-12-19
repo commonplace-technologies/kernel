@@ -15,6 +15,7 @@
  * @internal
  */
 import type { BooleanResult } from './MeshBoolean';
+import { renderSaid, say, sentences } from '../messages/say';
 
 /**
  * The refusal for a result pinched at a point the kernel cannot build
@@ -27,10 +28,7 @@ import type { BooleanResult } from './MeshBoolean';
  *
  * @internal
  */
-export const PINCHED_RESULT_DETAIL =
-    'The result would touch itself at a single point here in a way the kernel cannot build, so the model ' +
-    'was left unchanged. Move one of the solids so they overlap or stay apart there. ' +
-    'Tag: manifold-vertex-fan';
+export const PINCHED_RESULT_DETAIL = sentences(say('boolean.pinched'));
 
 /**
  * The refusal for a cut the imported part's own accuracy cannot carry
@@ -42,9 +40,7 @@ export const PINCHED_RESULT_DETAIL =
  *
  * @internal
  */
-export const TOLERANCE_OVER_CAP_DETAIL =
-    'This part of the imported model is not accurate enough to cut here: its edges stand off ' +
-    'their surfaces by more than the kernel accepts on a body this small, so the model was left unchanged.';
+export const TOLERANCE_OVER_CAP_DETAIL = sentences(say('boolean.tolerance-over-cap'));
 
 /** The exact engine's refusals that mean the result touches itself (ADR-034 property 4). */
 const PINCHED_REFUSALS: ReadonlySet<string> = new Set(['validate:pinched', 'sew:touches-itself']);
@@ -62,6 +58,11 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
     if (code === undefined) return null;
     if (PINCHED_REFUSALS.has(code)) return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
     if (OVER_CAP_REFUSALS.has(code)) return { ok: false, reason: 'tolerance-over-cap', detail: TOLERANCE_OVER_CAP_DETAIL };
+    // ADR-309 D3, decided 2026-12-17: one answer in every frame, so the BSP engine, whose answer here turns with the frame, is not asked.
+    if (code === 'sew:coincidence-contradicts') {
+        const said = renderSaid(say('coincidence-contradicts'));
+        return { ok: false, reason: 'coincidence-contradicts', detail: said.detail ? `${said.message} ${said.detail}` : said.message };
+    }
     return null;
 }
 
@@ -76,10 +77,7 @@ const PINCHED_IF_BSP_FAILS: ReadonlySet<string> = new Set(['sew:seams-cross', 's
  *
  * @internal
  */
-export const SLIVER_RESULT_DETAIL =
-    'One of these solids only grazes the other here, by less than the kernel can tell apart at this size, ' +
-    'so the solids could not be combined and the model was left unchanged. ' +
-    'Move one of them so they overlap by more, or not at all, and try again.';
+export const SLIVER_RESULT_DETAIL = sentences(say('boolean.sliver'));
 
 /** The exact engine's refusals whose BSP numerical failure is reported as a sliver it cannot resolve. */
 const SLIVER_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:no-interior']);
@@ -92,10 +90,7 @@ const SLIVER_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:no-interior'
  *
  * @internal
  */
-export const NARROW_FACE_DETAIL =
-    'One of these solids has a step or sliver narrower than the kernel can tell apart at this size, ' +
-    'and the other solid crosses it, so the solids could not be combined and the model was left unchanged. ' +
-    'Push the narrow face flush or further, or move one solid so the other does not cross it, and try again.';
+export const NARROW_FACE_DETAIL = sentences(say('boolean.narrow-face'));
 
 /** The exact engine's refusals whose BSP numerical failure is reported as a narrow face it cannot cut. */
 const NARROW_FACE_IF_BSP_FAILS: ReadonlySet<string> = new Set(['classify:seams-do-not-divide']);

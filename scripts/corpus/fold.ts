@@ -46,10 +46,10 @@ function frameCoords(doc: Doc, k: number): P3[] | null {
     return pts.every((p) => p !== null) ? (pts as P3[]) : null;
 }
 
-export function readFoldCase(text: string): FoldCase | StepOutcome {
+export async function readFoldCase(text: string): Promise<FoldCase | StepOutcome> {
     let doc: Doc;
     try { doc = JSON.parse(text) as Doc; } catch { return { status: 'read-failed', detail: 'not JSON' }; }
-    const read = readFold(text);
+    const read = await readFold(text);
     if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
     return { doc, read };
 }
@@ -248,23 +248,28 @@ function hornRotation(X: readonly P3[], Y: readonly P3[]): number[][] {
 
 /**
  * The write step: the sheet written with `writeFold`, the file held to
- * the FOLD specification ({@link foldSpecProblems}), and read back to the
- * same faces, creases and fold steps.
+ * the FOLD specification ({@link foldSpecProblems}), read back to the
+ * same faces, creases and fold steps, and written again from what was
+ * read back as the same file.
  */
-export function foldWriteStep(c: FoldCase): StepOutcome {
+export async function foldWriteStep(c: FoldCase): Promise<StepOutcome> {
     const { read } = c;
     const w = writeFold(read.mesh, { units: 'mm' });
     if (!w.ok) return { status: 'refused', detail: w.error.message };
     const doc = JSON.parse(w.text) as Doc;
     const problems = foldSpecProblems(doc);
     if (problems.length) return { status: 'wrong', detail: `not to the specification: ${problems.slice(0, 3).join('; ')}` };
-    const back = readFold(w.text);
+    const back = await readFold(w.text);
     if (!back.ok) return { status: 'wrong', detail: `does not read back: ${back.error.message}` };
     const count = (r: Read) => {
         const q = kernelQuery(r.mesh);
         return `${q.faceIds().length} faces, ${r.foldStepCount} steps`;
     };
     if (count(back) !== count(read)) return { status: 'wrong', detail: `read back as ${count(back)}, not ${count(read)}` };
+    // Written again from the file read back: the same file.
+    const again = writeFold(back.mesh, { units: 'mm' });
+    if (!again.ok) return { status: 'wrong', detail: `read back, is not written again: ${again.error.message}` };
+    if (again.text !== w.text) return { status: 'wrong', detail: 'read back and written again, is not the same file' };
     return { status: 'ok', detail: count(read) };
 }
 

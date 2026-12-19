@@ -44,9 +44,15 @@ function cylinderWall(radius: number): { mesh: HalfEdgeMesh; face: Face } {
     return { mesh, face: [...mesh.faces.values()].find((f) => f.surface.kind === 'ruled')! };
 }
 
+/** The sentence a refused stock reads as, or '' when it reads. */
+const why = (x: unknown): string => {
+    const s = validateLinearStock(x);
+    return s.ok ? '' : s.error.message;
+};
+
 describe('the linear stock library', () => {
     it('every shipped stock is valid, metric and imperial both ship, ids unique', () => {
-        for (const s of LINEAR_STOCK_LIBRARY) expect(validateLinearStock(s)).toEqual(s);
+        for (const s of LINEAR_STOCK_LIBRARY) expect(validateLinearStock(s)).toEqual({ ok: true, stock: s });
         expect(new Set(LINEAR_STOCK_LIBRARY.map((s) => s.id)).size).toBe(LINEAR_STOCK_LIBRARY.length);
         expect(linearStockById('lumber-2x4')!.depth).toBeCloseTo(3.5 * 0.0254, 12);
         expect(linearStockById('c24-47x150')!.lengths[0]).toBeCloseTo(2.4, 12);
@@ -54,10 +60,10 @@ describe('the linear stock library', () => {
     });
 
     it('a malformed project stock says why', () => {
-        expect(validateLinearStock({ ...c24, lengths: [3, 2.4] })).toMatch(/shortest first/);
-        expect(validateLinearStock({ ...c24, width: 1 })).toMatch(/larger side/);
-        expect(validateLinearStock({ ...c24, maxTwistRateDegrees: 0 })).toMatch(/maxTwistRateDegrees/);
-        expect(validateLinearStock(JSON.parse(JSON.stringify(c24)))).toEqual(c24);
+        expect(why({ ...c24, lengths: [3, 2.4] })).toMatch(/shortest to longest/);
+        expect(why({ ...c24, width: 1 })).toMatch(/larger side/);
+        expect(why({ ...c24, maxTwistRateDegrees: 0 })).toMatch(/maxTwistRateDegrees/);
+        expect(validateLinearStock(JSON.parse(JSON.stringify(c24)))).toEqual({ ok: true, stock: c24 });
     });
 });
 

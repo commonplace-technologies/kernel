@@ -15,6 +15,7 @@ import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
+import { MIN_RULED_RAIL_SAMPLES, straightRailsFlat } from './StraightRails';
 import { edgeDrawPolyline, freeformEdgePolyline } from './CurvedEdgeGeometry';
 import { hasRails } from './FaceSurface';
 import { flatFill, orientFillToLoops, surfaceStrip } from './FaceTessellator';
@@ -160,7 +161,7 @@ export function selectedEdgeSegments(mesh: HalfEdgeMesh, selection: ReadonlySet<
  * tessellation for an arc, a Bezier or a surface trim.
  * @internal
  */
-export function pushEdgeSegments(out: Vector3[], edge: HalfEdge, mesh: HalfEdgeMesh): void {
+function pushEdgeSegments(out: Vector3[], edge: HalfEdge, mesh: HalfEdgeMesh): void {
     const polyline = edgeDrawPolyline(edge, mesh);
     for (let i = 0; i + 1 < polyline.length; i++) out.push(polyline[i], polyline[i + 1]);
 }
@@ -336,10 +337,13 @@ function emitFaceTriangles(
 
             // Extract ruling line segments for overlay rendering.
             // Each column i connects rail A sample to rail B sample.
+            // A flat face between straight rails is one quad (N = 2); its
+            // grain still draws as many rulings as a strip's least.
             const { railA, railB } = face.surface;
-            const aSamples = sampleHalfEdgeUniform(railA, N);
-            const bSamples = sampleHalfEdgeUniform(railB, N).slice().reverse();
-            for (let i = 0; i < N; i++) {
+            const lines = straightRailsFlat(railA, railB) ? Math.max(N, MIN_RULED_RAIL_SAMPLES) : N;
+            const aSamples = sampleHalfEdgeUniform(railA, lines);
+            const bSamples = sampleHalfEdgeUniform(railB, lines).slice().reverse();
+            for (let i = 0; i < lines; i++) {
                 sinks.rulingPositions.push(aSamples[i].clone());
                 sinks.rulingPositions.push(bSamples[i].clone());
             }

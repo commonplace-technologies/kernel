@@ -18,6 +18,7 @@
  * it before the step).
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -54,9 +55,9 @@ const cubicOf = (c: readonly (readonly [number, number, number])[]): BezierCurve
 /** Below this, two points are one: a share of the model's weld. */
 const zeroLength = (): number => toleranceContext.linearTimes(VERB_ZERO_LENGTH_LINEAR);
 
-function requireSpan(curve: BezierCurve, what: string): void {
+function requireSpan(curve: BezierCurve, rail: 'first' | 'second' | 'only'): void {
     if (curve.controls[0].distanceTo(curve.controls[3]) < zeroLength()) {
-        throw new VerbOperandError(`${what}: its two ends are the same point.`, 'degenerate-rail');
+        throw new VerbOperandError(say('degenerate-rail', { rail }));
     }
 }
 
@@ -171,7 +172,7 @@ export function makeDevelopable(
         check: () => {
             const m = mesh ?? activeMesh(ctx);
             const curve = cubicOf(params.rail);
-            requireSpan(curve, 'Make Developable: the rail');
+            requireSpan(curve, 'only');
             const f = params.family;
             const family: RulingFamily = f.kind === 'cylindrical'
                 ? { kind: 'cylindrical', offset: v3(f.offset) }
@@ -180,8 +181,7 @@ export function makeDevelopable(
             try {
                 makeDevelopablePartner(curve, family);
             } catch (e) {
-                const why = e instanceof Error ? ` ${e.message}` : '';
-                throw new VerbOperandError(`Make Developable: the ruling family is degenerate.${why}`, 'degenerate-ruling');
+                throw new VerbOperandError(say('degenerate-ruling'), undefined, e instanceof Error ? e.message : String(e));
             }
             return { m, curve, family };
         },
@@ -206,7 +206,7 @@ export const DEVELOPABLE_BRUSH_NAME = 'Developable Brush';
  * ADR-108 Layer 4 — what to change when the Brush's strip crosses itself.
  * @internal
  */
-export const DEVELOPABLE_BRUSH_SELF_CROSSING_HINT = 'Draw the two rails so they do not wind round each other.';
+export const DEVELOPABLE_BRUSH_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#developableBrush'));
 
 /**
  * The Brush's step module, loaded on first use (the chain decomposition
@@ -279,8 +279,8 @@ export function developableBrush(
             if (!loaded) throw new Error('Developable Brush: the step did not load.');
             const railA = cubicOf(params.railA);
             const railB = cubicOf(params.railB);
-            requireSpan(railA, 'Developable Brush: rail A');
-            requireSpan(railB, 'Developable Brush: rail B');
+            requireSpan(railA, 'first');
+            requireSpan(railB, 'second');
             const step = loaded.developableBrushStep(ctx.commandManager, m, railA, railB, undefined, { fitTolerance: params.fitTolerance });
             if (!step.committed || !step.kind) return { committed: false };
             const notice = loaded.developableBrushNotice(step);

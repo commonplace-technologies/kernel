@@ -10,7 +10,7 @@
  */
 import { toDegrees } from '../../math/Degrees';
 import type { PageDrawing, PageLine, PageText, PaperLayer } from '../../analysis/PaperCraft';
-import type { PageBezier, PageCurve, PagePoint } from '../../analysis/PageCurves';
+import { pageRadians, type PageBezier, type PageCurve, type PagePoint } from '../../analysis/PageCurves';
 import { principalAxes } from '../../analysis/PageCurveDraw';
 import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
 
@@ -19,7 +19,7 @@ import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
  * each is given (the cut red, a laser cutter's usual cut color).
  * @internal
  */
-export const PAPER_DXF_LAYERS: readonly DxfLayer[] = [
+const PAPER_DXF_LAYERS: readonly DxfLayer[] = [
     { name: 'cut', color: 1, lineType: 'Continuous' },
     { name: 'mountain', color: 5, lineType: 'DASHDOT' },
     { name: 'valley', color: 3, lineType: 'DASHED' },
@@ -52,9 +52,10 @@ export function curveEntities(c: PageCurve, layer: string): DxfEntity[] | null {
         case 'line':
             return [{ kind: 'line', layer, from: c.from, to: c.to }];
         case 'arc': {
-            if (Math.abs(c.sweepAngle) >= TURN) return [{ kind: 'circle', layer, center: c.center, radius: c.radius }];
-            const a = c.sweepAngle > 0 ? c.startAngle : c.startAngle + c.sweepAngle;
-            const start = wrapFrom(a, 0), end = wrapFrom(a + Math.abs(c.sweepAngle), 0);
+            if (Math.abs(c.sweepDegrees) >= 360) return [{ kind: 'circle', layer, center: c.center, radius: c.radius }];
+            const { start: a0, sweep } = pageRadians(c);
+            const a = sweep > 0 ? a0 : a0 + sweep;
+            const start = wrapFrom(a, 0), end = wrapFrom(a + Math.abs(sweep), 0);
             return [{ kind: 'arc' as const, layer, center: c.center, radius: c.radius, startDegrees: toDegrees(start), endDegrees: toDegrees(end) }];
         }
         case 'ellipse': {
@@ -68,9 +69,10 @@ export function curveEntities(c: PageCurve, layer: string): DxfEntity[] | null {
                 return Math.atan2((x * minorDir[0] + y * minorDir[1]) / ax.ry, (x * major[0] + y * major[1]) / (ax.rx * ax.rx));
             };
             const base = { kind: 'ellipse' as const, layer, center: c.center, majorAxis: major, ratio: ax.ry / ax.rx };
-            if (Math.abs(c.sweepAngle) >= TURN) return [{ ...base, startParam: 0, endParam: TURN }];
-            const ccwOnPage = ax.ccw === c.sweepAngle > 0;
-            const t0 = paramOf(c.startAngle), t1 = paramOf(c.startAngle + c.sweepAngle);
+            if (Math.abs(c.sweepDegrees) >= 360) return [{ ...base, startParam: 0, endParam: TURN }];
+            const { start: a0, sweep } = pageRadians(c);
+            const ccwOnPage = ax.ccw === sweep > 0;
+            const t0 = paramOf(a0), t1 = paramOf(a0 + sweep);
             const [s, e] = ccwOnPage ? [t0, t1] : [t1, t0];
             const start = wrapFrom(s, 0);
             return [{ ...base, startParam: start, endParam: wrapFrom(e, start) }];

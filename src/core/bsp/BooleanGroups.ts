@@ -19,12 +19,13 @@
  * cluster its own scale.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Box3, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { largestTolerance } from '../half-edge/ToleranceOps';
 import { activeWeldTolerance } from '../half-edge/Cutter';
-import { booleanChord, withBooleanScale, withOperandWeld } from './BooleanScale';
+import { booleanChord, shapeSpan, withBooleanScale, withOperandWeld } from './BooleanScale';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
 import { meshUnionOfParts } from '../half-edge/DisjointShells';
@@ -145,7 +146,7 @@ function shellBoxes(a: HalfEdgeMesh, b: HalfEdgeMesh): ShellBoxes | null {
     const boxes = bounded as Box3[];
     const joint = new Box3();
     for (const box of boxes) joint.union(box);
-    const reach = reachOf([a, b], joint.min.distanceTo(joint.max));
+    const reach = reachOf([a, b], shapeSpan([a, b]));
     if (!(reach >= 0) || !Number.isFinite(reach)) return null;
     return { sa, sb, boxes, grown: boxes.map((box) => box.clone().expandByScalar(reach)) };
 }
@@ -280,7 +281,7 @@ export function exactBooleanByGroups(
         stats.keptA += r.stats.keptA; stats.keptB += r.stats.keptB; stats.joined += r.stats.joined; stats.healed += r.stats.healed;
         for (const k of Object.keys(timings) as Array<keyof ExactBooleanTimings>) timings[k] += r.timings[k];
     }
-    if (parts.length === 0) return { kind: 'refused', stage: 'select', reason: 'empty-result', message: `The ${op} keeps no piece of either solid.`, timings };
+    if (parts.length === 0) return { kind: 'refused', stage: 'select', reason: 'empty-result', message: sentences(say('boolean.keeps-nothing', { op })), timings };
     const mesh = meshUnionOfParts(parts[0], parts.slice(1));
     // Shells of one operand that touch along an edge reach the engine with
     // its ring left out (`MeshBoolean.closedShellsWithoutRings`): two twin

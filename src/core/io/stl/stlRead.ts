@@ -32,11 +32,12 @@ import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
 import { hypot3 } from '../../math/hypot';
-import { STL_FIT_REL, stlFloat32Floor } from '../../math/tolerances/io';
+import { STL_FIT_REL, stlRoundingFloor } from '../../math/tolerances/io';
 import type { LengthUnit } from '../../kernelShapes';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
 import type { Writable } from '../../math/Writable';
+import { say, sentences } from '../../messages/say';
 
 /** @internal */
 export interface StlReadOptions {
@@ -172,7 +173,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         // Inches and feet are fitted and written in millimeters (STEP states them by conversion).
         const k = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT[unit] / METERS_PER_UNIT.mm;
         if (k !== 1) for (let i = 0; i < read.corners.length; i++) read.corners[i] *= k;
-        mesh = indexStl(read.corners, read.name ?? options.name);
+        mesh = indexStl(read.corners, read.name ?? options.name, read.roundoff);
     } catch (e) {
         return { ok: false, ...refusalFields('unreadable', e instanceof Error ? e.message : String(e)), ledger: [] };
     }
@@ -187,7 +188,13 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         big = Math.max(big, Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2]));
     }
     const size = hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
-    const tol = options.tolerance !== undefined ? options.tolerance / toFile : Math.max(STL_FIT_REL * size, stlFloat32Floor(big));
+    // Fitting allows the file's rounding at its largest coordinate. Triangles kept as the file states them need only
+    // the rounding at the part's own size: a small part far from the origin keeps its fine features.
+    const given = options.tolerance !== undefined ? options.tolerance / toFile : undefined;
+    const tol = given ?? Math.max(STL_FIT_REL * size, stlRoundingFloor(big, mesh.roundoff));
+    // Not the weld's least at the part's place (`stlWeld`): the corners were welded already, and a builder's weld as
+    // wide as that would draw a fine curve's short sides to points.
+    const keptTol = given ?? Math.max(STL_FIT_REL * size, stlRoundingFloor(Math.min(big, size), mesh.roundoff));
 
     const faces: Writable<StlFitReport['faces']> = { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 };
     const builtCounts: Writable<StlFitReport['built']> = { flat: 0, curved: 0 };
@@ -202,11 +209,11 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const fitted: { def: ImportDefinition; instances: ImportIR['instances']; component: number }[] = [];
     if (control) await ticker.step('parse', 1, 1);
     if (options.fit === false) {
-        for (let c = 0; c < mesh.components; c++) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'fitting was turned off' }); }
+        for (let c = 0; c < mesh.components; c++) { leftOver.push(c); report.unfitted.push({ component: c, reason: sentences(say('stl-fit.off')) }); }
     } else {
         if (control) await ticker.step('fit', 0, 1);
         // Fitted without the file's caps; a component the fit refuses keeps the file's own triangles.
-        const fitMesh = flipCaps(mesh, stlFloat32Floor(big));
+        const fitMesh = flipCaps(mesh, stlRoundingFloor(big, mesh.roundoff));
         const seg = segmentStl(fitMesh, tol, size || 1);
         const brep = buildStlBrep(fitMesh, seg, tol);
         report.moved = brep.moved * toFile;
@@ -236,10 +243,13 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
                     });
                 }
             } else {
-                for (const c of brep.shellComponent) { leftOver.push(c); report.unfitted.push({ component: c, reason: 'the STEP reader did not read the fitted shell back' }); }
+                for (const c of brep.shellComponent) { leftOver.push(c); report.unfitted.push({ component: c, reason: sentences(say('stl-fit.not-read-back')) }); }
             }
         }
     }
+    const fittedIds = new Set(fitted.map((f) => f.def.id));
+    /** The fit's tolerance where a fitted shell is built, else the file's own triangles' weld. */
+    const tolOf = (ir: ImportIR) => (ir.definitions.some((d) => fittedIds.has(d.id)) ? tol : keptTol);
     const compose = (dropped: ReadonlySet<number>): ImportIR => {
         const ir: ImportIR = {
             irVersion: 1, units: { unit: stepUnit, basis: `STL carries no unit; taken as ${unit}` }, format: 'stl',
@@ -257,7 +267,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         // Sides shorter than the checker's grid cell drawn to a point, as a shell's fallback's are: the checker
         // judges by the model's size and takes such a side for a repeated point. A triangle that still repeats
         // one is left out.
-        const cell = oracleTolerance(ir, { absoluteTolerance: tol });
+        const cell = oracleTolerance(ir, { absoluteTolerance: tolOf(ir) });
         soup.faces = collapseShortSides(soup.faces, hypot3(cell, cell, cell), 0).filter((f) => !badLoop(f.outer, cell));
         return ir;
     };
@@ -265,14 +275,18 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     if (fitted.length) await loadShellEvaluator();
     const owner = new Map(fitted.map((f) => [f.def.id, f.component]));
     // With a read control, built one definition at a time: the read gives the page turns and stops between them.
-    const build = (ir: ImportIR) => (control
-        ? buildCheckedThreeDmStreamed(checkThreeDm(ir, tol), ticker, () => {}, { objects: STEP_OBJECTS })
-        : buildCheckedThreeDm(checkThreeDm(ir, tol), { objects: STEP_OBJECTS }));
+    let builtTol = tol;
+    const build = (ir: ImportIR) => {
+        builtTol = tolOf(ir);
+        return control
+            ? buildCheckedThreeDmStreamed(checkThreeDm(ir, builtTol), ticker, () => {}, { objects: STEP_OBJECTS })
+            : buildCheckedThreeDm(checkThreeDm(ir, builtTol), { objects: STEP_OBJECTS });
+    };
     let checked = await build(compose(new Set()));
     // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them.
     const refusedFits = new Set((checked.built ?? []).filter((b) => b.status !== 'built' && owner.has(b.id)).map((b) => owner.get(b.id)!));
     if (refusedFits.size) {
-        for (const c of refusedFits) report.unfitted.push({ component: c, reason: 'the model checker refused the fitted body' });
+        for (const c of refusedFits) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.checker-refused')) });
         checked = await build(compose(refusedFits));
     }
     if (!checked.kept) return { ok: false, ...refusalFields('rejected', checked.ledger.map((e) => e.detail).join(' ')), ledger: checked.ledger };
@@ -280,19 +294,24 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     for (const b of checked.built) {
         const c = owner.get(b.id);
         // Built from the file's triangles after all: the shell's checks or the shell builder refused the fitted shell.
-        if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: 'the fitted shell did not pass its checks' });
-        else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: 'the shell builder refused the fitted shell' });
+        if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-checks')) });
+        else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-refused')) });
         if (b.status !== 'built' || !b.mesh) continue;
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
-        report.bodies.push({ bodyId: b.id, fitted: c !== undefined && !b.oracleFacetedShells && !b.facetedShells, tolerance: tol * toFile });
+        report.bodies.push({ bodyId: b.id, fitted: c !== undefined && !b.oracleFacetedShells && !b.facetedShells, tolerance: builtTol * toFile });
         for (const f of b.mesh.faces.values()) {
             if (!f.surface || f.surface.kind === 'planar') builtCounts.flat++; else builtCounts.curved++;
         }
     }
+    // Nothing built from a file that has triangles: a refusal with the checker's reasons, never an empty model.
+    if (!bodies.length) {
+        const why = [...checked.ledger.map((e) => e.detail), ...checked.built.filter((b) => b.status !== 'built' && b.detail).map((b) => b.detail!)];
+        return { ok: false, ...refusalFields('rejected', why.join(' ')), ledger: checked.ledger };
+    }
     const built = new Set(bodies.map((b) => b.id));
     const placements = placementsOf(checked.kept, (id) => built.has(id));
     for (const b of bodies) control?.onBody?.(b, placements.filter((p) => p.bodyId === b.id));
-    return { ok: true, bodies, placements, unit, tolerance: tol * toFile, report, ledger: checked.ledger };
+    return { ok: true, bodies, placements, unit, tolerance: builtTol * toFile, report, ledger: checked.ledger };
 }
 
 /**

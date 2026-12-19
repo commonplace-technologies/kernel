@@ -12,11 +12,12 @@ import { MESSAGES_EN } from './messagesEn';
 /**
  * The kind of a value a message reads: `text` (a name or word, written as
  * it is), `id` (an entity id), `number`, `distance` (a length, written by
- * the host's `formatDistance`) or `list` (strings, joined as the language
- * joins a list).
+ * the host's `formatDistance`), `list` (strings, joined as the language
+ * joins a list) or `term` (the key of a phrase entry, `term.…`, or a list
+ * of such keys, written in the same language).
  * @internal
  */
-export type ParamKind = 'text' | 'id' | 'number' | 'distance' | 'list';
+export type ParamKind = 'text' | 'id' | 'number' | 'distance' | 'list' | 'term';
 
 /**
  * One catalog entry.
@@ -48,7 +49,7 @@ type English = typeof MESSAGES_EN;
  */
 export type MessageKey = keyof English & string;
 
-type ValueOf<K> = K extends 'number' | 'distance' ? number : K extends 'list' ? readonly string[] : string;
+type ValueOf<K> = K extends 'number' | 'distance' ? number : K extends 'list' ? readonly string[] : K extends 'term' ? string | readonly string[] : string;
 
 /**
  * The values the entry `K` reads, typed by their kinds.
@@ -69,12 +70,15 @@ export interface Said<C extends string = string> {
     readonly params: Readonly<Record<string, MessageValue>>;
 }
 
-type CodeOf<K extends string> = K extends `${string}/${infer C}` ? C : K;
+type Unvaried<K extends string> = K extends `${infer C}#${string}` ? C : K;
+type CodeOf<K extends string> = Unvaried<K extends `${string}/${infer C}` ? C : K>;
 
 /**
  * Raise `key` with its values: `say('offset.face-too-far', { limit })`.
- * The key is a code, or `verb/code` for one verb's own sentence (the code
- * is then the part after the slash). TypeScript holds the values to the
+ * The key is a code, `verb/code` for one verb's own sentence (the code
+ * is then the part after the slash), or `code#variant` for one of a code's
+ * sentences that no value chooses between (the code is the part before
+ * the `#`). TypeScript holds the values to the
  * entry: a missing, extra or misnamed one does not compile.
  * @internal
  */
@@ -82,8 +86,7 @@ export function say<K extends MessageKey>(
     key: K,
     ...params: English[K] extends { readonly params: object } ? [MessageParams<K>] : []
 ): Said<CodeOf<K>> {
-    const slash = key.lastIndexOf('/');
-    const code = (slash < 0 ? key : key.slice(slash + 1)) as CodeOf<K>;
+    const code = key.slice(key.lastIndexOf('/') + 1).split('#')[0] as CodeOf<K>;
     return { code, key, params: (params[0] ?? {}) as Readonly<Record<string, MessageValue>> };
 }
 
@@ -108,11 +111,26 @@ function entryFor(said: Said, catalog: MessageCatalog | undefined): MessageEntry
  * reads as its code.
  * @internal
  */
-export function renderSaid(said: Said, opts: RenderOptions = {}): { message: string; detail?: string } {
-    const entry = entryFor(said, opts.catalog);
+export function renderSaid(said: Said, given: RenderOptions = {}): { message: string; detail?: string } {
+    const entry = entryFor(said, given.catalog);
     if (!entry) return { message: said.code };
+    const opts: RenderOptions = { ...given, term: (key, params) => {
+        const phrase = entryFor({ code: key, key, params }, given.catalog);
+        return phrase ? formatMessage(phrase.message, params, opts) : null;
+    } };
     const message = formatMessage(entry.message, said.params, opts);
     return entry.detail ? { message, detail: formatMessage(entry.detail, said.params, opts) } : { message };
+}
+
+/**
+ * The whole text of `said` as one string: its `message`, then its
+ * `detail`. Results and notices carry this until `detail` is a field of
+ * their own (phase 3 of the strings plan, with 0.2.0).
+ * @internal
+ */
+export function sentences(said: Said, opts: RenderOptions = {}): string {
+    const { message, detail } = renderSaid(said, opts);
+    return detail ? `${message} ${detail}` : message;
 }
 
 /**

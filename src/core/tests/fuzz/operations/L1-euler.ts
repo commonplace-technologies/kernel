@@ -98,7 +98,7 @@ export const makeEdgeVertexOp: FuzzOp<{ baseIdx: number; pos: [number, number, n
  * the simpler `addVertex` / `makeEdgeVertex` precursors.
  * @internal
  */
-export const makeFaceEdgeOp: FuzzOp<{ aIdx: number; bIdx: number }> = {
+const makeFaceEdgeOp: FuzzOp<{ aIdx: number; bIdx: number }> = {
     name: 'makeFaceEdge',
     layer: 1,
     weight: 3,
@@ -258,7 +258,7 @@ const SPLIT_END_INSET = 0.1;
  * (`pastConicEnds`).
  * @internal
  */
-export const splitEdgeOp: FuzzOp<{ edgeIdx: number; pos: [number, number, number] }> = {
+const splitEdgeOp: FuzzOp<{ edgeIdx: number; pos: [number, number, number] }> = {
     name: 'splitEdge',
     writesPositions: true,
     layer: 1,

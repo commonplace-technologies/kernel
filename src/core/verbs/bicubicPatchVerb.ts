@@ -16,6 +16,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { VerbOperandError, activeMesh, runMeshVerb, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { PATCH_CODES } from './verbCodes';
 import { UNIT_ZERO_SQ } from '../math/tolerances/basis';
+import { say } from '../messages/say';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -69,12 +70,12 @@ export function bicubicPatch(ctx: MeshVerbContext, params: BicubicPatchParams, r
         check: () => {
             const [c00, c30, c03, c33] = [controls[0], controls[12], controls[3], controls[15]];
             if (c00.distanceToSquared(c30) < UNIT_ZERO_SQ && c00.distanceToSquared(c03) < UNIT_ZERO_SQ && c00.distanceToSquared(c33) < UNIT_ZERO_SQ) {
-                throw new VerbOperandError('The four corner controls coincide: the patch has no area.', 'degenerate-patch');
+                throw new VerbOperandError(say('degenerate-patch'));
             }
         },
         mutate: (m): string => {
             const face = makeRationalBezierBicubicPatchFace(m, controls, params.weights);
-            if (!face) throw new VerbOperandError('The patch constructor declined these controls and weights.', 'patch-rejected');
+            if (!face) throw new VerbOperandError(say('patch-rejected'));
             return face.id;
         },
     }, run);

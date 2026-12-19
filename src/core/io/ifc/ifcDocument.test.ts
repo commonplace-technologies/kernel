@@ -192,7 +192,7 @@ describe('IfcDocument.toPart21: written back, read again, the same entities', ()
         const b = docOf(written);
         expectSame(a, b);
         expect(b.toPart21()).toBe(written);
-        expect(a.entity(1)?.attributes.map((v) => (v.k === 'str' ? v.v : null))).toEqual(['plain', "It's", 'back\\slash', 'été', '😀', '']);
+        expect(a.entity(1)?.attributes.map((v) => (v.kind === 'str' ? v.v : null))).toEqual(['plain', "It's", 'back\\slash', 'été', '😀', '']);
         expect(a.entity(4)?.parts?.map((p) => p.type)).toEqual(['BOUNDED_CURVE', 'B_SPLINE_CURVE', 'CURVE']);
         const c = new IfcDocument(structuredClone(a.toParts()));
         expect(c.entity(4)?.parts?.[1].attributes).toEqual(a.entity(4)?.parts?.[1].attributes);
@@ -206,7 +206,7 @@ describe('IfcDocument.toPart21: written back, read again, the same entities', ()
         expect(doc.entityCount).toBe(entityLines(new TextDecoder().decode(bytes)));
         expectSame(doc, docOf(doc.toPart21()));
         for (const e of read.elements) {
-            expect(doc.entity(e.entity)?.attributes[0]).toEqual({ k: 'str', v: e.globalId });
+            expect(doc.entity(e.entity)?.attributes[0]).toEqual({ kind: 'str', v: e.globalId });
             expect(doc.byGlobalId(e.globalId)?.id).toBe(e.entity);
         }
         const bare = await readIfcBodies(bytes, { document: false });

@@ -27,6 +27,9 @@ import { hypot2 } from '../math/hypot';
 /** `sin` of the largest angle between a conic's plane and the face's for it to be read exactly (else its chords). */
 const PARALLEL_SIN = ANGULAR_RESOLUTION;
 
+/** How many times its ends' miss off the conic (in unit-circle coordinates) a chord must span for its cap to be read. */
+const CHORD_PER_END_MISS = 8;
+
 /**
  * A conic piece's cap, in unit-circle coordinates `q = M · (p − c)`, with
  * its bounding box in the loop's 2D frame.
@@ -95,6 +98,15 @@ export function conicCaps(
         const pa = poly[(i - 1 + poly.length) % poly.length], pb = poly[i];
         const [ax, ay] = toUnit(pa[0], pa[1]);
         const [bx, by] = toUnit(pb[0], pb[1]);
+        // Ends read off the conic by more than a fraction of the chord between
+        // them do not say which side of it the piece runs: a box corner on a
+        // cylinder ruling, met by a face 1.5e-7 rad off the axis, is an
+        // ellipse 1.3e7 across whose piece turns 1.7e-7 while its end vertex
+        // stands 4e-7 off it (fuzz hunt d51db0e2ea, run 73). The cap was read
+        // on the center's side, a strip half the cylinder wide. Its sag is
+        // under the ends' miss, so its chord stands.
+        const miss = Math.abs(hypot2(ax, ay) - 1) + Math.abs(hypot2(bx, by) - 1);
+        if (!(hypot2(bx - ax, by - ay) > CHORD_PER_END_MISS * miss)) continue;
         const centerSide = Math.sign((bx - ax) * -ay - (by - ay) * -ax);
         if (centerSide === 0) continue;
         // The cap lies within the box of the chord's ends and the arc's midpoint, padded by the sag.

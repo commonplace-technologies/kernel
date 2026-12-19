@@ -44,6 +44,7 @@ import { checkEllipseEdges, curveEndTolerance } from './CurveEndChecks';
 import { vertexCheckBand } from './TouchBand';
 export { checkEllipseEdges };
 import { pointInBoundedLoop2D, bounds2D, type Point2D } from './PointInLoop2D';
+import { ruledOuterLoopTest } from './RuledLoopContainment';
 import { conicCrossing, conicLoopTest } from './ConicLoopContainment';
 import { isLangRoschelDevelopable } from '../math/BezierMath';
 import { firstFormTangentDevelopable } from '../math/TangentDevelopableMath';
@@ -1691,8 +1692,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
             }
         }
 
-        // 8d: each inner loop lies inside the outer loop (planar only).
-        // Uses vertex[0] of the inner loop as the sample point; the
+        // 8d: each inner loop lies inside the outer loop (planar only). Uses vertex[0] of the inner loop as the sample point; the
         // inner loop is expected to be topologically disconnected from
         // the outer loop boundary, so any of its vertices is strictly
         // inside or strictly outside the outer polygon.
@@ -1706,9 +1706,9 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                 ? outerDensified
                 : outerCurvedRing ?? outerVerts.map(v => v.position);
             const planeNormal = outerShort ? outerNormal.clone().normalize() : outerNormal;
-            // Its arcs and ellipses are read exactly, not as their chords: a hole nearer the rim than the
-            // chord sag would test "outside" (a gear's tooth tips 15 µm inside a disc, ABC 00060961).
-            const insideOuter = (outerShort || outerCurvedRing ? conicLoopTest(outerEdges, planeNormal) : null)
+            // Its arcs and ellipses are read exactly, not as their chords: a hole nearer the rim than the chord sag would test
+            // "outside" (a gear's tooth tips 15 µm inside a disc, ABC 00060961). A curved ruled face is read in its (u, v).
+            const insideOuter = (outerShort || outerCurvedRing ? conicLoopTest(outerEdges, planeNormal) : ruledOuterLoopTest(mesh, face, outerEdges))
                 ?? planarPolygonTest(polyPoints, planeNormal);
             // Each inner loop's ring and its containment test, made once
             // for the pairwise 8f check (null: a developed loop, skipped).

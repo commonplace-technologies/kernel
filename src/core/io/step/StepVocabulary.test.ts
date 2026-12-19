@@ -754,6 +754,7 @@ const RAIL_CASES: Record<RailCurveValue['type'], () => FaceCase> = {
     'patch-intersection': () => {
         // The line where a sheet z = h meets the sheet y = 1, as a chart of
         // two rail-pair surfaces; rail B is rail A lifted by 0.7 (a shift's wall).
+        // The two lines lie in the plane y = 1, so the face is written as that plane.
         const sheet = (z: number): RailPairValue => ({
             railA: { type: 'segment', a: P(0, 0, z), b: P(2, 0, z) }, railB: { type: 'segment', a: P(0, 2, z), b: P(2, 2, z) },
         });
@@ -764,7 +765,7 @@ const RAIL_CASES: Record<RailCurveValue['type'], () => FaceCase> = {
             nodes: [0, 0.5, 1].map((u) => [u, 0.5, u, (z + 1) / 2] as [number, number, number, number]),
             points: [0, 0.5, 1].map((u) => P(2 * u, 1, z)),
         });
-        return trimmedRailSheet('rails: a chart of two sheets and its lift', chart(0), chart(0.7), 'fitted');
+        return trimmedRailSheet('rails: a chart of two sheets and its lift', chart(0), chart(0.7), 'exact', 'PLANE');
     },
 };
 

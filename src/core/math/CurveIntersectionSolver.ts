@@ -8,6 +8,7 @@
  * that module's header for what every solver here answers and how.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import type {
     ArcCurve, DevelopedArcTrim, EdgeCurve, EllipseCurve, SurfaceIntersectionCurve, PatchIntersectionCurve, RowEdgeCurve, SurfaceTrim, UVArc, UVLine,
@@ -66,15 +67,11 @@ import { hypot2 } from './hypot';
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
-const messages: Record<CurveIntersectionUnsupportedReason, string> = {
-    'host-unresolved': 'This curve lies on a face that no longer has a surface to evaluate, so where it crosses other curves cannot be found.',
-    'evaluator-not-loaded': 'The exact geometry for these curves is still loading. Try again in a moment.',
-    'unresolved-topology': 'These two curves run so close to each other in so many places that their crossings could not be told apart.',
-    'unsupported-kind': 'Crossings with this kind of curve are not supported yet.',
-};
+/** The sentence for each refusal: the catalog's entry under the reason's own code. */
+const messageOf = (reason: CurveIntersectionUnsupportedReason): string => sentences(say(reason));
 
 function unsupported(reason: CurveIntersectionUnsupportedReason): CurveIntersectionResult {
-    return { kind: 'unsupported', reason, message: messages[reason] };
+    return { kind: 'unsupported', reason, message: messageOf(reason) };
 }
 
 /** Two segments are parallel under this `sin²` and are tested for overlap first. */

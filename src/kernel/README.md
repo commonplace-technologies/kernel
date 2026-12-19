@@ -128,7 +128,7 @@ panel above and every face of the result still lays flat exactly
 | Body | `HalfEdgeMesh` and its entity types |
 | Shapes | `draw.line`, `draw.arc`, `draw.rectangle`, `draw.cuboid` and the rest of `draw` |
 | Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `foldLayers`, `checkFlatFold`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSvg`, `paperPdf` |
-| Materials | `readMaterialLibrary`, `validateMaterial`, `materialFromSheetStock`, `sheetStockFromMaterial`, `checkMaterialBuild`, `checkMaterialBend`, `checkMaterialTwist` |
+| Materials | `validateMaterialLibrary`, `validateMaterial`, `materialFromSheetStock`, `sheetStockFromMaterial`, `checkMaterialBuild`, `checkMaterialBend`, `checkMaterialTwist` |
 | Drawings | `viewDrawing` (a model drawn from a direction, hidden lines removed), `viewStyles`, `paperPagesPdf` |
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |

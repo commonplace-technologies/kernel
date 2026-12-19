@@ -14,6 +14,7 @@
  * re-exports them.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
@@ -36,8 +37,7 @@ export const SKIN_NAME = 'Skin';
  * straight lines meet: the two edges run in ways that make them cross).
  * @internal
  */
-export const SKIN_SELF_CROSSING_HINT =
-    'Skin edges that do not wind round each other, or split one edge and skin the parts.';
+export const SKIN_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#skin'));
 
 /**
  * What the kernel's refusal of a rail pair reads as (the Skin tool's
@@ -217,13 +217,13 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
             const rail = (id: string): HalfEdge => {
                 const he = m.halfEdges.get(id);
                 const side = he ? boundarySideOf(he) : null;
-                if (!side) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
+                if (!side) throw new VerbOperandError(say('unknown-edge', { edge: id }));
                 return side;
             };
             const railA = rail(params.firstRailEdgeId);
             const railB = rail(params.secondRailEdgeId);
             if (edgeOf(railA) === edgeOf(railB)) {
-                throw new VerbOperandError('Skin: the two rails are the same edge; pick two different edges.', 'same-edge');
+                throw new VerbOperandError(say('skin/same-edge'));
             }
             return { m, railA, railB };
         },
@@ -231,7 +231,7 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
             const step = skinStep(ctx.commandManager, m, railA, railB);
             if (!step.committed || !step.face) return { committed: false };
             // Two skew rails make a twisted face on purpose (§6 rule 1: say so).
-            if (notPaper(m, [step.face]).length > 0) notify(notPaperNotice('skin.not-developable', 'Skin', 1));
+            if (notPaper(m, [step.face]).length > 0) notify(notPaperNotice('skin.not-developable', 1));
             return { committed: true, value: { faceId: step.face.id } };
         },
     }, run);

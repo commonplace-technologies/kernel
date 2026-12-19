@@ -3,6 +3,7 @@
  * developable touching the skin along a course's edge, as exact cone and
  * cylinder pieces, built as faces by the Developable Brush's builder.
  */
+import { sentences } from '../../messages/say';
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh, type Face } from '../../half-edge/HalfEdgeMesh';
@@ -23,9 +24,9 @@ function course(mesh: HalfEdgeMesh, faces: Face[], z: number, side: Vector3, w0:
     const edge = fitSectionEdge(skin, polys[0], plane, 0.0005);
     if (typeof edge === 'string') throw new Error(edge);
     const ruled = ruleEdge(skin, edge, side);
-    if ('ok' in ruled) throw new Error(ruled.reason);
+    if ('ok' in ruled) throw new Error(sentences(ruled.reason));
     const chain = courseChain(ruled, w0);
-    if (!chain.ok) throw new Error(chain.reason);
+    if (!chain.ok) throw new Error(sentences(chain.reason));
     return { skin, ruled, chain };
 }
 

@@ -101,7 +101,7 @@ import {
     decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh,
 } from '${manifest.name}';
 import { Matrix4 } from '${manifest.name}/math';
-import { readMaterialLibrary, sheetStockFromMaterial, checkMaterialBuild } from '${manifest.name}/fabrication';
+import { validateMaterialLibrary, sheetStockFromMaterial, checkMaterialBuild } from '${manifest.name}/fabrication';
 import plywood from '${manifest.name}/materials/plywood.json' with { type: 'json' };
 import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
@@ -173,10 +173,10 @@ check(developed.ok && kernelQuery(sheet).counts().faceCount === 1 && validate(sh
 
 // Materials as data: a starter library the package ships, read and checked
 // against the developed face. The kernel picks no material; the caller does.
-const library = readMaterialLibrary(plywood);
+const library = validateMaterialLibrary(plywood);
 check(library.errors.length === 0 && library.materials.length > 0, 'the plywood library did not read: ' + JSON.stringify(library.errors));
 const ply = library.materials[0];
-check(typeof sheetStockFromMaterial(ply) !== 'string', 'a plywood material is not a sheet stock');
+check(sheetStockFromMaterial(ply).ok, 'a plywood material is not a sheet stock');
 const built = checkMaterialBuild(sheet, { faceId: kernelQuery(sheet).faceIds()[0], material: ply });
 check(built !== null && built.buildClass === 'developable' && built.bend !== null, 'the developed face was not checked against plywood');
 
@@ -189,7 +189,7 @@ check(typeof decomposeNurbsSurfaceToRationalBezierPatches === 'function', 'exper
 // The STEP package: write the box, read it back, and edit what was read with
 // a kernel verb. The body it returns is this kernel's HalfEdgeMesh, not a copy's.
 const file = writeStep([{ mesh }], { name: 'box', units: 'mm', timestamp: new Date(0) });
-check(file.summary.solids === 1, 'writeStep wrote ' + file.summary.solids + ' solids');
+check(file.ok && file.ledger.every((e) => e.stage === 'write' && e.effect === 'kept'), 'writeStep wrote the box inexactly: ' + JSON.stringify(file.ledger));
 const back = await readStep(new TextEncoder().encode(file.text));
 if (!back.ok) throw new Error('readStep refused its own file: ' + back.error.message);
 check(back.unit === 'mm' && back.bodies.length === 1, 'readStep read ' + back.bodies.length + ' bodies in ' + back.unit);
@@ -246,13 +246,13 @@ const square = JSON.stringify({
     edges_foldAngle: [0, 0, 0, 0, 90],
     faces_vertices: [[0, 1, 2], [0, 2, 3]],
 });
-const foldRead = readFold(square);
+const foldRead = await readFold(square);
 check(foldRead.ok && kernelQuery(foldRead.mesh).faceIds().length === 2, 'readFold did not read the square as two faces');
 const foldWritten = writeFold(foldRead.mesh, { units: 'mm' });
 check(foldWritten.ok, 'writeFold refused the square: ' + (foldWritten.ok ? '' : foldWritten.error.message));
 const foldBack = JSON.parse(foldWritten.text);
 check(foldBack.edges_assignment.filter((/** @type {string} */ a) => a === 'V').length === 1 && foldBack.edges_foldAngle.includes(90), 'the valley crease did not come back');
-check(readFold(foldWritten.text).ok, 'readFold refused what writeFold wrote');
+check((await readFold(foldWritten.text)).ok, 'readFold refused what writeFold wrote');
 console.log('kernel-package-smoke: a FOLD read and write ran through', '${foldManifest.name}');
 
 // STL: a cylinder 20 mm across and 50 mm tall in 32 facets, read back as an exact cylinder.
@@ -270,17 +270,18 @@ facets.forEach((t, i) => t.forEach((p, k) => p.forEach((x, a) => view.setFloat32
 const stlRead = await readStl(stlBytes);
 check(stlRead.ok && stlRead.report.faces.cylinder === 1 && stlRead.bodies.length === 1, 'readStl did not fit the cylinder');
 const stlWritten = writeStl(stlRead.bodies);
-check(stlWritten.triangles > 32 && stlWritten.skippedFaces === 0 && stlWritten.bytes.length === 84 + 50 * stlWritten.triangles, 'writeStl did not write the cylinder');
+check(stlWritten.ok && !stlWritten.ledger.some((e) => e.effect === 'lost' && e.subject === 'faces') && (stlWritten.bytes.length - 84) / 50 > 32, 'writeStl did not write the cylinder');
 const stlVolume = computeMassProperties(stlRead.bodies[0].mesh).volume ?? NaN;
 check(Math.abs(stlVolume / (Math.PI * 0.01 * 0.01 * 0.05) - 1) < 1e-6, 'the fitted cylinder has the volume ' + stlVolume);
 console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and written back through', '${stlManifest.name}');
 
 // DXF: a 40 mm square with a 10 mm hole written, read back, and drawn into a model as a face with a hole.
-const dxfText = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
+const dxfWritten = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
     { kind: 'polyline', layer: 'cut', points: [[0, 0], [40, 0], [40, 40], [0, 40]], closed: true },
     { kind: 'circle', layer: 'cut', center: [20, 20], radius: 5 },
 ] });
-const dxfRead = readDxf(dxfText);
+check(dxfWritten.ok && dxfWritten.ledger.some((e) => e.stage === 'write' && e.subject === 'units'), 'writeDxf did not write the square, or gave no ledger');
+const dxfRead = await readDxf(dxfWritten.text);
 check(dxfRead.ok && dxfRead.version === 'AC1015' && dxfRead.drawing.entities.length === 2, 'readDxf did not read what writeDxf wrote');
 const dxfMesh = new HalfEdgeMesh();
 const dxfDrawn = await drawDxf(meshVerbContext(dxfMesh), dxfRead.drawing);

@@ -19,10 +19,9 @@ import type { CommandExecutor } from '../commands/Command';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { loftFaceThroughProfiles, loftFaceToProfile } from '../half-edge/Loft';
-import { LOFT_RAIL_REFUSAL, LoftRailRefusal, loftAlongRails } from '../half-edge/LoftRails';
+import { LoftRailRefusal, loftAlongRails } from '../half-edge/LoftRails';
 import { loftRailInputs, loftRailsInSelection } from '../half-edge/LoftRailChain';
 import {
-    LOFT_CURVED_UNPAIRED,
     LoftCorrespondenceError,
     buildLoftTargetPositions,
     buildLoftTargetPositionsBySampling,
@@ -39,6 +38,7 @@ import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { loadPaperCheck, newFacesNotPaper, notPaperNotice } from './paperNotice';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { LOFT_CODES } from './verbCodes';
+import { say, sentences, type MessageKey, type Said } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -51,16 +51,14 @@ export const LOFT_NAME = 'Loft';
  * pair up so that the strips between them run through each other).
  * @internal
  */
-export const LOFT_SELF_CROSSING_HINT =
-    'Loft between profiles whose corners run the same way round, or add a profile between them.';
+export const LOFT_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#loft'));
 
 /**
  * ADR-027 L4 — what a loft along rails says when it has walls it could
- * not carry exactly (`LoftRailPlan.faceted`).
+ * not carry exactly (`LoftRailPlan.faceted`), read from the message catalog.
  * @internal
  */
-export const LOFT_RAIL_FACETED_NOTICE =
-    'Loft: the rail is exact, but the walls beside it are faceted at 15° — an arc or ellipse rail is followed exactly only when the profiles are the same shape along it.';
+export const LOFT_RAIL_FACETED_NOTICE = sentences(say('loft.rail-faceted'));
 
 /**
  * What {@link loftStep} lofts: the source profile, the target profile(s)
@@ -92,7 +90,7 @@ export interface LoftStepOperands {
 
 /**
  * Why {@link loftStep} did not commit, when the loft itself refused (not
- * the gate). `message` is the line the tool shows after `Loft failed: `.
+ * the gate): the refusal, written at the verb's boundary.
  * @internal
  */
 export interface LoftStepError {
@@ -102,7 +100,10 @@ export interface LoftStepError {
      * `rail-curve-kind`, `rails-share-corner`), or `kernel-rejected`.
      */
     code: string;
-    message: string;
+    /** The refusal, from the message catalog. */
+    said: Said;
+    /** Internal text, for bug reports, when the loft threw a reason no refusal names. */
+    internal?: string;
 }
 
 /**
@@ -113,17 +114,20 @@ export interface LoftStepResult {
     committed: boolean;
     /** The undo step, when it committed (the imprint's subject). */
     command?: SnapshotCommand;
-    /** Rail intervals whose walls are faceted ({@link LOFT_RAIL_FACETED_NOTICE}). */
+    /** Rail intervals whose walls are faceted (the `loft.rail-faceted` notice). */
     faceted: number;
     /** Why the loft refused; absent when it committed or the gate refused it. */
     error?: LoftStepError;
 }
 
-function codeOf(err: unknown): string {
-    if (err instanceof LoftRailRefusal) return err.code;
-    if (err instanceof LoftCorrespondenceError) return 'uncorrespondable-profiles';
-    return 'kernel-rejected';
+function errorOf(err: unknown): LoftStepError {
+    if (err instanceof LoftRailRefusal) return { code: err.code, said: say(err.code) };
+    if (err instanceof LoftCorrespondenceError) return { code: err.said.code, said: err.said };
+    return { code: 'kernel-rejected', said: say('loft/kernel-rejected'), internal: err instanceof Error ? err.message : String(err) };
 }
+
+/** The step's refusal for a source profile gone from the mesh. */
+const sourceGone = (face: string): LoftStepError => ({ code: 'unknown-face', said: say('unknown-face', { face }) });
 
 /**
  * Loft as ONE {@link SnapshotCommand} named `Loft`, through the W13 gate:
@@ -147,7 +151,7 @@ export function loftStep(
     const sourceStart = mesh.faces.get(sourceFaceId);
     const targets = targetFaceIds.map((id) => mesh.faces.get(id));
     if (!sourceStart || targets.length === 0 || targets.some((t) => !t)) {
-        return { committed: false, faceted: 0, error: { code: 'unknown-face', message: 'source profile no longer exists' } };
+        return { committed: false, faceted: 0, error: sourceGone(sourceFaceId) };
     }
     return targets.length === 1
         ? pairwiseStep(commandManager, mesh, sourceStart, targets[0]!, operands, rails)
@@ -193,7 +197,7 @@ function pairwiseStep(
     // to its paired edge, so the profiles must pair edge for edge.
     const curved = loftFaceHasCurvedEdge(mesh, sourceStart) || loftFaceHasCurvedEdge(mesh, targetFace);
     if (curved && (S !== T || rails.length > 0)) {
-        return { committed: false, faceted: 0, error: { code: 'curved-unpaired', message: LOFT_CURVED_UNPAIRED } };
+        return { committed: false, faceted: 0, error: { code: 'curved-unpaired', said: say('curved-unpaired') } };
     }
 
     // Phase L2 auto-correspondence. The anchors are world positions,
@@ -233,8 +237,8 @@ function pairwiseStep(
         () => {
             const sourceFace = mesh.faces.get(sourceFaceId);
             if (!sourceFace) {
-                error = { code: 'unknown-face', message: 'source profile no longer exists' };
-                throw new Error(error.message);
+                error = sourceGone(sourceFaceId);
+                throw new Error(error.code);
             }
             let targetPositions: Vector3[] | null;
             let targetCurves: (EdgeCurve | null)[] | undefined;
@@ -247,15 +251,12 @@ function pairwiseStep(
                     targetPositions = built;
                 }
             } catch (err) {
-                error = { code: codeOf(err), message: err instanceof Error ? err.message : String(err) };
+                error = errorOf(err);
                 throw err; // SnapshotCommand rolls the mesh back atomically.
             }
             if (!targetPositions) {
-                error = {
-                    code: 'degenerate-profile',
-                    message: 'could not pair / sample profile corners (degenerate or zero-perimeter loop)',
-                };
-                throw new Error(error.message);
+                error = { code: 'degenerate-profile', said: say('degenerate-profile') };
+                throw new Error(error.code);
             }
             let loft: { sideFaces: Face[] };
             try {
@@ -273,7 +274,7 @@ function pairwiseStep(
                     loft = loftFaceToProfile(mesh, sourceFace, targetPositions, { targetCurves });
                 }
             } catch (err) {
-                error = { code: codeOf(err), message: err instanceof Error ? err.message : String(err) };
+                error = errorOf(err);
                 throw err;
             }
             recordLoftResamples(mesh, loft.sideFaces, sourceCorners);
@@ -303,7 +304,7 @@ function chainStep(
     rails: readonly (readonly string[])[],
 ): LoftStepResult {
     if ([sourceStart, ...targets].some((f) => loftFaceHasCurvedEdge(mesh, f))) {
-        return { committed: false, faceted: 0, error: { code: 'curved-unpaired', message: LOFT_CURVED_UNPAIRED } };
+        return { committed: false, faceted: 0, error: { code: 'curved-unpaired', said: say('curved-unpaired') } };
     }
     const consumeIds = new Set<string>();
     for (const target of targets) {
@@ -326,8 +327,8 @@ function chainStep(
             try {
                 const src = mesh.faces.get(sourceFaceId);
                 if (!src) {
-                    error = { code: 'unknown-face', message: 'source profile no longer exists' };
-                    throw new Error(error.message);
+                    error = sourceGone(sourceFaceId);
+                    throw new Error(error.code);
                 }
                 const sv = mesh.getFaceVertices(src);
                 const sAnchor = nearestLoftCornerIndex(sv, sourceAnchor);
@@ -340,11 +341,8 @@ function chainStep(
                     const tAnchor = onRail >= 0 ? onRail : nearestLoftCornerIndex(tv, alongsideAnchor(prevAnchor, prevVerts, tv));
                     const ring = buildLoftTargetPositions(sv, sAnchor, tv, tAnchor);
                     if (!ring) {
-                        error = {
-                            code: 'degenerate-profile',
-                            message: 'could not pair profile corners (degenerate or zero-perimeter loop)',
-                        };
-                        throw new Error(error.message);
+                        error = { code: 'degenerate-profile', said: say('degenerate-profile') };
+                        throw new Error(error.code);
                     }
                     rings.push(ring);
                     prevAnchor = tv[tAnchor].position.clone();
@@ -360,7 +358,7 @@ function chainStep(
                 }
                 mesh.deleteEntities(consumeIds);
             } catch (err) {
-                error ??= { code: codeOf(err), message: err instanceof Error ? err.message : String(err) };
+                error ??= errorOf(err);
                 throw err; // SnapshotCommand rolls the mesh back atomically.
             }
         },
@@ -454,16 +452,16 @@ export function loft(ctx: MeshVerbContext, params: LoftParams, run?: VerbRunOpti
             const m = target ?? activeMesh(ctx);
             const ids = [params.sourceFaceId, ...params.targetFaceIds];
             for (const id of ids) {
-                if (!m.faces.has(id)) throw new VerbOperandError(`There is no face ${id} in the mesh.`, 'unknown-face');
+                if (!m.faces.has(id)) throw new VerbOperandError(say('unknown-face', { face: id }));
             }
             if (new Set(ids).size !== ids.length) {
-                throw new VerbOperandError('Loft: each profile can be named once; pick a different face for each.', 'same-face');
+                throw new VerbOperandError(say('loft/same-face'));
             }
             const resolved = resolveLoftOperands(m, new Set(ids));
             if (resolved.kind !== 'complete') {
                 // Two or more distinct faces never resolve as `partial`.
                 const reason = resolved.kind === 'none' ? resolved.reason : 'empty';
-                throw new VerbOperandError(LOFT_OPERAND_REFUSAL[reason], reason);
+                throw new VerbOperandError(say(LOFT_OPERAND_REFUSAL[reason]));
             }
             const source = resolved.source;
             const last = resolved.targets[resolved.targets.length - 1];
@@ -471,23 +469,23 @@ export function loft(ctx: MeshVerbContext, params: LoftParams, run?: VerbRunOpti
             const railEdgeIds = params.railEdgeIds ?? [];
             for (const id of railEdgeIds) {
                 const h = m.halfEdges.get(id);
-                if (!h) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
+                if (!h) throw new VerbOperandError(say('unknown-edge', { edge: id }));
                 if (h.face !== null || (h.twin && h.twin.face !== null)) {
-                    throw new VerbOperandError(LOFT_RAIL_REFUSAL['rail-not-a-wire'], 'rail-not-a-wire');
+                    throw new VerbOperandError(say('rail-not-a-wire'));
                 }
             }
             const chains = loftRailsInSelection(m, new Set(railEdgeIds), source, last);
-            if (typeof chains === 'string') throw new VerbOperandError(LOFT_RAIL_REFUSAL[chains], chains);
+            if (typeof chains === 'string') throw new VerbOperandError(say(chains));
 
             const corner = (face: Face, id: string | undefined, fallback: Vector3): Vector3 => {
                 if (id === undefined) return fallback;
                 const v = m.getFaceVertices(face).find((x) => x.id === id);
-                if (!v) throw new VerbOperandError(`Vertex ${id} is not a corner of face ${face.id}.`, 'unknown-corner');
+                if (!v) throw new VerbOperandError(say('unknown-corner', { vertex: id, face: face.id }));
                 return v.position.clone();
             };
             const sourceAnchor = corner(source, params.sourceCornerId, m.getFaceVertices(source)[0].position.clone());
             if (params.targetCornerId !== undefined && resolved.targets.length > 1) {
-                throw new VerbOperandError('Loft: a target corner can be given only with one target.', 'invalid-operands');
+                throw new VerbOperandError(say('loft/invalid-operands'));
             }
             const targetAnchor = params.targetCornerId === undefined
                 ? undefined
@@ -503,24 +501,24 @@ export function loft(ctx: MeshVerbContext, params: LoftParams, run?: VerbRunOpti
                 ...(targetAnchor ? { targetAnchor } : {}),
                 rails: chains.map((c) => c.map((h) => h.id)),
             });
-            if (step.error) throw new VerbOperandError(`Loft failed: ${step.error.message}`, step.error.code);
+            if (step.error) throw new VerbOperandError(step.error.said, step.error.code, step.error.internal);
             if (step.committed && step.faceted > 0) {
-                notify({ level: 'status', code: 'loft.rail-faceted', message: LOFT_RAIL_FACETED_NOTICE });
+                notify({ level: 'status', code: 'loft.rail-faceted', message: sentences(say('loft.rail-faceted')) });
             }
             // Profiles turned against each other twist the walls (§6 rule 1: say so).
             const twisted = step.committed ? newFacesNotPaper(m, facesBefore).length : 0;
-            if (twisted > 0) notify(notPaperNotice('loft.not-developable', LOFT_NAME, twisted));
+            if (twisted > 0) notify(notPaperNotice('loft.not-developable', twisted));
             return { committed: step.committed };
         },
     }, run);
 }
 
-/** The verb's sentence for each operand the resolver turns down. */
-const LOFT_OPERAND_REFUSAL: Readonly<Record<Extract<LoftResolution, { kind: 'none' }>['reason'], string>> = {
-    'chain-unequal-counts': 'Loft: lofting through three or more profiles needs the same corner count on every profile.',
-    'chain-curved': 'Loft: profiles with curved edges loft two at a time.',
-    'inner-loops': 'Loft: a profile has an inner loop.',
-    'non-line-edge': 'Loft: a profile has an edge where two surfaces meet, which a loft cannot follow.',
-    'too-few-corners': 'Loft: a profile has fewer than 3 corners.',
-    empty: 'Loft: name a source and at least one target profile.',
-};
+/** The catalog key for each operand the resolver turns down. */
+const LOFT_OPERAND_REFUSAL = {
+    'chain-unequal-counts': 'chain-unequal-counts',
+    'chain-curved': 'chain-curved',
+    'inner-loops': 'loft/inner-loops',
+    'non-line-edge': 'loft/non-line-edge',
+    'too-few-corners': 'loft/too-few-corners',
+    empty: 'loft/empty',
+} as const satisfies Record<Extract<LoftResolution, { kind: 'none' }>['reason'], MessageKey>;

@@ -199,7 +199,7 @@ function layout(top: MeshTopology, tris: number[], index: Map<number, number>, c
  * be cut from one sheet.
  * @internal
  */
-export function overlaps(corners: V2[], outline?: boolean[]): boolean {
+function overlaps(corners: V2[], outline?: boolean[]): boolean {
     const n = corners.length / 3;
     if (!n) return false;
     const area = (i: number): number => {
@@ -315,7 +315,7 @@ function bisect(top: MeshTopology, tris: number[]): number[][] {
  * single turn lays it flat.
  * @internal
  */
-export function stretched(top: MeshTopology, tris: number[], corners: V2[], s: Developable): boolean {
+function stretched(top: MeshTopology, tris: number[], corners: V2[], s: Developable): boolean {
     const m = top.mesh, at = new Map<number, V3>();
     const on = (v: number): V3 => { let q = at.get(v); if (!q) at.set(v, (q = projectTo(s, vtx(m, v)))); return q; };
     const d3 = new Float64Array(3), d2 = new Float64Array(3);

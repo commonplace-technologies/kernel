@@ -46,6 +46,23 @@ export function railParams(rim: readonly Vector3[], raw: readonly Vector3[]): nu
 }
 
 /**
+ * The `u` of each point of `rim` by arc length along it, `0` at its first
+ * point and `1` at its last. `null` when `rim` has no length.
+ * @internal
+ */
+export function lengthParams(rim: readonly Vector3[]): number[] | null {
+    if (rim.length < 2) return null;
+    const out = [0];
+    let total = 0;
+    for (let k = 1; k < rim.length; k++) {
+        total += hypot3(rim[k].x - rim[k - 1].x, rim[k].y - rim[k - 1].y, rim[k].z - rim[k - 1].z);
+        out.push(total);
+    }
+    if (!(total > 0)) return null;
+    return out.map((s) => s / total);
+}
+
+/**
  * Zip rails `a` (at `v = 0`) and `b` (at `v = 1`, already run the same
  * way as `a`) with params `ua`, `ub` into `out`: each step advances the
  * rail whose next point has the smaller `u`, in the strip's one-row cell

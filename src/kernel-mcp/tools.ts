@@ -760,10 +760,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({ units: z.enum(UNITS) }),
             run: async ({ units }) => {
                 if (model.units === units) return okResult(`Units are already ${units}.`);
-                await model.step('Set units', [], async () => {
-                    model.units = units as Units;
-                    return { changed: true, result: undefined };
-                });
+                await model.setUnits(units as Units);
                 return okResult(`Units are ${units}.`);
             },
         }),
@@ -806,7 +803,7 @@ function buildExportTools(session: Session): ToolDefinition[] {
                     const file = await session.writeExport(path, 'step', out.text);
                     return okResult(`Wrote ${file}.`, { file, summary: out.summary as Record<string, unknown> });
                 }
-                const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen) : exportObj(chosen));
+                const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen, model.units) : exportObj(chosen));
                 return okResult(`Wrote ${file}.`, { file });
             },
         }),

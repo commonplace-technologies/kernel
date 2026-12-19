@@ -79,10 +79,32 @@ export class Model {
     private readonly bodies = new Map<string, Body>();
     private readonly undoStack: Step[] = [];
     private readonly redoStack: Step[] = [];
-    /** The length unit positions are read in. Defaults to meters. */
-    units: Units = 'm';
-    /** Changed since the last save or load. */
-    dirty = false;
+    private unitsValue: Units = 'm';
+    private dirtyValue = false;
+
+    /** The length unit positions are read in. Defaults to meters; change it with {@link Model.setUnits}. */
+    get units(): Units {
+        return this.unitsValue;
+    }
+
+    /** Changed since the last save or load; {@link Model.markSaved} clears it. */
+    get dirty(): boolean {
+        return this.dirtyValue;
+    }
+
+    /** Say what the model's numbers mean, as one undoable step. Nothing moves. */
+    async setUnits(units: Units): Promise<void> {
+        if (units === this.unitsValue) return;
+        await this.step('Set units', [], async () => {
+            this.unitsValue = units;
+            return { changed: true, result: undefined };
+        });
+    }
+
+    /** Record that the model was written to its file: it is no longer {@link Model.dirty}. */
+    markSaved(): void {
+        this.dirtyValue = false;
+    }
 
     /** The bodies, in the order they were made. */
     list(): Body[] {
@@ -120,7 +142,7 @@ export class Model {
      * body that `ensure` made for it and that is still empty goes too.
      */
     async step<T>(label: string, touches: readonly string[], edit: () => Promise<{ changed: boolean; result: T }>): Promise<T> {
-        const units = this.units;
+        const units = this.unitsValue;
         const states = new Map<string, MeshDocument | null>();
         for (const name of touches) {
             const body = this.bodies.get(name);
@@ -131,7 +153,7 @@ export class Model {
             outcome = await edit();
         } catch (error) {
             this.restore(states);
-            this.units = units;
+            this.unitsValue = units;
             throw error;
         }
         if (!outcome.changed) {
@@ -142,7 +164,7 @@ export class Model {
         this.undoStack.push({ label, states, units });
         if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
         this.redoStack.length = 0;
-        this.dirty = true;
+        this.dirtyValue = true;
         return outcome.result;
     }
 
@@ -170,10 +192,10 @@ export class Model {
     undo(): string | null {
         const s = this.undoStack.pop();
         if (!s) return null;
-        this.redoStack.push({ label: s.label, states: this.capture(s.states.keys()), units: this.units });
+        this.redoStack.push({ label: s.label, states: this.capture(s.states.keys()), units: this.unitsValue });
         this.restore(s.states);
-        this.units = s.units;
-        this.dirty = true;
+        this.unitsValue = s.units;
+        this.dirtyValue = true;
         return s.label;
     }
 
@@ -181,10 +203,10 @@ export class Model {
     redo(): string | null {
         const s = this.redoStack.pop();
         if (!s) return null;
-        this.undoStack.push({ label: s.label, states: this.capture(s.states.keys()), units: this.units });
+        this.undoStack.push({ label: s.label, states: this.capture(s.states.keys()), units: this.unitsValue });
         this.restore(s.states);
-        this.units = s.units;
-        this.dirty = true;
+        this.unitsValue = s.units;
+        this.dirtyValue = true;
         return s.label;
     }
 
@@ -220,7 +242,7 @@ export class Model {
         return {
             format: MODEL_FORMAT,
             version: MODEL_FORMAT_VERSION,
-            units: this.units,
+            units: this.unitsValue,
             bodies: this.list().filter((b) => { const n = kernelQuery(b.mesh).counts(); return n.faceCount + n.edgeCount + n.vertexCount > 0; })
                 .map((b) => ({ name: b.name, mesh: saveMesh(b.mesh) })),
         };
@@ -237,7 +259,7 @@ export class Model {
             if (typeof file.version !== 'number' || file.version > MODEL_FORMAT_VERSION) {
                 throw new Error(`This model was saved by a newer server (version ${String(file.version)}).`);
             }
-            if (UNITS.includes(file.units)) model.units = file.units;
+            if (UNITS.includes(file.units)) model.unitsValue = file.units;
             for (const entry of file.bodies ?? []) {
                 const loaded = loadMesh(entry.mesh);
                 if (!loaded.ok) throw new Error(`Body "${entry.name}" did not load: ${loaded.error.message}`);

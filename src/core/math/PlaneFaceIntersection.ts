@@ -85,6 +85,7 @@
  * `unreadableLoops` and skipped, as in K2.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { bezierWeights } from '../half-edge/EdgeCurve';
@@ -1108,9 +1109,7 @@ export function intersectPlaneFace(
 ): PlaneFaceIntersection {
     const len = plane.normal.length();
     const finite = [plane.point.x, plane.point.y, plane.point.z].every(Number.isFinite);
-    if (!(len > 0) || !Number.isFinite(len) || !finite) {
-        return { kind: 'refused', reason: 'degenerate-plane', message: 'The plane has no direction.' };
-    }
+    if (!(len > 0) || !Number.isFinite(len) || !finite) return { kind: 'refused', reason: 'degenerate-plane', message: sentences(say('degenerate-plane')) };
     const model = cachedFaceModel(face, { faces: opts.faces }, faceModel);
     if (typeof model === 'string') return { kind: 'refused', reason: 'surface-unresolved', message: model };
     return intersectPlaneFaceModel(plane, model, face.surface.kind, opts.tol);
@@ -1130,9 +1129,7 @@ export function intersectPlaneFaceModel(
 ): PlaneFaceIntersection {
     const len = plane.normal.length();
     const finite = [plane.point.x, plane.point.y, plane.point.z].every(Number.isFinite);
-    if (!(len > 0) || !Number.isFinite(len) || !finite) {
-        return { kind: 'refused', reason: 'degenerate-plane', message: 'The plane has no direction.' };
-    }
+    if (!(len > 0) || !Number.isFinite(len) || !finite) return { kind: 'refused', reason: 'degenerate-plane', message: sentences(say('degenerate-plane')) };
     const n = plane.normal.clone().divideScalar(len);
     const scale = Math.max(model.surf ? model.surf.scale : boxDiag(model.bounds), TINY);
     const cx: Ctx = { n, d: n.dot(plane.point), tol: tolIn ?? INCIDENCE_REL * scale, scale };

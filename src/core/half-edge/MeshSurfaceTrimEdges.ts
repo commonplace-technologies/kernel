@@ -337,7 +337,7 @@ export function makeDigonArcEdge(
  *
  * @internal
  */
-export function makeDigonArcEdgeThreaded(
+function makeDigonArcEdgeThreaded(
     mesh: HalfEdgeMesh,
     v1: Vertex,
     v2: Vertex,
@@ -461,7 +461,7 @@ export function makeDigonLineEdge(
  *
  * @internal
  */
-export function makeDigonLineEdgeThreaded(
+function makeDigonLineEdgeThreaded(
     mesh: HalfEdgeMesh,
     v1: Vertex,
     v2: Vertex,

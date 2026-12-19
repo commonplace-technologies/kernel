@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { config, isCivilMember, isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember, memberFiles, resolveImport } from '../../eslint-rules/kernel-package.mjs';
+import { PACKAGES_BESIDE, config, isBesideMember, isMember, memberFiles, resolveImport } from '../../eslint-rules/kernel-package.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const STEP_SUPPORT = 'src/kernel/step-support.ts';
@@ -33,13 +33,13 @@ export function stepKernelNames(root = ROOT) {
         if (!out.has(file)) out.set(file, { values: new Set(), types: new Set() });
         return out.get(file);
     };
-    // The IFC, FOLD and STL packages bundle the STEP members they use and import the kernel through this entry too; so does the DXF package.
-    for (const from of [...memberFiles(root, config.stepPackage), ...memberFiles(root, config.ifcPackage), ...memberFiles(root, config.foldPackage), ...memberFiles(root, config.stlPackage), ...memberFiles(root, config.dxfPackage), ...memberFiles(root, config.civilPackage)]) {
+    // Every package beside the kernel imports it through this entry, the import code the readers share included.
+    for (const from of PACKAGES_BESIDE.flatMap((p) => memberFiles(root, config[p.key]))) {
         const sf = ts.createSourceFile(from, readFileSync(join(root, from), 'utf8'), ts.ScriptTarget.ES2022, true);
         const kernelFile = (spec) => {
             if (!spec?.startsWith('.')) return undefined;
             const t = resolveImport(root, from, spec).file;
-            return t !== undefined && isMember(t) && !isStepMember(t) && !isIfcMember(t) && !isFoldMember(t) && !isStlMember(t) && !isDxfMember(t) && !isCivilMember(t) ? t : undefined;
+            return t !== undefined && isMember(t) && !isBesideMember(t) ? t : undefined;
         };
         const visit = (n) => {
             if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {

@@ -93,7 +93,7 @@ export function deletePair(mesh: HalfEdgeMesh, he: HalfEdge, twin: HalfEdge): vo
  *
  * @internal
  */
-export function rescueVertexPointer(
+function rescueVertexPointer(
     mesh: HalfEdgeMesh,
     v: Vertex,
     dyingA: HalfEdge,

@@ -32,6 +32,7 @@ import { FOLD_CODES, MARK_CREASE_CODES } from './verbCodes';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
 import { Matrix4 } from '../math/linear';
+import { say } from '../messages/say';
 
 function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
     try { return activeMesh(ctx); } catch { return undefined; }
@@ -99,11 +100,11 @@ export function markCrease(
                 .map((id) => mesh.halfEdges.get(id))
                 .filter((h): h is NonNullable<typeof h> => !!h && !!h.face && !!h.twin?.face);
             if (creases.length === 0) {
-                throw new VerbOperandError('None of these edges has a face on each side, so none is a crease.', 'not-a-crease');
+                throw new VerbOperandError(say('not-a-crease'));
             }
             // Asked here too, so `canRun` refuses what the commit would.
             if (creases.every((h) => same(h.crease, mark) && same(h.twin!.crease, mark))) {
-                throw new VerbOperandError('Every one of these creases is already marked so.', 'nothing-to-mark');
+                throw new VerbOperandError(say('nothing-to-mark'));
             }
             return { mesh, creases };
         },
@@ -125,7 +126,7 @@ export function markCrease(
                     }
                     marked++;
                 }
-                if (marked === 0) throw new VerbOperandError('Every one of these creases is already marked so.', 'nothing-to-mark');
+                if (marked === 0) throw new VerbOperandError(say('nothing-to-mark'));
                 return { markedEdgeCount: marked };
             });
         },
@@ -465,7 +466,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams & FoldHow, run?: V
         },
         body: (_notify, mesh) => {
             if (params.reshape) {
-                if (flexes(params.allowedStrain)) throw new VerbOperandError('A folded sheet is reshaped rigid: reshape takes no allowedStrain.', 'not-flexible');
+                if (flexes(params.allowedStrain)) throw new VerbOperandError(say('not-flexible#reshape'));
                 return reshape(ctx, mesh, params, params.reshape);
             }
             const q = kernelQuery(mesh)!;

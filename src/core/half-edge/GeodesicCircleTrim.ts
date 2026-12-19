@@ -24,6 +24,7 @@
  * @see ADR-108 D7
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { ArcCurve, GeodesicCircle, GeodesicCircleTrim } from './EdgeCurve';
 import { SurfaceTrimUnresolved, bindSurfaceTrimHost, surfaceTrimHostCache } from './EdgeCurve';
@@ -467,33 +468,33 @@ export function admitGeodesicCircle(
     startAngle = 0,
 ): { ok: true; ring: GeodesicRing } | GeodesicAdmissionFailure {
     if (!Number.isFinite(radius) || !(radius > 0)) {
-        return { ok: false, reason: 'invalid-radius', detail: 'The radius must be a positive number.' };
+        return { ok: false, reason: 'invalid-radius', detail: sentences(say('invalid-radius#radius-positive-number')) };
     }
     const r = ringOn(host, { center, radius, startAngle, sweepAngle: 2 * Math.PI }, access);
     if (!r.ok) {
         if (r.reason === 'host-has-no-rails') return { ok: false, reason: 'host-kind-unsupported', detail: r.detail };
         const unconverged = r.detail.startsWith('unconverged');
         return unconverged
-            ? { ok: false, reason: 'geodesic-unconverged', detail: 'The circle could not be computed to the model’s accuracy on this wall. Try a smaller radius.' }
-            : { ok: false, reason: 'degenerate-host', detail: 'The wall folds or pinches inside this circle, so it has no smooth circle there.' };
+            ? { ok: false, reason: 'geodesic-unconverged', detail: sentences(say('geodesic-unconverged#circle-computed-model')) }
+            : { ok: false, reason: 'degenerate-host', detail: sentences(say('degenerate-host#wall-folds-pinches')) };
     }
     const adm = checkGeodesicDisc(r.ring);
     if (adm.ok) return { ok: true, ring: r.ring };
     switch (adm.reason) {
         case 'exits-host-face':
-            return { ok: false, reason: 'exits-host-face', detail: 'The circle runs off the face. Make it smaller or move its center in.' };
+            return { ok: false, reason: 'exits-host-face', detail: sentences(say('exits-host-face#circle-runs-off')) };
         case 'wraps-band':
-            return { ok: false, reason: 'wraps-band', detail: 'The circle runs all the way round the wall. Make it smaller.' };
+            return { ok: false, reason: 'wraps-band', detail: sentences(say('wraps-band#circle-runs-all')) };
         case 'past-cut-locus':
             return {
                 ok: false,
                 reason: 'past-cut-locus',
-                detail: 'At this radius the circle meets itself on the wall (the wall bends it back). Make it smaller.',
+                detail: sentences(say('past-cut-locus#radius-circle-meets')),
             };
         case 'unconverged':
-            return { ok: false, reason: 'geodesic-unconverged', detail: 'The circle could not be computed to the model’s accuracy on this wall. Try a smaller radius.' };
+            return { ok: false, reason: 'geodesic-unconverged', detail: sentences(say('geodesic-unconverged#circle-computed-model')) };
         default:
-            return { ok: false, reason: 'degenerate-host', detail: 'The wall folds or pinches inside this circle, so it has no smooth circle there.' };
+            return { ok: false, reason: 'degenerate-host', detail: sentences(say('degenerate-host#wall-folds-pinches')) };
     }
 }
 
@@ -732,7 +733,7 @@ function segmentHit(p: readonly number[], q: readonly number[], r: readonly numb
  * split ({@link splitGeodesicRimRefusal}).
  * @internal
  */
-export const SPLIT_GEODESIC_RIM_REFUSAL =
+const SPLIT_GEODESIC_RIM_REFUSAL =
     'This circle has a vertex on its rim (it was split where something crossed it), so it cannot be raised, '
     + 'recessed or cut through yet. Draw it again without the crossing.';
 

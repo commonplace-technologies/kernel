@@ -22,6 +22,7 @@ import { checkCourseBend, maxCourseSize, type BendMargin, type SheetStock } from
 import { sheetStockFromMaterial, validateMaterial } from '../analysis/Material';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbResult } from './VerbCore';
+import { say, sentences } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -68,9 +69,6 @@ export interface FitCoursesOutcome {
     courses: Array<{ faceIds: string[]; report: CourseReport; bend?: BendMargin }>;
 }
 
-/** Meters, in a refusal's words. */
-const mm = (x: number) => `${Math.round(x * 1000)} mm`;
-
 /**
  * Each course's tightest bend against `stock`, the courses built into a
  * scratch mesh and read by the sheet stock's bend check (the bend of a
@@ -102,10 +100,9 @@ function checkStockBend(fit: CourseFitResult, stock: SheetStock, grain: 'along-c
         const check = checkCourseBend(scratch, faces, stock, grainOf);
         const worst = check.worst;
         if (!check.ok) {
-            const why = worst
-                ? `it bends to a radius of ${mm(worst.radius)}, tighter than the ${mm(worst.required)} ${stock.name} takes there.`
-                : 'its bend could not be read.';
-            throw new VerbOperandError(`Fit Courses (course ${k + 1}): ${why}`, 'course-fit.stock');
+            throw new VerbOperandError(worst
+                ? say('course-fit.stock#bend', { course: k + 1, radius: worst.radius, required: worst.required, stock: stock.name })
+                : say('course-fit.stock#unread', { course: k + 1 }));
         }
         return worst ? { radius: worst.radius, required: worst.required, margin: worst.margin, ok: worst.ok } : { radius: Infinity, required: Infinity, margin: Infinity, ok: true };
     });
@@ -114,9 +111,9 @@ function checkStockBend(fit: CourseFitResult, stock: SheetStock, grain: 'along-c
 /** `value` read as a sheet stock, or a refusal naming why it is not one. */
 function readStock(value: unknown): SheetStock {
     const material = validateMaterial(value);
-    const stock = typeof material === 'string' ? material : sheetStockFromMaterial(material);
-    if (typeof stock === 'string') throw new VerbOperandError(`Fit Courses: ${stock}`, 'course-fit.stock');
-    return stock;
+    const stock = material.ok ? sheetStockFromMaterial(material.material) : material;
+    if (!stock.ok) throw new VerbOperandError(`Fit Courses: ${stock.error.message}`, 'course-fit.stock');
+    return stock.stock;
 }
 
 /**
@@ -131,7 +128,7 @@ export function fitCoursesInMesh(
 ): FitCoursesOutcome | null {
     const faces: Face[] = params.faceIds.map((id) => {
         const f = mesh.faces.get(id);
-        if (!f) throw new VerbOperandError(`Fit Courses: no face ${id} in the mesh.`, 'unknown-face');
+        if (!f) throw new VerbOperandError(say('unknown-face', { face: id }));
         return f;
     });
     const stock = params.stock === undefined ? undefined : readStock(params.stock);
@@ -147,8 +144,9 @@ export function fitCoursesInMesh(
         maxWidth: Number.isFinite(maxWidth) ? maxWidth : undefined,
     });
     if (!fit.ok) {
-        const where = fit.course !== undefined ? ` (course ${fit.course + 1})` : '';
-        throw new VerbOperandError(`Fit Courses${where}: ${fit.reason}`, fit.code);
+        if (fit.course === undefined) throw new VerbOperandError(fit.reason, fit.code);
+        const reason = sentences(fit.reason, { formatDistance: ctx.formatDistance });
+        throw new VerbOperandError(say('course-fit.in-course', { reason, course: fit.course + 1 }), fit.code);
     }
     const bends = stock ? checkStockBend(fit, stock, grain) : undefined;
     const out: FitCoursesOutcome = { courses: [] };

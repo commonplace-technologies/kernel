@@ -4,7 +4,7 @@
  * verb with {@link publicVerb}; the dry run itself is `verbs/DryRun.ts`.
  * @internal
  */
-import { renderSaid, say } from './messages/say';
+import { say, sentences } from './messages/say';
 import {
     dryRunVerb,
     type DryRunResult as DryRunResultImpl,
@@ -13,7 +13,7 @@ import {
 } from './verbs/DryRun';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { KernelVerbName } from './kernelCanRun';
-import { operandFault } from './kernelOperands';
+import { operandFault, operandFaultText } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
 
 /**
@@ -98,7 +98,7 @@ function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | 
     for (const { keys, under } of adjuncts) {
         const given = under === undefined ? out : out[under];
         const misplaced = given !== null && typeof given === 'object' ? keys.find((k) => (given as Record<string, unknown>)[k] !== undefined) : undefined;
-        if (misplaced) return { fault: renderSaid(say('in-operands/invalid-operands', { verb: name, word: misplaced })).message };
+        if (misplaced) return { fault: sentences(say('in-operands/invalid-operands', { verb: name, word: misplaced })) };
     }
     if (!options) return { params };
     for (const { keys, under } of adjuncts) {
@@ -130,7 +130,7 @@ export function publicVerb<P, T, C extends string, O = unknown>(
         if ('fault' in placed) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', placed.fault));
         const params = placed.params as P;
         const bad = operandFault(name, params);
-        if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', bad));
+        if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', operandFaultText(bad, { formatDistance: ctx.formatDistance })));
         try {
             return options?.dryRun
                 ? dryRunVerb(ctx, options, (host, run) => verb(host, params, run))

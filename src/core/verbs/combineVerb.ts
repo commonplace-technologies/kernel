@@ -13,6 +13,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
 import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
 import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
+import { say } from '../messages/say';
 
 /**
  * A Boolean edit's operand.
@@ -86,7 +87,7 @@ function combine(
         others: [params.other],
         load: [loadExactBooleanEngine],
         check: () => {
-            if (params.other === mesh) throw new VerbOperandError(`${name} needs two different solids.`, 'same-operand');
+            if (params.other === mesh) throw new VerbOperandError(say('same-operand'));
         },
         mutate: (target): CombineValue => {
             // The exact engine first; where it refuses, the BSP engine with each
@@ -149,7 +150,7 @@ export function move(ctx: MeshVerbContext, params: { matrix: Matrix4 }, run?: Ve
         codes: MOVE_CODES,
         mesh,
         check: () => {
-            if (!isRigidTransform(params.matrix)) throw new VerbOperandError('Move takes a rotation and a translation only.', 'not-rigid');
+            if (!isRigidTransform(params.matrix)) throw new VerbOperandError(say('not-rigid'));
         },
         mutate: (target): undefined => {
             bakeRigidTransform(target, params.matrix);

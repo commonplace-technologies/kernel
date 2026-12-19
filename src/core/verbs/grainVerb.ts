@@ -19,6 +19,7 @@ import {
 import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { GRAIN_CODES } from './verbCodes';
+import { say } from '../messages/say';
 
 type FlipModule = typeof import('../half-edge/FlipFaceGrain');
 type PropagateModule = typeof import('../half-edge/PropagateGrain');
@@ -146,7 +147,7 @@ export function propagateGrain(
         check: () => {
             const mesh = activeMesh(ctx);
             if (!mesh.faces.has(params.faceId)) {
-                throw new VerbOperandError(`There is no face ${params.faceId} in the mesh.`, 'unknown-face');
+                throw new VerbOperandError(say('unknown-face', { face: params.faceId }));
             }
             return mesh;
         },

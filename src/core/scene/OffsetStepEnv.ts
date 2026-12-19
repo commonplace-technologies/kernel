@@ -92,6 +92,14 @@ export function say(env: OffsetNoticeEnv, code: string, message: string, detail:
     env.notify?.({ level: 'warning', code, message, detail });
 }
 
+/**
+ * Say a short sentence and the full one behind it, as one pair (no console line).
+ * @internal
+ */
+export function sayPair(env: OffsetNoticeEnv, code: string, said: OffsetSaid): void {
+    say(env, code, said.message, said.detail);
+}
+
 /** @internal */
 export function wrapped(env: OffsetStepEnv, mutate: () => void): () => void {
     return env.traced ? env.traced(mutate) : mutate;

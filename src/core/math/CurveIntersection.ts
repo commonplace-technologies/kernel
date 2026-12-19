@@ -60,6 +60,7 @@
  * did with every Bézier before K1.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import type { Face } from '../half-edge/HalfEdgeMesh';
@@ -202,7 +203,7 @@ const PARALLEL_SINSQ = LINE_PARALLEL_SINSQ;
 const NOT_LOADED: CurveIntersectionResult = {
     kind: 'unsupported',
     reason: 'evaluator-not-loaded',
-    message: 'The exact geometry for these curves is still loading. Try again in a moment.',
+    message: sentences(say('evaluator-not-loaded')),
 };
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -251,6 +252,22 @@ export function segmentCrossing(a: CurveRef, b: CurveRef, tol: number): CurveCro
         tangent: sineBetween(u, v) < TANGENT_SIN,
         gap: Math.sqrt(gap2),
     };
+}
+
+/**
+ * Whether a crossing of two straight segments lies on both to within `tol`
+ * as a length. {@link segmentCrossing}'s slack is a parameter (1e-4 of the
+ * segment), so on a long segment it reaches past the end by more than
+ * `tol`: a 2.5-unit cut ending 2.2e-4 short of a box's corner edge was read
+ * as crossing it, and the imprint ran the cut on to the corner (verb soak,
+ * two boxes meeting near a corner: `classify:seams-do-not-divide`). True
+ * for any pair that is not two lines.
+ * @internal
+ */
+export function crossingWithinEnds(a: CurveRef, b: CurveRef, c: CurveCrossing, tol: number): boolean {
+    if (a.curve.type !== 'line' || b.curve.type !== 'line') return true;
+    const off = (r: CurveRef, t: number) => c.point.distanceTo(r.start.clone().lerp(r.end, t));
+    return off(a, c.tA) <= tol && off(b, c.tB) <= tol;
 }
 
 /**

@@ -490,7 +490,7 @@ describe.each(SCALES)('Offset wall on a solid with twisted faces (scale $s)', ({
             expect(exportOf(mesh)).toMatchObject({ faces: { skipped: 0 } });
             const loss = r.notices.find((n) => n.code === 'offset.thickness-varies');
             expect(loss).toBeDefined();
-            expect(loss!.message).toMatch(/re-fitted/);
+            expect(loss!.message).toMatch(/fitted again/);
             c.commandManager.undo();
             expect(json(mesh)).toBe(before);
             expect(refusals).toBe(0);

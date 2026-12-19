@@ -225,7 +225,7 @@ function governingPart(along: number, across: number, shear: number): MaterialSt
  * angles from the main direction, radians.
  * @internal
  */
-export function principalStrains(s: AxisStrain): [{ e: number; angle: number }, { e: number; angle: number }] {
+function principalStrains(s: AxisStrain): [{ e: number; angle: number }, { e: number; angle: number }] {
     const la = 1 + s.along, ln = 1 + s.across;
     const c11 = la * la, c22 = ln * ln, c12 = la * ln * Math.sin(s.shear);
     const mean = 0.5 * (c11 + c22);

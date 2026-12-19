@@ -11,7 +11,7 @@ import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { bsplineBasisAt, MAX_IMPORT_DEGREE, nurbsDomain, nurbsSurfacePoint } from '../importNurbs';
 import { StepUnsupported, vec, type StepGeometry } from './stepGeometry';
 import type { StepEntity } from '../../StepFile';
-import { NURBS_DIFFERENCE_STEP, STEP_INVERT_DIFF_REL, STEP_OFFSET_REFINES, STEP_OFFSET_SAMPLES_PER_PIECE } from '../../../math/tolerances/io';
+import { NURBS_DIFFERENCE_STEP, STEP_INVERT_DIFF_REL, STEP_OFFSET_AIM_REFINES, STEP_OFFSET_REFINES, STEP_OFFSET_SAMPLES_PER_PIECE } from '../../../math/tolerances/io';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { hypot3 } from '../../../math/hypot';
 
@@ -70,9 +70,11 @@ export const MAX_OFFSET_CONTROLS = 1024;
  * half where its fit is off, at most {@link STEP_OFFSET_REFINES} times.
  * An offset of an extrusion (its base straight one way, the normal the
  * same all along each line; `stepBrep` passes an `aim` only for one) is
- * then refined on toward `aim` across its curved direction alone, as many
- * times again: a thin wall's volume moves with the fit's mean distance,
+ * then refined on toward `aim` across its curved direction alone, at most
+ * {@link STEP_OFFSET_AIM_REFINES} times more: a thin wall's volume moves with the fit's mean distance,
  * which a fit only within `tol` leaves at a part in 10⁵ (ABC 74306).
+ * A straight direction along which the offset stays straight (a
+ * developable's rulings, where the normal does not turn) is never cut.
  * `error` is the worst distance seen between the samples.
  * @internal
  */
@@ -96,6 +98,11 @@ export function offsetNurbs(base: ImportNurbsSurface, d: number, tol: number, ai
     // An extrusion's straight direction: its fit there is exact, so only the other is refined toward `aim`.
     const straightU = base.degreeU === 1 && base.countU === 2, straightV = base.degreeV === 1 && base.countV === 2;
     const sweep = straightU !== straightV && aim < tol;
+    // A straight direction along which the offset is straight too (a developable's rulings, where
+    // the normal does not turn): its one cubic piece is the line, so it is never cut, and every
+    // cut goes to the curved direction.
+    const keepU = straightU && offsetStraight(at, [v0, v1], [u0, u1], true, aim);
+    const keepV = straightV && offsetStraight(at, [u0, u1], [v0, v1], false, aim);
     let surface: ImportNurbsSurface | null = null, error = Infinity, toAim = false;
     for (let pass = 0, extra = 0; ; pass++) {
         const ku = knotVector(u0, u1, bu), kv = knotVector(v0, v1, bv);
@@ -135,16 +142,36 @@ export function offsetNurbs(base: ImportNurbsSurface, d: number, tol: number, ai
             // Past `tol`, a finer fit is kept only where it is nearer.
             if (!(worst < error)) break;
             surface = fit; error = worst;
-            if (error <= aim || ++extra >= STEP_OFFSET_REFINES) break;
+            if (error <= aim || ++extra >= STEP_OFFSET_AIM_REFINES) break;
         }
         // The pieces it is off in, cut in half (toward `aim`, a sweep's curved direction only).
         const target = toAim ? aim : tol;
         const badU = new Set<number>(), badV = new Set<number>();
         for (const x of seen) if (x.e > target) { badU.add(pieceOf(x.u, bu)); badV.add(pieceOf(x.v, bv)); }
-        if (!toAim || !straightU) bu = refine(u0, u1, bu, badU);
-        if (!toAim || !straightV) bv = refine(v0, v1, bv, badV);
+        if (!keepU && (!toAim || !straightU)) bu = refine(u0, u1, bu, badU);
+        if (!keepV && (!toAim || !straightV)) bv = refine(v0, v1, bv, badV);
     }
     return { surface: surface!, error };
+}
+
+/**
+ * Whether the offset `at` is a straight line along one direction, over
+ * `along`, at every sample across it (`across`, sampled as a fit is): its
+ * middle on the chord of its ends within `tol`. `alongU` says which
+ * parameter `along` is.
+ */
+function offsetStraight(at: (u: number, v: number) => Vec3, across: [number, number], along: [number, number], alongU: boolean, tol: number): boolean {
+    const n = 4 * STEP_OFFSET_SAMPLES_PER_PIECE;
+    for (let i = 0; i <= n; i++) {
+        const c = across[0] + ((across[1] - across[0]) * i) / n;
+        const p = (t: number) => (alongU ? at(t, c) : at(c, t));
+        const a = p(along[0]), b = p(along[1]);
+        for (const s of [0.25, 0.5, 0.75]) {
+            const m = p(along[0] + (along[1] - along[0]) * s);
+            if (Math.hypot(...vec.sub(m, vec.add(vec.mul(a, 1 - s), vec.mul(b, s)))) > tol) return false;
+        }
+    }
+    return true;
 }
 
 /** A clamped cubic knot vector on [lo, hi] with `breaks` (value, multiplicity) inside. */

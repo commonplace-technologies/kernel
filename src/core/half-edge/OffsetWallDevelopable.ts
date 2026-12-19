@@ -30,6 +30,7 @@ import { edgeStoresRadialRing, facesAroundEdge } from './RadialRingCore';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { buildJoinedSheetWall, JoinedSheetWallRefusal, planJoinedSheetWall } from './OffsetWallDevelopableChain';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { say, sentences } from '../messages/say';
 
 const DEVELOPABLE = new Set(['developable-bezier', 'tangent-developable', 'trimmed-rail']);
 /** Kinds a piece of a joined sheet may also be: a flat or ruled piece between rails. */
@@ -49,6 +50,9 @@ export class DevelopableWallRefusal extends Error {
         this.name = 'DevelopableWallRefusal';
     }
 }
+
+/** The refusal while the curved-surface offset's code is still loading. */
+const stillLoading = (): DevelopableWallRefusal => new DevelopableWallRefusal(sentences(say('wall.loading#short')), sentences(say('wall.loading')));
 
 /** Is `face` a developable sheet on its own: no face across any edge, and none standing on one? */
 function isLoneSheet(mesh: HalfEdgeMesh, face: Face): boolean {
@@ -82,7 +86,7 @@ export function planDevelopableSheetWall(mesh: HalfEdgeMesh, faces: readonly Fac
     if (joined) return planJoinedWall(mesh, faces);
     if (!faces.every((f) => DEVELOPABLE.has(f.surface.kind))) return null;
     const impl = trimmedRailImplOrNull();
-    if (!impl) throw new DevelopableWallRefusal('Still loading.', 'the curved-surface offset is still loading. Try again in a moment.');
+    if (!impl) throw stillLoading();
     // Each corner's copy is `p + d·N(p)`: read N off a trial offset on a
     // copy of the mesh, which also tries the op the build will run.
     const trial = new (mesh.constructor as new () => HalfEdgeMesh)();
@@ -97,7 +101,7 @@ export function planDevelopableSheetWall(mesh: HalfEdgeMesh, faces: readonly Fac
         try {
             impl.offset.offset(trial, copy, probe);
         } catch (err) {
-            throw new DevelopableWallRefusal('The wall could not be built.', err instanceof Error ? err.message : String(err));
+            throw new DevelopableWallRefusal(sentences(say('wall.failed#short')), err instanceof Error ? err.message : String(err));
         }
         for (const v of corners) {
             const moved = trial.vertices.get(v.id);
@@ -117,7 +121,7 @@ export function planDevelopableSheetWall(mesh: HalfEdgeMesh, faces: readonly Fac
  * (`OffsetWallDevelopableChain`): checked now, built at the thickness.
  */
 function planJoinedWall(mesh: HalfEdgeMesh, faces: readonly Face[]): OffsetWallPlan {
-    if (!trimmedRailImplOrNull()) throw new DevelopableWallRefusal('Still loading.', 'the curved-surface offset is still loading. Try again in a moment.');
+    if (!trimmedRailImplOrNull()) throw stillLoading();
     let moves: PlaneMoveVertex[];
     try {
         moves = planJoinedSheetWall(mesh, faces).moves;
@@ -150,7 +154,7 @@ export function buildDevelopableSheetWall(
     mesh: HalfEdgeMesh, plan: OffsetWallPlan, distance: number,
 ): { copies: Face[]; rims: Face[] } {
     const impl = trimmedRailImplOrNull();
-    if (!impl) throw new DevelopableWallRefusal('Still loading.', 'the curved-surface offset is still loading. Try again in a moment.');
+    if (!impl) throw stillLoading();
     if (plan.developable === 'joined') {
         try {
             return buildJoinedSheetWall(mesh, plan.faces, distance);

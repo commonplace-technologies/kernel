@@ -30,6 +30,7 @@ import { UNIT_ZERO } from '../math/tolerances/basis';
 import { partDeviation, partSize, withChordRel } from './PatternBudget';
 import type { FlatPiece } from './FlatPattern';
 import type { Point2 } from './Unfolding';
+import { toDegrees } from '../math/Degrees';
 
 /**
  * The old name of {@link Point2} here.
@@ -53,8 +54,8 @@ export interface PageBezier {
 }
 
 /**
- * An edge's curve on the page. Angles are radians, counterclockwise with
- * `y` up; a `sweepAngle` of ±2π is a whole circle or ellipse.
+ * An edge's curve on the page. Angles are degrees, counterclockwise with
+ * `y` up; a `sweepDegrees` of ±360 is a whole circle or ellipse.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -76,12 +77,12 @@ export type PageCurve =
         readonly center: Point2;
         /** The circle's radius. */
         readonly radius: number;
-        /** The angle the arc starts at. */
-        readonly startAngle: number;
-        /** The angle the arc turns through, signed. */
-        readonly sweepAngle: number;
+        /** The angle the arc starts at, in degrees. */
+        readonly startDegrees: number;
+        /** The angle the arc turns through, signed, in degrees. */
+        readonly sweepDegrees: number;
     }
-    /** `center + cos θ · axisU + sin θ · axisV` for `θ` from `startAngle` through `sweepAngle` (conjugate semi-diameters). */
+    /** `center + cos θ · axisU + sin θ · axisV` for `θ` from `startDegrees` through `sweepDegrees` (conjugate semi-diameters). */
     | {
         /** An elliptic arc. */
         readonly kind: 'ellipse';
@@ -89,12 +90,12 @@ export type PageCurve =
         readonly center: Point2;
         /** The conjugate semi-diameter at `θ = 0`. */
         readonly axisU: Point2;
-        /** The conjugate semi-diameter at `θ = π/2`. */
+        /** The conjugate semi-diameter at `θ = 90°`. */
         readonly axisV: Point2;
-        /** The angle the arc starts at. */
-        readonly startAngle: number;
-        /** The angle the arc turns through, signed. */
-        readonly sweepAngle: number;
+        /** The angle the arc starts at, in degrees. */
+        readonly startDegrees: number;
+        /** The angle the arc turns through, signed, in degrees. */
+        readonly sweepDegrees: number;
     }
     /** Joined end to end. */
     | {
@@ -103,6 +104,33 @@ export type PageCurve =
         /** The spline's segments, joined end to end. */
         readonly segments: readonly PageBezier[];
     };
+
+type PageArc = Extract<PageCurve, { kind: 'arc' }>;
+type PageEllipse = Extract<PageCurve, { kind: 'ellipse' }>;
+
+/**
+ * A page arc from its start and sweep in radians.
+ * @internal
+ */
+export function pageArc(center: Point2, radius: number, start: number, sweep: number): PageArc {
+    return { kind: 'arc', center, radius, startDegrees: toDegrees(start), sweepDegrees: toDegrees(sweep) };
+}
+
+/**
+ * A page elliptic arc from its start and sweep in radians.
+ * @internal
+ */
+export function pageEllipse(center: Point2, axisU: Point2, axisV: Point2, start: number, sweep: number): PageEllipse {
+    return { kind: 'ellipse', center, axisU, axisV, startDegrees: toDegrees(start), sweepDegrees: toDegrees(sweep) };
+}
+
+/**
+ * The start and sweep of a page arc or ellipse, in radians.
+ * @internal
+ */
+export function pageRadians(c: PageArc | PageEllipse): { readonly start: number; readonly sweep: number } {
+    return { start: c.startDegrees / 180 * Math.PI, sweep: c.sweepDegrees / 180 * Math.PI };
+}
 
 /**
  * An edge's curve, and how far it may be from the edge.
@@ -190,7 +218,7 @@ export function arcOfRun(run: readonly Point2[], tol: number): PageCurveReading 
         sweep += d;
     }
     if (closed) sweep = Math.sign(sweep) * 2 * Math.PI;
-    return { shape: { kind: 'arc', center: c.center, radius: c.radius, startAngle, sweepAngle: sweep }, exact: true, error: err };
+    return { shape: pageArc(c.center, c.radius, startAngle, sweep), exact: true, error: err };
 }
 
 // ---------------------------------------------------------------------------
@@ -317,8 +345,9 @@ function distToRun(p: Point2, run: readonly Point2[]): number {
  * A point of a page ellipse at `t ∈ [0, 1]` along its sweep.
  * @internal
  */
-export function ellipsePoint(e: Extract<PageCurve, { kind: 'ellipse' }>, t: number): Point2 {
-    const th = e.startAngle + t * e.sweepAngle;
+export function ellipsePoint(e: PageEllipse, t: number): Point2 {
+    const { start, sweep } = pageRadians(e);
+    const th = start + t * sweep;
     return [e.center[0] + Math.cos(th) * e.axisU[0] + Math.sin(th) * e.axisV[0], e.center[1] + Math.cos(th) * e.axisU[1] + Math.sin(th) * e.axisV[1]];
 }
 
@@ -355,14 +384,11 @@ function carriedCurve(
     let at: (t: number) => Point2;
     if (c.type === 'ellipse') {
         const center = P(c.center), axisU = V(c.axisU), axisV = V(c.axisV);
-        const e = { kind: 'ellipse' as const, center, axisU, axisV, startAngle: c.startAngle, sweepAngle: c.sweepAngle };
-        // Reads `e` as it ends up, after the turn below.
-        at = (t) => ellipsePoint(e, t);
+        let e = pageEllipse(center, axisU, axisV, c.startAngle, c.sweepAngle);
         // The curve runs the other way along this half.
-        if (dist(at(0), path[0]) > tol) {
-            e.startAngle = c.startAngle + c.sweepAngle;
-            e.sweepAngle = -c.sweepAngle;
-        }
+        if (dist(ellipsePoint(e, 0), path[0]) > tol) e = pageEllipse(center, axisU, axisV, c.startAngle + c.sweepAngle, -c.sweepAngle);
+        const turned = e;
+        at = (t) => ellipsePoint(turned, t);
         shape = e;
     } else {
         let controls = c.controls.map(P);

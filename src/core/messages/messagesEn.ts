@@ -4,23 +4,55 @@
  * `MessageFormat.ts`. English is the source every other language is
  * translated from, and the fallback for a code another catalog lacks.
  *
- * A key is a refusal or notice code, or `verb/code` where one verb needs
- * its own sentence for a code it shares. Each entry has a `message` (one
- * sentence: what was refused and why), an optional `detail` (what would
- * work instead), an optional `note` for translators, and the `params` its
- * text reads, each with its kind. `messages.test.ts` holds the text to the
+ * A key is a refusal or notice code, `verb/code` where one verb needs its
+ * own sentence for a code it shares, `code#variant` for one of a code's
+ * sentences, or `term.…` for a phrase other sentences name (`:term`).
+ * Each subsystem's entries are in `en/`; the general ones are here.
+ *
+ * Each entry has a `message` (one sentence: what was refused and why), an
+ * optional `detail` (what would work instead), an optional `note` for
+ * translators, and the `params` its text reads, each with its kind. `messages.test.ts` holds the text to the
  * params, and `npm run strings` counts the sentences still written in
  * place, which move here.
  * @internal
  */
 import type { MessageCatalog } from './say';
+import { WRITERS_EN } from './en/writers';
+import { DRAW_EN } from './en/draw';
+import { SOLIDS_EN } from './en/solids';
+import { EDIT_EN } from './en/edit';
+import { READERS_EN } from './en/readers';
+import { OPERANDS_EN } from './en/operands';
+import { OFFSET_EN } from './en/offset';
+import { MATERIALS_EN } from './en/materials';
+import { BOOLEANS_EN } from './en/booleans';
+import { FOLD_EN } from './en/fold';
+import { COURSES_EN } from './en/courses';
+import { WALLS_EN } from './en/walls';
+import { IMPORT_EN } from './en/import';
 
 /**
  * The English catalog.
  * @internal
  */
 export const MESSAGES_EN = {
+    ...WRITERS_EN,
+    ...DRAW_EN,
+    ...SOLIDS_EN,
+    ...EDIT_EN,
+    ...READERS_EN,
+    ...OPERANDS_EN,
+    ...OFFSET_EN,
+    ...MATERIALS_EN,
+    ...BOOLEANS_EN,
+    ...FOLD_EN,
+    ...COURSES_EN,
+    ...WALLS_EN,
+    ...IMPORT_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
+    'unsupported-geometry': {
+        message: 'The component being edited holds no mesh, so there is nothing here to change.',
+    },
     'not-committed': {
         message: '{$verb} did not change the model.',
         note: 'The history kept nothing and gave no reason. verb: the verb\'s name, such as Offset.',
@@ -46,7 +78,18 @@ export const MESSAGES_EN = {
         note: 'A how-word (such as contact or imprint) was given as an operand; since 0.2.0 it is an option only. verb: the verb\'s name; word: the option name, as written in code.',
         params: { verb: 'text', word: 'text' },
     },
+    // Boolean refusals.
+    'coincidence-contradicts': {
+        message: 'The two solids meet here in a way the kernel judged both as one point and as two points apart, so the model was left unchanged.',
+        detail: 'Move one solid so the two either meet exactly or stand clearly apart here.',
+        note: 'ADR-309: the answer would depend on how the solids are turned, so the Boolean refuses in every orientation.',
+    },
     // Notices.
+    'imprint.not-run': {
+        message: '{$verb} kept its change, but did not cut it where it crosses the model.',
+        note: 'A notice. verb: the verb\'s name, such as Loft.',
+        params: { verb: 'text' },
+    },
     'postcondition-skipped': {
         message: '.input {$reason :string} .match $reason vertex-cap {{The model is too large to check after each edit, so this edit was not checked.}} * {{Checking the model after each edit takes too long at its size, so this edit was not checked.}}',
         note: 'A warning: the edit stands but was not checked. reason: vertex-cap (too many corners) or cost-budget (too slow).',

@@ -20,6 +20,7 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { collectVertexRing } from '../half-edge/VertexRingWalk';
 import { kernelPart } from '../kernelPart';
 import type { VerbNotice } from './VerbNotice';
+import { say, sentences } from '../messages/say';
 
 let certificates: typeof import('../analysis/DevelopabilityCertificate') | null = null;
 
@@ -85,11 +86,6 @@ export function bentFaces(mesh: HalfEdgeMesh, moved: ReadonlySet<string>): Face[
  * The notice for `count` faces a verb made that are not paper.
  * @internal
  */
-export function notPaperNotice(code: string, verb: string, count: number): VerbNotice {
-    const what = count === 1 ? 'a face that is' : `${count} faces that are`;
-    return {
-        level: 'warning',
-        code,
-        message: `${verb} made ${what} not developable: it will not unfold flat.`,
-    };
+export function notPaperNotice(code: string, count: number): VerbNotice {
+    return { level: 'warning', code, message: sentences(say('not-developable', { count })) };
 }

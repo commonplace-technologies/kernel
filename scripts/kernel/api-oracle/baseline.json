@@ -1,32 +1,21 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "8",
+  "ruleset": "10",
   "rules": {
     "C1": [],
-    "C2": [
-      "args"
-    ],
+    "C2": [],
     "C3": [],
     "C4": [],
-    "C5": [
-      "(PageCurveReading.shape).startAngle",
-      "(PageCurveReading.shape).sweepAngle",
-      "StrainUse.shear"
-    ],
+    "C5": [],
     "C6": [],
     "C7": [],
     "C8": [
-      "HalfEdgeMesh.id",
-      "Model.dirty",
-      "Model.units"
+      "HalfEdgeMesh.id"
     ],
     "C9": [],
     "C10": [],
     "C11": [
-      "boolean-check: 2 (MeshHistory.execute, CommandExecutor.execute)",
-      "null: 57 (KernelQuery.bounds, KernelQuery.kindOf, KernelQuery.edgeIdOf, …)",
-      "result: 69 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
-      "string: 6 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
+      "string: 2 (PageDxfLayers.line, PageDxfLayers.text)"
     ],
     "C12": [
       "ellipse-on-curved-wall",
@@ -94,23 +83,14 @@
     ],
     "C15": [],
     "C16": [
-      "readIfc (async)",
-      "readStep (async)",
-      "readStl (async)"
+      "readMaterialLibrary (sync)"
     ],
     "C17": [],
     "C18": [],
     "H1": [],
     "H2": [],
     "H3": [],
-    "H4": [
-      "TriangleLike.a: Vector3",
-      "TriangleLike.b: Vector3",
-      "TriangleLike.c: Vector3"
-    ],
-    "H5": [
-      "StepValue: k",
-      "StockForm: form"
-    ]
+    "H4": [],
+    "H5": []
   }
 }

@@ -74,7 +74,7 @@ function fit(curve: AlignmentCurve, a: number, b: number, tolerance: number, out
  * cubics elsewhere (`fitted` counts them).
  * @internal
  */
-export function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPiece3[]; fitted: number } {
+function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPiece3[]; fitted: number } {
     if (curve.path) return { path: [...curve.path], fitted: 0 };
     const path: PathPiece3[] = [];
     let fitted = 0;

@@ -33,6 +33,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { CUBOID_CODES } from './verbCodes';
 import { VERB_MIN_EXTENT_LINEAR, VERB_OPERAND_REL, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
+import { say } from '../messages/say';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -116,7 +117,7 @@ const v = (p: readonly [number, number, number]) => new Vector3(p[0], p[1], p[2]
  */
 export function resolveVolumeOperands(base: CuboidParams['base'], height: number): VolumeBase {
     if (!(Math.abs(height) >= toleranceContext.linearTimes(VERB_MIN_EXTENT_LINEAR))) {
-        throw new VerbOperandError(`A height of ${height} raises nothing.`, 'degenerate-height');
+        throw new VerbOperandError(say('degenerate-height', { height }));
     }
     if ('corners' in base) {
         const corners = base.corners.map(v) as [Vector3, Vector3, Vector3, Vector3];
@@ -131,31 +132,31 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
         }
         // ADR-083's degenerate-area floor, relative to the base's own extent.
         if (!(n.lengthSq() > degenerateLoopAreaFloorSq(corners))) {
-            throw new VerbOperandError('The base corners enclose no area.', 'degenerate-base');
+            throw new VerbOperandError(say('degenerate-base', { why: 'area' }));
         }
         n.normalize();
         // Relative to the base's own size at any scale (no floor of one unit).
         const size = Math.max(corners[0].distanceTo(corners[2]), corners[1].distanceTo(corners[3]));
         for (const c of corners) {
             if (Math.abs(c.clone().sub(corners[0]).dot(n)) > VERB_OPERAND_REL * size) {
-                throw new VerbOperandError('The base corners do not lie on one plane.', 'non-planar-base');
+                throw new VerbOperandError(say('non-planar-base'));
             }
         }
         return { shape: 'rectangle', corners };
     }
     const normal = v(base.normal);
-    if (normal.lengthSq() < ZERO_NORMAL_LENGTH_SQ) throw new VerbOperandError('The sector normal is zero.', 'degenerate-base');
+    if (normal.lengthSq() < ZERO_NORMAL_LENGTH_SQ) throw new VerbOperandError(say('degenerate-base', { why: 'normal' }));
     normal.normalize();
     const sector: BaseSector = { center: v(base.center), rim: v(base.rim), normal, sweep: base.sweepDegrees / 180 * Math.PI };
     const radius = sectorRadius(sector);
     if (!(radius > TOLERANCES.minExtrudeDistance)) {
-        throw new VerbOperandError('The sector has no radius: `rim` is on `center`.', 'degenerate-base');
+        throw new VerbOperandError(say('degenerate-base', { why: 'radius' }));
     }
     if (Math.abs(sector.rim.clone().sub(sector.center).dot(normal)) > VERB_OPERAND_REL * radius) {
-        throw new VerbOperandError('`rim` is not in the plane through `center` normal to `normal`.', 'rim-off-plane');
+        throw new VerbOperandError(say('rim-off-plane'));
     }
     if (!(sector.sweep > FULL_TURN_TOLERANCE) || sector.sweep > 2 * Math.PI + FULL_TURN_TOLERANCE) {
-        throw new VerbOperandError(`A sweep of ${sector.sweep} is outside (0, 2π].`, 'invalid-sweep');
+        throw new VerbOperandError(say('invalid-sweep', { degrees: sector.sweep * 180 / Math.PI }));
     }
     return { shape: 'sector', sector };
 }

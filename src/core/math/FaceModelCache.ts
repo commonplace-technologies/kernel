@@ -101,7 +101,7 @@ export const NODE_MEMO_DEPTH = 10;
  * old cap of 1,024, each a point of an intersection curve solved afresh).
  * @internal
  */
-export const PIECE_MEMO_POINTS = 1 << 17;
+const PIECE_MEMO_POINTS = 1 << 17;
 
 /**
  * Estimated bytes of an entry per value of its key: the key, the model it
@@ -113,7 +113,7 @@ export const PIECE_MEMO_POINTS = 1 << 17;
  * so the estimate errs high.
  * @internal
  */
-export const ENTRY_BYTES_PER_KEY_VALUE = 40;
+const ENTRY_BYTES_PER_KEY_VALUE = 40;
 
 /**
  * Estimated bytes of one kept subdivision node, with the boxes it was
@@ -121,7 +121,7 @@ export const ENTRY_BYTES_PER_KEY_VALUE = 40;
  * measured as above.
  * @internal
  */
-export const NODE_BYTES = 2100;
+const NODE_BYTES = 2100;
 
 /**
  * Estimated bytes of one kept loop-piece point: three numbers and a flag
@@ -129,7 +129,7 @@ export const NODE_BYTES = 2100;
  * tuples had measured about 113 B on a trimmed-rail face).
  * @internal
  */
-export const POINT_BYTES = 50;
+const POINT_BYTES = 50;
 
 /**
  * Counters for the cost tests (count-based).

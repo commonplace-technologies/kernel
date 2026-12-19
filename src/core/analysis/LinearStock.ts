@@ -19,6 +19,9 @@ import { cachedFaceModel } from '../math/FaceModelCache';
 import { toVector3, type Vec3Out } from '../math/Vec3Like';
 import { ANGULAR_RESOLUTION, CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '../math/tolerances/basis';
 import type { BendMargin } from './SheetStock';
+import { refusalOf, stockFaults, type StockFault } from './Material';
+import type { Refusal } from '../kernelShapes';
+import { isSaid, say } from '../messages/say';
 
 /**
  * One linear material (ADR-113 D2).
@@ -108,31 +111,51 @@ export function linearStockById(id: string): LinearStock | undefined {
 
 /**
  * `value` read as a {@link LinearStock} (a project's own, from JSON), or
- * the reason it is not one.
+ * a refusal saying what stops it: `not-an-object`, `missing-field`,
+ * `invalid-field` or `inconsistent-fields`, as {@link validateMaterial}.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function validateLinearStock(value: unknown): LinearStock | string {
-    if (typeof value !== 'object' || value === null) return 'A linear stock is an object.';
+export function validateLinearStock(value: unknown):
+    | {
+        /** The value is a linear stock. */
+        readonly ok: true;
+        /** The linear stock. */
+        readonly stock: LinearStock;
+    }
+    | {
+        /** It is not. */
+        readonly ok: false;
+        /** Why: the field that stops it, as a code and a sentence. */
+        readonly error: Refusal<'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields'>;
+    } {
+    const s = readLinearStock(value);
+    return isSaid(s) ? refusalOf(s) : { ok: true, stock: s };
+}
+
+function readLinearStock(value: unknown): LinearStock | StockFault {
+    const fault = stockFaults('linear-stock');
+    if (typeof value !== 'object' || value === null) return fault.notAnObject();
     const o = value as Record<string, unknown>;
-    if (typeof o.id !== 'string' || o.id === '') return 'A linear stock needs an id.';
-    if (typeof o.name !== 'string' || o.name === '') return `Linear stock ${o.id} needs a name.`;
+    if (typeof o.id !== 'string' || o.id === '') return fault.noId();
+    const id = o.id;
+    if (typeof o.name !== 'string' || o.name === '') return fault.missing(id, 'name');
     const pos = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
     for (const k of ['depth', 'width', 'minCurveRadiusLaminated', 'maxTwistRateDegrees'] as const) {
-        if (!pos(o[k])) return `Linear stock ${o.id}: ${k} must be positive.`;
+        if (!pos(o[k])) return fault.invalid(id, k, 'term.rule-positive');
     }
-    if ((o.width as number) > (o.depth as number)) return `Linear stock ${o.id}: depth is the larger side.`;
-    if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return `Linear stock ${o.id}: kerf must be 0 or more.`;
+    if ((o.width as number) > (o.depth as number)) return say('inconsistent-fields#depth', { id });
+    if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return fault.invalid(id, 'kerf', 'term.rule-length-or-zero');
     const lengths = o.lengths;
-    if (!Array.isArray(lengths) || lengths.length === 0 || !lengths.every(pos)) return `Linear stock ${o.id}: lengths must be positive lengths.`;
+    if (!Array.isArray(lengths) || lengths.length === 0 || !lengths.every(pos)) return fault.invalid(id, 'lengths', 'term.rule-lengths');
     for (let k = 1; k < lengths.length; k++) {
-        if (!((lengths[k] as number) > (lengths[k - 1] as number))) return `Linear stock ${o.id}: lengths run shortest first.`;
+        if (!((lengths[k] as number) > (lengths[k - 1] as number))) return say('inconsistent-fields#lengths-order', { id });
     }
-    if ((lengths[0] as number) <= (o.kerf as number)) return `Linear stock ${o.id}: the kerf leaves no length.`;
-    if (o.source !== undefined && typeof o.source !== 'string') return `Linear stock ${o.id}: source is text.`;
+    if ((lengths[0] as number) <= (o.kerf as number)) return say('inconsistent-fields#kerf', { kind: 'term.linear-stock', id });
+    if (o.source !== undefined && typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');
     return {
-        id: o.id, name: o.name, depth: o.depth as number, width: o.width as number,
+        id, name: o.name, depth: o.depth as number, width: o.width as number,
         lengths: lengths as number[], minCurveRadiusLaminated: o.minCurveRadiusLaminated as number,
         maxTwistRateDegrees: o.maxTwistRateDegrees as number, kerf: o.kerf as number,
         ...(typeof o.source === 'string' ? { source: o.source } : {}),
@@ -212,7 +235,7 @@ export interface MemberTwistCheck {
  * Rulings across a face the member-twist check reads.
  * @internal
  */
-export const MEMBER_TWIST_RULINGS = 17;
+const MEMBER_TWIST_RULINGS = 17;
 
 /**
  * {@link MemberTwistCheck} of members laid along the rulings of `face`, a

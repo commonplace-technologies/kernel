@@ -46,7 +46,7 @@ describe('Offset wall verb on developable sheets', () => {
         const ids = brush.value!.faceIds;
         const inner = await wall(ctx, ids, -0.05);
         expect(inner.ok).toBe(false);
-        expect(inner.error?.message).toMatch(/^Offset: on this side of the sheet a cone piece's offset folds over itself.*other side/);
+        expect(inner.error?.message).toMatch(/^On this side of the sheet, a cone piece's offset folds over itself.*other side/);
         expect([...mesh.faces.keys()]).toEqual(ids);
         const r = await wall(ctx, ids, 0.05);
         expect(r.error).toBeUndefined();

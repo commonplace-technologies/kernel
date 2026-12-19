@@ -129,7 +129,7 @@ describe('pathSweep verb', () => {
             const r = await pathSweep(d.ctx, { profileFaceId: disc, pathEdgeIds: [...d.pathIds, arcEdge.id] });
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe('sweep.curved-profile-path');
-            expect(r.error?.message).toMatch(/not supported yet/);
+            expect(r.error?.message).toMatch(/not supported/);
             expect(json(d.mesh)).toBe(before);
             expect(d.ctx.commandManager.canUndo()).toBe(false);
         });
@@ -175,6 +175,32 @@ describe('pathSweep verb', () => {
             'sweep.walls-fold-flat',
             [new Vector3(0, 0, 1), new Vector3(-1, 0, 1), new Vector3(-1, -0.5, 1)],
         ));
+
+        // Fuzz hunt: the same stretch on a path in one plane square to the
+        // profile's start: the wall inside the turn shrank to nothing (sides
+        // of no length, no area) instead of folding, and only the commit's
+        // check refused it, untyped.
+        it('sweep.walls-fold-flat: a wall inside the turn shrunk to nothing', () => refuses(
+            (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
+            'sweep.walls-fold-flat',
+            [new Vector3(0, 0, 2), new Vector3(0, 1.5, 2), new Vector3(0.5, 1.5, 2)],
+        ));
+
+        // Fuzz hunt: the first stretch, straight down onto the profile, as
+        // long as the profile reaches round the corner after it: a wall lay
+        // in the start cap's plane, one side running back along another.
+        it('sweep.walls-fold-flat: a first stretch as long as the profile reaches round the corner after it', () => refuses(
+            (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
+            'sweep.walls-fold-flat',
+            [new Vector3(0, 0, 1), new Vector3(0, 0, 0.5), new Vector3(0, 1, 0.5), new Vector3(0.5, 2.5, 0.5)],
+        ));
+
+        it('a first stretch a little longer than the profile reaches round the corner after it sweeps', async () => {
+            const d = doc([new Vector3(0, 0, 1.25), new Vector3(0, 0, 0.5), new Vector3(0, 1, 0.5), new Vector3(0.5, 2.5, 0.5)]);
+            const r = await pathSweep(d.ctx, { profileFaceId: d.profileId, pathEdgeIds: d.pathIds });
+            expect(r.ok).toBe(true);
+            expect(validateMesh(d.mesh, '+1')).toEqual([]);
+        });
 
         it('a stretch a little longer than the profile reaches round the corner sweeps', async () => {
             const d = doc([new Vector3(0, 0, 1), new Vector3(-1, 0, 1), new Vector3(-1, -0.75, 1)]);

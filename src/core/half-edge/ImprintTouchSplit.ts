@@ -24,6 +24,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { loopsOf, sliceImprintCurve, type ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { edgeTube, vertexBand } from './TouchBand';
 
 /** Samples along a stretch searched for the corner's nearest point. */
 const SAMPLES = 64;
@@ -52,17 +53,17 @@ function cornersOf(mesh: HalfEdgeMesh, face: Face): Array<{ v: Vertex; edges: [H
     return out;
 }
 
-/** Does loop edge `h` lie along the curve (its interior samples within the curve's tolerance)? */
-function alongCurve(mesh: HalfEdgeMesh, h: HalfEdge, paramAt: (p: Vector3) => number | null): boolean {
-    return sampleHalfEdgeUniform(h, ALONG_SAMPLES, mesh).slice(1, -1).every((p) => paramAt(p) !== null);
+/** Does loop edge `h` lie along the curve (its interior samples within `band` plus the edge's own tube)? */
+function alongCurve(mesh: HalfEdgeMesh, h: HalfEdge, paramAt: (p: Vector3, band: number) => number | null, band: number): boolean {
+    return sampleHalfEdgeUniform(h, ALONG_SAMPLES, mesh).slice(1, -1).every((p) => paramAt(p, band + edgeTube(h)) !== null);
 }
 
 /** Samples of a loop edge read against the curve ({@link alongCurve}). */
 const ALONG_SAMPLES = 5;
 
 /**
- * `ic` split at every corner of `on`'s faces lying on it, more than `tol`
- * from either end, where a loop edge at that corner runs along it: the
+ * `ic` split at every corner of `on`'s faces lying on it (within `tol`,
+ * the curve's tube and the corner's own band), more than `tol` from either end, where a loop edge at that corner runs along it: the
  * stretches between, in order. `[ic]` when it
  * passes through none (or cannot be evaluated).
  * @internal
@@ -75,26 +76,29 @@ export function splitAtTouchedCorners(
     if (!at) return [ic];
     const samples: Vector3[] = [];
     for (let i = 0; i <= SAMPLES; i++) samples.push(at(i / SAMPLES));
-    const box = new Box3().setFromPoints(samples).expandByScalar(tol);
-    // The parameter of the curve's nearest point to `p`, when that point is within `tol` of it.
-    const paramAt = (p: Vector3): number | null => {
-        if (!box.containsPoint(p)) return null;
+    const box = new Box3().setFromPoints(samples);
+    const reach = tol + (ic.tube ?? 0);
+    // The parameter of the curve's nearest point to `p`, when that point is within `band` of it.
+    const paramAt = (p: Vector3, band: number): number | null => {
+        if (box.distanceToPoint(p) > band) return null;
         let k = 0;
         for (let i = 1; i <= SAMPLES; i++) if (samples[i].distanceToSquared(p) < samples[k].distanceToSquared(p)) k = i;
         const t = argMin((s) => at(s).distanceToSquared(p), Math.max(0, (k - 1) / SAMPLES), Math.min(1, (k + 1) / SAMPLES));
-        return at(t).distanceTo(p) <= tol ? t : null;
+        return at(t).distanceTo(p) <= band ? t : null;
     };
     const cuts: Array<{ t: number; p: Vector3 }> = [];
     for (const o of on) {
         for (const { v, edges } of cornersOf(o.mesh, o.face)) {
             const p = v.position;
             if (p.distanceTo(ic.start) <= tol || p.distanceTo(ic.end) <= tol) continue;
-            const t = paramAt(p);
+            // On the curve within the sum of both tolerances (ADR-309 D2),
+            // as the seam cut reads it (`TouchBand.clearOfEnds`).
+            const t = paramAt(p, reach + vertexBand(v));
             if (t === null || cuts.some((c) => c.p.distanceTo(p) <= tol)) continue;
             // Only where the face's own loop runs along the curve from the
             // corner: there its edges end, and the cut must end with them.
             // A curve that only grazes a corner is cut there by nothing.
-            if (!edges.some((h) => alongCurve(o.mesh, h, paramAt))) continue;
+            if (!edges.some((h) => alongCurve(o.mesh, h, paramAt, reach))) continue;
             cuts.push({ t, p });
         }
     }

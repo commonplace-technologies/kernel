@@ -49,7 +49,7 @@ export interface ManifoldReading {
  * Read a soup into manifold-3d.
  * @internal
  */
-export function readSoup(soup: MeshGLSoup): ManifoldReading {
+function readSoup(soup: MeshGLSoup): ManifoldReading {
     if (!wasm) throw new Error('readSoup: call loadManifoldOracle() first');
     const { Manifold, Mesh } = wasm;
     const mesh = new Mesh({ numProp: 3, vertProperties: soup.vertProperties, triVerts: soup.triVerts });
@@ -111,7 +111,7 @@ export function differenceOf(host: HalfEdgeMesh, cutters: readonly HalfEdgeMesh[
  * The signed volume of a soup's triangles (positive when they face outward).
  * @internal
  */
-export function soupVolume(soup: MeshGLSoup): number {
+function soupVolume(soup: MeshGLSoup): number {
     const P = soup.vertProperties, T = soup.triVerts, n = soup.numProp;
     let v = 0;
     for (let k = 0; k < T.length; k += 3) {

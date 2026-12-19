@@ -87,7 +87,7 @@ describe('erase', () => {
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('unknown-entity');
         expect(r.error?.message).toContain('f_nope');
-        expect(r.error?.message).toContain('1 more');
+        expect(r.error?.message).toContain('one more id names nothing');
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.undoCount()).toBe(0);
     });

@@ -47,7 +47,7 @@ import type { FuzzFailure } from './GeometricFuzzer';
  *   - Replacing UUIDs (8-4-4-4-12 hex pattern) with `<uuid>`
  * @internal
  */
-export function failureSignature(failure: FuzzFailure): string {
+function failureSignature(failure: FuzzFailure): string {
     const firstError = failure.errors[0] ?? '';
     const normalized = firstError
         .replace(

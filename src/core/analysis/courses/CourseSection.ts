@@ -19,6 +19,7 @@
  * Pure geometry on the mesh's faces: nothing is added to the mesh.
  * @internal
  */
+import { say, type Said } from '../../messages/say';
 import { Vector3 } from '../../math/linear';
 import type { BezierCurve } from '../../half-edge/EdgeCurve';
 import type { Face, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
@@ -78,13 +79,13 @@ export interface SkinPoint {
  * region may hold flat stretches. A string says why a face cannot be read.
  * @internal
  */
-export function readSkin(mesh: HalfEdgeMesh, faces: readonly Face[]): Skin | string {
+export function readSkin(mesh: HalfEdgeMesh, faces: readonly Face[]): Skin | Said {
     const out: SkinFace[] = [];
     let scale = 0;
     for (const face of faces) {
         const m = cachedFaceModel(face, { faces: mesh.faces }, faceModel);
-        if (typeof m === 'string') return `A face of the skin cannot be read: ${m}`;
-        if (!m.surf) return 'A face of the skin is flat with no surface reading; select curved faces.';
+        if (typeof m === 'string') return say('course-fit.not-a-surface#unreadable');
+        if (!m.surf) return say('course-fit.not-a-surface#flat');
         const surf = m.surf;
         const um = (surf.u0 + surf.u1) / 2, vm = (surf.v0 + surf.v1) / 2;
         const { su, sv } = surf.partials(um, vm);
@@ -94,7 +95,7 @@ export function readSkin(mesh: HalfEdgeMesh, faces: readonly Face[]): Skin | str
         out.push({ face, surf, sign });
         scale = Math.max(scale, surf.scale);
     }
-    if (out.length === 0) return 'No faces selected.';
+    if (out.length === 0) return say('course-fit.not-a-surface#empty');
     return { faces: out, scale };
 }
 
@@ -168,11 +169,11 @@ export interface SectionPolyline {
  * the plane misses the skin; a string when a face refuses the section.
  * @internal
  */
-export function sectionPolylines(mesh: HalfEdgeMesh, skin: Skin, plane: SectionPlane): SectionPolyline[] | string {
+export function sectionPolylines(mesh: HalfEdgeMesh, skin: Skin, plane: SectionPlane): SectionPolyline[] | Said {
     const runs: SkinPoint[][] = [];
     for (const sf of skin.faces) {
         const res = intersectPlaneFace({ point: plane.point, normal: plane.normal }, sf.face, { faces: mesh.faces });
-        if (res.kind === 'refused') return `The section plane cannot be read on a face of the skin: ${res.message}`;
+        if (res.kind === 'refused') return say('course-fit.no-section#unreadable');
         for (const rec of res.curves) {
             const run: SkinPoint[] = [];
             for (let i = 0; i <= SECTION_RECORD_SAMPLES; i++) {
@@ -254,9 +255,9 @@ function sectionTangent(sp: SkinPoint, planeNormal: Vector3, toward: Vector3): V
  * faster than its samples, or the plane touches the skin there).
  * @internal
  */
-export function fitSectionEdge(skin: Skin, poly: SectionPolyline, plane: SectionPlane, tol: number): CourseEdge | string {
+export function fitSectionEdge(skin: Skin, poly: SectionPolyline, plane: SectionPlane, tol: number): CourseEdge | Said {
     const pts = poly.points;
-    if (pts.length < 2) return 'The section is a point.';
+    if (pts.length < 2) return say('course-fit.no-section#point');
     const n = plane.normal.clone().normalize();
     // Cumulative length along the polyline, for each Hermite piece's tangent length.
     const arc: number[] = [0];
@@ -282,12 +283,12 @@ export function fitSectionEdge(skin: Skin, poly: SectionPolyline, plane: Section
         };
         const err = pieceError(skin, c, pts, i, j);
         if (err > tol) {
-            if (j - i < 2) return `The section turns too fast to fit within ${tol.toPrecision(3)} near (${fmt(pts[i].p)}).`;
+            if (j - i < 2) return say('course-fit.no-section#turns', { tolerance: tol });
             const m = (i + j) >> 1;
             stack.push([m, j], [i, m]);
             continue;
         }
-        if (pieces.length >= SECTION_MAX_PIECES) return 'The section needs too many pieces to fit; the skin may be folded here.';
+        if (pieces.length >= SECTION_MAX_PIECES) return say('course-fit.no-section#too-many-pieces');
         pieces.push(c);
         nodes.push(pts[j]);
         worst = Math.max(worst, err);
@@ -306,8 +307,4 @@ function pieceError(skin: Skin, c: BezierCurve, pts: readonly SkinPoint[], i: nu
         worst = Math.max(worst, projectToSkin(skin, q, seed).dist);
     }
     return worst;
-}
-
-function fmt(p: Vector3): string {
-    return [p.x, p.y, p.z].map((x) => x.toFixed(3)).join(', ');
 }

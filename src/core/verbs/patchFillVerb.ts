@@ -33,6 +33,7 @@ import { DEFAULT_FLAT_TOLERANCE, goreSplit } from '../analysis/StripSplit';
 import { buildClassOf, buildClassOfFill, type BuildClass } from '../analysis/Buildability';
 import { VerbOperandError, activeMesh, runMeshVerb, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { PATCH_CODES } from './verbCodes';
+import { say, sentences } from '../messages/say';
 
 /**
  * The operands of {@link patchFill}.
@@ -259,18 +260,13 @@ export function previewPatchNudge(mesh: HalfEdgeMesh, start: HalfEdge, samples: 
 }
 
 /**
- * The one sentence each refusal shows the user.
+ * The sentence each refusal shows the user, read from the message catalog.
  * @internal
  */
-export const PATCH_REFUSAL_MESSAGE: Readonly<Record<PatchFillRefusal | 'not-a-frame', string>> = {
-    'not-a-frame': 'Patch: give an edge of an opening with four sides.',
-    'unsupported-side': 'Patch: a side of this frame is a curve the fill does not take.',
-    'arc-too-wide': 'Patch: an arc side turns a half-turn or more.',
-    'corners-do-not-meet': 'Patch: the four sides do not meet at their corners.',
-    'weight-not-positive': 'Patch: this frame is too deep for one patch, even divided in two. Draw edges across it and fill each part.',
-    'not-divisible': 'Patch: this frame fills as one patch; there is nothing to divide.',
-    'no-nudge': 'Patch: this frame is not close to a more buildable frame.',
-};
+export const PATCH_REFUSAL_MESSAGE: Readonly<Record<PatchFillRefusal | 'not-a-frame', string>> = Object.fromEntries(
+    (['not-a-frame', 'unsupported-side', 'arc-too-wide', 'corners-do-not-meet', 'weight-not-positive', 'not-divisible', 'no-nudge'] as const)
+        .map((code) => [code, sentences(say(code))]),
+) as Record<PatchFillRefusal | 'not-a-frame', string>;
 
 /** @internal */
 export interface PatchStepResult {
@@ -291,7 +287,7 @@ function patchStep(commandManager: CommandExecutor, mesh: HalfEdgeMesh, start: H
         const r = fillValue(mesh, start, divide, nudge);
         if (typeof r === 'string') {
             made.refusal = r;
-            throw new VerbOperandError(PATCH_REFUSAL_MESSAGE[r], r);
+            throw new VerbOperandError(say(r));
         }
         made.value = r;
     }, 'Patch');
@@ -439,20 +435,20 @@ export function patchFill(ctx: MeshVerbContext, params: PatchFillParams, run?: V
         mesh,
         check: () => {
             for (const id of params.edgeIds) {
-                if (!mesh.halfEdges.has(id)) throw new VerbOperandError(`There is no edge ${id} in the mesh.`, 'unknown-edge');
+                if (!mesh.halfEdges.has(id)) throw new VerbOperandError(say('unknown-edge', { edge: id }));
             }
             if (!frameLoop(mesh, params.edgeIds)) {
-                throw new VerbOperandError('The four edges are not the whole open boundary of one opening.', 'not-a-frame');
+                throw new VerbOperandError(say('not-a-frame#edges'));
             }
         },
         mutate: (m): PatchFillValue => {
             // Read again inside the step: the snapshot's mesh is the one checked.
             const start = frameLoop(m, params.edgeIds);
             if (!start) {
-                throw new VerbOperandError('The four edges are not the whole open boundary of one opening.', 'not-a-frame');
+                throw new VerbOperandError(say('not-a-frame#edges'));
             }
             const r = fillValue(m, start, params.divide ?? false, params.nudge ?? false);
-            if (typeof r === 'string') throw new VerbOperandError(`The frame has no fill: ${r}.`, r);
+            if (typeof r === 'string') throw new VerbOperandError(say(r));
             return r;
         },
     }, run);

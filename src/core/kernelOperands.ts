@@ -40,11 +40,22 @@ import { plotPointsParams } from './verbs/pointVerb';
 import { drawRectangleParams } from './verbs/rectangleVerb';
 import { revolveParams } from './verbs/revolveVerb';
 import { skinParams } from './verbs/skinVerb';
+import { say, sentences, type RenderOptions, type Said } from './messages/say';
+
+/**
+ * Operands a verb does not take: the first fault, and how many more the
+ * parse found.
+ * @internal
+ */
+export interface OperandFault {
+    readonly said: Said;
+    readonly more: number;
+}
 
 /** A `HalfEdgeMesh`, read by its tag so a second copy of the package's class still passes. */
 const mesh = z.custom<import('./half-edge/HalfEdgeMesh').HalfEdgeMesh>(
     (v) => typeof v === 'object' && v !== null && (v as { type?: unknown }).type === 'half-edge' && (v as { faces?: unknown }).faces instanceof Map,
-    { message: 'Expected a HalfEdgeMesh.' },
+    { message: 'mesh' },
 );
 
 /** A `Mat4Like`: an object whose `elements` are the matrix's 16 numbers (an array or a typed array). */
@@ -53,7 +64,7 @@ const mat4 = z.object({
         (v) => (Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView)))
             && (v as ArrayLike<unknown>).length === 16
             && Array.from(v as ArrayLike<unknown>).every((n) => typeof n === 'number'),
-        { message: 'Expected the matrix\'s 16 numbers, column by column.' },
+        { message: 'matrix' },
     ),
 });
 
@@ -120,16 +131,17 @@ export const VERB_OPERANDS = {
 const CAN_RUN_AMOUNT: Partial<Record<KernelVerbName, string>> = { revolve: 'degrees', fillet: 'radius' };
 
 /**
- * Why `params` are not verb `verb`'s operands, as the sentence an
- * `invalid-operands` refusal carries, or `null` when they are: not an
+ * Why `params` are not verb `verb`'s operands, as the refusal an
+ * `invalid-operands` result carries ({@link operandFaultText} writes
+ * it), or `null` when they are: not an
  * object, a number that is not finite, a field of the wrong shape, a
  * field missing, or a field the verb does not take. With `canRun`, the
  * verb's amount may be left out.
  * @internal
  */
-export function operandFault(verb: KernelVerbName, params: unknown, options: { canRun?: boolean } = {}): string | null {
+export function operandFault(verb: KernelVerbName, params: unknown, options: { canRun?: boolean } = {}): OperandFault | null {
     const finite = finiteFault(params);
-    if (finite) return `${verb}: ${finite}`;
+    if (finite) return { said: finite, more: 0 };
     let schema: z.ZodType = VERB_OPERANDS[verb];
     let input = params as Record<string, unknown>;
     if (options.canRun) {
@@ -139,12 +151,20 @@ export function operandFault(verb: KernelVerbName, params: unknown, options: { c
     }
     const parsed = schema.safeParse(input);
     if (!parsed.success) {
-        const said = issueSentence(parsed.error.issues[0], input, schema);
-        const more = parsed.error.issues.length - 1;
-        return `${verb}: ${said}${more > 0 ? ` (and ${more} more)` : ''}`;
+        const said = issueSaid(parsed.error.issues[0], input, schema, verb);
+        return { said: said.said, more: parsed.error.issues.length - 1 + said.more };
     }
     const extra = extraField(params, parsed.data, 'operands');
-    return extra ? `${verb}: ${extra} is not an operand ${verb} takes.` : null;
+    return extra ? { said: say('invalid-operands#extra', { field: extra, verb }), more: 0 } : null;
+}
+
+/**
+ * An operand fault's sentence: the first fault, then how many more there are.
+ * @internal
+ */
+export function operandFaultText(fault: OperandFault, opts: RenderOptions = {}): string {
+    const first = sentences(fault.said, opts);
+    return fault.more > 0 ? `${first} ${sentences(say('invalid-operands#more', { more: fault.more }), opts)}` : first;
 }
 
 /**
@@ -153,13 +173,13 @@ export function operandFault(verb: KernelVerbName, params: unknown, options: { c
  * (`x`, `y`, `z`) and matrices (`elements`) are read; other objects are
  * the kernel's own (a mesh, a context) and are not walked.
  */
-function finiteFault(params: unknown): string | null {
+function finiteFault(params: unknown): Said | null {
     if (params === null || typeof params !== 'object' || Array.isArray(params)) {
-        return `The operands must be an object, not ${describe(params)}.`;
+        return say('invalid-operands#not-an-object', described(params));
     }
     const seen = new Set<object>();
-    const walk = (v: unknown, path: string, depth: number): string | null => {
-        if (typeof v === 'number') return Number.isFinite(v) ? null : `${path} is ${v}, not a finite number.`;
+    const walk = (v: unknown, path: string, depth: number): Said | null => {
+        if (typeof v === 'number') return Number.isFinite(v) ? null : say('invalid-operands#infinite', { field: path, value: String(v) });
         if (v === null || typeof v !== 'object' || depth > 16 || seen.has(v)) return null;
         seen.add(v);
         if (ArrayBuffer.isView(v) || Array.isArray(v)) {
@@ -204,14 +224,17 @@ function isPlain(v: unknown): v is Record<string, unknown> {
     return proto === Object.prototype || proto === null;
 }
 
-/** `v` in a few words: "a string", "an object", "undefined". */
-function describe(v: unknown): string {
-    if (v === null) return 'null';
-    if (v === undefined) return 'missing';
-    if (Array.isArray(v)) return `an array of ${v.length}`;
-    if (typeof v === 'string') return `the string ${JSON.stringify(v.length > 24 ? `${v.slice(0, 24)}…` : v)}`;
-    if (typeof v === 'object') return isPlain(v) && 'x' in v ? 'an { x, y, z } object' : 'an object';
-    return `${typeof v === 'number' ? 'the number' : 'the'} ${String(v)}`;
+/** The values a wrong-kind sentence reads through its phrases. */
+type ValueTerms = { readonly value: string; readonly gotCount: number; readonly expectedCount: number; readonly type: string };
+const NO_VALUES: ValueTerms = { value: '', gotCount: 0, expectedCount: 0, type: '' };
+
+/** `v` as the phrase that names it (`term.got-…`), with the values the phrase reads. */
+function described(v: unknown): ValueTerms & { readonly got: string } {
+    if (v === null) return { ...NO_VALUES, got: 'term.got-null' };
+    if (Array.isArray(v)) return { ...NO_VALUES, got: 'term.got-array', gotCount: v.length };
+    if (typeof v === 'string') return { ...NO_VALUES, got: 'term.got-string', value: JSON.stringify(v.length > 24 ? `${v.slice(0, 24)}…` : v) };
+    if (typeof v === 'object') return { ...NO_VALUES, got: isPlain(v) && 'x' in v ? 'term.got-point' : 'term.got-object' };
+    return { ...NO_VALUES, got: typeof v === 'number' ? 'term.got-number' : 'term.got-value', value: String(v) };
 }
 
 type Issue = z.core.$ZodIssue;
@@ -250,30 +273,34 @@ function schemaAt(schema: z.ZodType, path: readonly Key[]): z.ZodType | null {
     return s ? unwrap(s) : null;
 }
 
-/** What a schema expects, in words, for a wrong-type sentence. */
-function expectedText(issue: Extract<Issue, { code: 'invalid_type' }>, schema: z.ZodType | null): string {
+const PLAIN_EXPECTED: Readonly<Record<string, string>> = {
+    number: 'term.number', string: 'term.string', boolean: 'term.boolean', object: 'term.object', array: 'term.array',
+};
+
+/** What a schema expects, as the phrase that names it, for a wrong-type sentence. */
+function expected(issue: Extract<Issue, { code: 'invalid_type' }>, schema: z.ZodType | null): { readonly expected: string; readonly expectedCount: number; readonly type: string } {
     if (issue.expected === 'tuple') {
-        if (!schema) return 'an array';
+        if (!schema) return { expected: 'term.array', expectedCount: 0, type: '' };
         const items = (schema._zod.def as { items?: z.ZodType[] }).items ?? [];
         const numbers = items.every((t) => (t._zod.def as { type: string }).type === 'number');
-        if (numbers && items.length === 3) return 'an [x, y, z] array';
-        return `an array of ${items.length}`;
+        if (numbers && items.length === 3) return { expected: 'term.point', expectedCount: 3, type: '' };
+        return { expected: 'term.array-of', expectedCount: items.length, type: '' };
     }
-    const article = /^[aeiou]/.test(issue.expected) ? 'an' : 'a';
-    return `${article} ${issue.expected}`;
+    return { expected: PLAIN_EXPECTED[issue.expected] ?? 'term.type', expectedCount: 0, type: issue.expected };
 }
 
-/** One zod issue as a sentence naming its field. */
-function issueSentence(issue: Issue, input: unknown, schema: z.ZodType, prefix: readonly Key[] = []): string {
+/** One zod issue as a refusal naming its field, and how many more issues it holds. */
+function issueSaid(issue: Issue, input: unknown, schema: z.ZodType, verb: string, prefix: readonly Key[] = []): { said: Said; more: number } {
     const path = [...prefix, ...issue.path];
-    const at = pathText(path);
+    const field = pathText(path);
     const got = valueAt(input, path);
+    const one = (said: Said) => ({ said, more: 0 });
     switch (issue.code) {
         case 'invalid_type':
-            if (got === undefined) return `${at} is missing.`;
-            return `${at} must be ${expectedText(issue, schemaAt(schema, path))}, not ${describe(got)}.`;
+            if (got === undefined) return one(say('invalid-operands#missing', { field }));
+            return one(say('invalid-operands#type', { field, ...described(got), ...expected(issue, schemaAt(schema, path)) }));
         case 'invalid_union': {
-            if (issue.errors.length === 0) return `${at} is ${describe(got)}; ${issue.message.replace(/^Invalid /, 'expected a valid ').replace(/\.?$/, '.')}`;
+            if (issue.errors.length === 0) return one(say('invalid-operands#no-form', { field, ...described(got) }));
             // The form the operands came closest to: a field the form
             // needs and the operands lack says it is the wrong form, so it
             // weighs most; then the fewest issues.
@@ -281,11 +308,24 @@ function issueSentence(issue: Issue, input: unknown, schema: z.ZodType, prefix: 
                 (w, i) => w + (i.code === 'invalid_type' && valueAt(input, [...path, ...i.path]) === undefined ? 10 : 1), 0,
             );
             const closest = (issue.errors as Issue[][]).reduce((a, b) => (weight(b) < weight(a) ? b : a));
-            return closest.map((i) => issueSentence(i as Issue, input, schema, path)).join(' ');
+            const first = issueSaid(closest[0], input, schema, verb, path);
+            return { said: first.said, more: first.more + closest.length - 1 };
         }
         case 'unrecognized_keys':
-            return `${pathText([...path, issue.keys[0] ?? ''])} is not an operand this verb takes.`;
+            return one(say('invalid-operands#extra', { field: pathText([...path, issue.keys[0] ?? '']), verb }));
+        case 'invalid_value':
+            return one(say('invalid-operands#one-of', { field, options: issue.values.map((v) => String(v)) }));
+        case 'too_small':
+        case 'too_big': {
+            const what = issue.origin === 'array' ? 'array' : 'number';
+            const limit = Number(issue.code === 'too_small' ? issue.minimum : issue.maximum);
+            return one(say(issue.code === 'too_small' ? 'invalid-operands#too-small' : 'invalid-operands#too-big', { field, what, limit }));
+        }
+        case 'custom':
+            if (issue.message === 'matrix') return one(say('invalid-operands#matrix', { field }));
+            if (issue.message === 'mesh') return one(say('invalid-operands#mesh', { field }));
+            return one(say('invalid-operands#other', { field }));
         default:
-            return `${at}: ${issue.message.replace(/\.?$/, '.')}`;
+            return one(say('invalid-operands#other', { field }));
     }
 }

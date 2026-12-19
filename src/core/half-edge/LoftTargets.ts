@@ -15,21 +15,25 @@ import type { EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { toleranceContext } from '../ToleranceContext';
 import { ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
+import { say, sentences, type Said } from '../messages/say';
 
 /**
  * Thrown by a Phase L2 correspondence builder when the two picked profiles
  * cannot be auto-corresponded without collapsing a side strip — e.g. two
  * source corners sampling onto the same target point (the `S > T` sampling
  * arm with a source feature finer than the target can resolve). Carries a
- * user-facing message the Loft commit surfaces verbatim, so the user sees
+ * catalog refusal the Loft commit surfaces, so the user sees
  * a specific, actionable rejection instead of the raw kernel "coincident
  * target positions" error. ADR-027 §L2.
  * @internal
  */
 export class LoftCorrespondenceError extends Error {
-    constructor(message: string) {
-        super(message);
+    /** The refusal, with the two source corners (counted from 1) that collide. */
+    readonly said: Said;
+    constructor(said: Said) {
+        super(sentences(said));
         this.name = 'LoftCorrespondenceError';
+        this.said = said;
     }
 }
 
@@ -92,13 +96,13 @@ export function loftTargetRejection(mesh: HalfEdgeMesh, face: Face): LoftProfile
 }
 
 /**
- * The error a loft with a curved profile edge
- * gives where the profiles do not pair edge for edge (unequal counts,
- * a chain, guide rails): resampling would read the curve as its chord.
+ * The refusal a loft with a curved profile edge gives where the profiles
+ * do not pair edge for edge (unequal counts, a chain, guide rails):
+ * resampling would read the curve as its chord. Read from the message
+ * catalog.
  * @internal
  */
-export const LOFT_CURVED_UNPAIRED =
-    'a profile with a curved edge lofts to one with the same number of edges, without guide rails; add or remove corners so the edges pair up.';
+export const LOFT_CURVED_UNPAIRED = sentences(say('curved-unpaired'));
 
 /**
  * What a list of profile faces resolves to for Loft (ADR-095 D3): N ≥ 2
@@ -365,12 +369,7 @@ export function buildLoftTargetPositionsBySampling(
     const collision = findAdjacentCoincidence(result);
     if (collision !== null) {
         throw new LoftCorrespondenceError(
-            'Loft: these profiles can\'t be auto-corresponded — the ' +
-            'source has corners spaced too finely for the target to ' +
-            'resolve (corners ' + collision + ' and ' +
-            ((collision + 1) % n) + ' map to the same target point). ' +
-            'Try profiles with closer corner counts, or coarsen the ' +
-            'source near that corner.',
+            say('uncorrespondable-profiles', { first: collision + 1, second: ((collision + 1) % n) + 1 }),
         );
     }
     return result;
