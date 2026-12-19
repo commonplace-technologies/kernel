@@ -222,6 +222,7 @@
     "../src/core/io/generated-import/ImportIR.ts",
     "../src/core/io/generated-import/buildFromImportIR.ts",
     "../src/core/io/generated-import/storeFoldSteps.ts",
+    "../src/core/io/generated-import/sampledFallback.ts",
     "../src/core/io/generated-import/buildLedger.ts",
     "../src/core/io/generated-import/checkedImport.ts",
     "../src/core/io/generated-import/importNurbs.ts",
