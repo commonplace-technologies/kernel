@@ -55,7 +55,10 @@ export function flatFaceIds(meshes: readonly HalfEdgeMesh[]): Set<string> {
     return out;
 }
 
-/** The face an operand had that `f` is a piece of: its own id, or the one `pieceOf` lists. */
+/**
+ * The face an operand had that `f` is a piece of: its own id, or the one `pieceOf` lists.
+ * @internal
+ */
 export interface WeldedPieceLineage {
     /** The operands' faces that were flat before the cut, by id ({@link flatFaceIds}). */
     readonly flat: ReadonlySet<string>;
