@@ -175,3 +175,116 @@ export function fanWayPoints(tris: readonly number[], wayPoints: WayPoints): num
     for (let t = 0; t + 2 < tris.length; t += 3) refine(tris[t], tris[t + 1], tris[t + 2]);
     return out;
 }
+
+/**
+ * `earcut` leaves out a ring point it cannot make an ear of: a boundary
+ * that crosses itself (a loft wall whose arc dips under the edge it ends
+ * on). Leaving it out opens the soup along the run it skipped, so each
+ * such run goes back in, fanned from the triangle across the chord that
+ * skipped it ({@link fanWayPoints}), as the converter's fan always filled
+ * it. A ring whose every point is used comes back as it was.
+ * @internal
+ */
+export function keepEveryRingPoint(tris: number[], rings: readonly (readonly number[])[], positions: readonly Vector3[]): number[] {
+    // A point two rings share (holes meeting along a line) is used when
+    // either copy of it is.
+    const at = (i: number) => `${positions[i].x}|${positions[i].y}|${positions[i].z}`;
+    const usedAt = new Set(tris.map(at));
+    const used = { has: (i: number) => usedAt.has(at(i)) };
+    if (rings.every((ring) => ring.every((i) => used.has(i)))) return tris;
+    const runs: WayPoints = new Map();
+    for (const ring of rings) {
+        const n = ring.length;
+        const start = ring.findIndex((i) => used.has(i));
+        if (start < 0) continue;
+        for (let k = 0; k < n;) {
+            const a = ring[(start + k) % n];
+            let j = k + 1;
+            while (j < n && !used.has(ring[(start + j) % n])) j++;
+            if (j > k + 1) {
+                const between: number[] = [];
+                for (let m = k + 1; m < j; m++) between.push(ring[(start + m) % n]);
+                const b = ring[(start + j) % n];
+                runs.set(`${a}>${b}`, between);
+                runs.set(`${b}>${a}`, [...between].reverse());
+            }
+            k = j;
+        }
+    }
+    return fanWayPoints(tris, runs);
+}
+
+/** `t` of `p` along `a → b` when `p` lies strictly between them on the segment (see {@link runIsStraight}); else `null`. */
+function onSegment(a: Vector3, b: Vector3, p: Vector3): number | null {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len2 = dx * dx + dy * dy + dz * dz;
+    if (!(len2 > 0)) return null;
+    const px = p.x - a.x, py = p.y - a.y, pz = p.z - a.z;
+    const t = (px * dx + py * dy + pz * dz) / len2;
+    if (!(t > 0) || !(t < 1)) return null;
+    const cx = py * dz - pz * dy, cy = pz * dx - px * dz, cz = px * dy - py * dx;
+    const off2 = TOLERANCES.sinThetaDegeneracy * TOLERANCES.sinThetaDegeneracy * len2;
+    return (cx * cx + cy * cy + cz * cz) / len2 > off2 ? null : t;
+}
+
+/**
+ * Split the triangles of `tris` whose edge runs along a ring's straight
+ * edge and past it, at the ring points that lie on that triangle edge.
+ *
+ * `earcut` may join two points of a line that two holes' edges run along
+ * (or a hole's edge and the outline's) by one triangle edge, passing over
+ * the hole edges' inner ends: those ends lie on the triangle's edge, not
+ * at its corners, so the edge the neighbor face draws meets the fill at a
+ * T-junction (NIST FTC 09, a plate of 36 holes, two of them on one line).
+ * For each triangle edge `p → q`, the ring points reached from `p` (and
+ * from `q`) by ring edges that stay on the segment are recorded, in order
+ * from `p`, and the triangle is fanned through them ({@link fanWayPoints}).
+ * Triangles with no such edge come back as they were.
+ *
+ * @param rings Each ring's indices into `positions`, in ring order.
+ * @internal
+ */
+export function splitAtRingPointsOnEdges(tris: readonly number[], rings: readonly (readonly number[])[], positions: readonly Vector3[]): number[] {
+    const neighbors = new Map<number, number[]>();
+    for (const ring of rings) {
+        const n = ring.length;
+        for (let k = 0; k < n; k++) {
+            const list = neighbors.get(ring[k]) ?? [];
+            list.push(ring[(k + n - 1) % n], ring[(k + 1) % n]);
+            neighbors.set(ring[k], list);
+        }
+    }
+    const runs: WayPoints = new Map();
+    // The ring points from `start` along the segment `a → b`, with their `t`.
+    const walk = (start: number, a: Vector3, b: Vector3, out: Map<number, number>): void => {
+        const stack = [start];
+        const seen = new Set<number>([start]);
+        while (stack.length > 0) {
+            const at = stack.pop()!;
+            for (const m of neighbors.get(at) ?? []) {
+                if (seen.has(m)) continue;
+                seen.add(m);
+                const t = onSegment(a, b, positions[m]);
+                if (t === null) continue;
+                out.set(m, t);
+                stack.push(m);
+            }
+        }
+    };
+    for (let i = 0; i + 2 < tris.length; i += 3) {
+        for (let e = 0; e < 3; e++) {
+            const p = tris[i + e];
+            const q = tris[i + (e + 1) % 3];
+            if (runs.has(`${p}>${q}`)) continue;
+            const a = positions[p], b = positions[q];
+            const on = new Map<number, number>();
+            walk(p, a, b, on);
+            walk(q, a, b, on);
+            if (on.size === 0) continue;
+            const between = [...on].sort((x, y) => x[1] - y[1]).map(([m]) => m);
+            runs.set(`${p}>${q}`, between);
+            runs.set(`${q}>${p}`, [...between].reverse());
+        }
+    }
+    return runs.size === 0 ? [...tris] : fanWayPoints(tris, runs);
+}
