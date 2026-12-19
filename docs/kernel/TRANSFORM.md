@@ -10,7 +10,7 @@ step would make without touching the model, so a host can draw a live
 preview while the user drags and commit on release.
 
 ```ts
-import { planTransform, tessellate, transformEntities } from '@commonplace-technologies/kernel';
+import { kernelTessellation, planTransform, transformEntities } from '@commonplace-technologies/kernel';
 import { Matrix4 } from '@commonplace-technologies/kernel/math';
 
 const start = { entityIds: [cornerId], matrix: new Matrix4().makeTranslation(0.3, 0.2, 0) };
@@ -18,7 +18,7 @@ const start = { entityIds: [cornerId], matrix: new Matrix4().makeTranslation(0.3
 // Every pointer move: plan from the model as it was when the drag began.
 const plan = planTransform(model, start);
 if ('preview' in plan) {
-    const frame = tessellate(plan.preview).frame({ curvature: false, faceDebug: false });
+    const frame = kernelTessellation(plan.preview).frame({ curvature: false, faceDebug: false });
     // draw `frame`; show `plan.note` at the cursor
 } else {
     // plan.code, plan.message: why the commit would refuse
@@ -74,7 +74,7 @@ or moved).
 | `reshapedFaceIds` | Faces whose surface kind changes (a twist's ruled faces, faces made flat again). |
 | `removed` | The existing vertex, half-edge and face ids the step removes. |
 | `createdCounts` | How many vertices, half-edges and faces the step makes. |
-| `preview` | A detached model to draw: the step's result with every weld left open. |
+| `preview` | A detached mesh to draw (with `kernelTessellation` until 0.3.0, when it becomes a model): the step's result with every weld left open. |
 | `note` | A sentence for the cursor when a corner splits or an edge welds. |
 
 A plan is a pure function of the model and the operands. It reads the model
@@ -121,7 +121,7 @@ put and a host's snapping stays stable while the drag runs. The step welds
 when it commits. Everything else the commit makes (splits, creases, ruled
 faces, the merge) is in the preview as it will be.
 
-`preview` is a fresh model each time, so its tessellation is a full one: a
+`preview` is a fresh mesh each time, so its tessellation is a full one: a
 host that previews every frame keeps the selection small or throttles.
 
 ## Notices
