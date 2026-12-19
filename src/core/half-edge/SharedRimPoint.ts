@@ -19,6 +19,7 @@
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { projectToRailPair, railPairPartials, railPairPoint, railPairScale } from '../math/RailPairSurface';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { SHARED_RIM_TANGENT_SIN } from '../math/tolerances/halfEdge';
@@ -61,10 +62,25 @@ export function rimSideOf(face: Face): RimSide | null {
 /** Corners a loop is walked for at most, for a plane. */
 const MAX_CORNERS = 1 << 16;
 
+/** Points a curved edge of a flat face adds to its loop, for the plane (ends left out). */
+const PLANE_CURVE_SAMPLES = 9;
+
+/**
+ * A flat face's plane, from its outer loop with its curves in (Newell's
+ * method). The corners alone can enclose next to nothing: a cylinder's cap
+ * cut by a box's corner (fuzz hunt d51db0e2ea, run 73) has four corners
+ * whose polygon has no area, two arcs between them holding all of it, and
+ * one corner 1e-6 off the cap where the box stood. Read from the corners,
+ * the cap's normal was that 1e-6 (a radian off), the solve below took
+ * the cap and the flat piece across a straight edge as two planes meeting
+ * at a slant, and moved the edge's points diagonally across both: the cap
+ * lost a triangle of its area, the solid 0.27% of its volume.
+ */
 function planeSide(face: Face): RimSide | null {
     const corners: Vector3[] = [];
     const head = face.outerLoop;
     for (let h = head; h && corners.length < MAX_CORNERS; h = h.next) {
+        if (h.curve.type !== 'line' && h.twin) corners.push(...sampleHalfEdgeUniform(h, PLANE_CURVE_SAMPLES + 2).slice(1, -1));
         corners.push(h.vertex.position);
         if (h.next === head) break;
     }
