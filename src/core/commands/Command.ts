@@ -54,6 +54,13 @@ export interface Command {
      */
     refreshAfterState?(): void;
     /**
+     * Re-capture the after-state of a command that recorded it before it
+     * ran (`StateChangeCommand`), after a pass that only adds what the
+     * model keeps beside the edit (the carriers, `CarrierSync.ts`). Such a
+     * command does not run the other passes.
+     */
+    rerecordAfterState?(): void;
+    /**
      * Drop whatever the command keeps only so its next
      * undo or redo is quick, keeping its delta. The command manager calls it once
      * the command is no longer on top of a stack. Optional.
