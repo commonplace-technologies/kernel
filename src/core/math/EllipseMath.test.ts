@@ -397,4 +397,20 @@ describe('EllipseMath (ADR-107 slice 0)', () => {
         expect(ellipseNormal(e)).toBeNull();
         expect(ellipseCoordinates(e, new Vector3(1, 0, 0))).toBeNull();
     });
+
+    it('a long, skewed ellipse reads its own points back at their angles', () => {
+        // A plane 1.9e-7 rad off a radius-1.25 cylinder's axis: the ellipse
+        // is 1.3e7 across, its semi-diameters skewed (fuzz hunt d51db0e2ea).
+        const e: EllipseCurve = {
+            type: 'ellipse', center: new Vector3(1.5, 5285472.350568072, 3),
+            axisU: new Vector3(0, 6606836.230678336, 1.25), axisV: new Vector3(1.25, 0.7216878364870319, 0),
+            startAngle: 2.498091544796509, sweepAngle: 1.651573375838211e-7,
+        };
+        for (const theta of [2.498091544796509, 2.4980916, 2.498091710953847]) {
+            const p = e.center.clone().addScaledVector(e.axisU, Math.cos(theta)).addScaledVector(e.axisV, Math.sin(theta));
+            const q = ellipseCoordinates(e, p)!;
+            expect(Math.abs(Math.atan2(q.y, q.x) - theta)).toBeLessThan(1e-13);
+            expect(Math.abs(Math.hypot(q.x, q.y) - 1)).toBeLessThan(1e-12);
+        }
+    });
 });
