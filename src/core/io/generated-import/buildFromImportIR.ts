@@ -855,8 +855,13 @@ function buildClosed(base: Base, soup: Soup, weldTol: number, groups: MergeGroup
     return { ...base, status: 'built', mesh, builtFaces: mesh.faces.size, flippedFaces: oriented.flipped, shellInverted, ...(unfolded ? { unfolded } : {}) };
 }
 
-/** How many times a piece is rebuilt round the faces the validator refuses. */
-const LOCAL_REFUSAL_ROUNDS = 5;
+/**
+ * How many times a piece is rebuilt with faces left out: faces the
+ * validator still refuses once unmerged, or a region the soup states twice.
+ * Rounds that only track or unmerge faces are not counted: the set of
+ * unmerged triangles only grows between two leave-outs, so they end.
+ */
+const LOCAL_LEAVE_OUTS = 3;
 
 function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: MergeGroups): BuiltDefinition {
     const { pieces, cutEdges } = splitAtSharedEdges(soup);
@@ -913,7 +918,8 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
     let errors: string[] = [];
     let mesh: HalfEdgeMesh | undefined;
     let track = false;
-    for (let round = 0; round < LOCAL_REFUSAL_ROUNDS; round++) {
+    let leaveOuts = 0;
+    for (;;) {
         const given = mergeGroups ? mergeGroups(kept.triFace) : undefined;
         const groups = given || unmerged.size ? new Uint32Array(kept.tris.length / 3) : undefined;
         if (groups) {
@@ -948,7 +954,8 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
         // A region the soup states twice is read once, not refused: those faces' triangles are left out first.
         const twice = new Set<number>();
         for (const id of twiceStatedFaces(mesh, errors)) for (const t of trisOf.get(id) ?? []) twice.add(t);
-        if (twice.size && twice.size < kept.tris.length / 3) {
+        if (twice.size && twice.size < kept.tris.length / 3 && leaveOuts < LOCAL_LEAVE_OUTS) {
+            leaveOuts++;
             twiceStated += new Set([...twice].map((t) => kept.triFace[t])).size;
             const left: number[] = [];
             for (let t = 0; t < kept.tris.length / 3; t++) if (!twice.has(t)) left.push(t);
@@ -965,12 +972,13 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
             const id = /^Face (\S+?):/.exec(err)?.[1];
             for (const t of (id && trisOf.get(id)) || []) bad.add(t);
         }
-        if (!bad.size || round === LOCAL_REFUSAL_ROUNDS - 1) break;
+        if (!bad.size) break;
         const merged = [...bad].filter((t) => !unmerged.has(t));
         if (merged.length) { unmerged = new Set([...unmerged, ...merged]); continue; }
         // Already unmerged and still refused: leave those triangles out.
         const rest = kept.tris.length / 3 - bad.size;
-        if (rest === 0) break;
+        if (rest === 0 || leaveOuts === LOCAL_LEAVE_OUTS) break;
+        leaveOuts++;
         refusedPieces.push({ reason: 'validator', detail: errors[0], faces: new Set([...bad].map((t) => kept.triFace[t])).size });
         const left: number[] = [];
         for (let t = 0; t < kept.tris.length / 3; t++) if (!bad.has(t)) left.push(t);
