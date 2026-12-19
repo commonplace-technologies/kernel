@@ -263,9 +263,12 @@ describe('paperFit', () => {
         if (!r.ok) throw new Error(r.error.message);
         expect(r.pieces.map((p) => p.surface.kind)).toEqual(['cone']);
         expect(r.pieces[0].asTriangles).toBeUndefined();
-        // Before, the thinned near side stood 4 gaps off the mesh's outline, and the mesh 2.5 gaps off the face.
+        // Before, the thinned near side stood 3.5 gaps off the mesh's outline.
         expect(r.distances.outline).toBeLessThanOrEqual(gap);
         expect(r.distances.fromMesh).toBeLessThanOrEqual(gap);
+        // The measure settles on this smooth curved piece: before, it stopped at a bound of about 3 gaps.
+        expect(r.distances.fromSheet).toBeLessThanOrEqual(gap);
+        expect(r.distances.margin).toBeLessThanOrEqual(gap / 8);
         laysFlat(r.mesh);
     }, 60_000);
 

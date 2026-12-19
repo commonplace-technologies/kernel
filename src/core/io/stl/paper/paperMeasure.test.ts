@@ -44,6 +44,24 @@ describe('NearestTree', () => {
         const across = Float64Array.of(1, 1.5, 0.1, 2.5, 1, 0.1, 2, 3, 0.1);
         expect(square.cellBound(across, 3)).toBeCloseTo(0.1, 9);
     });
+
+    it('bounds a cell across the folds of a curved set from above, and closely', () => {
+        // A quarter of a cylinder of radius 2 in 12 × 4 quads: no flat patch, every quad folded from the next.
+        const tris: number[] = [], at = (i: number, j: number): V3 => [2 * Math.cos((i * Math.PI) / 24), 2 * Math.sin((i * Math.PI) / 24), j / 2];
+        for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) tris.push(...at(i, j), ...at(i + 1, j), ...at(i + 1, j + 1), ...at(i, j), ...at(i + 1, j + 1), ...at(i, j + 1));
+        const tree = new NearestTree(tris, false, 1e-6);
+        const r = source(5);
+        for (let q = 0; q < 200; q++) {
+            // Cells on the true cylinder (just outside the facets), a quad or so across.
+            const c = Array.from({ length: 3 }, () => { const a = (r() * 12 * Math.PI) / 24, z = r() * 2; return [2 * Math.cos(a), 2 * Math.sin(a), z]; });
+            const cell = Float64Array.from(c.flat());
+            expect(tree.cellBound(cell, 3) + 1e-12).toBeGreaterThanOrEqual(sampledMax(cell, (p) => tree.distance(p)));
+        }
+        // A cell on the cylinder astride the fold between two quads, reaching 0.1 past it either way: one triangle bounds it
+        // no closer than that reach, the two laid flat by how far they stand off their mean plane (about 0.009).
+        const a = Math.PI / 24, cell = Float64Array.of(2 * Math.cos(a - 0.05), 2 * Math.sin(a - 0.05), 0.6, 2 * Math.cos(a + 0.05), 2 * Math.sin(a + 0.05), 0.6, 2 * Math.cos(a), 2 * Math.sin(a), 0.8);
+        expect(tree.cellBound(cell, 3)).toBeLessThan(0.02);
+    });
 });
 
 describe('largestOver', () => {
@@ -59,6 +77,17 @@ describe('largestOver', () => {
             expect(got.bound - got.seen).toBeLessThanOrEqual(0.01 + 1e-12);
             expect(got.seen).toBeCloseTo(f(got.at), 12);
         }
+    });
+
+    it('settles long thin cells by splitting them across their longest side', () => {
+        // Slivers 1 long and 0.004 wide, 0.01 over a plane: split in four they stay as thin, and run out of splits.
+        const cells: number[] = [];
+        for (let i = 0; i < 5; i++) cells.push(0, i * 0.01, 0.01, 1, i * 0.01, 0.01, 0.5, i * 0.01 + 0.004, 0.01);
+        const f = (p: V3): number => Math.abs(p[2]) + 0.001 * Math.sin(3 * p[0]);
+        const four = largestOver(cells, f, 2e-3, { splits: 64_000 }), two = largestOver(cells, f, 2e-3, { splits: 64_000, bisect: true });
+        expect(two.bound - two.seen).toBeLessThanOrEqual(2e-3 + 1e-12);
+        expect(four.bound - four.seen).toBeGreaterThan(2e-3);
+        expect(two.bound + 1e-12).toBeGreaterThanOrEqual(sampledMax(cells.slice(0, 9), f, 200));
     });
 
     it('measures segments', () => {
