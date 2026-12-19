@@ -44,7 +44,7 @@
 import {
     bezierPoint, nurbsCurveBeziers, nurbsCurveDomain, nurbsCurvePieces, nurbsCurvePoint, nurbsDomain, nurbsSurfacePoint,
     nurbsSurfaceProblem, toClampedBicubic, toClampedExact, transposeNurbsSurface, MAX_IMPORT_DEGREE,
-    type ImportBezierN, type ImportNurbsCurve,
+    joinPieces, type ImportBezierN, type ImportNurbsCurve,
 } from '../importNurbs';
 import type { ImportNurbsSurface, ImportShell, ImportShellArc, ImportShellRevolution, Vec3 } from '../ImportIR';
 import { bool, listOf, refId, type StepEntity, type StepValue } from '../../StepFile';
@@ -79,21 +79,6 @@ const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b
 /** An arc about its normal turned over: the same points in the same order, about the opposite normal. */
 const turnedOver = (a: ImportShellArc): ImportShellArc => ({ ...a, normal: vec.mul(a.normal, -1), startAngle: -a.startAngle, sweepAngle: -a.sweepAngle });
 const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
-
-/** Bézier pieces end to end as one clamped NURBS curve, its parameter 0 to the number of pieces. */
-function joinPieces(pieces: ImportBezierN[]): ImportNurbsCurve {
-    const p = pieces[0].controls.length - 1;
-    const controls: Vec3[] = [pieces[0].controls[0]];
-    const weights: number[] = [pieces[0].weights[0]];
-    const knots: number[] = Array(p + 1).fill(0);
-    pieces.forEach((z, k) => {
-        // Scaled so the piece's first weight is the last one written: the same curve, a continuous net.
-        const f = weights[weights.length - 1] / z.weights[0];
-        for (let i = 1; i <= p; i++) { controls.push(z.controls[i]); weights.push(z.weights[i] * f); }
-        knots.push(...Array(k + 1 < pieces.length ? p : p + 1).fill(k + 1));
-    });
-    return { degree: p, knots, controls, weights };
-}
 
 /**
  * The surface as the shell assembly holds it: clamped bicubic, the same
@@ -152,6 +137,8 @@ export class StepBrep {
     private readonly edgeEnds: [number, number][] = [];
     private readonly edgeOf = new Map<number, number>();
     private readonly faces: ShellFaceInput[] = [];
+    /** The source the file gives a face, by the index its face takes in {@link faces}. */
+    private readonly sourceAt = new Map<number, NonNullable<ShellFaceInput['source']>>();
     private readonly curved: { index: number; face: CurvedFace }[] = [];
     private readonly splines: { index: number; face: SplineFace }[] = [];
     /** Each edge's `EDGE_CURVE` (for its pcurves) and whether it runs with its curve; none for a seam made here. */
@@ -423,8 +410,16 @@ export class StepBrep {
         return pts;
     }
 
-    /** A face of the shell, turned over when `turned` (a face of a void's shell given reversed). */
+    /** A face of the shell, turned over when `turned` (a face of a void's shell given reversed); with the source the file gives it, when it adds one. */
     face(v: StepValue | undefined, turned = false): void {
+        const at = this.faces.length;
+        this.readFace(v, turned);
+        const e = this.g.file.get(refId(v) ?? -1), id = e?.type === 'ORIENTED_FACE' ? refId(e.args[2]) : e?.id;
+        const source = id === undefined || id === null ? undefined : this.g.faceSources.get(id);
+        if (source && this.faces.length === at + 1) this.sourceAt.set(at, source);
+    }
+
+    private readFace(v: StepValue | undefined, turned: boolean): void {
         let f = this.g.entity(v, 'face');
         let flip = turned;
         if (f.type === 'ORIENTED_FACE') {
@@ -741,6 +736,7 @@ export class StepBrep {
             const rails = developableRailsOf(f.raw, f.reversed, fitTol); // ADR-134: a paper face written to STEP, read back as one
             Object.assign(this.faces[index], { reversed: f.reversed, ...(f !== face ? { swapped: true } : {}) }, this.splineInput(f, fitTol), rails ? { rails } : {});
         }
+        for (const [index, source] of this.sourceAt) this.faces[index].source = source;
         const assembled = assembleShell({
             faces: this.faces, edges: this.edges, edgeEnds: this.edgeEnds, vertices: this.vertices,
             tol: this.shellTol(), fitTol, exactFlatEdges: true,

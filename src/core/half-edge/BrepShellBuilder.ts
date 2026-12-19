@@ -71,6 +71,7 @@ import { tightenEdges } from './ToleranceTighten';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { selfLoopSenseIsAnchored } from './EdgeTessellation';
 import { storeSelfLoopSense, storeSenseAsRead } from './SelfLoopSense';
+import type { FaceSource } from './FaceSource';
 
 /**
  * One use of an edge in a face loop: the edge's index, and whether the
@@ -116,6 +117,8 @@ export interface BrepShellSpec {
         tip?: boolean;
         /** ADR-134 D5: the cylinder or cone the source names as its surface, kept on the face. */
         recognized?: RecognizedSurface;
+        /** Where the face's surface came from (`FaceSource.ts`), kept on the face; its gap in meters. */
+        source?: FaceSource;
     }[];
 }
 
@@ -272,7 +275,7 @@ export function buildBrepShell(mesh: HalfEdgeMesh, spec: BrepShellSpec): BrepShe
         hes[2 * i + 1] = h2;
     });
     const faces: Face[] = spec.faces.map((f, fi) => {
-        const face: Face = newFace({ id: newEntityId(), outerLoop: hes[loops[fi][0][0]], innerLoops: loops[fi].slice(1).map((l) => hes[l[0]]), surface: f.ruled || f.tip ? { kind: 'planar' } : f.surface, ...(f.recognized ? { recognized: cloneRecognized(f.recognized) } : {}) });
+        const face: Face = newFace({ id: newEntityId(), outerLoop: hes[loops[fi][0][0]], innerLoops: loops[fi].slice(1).map((l) => hes[l[0]]), surface: f.ruled || f.tip ? { kind: 'planar' } : f.surface, ...(f.recognized ? { recognized: cloneRecognized(f.recognized) } : {}), ...(f.source ? { source: { ...f.source } } : {}) });
         return face;
     });
     for (let h = 0; h < 2 * ne; h++) {

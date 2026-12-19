@@ -42,6 +42,7 @@ export type {
     VertexRecord,
 } from '../core/half-edge/KernelQuery';
 export type { EdgeHit, FaceHit } from '../core/half-edge/KernelQueryPick';
+export type { FaceSource } from '../core/half-edge/FaceSource';
 export type {
     CurveDef,
     EdgeCrossing,

@@ -2,8 +2,7 @@
  * A B-rep as one exact shell (decision 2026-10-18, "Sew and trim"):
  * the shell assembly of the `.3dm` import's joined NURBS faces, shared by
  * the STEP reader (ADR-131 D2), which hands it the same `ShellInput`.
- * The words below are Rhino's; a STEP face is a Brep face, its loops'
- * oriented edges are trims.
+ * The words below are Rhino's; a STEP face is a Brep face, its loops' oriented edges are trims.
  *
  * The topology is the Brep's own: its vertices, its edges, and which
  * edges each face's loop uses (openNURBS' trims). Nothing is found by
@@ -102,6 +101,7 @@ export interface ShellFaceInput {
     rails?: ImportShell['faces'][number]['rails'];
     /** ADR-134 D5: the cylinder or cone the source names (`ImportShell` faces' `analytic`), carried through to every piece. */
     analytic?: ImportShell['faces'][number]['analytic'];
+    /** Where the face's surface came from (`ImportShell` faces' `source`), carried to every piece. */ source?: ImportShell['faces'][number]['source'];
     /**
      * ADR-131 D4: the face is a cone's point (the kernel's cone tip): no
      * `nurbs`, its one loop as the face runs it, an arc rim and two
@@ -281,7 +281,7 @@ interface GEdge {
 /** Uses: `[edge, reversed]`. */
 type Use = [number, boolean];
 
-/** What a face's every built piece carries of it: its rails (ADR-134 D1) and the surface the source names (D5). */ const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}) });
+/** What a face's every built piece carries of it: its rails (ADR-134 D1), the surface the source names (D5) and where it came from. */ const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic' | 'source'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}), ...(f.source ? { source: f.source } : {}) });
 
 /**
  * The ImportShell of a Brep whose faces are all flat or untrimmed NURBS

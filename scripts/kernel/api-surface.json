@@ -245,6 +245,7 @@
     "src/kernel/experimental.ts FacePointClass": "experimental src/core/half-edge/KernelQuery.ts",
     "src/kernel/experimental.ts FaceProjection": "experimental src/core/half-edge/KernelQuery.ts",
     "src/kernel/experimental.ts FaceRecord": "experimental src/core/half-edge/KernelQuery.ts",
+    "src/kernel/experimental.ts FaceSource": "experimental src/core/half-edge/FaceSource.ts",
     "src/kernel/experimental.ts FaceTriangles": "experimental src/core/half-edge/KernelTessellation.ts",
     "src/kernel/experimental.ts FaceTwistCheck": "experimental src/core/analysis/SheetStock.ts",
     "src/kernel/experimental.ts FilletCornerParams": "experimental src/core/verbTypes.ts",

@@ -63,6 +63,13 @@ export interface StepBrepResult {
      * on a side.
      */
     sourced: { fitted: number; fittedGap: number; faceted: number; edges: number };
+    /**
+     * Each written `ADVANCED_FACE` whose face carries a source, with that
+     * source (its gap in file units) and whether it went into an open
+     * shell (a sheet) rather than a solid, for the file's user-defined
+     * attributes.
+     */
+    sources: { item: string; source: FaceSource; sheet: boolean }[];
 }
 
 /** @internal */
@@ -108,8 +115,10 @@ class BrepWriter {
     private paramContext: string | null = null;
     private readonly result: StepBrepResult = {
         solids: [], sheets: [], faces: { exact: 0, fitted: 0, skipped: 0 }, edges: { exact: 0, fitted: 0, sampled: 0 }, pcurves: 0, analytic: 0, offsetSurfaces: 0, worstFit: 0, skipped: new Map(), styled: [],
-        sourced: { fitted: 0, fittedGap: 0, faceted: 0, edges: 0 },
+        sourced: { fitted: 0, fittedGap: 0, faceted: 0, edges: 0 }, sources: [],
     };
+    /** The source of each written face item that has one, gap in file units. */
+    private readonly itemSources = new Map<string, FaceSource>();
 
     private readonly data: Part21Data;
     private readonly mesh: HalfEdgeMesh;
@@ -404,9 +413,26 @@ class BrepWriter {
             if (!surf.fitted && face.source) this.countSourced(face.source);
             id = this.data.add(`ADVANCED_FACE('',${stepList(bounds)},${surf.id},${stepBool(surf.sense)})`);
             if (face.color) this.result.styled.push({ item: id, color: face.color });
+            if (face.source) this.itemSources.set(id, this.placedSource(face.source));
         }
         this.faceIds.set(face, id);
         return id;
+    }
+
+    /** `source` as written: its gap in file units. */
+    private placedSource(source: FaceSource): FaceSource {
+        if (source.gap === undefined) return { kind: source.kind };
+        return { kind: source.kind, gap: source.gap * (this.scale ?? largestStretch(this.m)) };
+    }
+
+    /** A solid's closed shell, or a sheet's open one, of written face items; noting the items' sources. */
+    private shell(items: readonly string[], closed: boolean): void {
+        if (closed) this.result.solids.push(this.data.add(`MANIFOLD_SOLID_BREP('',${this.data.add(`CLOSED_SHELL('',${stepList(items)})`)})`));
+        else this.result.sheets.push(this.data.add(`OPEN_SHELL('',${stepList(items)})`));
+        for (const item of items) {
+            const source = this.itemSources.get(item);
+            if (source) this.result.sources.push({ item, source, sheet: !closed });
+        }
     }
 
     /** A face written on a surface that came from a mesh, counted by where it came from. */
@@ -432,6 +458,7 @@ class BrepWriter {
         const id = this.data.add(`ADVANCED_FACE('',${stepList(bounds)},${surf.id},${stepBool(!surf.sense)})`);
         this.reversedIds.set(face, id);
         if (face.color) this.result.styled.push({ item: id, color: face.color });
+        if (face.source) this.itemSources.set(id, this.placedSource(face.source));
         return id;
     }
 
@@ -483,12 +510,7 @@ class BrepWriter {
         for (const members of this.components(faces)) {
             const written = members.map((g) => this.face(g)).filter((id): id is string => id !== null);
             if (written.length === 0) continue;
-            if (written.length === members.length && this.isClosed(members)) {
-                const shell = this.data.add(`CLOSED_SHELL('',${stepList(written)})`);
-                this.result.solids.push(this.data.add(`MANIFOLD_SOLID_BREP('',${shell})`));
-            } else {
-                this.result.sheets.push(this.data.add(`OPEN_SHELL('',${stepList(written)})`));
-            }
+            this.shell(written, written.length === members.length && this.isClosed(members));
         }
     }
 
@@ -522,12 +544,7 @@ class BrepWriter {
                 items.push(id);
             }
             if (items.length === 0) continue;
-            if (complete) {
-                const shell = this.data.add(`CLOSED_SHELL('',${stepList(items)})`);
-                this.result.solids.push(this.data.add(`MANIFOLD_SOLID_BREP('',${shell})`));
-            } else {
-                this.result.sheets.push(this.data.add(`OPEN_SHELL('',${stepList(items)})`));
-            }
+            this.shell(items, complete);
         }
         this.writeShells(faces.filter((f) => !inCell.has(f)));
         return this.done();

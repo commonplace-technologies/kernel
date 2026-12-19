@@ -10,6 +10,7 @@ import { partArgs } from '../../StepFile';
 import type { ImportNurbsCurve } from '../importNurbs';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { hypot3 } from '../../../math/hypot';
+import type { FaceSource } from '../../../half-edge/FaceSource';
 
 /**
  * How deep a curve's basis may nest (a `TRIMMED_CURVE` of a `SURFACE_CURVE`
@@ -123,6 +124,8 @@ const knotKindOfEntity = (e: StepEntity): KnotKind | null => {
 export class StepGeometry {
     readonly file: StepFile;
     readonly scale: number;
+    /** Where the file says each face's surface came from, by face entity number (`stepFaceSources.ts`); its gap in the IR's units. */
+    faceSources: ReadonlyMap<number, FaceSource> = new Map();
     constructor(file: StepFile, scale: number) {
         this.file = file;
         this.scale = scale;
