@@ -120,16 +120,20 @@ is to hold the history. This plan recommends one noun.
 Ids are already the kernel's own, never reused, and kept through save and
 load. Two kinds of thing need work:
 
-- **Edges get an id of their own.** An edge keeps its id when a face is
-  added to it or removed from it, as a face keeps its id when it is moved.
-  The id is stored with the edge and saved as a new optional key, which
-  ADR-301 allows without a new format version: an older file loads with
-  each edge named as it is today, so no saved id changes.
-- **Bodies get ids.** `BodyRecord` gains `id`, and `bodyOf(id)` answers
-  with it. Through an edit, a body's id follows the same keep rules faces
-  follow: when a body splits, the largest surviving piece keeps the id;
-  when bodies merge, the first one's id survives. The verb reply's
-  `became` gains `bodies`† beside `faces` and `halfEdges`.
+- **An edge keeps its id when a face is added to it.** An edge is named
+  by its smallest half-edge id, and a face added later could take the
+  name, because ids were a random tag and a counter. Ids are made to sort
+  by when they were drawn (the tag starts with the hour its session
+  began, and the counter is written after its digit count), so a later
+  face's half-edges never sort first. Nothing new is stored or saved, and
+  no saved id changes. An edge's id still changes when the half-edge it
+  names is removed; `became` records that.
+- **Bodies get ids.** `BodyRecord` gains `id`: the smallest id among the
+  body's faces, which is its oldest face's. So a face added to a body
+  leaves its id; when a body is cut in two, the piece holding that face
+  keeps it; when bodies join, the older one's survives. `bodyOf(id)`
+  answers to it. The verb reply's `became` gains `bodies`† beside
+  `faces` and `halfEdges`.
 
 Ids may also be given types of their own, `FaceId`†, `EdgeId`†,
 `VertexId`†, `BodyId`†: strings at run time, distinct to the type checker,
@@ -178,9 +182,11 @@ entity fields for speed needs a batch read in the query, not a field. The
 kernel benchmark runs before and after each slice; a slice that slows a
 case by more than 2% does not merge.
 
-## Words for review
+## Words
 
-Every word here goes to the owner before the slice that ships it.
+The owner approved every word below on 19 December 2026, with the
+recommendations above: one noun (the model carries its history) and
+typed ids.
 
 | Today | Proposed | Where |
 |---|---|---|
@@ -215,7 +221,7 @@ geometric result, so the corpus record must not move.
 | M2 | **The handle.** `Model` with its private table; every function that takes the mesh takes either; the mesh class deprecated | 2 to 3 | Full suite, package smoke test, benchmark |
 | M3 | **History in the model.** `undo`, `redo`, the history option, the camera adverb; the edit context deprecated | 1.5 to 2 | Undo and dry-run suites; the build-a-modeler walk-through runs on the new words |
 | M4 | **Reads by id.** The read-only functions move to the query; the `Face`-taking checks take ids; plumbing leaves the entries | 2 | Leak count down by those names |
-| M5 | **Ids that last.** Stored edge ids (a new optional key; old files load unchanged), body ids, `became.bodies`, id types | 3 to 4 | Save/load round trip and fuzz; `became` tests extended to bodies |
+| M5 | **Ids that last.** Ids that sort by age (no file change), body ids, `became.bodies`, id types | 3 to 4 | Save/load round trip and fuzz; `became` tests extended to bodies |
 | M6 | **Packages.** STEP, IFC, STL, FOLD, DXF and civil readers and writers trade in `PlacedModel`; the MCP server and the chat page move to `Model` | 2 | Each package's smoke test; leak count 0 outside `./core` |
 | M7 | **Guides and examples** rewritten on the new sentence | 1 to 1.5 | Owner's review (public prose) |
 | M8 | **Removal release.** The deprecated names leave; the opacity test (D6) joins the suite | 1 | Leak count 0; opacity test green |
@@ -247,10 +253,13 @@ to M6. M8 last, in the release after the one that ships M2 to M7.
   links and reads positions directly in hot paths. Before M8 removes anything, each such read
   needs a batch question on the query that is as fast; the benchmark and
   the Modeler's own draw-scale measurement decide.
-- **A file format change.** Stored edge ids are the one change to the file
-  (M5), as a new optional key. Older files load as today. An older kernel
-  reads a newer file by ignoring the key and names its edges as it does
-  today, so an edge id saved by a newer kernel can read differently there.
+- **Ids that sort by age depend on the clock.** A session tag starts with
+  the hour its session began. Two sessions started in the same hour sort
+  by their random part, and a machine whose clock runs behind draws ids
+  that sort early. Either way, an edge one of those sessions extends can
+  take a new id, as every edge could before. The order is in the ids
+  themselves, so it is the same in every session that reads them.
 - **Body keep rules are a naming choice.** Which piece keeps a body's id
-  after a split has no single right answer. The rule proposed is the one
-  faces already follow, so the two agree.
+  after a split has no single right answer. The rule chosen (the piece
+  holding the oldest face) needs nothing stored and gives every query the
+  same answer.
