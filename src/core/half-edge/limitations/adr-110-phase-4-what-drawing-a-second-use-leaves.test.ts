@@ -88,14 +88,16 @@ describe('regression: ADR-110 phase 4 — what drawing a second use leaves', () 
     });
 
     // A Boolean whose result would share an edge between two of its shells
-    // — CLOSED 2026-10-15 (ADR-110 ruling 4; the assembly gives each shell
-    // its own copy of the edge's ends, and the Boolean joins the edge again
-    // as two uses). The corner-only control stays refused (decision).
-    it('CLOSED 2026-10-15: the union of two boxes that touch along an edge is two shells sharing it (one stored ring)', () => {
+    // — CLOSED 2026-10-15 (the assembly gives each shell its own copy of
+    // the edge's ends). Until 2026-12-19 the Boolean then joined the edge
+    // as two uses; since then the two solids stay apart, sharing nothing
+    // (ADR-110 as amended). The corner-only control stays refused (decision).
+    it('CLOSED 2026-10-15: the union of two boxes that touch along an edge is two shells, each with its own copy of the edge', () => {
         const r = meshUnion(box(), box(2, 2));
         expect(r.ok).toBe(true);
         if (!r.ok) return;
-        expect(stored(r.mesh)).toBe(true);
+        expect(stored(r.mesh)).toBe(false);
+        expect(r.mesh.vertices.size).toBe(16);
         expect(validateMesh(r.mesh, '+1', { expectClosed: true, checkRadialRing: true, checkComplexCounts: true })).toEqual([]);
         expect(computeSignedVolume(r.mesh)).toBeCloseTo(16, 9);
     });
