@@ -65,6 +65,44 @@ describe('face sources across conversions', () => {
         expect(edges.find((e) => e.effect === 'changed')?.count).toBe(last.summary.edges.exact);
     });
 
+    it('the STEP file carries where each face came from, and a read of it gets it back', async () => {
+        const fitted = await stlBodies(writeStl(await stepBodies(readFileSync(BOX_ROUND_HOLE, 'utf8'))).bytes);
+        const meshes = fitted.bodies.map((b) => ({ mesh: b.mesh }));
+        const gap = Math.max(...fitted.bodies.flatMap((b) => [...b.mesh.faces.values()].map((f) => f.source?.gap ?? 0)));
+        for (const units of ['m', 'mm', 'in'] as const) {
+            const out = writeStep(meshes, { units });
+            // One `source` per face, by the CAx-IF practice: a text attribute and, the gap being known, a length.
+            const faces = meshes.reduce((n, b) => n + b.mesh.faces.size, 0);
+            expect(out.text.match(/DESCRIPTIVE_REPRESENTATION_ITEM\('source','fitted'\)/g)?.length).toBe(faces);
+            expect(out.text.match(/MEASURE_REPRESENTATION_ITEM\('source gap'/g)?.length).toBe(faces);
+            expect(out.text.match(/GEOMETRIC_ITEM_SPECIFIC_USAGE\(/g)?.length).toBe(faces);
+            expect(out.text).toContain(`INTEGER_REPRESENTATION_ITEM('face user attributes',${2 * faces}.)`);
+            const back = await stepBodies(out.text);
+            const sources = back.flatMap((b) => [...b.mesh.faces.values()].map((f) => f.source));
+            expect(sources.every((x) => x?.kind === 'fitted')).toBe(true);
+            // In meters again, whatever unit the file was written in.
+            for (const x of sources) expect(x!.gap!).toBeGreaterThan(0);
+            expect(Math.max(...sources.map((x) => x!.gap!))).toBeCloseTo(gap, 9);
+            // Written again, it is still a reading of a mesh, not exact.
+            expect(kept(writeStep(back).ledger)).toBe(0);
+        }
+    });
+
+    it('a mesh\'s facets keep their source through a STEP file, and a drawn model writes none', async () => {
+        const r = await readStl(binaryStl(cylinder(10, 50)), { fit: false });
+        if (!r.ok) throw new Error(r.error.message);
+        const out = writeStep(r.bodies.map((b) => ({ mesh: b.mesh })), { schema: 'ap214' });
+        expect(out.text).not.toContain("'source gap'");
+        expect(out.text).toContain("VALUE_REPRESENTATION_ITEM('face user attributes',COUNT_MEASURE(");
+        const back = await stepBodies(out.text);
+        const faces = back.flatMap((b) => [...b.mesh.faces.values()]);
+        expect(faces.length).toBeGreaterThan(0);
+        expect(faces.every((f) => f.source?.kind === 'faceted' && f.source.gap === undefined)).toBe(true);
+        // The original part, read from a file without the attributes, carries no source and writes none.
+        const original = writeStep(await stepBodies(readFileSync(BOX_ROUND_HOLE, 'utf8')));
+        expect(original.text).not.toMatch(/GENERAL_PROPERTY|SHAPE_ASPECT/);
+    });
+
     it('an STL read as its triangles is written to STEP as a mesh\'s facets', async () => {
         const r = await readStl(binaryStl(cylinder(10, 50)), { fit: false });
         if (!r.ok) throw new Error(r.error.message);

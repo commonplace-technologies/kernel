@@ -38,6 +38,7 @@ import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
 import { reverseParamTrim, transposeParamTrim, type ParametricTrimCurve } from '../../half-edge/ParametricTrim';
 import type { FaceSurface, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface } from '../../half-edge/FaceSurface';
 import type { RecognizedSurface } from '../../half-edge/RecognizedSurface';
+import type { FaceSource } from '../../half-edge/FaceSource';
 import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceMath';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellBezierRail, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
@@ -606,10 +607,10 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
         type: 'arc', center: v(a.center), radius: a.radius * scale, normal: new Vector3(...a.normal), refAxis: new Vector3(...a.refAxis),
         startAngle: a.startAngle, sweepAngle: a.sweepAngle,
     });
-    // ADR-134 D5: the cylinder or cone the source names, in meters.
-    const recognized = ({ analytic: a }: ImportShell['faces'][number]): { recognized?: RecognizedSurface } => (a ? { recognized: {
+    // ADR-134 D5: the cylinder or cone the source names, in meters; and where the surface came from, its gap in meters.
+    const recognized = ({ analytic: a, source: s }: ImportShell['faces'][number]): { recognized?: RecognizedSurface; source?: FaceSource } => ({ ...(a ? { recognized: {
         type: a.type, origin: v(a.origin), axis: new Vector3(...a.axis), x: new Vector3(...a.x), radius: a.radius * scale, semiAngle: a.semiAngle,
-    } } : {});
+    } } : {}), ...(s ? { source: s.gap === undefined ? { kind: s.kind } : { kind: s.kind, gap: s.gap * scale } } : {}) });
     return {
         vertices: h.vertices.map(v),
         edges: h.edges.map((e) => ({

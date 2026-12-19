@@ -49,6 +49,7 @@ import { pointsDiagonal, StepGeometry, StepUnsupported, type Frame } from './ste
 import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
 import { sampledFallback } from '../sampledFallback';
+import { stepFaceSources } from './stepFaceSources';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -432,6 +433,8 @@ export function readStep(bytes: Uint8Array): StepRead {
     const unit: ImportLengthUnit = named ?? 'm';
     const scale = named ? 1 : meters;
     const g = new StepGeometry(file, scale);
+    // Where the file says a face's surface came from (the kernel's own writer adds it): kept on the built face.
+    g.faceSources = stepFaceSources(file, meters / scale, (u) => metersPer(file, u));
     const tol = uncertainty * scale;
     const stats: Writable<StepStats> = {
         solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, coloredBodies: 0, coloredFaces: 0,
