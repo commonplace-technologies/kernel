@@ -39,10 +39,12 @@ import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
  * measures the actual world-space sag, so genuinely coplanar facets —
  * sag ≈ fp noise, orders of magnitude below the budget — merge exactly
  * as before at every scale), which is why it was chosen over a
- * curved-source run-tag gate. Deliberately NOT applied to
- * `EraseController.facesAreCoplanarFlat` / `PlanarClusters`: those
- * classify an EXPLICIT user erase (heal-vs-die), not automatic fusion,
- * and must keep matching each other.
+ * curved-source run-tag gate. Plan 080 P1: it applies only to a merge
+ * of facets (`MergeCoplanarOptions.facets`: faces rebuilt from a Boolean's
+ * or an import's triangle soup). Any other merge asks the plane test the
+ * planar arrangement and the erase's heal ask
+ * (`PlanarClusters.facesShareClusterPlane`, within the coincidence
+ * tolerance), so the three agree on which faces are one.
  */
 
 /**
@@ -144,6 +146,17 @@ export interface MergeCoplanarOptions {
      * first operand's id.
      */
     survivorRank?: (face: Face) => number;
+    /**
+     * Join faces whose corners lie within the render deviation of one plane
+     * (the sag budget, `mergeSagWithinBudget`): for faces rebuilt from a
+     * triangle soup, a Boolean's or an import's, whose facets approximate
+     * one plane. Absent, two faces join only when they lie on one plane as
+     * the planar arrangement reads it (`PlanarClusters.facesShareClusterPlane`,
+     * within the coincidence tolerance), which is what an edit asks: a
+     * merge after an edit, the erase's heal and the arrangement's clusters
+     * then agree on which faces are one.
+     */
+    facets?: boolean;
 }
 
 // --- Debug logging ---
@@ -478,8 +491,8 @@ export class MergeController {
             if (edgeStoresRadialRing(e)) continue;
 
             // Check Coplanarity
-            const verdict = this.areFacesCoplanar(faceA, faceB, e, options?.sourcePlanes, corners, pass.spanningOnly);
-            if (engineTallyOn()) tallyPlaneTests(this.mesh, faceA, faceB, verdict === true);
+            const verdict = this.areFacesCoplanar(faceA, faceB, e, options?.sourcePlanes, corners, pass.spanningOnly, options?.facets);
+            if (engineTallyOn()) tallyPlaneTests(this.mesh, faceA, faceB, verdict === true, !!options?.facets);
             if (verdict === 'not-spanning') {
                 deferred.push(e);
                 continue;
@@ -564,6 +577,7 @@ export class MergeController {
         sourcePlanes?: SourcePlanes,
         corners?: FaceCorners,
         spanningOnly = true,
+        facets = false,
     ): boolean | 'not-spanning' {
         // ADR-002 / ADR-009: rail-bearing faces (ruled or developable-
         // bezier) have a varying surface normal — no single chord-plane
@@ -624,6 +638,17 @@ export class MergeController {
             // wall 0.28° apart fused, the corner between them went, and
             // the union grew a 9.7e-6 sliver, +0.23% volume).
             if (p1 && p2) return false;
+            if (!facets) {
+                const box = this.mesh.vertexBounds();
+                const tol = boxCoincidenceTolerance(box.min, box.max);
+                // ADR-126 D4: across a tolerant edge the two faces are one
+                // plane when one plane lies within the edge's tolerance of
+                // both.
+                const one = shared?.tol && shared.tol > tol
+                    ? n1.dot(n2) > TOLERANCES.coplanarNormalDot && this.mergeSagWithinBudget(verts1, verts2, n1, n2, 0, shared.tol)
+                    : facesShareClusterPlane(this.mesh, f1, f2, tol);
+                return one && !(shared && foldsOver(shared, n1, n2));
+            }
             // Orientation filter (cheap, coarse — see the
             // `coplanarNormalDot` doc: the load-bearing coplanarity
             // verdict is a distance test, which follows).
@@ -815,6 +840,7 @@ export class MergeController {
         n1: Vector3,
         n2: Vector3,
         tol = 0,
+        budget?: number,
     ): boolean {
         // Mean direction of the two (near-parallel, dot > 0.999 —
         // guaranteed by the caller) unit normals; cannot vanish.
@@ -850,7 +876,7 @@ export class MergeController {
         }
         // ADR-126 D4: across a tolerant edge the two faces are one plane
         // within its tolerance, which a small pair's budget may be under.
-        return (max - min) * 0.5 <= Math.max(renderDeviationFor(hi - lo), tol);
+        return (max - min) * 0.5 <= (budget ?? Math.max(renderDeviationFor(hi - lo), tol));
     }
 }
 
@@ -881,15 +907,16 @@ function doubleSidedHalves(mesh: HalfEdgeMesh, face: Face): Set<HalfEdge> {
 
 /**
  * Plan 080 P0: the merge's verdict on two flat faces beside the cluster
- * plane test's, tallied as `plane:<merge>-<cluster>` (`EngineTally.ts`).
+ * plane test's, tallied as `plane:<merge>-<cluster>`, or
+ * `plane-facets:<merge>-<cluster>` for a merge of facets (`EngineTally.ts`).
  * Faces the cluster test cannot judge (a curved surface, fewer than
  * three corners) are left out.
  */
-function tallyPlaneTests(mesh: HalfEdgeMesh, a: Face, b: Face, merged: boolean): void {
+function tallyPlaneTests(mesh: HalfEdgeMesh, a: Face, b: Face, merged: boolean, facets: boolean): void {
     if (!flatBetweenCorners(a) || !flatBetweenCorners(b)) return;
     if (mesh.getFaceVertices(a).length < 3 || mesh.getFaceVertices(b).length < 3) return;
     const box = mesh.vertexBounds();
     const tol = boxCoincidenceTolerance(box.min, box.max);
     const cluster = tol > 0 && facesShareClusterPlane(mesh, a, b, tol);
-    tallyEngine(`plane:${merged ? 'yes' : 'no'}-${cluster ? 'yes' : 'no'}`);
+    tallyEngine(`plane${facets ? '-facets' : ''}:${merged ? 'yes' : 'no'}-${cluster ? 'yes' : 'no'}`);
 }

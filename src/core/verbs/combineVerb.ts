@@ -65,7 +65,7 @@ function noMesh<T>(error: unknown): Promise<VerbResult<T, GeneralRefusalCode>> {
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },
-        became: { faces: [], halfEdges: [] },
+        became: { faces: [], halfEdges: [], bodies: [] },
     });
 }
 

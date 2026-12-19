@@ -61,6 +61,7 @@ experimental: names and signatures can change between releases.
 | [Dry runs](DRY_RUN.md) | `{ dryRun: true }` on every verb: the commit's answer and the frame of the model it would leave, with nothing kept. The preview path. |
 | [Move, rotate and scale](TRANSFORM.md) | `planTransform` and `transformEntities`: transforming corners, edges and faces with a live preview, which ids survive a weld or a split, and the refusal codes. |
 | [Erase](ERASE.md) | `erase`: deleting vertices, edges and faces, what each kind of id takes with it, and which ids survive. |
+| [Moving from 0.1 to 0.2](MIGRATING_0.2.md) | Every name 0.2.0 removes or renames with what to use instead, the mesh as a handle read through `kernelQuery`, and a small 0.1 host ported. |
 | [Save and load](SAVE_AND_LOAD.md) | `saveModel` / `loadModel`, the format version, and what stays stable across a save. |
 | [Loading, host hooks and tolerances](LOADING.md) | The lane-free `./core` entry, loading each capability when it is first needed, the refusal and fallback hooks, and the tolerances a host reads and tunes. |
 | [Security](SECURITY.md) | How to report a vulnerability, what the kernel does with untrusted input, and which versions are supported. |

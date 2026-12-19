@@ -205,7 +205,7 @@ export async function runFoldSequence(sequence: FoldSequence): Promise<FoldRun> 
                 // One verb per kind: mountains, then valleys.
                 const kinds = step.creases.map((_, j) => (step.kinds[j % step.kinds.length] % 2 === 0 ? 'mountain' : 'valley'));
                 const ids = (kind: string) => edgeIds.filter((_, j) => kinds[j] === kind);
-                result = { ok: false, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [] } };
+                result = { ok: false, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } };
                 steps = 0;
                 for (const kind of ['mountain', 'valley'] as const) {
                     if (ids(kind).length === 0) continue;

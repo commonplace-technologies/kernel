@@ -182,6 +182,7 @@
     "src/kernel-stl/index.ts writeStl": "experimental src/core/stlApi.ts",
     "src/kernel/experimental.ts BendMargin": "experimental src/core/analysis/SheetStock.ts",
     "src/kernel/experimental.ts Body": "experimental src/core/kernelShapes.ts",
+    "src/kernel/experimental.ts BodyBecame": "experimental src/core/verbs/VerbBecame.ts",
     "src/kernel/experimental.ts BodyPointClass": "experimental src/core/half-edge/KernelQuery.ts",
     "src/kernel/experimental.ts BodyRecord": "experimental src/core/half-edge/KernelQuery.ts",
     "src/kernel/experimental.ts BooleanOptions": "experimental src/core/kernelApi.ts",
