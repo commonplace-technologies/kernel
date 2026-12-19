@@ -348,6 +348,7 @@
     "src/kernel/experimental.ts PatternPiece": "experimental src/core/analysis/Unfolding.ts",
     "src/kernel/experimental.ts PatternRefusal": "experimental src/core/analysis/Unfolding.ts",
     "src/kernel/experimental.ts PatternRefusalCode": "experimental src/core/analysis/Unfolding.ts",
+    "src/kernel/experimental.ts PlacedModel": "experimental src/core/kernelShapes.ts",
     "src/kernel/experimental.ts PlainSheetMaterial": "experimental src/core/folding/SheetPlate.ts",
     "src/kernel/experimental.ts Plane": "experimental src/core/math/linear/Plane.ts",
     "src/kernel/experimental.ts Point2": "experimental src/core/analysis/Unfolding.ts",

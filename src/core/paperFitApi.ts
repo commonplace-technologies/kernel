@@ -7,7 +7,8 @@
 import { runPaperFit } from './io/stl/paper/paperFit';
 import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh, Model } from '@commonplace-technologies/kernel/step-support';
+import { modelOf } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { toDegrees, withDeprecatedNames, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
@@ -167,6 +168,11 @@ export type PaperFitResult =
         /** The mesh was fitted. */
         readonly ok: true;
         /** The sheet. */
+        readonly model: Model;
+        /**
+         * The sheet's mesh.
+         * @deprecated Read `model`; this field goes in 0.3.0.
+         */
         readonly mesh: HalfEdgeMesh;
         /** The pieces, each with its surface and triangles. */
         readonly pieces: readonly PaperFitPiece[];
@@ -254,7 +260,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     // The sheet's faces are fitted, and say within what, so a writer does not call them exact.
     markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
     const fit = {
-        ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
+        ok: true as const, model: modelOf(run.mesh), mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
         ...(run.leftOff ? {
             leftOff: {
                 triangles: run.leftOff.triangles, area: run.leftOff.area, splitsSheet: run.leftOff.splitsSheet,

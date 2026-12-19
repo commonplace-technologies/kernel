@@ -7,7 +7,8 @@
  * kernel package's `HalfEdgeMesh`. The host's own import and export do not
  * load this file.
  */
-import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh, Model } from '@commonplace-technologies/kernel/step-support';
+import { meshOf, modelOf } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import { buildFold, foldTextFor } from './io/fold/foldIO';
@@ -29,7 +30,7 @@ import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 export type FoldUnits = LengthUnit;
 
 /**
- * What `readFold` read: the sheet (`mesh`, in meters; each face of the
+ * What `readFold` read: the sheet (`model`, in meters; each face of the
  * file a face, its mountain and valley creases marked, its fold sequence
  * stored on the creases so Fold can take the sheet to each step), the
  * file's title, and how many fold steps it holds. Or why nothing was
@@ -50,6 +51,11 @@ export type FoldReadResult =
           /** The file was read. */
           readonly ok: true;
           /** The sheet, in meters. */
+          readonly model: Model;
+          /**
+           * The sheet's mesh.
+           * @deprecated Read `model`; this field goes in 0.3.0.
+           */
           readonly mesh: HalfEdgeMesh;
           /** The file's title. */
           readonly title: string;
@@ -113,7 +119,7 @@ export async function readFold(file: string | Uint8Array, options: {
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];
     if (!built?.mesh) return { ok: false, ...refusalFields('rejected', sentences(say('rejected#nothing-built'))), ledger: r.ledger };
-    const read = { ok: true as const, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
+    const read = { ok: true as const, model: modelOf(built.mesh), mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
     return withDeprecatedNames(read, { foldSteps: 'foldStepCount' });
 }
 
@@ -185,8 +191,8 @@ export type FoldWriteResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeFold(mesh: HalfEdgeMesh, options: FoldWriteOptions = {}): FoldWriteResult {
-    const r = foldTextFor(mesh, new Set(options.faceIds ?? []), {
+export function writeFold(sheet: Model | HalfEdgeMesh, options: FoldWriteOptions = {}): FoldWriteResult {
+    const r = foldTextFor(meshOf(sheet), new Set(options.faceIds ?? []), {
         units: options.units ?? 'm', title: options.title, creator: options.creator,
     });
     if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message }, message: r.message };

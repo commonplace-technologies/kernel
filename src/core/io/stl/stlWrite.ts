@@ -7,7 +7,8 @@ import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-suppor
 import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import type { Body } from '@commonplace-technologies/kernel/step-support';
+import type { Body, PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { placedMesh } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { stlWriteLedger } from '@commonplace-technologies/kernel/step-support';
 
@@ -32,7 +33,7 @@ export interface StlWriteOptions {
  * A body to write: the kernel's {@link Body}.
  * @internal
  */
-export type StlWriteBody = Body;
+export type StlWriteBody = PlacedModel | Body;
 
 /** @internal */
 export interface StlWriteResult {
@@ -64,11 +65,12 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
     for (const b of bodies) {
         // The kernel's print tessellation: every face over one shared sampling of the edges, so two faces meet
         // on the same points and the file closes where the body does (a face drawn on its own leaves cracks).
+        const mesh = placedMesh(b);
         const ids = new Map<string, number>();
         let n = 1;
-        for (const id of b.mesh.faces.keys()) ids.set(id, n++);
+        for (const id of mesh.faces.keys()) ids.set(id, n++);
         const report = { gridFaceIds: new Set<string>() } as MeshGLGridReport;
-        const soup = halfEdgeToMeshGL(b.mesh, 0, undefined, ids, report, deviation ?? OWN_SIZE_DEVIATION);
+        const soup = halfEdgeToMeshGL(mesh, 0, undefined, ids, report, deviation ?? OWN_SIZE_DEVIATION);
         const pos = report.positions ?? Array.from(soup.vertProperties);
         const drawn = new Set(soup.faceID ?? []);
         for (const k of ids.values()) if (!drawn.has(k)) skippedFaces++;

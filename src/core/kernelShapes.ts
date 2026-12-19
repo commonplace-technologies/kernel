@@ -1,23 +1,56 @@
 /**
- * The shapes every kernel package shares: a body (a mesh and where it
- * stands), a length unit, and a refusal (a stable code and a sentence).
- * The add-on packages (STEP, IFC, STL, FOLD, DXF) and view drawings take
- * and return these, so a body read by one can be written or drawn by
- * another as it stands.
+ * The shapes every kernel package shares: a placed model (a model and
+ * where it stands), a length unit, and a refusal (a stable code and a
+ * sentence). The add-on packages (STEP, IFC, STL, FOLD, DXF) and view
+ * drawings take and return these, so a model read by one can be written
+ * or drawn by another as it stands.
  */
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import type { Model } from './Model';
+import { meshOf } from './half-edge/ModelTable';
 
 /**
- * A body: a mesh, and where it stands. Every reader returns bodies of
- * this shape (with what it adds: an id, a name, whether it is open), and
- * every writer and drawing takes them.
+ * A model, and where it stands. Every reader returns placed models (with
+ * what it adds: an id, a name, whether it is open), and every writer and
+ * drawing takes them.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface PlacedModel {
+    /** The model, in its own frame. */
+    readonly model: Model;
+    /**
+     * Where the model stands: a column-major 4 × 4 affine matrix, its
+     * translation in the model's units. Where it is (the identity) when
+     * left out.
+     */
+    readonly matrix?: ArrayLike<number>;
+}
+
+/**
+ * The mesh a placed model, or a body of the older shape, stands for.
+ * @internal
+ */
+export function placedMesh(placed: PlacedModel | Body): HalfEdgeMesh {
+    return 'model' in placed && placed.model ? meshOf(placed.model) : (placed as Body).mesh;
+}
+
+/**
+ * A body of the older shape: a mesh, and where it stands. Readers still
+ * hand over `mesh` beside `model` until 0.3.0; writers and drawings still
+ * take it. Use {@link PlacedModel}.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
 export interface Body {
-    /** The body's mesh, in its own frame. */
+    /**
+     * The body's mesh, in its own frame.
+     * @deprecated Read `model`; this field goes in 0.3.0.
+     */
     readonly mesh: HalfEdgeMesh;
     /**
      * Where the body stands: a column-major 4 × 4 affine matrix, its
