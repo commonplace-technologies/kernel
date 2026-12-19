@@ -51,7 +51,7 @@ import { bool, listOf, refId, type StepEntity, type StepValue } from '../../Step
 import { assembleShell, type ShellEdgeCurve, type ShellFaceInput, type ShellTrim } from './brepShell';
 import { poleSides } from './brepShellTrims';
 import type { TrimChain } from './rhino3dmTrims';
-import { StepUnsupported, vec, type StepGeometry } from './stepGeometry';
+import { pointsDiagonal, StepUnsupported, vec, type StepGeometry } from './stepGeometry';
 import { facetShell } from './shellFacets';
 import { fitUvChain } from './stepUvFit';
 import { CONIC_EDGE_TYPES, conicEdge, reverseCurve } from './stepEdgeConics';
@@ -185,13 +185,15 @@ export class StepBrep {
     private readonly radiansPer: number;
     /** A body the caps refuse read with every gap as measured, for its fallback facets alone (`readStep`). */
     private readonly lenient: boolean;
+    private readonly bodySize: number;
     /** Each hair edge's vertex entities, by the one each is (`hairVertices`): set before the faces are read. */
     hairs = new Map<number, number>();
-    constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false, private readonly bodySize = 0) {
+    constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false, bodySize = 0) {
         this.g = g;
         this.tol = tol;
         this.radiansPer = radiansPer;
         this.lenient = lenient;
+        this.bodySize = bodySize;
     }
 
     get faceCount(): number { return this.faces.length; }
@@ -705,9 +707,7 @@ export class StepBrep {
 
     /** The diagonal of the body's vertices' box; at least `bodySize`, the body's, when this reads one face of it alone (`facesAlone`). */
     private size(): number {
-        let lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
-        for (const p of this.vertices) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), Math.min(lo[2], p[2])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
-        return Math.max(this.bodySize, this.vertices.length ? dist(lo, hi) : 0);
+        return Math.max(this.bodySize, pointsDiagonal(this.vertices));
     }
 
     /** The curved faces' NURBS forms and trims, then the shell. */
