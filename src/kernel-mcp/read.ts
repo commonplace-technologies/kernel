@@ -1,9 +1,9 @@
 /**
- * Reading a body for an agent: each face's kind, normal, area and center,
- * a body's bounds, and its summary.
+ * Reading a model for an agent: each face's kind, normal, area and center,
+ * a model's bounds, and its summary.
  */
 import { computeMassProperties, kernelQuery, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
-import type { Model } from './model';
+import type { Scene } from './scene';
 import type { Vec3 } from './render';
 
 export const round = (x: number | null | undefined): number | null => (x === null || x === undefined ? null : Number.isFinite(x) ? Math.round(x * 1e6) / 1e6 : x);
@@ -105,17 +105,17 @@ export function boundsOf(mesh: HalfEdgeMesh): { min: number[]; max: number[] } |
     return { min: roundV(min)!, max: roundV(max)! };
 }
 
-export function bodySummary(model: Model, name: string): Record<string, unknown> {
-    const body = model.get(name)!;
-    const q = kernelQuery(body.mesh)!;
+export function modelSummary(scene: Scene, name: string): Record<string, unknown> {
+    const named = scene.get(name)!;
+    const q = kernelQuery(named.mesh)!;
     const counts = q.counts();
-    const mass = counts.faceCount > 0 ? computeMassProperties(body.mesh) : null;
+    const mass = counts.faceCount > 0 ? computeMassProperties(named.mesh) : null;
     return {
         name,
         ...counts,
         closed: mass?.closed ?? false,
         volume: mass?.closed ? round(mass.volume) : null,
         area: mass ? round(mass.area) : 0,
-        bounds: boundsOf(body.mesh),
+        bounds: boundsOf(named.mesh),
     };
 }

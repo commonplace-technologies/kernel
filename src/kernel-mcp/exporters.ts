@@ -16,9 +16,9 @@ import {
 } from '@commonplace-technologies/kernel';
 import { writeStep } from '@commonplace-technologies/kernel-step';
 import { writeStl } from '@commonplace-technologies/kernel-stl';
-import { METERS_PER_UNIT, type Units } from './model';
+import { METERS_PER_UNIT, type Units } from './scene';
 
-export interface ExportBody {
+export interface ExportModel {
     name: string;
     mesh: HalfEdgeMesh;
 }
@@ -29,42 +29,42 @@ interface Triangles {
 }
 
 /** Every face's fill triangles, in double precision (the display frame is single precision). */
-function triangles(body: ExportBody): Triangles {
-    const q = kernelQuery(body.mesh)!;
+function triangles(model: ExportModel): Triangles {
+    const q = kernelQuery(model.mesh)!;
     const positions: number[] = [];
     for (const id of q.faceIds()) {
         const p = q.faceTriangles(id);
         if (p) for (let i = 0; i < p.length; i++) positions.push(p[i]);
     }
-    return { name: body.name, positions };
+    return { name: model.name, positions };
 }
 
-/** STEP: the bodies as one part, in the model's units, faces exact where the kernel holds them exactly. */
-export function exportStep(bodies: readonly ExportBody[], units: Units, name: string): { text: string; summary: unknown } {
+/** STEP: the models as one part, in the scene's units, faces exact where the kernel holds them exactly. */
+export function exportStep(models: readonly ExportModel[], units: Units, name: string): { text: string; summary: unknown } {
     const s = METERS_PER_UNIT[units];
-    // writeStep reads each mesh in meters: scale the model's numbers to meters, and write the file in its units.
+    // writeStep reads each mesh in meters: scale the scene's numbers to meters, and write the file in its units.
     const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
-    const result = writeStep(bodies.map((b) => ({ mesh: b.mesh, matrix })), { name, units });
+    const result = writeStep(models.map((b) => ({ mesh: b.mesh, matrix })), { name, units });
     return { text: result.text, summary: result.summary };
 }
 
 /**
- * Binary STL, in the model's units: the kernel's print tessellation
+ * Binary STL, in the scene's units: the kernel's print tessellation
  * (`writeStl`), every face over one shared sampling of its edges, so curved
  * faces meet without cracks.
  */
-export function exportStl(bodies: readonly ExportBody[], units: Units): Uint8Array {
+export function exportStl(models: readonly ExportModel[], units: Units): Uint8Array {
     const s = METERS_PER_UNIT[units];
-    // writeStl reads each mesh in meters: scale the model's numbers to meters, and write the file in its units.
+    // writeStl reads each mesh in meters: scale the scene's numbers to meters, and write the file in its units.
     const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
-    return writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix })), { units, name: 'Commonplace kernel STL' }).bytes;
+    return writeStl(models.map((b) => ({ mesh: b.mesh, matrix })), { units, name: 'Commonplace kernel STL' }).bytes;
 }
 
-/** Wavefront OBJ: one object per body, its triangles welded by position. */
-export function exportObj(bodies: readonly ExportBody[]): string {
+/** Wavefront OBJ: one object per model, its triangles welded by position. */
+export function exportObj(models: readonly ExportModel[]): string {
     const lines = ['# Commonplace kernel OBJ'];
     let base = 1;
-    for (const b of bodies) {
+    for (const b of models) {
         const { positions } = triangles(b);
         const index = new Map<string, number>();
         const verts: string[] = [];
@@ -105,7 +105,7 @@ export interface PaperExport {
     pages: number;
     /** Separate pieces of paper (islands of faces joined at folds). */
     parts: number;
-    /** Each piece laid flat, in model units: the faces in it, its extent on the sheet and its area. */
+    /** Each piece laid flat, in scene units: the faces in it, its extent on the sheet and its area. */
     pieces: { faces: number; width: number; height: number; area: number; exact: boolean }[];
     /** Faces that could not be laid flat, with the kernel's reason. */
     refused: { faceId: string; code: string; message: string }[];
@@ -114,40 +114,40 @@ export interface PaperExport {
 }
 
 /**
- * A paper pattern of one body: each face laid flat, seams numbered, flaps
+ * A paper pattern of one model: each face laid flat, seams numbered, flaps
  * on the seams, on pages at a standard scale. PDF: one file; SVG: one per page.
  * `ratio` is model-to-paper (0.02 is 1:50); omitted, the largest
  * standard scale at which every part fits a page.
  */
 export async function exportPaper(
-    body: ExportBody,
+    model: ExportModel,
     units: Units,
     options: { faceIds?: readonly string[]; format: 'pdf' | 'svg'; paper: PaperSize; ratio?: number },
 ): Promise<PaperExport> {
     // The pattern reads lengths as meters. In other units, lay out a copy
     // scaled to meters, so the fitted scale is a standard one at real size.
     const perUnit = METERS_PER_UNIT[units];
-    let mesh = body.mesh;
+    let mesh = model.mesh;
     if (perUnit !== 1) {
-        const copied = loadMesh(saveMesh(body.mesh), { tolerances: 'keep' });
-        if (!copied.ok) throw new Error(`Could not copy "${body.name}" for the pattern: ${copied.error.message}`);
+        const copied = loadMesh(saveMesh(model.mesh), { tolerances: 'keep' });
+        if (!copied.ok) throw new Error(`Could not copy "${model.name}" for the pattern: ${copied.error.message}`);
         mesh = copied.mesh;
         const ids = kernelQuery(mesh)!.faceIds();
         const scaled = await transformEntities(meshVerbContext(mesh), {
             entityIds: [...ids],
             matrix: { elements: [perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, 1] },
         });
-        if (!scaled.ok) throw new Error(`Could not scale "${body.name}" to meters for the pattern: ${scaled.error?.message ?? scaled.error?.code ?? 'refused'}.`);
+        if (!scaled.ok) throw new Error(`Could not scale "${model.name}" to meters for the pattern: ${scaled.error?.message ?? scaled.error?.code ?? 'refused'}.`);
     }
-    const model = paperModel(mesh, options.faceIds && options.faceIds.length > 0 ? [...options.faceIds] : undefined, {
+    const paper = paperModel(mesh, options.faceIds && options.faceIds.length > 0 ? [...options.faceIds] : undefined, {
         paper: { size: options.paper },
         scale: options.ratio ?? 'fit',
     });
-    const refused = model.pattern.refused.map((r) => {
+    const refused = paper.pattern.refused.map((r) => {
         const x = r as unknown as { faceId?: string; code?: string; message?: string };
         return { faceId: String(x.faceId ?? ''), code: String(x.code ?? ''), message: String(x.message ?? '') };
     });
-    const pieces = model.pattern.islands.map((island) => {
+    const pieces = paper.pattern.islands.map((island) => {
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, area = 0;
         for (const piece of island.pieces) {
             for (const [x, y] of piece.loops[0] ?? []) {
@@ -162,7 +162,7 @@ export async function exportPaper(
             exact: island.pieces.every((p) => p.exact),
         };
     });
-    const common = { pages: model.pages.length, parts: model.pattern.islands.length, pieces, refused, ratio: model.scale };
-    if (options.format === 'pdf') return { ...common, pdf: paperPdf(model, body.name) };
-    return { ...common, svgPages: model.pages.map((p) => paperPageSvg(p)) };
+    const common = { pages: paper.pages.length, parts: paper.pattern.islands.length, pieces, refused, ratio: paper.scale };
+    if (options.format === 'pdf') return { ...common, pdf: paperPdf(paper, model.name) };
+    return { ...common, svgPages: paper.pages.map((p) => paperPageSvg(p)) };
 }

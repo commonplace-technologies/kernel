@@ -16,16 +16,16 @@ agent uses outside tools. You do not write any code.
 You need [Node](https://nodejs.org) 20 or later and an MCP host: an app that
 runs agents with tools, such as Claude Code or Claude Desktop.
 
-**Claude Code.** In the folder the model should live in, run:
+**Claude Code.** In the folder the scene should live in, run:
 
 ```sh
-claude mcp add kernel -- npx -y @commonplace-technologies/kernel-mcp "$PWD/model.json"
+claude mcp add kernel -- npx -y @commonplace-technologies/kernel-mcp "$PWD/scene.json"
 claude
 ```
 
 **Claude Desktop.** Open Settings, then Developer, then Edit Config, and add
 the server to `claude_desktop_config.json`. Use the full path of the file the
-model should be saved in:
+scene should be saved in:
 
 ```json
 {
@@ -40,8 +40,9 @@ model should be saved in:
 
 Then restart Claude Desktop.
 
-The model lives in one file. If the file does not exist yet, the agent starts
-with an empty model and writes the file when it saves. Your host asks you to
+The agent works on a scene, and the scene lives in one file. If the file does
+not exist yet, the agent starts with an empty scene and writes the file when
+it saves. Your host asks you to
 approve each tool call unless you allow the tools in advance.
 
 ## Ask for a model
@@ -61,8 +62,8 @@ What the agent does with a request like this:
    developable sheet, gives it a thickness, and turns each column from a
    profile.
 3. **Cuts and joins** with the Booleans. It makes the opening as a box in a
-   body of its own and subtracts that box from the roof.
-4. **Looks** at the model. The `view` tool sends the agent a picture, so it
+   model of its own and subtracts that box from the roof.
+4. **Looks** at the scene. The `view` tool sends the agent a picture, so it
    sees what it built and corrects what is wrong.
 5. **Checks** the model. `measure` gives volume and area and runs the
    kernel's validator.
@@ -86,22 +87,22 @@ reason and tries another way. It cannot leave a broken model behind.
 | Revolve, loft, sweep along a path, skin between two edges | `revolve`, `loft`, `sweep`, `skin` |
 | Make sheets that bend from flat stock | `develop` |
 | Unite, subtract and intersect | `combine` |
-| Move, turn, copy and scale | `transform_body`, `transform_entities` |
+| Move, turn, copy and scale | `transform_model`, `transform_entities` |
 | Round edges, fill openings, erase | `fillet`, `patch`, `erase` |
 | Mark creases and fold | `mark_crease`, `fold` |
-| Find faces and edges, measure, check | `list_faces`, `list_edges`, `describe`, `pick`, `measure`, `model_summary` |
-| See the model | `view` |
+| Find faces and edges, measure, check | `list_faces`, `list_edges`, `describe`, `pick`, `measure`, `scene_summary` |
+| See the scene | `view` |
 | Undo, redo, save | `undo`, `redo`, `save`, `set_units` |
-| Export | `export_model` (STEP, STL, OBJ), `export_paper_pattern` (PDF or SVG) |
+| Export | `export_scene` (STEP, STL, OBJ), `export_paper_pattern` (PDF or SVG) |
 
 The kernel's limits are the agent's limits. It has no general blends, and
 the surfaces it makes are flat, ruled and developable faces, apart from the
 few doubly curved ones a revolved arc or a filled four-sided opening gives. [Refusals and `canRun`](REFUSALS.md) lists every refusal code.
 
-A model holds named **bodies**, such as `roof`, `column 1` and `cutter`.
-Undo takes back the last edit, whichever bodies it changed. Lengths are in
+A scene holds named **models**, such as `roof`, `column 1` and `cutter`.
+Undo takes back the last edit, whichever models it changed. Lengths are in
 meters unless the agent is told to use other units. Exports are written next
-to the model file and never outside its folder.
+to the scene file and never outside its folder.
 
 ## Without the package
 
@@ -112,7 +113,7 @@ change to it:
 git clone https://github.com/commonplace-technologies/kernel
 cd kernel
 npm ci
-claude mcp add kernel -- npm --prefix "$PWD" run -s mcp -- "$HOME/model.json"
+claude mcp add kernel -- npm --prefix "$PWD" run -s mcp -- "$HOME/scene.json"
 ```
 
 The server's source is `src/kernel-mcp/`. It uses only the two public
