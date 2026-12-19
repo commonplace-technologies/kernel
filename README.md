@@ -39,9 +39,10 @@ an AI agent use them:
     ([`src/kernel-stl/`](src/kernel-stl/README.md)): STL import and
     export. Import recovers the planes, cylinders, cones, spheres and tori
     a triangle mesh came from, and keeps the triangles where no surface
-    fits. `paperFit` turns a scanned or sculpted mesh into the fewest
+    fits. `paperFit` turns a scanned or sculpted mesh into few
     flat, cylindrical and conical pieces within a gap of it, joined by
-    glued seams, ready to lay flat.
+    glued seams, ready to lay flat, and reports how far the result stands
+    from the mesh.
   - `@commonplace-technologies/kernel-dxf`
     ([`src/kernel-dxf/`](src/kernel-dxf/README.md)): DXF import and
     export for flat drawings. A paper pattern or a drawn view goes to a

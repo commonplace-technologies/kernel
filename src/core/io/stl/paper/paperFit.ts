@@ -1,13 +1,14 @@
 /**
  * The paper fit: a triangle mesh to one sheet of paper pieces, each within
  * a gap of the mesh, joined by glued seams (ADR-308). Charts are grown on
- * planes, cylinders and cones (`paperParts`), welded into one kernel mesh
- * document (`paperWeld`), read, and checked: a piece the kernel's
- * validator finds fault with is drawn as its triangles and the sheet is
- * welded again. A piece narrower than the gap (no point of it more than
- * half the gap from its own edge) is left off the sheet: it stands for less
- * than the fit already lets the sheet miss by, and its neighbors' sides
- * beside it are open edges.
+ * planes, cylinders and cones (`paperParts`), held to the gap at every
+ * point of their triangles, not only at the corners, welded into one
+ * kernel mesh document (`paperWeld`), read, and checked: a piece the
+ * kernel's validator finds fault with is drawn as its triangles and the
+ * sheet is welded again. Unless the caller keeps every piece, a piece
+ * narrower than the gap (no point of it more than half the gap from its
+ * own edge) is left off the sheet, and its neighbors' sides beside it are
+ * open edges. The sheet is then measured against the mesh (`paperReport`).
  * @internal
  */
 import { loadMesh } from '../../../half-edge/MeshDocument';
@@ -16,9 +17,11 @@ import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { mergeSmall, sharpRegions, topology, vtx, type TriMesh } from './paperMesh';
 import { narrowerThan } from './paperNarrow';
 import { paperPieces, type PaperPiece } from './paperParts';
-import { distanceTo, tighten, type Developable } from './paperSurface';
+import type { Developable } from './paperSurface';
+import { holdToGap, MEASURE_SHARE } from './paperMeasure';
+import { leftOffReport, measureSheet, type LeftOffPiece, type PieceDistances, type SheetDistances } from './paperReport';
 import { weld } from './paperWeld';
-import { dist, type V3 } from '../stlMath';
+import type { V3 } from '../stlMath';
 import { say, sentences } from '../../../messages/say';
 
 /** @internal */
@@ -27,6 +30,8 @@ export interface PaperFitSettings {
     sharpAngle: number;
     kinds: readonly Developable['kind'][];
     seamCost?: Float64Array;
+    /** Which pieces are left off the sheet: those narrower than the gap (the default), or none. */
+    leaveOff?: 'narrow' | 'nothing';
 }
 
 /**
@@ -36,7 +41,9 @@ export interface PaperFitSettings {
 export interface PaperFitPieceReport {
     surface: Developable;
     triangles: number[];
+    /** The larger of `distances`' two. */
     largestDistance: number;
+    distances: PieceDistances;
     /** Why the piece is drawn as its triangles, flat; absent when it is one face (or strips of one surface). */
     asTriangles?: string;
 }
@@ -44,16 +51,21 @@ export interface PaperFitPieceReport {
 /**
  * `leftOff`, when a piece was narrower than the gap and left off the
  * sheet: the input triangles in the pieces left off (a triangle a seam
- * split with a kept piece included), and those pieces' share of the
- * mesh's area.
+ * split with a kept piece included), those pieces' share of the mesh's
+ * area, each piece with its outline, and whether leaving them off split
+ * the sheet.
  * @internal
  */
 export type PaperFitRun =
-    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPieceReport[]; faces: number; largestDistance: number; leftOff?: { triangles: number[]; area: number } }
+    | { ok: true; mesh: HalfEdgeMesh; pieces: PaperFitPieceReport[]; faces: number; largestDistance: number; distances: SheetDistances; leftOff?: { triangles: number[]; area: number; pieces: LeftOffPiece[]; splitsSheet: boolean } }
     | { ok: false; code: 'invalid-mesh' | 'failed'; message: string };
 
 /** How many times the sheet is welded again after the validator finds fault with a piece. */
 const VALIDATE_ROUNDS = 8;
+/** How many points past the gap a piece's refit takes in, one a round, before it is drawn as its triangles. */
+const REFIT_ROUNDS = 12;
+/** The refit decides a piece is within the gap to this fraction of the measure's margin. */
+const REFIT_SHARE = 8;
 
 /** @internal */
 export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
@@ -67,22 +79,24 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
     const all = paperPieces(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost });
     const { top, parent } = all;
     // A piece narrower than the gap is left off: the sheet has an open edge where it was.
-    const narrow = all.pieces.filter((p) => narrowerThan(p.flat, settings.gap)), pieces = all.pieces.filter((p) => !narrow.includes(p));
+    const narrow = settings.leaveOff === 'nothing' ? [] : all.pieces.filter((p) => narrowerThan(p.flat, settings.gap)), pieces = all.pieces.filter((p) => !narrow.includes(p));
     if (!pieces.length) return { ok: false, code: 'failed', message: sentences(say('paper-fit.too-narrow')) };
     let whole = 0, off = 0;
     for (let t = 0; t < top.nT; t++) whole += top.area[t];
     for (const p of narrow) for (const t of p.tris) off += top.area[t];
-    const leftOff = narrow.length
-        ? { leftOff: { triangles: [...new Set(narrow.flatMap((p) => p.tris.map((t) => parent[t])))].sort((a, b) => a - b), area: whole > 0 ? off / whole : 0 } }
-        : {};
+    const leftOffTriangles = [...new Set(narrow.flatMap((p) => p.tris.map((t) => parent[t])))].sort((a, b) => a - b);
     const facets = new Map<number, string>();
-    // A piece the charts let past the gap at a corner (they fit on a sample) is refit on every
-    // corner by the minimax fit; one still past it is drawn as its triangles.
+    // The charts hold a piece to the gap at its corners (they fit on a sample of them); between corners a
+    // triangle can stand farther off (a flat side of a prism inside the cylinder through its edges). Each piece
+    // is measured over its triangles; one past the gap is refit by the minimax fit on its corners and the points
+    // found past it, one more a round (Remez's first algorithm); one still past it is drawn as its triangles.
+    const margin = settings.gap * MEASURE_SHARE;
     pieces.forEach((p, i) => {
+        const cells: number[] = [];
+        for (const t of p.tris) for (let k = 0; k < 3; k++) cells.push(...vtx(top.mesh, top.mesh.tri[3 * t + k]));
         const corners = [...new Set(p.tris.flatMap((t) => [0, 1, 2].map((k) => top.mesh.tri[3 * t + k])))].map((v) => vtx(top.mesh, v));
-        if (corners.every((q) => distanceTo(p.surface, q) <= settings.gap)) return;
-        const f = tighten(p.surface, corners);
-        if (f.gap <= settings.gap) p.surface = f.surface;
+        const held = holdToGap(p.surface, cells, corners, settings.gap, margin / REFIT_SHARE, REFIT_ROUNDS);
+        if (held.fits) p.surface = held.surface;
         else facets.set(i, 'no plane, cylinder or cone holds it within the gap');
     });
     const at = new Map<number, number[]>(); // vertex → pieces
@@ -109,29 +123,30 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
         if (problems.length === 0 || bad.size === 0 || round >= VALIDATE_ROUNDS) {
             if (problems.length) return { ok: false, code: 'failed', message: sentences(say('paper-fit.no-validate', { problem: problems[0] })) };
             for (const [i, why] of w.facets) facets.set(i, why);
-            return { ok: true, mesh: read.mesh, faces: w.faces, ...leftOff, ...report(top, parent, pieces, facets, w.positions) };
+            const measured = report(top, parent, pieces, facets, read.mesh, w.partOf, margin);
+            // A piece left off opens a hole only where the sheet has an open edge beside it, within the glued seams' gap.
+            const leftOff = narrow.length
+                ? { leftOff: { triangles: leftOffTriangles, area: whole > 0 ? off / whole : 0, ...leftOffReport(top, parent, pieces, narrow, measured.openEdgeDistance, 2 * settings.gap) } }
+                : {};
+            return { ok: true, mesh: read.mesh, faces: w.faces, ...leftOff, pieces: measured.pieces, largestDistance: measured.largestDistance, distances: measured.distances };
         }
         for (const [i, why] of w.facets) facets.set(i, why);
         for (const i of bad) facets.set(i, 'the kernel would not accept it as one face');
     }
 }
 
-/** Each piece's largest distance from the mesh, measured on the sheet. */
-function report(top: ReturnType<typeof topology>, parent: Int32Array, pieces: PaperPiece[], facets: ReadonlyMap<number, string>, moved: ReadonlyMap<number, V3>): { pieces: PaperFitPieceReport[]; largestDistance: number } {
-    const m = top.mesh;
-    let largest = 0;
+/** Each piece's distances from the mesh, measured at every point of the sheet and of the mesh. */
+function report(top: ReturnType<typeof topology>, parent: Int32Array, pieces: PaperPiece[], facets: ReadonlyMap<number, string>, mesh: HalfEdgeMesh, partOf: ReadonlyMap<string, number>, margin: number): { pieces: PaperFitPieceReport[]; largestDistance: number; distances: SheetDistances; openEdgeDistance: (p: V3) => number } {
+    const measured = measureSheet(top, pieces, mesh, partOf, new Set(facets.keys()), margin);
     const out = pieces.map((p, i): PaperFitPieceReport => {
-        let d = 0;
-        for (const t of p.tris) for (let k = 0; k < 3; k++) {
-            const v = m.tri[3 * t + k], q = vtx(m, v);
-            // A face stands off the mesh by its surface's distance, and where its outline's corners moved; a piece
-            // drawn as triangles only where its corners moved toward a neighbor's surface.
-            d = Math.max(d, dist(q, moved.get(v) ?? q), facets.has(i) ? 0 : distanceTo(p.surface, q));
-        }
-        largest = Math.max(largest, d);
-        return { surface: p.surface, triangles: [...new Set(p.tris.map((t) => parent[t]))].sort((a, b) => a - b), largestDistance: d, ...(facets.has(i) ? { asTriangles: facets.get(i)! } : {}) };
+        const d = measured.pieces[i];
+        return {
+            surface: p.surface, triangles: [...new Set(p.tris.map((t) => parent[t]))].sort((a, b) => a - b),
+            largestDistance: Math.max(d.fromMesh, d.fromSheet), distances: d,
+            ...(facets.has(i) ? { asTriangles: facets.get(i)! } : {}),
+        };
     });
-    return { pieces: out, largestDistance: largest };
+    return { pieces: out, largestDistance: Math.max(measured.sheet.fromMesh, measured.sheet.fromSheet), distances: measured.sheet, openEdgeDistance: measured.openEdgeDistance };
 }
 
 /** A sharp region under this share of the mesh's area joins its neighbor: a fine fillet is not a piece of its own. */
