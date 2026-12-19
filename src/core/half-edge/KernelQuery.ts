@@ -337,10 +337,7 @@ export interface KernelQuery {
         /** The earlier name of `vertexCount`, kept until 0.2.0. @deprecated Use `vertexCount`. */
         readonly vertices: number;
     };
-    /**
-     * The model's axis-aligned bounding box, curved edges' bulge included;
-     * `null` for a model with no vertices.
-     */
+    /** The model's axis-aligned bounding box, curved edges' bulge included; `null` for a model with no vertices. */
     bounds(): {
         /** The lowest x, y and z. */
         readonly min: Point3;
