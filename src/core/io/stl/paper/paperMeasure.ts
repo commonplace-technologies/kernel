@@ -66,6 +66,34 @@ function isConvex(flat: number[], normal: V3): boolean {
     return hullArea > 0 && Math.abs(hullArea - area) <= RESOLUTION_REL * hullArea;
 }
 
+/** The most triangles round a corner the fold bound lays flat at once. */
+const FAN_MOST = 12;
+
+/** The convex hull of 2D points, counterclockwise (Andrew's monotone chain). */
+function convexHull(pts: [number, number][]): [number, number][] {
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const turn = (o: [number, number], a: [number, number], b: [number, number]): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (list: [number, number][]): [number, number][] => {
+        const h: [number, number][] = [];
+        for (const q of list) { while (h.length >= 2 && turn(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); }
+        h.pop();
+        return h;
+    };
+    return [...half(p), ...half(p.reverse())];
+}
+
+/** The distance from (x, y) to a convex polygon given counterclockwise: 0 inside. */
+function toConvex(hull: [number, number][], x: number, y: number): number {
+    let inside = true, best = Infinity;
+    for (let i = 0; i < hull.length; i++) {
+        const [ax, ay] = hull[i], [bx, by] = hull[(i + 1) % hull.length], dx = bx - ax, dy = by - ay;
+        if (dx * (y - ay) - dy * (x - ax) < 0) inside = false;
+        const l = dx * dx + dy * dy, s = l > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l)) : 0;
+        best = Math.min(best, hypot2(x - ax - s * dx, y - ay - s * dy));
+    }
+    return inside ? 0 : best;
+}
+
 /**
  * The measure's margin, as a share of the gap: a distance the paper fit
  * measures is at most this share of the gap over the true one.
@@ -132,6 +160,7 @@ export class NearestTree {
     private second: Int32Array = new Int32Array(0);
     private stack = new Int32Array(64);
     private readonly near: (px: number, py: number, pz: number, t: Float64Array, o: number) => number;
+    private readonly segments: boolean;
 
     /** Each triangle's flat patch (-1 for a segment set). */
     private readonly patchOf: Int32Array;
@@ -145,6 +174,7 @@ export class NearestTree {
     constructor(corners: ArrayLike<number>, segments = false, flatWithin = 0) {
         this.t = Float64Array.from(corners);
         this.near = segments ? toSegment : toTriangle;
+        this.segments = segments;
         const n = this.t.length / 9;
         this.order = Int32Array.from({ length: n }, (_, i) => i);
         this.patchOf = new Int32Array(n).fill(-1);
@@ -305,7 +335,87 @@ export class NearestTree {
             for (let c = 0; c < k && far < best; c++) far = Math.max(far, patchDistance(pa, [cell[3 * c], cell[3 * c + 1], cell[3 * c + 2]]));
             best = Math.min(best, far);
         }
-        return best <= settled ? best : Math.min(best, this.flatBound(cell, k));
+        if (best <= settled) return best;
+        best = Math.min(best, this.flatBound(cell, k));
+        return best <= settled || this.segments ? best : Math.min(best, this.foldBound(cell, k, tried, settled));
+    }
+
+    /** Per triangle corner, its corner's id (corners equal in all three numbers share one); built when first asked. */
+    private cornerId: Int32Array | null = null;
+    /** Per corner id, the triangles that have it. */
+    private fans: number[][] = [];
+
+    private corners(): Int32Array {
+        if (this.cornerId) return this.cornerId;
+        const t = this.t, ids = new Map<string, number>(), out = new Int32Array(t.length / 3);
+        for (let c = 0; c < out.length; c++) {
+            const key = `${t[3 * c]},${t[3 * c + 1]},${t[3 * c + 2]}`;
+            let id = ids.get(key);
+            if (id === undefined) { id = this.fans.length; ids.set(key, id); this.fans.push([]); }
+            out[c] = id;
+            this.fans[id].push(Math.floor(c / 3));
+        }
+        return (this.cornerId = out);
+    }
+
+    /**
+     * A bound for a cell that lies over the fold between triangles of a
+     * curved set, which no one triangle or flat patch settles: a few
+     * triangles that meet (those nearest the cell's corners, or the fan of
+     * a corner they share) laid on their mean plane. Where they lie there
+     * without overlap and cover their convex hull, every point of that hull
+     * is within `dev` (how far their corners stand off the plane) of the
+     * set, and the distance to the hull, a convex set, is largest at a
+     * corner of the cell.
+     */
+    private foldBound(cell: Float64Array, k: number, tried: number[], settled: number): number {
+        if (tried.length < 2) return Infinity;
+        const id = this.corners();
+        const sets: number[][] = [tried];
+        const shared = new Map<number, number>();
+        for (const j of tried) for (let c = 0; c < 3; c++) shared.set(id[3 * j + c], (shared.get(id[3 * j + c]) ?? 0) + 1);
+        for (const [v, n] of shared) if (n >= 2 && this.fans[v].length <= FAN_MOST) sets.push(this.fans[v]);
+        let best = Infinity;
+        for (const set of sets) {
+            best = Math.min(best, this.laidBound(cell, k, set, best));
+            if (best <= settled) break;
+        }
+        return best;
+    }
+
+    /** The fold bound from one set of triangles (`foldBound`); `Infinity` where they do not cover their hull, laid flat. */
+    private laidBound(cell: Float64Array, k: number, set: number[], enough: number): number {
+        const t = this.t, n: V3 = [0, 0, 0];
+        for (const j of set) {
+            const o = 9 * j, nn = cross([t[o + 3] - t[o], t[o + 4] - t[o + 1], t[o + 5] - t[o + 2]], [t[o + 6] - t[o], t[o + 7] - t[o + 1], t[o + 8] - t[o + 2]]);
+            // Area-weighted, each turned to the first's side: a fan folded past a right angle is not flat enough to use.
+            const s = dot(nn, n) < 0 ? -1 : 1;
+            n[0] += s * nn[0]; n[1] += s * nn[1]; n[2] += s * nn[2];
+        }
+        const nl = hypot3(n[0], n[1], n[2]);
+        if (!(nl > 0)) return Infinity;
+        const normal: V3 = [n[0] / nl, n[1] / nl, n[2] / nl];
+        let d = 0;
+        for (const j of set) for (let c = 0; c < 3; c++) d += dot(normal, [t[9 * j + 3 * c], t[9 * j + 3 * c + 1], t[9 * j + 3 * c + 2]]);
+        d /= 3 * set.length;
+        const flat: number[] = [];
+        let dev = 0;
+        for (const j of set) for (let c = 0; c < 3; c++) {
+            const o = 9 * j + 3 * c, e = dot(normal, [t[o], t[o + 1], t[o + 2]]) - d;
+            dev = Math.max(dev, Math.abs(e));
+            flat.push(t[o] - e * normal[0], t[o + 1] - e * normal[1], t[o + 2] - e * normal[2]);
+        }
+        if (dev >= enough || !isConvex(flat, normal)) return Infinity;
+        const e1 = perpendicular(normal), e2 = cross(normal, e1);
+        const pts: [number, number][] = [];
+        for (let i = 0; i < flat.length; i += 3) pts.push([flat[i] * e1[0] + flat[i + 1] * e1[1] + flat[i + 2] * e1[2], flat[i] * e2[0] + flat[i + 1] * e2[1] + flat[i + 2] * e2[2]]);
+        const hull = convexHull(pts);
+        let far = 0;
+        for (let c = 0; c < k && far + dev < enough; c++) {
+            const p: V3 = [cell[3 * c], cell[3 * c + 1], cell[3 * c + 2]], e = dot(normal, p) - d;
+            far = Math.max(far, hypot2(e, toConvex(hull, dot(p, e1), dot(p, e2))));
+        }
+        return far + dev;
     }
 
     /** Whether some triangle lies within `r` of p: the nearest search, stopped at the first one found. */
@@ -418,6 +528,13 @@ export interface LargestOptions {
     bound?: (cell: Float64Array, k: number, settled: number) => number;
     /** The most cells to split; past it the bound is returned as it stands, still never under, maybe more than `margin` over. */
     splits?: number;
+    /**
+     * Split a triangle in two across its longest side (Rivara's
+     * longest-edge bisection) rather than in four at its sides' midpoints:
+     * for long thin cells, such as a curved face's fill, which the split in
+     * four keeps as thin, needing a power of four more cells to shrink.
+     */
+    bisect?: boolean;
 }
 
 /**
@@ -467,6 +584,14 @@ export function largestOver(cells: ArrayLike<number>, f: (p: V3) => number, marg
             const m = mid(0, 1);
             look(m as V3);
             add(Float64Array.from([...corner(0), ...m])); add(Float64Array.from([...m, ...corner(1)]));
+        } else if (opts.bisect) {
+            // Longest-edge bisection: a long thin cell narrows toward well-shaped ones.
+            const side = (i: number, j: number): number => hypot3(c[3 * i] - c[3 * j], c[3 * i + 1] - c[3 * j + 1], c[3 * i + 2] - c[3 * j + 2]);
+            const l = [side(0, 1), side(1, 2), side(2, 0)], e = l[0] >= l[1] && l[0] >= l[2] ? 0 : l[1] >= l[2] ? 1 : 2;
+            const a = e, b = (e + 1) % 3, o = (e + 2) % 3, m = mid(a, b);
+            look(m as V3);
+            add(Float64Array.from([...corner(a), ...m, ...corner(o)]));
+            add(Float64Array.from([...m, ...corner(b), ...corner(o)]));
         } else {
             const ab = mid(0, 1), bc = mid(1, 2), ca = mid(2, 0);
             for (const m of [ab, bc, ca]) look(m as V3);

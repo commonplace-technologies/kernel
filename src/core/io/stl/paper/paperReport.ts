@@ -67,7 +67,7 @@ const asTriangles = (seg: number[]): number[] => {
  */
 function measured(cells: number[], f: (p: V3) => number, margin: number, slack: { most: number }, opts: LargestOptions): number {
     const n = cells.length / (opts.segments ? 6 : 9);
-    const r = largestOver(cells, f, margin, { ...opts, splits: Math.max(MIN_SPLITS, SPLITS_PER_CELL * n) });
+    const r = largestOver(cells, f, margin, { ...opts, bisect: true, splits: Math.max(MIN_SPLITS, SPLITS_PER_CELL * n) });
     slack.most = Math.max(slack.most, r.bound - r.seen);
     return r.bound;
 }
