@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // No published name reaches the kernel's own data structures (part of
-// `npm run check:api`; plan docs/plans/122-the-model-behind-a-handle.md,
+// `npm run check:api`; the handle plan,
 // slice M0):
 //
 //   node scripts/kernel/reachable-internals.mjs           # check: exit 1 on any problem
@@ -177,7 +177,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         process.exit(0);
     }
     if (process.argv.includes('--write')) {
-        writeFileSync(join(ROOT, BASELINE), `${JSON.stringify({ $comment: 'Published names whose types reach the mesh class or its entity objects, today. Shrink-only: scripts/kernel/reachable-internals.mjs fails on a new one, and on a listed one that no longer reaches them (--write takes it off). Plan: docs/plans/122-the-model-behind-a-handle.md.', leaks: list }, null, 2)}\n`);
+        writeFileSync(join(ROOT, BASELINE), `${JSON.stringify({ $comment: 'Published names whose types reach the mesh class or its entity objects, today. Shrink-only: scripts/kernel/reachable-internals.mjs fails on a new one, and on a listed one that no longer reaches them (--write takes it off).', leaks: list }, null, 2)}\n`);
         console.log(`reachable-internals: wrote ${BASELINE} (${list.length})`);
         process.exit(0);
     }

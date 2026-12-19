@@ -1,5 +1,5 @@
 {
-  "$comment": "Published names whose types reach the mesh class or its entity objects, today. Shrink-only: scripts/kernel/reachable-internals.mjs fails on a new one, and on a listed one that no longer reaches them (--write takes it off). Plan: docs/plans/122-the-model-behind-a-handle.md.",
+  "$comment": "Published names whose types reach the mesh class or its entity objects, today. Shrink-only: scripts/kernel/reachable-internals.mjs fails on a new one, and on a listed one that no longer reaches them (--write takes it off).",
   "leaks": [
     "src/api/kernel.ts: Face",
     "src/api/kernel.ts: HalfEdge",
