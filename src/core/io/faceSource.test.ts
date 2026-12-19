@@ -15,7 +15,10 @@ import type { LedgerEntry } from './generated-import/ledger';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
 import { cloneMeshInto } from '../half-edge/MeshClone';
-import { parseFaceSource, scaleFaceSourceGaps } from '../half-edge/FaceSource';
+import { joinedFaceSource, parseFaceSource, scaleFaceSourceGaps } from '../half-edge/FaceSource';
+import { Vector3 } from '../math/linear';
+import { meshVerbContext } from '../commands/MeshHistory';
+import { draw, erase } from '../kernelApi';
 import { pieceCutFrom } from '../half-edge/FaceLineage';
 import { kernelQuery } from '../half-edge/KernelQuery';
 
@@ -150,6 +153,55 @@ describe('face sources across conversions', () => {
         // A rigid motion leaves it.
         scaleFaceSourceGaps(loaded, new Matrix4().makeTranslation(1, 2, 3));
         expect(loaded.faces.get(face.id)?.source?.gap).toBeCloseTo(2 * source.gap!, 12);
+    });
+
+    it('a join never makes a reading of a mesh exact', () => {
+        const fitted = (gap?: number) => (gap === undefined ? { kind: 'fitted' as const } : { kind: 'fitted' as const, gap });
+        expect(joinedFaceSource(undefined, undefined)).toBeUndefined();
+        expect(joinedFaceSource(fitted(0.002), undefined)).toEqual(fitted(0.002));
+        expect(joinedFaceSource(undefined, { kind: 'faceted' })).toEqual({ kind: 'faceted' });
+        expect(joinedFaceSource(fitted(0.001), fitted(0.003))).toEqual(fitted(0.003));
+        expect(joinedFaceSource(fitted(0.001), fitted())).toEqual(fitted());
+        expect(joinedFaceSource(fitted(0.001), { kind: 'faceted' })).toEqual({ kind: 'faceted' });
+    });
+
+    it('a face merged into another gives it its source: killing the edge between them', () => {
+        for (const [a, b, joined] of [
+            [{ kind: 'faceted' }, undefined, { kind: 'faceted' }],
+            [undefined, { kind: 'fitted', gap: 0.002 }, { kind: 'fitted', gap: 0.002 }],
+            [{ kind: 'fitted', gap: 0.001 }, { kind: 'faceted' }, { kind: 'faceted' }],
+        ] as const) {
+            const mesh = new HalfEdgeMesh();
+            const v1 = mesh.addVertex(new Vector3(0, 0, 0));
+            const { vertex: v2 } = mesh.makeEdgeVertex(v1, new Vector3(4, 0, 0));
+            const { vertex: v3 } = mesh.makeEdgeVertex(v2, new Vector3(4, 4, 0));
+            const { vertex: v4 } = mesh.makeEdgeVertex(v3, new Vector3(0, 4, 0));
+            mesh.makeFaceEdge(v4, v1);
+            const diag = mesh.makeFaceEdge(v1, v3);
+            if (a) diag.face!.source = a;
+            if (b) diag.twin!.face!.source = b;
+            expect(mesh.killEdge(diag)).toBe(true);
+            const faces = [...mesh.faces.values()].filter((f) => f.outerLoop);
+            expect(faces).toHaveLength(1);
+            expect(faces[0].source).toEqual(joined);
+        }
+    });
+
+    it('erasing a line between a fitted part of a face and a drawn part keeps the merged face fitted', async () => {
+        const m = new HalfEdgeMesh();
+        const made = await draw.cuboid(meshVerbContext(m), { base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]] }, height: 4 });
+        expect(made.ok).toBe(true);
+        const line = await draw.line(meshVerbContext(m), { points: [[2, 0, 4], [2, 4, 4]] });
+        expect(line.ok).toBe(true);
+        const [part] = line.created.faces;
+        m.faces.get(part)!.source = { kind: 'fitted', gap: 0.0005 };
+        const onLine = (p: Vector3) => p.x === 2 && p.z === 4;
+        const edge = [...m.halfEdges.values()].find((h) => onLine(h.vertex.position) && h.twin !== null && onLine(h.twin.vertex.position))!;
+        const erased = await erase(meshVerbContext(m), { entityIds: [edge.id] });
+        expect(erased.ok).toBe(true);
+        const [merged] = erased.became.faces.filter((l) => l.kind === 'merged');
+        expect(merged).toBeDefined();
+        expect(m.faces.get(merged.face)?.source).toEqual({ kind: 'fitted', gap: 0.0005 });
     });
 
     it('reads only a well-formed record', () => {
