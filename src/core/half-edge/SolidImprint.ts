@@ -117,7 +117,7 @@ import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from '.
 import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
 import { failsOnlyOverCap } from './ImprintOverCap';
 import { adoptCoincidentOn } from './ImprintOnPairs';
-import { contractCrossedSeams, contractSeamStubs, seamsOnlyTouch } from './SeamStubContract';
+import { contractCrossedSeams, contractSeamStubs, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { bridgesOnto } from './ImprintEndBridge';
@@ -696,6 +696,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         partners.push({ ...p, curve: p.a.curve });
         [lonelyA, lonelyB] = [lonelyA.filter((x) => x !== p.a), lonelyB.filter((x) => x !== p.b)];
     }
+    // Wires on one operand only, at a point the solids touch: not a cut (`dropTouchWires`).
+    if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
     if (lonelyA.length > 0 || lonelyB.length > 0) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
         return refuse(seamsOnlyTouch(lonelyA, lonelyB, testB.on, tol, a) || seamsOnlyTouch(lonelyB, lonelyA, testA.on, tol, b) ? 'point-touch' : 'unpartnered', `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);

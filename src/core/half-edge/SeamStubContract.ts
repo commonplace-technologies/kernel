@@ -28,6 +28,8 @@ import { spliceOutEdge } from './BendEdits';
 import { tubeOf } from './ImprintTubes';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { vertexTolerance } from './TouchBand';
+import { rigidSpan } from './BooleanScale';
+import { isDetachedWire } from './VertexRing';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -271,7 +273,8 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
  * Whether the seam edges left without a partner are a touch at a point,
  * not a cut: all on one operand (`lonely`, of `mesh`), none on the other,
  * no slit, and no wider than a tangency the band can hide (a lens
- * `sqrt(2 tol D)` across, `D` the operand's box diagonal: a surface curved
+ * `sqrt(2 tol D)` across, `D` the operand's diameter (`rigidSpan`, the same
+ * in every frame; its box diagonal was not): a surface curved
  * at radius `D` or tighter, the band deep), and every chord across them
  * still on the other operand's boundary (`onOther`). The two solids only
  * touch there, at a tangency the imprint solved as a loop of edges on one
@@ -290,12 +293,7 @@ export function seamsOnlyTouch(lonely: readonly HalfEdge[], others: readonly Hal
     // one's flat end across it), which the solids keep joined, not a lens of surface.
     const set = new Set(lonely);
     if (lonely.some((h) => h.twin && set.has(h.twin))) return false;
-    let lo: Vector3 | null = null, hi: Vector3 | null = null;
-    for (const v of mesh.vertices.values()) {
-        lo = lo ? lo.min(v.position) : v.position.clone();
-        hi = hi ? hi.max(v.position) : v.position.clone();
-    }
-    const wide = Math.sqrt(2 * tol * (lo && hi ? lo.distanceTo(hi) : 0));
+    const wide = Math.sqrt(2 * tol * rigidSpan([mesh]));
     const pts = lonely.flatMap((h) => sampleHalfEdgeUniform(h, 5));
     for (let i = 0; i < pts.length; i++) {
         for (let j = i; j < pts.length; j++) {
@@ -303,4 +301,29 @@ export function seamsOnlyTouch(lonely: readonly HalfEdge[], others: readonly Hal
         }
     }
     return true;
+}
+
+/**
+ * Take out seams left on one operand only where they are a touch at a
+ * point (`seamsOnlyTouch`) and every one is a detached wire: a chord the
+ * imprint cut across a face where the other solid's curved edge is
+ * tangent to it, a band deep, with nothing under it on the other. The two
+ * solids only touch there, and a touch is kept and not shared (ADR-034
+ * property 4, decided 2026-12-09): each solid keeps its own boundary,
+ * which the wire does not divide. Left in, the wire found no partner and
+ * the Boolean was refused in one order (fuzz hunt 4293349a53: a
+ * cylinder's rim tangent to a sloped face at its top, 1e-9 into it, cut
+ * as a chord 2e-4 long on the face and as nothing on the rim), while the
+ * other order kept the two solids touching. Returns how many went.
+ * @internal
+ */
+export function dropTouchWires(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], others: readonly HalfEdge[], onOther: (p: Vector3) => boolean, tol: number): number {
+    if (!lonely.every((h) => isDetachedWire(h) && h.twin) || !seamsOnlyTouch(lonely, others, onOther, tol, mesh)) return 0;
+    for (const h of lonely) {
+        if (mesh.halfEdges.get(h.id) !== h) continue;
+        const ends = [h.vertex, h.twin!.vertex];
+        mesh.deleteEntities(new Set([h.id, h.twin!.id]));
+        for (const v of ends) if (mesh.vertices.get(v.id) === v && !v.halfEdge) mesh.killVertex(v);
+    }
+    return lonely.length;
 }

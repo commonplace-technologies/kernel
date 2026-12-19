@@ -133,10 +133,17 @@ jobs:
           STAGE: ${{ inputs.stage && 'stage' || '' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          # A preview (a version with a pre-release part, such as 0.2.0-pre.0)
+          # goes to the `next` dist-tag, so `npm install` without a tag keeps
+          # the last release.
+          case "$VERSION" in
+            *-*) DIST_TAG=next ;;
+            *) DIST_TAG=latest ;;
+          esac
           for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-civil kernel-mcp; do
             if npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1; then
               echo "@commonplace-technologies/$name@$VERSION is already on npm: skipped"
               continue
             fi
-            npm $STAGE publish "./packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance
+            npm $STAGE publish "./packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance --tag "$DIST_TAG"
           done

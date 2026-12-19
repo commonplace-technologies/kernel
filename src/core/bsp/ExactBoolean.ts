@@ -59,9 +59,7 @@ import {
     classifyImprintedPieces, imprintSolids,
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
 } from '../half-edge/SolidImprint';
-import { takeTouchingStubs, type LineContactSide } from '../half-edge/ImprintLineContact';
-import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
-import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
+import { takeTouchingStubs } from '../half-edge/ImprintLineContact';
 import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
@@ -92,7 +90,7 @@ import { clearRingEntries, linkTwins, retargetEnd, setOutgoing } from '../half-e
 import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { noteFaceMade, recordFaceLineage, splitRoot, type FaceLineageLog } from '../half-edge/FaceLineage';
 import { curveEndsOntoMapped, isRailOf, originOf, sameClosedConic, endsStraight, seamContradiction, seamEndBand, seamLine, seamReachContradiction, seatOnClosedRail, touchingSeamOnOneCurve } from './ExactBooleanSeams';
-import { vertexTolerance } from '../half-edge/TouchBand';
+import { flatFaceIds, flattenWeldedQuads, notFlatFaceIds } from './WeldedFlatPieces';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -121,10 +119,9 @@ import { vertexTolerance } from '../half-edge/TouchBand';
  *   or two seams cross at one point where the solids' surfaces touch
  *   (`seams-cross`: not a verdict, as the imprint may have split one
  *   vertex in two; the BSP engine is still asked, and its failure is
- *   reported as a result touching itself, `ExactBooleanPolicy`), or
- *   the result keeps surface on both sides of a line the solids touch
- *   along inside a face of one (`line-contact`, `ImprintLineContact`:
- *   not a verdict either, and reported the same way);
+ *   reported as a result touching itself, `ExactBooleanPolicy`). A
+ *   line the solids touch along inside a face of one is no refusal: it
+ *   is kept as a touch, never shared (`ImprintLineContact`);
  * - `validate`: the result fails `validateMesh` (`invalid`; `pinched`
  *   when it touches itself at a point, ADR-034 property 4), its Euler–
  *   Poincaré counts are not those of closed shells (`euler`), its volume
@@ -144,7 +141,7 @@ export type ExactBooleanRefusal =
     | {
         stage: 'sew';
         reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
-            | 'touches-itself' | 'seams-cross' | 'line-contact';
+            | 'touches-itself' | 'seams-cross';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
     | { stage: 'internal'; reason: 'threw' };
@@ -203,8 +200,6 @@ export interface PreparedExactBoolean {
     partners: ReadonlyArray<{ a: string; b: string; ends?: 'straight' | 'crossed' }>;
     /** ADR-309 D1: vertex ids the imprint's edge cuts made one point (A's, B's). */
     cuts?: ReadonlyArray<{ a: string; b: string }>;
-    /** Lines the solids touch along inside a face of one (`ImprintLineContact`): each side an edge's half or a face, by id. */
-    lineContacts?: ReadonlyArray<{ a: { edge: string } | { face: string }; b: { edge: string } | { face: string } }>;
     /** Each piece's classification against the other operand, by face id. */
     sideA: ReadonlyMap<string, PieceSide>;
     sideB: ReadonlyMap<string, PieceSide>;
@@ -224,6 +219,8 @@ export interface PreparedExactBoolean {
     tol?: number;
     /** The operands' faces that were not flat before the cut, by id (`notFlatFaceIds`). */
     notFlat?: ReadonlySet<string>;
+    /** The operands' faces that were flat before the cut, by id (`flatFaceIds`). */
+    flat?: ReadonlySet<string>;
     /**
      * Each cut piece that has an id of its own, with the id of the
      * operand's face it was cut from (`FaceLineage.ts`). A piece that
@@ -333,12 +330,14 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
         const t0 = now();
         // Read before the imprint: one that consumes the operands cuts them in place.
         const notFlat = notFlatFaceIds([a, b]);
+        const flat = flatFaceIds([a, b]);
         const idsA = new Set(a.faces.keys()), idsB = new Set(b.faces.keys());
         const { value: imp, log } = recordFaceLineage(() => imprintSolids(a, b, { inPlace: opts.consume === true }));
         const t1 = now();
         if (imp.kind === 'refused') return refused({ stage: 'imprint', reason: imp.reason }, imp.message, { imprint: t1 - t0 });
-        flattenWeldedQuads(imp.a, notFlat, imp.tol);
-        flattenWeldedQuads(imp.b, notFlat, imp.tol);
+        const pieceOfA = piecesOf(imp.a, idsA, log), pieceOfB = piecesOf(imp.b, idsB, log);
+        flattenWeldedQuads(imp.a, notFlat, imp.tol, { flat, pieceOf: (id) => pieceOfA.get(id) });
+        flattenWeldedQuads(imp.b, notFlat, imp.tol, { flat, pieceOf: (id) => pieceOfB.get(id) });
         const cls = classifyImprintedPieces(imp);
         const t2 = now();
         const timings = { imprint: t1 - t0, classify: t2 - t1 };
@@ -349,10 +348,6 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             b: imp.b,
             partners: imp.partners.map((p) => ({ a: p.a.id, b: p.b.id, ends: p.ends })),
             cuts: imp.cuts,
-            lineContacts: imp.lineContacts.map((c) => {
-                const id = (x: LineContactSide) => ('edge' in x ? { edge: x.edge.id } : { face: x.face.id });
-                return { a: id(c.a), b: id(c.b) };
-            }),
             sideA: sides(cls.a),
             sideB: sides(cls.b),
             stats: imp.stats,
@@ -361,8 +356,9 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             volumeB: volumes[1],
             tol: imp.tol,
             notFlat,
-            pieceOfA: piecesOf(imp.a, idsA, log),
-            pieceOfB: piecesOf(imp.b, idsB, log),
+            flat,
+            pieceOfA,
+            pieceOfB,
         };
     } catch (e) {
         return refused({ stage: 'internal', reason: 'threw' }, e instanceof Error ? e.message : String(e));
@@ -378,43 +374,6 @@ function piecesOf(mesh: HalfEdgeMesh, original: ReadonlySet<string>, log: FaceLi
         if (root !== id && original.has(root)) out.set(id, root);
     }
     return out;
-}
-
-/** A `ruled` quad between straight rails: the descriptor a weld can twist. */
-const isLineRuled = (f: Face): boolean =>
-    f.surface.kind === 'ruled' && f.surface.railA.curve.type === 'line' && f.surface.railB.curve.type === 'line';
-
-/**
- * The ids of the faces of `meshes` that are not flat (neither `planar`
- * nor a flat quad between straight rails): a piece the cut leaves under
- * one of these ids keeps its descriptor.
- * @internal
- */
-export function notFlatFaceIds(meshes: readonly HalfEdgeMesh[]): Set<string> {
-    const out = new Set<string>();
-    for (const m of meshes) for (const f of m.faces.values()) if (f.surface.kind !== 'planar' && !isEffectivelyPlanar(m, f)) out.add(f.id);
-    return out;
-}
-
-/**
- * The cut pieces of flat faces that the imprint or the sew left a hair
- * off their plane, made `planar`. A face lying on the other solid's face
- * within the weld takes that face's loop where they overlap, at the other
- * face's points; and the sew moves each of B's seam ends onto A's vertex
- * there, up to the weld away. A quad of it between straight rails
- * (ADR-003, a box's side) is then ruled through corners up to the weld
- * off its plane, a twisted quad it never was, and loses its paper
- * certificate (a cut keeps it). A face whose id is in `notFlat` (read
- * before the cut: an imprint that consumes its operands cuts them in
- * place, so the operand then holds the twisted piece itself) keeps its descriptor.
- * @internal
- */
-export function flattenWeldedQuads(cut: HalfEdgeMesh, notFlat: ReadonlySet<string>, tol: number): void {
-    for (const f of cut.faces.values()) {
-        if (!isLineRuled(f) || notFlat.has(f.id) || isEffectivelyPlanar(cut, f)) continue;
-        const corners = cut.getFaceVertices(f); // a corner with its own tolerance (ADR-126 D6) is on the plane within it
-        if (cornersEffectivelyPlanar(corners.map((v) => v.position), corners.reduce((m, v) => Math.max(m, vertexTolerance(v)), tol))) f.surface = { kind: 'planar' };
-    }
 }
 
 // ─── Select, sew, heal, validate ─────────────────────────────────────
@@ -465,20 +424,16 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps no piece of either solid.`);
     }
     const kept = (h: HalfEdge | null): boolean => !!h && !!h.face && (keptA.has(h.face) || keptB.has(h.face));
-    // A line the solids touch along inside a face of one, with surface
-    // kept on both sides of it: the result needs an edge there that the
-    // face does not have. Not a verdict (two solids touching along a line
-    // are joined there, ADR-110 ruling 4): the BSP engine is asked.
-    for (const c of p.lineContacts ?? []) {
-        const uses = (mesh: HalfEdgeMesh, x: { edge: string } | { face: string }): number => {
-            if ('face' in x) { const f = mesh.faces.get(x.face); return f && (keptA.has(f) || keptB.has(f)) ? 2 : 0; }
-            const h = mesh.halfEdges.get(x.edge);
-            return h ? [h, h.twin].filter(kept).length : 0;
-        };
-        if (uses(ca, c.a) === 2 && uses(cb, c.b) === 2) {
-            return refused({ stage: 'sew', reason: 'line-contact' }, 'The result keeps surface on both sides of a line the solids only touch along, inside a face of one.');
-        }
-    }
+    // A line the solids touch along inside a face of one
+    // (`ImprintLineContact`) is kept as a touch, never shared, as points
+    // are (decided 2026-12-09): each solid keeps its own surface there,
+    // the face with no edge along the line, the other solid's edge (or
+    // face) as it was. Where the result keeps surface on both sides of the
+    // line, two of its solids touch along it, or one touches itself there.
+    // Sharing the line would take an edge with free ends inside the face,
+    // a wire for one of its uses, which no face of a closed shell holds
+    // (fuzz hunt 4293349a53, run 70: a box's edge 7e-7 into a cylinder's
+    // wall, refused in both orders) (#627).
 
     // Seams: the kept halves on each side, B's ends merged into A's.
     // Only a joined seam's ends are merged: a seam no kept piece crosses
@@ -837,7 +792,8 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         // B's seam ends now sit on A's vertices: a flat piece of B whose
         // corner moved up to the weld is still flat (a box
         // united with one a millionth off it).
-        flattenWeldedQuads(mesh, p.notFlat ?? notFlatFaceIds([p.a, p.b]), p.tol ?? activeWeldTolerance());
+        flattenWeldedQuads(mesh, p.notFlat ?? notFlatFaceIds([p.a, p.b]), p.tol ?? activeWeldTolerance(),
+            p.flat ? { flat: p.flat, pieceOf: (id) => p.pieceOfA?.get(id) ?? p.pieceOfB?.get(id) } : undefined);
 
         // Heal the seams left on one plane.
         t = now();

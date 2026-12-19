@@ -12,9 +12,10 @@
  *
  * The wire is taken out and its seam pairing with it. What the line was
  * for is kept as a contact: the face it lies in, on that side, and the
- * other side's edge (or face, where the line is loose on both). The sew
- * then reads whether the result keeps surface on both sides of the line
- * (`lineContactTouches`): if so, the result touches itself along it.
+ * other side's edge (or face, where the line is loose on both), which the
+ * classification reads as a seam. The result keeps the touch and never
+ * shares it, as at a point (decided 2026-12-09): each solid keeps its own
+ * surface along the line, with no edge added to the face it lies in.
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';

@@ -45,7 +45,7 @@ import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFac
 import type { AdapterLedgerEntry } from '../ledger';
 import { hairVertices } from './stepHairEdges';
 import { StepBrep } from './stepBrep';
-import { StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
+import { pointsDiagonal, StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
 
@@ -164,6 +164,8 @@ const REPRESENTATIONS = [
 /** AP242 tessellated items read as triangles (S5). */
 const TESSELLATED_BODIES = ['TESSELLATED_SOLID', 'TESSELLATED_SHELL'];
 const TESSELLATED_FACES = ['TRIANGULATED_FACE', 'COMPLEX_TRIANGULATED_FACE', 'TRIANGULATED_SURFACE_SET', 'COMPLEX_TRIANGULATED_SURFACE_SET'];
+/** The items of a shape representation read as bodies. */
+const BODY_ITEMS = ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'SHELL_BASED_SURFACE_MODEL', 'FACETED_BREP', ...TESSELLATED_BODIES, ...TESSELLATED_FACES];
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -307,8 +309,10 @@ function unlaid(h: ImportShell): number {
 /**
  * A body whose faces do not assemble into a shell even read leniently:
  * each face read alone, as a sheet, and its facets kept,
- * which weld where the faces met when the part is built. None when a face
- * cannot be read even alone: the body is refused, not brought in short.
+ * which weld where the faces met when the part is built. A face that
+ * cannot be read even alone is counted lost, as a face its fallback lays
+ * no facet for is (`unlaid`): the caller refuses the body when most of its
+ * faces are lost, and otherwise brings it in with the loss said.
  * @internal
  */
 export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians: number, lost = { n: 0, of: 0 }): ImportFace[] {
@@ -319,17 +323,28 @@ export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians:
         if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
         for (const fv of listOf(shell.args[1])) faces.push([fv, flip]);
     }
+    // The body's size, from every face's corners: each face alone is judged against the body's tolerances, not its own.
+    const corners: Vec3[] = [];
+    for (const [fv, flip] of faces) {
+        const reader = new StepBrep(g, tol, radians, true);
+        try { reader.face(fv, flip); } catch { /* its corners read before it stopped still count */ }
+        for (const p of reader.vertices) corners.push(p);
+    }
+    const bodySize = pointsDiagonal(corners);
     const out: ImportFace[] = [];
     for (const [fv, flip] of faces) {
         try {
-            const reader = new StepBrep(g, tol, radians, true);
+            const reader = new StepBrep(g, tol, radians, true, bodySize);
             reader.hairs = hairVertices(g, [fv]);
             reader.face(fv, flip);
             const h = reader.shell();
-            out.push(...h.fallback);
+            for (const f of h.fallback) out.push(f);
             lost.n += unlaid(h);
             lost.of += h.faces.length;
-        } catch { return []; }
+        } catch {
+            lost.n++;
+            lost.of++;
+        }
     }
     return out;
 }
@@ -505,6 +520,8 @@ export function readStep(bytes: Uint8Array): StepRead {
     const lostOf = new Map<number, number>(); // faces a faceted body's fallback could not lay, by shape
     /** B-reps (and their shells) read, and refused: what a tessellated body's link names. */
     const readBodies = new Set<number>(), refusedBodies = new Set<number>();
+    /** Surface models read (and their shells): what a layer names when it holds a shape's surfaces apart from its solid. */
+    const sheetBodies = new Set<number>();
     /** The B-reps (or shells) a tessellated item says it was made from: its triangles stand in for one refused. */
     const linkedFromTessellation = new Set<number>();
     for (const t of [...TESSELLATED_BODIES, ...TESSELLATED_FACES]) for (const e of file.ofType(t)) {
@@ -527,6 +544,9 @@ export function readStep(bytes: Uint8Array): StepRead {
             for (const item of listOf(r.args[1])) {
                 const e = refId(item) !== null ? file.get(refId(item)!) : undefined;
                 if (!e || bodyShape.has(e.id)) continue;
+                // Only a body (or a placement of another shape) is read: a construction plane, a sketch or
+                // an axis beside it is not, and is no body's, so a layer that holds it holds no body.
+                if (e.type !== 'MAPPED_ITEM' && !BODY_ITEMS.includes(e.type)) continue;
                 if (e.type !== 'MAPPED_ITEM') bodyShape.set(e.id, shape);
                 if (TESSELLATED_BODIES.includes(e.type) || TESSELLATED_FACES.includes(e.type)) { tessellated.push(e); continue; }
                 const body = [e.id, ...(e.type === 'MANIFOLD_SOLID_BREP' || e.type === 'BREP_WITH_VOIDS' ? [refId(e.args[1])] : e.type === 'SHELL_BASED_SURFACE_MODEL' ? listOf(e.args[1]).map(refId) : [])]
@@ -553,13 +573,15 @@ export function readStep(bytes: Uint8Array): StepRead {
                             if (2 * lost.n > lost.of) throw err;
                             if (lost.n) lostOf.set(shape, (lostOf.get(shape) ?? 0) + lost.n);
                             if (!fallback.length) throw err;
-                            faces.push(...fallback);
+                            // One at a time: a finely faceted body's facets are more than a call's arguments may be.
+                            for (const f of fallback) faces.push(f);
                             stats.facetedBodies[err.entity] = (stats.facetedBodies[err.entity] ?? 0) + 1;
                             stats.facetedWhy[err.entity] ??= err.message;
                             continue;
                         }
                         (e.type === 'SHELL_BASED_SURFACE_MODEL' ? sheets : shells).push(...got.shells.map(withOwn));
                         for (const b of e.type === 'SHELL_BASED_SURFACE_MODEL' ? listOf(e.args[1]).map(refId).filter((x): x is number => x !== null) : body) readBodies.add(b);
+                        if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const b of body) sheetBodies.add(b);
                         for (const reader of got.readers) {
                             stats.ruledFaces += reader.ruledFaces;
                             for (const [k, n] of Object.entries(reader.cylinderCone)) stats.cylinderCone[k] = (stats.cylinderCone[k] ?? 0) + n;
@@ -670,20 +692,30 @@ export function readStep(bytes: Uint8Array): StepRead {
     };
     const hidden = new Set<number>();
     for (const inv of file.ofType('INVISIBILITY')) for (const it of listOf(inv.args[0])) if (refId(it) !== null) hidden.add(refId(it)!);
+    // The definitions a layer's item is in: where a shape's surfaces stand apart from its solid,
+    // a surface model is in the surfaces' definition only and a solid in the solid's only (a CAD
+    // writer hides its construction surfaces on a layer of their own: CTC 04's 'Fill.1').
+    const defsOfItem = (e: StepEntity | undefined): string[] => {
+        const shape = shapeOfItem(e);
+        if (shape === undefined) return [];
+        const solid = defOfShape.get(shape), sheet = sheetDefOfShape.get(shape);
+        const item = e?.type === 'STYLED_ITEM' ? undefined : e;
+        if (item && solid !== undefined && sheet !== undefined && bodyShape.has(item.id)) return [sheetBodies.has(item.id) ? sheet : solid];
+        return [solid, sheet].filter((d): d is string => d !== undefined);
+    };
     const layers: ImportLayer[] = [];
-    const layersOfShape = new Map<number, string[]>();
+    const layersOfDef = new Map<string, string[]>();
     for (const pla of file.ofType('PRESENTATION_LAYER_ASSIGNMENT')) {
-        const shapes = new Set(listOf(pla.args[2]).map((it) => shapeOfItem(ref(it))).filter((s): s is number => s !== undefined && (defOfShape.has(s) || sheetDefOfShape.has(s))));
-        if (!shapes.size) continue;
+        const defs = new Set(listOf(pla.args[2]).flatMap((it) => defsOfItem(ref(it))));
+        if (!defs.size) continue;
         const name = str(pla.args[0]) || `Layer ${layers.length + 1}`;
         let layer = layers.find((l) => l.name === name);
         if (!layer) { layer = { id: `l${layers.length}`, name }; layers.push(layer); }
         if (hidden.has(pla.id)) layer.visible = false;
-        for (const s of shapes) if (!layersOfShape.get(s)?.includes(layer.id)) layersOfShape.set(s, [...(layersOfShape.get(s) ?? []), layer.id]);
+        for (const d of defs) if (!layersOfDef.get(d)?.includes(layer.id)) layersOfDef.set(d, [...(layersOfDef.get(d) ?? []), layer.id]);
     }
-    const shapeOfDef = new Map([...defOfShape, ...sheetDefOfShape].map(([s, d]) => [d, s]));
     for (const inst of instances) {
-        const on = layersOfShape.get(shapeOfDef.get(inst.definition)!);
+        const on = layersOfDef.get(inst.definition);
         if (on?.length) inst.layers = on;
     }
 

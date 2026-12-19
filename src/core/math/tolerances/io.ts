@@ -75,7 +75,13 @@ export const STEP_CAP_POLE_REL = decades(APPROXIMATION_REL, 3); // 1e-3
  * How many times an offset surface's fit may cut its pieces in half where it is off (`stepOffsetSurface`): its bound on the fit's size. A count, not a length.
  * @internal
  */
-export const STEP_OFFSET_REFINES = 4;
+export const STEP_OFFSET_REFINES = 6;
+
+/**
+ * How many more times an extrusion's offset may cut its pieces in half on toward its aim, once within the fit's tolerance (`stepOffsetSurface`). A count, not a length.
+ * @internal
+ */
+export const STEP_OFFSET_AIM_REFINES = 4;
 
 /**
  * How many samples an offset surface's least-squares fit takes along each of its pieces, a direction at a time (`stepOffsetSurface`); its error is checked halfway between them. A count, not a length.
