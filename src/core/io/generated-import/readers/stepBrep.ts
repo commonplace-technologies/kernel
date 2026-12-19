@@ -146,7 +146,7 @@ interface CurvedFace {
  * @internal
  */
 export class StepBrep {
-    private readonly vertices: Vec3[] = [];
+    readonly vertices: Vec3[] = [];
     private readonly vertexOf = new Map<number, number>();
     private readonly edges: ShellEdgeCurve[] = [];
     private readonly edgeEnds: [number, number][] = [];
@@ -187,13 +187,7 @@ export class StepBrep {
     private readonly lenient: boolean;
     /** Each hair edge's vertex entities, by the one each is (`hairVertices`): set before the faces are read. */
     hairs = new Map<number, number>();
-    /**
-     * The least the body is across, where this reads one face of it alone
-     * (`facesAlone`): the tolerances measured against the body's size are
-     * the whole body's, not shrunk to the one face's.
-     */
-    bodySize = 0;
-    constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false) {
+    constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false, private readonly bodySize = 0) {
         this.g = g;
         this.tol = tol;
         this.radiansPer = radiansPer;
@@ -709,13 +703,12 @@ export class StepBrep {
         return Math.max(STEP_TRIM_AIM_REL * this.size(), STEP_VERTEX_ON_CURVE_FLOOR);
     }
 
-    /** The diagonal of the body's vertices' box ({@link bodySize} at least). */
+    /** The diagonal of the body's vertices' box; at least `bodySize`, the body's, when this reads one face of it alone (`facesAlone`). */
     private size(): number {
-        return Math.max(this.bodySize, boxDiagonal(this.vertices));
+        let lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+        for (const p of this.vertices) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), Math.min(lo[2], p[2])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
+        return Math.max(this.bodySize, this.vertices.length ? dist(lo, hi) : 0);
     }
-
-    /** The vertices read so far: what a face read alone adds to its body's box. */
-    get points(): readonly Vec3[] { return this.vertices; }
 
     /** The curved faces' NURBS forms and trims, then the shell. */
     shell(): ImportShell {
@@ -1810,14 +1803,4 @@ function unwrapTheta(l: UvLoop, mMid: number, angTol: number): UvLoop {
         prev = run[run.length - 1];
     }
     return l;
-}
-
-/**
- * The diagonal of the box of `points`; 0 for none.
- * @internal
- */
-export function boxDiagonal(points: readonly Vec3[]): number {
-    let lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
-    for (const p of points) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), Math.min(lo[2], p[2])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
-    return points.length ? dist(lo, hi) : 0;
 }

@@ -44,7 +44,8 @@ import { bool, listOf, num, partArgs, readStepFile, refId, SI_PREFIX, str, type 
 import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportIR, type ImportInstance, type ImportLayer, type ImportLengthUnit, type ImportShell, type Vec3 } from '../ImportIR';
 import type { AdapterLedgerEntry } from '../ledger';
 import { hairVertices } from './stepHairEdges';
-import { boxDiagonal, StepBrep } from './stepBrep';
+import { StepBrep } from './stepBrep';
+import { hypot3 } from '../../../math/hypot';
 import { StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
@@ -324,18 +325,17 @@ export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians:
         for (const fv of listOf(shell.args[1])) faces.push([fv, flip]);
     }
     // The body's size, from every face's corners: each face alone is judged against the body's tolerances, not its own.
-    const corners: Vec3[] = [];
+    const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
     for (const [fv, flip] of faces) {
         const reader = new StepBrep(g, tol, radians, true);
         try { reader.face(fv, flip); } catch { /* its corners read before it stopped still count */ }
-        for (const p of reader.points) corners.push(p);
+        for (const p of reader.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
     }
-    const bodySize = boxDiagonal(corners);
+    const bodySize = lo[0] <= hi[0] ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
     const out: ImportFace[] = [];
     for (const [fv, flip] of faces) {
         try {
-            const reader = new StepBrep(g, tol, radians, true);
-            reader.bodySize = bodySize;
+            const reader = new StepBrep(g, tol, radians, true, bodySize);
             reader.hairs = hairVertices(g, [fv]);
             reader.face(fv, flip);
             const h = reader.shell();
