@@ -83,7 +83,7 @@ import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { alongOwnPartnered, pairAcrossTwoBands, pairSeams } from './SeamPairing';
+import { alongOwnPartnered, pairAcrossTwoBands, pairSeams, splitAtLonelyChords } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -678,6 +678,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     if (contractCrossedSeams(a, b, partners, { a: lonelyA, b: lonelyB }, tol) > 0) ({ partners, lonelyA, lonelyB } = pair());
     // A seam lying across a face of the other with no edge under it (a partial overlap the solve missed): imprinted there.
     if ((lonelyA.length > 0 || lonelyB.length > 0) && imprintSeamsAcrossFaces(a, b, lonelyB, merged, tol) + imprintSeamsAcrossFaces(b, a, lonelyA, merged, tol) > 0) {
+        [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
+        ({ partners, lonelyA, lonelyB } = pair());
+    }
+    // A sliver's end the other operand cut along and this one read as its own boundary: split there (`SeamPairing.ts`).
+    if (lonelyA.length + lonelyB.length > 0 && splitAtLonelyChords(b, lonelyA, tol) + splitAtLonelyChords(a, lonelyB, tol) > 0) {
         [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
         ({ partners, lonelyA, lonelyB } = pair());
     }
