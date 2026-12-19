@@ -17,6 +17,7 @@ import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
 import { cloneMeshInto } from '../half-edge/MeshClone';
 import { parseFaceSource, scaleFaceSourceGaps } from '../half-edge/FaceSource';
 import { pieceCutFrom } from '../half-edge/FaceLineage';
+import { kernelQuery } from '../half-edge/KernelQuery';
 
 const BOX_ROUND_HOLE = 'test-models/cases/files/step/2026-11-10-box-round-hole.step';
 
@@ -80,6 +81,9 @@ describe('face sources across conversions', () => {
         const fit = paperFit({ points, triangles }, { gap: 0.0005 });
         if (!fit.ok) throw new Error(fit.error.message);
         for (const f of fit.mesh.faces.values()) expect(f.source).toEqual({ kind: 'fitted', gap: fit.largestDistance });
+        // A host reads it as `face.source`: the face's source is fitted, within the gap.
+        const q = kernelQuery(fit.mesh);
+        for (const id of q.faceIds()) expect(q.face(id)?.source).toEqual({ kind: 'fitted', gap: fit.largestDistance });
         const out = writeStep([{ mesh: fit.mesh }]);
         expect(kept(out.ledger)).toBe(0);
     });

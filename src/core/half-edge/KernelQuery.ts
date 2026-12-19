@@ -50,6 +50,7 @@ import type { DevelopResult, Pattern, UnfoldOptions } from '../analysis/Unfoldin
 import { isFlatFace, loopTrace } from './FlatFace';
 import { newellVector as newellOf } from '../math/PlanarPolygon';
 import { isTier2 } from './FaceKindTier';
+import type { FaceSource } from './FaceSource';
 import { meshBoundingBox } from './MeshBoundingBox';
 import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
@@ -117,14 +118,15 @@ export interface FaceRecord {
     readonly flat: boolean;
     /**
      * A doubly curved patch carried for context (an imported NURBS or Bézier
-     * patch, not one of the paper surfaces): `true`. Carried, not
-     * guaranteed. Its shape is kept exactly through a move, any affine
-     * map, a save, a Boolean and a STEP export, but the paper promises do
-     * not hold on it: it never unrolls exactly, a push shifts it rigidly
-     * or is refused, and edge treatments refuse it. `docs/kernel/QUERY.md`
-     * lists what each verb does with one.
+     * patch, not one of the paper surfaces): `true`. Carried, not guaranteed.
+     * Its shape is kept exactly through a move, any affine map, a save, a
+     * Boolean and a STEP export, but the paper promises do not hold on it: it
+     * never unrolls exactly, a push shifts it rigidly or is refused, and edge
+     * treatments refuse it. `docs/kernel/QUERY.md` lists what each verb does.
      */
     readonly carried: boolean;
+    /** Where the face's surface came from, when fitted to a triangle mesh or one of its facets; absent on a face drawn or built exactly. */
+    readonly source?: FaceSource;
     /** The outline's Newell normal (unit), traced along its edges (curved ones too), or `null` when degenerate. */
     readonly normal: Point3 | null;
     /**
@@ -550,6 +552,7 @@ class HalfEdgeQuery implements KernelQuery {
             edgeIds: [...new Set(mesh.getFaceEdges(face, 'all').map((h) => canonical(h).id))],
             ...(face.color !== undefined ? { color: face.color } : {}),
             ...(face.tags ? { tags: [...face.tags] } : {}),
+            ...(face.source ? { source: { ...face.source } } : {}),
         };
     }
 

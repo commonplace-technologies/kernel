@@ -52,6 +52,7 @@ and `q.edgeIdOf(id)` gives the canonical one.
 | `holes` | Each hole's vertex ids, in loop order |
 | `edgeIds` | Every edge on the boundary, holes included |
 | `color`, `tags` | When it has them |
+| `source` | When the surface is a reading of a triangle mesh: `kind` is `'fitted'` (fitted to the mesh, every point of it within `gap` model units) or `'faceted'` (one of its flat facets). Absent on a face drawn or built exactly; no verb reads it |
 
 The surface kinds are the paper vocabulary and what is imported for
 context: `planar`; the ruled family (`ruled`, `ruled-chain`,
