@@ -238,6 +238,12 @@ export interface VertexRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface BodyRecord {
+    /**
+     * The body's id: the smallest id among its faces (edges, vertices when it
+     * has none). Ids sort by age, so it is its oldest face's and lasts: a cut
+     * body's piece with that face keeps it, joined bodies take the older's.
+     */
+    readonly id: string;
     /** The ids of the body's faces. */
     readonly faceIds: readonly string[];
     /** The canonical ids of the body's edges. */
@@ -886,7 +892,7 @@ class HalfEdgeQuery implements KernelQuery {
             if (i === undefined) {
                 i = bodies.length;
                 index.set(root, i);
-                bodies.push({ faceIds: [], edgeIds: [], vertexIds: [], closed: true });
+                bodies.push({ id: '', faceIds: [], edgeIds: [], vertexIds: [], closed: true });
             }
             return bodies[i];
         };
@@ -901,7 +907,11 @@ class HalfEdgeQuery implements KernelQuery {
             const v = this.mesh.getFaceVertices(face, 'outer')[0];
             if (v && parent.has(v.id)) at(v.id).faceIds.push(face.id);
         }
-        for (const body of bodies) if (body.faceIds.length === 0) body.closed = false;
+        for (const body of bodies) {
+            if (body.faceIds.length === 0) body.closed = false;
+            // Ids sort by when they were drawn (`EntityId.ts`): the smallest is the oldest.
+            body.id = [body.faceIds, body.edgeIds, body.vertexIds].find((ids) => ids.length > 0)?.reduce((a, b) => (b < a ? b : a)) ?? '';
+        }
         const byEntity = new Map<string, number>();
         for (const [id] of parent) byEntity.set(id, index.get(find(id))!);
         return { bodies, byEntity };
