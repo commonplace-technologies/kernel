@@ -7,7 +7,9 @@
  *
  * Recognized only when the rails say so to rounding (`MATCH`), so the
  * surface is the one the rails define, not one near it; anything else
- * returns `null` and takes the general path.
+ * returns `null` and takes the general path. A caller that needs the
+ * surface only to the kernel's resolution (a projection) may ask for the
+ * second rail to match to `RESOLUTION_REL` instead (`within`).
  *
  * Pure math, no allocation beyond the frame: this module is on first
  * paint with `RailPairEval`.
@@ -17,7 +19,7 @@ import type { Vector3 } from './linear';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import type { RailCurveValue, RailPairProjection, RailPairValue } from './RailPairEval';
 import { TOLERANCES } from './KernelTolerances';
-import { FLOAT64_EPSILON } from './tolerances/basis';
+import { FLOAT64_EPSILON, RESOLUTION_REL } from './tolerances/basis';
 import { hypot2, hypot3 } from './hypot';
 
 /** Rounding band of the recognition, relative to the surface's size (or to 1 for unit vectors and angles). */
@@ -55,9 +57,16 @@ function wrap(x: number): number {
 /**
  * The rail pair as a circular cylinder or cone, or `null`. Both rails are
  * read as they are now: a by-value surface moved in place is read again.
+ *
+ * `within: 'resolution'` also takes a second rail that is off the frame
+ * rail's ring by no more than `RESOLUTION_REL` of the surface's size, at
+ * any parameter (off its axis, tilted, or out of step in start or sweep):
+ * the answer is then the frame rail's surface, which is the stored one to
+ * the resolution. A cone or cylinder built from a far apex or an origin
+ * far along its axis has its circles' centers that far off by rounding.
  * @internal
  */
-export function circularRailPair(s: RailPairValue): CircularRailPair | null {
+export function circularRailPair(s: RailPairValue, within: 'rounding' | 'resolution' = 'rounding'): CircularRailPair | null {
     const a = s.railA, b = s.railB;
     const frame = a.type === 'arc' ? a : b.type === 'arc' ? b : null;
     if (!frame || !(frame.radius > 0)) return null;
@@ -66,7 +75,7 @@ export function circularRailPair(s: RailPairValue): CircularRailPair | null {
     const nl = hypot3(n.x, n.y, n.z), el = hypot3(e.x, e.y, e.z);
     if (Math.abs(nl - 1) > MATCH || Math.abs(el - 1) > MATCH || Math.abs(n.x * e.x + n.y * e.y + n.z * e.z) > MATCH) return null;
     const fx = n.y * e.z - n.z * e.y, fy = n.z * e.x - n.x * e.z, fz = n.x * e.y - n.y * e.x;
-    const ring = ringOf(other, c, n, e, fx, fy, fz, frame);
+    const ring = ringOf(other, c, n, e, fx, fy, fz, frame, within === 'resolution');
     if (!ring) return null;
     const size = frame.radius + ring.r + Math.abs(ring.z);
     if (!(Math.abs(ring.z) > MATCH * size || Math.abs(ring.r - frame.radius) > MATCH * size)) return null;
@@ -84,36 +93,47 @@ export function circularRailPair(s: RailPairValue): CircularRailPair | null {
     };
 }
 
-/** The other rail as a ring of the frame (radius, height), in step with the frame rail; `null` when it is not one. */
+/**
+ * The other rail as a ring of the frame (radius, height), in step with the
+ * frame rail; `null` when it is not one. Strict: each reading to rounding.
+ * Loose (`resolution`): the readings' displacements of the rail, summed,
+ * within `RESOLUTION_REL` of the size.
+ */
 function ringOf(
-    c: RailCurveValue, o: Vector3, n: Vector3, e: Vector3, fx: number, fy: number, fz: number, frame: ArcCurve,
+    c: RailCurveValue, o: Vector3, n: Vector3, e: Vector3, fx: number, fy: number, fz: number, frame: ArcCurve, loose: boolean,
 ): { r: number; z: number } | null {
     if (c.type === 'segment') {
         if (!c.a.equals(c.b)) return null;
         const dx = c.a.x - o.x, dy = c.a.y - o.y, dz = c.a.z - o.z;
         const z = dx * n.x + dy * n.y + dz * n.z;
         const px = dx - z * n.x, py = dy - z * n.y, pz = dz - z * n.z;
-        if (hypot3(px, py, pz) > MATCH * (frame.radius + Math.abs(z))) return null;
+        if (hypot3(px, py, pz) > (loose ? RESOLUTION_REL : MATCH) * (frame.radius + Math.abs(z))) return null;
         return { r: 0, z };
     }
     if (c.type !== 'arc' || !(c.radius > 0)) return null;
     const cn = c.normal, ce = c.refAxis;
     const dot = cn.x * n.x + cn.y * n.y + cn.z * n.z;
-    if (Math.abs(Math.abs(dot) - 1) > MATCH) return null;
     const dx = c.center.x - o.x, dy = c.center.y - o.y, dz = c.center.z - o.z;
     const z = dx * n.x + dy * n.y + dz * n.z;
     const size = frame.radius + c.radius + Math.abs(z);
-    if (hypot3(dx - z * n.x, dy - z * n.y, dz - z * n.z) > MATCH * size) return null;
     // Its angle at `u = 0` and its rate, in the frame's angle.
     const cs = Math.cos(c.startAngle), sn = Math.sin(c.startAngle);
     const gx = cn.y * ce.z - cn.z * ce.y, gy = cn.z * ce.x - cn.x * ce.z, gz = cn.x * ce.y - cn.y * ce.x;
     const rx = cs * ce.x + sn * gx, ry = cs * ce.y + sn * gy, rz = cs * ce.z + sn * gz;
-    if (Math.abs(rx * n.x + ry * n.y + rz * n.z) > MATCH) return null;
     const start = Math.atan2(rx * fx + ry * fy + rz * fz, rx * e.x + ry * e.y + rz * e.z);
     const rate = Math.sign(dot) * c.sweepAngle;
-    if (Math.abs(rate - frame.sweepAngle) > MATCH * Math.max(1, Math.abs(rate))) return null;
     const off = wrap(start - frame.startAngle);
-    if (Math.min(off, TWO_PI - off) > MATCH * Math.max(1, Math.abs(frame.startAngle))) return null;
+    // Off the axis; tilted (normal, and its start out of the frame's plane); out of step at u = 0; out of step by u = 1.
+    const axisOff = hypot3(dx - z * n.x, dy - z * n.y, dz - z * n.z);
+    // The tilt's sine from the cross product: from the dot product, one rounding in `1 − |cos|` reads as √ε.
+    const tilt = hypot3(cn.y * n.z - cn.z * n.y, cn.z * n.x - cn.x * n.z, cn.x * n.y - cn.y * n.x), lift = Math.abs(rx * n.x + ry * n.y + rz * n.z);
+    const late = Math.min(off, TWO_PI - off), drift = Math.abs(rate - frame.sweepAngle);
+    if (loose) {
+        if (!(Math.abs(dot) > 0.5)) return null;
+        return axisOff + c.radius * (tilt + lift + late + drift) <= RESOLUTION_REL * size ? { r: c.radius, z } : null;
+    }
+    if (Math.abs(Math.abs(dot) - 1) > MATCH || axisOff > MATCH * size || lift > MATCH) return null;
+    if (drift > MATCH * Math.max(1, Math.abs(rate)) || late > MATCH * Math.max(1, Math.abs(frame.startAngle))) return null;
     return { r: c.radius, z };
 }
 
