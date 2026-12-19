@@ -236,6 +236,16 @@ export interface VertexRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface BodyRecord {
+    /**
+     * The body's id: the smallest id among its faces (among its edges when
+     * it has none, its vertices when it has neither). Ids sort by when they
+     * were drawn, so this is its oldest face's, and it lasts as the body
+     * does: a face added to the body leaves it; when a body is cut in two,
+     * the piece with that face keeps it; when two bodies join, the joined
+     * body takes the older one's. `bodyOf` answers to it, as to any id in
+     * the body.
+     */
+    readonly id: string;
     /** The ids of the body's faces. */
     readonly faceIds: readonly string[];
     /** The canonical ids of the body's edges. */
@@ -884,7 +894,7 @@ class HalfEdgeQuery implements KernelQuery {
             if (i === undefined) {
                 i = bodies.length;
                 index.set(root, i);
-                bodies.push({ faceIds: [], edgeIds: [], vertexIds: [], closed: true });
+                bodies.push({ id: '', faceIds: [], edgeIds: [], vertexIds: [], closed: true });
             }
             return bodies[i];
         };
@@ -899,7 +909,11 @@ class HalfEdgeQuery implements KernelQuery {
             const v = this.mesh.getFaceVertices(face, 'outer')[0];
             if (v && parent.has(v.id)) at(v.id).faceIds.push(face.id);
         }
-        for (const body of bodies) if (body.faceIds.length === 0) body.closed = false;
+        for (const body of bodies) {
+            if (body.faceIds.length === 0) body.closed = false;
+            // Ids sort by when they were drawn (`EntityId.ts`): the smallest is the oldest.
+            body.id = smallest(body.faceIds) ?? smallest(body.edgeIds) ?? smallest(body.vertexIds) ?? '';
+        }
         const byEntity = new Map<string, number>();
         for (const [id] of parent) byEntity.set(id, index.get(find(id))!);
         return { bodies, byEntity };
@@ -981,4 +995,11 @@ export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null 
 /** A crease mark as the query gives it: its angle under `degrees`, and under `angle` until 0.2.0. */
 function creaseOf(mark: CreaseMark): NonNullable<EdgeRecord['crease']> {
     return withDeprecatedNames(mark.angle === undefined ? { kind: mark.kind } : { kind: mark.kind, degrees: mark.angle }, { angle: 'degrees' });
+}
+
+/** The smallest of `ids` by plain string order, or `undefined` when there are none. */
+function smallest(ids: readonly string[]): string | undefined {
+    let best: string | undefined;
+    for (const id of ids) if (best === undefined || id < best) best = id;
+    return best;
 }
