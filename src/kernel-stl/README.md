@@ -87,7 +87,7 @@ import { fitSurface, largestSurfaceDistance } from '@commonplace-technologies/ke
 // points: { x, y, z }[]; triangles: [i, j, k][] into points, counterclockwise seen from outside.
 const fit = fitSurface({ points, triangles }, { kind: 'cone', objective: 'minimax' });
 if (fit && fit.largestDistance <= gap) {
-  // fit.surface is { kind: 'cone', apex, axis, halfAngle }: one piece within the gap.
+  // fit.surface is { kind: 'cone', apex, axis, halfAngleDegrees }: one piece within the gap.
 }
 ```
 

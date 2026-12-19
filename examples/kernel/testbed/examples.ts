@@ -260,7 +260,7 @@ for (const [name, vertices] of Object.entries(SOLIDS)) {
         id: 'melencolia',
         group: 'Showcase',
         title: "The Melencolia solid and its net",
-        source: `const { HalfEdgeMesh, draw, layOutNet, meshVerbContext, validate } = kernel;
+        source: `const { HalfEdgeMesh, draw, kernelQuery, layOutNet, meshVerbContext, validate } = kernel;
 
 // The stone in Dürer's Melencolia I (1514), in one common reconstruction: a
 // rhombohedron of 72° rhombi with its two sharp corners cut off so that
@@ -303,10 +303,10 @@ for (const face of faces) {
     const centroid = [0, 0, 1.5 * (dot(center, n) - base)];
     await draw.line(ctx, { points: dot(nn, sub(c, centroid)) > 0 ? pts : [...pts].reverse(), closed: true });
 }
-print('faces:', stone.faces.size, ', closed:', validate(stone, { expectClosed: true }).ok);
+print('faces:', kernelQuery(stone).counts().faceCount, ', closed:', validate(stone, { expectClosed: true }).ok);
 
 // Its net, laid out flat in the model beside it.
-const net = await layOutNet(ctx, { faceIds: [...stone.faces.keys()], at: [4, 0, 0] });
+const net = await layOutNet(ctx, { faceIds: kernelQuery(stone).faceIds(), at: [4, 0, 0] });
 if (net.ok === false) throw new Error(net.error.message);
 print('net:', net.value.faceIds.length, 'faces,', net.value.creases.length, 'creases to fold');
 show(stone, 'Melencolia solid and its net');
