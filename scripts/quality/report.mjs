@@ -9,7 +9,7 @@
 //                                   [--offline] [--line]
 //
 // --release   the release's tag or commit (default HEAD)
-// --since     the release before it (default the last tag before --release)
+// --since     the release before it (default the last tag before --release that is not a preview)
 // --out       writes quality.md and quality.json there (default quality-report)
 // --measures  scripts/quality/measure.mjs's output, for operation times and peak memory
 // --usability scripts/quality/usability.ts's output, run on the --release checkout
@@ -45,7 +45,8 @@ function ghAll(path) {
 
 const releaseRef = opt('--release', 'HEAD');
 const release = git('rev-parse', `${releaseRef}^{commit}`);
-const sinceRef = opt('--since', gitOr('', 'describe', '--tags', '--abbrev=0', `${release}^`));
+// The last release before it, previews (a tag with a pre-release part, such as v0.2.0-pre.0) left out.
+const sinceRef = opt('--since', gitOr('', 'describe', '--tags', '--abbrev=0', '--exclude', '*-*', `${release}^`));
 const since = sinceRef ? git('rev-parse', `${sinceRef}^{commit}`) : null;
 const dateOf = (c) => git('show', '-s', '--format=%cI', c);
 const window = { release: releaseRef, releaseCommit: release, releaseDate: dateOf(release), since: sinceRef || null, sinceCommit: since, sinceDate: since ? dateOf(since) : null };
