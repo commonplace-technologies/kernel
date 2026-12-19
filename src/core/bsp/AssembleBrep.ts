@@ -466,6 +466,11 @@ export function assembleBrep(
         // ADR-128: the faces it makes join the lineage, so they keep their tags.
         const report = refitTrimmedCurvedFaces(mesh, composedFaceToInputFaceIds, registry, options.sourceTags ? composedFaceToInputFaceIds : undefined);
         if (options.refitReport) Object.assign(options.refitReport, report);
+        // The re-fit moves a wall's chord ends onto its curve, which can
+        // land a flat face's edge along the wall on one of that face's own
+        // corners (a box corner on a cylinder's ruling): the touch is cut
+        // here, as the merge's are (fuzz hunt d51db0e2ea, run 73).
+        if (mergeCoplanar) splitTouchingLoops(mesh, weldEpsilon, composedFaceToInputFaceIds);
     }
     if (options.sourceTags) carryBooleanFaceTags(mesh, composedFaceToInputFaceIds, registry, options.sourceTags, options.sourceColor);
     if (options.keepIds) {
