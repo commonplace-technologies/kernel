@@ -374,7 +374,7 @@ export function surfaceIntersectionAlong(
     const addSpan = (from: Sample, to: Sample, depth: number): boolean => {
         const jumpA = Math.abs(to.a.u - from.a.u) > 0.5;
         const jumpB = Math.abs(to.b.u - from.b.u) > 0.5;
-        if (jumpA && jumpB) return false;
+        if (jumpA && jumpB) return bothSeams(from, to, depth);
         if (jumpA || jumpB) {
             const which = jumpA ? 'a' : 'b';
             const found = seamBetween(from, to, which);
@@ -410,6 +410,38 @@ export function surfaceIntersectionAlong(
         const mid = sampleAt(0.5 * (from.s + to.s), from);
         if (!mid) return false;
         return addSpan(from, mid, depth + 1) && addSpan(mid, to, depth + 1);
+    };
+    // Both closed bands' seams crossed in one span. Apart, a node between
+    // the two crossings parts them. Where the two seam rulings meet on the
+    // curve (a cone's seam crossing a cylinder's, OCCT ZK5 cone minus
+    // cylinder) one point is both seams: a seam span there for each
+    // surface, one after the other, both of no length.
+    const bothSeams = (from: Sample, to: Sample, depth: number): boolean => {
+        const xa = seamBetween(from, to, 'a'), xb = seamBetween(from, to, 'b');
+        if (!xa || !xb) return false;
+        if (depth < CHART_REFINE_DEPTH && Math.abs(xa.s - xb.s) > PARAM_RESOLUTION * (to.s - from.s)) {
+            const mid = sampleAt(0.5 * (xa.s + xb.s), from);
+            if (mid) return addSpan(from, mid, depth + 1) && addSpan(mid, to, depth + 1);
+        }
+        // The point on both seams: of the two found, the one where the two
+        // surfaces' points, each held on its seam, lie nearer each other.
+        const gap = (sm: Sample): number => railPairPoint(s0, Math.round(sm.a.u), sm.a.v).distanceTo(railPairPoint(s1, Math.round(sm.b.u), sm.b.v));
+        const x = gap(xa) <= gap(xb) ? xa : xb;
+        if (!(gap(x) <= check)) return false;
+        const ua = from.a.u > 0.5 ? 1 : 0, ub = from.b.u > 0.5 ? 1 : 0;
+        const left: Sample = { s: x.s, p: x.p, a: { u: ua, v: x.a.v }, b: { u: ub, v: x.b.v } };
+        // A `from` on both seams is their left end: no span to it.
+        if (left.s > from.s && !addSpan(from, left, depth)) return false;
+        const last = nodes[nodes.length - 1];
+        last[0] = ua;
+        last[2] = ub;
+        const across: Sample = { ...left, a: { u: 1 - ua, v: left.a.v } };
+        hold.push('seam');
+        push(across);
+        const right: Sample = { ...across, b: { u: 1 - ub, v: left.b.v } };
+        hold.push('seam');
+        push(right);
+        return addSpan(right, to, depth);
     };
     push(samples[0]);
     for (let i = 0; i + 1 < samples.length; i++) if (!addSpan(samples[i], samples[i + 1], 0)) return null;
