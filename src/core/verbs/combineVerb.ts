@@ -107,7 +107,7 @@ function combine(
             // The carriers of the other solid's faces that come through
             // whole, for the step's carrier sync to keep (`CarrierSync.ts`);
             // the model's own it read before the step.
-            target.records.carriers = params.other.records.carriers;
+            target.records.carriers = other.records.carriers;
             return { engine: result.engine?.used, faceted: refitReport.stillFacetedCount };
         },
     }, run);
