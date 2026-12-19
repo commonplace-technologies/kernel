@@ -442,7 +442,8 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // pairs, to check that they do part the result's shells.
     const vmap = new Map<Vertex, Vertex>();
     // ADR-309 D1, D3: every end the sew judges one point, decided once, kept as one class.
-    const record = new CoincidenceRecord((u, v) => seamEndBand(p.tol, u, v));
+    // No pair's band is below the Boolean's own (`seamEndBand` adds each vertex's band to it).
+    const record = new CoincidenceRecord((u, v) => seamEndBand(p.tol, u, v), p.tol ?? activeWeldTolerance());
     for (const c of p.cuts ?? []) {
         const va = ca.vertices.get(c.a), vb = cb.vertices.get(c.b);
         const no = va && vb ? record.join(va, vb, `cut ${c.a}`) : null;

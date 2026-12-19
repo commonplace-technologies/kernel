@@ -19,6 +19,24 @@
  */
 import type { Vertex } from '../half-edge/HalfEdgeMesh';
 
+/** An axis-aligned box round a class's points, kept as it grows. */
+interface ClassBox { lo: [number, number, number]; hi: [number, number, number] }
+
+const boxOf = (v: Vertex): ClassBox => {
+    const { x, y, z } = v.position;
+    return { lo: [x, y, z], hi: [x, y, z] };
+};
+
+/** The diagonal of the box round both boxes: no two of their points stand farther apart. */
+function unionDiagonal(p: ClassBox, q: ClassBox): number {
+    let s = 0;
+    for (let i = 0; i < 3; i++) {
+        const d = Math.max(p.hi[i], q.hi[i]) - Math.min(p.lo[i], q.lo[i]);
+        s += d * d;
+    }
+    return Math.sqrt(s);
+}
+
 /**
  * Two vertices the record holds as one point and also as apart.
  * @internal
@@ -41,11 +59,20 @@ export class CoincidenceRecord {
     private readonly members = new Map<Vertex, Vertex[]>();
     /** Where each class was last joined, for the refusal's message. */
     private readonly where = new Map<Vertex, string>();
+    /** Each class's box, kept by its root. */
+    private readonly box = new Map<Vertex, ClassBox>();
 
     private readonly band: (u: Vertex, v: Vertex) => number;
+    private readonly least: number;
 
-    /** @param band the distance within which two vertices may be one point (ADR-309 D2). */
-    constructor(band: (u: Vertex, v: Vertex) => number) { this.band = band; }
+    /**
+     * @param band the distance within which two vertices may be one point (ADR-309 D2).
+     * @param least a distance no pair's `band` is below. Two classes whose
+     *   points all fit in a box this wide join without a pairwise check, so
+     *   a join costs the product of the classes' sizes only where a class is
+     *   wider than the least band.
+     */
+    constructor(band: (u: Vertex, v: Vertex) => number, least = 0) { this.band = band; this.least = least; }
 
     private root(v: Vertex): Vertex {
         let r = v;
@@ -56,7 +83,7 @@ export class CoincidenceRecord {
     }
 
     private classOf(v: Vertex): Vertex[] {
-        if (!this.parent.has(v)) { this.parent.set(v, v); this.members.set(v, [v]); }
+        if (!this.parent.has(v)) { this.parent.set(v, v); this.members.set(v, [v]); this.box.set(v, boxOf(v)); }
         return this.members.get(this.root(v))!;
     }
 
@@ -73,10 +100,13 @@ export class CoincidenceRecord {
     join(u: Vertex, v: Vertex, at: string): CoincidenceContradiction | null {
         const cu = this.classOf(u), cv = this.classOf(v);
         if (cu === cv) return null;
-        for (const x of cu) {
-            for (const y of cv) {
-                const gap = x.position.distanceTo(y.position);
-                if (gap > this.band(x, y)) return { at, u: x, v: y, gap };
+        const bu = this.box.get(this.root(cu[0]))!, bv = this.box.get(this.root(cv[0]))!;
+        if (!(unionDiagonal(bu, bv) <= this.least)) {
+            for (const x of cu) {
+                for (const y of cv) {
+                    const gap = x.position.distanceTo(y.position);
+                    if (gap > this.band(x, y)) return { at, u: x, v: y, gap };
+                }
             }
         }
         const [big, small] = cu.length >= cv.length ? [cu, cv] : [cv, cu];
@@ -84,6 +114,9 @@ export class CoincidenceRecord {
         this.parent.set(rs, rb);
         big.push(...small);
         this.members.delete(rs);
+        const kb = this.box.get(rb)!, ks = this.box.get(rs)!;
+        for (let i = 0; i < 3; i++) { kb.lo[i] = Math.min(kb.lo[i], ks.lo[i]); kb.hi[i] = Math.max(kb.hi[i], ks.hi[i]); }
+        this.box.delete(rs);
         this.where.set(rb, at);
         return null;
     }
@@ -109,7 +142,10 @@ export class CoincidenceRecord {
      * through a grid with cells as wide as the widest such class.
      */
     nearValueContradiction(others: Iterable<Vertex>, floor: number): CoincidenceContradiction | null {
-        const wide = this.classes().map((c) => ({ c, w: CoincidenceRecord.width(c) })).filter((x) => x.w > floor);
+        // A class whose box is no wider than the floor is no wider: its width is not read.
+        const wide = [...this.members.entries()]
+            .filter(([r, c]) => c.length > 1 && unionDiagonal(this.box.get(r)!, this.box.get(r)!) > floor)
+            .map(([, c]) => ({ c, w: CoincidenceRecord.width(c) })).filter((x) => x.w > floor);
         if (wide.length === 0) return null;
         const cell = Math.max(...wide.map((x) => x.w));
         const key = (x: number, y: number, z: number): string => `${x},${y},${z}`;
