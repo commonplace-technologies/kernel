@@ -20,7 +20,7 @@ the curves drawn on that plane, so that "split, merge and heal cannot
 disagree, because none is implemented on its own." That is true of a
 line drawn on a free sketch plane or on a cluster of coplanar faces the
 arrangement adopts. It is not true of the kernel as a whole. On main
-`e27d53c` a flat face is split, merged or healed by four different pieces
+(19 December 2026) a flat face is split, merged or healed by four different pieces
 of code, which decide the same question (which regions of this plane are
 faces, and which face is which) in different ways, with different
 tolerances. Each rule a face must keep (its id, its tags, its color, that
@@ -28,7 +28,7 @@ its loop does not run back along itself) has had to be written once per
 piece. This plan makes the arrangement the one place that decides, and
 turns the others into callers of it.
 
-## What is true on main `e27d53c`
+## What is true on main, 19 December 2026
 
 ### Four engines decide the faces of a plane
 
