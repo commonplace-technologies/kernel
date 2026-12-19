@@ -121,7 +121,7 @@ const describe = (o) => `${o.status}${o.detail ? `: ${o.detail}` : ''}`;
 const better = (now, was) => {
     // `near` ranks between a pass and everything else; `wrong` ranks last.
     const rank = (o) => ({ ok: 3, near: 2, wrong: 0 })[o?.status] ?? 1;
-    return rank(now) > rank(was) || (now.status === 'ok' && was.status === 'ok' && was.engine === 'bsp' && now.engine === 'exact');
+    return rank(now) > rank(was) || (now.status === 'ok' && was.status === 'ok' && (was.engine === 'bsp' || was.engine === 'refitted') && now.engine === 'exact');
 };
 
 /** Each step against the record: what regressed, what improved, and what does not pass as recorded. */
@@ -135,7 +135,7 @@ function compare(run, record) {
             if (!w) { if (o.status !== 'ok') held.push([at, `${describe(o)} (new)`]); continue; }
             if (w.status === 'ok' && o.status !== 'ok') regressed.push([at, `was ok, now ${describe(o)}`]);
             else if (w.status === 'near' && o.status === 'wrong') regressed.push([at, `was near the reference, now ${describe(o)}`]);
-            else if (w.status === 'ok' && w.engine === 'exact' && o.engine === 'bsp') regressed.push([at, 'was exact, now from the fallback engine']);
+            else if (w.status === 'ok' && w.engine === 'exact' && (o.engine === 'bsp' || o.engine === 'refitted')) regressed.push([at, 'was exact, now from the fallback engine']);
             else if (w.status === 'ok' && (o.faceted ?? 0) > (w.faceted ?? 0)) regressed.push([at, `faceted faces ${w.faceted ?? 0} → ${o.faceted}`]);
             else if ((o.lost ?? 0) > (w.lost ?? 0)) regressed.push([at, `faces left out by the reader ${w.lost ?? 0} → ${o.lost}`]);
             else if (w.agree !== undefined && (o.agree ?? 0) < w.agree) regressed.push([at, `elements agreeing with the reference ${w.agree} → ${o.agree ?? 0}: ${describe(o)}`]);

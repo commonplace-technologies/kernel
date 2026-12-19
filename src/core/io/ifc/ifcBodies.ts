@@ -201,7 +201,7 @@ function cutEachShell(host: HalfEdgeMesh, cutter: HalfEdgeMesh, refitReport: Ret
             if (r.reason === 'disjoint') continue;
             return null;
         }
-        if (r.engine?.used === 'bsp') return null;
+        if (r.engine?.used === 'bsp' || r.engine?.used === 'refitted') return null;
         mesh = r.mesh;
         made = true;
     }
@@ -444,7 +444,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             refuse(result.reason, count);
             return;
         }
-        if (result.engine?.used === 'bsp') cutStats.bsp++;
+        if (result.engine?.used === 'bsp' || result.engine?.used === 'refitted') cutStats.bsp++;
         host.mesh = result.mesh;
         cutStats.made += count;
         tally.made += count;
