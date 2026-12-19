@@ -8,10 +8,6 @@
  * touching along a line. Since 2026-12-18 the BSP engine answers none of them: its
  * answer left curved faces as flat facets (decided 2026-12-18, each
  * refusal left is a case to solve exactly).
- *
- * `sew:more-than-two-uses` is not a verdict: it is the engine failing to
- * join two solids' edges at a seam as two uses of one edge, which ADR-110
- * allows.
  * @internal
  */
 import type { BooleanResult } from './MeshBoolean';

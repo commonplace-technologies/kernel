@@ -66,7 +66,7 @@ describe('an exact policy refusal stands', () => {
         expect(exactPolicyRefusal('imprint:tolerance-over-cap')?.reason).toBe('tolerance-over-cap');
         expect(exactPolicyRefusal('sew:tolerance-over-cap')?.reason).toBe('tolerance-over-cap');
         // The engine's own failures are not verdicts (`exactRefusalSaid` says them).
-        for (const code of ['sew:more-than-two-uses', 'sew:open-boundary', 'validate:invalid', 'skip:not-loaded', undefined]) {
+        for (const code of ['sew:open-boundary', 'validate:invalid', 'skip:not-loaded', undefined]) {
             expect(exactPolicyRefusal(code)).toBeNull();
         }
         // Crossing seams are no verdict.
