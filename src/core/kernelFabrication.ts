@@ -13,6 +13,7 @@
  * @internal
  */
 import type { Face, HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import { meshOf, type Model } from './half-edge/Model';
 import type { Refusal } from './kernelShapes';
 import type { MaterialSpec, SeamType } from './analysis/Material';
 import type { FaceBendCheck } from './analysis/SheetStock';
@@ -400,7 +401,7 @@ function seamsOf(keys: readonly string[], seams: readonly PieceSeams[]): CutSeam
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function planCuts(mesh: HalfEdgeMesh, params: {
+export function planCuts(model: Model | HalfEdgeMesh, params: {
     /** The face to cut, by id. */
     readonly faceId: string;
     /** The material it is cut from. */
@@ -416,6 +417,7 @@ export function planCuts(mesh: HalfEdgeMesh, params: {
     /** Why: its code and a sentence a host may show. */
     readonly error: Refusal<FabricationRefusalCode>;
 } {
+    const mesh = meshOf(model);
     const face = faceById(mesh, params.faceId);
     if (isRefusal(face)) return refused(face);
     const r = faceCutReport(mesh, face, params.material, { ...options, grain: grainOf(options.grain) });
@@ -476,7 +478,7 @@ export function cutPlanJson(plan: CutPlan): Record<string, unknown> {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function patternWoven(mesh: HalfEdgeMesh, params: {
+export function patternWoven(model: Model | HalfEdgeMesh, params: {
     /** The face to pattern, by id. */
     readonly faceId: string;
     /** The woven material, which must have a bias limit. */
@@ -492,6 +494,7 @@ export function patternWoven(mesh: HalfEdgeMesh, params: {
     /** Why: its code and a sentence a host may show. */
     readonly error: Refusal<FabricationRefusalCode>;
 } {
+    const mesh = meshOf(model);
     const face = faceById(mesh, params.faceId);
     if (isRefusal(face)) return refused(face);
     const r = fabricNet(face, params.material, options);
@@ -518,7 +521,7 @@ export function patternWoven(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function patternMembrane(mesh: HalfEdgeMesh, params: {
+export function patternMembrane(model: Model | HalfEdgeMesh, params: {
     /** The face to pattern, by id. */
     readonly faceId: string;
     /** The membrane, which must be cut from a roll. */
@@ -534,6 +537,7 @@ export function patternMembrane(mesh: HalfEdgeMesh, params: {
     /** Why: its code and a sentence a host may show. */
     readonly error: Refusal<FabricationRefusalCode>;
 } {
+    const mesh = meshOf(model);
     const face = faceById(mesh, params.faceId);
     if (isRefusal(face)) return refused(face);
     const r = membranePattern(face, params.material, options);
@@ -560,7 +564,7 @@ export function patternMembrane(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function placeReliefSlit(mesh: HalfEdgeMesh, params: {
+export function placeReliefSlit(model: Model | HalfEdgeMesh, params: {
     /** The face the piece lies on, by id. */
     readonly faceId: string;
     /** The material the piece is cut from. */
@@ -576,6 +580,7 @@ export function placeReliefSlit(mesh: HalfEdgeMesh, params: {
     /** Why: its code and a sentence a host may show. */
     readonly error: Refusal<FabricationRefusalCode>;
 } {
+    const mesh = meshOf(model);
     const face = faceById(mesh, params.faceId);
     if (isRefusal(face)) return refused(face);
     const r = reliefSlit(face, params.material, { ...options, grain: grainOf(options.grain) });
@@ -598,12 +603,13 @@ export function placeReliefSlit(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMemberTwist(mesh: HalfEdgeMesh, params: {
+export function checkMemberTwist(model: Model | HalfEdgeMesh, params: {
     /** The face the members lie on, by id. */
     readonly faceId: string;
     /** The stock the members are cut from. */
     readonly stock: LinearStock;
 }): MemberTwistCheck | null {
+    const mesh = meshOf(model);
     const face = mesh.faces.get(params.faceId);
     return face ? memberTwistOf(mesh, face, params.stock) : null;
 }

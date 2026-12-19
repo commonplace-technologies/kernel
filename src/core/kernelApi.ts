@@ -17,6 +17,7 @@ import { setMeshPostconditionGate as setMeshPostconditionGateImpl } from './comm
 import { unfoldFaces, type Pattern as PatternImpl, type UnfoldOptions as UnfoldOptionsImpl } from './analysis/Unfolding';
 import { paperModel as paperModelImpl, type PaperModel as PaperModelImpl, type PaperOptions as PaperOptionsImpl } from './analysis/PaperCraft';
 import { pageSVG, pagesPDF } from './analysis/PaperOutput';
+import { acceptsModel, meshOf, type Model } from './half-edge/Model';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import { kernelQuery } from './half-edge/KernelQuery';
 import { kernelTessellation as kernelTessellationImpl } from './half-edge/KernelTessellation';
@@ -275,7 +276,7 @@ export const transformEntities = namedVerb<TransformEntitiesParams, TransformVal
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const planTransform = planTransformImpl;
+export const planTransform = acceptsModel(planTransformImpl);
 
 /**
  * The refusal codes of {@link transformEntities} and {@link planTransform}.
@@ -538,8 +539,8 @@ export type FoldUpNetValue = FoldUpNetValueImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkFlatFold(mesh: HalfEdgeMesh, faceIds: readonly string[]): FlatFoldCheckImpl {
-    return checkFlatFoldImpl(kernelQuery(mesh)!, faceIds);
+export function checkFlatFold(model: Model | HalfEdgeMesh, faceIds: readonly string[]): FlatFoldCheckImpl {
+    return checkFlatFoldImpl(kernelQuery(model)!, faceIds);
 }
 
 /**
@@ -579,11 +580,11 @@ export type FlatFoldProblem = FoldVertexProblem;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & {
+export function unfold(model: Model | HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & {
     /** When `false`, each face is its own island. Defaults to `true`. */
     readonly connect?: boolean;
 } = {}): PatternImpl {
-    return unfoldFaces(mesh, faceIds, options);
+    return unfoldFaces(meshOf(model), faceIds, options);
 }
 
 /**
@@ -620,8 +621,8 @@ export type UnfoldOptions = UnfoldOptionsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperModel(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: PaperOptionsImpl = {}): PaperModelImpl {
-    return paperModelImpl(mesh, faceIds, options);
+export function paperModel(model: Model | HalfEdgeMesh, faceIds?: readonly string[], options: PaperOptionsImpl = {}): PaperModelImpl {
+    return paperModelImpl(meshOf(model), faceIds, options);
 }
 
 /**
@@ -774,7 +775,7 @@ export type MeshHistory = MeshHistoryImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const meshVerbContext = meshVerbContextImpl;
+export const meshVerbContext = acceptsModel(meshVerbContextImpl);
 
 /**
  * Turn the postcondition gate on or off. On, a step that leaves a new
@@ -845,7 +846,7 @@ export interface ValidationProblem {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function validate(mesh: HalfEdgeMesh, options: {
+export function validate(model: Model | HalfEdgeMesh, options: {
     /** Also require every shell to be closed. */
     readonly expectClosed?: boolean;
     /** `'-1'` checks a void, wound inward; `'+1'` (the default) a solid, facing outward. */
@@ -859,7 +860,7 @@ export function validate(mesh: HalfEdgeMesh, options: {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
     // A mesh the verbs give out has been through the orientation pass: a closed solid is checked
     // as facing outward unless the caller says it is a void (wound outward too; the Context signs it).
-    const problems = validateMesh(mesh, options.sign ?? '+1', { expectClosed: options.expectClosed }).map((message): ValidationProblem => {
+    const problems = validateMesh(meshOf(model), options.sign ?? '+1', { expectClosed: options.expectClosed }).map((message): ValidationProblem => {
         const m = /^(Vertex|HalfEdge|Face) ([^\s:]+):/.exec(message);
         return m ? { entity: { kind: KINDS[m[1] as keyof typeof KINDS], id: m[2] }, message } : { message };
     });
@@ -873,7 +874,7 @@ export function validate(mesh: HalfEdgeMesh, options: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const isMeshClosed = isMeshClosedImpl;
+export const isMeshClosed = acceptsModel(isMeshClosedImpl);
 
 /**
  * V, E, F, H, shells and genus, for the Euler-Poincaré check.
@@ -882,7 +883,7 @@ export const isMeshClosed = isMeshClosedImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeEulerPoincareCounts = computeEulerPoincareCountsImpl;
+export const computeEulerPoincareCounts = acceptsModel(computeEulerPoincareCountsImpl);
 
 /**
  * The signed volume a closed mesh encloses.
@@ -891,7 +892,7 @@ export const computeEulerPoincareCounts = computeEulerPoincareCountsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeSignedVolume = computeSignedVolumeImpl;
+export const computeSignedVolume = acceptsModel(computeSignedVolumeImpl);
 
 /**
  * Volume, area, centroid and inertia.
@@ -900,7 +901,7 @@ export const computeSignedVolume = computeSignedVolumeImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeMassProperties = computeMassPropertiesImpl;
+export const computeMassProperties = acceptsModel(computeMassPropertiesImpl);
 
 /**
  * What `computeMassProperties` returns.

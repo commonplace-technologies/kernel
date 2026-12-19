@@ -14,6 +14,7 @@
  */
 import { EditLaneNotLoaded } from './EditLane';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
+import { meshOf, type Model } from './Model';
 import { meshToJSON } from './HalfEdgeMeshIO';
 import { toleranceContext } from '../ToleranceContext';
 import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './useExactTopology';
@@ -158,8 +159,8 @@ export type MeshLoadResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function saveMesh(mesh: HalfEdgeMesh): MeshDocument {
-    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: meshToJSON(mesh) };
+export function saveMesh(model: Model | HalfEdgeMesh): MeshDocument {
+    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: meshToJSON(meshOf(model)) };
 }
 
 /** The tolerances a save records: the host's weld, when set, and the two ratios. */

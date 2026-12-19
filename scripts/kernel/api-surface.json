@@ -303,6 +303,7 @@
     "src/kernel/experimental.ts MeshPostconditionSkipReason": "experimental src/core/commands/MeshPostconditionGate.ts",
     "src/kernel/experimental.ts MeshTolerances": "experimental src/core/half-edge/MeshDocument.ts",
     "src/kernel/experimental.ts MeshVerbContext": "experimental src/core/kernelApi.ts",
+    "src/kernel/experimental.ts Model": "experimental src/core/half-edge/Model.ts",
     "src/kernel/experimental.ts MoveParams": "experimental src/core/verbTypes.ts",
     "src/kernel/experimental.ts NetCrease": "experimental src/core/verbs/netVerb.ts",
     "src/kernel/experimental.ts NurbsSurfaceBicubic": "experimental src/core/math/NurbsSurfaceMath.ts",

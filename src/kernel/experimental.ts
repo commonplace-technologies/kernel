@@ -23,6 +23,7 @@ export type { SubRegionWallDepth } from '../core/half-edge/SubRegionExtrude';
 export { decomposeNurbsSurfaceToRationalBezierPatches } from '../core/math/NurbsSurfaceMath';
 export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
 export type { KernelBoundingBox, Vec3Target } from '../core/IGeometryKernel';
+export { Model } from '../core/half-edge/Model';
 export { kernelQuery } from '../core/half-edge/KernelQuery';
 export type {
     BodyPointClass,

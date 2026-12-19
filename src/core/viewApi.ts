@@ -4,6 +4,7 @@
  * shape of a paper model's page, so `paperPageSvg`, `paperPagesPdf` and
  * the DXF package's `paperPageDxf` write it.
  */
+import { meshOrNull, type Model } from './half-edge/Model';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { PageDrawing as PageDrawingImpl } from './analysis/PaperCraft';
 import { pagesPDF } from './analysis/PaperOutput';
@@ -82,8 +83,8 @@ export type ViewDrawing = ViewDrawingImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBodyImpl[], options: ViewDrawingOptionsImpl): ViewDrawingImpl {
-    return viewDrawingImpl(scene, options);
+export function viewDrawing(scene: Model | HalfEdgeMesh | readonly ViewBodyImpl[], options: ViewDrawingOptionsImpl): ViewDrawingImpl {
+    return viewDrawingImpl(meshOrNull(scene) ?? scene as readonly ViewBodyImpl[], options);
 }
 
 /**
