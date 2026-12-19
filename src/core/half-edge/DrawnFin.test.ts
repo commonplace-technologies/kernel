@@ -316,8 +316,15 @@ describe('ADR-110 phase 4 — a rectangle drawn standing on a box edge is joined
 });
 
 /** A saved mesh with every vertex's anchor (`halfEdge`) left out. */
+/**
+ * The mesh's records without the vertex anchors, nor the carriers: a drawn
+ * face's carrier outlives it as a ghost, so names made while it stood
+ * still resolve (`CarrierTable.ts`).
+ */
 function withoutAnchors(json: ReturnType<HalfEdgeMesh['toJSON']>): string {
-    return JSON.stringify({ ...json, vertices: json.vertices.map((v: { halfEdge?: unknown }) => ({ ...v, halfEdge: undefined })) });
+    const { carriers: _c, carrierOfFace: _f, carrierOfHalfEdge: _h, ...rest } = json as typeof json & Record<string, unknown>;
+    void _c; void _f; void _h;
+    return JSON.stringify({ ...rest, vertices: json.vertices.map((v: { halfEdge?: unknown }) => ({ ...v, halfEdge: undefined })) });
 }
 
 function meshHasRing(mesh: HalfEdgeMesh): boolean {

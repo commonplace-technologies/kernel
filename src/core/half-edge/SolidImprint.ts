@@ -120,6 +120,7 @@ import { adoptCoincidentOn } from './ImprintOnPairs';
 import { contractCrossedSeams, contractSeamStubs, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
+import { snapCornersBothWays } from './CornerOnFace';
 import { bridgesOnto } from './ImprintEndBridge';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
@@ -426,18 +427,22 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
 
     // 1. Boxes.
     const boxes = new Map<Face, Box3>();
+    const models = new Map<Face, ReturnType<typeof faceModel>>();
     for (const [mesh, f] of [...[...a.faces.values()].map((f) => [a, f] as const), ...[...b.faces.values()].map((f) => [b, f] as const)]) {
         const m = faceModel(f, { faces: mesh.faces });
         if (typeof m === 'string') return refuse('surface-unresolved', `Face ${f.id}: ${m}`);
         boxes.set(f, m.bounds);
+        models.set(f, m);
     }
     const diag = shapeSpan([a, b]);
     const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * diag);
     const contactBand = Math.max(tol, Math.sqrt(2 * tol * diag));
+    // ADR-309 stage 2: a corner of either within the band of a flat face of the other, on it.
+    const corners = snapCornersBothWays(a, b, tol, models);
     // B's walls on A's cylinders within the band, made one surface with them.
-    if (snapCoincidentCylinders(a, b, tol) > 0) {
-        for (const f of b.faces.values()) {
-            const m = faceModel(f, { faces: b.faces });
+    if (snapCoincidentCylinders(a, b, tol) > 0 || corners > 0) {
+        for (const [mesh, f] of [...[...a.faces.values()].map((f) => [a, f] as const), ...[...b.faces.values()].map((f) => [b, f] as const)]) {
+            const m = faceModel(f, { faces: mesh.faces });
             if (typeof m === 'string') return refuse('surface-unresolved', `Face ${f.id}: ${m}`);
             boxes.set(f, m.bounds);
         }

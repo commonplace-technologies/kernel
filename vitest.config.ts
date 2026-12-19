@@ -50,6 +50,8 @@ export default defineConfig({
             'src/test-setup/checkpointShadow.ts',
             'src/test-setup/curvedSurfaceBuilders.ts',
             'src/test-setup/arrangementFill.ts',
+            // Plan 080 P0: `scripts/arrangement/engine-tally.mjs`.
+            ...(process.env.ENGINE_TALLY_OUT ? ['src/test-setup/engineTally.ts'] : []),
         ],
     },
 });

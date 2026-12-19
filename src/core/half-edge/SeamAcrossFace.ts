@@ -27,6 +27,7 @@
  * @module
  */
 import { tubeOf } from './ImprintTubes';
+import { loopTolerance } from './TouchBand';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { imprint, loopCurves } from './Imprint';
 import { edgeOnSurfaceOf, loopEdges } from './TangentContact';
@@ -79,8 +80,12 @@ export function imprintSeamsAcrossFaces(
         const k = loopEdges({ mesh: other, face: from }).findIndex((e) => e === h || e === h.twin);
         const ic = k < 0 ? undefined : loopCurves(other, from)?.[k];
         if (!ic) continue;
-        const band = Math.max(tol, tubeOf(h));
-        const onSurface = [...mesh.faces.values()].filter((f) => edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, band));
+        // ADR-309 D2: the seam finder held `h` on the other solid within the band plus its tube;
+        // a face is its host within that plus the face's own tolerance (the sum), as a tolerant
+        // face's corners the imprint moved onto `h`'s ends tilt its plane by up to that
+        // (https://github.com/commonplace-technologies/kernel/issues/703).
+        const band = tol + tubeOf(h);
+        const onSurface = [...mesh.faces.values()].filter((f) => edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, band + loopTolerance(mesh.getFaceHalfEdges(f, 'all'))));
         const hosts = onSurface.filter((f) => !curvedRails(f, faces, h));
         if (hosts.length > 0) { if (imprint(mesh, [ic], hosts).faces.some((r) => r.edges.length > 0)) n++; continue; }
         // A straight seam across a cylinder's rulings, within the band of

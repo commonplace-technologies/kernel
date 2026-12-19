@@ -311,6 +311,9 @@ export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
  * The read side of the kernel. {@link kernelQuery} makes one over a
  * kernel instance.
  *
+ * Every answer is a copy the caller owns: writing into it changes neither
+ * the model nor the next answer, and it does not follow later edits.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2

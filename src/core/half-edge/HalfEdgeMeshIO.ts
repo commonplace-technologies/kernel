@@ -21,6 +21,7 @@
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { reserveEntityIds } from './EntityId';
 import { editLane } from './EditLane';
+import { carrierTableFromJSON, carrierTableToJSON } from './CarrierTable';
 import { patchFillsFromJSON, patchFillsToJSON } from './PatchFillRecord';
 import { Vector3 } from '../math/linear';
 import type { SpatialItem } from '../spatial/SpatialIndex';
@@ -233,6 +234,7 @@ export function meshRecordsToJSON(mesh: HalfEdgeMesh) {
         ...(mesh.records.loftRails.size > 0 ? { loftRails: [...mesh.records.loftRails].map(([id, r]) => ({ id, ...r })) } : {}),
         ...(mesh.records.sweeps.size > 0 ? { sweeps: editLane().sweepsToJSON(mesh) } : {}),
         ...(mesh.records.patchFills.size > 0 ? { patchFills: patchFillsToJSON(mesh) } : {}),
+        ...carrierTableToJSON(mesh.records.carriers),
     };
 }
 
@@ -669,6 +671,7 @@ export function readMeshRecords(mesh: HalfEdgeMesh, data: any): void {
         mesh.records.sweeps.clear();
     }
     patchFillsFromJSON(mesh, data.patchFills);
+    mesh.records.carriers = carrierTableFromJSON(data);
 }
 
 /**
