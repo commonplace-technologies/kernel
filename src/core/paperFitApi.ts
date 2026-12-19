@@ -4,14 +4,17 @@
  * cones) joined by glued seams, for `unfold` and `paperModel`. Declared
  * here under the names the package gives them.
  */
-import { runPaperFit } from './io/stl/paper/paperFit';
+import { runPaperFit, type PaperFitRun } from './io/stl/paper/paperFit';
+import { simplifyTriMesh, type SimplifyRun } from './io/stl/paper/meshSimplify';
+import { checkSimplifyOptions, type SimplifyMeshOptions } from './simplifyMeshApi';
 import type { Developable } from './io/stl/paper/paperSurface';
-import { cross, perpendicular, scale } from './io/stl/stlMath';
+import { cross, len, perpendicular, scale, type V3 } from './io/stl/stlMath';
 import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { toDegrees, withDeprecatedNames, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
+import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How `paperFit` fits: `gap`, the largest distance a piece may stand from
@@ -23,8 +26,12 @@ import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
  * `k + 1`), 1 where it is left out: below 1 where a seam is wanted (a
  * crease, a valley), above 1 where it is not; and `leaveOff`, which
  * pieces are left off the sheet: `'narrow'` (the default), a piece
- * narrower than the gap, or `'nothing'`, every piece kept. Where seams go
- * is the caller's to say; the fit seeks few pieces and short seams.
+ * narrower than the gap, or `'nothing'`, every piece kept; and
+ * `simplify`, to fit a simplified copy of the mesh (`simplifyMesh`, with
+ * this fit's `sharpDegrees`) to the gap less the copy's measured distance
+ * from the mesh: faster on a dense scan, with a few pieces more or fewer
+ * (off by default; not with `seamCost`). Where seams go is the caller's
+ * to say; the fit seeks few pieces and short seams.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -43,6 +50,8 @@ export interface PaperFitOptions {
     readonly seamCost?: ArrayLike<number>;
     /** Which pieces are left off the sheet: `'narrow'`, those narrower than the gap (the default), or `'nothing'`. */
     readonly leaveOff?: 'narrow' | 'nothing';
+    /** Fit a simplified copy of the mesh, within these bounds of it. Default: the mesh as given. */
+    readonly simplify?: Omit<SimplifyMeshOptions, 'sharpDegrees'>;
 }
 
 /**
@@ -213,8 +222,13 @@ export type PaperFitResult =
  * and drawn as its triangles where no surface holds it. Pieces are fitted
  * to 90% of the gap (then 80% and 70%) so that the sheet as drawn, its
  * corners moved to meet at seams, measures within the gap; where none
- * does, `distances` says by how much it stands past. Triangles share
- * corners by index; a triangle soup is welded at corners that are equal.
+ * does, `distances` says by how much it stands past. With `simplify`,
+ * the pieces are fitted to the simplified copy, each input triangle is
+ * given the pieces of the copy's triangle nearest its centroid, and each
+ * distance adds the copy's measured distance from the mesh (the margin
+ * twice), so the result's distances still bound the sheet against the
+ * mesh given. Triangles share corners by index; a triangle soup is welded
+ * at corners that are equal.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -225,6 +239,11 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     if (!(options.gap > 0) || !Number.isFinite(options.gap)) throw new RangeError('paperFit: gap must be a positive number');
     if (options.sharpDegrees !== undefined && options.sharpAngle !== undefined) throw new RangeError('paperFit: give sharpDegrees, not also its earlier name sharpAngle');
     if (options.leaveOff !== undefined && options.leaveOff !== 'narrow' && options.leaveOff !== 'nothing') throw new RangeError("paperFit: leaveOff must be 'narrow' or 'nothing'");
+    if (options.simplify) {
+        checkSimplifyOptions(options.simplify, 'paperFit: simplify');
+        if (!(options.simplify.maxDeviation < options.gap)) throw new RangeError('paperFit: simplify.maxDeviation must be under the gap');
+        if (options.seamCost) throw new RangeError('paperFit: give seamCost or simplify, not both');
+    }
     // Weld equal corners, so a soup reads as one surface.
     const index = new Map<string, number>(), at: number[] = [], pos: number[] = [];
     for (let i = 0; i < patch.points.length; i++) {
@@ -242,14 +261,20 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     }
     const seamCost = options.seamCost ? Float64Array.from(options.seamCost) : undefined;
     if (seamCost && seamCost.length !== tri.length) return refuse(`seamCost has ${seamCost.length} entries; the mesh has ${tri.length} triangle sides.`);
-    const run = runPaperFit({ pos: Float64Array.from(pos), tri: Uint32Array.from(tri) }, {
-        gap: options.gap,
-        sharpAngle: options.sharpDegrees ?? options.sharpAngle ?? 30,
+    const sharpAngle = options.sharpDegrees ?? options.sharpAngle ?? 30;
+    const welded = { pos: Float64Array.from(pos), tri: Uint32Array.from(tri) };
+    const simplified = options.simplify ? simplifyTriMesh(welded, { ...options.simplify, sharpAngle }) : null;
+    const fitted = runPaperFit(simplified?.mesh ?? welded, {
+        gap: options.gap - (simplified?.largestDistance ?? 0),
+        sharpAngle,
         kinds: options.kinds ?? ['plane', 'cylinder', 'cone'],
         seamCost,
         leaveOff: options.leaveOff ?? 'narrow',
     });
-    if (!run.ok) return { ok: false, error: { code: run.code, message: run.message } };
+    if (!fitted.ok) return { ok: false, error: { code: fitted.code, message: fitted.message } };
+    const run = simplified ? onInput(fitted, simplified, welded) : fitted;
+    // The sheet's faces are fitted, and say within what, so a writer does not call them exact.
+    markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
     const fit = {
         ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
         ...(run.leftOff ? {
@@ -264,6 +289,41 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         })),
     };
     return withDeprecatedNames(fit, { faces: 'faceCount' });
+}
+
+/**
+ * A fit of the simplified copy read back onto the input: each input
+ * triangle in the pieces of the copy's triangle nearest its centroid, the
+ * left-off area as a share of the input's, and each distance plus the
+ * copy's distance from the input (the margin plus twice it).
+ */
+function onInput(run: Extract<PaperFitRun, { ok: true }>, s: SimplifyRun, input: { pos: Float64Array; tri: Uint32Array }): Extract<PaperFitRun, { ok: true }> {
+    const d = s.largestDistance, of: number[][] = [];
+    s.triangles.forEach((st, t) => { (of[st] ??= []).push(t); });
+    const back = (tris: readonly number[]): number[] => [...new Set(tris.flatMap((st) => of[st] ?? []))].sort((a, b) => a - b);
+    const area = (t: number): number => {
+        const p = (k: number): V3 => { const v = input.tri[3 * t + k]; return [input.pos[3 * v], input.pos[3 * v + 1], input.pos[3 * v + 2]]; };
+        const [a, b, c] = [p(0), p(1), p(2)];
+        const n = cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+        return len(n) / 2;
+    };
+    let whole = 0;
+    for (let t = 0; t < input.tri.length / 3; t++) whole += area(t);
+    const leftOff = run.leftOff && (() => {
+        const triangles = back(run.leftOff!.triangles);
+        const off = triangles.reduce((sum, t) => sum + area(t), 0);
+        return { ...run.leftOff!, triangles, area: whole > 0 ? off / whole : 0, pieces: run.leftOff!.pieces.map((p) => ({ ...p, triangles: back(p.triangles) })) };
+    })();
+    return {
+        ...run,
+        ...(leftOff ? { leftOff } : {}),
+        largestDistance: run.largestDistance + d,
+        distances: { ...run.distances, fromMesh: run.distances.fromMesh + d, fromSheet: run.distances.fromSheet + d, outline: run.distances.outline + d, margin: run.distances.margin + 2 * d },
+        pieces: run.pieces.map((p) => ({
+            ...p, triangles: back(p.triangles), largestDistance: p.largestDistance + d,
+            distances: { fromMesh: p.distances.fromMesh + d, fromSheet: p.distances.fromSheet + d },
+        })),
+    };
 }
 
 function toFitted(s: Developable): PaperFitPiece['surface'] {

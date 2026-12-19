@@ -168,6 +168,13 @@ export interface EdgePolyline {
 /**
  * Everything the viewport draws of the model, and what this frame re-emitted.
  *
+ * The lists are the caller's. The face and edge records in them are the
+ * tessellation's own, handed out again by later frames for whatever did
+ * not change: each is frozen, and its typed arrays (`positions`,
+ * `normals`, `points`, …) are read-only by contract (copy before
+ * changing one). None of it is the model: writing into a frame never
+ * changes the model.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
@@ -461,7 +468,8 @@ class HalfEdgeTessellation implements KernelTessellation {
         const startV = edge.twin!.vertex;
         const endV = edge.vertex;
         const samples = edgeOverlayCurveSamples(edge, fill?.rimPolylines ?? null, this.mesh, deviation);
-        return {
+        // Frozen: the cache hands this record to every later frame (see `frame`).
+        return Object.freeze({
             id: edge.id,
             startId: startV.id,
             endId: endV.id,
@@ -469,7 +477,7 @@ class HalfEdgeTessellation implements KernelTessellation {
             ...(edge.crease ? { crease: edge.crease.kind } : {}),
             curved: samples !== null,
             points: toF64(samples ?? [startV.position, endV.position]),
-        };
+        });
     }
 
     /** One set of sinks for every face of a frame: cleared, not reallocated. */
@@ -517,7 +525,9 @@ class HalfEdgeTessellation implements KernelTessellation {
         if (ctx.rulingKFull !== undefined) record.rulingKFull = ctx.rulingKFull;
         if (ctx.rulingNumQuads !== undefined) withDeprecatedNames(Object.assign(record, { rulingQuadCount: ctx.rulingNumQuads }), { rulingNumQuads: 'rulingQuadCount' });
         if (ctx.rulingRows !== undefined) record.rulingRows = ctx.rulingRows;
-        return record;
+        Object.freeze(attrs);
+        Object.freeze(ids);
+        return Object.freeze(record);
     }
 
     position(vertexId: string): readonly [number, number, number] | null {

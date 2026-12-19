@@ -1,0 +1,215 @@
+/**
+ * Carriers: the unbounded surfaces and lines a model's flat faces and
+ * drawn lines lie on, each with an id of its own, saved with the model.
+ *
+ * Carrier-based naming (Rockwood, December 2026) names a face by its
+ * carrier and the side of each neighboring carrier it lies on, so no
+ * split or merge has to choose which piece keeps an identity: the old
+ * name simply matches both pieces. This module holds the table those
+ * names are read against; `CarrierSync.ts` keeps it in step with the
+ * model after each edit, and `CarrierNames.ts` reads names off it.
+ *
+ * Two kinds of carrier:
+ * - a **plane**, the carrier of one or more flat faces;
+ * - a **line**, the carrier of an edge that has the same plane on both
+ *   sides (a line drawn across a face) or a face on one side only (the
+ *   edge of a sheet). It lies in its host plane, and its sign is the side
+ *   of it within that plane.
+ *
+ * An edge between two faces on different planes needs no line carrier:
+ * it is the meet of their two planes.
+ *
+ * A carrier with nothing on it is a **ghost**: kept, so that a name that
+ * refers to it still resolves, until the host releases it. A carrier whose
+ * faces were all merged into another carrier's face follows that carrier
+ * (`into`): names on either resolve to the merged face.
+ *
+ * The table is a value: an edit's sync replaces it, never writes into it,
+ * so the table a step began with is still whole when the step ends.
+ * @internal
+ */
+
+/** A point or direction, as saved. */
+type Triple = readonly [number, number, number];
+
+/**
+ * A plane carrier: the points `p` with `normal · p = offset`, oriented by
+ * `normal` (its front is where `normal · p > offset`).
+ * @internal
+ */
+export interface PlaneCarrier {
+    readonly kind: 'plane';
+    readonly id: string;
+    readonly normal: Triple;
+    readonly offset: number;
+    /** No face lies on it. */
+    readonly ghost?: true;
+    /** Its faces were merged into a face on this carrier: it reads as that one. */
+    readonly into?: string;
+    /** With `into`: it faces the other way from the carrier it went into. */
+    readonly flip?: true;
+}
+
+/**
+ * A line carrier: the line through `point` along `direction`, in the
+ * plane of the carrier `host`.
+ * @internal
+ */
+export interface LineCarrier {
+    readonly kind: 'line';
+    readonly id: string;
+    readonly host: string;
+    readonly point: Triple;
+    readonly direction: Triple;
+    /** No edge lies on it. */
+    readonly ghost?: true;
+}
+
+/**
+ * A plane or a line carrier.
+ * @internal
+ */
+export type Carrier = PlaneCarrier | LineCarrier;
+
+/**
+ * The carriers of one mesh, and which carrier each flat face and each
+ * line edge lies on.
+ * @internal
+ */
+export class CarrierTable {
+    /** Every carrier, live and ghost, by id. */
+    readonly carriers: ReadonlyMap<string, Carrier>;
+    /** The plane carrier of each flat face, by face id. */
+    readonly ofFace: ReadonlyMap<string, string>;
+    /** The line carrier of each half-edge on one, by half-edge id (both halves of an edge). */
+    readonly ofHalfEdge: ReadonlyMap<string, string>;
+
+    constructor(
+        carriers: ReadonlyMap<string, Carrier> = new Map(),
+        ofFace: ReadonlyMap<string, string> = new Map(),
+        ofHalfEdge: ReadonlyMap<string, string> = new Map(),
+    ) {
+        this.carriers = carriers;
+        this.ofFace = ofFace;
+        this.ofHalfEdge = ofHalfEdge;
+    }
+
+    /** Whether the table holds nothing. */
+    get empty(): boolean {
+        return this.carriers.size === 0 && this.ofFace.size === 0 && this.ofHalfEdge.size === 0;
+    }
+
+    /** The plane carrier `id`, or `undefined`. */
+    plane(id: string): PlaneCarrier | undefined {
+        const c = this.carriers.get(id);
+        return c?.kind === 'plane' ? c : undefined;
+    }
+
+    /** The line carrier `id`, or `undefined`. */
+    line(id: string): LineCarrier | undefined {
+        const c = this.carriers.get(id);
+        return c?.kind === 'line' ? c : undefined;
+    }
+}
+
+/**
+ * The table of a mesh that has none yet.
+ * @internal
+ */
+export const NO_CARRIERS = new CarrierTable();
+
+/**
+ * Whether two tables hold the same carriers and the same assignments.
+ * @internal
+ */
+export function sameCarrierTable(a: CarrierTable, b: CarrierTable): boolean {
+    if (a === b) return true;
+    if (a.carriers.size !== b.carriers.size || a.ofFace.size !== b.ofFace.size || a.ofHalfEdge.size !== b.ofHalfEdge.size) return false;
+    for (const [k, v] of a.ofFace) if (b.ofFace.get(k) !== v) return false;
+    for (const [k, v] of a.ofHalfEdge) if (b.ofHalfEdge.get(k) !== v) return false;
+    for (const [k, v] of a.carriers) {
+        const w = b.carriers.get(k);
+        if (!w || JSON.stringify(carrierToRecord(v)) !== JSON.stringify(carrierToRecord(w))) return false;
+    }
+    return true;
+}
+
+/** One carrier's saved record. */
+function carrierToRecord(c: Carrier): Record<string, unknown> {
+    return c.kind === 'plane'
+        ? { id: c.id, kind: 'plane', normal: [...c.normal], offset: c.offset, ...(c.ghost ? { ghost: true } : {}), ...(c.into ? { into: c.into } : {}), ...(c.flip ? { flip: true } : {}) }
+        : { id: c.id, kind: 'line', host: c.host, point: [...c.point], direction: [...c.direction], ...(c.ghost ? { ghost: true } : {}) };
+}
+
+/**
+ * The table's saved form: three collections of records keyed by `id`, so
+ * an undo step's delta (`MeshDelta.ts`) holds only the records an edit
+ * changed. Absent (`{}`) for an empty table, so a model with no carriers
+ * saves as it did before carriers existed.
+ * @internal
+ */
+export function carrierTableToJSON(t: CarrierTable): Record<string, unknown> {
+    if (t.empty) return {};
+    return {
+        carriers: [...t.carriers.values()].map(carrierToRecord),
+        carrierOfFace: [...t.ofFace].map(([id, carrier]) => ({ id, carrier })),
+        carrierOfHalfEdge: [...t.ofHalfEdge].map(([id, carrier]) => ({ id, carrier })),
+    };
+}
+
+function triple(v: unknown): Triple | null {
+    if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+    return [v[0], v[1], v[2]];
+}
+
+/**
+ * Read a table saved by {@link carrierTableToJSON}. A record it cannot
+ * read is left out; a document saved before carriers loads with none
+ * (the next edit's sync gives every flat face one).
+ * @internal
+ */
+export function carrierTableFromJSON(data: { carriers?: unknown; carrierOfFace?: unknown; carrierOfHalfEdge?: unknown }): CarrierTable {
+    const carriers = new Map<string, Carrier>();
+    for (const r of Array.isArray(data.carriers) ? data.carriers : []) {
+        if (!r || typeof r !== 'object' || typeof r.id !== 'string') continue;
+        if (r.kind === 'plane') {
+            const normal = triple(r.normal);
+            if (!normal || typeof r.offset !== 'number') continue;
+            carriers.set(r.id, {
+                kind: 'plane', id: r.id, normal, offset: r.offset,
+                ...(r.ghost === true ? { ghost: true as const } : {}),
+                ...(typeof r.into === 'string' ? { into: r.into } : {}),
+                ...(r.flip === true ? { flip: true as const } : {}),
+            });
+        } else if (r.kind === 'line') {
+            const point = triple(r.point), direction = triple(r.direction);
+            if (!point || !direction || typeof r.host !== 'string') continue;
+            carriers.set(r.id, { kind: 'line', id: r.id, host: r.host, point, direction, ...(r.ghost === true ? { ghost: true as const } : {}) });
+        }
+    }
+    const assignments = (v: unknown): Map<string, string> => {
+        const out = new Map<string, string>();
+        for (const r of Array.isArray(v) ? v : []) {
+            if (r && typeof r.id === 'string' && typeof r.carrier === 'string' && carriers.has(r.carrier)) out.set(r.id, r.carrier);
+        }
+        return out;
+    };
+    return new CarrierTable(carriers, assignments(data.carrierOfFace), assignments(data.carrierOfHalfEdge));
+}
+
+/**
+ * The table without the ghosts `ids` (every ghost when `ids` is left
+ * out): the host says no name it keeps refers to them. A name that does
+ * then resolves to nothing. Live carriers are never released.
+ * @internal
+ */
+export function releaseGhostCarriers(t: CarrierTable, ids?: Iterable<string>): CarrierTable {
+    const wanted = ids ? new Set(ids) : null;
+    const carriers = new Map<string, Carrier>();
+    let released = 0;
+    for (const [id, c] of t.carriers) {
+        if (c.ghost && (!wanted || wanted.has(id))) { released++; continue; }
+        carriers.set(id, c);
+    }
+    return released === 0 ? t : new CarrierTable(carriers, t.ofFace, t.ofHalfEdge);
+}

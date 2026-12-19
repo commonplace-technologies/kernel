@@ -11,6 +11,7 @@
  * is described there.
  * @internal
  */
+import { tallyEngine } from './EngineTally';
 import { CHECK_LOCAL_READS } from '../half-edge/LocalReach';
 import {
     collectVertexRing,
@@ -465,6 +466,7 @@ export function runSync(
             plan = validated;
         }
         reconcile(mesh, ctx, after, diff, plan);
+        tallyEngine('arrangement');
     } finally {
         HalfEdgeMesh.debugEdgeConstructionValidator = savedHook;
     }
@@ -661,11 +663,11 @@ function reconcile(
             outerLoop: null,
             innerLoops: [],
             surface: { kind: 'planar' },
-            // ADR-128 D2: a split face's parts keep its tags (and its color, ruled 2026-12-17).
+            // ADR-128 D2: a split face's parts keep its tags (and its color, ruled 2026-12-17, and where it came from).
             ...(source?.tags ? { tags: source.tags } : {}),
             // Hide and Show: every part of a hidden face stays hidden.
             ...(source?.hidden ? { hidden: true as const } : {}),
-            ...(source?.color ? { color: source.color } : {}),
+            ...(source?.color ? { color: source.color } : {}), ...(source?.source ? { source: source.source } : {}),
         });
         keptFaceIds.add(face.id);
         assignments.push({ rec, face, isNew: existing === null });

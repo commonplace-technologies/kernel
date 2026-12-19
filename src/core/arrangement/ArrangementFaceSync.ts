@@ -82,6 +82,7 @@
  * into an arrangement), `EntangledSyncPlan.ts`, `LoopFill.ts`, and
  * `ArrangementSync.ts` (the sync core every route shares).
  */
+import { tallyEngine } from './EngineTally';
 import { removeEnclosedFaces } from '../half-edge/EnclosedFace';
 import { newDrawSession, type DrawSession } from './DrawSession';
 import { coincidesWithEnd, crossingsOnSharedFace, resolveCoincidentEndpoints } from '../half-edge/CoincidentVertices';
@@ -168,6 +169,7 @@ function drawSegmentRouted(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge
         windFreeFacesAway(mesh, out);
         return out;
     });
+    tallyEngine(session.legacyDraws > 0 ? 'draw:legacy' : 'draw:routed');
     // A plane's route orders a corner's wires in its own plane; a corner
     // whose wires are not in one plane is ordered round its cone.
     for (const h of drawn) {

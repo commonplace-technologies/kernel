@@ -25,7 +25,8 @@ import type { VerbNotice } from './VerbNotice';
 import type { Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type RenderOptions, type Said } from '../messages/say';
 import { recordFaceLineage } from '../half-edge/FaceLineage';
-import { becameNothing, readBecame, readBodyLines, type VerbBecame } from './VerbBecame';
+import { becameNothing, geometryWritesOf, readBecame, readBodyLines, type VerbBecame, type VerbOperandIds } from './VerbBecame';
+import type { MeshDelta } from '../commands/MeshDelta';
 import { updateBodies } from '../half-edge/BodyIndex';
 
 /**
@@ -420,10 +421,12 @@ export interface VerbSpec<T, C extends string = string, P = undefined> {
     /** The mesh the verb edits, for `created` / `removed` and the imprint. */
     mesh?: HalfEdgeMesh;
     /**
-     * Other meshes whose faces the verb takes in (a Boolean's other
-     * solid): their face ids are named in `became` as faces from before.
+     * The ids of the faces and half-edges the verb took in from another
+     * mesh (a Boolean's other solid), read after the body: they are named
+     * in `became` as entities from before, and each line says which of its
+     * sources they were (`fromOther`).
      */
-    others?: readonly HalfEdgeMesh[];
+    operands?: () => VerbOperandIds | null;
     /**
      * Imprint what the step made or moved, as the tools do after they
      * commit. Needs `mesh`.
@@ -522,13 +525,13 @@ export async function runVerb<T, C extends string = string, P = undefined>(
     try {
         // Every cut, merge and build the step and its imprint make is noted
         // while it runs (`FaceLineage.ts`), and read into `became` after.
-        const operands = {
-            faces: new Set((spec.others ?? []).flatMap((m) => [...m.faces.keys()])),
-            halfEdges: new Set((spec.others ?? []).flatMap((m) => [...m.halfEdges.keys()])),
-        };
-        const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail));
+        // The step's change to the model's saved form, read for the faces
+        // it moved or reshaped (`reshaped`).
+        const step: { delta: MeshDelta | null } = { delta: null };
+        const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail, step));
         if (!result.ok || !spec.mesh) return result;
-        const became = readBecame(spec.mesh, log, result.created, result.removed, operands);
+        const operands = spec.operands?.() ?? null;
+        const became = readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta));
         return { ...result, became: { ...became, bodies: readBodyLines(updateBodies(spec.mesh), became.faces) } };
     } finally {
         release(before);
@@ -555,8 +558,10 @@ function runVerbBody<T, C extends string, P>(
     notify: (n: VerbNotice) => void,
     before: IdsBefore | null,
     fail: (error: VerbError, own?: boolean) => VerbResult<T, C | GeneralRefusalCode>,
+    step: { delta: MeshDelta | null },
 ): VerbResult<T, C | GeneralRefusalCode> {
     let outcome: ReturnType<VerbBody<T, P>>;
+    const previous = spec.mesh ? stepOrNull(ctx.commandManager) : null;
     try {
         const checked = (spec.check ? spec.check() : undefined) as P;
         outcome = spec.body(notify, checked);
@@ -574,12 +579,15 @@ function runVerbBody<T, C extends string, P>(
         notify(imprintNotRun(spec.name, 'imprint.undeclared'));
     }
     const mesh = spec.mesh;
+    const committed: Command | null = mesh ? stepOrNull(ctx.commandManager) : null;
+    // Only a step this verb pushed: a body that commits nothing new leaves
+    // the last one another edit's.
+    if (committed && committed !== previous) step.delta = deltaOf(committed);
     const done = (): VerbResult<T, C | GeneralRefusalCode> => {
         if (mesh) noteUncheckedCommit(mesh, notify);
         return { ok: true, value: outcome.value, notices, ...diff(before, mesh), became: becameNothing() };
     };
     if (!imprint || !mesh) return done();
-    const committed: Command | null = lastStepOf(ctx.commandManager);
     // The step has committed: from here on nothing may load, and nothing
     // may throw out of the runner. The imprint is a step of its own,
     // merged into the verb's undo entry only when it commits; when it
@@ -601,6 +609,16 @@ function runVerbBody<T, C extends string, P>(
         }
     }
     return done();
+}
+
+/** The newest step, or `null` from an executor that cannot say. */
+function stepOrNull(executor: CommandExecutor): Command | null {
+    return executor.lastStep || executor.peekLastCommand ? lastStepOf(executor) : null;
+}
+
+/** A step's change to the model's saved form, when it keeps one (`SnapshotCommand`, `StateChangeCommand`). */
+function deltaOf(command: Command): MeshDelta | null {
+    return (command as { readonly resolvedDelta?: MeshDelta | null }).resolvedDelta ?? null;
 }
 
 /** The notice for an imprint that did not run; its code says why (`imprint.failed`, …). */
