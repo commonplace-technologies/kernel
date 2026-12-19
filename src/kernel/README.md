@@ -29,14 +29,14 @@ releases.
   `revolve` and `offset`; `markCrease`, `fold`, `foldCurvedCrease` and `foldLayers` for folded sheet; and
   `unfold`, which lays faces flat and, when asked, refuses any face it could
   not lay flat exactly.
-- A mesh whose faces lie on exact surfaces and whose edges lie on exact
+- A model whose faces lie on exact surfaces and whose edges lie on exact
   curves. Facets are for drawing, not for modeling. Internally it is a
   half-edge boundary representation.
 - `transformEntities` to move, rotate or scale corners, edges and faces,
-  with `planTransform` to preview the result without touching the mesh.
-- Verbs that edit a mesh as one undoable step each. A verb either leaves a
-  mesh the validator accepts, or refuses with a code and a sentence and
-  leaves the mesh as it was.
+  with `planTransform` to preview the result without touching the model.
+- Verbs that edit a model as one undoable step each. A verb either leaves a
+  model the validator accepts, or refuses with a code and a sentence and
+  leaves the model as it was.
 - An exact classify-and-select Boolean, with a BSP engine behind it that
   reports what it left faceted.
 - A validator whose rules are listed, and mass properties integrated on the
@@ -90,22 +90,21 @@ to use it.
 ## A first edit
 
 ```ts
-import { HalfEdgeMesh, develop, loadKernel, meshVerbContext, offset, unfold, validate } from '@commonplace-technologies/kernel';
+import { Model, develop, loadKernel, offset, undo, unfold, validate } from '@commonplace-technologies/kernel';
 
 await loadKernel();
 
-const panel = new HalfEdgeMesh();
-const ctx = meshVerbContext(panel); // the mesh and its undo history
+const panel = new Model(); // an empty model, with its own undo history
 
 // A sheet swept from a curved rail along a straight direction.
-const sheet = await develop(ctx, {
+const sheet = await develop(panel, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
 if (!sheet.ok || !sheet.value) throw new Error(`${sheet.error?.code}: ${sheet.error?.message}`);
 
 // Give it a thickness: the far side is the sheet's exact offset.
-await offset(ctx, { mode: 'push', faceIds: [sheet.value.faceId], distance: 0.05 });
+await offset(panel, { mode: 'push', faceIds: [sheet.value.faceId], distance: 0.05 });
 console.log(validate(panel, { expectClosed: true }).problems.length); // 0
 
 // Lay every face flat. Exact pieces only: a face that would stretch is refused.
@@ -113,7 +112,7 @@ const pattern = unfold(panel, undefined, { exactOnly: true, connect: false });
 console.log(pattern.refused.length);                                  // 0
 console.log(pattern.islands.flatMap((i) => i.pieces).every((p) => p.exact)); // true
 
-ctx.commandManager.undo();                                            // the sheet again
+undo(panel);                                                          // the sheet again
 ```
 
 Booleans work on the same faces: `subtract` cuts a window through the curved
@@ -124,7 +123,7 @@ panel above and every face of the result still lays flat exactly
 
 | Area | Names |
 |---|---|
-| Body | `HalfEdgeMesh` and its entity types |
+| Model | `Model`, named by ids: `FaceId`, `EdgeId`, `VertexId`, `BodyId` |
 | Shapes | `draw.line`, `draw.arc`, `draw.rectangle`, `draw.cuboid` and the rest of `draw` |
 | Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `foldLayers`, `checkFlatFold`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSvg`, `paperPdf` |
 | Materials | `validateMaterialLibrary`, `validateMaterial`, `materialFromSheetStock`, `sheetStockFromMaterial`, `checkMaterialBuild`, `checkMaterialBend`, `checkMaterialTwist` |
@@ -133,12 +132,12 @@ panel above and every face of the result still lays flat exactly
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
 | Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back); `meshUnion`, `meshDifference`, `meshIntersection` as functions, the same way (deprecated, removed in 0.2.0) |
-| History | `meshVerbContext`, `MeshHistory` |
-| Queries | `kernelQuery` (faces, edges and vertices by id, surface and curve evaluation, neighbors, picking), `validate`, `computeMassProperties`, `computeSignedVolume`, `isMeshClosed`, `computeEulerPoincareCounts` |
-| Display | `kernelTessellation` |
+| History | `undo`, `redo`; `MeshHistory` to keep more or fewer steps |
+| Queries | `query` (faces, edges, vertices and bodies by id, surface and curve evaluation, neighbors, picking, mass properties), `validate` |
+| Display | `tessellate` |
 | Tolerance | `toleranceContext`, `ToleranceContext`, `KERNEL_TOLERANCES`, `toleranceSettings`, `configureTolerances`, `scaleFor`, `contextLinearTolerance` |
 | Loading | `loadKernel`; on `./core`, a loader per capability (`loadEditLane`, `loadCurveEvaluator`, `loadImprint`, …) |
-| Save and load | `saveMesh`, `loadMesh`, `MESH_FORMAT_VERSION` |
+| Save and load | `saveModel`, `loadModel`, `MESH_FORMAT_VERSION` |
 
 `loadKernel()` loads every part of the kernel that otherwise loads on first
 use (solvers, evaluators, the exact Boolean, validator rules); await it once
@@ -147,11 +146,13 @@ package reads and writes meters.
 
 Every point the kernel holds is its own `Vector3`. The signatures name the structural `Vec3Like` (`{ x, y, z }`), so you can pass plain objects or three.js vectors, the points you get back are typed as `Vec3Like`, and `move` takes any `{ elements }` in `Matrix4` order (the kernel's `Matrix4`, three's, or a plain object).
 
-A `HalfEdgeMesh` is a handle: make one with `new HalfEdgeMesh()`, copy it
-with `clone()`, read it with `kernelQuery(mesh)`, change it with the verbs,
-and save it with `saveMesh`. Its other members are the kernel's own and are
-deprecated in the published types; they leave them in 0.2.0. So do the
-names listed in `scripts/kernel/deprecations.json`, each with what to use
+A `Model` is a handle: make one with `new Model()`, copy it with
+`clone()`, read it with `query(model)`, change it with the verbs, take a
+verb back with `undo(model)`, and save it with `saveModel`. It has no other
+members: what is in it is named by id. The mesh-shaped names it replaces
+(`meshVerbContext`, `kernelQuery`, `saveMesh`, …) are deprecated in the
+published types and leave them in 0.3.0, with `HalfEdgeMesh` itself; the
+names listed in `scripts/kernel/deprecations.json` say what to use
 instead.
 
 The package ships one file per module, and its `"sideEffects"` lists only the
@@ -172,7 +173,7 @@ has loaded).
 The developer guides are published with the API reference at
 https://commonplace-technologies.github.io/kernel/ (their source is the
 repository's `docs/kernel/`): building your own modeler on the kernel (load, draw, display,
-pick, edit, undo, save), reading the model with `kernelQuery`, refusals and
+pick, edit, undo, save), reading the model with `query`, refusals and
 `canRun`, dry runs, move/rotate/scale, save and load, and loading with the
 host hooks and tolerances. `npm run docs:api:kernel` there generates the API reference for
 every package.

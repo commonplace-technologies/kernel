@@ -4,19 +4,18 @@ title: "Erase"
 
 # Erase
 
-`erase` deletes vertices, edges and faces of a mesh by id, as one undo
+`erase` deletes vertices, edges and faces of a model by id, as one undo
 step. It is a modeler's Delete, with the ids as operands:
 the two run the same code, and erase the same ids to the same result.
 
 ```ts
-import { erase, meshVerbContext } from '@commonplace-technologies/kernel';
+import { erase, undo } from '@commonplace-technologies/kernel';
 
-const ctx = meshVerbContext(mesh);
-const done = await erase(ctx, { entityIds: [faceId, edgeId, cornerId] });
+const done = await erase(model, { entityIds: [faceId, edgeId, cornerId] });
 done.ok;      // true
 done.value;   // { edgesErased, verticesErased, verticesHealed, facesMerged, facesDeleted }
 done.removed; // the ids the step removed: drop them from the selection
-ctx.commandManager.undo(); // puts every one back, ids included
+undo(model); // puts every one back, ids included
 ```
 
 ## What each id takes with it
@@ -49,9 +48,9 @@ refuses with one of its own:
 
 | Code | Meaning |
 |---|---|
-| `unknown-entity` | An id names no vertex, edge or face of the mesh. The message names the first. |
+| `unknown-entity` | An id names no vertex, edge or face of the model. The message names the first. |
 
 `entityIds: []` is `invalid-operands`. A result the validator would reject is
-`postcondition-refused`, the mesh as it was. `canRun(ctx, 'erase', { entityIds })`
+`postcondition-refused`, the model as it was. `canRun(model, 'erase', { entityIds })`
 answers the same checks without erasing anything, and
-`erase(ctx, { entityIds }, { dryRun: true })` reports what the step would remove.
+`erase(model, { entityIds }, { dryRun: true })` reports what the step would remove.

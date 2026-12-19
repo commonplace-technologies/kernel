@@ -7,15 +7,15 @@ title: "Dry runs"
 Every public verb takes a third argument, `{ dryRun: true }`, that runs
 the verb and keeps nothing. The answer is the commit's, because it is the
 commit: the same checks, the same solve and the same imprint, run on a
-copy of the edited mesh with a history of its own. Afterwards the model,
+copy of the edited model with a history of its own. Afterwards the model,
 its undo history and the entity ids are as they were.
 
 ```ts
-const preview = await offset(ctx, { mode: 'push', faceIds: [faceId], distance }, { dryRun: true });
+const preview = await offset(model, { mode: 'push', faceIds: [faceId], distance }, { dryRun: true });
 if (!preview.ok) showRefusal(preview.error?.message);  // the commit's refusal, code and sentence
 else draw(preview.value?.frame);                       // the model the commit would leave
 // …on release, the same operands without the option commit it:
-await offset(ctx, { mode: 'push', faceIds: [faceId], distance });
+await offset(model, { mode: 'push', faceIds: [faceId], distance });
 ```
 
 A tool that previews a drag or a typed value calls the verb with the
@@ -30,7 +30,7 @@ and `removed`, with `value` holding
 | Field | Meaning |
 |---|---|
 | `value` | The verb's own value, as the commit returns it. |
-| `frame` | A `TessellationFrame` of the model the commit would leave: every face and edge, as `kernelTessellation(mesh).frame(…)` draws them. Tessellated when first read. |
+| `frame` | A `TessellationFrame` of the model the commit would leave: every face and edge, as `tessellate(model).frame(…)` draws them. Tessellated when first read. |
 
 The options' `tessellation` field is how the frame is drawn
 (`curvature` samples, face debug colors, `linear`, `visibility`); the
@@ -46,7 +46,7 @@ that do not parse are `invalid-operands`, as for the commit.
 
 ## Cost
 
-A dry run costs what the commit costs, plus a copy of the mesh, plus the
+A dry run costs what the commit costs, plus a copy of the model, plus the
 frame when it is read. Measured 2026-11-30 under Vitest in Node on a cloud container, ten
 runs averaged (`kernelApi.dryRun.test.ts` logs the box case):
 
@@ -68,14 +68,14 @@ throttle those to its idle time.
 
 ## What it does not cover
 
-- **Another mesh.** The copy is the edited mesh alone. A Boolean's other
+- **Another model.** The copy is the edited model alone. A Boolean's other
   solid (`other`) is read as given, as the commit reads it, and neither
   changes it.
 - **Ids drawn before the runner starts.** A verb that plans before its
   runner (Transform solves its matrix first) may draw an id there; it is
   spent, never reused, and the commit draws the next one.
-- **A host's read-only mesh.** The copy has its own history, so a
-  dry run on a read-only mesh answers what the commit would make, not
+- **A host's read-only model.** The copy has its own history, so a
+  dry run on a read-only model answers what the commit would make, not
   `read-only-context`.
 
 `canRun` ([Refusals and `canRun`](REFUSALS.md)) answers whether the
