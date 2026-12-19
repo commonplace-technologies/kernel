@@ -279,6 +279,30 @@ describe('paperFit', () => {
         laysFlat(r.mesh);
     });
 
+    it('holds to the kinds it is given where a piece is flat', () => {
+        // Without 'plane', a flat side is a cylinder or cone bent too little to stand off it, not a plane.
+        for (const kinds of [['cylinder'], ['cone'], ['cylinder', 'cone']] as const) {
+            const r = paperFit(boxSoup(1, 1, 1), { gap: 0.001, kinds });
+            if (!r.ok) throw new Error(r.error.message);
+            expect(r.pieces).toHaveLength(6);
+            for (const p of r.pieces) {
+                expect(kinds).toContain(p.surface.kind);
+                expect(p.asTriangles).toBeUndefined();
+            }
+            expect(r.largestDistance).toBeLessThanOrEqual(0.001);
+            laysFlat(r.mesh);
+        }
+        // A prism's flat sides, cones only.
+        const n = 48, rows = 4, points: P[] = [], triangles: [number, number, number][] = [];
+        for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) points.push({ x: 10 * Math.cos((2 * Math.PI * i) / n), y: 10 * Math.sin((2 * Math.PI * i) / n), z: j / rows });
+        const at = (j: number, i: number): number => j * n + (i % n);
+        for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) triangles.push([at(j, i), at(j, i + 1), at(j + 1, i + 1)], [at(j, i), at(j + 1, i + 1), at(j + 1, i)]);
+        const r = paperFit({ points, triangles }, { gap: 0.05, kinds: ['cone'] });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.every((p) => p.surface.kind === 'cone')).toBe(true);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.05);
+    }, 60_000);
+
     it('refuses a mesh it cannot read, and a gap that is not positive', () => {
         const none = paperFit({ points: [], triangles: [] }, { gap: 0.1 });
         expect(!none.ok && none.error.code).toBe('invalid-mesh');
