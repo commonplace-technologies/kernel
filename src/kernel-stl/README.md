@@ -253,7 +253,7 @@ corner moves only as far as it must to come within half the glue gap of
 every surface that meets there (alternating projection).
 
 The distances are measured by branch and bound on a Lipschitz bound
-(Piyavskii's method, carried from intervals to triangles): a distance
+(the bound of Piyavskii's method, 1972, applied cell by cell): a distance
 changes no faster than the point moves, so over a triangle it is at most
 its value at the centroid plus the centroid's distance to the farthest
 corner, and the triangle with the largest such bound is split in four

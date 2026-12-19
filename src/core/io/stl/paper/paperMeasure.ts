@@ -7,7 +7,7 @@
  * 1-Lipschitz), so over a triangle it is at most its value at the
  * centroid plus the centroid's distance to the triangle's farthest corner.
  * The largest distance is found by branch and bound on that Lipschitz
- * bound (Piyavskii's method, carried from intervals to triangles): the
+ * bound (the bound of Piyavskii's method, 1972, applied cell by cell): the
  * cell with the largest bound is split in four at its sides' midpoints (a
  * segment in two) until the largest bound is within `margin` of the
  * largest value seen. Where the caller knows a tighter bound it is used

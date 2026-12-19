@@ -209,7 +209,7 @@ export type PaperFitResult =
  * within the gap, and a chart that wraps round its axis is slit along one
  * straight generator. Each piece is then held to the gap at every point of
  * its triangles, found by branch and bound on a Lipschitz bound
- * (Piyavskii's method), refit by Remez's first algorithm where it is past,
+ * (the bound of Piyavskii's method), refit by Remez's first algorithm where it is past,
  * and drawn as its triangles where no surface holds it. Pieces are fitted
  * to 90% of the gap (then 80% and 70%) so that the sheet as drawn, its
  * corners moved to meet at seams, measures within the gap; where none
