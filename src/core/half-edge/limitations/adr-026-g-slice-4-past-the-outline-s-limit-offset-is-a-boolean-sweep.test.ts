@@ -6,6 +6,7 @@ import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
 import { projectToRailPair } from '../../math/RailPairSurface';
 import { monogonHost, localBox, refit } from '../../bsp/TrimmedRailRefit.testutil';
 import { sweepTrimmedRailFace } from '../../bsp/TrimmedRailSweep';
+import { loadExactBooleanEngine } from '../../bsp/MeshBoolean';
 import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
 
@@ -13,7 +14,8 @@ import { planOffset } from '../OffsetPlan';
 describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; non-convex voids, hosted features and outward collisions stay refused', () => {
     beforeAll(async () => {
         await loadDevelopedArcEvaluator();
-    });
+        await loadExactBooleanEngine();
+    }, 120_000);
 
     const R = 5, H = 8;
     const notchedWall = () => {

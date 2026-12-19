@@ -58,7 +58,7 @@ describe('meshUnion / meshDifference / meshIntersection run exact-first', () => 
         expect(strict.ok).toBe(false);
         if (!strict.ok) {
             expect(strict.reason).toBe('exact-refused');
-            expect(strict.detail).toContain('imprint:stand-in');
+            expect(strict.engine?.exactRefusal).toBe('imprint:stand-in');
         }
 
         const loose = fn(a, b);

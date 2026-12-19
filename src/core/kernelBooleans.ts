@@ -9,11 +9,13 @@ import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 /**
  * The three functions run as the `unite`, `subtract` and `intersect` verbs
  * do (ADR-118 D1): the exact engine first, and where it refuses, the BSP
- * engine with each cut curved wall put back on its own surface. An option
- * the caller sets wins: `exactFirst: false` is the BSP engine alone,
- * `exactOnly: true` refuses (`exact-refused`) where the exact engine does.
- * The exact engine loads with the rest of the kernel: before
- * `await loadKernel()` it is skipped and the BSP engine answers.
+ * engine with each cut curved wall put back on its own surface, its answer
+ * kept only where nothing is left faceted (else a refusal, since
+ * 2026-12-18). An option the caller sets wins: `exactFirst: false` is the
+ * BSP engine alone, `exactOnly: true` refuses (`exact-refused`) where the
+ * exact engine does. The exact engine loads with the rest of the kernel:
+ * before `await loadKernel()` the Boolean refuses, saying it is still
+ * loading.
  */
 function withExactFirst(options: BooleanOptionsImpl | undefined): BooleanOptionsImpl {
     return { exactFirst: true, refitCurvedFaces: true, ...options };

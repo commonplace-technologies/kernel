@@ -24,9 +24,10 @@ export interface CombineParams {
     readonly other: HalfEdgeMesh;
     /**
      * Refuse with `exact-refused` where the exact engine refuses, instead
-     * of running the BSP fallback, whose result can hold flat facets of a
-     * curved wall (`CombineValue.faceted`). Default `false`: the fallback
-     * runs. With it the result is always the exact engine's (`engine: 'exact'`).
+     * of running the BSP fallback (whose answer is kept only where its
+     * re-fit leaves nothing faceted, since 2026-12-18). Default `false`:
+     * the fallback runs. With it the result is always the exact engine's
+     * (`engine: 'exact'`).
      * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly exactOnly?: boolean;

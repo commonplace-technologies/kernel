@@ -1,6 +1,6 @@
 /**
- * a review (2026-11-24) — the BSP engine never overrides the exact
- * engine's verdict on a result (`ExactBooleanPolicy.ts`).
+ * a review (2026-11-24) — the exact engine's verdict on a result stands
+ * (`ExactBooleanPolicy.ts`); since 2026-12-18 no BSP fallback runs at all.
  *
  * A cube beside a block whose ridge is bowed by 1e-4 and carries a
  * 2e-4 tolerance: the union's seam would need a tolerance over ADR-126
@@ -14,7 +14,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { setEdgeTolerance } from '../half-edge/ToleranceOps';
-import { exactFallbackRefusal, exactPolicyRefusal, SLIVER_RESULT_DETAIL } from './ExactBooleanPolicy';
+import { exactPolicyRefusal, exactRefusalSaid, LINE_CONTACT_DETAIL, PINCHED_RESULT_DETAIL, SLIVER_RESULT_DETAIL } from './ExactBooleanPolicy';
 import { loadExactBooleanEngine, meshUnion, TOLERANCE_OVER_CAP_DETAIL } from './MeshBoolean';
 
 beforeAll(async () => {
@@ -47,7 +47,7 @@ const operands = (d: number, tolB: number) => {
     return { a, b };
 };
 
-describe('the BSP engine does not override an exact policy refusal', () => {
+describe('an exact policy refusal stands', () => {
     it('a union whose seam needs a tolerance over the cap is refused, not welded by the BSP engine', () => {
         const { a, b } = operands(1e-4, 2e-4);
         const r = meshUnion(a, b, { exactFirst: true });
@@ -65,27 +65,20 @@ describe('the BSP engine does not override an exact policy refusal', () => {
         expect(exactPolicyRefusal('sew:touches-itself')?.reason).toBe('non-manifold-result');
         expect(exactPolicyRefusal('imprint:tolerance-over-cap')?.reason).toBe('tolerance-over-cap');
         expect(exactPolicyRefusal('sew:tolerance-over-cap')?.reason).toBe('tolerance-over-cap');
-        // The engine's own failures still hand the Boolean to the BSP engine.
+        // The engine's own failures are not verdicts (`exactRefusalSaid` says them).
         for (const code of ['sew:more-than-two-uses', 'sew:open-boundary', 'validate:invalid', 'skip:not-loaded', undefined]) {
             expect(exactPolicyRefusal(code)).toBeNull();
         }
-        // Crossing seams are no verdict: the BSP engine answers.
+        // Crossing seams are no verdict.
         expect(exactPolicyRefusal('sew:seams-cross')).toBeNull();
     });
 
-    it('which BSP failures after an exact refusal are a result touching itself', () => {
-        const numerical = { ok: false as const, reason: 'numerical-failure' as const, detail: 'soup' };
-        const unsupported = { ok: false as const, reason: 'unsupported-input' as const, detail: 'tessellation' };
-        const empty = { ok: false as const, reason: 'empty-result' as const, detail: 'empty' };
-        expect(exactFallbackRefusal('sew:seams-cross', numerical).reason).toBe('non-manifold-result');
-        // The BSP engine's own answers stand.
-        expect(exactFallbackRefusal('sew:seams-cross', unsupported)).toBe(unsupported);
-        expect(exactFallbackRefusal('sew:seams-cross', empty)).toBe(empty);
-        // A piece the exact engine found no point inside of is a sliver.
-        expect(exactFallbackRefusal('classify:no-interior', numerical)).toEqual({ ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL });
-        expect(exactFallbackRefusal('classify:no-interior', empty)).toBe(empty);
-        // Other exact refusals leave the BSP failure as it is.
-        expect(exactFallbackRefusal('sew:seam-sense', numerical)).toBe(numerical);
-        expect(exactFallbackRefusal(undefined, numerical)).toBe(numerical);
+    it('which exact refusals are said in plain words', () => {
+        expect(exactRefusalSaid('imprint:point-touch')).toEqual({ ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL });
+        expect(exactRefusalSaid('sew:line-contact')).toEqual({ ok: false, reason: 'non-manifold-result', detail: LINE_CONTACT_DETAIL });
+        expect(exactRefusalSaid('classify:no-interior')).toEqual({ ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL });
+        // Other exact refusals are `exact-refused` (`MeshBoolean.exactRefusal`): they name nothing a person can act on.
+        for (const code of ['sew:seams-cross', 'classify:seams-do-not-divide', 'sew:seam-sense']) expect(exactRefusalSaid(code)).toBeNull();
+        expect(exactRefusalSaid(undefined)).toBeNull();
     });
 });
