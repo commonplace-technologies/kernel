@@ -49,8 +49,11 @@ nearest point on the meet of two or three (solved from their normals'
 Gram matrix by Gaussian elimination). A vertex that would move farther
 than the release band, or whose planes do not meet near it, stays; so
 does every vertex of a face with a curved edge. The older face's plane
-wins, as the older face keeps its id in a merge. Only the edited model
-snaps: the other operand is read, never changed.
+wins, as the older face keeps its id in a merge. Both operands snap (the
+other on a copy: it is read, never changed), so the answer does not
+depend on which one is edited. The snap runs only when a class holds a
+member farther than the weld from its plane: within the weld the
+Boolean already reads the faces as one plane (ADR-309).
 
 **D4. No creep.** A class's spread (its members' offsets from the root's
 plane, on both sides) never exceeds the release band. A member that
