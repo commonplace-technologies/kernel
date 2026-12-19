@@ -161,7 +161,20 @@ export type MeshLoadResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveMesh(model: Model | HalfEdgeMesh): MeshDocument {
-    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: meshToJSON(meshOf(model)) };
+    return { format: MESH_DOCUMENT_FORMAT, formatVersion: MESH_FORMAT_VERSION, tolerances: tolerancesInForce(), mesh: ownCarriers(meshToJSON(meshOf(model))) };
+}
+
+/**
+ * `json` with its carrier records copied: the carrier table builds its saved
+ * form once and shares it (`carrierTableToJSON`), and a host writing into
+ * its document must not write into the model.
+ */
+function ownCarriers<T extends Record<string, unknown>>(json: T): T {
+    for (const key of ['carriers', 'carrierOfFace', 'carrierOfHalfEdge']) {
+        const records = json[key];
+        if (Array.isArray(records)) (json as Record<string, unknown>)[key] = records.map((r: Record<string, unknown>) => JSON.parse(JSON.stringify(r)) as unknown);
+    }
+    return json;
 }
 
 /** The tolerances a save records: the host's weld, when set, and the two ratios. */
