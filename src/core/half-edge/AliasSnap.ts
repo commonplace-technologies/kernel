@@ -58,18 +58,39 @@ function leastMove(p: Vector3, cs: readonly Constraint[]): Vector3 | null {
 }
 
 /**
+ * Whether some carrier of `mesh`'s alias classes lies farther than the
+ * weld from its class's plane: one the class holds past where the Boolean
+ * would join it, so {@link snapAliasedFaces} has work to do.
+ * @internal
+ */
+export function aliasSnapPending(mesh: HalfEdgeMesh): boolean {
+    const t = mesh.records.carriers;
+    if (t.empty) return false;
+    // Within the weld the Boolean reads the faces as one plane itself (ADR-309): only a member
+    // held past it needs the move.
+    const band = carrierBand(mesh);
+    for (const c of t.carriers.values()) {
+        if (c.kind !== 'plane' || c.ghost || c.alias === undefined || c.alias === c.id) continue;
+        const root = t.plane(c.alias);
+        if (!root || root.ghost) continue;
+        const way = root.normal[0] * c.normal[0] + root.normal[1] * c.normal[1] + root.normal[2] * c.normal[2] >= 0 ? 1 : -1;
+        if (Math.abs(way * c.offset - root.offset) > band) return true;
+    }
+    return false;
+}
+
+/**
  * Put the faces of `mesh`'s alias classes on their class planes. Returns
  * the farthest any vertex moved (0 when none did).
  * @internal
  */
 export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
+    if (!aliasSnapPending(mesh)) return 0;
     const t = mesh.records.carriers;
-    if (t.empty) return 0;
     const band = carrierBand(mesh);
     const release = band * aliasReleaseRatio();
     // Each face of a class of two or more, and its class plane facing the face's carrier's way.
     const planeOf = new Map<Face, Constraint>();
-    let anyOff = false;
     for (const f of mesh.faces.values()) {
         const id = t.ofFace.get(f.id);
         const c = id !== undefined ? t.plane(id) : undefined;
@@ -78,10 +99,8 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
         if (!root || root.ghost) continue;
         const rn = new Vector3(...root.normal);
         const way = rn.dot(new Vector3(...c.normal)) >= 0 ? 1 : -1;
-        if (c !== root && Math.abs(way * c.offset - root.offset) > 0) anyOff = true;
         planeOf.set(f, { root: root.id, n: rn.multiplyScalar(way), d: way * root.offset });
     }
-    if (!anyOff) return 0;
     // Faces with a curved edge stay: moving their ends would leave the curve off them.
     for (const f of [...planeOf.keys()]) if (faceHalfEdges(mesh, f).some((h) => h.curve && h.curve.type !== 'line')) planeOf.delete(f);
 
