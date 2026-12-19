@@ -28,6 +28,8 @@ import { transformNurbs, type Nurbs } from './StepNurbs';
 import { NURBS_COEFFICIENT_MATCH } from '@commonplace-technologies/kernel/step-support';
 import type { ParametricTrimPiece } from '@commonplace-technologies/kernel/step-support';
 import { isNurbsGridKind } from '@commonplace-technologies/kernel/step-support';
+import type { FaceSource } from '@commonplace-technologies/kernel/step-support';
+import { largestStretch } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What one mesh came out as, and what the summary (D4) counts.
@@ -53,6 +55,14 @@ export interface StepBrepResult {
     skipped: Map<string, number>;
     /** Each written `ADVANCED_FACE` of a colored face, with its CSS color (D7). */
     styled: { item: string; color: string }[];
+    /**
+     * Faces among `faces.exact` whose surface was not the model's own
+     * (`FaceSource.ts`): fitted to a mesh (with the
+     * largest gap a face carries, in world units, 0 when none says), or a
+     * mesh's flat facets; and edges among `edges.exact` with such a face
+     * on a side.
+     */
+    sourced: { fitted: number; fittedGap: number; faceted: number; edges: number };
 }
 
 /** @internal */
@@ -98,6 +108,7 @@ class BrepWriter {
     private paramContext: string | null = null;
     private readonly result: StepBrepResult = {
         solids: [], sheets: [], faces: { exact: 0, fitted: 0, skipped: 0 }, edges: { exact: 0, fitted: 0, sampled: 0 }, pcurves: 0, analytic: 0, offsetSurfaces: 0, worstFit: 0, skipped: new Map(), styled: [],
+        sourced: { fitted: 0, fittedGap: 0, faceted: 0, edges: 0 },
     };
 
     private readonly data: Part21Data;
@@ -176,7 +187,7 @@ class BrepWriter {
         const dest = he.vertex;
         const c = he.curve;
         let geom: string;
-        let forward = true;
+        let forward = true, exact = true;
         if (c.type === 'line') {
             const a = origin.position.clone().applyMatrix4(this.m);
             const b = dest.position.clone().applyMatrix4(this.m);
@@ -214,6 +225,7 @@ class BrepWriter {
                 geom = this.bsplineCurve(e.nurbs);
             }
             this.result.edges[e.kind]++;
+            exact = e.kind === 'exact';
         }
         const start = forward ? origin : dest;
         const end = forward ? dest : origin;
@@ -227,6 +239,8 @@ class BrepWriter {
             const same = x === he || (x !== twin && (origin === dest ? this.sameWalk(x, he) : runsSameWay(x, he)));
             along.set(x, same ? forward : !forward);
         }
+        // An edge of a face fitted to a mesh, or of a mesh's facet, follows that face.
+        if (exact && halves.some((x) => x.face?.source)) this.result.sourced.edges++;
         const pcurves = he.tol !== undefined ? this.pcurves(along) : [];
         if (pcurves.length > 0) geom = this.data.add(`SURFACE_CURVE('',${geom},${stepList(pcurves)},.CURVE_3D.)`);
         const id = this.data.add(`EDGE_CURVE('',${this.vertex(start)},${this.vertex(end)},${geom},.T.)`);
@@ -387,11 +401,20 @@ class BrepWriter {
             for (const l of inner) bounds.push(this.data.add(`FACE_BOUND('',${l},.T.)`));
             if (surf.fitted) this.result.faces.fitted++;
             else this.result.faces.exact++;
+            if (!surf.fitted && face.source) this.countSourced(face.source);
             id = this.data.add(`ADVANCED_FACE('',${stepList(bounds)},${surf.id},${stepBool(surf.sense)})`);
             if (face.color) this.result.styled.push({ item: id, color: face.color });
         }
         this.faceIds.set(face, id);
         return id;
+    }
+
+    /** A face written on a surface that came from a mesh, counted by where it came from. */
+    private countSourced(source: FaceSource): void {
+        const c = this.result.sourced;
+        if (source.kind === 'faceted') { c.faceted++; return; }
+        c.fitted++;
+        if (source.gap !== undefined) c.fittedGap = Math.max(c.fittedGap, source.gap * (this.scale ?? largestStretch(this.m)));
     }
 
     /**
