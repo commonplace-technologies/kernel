@@ -11,14 +11,16 @@
  *  - a point inside every face lies on a face of one operand or the
  *    other, within the weld (`shellBoundaryTest`): a face re-fitted to the
  *    wrong surface, or a piece of nothing, is off both;
- *  - points along every edge lie on an operand each face beside it lies
- *    on: an edge between a face of one operand and a face of the other
- *    lies on both (an intersection curve where the surfaces cross).
+ *  - points along every edge lie on one operand or the other: an
+ *    intersection curve moved off the surfaces it joins is off both. (Not
+ *    "on the operand each face beside it lies on": a face of the answer
+ *    can join coplanar faces of both operands, and a point read inside it
+ *    finds only one.)
  *
  * A failure names its stage and reason for the refusal's report.
  * @internal
  */
-import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { interiorSamplePoint, shellBoundaryTest } from '../half-edge/ExactSolidClassify';
@@ -27,7 +29,12 @@ import { activeWeldTolerance } from '../half-edge/Cutter';
 import type { BooleanOp } from './Recombine';
 import { volumeOutOfBounds } from './VolumeBounds';
 
-/** Points read along each edge, its ends included. */
+/**
+ * Points read along each edge, its ends included; the ends are not
+ * checked (a corner lies on the rim of every face it meets, where reading
+ * which surface it is on is least sure, and the points beside it on each
+ * edge say the same).
+ */
 const EDGE_SAMPLES = 5;
 
 /**
@@ -55,25 +62,17 @@ export function fallbackFidelity(
     const testA = shellBoundaryTest(a), testB = shellBoundaryTest(b);
     if (typeof testA === 'string' || typeof testB === 'string') return { code: 'fidelity:operand-unreadable' };
     const onA = (p: Vector3): boolean => testA.on(p, weld), onB = (p: Vector3): boolean => testB.on(p, weld);
-    // Which operands each face lies on, read at a point well inside it.
-    const lies = new Map<Face, { a: boolean; b: boolean }>();
     for (const face of result.faces.values()) {
         const s = interiorSamplePoint(face, { faces: result.faces });
         if (s.kind === 'refused') return { code: 'fidelity:face-unreadable', id: face.id };
-        const on = { a: onA(s.point), b: onB(s.point) };
-        if (!on.a && !on.b) return { code: 'fidelity:off-surface', id: face.id, at: s.point.toArray() };
-        lies.set(face, on);
+        if (!onA(s.point) && !onB(s.point)) return { code: 'fidelity:off-surface', id: face.id, at: s.point.toArray() };
     }
     const seen = new Set<HalfEdge>();
     for (const h of result.halfEdges.values()) {
         if (!h.twin || seen.has(h.twin)) continue;
         seen.add(h);
-        const sides = [h.face, h.twin.face].map((f) => (f ? lies.get(f) : undefined)).filter((x) => !!x) as Array<{ a: boolean; b: boolean }>;
-        for (const p of sampleHalfEdgeUniform(h, EDGE_SAMPLES, result)) {
-            const at = { a: onA(p), b: onB(p) };
-            if (!sides.every((s) => (s.a && at.a) || (s.b && at.b))) {
-                return { code: 'fidelity:edge-off-surface', id: h.id, at: p.toArray() };
-            }
+        for (const p of sampleHalfEdgeUniform(h, EDGE_SAMPLES, result).slice(1, -1)) {
+            if (!onA(p) && !onB(p)) return { code: 'fidelity:edge-off-surface', id: h.id, at: p.toArray() };
         }
     }
     return null;
