@@ -16,7 +16,7 @@ type Json = Record<string, unknown>;
 interface IdRecord { readonly id: string }
 
 const ENTITY_KEYS = ['vertices', 'halfEdges', 'faces'] as const;
-const RECORD_KEYS = new Set(['revolutions', 'loftResamples', 'loftRails', 'sweeps', 'patchFills']);
+const RECORD_KEYS = new Set(['revolutions', 'loftResamples', 'loftRails', 'sweeps', 'patchFills', 'carriers', 'carrierOfFace', 'carrierOfHalfEdge']);
 
 /** The snapshot's records by id, per record array (built once per snapshot). */
 const byIdCache = new WeakMap<readonly IdRecord[], Map<string, IdRecord>>();

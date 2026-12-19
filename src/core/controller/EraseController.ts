@@ -49,6 +49,7 @@
  * leaving the bounded face ALIVE with a broken `.next` loop and a
  * dangling rail descriptor (the identical earlier corruption shape).
  */
+import { tallyEngine } from '../arrangement/EngineTally';
 import { detachWire, isDetachedWire, removeFromRing } from '../half-edge/VertexRing';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
@@ -115,6 +116,7 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
     // legacy path runs unchanged — when any target is off-plane/curved,
     // or the plane fails the purity gate (solids, entangled 3D geometry).
     const routed = tryArrangementErase(mesh, ids, keepUnhealed);
+    tallyEngine(routed ? 'erase:routed' : 'erase:legacy');
     if (routed) {
         routed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
         return routed;

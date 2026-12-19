@@ -115,6 +115,7 @@ export function cloneMeshInto(src: HalfEdgeMesh, out: HalfEdgeMesh): boolean {
             || s.semanticType === 'roof' || s.semanticType === 'undefined') f.semanticType = s.semanticType;
         if (s.lid) f.lid = true;
         if (s.recognized) f.recognized = cloneRecognized(s.recognized);
+        if (s.source) f.source = s.source;
         if (s.lineage) { const lineage = parseEntityLineage(cloneEntityLineage(s.lineage)); if (lineage) f.lineage = lineage; }
         if (s.tags) { const tags = parseTagSet(tagSetToJSON(s.tags)); if (tags) f.tags = tags; }
         if (s.hidden) { f.hidden = true; markMayHide(out); }

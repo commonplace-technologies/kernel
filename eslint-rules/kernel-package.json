@@ -308,6 +308,7 @@
     ],
     "memberFiles": [
       "src/core/paperFitApi.ts",
+      "src/core/simplifyMeshApi.ts",
       "src/core/stlApi.ts",
       "src/core/surfaceFitApi.ts"
     ],

@@ -32,6 +32,7 @@ import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
 import { hypot3 } from '../math/hypot';
 import { scaleGlueGaps } from './GluedSeam';
+import { scaleFaceSourceGaps } from './FaceSource';
 
 /**
  * A stored tolerance worth keeping: a finite number above zero.
@@ -137,6 +138,7 @@ const toleranceOpsPart = kernelPart('tolerance-ops', async () => {
 export function scaleTolerances(mesh: HalfEdgeMesh, m: Matrix4, moved?: ReadonlySet<string>): void {
     ops?.scaleTolerances(mesh, m, moved);
     scaleGlueGaps(mesh, m, moved); // ADR-308: a glued seam's gap scales with the model
+    scaleFaceSourceGaps(mesh, m, moved); // so does a fitted face's gap (`FaceSource.ts`)
 }
 
 // ─── Validator rule 35, loaded on demand ─────────────────────────────

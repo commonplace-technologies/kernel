@@ -668,7 +668,11 @@ export class StateChangeCommand implements Command {
      */
     rerecordAfterState(): void {
         if (this.afterState === null) return;
+        const was = this.afterState;
         this.afterState = takeCheckpoint(this.mesh);
+        // The mesh stands at it: the next undo and redo write back only what changed.
+        replay?.side.rebase?.(this.mesh, was, this.afterState);
+        standsAtNow(this.mesh, this.afterState);
         this.delta = null;
     }
 

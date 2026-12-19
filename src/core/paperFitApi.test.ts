@@ -253,6 +253,22 @@ describe('paperFit', () => {
         laysFlat(r.mesh);
     });
 
+    it('draws a wide cone piece\'s outline on the mesh, not across a stretch it thinned', () => {
+        // A square on a cone of half angle 80° (nearly flat), its near side 0.5 from the apex: that side turns
+        // about 127° round the axis. A face's side is a line in (angle, place along the generator), which there
+        // bows well off the chord between its ends, so thinning the outline must read the side as drawn.
+        const c = 1 / Math.tan((80 * Math.PI) / 180), gap = 0.02;
+        const m = grid((u, v) => { const x = 0.5 + 2 * u, y = -1 + 2 * v; return { x, y, z: c * Math.hypot(x, y) }; }, 12);
+        const r = paperFit(m, { gap });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.map((p) => p.surface.kind)).toEqual(['cone']);
+        expect(r.pieces[0].asTriangles).toBeUndefined();
+        // Before, the thinned near side stood 4 gaps off the mesh's outline, and the mesh 2.5 gaps off the face.
+        expect(r.distances.outline).toBeLessThanOrEqual(gap);
+        expect(r.distances.fromMesh).toBeLessThanOrEqual(gap);
+        laysFlat(r.mesh);
+    }, 60_000);
+
     it('holds to the kinds it is given', () => {
         const half = grid((u, v) => ({ x: Math.cos(u * Math.PI), y: Math.sin(u * Math.PI), z: v }), 24, 4);
         const r = paperFit(half, { gap: 0.02, kinds: ['plane'] });
@@ -262,6 +278,30 @@ describe('paperFit', () => {
         expect(r.largestDistance).toBeLessThanOrEqual(0.02);
         laysFlat(r.mesh);
     });
+
+    it('holds to the kinds it is given where a piece is flat', () => {
+        // Without 'plane', a flat side is a cylinder or cone bent too little to stand off it, not a plane.
+        for (const kinds of [['cylinder'], ['cone'], ['cylinder', 'cone']] as const) {
+            const r = paperFit(boxSoup(1, 1, 1), { gap: 0.001, kinds });
+            if (!r.ok) throw new Error(r.error.message);
+            expect(r.pieces).toHaveLength(6);
+            for (const p of r.pieces) {
+                expect(kinds).toContain(p.surface.kind);
+                expect(p.asTriangles).toBeUndefined();
+            }
+            expect(r.largestDistance).toBeLessThanOrEqual(0.001);
+            laysFlat(r.mesh);
+        }
+        // A prism's flat sides, cones only.
+        const n = 48, rows = 4, points: P[] = [], triangles: [number, number, number][] = [];
+        for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) points.push({ x: 10 * Math.cos((2 * Math.PI * i) / n), y: 10 * Math.sin((2 * Math.PI * i) / n), z: j / rows });
+        const at = (j: number, i: number): number => j * n + (i % n);
+        for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) triangles.push([at(j, i), at(j, i + 1), at(j + 1, i + 1)], [at(j, i), at(j + 1, i + 1), at(j + 1, i)]);
+        const r = paperFit({ points, triangles }, { gap: 0.05, kinds: ['cone'] });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.every((p) => p.surface.kind === 'cone')).toBe(true);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.05);
+    }, 60_000);
 
     it('refuses a mesh it cannot read, and a gap that is not positive', () => {
         const none = paperFit({ points: [], triangles: [] }, { gap: 0.1 });
