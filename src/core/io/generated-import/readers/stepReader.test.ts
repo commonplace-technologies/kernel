@@ -269,4 +269,25 @@ describe('OpenCASCADE\'s STEP', () => {
         expect(surfaces.open).toBe(true);
         expect(surfaces.mesh.faces.size).toBe(1);
     }, 60_000);
+
+    it('a hidden layer that holds the surfaces beside a solid hides the surfaces, not the solid', () => {
+        // As NIST CTC 04 (AP242) writes its construction surface 'Fill.1', and its
+        // construction planes, on an invisible layer '-1'.
+        const text = occt('box-square-hole').text;
+        const at = text.lastIndexOf('ENDSEC;');
+        const sheet = [
+            "#9001 = OPEN_SHELL('',(#17));",
+            "#9002 = SHELL_BASED_SURFACE_MODEL('Fill.1',(#9001));",
+            "#9003 = MANIFOLD_SURFACE_SHAPE_REPRESENTATION('',(#9002),#645);",
+            "#9004 = SHAPE_REPRESENTATION_RELATIONSHIP('','',#10,#9003);",
+            "#9005 = PRESENTATION_LAYER_ASSIGNMENT('-1','Layer -1',(#9002));",
+            "#9006 = INVISIBILITY((#9005));",
+        ].join('\n');
+        const ir = readStep(bytes(`${text.slice(0, at)}${sheet}\n${text.slice(at)}`)).ir;
+        expect(ir.layers).toEqual([{ id: 'l0', name: '-1', visible: false }]);
+        const [solid, surfaces] = ir.definitions;
+        expect(surfaces.name).toMatch(/ surfaces$/);
+        expect(ir.instances.find((i) => i.definition === solid.id)!.layers).toBeUndefined();
+        expect(ir.instances.find((i) => i.definition === surfaces.id)!.layers).toEqual(['l0']);
+    });
 });
