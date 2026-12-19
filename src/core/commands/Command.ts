@@ -61,6 +61,13 @@ export interface Command {
      */
     rerecordAfterState?(): void;
     /**
+     * Read the model's records into the after-state again, keeping its
+     * entities, after a pass that changed only those records (the
+     * carriers); `false` when it cannot, and {@link refreshAfterState} is
+     * called instead.
+     */
+    refreshRecords?(): boolean;
+    /**
      * Drop whatever the command keeps only so its next
      * undo or redo is quick, keeping its delta. The command manager calls it once
      * the command is no longer on top of a stack. Optional.

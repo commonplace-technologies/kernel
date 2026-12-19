@@ -113,11 +113,12 @@ function onPlane(points: readonly Vector3[], normal: readonly [number, number, n
 }
 
 /** An id not yet taken: `base`, else `base` with a counter. */
-function idMaker(taken: Set<string>): (base: string) => string {
+function idMaker(isTaken: (id: string) => boolean): (base: string) => string {
+    const made = new Set<string>();
     return (base) => {
         let id = base;
-        for (let k = 1; taken.has(id); k++) id = `${base}c${k}`;
-        taken.add(id);
+        for (let k = 1; made.has(id) || isTaken(id); k++) id = `${base}c${k}`;
+        made.add(id);
         return id;
     };
 }
@@ -222,10 +223,11 @@ export function syncedCarriers(
     }
     const band = carrierBand();
     const known = (id: string): Carrier | undefined => before.carriers.get(id) ?? now.carriers.get(id);
-    const taken = new Set<string>([...before.carriers.keys(), ...now.carriers.keys()]);
-    const newId = idMaker(taken);
-    const out = new Map<string, Carrier>();
-    const ofFace = new Map<string, string>();
+    const newId = idMaker((id) => before.carriers.has(id) || now.carriers.has(id));
+    // With `dirt` the table starts as the one the step began with, and only
+    // what the edit touched is read again; else it is built whole.
+    const out = new Map<string, Carrier>(dirt ? before.carriers : []);
+    const ofFace = new Map<string, string>(dirt ? before.ofFace : []);
     const ofHalfEdge = new Map<string, string>();
     const read = (face: Face): FlatFaceReading | null => {
         let r = readings.get(face);
@@ -258,25 +260,44 @@ export function syncedCarriers(
             const c = faceCarrier(f.id) ?? (mesh.faces.get(f.id) === f ? inherited(f.id) : undefined);
             if (c !== undefined) touched.add(c);
         }
-        for (const [f, c] of before.ofFace) if (!mesh.faces.has(f)) touched.add(c);
+        // A face taken out is written too (the journal records a delete).
     }
     const isTouched = (c: string): boolean => touched === null || touched.has(c);
     const groups = new Map<string, FlatFaceReading[]>();
     const fresh: FlatFaceReading[] = [];
-    for (const face of mesh.faces.values()) {
+    // The faces to read: every face, or (with `dirt`) those the edit wrote
+    // and those on a carrier it touched.
+    let toRead: Iterable<Face> = mesh.faces.values();
+    if (dirt && touched) {
+        const regroup = new Set<Face>();
+        for (const f of dirt.faces) {
+            if (mesh.faces.get(f.id) === f) regroup.add(f);
+            else ofFace.delete(f.id);
+        }
+        if (touched.size > 0) {
+            for (const [fid, c] of before.ofFace) {
+                if (!touched.has(c)) continue;
+                const f = mesh.faces.get(fid);
+                if (f) regroup.add(f); else ofFace.delete(fid);
+            }
+            for (const c of touched) if (out.get(c)?.kind === 'plane') out.delete(c);
+        }
+        toRead = regroup;
+    }
+    const readFaces: Face[] = [];
+    for (const face of toRead) {
+        readFaces.push(face);
         const c = inherited(face.id);
         if (c !== undefined && !isTouched(c)) {
             ofFace.set(face.id, c);
             continue;
         }
         const r = read(face);
-        if (!r) continue;
+        if (!r) { ofFace.delete(face.id); continue; }
         if (c === undefined) { fresh.push(r); continue; }
         const g = groups.get(c);
         if (g) g.push(r); else groups.set(c, [r]);
     }
-    // Carriers the edit left alone stand as they were.
-    if (touched) for (const c of before.carriers.values()) if (c.kind === 'plane' && !touched.has(c.id)) out.set(c.id, c);
     const planeOf = (id: string, normal: Vector3, offset: number): PlaneCarrier => ({ kind: 'plane', id, normal: asTriple(normal), offset });
     for (const [c, members] of groups) {
         const clusters: Cluster<FlatFaceReading>[] = [];
@@ -308,12 +329,17 @@ export function syncedCarriers(
         ofFace.set(r.face.id, id);
     }
     // Ghosts: the model's own plane carriers left with no face.
+    const lostPlanes = touched
+        ? [...touched].map((c) => before.carriers.get(c)).filter((c): c is Carrier => c?.kind === 'plane' && !out.has(c.id))
+        : [...before.carriers.values(), ...[...now.carriers.values()].filter((c) => !before.carriers.has(c.id))];
     const facesOf = new Map<string, string[]>();
-    for (const table of [before, now]) {
-        for (const [f, c] of table.ofFace) {
-            if (!isTouched(c)) continue;
-            const l = facesOf.get(c);
-            if (!l) facesOf.set(c, [f]); else if (!l.includes(f)) l.push(f);
+    if (lostPlanes.some((c) => c.kind === 'plane' && !out.has(c.id))) {
+        for (const table of now === before ? [before] : [before, now]) {
+            for (const [f, c] of table.ofFace) {
+                if (!isTouched(c)) continue;
+                const l = facesOf.get(c);
+                if (!l) facesOf.set(c, [f]); else if (!l.includes(f)) l.push(f);
+            }
         }
     }
     const survivorOf = (faceId: string): string | undefined => {
@@ -326,8 +352,7 @@ export function syncedCarriers(
         }
         return undefined;
     };
-    const operandPlanes = [...now.carriers.values()].filter((c) => !before.carriers.has(c.id));
-    for (const old of [...before.carriers.values(), ...operandPlanes]) {
+    for (const old of lostPlanes) {
         if (old.kind !== 'plane' || out.has(old.id)) continue;
         const own = before.carriers.has(old.id);
         let ghost: PlaneCarrier = { ...old, ghost: true };
@@ -353,7 +378,7 @@ export function syncedCarriers(
     let dirtyEdges: Set<HalfEdge> | null = null;
     if (dirt && touched) {
         dirtyEdges = new Set(dirt.halfEdges);
-        for (const face of mesh.faces.values()) {
+        for (const face of readFaces) {
             const c = ofFace.get(face.id);
             if (c === undefined || !touched.has(c) && !dirt.faces.has(face)) continue;
             for (const loop of [face.outerLoop, ...face.innerLoops]) for (const h of loopHalfEdges(loop)) dirtyEdges.add(h);
@@ -403,8 +428,8 @@ export function syncedCarriers(
         if (g) g.push(e); else lineGroups.set(c, [e]);
     };
     if (touchedLines && dirtyEdges) {
-        // Untouched lines stand; their edges keep them.
-        for (const c of before.carriers.values()) if (c.kind === 'line' && !touchedLines.has(c.id)) out.set(c.id, c);
+        // Untouched lines stand (in `out` from the start); their edges keep them.
+        for (const c of touchedLines) if (out.get(c)?.kind === 'line') out.delete(c);
         for (const [h, c] of before.ofHalfEdge) if (!touchedLines.has(c) && mesh.halfEdges.has(h)) ofHalfEdge.set(h, c);
         const seen = new Set<HalfEdge>();
         const visit = (h: HalfEdge): void => {
@@ -456,11 +481,11 @@ export function syncedCarriers(
         out.set(id, lineOf(id, e, direction(e)));
         assign(id, e.h);
     }
-    for (const old of before.carriers.values()) {
-        if (old.kind !== 'line' || out.has(old.id)) continue;
+    for (const old of touchedLines ? [...touchedLines].map((c) => before.carriers.get(c)) : before.carriers.values()) {
+        if (!old || old.kind !== 'line' || out.has(old.id)) continue;
         out.set(old.id, { ...old, ghost: true });
     }
-    return new CarrierTable(out, ofFace, ofHalfEdge);
+    return new CarrierTable(out, ofFace, ofHalfEdge, before);
 }
 
 function direction(e: { readonly a: Vector3; readonly b: Vector3 }): Vector3 {

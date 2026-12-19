@@ -108,7 +108,9 @@ export function finishMeshStep(command: Command, captures: MeshStepCaptures): vo
         // The carriers follow the faces the step cut, merged and built
         // (`CarrierSync.ts`), last: they read the faces as they now stand.
         const carriers = captures ? syncCarriers(captures[0], captures[7], closeStepLineage(captures[8])) : false;
-        if (fix || curves.length > 0 || followed > 0 || carriers) command.refreshAfterState();
+        if (fix || curves.length > 0 || followed > 0) command.refreshAfterState();
+        // The carriers alone: the after-state keeps its entities (so its diff stays local).
+        else if (carriers && !command.refreshRecords?.()) command.refreshAfterState();
     } else if (captures) {
         // A command whose after-state was built before it ran: what the
         // work noted is in the log around the step (a verb's), if any.

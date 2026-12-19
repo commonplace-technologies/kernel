@@ -295,10 +295,15 @@ function diffCollection(before: readonly EntityRecord[], after: readonly EntityR
     return { changes, order: after.map(r => r.id), baseOrder: before.map(r => r.id) };
 }
 
+/** The collections the journal checkpoint builds. */
+const isEntityKey = (key: string): boolean => key === 'vertices' || key === 'halfEdges' || key === 'faces';
+
 /**
- * Whether every record collection of `after` was built from `before`'s by
- * the journal (`JournalCheckpoint.ts`): their diff then costs what changed,
- * not the model.
+ * Whether every entity collection of `after` (each record array the journal
+ * checkpoint builds, `JournalCheckpoint.ts`) was built from `before`'s:
+ * their diff then costs what changed, not the model. Collections the model
+ * keeps beside its entities (the carriers) are read whole and are not
+ * asked: a caller reads the entities' changes only.
  * @internal
  */
 export function diffIsLocal(before: unknown, after: unknown): boolean {
@@ -306,7 +311,7 @@ export function diffIsLocal(before: unknown, after: unknown): boolean {
     const a = (after ?? {}) as Json;
     let any = false;
     for (const key of Object.keys(a)) {
-        if (!isCollection(a[key])) continue;
+        if (!isCollection(a[key]) || !isEntityKey(key)) continue;
         if (!builtFrom(a[key], b[key])) return false;
         any = true;
     }
