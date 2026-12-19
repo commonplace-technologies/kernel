@@ -189,6 +189,20 @@ export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol
     return moved.size;
 }
 
+/**
+ * {@link snapCornersOntoFaces} both ways: `a`'s corners onto `b`'s faces,
+ * then `b`'s onto `a`'s. `models` holds each face's model as the caller
+ * read it; a face of `a` is read again once its corners moved. Returns
+ * the corners moved.
+ * @internal
+ */
+export function snapCornersBothWays(a: HalfEdgeMesh, b: HalfEdgeMesh, tol: number, models: Map<Face, ReturnType<typeof faceModel>>): number {
+    const modelOf: ModelOf = (mesh, f) => models.get(f) ?? faceModel(f, { faces: mesh.faces });
+    const movedA = snapCornersOntoFaces(a, b, tol, modelOf);
+    if (movedA > 0) for (const f of a.faces.values()) models.delete(f);
+    return movedA + snapCornersOntoFaces(b, a, tol, modelOf);
+}
+
 /** Re-index what the moves touched. */
 function reindex(mesh: HalfEdgeMesh, moved: ReadonlySet<Vertex>): void {
     const faces = new Set<Face>();
