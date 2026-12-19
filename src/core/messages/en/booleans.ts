@@ -65,10 +65,6 @@ export const BOOLEANS_EN = {
     'self-crossing.hint#revolve': { message: 'Move the axis so that no two points of the profile lie at the same height and distance from it.' },
     'self-crossing.hint#developableBrush': { message: 'Draw the two rails so they do not wind around each other.' },
     // A Boolean refused (MeshBoolean, BooleanGroups).
-    'boolean.join-loading': {
-        message: 'The result shares an edge between two solids, and the part of the kernel that joins them is still loading.',
-        detail: 'Try again in a moment.',
-    },
     'boolean.no-faces': { message: 'One of the selected solids has no faces.' },
     'boolean.untessellated': { message: 'A selected solid could not be turned into triangles for the operation.' },
     'boolean.failed': { message: 'These solids could not be combined, so the model was left unchanged.' },

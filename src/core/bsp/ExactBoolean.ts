@@ -138,7 +138,7 @@ export type ExactBooleanRefusal =
     | { stage: 'select'; reason: 'empty-result' }
     | {
         stage: 'sew';
-        reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
+        reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
             | 'touches-itself' | 'seams-cross';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
