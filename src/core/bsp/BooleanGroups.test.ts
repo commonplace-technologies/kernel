@@ -29,6 +29,7 @@ import { loadExactBooleanEngine, meshUnion } from './MeshBoolean';
 import type { BooleanOp } from './Recombine';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
+import { RADIAL_FRAMES, twoBoxesSharingAnEdge } from '../half-edge/RadialFixtures.testutil';
 
 beforeAll(async () => {
     await Promise.all([
@@ -124,13 +125,26 @@ describe('Boolean clusters: a shell turned inside out on its own', () => {
 describe('Boolean clusters: solids that touch along an edge', () => {
     // Fuzz hunt bucket 8365c9b4ee: two boxes of one operand touching along
     // an edge, united with a box far off. The uncut cluster came back with
-    // the edge as two twin pairs and no ring, the two solids pinched at its
-    // ends: a push of one then dragged the other's corner.
-    it('a cluster kept uncut keeps the edge as two uses of one edge', () => {
+    // the edge as two twin pairs between the same vertices, the two solids
+    // pinched at its ends: a push of one then dragged the other's corner.
+    // Solids that only touch along an edge share nothing (ADR-110 as
+    // amended 2026-12-19): each keeps its own ends.
+    it('a cluster kept uncut keeps the two solids apart, each with its own ends', () => {
         const touching = meshUnion(box([1, 0.5, 0], [1.5, 1, 0.5]), box([1, -0.5, 0.5], [1.5, 0.5, 1]), { exactFirst: true });
         if (!touching.ok) throw new Error(touching.reason);
-        expect(meshStoresRadialRing(touching.mesh)).toBe(true);
+        expect(meshStoresRadialRing(touching.mesh)).toBe(false);
         const r = meshUnion(touching.mesh, box([-20, 0, 0], [-19.5, 0.5, 0.5]), { exactFirst: true });
+        if (!r.ok) throw new Error(r.reason);
+        expect(r.engine?.used).toBe('exact');
+        expect(pinchedVertices(r.mesh)).toEqual([]);
+        expect(meshStoresRadialRing(r.mesh)).toBe(false);
+        expect(r.mesh.vertices.size).toBe(24);
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+    }, 120_000);
+
+    it('two boxes drawn onto one edge, kept uncut, keep the edge as two uses of one edge', () => {
+        const { mesh } = twoBoxesSharingAnEdge(RADIAL_FRAMES['axis-aligned']);
+        const r = meshUnion(mesh, box([-20, 0, 0], [-19.5, 0.5, 0.5]), { exactFirst: true });
         if (!r.ok) throw new Error(r.reason);
         expect(r.engine?.used).toBe('exact');
         expect(pinchedVertices(r.mesh)).toEqual([]);

@@ -494,6 +494,8 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // (a short box against a tall one's edge) joins nothing now:
             // the heal takes it back out where it is collinear.
             for (const v of [a0, a1, b0, b1]) seamVertices.add(v);
+            // In one shell, the two copies are a solid touching itself along the line: refused below.
+            touching.push([b0, straight ? a0 : a1], [b1, straight ? a1 : a0]);
             continue;
         }
         const straight = endsStraight(pr, op, a0, a1, b0, b1);
