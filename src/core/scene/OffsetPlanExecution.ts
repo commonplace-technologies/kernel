@@ -34,7 +34,7 @@ import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
-import { finelyCrossingAround, selfTouchingAround } from './FineLoopCrossing';
+import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -634,8 +634,18 @@ export function executeOffsetPlan(
             // pushed along its own surface's normals.
             const rail = trimmedRailImplOrNull()?.offset;
             if (!rail) return { committed: false, validated: false };
+            const tangledBefore = finelyTangledAround(mesh, mesh.getFaceVertices(face, 'outer'));
+            const unmoved = mesh.toJSON();
             try {
                 rail.offset(mesh, face, plan.distance);
+                // A flat face beside the wall left crossing itself under rule 8g's band, its corner slid a
+                // fraction of a micron past the line it slides on (fuzz hunt bucket d288001ffe, run 73):
+                // a sliver as narrow folded out to a corner is joined; any other, the outline would change.
+                joinFoldedCorners(mesh, mesh.getFaceVertices(face, 'outer'));
+                if ([...finelyTangledAround(mesh, mesh.getFaceVertices(face, 'outer'))].some((id) => !tangledBefore.has(id))) {
+                    mesh.fromJSON(unmoved);
+                    throw outlineWouldChange();
+                }
                 return { committed: true, validated: false };
             } catch (err) {
                 if (opts.startState) restoreStart(mesh, opts.startState);
