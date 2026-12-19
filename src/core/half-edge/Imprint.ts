@@ -1515,7 +1515,8 @@ function applyPlan(
         }
         // An end on a wire an earlier cut left in the face (its own end free): the wire split there (DeepCAD 0031-00316496).
         const onWire = best ? undefined : mesh.spatialIndex.query(p, tol).map((c) => (c.type === 'edge' ? mesh.halfEdges.get(c.id) : undefined)).find((h) => !!h && isDetachedWire(h) && onEdgeInterior(mesh, h, p, tol) && pieces.includes(faceHoldingWire(mesh, h)!));
-        const v = best ?? (onWire ? splitEdgeForImprint(mesh, onWire, p) : mesh.addVertex(p.clone()));
+        // A free end made on a flat face within the tolerance of its plane lies on it: a corner of the other operand off it would tilt a short wire out of the face (fuzz hunt 2af00a2824, a moved box corner 1e-6 under a cylinder's cap).
+        const pl = host.kind === 'flat' ? host.model?.plane : null, off = pl ? pl.d - pl.n.dot(p) : 0, v = best ?? (onWire ? splitEdgeForImprint(mesh, onWire, p) : mesh.addVertex(pl && Math.abs(off) <= tol ? p.clone().addScaledVector(pl.n, off) : p.clone()));
         if (!best && !onWire) fresh.add(v);
         made.push(v);
         return v;
