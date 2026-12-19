@@ -12,6 +12,7 @@
  * index and asks these per candidate, or screens with a bounding box.
  * @internal
  */
+import type { EdgeId, FaceId } from './EntityIdTypes';
 import { Ray, Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { raycastFace } from './RuledSurface';
@@ -48,7 +49,7 @@ export function canonical(h: HalfEdge): HalfEdge {
  */
 export interface FaceHit {
     /** The id of the face the ray meets. */
-    readonly faceId: string;
+    readonly faceId: FaceId;
     /** The point of the face's surface the ray meets. */
     readonly point: Point3;
     /** How far along the (unit) ray `point` is. */
@@ -64,7 +65,7 @@ export interface FaceHit {
  */
 export interface EdgeHit {
     /** The edge's canonical id. */
-    readonly edgeId: string;
+    readonly edgeId: EdgeId;
     /** The point of the edge nearest the ray. */
     readonly point: Point3;
     /** How far along the (unit) ray the closest approach is. */
