@@ -114,8 +114,8 @@ describe('became: what happened to each face an edit touched', () => {
         const r = await unite(meshVerbContext(a), { other: b });
         expect(r.ok && r.value?.engine).toBe('exact');
         expect(sorted(r.became.faces)).toEqual(sorted([
-            { face: topA, kind: 'merged', from: [topA, topB] },
-            { face: bottomA, kind: 'merged', from: [bottomA, bottomB] },
+            { face: topA, kind: 'merged', from: [topA, topB], fromOther: [topB] },
+            { face: bottomA, kind: 'merged', from: [bottomA, bottomB], fromOther: [bottomB] },
         ]));
     });
 
@@ -133,8 +133,8 @@ describe('became: what happened to each face an edit touched', () => {
         const u = recordFaceLineage(() => meshUnion(a, b, { exactFirst: false }));
         if (!u.value.ok) throw new Error(u.value.detail);
         const unionLines = byFace(read(u.value.mesh, u.log));
-        expect(unionLines.get(faceAt(a, 'z', 4))).toEqual({ face: faceAt(a, 'z', 4), kind: 'merged', from: [faceAt(a, 'z', 4), faceAt(b, 'z', 4)] });
-        expect(unionLines.get(faceAt(a, 'z', 0))).toEqual({ face: faceAt(a, 'z', 0), kind: 'merged', from: [faceAt(a, 'z', 0), faceAt(b, 'z', 0)] });
+        expect(unionLines.get(faceAt(a, 'z', 4))).toEqual({ face: faceAt(a, 'z', 4), kind: 'merged', from: [faceAt(a, 'z', 4), faceAt(b, 'z', 4)], fromOther: [faceAt(b, 'z', 4)] });
+        expect(unionLines.get(faceAt(a, 'z', 0))).toEqual({ face: faceAt(a, 'z', 0), kind: 'merged', from: [faceAt(a, 'z', 0), faceAt(b, 'z', 0)], fromOther: [faceAt(b, 'z', 0)] });
         for (const l of unionLines.values()) for (const id of l.from) expect(operands.has(id), id).toBe(true);
 
         const d = recordFaceLineage(() => meshDifference(a, b, { exactFirst: false }));

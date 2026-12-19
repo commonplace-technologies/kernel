@@ -308,6 +308,26 @@ export class NearestTree {
         return best <= settled ? best : Math.min(best, this.flatBound(cell, k));
     }
 
+    /** Whether some triangle lies within `r` of p: the nearest search, stopped at the first one found. */
+    within(p: V3, r: number): boolean {
+        if (this.order.length === 0) return false;
+        const px = p[0], py = p[1], pz = p[2], r2 = r * r, first = this.first, second = this.second, t = this.t, ord = this.order;
+        let top = 0, stack = this.stack;
+        stack[top++] = 0;
+        while (top > 0) {
+            const n = stack[--top];
+            if (this.boxDist2(n, px, py, pz) > r2) continue;
+            if (first[n] >= 0) {
+                for (let i = first[n], e = i + second[n]; i < e; i++) if (this.near(px, py, pz, t, 9 * ord[i]) <= r2) return true;
+                continue;
+            }
+            const l = n + 1, rt = second[n];
+            if (top + 2 > stack.length) { const grown = new Int32Array(2 * stack.length); grown.set(stack); this.stack = stack = grown; }
+            if (this.boxDist2(l, px, py, pz) < this.boxDist2(rt, px, py, pz)) { stack[top++] = rt; stack[top++] = l; } else { stack[top++] = l; stack[top++] = rt; }
+        }
+        return false;
+    }
+
     /** The nearest triangle to p and its distance; index -1 and `Infinity` for an empty set. */
     nearest(p: V3): { distance: number; index: number } {
         if (this.order.length === 0) return { distance: Infinity, index: -1 };
