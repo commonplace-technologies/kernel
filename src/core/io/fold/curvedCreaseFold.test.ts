@@ -7,15 +7,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import type { BezierCurve } from '../../half-edge/EdgeCurve';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { BezierCurve } from '@commonplace-technologies/kernel/step-support';
 import { arcFromThreePoints } from '../../math/ArcMath';
-import { railPoint } from '../../math/RailPairEval';
+import { railPoint } from '@commonplace-technologies/kernel/step-support';
 import { CURVED_FOLD_PATTERN_REL } from '../../math/tolerances/folding';
 import { buildFold } from './foldIO';
 import type { FoldDocument } from './FoldFile';
 import { foldTextFor } from './foldIO';
-import { curvedSheetPattern } from '../../verbs/curvedFoldVerb';
+import { curvedSheetPattern } from '@commonplace-technologies/kernel/step-support';
 
 const S = [[0, 0], [0.7, 0.45], [1.3, -0.45], [2, 0]];
 

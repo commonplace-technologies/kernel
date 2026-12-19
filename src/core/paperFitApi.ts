@@ -7,9 +7,9 @@
 import { runPaperFit } from './io/stl/paper/paperFit';
 import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
-import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import type { Refusal } from './kernelShapes';
-import { toDegrees, withDeprecatedNames, withEarlierValues } from './deprecatedNames';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { toDegrees, withDeprecatedNames, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 
 /**

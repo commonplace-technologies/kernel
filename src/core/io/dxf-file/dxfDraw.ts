@@ -10,19 +10,19 @@
  * left out.
  * @internal
  */
-import { radiansOperand } from '../../deprecatedNames';
-import type { MeshVerbContext } from '../../verbs/VerbCore';
-import { drawPolyline } from '../../verbs/lineVerb';
-import { drawCircle, drawEllipse } from '../../verbs/circleVerb';
-import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../../verbs/arcVerb';
-import { drawCurve } from '../../verbs/curveVerb';
-import { hypot2 } from '../../math/hypot';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { radiansOperand } from '@commonplace-technologies/kernel/step-support';
+import type { MeshVerbContext } from '@commonplace-technologies/kernel/step-support';
+import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
+import { drawCircle, drawEllipse } from '@commonplace-technologies/kernel/step-support';
+import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '@commonplace-technologies/kernel/step-support';
+import { drawCurve } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
-import type { Writable } from '../../math/Writable';
-import { METERS_PER_LENGTH_UNIT } from '../../kernelShapes';
-import { withDeprecatedNames } from '../../deprecatedNames';
+import type { Writable } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_LENGTH_UNIT } from '@commonplace-technologies/kernel/step-support';
+import { withDeprecatedNames } from '@commonplace-technologies/kernel/step-support';
 
 /** Meters per drawing unit. */
 const METERS_PER: Readonly<Record<Exclude<DxfUnits, 'unitless'>, number>> = METERS_PER_LENGTH_UNIT;

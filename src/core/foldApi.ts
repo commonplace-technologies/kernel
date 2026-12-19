@@ -7,16 +7,16 @@
  * kernel package's `HalfEdgeMesh`. The host's own import and export do not
  * load this file.
  */
-import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import type { LedgerEntry } from './io/generated-import/ledger';
-import type { LengthUnit } from './kernelShapes';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import { buildFold, foldTextFor } from './io/fold/foldIO';
-import { ReadTicker, type ReadProgress, type ReadSignal } from './io/generated-import/readControl';
-import { foldWriteLedger } from './io/writeLedger';
-import type { Refusal } from './kernelShapes';
-import { refusalFields } from './kernelShapes';
-import { withDeprecatedNames } from './deprecatedNames';
-import { say, sentences } from './messages/say';
+import { ReadTicker, type ReadProgress, type ReadSignal } from '@commonplace-technologies/kernel/step-support';
+import { foldWriteLedger } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
+import { withDeprecatedNames } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * The old name of `LengthUnit` here.

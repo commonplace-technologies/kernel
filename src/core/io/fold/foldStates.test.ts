@@ -9,12 +9,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { kernelQuery } from '../../half-edge/KernelQuery';
-import { validateMesh } from '../../half-edge/MeshValidator';
-import { meshVerbContext } from '../../commands/MeshHistory';
+import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
 import { fold } from '../../verbs/foldVerb';
-import { placeStep, storedFoldSteps } from '../../folding/FoldSequence';
-import { largestPanel } from '../../folding/planFold';
+import { placeStep, storedFoldSteps } from '@commonplace-technologies/kernel/step-support';
+import { largestPanel } from '@commonplace-technologies/kernel/step-support';
 import { readFold, writeFold } from '../../foldApi';
 import type { FoldDocument } from './FoldFile';
 import { anglesFromCoords, developFaces, keepsFaceShapes, splitCrossings } from './foldStates';

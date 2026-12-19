@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfc } from './ifcReader';
 import { readIfcBodies } from './ifcBodies';
 

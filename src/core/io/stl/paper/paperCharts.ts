@@ -15,8 +15,8 @@
  *
  * Clusters never merge across a sharp or open edge.
  */
-import { hypot3 } from '../../../math/hypot';
-import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support';
 import { liesFlat } from './paperDevelop';
 import { distanceTo, fitDevelopable, misfacing, type Developable, type Fit, type Patch } from './paperSurface';
 import { triNormal, vtx, type MeshTopology } from './paperMesh';

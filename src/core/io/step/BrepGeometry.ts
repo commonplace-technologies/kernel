@@ -14,33 +14,33 @@
  *
  * @module
  */
-import { chainPoint, ruledChainRails } from '../../half-edge/RuledChain';
-import { Matrix3, Matrix4, Vector3 } from '../../math/linear';
-import { matrix4Determinant } from '../../math/PinnedThreeMath';
-import type { Face, HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import type { ArcCurve, SurfaceTrim } from '../../half-edge/EdgeCurve';
-import { arcHalfEdgeWalksForward } from '../../half-edge/DevelopedArcHost';
+import { chainPoint, ruledChainRails } from '@commonplace-technologies/kernel/step-support';
+import { Matrix3, Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { matrix4Determinant } from '@commonplace-technologies/kernel/step-support';
+import type { Face, HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { ArcCurve, SurfaceTrim } from '@commonplace-technologies/kernel/step-support';
+import { arcHalfEdgeWalksForward } from '@commonplace-technologies/kernel/step-support';
 // The writer reads the developed-arc chunk directly (it is not lazy here),
 // as the polyhedral composer does.
-import { DEVELOPED_ARC_IMPL } from '../../half-edge/DevelopedArcTrim';
-import { selfLoopArcForward, tessellateFaceBoundaryAllLoops, tessellateHalfEdge } from '../../half-edge/EdgeTessellation';
-import { normalAt, resolveRailBFlip, isEffectivelyPlanar } from '../../half-edge/RuledSurface';
-import { parametricCurveOf } from '../../half-edge/CurvedEdgeOps';
-import { sampleHalfEdgeAtParameters } from '../../half-edge/EdgeTessellation';
-import { gridPoint, projectToGrid, tangentDevelopableRails, toUnit, type GridSurfaceValue } from '../../math/GridSurface';
-import { railPairNormal, railPairPoint, railPoint, type RailCurveValue, type RailPairValue } from '../../math/RailPairEval';
-import { circularRailPair } from '../../math/RailPairCircular';
+import { DEVELOPED_ARC_IMPL } from '@commonplace-technologies/kernel/step-support';
+import { selfLoopArcForward, tessellateFaceBoundaryAllLoops, tessellateHalfEdge } from '@commonplace-technologies/kernel/step-support';
+import { normalAt, resolveRailBFlip, isEffectivelyPlanar } from '@commonplace-technologies/kernel/step-support';
+import { parametricCurveOf } from '@commonplace-technologies/kernel/step-support';
+import { sampleHalfEdgeAtParameters } from '@commonplace-technologies/kernel/step-support';
+import { gridPoint, projectToGrid, tangentDevelopableRails, toUnit, type GridSurfaceValue } from '@commonplace-technologies/kernel/step-support';
+import { railPairNormal, railPairPoint, railPoint, type RailCurveValue, type RailPairValue } from '@commonplace-technologies/kernel/step-support';
+import { circularRailPair } from '@commonplace-technologies/kernel/step-support';
 import { recognizedAnalytic } from './RecognizedExport';
 import { exactTrimCurve } from './StepTrimExact';
-import { fitRailToSamples, offsetRailPair } from '../../math/RailPairSurface';
-import { TOLERANCES } from '../../math/KernelTolerances';
+import { fitRailToSamples, offsetRailPair } from '@commonplace-technologies/kernel/step-support';
+import { TOLERANCES } from '@commonplace-technologies/kernel/step-support';
 import {
     compatibleRails, curveNurbs, evalNurbs, fitCurve, fitCurves, fitPolyline, fitSurface, reverseNurbs,
     tangentDevelopableRailNurbs, type Nurbs,
 } from './StepNurbs';
-import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
-import { IO_LENGTH_FLOOR, NURBS_DIFFERENCE_STEP } from '../../math/tolerances/io';
-import { hypot3 } from '../../math/hypot';
+import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { IO_LENGTH_FLOOR, NURBS_DIFFERENCE_STEP } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A tensor-product NURBS surface: `rows[i][j]`, `i` along u, `j` along v,

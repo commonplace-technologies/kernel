@@ -10,8 +10,8 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../kernel';
-import { Vector3 } from '../../math/linear';
-import { loadKernel } from '../../kernelLoad';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { loadKernel } from '@commonplace-technologies/kernel/step-support';
 import { readStl, writeStl } from '../../stlApi';
 import { build } from '../../tests/fuzz/step-round-trip/stepCases.testutil';
 

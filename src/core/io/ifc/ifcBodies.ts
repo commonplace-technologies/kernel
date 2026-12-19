@@ -6,29 +6,29 @@
  * is reported, with the Boolean's reason; nothing is approximated.
  * @internal
  */
-import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '../../bsp/MeshBoolean';
-import { emptyRefitReport } from '../../bsp/RefitReportStart';
-import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '@commonplace-technologies/kernel/step-support';
+import { emptyRefitReport } from '@commonplace-technologies/kernel/step-support';
+import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import type { CurveSet } from './ifcSweptDisk';
 import type { SweptDiskMemo } from './ifcSweptDiskBuild';
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '../generated-import/checkedImport';
-import type { ReadShare } from '../generated-import/readWorker';
-import { ReadTicker, type ReadControl } from '../generated-import/readControl';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from '../generated-import/ImportIR';
-import type { BuiltDefinition } from '../generated-import/buildFromImportIR';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { readStepFile } from '../StepFile';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
+import type { ReadShare } from '@commonplace-technologies/kernel/step-support';
+import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from '@commonplace-technologies/kernel/step-support';
+import type { BuiltDefinition } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile } from '@commonplace-technologies/kernel/step-support';
 import { IfcDocument } from './ifcDocument';
 import { checkElements } from './ifcElementChecks';
 import { readIfcFile, type IfcStats } from './ifcReader';
 import type { IfcSelect } from './ifcSelect';
-import type { LengthUnit } from '../../kernelShapes';
-import type { Body } from '../../kernelShapes';
-import type { Refusal } from '../../kernelShapes';
-import { refusalFields } from '../../kernelShapes';
-import type { Writable } from '../../math/Writable';
-import { say, sentences } from '../../messages/say';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import type { Body } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
+import type { Writable } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How to read: `document: false` reads the bodies alone; `select` builds

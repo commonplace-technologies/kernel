@@ -10,16 +10,16 @@
  * beside it are open edges.
  * @internal
  */
-import { loadMesh } from '../../../half-edge/MeshDocument';
-import { validateMesh } from '../../../half-edge/MeshValidator';
-import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
+import { loadMesh } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import { mergeSmall, sharpRegions, topology, vtx, type TriMesh } from './paperMesh';
 import { narrowerThan } from './paperNarrow';
 import { paperPieces, type PaperPiece } from './paperParts';
 import { distanceTo, tighten, type Developable } from './paperSurface';
 import { weld } from './paperWeld';
 import { dist, type V3 } from '../stlMath';
-import { say, sentences } from '../../../messages/say';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface PaperFitSettings {

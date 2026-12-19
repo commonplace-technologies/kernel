@@ -29,9 +29,9 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../kernel';
-import { Vector3 } from '../../math/linear';
-import { loadKernel } from '../../kernelLoad';
-import type { Body } from '../../kernelShapes';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { loadKernel } from '@commonplace-technologies/kernel/step-support';
+import type { Body } from '@commonplace-technologies/kernel/step-support';
 import { readStl, writeStl, type StlReadResult } from '../../stlApi';
 import { build, similarity, type Case } from '../../tests/fuzz/step-round-trip/stepCases.testutil';
 

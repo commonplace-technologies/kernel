@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { paperFit } from './paperFitApi';
 import { unfold } from './kernelApi';
-import { validateMesh } from './half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import type { SurfaceFitPatch } from './surfaceFitApi';
 
 type P = { x: number; y: number; z: number };

@@ -9,9 +9,9 @@
  * across its longest extent, and each half is developed again on the same
  * surface, until every piece lies flat without overlap.
  */
-import { RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
-import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
-import { hypot2, hypot3 } from '../../../math/hypot';
+import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { projectTo, type Developable } from './paperSurface';
 import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';

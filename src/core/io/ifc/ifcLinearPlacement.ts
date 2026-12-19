@@ -13,9 +13,9 @@
  * Refused by name: a distance along given as a nonzero parameter value,
  * and the pre-release (IFC 4.3 RC) form of the entity.
  */
-import type { StepEntity, StepValue } from '../StepFile';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
-import { hypot3 } from '../../math/hypot';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { IfcUnsupported, mul, num, type IfcModel, type Mat4, type V3 } from './ifcModel';
 

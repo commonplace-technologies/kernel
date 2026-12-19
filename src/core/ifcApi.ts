@@ -16,9 +16,9 @@ import {
 import type { IfcStats as IfcStatsImpl } from './io/ifc/ifcReader';
 import type { IfcCrsInfo as IfcCrsInfoImpl, IfcGeoreference as IfcGeoreferenceImpl, IfcMapConversionInfo as IfcMapConversionInfoImpl } from './io/ifc/ifcGeoreference';
 import type { IfcSelect as IfcSelectImpl, IfcSelectCandidate as IfcSelectCandidateImpl, IfcSelectPlace as IfcSelectPlaceImpl } from './io/ifc/ifcSelect';
-import { loadKernel } from './kernelLoad';
-import { readOnWorker, serveReadsOn, type ReadSpread } from './io/generated-import/readWorker';
-import type { WorkerScope } from './workerApi';
+import { loadKernel } from '@commonplace-technologies/kernel/step-support';
+import { readOnWorker, serveReadsOn, type ReadSpread } from '@commonplace-technologies/kernel/step-support';
+import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
 import {
     IfcDocument as IfcDocumentClass,
     readIfcDocument as readIfcDocumentImpl,
