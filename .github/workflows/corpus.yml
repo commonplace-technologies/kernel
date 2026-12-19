@@ -41,8 +41,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [abc-0007, abc]
-        variant: [main, r644, r639]
+        include:
+          - { suite: abc-0007, variant: main }
+          - { suite: abc-0007, variant: r644 }
+          - { suite: abc-0007, variant: r639 }
+          - { suite: abc, variant: main }
+          - { suite: abc, variant: r644 }
+          - { suite: abc-0007, variant: at-83ace4a }
+          - { suite: abc-0007, variant: at-0617fb6 }
+          - { suite: abc-0007, variant: at-2d587fa }
+          - { suite: abc-0007, variant: at-c98d4df }
+          - { suite: abc-0007, variant: at-f2da8ce }
+          - { suite: abc-0007, variant: at-c4d0167 }
+          - { suite: abc-0007, variant: at-129720c }
+          - { suite: abc-0007, variant: at-e2dac6d }
+          - { suite: abc-0007, variant: at-43260fd }
+          - { suite: abc-0007, variant: at-da8c062 }
+          - { suite: abc-0007, variant: at-2cb77b2 }
+          - { suite: abc-0007, variant: at-4ad54b3 }
+          - { suite: abc-0007, variant: at-29ca064 }
+          - { suite: abc-0007, variant: at-f6bc491 }
+          - { suite: abc-0007, variant: at-9cbec26 }
+          - { suite: abc-0007, variant: at-c4fe28d }
+          - { suite: abc-0007, variant: at-eed9701 }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -55,8 +76,12 @@ jobs:
           V: ${{ matrix.variant }}
         run: |
           git config user.email ci@example.invalid; git config user.name ci
-          case "$V" in r644) S=291f8eaf;; r639) S=5568b4a0;; esac
-          git revert --no-edit "$S"
+          cp scripts/corpus/debug-ledger.ts "$RUNNER_TEMP/"
+          case "$V" in
+            r644) git revert --no-edit 291f8eaf;;
+            r639) git revert --no-edit 5568b4a0;;
+            at-*) git fetch -q --depth=80 origin main; git checkout -q "${V#at-}"; echo "CORPUS_ONLY=00073215" >> "$GITHUB_ENV";;
+          esac
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -70,10 +95,9 @@ jobs:
       - name: Run the cases
         env:
           CORPUS_JOBS: 4
-          CORPUS_ONLY: 00072947,00073215,00076043,00068139,00068761
           CORPUS_SUMMARY: ${{ runner.temp }}/corpus-summary.json
-        run: node scripts/corpus/run.mjs ${{ matrix.suite }} || true
+        run: CORPUS_ONLY="${CORPUS_ONLY:-00072947,00073215,00076043,00068139,00068761}" node scripts/corpus/run.mjs ${{ matrix.suite }} || true
       - name: Print outcomes
         run: |
           node -e 'const s=require(process.argv[1]); console.log(JSON.stringify(s,null,1).slice(0,60000))' "${{ runner.temp }}/corpus-summary.json" || true
-          TSX_TSCONFIG_PATH=config/tsconfig.app.json node --import tsx scripts/corpus/debug-ledger.ts ${{ matrix.suite }} 00076043 00068139 00068761 2>&1 | grep '^@@' || true
+          TSX_TSCONFIG_PATH=config/tsconfig.app.json node --import tsx "$RUNNER_TEMP/debug-ledger.ts" ${{ matrix.suite }} 00076043 00068139 00068761 2>&1 | grep '^@@' || true
