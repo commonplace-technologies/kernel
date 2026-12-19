@@ -83,15 +83,23 @@ export class CarrierTable {
     readonly ofFace: ReadonlyMap<string, string>;
     /** The line carrier of each half-edge on one, by half-edge id (both halves of an edge). */
     readonly ofHalfEdge: ReadonlyMap<string, string>;
+    /**
+     * The saved assignment records by id, shared down a chain of tables
+     * derived one from another, so an unchanged assignment saves as the
+     * same object (`carrierTableToJSON`).
+     */
+    readonly records: Map<string, { id: string; carrier: string }>;
 
     constructor(
         carriers: ReadonlyMap<string, Carrier> = new Map(),
         ofFace: ReadonlyMap<string, string> = new Map(),
         ofHalfEdge: ReadonlyMap<string, string> = new Map(),
+        from?: CarrierTable,
     ) {
         this.carriers = carriers;
         this.ofFace = ofFace;
         this.ofHalfEdge = ofHalfEdge;
+        this.records = from && from !== NO_CARRIERS ? from.records : new Map();
     }
 
     /** Whether the table holds nothing. */
@@ -129,7 +137,8 @@ export function sameCarrierTable(a: CarrierTable, b: CarrierTable): boolean {
     for (const [k, v] of a.ofHalfEdge) if (b.ofHalfEdge.get(k) !== v) return false;
     for (const [k, v] of a.carriers) {
         const w = b.carriers.get(k);
-        if (!w || JSON.stringify(carrierToRecord(v)) !== JSON.stringify(carrierToRecord(w))) return false;
+        if (w === v) continue;
+        if (!w || JSON.stringify(recordOf(v)) !== JSON.stringify(recordOf(w))) return false;
     }
     return true;
 }
@@ -150,11 +159,43 @@ function carrierToRecord(c: Carrier): Record<string, unknown> {
  */
 export function carrierTableToJSON(t: CarrierTable): Record<string, unknown> {
     if (t.empty) return {};
-    return {
-        carriers: [...t.carriers.values()].map(carrierToRecord),
-        carrierOfFace: [...t.ofFace].map(([id, carrier]) => ({ id, carrier })),
-        carrierOfHalfEdge: [...t.ofHalfEdge].map(([id, carrier]) => ({ id, carrier })),
+    // A table is a value: its saved form is built once, and every record
+    // that has not changed since the table it was derived from is the same
+    // object, so a checkpoint and a diff compare references.
+    let json = savedForms.get(t);
+    if (json) return json;
+    const cache = t.records;
+    const assignment = (id: string, carrier: string): { id: string; carrier: string } => {
+        let r = cache.get(id);
+        if (!r || r.carrier !== carrier) cache.set(id, r = { id, carrier });
+        return r;
     };
+    const carriers: Record<string, unknown>[] = [];
+    for (const c of t.carriers.values()) carriers.push(recordOf(c));
+    const ofFace: { id: string; carrier: string }[] = [];
+    for (const [id, c] of t.ofFace) ofFace.push(assignment(id, c));
+    const ofHalfEdge: { id: string; carrier: string }[] = [];
+    for (const [id, c] of t.ofHalfEdge) ofHalfEdge.push(assignment(id, c));
+    // Ids no longer assigned leave the cache once it is twice the table.
+    if (cache.size > 2 * (ofFace.length + ofHalfEdge.length) + 64) {
+        cache.clear();
+        for (const r of ofFace) cache.set(r.id, r);
+        for (const r of ofHalfEdge) cache.set(r.id, r);
+    }
+    json = { carriers, carrierOfFace: ofFace, carrierOfHalfEdge: ofHalfEdge };
+    savedForms.set(t, json);
+    return json;
+}
+
+/** Each table's saved form, built once. */
+const savedForms = new WeakMap<CarrierTable, Record<string, unknown>>();
+/** Each carrier's saved record, built once (carriers are values). */
+const savedRecords = new WeakMap<Carrier, Record<string, unknown>>();
+
+function recordOf(c: Carrier): Record<string, unknown> {
+    let r = savedRecords.get(c);
+    if (!r) savedRecords.set(c, r = carrierToRecord(c));
+    return r;
 }
 
 function triple(v: unknown): Triple | null {
@@ -211,5 +252,5 @@ export function releaseGhostCarriers(t: CarrierTable, ids?: Iterable<string>): C
         if (c.ghost && (!wanted || wanted.has(id))) { released++; continue; }
         carriers.set(id, c);
     }
-    return released === 0 ? t : new CarrierTable(carriers, t.ofFace, t.ofHalfEdge);
+    return released === 0 ? t : new CarrierTable(carriers, t.ofFace, t.ofHalfEdge, t);
 }
