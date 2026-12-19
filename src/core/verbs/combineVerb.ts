@@ -9,7 +9,9 @@ import type { Matrix4 } from '../math/linear';
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanOptions, type BooleanResult } from '../bsp/MeshBoolean';
 import { emptyRefitReport } from '../bsp/RefitReportStart';
 import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
-import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { newEntityId } from '../half-edge/EntityId';
+import type { VerbOperandIds } from './VerbBecame';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
 import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
 import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
@@ -78,11 +80,12 @@ function combine(
     } catch (error) {
         return noMesh(error);
     }
+    let taken: VerbOperandIds | null = null;
     return runMeshVerb(ctx, {
         name,
         codes: COMBINE_CODES,
         mesh,
-        others: [params.other],
+        operands: () => taken,
         load: [loadExactBooleanEngine],
         check: () => {
             if (params.other === mesh) throw new VerbOperandError(say('same-operand'));
@@ -91,7 +94,9 @@ function combine(
             // The exact engine first; where it refuses, the BSP engine with each
             // cut curved wall put back on its own surface (ADR-026 §G), as Bake asks.
             const refitReport = emptyRefitReport();
-            const result = op(target, params.other, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
+            const other = takeOperand(target, params.other);
+            taken = other.ids;
+            const result = op(target, other.mesh, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
             // The Boolean's own reason is the verb's code: `empty-result`,
             // `disjoint`, `numerical-failure`, `unsupported-input`,
             // `non-manifold-result`, `invalid-operand`; `exact-refused` with `exactOnly`.
@@ -103,6 +108,43 @@ function combine(
             return { engine: result.engine?.used, faceted: refitReport.stillFacetedCount };
         },
     }, run);
+}
+
+/**
+ * The other solid as the Boolean takes it in, with the ids of its faces
+ * and half-edges. Where it holds an id the model holds too (a copy loaded
+ * from a save of the model), the Boolean runs on a copy that gives each
+ * such entity a new id, and `original` maps it back: the ids in `became`
+ * then name one entity each.
+ */
+function takeOperand(target: HalfEdgeMesh, other: HalfEdgeMesh): { mesh: HalfEdgeMesh; ids: VerbOperandIds } {
+    const shared = new Map<string, string>();
+    for (const map of [other.vertices, other.halfEdges, other.faces] as ReadonlyArray<ReadonlyMap<string, unknown>>) {
+        for (const id of map.keys()) {
+            if (target.vertices.has(id) || target.halfEdges.has(id) || target.faces.has(id)) shared.set(id, newEntityId());
+        }
+    }
+    const idsOf = (mesh: HalfEdgeMesh, original?: ReadonlyMap<string, string>): VerbOperandIds => ({
+        faces: new Set(mesh.faces.keys()),
+        halfEdges: new Set(mesh.halfEdges.keys()),
+        ...(original ? { original } : {}),
+    });
+    if (shared.size === 0) return { mesh: other, ids: idsOf(other) };
+    const remap = (v: unknown): unknown => {
+        if (typeof v === 'string') return shared.get(v) ?? v;
+        if (Array.isArray(v)) return v.map(remap);
+        if (v && typeof v === 'object') {
+            const o: Record<string, unknown> = {};
+            for (const [k, x] of Object.entries(v)) o[k] = remap(x);
+            return o;
+        }
+        return v;
+    };
+    const copy = new HalfEdgeMesh();
+    copy.fromJSON(remap(other.toJSON()) as ReturnType<HalfEdgeMesh['toJSON']>);
+    const original = new Map<string, string>();
+    for (const [id, renamed] of shared) original.set(renamed, id);
+    return { mesh: copy, ids: idsOf(copy, original) };
 }
 
 /**
