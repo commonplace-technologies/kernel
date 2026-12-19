@@ -1812,7 +1812,10 @@ function unwrapTheta(l: UvLoop, mMid: number, angTol: number): UvLoop {
     return l;
 }
 
-/** The diagonal of the box of `points`; 0 for none. @internal */
+/**
+ * The diagonal of the box of `points`; 0 for none.
+ * @internal
+ */
 export function boxDiagonal(points: readonly Vec3[]): number {
     let lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
     for (const p of points) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), Math.min(lo[2], p[2])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
