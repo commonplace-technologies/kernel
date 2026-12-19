@@ -14,8 +14,8 @@
  * - a Boolean's operands' ids stay apart in `from` when they are apart in
  *   the operands, and a face made from the second operand never takes an
  *   id of the first's, even when the second was loaded from a save of the
- *   first (then the two share ids, and `from` alone cannot say which
- *   operand an id names: open, see the test);
+ *   first (then the two share ids, and `fromOther` says which operand
+ *   an id in `from` names);
  * - save and load keep every id.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -189,11 +189,11 @@ describe('became across a Boolean\'s two operands', () => {
         expect(r.ok, r.error?.code).toBe(true);
         // A face made from the copy gets an id of its own, never one of
         // A's. Its `from` names the copy's face, whose id is also one of
-        // A's: `from` alone does not say which operand a face came from
-        // when the two share ids (https://github.com/commonplace-technologies/kernel/issues/655, open: a word for the
-        // operand is a public name, held for review).
+        // A's; `fromOther` says it is the copy's.
         for (const l of r.became.faces) {
-            if (l.kind === 'made') expect(ownA.has(l.face), `${l.face} made from the cutter has the id of a face of A`).toBe(false);
+            if (l.kind !== 'made') continue;
+            expect(ownA.has(l.face), `${l.face} made from the cutter has the id of a face of A`).toBe(false);
+            expect(l.fromOther, l.face).toEqual(l.from);
         }
         const ids = faceIds(a.mesh);
         expect(new Set(ids).size).toBe(ids.length);
@@ -236,7 +236,7 @@ describe('moved and merged faces', () => {
         const r = await unite(a.ctx, { other: b.mesh });
         expect(r.ok).toBe(true);
         const merged = r.became.faces.find((l) => l.face === topA)!;
-        expect(merged).toEqual({ face: topA, kind: 'merged', from: [topA, topB] });
+        expect(merged).toEqual({ face: topA, kind: 'merged', from: [topA, topB], fromOther: [topB] });
         expect(kernelQuery(a.mesh).face(topA)!.color).toBe('#ff0000');
     });
 });

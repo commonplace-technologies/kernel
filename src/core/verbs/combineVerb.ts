@@ -11,6 +11,8 @@ import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, ty
 import { emptyRefitReport } from '../bsp/RefitReportStart';
 import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { newEntityId } from '../half-edge/EntityId';
+import type { VerbOperandIds } from './VerbBecame';
 import type { Model } from '../Model';
 import { meshOf } from '../half-edge/ModelTable';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
@@ -83,11 +85,12 @@ function combine(
     } catch (error) {
         return noMesh(error);
     }
+    let taken: VerbOperandIds | null = null;
     return runMeshVerb(ctx, {
         name,
         codes: COMBINE_CODES,
         mesh,
-        others: [other],
+        operands: () => taken,
         load: [loadExactBooleanEngine],
         check: () => {
             if (other === mesh) throw new VerbOperandError(say('same-operand'));
@@ -101,10 +104,14 @@ function combine(
             // operands (the other on a copy: it is read, never changed), so
             // the answer is the same whichever is edited.
             snapAliasedFaces(target);
-            let read = other;
-            if (aliasSnapPending(other)) {
-                read = new HalfEdgeMesh();
-                if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(other, read))) read.fromJSON(other.toJSON());
+            const operand = takeOperand(target, other);
+            taken = operand.ids;
+            let read = operand.mesh;
+            if (aliasSnapPending(read)) {
+                if (read === other) {
+                    read = new HalfEdgeMesh();
+                    if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(other, read))) read.fromJSON(other.toJSON());
+                }
                 snapAliasedFaces(read);
             }
             const result = op(target, read, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
@@ -123,6 +130,43 @@ function combine(
             return { engine: result.engine?.used, faceted: refitReport.stillFacetedCount };
         },
     }, run);
+}
+
+/**
+ * The other solid as the Boolean takes it in, with the ids of its faces
+ * and half-edges. Where it holds an id the model holds too (a copy loaded
+ * from a save of the model), the Boolean runs on a copy that gives each
+ * such entity a new id, and `original` maps it back: the ids in `became`
+ * then name one entity each.
+ */
+function takeOperand(target: HalfEdgeMesh, other: HalfEdgeMesh): { mesh: HalfEdgeMesh; ids: VerbOperandIds } {
+    const shared = new Map<string, string>();
+    for (const map of [other.vertices, other.halfEdges, other.faces] as ReadonlyArray<ReadonlyMap<string, unknown>>) {
+        for (const id of map.keys()) {
+            if (target.vertices.has(id) || target.halfEdges.has(id) || target.faces.has(id)) shared.set(id, newEntityId());
+        }
+    }
+    const idsOf = (mesh: HalfEdgeMesh, original?: ReadonlyMap<string, string>): VerbOperandIds => ({
+        faces: new Set(mesh.faces.keys()),
+        halfEdges: new Set(mesh.halfEdges.keys()),
+        ...(original ? { original } : {}),
+    });
+    if (shared.size === 0) return { mesh: other, ids: idsOf(other) };
+    const remap = (v: unknown): unknown => {
+        if (typeof v === 'string') return shared.get(v) ?? v;
+        if (Array.isArray(v)) return v.map(remap);
+        if (v && typeof v === 'object') {
+            const o: Record<string, unknown> = {};
+            for (const [k, x] of Object.entries(v)) o[k] = remap(x);
+            return o;
+        }
+        return v;
+    };
+    const copy = new HalfEdgeMesh();
+    copy.fromJSON(remap(other.toJSON()) as ReturnType<HalfEdgeMesh['toJSON']>);
+    const original = new Map<string, string>();
+    for (const [id, renamed] of shared) original.set(renamed, id);
+    return { mesh: copy, ids: idsOf(copy, original) };
 }
 
 /**

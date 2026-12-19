@@ -135,7 +135,7 @@ import { TINY } from '../math/tolerances/basis';
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
-import { linkEdgePairAtVertex } from './VertexFanSort';
+import { addDetachedWire, splitStretch } from './ImprintStretch';
 import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
 import { say, sentences } from '../messages/say';
@@ -1049,18 +1049,6 @@ function anchoredVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
 }
 
 /**
- * A wire `a → b` carrying `curve`, detached (ADR-109: in both vertex rings,
- * in no face loop). Face detection does not run: a ring the wire closes is
- * made an island by {@link closeWireRing}.
- */
-function addDetachedWire(mesh: HalfEdgeMesh, a: Vertex, b: Vertex, curve: EdgeCurve): HalfEdge {
-    const { h1, h2 } = mesh.createHalfEdgePair(a, b, curve);
-    linkEdgePairAtVertex(mesh, a, h1, h2, true);
-    linkEdgePairAtVertex(mesh, b, h2, h1, true);
-    return h1;
-}
-
-/**
  * The simple ring of detached wires through `start`, in order (`start`
  * first), when every vertex on it has exactly two edges, both wires.
  * `null` otherwise.
@@ -1489,7 +1477,7 @@ function applyPlan(
         const vA = vertexOnBoundary(mesh, [piece], st.curve.start, tol, own, st.curve.tube);
         const vB = vertexOnBoundary(mesh, [piece], st.curve.end, tol, own, st.curve.tube);
         if (!vA || !vB || vA === vB || (st.curve.curve.type === 'line' && straightCopyAt(mesh, vA, vB, tol))) { out.skipped.push(skip('on-boundary')); continue; }
-        const he = mesh.splitFaceAlongCurve(piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
+        const he = splitStretch(mesh, piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
         for (const f of [he.face, he.twin?.face]) if (f) settle(f);
         if (!he.face) out.wires.push(he);
         out.edges.push(he);
@@ -1565,7 +1553,7 @@ function applyPlan(
             if (!mid || !a || !b) { out.skipped.push(skip('curve-unsplittable')); continue; }
             const m = mesh.addVertex(mid.clone());
             const w = addDetachedWire(mesh, vA, m, arcOntoEnds(a.curve, vA, m));
-            const he = mesh.splitFaceAlongCurve(piece, m, vA, arcOntoEnds(b.curve, m, vA));
+            const he = splitStretch(mesh, piece, m, vA, arcOntoEnds(b.curve, m, vA));
             for (const f of [he.face, he.twin?.face]) if (f) settle(f);
             if (!he.face) out.wires.push(he, w);
             out.edges.push(w, he);
@@ -1579,7 +1567,7 @@ function applyPlan(
         if (joined && onEdgeInterior(mesh, joined, st.inside, tol)) { out.skipped.push(skip('on-boundary')); continue; }
         if (joined && st.curve.curve.type === 'line' && joined.curve.type === 'line') { out.skipped.push(skip('on-boundary')); continue; }
         if (anchoredVertex(mesh, vA) || anchoredVertex(mesh, vB)) {
-            const he = mesh.splitFaceAlongCurve(piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
+            const he = splitStretch(mesh, piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
             for (const f of [he.face, he.twin?.face]) if (f) settle(f);
             if (!he.face) out.wires.push(he);
             out.edges.push(he);
