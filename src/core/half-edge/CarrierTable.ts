@@ -95,6 +95,12 @@ export class CarrierTable {
      * same object (`carrierTableToJSON`).
      */
     readonly records: Map<string, { id: string; carrier: string }>;
+    /**
+     * The order carriers were first seen in, by id, shared down a chain of
+     * tables like {@link records}: ADR-310's eldest. Not saved: a loaded
+     * table counts from its saved order.
+     */
+    readonly ages: Map<string, number>;
 
     constructor(
         carriers: ReadonlyMap<string, Carrier> = new Map(),
@@ -106,6 +112,7 @@ export class CarrierTable {
         this.ofFace = ofFace;
         this.ofHalfEdge = ofHalfEdge;
         this.records = from && from !== NO_CARRIERS ? from.records : new Map();
+        this.ages = from && from !== NO_CARRIERS ? from.ages : new Map();
     }
 
     /** Whether the table holds nothing. */
