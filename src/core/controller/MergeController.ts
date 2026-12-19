@@ -8,6 +8,7 @@ import { rebuildFaceRegion } from '../half-edge/FaceRegion';
 import { collectVertexFans, edgeOf, edgeStoresRadialRing, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';
 import { ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
 
 /**
@@ -349,11 +350,22 @@ export class MergeController {
         // leave an arc or a Bezier that ends where its curve does not.
         if (h_in.curve.type !== 'line' || h_out.curve.type !== 'line') return false;
 
-        const dir1 = new Vector3().subVectors(v.position, v_prev.position).normalize();
-        const dir2 = new Vector3().subVectors(v_next.position, v.position).normalize();
-
-        // Dot product > 0.999 (Parallel)
-        return dir1.dot(dir2) > 0.999;
+        // `v` is a pass-through when it lies on the chord from `v_prev` to
+        // `v_next`, between them, within the model's linear tolerance
+        // (ADR-083): removing it then moves nothing. Directions agreeing
+        // within a fixed angle are not enough, because the corner moves by
+        // its distance from the chord, which grows with the edges' length:
+        // two edges meeting at 2.5° on a 1000-unit sheet lost a corner
+        // 21.8 units off the line that replaced them.
+        const chord = new Vector3().subVectors(v_next.position, v_prev.position);
+        const toV = new Vector3().subVectors(v.position, v_prev.position);
+        const len2 = chord.lengthSq();
+        if (len2 === 0) return false;
+        const t = toV.dot(chord) / len2;
+        if (t <= 0 || t >= 1) return false;
+        const b = this.mesh.vertexBounds();
+        const tol = boxCoincidenceTolerance(b.min, b.max);
+        return toV.addScaledVector(chord, -t).lengthSq() <= tol * tol;
     }
 
     /**

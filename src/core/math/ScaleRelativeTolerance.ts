@@ -20,6 +20,7 @@
 
 import { APPROXIMATION_REL, FLOAT64_EPSILON, REFERENCE_SIZE, RESOLUTION_REL, decades } from './tolerances/basis';
 import { pointSetDiameter } from './PointSetDiameter';
+import { hypot3 } from './hypot';
 
 /**
  * The dimensionless coincidence-relative constant. Multiply by an operand
@@ -45,6 +46,25 @@ export const WELD_REL = RESOLUTION_REL; // 1e-9
  */
 export function relativeCoincidenceTolerance(scale: number, magnitude = 0): number {
     return Math.max(WELD_REL * scale, coordinateFloor(magnitude));
+}
+
+/**
+ * {@link relativeCoincidenceTolerance} of an axis-aligned box: its diagonal
+ * is the scale and its farthest coordinate the magnitude. A mesh's vertex
+ * box gives the linear tolerance every on-plane and on-line test of an edit
+ * reads (the planar arrangement's plane tolerance, the erase's heal).
+ * Returns 0 for an empty box.
+ * @internal
+ */
+export function boxCoincidenceTolerance(
+    min: { readonly x: number; readonly y: number; readonly z: number },
+    max: { readonly x: number; readonly y: number; readonly z: number },
+): number {
+    if (min.x > max.x) return 0;
+    return relativeCoincidenceTolerance(
+        hypot3(max.x - min.x, max.y - min.y, max.z - min.z),
+        Math.max(-min.x, max.x, -min.y, max.y, -min.z, max.z),
+    );
 }
 
 /**
