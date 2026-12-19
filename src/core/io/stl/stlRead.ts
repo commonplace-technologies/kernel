@@ -32,6 +32,7 @@ import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { modelOf } from '@commonplace-technologies/kernel/step-support';
 import { STL_FIT_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
@@ -312,7 +313,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-checks')) });
         else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-refused')) });
         if (b.status !== 'built' || !b.mesh) continue;
-        bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
+        bodies.push({ id: b.id, name: b.name, model: modelOf(b.mesh), mesh: b.mesh, open: b.open === true });
         const isFitted = c !== undefined && !b.oracleFacetedShells && !b.facetedShells;
         report.bodies.push({ bodyId: b.id, fitted: isFitted, tolerance: builtTol * toFile });
         // The faces say where they came from, so a later writer does not call them exact.

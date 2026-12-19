@@ -276,7 +276,7 @@ export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
-export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
+export type { Body, LengthUnit, PlacedModel, Refusal } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
 // Per-capability loaders, host hooks and tolerance settings
 // (docs/kernel/LOADING.md).
