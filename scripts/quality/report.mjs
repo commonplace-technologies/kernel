@@ -45,8 +45,23 @@ function ghAll(path) {
 
 const releaseRef = opt('--release', 'HEAD');
 const release = git('rev-parse', `${releaseRef}^{commit}`);
-// The last release before it, previews (a tag with a pre-release part, such as v0.2.0-pre.0) left out.
-const sinceRef = opt('--since', gitOr('', 'describe', '--tags', '--abbrev=0', '--exclude', '*-*', `${release}^`));
+/**
+ * The last release before it: the newest `v` tag made before the release's
+ * commit, previews (a tag with a pre-release part, such as v0.2.0-pre.0) left
+ * out. Not `git describe`: a patch release cut from a branch (docs/RELEASING.md)
+ * is no ancestor of main.
+ */
+function lastRelease() {
+    const at = Date.parse(git('show', '-s', '--format=%cI', release));
+    for (const line of gitOr('', 'for-each-ref', '--sort=-creatordate', '--format=%(refname:short) %(creatordate:iso-strict)', 'refs/tags/v*').split('\n')) {
+        const [tag, date] = line.split(' ');
+        if (!tag || tag.includes('-') || Date.parse(date) > at) continue;
+        if (git('rev-parse', `${tag}^{commit}`) === release) continue;
+        return tag;
+    }
+    return '';
+}
+const sinceRef = opt('--since', lastRelease());
 const since = sinceRef ? git('rev-parse', `${sinceRef}^{commit}`) : null;
 const dateOf = (c) => git('show', '-s', '--format=%cI', c);
 const window = { release: releaseRef, releaseCommit: release, releaseDate: dateOf(release), since: sinceRef || null, sinceCommit: since, sinceDate: since ? dateOf(since) : null };
