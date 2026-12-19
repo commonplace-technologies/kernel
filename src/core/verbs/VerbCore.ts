@@ -25,8 +25,9 @@ import type { VerbNotice } from './VerbNotice';
 import type { Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type RenderOptions, type Said } from '../messages/say';
 import { recordFaceLineage } from '../half-edge/FaceLineage';
-import { becameNothing, geometryWritesOf, readBecame, type VerbBecame, type VerbOperandIds } from './VerbBecame';
+import { becameNothing, geometryWritesOf, readBecame, readBodyLines, type VerbBecame, type VerbOperandIds } from './VerbBecame';
 import type { MeshDelta } from '../commands/MeshDelta';
+import { updateBodies } from '../half-edge/BodyIndex';
 
 /**
  * What a verb runs on, besides its mesh: the executor its step goes
@@ -517,6 +518,9 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         return { ok: true, notices, created: none(), removed: none(), became: becameNothing() };
     }
     run.sandbox?.enter();
+    // The body index catches up with any write since the last edit, so it
+    // holds the model as it is before this one (`BodyIndex.ts`).
+    if (spec.mesh) updateBodies(spec.mesh);
     const before = idsBefore(spec.mesh);
     try {
         // Every cut, merge and build the step and its imprint make is noted
@@ -527,7 +531,8 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail, step));
         if (!result.ok || !spec.mesh) return result;
         const operands = spec.operands?.() ?? null;
-        return { ...result, became: readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta)) };
+        const became = readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta));
+        return { ...result, became: { ...became, bodies: readBodyLines(updateBodies(spec.mesh), became.faces) } };
     } finally {
         release(before);
         run.sandbox?.exit();

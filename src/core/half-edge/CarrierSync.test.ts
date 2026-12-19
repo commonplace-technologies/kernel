@@ -8,7 +8,8 @@ import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { draw, erase, offset } from '../kernelApi';
 import { loadKernel } from '../kernelLoad';
-import { carrierTableFromJSON, carrierTableToJSON } from './CarrierTable';
+import { carrierTableFromJSON, carrierTableToJSON, releaseGhostCarriers } from './CarrierTable';
+import { describeFaceName, resolveFaceName } from './CarrierNames';
 
 type P = [number, number, number];
 
@@ -67,6 +68,27 @@ describe('carriers follow the edit', () => {
         expect(m.records.carriers.ofHalfEdge.size).toBe(2);
         ctx.commandManager.redo();
         expect(m.records.carriers.carriers.get(lines[0].id)?.ghost).toBe(true);
+    });
+
+    it('released ghosts are gone, and names on them find nothing; live carriers are never released', async () => {
+        const m = await box([0, 0, 0], [4, 4, 4]);
+        const ctx = meshVerbContext(m);
+        expect((await draw.line(ctx, { points: [[2, 0, 4], [2, 4, 4]] })).ok).toBe(true);
+        const right = faceAt(m, 'z', 4).find((f) => m.getFaceVertices(m.faces.get(f)!).some((v) => v.position.x === 4))!;
+        const name = describeFaceName(m, right)!;
+        const edge = [...m.halfEdges.values()].find((h) => m.records.carriers.ofHalfEdge.has(h.id))!;
+        expect((await erase(ctx, { entityIds: [edge.id] })).ok).toBe(true);
+        // The ghost line still cuts the name's region: it finds the whole top.
+        expect(resolveFaceName(m, name)).toEqual(faceAt(m, 'z', 4));
+        const before = m.records.carriers;
+        const live = [...before.carriers.values()].filter((c) => !c.ghost).map((c) => c.id);
+        const released = releaseGhostCarriers(before, [...live, ...before.carriers.keys()]);
+        expect([...released.carriers.values()].some((c) => c.ghost)).toBe(false);
+        expect([...released.carriers.keys()]).toEqual(live);
+        m.records.carriers = released;
+        expect(resolveFaceName(m, name)).toEqual([]);
+        // Nothing to release: the same table.
+        expect(releaseGhostCarriers(released)).toBe(released);
     });
 
     it('a whole face pushed keeps its carrier, moved; a rectangle pushed in takes a new one', async () => {

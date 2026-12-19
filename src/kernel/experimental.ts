@@ -42,6 +42,7 @@ export type {
     VertexRecord,
 } from '../core/half-edge/KernelQuery';
 export type { EdgeHit, FaceHit } from '../core/half-edge/KernelQueryPick';
+export type { FaceSource } from '../core/half-edge/FaceSource';
 export type {
     CurveDef,
     EdgeCrossing,
@@ -271,11 +272,11 @@ export type { VisibilityContext } from '../core/half-edge/KernelVisibility';
 export type { MassPropertiesOptions, MassPropertiesRecord, PrincipalMoments, Tensor3 } from '../core/half-edge/MassProperties';
 export type { EulerPoincareCounts } from '../core/half-edge/MeshValidator';
 export type { VerbDefinition, VerbDocument, VerbEntityIds } from '../core/verbs/VerbCore';
-export type { FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
+export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
-export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
+export type { Body, LengthUnit, PlacedModel, Refusal } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
 // Per-capability loaders, host hooks and tolerance settings
 // (docs/kernel/LOADING.md).

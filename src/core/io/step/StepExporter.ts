@@ -25,6 +25,7 @@ import { invertMatrix4, matrix4Determinant } from '@commonplace-technologies/ker
 import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import { Part21Data, stepList, stepReal, stepString } from '@commonplace-technologies/kernel/step-support';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
+import { StepFaceSources } from './StepFaceSources';
 import { PARAM_RESOLUTION } from '@commonplace-technologies/kernel/step-support';
 import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '@commonplace-technologies/kernel/step-support';
 import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '@commonplace-technologies/kernel/step-support';
@@ -336,6 +337,8 @@ function isRigid(m: Matrix4): boolean {
 /** A product and the representation it is placed by. */
 interface Product {
     pd: string;
+    /** The definition's `PRODUCT_DEFINITION_SHAPE`. */
+    pds: string;
     rep: string;
     /** The representation's origin: the item an occurrence places. */
     origin: string;
@@ -361,6 +364,7 @@ class StepFileWriter {
     private readonly tolerantContexts = new Map<number, string>();
     private readonly productIds = new Set<string>();
     private readonly styles = new Map<string, string>();
+    private readonly faceSources: StepFaceSources;
     private nauo = 0;
 
     constructor(schema: (typeof SCHEMAS)[StepSchema], units: StepUnits, tolerance: number) {
@@ -379,6 +383,7 @@ class StepFileWriter {
         data.add(`APPLICATION_PROTOCOL_DEFINITION('international standard',${stepString(schema.protocol)},${schema.year},${this.app})`);
         this.pctx = data.add(`PRODUCT_CONTEXT('',${this.app},'mechanical')`);
         this.pdc = data.add(`PRODUCT_DEFINITION_CONTEXT('part definition',${this.app},'design')`);
+        this.faceSources = new StepFaceSources(data, this.ctx, len, schema === SCHEMAS.ap214);
     }
 
     /** A 3D representation context with the units and `uncertainty` (file units). */
@@ -452,7 +457,7 @@ class StepFileWriter {
         const pd = this.data.add(`PRODUCT_DEFINITION('design','',${formation},${this.pdc})`);
         const pds = this.data.add(`PRODUCT_DEFINITION_SHAPE('','',${pd})`);
         this.data.add(`SHAPE_DEFINITION_REPRESENTATION(${pds},${rep})`);
-        return { pd, rep, origin };
+        return { pd, pds, rep, origin };
     }
 
     /**
@@ -488,7 +493,12 @@ class StepFileWriter {
             for (const sub of [brep, sheet]) if (sub) this.data.add(`SHAPE_REPRESENTATION_RELATIONSHIP('','',${top.rep},${sub.rep})`);
         }
         this.summary.parts++;
-        return this.product(name, top.rep, top.origin);
+        const product = this.product(name, top.rep, top.origin);
+        // Where each face's surface came from, as user-defined attributes on its face.
+        this.faceSources.part(product.pds, results.flatMap((r) => r.sources.map(({ item, source, sheet: inSheet }) => ({
+            item, source, rep: (inSheet ? sheet : brep)!.rep,
+        }))));
+        return product;
     }
 
     /** An assembly of `parts`, each placed by its matrix (in meters). */

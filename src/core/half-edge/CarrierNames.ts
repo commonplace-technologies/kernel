@@ -21,9 +21,9 @@
  *
  * Carriers that coincide are **aliases**: a name on one resolves on the
  * other. Two kinds: a carrier whose faces were merged into another's
- * (saved, `into`), and two live plane carriers within the weld of one
- * another (decided when the name is read; ADR-310 makes that decision
- * stick). A ghost aliases nothing but what was merged into it: a face
+ * (saved, `into`), and two live plane carriers of one alias class
+ * (ADR-310: joined at the weld, kept until they part past the release
+ * band, saved; `CarrierAliases.ts`). A ghost aliases nothing but what was merged into it: a face
  * drawn later on a deleted face's plane never answers to its names.
  *
  * Flat faces and straight edges only. Curved faces have no carrier with a
@@ -125,20 +125,20 @@ function lineSideNormal(t: CarrierTable, l: LineCarrier): Vector3 | null {
  * included, each with `1` when it faces `id`'s way and `-1` when it faces
  * the other (the far side of two solids that touch).
  */
-function planeAliases(t: CarrierTable, id: string, band: number): Map<string, 1 | -1> {
+function planeAliases(t: CarrierTable, id: string): Map<string, 1 | -1> {
     const root = settledPlane(t, id);
     const out = new Map<string, 1 | -1>();
     if (!root) return out;
     const rootWay = root.flip ? -1 : 1;
     const heads = new Map<string, 1 | -1>([[root.plane.id, rootWay]]);
-    if (!root.plane.ghost) {
+    // ADR-310: the live carriers of its alias class, as the last sync settled it.
+    const cls = root.plane.ghost ? undefined : root.plane.alias;
+    if (cls !== undefined) {
         const [nx, ny, nz] = root.plane.normal;
-        const cos = Math.cos(toleranceContext.angular);
         for (const c of t.carriers.values()) {
-            if (c.kind !== 'plane' || c.ghost || c.into !== undefined || c.id === root.plane.id) continue;
+            if (c.kind !== 'plane' || c.alias !== cls || c.id === root.plane.id) continue;
             const dot = nx * c.normal[0] + ny * c.normal[1] + nz * c.normal[2];
-            if (Math.abs(dot) < cos) continue;
-            if (Math.abs(c.offset - Math.sign(dot) * root.plane.offset) <= band) heads.set(c.id, (dot > 0 ? rootWay : -rootWay) as 1 | -1);
+            heads.set(c.id, (dot > 0 ? rootWay : -rootWay) as 1 | -1);
         }
     }
     for (const c of t.carriers.values()) {
@@ -155,7 +155,7 @@ function lineAliases(t: CarrierTable, id: string, band: number): Map<string, 1 |
     const l = t.line(id);
     const out = new Map<string, 1 | -1>(l ? [[id, 1]] : []);
     if (!l || l.ghost) return out;
-    const hosts = planeAliases(t, l.host, band);
+    const hosts = planeAliases(t, l.host);
     const p = new Vector3(...l.point), d = new Vector3(...l.direction);
     const cos = Math.cos(toleranceContext.angular);
     for (const c of t.carriers.values()) {
@@ -170,7 +170,7 @@ function lineAliases(t: CarrierTable, id: string, band: number): Map<string, 1 |
 
 /** {@link planeAliases} or {@link lineAliases}, by the carrier's kind. */
 function aliasesOf(t: CarrierTable, id: string, band: number): Map<string, 1 | -1> {
-    return t.carriers.get(id)?.kind === 'line' ? lineAliases(t, id, band) : planeAliases(t, id, band);
+    return t.carriers.get(id)?.kind === 'line' ? lineAliases(t, id, band) : planeAliases(t, id);
 }
 
 // --- Sides ---------------------------------------------------------------
@@ -242,9 +242,9 @@ function facesAlong(t: CarrierTable, on: string, r: FlatFaceReading): boolean {
 }
 
 /** The faces on `on`'s carrier or an alias of it, facing its way, in the model's order. */
-function facesOnCarrier(mesh: HalfEdgeMesh, on: string, band: number): FlatFaceReading[] {
+function facesOnCarrier(mesh: HalfEdgeMesh, on: string): FlatFaceReading[] {
     const t = mesh.records.carriers;
-    const aliases = planeAliases(t, on, band);
+    const aliases = planeAliases(t, on);
     const out: FlatFaceReading[] = [];
     for (const f of mesh.faces.values()) {
         const c = t.ofFace.get(f.id);
@@ -280,10 +280,10 @@ function faceMeets(mesh: HalfEdgeMesh, r: FlatFaceReading, fs: ReadonlyArray<(p:
  */
 export function resolveFaceName(mesh: HalfEdgeMesh, name: FaceName): string[] {
     const t = mesh.records.carriers;
-    const band = carrierBand();
+    const band = carrierBand(mesh);
     const fs = sideFunctions(t, name.sides);
     if (!fs || !t.plane(name.on)) return [];
-    return facesOnCarrier(mesh, name.on, band).filter((r) => faceMeets(mesh, r, fs, band)).map((r) => r.face.id);
+    return facesOnCarrier(mesh, name.on).filter((r) => faceMeets(mesh, r, fs, band)).map((r) => r.face.id);
 }
 
 /** The faces and line carriers round `vertices`: each vertex's ring of outgoing half-edges. */
@@ -380,10 +380,10 @@ export function describeFaceName(mesh: HalfEdgeMesh, faceId: string): FaceName |
     if (on === undefined || !face) return null;
     const self = readFlatFace(mesh, face);
     if (!self) return null;
-    const band = carrierBand();
-    const others = facesOnCarrier(mesh, on, band).filter((r) => r.face.id !== faceId);
+    const band = carrierBand(mesh);
+    const others = facesOnCarrier(mesh, on).filter((r) => r.face.id !== faceId);
     if (others.length === 0) return { on, sides: [] };
-    const own = planeAliases(t, on, band);
+    const own = planeAliases(t, on);
     const candidates = nearbyCarriers(mesh, [faceId, ...others.map((r) => r.face.id)]).filter((c) => !own.has(c));
     // Sides the whole face lies on: a name made of these matches every piece cut from it.
     const holding: CarrierSide[] = [];
@@ -478,7 +478,7 @@ function segmentMeets(ends: readonly [Vector3, Vector3], fs: ReadonlyArray<(p: V
  */
 export function resolveEdgeName(mesh: HalfEdgeMesh, name: EdgeName): string[] {
     const t = mesh.records.carriers;
-    const band = carrierBand();
+    const band = carrierBand(mesh);
     const fs = sideFunctions(t, name.sides);
     if (!fs || !t.carriers.has(name.on[0]) || !t.carriers.has(name.on[1])) return [];
     const aliases = [aliasesOf(t, name.on[0], band), aliasesOf(t, name.on[1], band)] as const;
@@ -497,7 +497,7 @@ export function describeEdgeName(mesh: HalfEdgeMesh, halfEdgeId: string): EdgeNa
     if (!h) return null;
     const self = readEdge(t, edgeOf(h));
     if (!self) return null;
-    const band = carrierBand();
+    const band = carrierBand(mesh);
     const on = [...self.on].sort() as [string, string];
     const aliases = [aliasesOf(t, on[0], band), aliasesOf(t, on[1], band)] as const;
     const others = edgeReadings(mesh).filter((r) => r.h !== self.h && edgeOnPair(r, aliases));

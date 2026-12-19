@@ -19,7 +19,7 @@ import {
     type StlWriteOptions as StlWriteOptionsImpl,
     type StlWriteResult as StlWriteResultImpl,
 } from './io/stl/stlWrite';
-import type { Body } from '@commonplace-technologies/kernel/step-support';
+import type { Body, PlacedModel } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states
@@ -113,15 +113,15 @@ export function serveStlReads(scope: WorkerScope = globalThis as unknown as Work
 export type StlWriteOptions = StlWriteOptionsImpl;
 
 /**
- * The old name of `Body` here: a body to write, its mesh in meters, and
- * optionally where it stands.
+ * The old name here of what `writeStl` takes: a placed model (or a body
+ * of the older shape) in meters, and optionally where it stands.
  *
- * @deprecated Use `Body`; this name goes in 0.2.0.
+ * @deprecated Use `PlacedModel`; this name goes in 0.3.0.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type StlWriteBody = Body;
+export type StlWriteBody = PlacedModel | Body;
 
 /**
  * The file `writeStl` wrote (`bytes`), its triangle count, and how many
@@ -134,7 +134,7 @@ export type StlWriteBody = Body;
 export type StlWriteResult = StlWriteResultImpl;
 
 /**
- * Write kernel bodies as an STL file: every face's triangles, a curved
+ * Write placed models as an STL file: every face's triangles, a curved
  * face's within the chord tolerance of its surface. STL keeps triangles
  * only, so the exact surfaces, the edges and the faces' names are not in
  * the file.
@@ -143,6 +143,6 @@ export type StlWriteResult = StlWriteResultImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeStl(bodies: readonly Body[], options: StlWriteOptions = {}): StlWriteResult {
+export function writeStl(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
     return writeStlBodies(bodies, options);
 }
