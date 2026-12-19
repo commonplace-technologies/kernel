@@ -1,4 +1,4 @@
-# Plan 132 (sub-plan): from a list of files to real workspace packages
+# Plan 132 (sub-plan): one folder per package
 
 **Status:** Planned 2026-12-19. W0–W5 built 2026-11-25 to 2026-11-28. W6–W9
 are built only when a trigger under [When to build](#when-to-build) fires;
