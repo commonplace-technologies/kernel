@@ -4,8 +4,7 @@
  * https://github.com/commonplace-technologies/kernel/issues/655).
  *
  * `became` is one edit's answer: what happened to each face and half-edge
- * that edit touched. It is not saved, and it says nothing of vertices or
- * of a face that only moved. What a host can build on it, and what these
+ * that edit touched. It is not saved, and it says nothing of vertices. What a host can build on it, and what these
  * tests hold the kernel to:
  *
  * - chaining each edit's lines recovers every face's ancestry;
@@ -216,14 +215,15 @@ describe('became and the saved model', () => {
     });
 });
 
-describe('what became does not say (the stated scope)', () => {
-    it('a face that only moves keeps its id and has no line: its neighbors that stretched have none either', async () => {
+describe('moved and merged faces', () => {
+    it('a face that moves keeps its id and every id it had', async () => {
         const { mesh, ctx } = await box([0, 0, 0], [4, 4, 4]);
         const [top] = at(mesh, 2, 4);
         const r = await transformEntities(ctx, { entityIds: [top], matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1] } });
         expect(r.ok).toBe(true);
         expect(mesh.faces.has(top)).toBe(true);
-        expect(r.became.faces).toEqual([]);
+        expect(r.created).toEqual({ vertices: [], halfEdges: [], faces: [] });
+        expect(r.removed).toEqual({ vertices: [], halfEdges: [], faces: [] });
         expect(corners(mesh, top).every((p) => p[2] === 5)).toBe(true);
     });
 
