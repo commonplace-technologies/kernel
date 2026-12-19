@@ -191,3 +191,26 @@ export function wholeAlong(near: (s: number) => boolean, along?: (s: number) => 
     for (let i = 0; i <= WHOLE_SAMPLES; i++) if (!on(i / WHOLE_SAMPLES)) return false;
     return true;
 }
+
+/**
+ * For a clip's stretch split (`StretchSplit.splitStretch`'s `settled`): a
+ * change of the inside test between samples `i − 1` and `i` of `n` that
+ * lies inside a run of four samples along the boundary (`near` at
+ * `i − 2 … i + 1`). There the curve runs along one of the face's own
+ * edges (a plane through an edge the face already has: each piece of a
+ * tight sweep's union is cut by its neighbor's end cap), the test changes
+ * at nearly every sample by its rounding, and {@link absorbAlong} makes
+ * the stretches between such changes one piece whatever their ends; each
+ * change bisected to rounding read the whole boundary some sixty times.
+ * `near(s)` is read once per parameter.
+ * @internal
+ */
+export function settledAlong(near: (s: number) => boolean): (i: number, n: number) => boolean {
+    const read = new Map<number, boolean>();
+    const on = (s: number): boolean => {
+        let v = read.get(s);
+        if (v === undefined) { v = near(s); read.set(s, v); }
+        return v;
+    };
+    return (i, n) => i >= 2 && i + 1 <= n && on((i - 2) / n) && on((i - 1) / n) && on(i / n) && on((i + 1) / n);
+}

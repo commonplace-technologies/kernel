@@ -22,8 +22,8 @@
  * Shewchuk's analysis assumes no overflow or underflow. Every predicate
  * checks its coordinates against the range where that holds
  * ({@link ./ExactRange.ts}) and computes the sign with integers for
- * finite coordinates outside it, so the sign is exact for any finite
- * input.
+ * finite coordinates outside it (after trying a power-of-two scale that
+ * brings them in), so the sign is exact for any finite input.
  *
  * Reference: Shewchuk 1997, §4 (orient2d) and §5 (orient3d). The C
  * reference implementation in `predicates.c` is the checked port
@@ -49,6 +49,8 @@ import {
     orient2dSignExact,
     orient3dSignExact,
     planeSideExact,
+    rangeScale,
+    timesPowerOfTwo,
 } from './ExactRange';
 import { UNIT_ROUNDOFF } from './tolerances/basis';
 import {
@@ -73,9 +75,15 @@ import {
  * plane classification).
  * @internal
  */
-export function planeSide(p: Vector3, anchor: Vector3, normal: Vector3): -1 | 0 | 1 {
+export function planeSide(p: Xyz, anchor: Xyz, normal: Xyz): -1 | 0 | 1 {
     const xs = [p.x, p.y, p.z, anchor.x, anchor.y, anchor.z, normal.x, normal.y, normal.z];
-    if (!xs.every(inExactRange) && allFinite(xs)) return planeSideExact(p, anchor, normal);
+    if (!xs.every(inExactRange) && allFinite(xs)) {
+        // Homogeneous in (p, anchor) and in normal apart: one scale each.
+        const k = rangeScale(xs.slice(0, 6));
+        const j = rangeScale(xs.slice(6));
+        if (k === null || j === null) return planeSideExact(p, anchor, normal);
+        return planeSide(scaledPoint(p, k), scaledPoint(anchor, k), scaledPoint(normal, j));
+    }
     const term = (pc: number, ac: number, nc: number): number[] => {
         const [lo, hi] = twoDiff(pc, ac);
         return scaleExpansion(lo === 0 ? [hi] : [lo, hi], nc);
@@ -98,6 +106,16 @@ export interface Point2 {
     readonly x: number;
     readonly y: number;
 }
+
+/** A point by its three coordinates: a `Vector3`, or any `{ x, y, z }`. */
+type Xyz = { readonly x: number; readonly y: number; readonly z: number };
+
+/** The sign of `x` as `-1`, `0` or `1` (never `-0`). */
+const signOf = (x: number): -1 | 0 | 1 => (x > 0 ? 1 : x < 0 ? -1 : 0);
+
+/** `v` with each coordinate times `2^k` ({@link timesPowerOfTwo}). */
+const scaledPoint = (v: Xyz, k: number): Xyz =>
+    ({ x: timesPowerOfTwo(v.x, k), y: timesPowerOfTwo(v.y, k), z: timesPowerOfTwo(v.z, k) });
 
 // ─── Machine constants ──────────────────────────────────────────────
 
@@ -226,13 +244,18 @@ function orient2dFrom(
 
 /**
  * {@link orient2dXY} where the floating-point path may not be exact: in
- * range, that path after all; finite, the sign by integers; otherwise the
- * floating-point answer (`NaN` or an infinity).
+ * range, that path after all; finite, that path on the coordinates scaled
+ * by a power of two into the range, or the sign by integers when they
+ * span more than it; otherwise the floating-point answer (`NaN` or an
+ * infinity).
  */
 function orient2dOutOfRange(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
     const xs = [ax, ay, bx, by, cx, cy];
     if (xs.every(inExactRange) || !allFinite(xs)) return orient2dFrom(ax, ay, bx, by, cx, cy, true);
-    return orient2dSignExact(ax, ay, bx, by, cx, cy);
+    const k = rangeScale(xs);
+    if (k === null) return orient2dSignExact(ax, ay, bx, by, cx, cy);
+    const s = (x: number) => timesPowerOfTwo(x, k);
+    return signOf(orient2dFrom(s(ax), s(ay), s(bx), s(by), s(cx), s(cy), true));
 }
 
 /**
@@ -336,7 +359,7 @@ export function orient3d(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number
 }
 
 /** {@link orient3d}'s body; `inRange` as in {@link orient2dFrom}. */
-function orient3dFrom(a: Vector3, b: Vector3, c: Vector3, d: Vector3, inRange: boolean): number {
+function orient3dFrom(a: Xyz, b: Xyz, c: Xyz, d: Xyz, inRange: boolean): number {
     const adx = a.x - d.x;
     const bdx = b.x - d.x;
     const cdx = c.x - d.x;
@@ -388,10 +411,12 @@ function orient3dFrom(a: Vector3, b: Vector3, c: Vector3, d: Vector3, inRange: b
 }
 
 /** {@link orient3d} where the floating-point path may not be exact; as {@link orient2dOutOfRange}. */
-function orient3dOutOfRange(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {
+function orient3dOutOfRange(a: Xyz, b: Xyz, c: Xyz, d: Xyz): number {
     const xs = [a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z];
     if (xs.every(inExactRange) || !allFinite(xs)) return orient3dFrom(a, b, c, d, true);
-    return orient3dSignExact(a, b, c, d);
+    const k = rangeScale(xs);
+    if (k === null) return orient3dSignExact(a, b, c, d);
+    return signOf(orient3dFrom(scaledPoint(a, k), scaledPoint(b, k), scaledPoint(c, k), scaledPoint(d, k), true));
 }
 
 /**
@@ -402,10 +427,10 @@ function orient3dOutOfRange(a: Vector3, b: Vector3, c: Vector3, d: Vector3): num
  * expansion, scaled by `adz` / `bdz` / `cdz` and summed.
  */
 function orient3dAdapt(
-    a: Vector3,
-    b: Vector3,
-    c: Vector3,
-    d: Vector3,
+    a: Xyz,
+    b: Xyz,
+    c: Xyz,
+    d: Xyz,
     permanent: number,
 ): number {
     const adx = a.x - d.x;

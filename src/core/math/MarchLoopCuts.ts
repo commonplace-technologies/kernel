@@ -36,11 +36,21 @@ const keptPieces = new WeakMap<object, KeptPiece[]>();
  * patches) reads its loops once, not per plane. `roots` gets the function's values on that grid, and how far it
  * can fall between them (twice the longest chord: a curve between two
  * close points stays within about half the chord of the nearer).
+ *
+ * A piece whose every grid point lies within `inPlane` of the plane lies
+ * in it (a plane through one of the face's own edges): it gives its two
+ * ends, where a section along it can leave the face, and is not searched
+ * for roots. Its `|n·P − d|` is rounding all along, so the search found
+ * a sign change or a touch at nearly every grid point at each of five
+ * resolutions (a golden-section search of some 75 reads each), all on
+ * the stretch the clip then absorbs as one piece along the boundary
+ * (`BoundaryAlong.ts`).
  * @internal
  */
 export function keptLoopPlaneCrossings(
     key: { region: Region }, at: (u: number, v: number) => Vector3, n: Vector3, d: number,
     roots: (f: (s: number) => number, grid: RootGrid) => number[],
+    inPlane?: number,
 ): Vector3[] {
     let pieces = keptPieces.get(key);
     if (!pieces) {
@@ -67,7 +77,13 @@ export function keptLoopPlaneCrossings(
         const values = new Float64Array(LOOP_GRID + 1);
         const { xyz } = piece;
         // As `h(P)` reads it: `n.dot(P)` is `x·x + y·y + z·z` in that order.
-        for (let i = 0; i <= LOOP_GRID; i++) values[i] = n.x * xyz[3 * i] + n.y * xyz[3 * i + 1] + n.z * xyz[3 * i + 2] - d;
+        let most = 0;
+        for (let i = 0; i <= LOOP_GRID; i++) {
+            values[i] = n.x * xyz[3 * i] + n.y * xyz[3 * i + 1] + n.z * xyz[3 * i + 2] - d;
+            most = Math.max(most, Math.abs(values[i]));
+        }
+        // A piece lying in the plane: its ends, not a root at every grid point.
+        if (inPlane !== undefined && most <= inPlane) { out.push(piece.at(0), piece.at(1)); continue; }
         for (const t of roots((s) => h(piece.at(s)), { n: LOOP_GRID, values, fall: 2 * piece.chord })) out.push(piece.at(t));
     }
     return out;

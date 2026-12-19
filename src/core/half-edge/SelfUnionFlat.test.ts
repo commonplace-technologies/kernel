@@ -153,6 +153,29 @@ describe('SelfUnionFlat — plane drawings', () => {
         expect(areas.map((a) => +a.toFixed(9))).toEqual([1, 1, 2, 2, 2]);
     });
 
+    it('a line with a loose end, and a square island, bound nothing more; an end near a line splits it', () => {
+        const seg = (p: V, q: V): PlaneItem => ({ a: new Vector3(...p), b: new Vector3(...q), curve: LINE_CURVE });
+        const ring = (pts: V[]): PlaneItem[] => pts.map((p, i) => seg(p, pts[(i + 1) % pts.length]));
+        const tol = 1e-4;
+        const items = [
+            ...ring([[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]]),
+            // From the bottom edge into the square, drawn twice; it ends inside.
+            seg([2, 0, 0], [2, 1, 0]), seg([2, 1, 0], [2, 0, 0]),
+            // A square island.
+            ...ring([[1, 2, 0], [3, 2, 0], [3, 3, 0], [1, 3, 0]]),
+            // A line across the right part whose lower end stops a hair short of the bottom edge.
+            seg([3.5, 0.5 * tol, 0], [3.5, 4, 0]),
+        ];
+        const cells = planeCells(plane, items, tol);
+        if (typeof cells === 'string') throw new Error(cells);
+        const read = cells.map((c) => ({ area: area(c.ring2) - c.holes2.reduce((s, h) => s - area(h), 0), corners: c.ring2.length, holes: c.holes.length }))
+            .sort((a, b) => a.area - b.area);
+        expect(read.map((r) => +r.area.toFixed(3))).toEqual([2, 2, 12]);
+        // The big region: three of the outline's corners, the spur's foot and the line's two ends; the island its hole.
+        expect(read[2]).toMatchObject({ corners: 5, holes: 1 });
+        for (const c of cells) for (const [i, e] of c.outer.entries()) expect(e.key).not.toBe(c.outer[(i + 1) % c.outer.length].key);
+    });
+
     it('two overlapping discs: a lens and two crescents, bounded by arcs', () => {
         const disc = (cx: number): PlaneItem => {
             const arc: ArcCurve = { type: 'arc', center: new Vector3(cx, 0, 0), normal: new Vector3(0, 0, 1), radius: 1, startAngle: 0, sweepAngle: 2 * Math.PI, refAxis: new Vector3(1, 0, 0) };

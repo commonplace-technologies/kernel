@@ -383,3 +383,35 @@ writeFileSync(join(MCP_OUT, 'package.json'), `${JSON.stringify(mcpManifest, null
 copyFileSync(join(ROOT, 'src/kernel-mcp/README.md'), join(MCP_OUT, 'README.md'));
 copyNotices(MCP_OUT);
 console.log(`build-kernel-package: ${MCP_PACKAGE_NAME}@${mcpManifest.version} in dist-kernel-mcp/`);
+
+// --- Relative imports in the declarations name their files ---------------------
+// The sources import each other without extensions (`moduleResolution:
+// "bundler"`), and tsc copies those specifiers into the .d.ts files as they
+// are. A consumer whose tsconfig says `"moduleResolution": "nodenext"` (or
+// node16), the setting TypeScript recommends for Node, refuses an
+// extensionless relative import in an ES module and so sees none of the
+// package's names (kernel issue https://github.com/commonplace-technologies/kernel/issues/657,
+// found by scripts/kernel/clean-install.mjs). Each relative specifier is
+// rewritten to the `.js` file, or the folder's `index.js`, whose declarations
+// sit beside it; both module resolutions read that.
+for (const dir of ['dist-kernel', ...PACKAGES_BESIDE.map(({ name }) => `dist-kernel-${name}`), 'dist-kernel-mcp']) {
+    const types = join(ROOT, dir, 'types');
+    let rewritten = 0;
+    for (const abs of walk(types)) {
+        if (!abs.endsWith('.d.ts')) continue;
+        const text = readFileSync(abs, 'utf8');
+        const out = text.replace(SPEC, (whole, lead, quote, spec) => {
+            if (/\.(js|mjs|cjs|json)$/.test(spec)) return whole;
+            const at = resolve(dirname(abs), spec);
+            const target = existsSync(`${at}.d.ts`) ? `${spec}.js` : existsSync(join(at, 'index.d.ts')) ? `${spec.replace(/\/$/, '')}/index.js` : null;
+            if (target === null) return whole;
+            rewritten++;
+            return `${lead}${quote}${target}${quote}`;
+        });
+        if (out !== text) writeFileSync(abs, out);
+    }
+    const bare = walk(types).filter((f) => f.endsWith('.d.ts')).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(SPEC)]
+        .filter((m) => !/\.(js|mjs|cjs|json)$/.test(m[3])).map((m) => `${relative(ROOT, f)}: ${m[3]}`));
+    if (bare.length > 0) throw new Error(`build-kernel-package: declarations import files that are not in ${dir}:\n  ${bare.slice(0, 20).join('\n  ')}`);
+    console.log(`build-kernel-package: ${rewritten} relative imports in ${dir}/types name their .js files`);
+}

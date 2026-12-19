@@ -546,7 +546,13 @@ export class MergeController {
             // that bounds nothing becomes a wire, detached.
             for (const id of survivors) {
                 const f = this.mesh.faces.get(id);
-                if (f && faceHasDoubleSidedEdge(this.mesh, f)) rebuildFaceRegion(this.mesh, f);
+                if (!f || !faceHasDoubleSidedEdge(this.mesh, f)) continue;
+                // A face the caller judged flat on its own plane, within the caller's tolerance
+                // (`sourcePlanes`), is flat to the rebuild as well: an edge it now has on both
+                // sides is a wire, though its corners lie apart by more than the planarity band
+                // (ADR-309 D5: the merge decided they are one plane; https://github.com/commonplace-technologies/kernel/issues/679).
+                const flatByCaller = options?.sourcePlanes?.byFace.has(id) ?? false;
+                rebuildFaceRegion(this.mesh, f, flatByCaller ? { wires: doubleSidedHalves(this.mesh, f) } : {});
             }
         }
     }
@@ -856,6 +862,21 @@ export class MergeController {
 function flatBetweenCorners(f: Face): boolean {
     const kind = f.surface?.kind;
     return kind === undefined || kind === 'planar' || kind === 'ruled-chain';
+}
+
+/** The halves of `face`'s loops whose twin is on `face` too. */
+function doubleSidedHalves(mesh: HalfEdgeMesh, face: Face): Set<HalfEdge> {
+    const out = new Set<HalfEdge>();
+    const bound = mesh.loopWalkBound();
+    for (const root of [face.outerLoop, ...face.innerLoops]) {
+        let h: HalfEdge | null = root;
+        for (let k = 0; h && k <= bound; k++) {
+            if (h.twin?.face === face) out.add(h);
+            h = h.next;
+            if (h === root) break;
+        }
+    }
+    return out;
 }
 
 /**
