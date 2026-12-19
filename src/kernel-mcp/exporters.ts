@@ -16,10 +16,12 @@ import {
 } from '@commonplace-technologies/kernel';
 import { writeStep } from '@commonplace-technologies/kernel-step';
 import { writeStl } from '@commonplace-technologies/kernel-stl';
+import type { Model } from '@commonplace-technologies/kernel/step-support';
 import { METERS_PER_UNIT, type Units } from './scene';
 
 export interface ExportModel {
     name: string;
+    model: Model;
     mesh: HalfEdgeMesh;
 }
 
@@ -42,9 +44,9 @@ function triangles(model: ExportModel): Triangles {
 /** STEP: the models as one part, in the scene's units, faces exact where the kernel holds them exactly. */
 export function exportStep(models: readonly ExportModel[], units: Units, name: string): { text: string; summary: unknown } {
     const s = METERS_PER_UNIT[units];
-    // writeStep reads each mesh in meters: scale the scene's numbers to meters, and write the file in its units.
+    // writeStep reads each model in meters: scale the scene's numbers to meters, and write the file in its units.
     const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
-    const result = writeStep(models.map((b) => ({ mesh: b.mesh, matrix })), { name, units });
+    const result = writeStep(models.map((m) => ({ model: m.model, matrix })), { name, units });
     return { text: result.text, summary: result.summary };
 }
 
@@ -55,9 +57,9 @@ export function exportStep(models: readonly ExportModel[], units: Units, name: s
  */
 export function exportStl(models: readonly ExportModel[], units: Units): Uint8Array {
     const s = METERS_PER_UNIT[units];
-    // writeStl reads each mesh in meters: scale the scene's numbers to meters, and write the file in its units.
+    // writeStl reads each model in meters: scale the scene's numbers to meters, and write the file in its units.
     const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
-    return writeStl(models.map((b) => ({ mesh: b.mesh, matrix })), { units, name: 'Commonplace kernel STL' }).bytes;
+    return writeStl(models.map((m) => ({ model: m.model, matrix })), { units, name: 'Commonplace kernel STL' }).bytes;
 }
 
 /** Wavefront OBJ: one object per model, its triangles welded by position. */

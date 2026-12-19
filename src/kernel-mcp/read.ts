@@ -3,7 +3,7 @@
  * a model's bounds, and its summary.
  */
 import { computeMassProperties, kernelQuery, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
-import type { Scene } from './scene';
+import { entryOf, type Scene } from './scene';
 import type { Vec3 } from './render';
 
 export const round = (x: number | null | undefined): number | null => (x === null || x === undefined ? null : Number.isFinite(x) ? Math.round(x * 1e6) / 1e6 : x);
@@ -106,7 +106,7 @@ export function boundsOf(mesh: HalfEdgeMesh): { min: number[]; max: number[] } |
 }
 
 export function modelSummary(scene: Scene, name: string): Record<string, unknown> {
-    const named = scene.get(name)!;
+    const named = entryOf(scene, name)!;
     const q = kernelQuery(named.mesh)!;
     const counts = q.counts();
     const mass = counts.faceCount > 0 ? computeMassProperties(named.mesh) : null;

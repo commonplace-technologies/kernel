@@ -21,15 +21,21 @@ import {
     type MeshDocument,
     type MeshVerbContext,
 } from '@commonplace-technologies/kernel';
-import { modelOf, type Model as KernelModel } from '@commonplace-technologies/kernel/step-support';
+import { meshOf, modelOf, type Model as KernelModel } from '@commonplace-technologies/kernel/step-support';
 
 /** The file format this server saves: the models, by name, and the units. */
 export const SCENE_FORMAT = 'commonplace-kernel-model';
 /** The version of the scene file format this server writes. A file of a later version is refused. Version 1 named the models `bodies`. */
 export const SCENE_FORMAT_VERSION = 2;
-/** @deprecated Read {@link SCENE_FORMAT}; this name goes in 0.3.0. */
+/**
+ * The file format this server saves, by its earlier name.
+ * @deprecated Read {@link SCENE_FORMAT}; this name goes in 0.3.0.
+ */
 export const MODEL_FORMAT = SCENE_FORMAT;
-/** @deprecated Read {@link SCENE_FORMAT_VERSION}; this name goes in 0.3.0. */
+/**
+ * The version of the file format this server writes, by its earlier name.
+ * @deprecated Read {@link SCENE_FORMAT_VERSION}; this name goes in 0.3.0.
+ */
 export const MODEL_FORMAT_VERSION = SCENE_FORMAT_VERSION;
 
 /** The length units a scene can be read in. Positions are numbers in these units. */
@@ -57,7 +63,10 @@ export interface SceneFile {
     }[];
 }
 
-/** @deprecated Read {@link SceneFile}; this name goes in 0.3.0. */
+/**
+ * A saved scene, by its earlier name.
+ * @deprecated Read {@link SceneFile}; this name goes in 0.3.0.
+ */
 export type ModelFile = SceneFile;
 
 /** A model of the scene, by its name. */
@@ -66,14 +75,37 @@ export interface NamedModel {
     readonly name: string;
     /** The model. */
     readonly model: KernelModel;
-    /** @deprecated Read `model`; this field goes in 0.3.0. */
+}
+
+/**
+ * A model of the scene with its structure and edit context, as the tools
+ * use them.
+ * @deprecated Read {@link NamedModel}, and run verbs on its `model`; this name goes in 0.3.0.
+ */
+export interface Body extends NamedModel {
+    /** The model's structure. */
     readonly mesh: HalfEdgeMesh;
-    /** @deprecated Run verbs on `model`; this field goes in 0.3.0. */
+    /** The edit context the kernel's verbs run in when they change this model. */
     readonly ctx: MeshVerbContext;
 }
 
-/** @deprecated Read {@link NamedModel}; this name goes in 0.3.0. */
-export type Body = NamedModel;
+/** A model of a scene as the tools hold it. Not published: a host reads {@link NamedModel}. */
+export type SceneEntry = Body;
+
+const ENTRIES = new WeakMap<Scene, Map<string, SceneEntry>>();
+
+/** The model named `name` in `scene` as the tools hold it, or `undefined`. */
+export function entryOf(scene: Scene, name: string): SceneEntry | undefined {
+    return ENTRIES.get(scene)?.get(name);
+}
+
+/** Add `mesh` to `scene` as the model `name` (as part of a step). */
+export function adoptMesh(scene: Scene, name: string, mesh: HalfEdgeMesh): SceneEntry {
+    if (!MODEL_NAME.test(name)) throw new Error(`"${name}" is not a usable model name.`);
+    const entry: SceneEntry = { name, model: modelOf(mesh), mesh, ctx: meshVerbContext(mesh) };
+    ENTRIES.get(scene)!.set(name, entry);
+    return entry;
+}
 
 /** One step of the scene's history: each model it touched, as it was (null: it did not exist). */
 interface Step {
@@ -87,42 +119,36 @@ const UNDO_LIMIT = 100;
 
 /** Model names: short, and safe in a file name. */
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/;
-/** @deprecated Read {@link MODEL_NAME}; this name goes in 0.3.0. */
+/**
+ * Model names, by their earlier name.
+ * @deprecated Read {@link MODEL_NAME}; this name goes in 0.3.0.
+ */
 export const BODY_NAME = MODEL_NAME;
 
 /** The scene a session edits: named models, one undo history across all of them, and the unit positions are in. */
 export class Scene {
-    private readonly models = new Map<string, NamedModel>();
+    private readonly models = new Map<string, SceneEntry>();
     private readonly undoStack: Step[] = [];
     private readonly redoStack: Step[] = [];
-    private unitsValue: Units = 'm';
-    private dirtyValue = false;
+    protected unitsValue: Units = 'm';
+    protected dirtyValue = false;
+
+    /** A new, empty scene, in meters. */
+    constructor() {
+        ENTRIES.set(this, this.models);
+    }
 
     /** The length unit positions are read in. Defaults to meters; change it with {@link Scene.setUnits}. */
     get units(): Units {
         return this.unitsValue;
     }
 
-    /**
-     * Set the unit outside the history, as before.
-     * @deprecated Use {@link Scene.setUnits}, one undoable step; this setter goes in 0.2.0.
-     */
-    set units(units: Units) {
-        this.unitsValue = units;
-    }
 
     /** Changed since the last save or load; {@link Scene.markSaved} clears it. */
     get dirty(): boolean {
         return this.dirtyValue;
     }
 
-    /**
-     * Set the flag directly, as before.
-     * @deprecated Use {@link Scene.markSaved} once the scene is written; this setter goes in 0.2.0.
-     */
-    set dirty(dirty: boolean) {
-        this.dirtyValue = dirty;
-    }
 
     /** Say what the scene's numbers mean, as one undoable step. Nothing moves. */
     async setUnits(units: Units): Promise<void> {
@@ -161,7 +187,7 @@ export class Scene {
         const found = this.models.get(name);
         if (found) return found;
         if (!MODEL_NAME.test(name)) throw new Error(`"${name}" is not a usable model name: use letters, digits, spaces, '_', '.', '-' (at most 64).`);
-        return this.adopt(name, new HalfEdgeMesh());
+        return adoptMesh(this, name, new HalfEdgeMesh());
     }
 
     /**
@@ -202,12 +228,9 @@ export class Scene {
         this.models.delete(name);
     }
 
-    /** Add a model made elsewhere, such as a copy (as part of a step). */
-    adopt(name: string, mesh: HalfEdgeMesh): NamedModel {
-        if (!MODEL_NAME.test(name)) throw new Error(`"${name}" is not a usable model name.`);
-        const named: NamedModel = { name, model: modelOf(mesh), mesh, ctx: meshVerbContext(mesh) };
-        this.models.set(name, named);
-        return named;
+    /** Add a model made elsewhere, such as a copy (as part of a step). The scene holds it from now on. */
+    adopt(name: string, model: KernelModel): NamedModel {
+        return adoptMesh(this, name, meshOf(model));
     }
 
     /** Whether there is a step to undo. */
@@ -258,7 +281,7 @@ export class Scene {
             }
             const loaded = loadMesh(doc, { tolerances: 'keep' });
             if (!loaded.ok) throw new Error(`Could not restore model "${name}": ${loaded.error.message}`);
-            this.adopt(name, loaded.mesh);
+            adoptMesh(this, name, loaded.mesh);
             if (!order.includes(name)) order.push(name);
         }
         const entries = order.filter((n) => this.models.has(n)).map((n) => [n, this.models.get(n)!] as const);
@@ -272,7 +295,7 @@ export class Scene {
             format: SCENE_FORMAT,
             version: SCENE_FORMAT_VERSION,
             units: this.unitsValue,
-            models: this.list().filter((b) => { const n = kernelQuery(b.mesh).counts(); return n.faceCount + n.edgeCount + n.vertexCount > 0; })
+            models: [...this.models.values()].filter((b) => { const n = kernelQuery(b.mesh).counts(); return n.faceCount + n.edgeCount + n.vertexCount > 0; })
                 .map((b) => ({ name: b.name, mesh: saveMesh(b.mesh) })),
         };
     }
@@ -282,8 +305,8 @@ export class Scene {
      * one), or a single kernel model as `saveMesh` writes it, which opens as
      * the model `main`.
      */
-    static fromFile(data: unknown): Scene {
-        const scene = new Scene();
+    static fromFile<S extends Scene>(this: new () => S, data: unknown): S {
+        const scene = new this();
         if (data && typeof data === 'object' && (data as { format?: unknown }).format === SCENE_FORMAT) {
             const file = data as SceneFile & { readonly bodies?: SceneFile['models'] };
             if (typeof file.version !== 'number' || file.version > SCENE_FORMAT_VERSION) {
@@ -293,18 +316,66 @@ export class Scene {
             for (const entry of file.models ?? file.bodies ?? []) {
                 const loaded = loadMesh(entry.mesh);
                 if (!loaded.ok) throw new Error(`Model "${entry.name}" did not load: ${loaded.error.message}`);
-                scene.adopt(entry.name, loaded.mesh);
+                adoptMesh(scene, entry.name, loaded.mesh);
             }
             return scene;
         }
         const loaded = loadMesh(data);
         if (!loaded.ok) throw new Error(`Not a scene file: ${loaded.error.message}`);
-        scene.adopt('main', loaded.mesh);
+        adoptMesh(scene, 'main', loaded.mesh);
         return scene;
     }
 }
 
-/** @deprecated Read {@link Scene}; this name goes in 0.3.0. */
-export const Model = Scene;
-/** @deprecated Read {@link Scene}; this name goes in 0.3.0. */
-export type Model = Scene;
+/**
+ * The scene as it was named before each named piece was a model: its
+ * models carry their structure and edit context.
+ * @deprecated Read {@link Scene}; this name goes in 0.3.0.
+ */
+export class Model extends Scene {
+    /** The length unit positions are read in. */
+    override get units(): Units {
+        return this.unitsValue;
+    }
+
+    /**
+     * Set the unit outside the history, as before.
+     * @deprecated Use {@link Scene.setUnits}, one undoable step; this setter goes in 0.3.0.
+     */
+    override set units(units: Units) {
+        this.unitsValue = units;
+    }
+
+    /** Changed since the last save or load. */
+    override get dirty(): boolean {
+        return this.dirtyValue;
+    }
+
+    /**
+     * Set the flag directly, as before.
+     * @deprecated Use {@link Scene.markSaved} once the scene is written; this setter goes in 0.3.0.
+     */
+    override set dirty(dirty: boolean) {
+        this.dirtyValue = dirty;
+    }
+
+    /** The models, with their structure, in the order they were made. */
+    override list(): Body[] {
+        return super.list() as Body[];
+    }
+
+    /** The model named `name`, with its structure, or `undefined`. */
+    override get(name: string): Body | undefined {
+        return super.get(name) as Body | undefined;
+    }
+
+    /** The model named `name`, made empty if there is none. */
+    override ensure(name: string): Body {
+        return super.ensure(name) as Body;
+    }
+
+    /** Add a model, or a structure, made elsewhere (as part of a step). */
+    override adopt(name: string, model: KernelModel | HalfEdgeMesh): Body {
+        return adoptMesh(this, name, meshOf(model));
+    }
+}

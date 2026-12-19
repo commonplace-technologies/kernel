@@ -45,7 +45,10 @@ export interface RenderModel {
     readonly model: Model;
 }
 
-/** @deprecated Give a {@link RenderModel}; this name goes in 0.3.0. */
+/**
+ * One model to draw, given by its structure.
+ * @deprecated Give a {@link RenderModel}; this name goes in 0.3.0.
+ */
 export interface RenderBody {
     /** The model's name. */
     readonly name: string;

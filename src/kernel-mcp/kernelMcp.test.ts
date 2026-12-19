@@ -154,7 +154,7 @@ describe('kernel MCP server', () => {
 
     it('makes a paper sheet from a rail through given points, and lays one side flat as the blank', async () => {
         const sheet = await ok('develop', {
-            body: 'vault',
+            model: 'vault',
             railThrough: [[0, 0, 2], [1, 0, 2.5], [2, 0, 2.5], [3, 0, 2]],
             family: { kind: 'cylindrical', offset: [0, 4, 0] },
         });
@@ -308,7 +308,7 @@ describe('Scene units and saved state', () => {
         expect(scene.units).toBe('m');
     });
 
-    it('still takes the earlier assignments until 0.2.0', () => {
+    it('still takes the earlier assignments on the earlier name until 0.3.0', () => {
         const model = new Model();
         model.units = 'in';
         model.dirty = true;

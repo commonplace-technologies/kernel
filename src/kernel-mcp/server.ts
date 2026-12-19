@@ -49,7 +49,7 @@ export function createServer(session: Session): McpServer {
             mimeType: 'application/json',
             read: async () => JSON.stringify({
                 units: scene.units,
-                models: scene.list().map((b) => ({ name: b.name, ...kernelQuery(b.mesh)!.counts() })),
+                models: scene.list().map((b) => ({ name: b.name, ...kernelQuery(b.model)!.counts() })),
             }, null, 2),
         },
         {
