@@ -360,14 +360,21 @@ export class RimSampler {
             const loops: Array<'outer' | number> = ['outer', ...face.innerLoops.map((_, i) => i)];
             const own = new Map<Vector3, UvPoint>(); this.mintedUVByFace.set(face.id, own);
             for (const loop of loops) {
-                const split = splitGridRim<Vector3>(
-                    frame.g, this.mesh.getFaceEdges(face, loop),
-                    (he) => this.polylineOf(he), (p) => p,
-                    (point, uv) => { own.set(point, uv); return point; },
-                    (he) => this.edgeIsFixed(he),
-                    frame.uGrid, frame.vGrid,
-                );
-                for (const [he, points] of split) this.setRimPolyline(he, points);
+                const edges = this.mesh.getFaceEdges(face, loop);
+                const split = memoGridRimSplit(face, loop, frame, edges, (he) => this.polylineOf(he), (he) => this.edgeIsFixed(he),
+                    () => {
+                        const minted = new Map<Vector3, UvPoint>();
+                        const out = splitGridRim<Vector3>(
+                            frame.g, edges,
+                            (he) => this.polylineOf(he), (p) => p,
+                            (point, uv) => { minted.set(point, uv); return point; },
+                            (he) => this.edgeIsFixed(he),
+                            frame.uGrid, frame.vGrid,
+                        );
+                        return { out, minted };
+                    });
+                for (const [point, uv] of split.minted) own.set(point, uv);
+                for (const [he, points] of split.out) this.setRimPolyline(he, points);
             }
         }
     }
@@ -831,4 +838,74 @@ export class RimSampler {
             if (!changed) return;
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// The grid rim split, kept across builds of the sampler
+// ---------------------------------------------------------------------------
+
+/** One loop's split: each changed half-edge's samples, as references into the input (`[edge, sample]`) or a minted point. */
+interface GridRimSplitMemo {
+    key: string;
+    out: Array<[number, Array<[number, number] | Vector3>]>;
+    minted: Array<[Vector3, UvPoint]>;
+}
+
+const gridRimSplits = new WeakMap<Face, Map<string, GridRimSplitMemo>>();
+const objectIds = new WeakMap<object, number>();
+let nextObjectId = 1;
+function objectId(o: object): number {
+    let id = objectIds.get(o);
+    if (id === undefined) objectIds.set(o, (id = nextObjectId++));
+    return id;
+}
+
+/**
+ * {@link splitGridRim} for one loop of a grid face, kept from the last
+ * build of a sampler while everything it reads is the same: the surface
+ * (by identity: a grid surface is not changed in place), the cell lines,
+ * and each loop edge's id, curve (by identity), whether a strip across it
+ * fixed it, and its samples going in, point for point. The split projects
+ * every cell-line crossing of every rim onto the surface by Newton–Raphson
+ * refinement, most of a curved part's sampler build (NIST CTC 02: 1.2 of
+ * 1.3 s), and an edit leaves most faces' rims as they were.
+ *
+ * A kept split hands back the samples it took in as the objects passed in
+ * now (points are read by identity downstream: the face's minted `(u, v)`),
+ * and the points it minted as the same objects as before, with their
+ * `(u, v)`.
+ */
+function memoGridRimSplit(
+    face: Face,
+    loop: 'outer' | number,
+    frame: { g: GridSurfaceValue; uGrid: readonly number[]; vGrid: readonly number[] },
+    edges: readonly HalfEdge[],
+    samplesOf: (he: HalfEdge) => readonly Vector3[],
+    fixed: (he: HalfEdge) => boolean,
+    split: () => { out: Map<HalfEdge, Vector3[]>; minted: Map<Vector3, UvPoint> },
+): { out: Map<HalfEdge, Vector3[]>; minted: Iterable<[Vector3, UvPoint]> } {
+    const per = edges.map(samplesOf);
+    const parts: Array<string | number> = [objectId(frame.g), frame.uGrid.join(), frame.vGrid.join()];
+    edges.forEach((he, e) => {
+        parts.push(he.id, objectId(he.curve), fixed(he) ? 1 : 0, per[e].length);
+        for (const p of per[e]) parts.push(p.x, p.y, p.z);
+    });
+    const key = parts.join(',');
+    let byLoop = gridRimSplits.get(face);
+    if (!byLoop) gridRimSplits.set(face, (byLoop = new Map()));
+    const hit = byLoop.get(String(loop));
+    if (hit && hit.key === key) {
+        const out = new Map<HalfEdge, Vector3[]>();
+        for (const [e, refs] of hit.out) out.set(edges[e], refs.map((r) => (Array.isArray(r) ? per[r[0]][r[1]] : r)));
+        return { out, minted: hit.minted };
+    }
+    const fresh = split();
+    const at = new Map<Vector3, [number, number]>();
+    per.forEach((samples, e) => samples.forEach((p, i) => { if (!at.has(p)) at.set(p, [e, i]); }));
+    const out: GridRimSplitMemo['out'] = [];
+    for (const [he, points] of fresh.out) {
+        out.push([edges.indexOf(he), points.map((p) => (fresh.minted.has(p) ? p : at.get(p) ?? p))]);
+    }
+    byLoop.set(String(loop), { key, out, minted: [...fresh.minted] });
+    return fresh;
 }
