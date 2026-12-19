@@ -2,11 +2,12 @@
  * Found by fuzzing (2026-11-24): a box standing on a revolved
  * circle (a three-quarter torus, its tube's top circle at z = 1.5) touches
  * it along a stretch of that circle, where the tube's patches meet. The
- * union is the two solids joined on that arc as two uses of one edge
- * (ADR-110 ruling 4). The shells' join took straight edges only, so the
- * exact engine refused (`sew:more-than-two-uses`) and the BSP fallback,
- * whose faceted tube touches the box only at its vertices, refused the
- * clean operands as a numerical failure.
+ * shells' join took straight edges only, so the exact engine refused
+ * (`sew:more-than-two-uses`) and the BSP fallback, whose faceted tube
+ * touches the box only at its vertices, refused the clean operands as a
+ * numerical failure. The union joined the two solids on that arc as two
+ * uses of one edge until 2026-12-19; since then solids that only touch
+ * along an edge stay apart (ADR-110 as amended), each with its own arc.
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -23,7 +24,7 @@ import { unite } from './combineVerb';
 type P = [number, number, number];
 
 describe('Unite a box standing on a torus along its top circle (a fuzz find)', () => {
-    it('joins them on the arc they share', async () => {
+    it('keeps them apart along the arc they touch on, each with its own copy', async () => {
         await loadKernel();
         // The tube: a circle of radius 0.75 about (1.75, 0, 0.75), turned 270° about z.
         const tube = new HalfEdgeMesh();
@@ -49,7 +50,7 @@ describe('Unite a box standing on a torus along its top circle (a fuzz find)', (
         expect(result.error?.code ?? 'ok').toBe('ok');
         expect(validateMesh(box, '+1', { expectClosed: true })).toEqual([]);
         expect((computeMassProperties(box).volume ?? NaN) / want).toBeCloseTo(1, 6);
-        const shared = [...box.halfEdges.values()].filter((h) => h.curve.type === 'arc' && h.radialNext);
-        expect(shared.length).toBeGreaterThan(0);
+        expect([...box.halfEdges.values()].filter((h) => h.radialNext)).toEqual([]);
+        expect(computeMassProperties(box).shells.length).toBe(2);
     });
 });

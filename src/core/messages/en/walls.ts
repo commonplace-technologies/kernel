@@ -141,6 +141,14 @@ export const WALLS_EN = {
         message: 'A stretch of the sweep path is exactly as long as the profile reaches around a corner at one of its ends, so two of the swept walls would lie flat against each other or one would shrink to nothing.',
         detail: 'Make that stretch a little longer or shorter.',
     },
+    'revolve.self-crossing-not-united': {
+        message: 'The axis runs through the profile and the turn is more than half a turn, so the part of the profile beyond the axis sweeps back through the rest, and the two could not be joined into one solid exactly.',
+        detail: 'Turn it half a turn or less, or move the axis off the profile.',
+    },
+    'sweep.self-crossing-not-united': {
+        message: 'The path turns tighter than the profile is wide, so the sweep runs through itself, and its overlapping parts could not be joined into one solid exactly.',
+        detail: 'Use a path whose turns are wider than the profile, or a smaller profile.',
+    },
     'sweep.translation-path': {
         message: "A sweep that keeps the profile's orientation needs a path of lines, arcs, ellipses or cubic Béziers that crosses the profile's plane one way all along it; this path runs along the profile or turns back through it.",
     },

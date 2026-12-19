@@ -12,6 +12,7 @@ import { loadKernel } from '../kernelLoad';
 import { intersect, subtract, unite } from './combineVerb';
 import { cuboid } from './cuboidVerb';
 import { refusalCodes } from '../kernelCanRun';
+import { say, sentences } from '../messages/say';
 
 const refuse = { on: false };
 vi.mock('../bsp/ExactBoolean', async (importOriginal) => {
@@ -46,7 +47,7 @@ describe('exactOnly on unite / subtract / intersect', () => {
             const strict = await verb(meshVerbContext(mesh, new MeshHistory()), { other, exactOnly: true });
             expect(strict.ok).toBe(false);
             expect(strict.error?.code).toBe('exact-refused');
-            expect(strict.error?.message).toContain('imprint:stand-in');
+            expect(strict.error?.message).toBe(sentences(say('boolean.exact-refused')));
             expect(JSON.stringify(mesh.toJSON())).toBe(before);
 
             const loose = await verb(meshVerbContext(mesh, new MeshHistory()), { other });

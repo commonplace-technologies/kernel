@@ -69,7 +69,7 @@ import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointOnArc } from '../math/ArcMath';
 import { pointOnEllipse } from '../math/EllipseMath';
 import { flatRailPair } from '../math/PlaneRailSection';
-import { newellPlane, sectionEllipseRun, sharedSectionEllipse } from './SectionEllipseRun';
+import { neighborPlaneTolerance, newellPlane, sectionEllipseRun, sharedSectionEllipse } from './SectionEllipseRun';
 import {
     type RailCurveValue,
     type RailPairValue,
@@ -621,7 +621,7 @@ function refitRegion(
     let rails = sourceRails;
     const scale = railPairScale(rails);
     const onTol = 0.1 * TRIMMED_RAIL_ON_SURFACE_REL * scale;
-    const planeTol = TOLERANCES.refitNeighborPlaneRel * scale;
+    const planeTol = neighborPlaneTolerance(scale);
     const inRegion = (f: Face | null | undefined): boolean => !!f && region.has(f);
 
     // ── Boundary ────────────────────────────────────────────────────

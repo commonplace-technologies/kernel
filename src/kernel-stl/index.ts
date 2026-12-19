@@ -11,4 +11,4 @@ export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteBody, StlWrit
 export { fitSurface, largestSurfaceDistance } from '../core/surfaceFitApi';
 export type { FittedSurface, SurfaceFit, SurfaceFitOptions, SurfaceFitPatch } from '../core/surfaceFitApi';
 export { paperFit } from '../core/paperFitApi';
-export type { PaperFitOptions, PaperFitPiece, PaperFitResult } from '../core/paperFitApi';
+export type { PaperFitDistances, PaperFitLeftOffPiece, PaperFitOptions, PaperFitPiece, PaperFitPieceDistances, PaperFitResult } from '../core/paperFitApi';

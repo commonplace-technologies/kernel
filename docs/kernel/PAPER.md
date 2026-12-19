@@ -115,9 +115,10 @@ two faces as one seam, with one row of flap tabs along it, and reports
 both sides' flat lengths (`seam.glued.lengths`) and the run's edges
 (`seam.run`).
 
-The STL package's `paperFit` makes such a model from a triangle mesh: the
-fewest planes, cylinders and cones within a gap of it, joined by glued
-seams, ready for `unfold` ([Fitting a mesh with paper
+The STL package's `paperFit` makes such a model from a triangle mesh: few
+planes, cylinders and cones within a gap of it, joined by glued seams,
+ready for `unfold`, with how far the sheet stands from the mesh measured at
+every point ([Fitting a mesh with paper
 pieces](../../src/kernel-stl/README.md#fitting-a-mesh-with-paper-pieces)).
 
 ## Thicken and cut

@@ -216,10 +216,12 @@ describe('a Boolean cut keeps its paper certificate', () => {
             { op: 'combine', kind: 'intersect', a: 41, b: 34 },
         ])).toEqual([]);
     }, 120_000);
-    // The BSP fallback left 15 facets of a pushed cylinder wall (it says so,
-    // `faceted`); one, a needle 5e-5 long, is ruled through corners 8e-7
-    // off one plane. A stated facet is not a paper loss (hunt run 14).
-    it('the facets a BSP fallback states are not a paper loss', async () => {
+    // The BSP fallback left 15 facets of a pushed cylinder wall; one, a
+    // needle 5e-5 long, is ruled through corners 8e-7 off one plane. A
+    // stated facet was not a paper loss (hunt run 14). Since 2026-12-18 a
+    // faceted answer is refused instead (no faceted answer), so the second
+    // intersect is refused, the model unchanged, and nothing is lost.
+    it('a faceted fallback answer is refused, not a paper loss', async () => {
         const { failure, outcomes } = await runVerbSequence([
             { op: 'box', root: true, at: [5, 5, 2], size: [3, 2, 1], turn: 1, jitter: 1 },
             { op: 'cylinder', root: true, at: [1, 6, 2], radius: 2, height: 4, axis: 2, wedge: 0, jitter: 1 },
@@ -230,7 +232,8 @@ describe('a Boolean cut keeps its paper certificate', () => {
             { op: 'combine', kind: 'intersect', a: 0, b: 60 },
         ], { knownPaper: () => false });
         expect(describeFailure(failure)).toBeNull();
-        expect(outcomes.get('combine/ok')).toBe(2);
+        expect(outcomes.get('combine/ok')).toBe(1);
+        expect(outcomes.get('combine/exact-refused')).toBe(1);
     }, 120_000);
     // The cutter covers the lower box's upper half (it once covered all of
     // it, which left only slivers thinner than the weld: an empty result

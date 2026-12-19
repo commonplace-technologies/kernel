@@ -928,7 +928,7 @@ export async function runVerbSequence(
         const made = doc.lastMesh as HalfEdgeMesh | null;
         if (ran.frames && made) {
             const value = result.value as { engine?: string; faceted?: number } | undefined;
-            const loose = value?.engine === 'bsp' || (value?.faceted ?? 0) > 0;
+            const loose = (value?.engine === 'bsp' || value?.engine === 'refitted') || (value?.faceted ?? 0) > 0;
             const size = Math.max(1, ...ran.frames.map((f) => Math.abs(f.volume ?? 0)), Math.abs(computeSignedVolume(made)));
             const breaks = frameBreaks('ok', made.faces.size ? computeSignedVolume(made) : 0, loose, ran.frames, size, (value?.faceted ?? 0) > 0);
             if (breaks.length) return fail(i, step, 'frame', breaks);

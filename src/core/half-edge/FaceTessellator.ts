@@ -18,7 +18,8 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { earcutTouchingHoles } from './EarcutTouchingHoles';
+import { fanWayPoints, keepEveryRingPoint, reduceCollinearRuns, splitAtRingPointsOnEdges, type WayPoints } from './CollinearRuns';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isConic } from './EdgeCurve';
@@ -127,13 +128,61 @@ export function flatFill(mesh: HalfEdgeMesh, face: Face, deviation: ChordDeviati
         else flatCoordinates.push(p.x, p.y);
     }
     // Hole starts in VERTEX units; none: earcut runs as without holes.
-    const indices = earcut(flatCoordinates, holeStartIndices.length > 0 ? holeStartIndices : undefined);
+    const indices = earcutCorners(flatCoordinates, holeStartIndices, points);
     // earcut winds every triangle one way in the 2D frame whichever way the
     // boundary runs, so after the drop of an axis the triangles face +x, −y
     // or +z by the dominant axis alone: a face facing the other way came out
     // wound against its normal and the viewport drew its back.
     windTrianglesTo(indices, points, normal);
     return { points, vertexIds, indices, normal };
+}
+
+/**
+ * `earcut` over `flatCoordinates` (holes from `holeStartIndices`), each
+ * ring's straight runs taken out first and fanned back in afterwards
+ * ({@link reduceCollinearRuns}, {@link fanWayPoints}), as the core's
+ * planar sampler does. Plain `earcut` takes three points on one line for
+ * an ear when rounding turns them the right way: a triangle of no area
+ * whose middle point lies on its long edge, a T-junction against the
+ * neighbor that draws that edge (NIST FTC 09: a hole of 36 whose loop runs
+ * straight through two of its vertices). A face with no run triangulates
+ * exactly as before.
+ */
+function earcutCorners(flatCoordinates: number[], holeStartIndices: readonly number[], points: readonly Vector3[]): number[] {
+    const n = points.length;
+    const starts = [0, ...holeStartIndices, n];
+    const wayPoints: WayPoints = new Map();
+    const reduced: number[][] = [];
+    const rings: number[][] = [];
+    let anyRun = false;
+    for (let r = 0; r + 1 < starts.length; r++) {
+        const ring: number[] = [];
+        for (let i = starts[r]; i < starts[r + 1]; i++) ring.push(i);
+        rings.push(ring);
+        const { corners } = reduceCollinearRuns(ring, points, wayPoints);
+        if (corners.length !== ring.length) anyRun = true;
+        reduced.push(corners);
+    }
+    if (!anyRun) return splitAtRingPointsOnEdges(keepEveryRingPoint(earcutTouchingHoles(flatCoordinates, holeStartIndices), rings, points), rings, points);
+    const coords: number[] = [];
+    const toIndex: number[] = [];
+    const holes: number[] = [];
+    for (let r = 0; r < reduced.length; r++) {
+        const corners = reduced[r];
+        if (corners.length < 3) {
+            // A ring that is all one line: no area of its own to cut out,
+            // and an outer ring of no area has no fill.
+            if (r === 0) return [];
+            continue;
+        }
+        if (r > 0) holes.push(toIndex.length);
+        for (const i of corners) {
+            coords.push(flatCoordinates[2 * i], flatCoordinates[2 * i + 1]);
+            toIndex.push(i);
+        }
+    }
+    const tris = earcutTouchingHoles(coords, holes);
+    return splitAtRingPointsOnEdges(keepEveryRingPoint(fanWayPoints(tris.map((k) => toIndex[k]), wayPoints), rings, points), rings, points);
 }
 
 /**

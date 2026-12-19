@@ -1,0 +1,109 @@
+/**
+ * What a Boolean asked exact-first answers when the exact engine refused
+ * (`MeshBoolean.shellsBoolean`): a facet-free BSP answer, or a refusal in
+ * plain words (decided 2026-12-18: no faceted answer; each refusal left
+ * is a case to solve exactly, kernel issue tracker "Zero Boolean
+ * refusals").
+ * @internal
+ */
+import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { pinchedVertices } from '../half-edge/PinchedVertices';
+import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
+import { say, sentences } from '../messages/say';
+import { exactPolicyRefusal, exactRefusalSaid, PINCHED_RESULT_DETAIL } from './ExactBooleanPolicy';
+import type { BooleanEngineReport, BooleanOptions, BooleanResult, BspEngineTally } from './MeshBoolean';
+import { SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
+import { emptyRefitReport } from './RefitReportStart';
+import { fallbackFidelity } from './FallbackFidelity';
+import { isWholeOperandAnswer } from './ContainedOperand';
+import type { BooleanOp } from './Recombine';
+
+/**
+ * The Boolean's answer when the exact engine refused (`engine.exactRefusal`).
+ * In order:
+ *  - a verdict on the result (it would touch itself at a point the kernel
+ *    cannot build, ADR-034 property 4; the cut needs a tolerance over
+ *    ADR-126 D2's cap; two vertices judged one point and apart, ADR-309)
+ *    keeps its own reason;
+ *  - an operand with an edge shorter than the tolerance on the other's
+ *    surface is said as such (`OperandRepair.ts`), the same in every frame
+ *    (fuzz hunt 4293349a53: a step of 7e-7 left by a jittered cylinder);
+ *  - an engine not loaded yet is said as still loading;
+ *  - unless the caller asked `exactOnly` (`fallback` null), the BSP engine
+ *    with the curved re-fit: its answer is kept only where NOTHING is left
+ *    faceted (`stillFacetedCount` zero, no rim left as chords): every
+ *    curved face back on its own surface, every cut a curve on it. A
+ *    polyhedral pair's soup is exact as it is. A refusal of its own (an
+ *    operand it does not take, an operand whose surface crosses itself,
+ *    `OperandRepair.ts`; nothing kept) is its answer;
+ *  - otherwise, a union or intersection the exact engine answers with its
+ *    operands swapped (`swapped`), and failing that (decided 2026-12-18:
+ *    no faceted answer) a refusal: in
+ *    plain words where the exact engine's code names what is in the way
+ *    (`exactRefusalSaid`), else `exact-refused`, its code on `engine`.
+ *
+ * Without a fallback (`exactOnly`), `contained` is asked first: one
+ * operand lying within the other is the answer, that operand or the
+ * other whole (`ContainedOperand.ts`), nothing cut.
+ * @internal
+ */
+export function exactRefusalAnswer(
+    op: BooleanOp, a: HalfEdgeMesh, b: HalfEdgeMesh, engine: BooleanEngineReport,
+    fallback: ((options: BooleanOptions) => BooleanResult) | null, options: BooleanOptions,
+    tally: Pick<BspEngineTally, 'fallback' | 'refused'>, contained: () => BooleanResult,
+    swapped: { exact: () => BooleanResult | null; fallback: (options: BooleanOptions) => BooleanResult } | null = null,
+): BooleanResult {
+    const code = engine.exactRefusal;
+    const policy = exactPolicyRefusal(code);
+    if (policy) return policy;
+    if (subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)) return { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL };
+    if (code === 'skip:not-loaded') return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.loading')), engine };
+    const why = code ?? 'unknown';
+    // The first fidelity check a facet-free answer failed, for the refusal's report (`FallbackFidelity.ts`).
+    let unfaithful: string | undefined;
+    // The BSP engine's answer, run with the curved re-fit: kept only where nothing is left faceted.
+    const run = (bsp: (options: BooleanOptions) => BooleanResult): { r: BooleanResult; facetFree: boolean } => {
+        const report = emptyRefitReport();
+        const r = bsp({ ...options, refitCurvedFaces: true, refitReport: report });
+        let facetFree = r.ok && report.stillFacetedCount === 0 && (report.chords?.length ?? 0) === 0;
+        // Facet-free is not enough: the answer is held to measures read off the exact operands.
+        const off = r.ok && facetFree && !isWholeOperandAnswer(r.mesh) ? fallbackFidelity(op, a, b, r.mesh) : null;
+        if (off) { facetFree = false; unfaithful ??= off.code; }
+        if (options.refitReport && facetFree) Object.assign(options.refitReport, report);
+        // Pieces touching at one point they share become separate solids, each
+        // with its own vertex there, as on the exact engine (ADR-034 property
+        // 4, decided 2026-12-09); one solid touching itself at a point is kept.
+        if (r.ok && facetFree && pinchedVertices(r.mesh).length > 0) splitPinchBetweenShells(r.mesh);
+        // A kept answer built from the BSP engine's triangles is marked as re-fitted where any face was.
+        return { r: r.ok ? { ...r, engine: report.refitted.length > 0 ? { ...engine, used: 'refitted' } : engine } : r, facetFree };
+    };
+    // A union or intersection asked once more with its operands swapped: the exact engine, then the BSP engine.
+    // A BSP soup that did not close in one order is not asked again in the
+    // other (it costs as much again and has not closed there either).
+    const swappedAnswer = (bspFailed: boolean): BooleanResult | null => {
+        if (!swapped) return null;
+        const exact = swapped.exact();
+        if (exact || !fallback || bspFailed) return exact;
+        const other = run(swapped.fallback);
+        return other.facetFree ? other.r : null;
+    };
+    const refused = (bspFailed = false): BooleanResult => {
+        const other = swappedAnswer(bspFailed);
+        if (other) return other;
+        tally.refused[why] = (tally.refused[why] ?? 0) + 1;
+        // Seams that cross where the solids touch, which the BSP engine's
+        // soup does not close either: the result would touch itself there.
+        if (bspFailed && code === 'sew:seams-cross') return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
+        const said = exactRefusalSaid(code);
+        if (said) return said;
+        return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.exact-refused')), engine: unfaithful ? { ...engine, fallbackRefusal: unfaithful } : engine };
+    };
+    if (!fallback) {
+        const whole = contained();
+        return whole.ok || whole.reason === 'empty-result' ? whole : refused();
+    }
+    tally.fallback[why] = (tally.fallback[why] ?? 0) + 1;
+    const { r, facetFree } = run(fallback);
+    if (!r.ok) return r.reason === 'numerical-failure' ? refused(true) : r;
+    return facetFree ? r : refused();
+}

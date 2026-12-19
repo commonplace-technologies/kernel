@@ -124,7 +124,8 @@ lands within 1%.
 
 `paperFit` turns a scan or a sculpted mesh into one sheet of paper pieces:
 planes, cylinders and cones, each within a gap of the mesh, joined by glued
-seams. It makes as few pieces as it can, and you decide where seams may go.
+seams. It seeks few pieces, but does not prove there is no smaller count,
+and you decide where seams may go.
 
 ```ts
 import { paperFit } from '@commonplace-technologies/kernel-stl';
@@ -133,8 +134,9 @@ import { unfold } from '@commonplace-technologies/kernel';
 // points: { x, y, z }[]; triangles: [i, j, k][] into points, counterclockwise seen from outside.
 const fit = paperFit({ points, triangles }, { gap: 0.5 });
 if (fit.ok) {
-  fit.pieces;          // each piece's surface, its triangles, and its largest distance from the mesh
-  fit.largestDistance; // at most the gap
+  fit.pieces;          // each piece's surface, its triangles, and how far it stands from the mesh
+  fit.distances;       // how far the sheet stands from the mesh, measured at every point
+  fit.largestDistance; // the larger of distances.fromMesh and distances.fromSheet
   const net = unfold(fit.mesh, undefined, { exactOnly: true });
 }
 ```
@@ -151,42 +153,116 @@ if (fit.ok) {
   `k` from corner `k` to corner `k + 1`), 1 where you leave it out: below 1
   where a seam is welcome (a crease, a valley, the underside), above 1
   where it is not.
+- `leaveOff` says which pieces are left off the sheet: `'narrow'` (the
+  default) or `'nothing'`. See below.
 - The result's `mesh` has one face per piece, except that a cylinder or cone
   piece that winds nearly all the way round its axis is cut into strips
   along straight rulings. A piece's holes are its face's inner loops, and
   a piece whose triangles meet at a corner alone is a face per side of
   that corner. It has already passed `validate`.
 - A piece that cannot be one face (its outline crosses itself once its
-  corners are on the surfaces) is drawn as its own
-  triangles, flat, and `asTriangles` says why. Those triangles still lie
-  within the gap.
-- A piece narrower than the gap (no point of it lies more than half the
-  gap from its own edge, or it is a sliver with no area) is left off the
-  sheet: it stands for less than the fit already lets the sheet miss by.
-  It is not in `pieces` (a triangle only it held is in no piece; the
-  result's `leftOff` lists the triangles left off and their share of the
-  area), and
-  the sides of its neighbors beside it are open edges of the sheet, like
-  the mesh's own. On the test corpus, at a gap of 2% of the model's size, this
-  leaves off at most 3.3% of the surface. A mesh whose every piece is
-  that narrow is refused as `'failed'`.
+  corners are on the surfaces), or that no plane, cylinder or cone holds
+  within the gap at every point, is drawn as its own triangles, flat, and
+  `asTriangles` says why. Those triangles are the mesh's own.
 - A mesh with an edge shared by more than two triangles, or with no
   triangles, is refused as `'invalid-mesh'`. A triangle soup is welded at
   corners that are equal.
 
-How it works, after D-Charts (Julius, Kraevoy and Sheffer, 2005): seeds of
-a few triangles each are merged greedily, cheapest first (hierarchical face
+### What the distances measure
+
+Every distance is measured at every point of the mesh and of the sheet, not
+only at the mesh's corners: a flat side of a prism stands inside the
+cylinder through its corners, however near the corners are.
+
+- `distances.fromMesh`: the largest distance from a point of the mesh (the
+  part the pieces stand for) to the sheet.
+- `distances.fromSheet`: the largest distance from a point of the sheet to
+  the mesh.
+- `distances.outline`: the largest distance from a point of the mesh's open
+  edges to the sheet's, and from a point of the sheet's open edges to the
+  mesh's or to a piece left off.
+- `distances.seam`: the largest distance between the two sides of a glued
+  seam. Each side stands within the gap of the mesh, so this is at most
+  about twice the gap.
+- `distances.margin`: each value above is never under the true distance,
+  and at most this much over it (about a sixteenth of the gap).
+- Each piece has its own `distances.fromMesh` and `distances.fromSheet`, and
+  its `largestDistance` is the larger of the two.
+
+Where pieces meet, a corner moves into the neighbors' surfaces (within a
+glued seam's gap), and a face's outline is drawn through fewer corners than
+the mesh has, so a sheet can stand a little farther from the mesh than its
+pieces' surfaces do. So the pieces are fitted to 90% of the gap, and again
+to 80% and 70% if the sheet as drawn still measures past the gap. If none
+holds, the result is the nearest sheet tried, and its `distances` (and each
+piece's `largestDistance`) say by how much it stands past the gap. A seam's
+two sides may each stand on either side of the mesh, so `distances.seam`
+can reach twice the gap.
+
+On the test models (spot, fandisk, the Utah teapot and the Stanford bunny,
+at a gap of 2% of the model's largest side) spot, the teapot and the bunny
+came within the gap at 90%, and fandisk measured 1.2 times the gap on one
+cone piece. Seams opened to at most 1.66 times the gap.
+
+### Pieces left off
+
+By default (`leaveOff: 'narrow'`) a piece narrower than the gap (no point of
+it lies more than half the gap from its own edge, or it is a sliver with no
+area) is left off the sheet. It is not in `pieces`, and the sides of its
+neighbors beside it are open edges of the sheet, like the mesh's own. A
+narrow piece can still matter (a flange, a tab, a strip that holds two parts
+together), so the result says what was left off:
+
+- `leftOff.triangles`: the input triangles in the pieces left off, including
+  any a seam split with a kept piece.
+- `leftOff.area`: those pieces' share of the mesh's area, 0 to 1.
+- `leftOff.pieces`: each piece left off, with its triangles, its outline
+  loops on the mesh (enough to draw it), and `opensHole`: whether leaving it
+  off opens a hole the mesh does not have.
+- `leftOff.splitsSheet`: whether leaving them off splits the sheet into more
+  parts than the mesh has.
+
+On the test models, at a gap of 2% of the model's size, this left off at
+most 2.5% of the surface. With `leaveOff: 'nothing'` every piece is kept,
+narrow or not, and `leftOff` is absent. A mesh whose every piece is narrow
+is refused as `'failed'` unless every piece is kept.
+
+### How it works
+
+After D-Charts (Julius, Kraevoy and Sheffer, 2005): seeds of a few
+triangles each are merged greedily, cheapest first (hierarchical face
 clustering), while the union still fits one plane, cylinder or cone within
-the gap by the minimax fit and still lies flat without overlapping. The
-borders between the charts are then shortened all at once by graph cut,
-alpha-expansion (Boykov, Veksler and Zabih, 2001) over Dinic's maximum-flow
-algorithm, with `seamCost` weighting each side. Seams are cut straight
-through the triangles they cross where both sides stay within the gap
+the gap and still lies flat without overlapping. Greedy merging finds a
+small count, not a proven least one. Each union is fitted by the minimax
+fit above (the Pólya algorithm), which is never farther off than the
+least-squares fit on the points it is fitted on; it is a local fit, so it
+is not proven the least largest distance either. The union is then held to
+the gap at every point of its triangles, not only at its corners: in closed
+form for a plane or a cylinder (and a cone in front of its apex), and where
+a point lies past the gap the surface is fitted again with that point added,
+one more each round (Remez's first algorithm). The borders between the
+charts are then shortened all at once by graph cut, alpha-expansion
+(Boykov, Veksler and Zabih, 2001) over Dinic's maximum-flow algorithm, with
+`seamCost` weighting each side, and a triangle may change charts only if
+every point of it stays within the gap. Seams are cut straight through the
+triangles they cross where both sides stay within the gap
 (Ramer–Douglas–Peucker splitting decides where a seam bends), and a chart
-that wraps round its axis is slit along one straight ruling. Each
-outline is thinned by Ramer–Douglas–Peucker within a quarter of the gap,
-and a corner moves only as far as it must to come within half the glue
-gap of every surface that meets there (alternating projection).
+that wraps round its axis is slit along one straight ruling. Each outline
+is thinned by Ramer–Douglas–Peucker within a quarter of the gap, and a
+corner moves only as far as it must to come within half the glue gap of
+every surface that meets there (alternating projection).
+
+The distances are measured by branch and bound on a Lipschitz bound
+(the bound of Piyavskii's method, 1972, applied cell by cell): a distance
+changes no faster than the point moves, so over a triangle it is at most
+its value at the centroid plus the centroid's distance to the farthest
+corner, and the triangle with the largest such bound is split in four
+until that bound is within the margin of the largest value found. Where a
+tighter bound is known it is used instead: the distance to one triangle,
+to a flat patch of them, or to a plane is convex, so over a triangle it is
+largest at a corner. Nearest triangles are found in a bounding volume
+hierarchy. Each face of the sheet is measured as the kernel draws it, laid
+on its piece's surface.
 
 ## Writing STL
 

@@ -23,12 +23,25 @@ import { normalizeConic, pointOnEllipseAtAngle, pointToEllipseAngle } from '../m
 import { planeSectionEllipse } from '../math/PlaneRailSection';
 import { type RailPairValue, projectToRailPair, railPairScale } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { activeWeldTolerance } from '../half-edge/Cutter';
 
 /** `u` / `v` agreement for "the same ruling" / "the same section". */
 const PARAM_EPS = TOLERANCES.railSurfaceParam;
 
 /** Points read along each span of a shared run, checking it stays on the other wall. */
 const SPAN_CHECKS = 8;
+
+/**
+ * How far a corner of a flat face beside a re-fitted wall may stand off
+ * the face's plane (`newellPlane`) and the face still be read as flat: the
+ * re-fit's own band on a wall of size `scale`, or the Boolean's weld where
+ * that is more, as the weld may have moved the corner (fuzz hunt
+ * fb9ff3ce53: 3e-7 against 2.1e-7, in one frame and not another).
+ * @internal
+ */
+export function neighborPlaneTolerance(scale: number): number {
+    return Math.max(TOLERANCES.refitNeighborPlaneRel * scale, activeWeldTolerance());
+}
 
 /**
  * The plane of a closed or open polyline by Newell's method, through the

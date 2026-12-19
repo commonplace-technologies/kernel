@@ -36,13 +36,13 @@ const rel = (f) => posix(relative(ROOT, f));
  * read from there so the two never differ. An entry frozen by name only
  * (no tier: an internal path with no stability promise) is not walked.
  */
-function entries() {
+export function entries() {
     const text = readFileSync(join(ROOT, 'scripts/kernel/check-api.mjs'), 'utf8');
     const block = text.slice(text.indexOf('const ENTRIES = ['), text.indexOf('];', text.indexOf('const ENTRIES = [')));
     return [...block.matchAll(/file: '([^']+)',\s*tier: '(?:public|experimental)'/g)].map((m) => m[1]);
 }
 
-function program(files) {
+export function program(files) {
     const cfg = ts.readConfigFile(join(ROOT, 'config/tsconfig.kernel.json'), ts.sys.readFile);
     const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, join(ROOT, 'config'));
     return ts.createProgram({
