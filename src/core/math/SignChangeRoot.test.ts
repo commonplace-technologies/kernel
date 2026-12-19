@@ -59,4 +59,28 @@ describe('narrowSignChange', () => {
         expect(f(r.lo) >= 0).toBe(true);
         expect(f(r.hi) >= 0).toBe(false);
     });
+
+    it('stops once `enough` holds of the bracket, on the way to the same pair', () => {
+        const f = (s: number) => 0.2 - s * s * s;
+        const full = narrow(f, 0, 1);
+        let reads = 0;
+        const read: number[] = [];
+        const at = (s: number) => { reads++; read.push(s); return s; };
+        // Enough once the bracket is under 1e-3 wide.
+        const r = narrowSignChange(at, f, { lo: 0, hi: 1, pLo: 0, pHi: 1 }, (lo, hi) => hi - lo < 1e-3);
+        expect(r.hi - r.lo).toBeLessThan(1e-3);
+        expect(reads).toBeLessThan(full.reads);
+        expect(r.lo <= full.lo && full.hi <= r.hi).toBe(true);
+        // The reads are the first ones of the full narrowing: `enough` only stops it.
+        const again: number[] = [];
+        narrowSignChange((s) => { again.push(s); return s; }, f, { lo: 0, hi: 1, pLo: 0, pHi: 1 });
+        expect(again.slice(0, read.length)).toEqual(read);
+    });
+
+    it('narrows to rounding as before when `enough` never holds', () => {
+        const f = (s: number) => Math.exp(8 * s) - 20;
+        const r = narrowSignChange((s) => s, f, { lo: 0, hi: 1, pLo: 0, pHi: 1 }, () => false);
+        const b = bisect(f, 0, 1);
+        expect([r.lo, r.hi]).toEqual([b.lo, b.hi]);
+    });
 });

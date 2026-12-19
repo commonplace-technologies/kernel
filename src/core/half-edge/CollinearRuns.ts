@@ -28,6 +28,7 @@
 
 import type { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { earcutTouchingHoles } from './EarcutTouchingHoles';
 
 /**
  * A ring with its straight runs taken out.
@@ -298,4 +299,52 @@ export function splitAtRingPointsOnEdges(tris: readonly number[], rings: readonl
         }
     }
     return runs === null || runs.size === 0 ? [...tris] : fanWayPoints(tris, runs);
+}
+
+/**
+ * The triangles of a flat region bounded by `rings` (indices into
+ * `positions`, the outline first, then each hole), as index triples into
+ * `positions`; `null` when the outline is one straight line. The one
+ * planar triangulation the drawing and the tessellation core share:
+ *
+ * 1. each ring's straight runs are taken out ({@link reduceCollinearRuns});
+ * 2. the corners are ear clipped (`earcut`), a hole touching the outline
+ *    spliced into it where the plain clip loses area
+ *    ({@link earcutTouchingHoles});
+ * 3. the runs are fanned back in ({@link fanWayPoints});
+ * 4. a ring point the clip left out goes back in ({@link keepEveryRingPoint});
+ * 5. a triangle edge with ring points on it is split at them
+ *    ({@link splitAtRingPointsOnEdges}).
+ *
+ * The triangles are wound as `earcut` winds them in the projection
+ * `flat` gives (`x, y` per point of `positions`); the caller turns them
+ * to its face.
+ * @internal
+ */
+export function triangulateRings(
+    rings: readonly (readonly number[])[],
+    positions: readonly Vector3[],
+    flat: (i: number) => { x: number; y: number },
+): number[] | null {
+    const wayPoints: WayPoints = new Map();
+    const coords: number[] = [];
+    const toIndex: number[] = [];
+    const holes: number[] = [];
+    for (let r = 0; r < rings.length; r++) {
+        const { corners } = reduceCollinearRuns(rings[r], positions, wayPoints);
+        if (corners.length < 3) {
+            // A ring that is all one line: no area of its own to cut out,
+            // and an outline of no area has no fill.
+            if (r === 0) return null;
+            continue;
+        }
+        if (r > 0) holes.push(toIndex.length);
+        for (const i of corners) {
+            const p = flat(i);
+            coords.push(p.x, p.y);
+            toIndex.push(i);
+        }
+    }
+    const tris = earcutTouchingHoles(coords, holes).map((k) => toIndex[k]);
+    return splitAtRingPointsOnEdges(keepEveryRingPoint(fanWayPoints(tris, wayPoints), rings, positions), rings, positions);
 }

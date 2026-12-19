@@ -40,6 +40,12 @@ export interface VerbOptions {
     readonly dryRun?: boolean;
     /** How the dry run's frame is drawn (default: no heatmap, no debug colors). */
     readonly tessellation?: Partial<TessellationOptions>;
+    /**
+     * The saved camera the change is drawn from, which a drawn entity's
+     * lineage records. Read when the verb's subject is a `Model`; an edit
+     * context answers its own active camera.
+     */
+    readonly cameraId?: string;
 }
 
 /**

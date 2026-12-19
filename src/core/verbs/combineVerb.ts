@@ -10,6 +10,8 @@ import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, ty
 import { emptyRefitReport } from '../bsp/RefitReportStart';
 import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Model } from '../Model';
+import { meshOf } from '../half-edge/ModelTable';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
 import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
 import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
@@ -20,8 +22,8 @@ import { say } from '../messages/say';
  * @internal
  */
 export interface CombineParams {
-    /** The other solid. It is read, never changed. */
-    readonly other: HalfEdgeMesh;
+    /** The other solid: a model, or the mesh it hides. It is read, never changed. */
+    readonly other: Model | HalfEdgeMesh;
     /**
      * Refuse with `exact-refused` where the exact engine refuses, instead
      * of running the BSP fallback (whose answer is kept only where its
@@ -73,8 +75,10 @@ function combine(
     run: VerbRunOptions | undefined,
 ): VerbOutcome<CombineValue, typeof COMBINE_CODES> {
     let mesh: HalfEdgeMesh;
+    let other: HalfEdgeMesh;
     try {
         mesh = activeMesh(ctx);
+        other = meshOf(params.other);
     } catch (error) {
         return noMesh(error);
     }
@@ -82,16 +86,16 @@ function combine(
         name,
         codes: COMBINE_CODES,
         mesh,
-        others: [params.other],
+        others: [other],
         load: [loadExactBooleanEngine],
         check: () => {
-            if (params.other === mesh) throw new VerbOperandError(say('same-operand'));
+            if (other === mesh) throw new VerbOperandError(say('same-operand'));
         },
         mutate: (target): CombineValue => {
             // The exact engine first; where it refuses, the BSP engine with each
             // cut curved wall put back on its own surface (ADR-026 §G), as Bake asks.
             const refitReport = emptyRefitReport();
-            const result = op(target, params.other, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
+            const result = op(target, other, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
             // The Boolean's own reason is the verb's code: `empty-result`,
             // `disjoint`, `numerical-failure`, `unsupported-input`,
             // `non-manifold-result`, `invalid-operand`; `exact-refused` with `exactOnly`.
