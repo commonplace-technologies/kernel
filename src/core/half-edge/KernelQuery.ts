@@ -237,13 +237,9 @@ export interface VertexRecord {
  */
 export interface BodyRecord {
     /**
-     * The body's id: the smallest id among its faces (among its edges when
-     * it has none, its vertices when it has neither). Ids sort by when they
-     * were drawn, so this is its oldest face's, and it lasts as the body
-     * does: a face added to the body leaves it; when a body is cut in two,
-     * the piece with that face keeps it; when two bodies join, the joined
-     * body takes the older one's. `bodyOf` answers to it, as to any id in
-     * the body.
+     * The body's id: the smallest id among its faces (edges, vertices when it
+     * has none). Ids sort by age, so it is its oldest face's and lasts: a cut
+     * body's piece with that face keeps it, joined bodies take the older's.
      */
     readonly id: string;
     /** The ids of the body's faces. */
@@ -912,7 +908,7 @@ class HalfEdgeQuery implements KernelQuery {
         for (const body of bodies) {
             if (body.faceIds.length === 0) body.closed = false;
             // Ids sort by when they were drawn (`EntityId.ts`): the smallest is the oldest.
-            body.id = smallest(body.faceIds) ?? smallest(body.edgeIds) ?? smallest(body.vertexIds) ?? '';
+            body.id = [body.faceIds, body.edgeIds, body.vertexIds].find((ids) => ids.length > 0)?.reduce((a, b) => (b < a ? b : a)) ?? '';
         }
         const byEntity = new Map<string, number>();
         for (const [id] of parent) byEntity.set(id, index.get(find(id))!);
@@ -995,11 +991,4 @@ export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null 
 /** A crease mark as the query gives it: its angle under `degrees`, and under `angle` until 0.2.0. */
 function creaseOf(mark: CreaseMark): NonNullable<EdgeRecord['crease']> {
     return withDeprecatedNames(mark.angle === undefined ? { kind: mark.kind } : { kind: mark.kind, degrees: mark.angle }, { angle: 'degrees' });
-}
-
-/** The smallest of `ids` by plain string order, or `undefined` when there are none. */
-function smallest(ids: readonly string[]): string | undefined {
-    let best: string | undefined;
-    for (const id of ids) if (best === undefined || id < best) best = id;
-    return best;
 }
