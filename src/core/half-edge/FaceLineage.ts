@@ -106,6 +106,14 @@ export function noteFaceMade(face: { readonly id: string }, from: Iterable<strin
 }
 
 /**
+ * The innermost log open now, or `null`.
+ * @internal
+ */
+export function currentFaceLineage(): FaceLineageLog | null {
+    return open.length > 0 ? open[open.length - 1] : null;
+}
+
+/**
  * Whether any reader listens: a place whose note costs work to make asks first.
  * @internal
  */
@@ -140,11 +148,53 @@ export function holdFaceLineage<T>(work: () => T, keep: (value: T) => boolean): 
         value = work();
         kept = keep(value);
     } finally {
-        const at = open.lastIndexOf(log);
-        if (at >= 0) open.splice(at, 1);
-        if (kept && at > 0) passOn(log, open[at - 1]);
+        closeLog(log, kept);
     }
     return { value, log };
+}
+
+/**
+ * Take `log` off the stack, with any log still open above it (one whose
+ * work threw before it could close: its notes are dropped), and pass its
+ * notes to the log around it when `keep`.
+ */
+function closeLog(log: FaceLineageLog, keep: boolean): void {
+    const at = open.lastIndexOf(log);
+    if (at < 0) return;
+    open.splice(at);
+    if (keep && at > 0) passOn(log, open[at - 1]);
+}
+
+/**
+ * A log opened around one edit step by the command manager, which cannot
+ * wrap the step in a call: {@link openStepLineage} before the command
+ * runs, {@link closeStepLineage} after. It nests as {@link recordFaceLineage}
+ * does: the notes go on to any log around it when it closes.
+ * @internal
+ */
+export interface StepLineage {
+    readonly log: FaceLineageLog;
+}
+
+/**
+ * Open a log for one edit step (`commands/MeshStep.ts`).
+ * @internal
+ */
+export function openStepLineage(): StepLineage {
+    const log = emptyFaceLineageLog();
+    open.push(log);
+    return { log };
+}
+
+/**
+ * Close a step's log and return what it noted, or `null` when it was
+ * closed already (a step finished twice) or dropped by a log below it.
+ * @internal
+ */
+export function closeStepLineage(step: StepLineage): FaceLineageLog | null {
+    if (open.lastIndexOf(step.log) < 0) return null;
+    closeLog(step.log, true);
+    return step.log;
 }
 
 function passOn(from: FaceLineageLog, to: FaceLineageLog): void {
