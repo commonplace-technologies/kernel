@@ -59,7 +59,7 @@ import {
     classifyImprintedPieces, imprintSolids,
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
 } from '../half-edge/SolidImprint';
-import { takeTouchingStubs, type LineContactSide } from '../half-edge/ImprintLineContact';
+import { takeTouchingStubs } from '../half-edge/ImprintLineContact';
 import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
@@ -119,10 +119,9 @@ import { flatFaceIds, flattenWeldedQuads, notFlatFaceIds } from './WeldedFlatPie
  *   or two seams cross at one point where the solids' surfaces touch
  *   (`seams-cross`: not a verdict, as the imprint may have split one
  *   vertex in two; the BSP engine is still asked, and its failure is
- *   reported as a result touching itself, `ExactBooleanPolicy`), or
- *   the result keeps surface on both sides of a line the solids touch
- *   along inside a face of one (`line-contact`, `ImprintLineContact`:
- *   not a verdict either, and reported the same way);
+ *   reported as a result touching itself, `ExactBooleanPolicy`). A
+ *   line the solids touch along inside a face of one is no refusal: it
+ *   is kept as a touch, never shared (`ImprintLineContact`);
  * - `validate`: the result fails `validateMesh` (`invalid`; `pinched`
  *   when it touches itself at a point, ADR-034 property 4), its Euler–
  *   Poincaré counts are not those of closed shells (`euler`), its volume
@@ -142,7 +141,7 @@ export type ExactBooleanRefusal =
     | {
         stage: 'sew';
         reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
-            | 'touches-itself' | 'seams-cross' | 'line-contact';
+            | 'touches-itself' | 'seams-cross';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
     | { stage: 'internal'; reason: 'threw' };
@@ -201,8 +200,6 @@ export interface PreparedExactBoolean {
     partners: ReadonlyArray<{ a: string; b: string; ends?: 'straight' | 'crossed' }>;
     /** ADR-309 D1: vertex ids the imprint's edge cuts made one point (A's, B's). */
     cuts?: ReadonlyArray<{ a: string; b: string }>;
-    /** Lines the solids touch along inside a face of one (`ImprintLineContact`): each side an edge's half or a face, by id. */
-    lineContacts?: ReadonlyArray<{ a: { edge: string } | { face: string }; b: { edge: string } | { face: string } }>;
     /** Each piece's classification against the other operand, by face id. */
     sideA: ReadonlyMap<string, PieceSide>;
     sideB: ReadonlyMap<string, PieceSide>;
@@ -351,10 +348,6 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             b: imp.b,
             partners: imp.partners.map((p) => ({ a: p.a.id, b: p.b.id, ends: p.ends })),
             cuts: imp.cuts,
-            lineContacts: imp.lineContacts.map((c) => {
-                const id = (x: LineContactSide) => ('edge' in x ? { edge: x.edge.id } : { face: x.face.id });
-                return { a: id(c.a), b: id(c.b) };
-            }),
             sideA: sides(cls.a),
             sideB: sides(cls.b),
             stats: imp.stats,
@@ -431,20 +424,16 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps no piece of either solid.`);
     }
     const kept = (h: HalfEdge | null): boolean => !!h && !!h.face && (keptA.has(h.face) || keptB.has(h.face));
-    // A line the solids touch along inside a face of one, with surface
-    // kept on both sides of it: the result needs an edge there that the
-    // face does not have. Not a verdict (two solids touching along a line
-    // are joined there, ADR-110 ruling 4): the BSP engine is asked.
-    for (const c of p.lineContacts ?? []) {
-        const uses = (mesh: HalfEdgeMesh, x: { edge: string } | { face: string }): number => {
-            if ('face' in x) { const f = mesh.faces.get(x.face); return f && (keptA.has(f) || keptB.has(f)) ? 2 : 0; }
-            const h = mesh.halfEdges.get(x.edge);
-            return h ? [h, h.twin].filter(kept).length : 0;
-        };
-        if (uses(ca, c.a) === 2 && uses(cb, c.b) === 2) {
-            return refused({ stage: 'sew', reason: 'line-contact' }, 'The result keeps surface on both sides of a line the solids only touch along, inside a face of one.');
-        }
-    }
+    // A line the solids touch along inside a face of one
+    // (`ImprintLineContact`) is kept as a touch, never shared, as points
+    // are (decided 2026-12-09): each solid keeps its own surface there,
+    // the face with no edge along the line, the other solid's edge (or
+    // face) as it was. Where the result keeps surface on both sides of the
+    // line, two of its solids touch along it, or one touches itself there.
+    // Sharing the line would take an edge with free ends inside the face,
+    // a wire for one of its uses, which no face of a closed shell holds
+    // (fuzz hunt 4293349a53, run 70: a box's edge 7e-7 into a cylinder's
+    // wall, refused in both orders) (#627).
 
     // Seams: the kept halves on each side, B's ends merged into A's.
     // Only a joined seam's ends are merged: a seam no kept piece crosses
