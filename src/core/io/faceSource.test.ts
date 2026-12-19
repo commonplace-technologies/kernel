@@ -1,5 +1,5 @@
 /**
- * Kernel issue 660: where a face's surface came from (`FaceSource.ts`)
+ * Where a face's surface came from (`FaceSource.ts`)
  * survives the conversions between formats, so a part read from STEP,
  * written to STL, fitted back and written to STEP again is not said to
  * be exact at the end.
@@ -35,7 +35,7 @@ async function stlBodies(bytes: Uint8Array) {
     return r;
 }
 
-describe('face sources across conversions (kernel issue 660)', () => {
+describe('face sources across conversions', () => {
     it('STEP to STL to fit to STEP: the last write calls no face exact', async () => {
         const original = await stepBodies(readFileSync(BOX_ROUND_HOLE, 'utf8'));
         const first = writeStep(original);

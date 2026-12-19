@@ -251,7 +251,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         leaveOff: options.leaveOff ?? 'narrow',
     });
     if (!run.ok) return { ok: false, error: { code: run.code, message: run.message } };
-    // Kernel issue 660: the sheet's faces are fitted, and say within what, so a writer does not call them exact.
+    // The sheet's faces are fitted, and say within what, so a writer does not call them exact.
     markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
     const fit = {
         ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,

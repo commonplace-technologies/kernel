@@ -388,7 +388,7 @@ export interface Face {
     surface: FaceSurface;
     /** ADR-134 D5: the cylinder or cone the face came in on, a claim checked before use (`RecognizedSurface.ts`). @internal */
     recognized?: RecognizedSurface;
-    /** Kernel issue 660: where the face's surface came from when it was fitted to a mesh or is a mesh's facet (`FaceSource.ts`). @internal */ source?: FaceSource;
+    /** Where the face's surface came from when it was fitted to a mesh or is a mesh's facet (`FaceSource.ts`). @internal */ source?: FaceSource;
     /**
      * Memoized result of `HalfEdgeMesh.isLoopSimple(face.outerLoop)`.
      *

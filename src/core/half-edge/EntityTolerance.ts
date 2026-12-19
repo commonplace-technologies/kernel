@@ -138,7 +138,7 @@ const toleranceOpsPart = kernelPart('tolerance-ops', async () => {
 export function scaleTolerances(mesh: HalfEdgeMesh, m: Matrix4, moved?: ReadonlySet<string>): void {
     ops?.scaleTolerances(mesh, m, moved);
     scaleGlueGaps(mesh, m, moved); // ADR-308: a glued seam's gap scales with the model
-    scaleFaceSourceGaps(mesh, m, moved); // kernel issue 660: so does a fitted face's
+    scaleFaceSourceGaps(mesh, m, moved); // so does a fitted face's gap (`FaceSource.ts`)
 }
 
 // ─── Validator rule 35, loaded on demand ─────────────────────────────

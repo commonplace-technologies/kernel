@@ -4,7 +4,7 @@
  * of a mesh file standing for a surface the kernel never had. Kept on
  * the face (`Face.source`) so that a later writer says so in its ledger,
  * and a fitted surface is never written out as the original geometry
- * (kernel issue 660: a part read from STEP, written to STL, fitted back
+ * (a part read from STEP, written to STL, fitted back
  * and written to STEP again otherwise came out "exact").
  *
  * The record follows the face: a piece cut from it keeps it, a copy keeps

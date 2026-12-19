@@ -17,7 +17,7 @@ const NONE_SOURCED: StepExportResult['sourced'] = { fitted: 0, fittedGap: 0, fac
  */
 export function stepWriteLedger(s: StepExportSummary, sourced: StepExportResult['sourced'] = NONE_SOURCED): LedgerEntry[] {
     const L: LedgerEntry[] = [];
-    // Kernel issue 660: a face fitted to a mesh, or a mesh's facet, is written exactly as the model holds it,
+    // A face fitted to a mesh, or a mesh's facet, is written exactly as the model holds it,
     // but its surface is not the geometry the mesh was made from, so it is not counted as exact.
     const exact = s.faces.exact - sourced.fitted - sourced.faceted;
     if (exact > 0) {

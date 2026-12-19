@@ -57,7 +57,7 @@ export interface StepBrepResult {
     styled: { item: string; color: string }[];
     /**
      * Faces among `faces.exact` whose surface was not the model's own
-     * (`FaceSource.ts`, kernel issue 660): fitted to a mesh (with the
+     * (`FaceSource.ts`): fitted to a mesh (with the
      * largest gap a face carries, in world units, 0 when none says), or a
      * mesh's flat facets; and edges among `edges.exact` with such a face
      * on a side.
@@ -239,7 +239,7 @@ class BrepWriter {
             const same = x === he || (x !== twin && (origin === dest ? this.sameWalk(x, he) : runsSameWay(x, he)));
             along.set(x, same ? forward : !forward);
         }
-        // Kernel issue 660: an edge of a face fitted to a mesh, or of a mesh's facet, follows that face.
+        // An edge of a face fitted to a mesh, or of a mesh's facet, follows that face.
         if (exact && halves.some((x) => x.face?.source)) this.result.sourced.edges++;
         const pcurves = he.tol !== undefined ? this.pcurves(along) : [];
         if (pcurves.length > 0) geom = this.data.add(`SURFACE_CURVE('',${geom},${stepList(pcurves)},.CURVE_3D.)`);

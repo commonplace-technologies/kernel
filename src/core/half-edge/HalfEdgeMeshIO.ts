@@ -207,7 +207,7 @@ export function faceToRecord(f: Face) {
         ...(f.surface.kind !== 'planar' ? { surface: faceSurfaceToJSON(f.surface) } : {}),
         // ADR-134 D5 — the cylinder or cone it came in on; only when known.
         ...(f.recognized ? { recognized: recognizedToJSON(f.recognized) } : {}),
-        // Kernel issue 660 — fitted to a mesh, or a mesh's facet; only when so.
+        // Where the surface came from, when fitted to a mesh or a mesh's facet.
         ...(f.source ? { source: faceSourceToJSON(f.source) } : {}),
         // Authoring provenance (mirror of the
         // half-edge emission above).

@@ -315,7 +315,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
         const isFitted = c !== undefined && !b.oracleFacetedShells && !b.facetedShells;
         report.bodies.push({ bodyId: b.id, fitted: isFitted, tolerance: builtTol * toFile });
-        // Kernel issue 660: the faces say where they came from, so a later writer does not call them exact.
+        // The faces say where they came from, so a later writer does not call them exact.
         markFaceSources(b.mesh, isFitted ? { kind: 'fitted', gap: builtTol * METERS_PER_UNIT[stepUnit] } : { kind: 'faceted' });
         for (const f of b.mesh.faces.values()) {
             if (!f.surface || f.surface.kind === 'planar') builtCounts.flat++; else builtCounts.curved++;
