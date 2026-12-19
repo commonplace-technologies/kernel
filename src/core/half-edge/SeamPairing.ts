@@ -6,7 +6,7 @@
  * @internal
  */
 import type { Vector3 } from '../math/linear';
-import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { edgeHolds, tubeOf } from './ImprintTubes';
 import { frontNormalNear } from './RadialAngles';
@@ -156,4 +156,48 @@ export function pairAcrossTwoBands(ma: HalfEdgeMesh, lonelyA: HalfEdge[], mb: Ha
         }
     }
     return pairs;
+}
+
+/**
+ * Split a flat face of `mesh` along each straight seam of the other
+ * operand left without a partner whose two ends are corners of that face
+ * a few bands apart along its loop, with no edge between them. Where a
+ * sliver a few bands wide ends across the other solid's face, one operand
+ * cuts the sliver's end along the face's edge and the other reads that cut
+ * as lying on its own boundary, within the band of a corner the sliver
+ * pokes past the face by (verb soak: a curved wall pushed 1.5e-6 at a
+ * tolerance of 3.75e-7). The chord makes the partner. Returns how many
+ * faces were split.
+ * @internal
+ */
+export function splitAtLonelyChords(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], band: number): number {
+    const reach = 8 * band;
+    const vertexAt = (p: Vector3): Vertex | null => {
+        let best: Vertex | null = null, d = band;
+        for (const v of mesh.vertices.values()) { const e = v.position.distanceTo(p); if (e <= d) { d = e; best = v; } }
+        return best;
+    };
+    let n = 0;
+    for (const h of lonely) {
+        if (h.curve.type !== 'line' || !h.twin) continue;
+        const p0 = h.twin.vertex.position, p1 = h.vertex.position;
+        if (p0.distanceTo(p1) > reach) continue;
+        const v0 = vertexAt(p0), v1 = vertexAt(p1);
+        if (!v0 || !v1 || v0 === v1) continue;
+        for (const f of mesh.faces.values()) {
+            if (f.surface.kind !== 'planar' || !f.outerLoop) continue;
+            const loop: HalfEdge[] = [];
+            let e: HalfEdge = f.outerLoop;
+            do { loop.push(e); e = e.next!; } while (e !== f.outerLoop && loop.length <= mesh.halfEdges.size);
+            const i0 = loop.findIndex((x) => x.vertex === v0), i1 = loop.findIndex((x) => x.vertex === v1);
+            if (i0 < 0 || i1 < 0) continue;
+            // The shorter way round the loop between the two corners: a short path of two edges or more.
+            const path = (from: number, to: number): number => { let len = 0, k = 0; for (let i = from; i !== to; i = (i + 1) % loop.length, k++) { const x = loop[(i + 1) % loop.length]; len += x.twin!.vertex.position.distanceTo(x.vertex.position); } return k >= 2 && k <= 3 ? len : Infinity; };
+            if (Math.min(path(i0, i1), path(i1, i0)) > reach) continue;
+            mesh.splitFace(f, v0, v1);
+            n++;
+            break;
+        }
+    }
+    return n;
 }

@@ -4,11 +4,13 @@
  * the turn, and its outer face is pushed out a few millionths of the
  * part, past that face by as much. Where the two cross, a piece of the
  * cut is a sliver that wide. The exact engine found no point inside it
- * (`classify:no-interior`), or, pushed by less than the torus's linear
+ * (`classify:no-interior`; it now tries points between the strip's sides,
+ * `ThinStripCandidates.ts`, and makes the union), or, pushed by less than the torus's linear
  * tolerance, left a seam with no partner on the box (`imprint:unpartnered`),
  * and the BSP engine's soup did not close: the Boolean was a numerical
- * failure. It is now refused for what it is, the model untouched; pushed
- * by more, the union is made.
+ * failure. Pushed by less than the tolerance it is refused for what it is,
+ * the model untouched; pushed by a few tolerances or more, the union is
+ * made.
  *
  * Found by the verb soak: a bake union after a revolve of a circle and a
  * push of a millionth of a grid step.
@@ -18,13 +20,12 @@ import { Vector3 } from '../math/linear';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
-import { validateMesh } from '../half-edge/MeshValidator';
+import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadKernel } from '../kernelLoad';
 import { drawCircle } from '../verbs/circleVerb';
 import { pushFaceParams, pushFaceVerb } from '../verbs/offsetVerb';
 import { revolveVerb } from '../verbs/revolveVerb';
 import { activeMesh } from '../verbs/VerbCore';
-import { SLIVER_RESULT_DETAIL } from './ExactBooleanPolicy';
 import { loadExactBooleanEngine, meshUnion } from './MeshBoolean';
 import { SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
 
@@ -67,10 +68,16 @@ describe('a union where one solid grazes the other by a few millionths', () => {
         expect(!r.ok && r.detail).toBe(SUB_TOLERANCE_DETAIL);
     }, 120_000);
 
-    it('refuses a graze of a few tolerances as a sliver', async () => {
-        const r = meshUnion(box(), await grazingTorus(3e-6), OPTIONS);
-        expect(r.ok ? 'made' : r.reason).toBe('unsupported-input');
-        expect(!r.ok && r.detail).toBe(SLIVER_RESULT_DETAIL);
+    it('makes the union exactly when the graze is a few tolerances, its sliver kept', async () => {
+        const [b, t] = [box(), await grazingTorus(3e-6)];
+        const boxVolume = computeSignedVolume(b);
+        const r = meshUnion(b, t, OPTIONS);
+        expect(r.ok ? 'made' : `${r.reason}: ${r.detail}`).toBe('made');
+        if (!r.ok) return;
+        expect(r.engine?.exactRefusal).toBeUndefined();
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The torus lies inside the box but for the sliver it pokes out by: the union is the box and almost nothing.
+        expect(Math.abs(computeSignedVolume(r.mesh) - boxVolume)).toBeLessThan(1e-5 * boxVolume);
     }, 120_000);
 
     it('makes the union when the torus reaches further past the box', async () => {
