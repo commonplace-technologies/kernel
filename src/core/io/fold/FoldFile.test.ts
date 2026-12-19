@@ -5,16 +5,16 @@
  * read says why.
  */
 import { describe, expect, it } from 'vitest';
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { kernelQuery } from '../../half-edge/KernelQuery';
-import { validateMesh } from '../../half-edge/MeshValidator';
-import { readFoldSheet } from '../../folding/FoldSheet';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import { readFoldSheet } from '@commonplace-technologies/kernel/step-support';
 import { halvedSquare, miuraSheet } from '../../folding/FoldSheet.testutil';
 import { planFold } from '../../folding/planFold';
 import { FOLD_UNITLESS_SIDE_MM, FoldReadError, foldToImportIR, sheetToFold, type FoldDocument } from './FoldFile';
 import { buildFold } from './foldIO';
 import { FOLD_CURVED_SIDE, foldTextFor } from './foldIO';
-import { HalfEdgeMesh as Mesh } from '../../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh as Mesh } from '@commonplace-technologies/kernel/step-support';
 import { drawBulgingSheet } from '../../folding/FoldSheet.curved.testutil';
 import { threeFolds } from '../../folding/FoldSequence.testutil';
 import { FOLD_STEPS_LOST, foldHistory, storedFoldSteps } from '../../folding/FoldSequence';

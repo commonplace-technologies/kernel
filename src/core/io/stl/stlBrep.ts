@@ -23,11 +23,11 @@ import { heNext, vertexAt, type StlMesh } from './stlMesh';
 import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
-import { UNIT_ZERO } from '../../math/tolerances/basis';
-import { TOLERANCE_CAP_REL } from '../../math/tolerances/halfEdge';
-import { STL_CONIC_REACH, STL_CONIC_SAG, STL_SMOOTH_COS } from '../../math/tolerances/io';
-import { hypot2 } from '../../math/hypot';
-import { say, sentences } from '../../messages/say';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { TOLERANCE_CAP_REL } from '@commonplace-technologies/kernel/step-support';
+import { STL_CONIC_REACH, STL_CONIC_SAG, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type BrepCurve =

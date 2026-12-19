@@ -3,7 +3,7 @@
  * each half-edge. Half-edge `h = 3t + k` runs from corner `k` of triangle
  * `t` to corner `k + 1`.
  */
-import { hypot3 } from '../../../math/hypot';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, len, type V3 } from '../stlMath';
 
 /**

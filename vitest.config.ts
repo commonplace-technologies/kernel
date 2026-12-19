@@ -25,6 +25,7 @@ export default defineConfig({
             { find: /^@commonplace-technologies\/kernel\/core$/, replacement: path.resolve(__dirname, './src/kernel/core.ts') },
             { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(__dirname, './src/kernel/math.ts') },
             { find: /^@commonplace-technologies\/kernel\/fabrication$/, replacement: path.resolve(__dirname, './src/kernel/fabrication.ts') },
+            { find: /^@commonplace-technologies\/kernel\/step-support$/, replacement: path.resolve(__dirname, './src/kernel/step-support.ts') },
             { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, './src/kernel-step/index.ts') },
             { find: /^@commonplace-technologies\/kernel-stl$/, replacement: path.resolve(__dirname, './src/kernel-stl/index.ts') },
             { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, './src/kernel-ifc/index.ts') },

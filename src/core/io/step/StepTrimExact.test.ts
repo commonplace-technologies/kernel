@@ -6,22 +6,22 @@
  * A sloped line on a cylinder has no exact form and stays fitted.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from '../../math/linear';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import type { HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import { isSurfaceTrim, type SurfaceTrim } from '../../half-edge/EdgeCurve';
 import { sketchDrawSegment } from '../../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from '../../half-edge/MeshSurfaceTrimEdges';
-import { sampleHalfEdgeAtParameters } from '../../half-edge/EdgeTessellation';
+import { sampleHalfEdgeAtParameters } from '@commonplace-technologies/kernel/step-support';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from '../../half-edge/HostPatchCore';
 import { WALL_FRAMES } from '../../half-edge/CurvedEdgeChord.testutil';
 import { FRAMES, bezierSheet, chartPoint } from '../../half-edge/GeodesicCircle.testutil';
-import { readStepFile } from '../StepFile';
+import { readStepFile } from '@commonplace-technologies/kernel/step-support';
 import { exportPlacements, type StepExportResult } from './StepExporter';
 import { evalNurbs } from './StepNurbs';
 import { exactTrimCurve } from './StepTrimExact';
-import { railPairPoint, type RailPairValue } from '../../math/RailPairEval';
+import { railPairPoint, type RailPairValue } from '@commonplace-technologies/kernel/step-support';
 
 const OUT = process.env.STEP_ORACLE_OUT;
 const opts = { projectName: 'Test', author: '', timestamp: new Date('2026-11-28T00:00:00Z') };

@@ -12,9 +12,9 @@
  * (`stats.refused`); it never approximates a solid it cannot read.
  * @internal
  */
-import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportInstance, type ImportIR, type ImportLengthUnit, type ImportShell } from '../generated-import/ImportIR';
-import type { AdapterLedgerEntry } from '../generated-import/ledger';
-import { readStepFile, type StepEntity, type StepFile, type StepValue } from '../StepFile';
+import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportInstance, type ImportIR, type ImportLengthUnit, type ImportShell } from '@commonplace-technologies/kernel/step-support';
+import type { AdapterLedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
 import { ifcClassName } from './ifcClasses';
 import { apply, IDENTITY, IfcModel, IfcUnsupported, ifcUnits, invertAffine, isFalse, listOf, mul, num, refId, str, unit, type Mat4, type V3 } from './ifcModel';
 import { hasBez, IfcProfiles } from './ifcProfile';
@@ -30,11 +30,11 @@ import { IfcSelection, type IfcSelect } from './ifcSelect';
 import { CSG_PRIMITIVES, loopPieces, reachesAxis, readCsgPrimitive, revolvedTurn, type IfcTurned } from './ifcCsg';
 import { holdsAdvancedFaces, readAdvancedBrep } from './ifcAdvancedBrep';
 import { boxFaces, extrusionShell, IfcFacets, outward, revolutionShell, shellUse } from './ifcSolids';
-import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
-import { IFC_LENGTH_FLOOR } from '../../math/tolerances/io';
-import { hypot2, hypot3 } from '../../math/hypot';
-import type { Writable } from '../../math/Writable';
-import { say, sentences } from '../../messages/say';
+import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { IFC_LENGTH_FLOOR } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import type { Writable } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What the reader found and did, for the ledger and the corpus.

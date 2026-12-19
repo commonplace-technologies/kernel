@@ -12,12 +12,12 @@
  * `margin` over it.
  * @internal
  */
-import { hypot3 } from '../../../math/hypot';
-import type { HalfEdge, HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
-import { faceFillTriangles } from '../../../half-edge/FaceFillTriangles';
-import { tessellateHalfEdge } from '../../../half-edge/EdgeTessellation';
-import { developedArcImplOrNull, registerDevelopedArcImpl } from '../../../half-edge/DevelopedArcCore';
-import { DEVELOPED_ARC_IMPL } from '../../../half-edge/DevelopedArcTrim';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { faceFillTriangles } from '@commonplace-technologies/kernel/step-support';
+import { tessellateHalfEdge } from '@commonplace-technologies/kernel/step-support';
+import { developedArcImplOrNull, registerDevelopedArcImpl } from '@commonplace-technologies/kernel/step-support';
+import { DEVELOPED_ARC_IMPL } from '@commonplace-technologies/kernel/step-support';
 import { vtx, type MeshTopology } from './paperMesh';
 import type { PaperPiece } from './paperParts';
 import { largestOver, NearestTree, type LargestOptions, shadowOn, shadowStretch, surfaceCellBound } from './paperMeasure';

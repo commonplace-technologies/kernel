@@ -5,20 +5,20 @@
  * bodies are the kernel package's `HalfEdgeMesh`. The host's own import
  * and export do not load this file.
  */
-import { Matrix4 } from './math/linear';
+import { Matrix4 } from '@commonplace-technologies/kernel/step-support';
 import {
     readStepBodies,
     type StepBodiesResult as StepBodiesResultImpl,
     type StepBody as StepBodyImpl,
     type StepBodyPlacement as StepBodyPlacementImpl,
     type StepReadControl,
-} from './io/generated-import/stepBodies';
-import type { ReadProgress as ReadProgressImpl } from './io/generated-import/readControl';
-import { readOnWorker, serveReadsOn } from './io/generated-import/readWorker';
-import type { WorkerScope } from './workerApi';
+} from '@commonplace-technologies/kernel/step-support';
+import type { ReadProgress as ReadProgressImpl } from '@commonplace-technologies/kernel/step-support';
+import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
+import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
 import { exportPlacements, type StepExportSummary, type StepSchema } from './io/step/StepExporter';
-import type { Body, LengthUnit } from './kernelShapes';
-import type { LedgerEntry } from './io/generated-import/ledger';
+import type { Body, LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { stepWriteLedger } from './io/step/stepWriteLedger';
 
 /**

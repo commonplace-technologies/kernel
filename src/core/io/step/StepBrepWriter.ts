@@ -16,20 +16,20 @@
  *
  * @module
  */
-import { type Matrix4, Vector3 } from '../../math/linear';
-import type { Face, HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import type { ArcCurve } from '../../half-edge/EdgeCurve';
-import { tessellateHalfEdge } from '../../half-edge/EdgeTessellation';
-import { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../../math/EllipseMath';
-import { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '../../half-edge/RadialRingCore';
-import { Part21Data, stepBool, stepList, stepReal } from '../Part21';
+import { type Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import type { Face, HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { ArcCurve } from '@commonplace-technologies/kernel/step-support';
+import { tessellateHalfEdge } from '@commonplace-technologies/kernel/step-support';
+import { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '@commonplace-technologies/kernel/step-support';
+import { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '@commonplace-technologies/kernel/step-support';
+import { Part21Data, stepBool, stepList, stepReal } from '@commonplace-technologies/kernel/step-support';
 import { BrepGeometry, type SurfaceGeom } from './BrepGeometry';
 import { transformNurbs, type Nurbs } from './StepNurbs';
-import { NURBS_COEFFICIENT_MATCH } from '../../math/tolerances/io';
-import type { ParametricTrimPiece } from '../../half-edge/ParametricTrim';
-import { isNurbsGridKind } from '../../half-edge/GridCarrier';
-import type { FaceSource } from '../../half-edge/FaceSource';
-import { largestStretch } from '../../math/LargestStretch';
+import { NURBS_COEFFICIENT_MATCH } from '@commonplace-technologies/kernel/step-support';
+import type { ParametricTrimPiece } from '@commonplace-technologies/kernel/step-support';
+import { isNurbsGridKind } from '@commonplace-technologies/kernel/step-support';
+import type { FaceSource } from '@commonplace-technologies/kernel/step-support';
+import { largestStretch } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What one mesh came out as, and what the summary (D4) counts.

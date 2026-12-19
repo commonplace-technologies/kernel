@@ -11,12 +11,12 @@
  * paper space) is counted by type.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../../deprecatedNames';
-import { pageArc, pageEllipse, type PageCurve } from '../../analysis/PageCurves';
+import { toDegrees, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
+import { pageArc, pageEllipse, type PageCurve } from '@commonplace-technologies/kernel/step-support';
 import { curveEntities } from './paperDxf';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
-import { say, sentences } from '../../messages/say';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /** A group: its code and its value as written. */
 interface Group { code: number; value: string }

@@ -19,15 +19,15 @@
  *
  * @module
  */
-import { Box3, Matrix4, Vector3 } from '../../math/linear';
+import { Box3, Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
 import { cssColorToSRGB } from './cssColor';
-import { invertMatrix4, matrix4Determinant } from '../../math/PinnedThreeMath';
-import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { Part21Data, stepList, stepReal, stepString } from '../Part21';
+import { invertMatrix4, matrix4Determinant } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { Part21Data, stepList, stepReal, stepString } from '@commonplace-technologies/kernel/step-support';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
-import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
-import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '../../math/tolerances/io';
-import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '../../kernelShapes';
+import { PARAM_RESOLUTION } from '@commonplace-technologies/kernel/step-support';
+import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A length unit a STEP file can state (the document's model units).

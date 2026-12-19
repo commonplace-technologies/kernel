@@ -213,10 +213,12 @@ console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in
 // --- The packages beside the kernel ----------------------------------------
 // The STEP, IFC, FOLD, STL, DXF and civil packages (PACKAGES_BESIDE,
 // eslint-rules/kernel-package.mjs), built in that order and each the same
-// way. None carries a second copy of the kernel: the library build sends an
-// import of a kernel member to the kernel's `./step-support` entry
-// (config/vite.kernel-beside.ts, plan 132 W5), and the declarations are
-// pointed the same way here. The import code the readers share (the Part 21
+// way. None carries a second copy of the kernel: each imports it by name,
+// from the kernel's `./step-support` entry (plan 132 W5, W6), which the
+// library build keeps external (config/vite.kernel-beside.ts). The
+// declarations tsc writes can still name a kernel file where it spells out
+// an inferred type (`import("../core/…")`); those are pointed at the entry
+// here. The import code the readers share (the Part 21
 // parser, the STEP B-rep reader, the import builder and its checks) is kernel
 // members, so it ships once, in the kernel package.
 /** What each package's manifest says of it beyond its name; README.md comes from its `src/kernel-<name>/`. */
@@ -246,6 +248,11 @@ export const STEP_PACKAGE_NAME = besideName('step');
 export const STL_PACKAGE_NAME = besideName('stl');
 
 const walk = walkFiles;
+/** Removes the folders under `dir` that the kernel's declarations, removed above, left empty. */
+const pruneEmptyDirs = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) pruneEmptyDirs(join(dir, e.name));
+    if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
+};
 /** The source file a declaration under `types/` was emitted from, repo-relative. */
 const sourceOf = (rel) => {
     const stem = `src/${rel.replace(/\.d\.ts$/, '')}`;
@@ -274,6 +281,7 @@ for (const { name, key } of PACKAGES_BESIDE) {
         });
         writeFileSync(abs, text);
     }
+    pruneEmptyDirs(types);
 
     const { description, keywords } = BESIDE_MANIFESTS[name];
     const besideManifest = {

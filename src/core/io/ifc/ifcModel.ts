@@ -7,11 +7,11 @@
  * IFC4X3 schemas alike unless a comment says otherwise.
  * @internal
  */
-import { listOf, num, partArgs, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '../StepFile';
-import { RESOLUTION_REL, TINY } from '../../math/tolerances/basis';
-import { hypot3 } from '../../math/hypot';
+import { listOf, num, partArgs, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, TINY } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { CONVERSION_UNITS, IfcRuleLog } from './ifcRules';
-import { IFC_UNIT_FACTOR_REL } from '../../math/tolerances/io';
+import { IFC_UNIT_FACTOR_REL } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * Column-major 4×4.

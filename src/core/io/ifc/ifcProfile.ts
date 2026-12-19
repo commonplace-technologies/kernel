@@ -7,10 +7,10 @@
  * reason (`IfcUnsupported`), never approximated here.
  * @internal
  */
-import type { StepEntity, StepValue } from '../StepFile';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { IfcModel, IfcUnsupported, isFalse, listOf, num, refId, type Mat4 } from './ifcModel';
-import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
-import { hypot2 } from '../../math/hypot';
+import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { crossesItself, profilesOverlap } from './ifcLoopCrossing';
 import { bezMapped, bezReversed, bezSweptArea, bsplineNearest, bsplineSpans, conicSpans, type Bez2 } from './ifcSpline';
 

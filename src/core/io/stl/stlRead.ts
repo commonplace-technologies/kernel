@@ -18,28 +18,28 @@
  * the mesh's size (never less than the file's own float32 rounding).
  * @internal
  */
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
-import { ReadTicker, type ReadControl } from '../generated-import/readControl';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '../generated-import/ImportIR';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { readStep, STEP_OBJECTS } from '../generated-import/readers/stepReader';
-import { collapseShortSides } from '../generated-import/readers/shellFacets';
-import { badLoop, oracleTolerance } from '../generated-import/oracle';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
+import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { readStep, STEP_OBJECTS } from '@commonplace-technologies/kernel/step-support';
+import { collapseShortSides } from '@commonplace-technologies/kernel/step-support';
+import { badLoop, oracleTolerance } from '@commonplace-technologies/kernel/step-support';
 import { triangleSoupDefinition } from './triangleSoup';
-import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '../generated-import/stepBodies';
+import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '@commonplace-technologies/kernel/step-support';
 import { flipCaps, indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
 import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
-import { hypot3 } from '../../math/hypot';
-import { STL_FIT_REL, stlRoundingFloor } from '../../math/tolerances/io';
-import type { LengthUnit } from '../../kernelShapes';
-import type { Refusal } from '../../kernelShapes';
-import { refusalFields } from '../../kernelShapes';
-import type { Writable } from '../../math/Writable';
-import { withDeprecatedNames } from '../../deprecatedNames';
-import { say, sentences } from '../../messages/say';
-import { markFaceSources } from '../../half-edge/FaceSource';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { STL_FIT_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
+import type { Writable } from '@commonplace-technologies/kernel/step-support';
+import { withDeprecatedNames } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlReadOptions {

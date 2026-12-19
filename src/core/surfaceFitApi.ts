@@ -4,13 +4,13 @@
  * (a mesh-to-paper-pieces tool, a scan cleaner). Declared here under
  * the names the package gives them.
  */
-import { radiansOperand, toDegrees, withEarlierValues } from './deprecatedNames';
+import { radiansOperand, toDegrees, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
 import { fitSurface as fitSurfaceImpl, maxDeviation, type FitSample } from './io/stl/stlFit';
 import { minimaxFit } from './io/stl/stlMinimax';
 import { signedDistance, type FitSurface } from './io/stl/stlSurface';
 import { cross, dist, len, perpendicular, scale, sub, unit, type V3 } from './io/stl/stlMath';
-import type { SurfaceDef } from './half-edge/KernelQueryGeometry';
-import type { Vec3Like } from './math/Vec3Like';
+import type { SurfaceDef } from '@commonplace-technologies/kernel/step-support';
+import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A surface `fitSurface` fits: a plane, cylinder, cone, sphere or torus,
