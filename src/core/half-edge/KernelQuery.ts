@@ -72,7 +72,6 @@ export type { MassPropertiesOptions, MassPropertiesRecord, MassPropertiesResult,
  */
 export { loadMassProperties } from './MassPropertiesCore';
 
-
 export type {
     DevelopResult, Pattern, PatternEdge, PatternIsland, PatternMethod, PatternPiece, PatternRefusal,
     PatternRefusalCode, Point2, UnfoldOptions,
