@@ -12,7 +12,7 @@
 //
 // The exact engine now answers both unions. It had declined because the
 // face 1.9e-7 rad off the cylinder's axis cuts it in an ellipse 1.3e7
-// across: the Gram solve for a point's ellipse coordinates cancelled, so
+// across: the Gram solve for a point's ellipse coordinates canceled, so
 // the seams split beside the corner, and the face's containment test read
 // the short ellipse piece's cap on the wrong side of its chord, so a cut
 // beside it read as outside the face.
