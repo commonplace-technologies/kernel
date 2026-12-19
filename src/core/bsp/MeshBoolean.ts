@@ -152,8 +152,10 @@ export type BooleanResult =
            * ADR-118 slice 4 — which engine made the result, present when
            * the caller asked for the exact one first
            * (`BooleanOptions.exactFirst`): `'exact'` (classify and select
-           * on the exact pieces) or `'bsp'` (the soup and its re-fit), and
-           * for `'bsp'`, why the exact engine did not return the result:
+           * on the exact pieces), `'refitted'` (the soup with curved faces
+           * re-fitted, checked against the operands) or `'bsp'` (the soup,
+           * nothing re-fitted), and for the last two, why the exact engine
+           * did not return the result:
            * an upfront skip (`skip:<reason>`, nothing was tried) or its
            * refusal (`<stage>:<reason>`).
            */
@@ -190,10 +192,17 @@ export type BooleanResult =
  * @internal
  */
 export interface BooleanEngineReport {
-    /** Which engine made the result: the exact one, or the BSP tree's. */
-    readonly used: 'exact' | 'bsp';
-    /** Why the exact engine did not return the result (`used: 'bsp'`). */
+    /**
+     * Which engine made the result: the exact one, or the BSP tree's;
+     * `refitted` where the BSP tree's triangles had curved faces put back
+     * on their surfaces and the answer passed the fidelity checks
+     * (`FallbackFidelity.ts`): built from an approximation, then checked.
+     */
+    readonly used: 'exact' | 'bsp' | 'refitted';
+    /** Why the exact engine did not return the result (`used: 'bsp'` or `'refitted'`). */
     readonly exactRefusal?: string;
+    /** On a refusal: the fidelity check a facet-free BSP answer failed (`fidelity:<reason>`). */
+    readonly fallbackRefusal?: string;
     /** Milliseconds the exact engine spent, skip or refusal included. */
     readonly exactMs: number;
 }
@@ -908,7 +917,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
             },
             fallback: (o: BooleanOptions) => orContained(bsp(b, a, o), b, a, op),
         };
-        return exactRefusalAnswer(a, b, exact.engine, options.exactOnly ? null : (o) => orContained(bsp(a, b, o), a, b, op), options,
+        return exactRefusalAnswer(op, a, b, exact.engine, options.exactOnly ? null : (o) => orContained(bsp(a, b, o), a, b, op), options,
             bspTally, () => orContained({ ok: false, reason: 'numerical-failure', detail: '' }, a, b, op), swapped);
     });
 }

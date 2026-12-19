@@ -92,8 +92,8 @@ async function booleanOf(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Op): Promise<Outc
 }
 
 const vol = (o: Outcome) => (o.kind === 'solid' ? o.volume : o.kind === 'empty' ? 0 : null);
-const loose = (...os: Outcome[]) => os.some((o) => o.kind === 'solid' && (o.engine === 'bsp' || o.faceted > 0));
-const show = (o: Outcome) => (o.kind === 'solid' ? `${o.volume.toPrecision(9)}${o.engine === 'bsp' ? ' (bsp)' : ''}${o.faceted ? ` (${o.faceted} faceted)` : ''}` : o.kind === 'empty' ? 'empty' : o.kind === 'refused' ? `refused ${o.code}` : o.kind === 'invalid' ? `invalid ${o.rule}` : `threw ${o.message}`);
+const loose = (...os: Outcome[]) => os.some((o) => o.kind === 'solid' && (o.engine === 'bsp' || o.engine === 'refitted' || o.faceted > 0));
+const show = (o: Outcome) => (o.kind === 'solid' ? `${o.volume.toPrecision(9)}${o.engine === 'bsp' || o.engine === 'refitted' ? ` (${o.engine})` : ''}${o.faceted ? ` (${o.faceted} faceted)` : ''}` : o.kind === 'empty' ? 'empty' : o.kind === 'refused' ? `refused ${o.code}` : o.kind === 'invalid' ? `invalid ${o.rule}` : `threw ${o.message}`);
 const kindOf = (o: Outcome) => (o.kind === 'refused' ? `refused ${o.code}` : o.kind === 'invalid' ? 'invalid' : o.kind === 'threw' ? 'threw' : 'answered');
 
 interface Break { relation: string; detail: string }

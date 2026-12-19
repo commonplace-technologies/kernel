@@ -65,9 +65,22 @@ export function containedOperandAnswer(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Op)
     return null;
 }
 
+const wholeCopies = new WeakSet<HalfEdgeMesh>();
+
+/**
+ * Whether `mesh` is an operand returned whole by `containedOperandAnswer`:
+ * it is that operand, so it holds to the operands by construction, and a
+ * fidelity check would only re-read the operand's own faceting.
+ * @internal
+ */
+export function isWholeOperandAnswer(mesh: HalfEdgeMesh): boolean {
+    return wholeCopies.has(mesh);
+}
+
 function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
     const out = new HalfEdgeMesh();
     out.fromJSON(mesh.toJSON());
+    wholeCopies.add(out);
     return out;
 }
 
