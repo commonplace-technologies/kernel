@@ -33,12 +33,15 @@
 import { Vector3 } from '../math/linear';
 import { edgePoints, planeOfPoints } from '../math/FaceLoopPoints';
 import { toleranceContext } from '../ToleranceContext';
+import { getLinearRel } from './useExactTopology';
+import { hypot3 } from '../math/hypot';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceLineageLog } from './FaceLineage';
 import { isFlatFace } from './FlatFace';
 import { CarrierTable, sameCarrierTable, type Carrier, type LineCarrier, type PlaneCarrier } from './CarrierTable';
 import { JournalMap, JournaledFace, JournaledHalfEdge, JournaledVertex, type JournalReader } from './KernelJournal';
 import { ringNext } from './VertexRing';
+import { stickAliases } from './CarrierAliases';
 
 /** Interior samples per curved edge when a face's points are read. */
 const CURVED_EDGE_SAMPLES = 4;
@@ -98,11 +101,28 @@ export function readFlatFace(mesh: HalfEdgeMesh, face: Face): FlatFaceReading | 
 }
 
 /**
- * The band within which a point lies on a carrier: the weld in force.
+ * The band within which a point lies on a carrier: the model's weld, the
+ * same at every step whatever weld an operation scopes for its own
+ * operands (ADR-310 D2: a class joined at one band and read at another
+ * would let go at random). The weld the host set; else the default ratio
+ * times the model's size, as an unset weld scales (ADR-083).
  * @internal
  */
-export function carrierBand(): number {
-    return toleranceContext.linear;
+export function carrierBand(mesh: HalfEdgeMesh): number {
+    const host = toleranceContext.hostLinear;
+    if (host !== null) return host;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const v of mesh.vertices.values()) {
+        const p = v.position;
+        if (p.x < x0) x0 = p.x;
+        if (p.x > x1) x1 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.y > y1) y1 = p.y;
+        if (p.z < z0) z0 = p.z;
+        if (p.z > z1) z1 = p.z;
+    }
+    const size = hypot3(x1 - x0, y1 - y0, z1 - z0);
+    return size > 0 && Number.isFinite(size) ? Math.max(getLinearRel() * size, toleranceContext.linear) : toleranceContext.linear;
 }
 
 /** Whether every point lies within `band` of the plane `normal · p = offset`. */
@@ -220,7 +240,7 @@ export function syncedCarriers(
         dirt = null;
         readings.clear();
     }
-    const band = carrierBand();
+    const band = carrierBand(mesh);
     const known = (id: string): Carrier | undefined => before.carriers.get(id) ?? now.carriers.get(id);
     const taken = new Set<string>([...before.carriers.keys(), ...now.carriers.keys()]);
     const newId = idMaker(taken);
@@ -460,7 +480,14 @@ export function syncedCarriers(
         if (old.kind !== 'line' || out.has(old.id)) continue;
         out.set(old.id, { ...old, ghost: true });
     }
-    return new CarrierTable(out, ofFace, ofHalfEdge);
+    // ADR-310: the alias classes, joined at the weld and kept to the release band.
+    const age = new Map<string, number>();
+    for (const id of [...before.carriers.keys(), ...now.carriers.keys(), ...out.keys()]) if (!age.has(id)) age.set(id, age.size);
+    const prior = (id: string): string | undefined => {
+        const c = before.carriers.get(id) ?? now.carriers.get(id);
+        return c?.kind === 'plane' ? c.alias : undefined;
+    };
+    return new CarrierTable(stickAliases(out, prior, age, band), ofFace, ofHalfEdge);
 }
 
 function direction(e: { readonly a: Vector3; readonly b: Vector3 }): Vector3 {
