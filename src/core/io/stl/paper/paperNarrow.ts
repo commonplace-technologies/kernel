@@ -5,7 +5,7 @@
  * it off the sheet.
  * @internal
  */
-import { hypot2 } from '../../../math/hypot';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import type { V2 } from './paperMesh';
 
 /** How many sample steps make one gap: the piece is sampled on a grid of `gap / NARROW_STEPS`. */

@@ -14,8 +14,8 @@
  * chart faces (so a thin ear's far side never joins the near side's chart).
  * A chart that no longer lies flat afterwards takes back what it had.
  */
-import { UNIT_ZERO } from '../../../math/tolerances/basis';
-import { hypot3 } from '../../../math/hypot';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { liesFlat } from './paperDevelop';
 import { distanceTo, normalAt, type Developable } from './paperSurface';
 import { MEASURE_SHARE, triangleGap } from './paperMeasure';

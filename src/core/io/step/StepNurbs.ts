@@ -8,13 +8,13 @@
  *
  * @module
  */
-import { Matrix4, Vector3 } from '../../math/linear';
-import type { BezierCurve, EdgeCurve, RationalBezierCubic } from '../../half-edge/EdgeCurve';
-import type { RailCurveValue } from '../../math/RailPairEval';
-import { decomposeNurbsToRationalBeziers, type NurbsCurveCubic } from '../../math/NurbsMath';
-import { basisInto, findSpan } from '../../math/nurbs/NurbsCore';
-import { PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
-import { NURBS_COEFFICIENT_MATCH, NURBS_DIFFERENCE_STEP, NURBS_EQUAL_WEIGHT_REL } from '../../math/tolerances/io';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import type { BezierCurve, EdgeCurve, RationalBezierCubic } from '@commonplace-technologies/kernel/step-support';
+import type { RailCurveValue } from '@commonplace-technologies/kernel/step-support';
+import { decomposeNurbsToRationalBeziers, type NurbsCurveCubic } from '@commonplace-technologies/kernel/step-support';
+import { basisInto, findSpan } from '@commonplace-technologies/kernel/step-support';
+import { PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { NURBS_COEFFICIENT_MATCH, NURBS_DIFFERENCE_STEP, NURBS_EQUAL_WEIGHT_REL } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A NURBS curve on [0, 1]: degree, full clamped knot vector, controls,

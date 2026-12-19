@@ -8,10 +8,10 @@
  * line as an LWPOLYLINE.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../../deprecatedNames';
-import type { PageDrawing, PageLine, PageText, PaperLayer } from '../../analysis/PaperCraft';
-import { pageRadians, type PageBezier, type PageCurve, type PagePoint } from '../../analysis/PageCurves';
-import { principalAxes } from '../../analysis/PageCurveDraw';
+import { toDegrees, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
+import type { PageDrawing, PageLine, PageText, PaperLayer } from '@commonplace-technologies/kernel/step-support';
+import { pageRadians, type PageBezier, type PageCurve, type PagePoint } from '@commonplace-technologies/kernel/step-support';
+import { principalAxes } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
 
 /**

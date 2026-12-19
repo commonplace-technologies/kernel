@@ -15,9 +15,9 @@
  * @internal
  */
 import { cross, len, scale, sub, type V3 } from './stlMath';
-import { hypot3 } from '../../math/hypot';
-import { FLOAT32_UNIT_ROUNDOFF } from '../../math/tolerances/basis';
-import { stlDigitsRoundoff, stlWeld } from '../../math/tolerances/io';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/step-support';
+import { stlDigitsRoundoff, stlWeld } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlMesh {

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { kernelQuery, loadMassProperties } from './half-edge/KernelQuery';
-import { validateMesh } from './half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readFileSync } from 'node:fs';
 import { readStl, writeStl } from './stlApi';
 import { readStep } from './stepApi';

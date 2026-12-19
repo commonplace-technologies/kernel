@@ -17,13 +17,13 @@
  * that point at an element, and return what they find as plain values.
  * @internal
  */
-import { readStepFile, type StepFile, type StepValue } from '../StepFile';
+import { readStepFile, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
 import { georeferenceOf, type IfcGeoreference } from './ifcGeoreference';
 import {
     IfcLookups, type IfcClassificationInfo, type IfcMaterialInfo, type IfcPlace, type IfcPropertySetInfo, type IfcQuantitySetInfo, type IfcRootInfo,
 } from './ifcLookups';
-import type { Refusal } from '../../kernelShapes';
-import { refusalFields } from '../../kernelShapes';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A value in an entity, as the file states it, tagged by `kind`: `null`

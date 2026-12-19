@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import { kernelQuery } from '../../half-edge/KernelQuery';
+import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
 import { computeMassProperties } from '../../half-edge/MassProperties';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
 
 /** Every element is kept, with no body and the reasons none was read. */

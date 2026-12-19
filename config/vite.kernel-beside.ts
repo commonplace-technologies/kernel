@@ -4,9 +4,9 @@
 // (scripts/build-kernel-package.mjs) runs them in the order of
 // `PACKAGES_BESIDE` (eslint-rules/kernel-package.mjs), after the kernel's.
 //
-// A kernel package member is never bundled: an import of one becomes an
-// import of the kernel package's `./step-support` entry (plan 132 W5), so a
-// consumer runs one kernel (a mesh a reader package reads is the kernel
+// A kernel package member is never bundled: the package imports the kernel
+// by name, from its `./step-support` entry (plan 132 W5, W6), which stays
+// external, so a consumer runs one kernel (a mesh a reader package reads is the kernel
 // package's `HalfEdgeMesh`), and the import code the readers share (the
 // Part 21 parser, the STEP B-rep reader, the import builder and its checks)
 // ships once, as kernel members. The npm packages a package lists
@@ -29,9 +29,13 @@ export function besideConfig(name: string): UserConfig {
   const manifest = JSON.parse(readFileSync(path.resolve(ROOT, 'eslint-rules/kernel-package.json'), 'utf8')) as Record<string, { packages: string[] }>;
   const external = (id: string) => id.startsWith(`${KERNEL}/`) || manifest[key].packages.some((p) => id === p || id.startsWith(`${p}/`));
 
-  /** Sends an import of a kernel member to the kernel package's `./step-support` entry (plan 132 W5). */
-  const kernelIsExternal: Plugin = {
-    name: 'kernel-is-external',
+  /**
+   * Fails the build on an import of a kernel file by its path: the packages
+   * beside the kernel import it by name (plan 132 W6), and the guard
+   * (src/core/kernelPackage.guard.test.ts) holds them to it.
+   */
+  const kernelByName: Plugin = {
+    name: 'kernel-by-name',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer || !source.startsWith('.')) return null;
@@ -39,7 +43,7 @@ export function besideConfig(name: string): UserConfig {
       if (!resolved) return null;
       const file = path.relative(ROOT, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
       if (isMember(file) && !isPackageMember(key, file)) {
-        return { id: `${KERNEL}/step-support`, external: true };
+        this.error(`${path.relative(ROOT, importer)} imports the kernel file ${file} by its path; import it from ${KERNEL}/step-support`);
       }
       return null;
     },
@@ -48,7 +52,7 @@ export function besideConfig(name: string): UserConfig {
   return defineConfig({
     root: ROOT,
     publicDir: false,
-    plugins: [kernelIsExternal],
+    plugins: [kernelByName],
     build: {
       outDir: `dist-kernel-${name}`,
       emptyOutDir: true,

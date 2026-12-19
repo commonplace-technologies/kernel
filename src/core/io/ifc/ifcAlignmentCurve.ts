@@ -21,12 +21,12 @@
  * segment's (or the curve's end point's) in step with it.
  * @internal
  */
-import { CivilRefusal } from '../../civil/refusal';
-import { makeSegment, type Measure, type Segment } from '../../civil/segment';
-import { makeParent, type ParentSpec, type Placement2 } from '../../civil/parent';
-import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '../../math/tolerances/basis';
-import { hypot2 } from '../../math/hypot';
-import type { StepEntity, StepValue } from '../StepFile';
+import { CivilRefusal } from '@commonplace-technologies/kernel/step-support';
+import { makeSegment, type Measure, type Segment } from '@commonplace-technologies/kernel/step-support';
+import { makeParent, type ParentSpec, type Placement2 } from '@commonplace-technologies/kernel/step-support';
+import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { cross, IfcUnsupported, len, listOf, num, unit, type IfcModel, type V3 } from './ifcModel';
 import type { PathPiece3 } from './ifcSweptDisk';
 

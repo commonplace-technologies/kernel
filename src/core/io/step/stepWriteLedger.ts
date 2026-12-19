@@ -3,10 +3,10 @@
  * their exact surfaces and curves, which were fitted or sampled, and which
  * were left out.
  */
-import type { LedgerEntry } from '../generated-import/ledger';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import type { StepExportSummary } from './StepExporter';
-import { writeEntry as entry } from '../writeLedger';
-import { say, sentences } from '../../messages/say';
+import { writeEntry as entry } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * The ledger of a STEP write, from its summary.

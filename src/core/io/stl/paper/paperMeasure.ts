@@ -21,8 +21,8 @@
  * test (Real-Time Collision Detection, 5.1.5).
  * @internal
  */
-import { RESOLUTION_REL } from '../../../math/tolerances/basis';
-import { hypot2, hypot3 } from '../../../math/hypot';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, perpendicular, type V3 } from '../stlMath';
 import { distanceTo as distanceToSurface, tighten, type Developable } from './paperSurface';
 

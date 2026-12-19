@@ -7,11 +7,11 @@
 import { runPaperFit } from './io/stl/paper/paperFit';
 import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
-import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
-import type { Refusal } from './kernelShapes';
-import { toDegrees, withDeprecatedNames, withEarlierValues } from './deprecatedNames';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { toDegrees, withDeprecatedNames, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
-import type { Vec3Like } from './math/Vec3Like';
+import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How `paperFit` fits: `gap`, the largest distance a piece may stand from

@@ -8,14 +8,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HalfEdgeMesh, type Face } from '../../half-edge/HalfEdgeMesh';
-import type { BezierCurve } from '../../half-edge/EdgeCurve';
+import { HalfEdgeMesh, type Face } from '@commonplace-technologies/kernel/step-support';
+import type { BezierCurve } from '@commonplace-technologies/kernel/step-support';
 import { makeTangentDevelopableFace } from '../../half-edge/CurvedSurfaceBuilders';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { revolveOpenProfile } from '../../half-edge/Revolve';
 import { exactRevolutionWalls, revolveStations } from '../../half-edge/RevolveExact';
-import { Vector3 } from '../../math/linear';
-import { loadKernel } from '../../kernelLoad';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { loadKernel } from '@commonplace-technologies/kernel/step-support';
 import { draw, meshVerbContext, offset, paperModel } from '../../kernelApi';
 import { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from '../../dxfApi';
 import { viewDrawing } from '../../viewApi';

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import type { ReadProgress } from '../generated-import/readControl';
+import type { ReadProgress } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/ifc/wall-opening-column.ifc');

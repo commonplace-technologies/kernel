@@ -12,9 +12,9 @@
  * surface that meets there, and otherwise moves into those surfaces' slabs
  * by alternating projection.
  */
-import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
-import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
-import { hypot3 } from '../../../math/hypot';
+import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import type { Developable } from './paperSurface';
 import type { PaperPiece } from './paperParts';
 import { vtx, type MeshTopology } from './paperMesh';
