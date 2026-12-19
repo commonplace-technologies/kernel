@@ -18,7 +18,7 @@ import { tangentDevelopmentMap } from '../math/TangentDevelopableUnfold';
 import { loadKernel } from '../kernelLoad';
 import { draw, meshVerbContext, offset } from '../kernelApi';
 import { unfoldFaces, type PatternEdge } from './Unfolding';
-import { bezierPoint, ellipsePoint, fitCubicSpline, type PageCurve, type PagePoint } from './PageCurves';
+import { bezierPoint, ellipsePoint, fitCubicSpline, pageRadians, type PageCurve, type PagePoint } from './PageCurves';
 import { partSize } from './PatternBudget';
 
 beforeAll(async () => { await loadKernel(); await loadDevelopedArcEvaluator(); });
@@ -30,7 +30,7 @@ const kinds = (es: PatternEdge[]) => es.map((e) => e.curve?.shape.kind ?? 'none'
 function at(c: PageCurve, t: number): PagePoint {
     switch (c.kind) {
         case 'line': return [c.from[0] + t * (c.to[0] - c.from[0]), c.from[1] + t * (c.to[1] - c.from[1])];
-        case 'arc': { const a = c.startAngle + t * c.sweepAngle; return [c.center[0] + c.radius * Math.cos(a), c.center[1] + c.radius * Math.sin(a)]; }
+        case 'arc': { const { start, sweep } = pageRadians(c); const a = start + t * sweep; return [c.center[0] + c.radius * Math.cos(a), c.center[1] + c.radius * Math.sin(a)]; }
         case 'ellipse': return ellipsePoint(c, t);
         case 'bezier': {
             const k = Math.min(c.segments.length - 1, Math.floor(t * c.segments.length));
@@ -91,7 +91,7 @@ describe('page curves on exact pieces', () => {
         for (const e of arcs) {
             const c = e.curve!.shape as Extract<PageCurve, { kind: 'arc' }>;
             expect(Math.abs(c.radius - 0.04)).toBeLessThan(1e-12);
-            expect(Math.abs(Math.abs(c.sweepAngle) - 2 * Math.PI)).toBeLessThan(1e-12);
+            expect(Math.abs(Math.abs(c.sweepDegrees) - 360)).toBeLessThan(1e-10);
             expect(e.curve!.exact).toBe(true);
             expect(e.curve!.error).toBeLessThan(1e-12);
         }
@@ -112,8 +112,8 @@ describe('page curves on exact pieces', () => {
             expect(Math.abs((e.curve!.shape as Extract<PageCurve, { kind: 'arc' }>).radius - slant)).toBeLessThan(1e-9 * slant);
             expect(e.curve!.exact).toBe(true);
         }
-        const total = arcs.reduce((s, e) => s + Math.abs((e.curve!.shape as Extract<PageCurve, { kind: 'arc' }>).sweepAngle), 0);
-        expect(Math.abs(total - 2 * Math.PI * 0.05 / slant)).toBeLessThan(1e-9);
+        const total = arcs.reduce((s, e) => s + Math.abs((e.curve!.shape as Extract<PageCurve, { kind: 'arc' }>).sweepDegrees), 0);
+        expect(Math.abs(total - 360 * 0.05 / slant)).toBeLessThan(1e-9 * 180 / Math.PI);
     });
 
     it('a flat ellipse and a flat Bézier are carried over', async () => {

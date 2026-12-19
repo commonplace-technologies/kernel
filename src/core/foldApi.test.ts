@@ -23,11 +23,11 @@ describe('readFold / writeFold', () => {
     it('reads a crease pattern into a valid sheet in meters, from text or bytes', async () => {
         for (const file of [JSON.stringify(square()), new TextEncoder().encode(JSON.stringify(square()))]) {
             const r = await readFold(file, { name: 'square' });
-            if (!r.ok) throw new Error(r.message);
+            if (!r.ok) throw new Error(r.error.message);
             const q = kernelQuery(r.mesh);
             expect(q.faceIds()).toHaveLength(2);
             expect(validateMesh(r.mesh, '+1', { expectClosed: false })).toEqual([]);
-            const box = r.mesh.getBoundingBox();
+            const box = r.mesh.boundingBox();
             if (!box) throw new Error('no bounding box');
             expect(box.max.x - box.min.x).toBeCloseTo(0.1, 12);
             expect(r.title).toBe('square');
@@ -37,9 +37,9 @@ describe('readFold / writeFold', () => {
 
     it('writes the sheet back with its valley crease at the angle its mark asks for', async () => {
         const r = await readFold(JSON.stringify(square(120)));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         const w = writeFold(r.mesh, { units: 'mm', title: 'square' });
-        if (!w.ok) throw new Error(w.message);
+        if (!w.ok) throw new Error(w.error.message);
         expect(w.ledger).toEqual([{ stage: 'write', effect: 'kept', subject: 'units', reversible: 'exact', detail: 'Lengths are written in millimeters.' }]);
         const doc = JSON.parse(w.text) as FoldDocument;
         expect(doc.file_title).toBe('square');
@@ -63,11 +63,10 @@ describe('readFold / writeFold', () => {
             ],
         };
         const r = await readFold(JSON.stringify(doc));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.foldStepCount).toBe(2);
-        expect(r.foldSteps).toBe(2);
         const w = writeFold(r.mesh, { units: 'mm' });
-        if (!w.ok) throw new Error(w.message);
+        if (!w.ok) throw new Error(w.error.message);
         const back = JSON.parse(w.text) as FoldDocument;
         // The steps' angles are kept; their titles are not (a step is stored as its crease angles).
         expect(back.file_frames?.map((f) => f.frame_title)).toEqual(['Step 1', 'Step 2']);
@@ -86,12 +85,12 @@ describe('readFold / writeFold', () => {
 
     it('refuses what is not a FOLD file, and an empty mesh, in sentences', async () => {
         const bad = await readFold('not json');
-        expect(bad).toMatchObject({ ok: false, code: 'unreadable' });
-        expect(bad.ok ? '' : bad.message).toMatch(/not JSON/);
+        expect(bad).toMatchObject({ ok: false, error: { code: 'unreadable' } });
+        expect(bad.ok ? '' : bad.error.message).toMatch(/not JSON/);
         const none = await readFold(JSON.stringify({ file_spec: 1.1 }));
-        expect(none).toMatchObject({ ok: false, code: 'unreadable' });
+        expect(none).toMatchObject({ ok: false, error: { code: 'unreadable' } });
         const r = await readFold(JSON.stringify(square()));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         const empty = writeFold(r.mesh, { faceIds: ['no-such-face'] });
         expect(empty.ok).toBe(true); // unknown ids are skipped: every face is written
     });

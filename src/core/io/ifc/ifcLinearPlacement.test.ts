@@ -63,7 +63,7 @@ const placedAt = (curve: number, along: number, offsets = '0.,0.,0.', axes = '$,
 
 async function matrixOf(bytes: Uint8Array): Promise<readonly number[]> {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     const [el] = read.elements;
     expect(el.refused).toEqual([]);
@@ -72,7 +72,7 @@ async function matrixOf(bytes: Uint8Array): Promise<readonly number[]> {
 
 async function refusalOf(bytes: Uint8Array): Promise<string> {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     return Object.keys(read.stats.refused).join('; ');
 }
 
@@ -195,7 +195,7 @@ ${segment(230, end, dir, 8, 20, 212).replace('IFCLENGTHMEASURE(8.000000000000000
         const inferred = file(curve('$'), placedAt(240, 45));
         close(await matrixOf(inferred), await matrixOf(file(curve('IFCLENGTHMEASURE(8.)'), placedAt(240, 45))));
         const read = await readIfcBodies(inferred);
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.stats.inferredSegmentStarts).toBe(1);
         expect(read.ledger.some((l) => l.subject === 'alignment segment starts inferred')).toBe(true);
         // Only where the segment before declares the same curvature on.

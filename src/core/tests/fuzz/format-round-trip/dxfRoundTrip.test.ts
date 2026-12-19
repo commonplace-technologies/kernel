@@ -174,7 +174,7 @@ function expectSameFile(a: string, b: string, name: string): void {
 
 async function read(text: string): Promise<DxfDrawing> {
     const r = await readDxf(text);
-    if (!r.ok) throw new Error(`readDxf refused: ${r.message}`);
+    if (!r.ok) throw new Error(`readDxf refused: ${r.error.message}`);
     expect(r.skipped).toEqual({});
     return r.drawing;
 }

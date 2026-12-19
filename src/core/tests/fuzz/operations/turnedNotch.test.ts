@@ -50,7 +50,7 @@ describe('a line-closed notch swung through its line (hunt bucket fd76763fb5)', 
         const { mesh, end } = notched();
         const faces = mesh.faces.size;
         setMeshPostconditionGate(true);
-        const r = await transformEntities(meshVerbContext(mesh), { ids: [end.id], matrix: translation(0.5, -Math.sqrt(3) / 2 - 0.2, 0) });
+        const r = await transformEntities(meshVerbContext(mesh), { entityIds: [end.id], matrix: translation(0.5, -Math.sqrt(3) / 2 - 0.2, 0) });
         expect(r.ok).toBe(true);
         expect(mesh.vertices.get(end.id)!.position.y).toBeCloseTo(-0.2, 12);
         expect(validateMesh(mesh)).toEqual([]);
@@ -65,7 +65,7 @@ describe('a line-closed notch swung through its line (hunt bucket fd76763fb5)', 
         const ctx = meshVerbContext(mesh);
         const before = mesh.faces.size;
         setMeshPostconditionGate(true);
-        expect((await transformEntities(ctx, { ids: [end.id], matrix: translation(0.5, -Math.sqrt(3) / 2 - 0.2, 0) })).ok).toBe(true);
+        expect((await transformEntities(ctx, { entityIds: [end.id], matrix: translation(0.5, -Math.sqrt(3) / 2 - 0.2, 0) })).ok).toBe(true);
         ctx.commandManager.undo();
         expect(mesh.faces.size).toBe(before);
         expect([...mesh.faces.values()].filter((f) => f.innerLoops.length > 0)).toHaveLength(1);

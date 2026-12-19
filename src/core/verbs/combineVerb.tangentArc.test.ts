@@ -42,7 +42,7 @@ describe('Unite a box standing on a torus along its top circle (a fuzz find)', (
         const y = new Vector3(-Math.sin(Math.PI / 6), Math.cos(Math.PI / 6), 0).multiplyScalar(1.5);
         const o = new Vector3(0, 0.5, 1.5);
         const corners = [o, o.clone().add(x), o.clone().add(x).add(y), o.clone().add(y)].map((v) => v.toArray() as P);
-        expect((await cuboid(meshVerbContext(box), { base: { shape: 'rectangle', corners: corners as [P, P, P, P] }, height: 0.5 })).ok).toBe(true);
+        expect((await cuboid(meshVerbContext(box), { base: { kind: 'rectangle', corners: corners as [P, P, P, P] }, height: 0.5 })).ok).toBe(true);
         const want = (computeMassProperties(box).volume ?? NaN) + (computeMassProperties(tube).volume ?? NaN);
 
         const result = await unite(meshVerbContext(box, new MeshHistory()), { other: tube });

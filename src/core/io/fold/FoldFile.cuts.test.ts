@@ -70,7 +70,7 @@ describe('FOLD cuts', () => {
 
     it('names a different mesh vertex for each of the cut\'s two vertices at one point', async () => {
         const r = await readFold(JSON.stringify(slitSquare(true)));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.vertexIds[5]).not.toBeNull();
         expect(r.vertexIds[9]).not.toBeNull();
         expect(r.vertexIds[5]).not.toBe(r.vertexIds[9]);

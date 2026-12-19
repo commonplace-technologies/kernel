@@ -34,7 +34,7 @@ it('a circle whose point resolves onto a hair-turned edge near it is drawn', asy
     const ay = [-Math.sin(turn), Math.cos(turn), 0];
     const at = (a: number, b: number): [number, number, number] =>
         [o[0] + a * ax[0] + b * ay[0], o[1] + a * ax[1] + b * ay[1], o[2]];
-    const box = await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [at(0, 0), at(1, 0), at(1, 1), at(0, 1)] }, height: 1.5 });
+    const box = await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [at(0, 0), at(1, 0), at(1, 1), at(0, 1)] }, height: 1.5 });
     expect(box.ok).toBe(true);
     const circle = await draw.circle(ctx, { center: [3, 2, 1], radius: 1, normal: [0, 1, 0] });
     expect(circle.ok, JSON.stringify(circle.notices)).toBe(true);

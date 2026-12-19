@@ -67,31 +67,26 @@ describe('the starter sheet stock', () => {
 describe('requiredBendRadius and bendMargin', () => {
     const { axisAlongGrain: along, axisAcrossGrain: across } = ply6.minBendRadius;
 
-    it('reads the along-grain radius at 0, the across-grain one at π/2, monotone between', () => {
-        expect(requiredBendRadius(ply6, 0)).toBeCloseTo(along, 12);
-        expect(requiredBendRadius(ply6, Math.PI / 2)).toBeCloseTo(across, 12);
+    it('reads the along-grain radius at 0, the across-grain one at 90 degrees, monotone between', () => {
+        expect(requiredBendRadius(ply6, { grainDegrees: 0 })).toBeCloseTo(along, 12);
+        expect(requiredBendRadius(ply6, { grainDegrees: 90 })).toBeCloseTo(across, 12);
         let last = 0;
         for (let k = 0; k <= 16; k++) {
-            const r = requiredBendRadius(ply6, (k / 16) * (Math.PI / 2));
+            const r = requiredBendRadius(ply6, { grainDegrees: (k / 16) * 90 });
             expect(r).toBeGreaterThanOrEqual(last);
             last = r;
         }
     });
 
-    it('reads the angle in degrees as { grainDegrees }, as the radians did', () => {
-        expect(requiredBendRadius(ply6, { grainDegrees: 90 })).toBe(requiredBendRadius(ply6, Math.PI / 2));
-        expect(bendMargin(ply6, 10, { grainDegrees: 30 })).toEqual(bendMargin(ply6, 10, Math.PI / 6));
-    });
-
     it('an unknown grain, or stock without grain, reads the stricter radius', () => {
         expect(requiredBendRadius(ply6, null)).toBe(across);
-        expect(requiredBendRadius(al3, 0)).toBe(al3.minBendRadius.axisAcrossGrain);
+        expect(requiredBendRadius(al3, { grainDegrees: 0 })).toBe(al3.minBendRadius.axisAcrossGrain);
     });
 
     it('margin is radius / required − 1; at the limit it is 0 and passes', () => {
-        expect(bendMargin(ply6, 2 * along, 0).margin).toBeCloseTo(1, 12);
-        expect(bendMargin(ply6, along, 0).ok).toBe(true);
-        expect(bendMargin(ply6, along * (1 - 1e-6), 0).ok).toBe(false);
+        expect(bendMargin(ply6, 2 * along, { grainDegrees: 0 }).margin).toBeCloseTo(1, 12);
+        expect(bendMargin(ply6, along, { grainDegrees: 0 }).ok).toBe(true);
+        expect(bendMargin(ply6, along * (1 - 1e-6), { grainDegrees: 0 }).ok).toBe(false);
         expect(bendMargin(ply6, Infinity, null)).toMatchObject({ margin: Infinity, ok: true });
     });
 });
@@ -118,7 +113,7 @@ describe('checkFaceBend', () => {
             expect(c).not.toBeNull();
             expect(c.tightestRadius).toBeCloseTo(1, 2);
             expect(Math.abs(c.bendAxis![2])).toBeCloseTo(1, 6);
-            expect(c.axisAngleToGrain).toBeCloseTo(0, 6);
+            expect(c.grainDegrees).toBeCloseTo(0, 4);
             expect(c.required).toBeCloseTo(ply6.minBendRadius.axisAlongGrain, 6);
             expect(c.ok).toBe(true);
         }

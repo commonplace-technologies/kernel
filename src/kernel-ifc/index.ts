@@ -10,5 +10,5 @@ export type {
     IfcValue,
 } from '../core/ifcApi';
 // The worker types are written once, beside readStep.
-export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '../core/workerApi';
+export type { WorkerLike, Workers, WorkerScope } from '../core/workerApi';
 export type { IfcDocumentParts } from '../core/io/ifc/ifcDocument';

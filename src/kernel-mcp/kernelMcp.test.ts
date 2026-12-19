@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { loadKernel } from '@commonplace-technologies/kernel';
+import { setMeshPostconditionGate } from '../core/commands/MeshPostconditionGate';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
 import { createServer } from './server';
@@ -306,13 +307,5 @@ describe('Model units and saved state', () => {
         expect(model.dirty).toBe(false);
         model.undo();
         expect(model.units).toBe('m');
-    });
-
-    it('still takes the earlier assignments until 0.2.0', () => {
-        const model = new Model();
-        model.units = 'in';
-        model.dirty = true;
-        expect(model.units).toBe('in');
-        expect(model.dirty).toBe(true);
     });
 });

@@ -26,7 +26,7 @@ import { FRAMES, box } from '../half-edge/PlaneResolve.testutil';
 import { roofedBox, vertexAt } from '../half-edge/BendResolve.testutil';
 import { RADIAL_FRAMES } from '../half-edge/RadialFixtures.testutil';
 import { about, transformCases, translation } from './transformEntitiesVerb.testutil';
-import { planTransform, transformEntities, type TransformParams, type TransformPlan } from './transformEntitiesVerb';
+import { planTransform, transformEntities, type TransformParams, type TransformPlan, type TransformRun } from './transformEntitiesVerb';
 import type { VerbError } from './VerbCore';
 
 const json = (mesh: HalfEdgeMesh) => JSON.stringify(mesh.toJSON());
@@ -36,8 +36,8 @@ function isPlan(p: TransformPlan | VerbError): p is TransformPlan {
     return 'preview' in p;
 }
 
-function plan(mesh: HalfEdgeMesh, params: TransformParams): TransformPlan {
-    const p = planTransform(mesh, params);
+function plan(mesh: HalfEdgeMesh, { options, ...params }: TransformRun): TransformPlan {
+    const p = planTransform(mesh, params, options);
     if (!isPlan(p)) throw new Error(`refused: ${p.code} ${p.message}`);
     return p;
 }
@@ -79,7 +79,7 @@ describe('planTransform is pure, and transformEntities makes what it plans', () 
         it(c.name, async () => {
             const mesh = c.build();
             const ids = c.ids(mesh);
-            const params: TransformParams = { ids, matrix: c.matrix(mesh), options: c.bend ? { bend: c.bend } : {} };
+            const params: TransformRun = { entityIds: ids, matrix: c.matrix(mesh), options: c.bend ? { bend: c.bend } : {} };
             const before = json(mesh);
             const p = plan(mesh, params);
             expect(json(mesh)).toBe(before);
@@ -123,7 +123,7 @@ describe('the id rule: a weld keeps the corner that moves, and the preview leave
         const mesh = box(F);
         const dragged = vertexAt(mesh, F, 1, 1, 1);
         const other = vertexAt(mesh, F, -1, 1, 1);
-        const p = plan(mesh, { ids: [dragged.id], matrix: translation(-2, 0, 0) });
+        const p = plan(mesh, { entityIds: [dragged.id], matrix: translation(-2, 0, 0) });
         expect(p.welds).toHaveLength(1);
         expect(p.welds[0].keepId).toBe(dragged.id);
         expect(p.welds[0].dropId).toBe(other.id);
@@ -149,7 +149,7 @@ describe('the id rule: a weld keeps the corner that moves, and the preview leave
             const corner = mesh.findVertexAt(c[1], tol)!;
             const finTop = mesh.findVertexAt(c[2], tol)!;
             const d = c[2].clone().sub(c[1]);
-            const params: TransformParams = { ids: [corner.id], matrix: translation(d.x, d.y, d.z) };
+            const params: TransformParams = { entityIds: [corner.id], matrix: translation(d.x, d.y, d.z) };
             const p = plan(mesh, params);
             expect(p.welds.map((w) => [w.keepId, w.dropId])).toEqual([[corner.id, finTop.id]]);
             expect(p.preview.vertices.has(corner.id)).toBe(true);
@@ -169,8 +169,8 @@ describe('the id rule: a weld keeps the corner that moves, and the preview leave
     it('a split corner keeps its id; the new corner and its edge are new', async () => {
         const mesh = roofedBox(F);
         const roof = [vertexAt(mesh, F, 1, 1, 1).id, vertexAt(mesh, F, 1, -1, 1).id].sort();
-        const params: TransformParams = {
-            ids: [vertexAt(mesh, F, 1, 1, 0).id, vertexAt(mesh, F, 1, -1, 0).id],
+        const params: TransformRun = {
+            entityIds: [vertexAt(mesh, F, 1, 1, 0).id, vertexAt(mesh, F, 1, -1, 0).id],
             matrix: about(new Vector3(1, 0, 0), new Matrix4().makeRotationZ(0.2)),
             options: { bend: 'flat' },
         };
@@ -192,12 +192,11 @@ describe('the id rule: a weld keeps the corner that moves, and the preview leave
 
     it('a fold\'s crease is a new soft edge; the creased face keeps its id on one piece', async () => {
         const mesh = box(F);
-        const params: TransformParams = { ids: [vertexAt(mesh, F, 1, 1, 1).id], matrix: translation(0, 0, 0.4), options: { bend: 'fold' } };
+        const params: TransformRun = { entityIds: [vertexAt(mesh, F, 1, 1, 1).id], matrix: translation(0, 0, 0.4), options: { bend: 'fold' } };
         const p = plan(mesh, params);
         expect(p.bend).toBe('fold');
         expect(p.creases).toHaveLength(1);
         expect(p.readings.foldVariantCount).toBeGreaterThan(1);
-        expect(p.readings.foldVariants).toBe(p.readings.foldVariantCount);
         expect(p.removed.faces).toEqual([]);
         expect(p.createdCounts).toEqual({ vertices: 0, halfEdges: 2, faces: 1 });
         const r = await transformEntities(meshVerbContext(mesh), { ...params, imprint: false });
@@ -218,23 +217,23 @@ describe('refusals leave the mesh untouched', () => {
         const mesh = box(F);
         const before = json(mesh);
         const corner = vertexAt(mesh, F, 1, 1, 1).id;
-        expect(refusalOf(mesh, { ids: [], matrix: translation(1, 0, 0) })).toBe('nothing-to-transform');
-        expect(refusalOf(mesh, { ids: ['nope'], matrix: translation(1, 0, 0) })).toBe('unknown-entity');
-        expect(refusalOf(mesh, { ids: [corner], matrix: new Matrix4().makeScale(-1, 1, 1) })).toBe('reflects');
-        expect(refusalOf(mesh, { ids: [corner], matrix: new Matrix4().makeScale(1, 1, 0) })).toBe('degenerate-matrix');
+        expect(refusalOf(mesh, { entityIds: [], matrix: translation(1, 0, 0) })).toBe('nothing-to-transform');
+        expect(refusalOf(mesh, { entityIds: ['nope'], matrix: translation(1, 0, 0) })).toBe('unknown-entity');
+        expect(refusalOf(mesh, { entityIds: [corner], matrix: new Matrix4().makeScale(-1, 1, 1) })).toBe('reflects');
+        expect(refusalOf(mesh, { entityIds: [corner], matrix: new Matrix4().makeScale(1, 1, 0) })).toBe('degenerate-matrix');
         const projective = new Matrix4();
         projective.elements[3] = 0.5;
-        expect(refusalOf(mesh, { ids: [corner], matrix: projective })).toBe('not-affine');
-        expect(refusalOf(mesh, { ids: [corner], matrix: translation(Number.NaN, 0, 0) })).toBe('invalid-operands');
-        expect(refusalOf(mesh, { ids: [corner], matrix: translation(1e8, 0, 0) })).toBe('too-far');
+        expect(refusalOf(mesh, { entityIds: [corner], matrix: projective })).toBe('not-affine');
+        expect(refusalOf(mesh, { entityIds: [corner], matrix: translation(Number.NaN, 0, 0) })).toBe('invalid-operands');
+        expect(refusalOf(mesh, { entityIds: [corner], matrix: translation(1e8, 0, 0) })).toBe('too-far');
         // An identity plans nothing, and the commit refuses it.
-        const id = planTransform(mesh, { ids: [corner], matrix: new Matrix4() });
+        const id = planTransform(mesh, { entityIds: [corner], matrix: new Matrix4() });
         expect(isPlan(id) && id.unchanged).toBe(true);
         const ctx = meshVerbContext(mesh);
-        const r = await transformEntities(ctx, { ids: [corner], matrix: new Matrix4() });
+        const r = await transformEntities(ctx, { entityIds: [corner], matrix: new Matrix4() });
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('no-change');
-        const bad = await transformEntities(ctx, { ids: ['nope'], matrix: translation(1, 0, 0) });
+        const bad = await transformEntities(ctx, { entityIds: ['nope'], matrix: translation(1, 0, 0) });
         expect(bad.error?.code).toBe('unknown-entity');
         expect(ctx.commandManager.canUndo()).toBe(false);
         expect(json(mesh)).toBe(before);
@@ -243,19 +242,19 @@ describe('refusals leave the mesh untouched', () => {
     it('a map that keeps unit volume but flattens one direction is degenerate (review)', () => {
         const mesh = box(F);
         const corner = vertexAt(mesh, F, 1, 1, 1).id;
-        expect(refusalOf(mesh, { ids: [corner], matrix: new Matrix4().makeScale(1e-14, 1e7, 1e7) })).toBe('degenerate-matrix');
+        expect(refusalOf(mesh, { entityIds: [corner], matrix: new Matrix4().makeScale(1e-14, 1e7, 1e7) })).toBe('degenerate-matrix');
     });
 
     it('a bend the re-solve refuses comes back with its reason', async () => {
         // Turned too far for a split either way.
         const mesh = roofedBox(F);
         const before = json(mesh);
-        const params: TransformParams = {
-            ids: [vertexAt(mesh, F, 1, 1, 0).id, vertexAt(mesh, F, 1, -1, 0).id],
+        const params: TransformRun = {
+            entityIds: [vertexAt(mesh, F, 1, 1, 0).id, vertexAt(mesh, F, 1, -1, 0).id],
             matrix: about(new Vector3(1, 0, 0), new Matrix4().makeRotationZ(1.2)),
             options: { bend: 'flat' },
         };
-        const p = planTransform(mesh, params);
+        const p = planTransform(mesh, { entityIds: params.entityIds, matrix: params.matrix }, params.options);
         expect(isPlan(p) ? 'planned' : p.code).toBe('needs-new-edge');
         const r = await transformEntities(meshVerbContext(mesh), params);
         expect(r.ok).toBe(false);
@@ -269,7 +268,7 @@ describe('a map whose linear part is nearly the identity, far from the origin (r
         const mesh = new HalfEdgeMesh();
         addCuboidShell(mesh, { min: new Vector3(1e6, 0, 0), max: new Vector3(1e6 + 2, 1, 3) });
         const ids = [...mesh.faces.keys()];
-        const params: TransformParams = { ids, matrix: new Matrix4().makeRotationZ(5e-7) };
+        const params: TransformParams = { entityIds: ids, matrix: new Matrix4().makeRotationZ(5e-7) };
         const p = plan(mesh, params);
         expect(p.unchanged).toBe(false);
         const r = await transformEntities(meshVerbContext(mesh), params);

@@ -12,7 +12,7 @@ import flangeFold from '../half-edge/FrameOutsetFlangeFold.fixture.json' with { 
 
 type P = [number, number, number];
 const box = (x: number, size: number) => ({
-    base: { shape: 'rectangle' as const, corners: [[x, 0, 0], [x + size, 0, 0], [x + size, size, 0], [x, size, 0]] as [P, P, P, P] },
+    base: { kind: 'rectangle' as const, corners: [[x, 0, 0], [x + size, 0, 0], [x + size, size, 0], [x, size, 0]] as [P, P, P, P] },
     height: size,
 });
 async function solid(x: number, size: number): Promise<HalfEdgeMesh> {
@@ -81,7 +81,7 @@ describe('Booleans and a rigid move as edits on one mesh (plan 132 step 5)', () 
             return [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
         };
         const mesh = new HalfEdgeMesh();
-        expect((await cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: turned([1, 1.5, 1], 3, 0.5) }, height: 0.5 })).ok).toBe(true);
+        expect((await cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners: turned([1, 1.5, 1], 3, 0.5) }, height: 0.5 })).ok).toBe(true);
         const bottom = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z === 1))!;
         // Offset now refuses this outset (`offset.frame-outset-off-face`), and the kernel op
         // builds no fold since 2026-11-26 (`outsetFrame`). A document saved before carries
@@ -93,7 +93,7 @@ describe('Booleans and a rigid move as edits on one mesh (plan 132 step 5)', () 
         const before = JSON.stringify(mesh.toJSON());
         // A box above it: they share no volume. The BSP engine returned this box whole.
         const above = new HalfEdgeMesh();
-        expect((await cuboid(meshVerbContext(above), { base: { shape: 'rectangle', corners: turned([2.5, 0, 2.5], 0.5, 2) }, height: 2 })).ok).toBe(true);
+        expect((await cuboid(meshVerbContext(above), { base: { kind: 'rectangle', corners: turned([2.5, 0, 2.5], 0.5, 2) }, height: 2 })).ok).toBe(true);
 
         const result = await intersect(meshVerbContext(mesh, new MeshHistory()), { other: above });
         expect(result.ok).toBe(false);

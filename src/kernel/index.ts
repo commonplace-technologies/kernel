@@ -10,4 +10,6 @@ import '../core/kernel';
 // entry holds the whole kernel, so `await loadKernel()` at the top level of
 // a bundled app never waits on a chunk that imports back from the app's.
 import './allParts';
-export * from './core';
+// The same names as `./core` (src/kernel/core.ts) but its loaders.
+export * from '../api/kernel';
+export * from './experimental';

@@ -28,7 +28,7 @@ export const STL_FIT_VOLUME_REL = 0.05;
 /** The file read fitted, or why it was not. */
 export async function readStlCase(bytes: Uint8Array): Promise<StlCase | StepOutcome> {
     const read = await readStl(bytes);
-    if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
+    if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
     return { bytes, read };
 }
 
@@ -47,7 +47,7 @@ export async function stlFitStep(c: StlCase): Promise<StepOutcome> {
     const f = report.faces;
     const faces = `${f.plane} planes, ${f.cylinder} cylinders, ${f.cone} cones, ${f.sphere} spheres, ${f.torus} tori, ${f.facet} facets`;
     const plain = await readStl(c.bytes, { fit: false });
-    if (!plain.ok) return { status: 'threw', detail: `fit: false refused what the fit read: ${plain.message}` };
+    if (!plain.ok) return { status: 'threw', detail: `fit: false refused what the fit read: ${plain.error.message}` };
     const closed = (r: Read) => r.bodies.filter((b) => !b.open).map((b) => b.mesh);
     const fittedClosed = closed(c.read), plainClosed = closed(plain);
     // The as-file read is one body for all its pieces, the fitted read one a piece: the totals are held together.
@@ -57,7 +57,7 @@ export async function stlFitStep(c: StlCase): Promise<StepOutcome> {
     const miss = triangles !== 0 ? Math.abs(fitted / triangles - 1) : 0;
     const of = `volume ${miss.toExponential(1)} off the triangles'`;
     if (miss > STL_FIT_VOLUME_REL) return { status: 'wrong', detail: `${faces}; ${of}` };
-    if (report.unfitted.length) return { status: 'refused', detail: `${report.unfitted.length} of ${report.components} pieces as triangles (${report.unfitted[0].reason}); ${faces}` };
+    if (report.unfitted.length) return { status: 'refused', detail: `${report.unfitted.length} of ${report.componentCount} pieces as triangles (${report.unfitted[0].reason}); ${faces}` };
     return { status: 'ok', detail: `${faces}; ${of}` };
 }
 
@@ -76,7 +76,7 @@ export async function stlRoundTripStep(solids: readonly HalfEdgeMesh[]): Promise
     if (!solids.length) return { status: 'unchecked', detail: 'no solid to write' };
     const file = writeStl(solids.map((mesh) => ({ mesh })), { units: 'mm', maxDeviation: STL_ROUNDTRIP_DEVIATION_MM });
     const read = await readStl(file.bytes, { units: 'mm' });
-    if (!read.ok) return { status: 'threw', detail: `${read.code}: ${read.message}` };
+    if (!read.ok) return { status: 'threw', detail: `${read.error.code}: ${read.error.message}` };
     const { report } = read;
     const f = report.faces;
     const faces = `${file.triangles} triangles: ${f.plane} planes, ${f.cylinder} cylinders, ${f.cone} cones, ${f.sphere} spheres, ${f.torus} tori, ${f.facet} facets`;

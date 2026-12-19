@@ -45,7 +45,7 @@ const turned = (deg: number): P[] => {
 async function stepMisses(text: string): Promise<number[]> {
     const doc = JSON.parse(text) as FoldDocument;
     const read = await readFold(text);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     const q = kernelQuery(read.mesh);
     const stored = storedFoldSteps(q, q.faceIds());
     if (!stored.ok) throw new Error(stored.reason);
@@ -127,7 +127,7 @@ describe('a file of crossing lines', () => {
         expect(s.edges).toHaveLength(8);
         expect(s.from.filter((f) => f === 4)).toHaveLength(2);
         const read = await readFold(JSON.stringify({ file_spec: 1.1, frame_unit: 'mm', vertices_coords: coords, edges_vertices: edges, edges_assignment: ['B', 'B', 'B', 'B', 'V', 'M'] }));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(kernelQuery(read.mesh).faceIds()).toHaveLength(4);
         expect(read.ledger.some((l) => l.subject === 'edges' && /split where they meet, into 8 edges/.test(l.detail))).toBe(true);
     });
@@ -137,9 +137,9 @@ describe('the FOLD specification\'s examples', () => {
     it('reads each as a valid sheet, every face it lists a face', async () => {
         for (const [name, faces, steps] of [['simple', 4, 1], ['diagonal-cp', 2, 0], ['diagonal-folded', 2, 1], ['squaretwist', 9, 1], ['box', 42, 1]] as const) {
             const read = await readFold(spec(name));
-            if (!read.ok) throw new Error(`${name}: ${read.message}`);
+            if (!read.ok) throw new Error(`${name}: ${read.error.message}`);
             expect(kernelQuery(read.mesh).faceIds(), name).toHaveLength(faces);
-            expect(read.foldSteps, name).toBe(steps);
+            expect(read.foldStepCount, name).toBe(steps);
             expect(validateMesh(read.mesh, '+1', { expectClosed: false }), name).toEqual([]);
             expect(read.vertexIds.every((id) => id !== null), name).toBe(true);
         }
@@ -147,7 +147,7 @@ describe('the FOLD specification\'s examples', () => {
 
     it('reads a folded key frame laid flat, with the folded state as its first step', async () => {
         const read = await readFold(spec('diagonal-folded'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         // Laid flat: the two triangles side by side, not stacked.
         const q = kernelQuery(read.mesh);
         const zs = q.vertexIds().map((id) => q.position(id)![2]);
@@ -165,7 +165,7 @@ describe('the FOLD specification\'s examples', () => {
 
     it('refuses to fold the square twist to its state with Fold, from flat', async () => {
         const read = await readFold(spec('squaretwist'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const r = await fold(meshVerbContext(read.mesh), { faceIds: kernelQuery(read.mesh).faceIds(), step: 1 });
         // A square twist is not rigidly foldable from flat (its panels bend
         // on the way): Fold refuses it rather than stop partway.
@@ -176,13 +176,13 @@ describe('the FOLD specification\'s examples', () => {
     it('writes each back as a file that reads back the same', async () => {
         for (const name of ['simple', 'diagonal-cp', 'diagonal-folded', 'squaretwist', 'box']) {
             const read = await readFold(spec(name));
-            if (!read.ok) throw new Error(read.message);
+            if (!read.ok) throw new Error(read.error.message);
             const w = writeFold(read.mesh, { units: 'mm' });
-            if (!w.ok) throw new Error(`${name}: ${w.message}`);
+            if (!w.ok) throw new Error(`${name}: ${w.error.message}`);
             const back = await readFold(w.text);
-            if (!back.ok) throw new Error(back.message);
+            if (!back.ok) throw new Error(back.error.message);
             expect(kernelQuery(back.mesh).faceIds().length, name).toBe(kernelQuery(read.mesh).faceIds().length);
-            expect(back.foldSteps, name).toBe(read.foldSteps);
+            expect(back.foldStepCount, name).toBe(read.foldStepCount);
         }
     });
 });
@@ -210,8 +210,8 @@ describe('the shapes FOLD tools write', () => {
     it('reads a crease pattern followed by its folded form as coordinates (no angles) as one step', async () => {
         for (const deg of [60, -60, 135]) {
             const read = await readFold(JSON.stringify(halves(deg)));
-            if (!read.ok) throw new Error(read.message);
-            expect(read.foldSteps).toBe(1);
+            if (!read.ok) throw new Error(read.error.message);
+            expect(read.foldStepCount).toBe(1);
             expect(read.stepFrames).toEqual([1]);
             for (const miss of await stepMisses(JSON.stringify(halves(deg)))) expect(miss).toBeLessThan(1e-9);
         }
@@ -234,8 +234,8 @@ describe('the shapes FOLD tools write', () => {
             }],
         };
         const read = await readFold(JSON.stringify(doc));
-        if (!read.ok) throw new Error(read.message);
-        expect(read.foldSteps).toBe(1);
+        if (!read.ok) throw new Error(read.error.message);
+        expect(read.foldStepCount).toBe(1);
         const moved = read.ledger.find((l) => l.subject === 'fold steps' && l.effect === 'changed');
         expect(moved?.detail).toMatch(/moved by up to [0-9.]+° to the nearest state the sheet can take/);
         const q = kernelQuery(read.mesh);
@@ -247,8 +247,8 @@ describe('the shapes FOLD tools write', () => {
         const pulled = halves(90);
         pulled.file_frames![0].vertices_coords![2] = [1.5, 0, 0.5];
         const read = await readFold(JSON.stringify(pulled));
-        if (!read.ok) throw new Error(read.message);
-        expect(read.foldSteps).toBe(0);
+        if (!read.ok) throw new Error(read.error.message);
+        expect(read.foldStepCount).toBe(0);
         expect(read.ledger.some((l) => l.subject === 'fold steps' && l.effect === 'lost' && /change the shape/i.test(l.detail))).toBe(true);
     });
 
@@ -261,9 +261,9 @@ describe('the shapes FOLD tools write', () => {
             faces_vertices: [[0, 1, 2], [0, 2, 3], [4, 5, 6, 7]],
         };
         const read = await readFold(JSON.stringify(two));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const w = writeFold(read.mesh, { units: 'mm' });
-        if (!w.ok) throw new Error(w.message);
+        if (!w.ok) throw new Error(w.error.message);
         const doc = JSON.parse(w.text) as FoldDocument;
         expect(doc.faces_vertices).toHaveLength(3);
         expect(doc.edges_assignment!.filter((a) => a === 'V')).toHaveLength(1);
@@ -281,10 +281,10 @@ describe('the shapes FOLD tools write', () => {
             faces_vertices: [[0, 4, 1], [0, 2, 4], [0, 3, 2], [0, 1, 3]],
         };
         const read = await readFold(JSON.stringify(cone));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.ledger.some((l) => l.subject === 'folded state' && /do not develop/.test(l.detail))).toBe(true);
         const w = writeFold(read.mesh);
         expect(w.ok).toBe(false);
-        expect(w.ok ? '' : w.message).toMatch(/does not lie flat: the faces around one corner add to other than 360° \(by up to 90°\)/);
+        expect(w.ok ? '' : w.error.message).toMatch(/does not lie flat: the faces around one corner add to other than 360° \(by up to 90°\)/);
     });
 });

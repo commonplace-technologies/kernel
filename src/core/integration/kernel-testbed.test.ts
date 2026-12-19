@@ -64,7 +64,7 @@ suite('kernel testbed examples', () => {
         const outcome = await runScript([
             'const { HalfEdgeMesh, draw, meshVerbContext, subtract } = kernel;',
             'const a = new HalfEdgeMesh();',
-            "await draw.cuboid(meshVerbContext(a), { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });",
+            "await draw.cuboid(meshVerbContext(a), { base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });",
             'await subtract(meshVerbContext(a), { other: a });',
             "show(a, 'block');",
         ].join('\n'));

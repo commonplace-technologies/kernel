@@ -26,7 +26,7 @@ describe('unite a small cylinder beside a small hole on a large slab', () => {
         await loadKernel();
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
-        const slab = await cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [size, 0, 0], [size, size, 0], [0, size, 0]] }, height: 1 });
+        const slab = await cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [size, 0, 0], [size, size, 0], [0, size, 0]] }, height: 1 });
         expect(slab.ok).toBe(true);
         const c = size / 2;
         const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z === 1))!;
@@ -37,7 +37,7 @@ describe('unite a small cylinder beside a small hole on a large slab', () => {
 
         const pin = new HalfEdgeMesh();
         const made = await cuboid(meshVerbContext(pin), {
-            base: { shape: 'sector', center: [c + 0.003, c, 0.999], rim: [c + 0.0035, c, 0.999], normal: [0, 0, 1], sweep: 2 * Math.PI },
+            base: { kind: 'sector', center: [c + 0.003, c, 0.999], rim: [c + 0.0035, c, 0.999], normal: [0, 0, 1], sweepDegrees: 360 },
             height: 0.002,
         });
         expect(made.ok).toBe(true);

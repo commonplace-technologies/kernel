@@ -102,7 +102,7 @@ const CASES: { name: string; c: Case; units: Units; ascii: boolean; faces: Parti
 ];
 
 function bodiesOf(r: StlReadResult): Body[] {
-    if (!r.ok) throw new Error(`readStl refused: ${r.message}`);
+    if (!r.ok) throw new Error(`readStl refused: ${r.error.message}`);
     return r.bodies.map((b) => ({ mesh: b.mesh, matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
 }
 

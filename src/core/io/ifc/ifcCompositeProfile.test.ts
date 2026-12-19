@@ -51,7 +51,7 @@ const composite = (ids: number[]) => `#90=IFCCOMPOSITEPROFILEDEF(.AREA.,'pair',(
 
 async function volume(bytes: Uint8Array): Promise<number> {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     const [el] = read.elements;
     expect(el.refused).toEqual([]);
@@ -89,7 +89,7 @@ describe('readIfcBodies: composite profiles', () => {
     it('refuses pieces that overlap, and two that are the same, by name', async () => {
         for (const profiles of [`${rect(60, 0, 0, 2, 2)}\n${rect(70, 0.5, 0.5, 2, 2)}`, `${rect(60, 0, 0, 2, 2)}\n${rect(70, 0, 0, 2, 2)}`, `${rect(60, 0, 0, 4, 4)}\n${rect(70, 0, 0, 1, 1)}`]) {
             const read = await readIfcBodies(file(`${profiles}\n${composite([60, 70])}`));
-            if (!read.ok) throw new Error(read.message);
+            if (!read.ok) throw new Error(read.error.message);
             expect(read.stats.refused).toEqual({ 'IfcCompositeProfileDef: profiles that overlap': 1 });
         }
     });

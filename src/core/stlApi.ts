@@ -112,16 +112,6 @@ export function serveStlReads(scope: WorkerScope = globalThis as unknown as Work
  */
 export type StlWriteOptions = StlWriteOptionsImpl;
 
-/**
- * The old name of `Body` here: a body to write, its mesh in meters, and
- * optionally where it stands.
- *
- * @deprecated Use `Body`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type StlWriteBody = Body;
 
 /**
  * The file `writeStl` wrote (`bytes`), its triangle count, and how many

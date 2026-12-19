@@ -19,7 +19,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
 
         // 2. Run a verb.
         const box = await draw.cuboid(ctx, {
-            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
         expect(box.ok).toBe(true);
@@ -85,14 +85,14 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         await draw.cuboid(ctx, {
-            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
         const q = kernelQuery(mesh);
         const hit = q.pickFace([1, 1, 10], [0, 0, -1])!;
         const start = JSON.stringify(saveMesh(mesh));
 
-        const drag = { ids: [hit.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
+        const drag = { entityIds: [hit.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
         const plan = planTransform(mesh, drag);
         if (!('preview' in plan)) throw new Error(plan.message);
         expect(JSON.stringify(saveMesh(mesh))).toBe(start);
@@ -114,13 +114,13 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         await draw.cuboid(ctx, {
-            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
         const hit = kernelQuery(mesh)!.pickFace([1, 1, 10], [0, 0, -1])!;
         const start = JSON.stringify(saveMesh(mesh));
 
-        const erased = await erase(ctx, { ids: [hit.faceId] });
+        const erased = await erase(ctx, { entityIds: [hit.faceId] });
         expect(erased.ok).toBe(true);
         expect(erased.removed.faces).toEqual([hit.faceId]);
         expect(kernelQuery(mesh).counts().faceCount).toBe(5);

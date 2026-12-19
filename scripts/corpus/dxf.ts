@@ -40,7 +40,7 @@ const TURN = 2 * Math.PI;
 /** The file read, or why it was not. */
 export async function readDxfCase(bytes: Uint8Array): Promise<DxfCase | StepOutcome> {
     const read = await readDxf(bytes);
-    if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
+    if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
     return { read };
 }
 
@@ -93,9 +93,9 @@ function entityPoints(e: DxfEntity): DxfPoint[] {
         case 'line': return [e.from, e.to];
         case 'circle': return arcPoints(e.center, e.radius, 0, TURN);
         case 'arc': {
-            let sweep = ((e.endAngle - e.startAngle) % TURN + TURN) % TURN;
+            let sweep = ((e.endDegrees - e.startDegrees) / 180 * Math.PI % TURN + TURN) % TURN;
             if (sweep === 0) sweep = TURN;
-            return arcPoints(e.center, e.radius, e.startAngle, sweep);
+            return arcPoints(e.center, e.radius, e.startDegrees / 180 * Math.PI, sweep);
         }
         case 'ellipse': {
             const minor: DxfPoint = [-e.majorAxis[1] * e.ratio, e.majorAxis[0] * e.ratio];
@@ -269,7 +269,7 @@ export async function dxfWriteStep(c: DxfCase): Promise<StepOutcome> {
     const written = writeDxf(d);
     if (!written.ok) return { status: 'wrong', detail: `the drawing read does not write: ${written.error.message}` };
     const back = await readDxf(written.text);
-    if (!back.ok) return { status: 'wrong', detail: `the written file does not read: ${back.message}` };
+    if (!back.ok) return { status: 'wrong', detail: `the written file does not read: ${back.error.message}` };
     const e = back.drawing.entities;
     if (e.length !== d.entities.length) return { status: 'wrong', detail: `${d.entities.length} entities written, ${e.length} read back` };
     if (back.drawing.units !== d.units) return { status: 'wrong', detail: `units ${d.units} came back ${back.drawing.units}` };

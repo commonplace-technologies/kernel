@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    bendRadiusAt, materialFromSheetStock, materialRoutes, readMaterialLibrary, strainLimitAt, validateMaterialLibrary, validateMaterial,
+    bendRadiusAt, bendRadiusAtRadians, materialFromSheetStock, materialRoutes, readMaterialLibrary, strainLimitAt, strainLimitAtRadians, validateMaterialLibrary, validateMaterial,
     type MaterialSpec,
 } from './Material';
 import { presetStock } from './Material.presets.testutil';
@@ -21,7 +21,7 @@ const sheet = {
 const cloth = {
     id: 'cloth', name: 'Cloth', direction: 'warp',
     stretch: { along: { tension: 0.002, compression: 0 }, across: { tension: 0.004, compression: 0 } },
-    bias: { maxShear: (30 * Math.PI) / 180 }, fiberStrain: 0,
+    bias: { maxShearDegrees: 30 }, fiberStrain: 0,
     seams: [{ type: 'sewn', allowance: 15 * MM }],
     stock: { form: 'roll', width: 1.5 },
     thickness: 0.5 * MM, kerf: 0,
@@ -52,10 +52,9 @@ const why = (x: unknown): string => {
 describe('validateMaterial', () => {
     it('reads a sheet, a cloth and a membrane', () => {
         expect(ok(sheet).bend).toEqual({ axisAlong: 0.6, axisAcross: 1.5 });
-        expect(ok(cloth).bias!.maxShear).toBeCloseTo(Math.PI / 6, 12);
         expect(ok(cloth).bias!.maxShearDegrees).toBeCloseTo(30, 10);
         expect(ok({ ...cloth, bias: { maxShearDegrees: 30 } }).bias).toEqual({ maxShearDegrees: 30 });
-        expect(ok({ ...cloth, bias: { maxShearDegrees: 30 } }).bias!.maxShear).toBe(Math.PI / 6);
+        expect(why({ ...cloth, bias: { maxShear: Math.PI / 6 } })).toMatch(/bias\.maxShearDegrees/);
         expect(ok(membrane).compensation).toEqual({ along: 0.01, across: 0.02, decompensateFixedEdges: true });
         expect(ok(membrane).stock).toEqual({ form: 'roll', width: 2.5, length: 100 });
     });
@@ -70,7 +69,7 @@ describe('validateMaterial', () => {
         expect(validateMaterial(null)).toMatchObject({ ok: false, error: { code: 'not-an-object' } });
         expect(why({ ...sheet, direction: 'diagonal' })).toMatch(/direction/);
         expect(why({ ...sheet, stretch: { ...sheet.stretch, along: { tension: 1, compression: 0 } } })).toMatch(/stretch\.along\.tension/);
-        expect(why({ ...cloth, bias: { maxShear: 2 } })).toMatch(/bias\.maxShear/);
+        expect(why({ ...cloth, bias: { maxShearDegrees: 120 } })).toMatch(/bias\.maxShear/);
         expect(why({ ...sheet, seams: [] })).toMatch(/has no seams/);
         expect(why({ ...sheet, seams: [{ type: 'staple', allowance: 0 }] })).toMatch(/seams\.type must be/);
         expect(why({ ...sheet, stock: { form: 'sheet', length: 1, width: 2 } })).toMatch(/short side/);
@@ -114,25 +113,25 @@ describe('materialRoutes', () => {
 describe('limits by direction', () => {
     it('blends along and across by the angle, stricter when unknown', () => {
         const m = ok(membrane);
-        expect(strainLimitAt(m, 0).tension).toBeCloseTo(0.02, 12);
-        expect(strainLimitAt(m, Math.PI / 2).tension).toBeCloseTo(0.04, 12);
-        expect(strainLimitAt(m, Math.PI / 4).tension).toBeCloseTo(0.03, 12);
+        expect(strainLimitAtRadians(m, 0).tension).toBeCloseTo(0.02, 12);
+        expect(strainLimitAtRadians(m, Math.PI / 2).tension).toBeCloseTo(0.04, 12);
+        expect(strainLimitAtRadians(m, Math.PI / 4).tension).toBeCloseTo(0.03, 12);
         expect(strainLimitAt(m, null).tension).toBe(0.02);
     });
 
     it('reads bend radii the same way; a limp material has none', () => {
         const s = ok(sheet);
-        expect(bendRadiusAt(s, 0)).toBeCloseTo(0.6, 12);
-        expect(bendRadiusAt(s, Math.PI / 2)).toBeCloseTo(1.5, 12);
+        expect(bendRadiusAtRadians(s, 0)).toBeCloseTo(0.6, 12);
+        expect(bendRadiusAtRadians(s, Math.PI / 2)).toBeCloseTo(1.5, 12);
         expect(bendRadiusAt(s, null)).toBe(1.5);
-        expect(bendRadiusAt(ok(cloth), 0)).toBe(0);
+        expect(bendRadiusAtRadians(ok(cloth), 0)).toBe(0);
     });
 
     it('reads the angle in degrees as { grainDegrees }, as the radians did', () => {
         const m = ok(membrane), s = ok(sheet);
-        expect(strainLimitAt(m, { grainDegrees: 90 })).toEqual(strainLimitAt(m, Math.PI / 2));
+        expect(strainLimitAt(m, { grainDegrees: 90 })).toEqual(strainLimitAtRadians(m, Math.PI / 2));
         expect(strainLimitAt(m, { grainDegrees: 45 }).tension).toBeCloseTo(0.03, 12);
-        expect(bendRadiusAt(s, { grainDegrees: 90 })).toBe(bendRadiusAt(s, Math.PI / 2));
+        expect(bendRadiusAt(s, { grainDegrees: 90 })).toBe(bendRadiusAtRadians(s, Math.PI / 2));
     });
 });
 

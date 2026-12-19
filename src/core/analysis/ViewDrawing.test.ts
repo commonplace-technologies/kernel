@@ -22,13 +22,13 @@ beforeAll(async () => {
 });
 
 async function box(corners: readonly [V3, V3, V3, V3] = [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]], height = 1, mesh = new HalfEdgeMesh()): Promise<HalfEdgeMesh> {
-    expect((await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners }, height })).ok).toBe(true);
+    expect((await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners }, height })).ok).toBe(true);
     return mesh;
 }
 
 async function cylinder(center: V3 = [0, 0, 0], radius = 1, height = 2, mesh = new HalfEdgeMesh()): Promise<HalfEdgeMesh> {
     const rim: V3 = [center[0] + radius, center[1], center[2]];
-    expect((await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center, rim, normal: [0, 0, 1], sweep: 2 * Math.PI }, height })).ok).toBe(true);
+    expect((await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'sector', center, rim, normal: [0, 0, 1], sweepDegrees: 360 }, height })).ok).toBe(true);
     return mesh;
 }
 
@@ -174,19 +174,19 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
             expect(Math.abs(Math.abs(l.points[0][0] - center) - half)).toBeLessThan(1e-9);
         }
         const rims = layer(d, 'visible').filter((l) => l.curve?.kind === 'ellipse');
-        const sweeps = rims.map((l) => (l.curve as { sweepAngle: number }).sweepAngle).map((s) => Math.abs(s)).sort((a, b) => a - b);
+        const sweeps = rims.map((l) => (l.curve as { sweepDegrees: number }).sweepDegrees).map((s) => Math.abs(s)).sort((a, b) => a - b);
         expect(sweeps).toHaveLength(2);
-        expect(sweeps[0]).toBeCloseTo(Math.PI, 6);
-        expect(sweeps[1]).toBeCloseTo(2 * Math.PI, 12);
+        expect(sweeps[0]).toBeCloseTo(180, 4);
+        expect(sweeps[1]).toBeCloseTo(360, 10);
         // The bottom rim's back half, hidden, is the other half.
         const hiddenRim = layer(d, 'hidden').filter((l) => l.curve?.kind === 'ellipse');
         expect(hiddenRim).toHaveLength(1);
-        expect(Math.abs((hiddenRim[0].curve as { sweepAngle: number }).sweepAngle)).toBeCloseTo(Math.PI, 6);
+        expect(Math.abs((hiddenRim[0].curve as { sweepDegrees: number }).sweepDegrees)).toBeCloseTo(180, 4);
         // The ellipse passes through the polyline it stands for.
         for (const l of rims) {
-            const c = l.curve as { center: PagePoint; axisU: PagePoint; axisV: PagePoint; startAngle: number; sweepAngle: number };
+            const c = l.curve as { center: PagePoint; axisU: PagePoint; axisV: PagePoint; startDegrees: number; sweepDegrees: number };
             const at = (t: number): PagePoint => {
-                const th = c.startAngle + t * c.sweepAngle;
+                const th = (c.startDegrees + t * c.sweepDegrees) * Math.PI / 180;
                 return [c.center[0] + Math.cos(th) * c.axisU[0] + Math.sin(th) * c.axisV[0], c.center[1] + Math.cos(th) * c.axisU[1] + Math.sin(th) * c.axisV[1]];
             };
             expect(Math.hypot(at(0)[0] - l.points[0][0], at(0)[1] - l.points[0][1])).toBeLessThan(1e-9);

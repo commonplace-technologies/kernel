@@ -122,10 +122,6 @@ export interface StepStats {
     readonly coloredBodies: number;
     /** Faces the file colors. The kernel does not carry colors. */
     readonly coloredFaces: number;
-    /** The same count as `coloredBodies`. @deprecated Use `coloredBodies`; the earlier spelling, kept until 0.2. */
-    readonly colouredBodies: number;
-    /** The same count as `coloredFaces`. @deprecated Use `coloredFaces`; the earlier spelling, kept until 0.2. */
-    readonly colouredFaces: number;
 }
 
 /**
@@ -434,13 +430,7 @@ export function readStep(bytes: Uint8Array): StepRead {
     const tol = uncertainty * scale;
     const stats: Writable<StepStats> = {
         solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, coloredBodies: 0, coloredFaces: 0,
-    } as Omit<Writable<StepStats>, 'colouredBodies' | 'colouredFaces'> as Writable<StepStats>;
-    // The earlier spellings, read through to the counts and left out of a
-    // copy or JSON of the stats (not enumerable).
-    Object.defineProperties(stats, {
-        colouredBodies: { get: () => stats.coloredBodies },
-        colouredFaces: { get: () => stats.coloredFaces },
-    });
+    };
     const ref = (v: StepValue | undefined): StepEntity | undefined => (refId(v) !== null ? file.get(refId(v)!) : undefined);
     const refuse = (why: string) => { stats.refused[why] = (stats.refused[why] ?? 0) + 1; };
 

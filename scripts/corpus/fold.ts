@@ -50,7 +50,7 @@ export async function readFoldCase(text: string): Promise<FoldCase | StepOutcome
     let doc: Doc;
     try { doc = JSON.parse(text) as Doc; } catch { return { status: 'read-failed', detail: 'not JSON' }; }
     const read = await readFold(text);
-    if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
+    if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
     return { doc, read };
 }
 
@@ -61,7 +61,7 @@ export function foldImportStep(c: FoldCase): StepOutcome {
     const listed = Array.isArray(doc.faces_vertices) ? doc.faces_vertices.length : null;
     const problems = validate(read.mesh, { expectClosed: false }).problems;
     const lost = read.ledger.filter((l) => l.effect === 'lost').length;
-    const detail = `${faces} faces${listed !== null ? ` of ${listed} listed` : ' traced'}, ${read.foldSteps} fold steps`;
+    const detail = `${faces} faces${listed !== null ? ` of ${listed} listed` : ' traced'}, ${read.foldStepCount} fold steps`;
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0].message.split(':')[0]}`, lost };
     if (listed !== null && faces !== listed) return { status: 'wrong', detail, lost };
     return { status: 'ok', detail, lost };
@@ -89,7 +89,7 @@ export async function foldStatesSteps(c: FoldCase): Promise<Record<string, StepO
     const flat = new Map(q0.vertexIds().map((id) => [id, q0.position(id)!] as const));
     const stored = storedFoldSteps(q0, faceIds);
     const faces = Array.isArray(doc.faces_vertices) ? (doc.faces_vertices as number[][]) : [];
-    for (let k = 0; k < read.foldSteps; k++) {
+    for (let k = 0; k < read.foldStepCount; k++) {
         const want = frameCoords(doc, read.stepFrames[k]);
         const stretch = want ? fileStretch(read.vertexIds, flat, want, faces) : 0;
         const allowed = FOLD_STATE_REL + 2 * stretch;
@@ -255,20 +255,20 @@ function hornRotation(X: readonly P3[], Y: readonly P3[]): number[][] {
 export async function foldWriteStep(c: FoldCase): Promise<StepOutcome> {
     const { read } = c;
     const w = writeFold(read.mesh, { units: 'mm' });
-    if (!w.ok) return { status: 'refused', detail: w.message };
+    if (!w.ok) return { status: 'refused', detail: w.error.message };
     const doc = JSON.parse(w.text) as Doc;
     const problems = foldSpecProblems(doc);
     if (problems.length) return { status: 'wrong', detail: `not to the specification: ${problems.slice(0, 3).join('; ')}` };
     const back = await readFold(w.text);
-    if (!back.ok) return { status: 'wrong', detail: `does not read back: ${back.message}` };
+    if (!back.ok) return { status: 'wrong', detail: `does not read back: ${back.error.message}` };
     const count = (r: Read) => {
         const q = kernelQuery(r.mesh);
-        return `${q.faceIds().length} faces, ${r.foldSteps} steps`;
+        return `${q.faceIds().length} faces, ${r.foldStepCount} steps`;
     };
     if (count(back) !== count(read)) return { status: 'wrong', detail: `read back as ${count(back)}, not ${count(read)}` };
     // Written again from the file read back: the same file.
     const again = writeFold(back.mesh, { units: 'mm' });
-    if (!again.ok) return { status: 'wrong', detail: `read back, is not written again: ${again.message}` };
+    if (!again.ok) return { status: 'wrong', detail: `read back, is not written again: ${again.error.message}` };
     if (again.text !== w.text) return { status: 'wrong', detail: 'read back and written again, is not the same file' };
     return { status: 'ok', detail: count(read) };
 }

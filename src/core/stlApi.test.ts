@@ -27,7 +27,7 @@ const asciiStl = (tris: Tri[]): Uint8Array => {
 
 const volumeOf = async (bytes: Uint8Array, options: Parameters<typeof readStl>[1] = {}) => {
     const r = await readStl(bytes, options);
-    if (!r.ok) throw new Error(r.message);
+    if (!r.ok) throw new Error(r.error.message);
     await loadMassProperties();
     let volume = 0;
     for (const b of r.bodies) {
@@ -59,7 +59,7 @@ describe('readStl', () => {
     });
 
     it('takes the unit it is given', async () => {
-        const { volume } = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])), { unit: 'in' });
+        const { volume } = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])), { units: 'in' });
         expect(volume / (6 * 0.0254 ** 3) - 1).toBeCloseTo(0, 9);
     });
 
@@ -79,7 +79,7 @@ describe('readStl', () => {
         const far = cylinder(0.08, 1).map((t) => t.map(([x, y, z]) => [x, y + 50_000, z] as Tri[number]));
         for (const bytes of [binaryStl(far), asciiStl(far)]) {
             const { r, volume } = await volumeOf(bytes, { fit: false });
-            if (!r.ok) throw new Error(r.message);
+            if (!r.ok) throw new Error(r.error.message);
             expect(r.report.degenerate).toBe(0);
             expect(r.report.closedComponentCount).toBe(1);
             const prism = 0.5 * 32 * Math.sin((2 * Math.PI) / 32) * 0.08e-3 * 0.08e-3 * 1e-3;
@@ -91,8 +91,8 @@ describe('readStl', () => {
         const r = await readStl(new TextEncoder().encode('not a mesh'));
         expect(r.ok).toBe(false);
         if (!r.ok) {
-            expect(r.code).toBe('unreadable');
-            expect(r.message.length).toBeGreaterThan(10);
+            expect(r.error.code).toBe('unreadable');
+            expect(r.error.message.length).toBeGreaterThan(10);
         }
     });
 });
@@ -145,11 +145,11 @@ describe('writeStl', () => {
         const first = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])));
         const bodies = first.r.ok ? first.r.bodies : [];
         // Moved 1 m along x, written in meters.
-        const moved = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1] })), { unit: 'm' });
+        const moved = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1] })), { units: 'm' });
         const view = new DataView(moved.bytes.buffer);
         expect(moved.triangles).toBe(12);
         for (let t = 0; t < 12; t++) for (let k = 0; k < 3; k++) expect(view.getFloat32(84 + 50 * t + 12 + 12 * k, true)).toBeGreaterThanOrEqual(1 - 1e-6);
-        const back = await volumeOf(moved.bytes, { unit: 'm' });
+        const back = await volumeOf(moved.bytes, { units: 'm' });
         // Float32 at 1 m holds a millimeter part to about 6e-8 m: a few parts in 1e5 of its volume.
         expect(back.volume / 6e-9 - 1).toBeCloseTo(0, 3);
         const cyl = await volumeOf(binaryStl(cylinder(10, 50)));
@@ -163,7 +163,7 @@ describe('writeStl', () => {
         // every triangle inside out, and the file enclosed a negative volume.
         const first = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])));
         const bodies = first.r.ok ? first.r.bodies : [];
-        const mirrored = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] })), { unit: 'mm' });
+        const mirrored = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] })), { units: 'mm' });
         const view = new DataView(mirrored.bytes.buffer);
         let volume = 0;
         for (let t = 0; t < mirrored.triangles; t++) {
@@ -179,7 +179,7 @@ describe('writeStl', () => {
         // file has cracks. Drawn over one sampling of the edges, the faces meet on the same points.
         for (const name of ['box-cross-holes', 'box-filleted', 'cone-frustum', 'slanted-hole', 'torus-half']) {
             const read = await readStep(readFileSync(`test-models/import/step/occt/${name}.step`));
-            if (!read.ok) throw new Error(read.message);
+            if (!read.ok) throw new Error(read.error.message);
             for (const maxDeviation of [undefined, 0.01]) {
                 const w = writeStl(read.bodies, maxDeviation === undefined ? {} : { maxDeviation });
                 const again = await readStl(w.bytes, { fit: false });

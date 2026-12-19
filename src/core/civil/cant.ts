@@ -80,8 +80,6 @@ export interface CantPoint {
     readonly right: number;
     /** The cant angle, in degrees: asin((right − left) / railHeadDistance). Positive raises the right side. */
     readonly degrees: number;
-    /** The earlier name of `degrees`, in radians, kept until 0.2.0. @deprecated Use `degrees`. */
-    readonly angle: number;
 }
 
 /**

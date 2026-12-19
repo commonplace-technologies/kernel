@@ -46,7 +46,7 @@ describe('mergeTriangles', () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
         const ids = [...mesh.faces.keys()];
-        const r = await mergeTriangles(ctx, { ids });
+        const r = await mergeTriangles(ctx, { entityIds: ids });
         expect(r.ok).toBe(true);
         expect(r.value?.dissolvedEdgeCount).toBe(1);
         expect(r.value?.mergedFaceIds).toHaveLength(1);
@@ -58,7 +58,7 @@ describe('mergeTriangles', () => {
         // A flat pair is developable: no warning.
         expect(r.notices).toEqual([]);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Merge Triangles']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Merge Triangles']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -67,7 +67,7 @@ describe('mergeTriangles', () => {
     it('a face with no triangle beside it among the ids: refused `nothing-to-merge`, nothing changed', async () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
-        const r = await mergeTriangles(ctx, { ids: [[...mesh.faces.keys()][0]] });
+        const r = await mergeTriangles(ctx, { entityIds: [[...mesh.faces.keys()][0]] });
         expect(r.ok).toBe(false);
         expect(r.error).toEqual({ code: 'nothing-to-merge', message: MERGE_TRIANGLES_REASON });
         expect(json(mesh)).toBe(before);
@@ -92,7 +92,7 @@ describe('mergeTrianglePair', () => {
             message: 'The merged face is not developable.',
         }]);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Merge Triangle Pair']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Merge Triangle Pair']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });

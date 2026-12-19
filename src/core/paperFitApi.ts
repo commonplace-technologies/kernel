@@ -9,7 +9,7 @@ import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, perpendicular, scale } from './io/stl/stlMath';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { Refusal } from './kernelShapes';
-import { toDegrees, withDeprecatedNames, withEarlierValues } from './deprecatedNames';
+import { toDegrees } from './math/Degrees';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 
 /**
@@ -34,8 +34,6 @@ export interface PaperFitOptions {
     readonly kinds?: readonly ('plane' | 'cylinder' | 'cone')[];
     /** The angle between two triangles' normals, in degrees, past which an edge is always a seam. Default 30. */
     readonly sharpDegrees?: number;
-    /** The earlier name of `sharpDegrees` (also degrees), read until 0.2.0. @deprecated Use `sharpDegrees`. */
-    readonly sharpAngle?: number;
     /** A factor on the cost of a seam along each triangle side, three per triangle; 1 where left out. */
     readonly seamCost?: ArrayLike<number>;
 }
@@ -99,8 +97,6 @@ export type PaperFitResult =
         readonly pieces: readonly PaperFitPiece[];
         /** How many faces the sheet has. */
         readonly faceCount: number;
-        /** The earlier name of `faceCount`, kept until 0.2.0. @deprecated Use `faceCount`. */
-        readonly faces: number;
         /** The largest distance over the pieces. */
         readonly largestDistance: number;
         /** What was left off, when anything was. */
@@ -138,7 +134,7 @@ export type PaperFitResult =
 export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): PaperFitResult {
     const refuse = (message: string): PaperFitResult => ({ ok: false, error: { code: 'invalid-mesh', message } });
     if (!(options.gap > 0) || !Number.isFinite(options.gap)) throw new RangeError('paperFit: gap must be a positive number');
-    if (options.sharpDegrees !== undefined && options.sharpAngle !== undefined) throw new RangeError('paperFit: give sharpDegrees, not also its earlier name sharpAngle');
+    if ('sharpAngle' in options) throw new RangeError('paperFit: sharpAngle is now sharpDegrees');
     // Weld equal corners, so a soup reads as one surface.
     const index = new Map<string, number>(), at: number[] = [], pos: number[] = [];
     for (let i = 0; i < patch.points.length; i++) {
@@ -158,12 +154,12 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     if (seamCost && seamCost.length !== tri.length) return refuse(`seamCost has ${seamCost.length} entries; the mesh has ${tri.length} triangle sides.`);
     const run = runPaperFit({ pos: Float64Array.from(pos), tri: Uint32Array.from(tri) }, {
         gap: options.gap,
-        sharpAngle: options.sharpDegrees ?? options.sharpAngle ?? 30,
+        sharpAngle: options.sharpDegrees ?? 30,
         kinds: options.kinds ?? ['plane', 'cylinder', 'cone'],
         seamCost,
     });
     if (!run.ok) return { ok: false, error: { code: run.code, message: run.message } };
-    const fit = {
+    return {
         ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance,
         ...(run.leftOff ? { leftOff: run.leftOff } : {}),
         pieces: run.pieces.map((p) => ({
@@ -171,7 +167,6 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
             ...(p.asTriangles ? { asTriangles: p.asTriangles } : {}),
         })),
     };
-    return withDeprecatedNames(fit, { faces: 'faceCount' });
 }
 
 function toFitted(s: Developable): PaperFitPiece['surface'] {
@@ -180,5 +175,5 @@ function toFitted(s: Developable): PaperFitPiece['surface'] {
         return { kind: 'plane', origin: scale(s.normal, s.d), normal: s.normal, uAxis, vAxis: cross(s.normal, uAxis) };
     }
     if (s.kind === 'cylinder') return { kind: 'cylinder', origin: s.center, axis: s.axis, radius: s.radius };
-    return withEarlierValues({ kind: 'cone' as const, apex: s.apex, axis: s.axis, halfAngleDegrees: toDegrees(s.halfAngle) }, { halfAngle: s.halfAngle });
+    return { kind: 'cone' as const, apex: s.apex, axis: s.axis, halfAngleDegrees: toDegrees(s.halfAngle) };
 }

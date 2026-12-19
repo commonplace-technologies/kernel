@@ -43,7 +43,7 @@ async function roundTrip(make: (ctx: Ctx) => Promise<{ ok: boolean }>) {
 const SAME_AREA = 1e-3;
 
 const RAIL: P3[] = [[0, 0, 0], [1, 1, 0], [2, 1, 0.5], [3, 0, 1]];
-const DIRECTRIX: P3[] = [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]];
+const DIRECTRIX: [P3, P3, P3, P3] = [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]];
 
 describe('a paper face through STEP', () => {
     it('reads a cut paper face back from a Developable Brush face (rails meeting at a point past the patch)', async () => {
@@ -57,7 +57,7 @@ describe('a paper face through STEP', () => {
     });
 
     it('reads a tangent developable back as one, its edge of regression on its boundary', async () => {
-        const { before, after } = await roundTrip((ctx) => develop(ctx, { directrix: DIRECTRIX, sMin: 0, sMax: 0.3 } as never));
+        const { before, after } = await roundTrip((ctx) => develop(ctx, { kind: 'tangent', directrix: DIRECTRIX, nearDistance: 0, farDistance: 0.3 }));
         expect(after.kinds).toEqual(['tangent-developable']);
         expect(after).toMatchObject({ refused: 0, exact: 1, pieces: 1 });
         expect(Math.abs(after.area / before.area - 1)).toBeLessThan(SAME_AREA);
@@ -65,7 +65,7 @@ describe('a paper face through STEP', () => {
 
     it('reads both faces of a thickened tangent developable back as paper', async () => {
         const { before, after } = await roundTrip(async (ctx) => {
-            const made = await develop(ctx, { directrix: DIRECTRIX, sMin: 0, sMax: 0.3 } as never);
+            const made = await develop(ctx, { kind: 'tangent', directrix: DIRECTRIX, nearDistance: 0, farDistance: 0.3 });
             if (!made.ok) return made;
             return offset(ctx, { mode: 'push', faceIds: [made.value!.faceId], distance: 0.02 } as never);
         });

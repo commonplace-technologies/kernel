@@ -26,7 +26,7 @@ const bytes = (text: string) => new TextEncoder().encode(text);
 /** The STEP package's read (`readStep` in stepApi.ts): the bodies built, or the failure thrown. */
 async function read(b: Uint8Array): Promise<Extract<StepBodiesResult, { ok: true }>> {
     const r = await readStepBodies(b);
-    if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+    if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
     return r;
 }
 /** Shells that came in as flat faces and facets, not from their own topology. */
@@ -214,8 +214,7 @@ describe('OpenCASCADE\'s STEP', () => {
         // Each body once: the validation properties' "solid data" repeats them under another representation.
         expect(r.stats).toMatchObject({ solids: 2, coloredBodies: 2, refused: {} });
         // The earlier spellings still read, outside the enumerable stats.
-        expect(r.stats.colouredBodies).toBe(2);
-        expect(r.stats.colouredFaces).toBe(r.stats.coloredFaces);
+        expect(r.stats.coloredBodies).toBe(2);
         expect(Object.keys(r.stats)).not.toContain('colouredBodies');
         expect(r.bodies.map((b) => b.name)).toEqual(['plate', 'pin']);
         expect(r.placements.map((p) => p.name)).toEqual(want.placements);

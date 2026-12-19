@@ -331,10 +331,6 @@ export type CanRunResult<C extends string = string> = {
       readonly ok: false;
       /** Why: its code and the sentence a host may show. */
       readonly error: Refusal<C>;
-      /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
-      readonly code: C;
-      /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-      readonly message: string;
   };
 
 /**

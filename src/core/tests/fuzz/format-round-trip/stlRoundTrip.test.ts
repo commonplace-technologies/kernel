@@ -146,7 +146,7 @@ function fileFolds(tris: readonly Tri[]): boolean {
 }
 
 function bodiesOf(r: StlReadResult, label: string): Body[] {
-    if (!r.ok) throw new Error(`${label}: readStl refused: ${r.message}`);
+    if (!r.ok) throw new Error(`${label}: readStl refused: ${r.error.message}`);
     return r.bodies.map((b) => ({ mesh: b.mesh, matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
 }
 

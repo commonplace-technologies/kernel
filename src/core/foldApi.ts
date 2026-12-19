@@ -15,18 +15,8 @@ import { ReadTicker, type ReadProgress, type ReadSignal } from './io/generated-i
 import { foldWriteLedger } from './io/writeLedger';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
-import { withDeprecatedNames } from './deprecatedNames';
 import { say, sentences } from './messages/say';
 
-/**
- * The old name of `LengthUnit` here.
- *
- * @deprecated Use `LengthUnit`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type FoldUnits = LengthUnit;
 
 /**
  * What `readFold` read: the sheet (`mesh`, in meters; each face of the
@@ -55,8 +45,6 @@ export type FoldReadResult =
           readonly title: string;
           /** How many fold steps the sheet carries; `stepFrames` names the frame each came from. */
           readonly foldStepCount: number;
-          /** The earlier name of `foldStepCount`, kept until 0.2.0. @deprecated Use `foldStepCount`. */
-          readonly foldSteps: number;
           /** The mesh vertex each of the file's vertices became, by index; `null` for one no face or crease uses. */
           readonly vertexIds: readonly (string | null)[];
           /** The file frame each fold step came from, by step. */
@@ -68,10 +56,6 @@ export type FoldReadResult =
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable' | 'rejected'>;
-          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
-          readonly code: 'unreadable' | 'rejected';
-          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-          readonly message: string;
           /** What was read before the file was refused, in sentences. */
           ledger: LedgerEntry[];
       };
@@ -113,8 +97,7 @@ export async function readFold(file: string | Uint8Array, options: {
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];
     if (!built?.mesh) return { ok: false, ...refusalFields('rejected', sentences(say('rejected#nothing-built'))), ledger: r.ledger };
-    const read = { ok: true as const, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
-    return withDeprecatedNames(read, { foldSteps: 'foldStepCount' });
+    return { ok: true as const, mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
 }
 
 /**
@@ -165,8 +148,6 @@ export type FoldWriteResult =
           ok: false;
           /** Why: `unwritable`, and the sentence a host may show. */
           readonly error: Refusal<'unwritable'>;
-          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-          readonly message: string;
       };
 
 /**
@@ -189,7 +170,7 @@ export function writeFold(mesh: HalfEdgeMesh, options: FoldWriteOptions = {}): F
     const r = foldTextFor(mesh, new Set(options.faceIds ?? []), {
         units: options.units ?? 'm', title: options.title, creator: options.creator,
     });
-    if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message }, message: r.message };
+    if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message } };
     const ledger = foldWriteLedger(r.note, options.units ?? 'm');
     return r.note ? { ok: true, text: r.text, ledger, note: r.note } : { ok: true, text: r.text, ledger };
 }

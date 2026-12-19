@@ -14,7 +14,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh, fold, loadKernel, markCrease, meshVerbContext, setMeshPostconditionGate, validate } from '../../kernel/index';
+import { HalfEdgeMesh, fold, loadKernel, markCrease, meshVerbContext, validate } from '../../kernel/index';
+import { setMeshPostconditionGate } from '../commands/MeshPostconditionGate';
 import { foldLayers, unfold } from '../../kernel/experimental';
 import { activeMesh } from '../verbs/VerbCore';
 import { kernelQuery } from '../half-edge/KernelQuery';

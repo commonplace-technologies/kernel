@@ -21,6 +21,7 @@ describe('Offset wall verb on developable sheets', () => {
     it('a sheet from Make Developable: the wall is one undo step and keeps the sheet selected', async () => {
         const { mesh, ctx } = doc();
         const made = await makeDevelopable(ctx, makeDevelopableParams.parse({
+            kind: 'rail',
             rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0.5], [3, 0, 1]], family: { kind: 'cylindrical', offset: [0, 0, 2] },
         }));
         expect(made.ok).toBe(true);

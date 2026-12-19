@@ -46,7 +46,7 @@ describe('skin verb', () => {
         // Rail B drawn the SAME way as rail A: the verb turns it.
         const b = wire(mesh, new Vector3(0, 1, 1), new Vector3(2, 1, 1));
         const before = json(mesh);
-        const r = await skin(ctx, skinParams.parse({ railAId: a.id, railBId: b.id }));
+        const r = await skin(ctx, skinParams.parse({ firstRailEdgeId: a.id, secondRailEdgeId: b.id }));
         expect(r.ok).toBe(true);
         const face = mesh.faces.get(r.value!.faceId)!;
         expect(face.surface.kind).toBe('ruled');
@@ -61,7 +61,7 @@ describe('skin verb', () => {
             expect(h.twin!.vertex.position.distanceTo(h.vertex.position)).toBeCloseTo(Math.SQRT2, 12);
         }
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Skin']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Skin']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -77,15 +77,15 @@ describe('skin verb', () => {
         }
         const b = wire(mesh, new Vector3(0, 4, 3), new Vector3(2, 4, 3));
         const facesBefore = mesh.faces.size;
-        const r = await skin(ctx, { railAId: top!.id, railBId: b.id });
+        const r = await skin(ctx, { firstRailEdgeId: top!.id, secondRailEdgeId: b.id });
         expect(r.ok).toBe(true);
         expect(mesh.faces.size).toBe(facesBefore + 1);
         expect(mesh.faces.get(r.value!.faceId)?.surface.kind).toBe('ruled');
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     describe('typed refusals leave the mesh and the undo stack alone', () => {
-        const refuses = async (make: (mesh: HalfEdgeMesh) => { railAId: string; railBId: string }, code: string) => {
+        const refuses = async (make: (mesh: HalfEdgeMesh) => { firstRailEdgeId: string; secondRailEdgeId: string }, code: string) => {
             const { ctx, mesh } = doc();
             const params = make(mesh);
             const before = json(mesh);
@@ -99,13 +99,13 @@ describe('skin verb', () => {
         };
 
         it('unknown-edge', () => refuses((mesh) => ({
-            railAId: wire(mesh, new Vector3(0, 0, 0), new Vector3(1, 0, 0)).id,
-            railBId: 'no-such-edge',
+            firstRailEdgeId: wire(mesh, new Vector3(0, 0, 0), new Vector3(1, 0, 0)).id,
+            secondRailEdgeId: 'no-such-edge',
         }), 'unknown-edge'));
 
         it('same-edge: both halves of one wire', () => refuses((mesh) => {
             const a = wire(mesh, new Vector3(0, 0, 0), new Vector3(1, 0, 0));
-            return { railAId: a.id, railBId: a.twin!.id };
+            return { firstRailEdgeId: a.id, secondRailEdgeId: a.twin!.id };
         }, 'same-edge'));
 
         it('skin-rejected: a slit lying in a face is not a free rail', () => refuses((mesh) => {
@@ -118,12 +118,12 @@ describe('skin verb', () => {
             expect(mesh.faces.size).toBe(1);
             const slit = mesh.makeEdgeVertex(v0, new Vector3(1, 1, 0)).edge;
             const b = wire(mesh, new Vector3(0, 0, 5), new Vector3(1, 1, 5));
-            return { railAId: slit.id, railBId: b.id };
+            return { firstRailEdgeId: slit.id, secondRailEdgeId: b.id };
         }, 'skin-rejected'));
     });
 
     it('malformed parameters fail the schema', () => {
-        expect(skinParams.safeParse({ railAId: '', railBId: 'b' }).success).toBe(false);
-        expect(skinParams.safeParse({ railAId: 'a' }).success).toBe(false);
+        expect(skinParams.safeParse({ firstRailEdgeId: '', secondRailEdgeId: 'b' }).success).toBe(false);
+        expect(skinParams.safeParse({ firstRailEdgeId: 'a' }).success).toBe(false);
     });
 });

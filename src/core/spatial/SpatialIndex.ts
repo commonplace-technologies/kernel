@@ -986,7 +986,6 @@ export class SpatialIndex {
         return { min, max: new Vector3(this.maxCx + 1, this.maxCy + 1, this.maxCz + 1).multiplyScalar(s) };
     }
 
-    /** The earlier name of `occupiedBounds`, kept until 0.2.0. @deprecated Use `occupiedBounds`. */ getOccupiedBounds(): ReturnType<SpatialIndex['occupiedBounds']> { return this.occupiedBounds(); }
 
     /**
      * 3D DDA ray traversal with radius (thick ray): every item in a cell

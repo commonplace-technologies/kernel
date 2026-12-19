@@ -59,7 +59,7 @@ async function lofts(ctx: MeshHostContext, mesh: HalfEdgeMesh, params: LoftParam
     for (const id of params.targetFaceIds) expect(mesh.faces.has(id)).toBe(false);
     expect(r.created.faces.length).toBe(mesh.faces.size);
     expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
-    expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+    expect(ctx.commandManager.undoCount()).toBe(1);
     ctx.commandManager.undo();
     expect(json(mesh)).toBe(before);
     expect(ctx.commandManager.canUndo()).toBe(false);

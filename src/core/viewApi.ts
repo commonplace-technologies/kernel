@@ -133,11 +133,3 @@ export function paperPagesPdf(pages: readonly PageDrawingImpl[], title?: string)
     return pagesPDF(pages, title);
 }
 
-/**
- * {@link paperPagesPdf}'s earlier name, kept until 0.2.0.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const paperPagesPDF = paperPagesPdf;

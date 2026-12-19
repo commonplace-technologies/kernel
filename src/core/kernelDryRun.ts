@@ -79,22 +79,28 @@ export interface Verb<P, T, C extends string, O = unknown> {
 
 /**
  * How-words a verb takes in its options (the third argument), and where
- * its operands held them before: at the top (`under` left out) or in one
- * nested object. Until 0.2.0 the operands may still hold them; given in
- * both places, the verb refuses.
+ * the verb reads them among its own operands: at the top (`under` left
+ * out) or in one nested object. A caller gives them in the options only;
+ * given in the operands, the verb refuses (since 0.2.0).
  * @internal
  */
 export interface Adjuncts {
     /** The words, as the options name them. */
     readonly keys: readonly string[];
-    /** The operand object that held them, when not the operands themselves. */
+    /** The operand object the verb reads them from, when not the operands themselves. */
     readonly under?: string;
 }
 
 /** `params` with the how-words of `options` put where the verb reads them, or why they cannot be. */
 function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | undefined, adjuncts: readonly Adjuncts[]): { params: unknown } | { fault: string } {
-    if (!options || params === null || typeof params !== 'object' || Array.isArray(params)) return { params };
+    if (params === null || typeof params !== 'object' || Array.isArray(params)) return { params };
     let out = params as Record<string, unknown>;
+    for (const { keys, under } of adjuncts) {
+        const given = under === undefined ? out : out[under];
+        const misplaced = given !== null && typeof given === 'object' ? keys.find((k) => (given as Record<string, unknown>)[k] !== undefined) : undefined;
+        if (misplaced) return { fault: sentences(say('in-operands/invalid-operands', { verb: name, word: misplaced })) };
+    }
+    if (!options) return { params };
     for (const { keys, under } of adjuncts) {
         const moved = Object.fromEntries(keys.flatMap((k) => {
             const v = (options as Record<string, unknown>)[k];
@@ -103,8 +109,6 @@ function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | 
         if (Object.keys(moved).length === 0) continue;
         const held = under === undefined ? out : out[under];
         const into = held !== null && typeof held === 'object' && !Array.isArray(held) ? (held as Record<string, unknown>) : {};
-        const twice = Object.keys(moved).find((k) => into[k] !== undefined);
-        if (twice) return { fault: sentences(say('given-twice/invalid-operands', { verb: name, word: twice })) };
         out = under === undefined ? { ...out, ...moved } : { ...out, [under]: { ...into, ...moved } };
     }
     return { params: out };

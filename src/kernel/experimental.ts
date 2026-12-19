@@ -9,20 +9,8 @@
 // part of that one. It registers nothing: the package's main entry
 // (`src/kernel/index.ts`) registers the lazily loaded lanes, its `./core`
 // entry (`src/kernel/core.ts`) does not.
-export {
-    detectSubRegionDispatch,
-} from '../core/half-edge/SubRegionDispatch';
-export type { SubRegionDispatch } from '../core/half-edge/SubRegionDispatch';
-export {
-    carveSubRegionThroughHost,
-    extrudeFaceSubRegionBump,
-    measureSubRegionWallDepth,
-    subRegionOffset,
-} from '../core/half-edge/SubRegionExtrude';
-export type { SubRegionWallDepth } from '../core/half-edge/SubRegionExtrude';
 export { decomposeNurbsSurfaceToRationalBezierPatches } from '../core/math/NurbsSurfaceMath';
 export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
-export type { KernelBoundingBox, Vec3Target } from '../core/IGeometryKernel';
 export { kernelQuery } from '../core/half-edge/KernelQuery';
 export type {
     BodyPointClass,
@@ -60,17 +48,6 @@ export type {
     TessellationFrame,
 } from '../core/half-edge/KernelTessellation';
 export type { Mat4Like, Vec3Like } from '../core/math/Vec3Like';
-export { Box3 } from '../core/math/linear/Box3';
-export { Euler } from '../core/math/linear/Euler';
-export { Line3 } from '../core/math/linear/Line3';
-export { Matrix3 } from '../core/math/linear/Matrix3';
-export { Matrix4 } from '../core/math/linear/Matrix4';
-export { Plane } from '../core/math/linear/Plane';
-export { Quaternion } from '../core/math/linear/Quaternion';
-export { Ray } from '../core/math/linear/Ray';
-export { Sphere } from '../core/math/linear/Sphere';
-export { Vector2 } from '../core/math/linear/Vector2';
-export { Vector3 } from '../core/math/linear/Vector3';
 export {
     MeshHistory,
     ToleranceContext,
@@ -101,7 +78,6 @@ export {
     patch,
     regrain,
     revolve,
-    setMeshPostconditionGate,
     skin,
     subtract,
     sweep,
@@ -113,10 +89,7 @@ export {
     unite,
     validate,
 } from '../core/kernelApi';
-export { meshDifference, meshIntersection, meshUnion } from '../core/kernelBooleans';
 export type {
-    BooleanOptions,
-    BooleanResult,
     Command,
     CommandExecutor,
     CommandRefusal,
@@ -184,7 +157,6 @@ export type {
     MergeParams,
     MergeValue,
     MoveParams,
-    OffsetOperands,
     OffsetParams,
     OffsetValue,
     PatchBicubicParams,
@@ -206,8 +178,6 @@ export type {
 } from '../core/verbTypes';
 export { paperPagesPdf, viewDrawing, viewStyles } from '../core/viewApi';
 // Earlier spellings of the paper writers, deprecated (scripts/kernel/deprecations.json).
-export { paperPagesPDF } from '../core/viewApi';
-export { paperPageSVG, paperPDF } from '../core/kernelApi';
 export type { PageDrawing, ViewBody, ViewDrawing, ViewDrawingOptions, ViewFace, ViewStyle, ViewStyleName } from '../core/viewApi';
 export { canRun, refusalCodes } from '../core/kernelCanRun';
 export type { CanRunOperands, CanRunResult, KernelVerbName, RefusalCode, VerbParamsMap } from '../core/kernelCanRun';
@@ -275,34 +245,8 @@ export type { NetCrease } from '../core/verbs/netVerb';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
 export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
-// Per-capability loaders, host hooks and tolerance settings
-// (docs/kernel/LOADING.md).
-export { EditLaneNotLoaded, editLaneLoaded, loadEditLane } from '../core/half-edge/EditLane';
-export { loadMassProperties } from '../core/half-edge/MassPropertiesCore';
-export { loadUnfolding } from '../core/analysis/UnfoldingCore';
-export { loadReplayStep } from '../core/commands/MeshCommands';
-export { loadRadialRing } from '../core/half-edge/RadialRingCore';
-export { geometryClassLoaded, loadGeometryClass } from '../core/half-edge/KernelTessellation';
-export { faceSurfaceAreaOrNull } from '../core/half-edge/FaceAreaCore';
-export {
-    curveEvaluatorLoaded,
-    curvedOffsetHeld,
-    curvedOffsetLoaded,
-    imprintLoaded,
-    loadCurveEvaluator,
-    loadCurvedOffset,
-    loadImprint,
-    loadSurfaceArea,
-    loadSweepAlongPath,
-    surfaceAreaLoaded,
-    sweepAlongPathLoaded,
-} from '../core/kernelLoaders';
-export { setMeshPostconditionRefusalHandler, setMeshPostconditionSkipHandler } from '../core/commands/MeshPostconditionGate';
-export type {
-    MeshPostconditionRefusal,
-    MeshPostconditionSkip,
-    MeshPostconditionSkipReason,
-} from '../core/commands/MeshPostconditionGate';
+// Host hooks and tolerance settings (docs/kernel/LOADING.md). The
+// per-capability loaders are on `./core` only (`src/kernel/loaders.ts`).
 export { KERNEL_TOLERANCES, configureTolerances, toleranceSettings } from '../core/toleranceSettings';
 export type { KernelToleranceDefaults, ToleranceSettings } from '../core/toleranceSettings';
 export { contextLinearTolerance, scaleFor } from '../core/math/ScaleRelativeTolerance';

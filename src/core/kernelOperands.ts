@@ -81,10 +81,7 @@ const transformMove = {
     }).optional(),
     imprint: z.boolean().optional(),
 };
-const transformEntitiesParams = z.union([
-    z.object({ entityIds: z.array(z.string()), ...transformMove }),
-    z.object({ ids: z.array(z.string()).describe('The earlier name of entityIds, read until 0.2.0.'), ...transformMove }),
-]);
+const transformEntitiesParams = z.object({ entityIds: z.array(z.string()), ...transformMove });
 
 /**
  * Each public verb's operand schema, by the name `canRun` takes.

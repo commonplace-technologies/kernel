@@ -11,7 +11,7 @@
 import { meshVerbContext } from '../../commands/MeshHistory';
 import { meshUnionOfParts } from '../../half-edge/DisjointShells';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '../../verbs/arcVerb';
+import { arcInRadians, drawCenterRadiusArc } from '../../verbs/arcVerb';
 import { drawCurve as drawBezier } from '../../verbs/curveVerb';
 import { eraseEntities } from '../../verbs/eraseEntitiesVerb';
 import { drawPolyline } from '../../verbs/lineVerb';
@@ -54,12 +54,12 @@ async function drawCurve(path: readonly PathPiece3[], at: (q: V3) => V3): Promis
         const drawn = b
             ? await drawBezier(ctx, { controls: [at(run[0].from), at(b[0]), at(b[1]), at(run[0].to)] })
             : run[0].arc
-            ? await drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({ center: at(run[0].arc.center), start: at(run[0].from), normal: run[0].arc.normal, sweep: run[0].arc.sweep }))
+            ? await drawCenterRadiusArc(ctx, arcInRadians({ center: at(run[0].arc.center), start: at(run[0].from), normal: run[0].arc.normal, sweep: run[0].arc.sweep }))
             : await drawPolyline(ctx, { points: [at(run[0].from), ...run.map((p) => at(p.to))] });
         if (!drawn.ok) return drawn.error?.code ?? 'refused';
     }
     // A closed flat curve closes a face: the curve is the file's, the face is not.
-    if (mesh.faces.size) await eraseEntities(ctx, { ids: [...mesh.faces.keys()] });
+    if (mesh.faces.size) await eraseEntities(ctx, { entityIds: [...mesh.faces.keys()] });
     return mesh;
 }
 

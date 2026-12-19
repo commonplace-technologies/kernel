@@ -1,7 +1,8 @@
 /** The `./three` entry (ADR-132 §4): kernel values to three.js classes and a frame to geometry. */
 import { describe, expect, it } from 'vitest';
 import { Box3, Matrix4 as ThreeMatrix4, Quaternion as ThreeQuaternion, Vector3 as ThreeVector3 } from 'three';
-import { HalfEdgeMesh, Matrix4, Vector3, draw, kernelTessellation, loadKernel, meshVerbContext } from './index';
+import { HalfEdgeMesh, draw, kernelTessellation, loadKernel, meshVerbContext } from './index';
+import { Matrix4, Vector3 } from './math';
 import { edgesToBufferGeometry, facesToBufferGeometry, toThreeBox3, toThreeMatrix4, toThreeQuaternion, toThreeVector3 } from './three';
 
 describe('@commonplace-technologies/kernel/three', () => {
@@ -21,7 +22,7 @@ describe('@commonplace-technologies/kernel/three', () => {
     it('builds face and edge geometry from a tessellation frame', async () => {
         await loadKernel();
         const mesh = new HalfEdgeMesh();
-        await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
+        await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
         const frame = kernelTessellation(mesh).frame({ curvature: false, faceDebug: false });
         const faces = facesToBufferGeometry(frame);
         expect(faces.groups.length).toBe(frame.faces.length);

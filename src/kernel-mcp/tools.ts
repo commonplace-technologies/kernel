@@ -571,7 +571,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: ({ body, rail, railThrough, family }) => {
                 const controls = controlsOf({ controls: rail, through: railThrough });
                 if (!controls) return Promise.resolve(errorResult('Give rail or railThrough, one of them.', { code: 'invalid-input' }));
-                return runVerb(session, 'Develop', body, true, (ctx) => develop(ctx, { rail: controls, family }));
+                return runVerb(session, 'Develop', body, true, (ctx) => develop(ctx, { kind: 'rail', rail: controls, family }));
             },
         }),
         defineTool({
@@ -587,8 +587,8 @@ export function buildTools(session: Session): ToolDefinition[] {
                 radius: z.number().positive(),
             }),
             run: ({ body, edgeId, firstEdgeId, secondEdgeId, radius }) => {
-                if (edgeId) return runVerb(session, 'Fillet', body, false, (ctx) => fillet(ctx, { edgeId, radius }));
-                if (firstEdgeId && secondEdgeId) return runVerb(session, 'Fillet', body, false, (ctx) => fillet(ctx, { firstEdgeId, secondEdgeId, radius }));
+                if (edgeId) return runVerb(session, 'Fillet', body, false, (ctx) => fillet(ctx, { kind: 'edge', edgeId, radius }));
+                if (firstEdgeId && secondEdgeId) return runVerb(session, 'Fillet', body, false, (ctx) => fillet(ctx, { kind: 'corner', firstEdgeId, secondEdgeId, radius }));
                 return Promise.resolve(errorResult('Give edgeId, or firstEdgeId and secondEdgeId.', { code: 'invalid-input' }));
             },
         }),
@@ -597,7 +597,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             title: 'Fill an opening',
             description: 'Fill a closed loop of edges with a face (e.g. after erasing a face, or across a loop of drawn curves).',
             input: z.object({ body: existingBody, edgeIds: z.array(id).min(1) }),
-            run: ({ body, edgeIds }) => runVerb(session, 'Patch', body, false, (ctx) => patch(ctx, { edgeIds })),
+            run: ({ body, edgeIds }) => runVerb(session, 'Patch', body, false, (ctx) => patch(ctx, { kind: 'frame', edgeIds })),
         }),
         defineTool({
             name: 'erase',

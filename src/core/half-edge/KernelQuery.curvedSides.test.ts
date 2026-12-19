@@ -81,7 +81,7 @@ describe('face reads on curved sides (exact measure loaded)', () => {
         await draw.line(ctx, { points: [[0, 0, 0], [1, 0, 0], [1, 1, 0]] });
         const q = kernelQuery(mesh);
         const path = q.edgeIds().filter((e) => q.edge(e)!.wire);
-        expect((await sweep(ctx, { profileFaceId: profile, pathEdgeIds: path, orientation: 'follow' })).ok).toBe(true);
+        expect((await sweep(ctx, { profileFaceId: profile, pathEdgeIds: path }, { orientation: 'follow' })).ok).toBe(true);
         const caps = q.faceIds().map((id) => q.face(id)!).filter((f) => f.flat && f.edgeIds.every((e) => q.edge(e)!.curve === 'arc'));
         expect(caps).toHaveLength(2);
         for (const cap of caps) {
@@ -99,6 +99,7 @@ describe('face reads on curved sides (exact measure loaded)', () => {
         const ctx = meshVerbContext(mesh);
         // A rail in y = 0 rising to z = 0.75, swept 2 along +y.
         expect((await makeDevelopable(ctx, makeDevelopableParams.parse({
+            kind: 'rail',
             rail: [[0, 0, 0], [1, 0, 1], [2, 0, 1], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 2, 0] },
         }))).ok).toBe(true);
         const [sheet] = [...mesh.faces.keys()];

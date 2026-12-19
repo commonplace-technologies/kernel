@@ -24,7 +24,7 @@ describe('the STEP package surface (plan 132 step 6b)', () => {
         expect(writeStep([{ mesh: box }, { mesh: box, matrix: shift }], { name: 'two boxes', timestamp: new Date(0) }).text).toBe(file.text);
 
         const read = await readStep(new TextEncoder().encode(file.text));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const volume = read.bodies.reduce((sum, b) => sum + (computeMassProperties(b.mesh).volume ?? 0), 0);
         expect(volume).toBeCloseTo(12, 9);
     });

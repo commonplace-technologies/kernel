@@ -49,7 +49,7 @@ const point = (what: string) => z
  * @internal
  */
 export const filletCornerParams = z.object({
-    kind: z.literal('corner').optional().describe('Which form of `fillet`: `corner`, round the corner two edges make. Inferred from the fields when left out; required from 0.2.0.'),
+    kind: z.literal('corner').describe('Which form of `fillet`: `corner`, round the corner two edges make.'),
     firstEdgeId: z
         .string()
         .min(1)

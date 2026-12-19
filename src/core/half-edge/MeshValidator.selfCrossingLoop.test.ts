@@ -172,11 +172,11 @@ describe('validateMesh rule 8g: a single-loop face does not cross itself', () =>
     });
 
     it('passes pie slices: a straight edge from the end of an arc meets its circle only there', async () => {
-        for (const sweep of [Math.PI / 4, Math.PI / 2, Math.PI, 1.5 * Math.PI]) {
+        for (const sweepDegrees of [45, 90, 180, 270]) {
             const history = new MeshHistory();
             const mesh = new HalfEdgeMesh();
             const made = await draw.cuboid(meshVerbContext(mesh, history), {
-                base: { shape: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweep },
+                base: { kind: 'sector', center: [0, 0, 0], rim: [1, 0, 0], normal: [0, 0, 1], sweepDegrees },
                 height: 0.5,
             });
             expect(made.ok).toBe(true);

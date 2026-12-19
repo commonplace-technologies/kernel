@@ -27,7 +27,7 @@ describe('rectangle and cuboid checks are scale-free', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         const top = 0.3 * k;
-        expect((await cuboid(ctx, { base: { shape: 'rectangle', corners: rect(0, 0, 0, 300 * k, 300 * k) }, height: top })).ok).toBe(true);
+        expect((await cuboid(ctx, { base: { kind: 'rectangle', corners: rect(0, 0, 0, 300 * k, 300 * k) }, height: top })).ok).toBe(true);
         // The weld a host sets from the model's size (a millionth of its diagonal), a ceiling on the groove's own.
         toleranceContext.update({ linearTolerance: contextLinearTolerance(Math.hypot(300 * k, 300 * k, top), 1e-6) });
         const groove = await drawRectangle(ctx, { corners: rect(2.5 * k, 2.2 * k, top, 0.0004 * k, 0.2 * k) });
@@ -44,7 +44,7 @@ describe('rectangle and cuboid checks are scale-free', () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
         const top = 0.3 * k;
-        expect((await cuboid(ctx, { base: { shape: 'rectangle', corners: rect(0, 0, 0, 300 * k, 300 * k) }, height: top })).ok).toBe(true);
+        expect((await cuboid(ctx, { base: { kind: 'rectangle', corners: rect(0, 0, 0, 300 * k, 300 * k) }, height: top })).ok).toBe(true);
         const groove = await drawRectangle(ctx, { corners: rect(2.5 * k, 2.2 * k, top, 0.0004 * k, 0.2 * k) });
         expect(groove.error).toBeUndefined();
         expect(groove.created.faces).toHaveLength(1);
@@ -60,12 +60,12 @@ describe('rectangle and cuboid checks are scale-free', () => {
         // As the Cuboid verb checks them: under the weld of the volume's own size.
         const checked = (s: number, base: Parameters<typeof resolveVolumeOperands>[0], h: number) =>
             toleranceContext.withOperand(s, () => resolveVolumeOperands(base, h));
-        expect(() => checked(k, { shape: 'rectangle', corners: rect(0, 0, 0, 0.5 * k, 0.2 * k) }, 0.1 * k)).not.toThrow();
+        expect(() => checked(k, { kind: 'rectangle', corners: rect(0, 0, 0, 0.5 * k, 0.2 * k) }, 0.1 * k)).not.toThrow();
         // Its corners 1e-7 of its size off one plane: not one plane, at every scale.
         const bent = rect(0, 0, 0, 0.5 * k, 0.2 * k);
         bent[2] = [bent[2][0], bent[2][1], 1e-5 * k];
-        expect(() => checked(k, { shape: 'rectangle', corners: bent }, 0.1 * k)).toThrow(/one plane/);
-        const sector = (rimZ: number) => ({ shape: 'sector' as const, center: [0, 0, 0] as P, rim: [0.5 * k, 0, rimZ] as P, normal: [0, 0, 1] as P, sweep: 2 * Math.PI });
+        expect(() => checked(k, { kind: 'rectangle', corners: bent }, 0.1 * k)).toThrow(/one plane/);
+        const sector = (rimZ: number) => ({ kind: 'sector' as const, center: [0, 0, 0] as P, rim: [0.5 * k, 0, rimZ] as P, normal: [0, 0, 1] as P, sweepDegrees: 360 });
         expect(() => checked(k, sector(0), 0.1 * k)).not.toThrow();
         expect(() => checked(k, sector(1e-5 * k), 0.1 * k)).toThrow(/plane/);
     });

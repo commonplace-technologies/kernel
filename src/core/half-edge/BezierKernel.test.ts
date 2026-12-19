@@ -191,7 +191,7 @@ describe('HalfEdgeMesh.getBoundingBox on Bezier edges', () => {
         const v2 = mesh.addVertex(new Vector3(3, 0, 0));
         mesh.makeBezierEdge(v1, v2, makeHumpCurve());
 
-        const bbox = mesh.getBoundingBox();
+        const bbox = mesh.boundingBox();
         expect(bbox).not.toBeNull();
         // Hump peaks at y=1.5; vertex-only bbox would have max.y=0.
         expect(bbox!.max.y).toBeCloseTo(1.5, 6);

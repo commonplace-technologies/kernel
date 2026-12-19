@@ -37,7 +37,7 @@ const T = 120_000;
 /** The cylinder and the box, as the STEP reader reads them. */
 async function operands(): Promise<{ cylinder: HalfEdgeMesh; box: HalfEdgeMesh }> {
     const read = await readStepBodies(new Uint8Array(readFileSync(join(__dirname, 'ExactBoolean.touchingStub.z2.step'))));
-    if (!read.ok) throw new Error(`the file did not read: ${read.code}`);
+    if (!read.ok) throw new Error(`the file did not read: ${read.error.code}`);
     const solids = read.bodies.filter((b) => !b.open).map((b) => b.mesh);
     if (solids.length !== 2) throw new Error(`${solids.length} solids`);
     return { cylinder: solids[0], box: solids[1] };

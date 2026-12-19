@@ -80,6 +80,7 @@ export async function run(): Promise<RunSummary> {
     const mesh = new HalfEdgeMesh();
     const ctx = meshVerbContext(mesh);
     const made = await develop(ctx, {
+        kind: 'rail',
         rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
         family: { kind: 'cylindrical', offset: [0, 0, 2] },
     });

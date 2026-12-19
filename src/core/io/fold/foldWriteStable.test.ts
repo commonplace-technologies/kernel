@@ -20,13 +20,13 @@ const fixtures = readdirSync(FIXTURES).filter((f) => f.endsWith('.fold'));
 
 async function meshOf(text: string, label: string): Promise<HalfEdgeMesh> {
     const r = await readFold(text);
-    if (!r.ok) throw new Error(`${label}: readFold refused: ${r.message}`);
+    if (!r.ok) throw new Error(`${label}: readFold refused: ${r.error.message}`);
     return r.mesh;
 }
 
 function textOf(mesh: HalfEdgeMesh, label: string, units: 'mm' | 'in' | 'm' = 'mm'): string {
     const w = writeFold(mesh, { units, title: label });
-    if (!w.ok) throw new Error(`${label}: writeFold refused: ${w.message}`);
+    if (!w.ok) throw new Error(`${label}: writeFold refused: ${w.error.message}`);
     return w.text;
 }
 

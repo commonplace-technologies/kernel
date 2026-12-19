@@ -519,7 +519,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const path = step.root ? [] : doc.newContext('Box');
             doc.markVerb();
             const result = await draw.cuboid(doc.ctx(path), {
-                base: { shape: 'rectangle', corners: [c[0], c[1], c[2], c[3]] },
+                base: { kind: 'rectangle', corners: [c[0], c[1], c[2], c[3]] },
                 height: step.size[2] * GRID,
             });
             return { result };
@@ -530,11 +530,11 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const across = [p(1, 0, 0), p(0, 1, 0), p(0, 0, 1)][step.axis % 3];
             const r = step.radius * GRID / 2 + (step.grow ?? 0);
             const rim = add(c.toArray() as P3, [across[0] * r, across[1] * r, across[2] * r]);
-            const sweep = [2 * Math.PI, Math.PI, Math.PI / 2, 1.5 * Math.PI][step.wedge % 4];
+            const sweepDegrees = [360, 180, 90, 270][step.wedge % 4];
             const path = step.root ? [] : doc.newContext('Cylinder');
             doc.markVerb();
             const result = await draw.cuboid(doc.ctx(path), {
-                base: { shape: 'sector', center: c.toArray() as P3, rim, normal: axis, sweep },
+                base: { kind: 'sector', center: c.toArray() as P3, rim, normal: axis, sweepDegrees },
                 height: step.height * GRID,
             });
             return { result };
@@ -698,7 +698,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const b = same[step.b % same.length];
             doc.operandsCross = doc.crossing.has(a.mesh);
             doc.markVerb();
-            const result = await skin(doc.ctx(a.path), { railAId: a.id, railBId: b.id });
+            const result = await skin(doc.ctx(a.path), { firstRailEdgeId: a.id, secondRailEdgeId: b.id });
             return { result };
         }
         case 'imprint': {
@@ -712,7 +712,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const before = closedVolume(a.mesh);
             doc.operandsCross = doc.crossing.has(a.mesh);
             doc.markVerb();
-            const result = await imprint(doc.ctx(a.path), { faceA: a.face.id, faceB: b.face.id });
+            const result = await imprint(doc.ctx(a.path), { firstFaceId: a.face.id, secondFaceId: b.face.id });
             const check = () => {
                 if (doc.crossing.has(a.mesh)) return [];
                 const after = closedVolume(a.mesh);
@@ -759,7 +759,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             const ay = new Vector3(-Math.sin(t), Math.cos(t), 0).multiplyScalar(d);
             const o = new Vector3();
             const c = [o, o.clone().add(ax), o.clone().add(ax).add(ay), o.clone().add(ay)].map((v) => v.toArray() as P3);
-            const box = await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [c[0], c[1], c[2], c[3]] }, height: h });
+            const box = await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [c[0], c[1], c[2], c[3]] }, height: h });
             if (!box.ok) return { result: box };
             const mesh = doc.lastMesh!;
             const suspect = (r: VerbResult<unknown>, what: string): VerbResult<unknown> =>

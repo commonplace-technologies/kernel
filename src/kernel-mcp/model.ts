@@ -87,25 +87,9 @@ export class Model {
         return this.unitsValue;
     }
 
-    /**
-     * Set the unit outside the history, as before.
-     * @deprecated Use {@link Model.setUnits}, one undoable step; this setter goes in 0.2.0.
-     */
-    set units(units: Units) {
-        this.unitsValue = units;
-    }
-
     /** Changed since the last save or load; {@link Model.markSaved} clears it. */
     get dirty(): boolean {
         return this.dirtyValue;
-    }
-
-    /**
-     * Set the flag directly, as before.
-     * @deprecated Use {@link Model.markSaved} once the model is written; this setter goes in 0.2.0.
-     */
-    set dirty(dirty: boolean) {
-        this.dirtyValue = dirty;
     }
 
     /** Say what the model's numbers mean, as one undoable step. Nothing moves. */

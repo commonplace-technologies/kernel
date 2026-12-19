@@ -41,16 +41,19 @@ surface its tangent lines sweep.
 
 ```ts
 const sail = await develop(ctx, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
 const fan = await develop(ctx, {
+    kind: 'rail',
     rail: [[5, 0, 0], [6, 1, 0], [7, 1, 0], [8, 0, 0]],
     family: { kind: 'conic', apex: [6.5, -3, 0], scale: 0.5 },
 });
 const twist = await develop(ctx, {
+    kind: 'tangent',
     directrix: [[10, 0, 0], [11, 1, 0], [12, 1, 0.5], [13, 0, 1]],
-    sMax: 0.5,
+    farDistance: 0.5,
 });
 sail.value!.faceId; // the new face
 ```
@@ -69,6 +72,7 @@ approximated.
 
 ```ts
 const panel = await develop(ctx, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
@@ -129,6 +133,7 @@ face still lies flat.
 
 ```ts
 const sheet = await develop(ctx, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
@@ -156,7 +161,7 @@ with the faces held (`heldFaceIds`).
 const railA = await draw.line(ctx, { points: [[0, 0, 0], [3, 0, 1]] });
 const railB = await draw.line(ctx, { points: [[0, 2, 1], [3, 2, 0]] });
 const ruled = await skin(ctx, { firstRailEdgeId: railA.value!.halfEdgeIds[0], secondRailEdgeId: railB.value!.halfEdgeIds[0] });
-await regrain(ctx, { faceIds: [ruled.value!.faceId] }); // { kind: 'flip', flippedFaceCount: 1 }
+await regrain(ctx, { kind: 'flip', faceIds: [ruled.value!.faceId] }); // { kind: 'flip', flippedFaceCount: 1 }
 ```
 
 ## Crease and fold a sheet

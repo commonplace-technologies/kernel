@@ -8,9 +8,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { Vector3 } from '../kernel/math';
 import {
     HalfEdgeMesh,
-    Vector3,
     bendMargin,
     bendRadiusAt,
     checkFaceBend,
@@ -95,34 +95,29 @@ describe('bend checks against a material', () => {
         const stock = made.stock;
         const along = m.bend!.axisAlong;
         const across = m.bend!.axisAcross;
-        expect(bendRadiusAt(m, 0)).toBeCloseTo(along, 12);
-        expect(bendRadiusAt(m, Math.PI / 2)).toBeCloseTo(across, 12);
+        expect(bendRadiusAt(m, { grainDegrees: 0 })).toBeCloseTo(along, 12);
+        expect(bendRadiusAt(m, { grainDegrees: 90 })).toBeCloseTo(across, 12);
         expect(requiredBendRadius(stock, null)).toBe(Math.max(along, across));
 
         // Radius between the two: fits with the grain up the rulings, not across them.
         const r = (along + across) / 2;
         const { mesh, face } = cylinderWall(r);
-        const withGrain = checkMaterialBend(mesh, face, m, { grain: { x: 0, y: 0, z: 1 } })!;
+        const withGrain = checkMaterialBend(mesh, { faceId: face.id, material: m }, { grain: { x: 0, y: 0, z: 1 } })!;
         expect(withGrain.radius).toBeCloseTo(r, 6);
         expect(withGrain.ok).toBe(true);
-        const noGrain = checkMaterialBend(mesh, face, m)!;
+        const noGrain = checkMaterialBend(mesh, { faceId: face.id, material: m })!;
         expect(noGrain.ok).toBe(false);
         expect(noGrain.margin).toBeCloseTo(bendMargin(stock, r, null).margin, 6);
-        expect(checkFaceBend(mesh, face, stock, { grain: { x: 0, y: 0, z: 1 } })).toEqual(withGrain);
-
-        const build: SheetBuildCheck | null = checkMaterialBuild(mesh, face, m, { grain: { x: 0, y: 0, z: 1 } });
+        
+        const build: SheetBuildCheck | null = checkMaterialBuild(mesh, { faceId: face.id, material: m }, { grain: { x: 0, y: 0, z: 1 } });
         expect(build?.buildClass).toBe('developable');
         expect(build?.bend?.ok).toBe(true);
         expect(build?.twist).toBeNull();
 
-        // The id forms read the same face; points come back as [x, y, z].
-        const byId = checkMaterialBend(mesh, { faceId: face.id, material: m }, { grain: { x: 0, y: 0, z: 1 } });
-        expect(byId).toEqual(withGrain);
+        // The stock forms read as the material forms; points come back as [x, y, z].
         expect(checkFaceBend(mesh, { faceId: face.id, stock }, { grain: { x: 0, y: 0, z: 1 } })).toEqual(withGrain);
-        expect(checkMaterialBuild(mesh, { faceId: face.id, material: m }, { grain: { x: 0, y: 0, z: 1 } })).toEqual(build);
-        expect(checkSheetBuild(mesh, { faceId: face.id, stock }, { grain: { x: 0, y: 0, z: 1 } })).toEqual(checkSheetBuild(mesh, face, stock, { grain: { x: 0, y: 0, z: 1 } }));
-        expect(checkFaceTwist(mesh, { faceId: face.id, stock })).toEqual(checkFaceTwist(face, stock));
-        expect(checkMaterialTwist(mesh, { faceId: face.id, material: m })).toEqual(checkMaterialTwist(face, m));
+        expect(checkSheetBuild(mesh, { faceId: face.id, stock }, { grain: { x: 0, y: 0, z: 1 } })?.buildClass).toBe('developable');
+        expect(checkFaceTwist(mesh, { faceId: face.id, stock })).toEqual(checkMaterialTwist(mesh, { faceId: face.id, material: materialFromSheetStock(stock) }));
         expect(Array.isArray(withGrain.at) && withGrain.at.length).toBe(3);
         expect(Math.abs(withGrain.bendAxis![2])).toBeCloseTo(1, 6);
         expect(checkMaterialBend(mesh, { faceId: 'no-such-face', material: m })).toBeNull();

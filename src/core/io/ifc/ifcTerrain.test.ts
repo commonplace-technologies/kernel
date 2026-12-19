@@ -31,14 +31,14 @@ END-ISO-10303-21;
 describe('IfcTriangulatedIrregularNetwork flags', () => {
     it('merges a flat terrain with no breaklines into one face', async () => {
         const r = await readIfcBodies(terrain('(0,0,0,0)'));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
     });
 
     it('keeps a breakline as an edge between coplanar triangles', async () => {
         // Edge 2 of the first triangle (2 to 5) is the line between the two squares.
         const r = await readIfcBodies(terrain('(2,0,0,0)'));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         const mesh = r.elements[0].bodies[0].mesh;
         expect(mesh.faces.size).toBeGreaterThan(1);
         const onLine = [...mesh.edges.values()].some((e) => {
@@ -54,7 +54,7 @@ describe('IfcTriangulatedIrregularNetwork flags', () => {
         expect(read.stats.terrainHoles).toBe(2);
         expect(read.ir.ledger?.some((e) => e.subject.includes('holes or voids') && e.count === 2)).toBe(true);
         const r = await readIfcBodies(terrain('(0,0,-1,-2)'));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
     });
 
@@ -67,7 +67,7 @@ describe('IfcTriangulatedIrregularNetwork flags', () => {
         expect(read.stats.refused).toEqual({});
         expect(read.ir.ledger?.some((e) => e.subject === 'triangles naming missing points' && e.count === 1)).toBe(true);
         const r = await readIfcBodies(bad('(0,0,0,-1)'));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         // The first square stands whole.
         expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
     });
