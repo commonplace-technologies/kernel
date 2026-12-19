@@ -422,7 +422,7 @@ class Frame {
             if (CHECK_KEPT && this.edgeDigest(edge) !== hit.digest) stale('edge', edge.id);
             return hit.record;
         }
-        const digest = rim ? null : this.edgeDigest(edge);
+        const digest = this.edgeDigest(edge, rim ? source.fillGeneration : null);
         if (digest !== null && hit?.record && hit.digest === digest) return hit.record;
         const record = source.emitEdge(edge);
         this.reemittedEdges.push(edge.id);
@@ -446,7 +446,9 @@ class Frame {
             this.plain = true;
             return hit.record;
         }
-        const digest = filled ? null : this.faceDigest(face, smoothed);
+        // A filled face's triangles are the fill's: kept while the fill is
+        // the same one (its generation), re-read when it is rebuilt.
+        const digest = this.faceDigest(face, smoothed, filled ? source.fillGeneration : null);
         if (digest !== null && hit && hit.digest === digest) {
             this.plain = hit.corners !== null;
             return hit.record;
@@ -464,16 +466,18 @@ class Frame {
         return record;
     }
 
-    private edgeDigest(edge: HalfEdge): number | null {
+    private edgeDigest(edge: HalfEdge, fillGeneration: number | null = null): number | null {
         this.d.begin().edge(edge);
+        if (fillGeneration !== null) this.d.push(fillGeneration);
         this.d.push(edge.isSoft === true);
         this.d.push(edge.crease?.kind ?? 0);
         return this.d.result();
     }
 
-    private faceDigest(face: Face, corners: Array<string | number> | undefined): number | null {
+    private faceDigest(face: Face, corners: Array<string | number> | undefined, fillGeneration: number | null = null): number | null {
         const d = this.d;
         d.begin().faceModel(face, this.faceMap);
+        if (fillGeneration !== null) d.push(fillGeneration);
         d.push(face.color);
         d.push(face.kind);
         d.push(corners?.length ?? 0);
