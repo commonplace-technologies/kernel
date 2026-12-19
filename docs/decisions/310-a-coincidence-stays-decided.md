@@ -66,8 +66,8 @@ it load as today), undo and redo, and the corpus regression record. A
 ghost carrier (its faces erased) belongs to no class. A copy does not
 inherit its source's classes: it is a new placement.
 
-**D7. Touching solids.** Solids that only touch stay apart (owner, 19
-December 2026). Their coplanar faces can still share a class, so a later
+**D7. Touching solids.** Solids that only touch stay apart (ADR-110 as
+amended 2026-12-19, D7 and D8). Their coplanar faces can still share a class, so a later
 Boolean between them reads it.
 
 ## Consequences
