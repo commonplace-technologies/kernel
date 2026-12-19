@@ -9,7 +9,7 @@
  * costing the length of the edge they share, times the caller's seam cost
  * there (below 1 lets a border settle into a crease).
  *
- * A triangle may take a chart only when all three corners lie within the gap
+ * A triangle may take a chart only when every point of it lies within the gap
  * of its surface, it is in the chart's sharp region, and it faces the way the
  * chart faces (so a thin ear's far side never joins the near side's chart).
  * A chart that no longer lies flat afterwards takes back what it had.
@@ -18,6 +18,7 @@ import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { hypot3 } from '../../../math/hypot';
 import { liesFlat } from './paperDevelop';
 import { distanceTo, normalAt, type Developable } from './paperSurface';
+import { MEASURE_SHARE, triangleGap } from './paperMeasure';
 import { triNormal, vtx, type MeshTopology } from './paperMesh';
 import type { V3 } from '../stlMath';
 
@@ -68,7 +69,7 @@ export function fitBorders(top: MeshTopology, of: Int32Array, count: number, sur
     const ok = (t: number, c: number): boolean => {
         if (opts.triRegion[t] !== opts.chartRegion[c]) return false;
         const s = surface(c);
-        for (let k = 0; k < 3; k++) if (distanceTo(s, P(m.tri[3 * t + k])) > opts.gap) return false;
+        if (triangleGap(s, P(m.tri[3 * t]), P(m.tri[3 * t + 1]), P(m.tri[3 * t + 2]), opts.gap * MEASURE_SHARE, opts.gap) > opts.gap) return false;
         const n = normalAt(s, center(t)), d = normal[t];
         return Math.sign(facing[c]) * (n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) > 0.5;
     };
