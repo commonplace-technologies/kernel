@@ -210,7 +210,10 @@ export type PaperFitResult =
  * straight generator. Each piece is then held to the gap at every point of
  * its triangles, found by branch and bound on a Lipschitz bound
  * (Piyavskii's method), refit by Remez's first algorithm where it is past,
- * and drawn as its triangles where no surface holds it. Triangles share
+ * and drawn as its triangles where no surface holds it. Pieces are fitted
+ * to 90% of the gap (then 80% and 70%) so that the sheet as drawn, its
+ * corners moved to meet at seams, measures within the gap; where none
+ * does, `distances` says by how much it stands past. Triangles share
  * corners by index; a triangle soup is welded at corners that are equal.
  *
  * @since 2026-Q4

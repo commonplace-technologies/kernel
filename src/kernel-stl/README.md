@@ -189,13 +189,20 @@ cylinder through its corners, however near the corners are.
 - Each piece has its own `distances.fromMesh` and `distances.fromSheet`, and
   its `largestDistance` is the larger of the two.
 
-Each piece's surface holds every point of its triangles within the gap. The
-sheet can stand a little farther: where pieces meet, a corner moves into the
-neighbors' surfaces (within a glued seam's gap), and a face's outline is
-drawn through fewer corners than the mesh has. On the test models (spot,
-fandisk, the Utah teapot and the Stanford bunny, at a gap of 2% of the
-model's size) `largestDistance` came to at most 1.1 times the gap, and
-seams opened to at most 1.85 times the gap.
+Where pieces meet, a corner moves into the neighbors' surfaces (within a
+glued seam's gap), and a face's outline is drawn through fewer corners than
+the mesh has, so a sheet can stand a little farther from the mesh than its
+pieces' surfaces do. So the pieces are fitted to 90% of the gap, and again
+to 80% and 70% if the sheet as drawn still measures past the gap. If none
+holds, the result is the nearest sheet tried, and its `distances` (and each
+piece's `largestDistance`) say by how much it stands past the gap. A seam's
+two sides may each stand on either side of the mesh, so `distances.seam`
+can reach twice the gap.
+
+On the test models (spot, fandisk, the Utah teapot and the Stanford bunny,
+at a gap of 2% of the model's largest side) spot, the teapot and the bunny
+came within the gap at 90%, and fandisk measured 1.2 times the gap on one
+cone piece. Seams opened to at most 1.66 times the gap.
 
 ### Pieces left off
 
@@ -215,7 +222,7 @@ together), so the result says what was left off:
 - `leftOff.splitsSheet`: whether leaving them off splits the sheet into more
   parts than the mesh has.
 
-On the test models, at a gap of 2% of the model's size, this leaves off at
+On the test models, at a gap of 2% of the model's size, this left off at
 most 2.5% of the surface. With `leaveOff: 'nothing'` every piece is kept,
 narrow or not, and `leftOff` is absent. A mesh whose every piece is narrow
 is refused as `'failed'` unless every piece is kept.

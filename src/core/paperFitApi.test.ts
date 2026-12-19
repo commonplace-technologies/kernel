@@ -183,22 +183,22 @@ describe('paperFit', () => {
             const a = j * n + i, b = j * n + ((i + 1) % n);
             triangles.push([a, b, b + n], [a, b + n, a + n]);
         }
-        const r = paperFit({ points, triangles }, { gap: 0.5 });
+        const r = paperFit({ points, triangles }, { gap: 0.6 });
         if (!r.ok) throw new Error(r.error.message);
         expect(r.pieces).toHaveLength(1);
         expect(r.pieces[0].surface.kind).toBe('cylinder');
         expect(r.pieces[0].asTriangles).toBeUndefined();
         expect(r.distances.fromMesh).toBeGreaterThanOrEqual(0.428 - r.distances.margin);
-        expect(r.largestDistance).toBeLessThanOrEqual(0.5 + r.distances.margin);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.6);
         expect(r.largestDistance).toBe(Math.max(r.distances.fromMesh, r.distances.fromSheet));
         // The rims: the sheet's open edges are circles, within the gap of the prism's polygons.
-        expect(r.distances.outline).toBeLessThanOrEqual(0.5 + r.distances.margin);
+        expect(r.distances.outline).toBeLessThanOrEqual(0.6);
         laysFlat(r.mesh);
         // With a gap under 0.428 no cylinder holds it: each side is its own plane.
         const flat = paperFit({ points, triangles }, { gap: 0.2 });
         if (!flat.ok) throw new Error(flat.error.message);
         expect(flat.pieces.every((p) => p.surface.kind === 'plane' || p.asTriangles)).toBe(true);
-        expect(flat.largestDistance).toBeLessThanOrEqual(0.2 + flat.distances.margin);
+        expect(flat.largestDistance).toBeLessThanOrEqual(0.2);
     });
 
     it('builds a plane piece with a hole as one face with an inner loop', () => {

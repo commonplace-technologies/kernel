@@ -67,8 +67,35 @@ const REFIT_ROUNDS = 12;
 /** The refit decides a piece is within the gap to this fraction of the measure's margin. */
 const REFIT_SHARE = 8;
 
-/** @internal */
+/**
+ * The shares of the gap the pieces are fitted to, tried in turn until the
+ * sheet as drawn measures within the whole gap: where pieces meet, a corner
+ * moves into its neighbors' surfaces and an outline is drawn through fewer
+ * corners, so a sheet fitted to the whole gap can stand a little past it.
+ */
+const FIT_SHARES = [0.9, 0.8, 0.7];
+
+/**
+ * Fit at each share of the gap in turn (`FIT_SHARES`) and keep the first
+ * sheet whose measured `largestDistance` is within the gap; if none is,
+ * the nearest one tried (fitting stops once a smaller share stands no
+ * nearer), whose distances say by how much.
+ * @internal
+ */
 export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
+    let best: PaperFitRun | null = null;
+    for (const share of FIT_SHARES) {
+        const run = runAt(input, { ...settings, gap: settings.gap * share });
+        if (!run.ok) return best ?? run;
+        if (run.largestDistance <= settings.gap) return run;
+        // A smaller share that stands no nearer will not help the next one either.
+        if (best?.ok && run.largestDistance >= best.largestDistance) break;
+        best = run;
+    }
+    return best!;
+}
+
+function runAt(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
     const top0 = topology(input);
     if (top0.nT === 0) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.no-triangles')) };
     if (top0.nonManifold.length) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.non-manifold', { edges: top0.nonManifold.length })) };
