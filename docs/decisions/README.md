@@ -47,6 +47,7 @@ of amendments.
 | [ADR-126](126-tolerant-modeling.md) | Tolerant edges and vertices, for imported geometry only |
 | [ADR-133](133-bsp-band-relative-to-operands.md) | The triangle Boolean's band is relative to its operands, never looser than 10⁻⁶ |
 | [ADR-309](309-one-coincidence-decision-per-boolean.md) | A Boolean decides each coincidence once, and every later step reads that decision |
+| [ADR-310](310-a-coincidence-stays-decided.md) | A coincidence a Boolean decided stays decided until the faces part past a wider band |
 
 ## Topology
 
