@@ -102,7 +102,7 @@ import { sliceRowEdge } from './RowEdge';
 import { journalFaceMemo } from './JournalFaceMemo';
 import { asTrimmedRail, baseRows, offsetDevelopableSheet, placeRows, railRowOf, type RigRow } from './DevelopableSheetOffset';
 import { deviationOf, deviationOfSurface } from './RenderDeviation';
-import { say, sentences } from '../messages/say';
+import { say, sentencesAtLoad } from '../messages/sayAtLoad';
 
 /** Why an offset of a `trimmed-rail` face was refused.
  * @internal */
@@ -125,11 +125,11 @@ export class TrimmedRailOffsetRejection extends Error {
 }
 
 const MESSAGES: Record<TrimmedRailOffsetRejectionReason, string> = {
-    'offset-surface-not-a-rail-pair': sentences(say('offset-surface-not-a-rail-pair')),
-    'offset-past-focal': sentences(say('offset-past-focal')),
-    'reaches-far-wall': sentences(say('reaches-far-wall')),
-    'boundary-would-change': sentences(say('boundary-would-change')),
-    'boundary-unsupported': sentences(say('boundary-unsupported')),
+    'offset-surface-not-a-rail-pair': sentencesAtLoad(say('offset-surface-not-a-rail-pair')),
+    'offset-past-focal': sentencesAtLoad(say('offset-past-focal')),
+    'reaches-far-wall': sentencesAtLoad(say('reaches-far-wall')),
+    'boundary-would-change': sentencesAtLoad(say('boundary-would-change')),
+    'boundary-unsupported': sentencesAtLoad(say('boundary-unsupported')),
 };
 
 const refuse = (reason: TrimmedRailOffsetRejectionReason): never => {

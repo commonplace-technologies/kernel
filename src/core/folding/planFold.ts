@@ -7,6 +7,7 @@
  * @module
  */
 import { say, sentences } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
 import { RigidFoldSolver, preferenceFromMarks, type FoldDriveOutcome } from './RigidFoldSolver';
@@ -122,23 +123,23 @@ export type FoldPlan<Solver = RigidFoldSolver> =
  * @internal
  */
 export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
-    empty: sentences(say('fold/empty')),
-    'unknown-face': sentences(say('fold/unknown-face')),
-    'not-flat': sentences(say('fold/not-flat')),
-    'not-connected': sentences(say('fold/not-connected')),
-    'not-a-disk': sentences(say('fold/not-a-disk')),
-    'branching-edge': sentences(say('fold/branching-edge')),
-    'curved-edge': sentences(say('fold/curved-edge')),
-    'corrupt-ring': sentences(say('fold/corrupt-ring')),
-    'unknown-crease': sentences(say('fold/unknown-crease')),
-    'nothing-to-fold': sentences(say('fold/nothing-to-fold')),
-    locked: sentences(say('fold/locked')),
-    contact: sentences(say('fold/contact')),
-    'no-rigid-path': sentences(say('fold/no-rigid-path')),
-    'steps-lost': sentences(say('fold/steps-lost')),
-    'no-such-step': sentences(say('fold/no-such-step')),
-    plate: sentences(say('fold/plate')),
-    'not-flexible': sentences(say('fold/not-flexible')),
+    empty: sentencesAtLoad(say('fold/empty')),
+    'unknown-face': sentencesAtLoad(say('fold/unknown-face')),
+    'not-flat': sentencesAtLoad(say('fold/not-flat')),
+    'not-connected': sentencesAtLoad(say('fold/not-connected')),
+    'not-a-disk': sentencesAtLoad(say('fold/not-a-disk')),
+    'branching-edge': sentencesAtLoad(say('fold/branching-edge')),
+    'curved-edge': sentencesAtLoad(say('fold/curved-edge')),
+    'corrupt-ring': sentencesAtLoad(say('fold/corrupt-ring')),
+    'unknown-crease': sentencesAtLoad(say('fold/unknown-crease')),
+    'nothing-to-fold': sentencesAtLoad(say('fold/nothing-to-fold')),
+    locked: sentencesAtLoad(say('fold/locked')),
+    contact: sentencesAtLoad(say('fold/contact')),
+    'no-rigid-path': sentencesAtLoad(say('fold/no-rigid-path')),
+    'steps-lost': sentencesAtLoad(say('fold/steps-lost')),
+    'no-such-step': sentencesAtLoad(say('fold/no-such-step')),
+    plate: sentencesAtLoad(say('fold/plate')),
+    'not-flexible': sentencesAtLoad(say('fold/not-flexible')),
 };
 
 /** `nothing-to-fold` given `followMarks: true` and no angles or progress. */
@@ -533,12 +534,12 @@ export type ReshapePlan =
  * @internal
  */
 export const RESHAPE_REFUSALS: Readonly<Record<FreeformRefusal | 'nothing-to-fold', string>> = {
-    'has-holes': sentences(say('has-holes')),
-    'curved-sides': sentences(say('curved-sides')),
-    'fixed-vertex': sentences(say('fixed-vertex')),
-    'odd-vertex': sentences(say('odd-vertex')),
-    'not-closed': sentences(say('not-closed#reshape')),
-    'nothing-to-fold': sentences(say('nothing-to-fold#reshape')),
+    'has-holes': sentencesAtLoad(say('has-holes')),
+    'curved-sides': sentencesAtLoad(say('curved-sides')),
+    'fixed-vertex': sentencesAtLoad(say('fixed-vertex')),
+    'odd-vertex': sentencesAtLoad(say('odd-vertex')),
+    'not-closed': sentencesAtLoad(say('not-closed#reshape')),
+    'nothing-to-fold': sentencesAtLoad(say('nothing-to-fold#reshape')),
 };
 
 /**

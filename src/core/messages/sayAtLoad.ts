@@ -26,3 +26,6 @@ export function renderSaidAtLoad(said: Said, opts?: RenderOptions): { message: s
     registerEnglishCatalog(MESSAGES_EN);
     return renderSaid(said, opts);
 }
+
+// What a module that uses these also needs, so it imports one module.
+export { say, sentences } from './say';

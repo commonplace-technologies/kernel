@@ -138,7 +138,7 @@ import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { addDetachedWire, splitStretch } from './ImprintStretch';
 import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
-import { say, sentences } from '../messages/say';
+import { say, sentences, sentencesAtLoad } from '../messages/sayAtLoad';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -1954,11 +1954,11 @@ export type IntersectAndImprintRefusal =
 
 /** @internal */
 const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
-    'not-loaded': sentences(say('not-loaded')),
-    'surface-unresolved': sentences(say('surface-unresolved')),
-    'no-intersection': sentences(say('no-intersection')),
-    'faces-overlap': sentences(say('faces-overlap')),
-    'surface-kind-unsupported': sentences(say('surface-kind-unsupported')),
+    'not-loaded': sentencesAtLoad(say('not-loaded')),
+    'surface-unresolved': sentencesAtLoad(say('surface-unresolved')),
+    'no-intersection': sentencesAtLoad(say('no-intersection')),
+    'faces-overlap': sentencesAtLoad(say('faces-overlap')),
+    'surface-kind-unsupported': sentencesAtLoad(say('surface-kind-unsupported')),
 };
 
 /**

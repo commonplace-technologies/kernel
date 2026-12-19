@@ -150,3 +150,32 @@ describe('the English catalog stays off first paint', () => {
         expect(renderSaid(say('threw')).message).toBe(MESSAGES_EN.threw.message);
     });
 });
+
+describe('text written when a module evaluates', () => {
+    // A module's top level runs before the edit lane has loaded the
+    // catalog, so a sentence written there would read as its code: such
+    // text goes through `sayAtLoad.ts`, which brings the catalog with it.
+    it('reads the catalog through sayAtLoad, never sentences or renderSaid', async () => {
+        const ts = await import('typescript');
+        const { readdirSync } = await import('node:fs');
+        const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
+        const files = (readdirSync(join(repoRoot, 'src'), { recursive: true }) as string[])
+            .map((f) => f.split('\\').join('/'))
+            .filter((f) => f.endsWith('.ts') && !/\.(test|testutil|bench)\.ts$/.test(f) && !f.includes('/tests/'));
+        const found: string[] = [];
+        for (const f of files) {
+            const text = readFileSync(join(repoRoot, 'src', f), 'utf-8');
+            if (!/\b(sentences|renderSaid)\(/.test(text)) continue;
+            const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true);
+            const visit = (node: import('typescript').Node, inFunction: boolean): void => {
+                const inside = inFunction || ts.isFunctionLike(node);
+                if (!inside && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && /^(sentences|renderSaid)$/.test(node.expression.text)) {
+                    found.push(`src/${f}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
+                }
+                ts.forEachChild(node, (child) => visit(child, inside));
+            };
+            visit(sf, false);
+        }
+        expect(found).toEqual([]);
+    });
+});

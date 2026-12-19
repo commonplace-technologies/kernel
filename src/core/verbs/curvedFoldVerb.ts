@@ -19,7 +19,8 @@
  * are refused with a reason; they wait for slice C4 and later.
  * @internal
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { z } from 'zod';
 import { Matrix4, Vector3 } from '../math/linear';
 import { invertMatrix4 } from '../math/PinnedThreeMath';
@@ -89,19 +90,19 @@ export type CurvedFoldSheetRefusal =
     | 'unknown-crease' | 'crease-not-curved' | 'not-two-panels' | 'not-flat' | 'panel-shape' | 'sheet-edited' | CurvedFoldRefusal;
 
 const MESSAGES: Record<CurvedFoldSheetRefusal, string> = {
-    'unknown-crease': sentences(say('foldCurvedCrease/unknown-crease')),
-    'crease-not-curved': sentences(say('crease-not-curved')),
-    'not-two-panels': sentences(say('not-two-panels')),
-    'not-flat': sentences(say('foldCurvedCrease/not-flat')),
-    'sheet-edited': sentences(say('sheet-edited')),
-    'panel-shape': sentences(say('panel-shape')),
-    'fold-out-of-range': sentences(say('fold-out-of-range')),
-    degenerate: sentences(say('foldCurvedCrease/degenerate')),
-    'crease-not-graph': sentences(say('crease-not-graph')),
-    'crease-corner': sentences(say('crease-corner')),
-    'too-steep': sentences(say('too-steep')),
-    'arc-wraps': sentences(say('arc-wraps')),
-    'no-fit': sentences(say('no-fit')),
+    'unknown-crease': sentencesAtLoad(say('foldCurvedCrease/unknown-crease')),
+    'crease-not-curved': sentencesAtLoad(say('crease-not-curved')),
+    'not-two-panels': sentencesAtLoad(say('not-two-panels')),
+    'not-flat': sentencesAtLoad(say('foldCurvedCrease/not-flat')),
+    'sheet-edited': sentencesAtLoad(say('sheet-edited')),
+    'panel-shape': sentencesAtLoad(say('panel-shape')),
+    'fold-out-of-range': sentencesAtLoad(say('fold-out-of-range')),
+    degenerate: sentencesAtLoad(say('foldCurvedCrease/degenerate')),
+    'crease-not-graph': sentencesAtLoad(say('crease-not-graph')),
+    'crease-corner': sentencesAtLoad(say('crease-corner')),
+    'too-steep': sentencesAtLoad(say('too-steep')),
+    'arc-wraps': sentencesAtLoad(say('arc-wraps')),
+    'no-fit': sentencesAtLoad(say('no-fit')),
 };
 
 class Refused extends Error {

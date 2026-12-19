@@ -24,7 +24,8 @@
  *
  * @module
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import type { FoldSheet } from './FoldSheet';
 import { MOUNTAIN_SIGN } from './FoldSheet';
 import { bendAllowance, bendOffset, dinKFactor, type SheetSide } from './BendAllowance';
@@ -208,10 +209,10 @@ export type SheetPlateResult =
     | { ok: false; code: SheetPlateRefusal; id: string; message: string };
 
 const MESSAGES: Record<SheetPlateRefusal, string> = {
-    'bend-at-vertex': sentences(say('bend-at-vertex')),
-    'bend-round-hole': sentences(say('bend-round-hole')),
-    'curved-panel': sentences(say('curved-panel')),
-    'bad-material': sentences(say('bad-material')),
+    'bend-at-vertex': sentencesAtLoad(say('bend-at-vertex')),
+    'bend-round-hole': sentencesAtLoad(say('bend-round-hole')),
+    'curved-panel': sentencesAtLoad(say('curved-panel')),
+    'bad-material': sentencesAtLoad(say('bad-material')),
 };
 
 const refuse = (code: SheetPlateRefusal, id: string): SheetPlateResult => ({ ok: false, code, id, message: MESSAGES[code] });
