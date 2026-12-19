@@ -45,6 +45,8 @@ export { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../
 export type { ArcCurve, BezierCurve, EdgeCurve, RationalBezierCubic, SurfaceTrim } from '../core/half-edge/EdgeCurve';
 export { sampleHalfEdgeAtParameters, selfLoopArcForward, tessellateFaceBoundaryAllLoops, tessellateHalfEdge } from '../core/half-edge/EdgeTessellation';
 export { faceFillTriangles } from '../core/half-edge/FaceFillTriangles';
+export { markFaceSources } from '../core/half-edge/FaceSource';
+export type { FaceSource } from '../core/half-edge/FaceSource';
 export { isNurbsGridKind } from '../core/half-edge/GridCarrier';
 export { HalfEdgeMesh } from '../core/half-edge/HalfEdgeMesh';
 export type { Face, HalfEdge } from '../core/half-edge/HalfEdgeMesh';
@@ -95,6 +97,7 @@ export { gridPoint, projectToGrid, tangentDevelopableRails, toUnit } from '../co
 export type { GridSurfaceValue } from '../core/math/GridSurface';
 export { hypot2, hypot3 } from '../core/math/hypot';
 export { TOLERANCES } from '../core/math/KernelTolerances';
+export { largestStretch } from '../core/math/LargestStretch';
 export { Box3, Matrix3, Matrix4, Vector3 } from '../core/math/linear/index';
 export { basisInto, findSpan } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';

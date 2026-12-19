@@ -23,8 +23,7 @@
  * 2. **Draw** ({@link planeCells}). Every edge of the group's faces, and
  *    every curve where another face crosses one of them, is drawn in the
  *    plane; the regions they bound are traced, a region inside another
- *    component's becoming its hole. Straight drawings are traced here;
- *    drawings with arcs or Béziers go to the kernel's planar arrangement
+ *    component's becoming its hole, by the kernel's planar arrangement
  *    (`arrangement/Arrangement2D.ts`). Each region lies wholly on one
  *    side of every other face of the shell.
  * 3. The caller classifies each region as it does a piece of a face (the
@@ -347,13 +346,6 @@ function footOn(p: Pt, a: Pt, b: Pt): { d: number; t: number } {
     return { d: dist2(p, { x: a.x + ab.x * c, y: a.y + ab.y * c }), t };
 }
 
-/** Twice the signed area of a polygon. */
-function area2(poly: readonly Pt[]): number {
-    let s = 0;
-    for (let i = 0; i < poly.length; i++) s += cross2(poly[i], poly[(i + 1) % poly.length]);
-    return s;
-}
-
 /**
  * The winding number of the closed polygon `poly` round `p`.
  * @internal
@@ -382,165 +374,40 @@ function straightEdge(a2: Pt, b2: Pt, a: Vector3, b: Vector3, tol: number): Cell
 
 /**
  * The regions `items` bound in `plane` (see the module doc), or a string
- * when the drawing cannot be traced. A drawing of lines alone is traced
- * here ({@link straightCells}); one with curves by `Arrangement2D`.
+ * when the drawing cannot be traced, by the kernel's planar arrangement
+ * (`arrangement/Arrangement2D.ts`: a doubly connected edge list whose
+ * turn and crossing decisions use Shewchuk's adaptive-precision
+ * `orient2d`). The arrangement welds at a far finer tolerance than a
+ * crossing curve's ends are solved to, so the drawing is first welded at
+ * `tol`: ends within `tol` of one another become one point, and a line
+ * with another item's end within `tol` of its interior is split there.
+ * A region's corner at an item's end keeps that end's own position.
  * @internal
  */
 export function planeCells(plane: FlatPlane, items: readonly PlaneItem[], tol: number): PlaneCell[] | string {
-    return items.every((x) => x.curve.type === 'line') ? straightCells(plane, items, tol) : curvedCells(plane, items, tol);
-}
-
-/**
- * A straight drawing's regions. A segment end within `tol` of another
- * segment splits it there; two segments that cross split each other; loose
- * ends are pruned.
- */
-function straightCells(plane: FlatPlane, items: readonly PlaneItem[], tol: number): PlaneCell[] | string {
-    const pts: Pt[] = [];
-    const pts3: Vector3[] = [];
-    const vertex = (p: Pt, p3?: Vector3): number => {
-        const i = pts.findIndex((q) => dist2(q, p) <= tol);
-        if (i >= 0) return i;
-        pts.push(p);
-        pts3.push(p3 ? p3.clone() : to3(plane, p));
-        return pts.length - 1;
-    };
-    const segs = items.map(({ a, b }) => ({ a: to2(plane, a), b: to2(plane, b), a3: a, b3: b }))
-        .filter((s) => dist2(s.a, s.b) > tol);
-    const ends = segs.map((s) => [vertex(s.a, s.a3), vertex(s.b, s.b3)] as const);
-    const stops: Array<Array<{ t: number; v: number }>> = segs.map((_, i) => [{ t: 0, v: ends[i][0] }, { t: 1, v: ends[i][1] }]);
-    for (let i = 0; i < segs.length; i++) {
-        const s = segs[i];
-        const len = dist2(s.a, s.b);
-        for (let j = 0; j < segs.length; j++) {
-            if (i === j) continue;
-            const o = segs[j];
-            // The other's ends on this one.
-            for (const [q, v] of [[o.a, ends[j][0]], [o.b, ends[j][1]]] as const) {
-                const f = footOn(q, s.a, s.b);
-                if (f.d <= tol && f.t * len > tol && (1 - f.t) * len > tol) stops[i].push({ t: f.t, v });
-            }
-            if (j < i) continue;
-            // A proper crossing.
-            const r = sub2(s.b, s.a), d = sub2(o.b, o.a);
-            const den = cross2(r, d);
-            const lo = dist2(o.a, o.b);
-            // Lines that stay within `tol` of one another along the shorter
-            // are not crossing (their ends on each other split them).
-            if (!(Math.abs(den) > tol * Math.max(len, lo))) continue;
-            const w = sub2(o.a, s.a);
-            const t = cross2(w, d) / den, u = cross2(w, r) / den;
-            if (t * len <= tol || (1 - t) * len <= tol || u * lo <= tol || (1 - u) * lo <= tol) continue;
-            if (t < 0 || t > 1 || u < 0 || u > 1) continue;
-            const v = vertex({ x: s.a.x + r.x * t, y: s.a.y + r.y * t });
-            stops[i].push({ t, v });
-            stops[j].push({ t: u, v });
-        }
-    }
-    // Edges: consecutive stops along each segment, each pair of vertices once.
-    const edgeSet = new Set<string>();
-    const adj: Array<Set<number>> = pts.map(() => new Set());
-    for (const list of stops) {
-        list.sort((x, y) => x.t - y.t);
-        for (let k = 1; k < list.length; k++) {
-            const a = list[k - 1].v, b = list[k].v;
-            if (a === b) continue;
-            const key = a < b ? `${a}:${b}` : `${b}:${a}`;
-            if (edgeSet.has(key)) continue;
-            edgeSet.add(key);
-            adj[a].add(b);
-            adj[b].add(a);
-        }
-    }
-    // Loose ends bound nothing.
-    for (let pruned = true; pruned;) {
-        pruned = false;
-        for (let v = 0; v < adj.length; v++) {
-            if (adj[v].size !== 1) continue;
-            const [w] = adj[v];
-            adj[v].delete(w);
-            adj[w].delete(v);
-            pruned = true;
-        }
-    }
-    // Each vertex's neighbors counter-clockwise.
-    const round = adj.map((s, v) => [...s].sort((x, y) =>
-        Math.atan2(pts[x].y - pts[v].y, pts[x].x - pts[v].x) - Math.atan2(pts[y].y - pts[v].y, pts[y].x - pts[v].x)));
-    // Trace every directed edge's cycle, the region on its left.
-    const used = new Set<string>();
-    const cycles: number[][] = [];
-    for (let u = 0; u < round.length; u++) {
-        for (const v0 of round[u]) {
-            if (used.has(`${u}>${v0}`)) continue;
-            const cyc: number[] = [];
-            let a = u, b = v0;
-            for (let guard = 0; !used.has(`${a}>${b}`); guard++) {
-                if (guard > 4 * edgeSet.size + 4) return 'The plane drawing could not be traced.';
-                used.add(`${a}>${b}`);
-                cyc.push(a);
-                const ring = round[b];
-                const i = ring.indexOf(a);
-                const c = ring[(i - 1 + ring.length) % ring.length];
-                a = b;
-                b = c;
-            }
-            if (a !== u || b !== v0) return 'The plane drawing did not close.';
-            cycles.push(cyc);
-        }
-    }
-    // Components, for placing holes.
-    const comp = pts.map((_, i) => i);
-    const find = (x: number): number => { while (comp[x] !== x) x = comp[x] = comp[comp[x]]; return x; };
-    for (let v = 0; v < adj.length; v++) for (const w of adj[v]) comp[find(v)] = find(w);
-    const cells: Array<{ outer: number[]; holes: number[][]; area: number; poly: Pt[] }> = [];
-    const rims: number[][] = [];
-    for (const c of cycles) {
-        const poly = c.map((v) => pts[v]);
-        const a = area2(poly);
-        if (a > 0) cells.push({ outer: c, holes: [], area: a, poly });
-        else rims.push(c);
-    }
-    for (const rim of rims) {
-        const me = find(rim[0]);
-        const p = pts[rim[0]];
-        let best: (typeof cells)[number] | null = null;
-        for (const cell of cells) {
-            if (find(cell.outer[0]) === me) continue;
-            if (winding2(cell.poly, p) === 0) continue;
-            if (!best || cell.area < best.area) best = cell;
-        }
-        best?.holes.push(rim);
-    }
-    const edgesOf = (cyc: number[]): CellEdge[] => cyc.map((v, i) => {
-        const w = cyc[(i + 1) % cyc.length];
-        return straightEdge(pts[v], pts[w], pts3[v].clone(), pts3[w].clone(), tol);
-    });
-    return cells.map((c) => ({
-        outer: edgesOf(c.outer),
-        holes: c.holes.map(edgesOf),
-        ring2: c.outer.map((v) => pts[v]),
-        holes2: c.holes.map((h) => h.map((v) => pts[v])),
-    }));
-}
-
-/**
- * A drawing with curves, by the kernel's planar arrangement. Ends are
- * first welded to one another within `tol` (the arrangement welds at a
- * far finer tolerance than a crossing curve's ends are solved to).
- */
-function curvedCells(plane: FlatPlane, items: readonly PlaneItem[], tol: number): PlaneCell[] | string {
-    const reps: Pt[] = [];
-    const weld = (p: Pt): Pt => {
-        const r = reps.find((q) => dist2(q, p) <= tol);
-        if (r) return r;
-        reps.push(p);
+    const reps: Array<{ p: Pt; p3: Vector3 }> = [];
+    const weld = (p3: Vector3): Pt => {
+        const p = to2(plane, p3);
+        const r = reps.find((q) => dist2(q.p, p) <= tol);
+        if (r) return r.p;
+        reps.push({ p, p3 });
         return p;
     };
+    const ends = items.map((it) => [weld(it.a), weld(it.b)] as const);
     const arr = new Arrangement2D();
-    for (const it of items) {
-        const a = weld(to2(plane, it.a)), b = weld(to2(plane, it.b));
+    for (let k = 0; k < items.length; k++) {
+        const it = items[k];
+        const [a, b] = ends[k];
         if (it.curve.type === 'line') {
-            if (dist2(a, b) > tol) arr.insertSegment(a, b);
+            const len = dist2(a, b);
+            if (len <= tol) continue;
+            // Another item's end on this line splits it.
+            const stops = reps.map(({ p }) => ({ p, f: footOn(p, a, b) }))
+                .filter(({ f }) => f.d <= tol && f.t * len > tol && (1 - f.t) * len > tol)
+                .sort((x, y) => x.f.t - y.f.t)
+                .map(({ p }) => p);
+            const run = [a, ...stops, b];
+            for (let m = 1; m < run.length; m++) arr.insertSegment(run[m - 1], run[m]);
             continue;
         }
         const c = curveTo2D(it.curve, it.a, it.b, plane, tol);
@@ -549,28 +416,64 @@ function curvedCells(plane: FlatPlane, items: readonly PlaneItem[], tol: number)
         arr.insertCurve(c, closed ? undefined : [a, b]);
     }
     if (arr.failure) return `The plane drawing could not be made: ${arr.failure}`;
+    const own = new Map(reps.map(({ p, p3 }) => [`${p.x},${p.y}`, p3]));
+    const lift = (p: Pt): Vector3 => own.get(`${p.x},${p.y}`)?.clone() ?? to3(plane, p);
     const out: PlaneCell[] = [];
     for (const cell of arr.cells()) {
         const piecesOf = (ring: readonly Pt[], pieces: readonly CellPiece[] | undefined): CellEdge[] => {
             if (!pieces) {
                 return ring.map((p, i) => {
                     const q = ring[(i + 1) % ring.length];
-                    return straightEdge(p, q, to3(plane, p), to3(plane, q), tol);
+                    return straightEdge(p, q, lift(p), lift(q), tol);
                 });
             }
             return pieces.map((pc) => {
-                const a = to3(plane, pc.from), b = to3(plane, pc.to);
+                const a = lift(pc.from), b = lift(pc.to);
                 if (!pc.curve) return straightEdge(pc.from, pc.to, a, b, tol);
                 const c2 = pc.forward ? pc.curve : reverseCurve(pc.curve);
                 return { a, b, curve: liftCurve(c2, plane), a2: pc.from, b2: pc.to, c2, key: edgeKey(pc.from, pc.to, curvePoint(c2, 0.5), tol) };
             });
         };
-        out.push({
-            outer: piecesOf(cell.outer, cell.pieces?.outer),
-            holes: cell.holes.map((h, k) => piecesOf(h, cell.pieces?.holes[k])),
-            ring2: cell.outer,
-            holes2: cell.holes,
+        // A boundary with no spur keeps the arrangement's ring (its curves sampled).
+        const loops = [cell.outer, ...cell.holes].map((ring, k) => {
+            const edges = piecesOf(ring, k === 0 ? cell.pieces?.outer : cell.pieces?.holes[k - 1]);
+            const kept = withoutSpurs(edges);
+            return { edges: kept, ring2: kept.length === edges.length ? ring : ringOf(kept) };
         });
+        const [outer, ...holes] = loops;
+        if (outer.edges.length === 0) continue;
+        const open = holes.filter((h) => h.edges.length > 0);
+        out.push({ outer: outer.edges, holes: open.map((h) => h.edges), ring2: outer.ring2, holes2: open.map((h) => h.ring2) });
+    }
+    return out;
+}
+
+/** Points round a boundary: each edge's start, and points along a curved one. */
+function ringOf(edges: readonly CellEdge[]): Pt[] {
+    const out: Pt[] = [];
+    for (const e of edges) {
+        out.push(e.a2);
+        if (e.c2) for (let k = 1; k < RING_SAMPLES; k++) out.push(curvePoint(e.c2, k / RING_SAMPLES));
+    }
+    return out;
+}
+
+/** Points per curved edge in a boundary rebuilt without its spurs. */
+const RING_SAMPLES = 16;
+
+/**
+ * A boundary with its spurs taken out: an edge walked out and straight
+ * back (a line with a loose end, which bounds nothing) is two edges in a
+ * row with one key.
+ */
+function withoutSpurs(edges: readonly CellEdge[]): CellEdge[] {
+    const out = [...edges];
+    for (let i = 0; out.length > 1 && i < out.length;) {
+        const j = (i + 1) % out.length;
+        if (out[i].key !== out[j].key) { i++; continue; }
+        out.splice(Math.max(i, j), 1);
+        out.splice(Math.min(i, j), 1);
+        i = Math.max(0, Math.min(i, j) - 1);
     }
     return out;
 }

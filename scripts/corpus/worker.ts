@@ -327,9 +327,13 @@ async function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'att
 async function runCase(entry: Entry): Promise<CaseOutcome> {
     const start = performance.now();
     const steps: Record<string, StepOutcome> = {};
+    // Each operation's time, kept apart from the steps so a record never holds a time (scripts/quality/measure.mjs reads it).
+    const times: Record<string, number> = {};
     const model = await readModel(entry);
-    if (!('solids' in model)) return { id: entry.id, steps: { read: model }, ms: Math.round(performance.now() - start) };
+    times.read = Math.round(performance.now() - start);
+    if (!('solids' in model)) return { id: entry.id, steps: { read: model }, ms: Math.round(performance.now() - start), times };
     for (const step of entry.steps ?? manifest.steps) {
+        const stepStart = performance.now();
         // A step that throws is that step's outcome; the steps after it still run.
         try {
             if (step.op === 'boolean') steps.boolean = await booleanStep(model, step);
@@ -346,8 +350,9 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
         } catch (error) {
             steps[step.op] = { status: 'threw', detail: String(error instanceof Error ? error.message : error).split('\n')[0] };
         }
+        times[step.op] = (times[step.op] ?? 0) + Math.round(performance.now() - stepStart);
     }
-    return { id: entry.id, steps, ms: Math.round(performance.now() - start) };
+    return { id: entry.id, steps, ms: Math.round(performance.now() - start), times };
 }
 
 async function main(): Promise<void> {
@@ -372,6 +377,7 @@ async function main(): Promise<void> {
         }
         const bsp = takeBspEngineTally();
         if (bsp.alone > 0 || Object.keys(bsp.fallback).length > 0 || Object.keys(bsp.refused).length > 0) out.bsp = bsp;
+        out.peakRss = process.resourceUsage().maxRSS * 1024;
         process.stdout.write(`@@corpus ${JSON.stringify(out)}\n`);
     }
 }

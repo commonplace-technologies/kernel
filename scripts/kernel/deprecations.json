@@ -21,6 +21,36 @@
     },
     {
       "entry": "src/kernel/experimental.ts",
+      "names": ["kernelQuery"],
+      "use": "Use `query(model)`, which asks the same questions of a `Model`.",
+      "removal": "0.3.0"
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
+      "names": ["kernelTessellation"],
+      "use": "Use `tessellate(model)`, which draws a `Model` the same way.",
+      "removal": "0.3.0"
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
+      "names": ["saveMesh", "loadMesh"],
+      "use": "Use `saveModel(model)` and `loadModel(document)`, which write and read the same documents and give a `Model`.",
+      "removal": "0.3.0"
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
+      "names": ["computeMassProperties"],
+      "use": "Ask the query: `query(model).massProperties(options)`.",
+      "removal": "0.3.0"
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
+      "names": ["meshUnion", "meshDifference", "meshIntersection"],
+      "use": "Use the verbs `unite`, `subtract` and `intersect`, which take the other `Model` as an operand, commit one undoable step and answer with refusal codes.",
+      "removal": "0.3.0"
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
       "names": ["meshVerbContext", "MeshHostContext"],
       "use": "Pass the `Model` itself as the verb's subject (`draw.cuboid(model, …)`), and take changes back with `undo(model)` and `redo(model)`. A host that keeps one history for several models passes it to each: `new Model({ history })`.",
       "removal": "0.3.0"

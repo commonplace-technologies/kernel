@@ -27,7 +27,11 @@
  * sign and `planeSide` form degree-two products of coordinates, inside
  * the same margins.
  *
- * Outside the range, the sign is computed with BigInt integers: every
+ * Outside the range, a power of two that brings every coordinate into it
+ * ({@link rangeScale}) keeps the floating-point path when one exists: the
+ * determinants are homogeneous, so the sign does not change. Coordinates
+ * that differ by more than the range get their sign from BigInt
+ * integers: every
  * double is an integer multiple of `2^-1074`, so scaling by `2^1074`
  * turns sums and products of doubles into integer arithmetic, whose sign
  * is the truth. A model never reaches these magnitudes in ordinary use,
@@ -51,14 +55,73 @@ export function inExactRange(x: number): boolean {
 }
 
 /**
- * Whether every coordinate is finite: the integer fallback takes only
- * these. A non-finite coordinate keeps the floating-point path and its
- * `NaN` (rule 5 refuses such positions in a mesh).
+ * Whether every coordinate is finite: the scaled and integer paths take
+ * only these. A non-finite coordinate keeps the floating-point path and
+ * its `NaN`. Such a coordinate never reaches a predicate from outside the
+ * kernel: a verb refuses a number that is not finite
+ * (`invalid-operands#infinite`), `loadMesh` refuses a document holding
+ * one, each file reader refuses or leaves out a record holding one, and
+ * validator rule 5 refuses such a position in a mesh.
  * @internal
  */
 export function allFinite(xs: readonly number[]): boolean {
     for (const x of xs) if (!Number.isFinite(x)) return false;
     return true;
+}
+
+/** `⌊log₂ a⌋` for a finite `a > 0`, exactly (subnormals included). */
+function exponentOf(a: number): number {
+    let e = Math.floor(Math.log2(a));
+    // `Math.log2` may round across a power of two; `2 ** e` is exact here.
+    if (2 ** e > a) e--;
+    else if (2 ** (e + 1) <= a) e++;
+    return e;
+}
+
+/** The binary exponents of the range's ends: `[2^BOTTOM, 2^TOP)` holds every nonzero coordinate after {@link rangeScale}. */
+const TOP = Math.log2(EXACT_RANGE_MAX);
+const BOTTOM = Math.log2(EXACT_RANGE_MIN);
+
+/**
+ * The power of two `k` that brings every nonzero coordinate of `xs` into
+ * the range where the floating-point predicates are exact, or `null` when
+ * no single one does (the coordinates span more than the range: mixed
+ * exponents). The largest lands just below the range's top.
+ *
+ * Every orientation determinant is homogeneous in the coordinates, so
+ * scaling them all by `2^k` scales it by a positive power of two and keeps
+ * its sign; and multiplying a finite double by a power of two is exact
+ * while the result is normal, which it is inside the range
+ * ({@link timesPowerOfTwo}). This is the power-of-two normalization:
+ * uniformly huge or tiny input keeps the floating-point path, and only
+ * input whose own coordinates differ by more than the range goes to the
+ * integers. `xs` finite.
+ * @internal
+ */
+export function rangeScale(xs: readonly number[]): number | null {
+    let max = 0;
+    let min = Infinity;
+    for (const x of xs) {
+        const a = Math.abs(x);
+        if (a === 0) continue;
+        if (a > max) max = a;
+        if (a < min) min = a;
+    }
+    if (max === 0) return 0;
+    const k = TOP - 1 - exponentOf(max);
+    return exponentOf(min) + k >= BOTTOM ? k : null;
+}
+
+/**
+ * `x · 2^k`, exact for a `k` from {@link rangeScale}: in two steps, since
+ * `2^k` alone can overflow (`k` reaches about 1285 for subnormal input),
+ * and each step's result lies between `x` and the final value, so neither
+ * overflows nor drops a bit.
+ * @internal
+ */
+export function timesPowerOfTwo(x: number, k: number): number {
+    const half = Math.trunc(k / 2);
+    return x * 2 ** half * 2 ** (k - half);
 }
 
 const view = new DataView(new ArrayBuffer(8));

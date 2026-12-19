@@ -24,6 +24,7 @@ export { decomposeNurbsSurfaceToRationalBezierPatches } from '../core/math/Nurbs
 export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
 export type { KernelBoundingBox, Vec3Target } from '../core/IGeometryKernel';
 export { Model } from '../core/Model';
+export { loadModel, query, saveModel, tessellate } from '../core/modelApi';
 export { meshVerbContext, redo, undo } from '../core/commands/ModelHistory';
 export { kernelQuery } from '../core/half-edge/KernelQuery';
 export type {

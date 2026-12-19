@@ -74,7 +74,16 @@ export interface HalfEdgeBecame {
 /**
  * What became of the faces and half-edges an edit touched: one line each,
  * not saved in the model. One the edit left alone has no line; one it
- * only moved or reshaped is `reshaped`.
+ * only moved or reshaped is `reshaped`. Vertices have none.
+ *
+ * It is one edit's answer. A host that wants ancestry over many edits
+ * chains the lines. The ids they name are kept: a save and a load keep
+ * every id, undo gives each id back to the entity that had it, redo gives
+ * back the ids the edit made, and an undone edit's ids are not drawn
+ * again. A Boolean's `from` holds ids of both operands, and `fromOther`
+ * says which were the other solid's. When the other solid was loaded from
+ * a save of the model the two share ids, and `fromOther` is what tells
+ * them apart.
  *
  * @since 2026-Q4
  * @stability experimental
