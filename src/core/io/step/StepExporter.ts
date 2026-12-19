@@ -162,6 +162,13 @@ export interface StepExportSummary {
 export interface StepExportResult {
     text: string;
     summary: StepExportSummary;
+    /**
+     * Faces counted in `summary.faces.exact` whose surfaces came from a
+     * mesh (`FaceSource.ts`): fitted, with the largest gap in meters, and
+     * flat facets; and edges counted in `summary.edges.exact` with such a
+     * face on a side.
+     */
+    sourced: { fitted: number; fittedGap: number; faceted: number; edges: number };
 }
 
 const SCHEMAS: Record<StepSchema, { fileSchema: string; context: string; protocol: string; year: number }> = {
@@ -623,7 +630,13 @@ function finish(
         timestamp: options.timestamp,
         author: options.author,
     });
-    return { text, summary };
+    const sourced = {
+        fitted: sum((r) => r.sourced.fitted),
+        fittedGap: results.reduce((m, r) => Math.max(m, r.sourced.fittedGap), 0) * k,
+        faceted: sum((r) => r.sourced.faceted),
+        edges: sum((r) => r.sourced.edges),
+    };
+    return { text, summary, sourced };
 }
 
 /**

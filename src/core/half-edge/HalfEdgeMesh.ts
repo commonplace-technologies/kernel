@@ -29,6 +29,7 @@ import type { CurvedFoldRecord } from './CurvedFoldRecord';
 import type { TagSet } from '../tags/TagSet';
 import { hasRails, type FaceSurface } from './FaceSurface';
 import type { RecognizedSurface } from './RecognizedSurface';
+import type { FaceSource } from './FaceSource';
 import { meshToJSON, meshFromJSON, indexEdgesAndFaces, fitSpatialIndex } from './HalfEdgeMeshIO';
 import { findEdgeAtPoint, nearestPointOnEdge } from './MeshEdgePick';
 import { invalidateFaceSimpleCacheAtVertex, isFaceOuterLoopSimple, isLoopSimple } from './MeshFaceSimple';
@@ -123,8 +124,7 @@ export interface HalfEdge {
     /** Whether the edge is soft: drawn as a smooth fold between its faces rather than as a crease. */ isSoft?: boolean;
     /** The edge's curve. A straight edge carries the shared line curve. */ curve: EdgeCurve;
     /**
-     * Authoring provenance.
-     * Stamped by the modeling tools' commit path: the authoring camera
+     * Authoring provenance. Stamped by the modeling tools' commit path: the authoring camera
      * (a drawing-plane `Camera` id, or `'world'`), the authoring
      * operation id, and — when the edge was traced along construction /
      * projected geometry — the `tracedFrom` source ids. Both halves of a
@@ -388,6 +388,7 @@ export interface Face {
     surface: FaceSurface;
     /** ADR-134 D5: the cylinder or cone the face came in on, a claim checked before use (`RecognizedSurface.ts`). @internal */
     recognized?: RecognizedSurface;
+    /** Kernel issue 660: where the face's surface came from when it was fitted to a mesh or is a mesh's facet (`FaceSource.ts`). @internal */ source?: FaceSource;
     /**
      * Memoized result of `HalfEdgeMesh.isLoopSimple(face.outerLoop)`.
      *
@@ -407,14 +408,12 @@ export interface Face {
      * (every face in the reversed component), `loftBetweenEdges` and the
      * surface-face constructors (new face), `fromJSON` (all caches reset).
      *
-     * Validator rule 13 reads through this cache so the cost of walking
-     * every face's outer loop only fires on faces that have been mutated
-     * since the last validation.
+     * Validator rule 13 reads through this cache, so it walks only the
+     * outer loops of faces mutated since the last validation.
      */
     isSimpleCache?: boolean | null;
     /**
-     * Authoring provenance.
-     * Stamped by the modeling tools' commit path when the face's
+     * Authoring provenance. Stamped by the modeling tools' commit path when the face's
      * boundary was authored (loop-close detection / face split), and
      * carried forward by `extrudeFace` onto derived faces (side walls +
      * backfill) so a prism raised from a traced plan footprint keeps its

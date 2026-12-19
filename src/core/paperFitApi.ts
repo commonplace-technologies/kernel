@@ -12,6 +12,7 @@ import type { Refusal } from './kernelShapes';
 import { toDegrees, withDeprecatedNames, withEarlierValues } from './deprecatedNames';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 import type { Vec3Like } from './math/Vec3Like';
+import { markFaceSources } from './half-edge/FaceSource';
 
 /**
  * How `paperFit` fits: `gap`, the largest distance a piece may stand from
@@ -250,6 +251,8 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         leaveOff: options.leaveOff ?? 'narrow',
     });
     if (!run.ok) return { ok: false, error: { code: run.code, message: run.message } };
+    // Kernel issue 660: the sheet's faces are fitted, and say within what, so a writer does not call them exact.
+    markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
     const fit = {
         ok: true as const, mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
         ...(run.leftOff ? {

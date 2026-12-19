@@ -39,6 +39,7 @@ import { parseCreaseMark, parseFoldSteps, parseFoldStrain } from '../folding/Cre
 import { parseCurvedFoldRecord } from './CurvedFoldRecord';
 import { parseTagSet } from '../tags/TagSet';
 import { parseRecognized } from './RecognizedSurface';
+import { parseFaceSource } from './FaceSource';
 import { revolutionsFromJSON } from './RevolutionRecord';
 import { loftRailsFromJSON, loftResamplesFromJSON } from './LoftResample';
 import { sweepsFromJSON } from './SweepRecord';
@@ -105,6 +106,7 @@ function readFace(f: Face, r: RecordJSON): void {
         || r.semanticType === 'roof' || r.semanticType === 'undefined' ? r.semanticType : undefined;
     f.lid = r.lid === true ? true : undefined;
     f.recognized = parseRecognized(r.recognized);
+    f.source = parseFaceSource(r.source);
     f.lineage = parseEntityLineage(r.lineage);
     f.tags = parseTagSet(r.tags);
     if (r.hidden === true) f.hidden = true;

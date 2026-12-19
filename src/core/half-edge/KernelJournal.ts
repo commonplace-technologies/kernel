@@ -51,6 +51,7 @@ import type { CreaseMark } from '../folding/CreaseMark';
 import type { CurvedFoldRecord } from './CurvedFoldRecord';
 import type { TagSet } from '../tags/TagSet';
 import type { RecognizedSurface } from './RecognizedSurface';
+import type { FaceSource } from './FaceSource';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
 
 /**
@@ -398,7 +399,7 @@ export class JournaledFace extends JournalRecord implements Face {
      * Plan 122 H4/H5: the fields most entities never set, in one record
      * made on first write, instead of a slot each on every entity.
      */
-    private _rare: { semanticType?: Face['semanticType']; color?: string; hidden?: true; tags?: TagSet; lineage?: EntityLineage; lid?: true; recognized?: RecognizedSurface } | undefined;
+    private _rare: { semanticType?: Face['semanticType']; color?: string; hidden?: true; tags?: TagSet; lineage?: EntityLineage; lid?: true; recognized?: RecognizedSurface; source?: FaceSource } | undefined;
     isSimpleCache?: boolean | null;
     /** Its row in the pick's sphere table (ADR-120 P3, `FaceSphereTable`), or -1. */
     _slot = -1;
@@ -423,6 +424,7 @@ export class JournaledFace extends JournalRecord implements Face {
         if (init.lineage !== undefined) this.rare().lineage = init.lineage;
         if (init.hidden !== undefined) this.rare().hidden = init.hidden;
         if (init.recognized !== undefined) this.rare().recognized = init.recognized;
+        if (init.source !== undefined) this.rare().source = init.source;
     }
 
     get outerLoop(): HalfEdge | null { return this._outerLoop; }
@@ -449,7 +451,9 @@ export class JournaledFace extends JournalRecord implements Face {
     set lineage(v: EntityLineage | undefined) { if (v !== undefined || this._rare) this.rare().lineage = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
     get recognized(): RecognizedSurface | undefined { return this._rare?.recognized; }
     set recognized(v: RecognizedSurface | undefined) { if (v !== undefined || this._rare) this.rare().recognized = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
-    private rare(): { semanticType?: Face['semanticType']; color?: string; hidden?: true; tags?: TagSet; lineage?: EntityLineage; lid?: true; recognized?: RecognizedSurface } { return this._rare ??= {}; }
+    get source(): FaceSource | undefined { return this._rare?.source; }
+    set source(v: FaceSource | undefined) { if (v !== undefined || this._rare) this.rare().source = v; const j = this._j; if (j !== null && j.armed && this._stamp !== j.epoch) j.record(this); }
+    private rare(): { semanticType?: Face['semanticType']; color?: string; hidden?: true; tags?: TagSet; lineage?: EntityLineage; lid?: true; recognized?: RecognizedSurface; source?: FaceSource } { return this._rare ??= {}; }
 }
 
 /**
