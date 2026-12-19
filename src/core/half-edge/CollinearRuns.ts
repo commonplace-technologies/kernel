@@ -186,11 +186,15 @@ export function fanWayPoints(tris: readonly number[], wayPoints: WayPoints): num
  * @internal
  */
 export function keepEveryRingPoint(tris: number[], rings: readonly (readonly number[])[], positions: readonly Vector3[]): number[] {
+    // Every ring point used by index: the usual case, read without keys.
+    const byIndex = new Uint8Array(positions.length);
+    for (let k = 0; k < tris.length; k++) byIndex[tris[k]] = 1;
+    if (rings.every((ring) => ring.every((i) => byIndex[i] === 1))) return tris;
     // A point two rings share (holes meeting along a line) is used when
     // either copy of it is.
     const at = (i: number) => `${positions[i].x}|${positions[i].y}|${positions[i].z}`;
     const usedAt = new Set(tris.map(at));
-    const used = { has: (i: number) => usedAt.has(at(i)) };
+    const used = { has: (i: number) => byIndex[i] === 1 || usedAt.has(at(i)) };
     if (rings.every((ring) => ring.every((i) => used.has(i)))) return tris;
     const runs: WayPoints = new Map();
     for (const ring of rings) {
@@ -245,29 +249,29 @@ function onSegment(a: Vector3, b: Vector3, p: Vector3): number | null {
  * @internal
  */
 export function splitAtRingPointsOnEdges(tris: readonly number[], rings: readonly (readonly number[])[], positions: readonly Vector3[]): number[] {
-    const neighbors = new Map<number, number[]>();
+    // Each ring point's two ring neighbors (-1: not on a ring).
+    const prev = new Int32Array(positions.length).fill(-1);
+    const next = new Int32Array(positions.length).fill(-1);
     for (const ring of rings) {
         const n = ring.length;
         for (let k = 0; k < n; k++) {
-            const list = neighbors.get(ring[k]) ?? [];
-            list.push(ring[(k + n - 1) % n], ring[(k + 1) % n]);
-            neighbors.set(ring[k], list);
+            prev[ring[k]] = ring[(k + n - 1) % n];
+            next[ring[k]] = ring[(k + 1) % n];
         }
     }
-    const runs: WayPoints = new Map();
-    // The ring points from `start` along the segment `a → b`, with their `t`.
+    let runs: WayPoints | null = null;
+    // The ring points from `start` along the segment `a → b`, with their `t`:
+    // a walk each way round the ring while it stays on the segment.
     const walk = (start: number, a: Vector3, b: Vector3, out: Map<number, number>): void => {
-        const stack = [start];
-        const seen = new Set<number>([start]);
-        while (stack.length > 0) {
-            const at = stack.pop()!;
-            for (const m of neighbors.get(at) ?? []) {
-                if (seen.has(m)) continue;
-                seen.add(m);
+        for (const step of [prev, next]) {
+            let at = start;
+            for (let guard = 0; guard < positions.length; guard++) {
+                const m = step[at];
+                if (m < 0 || m === start || out.has(m)) break;
                 const t = onSegment(a, b, positions[m]);
-                if (t === null) continue;
+                if (t === null) break;
                 out.set(m, t);
-                stack.push(m);
+                at = m;
             }
         }
     };
@@ -275,16 +279,23 @@ export function splitAtRingPointsOnEdges(tris: readonly number[], rings: readonl
         for (let e = 0; e < 3; e++) {
             const p = tris[i + e];
             const q = tris[i + (e + 1) % 3];
-            if (runs.has(`${p}>${q}`)) continue;
+            // A ring edge has nothing between its ends.
+            if (next[p] === q || prev[p] === q) continue;
             const a = positions[p], b = positions[q];
+            // Quick reject: neither end's ring neighbors lie on the segment.
+            if ((prev[p] < 0 || onSegment(a, b, positions[prev[p]]) === null)
+                && (next[p] < 0 || onSegment(a, b, positions[next[p]]) === null)
+                && (prev[q] < 0 || onSegment(a, b, positions[prev[q]]) === null)
+                && (next[q] < 0 || onSegment(a, b, positions[next[q]]) === null)) continue;
+            runs ??= new Map();
+            if (runs.has(`${p}>${q}`)) continue;
             const on = new Map<number, number>();
             walk(p, a, b, on);
             walk(q, a, b, on);
-            if (on.size === 0) continue;
             const between = [...on].sort((x, y) => x[1] - y[1]).map(([m]) => m);
             runs.set(`${p}>${q}`, between);
             runs.set(`${q}>${p}`, [...between].reverse());
         }
     }
-    return runs.size === 0 ? [...tris] : fanWayPoints(tris, runs);
+    return runs === null || runs.size === 0 ? [...tris] : fanWayPoints(tris, runs);
 }
