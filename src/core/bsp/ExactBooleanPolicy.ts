@@ -11,7 +11,8 @@
  * @internal
  */
 import type { BooleanResult } from './MeshBoolean';
-import { renderSaid, say, sentences } from '../messages/say';
+import { renderSaid, say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
  * The refusal for a result pinched at a point the kernel cannot build
@@ -24,7 +25,7 @@ import { renderSaid, say, sentences } from '../messages/say';
  *
  * @internal
  */
-export const PINCHED_RESULT_DETAIL = sentences(say('boolean.pinched'));
+export const PINCHED_RESULT_DETAIL = sentencesAtLoad(say('boolean.pinched'));
 
 /**
  * The refusal for a cut the imported part's own accuracy cannot carry
@@ -36,7 +37,7 @@ export const PINCHED_RESULT_DETAIL = sentences(say('boolean.pinched'));
  *
  * @internal
  */
-export const TOLERANCE_OVER_CAP_DETAIL = sentences(say('boolean.tolerance-over-cap'));
+export const TOLERANCE_OVER_CAP_DETAIL = sentencesAtLoad(say('boolean.tolerance-over-cap'));
 
 /** The exact engine's refusals that mean the result touches itself (ADR-034 property 4). */
 const PINCHED_REFUSALS: ReadonlySet<string> = new Set(['validate:pinched', 'sew:touches-itself']);
@@ -70,7 +71,7 @@ export function exactPolicyRefusal(code: string | undefined): Extract<BooleanRes
  *
  * @internal
  */
-export const SLIVER_RESULT_DETAIL = sentences(say('boolean.sliver'));
+export const SLIVER_RESULT_DETAIL = sentencesAtLoad(say('boolean.sliver'));
 
 /**
  * The Boolean's refusal, in plain words, for an exact-engine refusal

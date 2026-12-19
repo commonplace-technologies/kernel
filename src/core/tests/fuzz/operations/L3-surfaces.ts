@@ -255,9 +255,8 @@ function makeConicPartner(railA: BezierCurve, apex: Vector3, scale: number): Bez
  * boundary, just outside" case.
  */
 function makeNearTwistedPartner(railA: BezierCurve, offset: Vector3, twist: number): BezierCurve {
-    const cyl = makeCylindricalPartner(railA, offset);
-    cyl.controls[1] = cyl.controls[1].clone().add(new Vector3(0, twist, 0));
-    return cyl;
+    const [c0, c1, c2, c3] = makeCylindricalPartner(railA, offset).controls;
+    return { type: 'bezier-cubic', controls: [c0, c1.clone().add(new Vector3(0, twist, 0)), c2, c3] };
 }
 
 /**

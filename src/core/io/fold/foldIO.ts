@@ -175,7 +175,7 @@ export function foldTextFor(
     const { sheet } = read as { sheet: FoldSheet };
     // FOLD's edges are straight: a curved side has no
     // way into the file.
-    if (sheet.panelCurvedEdges.some((e) => e.length > 0)) return { ok: false, message: FOLD_CURVED_SIDE };
+    if (sheet.panelCurvedEdges.some((e) => e.length > 0)) return { ok: false, message: foldCurvedSide() };
     // A crease pattern is the sheet laid flat: a sheet whose faces round a
     // corner do not add to 360° has none (it is not developable).
     const off = checkFoldSheet(sheet).filter((p) => p.check === 'developable');
@@ -296,4 +296,6 @@ function turnedOverMessage(faces: number): string {
  * Why a sheet with a curved side is not written.
  * @internal
  */
-export const FOLD_CURVED_SIDE = sentences(say('writeFold/unwritable#curved-side'));
+export function foldCurvedSide(): string {
+    return sentences(say('writeFold/unwritable#curved-side'));
+}

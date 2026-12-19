@@ -26,6 +26,7 @@ import { surfaceOf } from '../half-edge/TorsalDecal.testutil';
 import { railPairPoint } from '../math/RailPairSurface';
 import { meshDifference } from './MeshBoolean';
 import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
+import { emptyRefitReport } from './RefitReportStart';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
 
@@ -198,7 +199,7 @@ export function cylinderAreaInBox(host: RefitHost, min: Vector3, max: Vector3): 
  * beside it.
  * @internal */
 export function refit(host: { mesh: HalfEdgeMesh }, box: HalfEdgeMesh) {
-    const report: TrimmedRailRefitReport = { refitted: [], bailed: [], maxSnap: 0, curvedFacetCount: 0, stillFacetedCount: 0 };
+    const report = emptyRefitReport();
     const result = meshDifference(host.mesh, box, { refitCurvedFaces: true, refitReport: report });
     const faceted = meshDifference(host.mesh, box);
     if (!result.ok || !faceted.ok) throw new Error(`Boolean failed: ${JSON.stringify([result, faceted]).slice(0, 300)}`);

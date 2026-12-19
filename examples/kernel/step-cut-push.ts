@@ -43,7 +43,7 @@ export interface RunSummary {
     read: { volume: number | null; area: number } | null;
     subtract: boolean;
     /** The engine that made the subtract's result, and the faces it left. */
-    engine: 'exact' | 'bsp' | undefined;
+    engine: 'exact' | 'refitted' | 'bsp' | undefined;
     facesAfterSubtract: number;
     push: boolean;
     /** Validator problems on the final mesh. */

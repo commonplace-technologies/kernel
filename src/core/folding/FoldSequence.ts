@@ -11,7 +11,8 @@
  *
  * @module
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
 import { RigidFoldSolver, type FoldDriveResult } from './RigidFoldSolver';
@@ -229,7 +230,7 @@ function driveGreedy(solver: RigidFoldSolver, targets: ReadonlyMap<number, numbe
  * What the person is told when a sheet's stored fold steps no longer fold it.
  * @internal
  */
-export const FOLD_STEPS_LOST = sentences(say('fold/steps-lost'));
+export const FOLD_STEPS_LOST = sentencesAtLoad(say('fold/steps-lost'));
 
 /**
  * A sheet's stored fold sequence (`HalfEdge.foldSteps`), or why there is

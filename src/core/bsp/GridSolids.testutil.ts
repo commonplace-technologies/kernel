@@ -168,8 +168,8 @@ function closeUnder(mesh: HalfEdgeMesh, patch: Face, corners: Vertex[], up: Vect
         if (!vertical && run.length === 1 && run[0].curve.type === 'bezier-cubic') {
             const c = run[0].curve;
             const forward = c.controls[0].distanceTo(a.position) <= c.controls[3].distanceTo(a.position);
-            const ctrl = (forward ? [...c.controls] : [...c.controls].reverse()).map(dropPoint);
-            e.curve = { type: 'bezier-cubic', controls: ctrl as BezierCurve['controls'] };
+            const [c0, c1, c2, c3] = forward ? c.controls : [c.controls[3], c.controls[2], c.controls[1], c.controls[0]];
+            e.curve = { type: 'bezier-cubic', controls: [dropPoint(c0), dropPoint(c1), dropPoint(c2), dropPoint(c3)] };
             e.twin!.curve = e.curve;
             curved = true;
         } else if (!vertical) {
@@ -321,8 +321,8 @@ export function nurbsDomeBox(f: Frame): GridSolid {
  * @internal
  */
 export function tangentDevelopableBox(f: Frame): GridSolid {
-    const lc = [new Vector3(0, 0, 1.5), new Vector3(1.1, 0, 1.75), new Vector3(2.1, 0.9, 1.95), new Vector3(2.6, 2.1, 2.2)];
-    const directrix: BezierCurve = { type: 'bezier-cubic', controls: lc.map((p) => f.map(p)) as BezierCurve['controls'] };
+    const lc = [new Vector3(0, 0, 1.5), new Vector3(1.1, 0, 1.75), new Vector3(2.1, 0.9, 1.95), new Vector3(2.6, 2.1, 2.2)] as const;
+    const directrix: BezierCurve = { type: 'bezier-cubic', controls: [f.map(lc[0]), f.map(lc[1]), f.map(lc[2]), f.map(lc[3])] };
     const sRange: [number, number] = [0.35, 1.1];
     const mesh = new HalfEdgeMesh();
     const top = mesh.makeTangentDevelopableFace(directrix, sRange);

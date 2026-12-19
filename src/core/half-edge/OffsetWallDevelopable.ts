@@ -31,6 +31,7 @@ import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { buildJoinedSheetWall, JoinedSheetWallRefusal, planJoinedSheetWall } from './OffsetWallDevelopableChain';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { say, sentences } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 const DEVELOPABLE = new Set(['developable-bezier', 'tangent-developable', 'trimmed-rail']);
 /** Kinds a piece of a joined sheet may also be: a flat or ruled piece between rails. */
@@ -52,7 +53,7 @@ export class DevelopableWallRefusal extends Error {
 }
 
 /** The refusal while the curved-surface offset's code is still loading. */
-const stillLoading = (): DevelopableWallRefusal => new DevelopableWallRefusal(sentences(say('wall.loading#short')), sentences(say('wall.loading')));
+const stillLoading = (): DevelopableWallRefusal => new DevelopableWallRefusal(sentencesAtLoad(say('wall.loading#short')), sentencesAtLoad(say('wall.loading')));
 
 /** Is `face` a developable sheet on its own: no face across any edge, and none standing on one? */
 function isLoneSheet(mesh: HalfEdgeMesh, face: Face): boolean {

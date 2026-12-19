@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { resolveImport } from '../../../eslint-rules/kernel-package.mjs';
 import { GENERAL_REFUSALS } from '../verbs/VerbCore';
 import { formatMessage, MessageSyntaxError, messageVariables } from './MessageFormat';
 import { MESSAGES_EN } from './messagesEn';
-import { renderSaid, say, type MessageCatalog } from './say';
+import { englishCatalogLoaded, renderSaid, say, type MessageCatalog } from './say';
 
 describe('MessageFormat 2 subset', () => {
     it('writes text and values in', () => {
@@ -111,5 +115,38 @@ describe('say and renderSaid', () => {
         const greek: MessageCatalog = { 'not-committed': { message: '{$verb}· οὐδὲν ἐποίησε.', params: { verb: 'text' } } };
         expect(renderSaid(say('not-committed', { verb: 'Offset' }), { catalog: greek }).message).toBe('Offset· οὐδὲν ἐποίησε.');
         expect(renderSaid(say('threw'), { catalog: greek }).message).toBe(MESSAGES_EN.threw.message);
+    });
+});
+
+describe('the English catalog stays off first paint', () => {
+    // `HalfEdgeMesh` is on a host's first paint and reaches `say`; the
+    // catalog loads with the edit lane instead. A module that writes text
+    // when it evaluates (`sayAtLoad.ts`) carries the catalog, so it must
+    // not be reached either.
+    const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
+    const staticImports = (file: string): string[] => {
+        const source = readFileSync(join(repoRoot, file), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+        const specs = [...source.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+        return specs.map((s) => resolveImport(repoRoot, file, s).file).filter((f): f is string => typeof f === 'string' && f.startsWith('src/'));
+    };
+
+    it('HalfEdgeMesh does not import the catalog, however indirectly', () => {
+        const seen = new Set<string>();
+        const stack = ['src/core/half-edge/HalfEdgeMesh.ts'];
+        while (stack.length > 0) {
+            const file = stack.pop()!;
+            if (seen.has(file)) continue;
+            seen.add(file);
+            stack.push(...staticImports(file));
+        }
+        expect(seen.has('src/core/messages/say.ts')).toBe(true);
+        expect([...seen].filter((f) => f.startsWith('src/core/messages/en/') || /messagesEn|sayAtLoad/.test(f))).toEqual([]);
+    });
+
+    it('is registered once the edit lane has loaded', async () => {
+        const { loadEditLane } = await import('../half-edge/EditLane');
+        await loadEditLane();
+        expect(englishCatalogLoaded()).toBe(true);
+        expect(renderSaid(say('threw')).message).toBe(MESSAGES_EN.threw.message);
     });
 });

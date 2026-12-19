@@ -16,6 +16,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { toleranceContext } from '../ToleranceContext';
 import { ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
 import { say, sentences, type Said } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
  * Thrown by a Phase L2 correspondence builder when the two picked profiles
@@ -102,7 +103,7 @@ export function loftTargetRejection(mesh: HalfEdgeMesh, face: Face): LoftProfile
  * catalog.
  * @internal
  */
-export const LOFT_CURVED_UNPAIRED = sentences(say('curved-unpaired'));
+export const LOFT_CURVED_UNPAIRED = sentencesAtLoad(say('curved-unpaired'));
 
 /**
  * What a list of profile faces resolves to for Loft (ADR-095 D3): N ≥ 2
