@@ -165,7 +165,7 @@ An ellipse's `axisU` and `axisV` are the conjugate semi-diameters it is
 stored with and need not be perpendicular; `major` and `minor` are its
 principal semi-axes, so its foci are `center ± √(|major|² − |minor|²)·major/|major|`.
 A full circle or ellipse has `|sweepDegrees| = 360`. An ellipse's `phase` is
-still in radians ([issue 721](https://github.com/commonplace-technologies/kernel/issues/721)).
+still in radians, an open [issue](https://github.com/commonplace-technologies/kernel/issues/721).
 
 `faceSurface` is the untrimmed surface the face lies on. A face that is a
 plane, a right circular cylinder or cone, a sphere or a torus is reported
