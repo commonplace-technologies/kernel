@@ -307,8 +307,10 @@ function unlaid(h: ImportShell): number {
 /**
  * A body whose faces do not assemble into a shell even read leniently:
  * each face read alone, as a sheet, and its facets kept,
- * which weld where the faces met when the part is built. None when a face
- * cannot be read even alone: the body is refused, not brought in short.
+ * which weld where the faces met when the part is built. A face that
+ * cannot be read even alone is counted lost, as a face its fallback lays
+ * no facet for is (`unlaid`): the caller refuses the body when most of its
+ * faces are lost, and otherwise brings it in with the loss said.
  * @internal
  */
 export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians: number, lost = { n: 0, of: 0 }): ImportFace[] {
@@ -326,10 +328,13 @@ export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians:
             reader.hairs = hairVertices(g, [fv]);
             reader.face(fv, flip);
             const h = reader.shell();
-            out.push(...h.fallback);
+            for (const f of h.fallback) out.push(f);
             lost.n += unlaid(h);
             lost.of += h.faces.length;
-        } catch { return []; }
+        } catch {
+            lost.n++;
+            lost.of++;
+        }
     }
     return out;
 }
@@ -553,7 +558,8 @@ export function readStep(bytes: Uint8Array): StepRead {
                             if (2 * lost.n > lost.of) throw err;
                             if (lost.n) lostOf.set(shape, (lostOf.get(shape) ?? 0) + lost.n);
                             if (!fallback.length) throw err;
-                            faces.push(...fallback);
+                            // One at a time: a finely faceted body's facets are more than a call's arguments may be.
+                            for (const f of fallback) faces.push(f);
                             stats.facetedBodies[err.entity] = (stats.facetedBodies[err.entity] ?? 0) + 1;
                             stats.facetedWhy[err.entity] ??= err.message;
                             continue;
