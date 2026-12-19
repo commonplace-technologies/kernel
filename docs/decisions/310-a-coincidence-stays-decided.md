@@ -34,7 +34,7 @@ only; curved carriers wait for the naming work's later phases.
 
 **D2. Join and release.** A pair joins at the weld. A pair already in one
 class stays in it until its gap to the root's plane exceeds the release
-band: the weld times a ratio the host can set (default 2, a starting
+band: the weld times a ratio the host can set (`aliasHoldRatio`, default 2, a starting
 point, not measured). Both are read at the model's weld: the weld the
 host set, else the default ratio times the model's size. Not an
 operation's own scoped weld, which follows the operand and changes from
