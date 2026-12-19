@@ -17,7 +17,7 @@
 import { Vector3 } from '../math/linear';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { aliasReleaseRatio } from './CarrierAliases';
+import { aliasHoldRatio } from './CarrierAliases';
 import { carrierBand } from './CarrierSync';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 
@@ -88,7 +88,7 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
     if (!aliasSnapPending(mesh)) return 0;
     const t = mesh.records.carriers;
     const band = carrierBand(mesh);
-    const release = band * aliasReleaseRatio();
+    const release = band * aliasHoldRatio();
     // Each face of a class of two or more, and its class plane facing the face's carrier's way.
     const planeOf = new Map<Face, Constraint>();
     for (const f of mesh.faces.values()) {

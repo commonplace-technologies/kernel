@@ -28,18 +28,18 @@ const DEFAULT_RELEASE_RATIO = 2;
 let releaseRatio = DEFAULT_RELEASE_RATIO;
 
 /**
- * The ratio of the release band to the join band. Not yet a public setting
- * (its name waits on the owner); tests set it here.
+ * How long a class holds: the ratio of the release band to the join band
+ * (ADR-310 D2). Not public yet; tests set it here.
  * @internal
  */
-export function aliasReleaseRatio(): number { return releaseRatio; }
+export function aliasHoldRatio(): number { return releaseRatio; }
 
 /**
- * Set {@link aliasReleaseRatio}; `undefined` restores the default. A ratio
+ * Set {@link aliasHoldRatio}; `undefined` restores the default. A ratio
  * below 1 is read as 1 (release can never come before join).
  * @internal
  */
-export function setAliasReleaseRatio(ratio: number | undefined): void {
+export function setAliasHoldRatio(ratio: number | undefined): void {
     releaseRatio = ratio === undefined || !Number.isFinite(ratio) ? DEFAULT_RELEASE_RATIO : Math.max(1, ratio);
 }
 

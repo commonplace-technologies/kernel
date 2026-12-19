@@ -100,7 +100,4 @@ save) are tested on the class table alone.
 
 ## Open for the owner
 
-- The name of the host setting for the release ratio (`aliasReleaseRatio`
-  proposed; `aliasHoldRatio` offered, since `release` also names letting
-  go of ghosts).
 - Whether 2 is the right default: no corpus measurement yet.
