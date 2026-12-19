@@ -169,9 +169,10 @@ export function saveMesh(model: Model | HalfEdgeMesh): MeshDocument {
  * form once and shares it (`carrierTableToJSON`), and a host writing into
  * its document must not write into the model.
  */
-function ownCarriers(json: Record<string, unknown>): Record<string, unknown> {
+function ownCarriers<T extends Record<string, unknown>>(json: T): T {
     for (const key of ['carriers', 'carrierOfFace', 'carrierOfHalfEdge']) {
-        if (Array.isArray(json[key])) json[key] = structuredClone(json[key]);
+        const records = json[key];
+        if (Array.isArray(records)) (json as Record<string, unknown>)[key] = records.map((r: Record<string, unknown>) => JSON.parse(JSON.stringify(r)) as unknown);
     }
     return json;
 }
