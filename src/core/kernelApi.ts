@@ -19,7 +19,7 @@ import { unfoldFaces, type Pattern as PatternImpl, type UnfoldOptions as UnfoldO
 import { paperModel as paperModelImpl, type PaperModel as PaperModelImpl, type PaperOptions as PaperOptionsImpl } from './analysis/PaperCraft';
 import { pageSVG, pagesPDF } from './analysis/PaperOutput';
 import type { Model } from './Model';
-import { acceptsModel, meshOf } from './half-edge/ModelTable';
+import { meshOf } from './half-edge/ModelTable';
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import { kernelQuery } from './half-edge/KernelQuery';
 import { kernelTessellation as kernelTessellationImpl } from './half-edge/KernelTessellation';
@@ -278,7 +278,7 @@ export const transformEntities = namedVerb<TransformEntitiesParams, TransformVal
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const planTransform = acceptsModel(planTransformImpl);
+export function planTransform(model: Model | HalfEdgeMesh, params: TransformParamsImpl, options?: TransformOptionsImpl): ReturnType<typeof planTransformImpl> { return planTransformImpl(meshOf(model), params, options); }
 
 /**
  * The refusal codes of {@link transformEntities} and {@link planTransform}.
@@ -868,7 +868,7 @@ export function validate(model: Model | HalfEdgeMesh, options: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const isMeshClosed = acceptsModel(isMeshClosedImpl);
+export function isMeshClosed(model: Model | HalfEdgeMesh): boolean { return isMeshClosedImpl(meshOf(model)); }
 
 /**
  * V, E, F, H, shells and genus, for the Euler-Poincaré check.
@@ -877,7 +877,7 @@ export const isMeshClosed = acceptsModel(isMeshClosedImpl);
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeEulerPoincareCounts = acceptsModel(computeEulerPoincareCountsImpl);
+export function computeEulerPoincareCounts(model: Model | HalfEdgeMesh): ReturnType<typeof computeEulerPoincareCountsImpl> { return computeEulerPoincareCountsImpl(meshOf(model)); }
 
 /**
  * The signed volume a closed mesh encloses.
@@ -886,7 +886,7 @@ export const computeEulerPoincareCounts = acceptsModel(computeEulerPoincareCount
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeSignedVolume = acceptsModel(computeSignedVolumeImpl);
+export function computeSignedVolume(model: Model | HalfEdgeMesh): number { return computeSignedVolumeImpl(meshOf(model)); }
 
 /**
  * Volume, area, centroid and inertia.
@@ -895,7 +895,7 @@ export const computeSignedVolume = acceptsModel(computeSignedVolumeImpl);
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeMassProperties = acceptsModel(computeMassPropertiesImpl);
+export function computeMassProperties(model: Model | HalfEdgeMesh, options?: Parameters<typeof computeMassPropertiesImpl>[1]): MassPropertiesResultImpl { return computeMassPropertiesImpl(meshOf(model), options); }
 
 /**
  * What `computeMassProperties` returns.
