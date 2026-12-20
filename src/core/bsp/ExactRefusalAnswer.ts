@@ -59,7 +59,7 @@ export function exactRefusalAnswer(
     op: BooleanOp, a: HalfEdgeMesh, b: HalfEdgeMesh, engine: BooleanEngineReport,
     fallback: ((options: BooleanOptions) => BooleanResult) | null, options: BooleanOptions,
     tally: Pick<BspEngineTally, 'fallback' | 'refused'>, contained: () => BooleanResult,
-    swapped: { exact: () => BooleanResult | null; fallback: (options: BooleanOptions) => BooleanResult } | null = null,
+    swapped: { exact: () => BooleanResult | string | null; fallback: (options: BooleanOptions) => BooleanResult } | null = null,
     callerLinear: number | null = null,
 ): BooleanResult {
     const code = engine.exactRefusal;
@@ -95,9 +95,13 @@ export function exactRefusalAnswer(
     // A union or intersection asked once more with its operands swapped: the exact engine, then the BSP engine.
     // A BSP soup that did not close in one order is not asked again in the
     // other (it costs as much again and has not closed there either).
+    // The exact engine's refusal code the other way round, where it refused there too.
+    let swappedCode: string | undefined;
     const swappedAnswer = (bspFailed: boolean): BooleanResult | null => {
         if (!swapped) return null;
-        const exact = swapped.exact();
+        const asked = swapped.exact();
+        const exact = typeof asked === 'string' ? null : asked;
+        if (typeof asked === 'string') swappedCode = asked;
         if (exact || !fallback || bspFailed) return exact;
         const other = run(swapped.fallback);
         return other.facetFree ? other.r : null;
@@ -106,10 +110,15 @@ export function exactRefusalAnswer(
         const other = swappedAnswer(bspFailed);
         if (other) return other;
         tally.refused[why] = (tally.refused[why] ?? 0) + 1;
+        // Both orders' codes, in one order whichever came first, so a union
+        // or intersection refuses in the same words both ways round (fuzz
+        // hunt 4293349a53: seams crossing at a touch one way, a seam's
+        // halves running the same way the other).
+        const codes = [code, swappedCode].filter((c): c is string => c !== undefined).sort();
         // Seams that cross where the solids touch, which the BSP engine's
         // soup does not close either: the result would touch itself there.
-        if (bspFailed && code === 'sew:seams-cross') return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
-        const said = exactRefusalSaid(code);
+        if (bspFailed && codes.includes('sew:seams-cross')) return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
+        const said = codes.map(exactRefusalSaid).find((r) => r !== null);
         if (said) return said;
         return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.exact-refused')), engine: unfaithful ? { ...engine, fallbackRefusal: unfaithful } : engine };
     };
