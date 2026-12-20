@@ -49,12 +49,13 @@
  * leaving the bounded face ALIVE with a broken `.next` loop and a
  * dangling rail descriptor (the identical earlier corruption shape).
  */
-import { tallyEngine } from '../arrangement/EngineTally';
+import { engineTallyOn, tallyEngine } from '../arrangement/EngineTally';
 import { detachWire, isDetachedWire, removeFromRing } from '../half-edge/VertexRing';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { MergeController } from './MergeController';
+import { eraseFreeWires } from './WireErase';
 import { deletePair, demoteFaceToWires, unthreadWirePair } from '../half-edge/WireSurgery';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
@@ -116,12 +117,43 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
     // legacy path runs unchanged — when any target is off-plane/curved,
     // or the plane fails the purity gate (solids, entangled 3D geometry).
     const routed = tryArrangementErase(mesh, ids, keepUnhealed);
-    tallyEngine(routed ? 'erase:routed' : 'erase:legacy');
-    if (routed) {
-        routed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
-        return routed;
+    if (!routed) {
+        // Plan 080 P4: free wires bound no face; taking them out is a plain kill.
+        const wires = eraseFreeWires(mesh, ids, keepUnhealed);
+        if (wires) {
+            tallyEngine('erase:wire');
+            return wires;
+        }
+        tallyEngine('erase:legacy');
+        if (engineTallyOn()) tallyEngine(`erase:legacy:${legacyEraseKinds(mesh, ids)}`);
+        return legacyEraseEdges(mesh, ids, keepUnhealed);
     }
-    return legacyEraseEdges(mesh, ids, keepUnhealed);
+    tallyEngine('erase:routed');
+    routed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
+    return routed;
+}
+
+/**
+ * The kinds of edge `ids` names, for the engine tally of an erase that
+ * reached {@link legacyEraseEdges} (plan 080 P4 retires it kind by kind).
+ */
+function legacyEraseKinds(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): string {
+    const kinds = new Set<string>();
+    const tol = planeTolerance(mesh, []);
+    const flat = (f: Face) => f.surface.kind === 'planar' || isEffectivelyPlanar(mesh, f);
+    for (const id of ids) {
+        const he = mesh.halfEdges.get(id);
+        if (!he) continue;
+        const a = he.face, b = he.twin?.face ?? null;
+        if (edgeStoresRadialRing(he)) kinds.add('radial');
+        else if (he.curve.type !== 'line') kinds.add('curved');
+        else if (!a && !b) kinds.add('wire');
+        else if (!a || !b) kinds.add('open');
+        else if (a === b) kinds.add('same-face');
+        else if (!flat(a) || !flat(b)) kinds.add('nonflat-face');
+        else kinds.add(facesShareClusterPlane(mesh, a, b, tol) ? 'coplanar' : 'angled');
+    }
+    return [...kinds].sort().join('+') || 'none';
 }
 
 /**

@@ -135,6 +135,7 @@
     "../src/core/controller/MergeController.ts",
     "../src/core/controller/PointDraw.ts",
     "../src/core/controller/RectangleDraw.ts",
+    "../src/core/controller/WireErase.ts",
     "../src/core/controller/RectangleDraw.soakFinds.testutil.ts",
     "../src/core/controller/DrawCommit.soakFinds.testutil.ts",
     "../src/core/controller/soakFindChecks.testutil.ts",
