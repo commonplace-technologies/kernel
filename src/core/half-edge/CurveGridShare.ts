@@ -68,7 +68,10 @@ export function overShareLimit(halfEdges: readonly Record<string, unknown>[], us
     return total > CURVE_GRID_SHARE_NUMBERS;
 }
 
-/** Whether a mesh JSON writes its edge curves' surfaces once, in `curveGrids` ({@link shareCurveGrids}). */
+/**
+ * Whether a mesh JSON writes its edge curves' surfaces once, in `curveGrids` ({@link shareCurveGrids}).
+ * @internal
+ */
 export function sharesCurveGrids(data: unknown): boolean {
     return typeof data === 'object' && data !== null && Array.isArray((data as { curveGrids?: unknown }).curveGrids);
 }
