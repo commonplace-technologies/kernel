@@ -50,6 +50,7 @@ export const EXEMPTIONS = [
     { rules: ['H5'], owners: ['StockForm'], reason: 'The material-library file format keeps its field names, as the *JSON model format does.' },
     { rules: ['C10', 'H5'], names: ['(develop)', '(meshVerbContext)', '(viewDrawing)', '(develop): none', '(meshVerbContext): none', '(viewDrawing): none'], reason: 'Model | HalfEdgeMesh: a host may still pass the mesh where it now passes the model, until the removal release takes the mesh out (plan: the model behind a handle, M8).' },
     { rules: ['C10', 'H5'], names: ['(writeStep)', 'StlWriteBody', '(writeStep): none', 'StlWriteBody: none'], reason: 'PlacedModel | Body: a writer still takes a body of the older shape (a mesh) beside a placed model, until the removal release takes the mesh out (plan: the model behind a handle, M8).' },
+    { rules: ['C10', 'H5'], names: ['(renderImage)', '(renderImage): none'], reason: 'RenderModel | RenderBody: the MCP picture still takes a model of the older shape (a mesh) beside a model, until the removal release takes the mesh out (plan: the model behind a handle, M8).' },
     { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
 ];
 

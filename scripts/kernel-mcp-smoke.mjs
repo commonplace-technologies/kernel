@@ -5,7 +5,7 @@
 //
 // Makes an empty project in a temp directory whose node_modules holds the
 // three built packages and the packages their manifests name, and nothing
-// else of this repo. Then starts the package's command on a new model file,
+// else of this repo. Then starts the package's command on a new scene file,
 // speaks MCP to it over stdio (initialize, list the tools, build a box with a
 // hole, look at it, export STEP, save) and checks each answer and file.
 import { spawn } from 'node:child_process';
@@ -42,9 +42,9 @@ try {
     }
     const mcp = JSON.parse(readFileSync(join(ROOT, 'dist-kernel-mcp/package.json'), 'utf8'));
     const command = join(modules, mcp.name, Object.values(mcp.bin)[0]);
-    const model = join(project, 'model.json');
+    const sceneFile = join(project, 'scene.json');
 
-    const child = spawn(process.execPath, [command, model], { cwd: project, stdio: ['pipe', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [command, sceneFile], { cwd: project, stdio: ['pipe', 'pipe', 'inherit'] });
     const lines = createInterface({ input: child.stdout });
     const waiting = new Map();
     lines.on('line', (line) => {
@@ -69,37 +69,37 @@ try {
     if (init.result?.serverInfo?.version !== mcp.version) fail(`serverInfo.version is ${init.result?.serverInfo?.version}, not ${mcp.version}`);
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
     const tools = (await rpc('tools/list')).result.tools.map((t) => t.name);
-    for (const name of ['make_box', 'offset', 'combine', 'view', 'export_model', 'save']) if (!tools.includes(name)) fail(`no tool ${name}`);
+    for (const name of ['make_box', 'offset', 'combine', 'view', 'export_scene', 'save']) if (!tools.includes(name)) fail(`no tool ${name}`);
 
     await call('make_box', { corner: [0, 0, 0], size: [2, 2, 1] });
-    await call('make_cylinder', { body: 'cutter', center: [1, 1, -1], radius: 0.4, height: 3 });
-    const cut = await call('combine', { op: 'subtract', body: 'main', other: 'cutter' });
-    const volume = cut.structuredContent.body.volume;
+    await call('make_cylinder', { model: 'cutter', center: [1, 1, -1], radius: 0.4, height: 3 });
+    const cut = await call('combine', { op: 'subtract', model: 'main', other: 'cutter' });
+    const volume = cut.structuredContent.model.volume;
     if (Math.abs(volume - (4 - Math.PI * 0.16)) > 1e-4) fail(`volume ${volume}`);
     const view = await call('view', { size: 160 });
     if (view.content[0].type !== 'image' || view.content[0].mimeType !== 'image/png') fail('view sent no PNG');
-    const step = await call('export_model', { format: 'step' });
+    const step = await call('export_scene', { format: 'step' });
     if (!readFileSync(step.structuredContent.file, 'utf8').startsWith('ISO-10303-21;')) fail('the STEP file is not STEP');
     await call('save');
-    const saved = JSON.parse(readFileSync(model, 'utf8'));
-    if (saved.bodies?.length !== 1) fail(`saved ${saved.bodies?.length} bodies`);
+    const saved = JSON.parse(readFileSync(sceneFile, 'utf8'));
+    if (saved.models?.length !== 1) fail(`saved ${saved.models?.length} models`);
     child.stdin.end();
     await new Promise((done) => child.on('exit', done));
-    console.log(`kernel-mcp-smoke: ${mcp.name}@${mcp.version} served ${tools.length} tools; built, viewed, exported and saved a model.`);
+    console.log(`kernel-mcp-smoke: ${mcp.name}@${mcp.version} served ${tools.length} tools; built, viewed, exported and saved a scene.`);
 
     // The library entry: a host that carries the messages itself, keeping
     // files in memory as a browser page does.
     writeFileSync(join(project, 'library.mjs'), `
 import { deflateSync } from 'node:zlib';
 import { loadKernel } from '@commonplace-technologies/kernel';
-import { createServer, encodePng, Model } from '${mcp.name}';
+import { createServer, encodePng, Scene } from '${mcp.name}';
 await loadKernel();
 const files = new Map();
-const model = new Model();
+const scene = new Scene();
 const server = createServer({
-    model, path: 'model.json', editable: true,
-    save: async () => { files.set('model.json', JSON.stringify(model.toFile())); },
-    writeExport: async (asked, suffix, data) => { const name = asked ?? 'model.' + suffix; files.set(name, data); return name; },
+    scene, path: 'scene.json', editable: true,
+    save: async () => { files.set('scene.json', JSON.stringify(scene.toFile())); },
+    writeExport: async (asked, suffix, data) => { const name = asked ?? 'scene.' + suffix; files.set(name, data); return name; },
     encodePng: async (raster) => encodePng(raster, (raw) => new Uint8Array(deflateSync(raw))),
 });
 let id = 0;
@@ -113,10 +113,10 @@ const listed = await server.handle({ jsonrpc: '2.0', id: ++id, method: 'tools/li
 await call('make_box', { corner: [0, 0, 0], size: [2, 2, 1] });
 const view = await call('view', { size: 128 });
 if (view.content[0].mimeType !== 'image/png') throw new Error('view sent no PNG');
-await call('export_model', { format: 'step' });
+await call('export_scene', { format: 'step' });
 await call('save');
-if (!String(files.get('model.step')).startsWith('ISO-10303-21;')) throw new Error('no STEP export: ' + [...files.keys()]);
-if (!files.has('model.json')) throw new Error('nothing saved');
+if (!String(files.get('scene.step')).startsWith('ISO-10303-21;')) throw new Error('no STEP export: ' + [...files.keys()]);
+if (!files.has('scene.json')) throw new Error('nothing saved');
 process.stdout.write(String(listed.result.tools.length));
 `);
     const served = await new Promise((done, reject) => {
