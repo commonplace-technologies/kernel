@@ -38,6 +38,8 @@ import { hypot3 } from '../math/hypot';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceLineageLog } from './FaceLineage';
 import { isFlatFace } from './FlatFace';
+import { FaceLoopCorruption } from './DegeneracyErrors';
+import { VertexRingCorruption } from './VertexRingWalk';
 import { CarrierTable, sameCarrierTable, type Carrier, type LineCarrier, type PlaneCarrier } from './CarrierTable';
 import { JournalMap, JournaledFace, JournaledHalfEdge, JournaledVertex, type JournalReader } from './KernelJournal';
 import { ringNext } from './VertexRing';
@@ -616,8 +618,18 @@ function lineHost(
  * @internal
  */
 export function syncCarriers(mesh: HalfEdgeMesh, before: CarrierTable, log: FaceLineageLog | null): boolean {
-    const { dirt, readings } = readDirt(mesh);
-    const next = syncedCarriers(mesh, before, log, dirt, readings);
+    let next: CarrierTable;
+    try {
+        const { dirt, readings } = readDirt(mesh);
+        next = syncedCarriers(mesh, before, log, dirt, readings);
+    } catch (e) {
+        if (!(e instanceof FaceLoopCorruption || e instanceof VertexRingCorruption)) throw e;
+        // A step that broke a face loop or a vertex ring is the gate's
+        // to refuse (ADR-080 W13), which runs after this pass: the table
+        // stays as it was, and the next sync reads the model whole.
+        memos.delete(mesh);
+        return false;
+    }
     if (sameCarrierTable(next, mesh.records.carriers)) return false;
     mesh.records.carriers = next;
     return true;
