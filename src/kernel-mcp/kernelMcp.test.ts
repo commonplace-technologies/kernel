@@ -428,3 +428,24 @@ describe('kernel MCP tools name their fields as the kernel does', () => {
     });
 });
 
+
+describe('kernel MCP tools describe every field', () => {
+    it('gives every field, at any depth, a description', async () => {
+        const server = createServer({ scene: new Scene(), path: join(tmpdir(), 'kernel-mcp-d'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
+        const tools = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })) as any).result.tools as { name: string; inputSchema: unknown }[];
+        const bare: string[] = [];
+        const walk = (schema: any, path: string, inBranch: boolean): void => {
+            if (!schema || typeof schema !== 'object') return;
+            for (const [field, s] of Object.entries<any>(schema.properties ?? {})) {
+                const at = `${path}.${field}`;
+                // A shape's own `kind` is named by its value.
+                if (!s.description && !(inBranch && field === 'kind')) bare.push(at);
+                for (const b of [...(s.anyOf ?? []), ...(s.oneOf ?? [])]) walk(b, at, true);
+                if (s.properties) walk(s, at, false);
+                if (s.items?.properties) walk(s.items, `${at}[]`, false);
+            }
+        };
+        for (const t of tools) walk(t.inputSchema, t.name, false);
+        expect(bare).toEqual([]);
+    });
+});
