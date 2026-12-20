@@ -16,6 +16,7 @@
  */
 import { Vector3 } from '../math/linear';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
+import { getLinearRel } from './useExactTopology';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { aliasHoldRatio } from './CarrierAliases';
 import { carrierBand } from './CarrierSync';
@@ -58,23 +59,34 @@ function leastMove(p: Vector3, cs: readonly Constraint[]): Vector3 | null {
 }
 
 /**
- * Whether some carrier of `mesh`'s alias classes lies farther than the
- * weld from its class's plane: one the class holds past where the Boolean
- * would join it, so {@link snapAliasedFaces} has work to do.
+ * The gap below which a class member already lies on its class's plane:
+ * the resolution of the model's size (`RESOLUTION_REL` where the weld is
+ * `LINEAR_REL`), far above rounding and far below the weld. Below it
+ * nothing moves, so rounding that differs from one frame to the next
+ * (a rigid move of the model) moves nothing in one frame only.
+ */
+function stillBand(band: number): number {
+    return band * (RESOLUTION_REL / getLinearRel());
+}
+
+/**
+ * Whether some carrier of `mesh`'s alias classes lies off its class's
+ * plane by more than rounding ({@link stillBand}), so
+ * {@link snapAliasedFaces} has work to do. Within the weld too: a member
+ * the move step of a model put nearer its root than the weld must snap
+ * as it would where it is held farther, or the Boolean differs by frame.
  * @internal
  */
 export function aliasSnapPending(mesh: HalfEdgeMesh): boolean {
     const t = mesh.records.carriers;
     if (t.empty) return false;
-    // Within the weld the Boolean reads the faces as one plane itself (ADR-309): only a member
-    // held past it needs the move.
     const band = carrierBand(mesh);
     for (const c of t.carriers.values()) {
         if (c.kind !== 'plane' || c.ghost || c.alias === undefined || c.alias === c.id) continue;
         const root = t.plane(c.alias);
         if (!root || root.ghost) continue;
         const way = root.normal[0] * c.normal[0] + root.normal[1] * c.normal[1] + root.normal[2] * c.normal[2] >= 0 ? 1 : -1;
-        if (Math.abs(way * c.offset - root.offset) > band) return true;
+        if (Math.abs(way * c.offset - root.offset) > stillBand(band)) return true;
     }
     return false;
 }
@@ -89,6 +101,7 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
     const t = mesh.records.carriers;
     const band = carrierBand(mesh);
     const release = band * aliasHoldRatio();
+    const still = stillBand(band);
     // Each face of a class of two or more, and its class plane facing the face's carrier's way.
     const planeOf = new Map<Face, Constraint>();
     for (const f of mesh.faces.values()) {
@@ -115,6 +128,7 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
             planesAt.set(v, list);
         }
     }
+    const shortest = shortestEdges(mesh, planesAt);
     const moved = new Set<Vertex>();
     let farthest = 0;
     for (const [v, cs] of planesAt) {
@@ -122,7 +136,7 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
         const delta = leastMove(v.position, cs);
         if (!delta) continue;
         const len = delta.length();
-        if (len === 0 || len > release) continue;
+        if (len <= still || len > release || len * CRUSH_RATIO >= (shortest.get(v) ?? Infinity)) continue;
         v.position = v.position.clone().add(delta);
         moved.add(v);
         farthest = Math.max(farthest, len);
@@ -130,6 +144,27 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
     if (moved.size === 0) return 0;
     reindex(mesh, moved);
     return farthest;
+}
+
+/**
+ * How many times its move a vertex's shortest edge must be for the vertex
+ * to snap. The snap mends drift; it never crushes a feature smaller than
+ * the weld (a 0.1 mm block cut from a 300 m site, ADR-126's local
+ * tolerance), whose opposite faces the alias pass may class together.
+ */
+const CRUSH_RATIO = 10;
+
+/** The length of the shortest edge at each vertex of `at`. */
+function shortestEdges(mesh: HalfEdgeMesh, at: ReadonlyMap<Vertex, unknown>): Map<Vertex, number> {
+    const out = new Map<Vertex, number>();
+    for (const h of mesh.halfEdges.values()) {
+        if (!h.twin) continue;
+        const a = h.twin.vertex, b = h.vertex;
+        if (!at.has(a) && !at.has(b)) continue;
+        const len = a.position.distanceTo(b.position);
+        for (const v of [a, b]) if (at.has(v) && len < (out.get(v) ?? Infinity)) out.set(v, len);
+    }
+    return out;
 }
 
 /** The index entries of what moved: the vertices, the edges at them and the faces round those. */
