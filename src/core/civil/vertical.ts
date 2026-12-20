@@ -13,7 +13,8 @@
  * Grades are rises over runs (0.02 = 2%); curvature is signed, + for a sag
  * (concave up).
  */
-import { CivilRefusal, finite } from './refusal';
+import { civilRefusal, finite } from './refusal';
+import { say } from '../messages/say';
 
 /**
  * The kinds of profile curve `IfcAlignmentVerticalSegment` names.
@@ -75,7 +76,7 @@ export interface ProfilePiece { from: number; length: number; at(x: number): Pro
 export function verticalPiece(v: VerticalSegment, i: number): ProfilePiece {
     const from = finite(v.startDistAlong, 'startDistAlong', i);
     const L = finite(v.horizontalLength, 'horizontalLength', i);
-    if (!(L >= 0)) throw new CivilRefusal('bad-input', 'a negative horizontal length', i);
+    if (!(L >= 0)) throw civilRefusal('bad-input', say('civil.negative-length#horizontal', { segment: i }), i);
     const h0 = finite(v.startHeight, 'startHeight', i), g0 = finite(v.startGradient, 'startGradient', i);
     switch (v.kind) {
         case 'CONSTANTGRADIENT':
@@ -103,8 +104,8 @@ export function verticalPiece(v: VerticalSegment, i: number): ProfilePiece {
             };
         }
         case 'CLOTHOID':
-            throw new CivilRefusal('not-yet', 'a vertical clothoid: IFC 4.3 states one radius, too few to fix it', i);
+            throw civilRefusal('not-yet', say('civil.vertical-clothoid', { segment: i }), i);
         default:
-            throw new CivilRefusal('unknown-kind', `vertical segment kind ${(v as { kind: string }).kind}`, i);
+            throw civilRefusal('unknown-kind', say('civil.unknown-kind', { part: 'vertical', segment: i, kind: (v as { kind: string }).kind }), i);
     }
 }
