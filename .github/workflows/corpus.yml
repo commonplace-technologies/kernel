@@ -83,11 +83,13 @@ jobs:
       # which the runner's 7z extracts; the archive is dropped once its models
       # are out, so the cache holds the models only. A source that does not
       # answer marks the suite source down (fetch.mjs): its cases are
-      # reported skipped, and nothing is saved to the cache.
+      # reported skipped, and nothing is saved to the cache. Before that, the
+      # file is asked of the mirror, when the read token for it is set.
       - name: Fetch the models
         if: matrix.suite != 'occt-boolean'
         env:
-          CORPUS_MIRROR: ${{ vars.CORPUS_MIRROR }}
+          # The private mirror (commonplace-technologies/corpus-mirror), asked only with its read token.
+          CORPUS_MIRROR: ${{ secrets.CORPUS_MIRROR_TOKEN && 'https://api.github.com/repos/commonplace-technologies/corpus-mirror/contents' || vars.CORPUS_MIRROR }}
           CORPUS_MIRROR_TOKEN: ${{ secrets.CORPUS_MIRROR_TOKEN }}
         run: node scripts/corpus/fetch.mjs ${{ matrix.suite }} --drop-archives
 
