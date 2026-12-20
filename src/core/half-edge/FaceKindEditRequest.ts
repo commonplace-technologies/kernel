@@ -27,6 +27,7 @@
 
 import type { FaceSurfaceKind } from './FaceSurface';
 import type { EditAnalysis, EditProposal, ConstraintViolation } from './FaceKindInvariantPolicy';
+import { say, sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
  * The three ways the user can resolve a confirmation modal.
@@ -130,18 +131,11 @@ export interface FaceKindEditRequest {
  *
  * @internal
  */
-export const FACE_KIND_LABELS: Record<FaceSurfaceKind, string> = {
-    'planar': 'planar',
-    'ruled': 'ruled surface',
-    'ruled-chain': 'ruled surface',
-    'developable-bezier': 'developable surface',
-    'tangent-developable': 'tangent-developable surface',
-    'rational-bezier-bicubic-patch': 'Bézier patch',
-    'nurbs-surface-bicubic': 'NURBS surface',
-    'host-patch': 'patch on a curved wall',
-    'trimmed-rail': 'trimmed curved surface',
-    'trimmed-patch': 'trimmed freeform surface',
-};
+export const FACE_KIND_LABELS: Record<FaceSurfaceKind, string> = Object.fromEntries(
+    (['planar', 'ruled', 'ruled-chain', 'developable-bezier', 'tangent-developable', 'rational-bezier-bicubic-patch',
+        'nurbs-surface-bicubic', 'host-patch', 'trimmed-rail', 'trimmed-patch'] as const)
+        .map((k) => [k, sentencesAtLoad(say(`term.face-kind-${k}`))]),
+) as Record<FaceSurfaceKind, string>;
 
 /**
  * Human-readable label for a face-surface kind, falling back to the raw

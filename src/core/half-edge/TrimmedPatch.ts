@@ -72,6 +72,7 @@ import { KeyWriter } from '../math/FaceContentKey';
 import { RING_DIGEST, sameRingKey, writeRingKey } from './TrimmedPatchRingKey';
 import { surfacePartialsInto, surfacePointInto } from '../math/SurfaceEvalInto';
 import { RENDER_CELL_ASPECT, TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
+import { say, sentences } from '../messages/say';
 
 // ─── Tolerances ──────────────────────────────────────────────────────
 
@@ -1260,8 +1261,7 @@ function analyzeEdit(face: Face, edit: TopologyEdit): EditAnalysis {
         resultKind: 'trimmed-patch',
         brokenInvariants: [{ invariant: 'patch-surface-incidence', severity: 'error', detail }],
         permitted: 'reject',
-        userExplanation:
-            'This would pull a curved face off the surface it lies on. Move the whole solid instead.',
+        userExplanation: sentences(say('face-kind.patch-lift')),
     });
     switch (edit.kind) {
         case 'translate-vertex':

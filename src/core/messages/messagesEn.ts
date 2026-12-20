@@ -30,6 +30,7 @@ import { FOLD_EN } from './en/fold';
 import { COURSES_EN } from './en/courses';
 import { WALLS_EN } from './en/walls';
 import { IMPORT_EN } from './en/import';
+import { FACE_KINDS_EN } from './en/faceKinds';
 
 /**
  * The English catalog.
@@ -49,6 +50,7 @@ export const MESSAGES_EN = {
     ...COURSES_EN,
     ...WALLS_EN,
     ...IMPORT_EN,
+    ...FACE_KINDS_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
     'unsupported-geometry': {
         message: 'The component being edited holds no mesh, so there is nothing here to change.',

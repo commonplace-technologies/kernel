@@ -55,6 +55,7 @@ import type { FaceKindInvariantPolicy, TopologyEdit, EditAnalysis, EditProposal 
 import { isRuledSurface } from '../FaceSurface';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
 import { readRuledDevelopability } from '../RuledDevelopability';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Is `vertex` the endpoint of either rail (origin or destination of
@@ -145,9 +146,7 @@ export function analyzeRuledDevelopability(
             },
         ],
         permitted: 'confirm',
-        userExplanation:
-            `This edit twists a ${shape} face so it can no longer be unrolled flat. ` +
-            'Accept to keep it as a twisted ruled surface.',
+        userExplanation: sentences(say('face-kind.twists', { shape })),
     };
 }
 
