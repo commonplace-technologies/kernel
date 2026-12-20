@@ -5,20 +5,33 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh, draw, erase, kernelQuery, kernelTessellation, loadKernel, loadMesh, meshVerbContext, offset, planTransform,
-    saveMesh, transformEntities, validate,
+    Model,
+    draw,
+    erase,
+    loadKernel,
+    loadModel,
+    offset,
+    planTransform,
+    query,
+    redo,
+    saveModel,
+    tessellate,
+    transformEntities,
+    undo,
+    validate,
 } from '../../kernel/index';
 import { Matrix4 } from '../../kernel/math';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { kernelTessellation } from '../kernelApi';
 
 describe('docs/kernel/BUILD_A_MODELER.md', () => {
     it('draws, displays, picks, edits, undoes, saves and loads', async () => {
-        // 1. Load once, then make a model and its history.
+        // 1. Load once, then make a model, which carries its history.
         await loadKernel();
-        const mesh = new HalfEdgeMesh();
-        const ctx = meshVerbContext(mesh);
+        const model = new Model();
 
         // 2. Run a verb.
-        const box = await draw.cuboid(ctx, {
+        const box = await draw.cuboid(model, {
             base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
@@ -26,7 +39,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         expect(box.created.faces).toHaveLength(6);
 
         // 3. Display: triangles per face, polylines per edge, each with its id.
-        const tess = kernelTessellation(mesh);
+        const tess = tessellate(model);
         const frame = tess.frame({ curvature: false, faceDebug: false });
         expect(frame.faces).toHaveLength(6);
         expect(frame.edges).toHaveLength(12);
@@ -35,7 +48,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         expect(tess.frame({ curvature: false, faceDebug: false }).reemittedFaces).toHaveLength(0);
 
         // 4. Pick: a ray from the eye, in the model's frame.
-        const q = kernelQuery(mesh);
+        const q = query(model);
         const hit = q.pickFace([1, 1, 10], [0, 0, -1])!;
         expect(hit.point[2]).toBeCloseTo(2.5, 9);
         const roof = q.face(hit.faceId)!;
@@ -44,8 +57,8 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         expect(q.neighborsOfFace(hit.faceId)).toHaveLength(4);
 
         // 5. Edit what was picked: push the roof up half a unit.
-        const unpushed = JSON.stringify(saveMesh(mesh));
-        const pushed = await offset(ctx, { mode: 'push', faceIds: [hit.faceId], distance: 0.5 });
+        const unpushed = JSON.stringify(saveModel(model));
+        const pushed = await offset(model, { mode: 'push', faceIds: [hit.faceId], distance: 0.5 });
         expect(pushed.ok).toBe(true);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(3, 9);
         // The pushed face keeps its id; what the push removed is listed.
@@ -57,74 +70,71 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         expect(after.reemittedFaces.length).toBeLessThan(after.faces.length);
 
         // 6. A refusal changes nothing.
-        const before = JSON.stringify(saveMesh(mesh));
-        const refused = await offset(ctx, { mode: 'push', faceIds: ['no-such-face'], distance: 1 });
+        const before = JSON.stringify(saveModel(model));
+        const refused = await offset(model, { mode: 'push', faceIds: ['no-such-face'], distance: 1 });
         expect(refused.ok).toBe(false);
         expect(typeof refused.error?.code).toBe('string');
-        expect(JSON.stringify(saveMesh(mesh))).toBe(before);
+        expect(JSON.stringify(saveModel(model))).toBe(before);
 
         // 7. Undo and redo, one verb a step.
-        expect(ctx.commandManager.undo()).toBe(true);
+        expect(undo(model)).toBe(true);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.5, 9);
         // Exactly as before the step, ids included.
-        expect(JSON.stringify(saveMesh(mesh))).toBe(unpushed);
-        expect(ctx.commandManager.canRedo()).toBe(true);
-        expect(ctx.commandManager.redo()).toBe(true);
+        expect(JSON.stringify(saveModel(model))).toBe(unpushed);
+        expect(redo(model)).toBe(true);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(3, 9);
 
         // 8. Save and load: the ids a host holds survive.
-        const text = JSON.stringify(saveMesh(mesh));
-        const loaded = loadMesh(JSON.parse(text));
+        const text = JSON.stringify(saveModel(model));
+        const loaded = loadModel(JSON.parse(text));
         if (!loaded.ok) throw new Error(loaded.error.message);
-        expect(kernelQuery(loaded.mesh).face(hit.faceId)).not.toBeNull();
-        expect(validate(loaded.mesh, { expectClosed: true }).ok).toBe(true);
+        expect(query(loaded.model).face(hit.faceId)).not.toBeNull();
+        expect(validate(loaded.model, { expectClosed: true }).ok).toBe(true);
     });
 
     it('drags what was picked: a plan every pointer move, one step on release (step 5, TRANSFORM.md)', async () => {
         await loadKernel();
-        const mesh = new HalfEdgeMesh();
-        const ctx = meshVerbContext(mesh);
-        await draw.cuboid(ctx, {
+        const model = new Model();
+        await draw.cuboid(model, {
             base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
-        const q = kernelQuery(mesh);
+        const q = query(model);
         const hit = q.pickFace([1, 1, 10], [0, 0, -1])!;
-        const start = JSON.stringify(saveMesh(mesh));
+        const start = JSON.stringify(saveModel(model));
 
         const drag = { ids: [hit.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
-        const plan = planTransform(mesh, drag);
+        const plan = planTransform(model, drag);
         if (!('preview' in plan)) throw new Error(plan.message);
-        expect(JSON.stringify(saveMesh(mesh))).toBe(start);
+        expect(JSON.stringify(saveModel(model))).toBe(start);
         const preview = kernelTessellation(plan.preview)!.frame({ curvature: false, faceDebug: false });
         expect(preview.faces).toHaveLength(6);
         expect(kernelQuery(plan.preview)!.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.75, 9);
 
-        const done = await transformEntities(ctx, drag);
+        const done = await transformEntities(model, drag);
         expect(done.ok).toBe(true);
         expect(done.removed).toEqual(plan.removed);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.75, 9);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.faceId).toBe(hit.faceId);
-        expect(validate(mesh, { expectClosed: true }).ok).toBe(true);
-        expect(ctx.commandManager.undo()).toBe(true);
-        expect(JSON.stringify(saveMesh(mesh))).toBe(start);
+        expect(validate(model, { expectClosed: true }).ok).toBe(true);
+        expect(undo(model)).toBe(true);
+        expect(JSON.stringify(saveModel(model))).toBe(start);
     });
 
     it('erases what was picked: one undo step, naming what it removed (step 5, ERASE.md)', async () => {
-        const mesh = new HalfEdgeMesh();
-        const ctx = meshVerbContext(mesh);
-        await draw.cuboid(ctx, {
+        const model = new Model();
+        await draw.cuboid(model, {
             base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
-        const hit = kernelQuery(mesh)!.pickFace([1, 1, 10], [0, 0, -1])!;
-        const start = JSON.stringify(saveMesh(mesh));
+        const hit = query(model).pickFace([1, 1, 10], [0, 0, -1])!;
+        const start = JSON.stringify(saveModel(model));
 
-        const erased = await erase(ctx, { ids: [hit.faceId] });
+        const erased = await erase(model, { ids: [hit.faceId] });
         expect(erased.ok).toBe(true);
         expect(erased.removed.faces).toEqual([hit.faceId]);
-        expect(kernelQuery(mesh).counts().faceCount).toBe(5);
-        expect(ctx.commandManager.undo()).toBe(true);
-        expect(JSON.stringify(saveMesh(mesh))).toBe(start);
+        expect(query(model).counts().faceCount).toBe(5);
+        expect(undo(model)).toBe(true);
+        expect(JSON.stringify(saveModel(model))).toBe(start);
     });
 });

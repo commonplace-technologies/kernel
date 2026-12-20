@@ -4,8 +4,8 @@
  * of its linear part, not its largest column norm, which a shear exceeds.
  */
 import { describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from '../../math/linear';
-import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import { largestStretch, placedTolerance } from './StepExporter';
 
 /** √λmax(AᵀA) by power iteration: an oracle that shares no code with the closed form. */

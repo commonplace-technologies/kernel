@@ -16,6 +16,7 @@
  * @module
  */
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { RANK_FLOOR } from '../math/tolerances/folding';
 import { SparseNormalSolver } from './SparseNormalSolver';
 
 /**
@@ -56,24 +57,67 @@ export function solveRows(rows: readonly SparseRow[], b: readonly number[], n: n
     const entryCol = new Int32Array(count);
     const values = new Float64Array(count);
     let e = 0;
-    let largest = 0;
     rows.forEach((row, i) => {
-        let sq = 0;
         row.at.forEach((c, k) => {
             entryRow[e] = i;
             entryCol[e] = c;
             values[e++] = row.d[k];
-            sq += row.d[k] * row.d[k];
         });
-        largest = Math.max(largest, sq);
     });
-    if (!(cache.solver && cache.columns === n && cache.solver.rows === rows.length && sameArray(cache.entryRow!, entryRow) && sameArray(cache.entryCol!, entryCol))) {
-        cache.solver = new SparseNormalSolver(rows.length, n, entryRow, entryCol);
+    return solveEntries(entryRow, entryCol, values, rows.length, Float64Array.from(b), n, cache);
+}
+
+/**
+ * {@link solveRows} over `J` given as entries: `values[e]` at row
+ * `entryRow[e]`, column `entryCol[e]`, the entries grouped by row in
+ * rising row order. A caller that keeps the pattern across solves
+ * passes the same `entryRow` and `entryCol` arrays, and the pattern is
+ * not compared again.
+ * @internal
+ */
+export function solveEntries(
+    entryRow: Int32Array,
+    entryCol: Int32Array,
+    values: Float64Array,
+    rows: number,
+    b: Float64Array,
+    n: number,
+    cache: RowPatternCache,
+): Float64Array {
+    let largest = 0;
+    let sq = 0;
+    for (let e = 0; e < values.length; e++) {
+        if (e > 0 && entryRow[e] !== entryRow[e - 1]) {
+            largest = Math.max(largest, sq);
+            sq = 0;
+        }
+        sq += values[e] * values[e];
+    }
+    largest = Math.max(largest, sq);
+    const same =
+        cache.solver !== undefined &&
+        cache.columns === n &&
+        cache.solver.rows === rows &&
+        ((cache.entryRow === entryRow && cache.entryCol === entryCol) || (sameArray(cache.entryRow!, entryRow) && sameArray(cache.entryCol!, entryCol)));
+    if (!same) {
+        cache.solver = new SparseNormalSolver(rows, n, entryRow, entryCol);
         cache.entryRow = entryRow;
         cache.entryCol = entryCol;
         cache.columns = n;
     }
-    return cache.solver.solve(values, null, UNIT_ZERO * largest, Float64Array.from(b));
+    return cache.solver!.solve(values, null, UNIT_ZERO * largest, b);
+}
+
+/**
+ * The rows (by index) that depend on others, over `n` variables: `J`'s
+ * rank is the row count less theirs. Read off the sparse factor
+ * ({@link SparseNormalSolver.dependentRows}), reusing `cache`'s ordering.
+ * @internal
+ */
+export function dependentRows(rows: readonly SparseRow[], n: number, cache: RowPatternCache): number[] {
+    if (rows.length === 0) return [];
+    solveRows(rows, new Array<number>(rows.length).fill(0), n, cache);
+    return cache.solver!.dependentRows(RANK_FLOOR);
 }
 
 /**

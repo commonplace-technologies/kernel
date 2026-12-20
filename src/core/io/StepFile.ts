@@ -136,6 +136,47 @@ export function partArgs(e: StepEntity, type: string): readonly StepValue[] | un
 }
 
 /**
+ * A value's instance number when it is a reference, else null.
+ * @internal
+ */
+export const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
+
+/**
+ * A list value's items; no items when the value is not a list.
+ * @internal
+ */
+export const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
+
+/**
+ * A string value; empty when the value is not a string.
+ * @internal
+ */
+export const str = (v: StepValue | undefined): string => (v?.k === 'str' ? v.v : '');
+
+/**
+ * A STEP logical or boolean read as true unless it is `.F.` (so `.U.`
+ * and an unset value count as true).
+ * @internal
+ */
+export const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
+
+/**
+ * A number, bare or typed (`LENGTH_MEASURE(3.)`, `IFCPARAMETERVALUE(1.5)`), or null.
+ * @internal
+ */
+export const num = (v: StepValue | undefined): number | null =>
+    v?.k === 'num' ? v.v : v?.k === 'typed' && v.args[0]?.k === 'num' ? v.args[0].v : null;
+
+/**
+ * The factor of each SI prefix ISO 10303-41 names (`MILLI` = 1e-3), as
+ * STEP's `SI_UNIT` and IFC's `IfcSIUnit` both state it.
+ * @internal
+ */
+export const SI_PREFIX: Readonly<Record<string, number>> = Object.fromEntries(Object.entries({
+    EXA: 18, PETA: 15, TERA: 12, GIGA: 9, MEGA: 6, KILO: 3, HECTO: 2, DECA: 1, DECI: -1, CENTI: -2, MILLI: -3, MICRO: -6, NANO: -9, PICO: -12,
+}).map(([name, power]) => [name, 10 ** power]));
+
+/**
  * The partial type names of a complex instance's text, from just inside
  * its outer parenthesis to its end: the names at depth 0, skipping strings
  * and comments.

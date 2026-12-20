@@ -13,9 +13,9 @@
  * the grid's coordinate system; without one the x axis is the grid's.
  * @internal
  */
-import type { StepEntity, StepValue } from '../StepFile';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
-import { hypot2 } from '../../math/hypot';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { IfcUnsupported, isFalse, listOf, mul, num, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, Loop2, P2 } from './ifcProfile';
 

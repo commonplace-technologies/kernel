@@ -4,7 +4,7 @@
  * in the file's unit. What `writeDxf` writes and `readDxf` reads.
  * @internal
  */
-import type { LengthUnit } from '../../kernelShapes';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A point of the drawing, `[x, y]`.

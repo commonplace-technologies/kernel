@@ -38,6 +38,7 @@ import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import { PlaneResolveRejection, solvePlaneVertex, type PlaneRate } from './PlaneResolve';
 import { PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 import { CHAIN_TANGENT_DOT_GAP, CHAIN_TOUCH_REL } from '../math/tolerances/halfEdge';
+import { say, sentences } from '../messages/say';
 
 /**
  * An arc piece of a chain, as the planner reads it.
@@ -126,7 +127,7 @@ export function planEdgeChainOffset(
     arcs?: readonly (ArcCurve | null)[],
 ): EdgeChainOffsetPlan {
     if (points.length < 2) {
-        throw new PlaneResolveRejection('nothing-to-move', 'a chain needs at least one edge.');
+        throw new PlaneResolveRejection('nothing-to-move', sentences(say('chain.no-edges')));
     }
     if (arcs && arcs.some((a) => a)) return planCurved(points, planeNormal, arcs);
     const normal = planeNormal.clone().normalize();
@@ -136,12 +137,12 @@ export function planEdgeChainOffset(
         const d = points[i + 1].clone().sub(points[i]);
         const length = d.length();
         if (!(length > 0)) {
-            throw new PlaneResolveRejection('unsupported-face', 'an edge of the chain has no length.');
+            throw new PlaneResolveRejection('unsupported-face', sentences(say('chain.no-length')));
         }
         d.divideScalar(length);
         // In the plane, to within the kernel's planarity band over this edge.
         if (Math.abs(d.dot(normal)) * length > TOLERANCES.facePlanarity) {
-            throw new PlaneResolveRejection('unsupported-face', 'the chain does not lie in one plane.');
+            throw new PlaneResolveRejection('unsupported-face', sentences(say('chain.not-planar')));
         }
         dirs.push(d);
         sides.push(new Vector3().crossVectors(normal, d).normalize());
@@ -154,8 +155,8 @@ export function planEdgeChainOffset(
         throw new PlaneResolveRejection(
             rates.reason,
             rates.reason === 'coplanar-neighbor'
-                ? 'the chain doubles back on itself at a corner.'
-                : 'two edges of the chain are too nearly in line, in opposite directions, to miter.',
+                ? sentences(say('chain.doubles-back'))
+                : sentences(say('chain.no-miter')),
         );
     }
     const base = { points: points.map((p) => p.clone()), dirs, sides, normal };
@@ -476,13 +477,13 @@ function planCurved(
         const q = points[i + 1];
         const chord = q.distanceTo(p);
         if (!(chord > 0)) {
-            throw new PlaneResolveRejection('unsupported-face', 'an edge of the chain has no length.');
+            throw new PlaneResolveRejection('unsupported-face', sentences(say('chain.no-length')));
         }
         const curve = arcsIn[i] ?? null;
         if (!curve) {
             const d = q.clone().sub(p).divideScalar(chord);
             if (Math.abs(d.dot(normal)) * chord > TOLERANCES.facePlanarity) {
-                throw new PlaneResolveRejection('unsupported-face', 'the chain does not lie in one plane.');
+                throw new PlaneResolveRejection('unsupported-face', sentences(say('chain.not-planar')));
             }
             const side = new Vector3().crossVectors(normal, d).normalize();
             arcs.push(null);
@@ -497,17 +498,17 @@ function planCurved(
         const along = curve.normal.dot(normal);
         const tol = LINEAR_REL * Math.max(1, curve.radius, scale);
         if (1 - Math.abs(along) > PARAM_RESOLUTION || Math.abs(curve.center.clone().sub(points[0]).dot(normal)) > tol) {
-            throw new PlaneResolveRejection('unsupported-face', 'an arc of the chain does not lie in the chain\'s plane.');
+            throw new PlaneResolveRejection('unsupported-face', sentences(say('chain.arc-off-plane')));
         }
         const start = pointOnArc(curve, 0);
         const end = pointOnArc(curve, 1);
         let forward: boolean;
         if (start.distanceTo(p) <= tol && end.distanceTo(q) <= tol) forward = true;
         else if (start.distanceTo(q) <= tol && end.distanceTo(p) <= tol) forward = false;
-        else throw new PlaneResolveRejection('unsupported-face', 'an arc of the chain does not run between its corners.');
+        else throw new PlaneResolveRejection('unsupported-face', sentences(say('chain.arc-off-corners')));
         const sweep = Math.abs(curve.sweepAngle);
         if (!(sweep > 0) || sweep >= 2 * Math.PI) {
-            throw new PlaneResolveRejection('unsupported-face', 'an arc of the chain is a full circle.');
+            throw new PlaneResolveRejection('unsupported-face', sentences(say('chain.arc-full-circle')));
         }
         const rot: 1 | -1 = (Math.sign(curve.sweepAngle) || 1) * (forward ? 1 : -1) > 0 ? 1 : -1;
         const sigma: 1 | -1 = rot * along > 0 ? 1 : -1;
@@ -541,8 +542,8 @@ function planCurved(
             throw new PlaneResolveRejection(
                 solved.reason,
                 solved.reason === 'coplanar-neighbor'
-                    ? 'the chain doubles back on itself at a corner.'
-                    : 'two edges of the chain are too nearly in line, in opposite directions, to miter.',
+                    ? sentences(say('chain.doubles-back'))
+                    : sentences(say('chain.no-miter')),
             );
         }
         return solved.rate;

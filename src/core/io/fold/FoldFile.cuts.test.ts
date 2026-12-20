@@ -9,8 +9,8 @@
  * showed it.
  */
 import { describe, expect, it } from 'vitest';
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { cutApart, stripSpikes, type FoldDocument } from './FoldFile';
 import { buildFold, foldTextFor } from './foldIO';
 import { readFold } from '../../foldApi';
@@ -60,7 +60,7 @@ const slitSquare = (doubled: boolean): FoldDocument => {
 };
 
 describe('FOLD cuts', () => {
-    it('keeps a sheet cut by doubling a vertex cut: the two vertices stay two, and the cut has a face on each side only', () => {
+    it('keeps a sheet cut by doubling a vertex cut: the two vertices stay two, and the cut has a face on each side only', async () => {
         const { mesh } = built(slitSquare(true));
         expect(mesh.faces.size).toBe(4);
         expect(mesh.vertices.size).toBe(10);
@@ -68,8 +68,8 @@ describe('FOLD cuts', () => {
         expect(borderEdgesAlong(mesh, [0.1, 0.1], [0.1, 0])).toBe(2);
     });
 
-    it('names a different mesh vertex for each of the cut\'s two vertices at one point', () => {
-        const r = readFold(JSON.stringify(slitSquare(true)));
+    it('names a different mesh vertex for each of the cut\'s two vertices at one point', async () => {
+        const r = await readFold(JSON.stringify(slitSquare(true)));
         if (!r.ok) throw new Error(r.message);
         expect(r.vertexIds[5]).not.toBeNull();
         expect(r.vertexIds[9]).not.toBeNull();
@@ -77,7 +77,7 @@ describe('FOLD cuts', () => {
         expect(new Set(r.vertexIds).size).toBe(10);
     });
 
-    it('cuts the sheet along an edge the file marks cut (C), and leaves the cut\'s inner end one vertex', () => {
+    it('cuts the sheet along an edge the file marks cut (C), and leaves the cut\'s inner end one vertex', async () => {
         const { mesh, ledger } = built(slitSquare(false));
         expect(mesh.faces.size).toBe(4);
         expect(mesh.vertices.size).toBe(10);
@@ -87,14 +87,14 @@ describe('FOLD cuts', () => {
         expect(ledger.find((e) => e.subject === 'cuts')).toMatchObject({ effect: 'kept', count: 1 });
     });
 
-    it('gives each side of a cut its own copy of the vertex at its open end, in index space', () => {
+    it('gives each side of a cut its own copy of the vertex at its open end, in index space', async () => {
         const doc = slitSquare(false);
         const { faces, copies } = cutApart(doc.faces_vertices!, doc.edges_vertices as [number, number][], doc.edges_assignment!, 9, null);
         expect(copies).toEqual([5]);
         expect(faces).toEqual([[0, 5, 4, 8], [9, 1, 6, 4], [4, 6, 2, 7], [8, 4, 7, 3]]);
     });
 
-    it('reads a sheet cut through from side to side as two pieces', () => {
+    it('reads a sheet cut through from side to side as two pieces', async () => {
         // A 200 × 100 sheet cut across its middle: the two halves share the cut's two vertices.
         const { mesh } = built({
             file_spec: 1.1, frame_unit: 'mm',
@@ -109,7 +109,7 @@ describe('FOLD cuts', () => {
 });
 
 describe('FOLD face loops with slits', () => {
-    it('takes a spike out of a loop, at its start and at its end', () => {
+    it('takes a spike out of a loop, at its start and at its end', async () => {
         const taken = new Set<string>();
         expect(stripSpikes([0, 9, 8, 9, 4, 5, 0, 1], taken)).toEqual([9, 4, 5, 0]);
         expect([...taken].sort()).toEqual(['0,1', '8,9']);
@@ -118,7 +118,7 @@ describe('FOLD face loops with slits', () => {
         expect(stripSpikes([0, 1, 2, 3, 2, 1, 4, 5], new Set())).toEqual([0, 1, 4, 5]);
     });
 
-    it('reads a face whose loop runs out along a crease ending inside it and back, and leaves that crease out', () => {
+    it('reads a face whose loop runs out along a crease ending inside it and back, and leaves that crease out', async () => {
         // A diamond halved by a valley from top to bottom. The right half's
         // loop runs out from its right corner along a mountain that ends
         // inside it (0 → 1 → 0), and the left half's from its left corner (2 → 3 → 2).
@@ -138,7 +138,7 @@ describe('FOLD face loops with slits', () => {
 });
 
 describe('FOLD faces with corners in line', () => {
-    it('keeps two faces apart across a crease that runs on in line with their sides, at any turn of the sheet', () => {
+    it('keeps two faces apart across a crease that runs on in line with their sides, at any turn of the sheet', async () => {
         // Four points on one line (0–3), the crease 1–2 between them; face A
         // has 0–1–2 in line, face B 1–2–3. Triangulated, A can leave a
         // triangle of no area on the crease that joined A to B.
@@ -162,7 +162,7 @@ describe('FOLD faces with corners in line', () => {
 });
 
 describe('FOLD sheets that close on themselves', () => {
-    it('reads a square tube as one band and does not write it as a crease pattern', () => {
+    it('reads a square tube as one band and does not write it as a crease pattern', async () => {
         // Four faces round a square tube, 100 mm on a side and 100 mm long.
         const ring = [[0, 0], [100, 0], [100, 100], [0, 100]];
         const doc: FoldDocument = {

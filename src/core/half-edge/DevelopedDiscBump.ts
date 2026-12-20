@@ -49,6 +49,7 @@
  * @see ADR-026 §4c.8
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { newFace, newHalfEdge } from './KernelJournal';
 import { writeRingFromThreading } from './VertexRing';
 import { newEntityId } from './EntityId';
@@ -97,7 +98,7 @@ const developedArcUVSamples = (trim: IntrinsicCircleTrim, host: Face, dev: numbe
 
 // ─── Recognizing a disc ─────────────────────────────────────────
 
-export { developedDiscOf, type DevelopedDisc } from './DevelopedDisc';
+export { type DevelopedDisc } from './DevelopedDisc';
 
 /**
  * Is `face` the side wall of a bump — a `ruled` face whose two rails are
@@ -151,7 +152,7 @@ const FOCAL_GRID = 15;
  * evaluator reads, or never folds over the disc.
  * @internal
  */
-export function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimit | null {
+function discFocalLimit(host: Face, trim: IntrinsicCircleTrim): FocalLimit | null {
     const ring = developedArcUVSamples(trim, host, renderDeviationFor(surfaceTrimSize(trim)));
     return focalLimitOver(host, ring, [trim.uvCurve.center[0], trim.uvCurve.center[1]]);
 }
@@ -240,8 +241,7 @@ export function assertBelowFocal(host: Face, trim: IntrinsicCircleTrim | FocalLi
     if (Math.abs(o) >= limit * (1 - OFFSET_REL)) {
         throw new DevelopedTrimRejection(
             'offset-past-focal',
-            `That push is deeper than the wall's curvature allows (${limit.toPrecision(4)} here): ` +
-            'the surface would turn inside out. Try a smaller distance.',
+            sentences(say('offset-past-focal#deeper-than-curvature', { limit })),
         );
     }
 }
@@ -253,7 +253,7 @@ export function assertBelowFocal(host: Face, trim: IntrinsicCircleTrim | FocalLi
  * Newell normal the polygonal path uses do not exist).
  * @internal
  */
-export function discProbe(disc: DevelopedDisc): { origin: Vector3; front: Vector3 } | null {
+function discProbe(disc: DevelopedDisc): { origin: Vector3; front: Vector3 } | null {
     const hs = hostSurface(disc.host);
     if (!hs) return null;
     const [u, v] = disc.trim.uvCurve.center;
@@ -277,7 +277,7 @@ export function discProbe(disc: DevelopedDisc): { origin: Vector3; front: Vector
  * wall measured `+∞` (the Phase 2(b) limitation).
  * @internal
  */
-export function discWallDepth(mesh: HalfEdgeMesh, disc: DevelopedDisc, sign: 1 | -1): number {
+function discWallDepth(mesh: HalfEdgeMesh, disc: DevelopedDisc, sign: 1 | -1): number {
     const probe = discProbe(disc);
     return probe ? wallDepthFrom(mesh, probe, disc.face, disc.host.id, sign) : Infinity;
 }
@@ -368,7 +368,7 @@ function baseOffsetBelow(disc: DevelopedDisc): number | null {
  * does meet a far wall. `null` when nothing is behind the disc.
  * @internal
  */
-export function discThroughThreshold(mesh: HalfEdgeMesh, disc: DevelopedDisc): number | null {
+function discThroughThreshold(mesh: HalfEdgeMesh, disc: DevelopedDisc): number | null {
     if (disc.offset > 0) return null;
     const depth = discWallDepth(mesh, disc, -1);
     if (!Number.isFinite(depth)) return null;
@@ -382,7 +382,7 @@ export function discThroughThreshold(mesh: HalfEdgeMesh, disc: DevelopedDisc): n
  * `null` when `face` is not a developed disc.
  * @internal
  */
-export function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
+function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
     const disc = developedDiscOf(face, mesh);
     if (!disc) return null;
     const base = baseOffsetBelow(disc);
@@ -423,7 +423,7 @@ export function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number)
             return {
                 kind: 'reject',
                 code: 'reaches-far-wall',
-                reason: 'That push runs into another face. Try a smaller distance.',
+                reason: sentences(say('reaches-far-wall#push-runs-into')),
             };
         }
     }
@@ -448,7 +448,7 @@ function pastBase(mesh: HalfEdgeMesh, disc: DevelopedDisc, base: number, o1: num
     const flat = { ...disc, offset: 0 };
     const room = rest < 0 ? discThroughThreshold(mesh, flat) : discWallDepth(mesh, flat, 1);
     if (room !== null && Number.isFinite(room) && Math.abs(rest) >= room * (1 - WALL_DEPTH_REL_TOL)) {
-        if (rest > 0) return { kind: 'reject', code: 'reaches-far-wall', reason: 'That push runs into another face. Try a smaller distance.' };
+        if (rest > 0) return { kind: 'reject', code: 'reaches-far-wall', reason: sentences(say('reaches-far-wall#push-runs-into')) };
         // Through the wall it stands on: drilled, as the circle flat on its
         // wall would be (the drill takes the bump off first).
         const frame = discDrillFrame(mesh, disc.face);
@@ -471,7 +471,7 @@ function pastBase(mesh: HalfEdgeMesh, disc: DevelopedDisc, base: number, o1: num
  * the measured wall depth, and — back toward a bump's base — the base.
  * @internal
  */
-export function discDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
+function discDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
     const disc = developedDiscOf(face, mesh);
     if (!disc) return null;
     let toFront = discWallDepth(mesh, disc, 1);
@@ -508,8 +508,8 @@ interface ExtrudeOut {
     topBezierCurves?: unknown[];
 }
 
-function refuseUnsupported(detail: string): never {
-    throw new DevelopedTrimRejection('bump-unsupported', `That face cannot be offset this way: ${detail}.`);
+function refuseUnsupported(why: 'single-circle' | 'tapered' | 'zero-distance' | 'top-moves'): never {
+    throw new DevelopedTrimRejection('bump-unsupported', sentences(say('bump-unsupported#offset-why', { why })));
 }
 
 /**
@@ -523,7 +523,7 @@ function refuseUnsupported(detail: string): never {
  *   mesh is untouched.
  * @internal
  */
-export function extrudeDevelopedDisc(
+function extrudeDevelopedDisc(
     mesh: HalfEdgeMesh,
     face: Face,
     distance: number,
@@ -531,12 +531,12 @@ export function extrudeDevelopedDisc(
     scale: number = 1,
 ): Vertex[] {
     const disc = developedDiscOf(face, mesh);
-    if (!disc) refuseUnsupported('only a single circle drawn on a curved wall can be raised or recessed');
-    if (scale !== 1) refuseUnsupported('a tapered push of a circle on a curved wall is not supported');
-    if (distance === 0 || !Number.isFinite(distance)) refuseUnsupported(`the distance ${distance} is degenerate`);
+    if (!disc) refuseUnsupported('single-circle');
+    if (scale !== 1) refuseUnsupported('tapered');
+    if (distance === 0 || !Number.isFinite(distance)) refuseUnsupported('zero-distance');
     const base = baseOffsetBelow(disc);
     if (base !== null && Math.sign(distance) !== Math.sign(disc.offset - base)) {
-        refuseUnsupported('a raised circle is pushed back by moving its top, not by a new wall');
+        refuseUnsupported('top-moves');
     }
     const o1 = disc.offset + distance;
     assertBelowFocal(disc.host, disc.trim, o1);
@@ -624,7 +624,7 @@ export function extrudeDevelopedDisc(
  * Used by the re-offset executor and by the Offset tool's live drag.
  * @internal
  */
-export function setCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): void {
+function setCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): void {
     const disc = developedDiscOf(cap, mesh);
     if (!disc || cap.surface.kind !== 'host-patch') return;
     // A new record for the rim (`EdgeCurveCopy.ts`), on both its halves.
@@ -660,7 +660,7 @@ export function setCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): voi
  * @throws {DevelopedTrimRejection} as {@link planDiscOffset} refuses.
  * @internal
  */
-export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
+function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
     const plan = planDiscOffset(mesh, cap, distance);
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
@@ -681,7 +681,7 @@ export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: nu
     const holder = disc.meshHost;
     healDevelopedDisc(mesh, cap);
     const live = mesh.faces.get(holder.id);
-    if (!live) throw new DevelopedTrimRejection('bump-unsupported', 'The wall under the raised circle could not be read again.');
+    if (!live) throw new DevelopedTrimRejection('bump-unsupported', sentences(say('bump-unsupported#wall-under-raised')));
     const { disc: flat } = imprintDevelopedCircle(mesh, live, [center[0], center[1]], radius, { startAngle, relocateSeam: false });
     const rest = o1 - base;
     if (Math.abs(rest) > OFFSET_REL * Math.abs(disc.offset - base)) extrudeDevelopedDisc(mesh, flat, rest);
@@ -709,7 +709,7 @@ export function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: nu
  * way round).
  * @internal
  */
-export function checkTrimRailWall(face: Face, errors: string[]): void {
+function checkTrimRailWall(face: Face, errors: string[]): void {
     const s = face.surface;
     if (s.kind !== 'ruled') return;
     const tag = `Face ${face.id}: ruled wall with trim rails`;

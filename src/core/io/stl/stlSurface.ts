@@ -10,7 +10,7 @@
  * @internal
  */
 import { add, cross, dot, len, perpendicular, reject, scale, sub, unit, type V3 } from './stlMath';
-import { hypot2 } from '../../math/hypot';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type FitSurface =
@@ -75,49 +75,6 @@ export function surfaceNormal(s: FitSurface, p: V3): V3 {
 function radial(q: V3, axis: V3): V3 {
     const r = reject(q, axis);
     return len(r) > 0 ? unit(r) : perpendicular(axis);
-}
-
-/**
-
- * The point of `s` nearest `p`.
-
- * @internal
-
- */
-export function projectOnto(s: FitSurface, p: V3): V3 {
-    return sub(p, scale(surfaceNormal(s, p), signedDistance(s, p)));
-}
-
-/**
-
- * The surface's axis (a plane's normal; a sphere has none).
-
- * @internal
-
- */
-export function axisOf(s: FitSurface): V3 | null {
-    switch (s.type) {
-        case 'plane': return s.normal;
-        case 'sphere': return null;
-        default: return s.axis;
-    }
-}
-
-/**
-
- * A point on the axis (a plane's origin, a sphere's center).
-
- * @internal
-
- */
-export function centerOf(s: FitSurface): V3 {
-    switch (s.type) {
-        case 'plane': return s.origin;
-        case 'sphere': return s.center;
-        case 'cylinder': return s.origin;
-        case 'cone': return s.apex;
-        case 'torus': return s.center;
-    }
 }
 
 /**

@@ -43,7 +43,7 @@ type P = { x: number; y: number; z: number };
  * 5 mm budget; past it the budget is not held, and the grid is the cap.
  * @internal
  */
-export const MAX_TWIST_GRID = 256;
+const MAX_TWIST_GRID = 256;
 
 /**
  * Fraction of the budget a single row of triangles per column may spend

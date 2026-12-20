@@ -10,6 +10,7 @@ import { partArgs } from '../../StepFile';
 import type { ImportNurbsCurve } from '../importNurbs';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { hypot3 } from '../../../math/hypot';
+import type { FaceSource } from '../../../half-edge/FaceSource';
 
 /**
  * How deep a curve's basis may nest (a `TRIMMED_CURVE` of a `SURFACE_CURVE`
@@ -27,6 +28,8 @@ export const MAX_CURVE_NESTING = 32;
  */
 export class StepUnsupported extends Error {
     readonly entity: string;
+    /** The face (its reference in the shell's list) being read when this was thrown, where the reader knows it. */
+    face?: number;
     constructor(entity: string, detail = '') {
         super(`STEP ${entity}${detail ? `: ${detail}` : ''}`);
         this.entity = entity;
@@ -123,6 +126,8 @@ const knotKindOfEntity = (e: StepEntity): KnotKind | null => {
 export class StepGeometry {
     readonly file: StepFile;
     readonly scale: number;
+    /** Where the file says each face's surface came from, by face entity number (`stepFaceSources.ts`); its gap in the IR's units. */
+    faceSources: ReadonlyMap<number, FaceSource> = new Map();
     constructor(file: StepFile, scale: number) {
         this.file = file;
         this.scale = scale;
@@ -361,4 +366,14 @@ export function conicParam(f: Frame, a: number, b: number, p: Vec3): number {
     for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (angle(m) < phi) lo = m; else hi = m; }
     const s = (lo + hi) / 2;
     return q + s;
+}
+
+/**
+ * The diagonal of the box of `points`; 0 for none.
+ * @internal
+ */
+export function pointsDiagonal(points: readonly Vec3[]): number {
+    const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (const p of points) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+    return points.length ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
 }

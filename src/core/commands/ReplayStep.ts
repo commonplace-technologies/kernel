@@ -69,6 +69,13 @@ export interface MeshSide {
      * when it cannot.
      */
     restore(kernel: unknown, target: unknown): boolean;
+    /**
+     * The kernel, which stood at the restore point `from`, now stands at
+     * `to` (a state re-recorded after a pass that changed only the model's
+     * records): the point moves there, so a restore to `to` reads the
+     * journal and the other points are kept.
+     */
+    rebase?(kernel: unknown, from: unknown, to: unknown): void;
 }
 
 /**

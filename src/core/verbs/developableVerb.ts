@@ -18,6 +18,8 @@
  * it before the step).
  * @internal
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -34,7 +36,6 @@ import { VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { toleranceContext } from '../ToleranceContext';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
-import { say } from '../messages/say';
 
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 const v3 = (p: readonly [number, number, number]) => new Vector3(p[0], p[1], p[2]);
@@ -206,7 +207,7 @@ export const DEVELOPABLE_BRUSH_NAME = 'Developable Brush';
  * ADR-108 Layer 4 — what to change when the Brush's strip crosses itself.
  * @internal
  */
-export const DEVELOPABLE_BRUSH_SELF_CROSSING_HINT = 'Draw the two rails so they do not wind round each other.';
+export const DEVELOPABLE_BRUSH_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#developableBrush'));
 
 /**
  * The Brush's step module, loaded on first use (the chain decomposition

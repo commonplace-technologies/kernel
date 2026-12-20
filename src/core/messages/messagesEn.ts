@@ -17,20 +17,38 @@
  * @internal
  */
 import type { MessageCatalog } from './say';
+import { WRITERS_EN } from './en/writers';
 import { DRAW_EN } from './en/draw';
 import { SOLIDS_EN } from './en/solids';
 import { EDIT_EN } from './en/edit';
+import { READERS_EN } from './en/readers';
 import { OPERANDS_EN } from './en/operands';
+import { OFFSET_EN } from './en/offset';
+import { MATERIALS_EN } from './en/materials';
+import { BOOLEANS_EN } from './en/booleans';
+import { FOLD_EN } from './en/fold';
+import { COURSES_EN } from './en/courses';
+import { WALLS_EN } from './en/walls';
+import { IMPORT_EN } from './en/import';
 
 /**
  * The English catalog.
  * @internal
  */
 export const MESSAGES_EN = {
+    ...WRITERS_EN,
     ...DRAW_EN,
     ...SOLIDS_EN,
     ...EDIT_EN,
+    ...READERS_EN,
     ...OPERANDS_EN,
+    ...OFFSET_EN,
+    ...MATERIALS_EN,
+    ...BOOLEANS_EN,
+    ...FOLD_EN,
+    ...COURSES_EN,
+    ...WALLS_EN,
+    ...IMPORT_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
     'unsupported-geometry': {
         message: 'The component being edited holds no mesh, so there is nothing here to change.',
@@ -59,6 +77,12 @@ export const MESSAGES_EN = {
         message: '{$verb}: {$word} is given twice, in the operands and in the options; give it in the options.',
         note: 'A how-word (such as contact or imprint) was given both as an operand and as an option. verb: the verb\'s name; word: the operand name, as written in code.',
         params: { verb: 'text', word: 'text' },
+    },
+    // Boolean refusals.
+    'coincidence-contradicts': {
+        message: 'The two solids meet here in a way the kernel judged both as one point and as two points apart, so the model was left unchanged.',
+        detail: 'Move one solid so the two either meet exactly or stand clearly apart here.',
+        note: 'ADR-309: the answer would depend on how the solids are turned, so the Boolean refuses in every orientation.',
     },
     // Notices.
     'imprint.not-run': {

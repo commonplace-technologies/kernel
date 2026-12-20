@@ -41,6 +41,7 @@ import { editLane } from './EditLane';
 import { isByValueSurfaceBorne, uvCurveAt } from './CurveCarrier';
 import { sampleUVCurve, surfaceTrimSampleCount } from './SurfaceTrimSampling';
 import { boundedSegments } from '../math/curveBudget';
+import { MIN_RULED_RAIL_SAMPLES, straightRailsFlat } from './StraightRails';
 
 export { sampleUVCurve, surfaceTrimSampleCount };
 
@@ -1220,18 +1221,6 @@ export interface TessellatedFaceBoundaryAll {
 }
 
 /**
- * Minimum rail sample count for ruled-face outer-loop tessellation
- * (ADR-006 H5b). Kept in sync with `MIN_RULED_SUBDIVISIONS` in
- * `RuledSurface.ts` (a file-local constant there — duplicated here
- * rather than shared because the two modules have deliberately
- * independent tessellation paths). Eight samples per rail captures
- * moderate twist in straight-rail ruled quads at negligible cost —
- * critical for faces with holes where earcut-with-holes needs enough
- * boundary points to produce plausible triangulation across the twist.
- */
-const MIN_RULED_RAIL_SAMPLES = 8;
-
-/**
  * Like {@link tessellateFaceBoundary} but also tessellates every
  * inner loop (hole) on the face. Used by the planar-face tessellator
  * (ADR-006 H5) to produce the flat coord array + hole indices that
@@ -1318,7 +1307,7 @@ function tessellateRuledOuterLoop(
     // tessellator so both paths agree on density.
     const adaptiveA = tessellateHalfEdge(railA, maxDeviation).length;
     const adaptiveB = tessellateHalfEdge(railB, maxDeviation).length;
-    const N = Math.max(adaptiveA, adaptiveB, MIN_RULED_RAIL_SAMPLES);
+    const N = Math.max(adaptiveA, adaptiveB, straightRailsFlat(railA, railB) ? 2 : MIN_RULED_RAIL_SAMPLES); // flat: no twist to track
 
     const halfEdges = mesh.getFaceHalfEdges(face, 'outer');
     for (let i = 0; i < halfEdges.length; i++) {
@@ -1420,7 +1409,6 @@ function tessellateSingleLoop(
     }
     return { points, vertexIds };
 }
-
 
 /**
  * The middle of an arc or ellipse edge (empty for any other curve): a

@@ -95,7 +95,7 @@ import { paddedCurveBox } from './FaceBounds';
 import { clearOfCurveBox } from './EdgeCurveReach';
 import { wrapsSeam } from './ImprintSeamWrap';
 import { activeWeldTolerance } from './Cutter';
-import { intersectCurves, type CurveIntersectionUnsupportedReason, type CurveRef } from '../math/CurveIntersection';
+import { crossingWithinEnds, intersectCurves, type CurveIntersectionUnsupportedReason, type CurveRef } from '../math/CurveIntersection';
 import { curveInputOfHalfEdge, faceModel, intersectCurveFace, type FaceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import {
@@ -115,7 +115,7 @@ import { bandFeatures, cutClearOfFeatures, featuresLeftOut, hasBandFeatures, reh
 import { cutBandFeatures } from './BandFeatureCut';
 import { storeSenseAsRead, storeWalkLike } from './SelfLoopSense';
 import { collectVertexRing, isDetachedWire, writeRingFromThreading } from './VertexRing';
-import { cornersOffPlane, flatFaceNormal, outlineFlatness } from './FaceRegion';
+import { cornersOffPlane, faceHoldingWire, flatFaceNormal, outlineFlatness } from './FaceRegion';
 import { weldCornerOntoEdge, weldOpenCorners } from './FaceWeld';
 import { edgePieceHolding } from './SplitPiece';
 import { straightCopyAt } from './StraightCopy';
@@ -135,9 +135,10 @@ import { TINY } from '../math/tolerances/basis';
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
-import { linkEdgePairAtVertex } from './VertexFanSort';
-import { edgeTolerance, edgeTube } from './TouchBand';
+import { addDetachedWire, splitStretch } from './ImprintStretch';
+import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
+import { say, sentences, sentencesAtLoad } from '../messages/sayAtLoad';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -166,6 +167,21 @@ export interface ImprintCurve {
     tube?: number;
 }
 
+/** The skip reasons, in order. */
+const IMPRINT_SKIP_REASONS = [
+    'face-not-in-mesh',
+    'face-kind-unsupported',
+    'rails-not-carried',
+    'off-face',
+    'outside-face',
+    'wraps-band',
+    'band-hosts-features',
+    'edge-unreadable',
+    'runs-beside-edge',
+    'curve-unsplittable',
+    'on-boundary',
+] as const;
+
 /**
  * Why a curve did not cut a face. None of them changes anything.
  *
@@ -189,37 +205,16 @@ export interface ImprintCurve {
  * - `on-boundary`: the curve runs along the face's boundary.
  * @internal
  */
-export type ImprintSkipReason =
-    | 'face-not-in-mesh'
-    | 'face-kind-unsupported'
-    | 'rails-not-carried'
-    | 'off-face'
-    | 'outside-face'
-    | 'wraps-band'
-    | 'band-hosts-features'
-    | 'edge-unreadable'
-    | 'runs-beside-edge'
-    | 'curve-unsplittable'
-    | 'on-boundary';
+export type ImprintSkipReason = (typeof IMPRINT_SKIP_REASONS)[number];
 
 /**
  * A sentence a user can act on, per skip reason (ADR-108 D9; listed in the
  * plan's §8).
  * @internal
  */
-export const IMPRINT_SKIP_MESSAGES: Readonly<Record<ImprintSkipReason, string>> = {
-    'face-not-in-mesh': 'That face is not part of this model any more.',
-    'face-kind-unsupported': 'This kind of face (a decal or a window pane) cannot be cut yet; cut the wall it lies on, or redraw it as a flat or ruled face.',
-    'rails-not-carried': 'This curved face is built on a kind of curve that cannot be cut yet; redraw its edges as arcs or cubic curves.',
-    'off-face': 'The curve does not lie on this face.',
-    'outside-face': 'The curve lies outside this face.',
-    'wraps-band': 'The curve runs across the seam of this wall, or all the way round it along a curve the wall cannot be divided at yet. Draw the cut so it stays on one side of the seam, or cut it with a flat face.',
-    'band-hosts-features': 'The cut runs through something drawn on this wall (a circle or a window), which cannot be cut with it yet. Erase it, cut the wall, and draw it again.',
-    'edge-unreadable': 'An edge of this face could not be read. Try again once the model has finished loading.',
-    'runs-beside-edge': 'The cut runs alongside an edge of this face, too close to tell where it crosses it, but not on it.',
-    'curve-unsplittable': 'This circle crosses an edge of the face, and it cannot be cut there yet. Move it clear of the edge.',
-    'on-boundary': 'The curve runs along the edge of this face.',
-};
+export const IMPRINT_SKIP_MESSAGES: Readonly<Record<ImprintSkipReason, string>> = Object.fromEntries(
+    IMPRINT_SKIP_REASONS.map((r) => [r, sentences(say(r))]),
+) as Record<ImprintSkipReason, string>;
 
 /** @internal */
 export interface ImprintSkip {
@@ -603,12 +598,12 @@ function vertexOnBoundary(
     mesh: HalfEdgeMesh, faces: readonly Face[], p: Vector3, tol: number, own: ReadonlySet<Face>, tube = 0,
 ): Vertex | null {
     let bestV: Vertex | null = null;
-    let bestD = Math.max(tol, tube);
+    const bestD = Math.max(tol, tube);
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
-                const d = h.vertex.position.distanceTo(p);
-                if (d <= bestD) { bestD = d; bestV = h.vertex; }
+                const d = h.vertex.position.distanceTo(p); // ADR-309 D2: the vertex's own band adds, as in the sew.
+                if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p))) bestV = h.vertex;
             }
         }
     }
@@ -616,7 +611,7 @@ function vertexOnBoundary(
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
-                // An imported edge holds what lies in its tube (ADR-041(b), amended 2026-11-13).
+                if (!clearOfEnds(h, p, tol)) continue; // ADR-309 D2: the end, as the sew reads it. An imported edge holds what lies in its tube (ADR-041(b)).
                 if (!onEdgeInterior(mesh, h, p, tol, edgeTube(h)) && !(edgeTolerance(h) > 0 && onEdgeInterior(mesh, h, p, tol, Math.max(edgeTube(h), outlineFlatness(mesh, f, tol))))) continue;
                 protectNeighbor(mesh, h, own);
                 const v = mesh.splitEdge(h, splitPointOnEdgeCurve(h, originOf(h).position, h.vertex.position, p));
@@ -758,13 +753,12 @@ function cutsOf(
     const along: Array<[number, number]> = [];
     for (const loop of loopsOf(mesh, face)) {
         for (const h of loop.edges) {
-            const r = intersectCurves(
-                ref,
-                { curve: h.curve, start: originOf(h).position, end: h.vertex.position },
-                { tol, hostOf: (id) => mesh.faces.get(id) ?? null },
-            );
+            const edge: CurveRef = { curve: h.curve, start: originOf(h).position, end: h.vertex.position };
+            const r = intersectCurves(ref, edge, { tol, hostOf: (id) => mesh.faces.get(id) ?? null });
             if (r.kind !== 'ok') return unreadCrossingsSkip(r.reason);
-            for (const c of r.crossings) cuts.push({ t: c.tA, point: c.point.clone(), outer: loop.outer });
+            // A crossing past either segment's end by more than the tolerance (or the curve's or edge's tube) is none.
+            const within = Math.max(tol, ic.tube ?? 0, edgeTube(h));
+            for (const c of r.crossings) if (crossingWithinEnds(ref, edge, c, within)) cuts.push({ t: c.tA, point: c.point.clone(), outer: loop.outer });
             for (const o of r.overlaps) {
                 along.push([o.a[0], o.a[1]]);
                 cuts.push({ t: o.a[0], point: o.points[0].clone(), outer: loop.outer });
@@ -980,26 +974,25 @@ function attachRing(
     mesh.faces.set(island.id, island); pieceCutFrom(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
-    adoptHolesInside(mesh, host, island, holeLoop[0]);
     p.halfEdge = first.h1;
     q.halfEdge = second.h1;
     return [island, first.h1, second.h1];
 }
 
 /**
- * The holes of `host` that a new island (`attachRing`, `closeWireRing`,
- * a monogon) closes round go with it: a section imprinted round a bore
- * the cut had already made (NIST FTC 06: a part's section on a cutter's
- * face, its bore imprinted first) holds the bore, and a hole left in the
- * host would overlap the hole the island punched there. Holes clear of
- * the island stay. Only the island's new hole in `host` is skipped.
+ * The holes of `host` that a new island (`attachRing`, `closeWireRing`)
+ * closes around go with it (NIST FTC 06: a section imprinted around a bore
+ * the cut made first holds the bore). Holes clear of it, and its own hole
+ * in `host`, stay. Called once the island has its surface: a curved piece
+ * read as its corners' plane holds nothing off it (a sphere's cap circle
+ * stayed with the host inside a box's cut around the dome).
  */
-function adoptHolesInside(mesh: HalfEdgeMesh, host: Face, island: Face, hole: HalfEdge): void {
+function adoptHolesInside(mesh: HalfEdgeMesh, host: Face, island: Face): void {
     if (host.innerLoops.length < 2) return;
     const keep: HalfEdge[] = [];
     let moved = false;
     for (const root of host.innerLoops) {
-        if (root === hole || containment(mesh, root.vertex.position, island) !== 'inside') { keep.push(root); continue; }
+        if (root.twin?.face === island || containment(mesh, root.vertex.position, island) !== 'inside') { keep.push(root); continue; }
         island.innerLoops.push(root);
         let e: HalfEdge | null = root;
         for (let k = 0; e && k <= mesh.loopWalkBound(); k++) { e.face = island; e = e.next; if (e === root) break; }
@@ -1052,18 +1045,6 @@ function anchoredVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
         }
     }
     return false;
-}
-
-/**
- * A wire `a → b` carrying `curve`, detached (ADR-109: in both vertex rings,
- * in no face loop). Face detection does not run: a ring the wire closes is
- * made an island by {@link closeWireRing}.
- */
-function addDetachedWire(mesh: HalfEdgeMesh, a: Vertex, b: Vertex, curve: EdgeCurve): HalfEdge {
-    const { h1, h2 } = mesh.createHalfEdgePair(a, b, curve);
-    linkEdgePairAtVertex(mesh, a, h1, h2, true);
-    linkEdgePairAtVertex(mesh, b, h2, h1, true);
-    return h1;
 }
 
 /**
@@ -1124,7 +1105,6 @@ function closeWireRing(mesh: HalfEdgeMesh, host: Face, h: Host, ring: HalfEdge[]
     mesh.faces.set(island.id, island); pieceCutFrom(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
-    adoptHolesInside(mesh, host, island, holeLoop[0]);
     return island;
 }
 
@@ -1495,7 +1475,7 @@ function applyPlan(
         const vA = vertexOnBoundary(mesh, [piece], st.curve.start, tol, own, st.curve.tube);
         const vB = vertexOnBoundary(mesh, [piece], st.curve.end, tol, own, st.curve.tube);
         if (!vA || !vB || vA === vB || (st.curve.curve.type === 'line' && straightCopyAt(mesh, vA, vB, tol))) { out.skipped.push(skip('on-boundary')); continue; }
-        const he = mesh.splitFaceAlongCurve(piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
+        const he = splitStretch(mesh, piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
         for (const f of [he.face, he.twin?.face]) if (f) settle(f);
         if (!he.face) out.wires.push(he);
         out.edges.push(he);
@@ -1519,8 +1499,11 @@ function applyPlan(
             const d = v.position.distanceTo(p);
             if (d <= bestD && wireOnlyVertex(mesh, v)) { best = v; bestD = d; }
         }
-        const v = best ?? mesh.addVertex(p.clone());
-        if (!best) fresh.add(v);
+        // An end on a wire an earlier cut left in the face (its own end free): the wire split there (DeepCAD 0031-00316496).
+        const onWire = best ? undefined : mesh.spatialIndex.query(p, tol).map((c) => (c.type === 'edge' ? mesh.halfEdges.get(c.id) : undefined)).find((h) => !!h && isDetachedWire(h) && onEdgeInterior(mesh, h, p, tol) && pieces.includes(faceHoldingWire(mesh, h)!));
+        // A free end made on a flat face within the tolerance of its plane lies on it: a corner of the other operand off it would tilt a short wire out of the face (fuzz hunt 2af00a2824, a moved box corner 1e-6 under a cylinder's cap).
+        const pl = host.kind === 'flat' ? host.model?.plane : null, off = pl ? pl.d - pl.n.dot(p) : 0, v = best ?? (onWire ? splitEdgeForImprint(mesh, onWire, p) : mesh.addVertex(pl && Math.abs(off) <= tol ? p.clone().addScaledVector(pl.n, off) : p.clone()));
+        if (!best && !onWire) fresh.add(v);
         made.push(v);
         return v;
     };
@@ -1534,8 +1517,7 @@ function applyPlan(
     rest.sort((x, y) => Number(y.ends.some((e) => e !== 'free')) - Number(x.ends.some((e) => e !== 'free')));
     for (const st of rest) {
         const piece = pieceHolding(mesh, pieces, st.inside) ?? pieces[0];
-        // A stretch with both ends free no longer than the tolerance is a
-        // point: skipped without making its vertex (ABC 00067941).
+        // A stretch with both ends free no longer than the tolerance is a point: skipped without making its vertex (ABC 00067941).
         if (!st.petal && st.ends[0] === 'free' && st.ends[1] === 'free' && st.curve.start.distanceTo(st.curve.end) <= tol) {
             out.skipped.push(skip('on-boundary'));
             continue;
@@ -1545,8 +1527,7 @@ function applyPlan(
         // inside it) is that edge: it already lies on the face.
         const foot = host.kind === 'flat' && st.ends.includes('free') ? alongFreeEdge(mesh, face, st.curve, own, tol) : null;
         if (foot) {
-            // Where it leaves the face, the face's outline crosses it:
-            // the two meet at one vertex there.
+            // Where it leaves the face, the face's outline crosses it: the two meet at one vertex there.
             const k = st.ends.indexOf('outer');
             const p = k === 0 ? st.curve.start : st.curve.end;
             // Only on an outline no other face has: a corner of a closed fan
@@ -1570,7 +1551,7 @@ function applyPlan(
             if (!mid || !a || !b) { out.skipped.push(skip('curve-unsplittable')); continue; }
             const m = mesh.addVertex(mid.clone());
             const w = addDetachedWire(mesh, vA, m, arcOntoEnds(a.curve, vA, m));
-            const he = mesh.splitFaceAlongCurve(piece, m, vA, arcOntoEnds(b.curve, m, vA));
+            const he = splitStretch(mesh, piece, m, vA, arcOntoEnds(b.curve, m, vA));
             for (const f of [he.face, he.twin?.face]) if (f) settle(f);
             if (!he.face) out.wires.push(he, w);
             out.edges.push(w, he);
@@ -1584,7 +1565,7 @@ function applyPlan(
         if (joined && onEdgeInterior(mesh, joined, st.inside, tol)) { out.skipped.push(skip('on-boundary')); continue; }
         if (joined && st.curve.curve.type === 'line' && joined.curve.type === 'line') { out.skipped.push(skip('on-boundary')); continue; }
         if (anchoredVertex(mesh, vA) || anchoredVertex(mesh, vB)) {
-            const he = mesh.splitFaceAlongCurve(piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
+            const he = splitStretch(mesh, piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
             for (const f of [he.face, he.twin?.face]) if (f) settle(f);
             if (!he.face) out.wires.push(he);
             out.edges.push(he);
@@ -1594,7 +1575,7 @@ function applyPlan(
         out.edges.push(he);
         const ring = wireRingThrough(mesh, he);
         const island = ring ? closeWireRing(mesh, piece, host, ring, st.inside) : null;
-        if (island) settle(island);
+        if (island) { settle(island); adoptHolesInside(mesh, piece, island); }
         else out.wires.push(he);
     }
     // 4. Closed curves inside the face, clear of its loops.
@@ -1627,6 +1608,7 @@ function applyPlan(
         if (!a || !b) { out.skipped.push(skip('curve-unsplittable')); continue; }
         const [island, e1, e2] = attachRing(mesh, piece, host, [a, b], isl.inside);
         settle(island);
+        adoptHolesInside(mesh, piece, island);
         out.edges.push(e1, e2);
     }
     // A vertex made for a stretch that was then skipped has no edge.
@@ -1699,7 +1681,7 @@ export function imprint(
  * vertices, in order.
  * @internal
  */
-export function imprintPierces(
+function imprintPierces(
     mesh: HalfEdgeMesh, pierces: ReadonlyArray<{ edge: HalfEdge; point: Vector3 }>, tol = activeWeldTolerance(),
 ): Vertex[] {
     const out: Vertex[] = [];
@@ -1970,12 +1952,12 @@ export type IntersectAndImprintRefusal =
     | 'surface-kind-unsupported' | ImprintSkipReason;
 
 /** @internal */
-export const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
-    'not-loaded': 'The exact geometry is still loading. Try again in a moment.',
-    'surface-unresolved': 'One of the faces cannot be read: a decal or window pane whose wall is gone, or a face whose edges do not close. Redraw it, or include its wall.',
-    'no-intersection': 'The two faces do not cross.',
-    'faces-overlap': 'The two faces lie on each other and their outlines already match (or one of them is a decal or a window pane), so there is nothing to divide.',
-    'surface-kind-unsupported': 'The curve where these faces meet could not be followed exactly on both surfaces, so it cannot be kept as an edge. Cut them by a flat or ruled face instead.',
+const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
+    'not-loaded': sentencesAtLoad(say('not-loaded')),
+    'surface-unresolved': sentencesAtLoad(say('surface-unresolved')),
+    'no-intersection': sentencesAtLoad(say('no-intersection')),
+    'faces-overlap': sentencesAtLoad(say('faces-overlap')),
+    'surface-kind-unsupported': sentencesAtLoad(say('surface-kind-unsupported')),
 };
 
 /**

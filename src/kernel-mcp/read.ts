@@ -1,9 +1,9 @@
 /**
- * Reading a body for an agent: each face's kind, normal, area and center,
- * a body's bounds, and its summary.
+ * Reading a model for an agent: each face's kind, normal, area and center,
+ * a model's bounds, and its summary.
  */
-import { computeMassProperties, kernelQuery, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
-import type { Model } from './model';
+import { query, type Model } from '@commonplace-technologies/kernel';
+import type { Scene } from './scene';
 import type { Vec3 } from './render';
 
 export const round = (x: number | null | undefined): number | null => (x === null || x === undefined ? null : Number.isFinite(x) ? Math.round(x * 1e6) / 1e6 : x);
@@ -26,8 +26,8 @@ export interface FaceInfo {
  * double precision (the display frame is single precision, which loses
  * small faces far from the origin). They hold for curved faces too.
  */
-export function faceGeometry(mesh: HalfEdgeMesh, faceId: string): { center: Vec3; area: number; normal: Vec3 } | null {
-    const p = kernelQuery(mesh)!.faceTriangles(faceId);
+function faceGeometry(model: Model, faceId: string): { center: Vec3; area: number; normal: Vec3 } | null {
+    const p = query(model).faceTriangles(faceId);
     if (!p) return null;
     let a = 0, x = 0, y = 0, zz = 0, nx = 0, ny = 0, nz = 0;
     for (let i = 0; i + 8 < p.length; i += 9) {
@@ -55,13 +55,13 @@ const unit = (v: ArrayLike<number>): Vec3 => {
 };
 
 /** Each face, unrounded: for filters and sorting. */
-export function facesOfRaw(mesh: HalfEdgeMesh, ids?: readonly string[]): FaceInfo[] {
-    const q = kernelQuery(mesh)!;
+export function facesOfRaw(model: Model, ids?: readonly string[]): FaceInfo[] {
+    const q = query(model);
     const out: FaceInfo[] = [];
     for (const fid of ids ?? q.faceIds()) {
         const f = q.face(fid);
         if (!f) continue;
-        const g = faceGeometry(mesh, fid);
+        const g = faceGeometry(model, fid);
         out.push({
             id: fid,
             surface: q.faceSurface(fid)?.kind ?? f.surface,
@@ -81,12 +81,12 @@ export function roundFace(f: FaceInfo): FaceInfo {
     return { ...f, normal: roundV(f.normal), area: round(f.area) ?? 0, center: roundV(f.center) ?? [] };
 }
 
-export function facesOf(mesh: HalfEdgeMesh, ids?: readonly string[]): FaceInfo[] {
-    return facesOfRaw(mesh, ids).map(roundFace);
+export function facesOf(model: Model, ids?: readonly string[]): FaceInfo[] {
+    return facesOfRaw(model, ids).map(roundFace);
 }
 
-export function boundsOf(mesh: HalfEdgeMesh): { min: number[]; max: number[] } | null {
-    const q = kernelQuery(mesh)!;
+export function boundsOf(model: Model): { min: number[]; max: number[] } | null {
+    const q = query(model);
     const ids = q.vertexIds();
     if (ids.length === 0) return null;
     const min = [Infinity, Infinity, Infinity];
@@ -105,17 +105,17 @@ export function boundsOf(mesh: HalfEdgeMesh): { min: number[]; max: number[] } |
     return { min: roundV(min)!, max: roundV(max)! };
 }
 
-export function bodySummary(model: Model, name: string): Record<string, unknown> {
-    const body = model.get(name)!;
-    const q = kernelQuery(body.mesh)!;
+export function modelSummary(scene: Scene, name: string): Record<string, unknown> {
+    const { model } = scene.get(name)!;
+    const q = query(model);
     const counts = q.counts();
-    const mass = counts.faceCount > 0 ? computeMassProperties(body.mesh) : null;
+    const mass = counts.faceCount > 0 ? q.massProperties() : null;
     return {
         name,
         ...counts,
         closed: mass?.closed ?? false,
         volume: mass?.closed ? round(mass.volume) : null,
         area: mass ? round(mass.area) : 0,
-        bounds: boundsOf(body.mesh),
+        bounds: boundsOf(model),
     };
 }

@@ -56,6 +56,27 @@ describe('RailPairCircular: closed-form projection on circular cylinders and con
         expect(circularRailPair({ railA: a, railB: { ...a } })).toBeNull();
     });
 
+    it('to the resolution, also takes a far rail off its ring by rounding of a far apex, and projects as the search does', () => {
+        const r = rng(13);
+        for (const { name, s, size } of surfaces()) {
+            if (s.railA.type !== 'arc' || s.railB.type !== 'arc') continue;
+            const b = s.railB;
+            // Off the axis by 1e-11 of the size: past the recognizer's rounding band, far inside the resolution.
+            const off: RailPairValue = { railA: s.railA, railB: { ...b, center: b.center.clone().addScaledVector(s.railA.refAxis, 1e-11 * size) } };
+            expect(circularRailPair(off), name).toBeNull();
+            expect(circularRailPair(off, 'resolution'), name).not.toBeNull();
+            for (let i = 0; i < 20; i++) {
+                const p = railPairPoint(off, r(), r()).addScaledVector(new Vector3(r() - 0.5, r() - 0.5, r() - 0.5), 0.3 * size);
+                const fast = projectToRailPair(off, p), slow = projectToRailPairBySearch(off, p);
+                // Never farther than the search's foot, and its distance the stored rails' own, to the resolution.
+                expect(fast.dist, `${name} #${i}`).toBeLessThanOrEqual(slow.dist + 1e-9 * size);
+                expect(Math.abs(railPairPoint(off, fast.u, fast.v).distanceTo(p) - fast.dist), `${name} #${i}`).toBeLessThan(1e-9 * size);
+            }
+            // Off by a thousandth: not the frame rail's surface to the resolution.
+            expect(circularRailPair({ railA: s.railA, railB: { ...b, center: b.center.clone().addScaledVector(s.railA.refAxis, 1e-3 * size) } }, 'resolution'), name).toBeNull();
+        }
+    });
+
     it('finds the foot the general search finds, inside, outside and beyond the patch', () => {
         const r = rng(11);
         let n = 0;

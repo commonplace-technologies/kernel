@@ -10,11 +10,11 @@
  * of the curve at seven points inside it, and counted as fitted.
  * @internal
  */
-import type { StepEntity } from '../StepFile';
+import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
 import type { AlignmentCurve } from './ifcAlignmentCurve';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
-import { hypot2, hypot3 } from '../../math/hypot';
-import { getLinearRel } from '../../half-edge/useExactTopology';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { getLinearRel } from '@commonplace-technologies/kernel/step-support';
 import { IfcUnsupported, listOf, str, type IfcModel, type V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
 
@@ -73,7 +73,7 @@ function fit(curve: AlignmentCurve, a: number, b: number, tolerance: number, out
  * cubics elsewhere (`fitted` counts them).
  * @internal
  */
-export function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPiece3[]; fitted: number } {
+function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPiece3[]; fitted: number } {
     if (curve.path) return { path: [...curve.path], fitted: 0 };
     const path: PathPiece3[] = [];
     let fitted = 0;

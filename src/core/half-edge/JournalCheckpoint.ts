@@ -219,7 +219,7 @@ export const RECORD_INDEX: unique symbol = Symbol.for('commonplace.records.index
  * by. A registered symbol, for the reason {@link CHECKPOINT_BASE} gives.
  * @internal
  */
-export const CHECKPOINT_ID: unique symbol = Symbol.for('commonplace.checkpoint.id') as never;
+const CHECKPOINT_ID: unique symbol = Symbol.for('commonplace.checkpoint.id') as never;
 
 let nextCheckpointId = 1;
 

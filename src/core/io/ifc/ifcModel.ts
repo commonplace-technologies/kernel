@@ -7,11 +7,11 @@
  * IFC4X3 schemas alike unless a comment says otherwise.
  * @internal
  */
-import { partArgs, type StepEntity, type StepFile, type StepValue } from '../StepFile';
-import { RESOLUTION_REL, TINY } from '../../math/tolerances/basis';
-import { hypot3 } from '../../math/hypot';
+import { listOf, num, partArgs, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, TINY } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { CONVERSION_UNITS, IfcRuleLog } from './ifcRules';
-import { IFC_UNIT_FACTOR_REL } from '../../math/tolerances/io';
+import { IFC_UNIT_FACTOR_REL } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * Column-major 4×4.
@@ -40,22 +40,9 @@ export class IfcUnsupported extends Error {
     }
 }
 
-/** @internal */
-export const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-/** @internal */
-export const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
-/** @internal */
-export const str = (v: StepValue | undefined): string => (v?.k === 'str' ? v.v : '');
-/** @internal */
-export const isTrue = (v: StepValue | undefined): boolean => v?.k === 'enum' && v.v === 'T';
+export { listOf, num, refId, str };
 /** @internal */
 export const isFalse = (v: StepValue | undefined): boolean => v?.k === 'enum' && v.v === 'F';
-/**
- * A number, bare or typed (`IFCPARAMETERVALUE(1.5)`, `IFCLENGTHMEASURE(3.)`), or null.
- * @internal
- */
-export const num = (v: StepValue | undefined): number | null =>
-    v?.k === 'num' ? v.v : v?.k === 'typed' && v.args[0]?.k === 'num' ? v.args[0].v : null;
 
 /** @internal */
 export function mul(a: Mat4, b: Mat4): Mat4 {
@@ -285,17 +272,13 @@ function projectOff(a: readonly number[], z: readonly number[]): V3 {
     return [a[0] - d * z[0], a[1] - d * z[1], a[2] - d * z[2]];
 }
 
-const PREFIX: Record<string, number> = Object.fromEntries(Object.entries({
-    EXA: 18, PETA: 15, TERA: 12, GIGA: 9, MEGA: 6, KILO: 3, HECTO: 2, DECA: 1, DECI: -1, CENTI: -2, MILLI: -3, MICRO: -6, NANO: -9, PICO: -12,
-}).map(([name, power]) => [name, 10 ** power]));
-
 /** What one named unit is worth in SI (meters, radians), or null. */
 function unitValue(file: StepFile, e: StepEntity | undefined, kind: 'LENGTHUNIT' | 'PLANEANGLEUNIT', rules?: IfcRuleLog, depth = 0): number | null {
     if (!e || depth > 4) return null;
     if (e.type === 'IFCSIUNIT') {
         // IfcSIUnit(Dimensions, UnitType, Prefix, Name)
         if (!(e.args[1]?.k === 'enum' && e.args[1].v === kind)) return null;
-        const prefix = e.args[2]?.k === 'enum' ? PREFIX[e.args[2].v] ?? 1 : 1;
+        const prefix = e.args[2]?.k === 'enum' ? SI_PREFIX[e.args[2].v] ?? 1 : 1;
         const name = e.args[3]?.k === 'enum' ? e.args[3].v : '';
         return (kind === 'LENGTHUNIT' && name === 'METRE') || (kind === 'PLANEANGLEUNIT' && name === 'RADIAN') ? prefix : null;
     }

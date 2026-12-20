@@ -16,6 +16,7 @@ anything is built.
 interface VerbError<C extends string> {
     code: C;           // a stable tag to branch on
     message: string;   // a sentence to show the user
+    kind: RefusalKind; // which part of the call the reason lies in
     violations?: readonly string[]; // postcondition-refused: the validator rules broken
     cause?: string;    // threw, non-manifold: the internal tag or text, for bug reports
 }
@@ -33,6 +34,24 @@ not name comes back as `threw`, with the kernel's internal tag in `cause`
 (not part of the contract). A code added to or removed from a verb is a
 change to the contract, called out in the release notes.
 
+**`kind`** says which part of the call the reason lies in, read from the
+outside in. Codes are open (a release may add one); kinds are closed, so a
+`switch` on `kind` handles every refusal, including codes it has never
+seen. `refusalKind(code)` gives the kind of any code, and `REFUSAL_KINDS`
+lists them in order.
+
+| `kind` | The reason lies in | Examples | Decided by `canRun` |
+|---|---|---|---|
+| `operands` | the call's shape: a field missing, of the wrong type or outside its range; a context that cannot be changed | `invalid-operands`, `read-only-context` | yes |
+| `reference` | an id that names nothing, or names a thing in the wrong place or role | `unknown-face`, `not-in-operand`, `same-operand` | yes |
+| `geometry` | the shapes the ids name: the call is well formed, and the kernel has no answer it can give | `degenerate-profile`, `unsupported-geometry` | no: only the commit knows |
+| `loading` | a part of the kernel the call needs, which did not load | `load-failed` | no |
+| `internal` | the kernel itself; the call may be fine | `threw`, `postcondition-refused` | no |
+
+A host can use `kind` to place the blame: `operands` and `reference` are
+the host's to fix before it calls again, `geometry` is the person's
+model, and `loading` and `internal` are worth a bug report.
+
 **`message`** is the sentence the user should read, written by the
 kernel: show it as it stands. It can name an id or a distance (written
 with the host's `formatDistance`, when the context has one). A host that
@@ -48,10 +67,10 @@ Every verb may return these:
 |---|---|
 | `invalid-operands` | The operands do not parse: a missing or extra field, a number that is not finite, an amount the verb needs and was not given. |
 | `postcondition-refused` | The step would leave the model invalid (the postcondition gate); `violations` names the rules. |
-| `read-only-context` | The host keeps the mesh this context edits read-only. |
+| `read-only-context` | The host keeps the model this verb edits read-only. |
 | `not-committed` | The history did not keep the step and gave no reason. |
 | `load-failed` | A part of the kernel the verb needs did not load. |
-| `unsupported-geometry` | The context has no mesh to edit. |
+| `unsupported-geometry` | There is no model to edit. |
 | `threw` | The kernel failed in a way no rule of the verb names. `message` says so plainly; `cause` carries the internal tag or text, for bug reports. |
 
 A draw verb that makes edges also returns `non-manifold`: the edge it
@@ -72,7 +91,7 @@ lists them, and `refusalCodes(verb)` returns them at run time.
 ## `canRun`
 
 ```ts
-const asked = await canRun(ctx, 'revolve', {
+const asked = await canRun(model, 'revolve', {
     profile: { kind: 'face', faceId },
     axis: { from: [0, 0, 0], to: [0, 0, 1] },
     // no `degrees` yet: the user has not typed an angle
@@ -80,7 +99,7 @@ const asked = await canRun(ctx, 'revolve', {
 if (!asked.ok) grayOut('Revolve', asked.message); // asked.code: RefusalCode<'revolve'>
 ```
 
-`canRun(ctx, verb, operands)` runs the checks the verb's commit runs
+`canRun(model, verb, operands)` runs the checks the verb's commit runs
 before it builds anything, on the same code, and answers `{ ok: true }`
 or the `code` and `message` the commit would refuse with. Its chunks
 load (the first call, as the first commit would), the ids resolve, and
@@ -136,9 +155,9 @@ holds this table to the code, so it is the list the kernel returns.
 | `imprint` | `unknown-face`, `same-face`, `kernel-rejected`, `not-loaded`, `face-not-in-mesh`, `surface-unresolved`, `no-intersection`, `faces-overlap`, `surface-kind-unsupported`, `face-kind-unsupported`, `rails-not-carried`, `off-face`, `outside-face`, `wraps-band`, `band-hosts-features`, `edge-unreadable`, `runs-beside-edge`, `curve-unsplittable`, `on-boundary` |
 | `merge` | `nothing-to-merge` |
 | `erase` | `unknown-entity` |
-| `unite` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `invalid-operand`, `inverted-operand`, `exact-refused` |
-| `subtract` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `invalid-operand`, `inverted-operand`, `exact-refused` |
-| `intersect` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `invalid-operand`, `inverted-operand`, `exact-refused` |
+| `unite` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-operand`, `inverted-operand`, `exact-refused` |
+| `subtract` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-operand`, `inverted-operand`, `exact-refused` |
+| `intersect` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-operand`, `inverted-operand`, `exact-refused` |
 | `move` | `not-rigid` |
 | `transformEntities` | `nothing-to-transform`, `unknown-entity`, `not-affine`, `reflects`, `degenerate-matrix`, `too-far`, `no-change`, `would-stretch`, `face-inverts`, `edge-collapses`, `needs-new-edge`, `ill-conditioned`, `over-constrained`, `curved-neighbor`, `holed-face`, `cannot-fold`, `face-kind-invariant` |
 | `offset` | `unknown-face`, `unknown-edge`, `unknown-vertex`, `nothing-to-offset`, `offset.curved-push-unsupported`, `offset.cannot-slant`, `offset.frame-inset-curved`, `offset.frame-inset-not-flat`, `offset.not-a-chain`, `offset.mixed-selection`, `offset-ladder-intersection-edge`, `offset-ladder-curve-kind`, `offset-ladder-zero`, `offset-ladder-refused`, `offset-ladder-loading`, `offset-wall-refused`, `offset-chain-refused`, `offset-group-zero`, `offset-group-refused`, `offset.rejected`, `offset.void-through-wall`, `offset.face-too-far`, `offset.invalid-result`, `offset.fuse-not-exact`, `offset.self-crossing-solid`, `offset.sheet-wall-overlap`, `offset.degenerate-face`, `offset.island-undercut`, `offset.frame-inset-zero`, `offset.frame-inset-too-far`, `offset.frame-inset-failed`, `offset.frame-outset-off-face`, `offset.carve-not-exact`, `offset.composer-failed`, `offset.composer-loading`, `offset.join-loading`, `offset.patch-push-refused`, `offset.strip-through-unsupported`, `offset.sub-region-failed`, `offset.sweep-failed`, `offset.through-cut-failed`, `offset.rail-drill-unavailable`, `offset.rail-offset-failed`, `offset.rail-sweep-failed`, `offset.rail-sweep-loading`, `offset.rail-sweep-unavailable`, `offset-surface-not-a-rail-pair`, `offset-past-focal`, `reaches-far-wall`, `boundary-would-change`, `boundary-unsupported` |

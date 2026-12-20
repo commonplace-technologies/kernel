@@ -31,6 +31,7 @@
  * implementation with a piece taken wherever a disc is.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { bindSurfaceTrimHost, isIntrinsicCircleTrim, surfaceTrimHostCache, type IntrinsicCircleTrim } from './EdgeCurve';
@@ -264,12 +265,12 @@ const reject = (code: Extract<DiscOffsetPlan, { kind: 'reject' }>['code'], reaso
  * `face` is not a piece.
  * @internal
  */
-export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
+function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscOffsetPlan | null {
     const p = circlePieceOf(face, mesh);
     if (!p) return null;
     const base = baseBelow(p);
     if (base === 'beside') {
-        return reject('bump-unsupported', 'This piece of a circle runs along the foot of a raised or recessed circle, so it cannot be raised or recessed yet.');
+        return reject('bump-unsupported', sentences(say('bump-unsupported#piece-circle-runs')));
     }
     const o1 = p.offset + distance;
     let kind: 'bump' | 'reoffset' = 'bump';
@@ -282,7 +283,7 @@ export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number
         kind = 'reoffset';
     }
     const { focal, probe } = measure(p);
-    if (!probe) return reject('bump-unsupported', 'This piece of a circle could not be measured on its wall.');
+    if (!probe) return reject('bump-unsupported', sentences(say('bump-unsupported#piece-circle-measured')));
     // An inward push of a piece on its wall that reaches the far side (or
     // the focal distance, with a far side behind it) drills through.
     if (kind === 'bump' && distance < 0 && p.offset === 0 && base === null) {
@@ -305,8 +306,8 @@ export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number
     if (kind === 'bump') {
         const depth = wallDepthFrom(mesh, probe, face, p.meshHost.id, distance > 0 ? 1 : -1);
         if (Number.isFinite(depth) && Math.abs(distance) >= depth * (1 - WALL_DEPTH_REL_TOL)) {
-            if (distance > 0) return reject('reaches-far-wall', 'That push runs into another face. Try a smaller distance.');
-            return reject('bump-unsupported', 'A raised or recessed piece of a circle cannot be cut through the wall yet. Try a smaller distance.');
+            if (distance > 0) return reject('reaches-far-wall', sentences(say('reaches-far-wall#push-runs-into')));
+            return reject('bump-unsupported', sentences(say('bump-unsupported#raised-recessed-piece')));
         }
     }
     return { kind };
@@ -317,7 +318,7 @@ export function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number
  * `face` along and against its front (see `discDragLimits`).
  * @internal
  */
-export function pieceDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
+function pieceDragLimits(mesh: HalfEdgeMesh, face: Face): { toFront: number; toBack: number } | null {
     const p = circlePieceOf(face, mesh);
     if (!p) return null;
     const { focal, probe } = measure(p);
@@ -362,7 +363,7 @@ function startOf(trim: IntrinsicCircleTrim, host: Face, forward: boolean): Vecto
  * @throws {DevelopedTrimRejection} as {@link planPieceOffset} refuses.
  * @internal
  */
-export function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: number, out?: { topFace?: Face }): Vertex[] {
+function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: number, out?: { topFace?: Face }): Vertex[] {
     const plan = planPieceOffset(mesh, face, distance);
     if (!plan || plan.kind !== 'bump') {
         throw new DevelopedTrimRejection(
@@ -439,7 +440,7 @@ export function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: num
  * place: every top stretch's offset, the top's offset and its corners.
  * @internal
  */
-export function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): boolean {
+function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number): boolean {
     const p = circlePieceOf(cap, mesh);
     if (!p || cap.surface.kind !== 'host-patch') return false;
     const loops = [p, ...p.holes];
@@ -482,7 +483,7 @@ export function setPieceCapOffset(mesh: HalfEdgeMesh, cap: Face, offset: number)
  * @throws {DevelopedTrimRejection} as {@link planPieceOffset} refuses.
  * @internal
  */
-export function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
+function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void {
     const plan = planPieceOffset(mesh, cap, distance);
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
@@ -498,7 +499,7 @@ export function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number
  * The wall depth under a piece and the inward direction, from its inside point.
  * @internal
  */
-export function pieceWallDepth(mesh: HalfEdgeMesh, face: Face): { depth: number; inward: Vector3 } | null {
+function pieceWallDepth(mesh: HalfEdgeMesh, face: Face): { depth: number; inward: Vector3 } | null {
     const p = circlePieceOf(face, mesh);
     const probe = p ? measure(p).probe : null;
     if (!p || !probe) return null;
@@ -517,7 +518,7 @@ export const CIRCLE_BUMP_IMPL: DiscBumpImpl = {
     extrudeDisc: (mesh, face, distance, out, scale) => {
         if (!circlePieceOf(face, mesh)) return DISC_BUMP_IMPL.extrudeDisc(mesh, face, distance, out, scale);
         if (scale !== undefined && scale !== 1) {
-            throw new DevelopedTrimRejection('bump-unsupported', 'That face cannot be offset this way: a tapered push of a piece of a circle on a curved wall is not supported.');
+            throw new DevelopedTrimRejection('bump-unsupported', sentences(say('bump-unsupported#face-offset-way')));
         }
         return extrudeCirclePiece(mesh, face, distance, out);
     },

@@ -5,9 +5,11 @@
  * scripts/corpus/dxf-reference.py), drawn into a model with the kernel's
  * drawing verbs, and written back out and read again.
  */
-import { HalfEdgeMesh, meshVerbContext, validate } from '@commonplace-technologies/kernel';
+import { validate } from '@commonplace-technologies/kernel';
 import { drawDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity, type DxfPoint, type DxfReadResult } from '@commonplace-technologies/kernel-dxf';
 import type { StepOutcome } from './measure';
+import { meshVerbContext } from '../../src/core/kernelApi';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<DxfReadResult, { ok: true }>;
 
@@ -38,8 +40,8 @@ const DRAW_BATCH = 1;
 const TURN = 2 * Math.PI;
 
 /** The file read, or why it was not. */
-export function readDxfCase(bytes: Uint8Array): DxfCase | StepOutcome {
-    const read = readDxf(bytes);
+export async function readDxfCase(bytes: Uint8Array): Promise<DxfCase | StepOutcome> {
+    const read = await readDxf(bytes);
     if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
     return { read };
 }
@@ -170,7 +172,7 @@ function boxMiss(box: DxfReference['box'], ref: DxfReference['box']): number {
  */
 export function dxfImportStep(c: DxfCase, ref: DxfReference | undefined, setAside?: string): StepOutcome {
     const counts = kindCounts(c.read.drawing);
-    const skipped = Object.entries(c.read.skipped).sort().map(([k, v]) => `${v} ${k}`).join(', ');
+    const skipped = c.read.ledger.map((e) => [e.subject, e.count ?? 0] as const).sort().map(([k, v]) => `${v} ${k}`).join(', ');
     const detail = `${c.read.version}, ${c.read.drawing.units}: ${listCounts(counts)}${skipped ? `; left out ${skipped}` : ''}`;
     if (!ref) return { status: 'unchecked', detail: `${detail}; ezdxf did not read the file` };
     if (setAside) return { status: 'unchecked', detail: `${detail}; ezdxf reads ${listCounts(ref.counts)}, set aside: ${setAside}` };
@@ -264,9 +266,11 @@ function entityDiff(a: DxfEntity, b: DxfEntity, tol: number): string | null {
  * every entity comes back the same, in the same order, its numbers to
  * 1e-12 of their size; `wrong` with the first that does not.
  */
-export function dxfWriteStep(c: DxfCase): StepOutcome {
+export async function dxfWriteStep(c: DxfCase): Promise<StepOutcome> {
     const d = c.read.drawing;
-    const back = readDxf(writeDxf(d));
+    const written = writeDxf(d);
+    if (!written.ok) return { status: 'wrong', detail: `the drawing read does not write: ${written.error.message}` };
+    const back = await readDxf(written.text);
     if (!back.ok) return { status: 'wrong', detail: `the written file does not read: ${back.message}` };
     const e = back.drawing.entities;
     if (e.length !== d.entities.length) return { status: 'wrong', detail: `${d.entities.length} entities written, ${e.length} read back` };

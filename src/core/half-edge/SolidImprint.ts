@@ -67,6 +67,7 @@
  * @see ADR-118
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { seamEndsOntoBands } from './SeamEndBands';
@@ -79,10 +80,10 @@ import { validateMesh } from './MeshValidator';
 import { activeWeldTolerance } from './Cutter';
 import { snapCoincidentCylinders } from './CoincidentCylinderSnap';
 import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
-import { preparedContainment } from './FaceContainment';
+import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { alongOwnPartnered, sameSeam } from './SeamPairing';
+import { alongOwnPartnered, pairAcrossTwoBands, pairSeams, splitAtLonelyChords } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -116,13 +117,14 @@ import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from '.
 import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
 import { failsOnlyOverCap } from './ImprintOverCap';
 import { adoptCoincidentOn } from './ImprintOnPairs';
-import { contractCrossedSeams, contractSeamStubs, seamsOnlyTouch } from './SeamStubContract';
+import { contractCrossedSeams, contractSeamStubs, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
+import { snapCornersBothWays } from './CornerOnFace';
 import { bridgesOnto } from './ImprintEndBridge';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
-import { edgeTolerance, vertexTolerance } from './TouchBand';
+import { clearOfEnds, edgeTolerance, vertexBand, vertexTolerance } from './TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -158,6 +160,8 @@ export interface SeamPartner {
     a: HalfEdge;
     b: HalfEdge;
     curve: EdgeCurve;
+    /** ADR-309 D1: which end of `b` is which end of `a`, decided once (`seamEndsAt`). */
+    ends: 'straight' | 'crossed';
 }
 
 /** @internal */
@@ -201,6 +205,8 @@ export type SolidImprintResult =
         partnerOf: (h: HalfEdge) => HalfEdge | null;
         /** Lines the solids touch along inside a face of one, from one side (`ImprintLineContact`). */
         lineContacts: LineContact[];
+        /** ADR-309 D1: vertex ids the imprint's edge cuts made one point, one of A's and one of B's. */
+        cuts: Array<{ a: string; b: string }>;
         tol: number;
         stats: SolidImprintStats;
     }
@@ -244,25 +250,29 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
     for (const h of edgesOf(mesh)) {
         if (!h.twin) continue;
         const tube = tubeOf(h);
+        // ADR-309 D2: an end is on the other solid within its vertex's band as well, as the sew joins it
+        // (a cut ended on a tolerant edge, 1e-5 thick, where the other solid's face stops short of it).
+        const end0 = Math.max(tube, vertexBand(h.twin.vertex)), end1 = Math.max(tube, vertexBand(h.vertex));
         const was = memo?.get(h);
         const same = !!was && was.to === h.vertex && was.from === h.twin.vertex && was.curve === h.curve && was.trim === h.paramTrim
-            && was.tube === tube && was.p1.equals(h.vertex.position) && was.p0.equals(h.twin.vertex.position);
+            && was.tube === tube && was.end0 === end0 && was.end1 === end1 && was.p1.equals(h.vertex.position) && was.p0.equals(h.twin.vertex.position);
         // Unchanged since the first pass, and on the other solid's faces at
         // every sample there: its faces have not changed, so it still is.
         if (same && was.ok && !was.byEdge) { out.push(h); continue; }
         const pts = sampleHalfEdgeUniform(h, SEAM_SAMPLES + 2, mesh);
         // Unchanged and off at a sample there: off unless that sample is now on.
-        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tube) && !on.edge(pts[was.fail], tube)) continue;
+        const tubeAt = (i: number): number => (i === 0 ? end0 : i === pts.length - 1 ? end1 : tube);
+        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tubeAt(was.fail)) && !on.edge(pts[was.fail], tubeAt(was.fail))) continue;
         let fail = -1, byEdge = false;
         for (let i = 0; i < pts.length; i++) {
-            if (on.face(pts[i], tube)) continue;
-            if (on.edge(pts[i], tube)) { byEdge = true; continue; }
+            if (on.face(pts[i], tubeAt(i))) continue;
+            if (on.edge(pts[i], tubeAt(i))) { byEdge = true; continue; }
             fail = i;
             break;
         }
         const ok = fail < 0;
         memo?.set(h, {
-            to: h.vertex, from: h.twin.vertex, curve: h.curve, trim: h.paramTrim, tube,
+            to: h.vertex, from: h.twin.vertex, curve: h.curve, trim: h.paramTrim, tube, end0, end1,
             p0: h.twin.vertex.position.clone(), p1: h.vertex.position.clone(), ok, fail, byEdge,
         });
         if (ok) out.push(h);
@@ -278,7 +288,7 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
  * part twice, ~30 s, to the same answers).
  */
 type SeamMemo = Map<HalfEdge, {
-    to: Vertex; from: Vertex; curve: HalfEdge['curve']; trim: HalfEdge['paramTrim']; tube: number;
+    to: Vertex; from: Vertex; curve: HalfEdge['curve']; trim: HalfEdge['paramTrim']; tube: number; end0: number; end1: number;
     p0: Vector3; p1: Vector3; ok: boolean; fail: number; byEdge: boolean;
 }>;
 
@@ -317,7 +327,7 @@ function onBoundaryOf(mesh: HalfEdgeMesh, onFace: (p: Vector3, tube: number) => 
  * (its middle on the edge) at that seam's ends, where they lie inside it.
  * Returns how many splits were made.
  */
-function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readonly HalfEdge[], tol: number): number {
+function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readonly HalfEdge[], tol: number, cuts?: Array<[Vertex, Vertex]>): number {
     const hosts: HalfEdge[] = [];
     // Each edge's curve box, grown by its band: a point outside it is off the edge.
     const edges = edgesOf(mesh).map((e) => {
@@ -330,7 +340,7 @@ function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readon
         const h = edges.find((x) => x.e.twin && (edgeTolerance(o) > 0 || inBox(x.box, mid)) && onImprintEdgeInterior(mesh, x.e, mid, x.near + edgeTolerance(o)))?.e;
         if (h && !hosts.includes(h)) hosts.push(h);
     }
-    return hosts.length === 0 ? 0 : refineSeams(mesh, hosts, others, tol).splits;
+    return hosts.length === 0 ? 0 : refineSeams(mesh, hosts, others, tol, cuts).splits;
 }
 
 /**
@@ -339,12 +349,12 @@ function splitAlongSeams(mesh: HalfEdgeMesh, other: HalfEdgeMesh, others: readon
  * hang-verbs-revolve-push). Returns the seams after the splits and how many splits were made.
  */
 function refineSeams(
-    mesh: HalfEdgeMesh, seams: readonly HalfEdge[], others: readonly HalfEdge[], tol: number,
+    mesh: HalfEdgeMesh, seams: readonly HalfEdge[], others: readonly HalfEdge[], tol: number, cuts?: Array<[Vertex, Vertex]>,
 ): { seams: HalfEdge[]; splits: number } {
-    const points: Array<[Vector3, number]> = []; // with its seam's tolerance (ADR-126)
+    const points: Array<[Vector3, number, Vertex]> = []; // with its seam's tolerance (ADR-126) and the vertex it is
     const seen = new Set<Vertex>();
     for (const h of others) {
-        for (const v of [h.vertex, originOf(h)]) if (!seen.has(v)) { seen.add(v); points.push([v.position.clone(), vertexTolerance(v)]); }
+        for (const v of [h.vertex, originOf(h)]) if (!seen.has(v)) { seen.add(v); points.push([v.position.clone(), vertexTolerance(v), v]); }
     }
     const work = [...seams];
     const out: HalfEdge[] = [];
@@ -354,11 +364,13 @@ function refineSeams(
         if (!mesh.halfEdges.has(h.id)) continue;
         const near = tol + tubeOf(h);
         const box = paddedCurveBox(h, near);
-        const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && onImprintEdgeInterior(mesh, h, q, near + t));
+        // ADR-309 D2: a point within an end's band plus the end's own is that end, as the sew joins it.
+        const k = points.findIndex(([q, t]) => (t > 0 || inBox(box, q)) && clearOfEnds(h, q, near + t) && onImprintEdgeInterior(mesh, h, q, near + t));
         if (k < 0) { out.push(h); continue; }
-        const [p] = points.splice(k, 1)[0];
+        const [p, , from] = points.splice(k, 1)[0];
         const twinBefore = h.twin;
         const v = splitEdgeForImprint(mesh, h, p);
+        cuts?.push([v, from]); // ADR-309 D1: the cut's vertex is the other operand's point, decided here.
         splits++;
         // The two pieces of the edge: the half-edges into and out of `v` along it (whichever object the split kept).
         for (const e of intoSplitVertex(mesh, v, h, twinBefore)) work.push(e);
@@ -415,18 +427,22 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
 
     // 1. Boxes.
     const boxes = new Map<Face, Box3>();
+    const models = new Map<Face, ReturnType<typeof faceModel>>();
     for (const [mesh, f] of [...[...a.faces.values()].map((f) => [a, f] as const), ...[...b.faces.values()].map((f) => [b, f] as const)]) {
         const m = faceModel(f, { faces: mesh.faces });
         if (typeof m === 'string') return refuse('surface-unresolved', `Face ${f.id}: ${m}`);
         boxes.set(f, m.bounds);
+        models.set(f, m);
     }
     const diag = shapeSpan([a, b]);
     const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * diag);
     const contactBand = Math.max(tol, Math.sqrt(2 * tol * diag));
+    // ADR-309 stage 2: a corner of either within the band of a flat face of the other, on it.
+    const corners = snapCornersBothWays(a, b, tol, models);
     // B's walls on A's cylinders within the band, made one surface with them.
-    if (snapCoincidentCylinders(a, b, tol) > 0) {
-        for (const f of b.faces.values()) {
-            const m = faceModel(f, { faces: b.faces });
+    if (snapCoincidentCylinders(a, b, tol) > 0 || corners > 0) {
+        for (const [mesh, f] of [...[...a.faces.values()].map((f) => [a, f] as const), ...[...b.faces.values()].map((f) => [b, f] as const)]) {
+            const m = faceModel(f, { faces: mesh.faces });
             if (typeof m === 'string') return refuse('surface-unresolved', `Face ${f.id}: ${m}`);
             boxes.set(f, m.bounds);
         }
@@ -443,7 +459,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const ringed = new Set<Face>();
     // Each face's containment read once for the pass: no face is cut before step 3.
     const inFaces = new Map<Face, InFace>();
-    const inFaceOf = (mesh: HalfEdgeMesh, face: Face): InFace => inFaces.get(face) ?? inFaces.set(face, preparedContainment(mesh, face)).get(face)!;
+    const inFaceOf = (mesh: HalfEdgeMesh, face: Face): InFace => inFaces.get(face) ?? inFaces.set(face, preparedContainmentOnSurface(mesh, face)).get(face)!;
     const loopBoxes: LoopBoxes = new Map();
     const push = (m: Map<Face, ImprintCurve[]>, f: Face, cs: readonly ImprintCurve[]): void => {
         if (cs.length === 0) return;
@@ -481,7 +497,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                     }
                     else if (fanInPlane(fa, fb)) inBand = true; // a flat face and a rail pair in its plane: an overlap, not tangent rulings
                 }
-                if (r.kind === 'not-loaded') return refuse('not-loaded', 'The face × face solver has not loaded.');
+                if (r.kind === 'not-loaded') return refuse('not-loaded', sentences(say('not-loaded#face-face-solver')));
                 if (r.kind === 'refused') return refuse('surface-unresolved', r.message);
                 for (const fc of inBand ? [] : r.curves) {
                     // A curve that never leaves a point is a point contact (a
@@ -632,13 +648,14 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     // inside that edge; the edge is split at its ends first, so the piece
     // it shares is a seam of both.
     const memoA: SeamMemo = new Map(), memoB: SeamMemo = new Map();
-    stats.refined += splitAlongSeams(a, b, seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB), tol)
-        + splitAlongSeams(b, a, seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), tol);
+    const cutsA: Array<[Vertex, Vertex]> = [], cutsB: Array<[Vertex, Vertex]> = []; // [cut vertex, the other's point]
+    stats.refined += splitAlongSeams(a, b, seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB), tol, cutsA)
+        + splitAlongSeams(b, a, seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), tol, cutsB);
     let seamA = seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA);
     let seamB = seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB);
-    const rA = refineSeams(a, seamA, seamB, tol);
+    const rA = refineSeams(a, seamA, seamB, tol, cutsA);
     seamA = rA.seams;
-    const rB = refineSeams(b, seamB, seamA, tol);
+    const rB = refineSeams(b, seamB, seamA, tol, cutsB);
     seamB = rB.seams;
     stats.refined = rA.splits + rB.splits;
     for (const [i, m] of ([a, b] as const).entries()) {
@@ -650,17 +667,13 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     removeEdgeCopies(a, tol); removeEdgeCopies(b, tol);
     if (zipLoopSpikes(a, tol) + zipLoopSpikes(b, tol) > 0 && (memoA.clear(), memoB.clear(), true)) [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; // a cut beside an edge in the band, as one (`ImprintSpikes.ts`)
 
+    // ADR-309 D1: each seam's partner decided once, in no order (`pairSeams`).
     const pair = () => {
         seamA = seamA.filter((h) => a.halfEdges.get(h.id) === h);
         seamB = seamB.filter((h) => b.halfEdges.get(h.id) === h);
-        const partners: SeamPartner[] = [];
-        const usedB = new Set<HalfEdge>(), lonelyA: HalfEdge[] = [];
-        for (const ha of seamA) {
-            const hb = seamB.find((x) => !usedB.has(x) && sameSeam(a, ha, b, x, tol));
-            if (!hb) { lonelyA.push(ha); continue; }
-            usedB.add(hb); partners.push({ a: ha, b: hb, curve: ha.curve });
-        }
-        return { partners, lonelyA, lonelyB: seamB.filter((x) => !usedB.has(x)) };
+        const { pairs, lonelyA, lonelyB } = pairSeams(a, seamA, b, seamB, tol);
+        const partners: SeamPartner[] = pairs.map((x) => ({ a: x.a, b: x.b, curve: x.a.curve, ends: x.ends }));
+        return { partners, lonelyA, lonelyB };
     };
     let { partners, lonelyA, lonelyB } = pair();
     // A seam edge one operand has only a vertex for (two cuts' ends a band
@@ -677,12 +690,23 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
         ({ partners, lonelyA, lonelyB } = pair());
     }
+    // A sliver's end the other operand cut along and this one read as its own boundary: split there (`SeamPairing.ts`).
+    if (lonelyA.length + lonelyB.length > 0 && splitAtLonelyChords(b, lonelyA, tol) + splitAtLonelyChords(a, lonelyB, tol) > 0) {
+        [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
+        ({ partners, lonelyA, lonelyB } = pair());
+    }
     // Two of one operand's shells touching along a line the other has one seam on (`SeamPairing.ts`).
     const drop = { a: alongOwnPartnered(a, lonelyA, partners.map((p) => p.a), testB.on, tol), b: alongOwnPartnered(b, lonelyB, partners.map((p) => p.b), testA.on, tol) };
     if (drop.a.size + drop.b.size > 0) {
         [seamA, seamB] = [seamA.filter((h) => !drop.a.has(h)), seamB.filter((h) => !drop.b.has(h))];
         ({ partners, lonelyA, lonelyB } = pair());
     }
+    for (const p of lonelyA.length > 0 && lonelyB.length > 0 ? pairAcrossTwoBands(a, lonelyA, b, lonelyB, tol) : []) {
+        partners.push({ ...p, curve: p.a.curve });
+        [lonelyA, lonelyB] = [lonelyA.filter((x) => x !== p.a), lonelyB.filter((x) => x !== p.b)];
+    }
+    // Wires on one operand only, at a point the solids touch: not a cut (`dropTouchWires`).
+    if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
     if (lonelyA.length > 0 || lonelyB.length > 0) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
         return refuse(seamsOnlyTouch(lonelyA, lonelyB, testB.on, tol, a) || seamsOnlyTouch(lonelyB, lonelyA, testA.on, tol, b) ? 'point-touch' : 'unpartnered', `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);
@@ -715,7 +739,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     for (const p of partners) {
         for (const [x, y] of [[p.a, p.b], [p.a.twin!, p.b], [p.b, p.a], [p.b.twin!, p.a]] as const) across.set(x, y);
     }
-    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats };
+    // ADR-309 D1: each cut's vertex and the other operand's point it was made at, where both are still there.
+    const live = (m: HalfEdgeMesh, v: Vertex) => m.vertices.get(v.id) === v;
+    const cuts = [...cutsA.map(([x, y]) => ({ a: x.id, b: y.id, ok: live(a, x) && live(b, y) })), ...cutsB.map(([x, y]) => ({ a: y.id, b: x.id, ok: live(b, x) && live(a, y) }))]
+        .filter((c) => c.ok).map(({ a: va, b: vb }) => ({ a: va, b: vb }));
+    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats, cuts };
 }
 
 // ─── Classification (ADR-118 D2 step 2) ──────────────────────────────
@@ -830,7 +858,7 @@ function classifyPiece(
         const touch = c.side === 'on' ? touchSide(own, other, face, s.point, s.at, s.clearance, classify) : null;
         if (touch) return { face, side: touch, point: s.point };
     }
-    if (!sense) return { kind: 'refused', reason: 'on-sense-unresolved', message: 'The piece lies on the other solid, and which way the two face could not be read.', face };
+    if (!sense) return { kind: 'refused', reason: 'on-sense-unresolved', message: sentences(say('on-sense-unresolved')), face };
     return { face, side: 'on', sense, point: s.point };
 }
 
@@ -870,7 +898,9 @@ function classifySide(
             }
             const c = classify(other, s.point);
             if (c.kind === 'refused') return { kind: 'refused', reason: c.reason, message: c.message, face: f };
-            rep = { face: f, side: c.side, point: s.point };
+            // ADR-309 D1: the sample is asked "on the other solid?" as a lone piece's is (`classifyPiece`), tolerances included.
+            const loose = c.side !== 'on' && (onWithinTolerance(own, other, f, s.point, classify) || onWithinWeld(own, other, f, s, classify)) > 0;
+            rep = { face: f, side: loose ? 'on' : c.side, point: s.point };
             break;
         }
         if (!rep) return first!;
@@ -933,8 +963,7 @@ function splitRegionPiece(
         if (c.kind === 'refused' || c.side === 'on' || c.side === rep.side) continue;
         return {
             kind: 'refused', reason: 'seams-do-not-divide', face: f,
-            message: `The piece lies ${c.side}side the other solid, but piece ${rep.face.id}, joined to it without a seam, ` +
-                `lies ${rep.side}side: a face between them, narrower than the cut can resolve, crosses the other solid uncut.`,
+            message: sentences(say('seams-do-not-divide', { side: c.side })),
         };
     }
     return null;

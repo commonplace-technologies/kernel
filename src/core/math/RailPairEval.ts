@@ -274,7 +274,8 @@ export function projectToRailPair(
     p: Vector3,
     near?: { u: number; v: number },
 ): RailPairProjection {
-    const circular = circularRailPair(s);
+    // To the resolution: the projection answers to the incidence tolerance (`railSurfaceIncidenceRel`), which is no finer.
+    const circular = circularRailPair(s, 'resolution');
     if (circular) return projectToCircularRailPair(circular, p, () => TOLERANCES.railSurfaceIncidenceRel * railPairScale(s), near);
     return nearOnCollapsedRuling(s, p, projectToRailPairBySearch(s, p, near), near);
 }

@@ -4,13 +4,13 @@
  * (a mesh-to-paper-pieces tool, a scan cleaner). Declared here under
  * the names the package gives them.
  */
-import { radiansOperand, toDegrees, withEarlierValues } from './deprecatedNames';
+import { radiansOperand, toDegrees, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
 import { fitSurface as fitSurfaceImpl, maxDeviation, type FitSample } from './io/stl/stlFit';
 import { minimaxFit } from './io/stl/stlMinimax';
 import { signedDistance, type FitSurface } from './io/stl/stlSurface';
 import { cross, dist, len, perpendicular, scale, sub, unit, type V3 } from './io/stl/stlMath';
-import type { SurfaceDef } from './half-edge/KernelQueryGeometry';
-import type { Vec3Like } from './math/Vec3Like';
+import type { SurfaceDef } from '@commonplace-technologies/kernel/step-support';
+import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A surface `fitSurface` fits: a plane, cylinder, cone, sphere or torus,
@@ -104,7 +104,9 @@ export interface SurfaceFit {
  * estimate is returned as it is (a plane's is already its least-squares
  * fit). Returns null when the patch says nothing about that
  * kind: fewer than three corners, normals all one way for a cylinder, a
- * torus that would cross its own axis. Throws a `RangeError` on a corner
+ * torus that would cross its own axis, a cone whose radius changes across
+ * the corners by no more than their rms distance from it (the patch reads
+ * a cylinder, and the cone's apex is wherever the fit left it). Throws a `RangeError` on a corner
  * that is not finite or an index outside `points`.
  *
  * @since 2026-Q4
@@ -138,7 +140,25 @@ export function fitSurface(patch: SurfaceFitPatch, options: SurfaceFitOptions): 
     const s = objective === 'minimax' ? minimaxFit(least, points) : least;
     let squares = 0;
     for (const p of points) squares += signedDistance(s, p) ** 2;
-    return { surface: toSurfaceDef(s), objective, largestDistance: maxDeviation(s, points), rmsDistance: Math.sqrt(squares / points.length), fitted: true };
+    const rms = Math.sqrt(squares / points.length);
+    if (s.type === 'cone' && !readsTaper(s, points, rms)) return null;
+    return { surface: toSurfaceDef(s), objective, largestDistance: maxDeviation(s, points), rmsDistance: rms, fitted: true };
+}
+
+/**
+ * Whether the points read a cone's taper: its radius changes across them
+ * by more than their rms distance from it. A cone that does not is a
+ * cylinder to the patch's own accuracy, its apex wherever the fit's last
+ * step left it (a least-squares run on a cylinder's patch walks the apex
+ * off toward infinity, each step a hair closer).
+ */
+function readsTaper(s: Extract<FitSurface, { type: 'cone' }>, points: readonly V3[], rms: number): boolean {
+    let lo = Infinity, hi = -Infinity;
+    for (const p of points) {
+        const h = (p[0] - s.apex[0]) * s.axis[0] + (p[1] - s.apex[1]) * s.axis[1] + (p[2] - s.apex[2]) * s.axis[2];
+        lo = Math.min(lo, h); hi = Math.max(hi, h);
+    }
+    return (hi - lo) * Math.tan(s.semiAngle) > rms;
 }
 
 /**

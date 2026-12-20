@@ -18,7 +18,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { triangulateRings } from './CollinearRuns';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isConic } from './EdgeCurve';
@@ -126,8 +126,15 @@ export function flatFill(mesh: HalfEdgeMesh, face: Face, deviation: ChordDeviati
         else if (ay > ax && ay > az) flatCoordinates.push(p.x, p.z);
         else flatCoordinates.push(p.x, p.y);
     }
-    // Hole starts in VERTEX units; none: earcut runs as without holes.
-    const indices = earcut(flatCoordinates, holeStartIndices.length > 0 ? holeStartIndices : undefined);
+    // The planar triangulation the tessellation core uses too.
+    const starts = [0, ...holeStartIndices, points.length];
+    const rings: number[][] = [];
+    for (let r = 0; r + 1 < starts.length; r++) {
+        const ring: number[] = [];
+        for (let i = starts[r]; i < starts[r + 1]; i++) ring.push(i);
+        rings.push(ring);
+    }
+    const indices = triangulateRings(rings, points, (i) => ({ x: flatCoordinates[2 * i], y: flatCoordinates[2 * i + 1] })) ?? [];
     // earcut winds every triangle one way in the 2D frame whichever way the
     // boundary runs, so after the drop of an axis the triangles face +x, −y
     // or +z by the dominant axis alone: a face facing the other way came out
@@ -153,7 +160,7 @@ export function flatFill(mesh: HalfEdgeMesh, face: Face, deviation: ChordDeviati
  * outer loop's Newell, which is also the last-ditch plane.
  * @internal
  */
-export function flatFillNormal(mesh: HalfEdgeMesh, face: Face, outerPts: readonly Vector3[]): Vector3 {
+function flatFillNormal(mesh: HalfEdgeMesh, face: Face, outerPts: readonly Vector3[]): Vector3 {
     const side = new Vector3();
     for (let i = 0; i < outerPts.length; i++) {
         const a = outerPts[i];
@@ -197,7 +204,7 @@ export function flatFillNormal(mesh: HalfEdgeMesh, face: Face, outerPts: readonl
  * included, and is drawn as it is.)
  * @internal
  */
-export function flatStripFolds(mesh: HalfEdgeMesh, face: Face, positions: readonly number[]): boolean {
+function flatStripFolds(mesh: HalfEdgeMesh, face: Face, positions: readonly number[]): boolean {
     let ahead = 0, back = 0;
     let normal: Vector3 | null = null;
     for (let i = 0; i + 8 < positions.length; i += 9) {
@@ -223,7 +230,7 @@ export function flatStripFolds(mesh: HalfEdgeMesh, face: Face, positions: readon
  * left as it is.
  * @internal
  */
-export function windTrianglesTo(indices: number[], points: readonly Vector3[], normal: Vector3): void {
+function windTrianglesTo(indices: number[], points: readonly Vector3[], normal: Vector3): void {
     for (let t = 0; t + 2 < indices.length; t += 3) {
         const a = points[indices[t]], b = points[indices[t + 1]], c = points[indices[t + 2]];
         const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;

@@ -44,6 +44,8 @@
  * profile cannot be consumed without opening its neighbor).
  * @internal
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { revolveOpenProfile } from './Revolve';
@@ -63,12 +65,9 @@ export type RevolveAcrossAxisRefusal = 'axis-pierces-face' | 'axis-crosses-outli
  * @internal
  */
 export const REVOLVE_ACROSS_AXIS_MESSAGES: Readonly<Record<RevolveAcrossAxisRefusal, string>> = {
-    'axis-pierces-face':
-        'Revolve: the axis passes through the profile face, out of its plane, so there is no solid to sweep. Pick an axis in the profile\'s plane or beside it.',
-    'axis-crosses-outline-often':
-        'Revolve: the axis crosses the profile\'s outline more than twice, so the profile is not one piece on each side of it. Pick an axis beside the profile, or one that crosses it once.',
-    'profile-shares-edges':
-        'Revolve: the axis crosses the profile, and the profile shares an edge with another face, so it cannot be split there. Move or copy the profile clear of the other faces, or pick an axis beside it.',
+    'axis-pierces-face': sentencesAtLoad(say('axis-pierces-face')),
+    'axis-crosses-outline-often': sentencesAtLoad(say('axis-crosses-outline-often')),
+    'profile-shares-edges': sentencesAtLoad(say('profile-shares-edges')),
 };
 
 /**

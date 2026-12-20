@@ -102,6 +102,7 @@ import { sliceRowEdge } from './RowEdge';
 import { journalFaceMemo } from './JournalFaceMemo';
 import { asTrimmedRail, baseRows, offsetDevelopableSheet, placeRows, railRowOf, type RigRow } from './DevelopableSheetOffset';
 import { deviationOf, deviationOfSurface } from './RenderDeviation';
+import { say, sentencesAtLoad } from '../messages/sayAtLoad';
 
 /** Why an offset of a `trimmed-rail` face was refused.
  * @internal */
@@ -124,17 +125,11 @@ export class TrimmedRailOffsetRejection extends Error {
 }
 
 const MESSAGES: Record<TrimmedRailOffsetRejectionReason, string> = {
-    'offset-surface-not-a-rail-pair':
-        'This curved face cannot be offset: pushed along its normals it is no longer a surface between two rails. '
-        + 'Cylinder and cone walls can.',
-    'offset-past-focal':
-        'That is deeper than the curve of this wall allows. Try a smaller distance.',
-    'reaches-far-wall':
-        'That push runs into another face. Try a smaller distance.',
-    'boundary-would-change':
-        'At that distance the outline of this face would have to change shape. Try a smaller distance.',
-    'boundary-unsupported':
-        'This curved face has something an offset cannot carry yet (a raised circle, a circle inside a circle, an opening, or a freeform edge).',
+    'offset-surface-not-a-rail-pair': sentencesAtLoad(say('offset-surface-not-a-rail-pair')),
+    'offset-past-focal': sentencesAtLoad(say('offset-past-focal')),
+    'reaches-far-wall': sentencesAtLoad(say('reaches-far-wall')),
+    'boundary-would-change': sentencesAtLoad(say('boundary-would-change')),
+    'boundary-unsupported': sentencesAtLoad(say('boundary-unsupported')),
 };
 
 const refuse = (reason: TrimmedRailOffsetRejectionReason): never => {
@@ -1124,7 +1119,7 @@ function sectionEllipseBetween(
  * seed, which only builds the topology the live drag then moves).
  * @internal
  */
-export function offsetTrimmedRailFace(
+function offsetTrimmedRailFace(
     mesh: HalfEdgeMesh,
     face: Face,
     distance: number,
@@ -1733,7 +1728,7 @@ function hostedStayClear(mesh: HalfEdgeMesh, cap: Face, rig: Rig): boolean {
  * raised by this module in this session.
  * @internal
  */
-export function setTrimmedRailOffset(cap: Face, distance: number): boolean {
+function setTrimmedRailOffset(cap: Face, distance: number): boolean {
     const rig = rigOf.get(cap);
     return !!rig && applyRig(rig, distance);
 }

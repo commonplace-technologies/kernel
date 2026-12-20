@@ -132,7 +132,8 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     'src/core/arrangement/SketchPlaneDraw.ts': 19,
     'src/core/arrangement/EntangledSyncPlan.ts': 49,
     'src/core/arrangement/ClusterSync.ts': 25,
-    'src/core/arrangement/PlanarClusters.ts': 30,
+    // `facesShareClusterPlane`'s three (an erase heal's plane test, a pure predicate, not routed).
+    'src/core/arrangement/PlanarClusters.ts': 33,
     'src/core/arrangement/Arrangement2D.ts': 15,
     // `intersectLines`' parallel decline, moved out of Arrangement2D.ts.
     'src/core/arrangement/SegmentMeasure.ts': 1,

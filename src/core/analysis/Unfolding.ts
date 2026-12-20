@@ -18,6 +18,8 @@
  * the mesh.
  * @internal
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { edgeGlueGap } from '../half-edge/GluedSeam';
 import { Vector2 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -256,10 +258,10 @@ export type DevelopResult =
     };
 
 const MESSAGES: Record<PatternRefusalCode, string> = {
-    'unknown-face': 'No face has this id.',
-    'not-developable': 'This face has Gaussian curvature and no approximate route was asked for it.',
-    'not-exact': 'This face has no exact development, and only exact pieces were asked for.',
-    failed: 'This face could not be read onto the page (a boundary that will not walk or evaluate).',
+    'unknown-face': sentencesAtLoad(say('unfold/unknown-face')),
+    'not-developable': sentencesAtLoad(say('unfold/not-developable')),
+    'not-exact': sentencesAtLoad(say('unfold/not-exact')),
+    failed: sentencesAtLoad(say('unfold/failed')),
 };
 
 function refusal(faceId: string, code: PatternRefusalCode): PatternRefusal {

@@ -49,3 +49,6 @@ export { reverseFaceWinding, reverseFreeSheet } from './MeshReverse';
 export { splitEdge } from './MeshSplitEdge';
 export { makeCircleEdge, retagEdgeAsSurfaceTrim, surfaceTrimForChord, surfaceTrimHostScale, surfaceTrimRulingTolerance } from './MeshSurfaceTrimEdges';
 export { canMirror, reversesOrientation, rewindForMirror } from './MirrorPlacement';
+// The carriers' sync after each step (`commands/MeshStep.ts`): with the
+// flat-face test it reads, it would put the ruled-surface math on first paint.
+export { syncCarriers, watchCarriers } from './CarrierSync';

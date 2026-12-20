@@ -64,7 +64,7 @@ const arbExtent = fc.float({ min: Math.fround(0.5), max: Math.fround(20), noNaN:
  * violation (validator catches the malformed reversal).
  * @internal
  */
-export const addVoidShellOp: FuzzOp<{
+const addVoidShellOp: FuzzOp<{
     minX: number; minY: number; minZ: number;
     extX: number; extY: number; extZ: number;
 }> = {
@@ -154,7 +154,7 @@ function f5_anyCoincidentVertex(
  * `face-detection` pass walks both component boundaries independently.
  * @internal
  */
-export const prismPlusTangentDevelopableOp: FuzzOp<{
+const prismPlusTangentDevelopableOp: FuzzOp<{
     cx: number; cy: number; cz: number;
     radius: number;
     height: number;
@@ -246,7 +246,7 @@ export const prismPlusTangentDevelopableOp: FuzzOp<{
  * is valid — the test asserts only that the resulting mesh validates.
  * @internal
  */
-export const cuboidWithDevelopableBezierWindowOp: FuzzOp<{
+const cuboidWithDevelopableBezierWindowOp: FuzzOp<{
     minX: number; minY: number; minZ: number;
     extX: number; extY: number; extZ: number;
     windowR: number;
@@ -402,7 +402,7 @@ export const cuboidWithDevelopableBezierWindowOp: FuzzOp<{
  * pairings, surface descriptors) must stay clean.
  * @internal
  */
-export const twoBicubicPatchesSharedEdgeOp: FuzzOp<{
+const twoBicubicPatchesSharedEdgeOp: FuzzOp<{
     originX: number; originY: number; originZ: number;
     span: number;
     peak: number;

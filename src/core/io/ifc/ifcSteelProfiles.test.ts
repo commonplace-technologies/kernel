@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /**
  * The parameterized sections (I, L, T, U, C, Z, trapezium), each with
@@ -90,8 +91,8 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
             expect(read.stats.refused).toEqual({});
             const [e] = read.elements;
             const [b] = e.bodies;
-            expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-            const volume = computeMassProperties(b.mesh).volume!;
+            expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+            const volume = computeMassProperties(meshOf(b.model)).volume!;
             expect(Math.abs(volume - areaMm2 * 1e-6) / (areaMm2 * 1e-6)).toBeLessThan(1e-9);
         });
     }
@@ -114,8 +115,8 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
             if (!read.ok) throw new Error(read.message);
             expect(read.stats.refused).toEqual({});
             const [b] = read.elements[0].bodies;
-            expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-            expect(Math.abs(computeMassProperties(b.mesh).volume! - areaMm2 * 1e-6) / (areaMm2 * 1e-6)).toBeLessThan(1e-9);
+            expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+            expect(Math.abs(computeMassProperties(meshOf(b.model)).volume! - areaMm2 * 1e-6) / (areaMm2 * 1e-6)).toBeLessThan(1e-9);
         });
     }
 
@@ -124,7 +125,7 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
         if (!read.ok) throw new Error(read.message);
         expect(read.stats.refused).toEqual({});
         const [b] = read.elements[0].bodies;
-        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
     });
 
     it('a U section with sloped flanges and its roundings: closed, and between the sharp section and the sharp one less its toes', async () => {
@@ -132,9 +133,9 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
         if (!read.ok) throw new Error(read.message);
         expect(read.stats.refused).toEqual({});
         const [b] = read.elements[0].bodies;
-        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
         const sharp = (200 * 8.5 + 2 * (13.5 * 71.5 - Math.tan(0.08) * (40 * 40 - 31.5 * 31.5) / 2)) * 1e-6;
-        const v = computeMassProperties(b.mesh).volume!;
+        const v = computeMassProperties(meshOf(b.model)).volume!;
         expect(v).toBeGreaterThan(sharp - 2 * k(6.5) * 1e-6);
         expect(v).toBeLessThan(sharp + 2 * k(13) * 1e-6);
     });

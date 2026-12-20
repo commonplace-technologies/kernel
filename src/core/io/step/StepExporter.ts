@@ -19,15 +19,16 @@
  *
  * @module
  */
-import { Box3, Matrix4, Vector3 } from '../../math/linear';
+import { Box3, Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
 import { cssColorToSRGB } from './cssColor';
-import { invertMatrix4, matrix4Determinant } from '../../math/PinnedThreeMath';
-import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { Part21Data, stepList, stepReal, stepString } from './Part21';
+import { invertMatrix4, matrix4Determinant } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { Part21Data, stepList, stepReal, stepString } from '@commonplace-technologies/kernel/step-support';
 import { writeBrep, type StepBrepResult } from './StepBrepWriter';
-import { PARAM_RESOLUTION } from '../../math/tolerances/basis';
-import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '../../math/tolerances/io';
-import type { LengthUnit } from '../../kernelShapes';
+import { StepFaceSources } from './StepFaceSources';
+import { PARAM_RESOLUTION } from '@commonplace-technologies/kernel/step-support';
+import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A length unit a STEP file can state (the document's model units).
@@ -162,6 +163,13 @@ export interface StepExportSummary {
 export interface StepExportResult {
     text: string;
     summary: StepExportSummary;
+    /**
+     * Faces counted in `summary.faces.exact` whose surfaces came from a
+     * mesh (`FaceSource.ts`): fitted, with the largest gap in meters, and
+     * flat facets; and edges counted in `summary.edges.exact` with such a
+     * face on a side.
+     */
+    sourced: { fitted: number; fittedGap: number; faceted: number; edges: number };
 }
 
 const SCHEMAS: Record<StepSchema, { fileSchema: string; context: string; protocol: string; year: number }> = {
@@ -182,7 +190,7 @@ const SCHEMAS: Record<StepSchema, { fileSchema: string; context: string; protoco
 const UNIT_NAMES: Record<StepUnits, string> = { mm: 'millimeters', cm: 'centimeters', m: 'meters', in: 'inches', ft: 'feet' };
 
 /** Meters per document unit. */
-const METERS_PER: Record<StepUnits, number> = { mm: 1e-3, cm: 1e-2, m: 1, in: 0.0254, ft: 0.3048 };
+const METERS_PER: Readonly<Record<StepUnits, number>> = METERS_PER_LENGTH_UNIT;
 
 /** One mesh to write, and where; `name` is its Context's. */
 interface Placement {
@@ -329,6 +337,8 @@ function isRigid(m: Matrix4): boolean {
 /** A product and the representation it is placed by. */
 interface Product {
     pd: string;
+    /** The definition's `PRODUCT_DEFINITION_SHAPE`. */
+    pds: string;
     rep: string;
     /** The representation's origin: the item an occurrence places. */
     origin: string;
@@ -354,6 +364,7 @@ class StepFileWriter {
     private readonly tolerantContexts = new Map<number, string>();
     private readonly productIds = new Set<string>();
     private readonly styles = new Map<string, string>();
+    private readonly faceSources: StepFaceSources;
     private nauo = 0;
 
     constructor(schema: (typeof SCHEMAS)[StepSchema], units: StepUnits, tolerance: number) {
@@ -372,6 +383,7 @@ class StepFileWriter {
         data.add(`APPLICATION_PROTOCOL_DEFINITION('international standard',${stepString(schema.protocol)},${schema.year},${this.app})`);
         this.pctx = data.add(`PRODUCT_CONTEXT('',${this.app},'mechanical')`);
         this.pdc = data.add(`PRODUCT_DEFINITION_CONTEXT('part definition',${this.app},'design')`);
+        this.faceSources = new StepFaceSources(data, this.ctx, len, schema === SCHEMAS.ap214);
     }
 
     /** A 3D representation context with the units and `uncertainty` (file units). */
@@ -445,7 +457,7 @@ class StepFileWriter {
         const pd = this.data.add(`PRODUCT_DEFINITION('design','',${formation},${this.pdc})`);
         const pds = this.data.add(`PRODUCT_DEFINITION_SHAPE('','',${pd})`);
         this.data.add(`SHAPE_DEFINITION_REPRESENTATION(${pds},${rep})`);
-        return { pd, rep, origin };
+        return { pd, pds, rep, origin };
     }
 
     /**
@@ -481,7 +493,12 @@ class StepFileWriter {
             for (const sub of [brep, sheet]) if (sub) this.data.add(`SHAPE_REPRESENTATION_RELATIONSHIP('','',${top.rep},${sub.rep})`);
         }
         this.summary.parts++;
-        return this.product(name, top.rep, top.origin);
+        const product = this.product(name, top.rep, top.origin);
+        // Where each face's surface came from, as user-defined attributes on its face.
+        this.faceSources.part(product.pds, results.flatMap((r) => r.sources.map(({ item, source, sheet: inSheet }) => ({
+            item, source, rep: (inSheet ? sheet : brep)!.rep,
+        }))));
+        return product;
     }
 
     /** An assembly of `parts`, each placed by its matrix (in meters). */
@@ -623,7 +640,13 @@ function finish(
         timestamp: options.timestamp,
         author: options.author,
     });
-    return { text, summary };
+    const sourced = {
+        fitted: sum((r) => r.sourced.fitted),
+        fittedGap: results.reduce((m, r) => Math.max(m, r.sourced.fittedGap), 0) * k,
+        faceted: sum((r) => r.sourced.faceted),
+        edges: sum((r) => r.sourced.edges),
+    };
+    return { text, summary, sourced };
 }
 
 /**

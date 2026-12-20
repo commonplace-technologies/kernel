@@ -7,16 +7,16 @@
  * surface fits in this way (`stlRead.ts`).
  * @internal
  */
-import { Vector3 } from '../../math/linear';
-import { ANGULAR_RESOLUTION_SQ } from '../../math/tolerances/basis';
-import type { ImportDefinition, Vec3 } from '../generated-import/ImportIR';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION_SQ } from '@commonplace-technologies/kernel/step-support';
+import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/step-support';
 import { capCorner, closeOverLeftOutTriangles } from './leftOutTriangles';
 
 /**
  * Edges between triangles bent by at most this much are soft (a tessellated curve).
  * @internal
  */
-export const MESH_SOFT_EDGE_DEGREES = 20;
+const MESH_SOFT_EDGE_DEGREES = 20;
 
 /**
  * The definition `id` of the triangles `indices` (three per triangle)

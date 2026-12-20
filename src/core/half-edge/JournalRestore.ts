@@ -112,4 +112,15 @@ function restore(mesh: HalfEdgeMesh, snapshot: Json): boolean {
     return true;
 }
 
-registerJournalRestore({ mark, restore });
+/**
+ * `mesh` stood at the point `from` and now stands at `to`: the point
+ * moves, so the other point (the other end of a step) is kept.
+ */
+function rebase(mesh: HalfEdgeMesh, from: Json, to: Json): void {
+    const point = points.get(mesh)?.find((p) => p.snapshot === from);
+    if (!point) { mark(mesh, to); return; }
+    point.snapshot = to;
+    mark(mesh, to);
+}
+
+registerJournalRestore({ mark, restore, rebase });

@@ -24,14 +24,14 @@
  * `RefDirection` its normal.
  */
 
-import type { ImportFace, ImportShell, Vec3 } from '../generated-import/ImportIR';
-import type { StepEntity } from '../StepFile';
+import type { ImportFace, ImportShell, Vec3 } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
 import type { AlignmentFrame, IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { apply, cross, dot, IfcUnsupported, isFalse, listOf, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, P2 } from './ifcProfile';
 import { sideSurface } from './ifcSolids';
-import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '../../math/tolerances/basis';
-import { hypot2, hypot3 } from '../../math/hypot';
+import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 
 /** One section: its distance along, its basis in the directrix's frame, its offset, its loops' points. */
 interface Section {

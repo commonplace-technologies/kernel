@@ -9,9 +9,9 @@
  * across its longest extent, and each half is developed again on the same
  * surface, until every piece lies flat without overlap.
  */
-import { RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
-import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
-import { hypot2, hypot3 } from '../../../math/hypot';
+import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { projectTo, type Developable } from './paperSurface';
 import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
@@ -199,7 +199,7 @@ function layout(top: MeshTopology, tris: number[], index: Map<number, number>, c
  * be cut from one sheet.
  * @internal
  */
-export function overlaps(corners: V2[], outline?: boolean[]): boolean {
+function overlaps(corners: V2[], outline?: boolean[]): boolean {
     const n = corners.length / 3;
     if (!n) return false;
     const area = (i: number): number => {
@@ -315,7 +315,7 @@ function bisect(top: MeshTopology, tris: number[]): number[][] {
  * single turn lays it flat.
  * @internal
  */
-export function stretched(top: MeshTopology, tris: number[], corners: V2[], s: Developable): boolean {
+function stretched(top: MeshTopology, tris: number[], corners: V2[], s: Developable): boolean {
     const m = top.mesh, at = new Map<number, V3>();
     const on = (v: number): V3 => { let q = at.get(v); if (!q) at.set(v, (q = projectTo(s, vtx(m, v)))); return q; };
     const d3 = new Float64Array(3), d2 = new Float64Array(3);

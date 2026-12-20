@@ -5,7 +5,7 @@
  * @internal
  */
 import type { Vector3 } from './linear';
-import type { CurveOverlap } from './CurveIntersection';
+import type { CurveCrossing, CurveOverlap } from './CurveIntersection';
 import { PARAM_RESOLUTION } from './tolerances/basis';
 import { ROUNDING_ZERO } from './tolerances/math';
 
@@ -162,4 +162,42 @@ export function findOverlaps(A: CurvePoints, B: CurvePoints, tol: number, partin
         }
     }
     return { overlaps, contacts: unique };
+}
+
+/**
+ * A run of roots read as one touch spans at most this many tolerances:
+ * where two curves touch, they stay within the tolerance over a stretch
+ * of a few tolerances (the square root of twice the tolerance times the
+ * curvature radius, at this kernel's tolerances and sizes); a longer run
+ * is a shared stretch or crossings of their own.
+ */
+const CONTACT_RUN_TOLS = 8;
+
+/**
+ * Three or more roots in a row, each joined to the next by a stretch
+ * where the curves stay within `tol`, and spanning at most
+ * {@link CONTACT_RUN_TOLS} tolerances, as one tangent contact at the
+ * middle one. Where two curves touch, seeds along the few tolerances
+ * where they stay within `tol` refine to roots of their own, more than
+ * `tol` apart, and how many there are depends on the resolution and on
+ * rounding: the count never settled where the touch is exact (a plane
+ * cutting a cylinder along a curve tangent to one of the plane face's
+ * edges) and did where a rigid move had rounded it apart. Two roots are
+ * joined when the curves meet within `tol` halfway between them, in both
+ * parameters. Two roots alone stay two: a pair of near-tangent crossings
+ * reads the same way.
+ * @internal
+ */
+export function mergeContactRuns(atA: (t: number) => Vector3, atB: (t: number) => Vector3, roots: CurveCrossing[], tol: number): CurveCrossing[] {
+    const joined = (p: CurveCrossing, q: CurveCrossing): boolean =>
+        atA((p.tA + q.tA) / 2).distanceTo(atB((p.tB + q.tB) / 2)) <= tol;
+    const out: CurveCrossing[] = [];
+    for (let i = 0; i < roots.length;) {
+        let j = i;
+        while (j + 1 < roots.length && joined(roots[j], roots[j + 1])) j++;
+        if (j - i >= 2 && roots[j].point.distanceTo(roots[i].point) <= CONTACT_RUN_TOLS * tol) out.push({ ...roots[(i + j) >> 1], tangent: true });
+        else for (let k = i; k <= j; k++) out.push(roots[k]);
+        i = j + 1;
+    }
+    return out;
 }

@@ -9,18 +9,18 @@ the id it had. A host stores the JSON however it likes: a file, a
 database row, a request body.
 
 ```ts
-import { loadMesh, saveMesh } from '@commonplace-technologies/kernel';
+import { loadModel, saveModel } from '@commonplace-technologies/kernel';
 
-const text = JSON.stringify(saveMesh(mesh));
+const text = JSON.stringify(saveModel(model));
 
-const loaded = loadMesh(JSON.parse(text));
-if (loaded.ok) use(loaded.mesh);
+const loaded = loadModel(JSON.parse(text));
+if (loaded.ok) use(loaded.model);
 else console.log(loaded.error.code, loaded.error.message);
 ```
 
 ## The document
 
-`saveMesh(mesh)` returns a `MeshDocument`:
+`saveModel(model)` returns a `MeshDocument`:
 
 ```json
 {
@@ -36,7 +36,7 @@ else console.log(loaded.error.code, loaded.error.message);
 | `format` | Always `"commonplace-kernel-mesh"` (`MESH_DOCUMENT_FORMAT`). |
 | `formatVersion` | The shape of `mesh`, an ISO date (`MESH_FORMAT_VERSION`). |
 | `tolerances` | The tolerances the model was made under (`MeshTolerances`), put back on load. See [Tolerances](#tolerances). |
-| `mesh` | `HalfEdgeMesh.toJSON()`: every vertex, half-edge and face, with the curve each edge lies on and the surface each face lies on. |
+| `mesh` | The model's records: every vertex, half-edge and face, with the curve each edge lies on and the surface each face lies on. |
 
 The `mesh` payload is the one the host application stores under each
 definition's `geometry` in its own documents, so a host document's
@@ -54,11 +54,11 @@ the same records, so the two move together. It changes only when the shape of th
 migration; a new optional key (a new curve kind, a tag) is added without
 a bump, and an older kernel reading it ignores the key.
 
-`loadMesh` reads:
+`loadModel` reads:
 
 - the current version and every earlier one, migrating older shapes on the
   way in;
-- a bare `toJSON()` payload with no wrapper, as found in a host
+- a bare payload of records with no wrapper, as found in a host
   document's `geometry`.
 
 A document from a newer kernel is refused (`newer-format`) rather than
@@ -67,7 +67,7 @@ read in part.
 ## Tolerances
 
 A model is made under a weld: two points closer than it are one point.
-`saveMesh` records the weld the host set (`toleranceContext.linear`, set
+`saveModel` records the weld the host set (`toleranceContext.linear`, set
 by hand or scaled from the model's size) and the two ratios a host may
 tune (`toleranceSettings()`), so a model welded at 0.4 mm on a 300 m site
 reopens welded at 0.4 mm, not at whatever the opening program would
@@ -79,26 +79,25 @@ derive.
 | `linearRatio` | The weld ratio (`ToleranceSettings.linearRatio`). |
 | `planarityRatio` | The face-planarity ratio (`ToleranceSettings.planarityRatio`). |
 
-Once a document has loaded, `loadMesh` puts its tolerances in force, so
+Once a document has loaded, `loadModel` puts its tolerances in force, so
 the next edit welds as the model was made. A host that wants its own
 passes them, one setting at a time; what it gives wins:
 
 ```ts
-loadMesh(doc, { tolerances: { weld: 0.001 } }); // the host's weld, the document's ratios
-loadMesh(doc, { tolerances: 'keep' });           // every tolerance as it is now
+loadModel(doc, { tolerances: { weld: 0.001 } }); // the host's weld, the document's ratios
+loadModel(doc, { tolerances: 'keep' });           // every tolerance as it is now
 ```
 
-A document saved before tolerances were recorded, a bare `toJSON()`
-payload, and a refused document change no tolerance. A saved value that
+A document saved before tolerances were recorded, a bare payload, and a refused document change no tolerance. A saved value that
 is not a finite positive number is ignored.
 
-The tolerances are the program's, not the mesh's: loading a second
-document puts its tolerances in force for every mesh. A host that keeps
+The tolerances are the program's, not the model's: loading a second
+document puts its tolerances in force for every model. A host that keeps
 several models open passes `'keep'` and sets the tolerances itself.
 
 ## Refusals
 
-`loadMesh` never throws. It returns `{ ok: true, mesh }` or
+`loadModel` never throws. It returns `{ ok: true, model }` or
 `{ ok: false, error: { code, message } }`:
 
 | `code` | When |
@@ -107,27 +106,28 @@ several models open passes `'keep'` and sets the tolerances itself.
 | `newer-format` | Saved by a newer kernel, in a shape this one does not know. |
 | `unreadable` | The records do not join up: a half-edge names a vertex the document does not hold, or rebuilding the links fails. |
 
-A load checks that the records make a mesh, not that the mesh is a valid
-model. For a document from outside your own program, follow the load with
-`validate(loaded.mesh)` and decide what to do with its problems.
+A load checks that the records join up, not that the model is valid.
+For a document from outside your own program, follow the load with
+`validate(loaded.model)` and decide what to do with its problems.
 
 ## What stays stable across a save
 
 - **Ids.** Every vertex, half-edge and face keeps its id, so selections,
   annotations or links a host stores beside the document still resolve
-  after a load. An edge's canonical id (the smaller of its two half-edge
-  ids, as `kernelQuery` names it) is stable for the same reason.
+  after a load. An edge's id (the smallest id among its half-edges, as
+  `query` names it) and a body's (its oldest face's) are stable for the
+  same reason.
 - **Geometry.** Positions, curves and surfaces are written as numbers, not
-  re-derived, and `saveMesh(loadMesh(doc).mesh)` writes the same JSON
+  re-derived, and `saveModel(loadModel(doc).model)` writes the same JSON
   again.
-- **Order.** Records are written in the mesh's own order and loaded back
+- **Order.** Records are written in the model's own order and loaded back
   in it, so iteration order (and the order of a tessellation frame) is the
   same after a load.
 
 ## What a save does not hold
 
-- **Undo history.** A loaded mesh starts with an empty history: make a
-  fresh `meshVerbContext(loaded.mesh)` for it.
+- **Undo history.** A loaded model starts with an empty history; the
+  first verb on it is the first step `undo` can take back.
 - **Anything of the host's.** Scenes, placements, cameras, selections,
   materials beyond a face's color and tags: those go in the host's own
-  document, beside the mesh, keyed by the kernel's ids.
+  document, beside the model, keyed by the kernel's ids.

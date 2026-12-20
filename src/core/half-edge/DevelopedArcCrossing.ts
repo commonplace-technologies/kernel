@@ -116,7 +116,7 @@ export interface DevelopedPathCrossing {
  * band meets a curve on more than one of them).
  * @internal
  */
-export function crossDevelopedArcWithPath(
+function crossDevelopedArcWithPath(
     dev: AnyDevelopment,
     arc: DevelopedArc,
     uvAt: (s: number) => readonly [number, number] | null,

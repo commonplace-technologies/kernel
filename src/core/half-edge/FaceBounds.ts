@@ -126,6 +126,42 @@ function growBoxByNet(box: Float64Array, net: ControlNet): boolean {
 }
 
 /**
+ * Grow `box` by what `face`'s surface reaches past its boundary edges'
+ * bounds (which the caller grows the box by): a grid patch's control net,
+ * untrimmed or trimmed (a dome bounded by a ring of edges bulges past
+ * their hull; positive weights put it in the net's hull), and for a
+ * `trimmed-rail` face the sagitta its chord edges may lie inside its true
+ * boundary (validator rule 21(c)). `false` when the surface has no cheap
+ * bound: a tangent developable, untrimmed or trimmed (its rulings
+ * `c(t) + s·c′(t)` reach past anything this module reads), or a weight
+ * that is not positive. Every other kind lies in the hull of its boundary.
+ * @internal
+ */
+export function growBoxBySurface(box: Float64Array, face: Face): boolean {
+    const s = face.surface;
+    if (!s) return true;
+    switch (s.kind) {
+        case 'tangent-developable':
+            return false;
+        case 'rational-bezier-bicubic-patch':
+        case 'nurbs-surface-bicubic':
+            return growBoxByNet(box, netOf(s)!);
+        case 'trimmed-patch': {
+            const net = netOf(s.patch);
+            return net !== null && growBoxByNet(box, net);
+        }
+        case 'trimmed-rail': {
+            const pad = TRIMMED_RAIL_SAG_PAD_REL * editLane().railPairScale(s.rails);
+            if (!Number.isFinite(pad)) return false;
+            for (let i = 0; i < 3; i++) { box[i] -= pad; box[i + 3] += pad; }
+            return true;
+        }
+        default:
+            return true;
+    }
+}
+
+/**
  * Grow `box` by a curve that lies on every one of `surfaces` (`null` for a
  * surface this module cannot bound): the meet of their rail-hull boxes.
  * Two crossing cylinders' curve is held by the box their hulls share.
@@ -463,21 +499,14 @@ export function computeFaceBoundingSphere(
             h = h.next;
         } while (h !== start);
     }
-    if (surface && (surface.kind === 'rational-bezier-bicubic-patch' || surface.kind === 'nurbs-surface-bicubic')) {
-        // The NURBS descriptor nests its net one level down.
-        const net = surface.kind === 'nurbs-surface-bicubic' ? surface.surface : surface;
-        for (const w of net.weights) if (!(w > 0)) return false;
-        for (const p of net.controls) growBox(box, p);
-    }
     if (!(box[3] >= box[0])) return false; // nothing grew the box
-
-    // Every point of a `trimmed-rail` region lies on a ruling segment
-    // between two points of its true boundary; its edges may be chords up
-    // to a sagitta inside that boundary.
-    const pad = surface?.kind === 'trimmed-rail' ? TRIMMED_RAIL_SAG_PAD_REL * editLane().railPairScale(surface.rails) : 0;
-    const hx = (box[3] - box[0]) / 2 + pad;
-    const hy = (box[4] - box[1]) / 2 + pad;
-    const hz = (box[5] - box[2]) / 2 + pad;
+    // A patch's net, trimmed or not; a `trimmed-rail` face's sagitta (every
+    // point of its region lies on a ruling segment between two points of its
+    // true boundary, and its edges may be chords up to a sagitta inside it).
+    if (!growBoxBySurface(box, face)) return false;
+    const hx = (box[3] - box[0]) / 2;
+    const hy = (box[4] - box[1]) / 2;
+    const hz = (box[5] - box[2]) / 2;
     out.cx = box[0] + hx;
     out.cy = box[1] + hy;
     out.cz = box[2] + hz;

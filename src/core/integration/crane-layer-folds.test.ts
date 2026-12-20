@@ -14,13 +14,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh, fold, loadKernel, markCrease, meshVerbContext, setMeshPostconditionGate, validate } from '../../kernel/index';
+import { fold, loadKernel, markCrease, setMeshPostconditionGate, validate } from '../../kernel/index';
 import { foldLayers, unfold } from '../../kernel/experimental';
 import { activeMesh } from '../verbs/VerbCore';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet } from '../folding/FoldSheet';
 import { foldStepsOn } from '../folding/FoldSequence';
 import { layerOrder } from '../folding/LayerOrder';
+import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 const t = 0.5 * Math.tan(Math.PI / 8);
 const PTS: Record<string, [number, number]> = {

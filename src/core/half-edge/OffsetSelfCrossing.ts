@@ -13,6 +13,7 @@ import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { flatShellTriangles, overlapsItself, surfaceCrossesItself } from './SurfaceSelfCrossing';
 import { toleranceContext } from '../ToleranceContext';
 import { laidRefusal } from './GrownFaceOverlap';
+import { say, sentences } from '../messages/say';
 
 /**
  * The code and sentence for an undone push of face `faceId` of `mesh`
@@ -28,9 +29,9 @@ export function invalidResultRefusal(mesh: HalfEdgeMesh, faceId: string, errors:
         if (overlapsItself(part) || (tris && surfaceCrossesItself(tris, toleranceContext.linear))) {
             return {
                 code: 'offset.self-crossing-solid',
-                message: 'This solid\'s surface passes through or folds onto itself, so it cannot be pushed. Repair the model where its faces cross or overlap and try again.',
+                message: sentences(say('offset.self-crossing-solid')),
             };
         }
     }
-    return { code: 'offset.invalid-result', message: 'That offset was undone: the result was not a valid solid. Try a different distance or direction.' };
+    return { code: 'offset.invalid-result', message: sentences(say('offset.invalid-result')) };
 }

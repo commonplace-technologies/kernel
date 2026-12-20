@@ -255,7 +255,26 @@ export function normalizeConic(e: EllipseCurve): ArcCurve | EllipseCurve {
 // ─── Coordinates in the source circle's frame ────────────────────
 
 /**
+ * How many times larger than the coordinates they give the Gram solve's
+ * products may be (ten bits of the 52 lost) before {@link ellipseCoordinates}
+ * reads the point against the dual basis instead.
+ */
+const GRAM_CANCELLATION_LIMIT = 1024;
+
+/**
  * `p = C + x·U + y·V + h·N`. `null` when the ellipse has collapsed.
+ *
+ * Solved by the Gram system `[U·U U·V; U·V V·V]`, unless its products
+ * cancel: on a long, thin ellipse with skewed semi-diameters (a plane a
+ * hair off parallel to a cylinder's axis cuts one 1.3e7 across, its center
+ * 5e6 away) the solve subtracts two products of 1e20 to get one of 1e13,
+ * and the point it read was up to 8e-4 along the curve from the one asked:
+ * a seam split at a corner landed beside it (fuzz hunt d51db0e2ea, tenth
+ * cause). There the point is read against the dual basis,
+ * `x = w·(V × M) / |M|²` and `y = w·(M × U) / |M|²` with `M = U × V` and
+ * `w = p − C`: each dual vector is square to the other semi-diameter, so
+ * neither dot product cancels. (Elsewhere the Gram solve is kept, to the
+ * last bit: some refusals hang on it.)
  * @internal
  */
 export function ellipseCoordinates(e: EllipseCurve, p: Vector3): { x: number; y: number; h: number } | null {
@@ -266,7 +285,12 @@ export function ellipseCoordinates(e: EllipseCurve, p: Vector3): { x: number; y:
     const uu = e.axisU.lengthSq(), vv = e.axisV.lengthSq(), uv = e.axisU.dot(e.axisV);
     const det = uu * vv - uv * uv;
     const wu = w.dot(e.axisU), wv = w.dot(e.axisV);
-    return { x: (vv * wu - uv * wv) / det, y: (uu * wv - uv * wu) / det, h };
+    const nx = vv * wu - uv * wv, ny = uu * wv - uv * wu;
+    const products = Math.abs(vv * wu) + Math.abs(uv * wv) + Math.abs(uu * wv) + Math.abs(uv * wu);
+    if (products <= GRAM_CANCELLATION_LIMIT * (Math.abs(nx) + Math.abs(ny))) return { x: nx / det, y: ny / det, h };
+    const m = new Vector3().crossVectors(e.axisU, e.axisV);
+    const mm = m.lengthSq();
+    return { x: w.dot(new Vector3().crossVectors(e.axisV, m)) / mm, y: w.dot(new Vector3().crossVectors(m, e.axisU)) / mm, h };
 }
 
 /**

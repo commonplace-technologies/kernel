@@ -2,6 +2,7 @@
  * Sweep along path: the typed "not supported yet" refusals of
  * `sweepProfileAlongPath`, and the checks that raise them.
  */
+import { say, sentences } from '../messages/say';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Vector3 } from '../math/linear';
@@ -58,7 +59,7 @@ export function assertPathDoesNotFoldBack(pathHalfEdges: HalfEdge[]): void {
         if (tIn.dot(tOut) <= -1 + TOLERANCES.tangentParallelism) {
             throw new SweepRefusal(
                 'sweep.path-folds-back',
-                `The sweep path turns straight back on itself at corner ${i + 1}, so the sweep would lie on itself there.`,
+                sentences(say('sweep.path-folds-back', { corner: i + 1 })),
             );
         }
     }
@@ -80,10 +81,7 @@ export function profileHasCurve(mesh: HalfEdgeMesh, face: Face): boolean {
 export function curvedProfileRefusal(segmentsGiven: boolean): SweepRefusal {
     return new SweepRefusal(
         'sweep.curved-profile-path',
-        'Sweeping a profile with curved edges along this path is not supported yet: ' +
-        (segmentsGiven
-            ? 'a set number of steps along the path takes straight-edged profiles only.'
-            : 'the path has a sharp corner where it meets an arc, or closes with the profile turned.'),
+        sentences(say('sweep.curved-profile-path#why', { why: segmentsGiven ? 'steps' : 'corner' })),
     );
 }
 
@@ -111,9 +109,7 @@ export function assertSweptWallsDoNotFoldFlat(mesh: HalfEdgeMesh, made: Iterable
     if (checkCoplanarFold(mesh, new Set(), edges).errors.length === 0 && !wallCollapsed(mesh, faces, edges)) return;
     throw new SweepRefusal(
         'sweep.walls-fold-flat',
-        'A stretch of the sweep path is exactly as long as the profile reaches round a corner at one of its ends, '
-        + 'so two of the swept walls would lie flat against each other or one would shrink to nothing. '
-        + 'Make that stretch a little longer or shorter.',
+        sentences(say('sweep.walls-fold-flat')),
     );
 }
 

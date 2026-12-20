@@ -28,9 +28,9 @@
  */
 import { add, cross, dot, eigenVector3, fitCircle2, len, nearestToLines, perpendicular, reject, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { UNIT_ZERO } from '../../math/tolerances/basis';
-import { hypot2 } from '../../math/hypot';
-import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS } from '../../math/tolerances/io';
+import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS } from '@commonplace-technologies/kernel/step-support';
 
 /**
 
@@ -254,21 +254,27 @@ export function subsample(points: readonly V3[]): V3[] {
     return out;
 }
 
+/** @internal */
+export interface Parameterized {
+    x0: number[];
+    make: (x: number[]) => FitSurface | null;
+    row: (x: number[], f: FitSurface, p: V3, J: Float64Array, at: number) => number;
+}
+
 /**
  * The surface as parameters near `s`: lengths first, then any angles. An
  * axis moves by two small turns about the two directions square to it, a
- * point on a cylinder's axis only square to it. `row` is the distance of a
- * point from the surface at `x`, and writes its derivatives by each
+ * point on a cylinder's axis only square to it. A cone turns about its
+ * apex, or, given points to be `levelWith`, about the point of its axis
+ * level with them (which moves only square to the axis, its radius there a
+ * length). `row` is the distance of a point from the surface at `x`, and
+ * writes its derivatives by each
  * parameter into `J` from `at` (the slope of the distance by the
  * surface's center, axis and sizes, carried through the parameters by the
  * chain rule). A plane moves along its normal and turns its normal.
  * @internal
  */
-export function parameterize(s: FitSurface): {
-    x0: number[];
-    make: (x: number[]) => FitSurface | null;
-    row: (x: number[], f: FitSurface, p: V3, J: Float64Array, at: number) => number;
-} {
+export function parameterize(s: FitSurface, levelWith?: readonly V3[]): Parameterized {
     const tilt = (axis: V3) => {
         const e1 = perpendicular(axis), e2 = cross(axis, e1);
         const raw = (u: number, v: number) => add(axis, add(scale(e1, u), scale(e2, v)));
@@ -287,6 +293,25 @@ export function parameterize(s: FitSurface): {
     const polar = (p: V3, c: V3, a: V3) => {
         const q = sub(p, c), h = dot(q, a), off = sub(q, scale(a, h)), rho = len(off);
         return { q, h, rho, out: rho > 0 ? scale(off, 1 / rho) : ([0, 0, 0] as V3) };
+    };
+    /** A cone about its apex, as most cones are fitted. */
+    const apexCone = (s: Extract<FitSurface, { type: 'cone' }>): Parameterized => {
+        const t = tilt(s.axis);
+        return {
+            x0: [...s.apex, 0, 0, s.semiAngle],
+            make: (x) => (x[5] > 0 && x[5] < Math.PI / 2 ? { type: 'cone', apex: [x[0], x[1], x[2]], axis: t.at(x[3], x[4]), semiAngle: x[5] } : null),
+            row: (x, f, p, J, at) => {
+                const c = f as Extract<FitSurface, { type: 'cone' }>;
+                const { q, h, rho, out } = polar(p, c.apex, c.axis);
+                const co = Math.cos(c.semiAngle), si = Math.sin(c.semiAngle);
+                for (let i = 0; i < 3; i++) J[at + i] = -co * out[i] + si * c.axis[i];
+                const [du, dv] = t.slope(x[3], x[4], c.axis);
+                J[at + 3] = -co * h * dot(out, du) - si * dot(q, du);
+                J[at + 4] = -co * h * dot(out, dv) - si * dot(q, dv);
+                J[at + 5] = -rho * si - h * co;
+                return rho * co - h * si;
+            },
+        };
     };
     switch (s.type) {
         case 'plane': {
@@ -331,20 +356,38 @@ export function parameterize(s: FitSurface): {
             };
         }
         case 'cone': {
+            if (!levelWith) return apexCone(s);
+            // About a point on the axis level with the points (their mean height above the apex), with the radius
+            // there, not about the apex: a slender cone's apex stands far off its points, and a step that turns the
+            // axis about the apex throws every point by its whole distance from it, so the fit crawls.
             const t = tilt(s.axis);
+            const ta0 = Math.tan(s.semiAngle);
+            const height = levelWith.reduce((sum, p) => sum + dot(sub(p, s.apex), s.axis), 0) / levelWith.length;
+            const base = add(s.apex, scale(s.axis, height));
+            const make = (x: number[]): FitSurface | null => {
+                const a = x[5];
+                if (!(a > 0 && a < Math.PI / 2) || !(x[2] >= 0)) return null;
+                const axis = t.at(x[3], x[4]);
+                const origin = add(base, add(scale(t.e1, x[0]), scale(t.e2, x[1])));
+                return { type: 'cone', apex: sub(origin, scale(axis, x[2] / Math.tan(a))), axis, semiAngle: a };
+            };
             return {
-                x0: [...s.apex, 0, 0, s.semiAngle],
-                make: (x) => (x[5] > 0 && x[5] < Math.PI / 2 ? { type: 'cone', apex: [x[0], x[1], x[2]], axis: t.at(x[3], x[4]), semiAngle: x[5] } : null),
+                x0: [0, 0, ta0 * height, 0, 0, s.semiAngle],
+                make,
                 row: (x, f, p, J, at) => {
                     const c = f as Extract<FitSurface, { type: 'cone' }>;
-                    const { q, h, rho, out } = polar(p, c.apex, c.axis);
-                    const co = Math.cos(c.semiAngle), si = Math.sin(c.semiAngle);
-                    for (let i = 0; i < 3; i++) J[at + i] = -co * out[i] + si * c.axis[i];
+                    const origin = add(base, add(scale(t.e1, x[0]), scale(t.e2, x[1])));
+                    const { q, h, rho, out } = polar(p, origin, c.axis);
+                    const co = Math.cos(c.semiAngle), si = Math.sin(c.semiAngle), ta = si / co, R = x[2];
+                    J[at] = (-dot(out, t.e1) + ta * dot(c.axis, t.e1)) * co;
+                    J[at + 1] = (-dot(out, t.e2) + ta * dot(c.axis, t.e2)) * co;
+                    J[at + 2] = -co;
                     const [du, dv] = t.slope(x[3], x[4], c.axis);
-                    J[at + 3] = -co * h * dot(out, du) - si * dot(q, du);
-                    J[at + 4] = -co * h * dot(out, dv) - si * dot(q, dv);
-                    J[at + 5] = -rho * si - h * co;
-                    return rho * co - h * si;
+                    J[at + 3] = (-h * dot(out, du) - ta * dot(q, du)) * co;
+                    J[at + 4] = (-h * dot(out, dv) - ta * dot(q, dv)) * co;
+                    const f0 = rho - R - h * ta;
+                    J[at + 5] = -f0 * si - h / co;
+                    return f0 * co;
                 },
             };
         }
@@ -377,7 +420,15 @@ export function parameterize(s: FitSurface): {
  */
 function refine(start: FitSurface, points: V3[], size: number): FitSurface | null {
     if (start.type === 'plane') return start;
-    const { x0, make, row } = parameterize(start);
+    const first = levenbergMarquardt(parameterize(start), points, size);
+    // A slender cone's apex stands far off its points, and turning the axis about it throws them all: the run
+    // crawls, out of steps while each still gains. It goes on about the point of the axis level with them.
+    if (first.crawled && first.surface?.type === 'cone') return levenbergMarquardt(parameterize(first.surface, points), points, size).surface;
+    return first.surface;
+}
+
+/** A Levenberg–Marquardt run over the parameters; `crawled` when it ran out of steps still gaining. */
+function levenbergMarquardt({ x0, make, row }: Parameterized, points: V3[], size: number): { surface: FitSurface | null; crawled: boolean } {
     const k = x0.length, n = points.length;
     const residuals = (x: number[]): Float64Array | null => {
         const s = make(x);
@@ -389,7 +440,7 @@ function refine(start: FitSurface, points: V3[], size: number): FitSurface | nul
     const cost = (r: Float64Array) => { let c = 0; for (const v of r) c += v * v; return c; };
     let x = x0.slice();
     let r = residuals(x);
-    if (!r) return null;
+    if (!r) return { surface: null, crawled: false };
     let c = cost(r);
     let lambda = 0.001; // the damping a Levenberg–Marquardt run starts from (Marquardt, 1963), not a tolerance
     const J = new Float64Array(n * k);
@@ -420,9 +471,9 @@ function refine(start: FitSurface, points: V3[], size: number): FitSurface | nul
             }
             lambda *= 10;
         }
-        if (!improved) break;
+        if (!improved) return { surface: make(x), crawled: false };
     }
-    return make(x);
+    return { surface: make(x), crawled: true };
 }
 
 function solveSmall(A: Float64Array, b: Float64Array, k: number): number[] | null {

@@ -186,7 +186,7 @@ const cache = new Map<string, Parsed>();
  * are kept, so a message is read once.
  * @internal
  */
-export function parseMessage(source: string): Parsed {
+function parseMessage(source: string): Parsed {
     const hit = cache.get(source);
     if (hit) return hit;
     const r = new Reader(source);
@@ -246,7 +246,8 @@ export function messageVariables(source: string): ReadonlyMap<string, string | n
     const out = new Map<string, string | null>();
     const note = (part: Part) => {
         if (typeof part === 'string') return;
-        if (!out.has(part.name) || out.get(part.name) === null) out.set(part.name, part.fn);
+        // A length matched as a number (`.input {$d :number}`) is still written by `:distance`.
+        if (!out.has(part.name) || out.get(part.name) === null || part.fn === 'distance') out.set(part.name, part.fn);
     };
     if (parsed.kind === 'simple') parsed.pattern.forEach(note);
     else {

@@ -17,23 +17,147 @@
  * that point at an element, and return what they find as plain values.
  * @internal
  */
-import { readStepFile, type StepFile, type StepValue } from '../StepFile';
+import { readStepFile, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
 import { georeferenceOf, type IfcGeoreference } from './ifcGeoreference';
 import {
     IfcLookups, type IfcClassificationInfo, type IfcMaterialInfo, type IfcPlace, type IfcPropertySetInfo, type IfcQuantitySetInfo, type IfcRootInfo,
 } from './ifcLookups';
-import type { Refusal } from '../../kernelShapes';
-import { refusalFields } from '../../kernelShapes';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
 
 /**
- * A value in an entity, as the file states it: `null` (`$`), `derived`
- * (`*`), a reference to another entity by its number, a string (decoded),
- * a number (`int` when written without a point or exponent), an
- * enumeration (`.T.`, `.ELEMENT.`, upper case), a binary (hex digits), a
- * typed value (`IFCLABEL('x')`) or a list.
+ * A value in an entity, as the file states it, tagged by `kind`: `null`
+ * (`$`), `derived` (`*`), a reference to another entity by its number, a
+ * string (decoded), a number (`int` when written without a point or
+ * exponent), an enumeration (`.T.`, `.ELEMENT.`, upper case), a binary
+ * (hex digits), a typed value (`IFCLABEL('x')`) or a list.
  * @internal
  */
-export type IfcValue = StepValue;
+export type IfcValue =
+    | {
+        /** Left unset (`$`). */
+        readonly kind: 'null';
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'null';
+    }
+    | {
+        /** Derived from other values (`*`). */
+        readonly kind: 'derived';
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'derived';
+    }
+    | {
+        /** A reference to another entity, by its number. */
+        readonly kind: 'ref';
+        /** The referenced entity's number. */
+        readonly id: number;
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'ref';
+    }
+    | {
+        /** A string. */
+        readonly kind: 'str';
+        /** The string, with its escapes decoded. */
+        readonly v: string;
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'str';
+    }
+    | {
+        /** A number. */
+        readonly kind: 'num';
+        /** The number. */
+        readonly v: number;
+        /** Whether the file wrote it as an integer. */
+        readonly int: boolean;
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'num';
+    }
+    | {
+        /** An enumeration value (`.T.`, `.UNSPECIFIED.`). */
+        readonly kind: 'enum';
+        /** The value's name, without its dots. */
+        readonly v: string;
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'enum';
+    }
+    | {
+        /** A binary value. */
+        readonly kind: 'bin';
+        /** The value's hexadecimal digits, as written. */
+        readonly v: string;
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'bin';
+    }
+    | {
+        /** A value wrapped in its type (`IFCLENGTHMEASURE(2.5)`). */
+        readonly kind: 'typed';
+        /** The type name, upper case. */
+        readonly type: string;
+        /** The wrapped values. */
+        readonly arguments: readonly IfcValue[];
+        /**
+         * The earlier name of `arguments`, kept until 0.2.0.
+         * @deprecated Use `arguments`.
+         */
+        readonly args: readonly IfcValue[];
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'typed';
+    }
+    | {
+        /** A list. */
+        readonly kind: 'list';
+        /** The list's values, in order. */
+        readonly items: readonly IfcValue[];
+        /**
+         * The earlier name of `kind`, kept until 0.2.0.
+         * @deprecated Use `kind`.
+         */
+        readonly k: 'list';
+    };
+
+/** Each value answers to `k` and `args`, its earlier names (until 0.2.0), from here: they are not keys. */
+const VALUE = Object.freeze(Object.create(Object.prototype, {
+    k: { get(this: { kind: string }) { return this.kind; } },
+    args: { get(this: { arguments?: readonly IfcValue[] }) { return this.arguments; } },
+})) as object;
+
+/** Distributes `Omit` over each variant of a union. */
+type WithoutEarlier<V> = V extends unknown ? Omit<V, 'k' | 'args'> : never;
+
+/** A value of the document, from its fields. */
+const valueOf = (fields: WithoutEarlier<IfcValue>): IfcValue => Object.assign(Object.create(VALUE) as object, fields) as IfcValue;
+
+/** A value again as the document holds it, after a worker handed it over as plain data (its prototype gone). */
+function revived(v: IfcValue): IfcValue {
+    if (Object.getPrototypeOf(v) === VALUE) return v;
+    if (v.kind === 'typed') return valueOf({ kind: 'typed', type: v.type, arguments: v.arguments.map(revived) });
+    if (v.kind === 'list') return valueOf({ kind: 'list', items: v.items.map(revived) });
+    return valueOf(v);
+}
 
 /**
  * One entity: its number in the file (the `n` of `#n=`), its type as the file writes
@@ -131,8 +255,8 @@ export interface IfcHeader {
     }[];
 }
 
-const strOf = (v: IfcValue | undefined): string => (v?.k === 'str' ? v.v : '');
-const strsOf = (v: IfcValue | undefined): string[] => (v?.k === 'list' ? v.items.map(strOf) : v?.k === 'str' ? [v.v] : []);
+const strOf = (v: IfcValue | undefined): string => (v?.kind === 'str' ? v.v : '');
+const strsOf = (v: IfcValue | undefined): string[] => (v?.kind === 'list' ? v.items.map(strOf) : v?.kind === 'str' ? [v.v] : []);
 
 /**
  * A copy of a name the document holds on its own: a name parsed from the
@@ -152,12 +276,12 @@ function own(s: string): string {
  */
 class Values {
     private readonly names = new Map<string, string>();
-    private readonly reals = new Map<number, StepValue>();
-    private readonly ints = new Map<number, StepValue>();
-    private readonly enums = new Map<string, StepValue>();
-    private readonly refs = new Map<number, StepValue>();
-    private readonly nil: StepValue = { k: 'null' };
-    private readonly star: StepValue = { k: 'derived' };
+    private readonly reals = new Map<number, IfcValue>();
+    private readonly ints = new Map<number, IfcValue>();
+    private readonly enums = new Map<string, IfcValue>();
+    private readonly refs = new Map<number, IfcValue>();
+    private readonly nil = valueOf({ kind: 'null' });
+    private readonly star = valueOf({ kind: 'derived' });
 
     name(s: string): string {
         let n = this.names.get(s);
@@ -165,32 +289,32 @@ class Values {
         return n;
     }
 
-    value(v: StepValue): StepValue {
+    value(v: StepValue): IfcValue {
         switch (v.k) {
             case 'null': return this.nil;
             case 'derived': return this.star;
             case 'num': {
                 // Map keys do not tell -0 from 0: a negative zero is held as it is.
-                if (Object.is(v.v, -0)) return v;
+                if (Object.is(v.v, -0)) return valueOf({ kind: 'num', v: v.v, int: v.int });
                 const map = v.int ? this.ints : this.reals;
                 let n = map.get(v.v);
-                if (!n) { n = v; map.set(v.v, n); }
+                if (!n) { n = valueOf({ kind: 'num', v: v.v, int: v.int }); map.set(v.v, n); }
                 return n;
             }
             case 'ref': {
                 let r = this.refs.get(v.id);
-                if (!r) { r = v; this.refs.set(v.id, r); }
+                if (!r) { r = valueOf({ kind: 'ref', id: v.id }); this.refs.set(v.id, r); }
                 return r;
             }
             case 'enum': {
                 let e = this.enums.get(v.v);
-                if (!e) { e = { k: 'enum', v: this.name(v.v) }; this.enums.set(e.k === 'enum' ? e.v : '', e); }
+                if (!e) { const name = this.name(v.v); e = valueOf({ kind: 'enum', v: name }); this.enums.set(name, e); }
                 return e;
             }
-            case 'bin': return { k: 'bin', v: own(v.v) };
-            case 'str': return v;
-            case 'typed': return { k: 'typed', type: this.name(v.type), args: v.args.map((a) => this.value(a)) };
-            case 'list': return { k: 'list', items: v.items.map((a) => this.value(a)) };
+            case 'bin': return valueOf({ kind: 'bin', v: own(v.v) });
+            case 'str': return valueOf({ kind: 'str', v: v.v });
+            case 'typed': return valueOf({ kind: 'typed', type: this.name(v.type), arguments: v.args.map((a) => this.value(a)) });
+            case 'list': return valueOf({ kind: 'list', items: v.items.map((a) => this.value(a)) });
         }
     }
 }
@@ -216,7 +340,7 @@ function guidsOf(entities: Map<number, IfcEntity>): Map<string, number> {
     const guids = new Map<string, number>();
     for (const e of entities.values()) {
         const g = e.attributes[0];
-        if (g?.k === 'str' && g.v.length === 22 && !guids.has(g.v)) guids.set(g.v, e.id);
+        if (g?.kind === 'str' && g.v.length === 22 && !guids.has(g.v)) guids.set(g.v, e.id);
     }
     return guids;
 }
@@ -254,9 +378,11 @@ export class IfcDocument {
             }
         };
         if (!('ids' in file)) {
-            for (const e of file.entities) add(e);
+            for (const e of file.entities) {
+                add({ id: e.id, type: e.type, attributes: e.attributes.map(revived), parts: e.parts?.map((p) => ({ type: p.type, attributes: p.attributes.map(revived) })) });
+            }
             this.guids = guidsOf(this.entities);
-            this.header = { ...file.header, entries: file.header.entries.map(partRecord) };
+            this.header = { ...file.header, entries: file.header.entries.map((h) => new PartRecord(h.type, h.attributes.map(revived))) };
             this.schema = file.schema;
             return;
         }
@@ -332,12 +458,12 @@ export class IfcDocument {
         if (!this.inverse) {
             const inv = new Map<number, number[]>();
             const visit = (from: number, v: IfcValue) => {
-                if (v.k === 'ref') {
+                if (v.kind === 'ref') {
                     const list = inv.get(v.id);
                     if (!list) inv.set(v.id, [from]);
                     else if (list[list.length - 1] !== from) list.push(from);
-                } else if (v.k === 'list') for (const x of v.items) visit(from, x);
-                else if (v.k === 'typed') for (const x of v.args) visit(from, x);
+                } else if (v.kind === 'list') for (const x of v.items) visit(from, x);
+                else if (v.kind === 'typed') for (const x of v.arguments) visit(from, x);
             };
             for (const id of this.ids()) {
                 const e = this.entities.get(id)!;
@@ -453,7 +579,7 @@ export function writeString(s: string): string {
 }
 
 function writeValue(v: IfcValue): string {
-    switch (v.k) {
+    switch (v.kind) {
         case 'null': return '$';
         case 'derived': return '*';
         case 'ref': return `#${v.id}`;
@@ -461,7 +587,7 @@ function writeValue(v: IfcValue): string {
         case 'num': return v.int && Number.isInteger(v.v) ? BigInt(v.v).toString() : writeReal(v.v);
         case 'enum': return `.${v.v}.`;
         case 'bin': return `"${v.v}"`;
-        case 'typed': return `${v.type}(${v.args.map(writeValue).join(',')})`;
+        case 'typed': return `${v.type}(${v.arguments.map(writeValue).join(',')})`;
         case 'list': return `(${v.items.map(writeValue).join(',')})`;
     }
 }

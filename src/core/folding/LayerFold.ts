@@ -35,6 +35,8 @@
  *
  * @module
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import type { HalfEdgeMesh, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery, type KernelQuery } from '../half-edge/KernelQuery';
 import { MOUNTAIN_SIGN, readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
@@ -95,7 +97,7 @@ export type LayerFoldRefusal =
  * A refused layer fold: the code, and a sentence for the person.
  * @internal
  */
-export class LayerFoldError extends Error {
+class LayerFoldError extends Error {
     readonly code: LayerFoldRefusal;
     constructor(code: LayerFoldRefusal, message: string) {
         super(message);
@@ -166,14 +168,14 @@ function refuse(code: LayerFoldRefusal, message: string): never {
 }
 
 const SHEET_MESSAGES: Record<FoldSheetRefusal, string> = {
-    'empty': 'No faces were given.',
-    'unknown-face': 'A face given is not in the model.',
-    'not-flat': 'A face of the sheet is not flat.',
-    'not-connected': 'The faces given are not one connected sheet.',
-    'not-a-disk': 'The faces given are not one sheet.',
-    'branching-edge': 'An edge of the sheet has more than two faces.',
-    'curved-edge': 'The sheet has a curved crease.',
-    'corrupt-ring': 'The sheet\'s edges around a corner do not close.',
+    empty: sentencesAtLoad(say('foldLayers/empty')),
+    'unknown-face': sentencesAtLoad(say('foldLayers/unknown-face')),
+    'not-flat': sentencesAtLoad(say('foldLayers/not-flat')),
+    'not-connected': sentencesAtLoad(say('foldLayers/not-connected')),
+    'not-a-disk': sentencesAtLoad(say('foldLayers/not-a-disk')),
+    'branching-edge': sentencesAtLoad(say('foldLayers/branching-edge')),
+    'curved-edge': sentencesAtLoad(say('foldLayers/curved-edge')),
+    'corrupt-ring': sentencesAtLoad(say('foldLayers/corrupt-ring')),
 };
 
 /**

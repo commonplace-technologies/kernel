@@ -19,12 +19,12 @@ import { planTrimmedRailSweep } from '../half-edge/TrimmedRailSweepPlan';
 import { imprintDevelopedCircle } from '../half-edge/DevelopedCircleImprint';
 import { projectToRailPair } from '../math/RailPairSurface';
 import type { TrimmedRailFaceSurface } from '../half-edge/FaceSurface';
-import { meshUnion } from './MeshBoolean';
+import { loadExactBooleanEngine, meshUnion } from './MeshBoolean';
 import { buildRegionSolid, buildSweepShell, sweepTrimmedRailFace } from './TrimmedRailSweep';
 import { monogonHost, localBox, refit, openSoupEdges, type RefitHost } from './TrimmedRailRefit.testutil';
 
 const T = 600_000;
-beforeAll(async () => { await loadDevelopedArcEvaluator(); });
+beforeAll(async () => { await loadDevelopedArcEvaluator(); await loadExactBooleanEngine(); }, 120_000);
 
 // ─── Fixtures ───────────────────────────────────────────────────
 
@@ -204,7 +204,11 @@ describe('ADR-026 §G slice 4 — a push past where the outline keeps its shape'
         const r = sweepTrimmedRailFace(f.mesh, f.wall, 1.25);
         if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
         expectSwept(f, 1.25, r);
-        expect(r.mesh.faces.size).toBe(7);
+        // The exact engine's union (no BSP fallback since 2026-12-18) keeps
+        // the sweep's caps as their own faces beside the solid's: 10 faces,
+        // where the BSP engine's re-fit merged them into 7. The volume is
+        // the direct op's.
+        expect(r.mesh.faces.size).toBe(10);
         const direct = new HalfEdgeMesh();
         direct.fromJSON(f.mesh.toJSON());
         trimmedRailImplOrNull()!.offset.offset(direct, direct.faces.get(f.wall.id)!, 1.25);

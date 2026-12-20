@@ -11,6 +11,8 @@
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { meshFromJSON, meshToJSON } from '../../half-edge/HalfEdgeMeshIO';
 import { loadKernel } from '../../kernelLoad';
+import { isModel, meshOf } from '../../half-edge/ModelTable';
+import { modelOf } from '../../Model';
 import type { ReadProgress, ReadSignal } from './readControl';
 
 /**
@@ -113,6 +115,8 @@ function encoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
             sent.set(v, sent.size);
             return { $mesh: sent.size - 1, json: meshToJSON(v) };
         }
+        // A model crosses as its mesh, and is the same model's handle on the other side.
+        if (isModel(v)) return { $model: encode(meshOf(v)) };
         if (Array.isArray(v)) return v.map(encode);
         if (v === null || typeof v !== 'object') return v;
         const codec = codecs.find((c) => c.is(v));
@@ -147,6 +151,7 @@ function decoder(codecs: readonly ReadCodec[]): (value: unknown) => unknown {
             }
             return mesh;
         }
+        if (o.$model !== undefined) return modelOf(decode(o.$model) as HalfEdgeMesh);
         if (typeof o.$codec === 'string') {
             const codec = codecs.find((c) => c.tag === o.$codec);
             if (!codec) throw new Error(`read worker: no codec for ${o.$codec}`);

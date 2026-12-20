@@ -2,12 +2,15 @@
  * Kernel bodies written as STL: every face's triangles, curved faces
  * within a chord tolerance of their surfaces, in the unit asked for.
  */
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '../../half-edge/MeshGLConverter';
-import { OWN_SIZE_DEVIATION } from '../../half-edge/RenderDeviation';
-import { METERS_PER_UNIT } from '../generated-import/ImportIR';
-import type { LengthUnit } from '../../kernelShapes';
-import { hypot3 } from '../../math/hypot';
-import type { Body } from '../../kernelShapes';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
+import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { placedMesh } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { stlWriteLedger } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlWriteOptions {
@@ -27,40 +30,47 @@ export interface StlWriteOptions {
 }
 
 /**
- * A body to write: the kernel's {@link Body}.
+ * A model to write, and where it stands.
  * @internal
  */
-export type StlWriteBody = Body;
+export type StlWriteBody = PlacedModel;
 
 /** @internal */
 export interface StlWriteResult {
+    /** The file was written. An STL write always is. */
+    readonly ok: true;
     /** The STL file, binary. */
     readonly bytes: Uint8Array;
-    /** Triangles written. */
-    readonly triangles: number;
-    /** Faces that gave no triangles (a face that does not tessellate). */
-    readonly skippedFaces: number;
+    /** What went into the file, what changed on the way out, and what STL could not hold. */
+    readonly ledger: readonly LedgerEntry[];
 }
 
 /** @internal */
 export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
-    const toFile = 1 / METERS_PER_UNIT[options.units ?? options.unit ?? 'mm'];
+    const unit = options.units ?? options.unit ?? 'mm';
+    const toFile = 1 / METERS_PER_UNIT[unit];
     const deviation = options.maxDeviation !== undefined ? options.maxDeviation / toFile : undefined;
     const corners: number[] = [];
     let skippedFaces = 0;
     for (const b of bodies) {
         // The kernel's print tessellation: every face over one shared sampling of the edges, so two faces meet
         // on the same points and the file closes where the body does (a face drawn on its own leaves cracks).
+        const mesh = placedMesh(b);
         const ids = new Map<string, number>();
         let n = 1;
-        for (const id of b.mesh.faces.keys()) ids.set(id, n++);
+        for (const id of mesh.faces.keys()) ids.set(id, n++);
         const report = { gridFaceIds: new Set<string>() } as MeshGLGridReport;
-        const soup = halfEdgeToMeshGL(b.mesh, 0, undefined, ids, report, deviation ?? OWN_SIZE_DEVIATION);
+        const soup = halfEdgeToMeshGL(mesh, 0, undefined, ids, report, deviation ?? OWN_SIZE_DEVIATION);
         const pos = report.positions ?? Array.from(soup.vertProperties);
         const drawn = new Set(soup.faceID ?? []);
         for (const k of ids.values()) if (!drawn.has(k)) skippedFaces++;
         const m = b.matrix;
-        for (const v of soup.triVerts) {
+        // A placement that mirrors turns each triangle inside out: its corners are written the other way round, so
+        // the file's triangles still run counterclockwise seen from outside.
+        const mirrors = m !== undefined && m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]) < 0;
+        const tri = soup.triVerts;
+        for (let i = 0; i < tri.length; i++) {
+            const v = mirrors && i % 3 !== 0 ? tri[i % 3 === 1 ? i + 1 : i - 1] : tri[i];
             const x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2];
             if (m) corners.push((m[0] * x + m[4] * y + m[8] * z + m[12]) * toFile, (m[1] * x + m[5] * y + m[9] * z + m[13]) * toFile, (m[2] * x + m[6] * y + m[10] * z + m[14]) * toFile);
             else corners.push(x * toFile, y * toFile, z * toFile);
@@ -84,7 +94,7 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
             lines.push('    endloop', '  endfacet');
         }
         lines.push(`endsolid ${name}`, '');
-        return { bytes: new TextEncoder().encode(lines.join('\n')), triangles: count, skippedFaces };
+        return { ok: true, bytes: new TextEncoder().encode(lines.join('\n')), ledger: stlWriteLedger(count, skippedFaces, unit) };
     }
     const bytes = new Uint8Array(84 + 50 * count);
     const view = new DataView(bytes.buffer);
@@ -98,5 +108,5 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
         for (let k = 0; k < 3; k++) view.setFloat32(base + 4 * k, n[k], true);
         for (let k = 0; k < 9; k++) view.setFloat32(base + 12 + 4 * k, corners[9 * t + k], true);
     }
-    return { bytes, triangles: count, skippedFaces };
+    return { ok: true, bytes, ledger: stlWriteLedger(count, skippedFaces, unit) };
 }

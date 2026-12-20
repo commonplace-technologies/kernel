@@ -114,6 +114,9 @@ import {
 import { type Loop2, type P2, type Piece2, type Region, regionCircleCrossings, regionContains, regionLineCrossings } from './FaceTrimRegion';
 import { controlsOnChord } from './BezierOnChord';
 import { cachedFaceModel } from './FaceModelCache';
+import { splitStretch } from './StretchSplit';
+
+export { splitStretch };
 import {
     lineRulingRoots, rulingPolynomialOfRails, rulingPolynomialOfTangentDevelopable, type RulingPolynomial,
 } from './RulingPolynomial';
@@ -1120,77 +1123,6 @@ function insideAt(m: FaceModel, p: Vector3, uv: [number, number] | null): boolea
     }
     const w = uv ?? (() => { const pr = projectToSurface(m.surf!, p, undefined); return [pr.u, pr.v] as [number, number]; })();
     return regionContains(m.region, w[0], w[1]);
-}
-
-/**
- * Cut `[s0, s1]` at `cuts` (plus sampled changes of `inside` when the cut
- * set is not exact), and classify each piece by its midpoint.
- * @internal
- */
-export function splitStretch(
-    s0: number, s1: number, cuts: number[] | null, insideOf: (s: number) => boolean,
-): Array<{ s0: number; s1: number; inside: boolean }> {
-    // Each finer resolution's bisections retrace the coarser one's, so
-    // reads are kept by parameter (`insideOf` is a function of `s`).
-    const seen = new Map<number, boolean>();
-    const inside = (s: number): boolean => {
-        let c = seen.get(s);
-        if (c === undefined) { c = insideOf(s); seen.set(s, c); }
-        return c;
-    };
-    let pts: number[];
-    if (cuts) pts = cuts.filter((c) => c > s0 && c < s1);
-    else {
-        // Sampled at two agreeing resolutions, each change bisected.
-        const run = (n: number) => {
-            const out: number[] = [];
-            let prev = inside(s0);
-            for (let i = 1; i <= n; i++) {
-                const s = s0 + ((s1 - s0) * i) / n;
-                const c = inside(s);
-                if (c !== prev) {
-                    let lo = s0 + ((s1 - s0) * (i - 1)) / n, hi = s;
-                    for (let k = 0; k < 60; k++) {
-                        const mid = (lo + hi) / 2;
-                        if (inside(mid) === prev) lo = mid; else hi = mid;
-                    }
-                    out.push(hi);
-                }
-                prev = c;
-            }
-            return out;
-        };
-        let n = 32;
-        pts = run(n);
-        for (let k = 0; k < 3; k++) {
-            n *= 2;
-            const next = run(n);
-            const same = next.length === pts.length;
-            pts = next;
-            if (same) break;
-        }
-    }
-    // A piece is classified by its midpoint, unless the points a quarter
-    // of the way in from each end agree with each other and not with it:
-    // then the midpoint is where the curve only touches the boundary (a
-    // tangency whose two crossings lie closer than any cut or sample can
-    // part, OCCT boptuc_simple X8: a box's side tangent to a cylinder to
-    // 1e-13, the touch halfway between two crossings of the section).
-    const classify = (a: number, b: number): boolean => {
-        const mid = inside((a + b) / 2);
-        const q1 = inside(a + (b - a) / 4);
-        return q1 !== mid && inside(a + (3 * (b - a)) / 4) === q1 ? q1 : mid;
-    };
-    const ends = [s0, ...pts.sort((x, y) => x - y), s1];
-    const out: Array<{ s0: number; s1: number; inside: boolean }> = [];
-    for (let i = 0; i + 1 < ends.length; i++) {
-        if (!(ends[i + 1] > ends[i])) continue;
-        const inn = classify(ends[i], ends[i + 1]);
-        const last = out[out.length - 1];
-        if (last && last.inside === inn) last.s1 = ends[i + 1];
-        else out.push({ s0: ends[i], s1: ends[i + 1], inside: inn });
-    }
-    return out;
 }
 
 function trimOverlap(o: RawOverlap, pc: PreparedCurve, m: FaceModel): Array<{ s0: number; s1: number; inside: boolean }> {

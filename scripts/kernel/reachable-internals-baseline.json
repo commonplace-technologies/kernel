@@ -1,0 +1,22 @@
+{
+  "$comment": "Published names whose types reach the mesh class or its entity objects, today. Shrink-only: scripts/kernel/reachable-internals.mjs fails on a new one, and on a listed one that no longer reaches them (--write takes it off).",
+  "leaks": [
+    "src/api/kernel.ts: Face",
+    "src/api/kernel.ts: HalfEdge",
+    "src/api/kernel.ts: Vertex",
+    "src/kernel/experimental.ts: SubRegionDispatch",
+    "src/kernel/experimental.ts: SubRegionWallDepth",
+    "src/kernel/experimental.ts: carveSubRegionThroughHost",
+    "src/kernel/experimental.ts: detectSubRegionDispatch",
+    "src/kernel/experimental.ts: extrudeFaceSubRegionBump",
+    "src/kernel/experimental.ts: faceSurfaceAreaOrNull",
+    "src/kernel/experimental.ts: measureSubRegionWallDepth",
+    "src/kernel/experimental.ts: subRegionOffset",
+    "src/kernel/fabrication.ts: checkFaceBend",
+    "src/kernel/fabrication.ts: checkFaceTwist",
+    "src/kernel/fabrication.ts: checkMaterialBend",
+    "src/kernel/fabrication.ts: checkMaterialBuild",
+    "src/kernel/fabrication.ts: checkMaterialTwist",
+    "src/kernel/fabrication.ts: checkSheetBuild"
+  ]
+}

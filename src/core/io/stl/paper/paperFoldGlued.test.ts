@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { paperFit } from '../../../paperFitApi';
 import { paperModel, unfold } from '../../../kernelApi';
 import type { SurfaceFitPatch } from '../../../surfaceFitApi';
+import { meshOf } from '../../../half-edge/ModelTable';
 
 type P = { x: number; y: number; z: number };
 
@@ -22,7 +23,7 @@ function boxSoup(a: number, b: number, c: number): SurfaceFitPatch {
 function sheet() {
     const r = paperFit(boxSoup(2, 3, 1), { gap: 0.001 });
     if (!r.ok) throw new Error(r.error.message);
-    return r.mesh;
+    return meshOf(r.model);
 }
 
 describe('glued seams that fold (ADR-308)', () => {

@@ -98,6 +98,11 @@ jobs:
             (cd "$dir" && npm pkg delete private && npm pack --pack-destination ../packed)
           done
           ls -l packed
+      # The tarballs just packed, installed as a user installs them
+      # (scripts/kernel/clean-install.mjs): what fails here never reaches npm.
+      - run: node scripts/kernel/clean-install.mjs --packed packed
+        env:
+          CLEAN_INSTALL_CHROME: /usr/bin/google-chrome
       - uses: actions/upload-artifact@v4
         with:
           name: packages
@@ -133,10 +138,47 @@ jobs:
           STAGE: ${{ inputs.stage && 'stage' || '' }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          # A preview (a version with a pre-release part, such as 0.2.0-pre.0)
+          # goes to the `next` dist-tag, so `npm install` without a tag keeps
+          # the last release.
+          case "$VERSION" in
+            *-*) DIST_TAG=next ;;
+            *) DIST_TAG=latest ;;
+          esac
           for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-civil kernel-mcp; do
             if npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1; then
               echo "@commonplace-technologies/$name@$VERSION is already on npm: skipped"
               continue
             fi
-            npm $STAGE publish "./packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance
+            npm $STAGE publish "./packed/commonplace-technologies-$name-$VERSION.tgz" --access public --provenance --tag "$DIST_TAG"
           done
+
+  # The versions just published, installed from npm into an empty project
+  # and run the same way as the tarballs before them. A staged run has
+  # nothing on npm yet: run this job's command by hand once the versions
+  # are approved.
+  verify:
+    needs: [build, publish]
+    if: ${{ !inputs.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Wait for npm to serve every package
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          for name in kernel kernel-step kernel-ifc kernel-fold kernel-stl kernel-dxf kernel-civil kernel-mcp; do
+            for try in $(seq 1 30); do
+              npm view "@commonplace-technologies/$name@$VERSION" version >/dev/null 2>&1 && break
+              [ "$try" = 30 ] && { echo "::error::@commonplace-technologies/$name@$VERSION is not on npm after 10 minutes"; exit 1; }
+              sleep 20
+            done
+          done
+      - run: node scripts/kernel/clean-install.mjs --published "$VERSION"
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          CLEAN_INSTALL_CHROME: /usr/bin/google-chrome

@@ -3,7 +3,7 @@
  * each half-edge. Half-edge `h = 3t + k` runs from corner `k` of triangle
  * `t` to corner `k + 1`.
  */
-import { hypot3 } from '../../../math/hypot';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, len, type V3 } from '../stlMath';
 
 /**
@@ -40,15 +40,11 @@ export interface MeshTopology {
 
 /** @internal */
 export const vtx = (m: TriMesh, i: number): V3 => [m.pos[3 * i], m.pos[3 * i + 1], m.pos[3 * i + 2]];
-/** @internal */
-export const heFrom = (top: MeshTopology, h: number): number => top.mesh.tri[h];
-/** @internal */
-export const heTo = (top: MeshTopology, h: number): number => top.mesh.tri[3 * Math.floor(h / 3) + ((h % 3) + 1) % 3];
 /**
  * The half-edge after `h` in its triangle.
  * @internal
  */
-export const heNext = (h: number): number => 3 * Math.floor(h / 3) + ((h % 3) + 1) % 3;
+const heNext = (h: number): number => 3 * Math.floor(h / 3) + ((h % 3) + 1) % 3;
 
 /** @internal */
 export function topology(mesh: TriMesh): MeshTopology {

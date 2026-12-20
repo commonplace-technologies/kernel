@@ -2,8 +2,7 @@
  * A B-rep as one exact shell (decision 2026-10-18, "Sew and trim"):
  * the shell assembly of the `.3dm` import's joined NURBS faces, shared by
  * the STEP reader (ADR-131 D2), which hands it the same `ShellInput`.
- * The words below are Rhino's; a STEP face is a Brep face, its loops'
- * oriented edges are trims.
+ * The words below are Rhino's; a STEP face is a Brep face, its loops' oriented edges are trims.
  *
  * The topology is the Brep's own: its vertices, its edges, and which
  * edges each face's loop uses (openNURBS' trims). Nothing is found by
@@ -102,6 +101,7 @@ export interface ShellFaceInput {
     rails?: ImportShell['faces'][number]['rails'];
     /** ADR-134 D5: the cylinder or cone the source names (`ImportShell` faces' `analytic`), carried through to every piece. */
     analytic?: ImportShell['faces'][number]['analytic'];
+    /** Where the face's surface came from (`ImportShell` faces' `source`), carried to every piece. */ source?: ImportShell['faces'][number]['source'];
     /**
      * ADR-131 D4: the face is a cone's point (the kernel's cone tip): no
      * `nurbs`, its one loop as the face runs it, an arc rim and two
@@ -125,12 +125,10 @@ export interface ShellInput {
     tol: number;
     /** How far a vertex may lie from a surface's boundary and still be on it. */
     fitTol: number;
-    /**
-     * A curved edge between flat faces only takes its exact curve (its
-     * `nurbs`) too, as one on a trimmed face does, rather than segments.
-     * The STEP reader asks for it; the `.3dm` import does not (yet).
-     */
+    /** A curved edge between flat faces only takes its exact curve (`nurbs`) too, not segments: the STEP reader asks; `.3dm` does not (yet). */
     exactFlatEdges?: boolean;
+    /** Where the assembly stops at one face, that face's index here: a reader may read the rest without it. */
+    stopped?: { face?: number };
 }
 
 const sub = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -281,7 +279,7 @@ interface GEdge {
 /** Uses: `[edge, reversed]`. */
 type Use = [number, boolean];
 
-/** What a face's every built piece carries of it: its rails (ADR-134 D1) and the surface the source names (D5). */ const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}) });
+/** What a face's every built piece carries of it: its rails (ADR-134 D1), the surface the source names (D5) and where it came from. */ const carried = (f: ShellFaceInput): Pick<ImportShell['faces'][number], 'rails' | 'analytic' | 'source'> => ({ ...(f.rails ? { rails: f.rails } : {}), ...(f.analytic ? { analytic: f.analytic } : {}), ...(f.source ? { source: f.source } : {}) });
 
 /**
  * The ImportShell of a Brep whose faces are all flat or untrimmed NURBS
@@ -292,6 +290,7 @@ type Use = [number, boolean];
 export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fallback'>; segmentedCurvedEdges: number } | null {
     const { edges, edgeEnds, tol, fitTol } = input;
     const faces = [...input.faces];
+    const stopAt = (fi: number): null => { if (input.stopped) input.stopped.face = fi; return null; };
     const V: Vec3[] = input.vertices.map(v3);
 
     // ── the NURBS faces, oriented and cut where they close on themselves
@@ -377,11 +376,11 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         };
         if (closedU) for (let j = 0; j + 1 < vs.length; j++) {
             const a = grid[1][j] === -1 ? null : grid[1][j], b = grid[1][j + 1] === -1 ? null : grid[1][j + 1];
-            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, us[1], (vs[j] + vs[j + 1]) / 2))) return null;
+            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, us[1], (vs[j] + vs[j + 1]) / 2))) return stopAt(fi);
         }
         if (closedV) for (let i = 0; i + 1 < us.length; i++) {
             const a = grid[i][1] === -1 ? null : grid[i][1], b = grid[i + 1][1] === -1 ? null : grid[i + 1][1];
-            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, (us[i] + us[i + 1]) / 2, vs[1]))) return null;
+            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, (us[i] + us[i + 1]) / 2, vs[1]))) return stopAt(fi);
         }
         // The seam's runs, likewise (its grid points on `u0` or `v0`, the same points as on `u1` or `v1`).
         if (seamU) for (let j = 0; j + 1 < vs.length; j++) {
@@ -768,7 +767,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
     }
     for (const { fi, s, tl } of trimmedLoops) {
         const t = trimmedFace(faces[fi], s, tl, chains, out, fitTol, tol);
-        if (!t) return null;
+        if (!t) return stopAt(fi);
         out.faces.push({ ...t, ...carried(faces[fi]) });
     }
     for (let k = 0; k < pieces.length; k++) {

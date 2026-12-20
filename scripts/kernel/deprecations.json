@@ -5,12 +5,6 @@
   "exports": [
     {
       "entry": "src/kernel/experimental.ts",
-      "names": ["bendRadiusAt", "materialFromSheetStock", "readMaterialLibrary", "sheetStockFromMaterial", "strainLimitAt", "validateMaterial", "MaterialSpec", "SeamSpec", "SeamType", "StockForm", "StrainLimit", "bendMargin", "requiredBendRadius", "validateSheetStock", "BendMargin", "FaceBendCheck", "FaceBendOptions", "FaceTwistCheck", "SheetBuildCheck", "SheetStock", "BuildClass", "checkFaceBend", "checkFaceTwist", "checkMaterialBend", "checkMaterialBuild", "checkMaterialTwist", "checkSheetBuild", "thickenPattern", "FoldDeduction", "PatternMaterial", "ThickPatternResult"],
-      "use": "Import it from `@commonplace-technologies/kernel/fabrication`, where the material, stock and fabrication checks now live together.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
       "names": ["Box3", "Euler", "Line3", "Matrix3", "Matrix4", "Plane", "Quaternion", "Ray", "Sphere", "Vector2", "Vector3"],
       "use": "Import it from `@commonplace-technologies/kernel/math`. Verbs and reads take plain `[x, y, z]`, `{ x, y, z }` or three.js vectors already."
     },
@@ -60,12 +54,5 @@
       "names": ["KernelBoundingBox", "Vec3Target"],
       "use": "Read the model's bounding box with `kernelQuery(mesh).bounds()`: `{ min, max }` as `[x, y, z]` points, or `null` for an empty model."
     }
-  ],
-  "members": {
-    "HalfEdgeMesh": {
-      "file": "core/half-edge/HalfEdgeMesh.d.ts",
-      "keep": ["constructor", "id", "clone"],
-      "use": "Read the mesh through `kernelQuery(mesh)` and change it through the verbs, which keep the undo history, refusal codes and the check after each edit; save and load it with `saveMesh` and `loadMesh`."
-    }
-  }
+  ]
 }

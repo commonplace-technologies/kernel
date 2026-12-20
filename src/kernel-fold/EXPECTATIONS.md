@@ -33,7 +33,7 @@ And these jobs it is not meant for:
 
 ## What you get back
 
-`readFold(text)` returns:
+`readFold(text)` returns a promise of:
 
 - **The sheet**, as a kernel mesh in meters, laid flat.
 - **The fold sequence**: one step for each further frame in the file that gives fold angles or folded coordinates. `foldStepCount` counts them, and `stepFrames` names the frame each came from.

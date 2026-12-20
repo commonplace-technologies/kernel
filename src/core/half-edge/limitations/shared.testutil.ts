@@ -143,7 +143,7 @@ const FUZZ3D_WELD = 1e-6;
  * The edges (one half-edge each) lying on the segment a → b.
  * @internal
  */
-export function fuzz3DEdgesOn(mesh: HalfEdgeMesh, a: P3, b: P3): Set<string> {
+function fuzz3DEdgesOn(mesh: HalfEdgeMesh, a: P3, b: P3): Set<string> {
     const A = new Vector3(...a);
     const ab = new Vector3(...b).sub(A);
     const on = (p: Vector3) => {

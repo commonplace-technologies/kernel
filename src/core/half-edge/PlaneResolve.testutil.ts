@@ -109,7 +109,7 @@ export const localNormal = (m: HalfEdgeMesh, f: Frame, face: Face): Vector3 =>
 
 /** A face's corner centroid in the frame's local coordinates.
  * @internal */
-export const localCentroid = (m: HalfEdgeMesh, f: Frame, face: Face): Vector3 => {
+const localCentroid = (m: HalfEdgeMesh, f: Frame, face: Face): Vector3 => {
     const vs = m.getFaceVertices(face, 'outer');
     const c = new Vector3();
     for (const v of vs) c.add(v.position);

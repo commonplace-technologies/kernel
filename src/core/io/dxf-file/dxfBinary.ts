@@ -12,11 +12,13 @@
  * @internal
  */
 
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+
 /**
  * The bytes a binary DXF file starts with.
  * @internal
  */
-export const BINARY_DXF_SENTINEL = 'AutoCAD Binary DXF\r\n\x1a\0';
+const BINARY_DXF_SENTINEL = 'AutoCAD Binary DXF\r\n\x1a\0';
 
 /**
  * True when `bytes` start with the binary DXF sentinel.
@@ -51,8 +53,8 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '
  * @internal
  */
 export function binaryDxfToText(bytes: Uint8Array): { ok: true; text: string } | { ok: false; message: string } {
-    if (!isBinaryDxf(bytes)) return { ok: false, message: 'not a binary DXF file' };
-    const truncated = { ok: false as const, message: 'the binary DXF file ends inside a value' };
+    if (!isBinaryDxf(bytes)) return { ok: false, message: sentences(say('unreadable#not-binary-dxf')) };
+    const truncated = { ok: false as const, message: sentences(say('unreadable#binary-dxf-truncated')) };
     // The first group, `0 SECTION`, tells the code width: its code's
     // second byte is 0 only when codes take two bytes.
     const start = BINARY_DXF_SENTINEL.length;

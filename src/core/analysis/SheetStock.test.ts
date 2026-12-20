@@ -30,10 +30,16 @@ function cylinder(radius: number): { mesh: HalfEdgeMesh; walls: Face[] } {
     return { mesh, walls };
 }
 
+/** The sentence a refused stock reads as, or '' when it reads. */
+const why = (x: unknown): string => {
+    const s = validateSheetStock(x);
+    return s.ok ? '' : s.error.message;
+};
+
 describe('the starter sheet stock', () => {
     it('every shipped stock is valid, metric and imperial both ship, and ids are unique', () => {
         const stocks = presetStocks();
-        for (const s of stocks) expect(validateSheetStock(s)).toEqual(s);
+        for (const s of stocks) expect(validateSheetStock(s)).toEqual({ ok: true, stock: s });
         expect(new Set(stocks.map((s) => s.id)).size).toBe(stocks.length);
         expect(presetStock('ply-birch-18').thickness).toBeCloseTo(0.018, 12);
         expect(presetStock('ply-3-4in').length).toBeCloseTo(8 * 0.3048, 12);
@@ -48,13 +54,13 @@ describe('the starter sheet stock', () => {
 
     it('a project stock from JSON is read, and a malformed one says why', () => {
         const own = JSON.parse(JSON.stringify(ply6)) as unknown;
-        expect(validateSheetStock(own)).toEqual(ply6);
-        expect(validateSheetStock({ ...ply6, width: 3 })).toMatch(/short side/);
-        expect(validateSheetStock({ ...ply6, thickness: -1 })).toMatch(/thickness/);
-        expect(validateSheetStock({ ...ply6, grain: 'diagonal' })).toMatch(/grain/);
-        expect(validateSheetStock({ ...al3, minBendRadius: { axisAlongGrain: 1, axisAcrossGrain: 2 } })).toMatch(/equal/);
-        expect(validateSheetStock({ ...ply6, kerf: 1 })).toMatch(/kerf/);
-        expect(validateSheetStock(null)).toMatch(/object/);
+        expect(validateSheetStock(own)).toEqual({ ok: true, stock: ply6 });
+        expect(why({ ...ply6, width: 3 })).toMatch(/short side/);
+        expect(why({ ...ply6, thickness: -1 })).toMatch(/thickness/);
+        expect(why({ ...ply6, grain: 'diagonal' })).toMatch(/grain/);
+        expect(why({ ...al3, minBendRadius: { axisAlongGrain: 1, axisAcrossGrain: 2 } })).toMatch(/equal/);
+        expect(why({ ...ply6, kerf: 1 })).toMatch(/kerf/);
+        expect(why(null)).toMatch(/object/);
     });
 });
 

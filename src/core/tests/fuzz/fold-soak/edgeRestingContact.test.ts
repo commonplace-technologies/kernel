@@ -16,11 +16,12 @@
  */
 import { expect, it } from 'vitest';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
-import { fold, meshVerbContext, MeshHistory } from '../../../../kernel';
+import { fold, MeshHistory } from '../../../../kernel';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { creasePattern, drawCreasePattern } from './foldPatterns';
 import { readFoldSheet, type FoldSheet } from '../../../folding/FoldSheet';
 import { PanelContact } from '../../../folding/PanelContact';
+import { meshVerbContext } from '../../../kernelApi';
 import '../../../arrangement/ArrangementFaceSync';
 
 async function stoppedEdgeOn(): Promise<FoldSheet> {

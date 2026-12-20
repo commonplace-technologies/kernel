@@ -8,7 +8,7 @@
 import type { Vector3 } from '../math/linear';
 import { isConic } from './EdgeCurve';
 import { conicFrameOf } from '../math/EllipseMath';
-import { growBox, growBoxByEdge } from './FaceBounds';
+import { growBox, growBoxByEdge, growBoxBySurface } from './FaceBounds';
 import { hasRails } from './FaceSurface';
 import type { Face, HalfEdge } from './HalfEdgeMesh';
 import { facePlanarityBand, RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
@@ -134,7 +134,7 @@ export function faceMayContainPoint(
  * box {@link faceContainmentBox} wrote.
  * @internal
  */
-export function pointInBox(point: Vector3, box: Float64Array): boolean {
+function pointInBox(point: Vector3, box: Float64Array): boolean {
     return (
         point.x >= box[0] && point.x <= box[3] &&
         point.y >= box[1] && point.y <= box[4] &&
@@ -200,6 +200,8 @@ export function faceContainmentBox(
     if (hasRails(surface)) {
         if (!growBoxByEdge(box, surface.railA) || !growBoxByEdge(box, surface.railB)) return false;
     }
+    // A curved surface can reach past its boundary: a trimmed patch's dome.
+    if (!growBoxBySurface(box, face)) return false;
 
     // Planar-branch preconditions (see the docstring). A monogon has no chord
     // to build its frame from and uses the arc's own frame instead. A face

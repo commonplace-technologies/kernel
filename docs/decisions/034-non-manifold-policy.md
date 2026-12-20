@@ -5,7 +5,8 @@
 under "minimize refusals"; two retired) and 2026-10-15 by
 [ADR-110](110-more-than-two-faces-on-an-edge.md) (an edge may carry more
 than two faces). Amended 2026-12-09: a result that touches at a single point
-is kept; a touch between solids is never shared.
+is kept; a touch between solids is never shared. Amended 2026-12-19: the
+same for solids that touch only along an edge.
 
 ## Context
 
@@ -54,6 +55,10 @@ reject it. Half-way is the worst of both.
    refusal remains only where the kernel cannot build the result: a
    self-pinch the validator rejects, or seams that cross. (Decided
    2026-12-09; until then such results were refused.)
+   The same holds along an edge: two pieces that touch only along an
+   edge come back as separate solids, each with its own copy of the edge
+   (decided 2026-12-19; until then the edge was shared,
+   [ADR-110](110-more-than-two-faces-on-an-edge.md) D7).
 
 ## Consequences
 
@@ -61,8 +66,8 @@ reject it. Half-way is the worst of both.
   that their output is.
 - Each refusal is a testable statement with a code a program can read
   ([`docs/kernel/REFUSALS.md`](../kernel/REFUSALS.md)).
-- Two shells touching at a single point are still not joined through it:
-  each keeps its own vertex there.
+- Two shells touching at a single point, or only along an edge, are not
+  joined there: each keeps its own vertices and edge.
 
 ## In the code
 

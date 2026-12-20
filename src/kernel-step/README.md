@@ -29,10 +29,9 @@ if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
 
 const body = read.bodies.find((b) => !b.open);
 if (!body) throw new Error('no closed solid in the file');
-// body.mesh is the kernel's HalfEdgeMesh: edit it with the kernel's verbs
-// (meshVerbContext(body.mesh) gives it an undo history).
+// body.model is a kernel Model: edit it with the kernel's verbs, and undo(body.model) takes an edit back.
 
-const { text, summary } = writeStep([{ mesh: body.mesh }], { name: 'part' });
+const { text, ledger } = writeStep([{ model: body.model }], { name: 'part' });
 ```
 
 - `readStep` builds exact faces or refuses a body; it does not repair. Bodies
@@ -40,7 +39,7 @@ const { text, summary } = writeStep([{ mesh: body.mesh }], { name: 'part' });
   held that was not carried over. The file's own validation properties
   (volume, area, centroid), where present, are checked against what was
   built.
-- `writeStep` writes each face on its own surface. `summary` counts the faces
-  and edges written exact, fitted and skipped.
+- `writeStep` writes each face on its own surface. `ledger` counts the faces
+  and edges written exact, fitted and left out.
 
 `@commonplace-technologies/kernel` is a peer dependency.

@@ -65,7 +65,7 @@ export function patchIntersectionImplOrNull(): PatchIntersectionImpl | null {
  * node points. Used only until the evaluator has loaded.
  * @internal
  */
-export function patchIntersectionCoarseAt(curve: PatchIntersectionCurve, ts: readonly number[]): Vector3[] {
+function patchIntersectionCoarseAt(curve: PatchIntersectionCurve, ts: readonly number[]): Vector3[] {
     const pts = curve.points;
     const spans = pts.length - 1;
     if (spans < 1) return ts.map(() => pts[0].clone());

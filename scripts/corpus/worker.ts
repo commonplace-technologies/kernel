@@ -14,14 +14,9 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Matrix4 } from 'three';
 import {
-    HalfEdgeMesh,
-    computeMassProperties,
     draw,
     intersect,
-    kernelQuery,
-    kernelTessellation,
     loadKernel,
-    meshVerbContext,
     move,
     offset,
     setMeshPostconditionGate,
@@ -39,6 +34,10 @@ import { type AttributeReference, attributesStep, documentStep } from './ifc-doc
 import { type FoldCase, foldImportStep, foldStatesSteps, foldWriteStep, readFoldCase } from './fold';
 import { type StlCase, readStlCase, stlFitStep, stlRoundTripStep } from './stl';
 import { type DxfCase, type DxfReference, dxfDrawStep, dxfImportStep, dxfWriteStep, readDxfCase } from './dxf';
+import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../src/core/kernelApi';
+import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
+import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -72,19 +71,19 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         return { solids: r.solids, sheets: [], lost: 0 };
     }
     if (entry.kind === 'fold') {
-        const c = readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
+        const c = await readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
         if (!('read' in c)) return c;
-        return { solids: [], sheets: [c.read.mesh], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, fold: c };
+        return { solids: [], sheets: [meshOf(c.read.model)], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, fold: c };
     }
     if (entry.kind === 'stl') {
         const c = await readStlCase(new Uint8Array(readFileSync(join(cache, entry.file))));
         if (!('read' in c)) return c;
         const model: Model = { solids: [], sheets: [], lost: 0, stl: c };
-        for (const b of c.read.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
+        for (const b of c.read.bodies) (b.open ? model.sheets : model.solids).push(meshOf(b.model));
         return model;
     }
     if (entry.kind === 'dxf') {
-        const c = readDxfCase(new Uint8Array(readFileSync(join(cache, entry.file))));
+        const c = await readDxfCase(new Uint8Array(readFileSync(join(cache, entry.file))));
         if (!('read' in c)) return c;
         return { solids: [], sheets: [], lost: 0, dxf: c };
     }
@@ -94,7 +93,7 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         const read = await readIfc(bytes);
         if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
         const model: Model = { solids: [], sheets: [], lost: Object.values(read.stats.refused).reduce((a, b) => a + b, 0), ifc: ifcElementsOf(read), ifcRead: { read, bytes } };
-        for (const e of read.elements) for (const b of e.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
+        for (const e of read.elements) for (const b of e.bodies) (b.open ? model.sheets : model.solids).push(meshOf(b.model));
         return model;
     }
     const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
@@ -103,7 +102,7 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     for (const body of read.bodies) {
         const placed = read.placements.filter((p) => p.bodyId === body.id);
         for (const p of placed.length ? placed : [null]) {
-            const mesh = placed.length > 1 ? body.mesh.clone() : body.mesh;
+            const mesh = placed.length > 1 ? meshOf(body.model).clone() : meshOf(body.model);
             const matrix = p ? new Matrix4().fromArray(p.matrix) : null;
             if (matrix && !matrix.equals(new Matrix4())) {
                 const moved = await move(meshVerbContext(mesh), { matrix });
@@ -312,10 +311,10 @@ function ifcVolumeStep(entry: Entry, model: Model, op: 'reference' | 'quantities
 }
 
 /** The source document's checks (scripts/corpus/ifc-document.ts). */
-function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'attributes'): StepOutcome {
+async function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'attributes'): Promise<StepOutcome> {
     if (!model.ifcRead) return { status: 'unchecked', detail: 'not an IFC model' };
     const { read, bytes } = model.ifcRead;
-    if (op === 'document') return documentStep(bytes, read);
+    if (op === 'document') return await documentStep(bytes, read);
     const dir = dirname(process.env.CORPUS_MANIFEST!);
     const path = join(dir, 'attributes', `${entry.id}.json`);
     if (!existsSync(path)) return { status: 'unchecked', detail: 'no reference attributes (IfcOpenShell does not read this schema)' };
@@ -327,27 +326,32 @@ function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'attribute
 async function runCase(entry: Entry): Promise<CaseOutcome> {
     const start = performance.now();
     const steps: Record<string, StepOutcome> = {};
+    // Each operation's time, kept apart from the steps so a record never holds a time (scripts/quality/measure.mjs reads it).
+    const times: Record<string, number> = {};
     const model = await readModel(entry);
-    if (!('solids' in model)) return { id: entry.id, steps: { read: model }, ms: Math.round(performance.now() - start) };
+    times.read = Math.round(performance.now() - start);
+    if (!('solids' in model)) return { id: entry.id, steps: { read: model }, ms: Math.round(performance.now() - start), times };
     for (const step of entry.steps ?? manifest.steps) {
+        const stepStart = performance.now();
         // A step that throws is that step's outcome; the steps after it still run.
         try {
             if (step.op === 'boolean') steps.boolean = await booleanStep(model, step);
             else if (step.op === 'import') steps.import = importStep(entry, model);
             else if (step.op === 'reference' || step.op === 'quantities' || step.op === 'placement') steps[step.op] = ifcVolumeStep(entry, model, step.op);
-            else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = ifcDocumentStep(entry, model, step.op);
+            else if (step.op === 'document' || step.op === 'attributes') steps[step.op] = await ifcDocumentStep(entry, model, step.op);
             else if (step.op === 'fold-states') Object.assign(steps, model.fold ? await foldStatesSteps(model.fold) : {});
             else if (step.op === 'stl-fit') steps['stl-fit'] = model.stl ? await stlFitStep(model.stl) : { status: 'unchecked', detail: 'not an STL file' };
             else if (step.op === 'stl-roundtrip') steps['stl-roundtrip'] = await stlRoundTripStep(model.solids);
             else if (step.op === 'dxf-draw') steps['dxf-draw'] = model.dxf ? await dxfDrawStep(model.dxf) : { status: 'unchecked', detail: 'not a DXF file' };
-            else if (step.op === 'write') steps.write = model.fold ? foldWriteStep(model.fold) : model.dxf ? dxfWriteStep(model.dxf) : { status: 'unchecked', detail: 'not a FOLD or DXF file' };
+            else if (step.op === 'write') steps.write = model.fold ? await foldWriteStep(model.fold) : model.dxf ? await dxfWriteStep(model.dxf) : { status: 'unchecked', detail: 'not a FOLD or DXF file' };
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
             else if (step.op === 'push-faces') Object.assign(steps, await pushFacesStep(model, step.faces ?? 2, step.distance ?? 0.05));
         } catch (error) {
             steps[step.op] = { status: 'threw', detail: String(error instanceof Error ? error.message : error).split('\n')[0] };
         }
+        times[step.op] = (times[step.op] ?? 0) + Math.round(performance.now() - stepStart);
     }
-    return { id: entry.id, steps, ms: Math.round(performance.now() - start) };
+    return { id: entry.id, steps, ms: Math.round(performance.now() - start), times };
 }
 
 async function main(): Promise<void> {
@@ -371,7 +375,8 @@ async function main(): Promise<void> {
             }
         }
         const bsp = takeBspEngineTally();
-        if (bsp.alone > 0 || Object.keys(bsp.fallback).length > 0) out.bsp = bsp;
+        if (bsp.alone > 0 || Object.keys(bsp.fallback).length > 0 || Object.keys(bsp.refused).length > 0) out.bsp = bsp;
+        out.peakRss = process.resourceUsage().maxRSS * 1024;
         process.stdout.write(`@@corpus ${JSON.stringify(out)}\n`);
     }
 }

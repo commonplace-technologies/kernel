@@ -6,8 +6,9 @@
  * drawing, which it can draw into a kernel model. The host's own import
  * and export do not load this file.
  */
-import type { PaperModel } from './analysis/PaperCraft';
-import type { MeshVerbContext } from './verbs/VerbCore';
+import type { PaperModel } from '@commonplace-technologies/kernel/step-support';
+import type { MeshVerbContext, Model } from '@commonplace-technologies/kernel/step-support';
+import { verbHost } from '@commonplace-technologies/kernel/step-support';
 import type {
     DxfDrawing as DxfDrawingImpl,
     DxfEntity as DxfEntityImpl,
@@ -15,13 +16,16 @@ import type {
     DxfPoint as DxfPointImpl,
     DxfUnits as DxfUnitsImpl,
 } from './io/dxf-file/dxfTypes';
-import { writeDxfText } from './io/dxf-file/dxfWrite';
+import { DxfUnwritable, dxfWriteLedger, writeDxfText } from './io/dxf-file/dxfWrite';
 import { readDxfText } from './io/dxf-file/dxfRead';
 import { binaryDxfToText, isBinaryDxf } from './io/dxf-file/dxfBinary';
 import { PAGE_DXF_TEXT_BY_KIND as PAGE_DXF_TEXT_BY_KIND_IMPL, paperPageDrawing, type PageDxfLayers as PageDxfLayersImpl } from './io/dxf-file/paperDxf';
 import { drawDxfDrawing, type DxfDrawOutcome } from './io/dxf-file/dxfDraw';
-import type { Refusal } from './kernelShapes';
-import { refusalFields } from './kernelShapes';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { ReadTicker, type ReadProgress, type ReadSignal } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A point of a drawing, `[x, y]`, in the drawing's unit.
@@ -77,6 +81,31 @@ export type DxfLayer = DxfLayerImpl;
 export type DxfDrawing = DxfDrawingImpl;
 
 /**
+ * What `writeDxf` wrote: the file's text and its ledger (what went into
+ * the file as it is, what changed on the way out). Or why the drawing
+ * cannot be written (`unwritable`: a value that is not a finite number,
+ * a negative line weight, a layer name DXF does not allow).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type DxfWriteResult =
+    | {
+          /** The drawing was written. */
+          readonly ok: true;
+          /** The file's text, `\r\n` lines. */
+          readonly text: string;
+          /** What went into the file, and what could not go in as it is. */
+          readonly ledger: readonly LedgerEntry[];
+      }
+    | {
+          readonly ok: false;
+          /** Why: `unwritable`, and the sentence a host may show. */
+          readonly error: Refusal<'unwritable'>;
+      };
+
+/**
  * Write a flat drawing as a DXF file (AutoCAD 2000, `AC1015`), each curve
  * as the entity it is: LINE, CIRCLE, ARC, ELLIPSE, SPLINE and LWPOLYLINE
  * with bulges, and TEXT. The unit is the drawing's.
@@ -85,8 +114,14 @@ export type DxfDrawing = DxfDrawingImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeDxf(drawing: DxfDrawing): string {
-    return writeDxfText(drawing);
+export function writeDxf(drawing: DxfDrawing): DxfWriteResult {
+    try {
+        const text = writeDxfText(drawing);
+        return { ok: true, text, ledger: dxfWriteLedger(drawing) };
+    } catch (e) {
+        if (e instanceof DxfUnwritable) return { ok: false, error: { code: 'unwritable', message: e.message, kind: 'geometry' } };
+        throw e;
+    }
 }
 
 /**
@@ -143,9 +178,9 @@ export function paperPageDxf(page: PaperModel['pages'][number], options: {
 }
 
 /**
- * What `readDxf` read: the drawing (`ok`) with the file's version, and
- * how many entities of each type it left out (`skipped`); or why it could
- * not (`message`).
+ * What `readDxf` read: the drawing (`ok`) with the file's version, and a
+ * ledger of the entities it left out, by type; or why it could not
+ * (`error`).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -159,8 +194,8 @@ export type DxfReadResult =
           readonly drawing: DxfDrawing;
           /** The file's version, as it states it. */
           readonly version: string;
-          /** How many entities of each type were left out, by type. */
-          readonly skipped: Record<string, number>;
+          /** What the read left out: one entry per type of entity, with how many. */
+          readonly ledger: readonly LedgerEntry[];
       }
     | {
           ok: false;
@@ -177,13 +212,22 @@ export type DxfReadResult =
  * space, in the file's unit: lines, circles, arcs, ellipses, splines,
  * polylines with bulges and text, on their layers, each block an INSERT
  * places drawn in place. Entities out of the drawing's plane, hatches,
- * dimensions and other types are counted in `skipped`, not read.
+ * dimensions and other types are not read; the ledger counts them.
+ * `signal` stops the read (the promise rejects with its reason) and
+ * `onProgress` reports the `parse` stage.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function readDxf(file: string | Uint8Array): DxfReadResult {
+export async function readDxf(file: string | Uint8Array, options: {
+    /** Stops the read: the promise rejects with the signal's reason. */
+    readonly signal?: ReadSignal;
+    /** Called as the read goes, and when it is done. */
+    readonly onProgress?: (progress: ReadProgress) => void;
+} = {}): Promise<DxfReadResult> {
+    const ticker = new ReadTicker(options);
+    await ticker.step('parse', 0, 1);
     if (typeof file !== 'string' && isBinaryDxf(file)) {
         const binary = binaryDxfToText(file);
         if (!binary.ok) return { ok: false, ...refusalFields('unreadable', binary.message) };
@@ -191,7 +235,14 @@ export function readDxf(file: string | Uint8Array): DxfReadResult {
     }
     const text = typeof file === 'string' ? file : decode(file);
     const r = readDxfText(text);
-    return r.ok ? r : { ok: false, ...refusalFields('unreadable', r.message) };
+    ticker.check();
+    ticker.progress('parse', 1, 1);
+    if (!r.ok) return { ok: false, ...refusalFields('unreadable', r.message) };
+    const { skipped, ...read } = r;
+    const ledger: LedgerEntry[] = Object.entries(skipped).map(([what, count]) => ({
+        stage: 'adapter', effect: 'lost', subject: what, count, reversible: 'from-source', detail: sentences(say('ledger.read.not-read')),
+    }));
+    return { ...read, ledger };
 }
 
 /** A file's bytes as text: UTF-8 from AutoCAD 2007 (`AC1021`) on, Windows-1252 before. */
@@ -215,8 +266,8 @@ function decode(bytes: Uint8Array): string {
 export type DxfDrawResult = DxfDrawOutcome;
 
 /**
- * Draw a flat drawing (from `readDxf`) into a kernel model, in the plane
- * `z = 0`, in meters, with the kernel's drawing verbs: lines, polylines
+ * Draw a flat drawing (from `readDxf`) into a kernel model as one step of
+ * its history, in the plane `z = 0`, in meters, with the kernel's drawing verbs: lines, polylines
  * (their bulges as arcs), circles, arcs, whole ellipses, and splines of
  * degree 1 to 3 as cubic Béziers. Ends that meet weld and a closed loop
  * becomes a face, as when drawn by hand. `units` says what a unitless
@@ -226,9 +277,9 @@ export type DxfDrawResult = DxfDrawOutcome;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function drawDxf(ctx: MeshVerbContext, drawing: DxfDrawing, options: {
+export function drawDxf(model: Model | MeshVerbContext, drawing: DxfDrawing, options: {
     /** What a unitless drawing is in. Default millimeters. */
     readonly units?: Exclude<DxfUnits, 'unitless'>;
 } = {}): Promise<DxfDrawResult> {
-    return drawDxfDrawing(ctx, drawing, options);
+    return drawDxfDrawing(verbHost(model), drawing, options);
 }

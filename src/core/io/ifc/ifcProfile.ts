@@ -7,10 +7,10 @@
  * reason (`IfcUnsupported`), never approximated here.
  * @internal
  */
-import type { StepEntity, StepValue } from '../StepFile';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { IfcModel, IfcUnsupported, isFalse, listOf, num, refId, type Mat4 } from './ifcModel';
-import { RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
-import { hypot2 } from '../../math/hypot';
+import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { crossesItself, profilesOverlap } from './ifcLoopCrossing';
 import { bezMapped, bezReversed, bezSweptArea, bsplineNearest, bsplineSpans, conicSpans, type Bez2 } from './ifcSpline';
 
@@ -88,7 +88,7 @@ export function segEnd(loop: Loop2, i: number): P2 {
  * The signed area a loop bounds (positive counter-clockwise), its arcs' bulges counted.
  * @internal
  */
-export function loopArea(loop: Loop2): number {
+function loopArea(loop: Loop2): number {
     let a = 0;
     for (let i = 0; i < loop.length; i++) {
         const p = loop[i].p, q = segEnd(loop, i);
@@ -105,7 +105,7 @@ export function loopArea(loop: Loop2): number {
  * The same loop run the other way.
  * @internal
  */
-export function reverseLoop(loop: Loop2): Loop2 {
+function reverseLoop(loop: Loop2): Loop2 {
     const n = loop.length;
     const out: Loop2 = [];
     for (let k = n - 1; k >= 0; k--) {
@@ -132,7 +132,7 @@ function runCloses(run: Loop2): boolean {
  * form, its last entry its end point (the start again where it closes).
  * @internal
  */
-export function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop2 {
+function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop2 {
     const n = run.length - 1;
     if (n < 1) throw new IfcUnsupported(what, 'a curve of no length');
     if (run.some((s) => s.bez)) throw new IfcUnsupported(what, 'a curve offset that is curved other than as a circle\'s arc');
@@ -181,7 +181,7 @@ export function offsetRun(run: Loop2, dist: number, what: string, miter: boolean
  * corner joins), its ends square. A run that closes gives a ring.
  * @internal
  */
-export function centerLine(run: Loop2, t: number, what: string): Profile2 {
+function centerLine(run: Loop2, t: number, what: string): Profile2 {
     if (!(t > 0)) throw new IfcUnsupported(what, 'a center line with no thickness');
     const left = offsetRun(run, t / 2, what, true), right = offsetRun(run, -t / 2, what, true);
     const ccw = (l: Loop2) => (loopArea(l) < 0 ? reverseLoop(l) : l);

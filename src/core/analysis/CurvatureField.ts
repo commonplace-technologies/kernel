@@ -89,7 +89,7 @@ export function faceCurvatureSamples(
  * or a partial vanishes: a revolved dome's pole).
  * @internal
  */
-export function curvatureAt(
+function curvatureAt(
     surf: SurfaceEval,
     u: number,
     v: number,

@@ -4,11 +4,13 @@
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { moveRefusal, wallRefusal } from '../half-edge/OffsetRefusalText';
+import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
 import { offsetWall, planOffsetWall, type OffsetWallPlan } from '../half-edge/OffsetWall';
 import { PlaneResolveRejection, offsetFaceSet, planPlaneMove, planeMoveLimitAt, type PlaneMoveLimit, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { type OffsetNoticeEnv, type OffsetSaid, type OffsetStepEnv, ladderMinDistance, refuse, refuseSaid, stateLoss, FACE_SET_CODE, wrapped, run } from './OffsetStepEnv';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
+import { say, sentences } from '../messages/say';
 
 // ─── A face set: moved in place, or a wall (ADR-101) ──────────────────────
 
@@ -90,15 +92,7 @@ export function faceSetOffsetStep(
     const { faces, distance } = input;
     const moving = input.mode === 'move';
     if (!(Math.abs(distance) >= ladderMinDistance())) {
-        refuseSaid(env, FACE_SET_CODE, moving
-            ? {
-                message: 'The move needs a distance.',
-                detail: 'Offset: the distance is zero.',
-            }
-            : {
-                message: 'The wall needs a thickness.',
-                detail: 'Offset: the wall needs a thickness other than zero.',
-            });
+        refuseSaid(env, FACE_SET_CODE, offsetSaid('offset.no-distance', { mode: input.mode }, env.formatDistance));
         return { committed: false };
     }
     // A thickness outside the planned range is an expected refusal: answer
@@ -107,7 +101,7 @@ export function faceSetOffsetStep(
     const sayWhy = moving ? moveRefusal : wallRefusal;
     const limit = planeMoveLimitAt(input.range, distance);
     if (limit) {
-        refuseSaid(env, FACE_SET_CODE, sayWhy(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t));
+        refuseSaid(env, FACE_SET_CODE, sayWhy(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t));
         return { committed: false };
     }
     const failure: { error: unknown } = { error: null };
@@ -128,15 +122,12 @@ export function faceSetOffsetStep(
         if (joinLoading) throw new Error('Offset: the Boolean that joins the solids the move met has not loaded.');
     }), moving ? 'Offset faces' : 'Offset wall');
     if (!run(env, command, failure)) {
-        if (joinLoading) refuse(env, 'offset.join-loading', 'That move is still loading. Try the offset again in a moment.', '(the Boolean has not loaded)');
+        if (joinLoading) refuse(env, 'offset.join-loading', sentences(say('offset.join-loading')), '(the Boolean has not loaded)');
         else if (failure.error !== null) refuseSaid(env, FACE_SET_CODE, sayWhy(failure.error, env.formatDistance, null));
         return { committed: false };
     }
     if (thickness) stateThicknessLoss(env, distance, thickness);
-    if (endGap) stateLoss(env, END_REFIT, {
-        message: `The wall's end strays up to ${env.formatDistance(endGap)} from the twisted face it meets.`,
-        detail: `Offset: where the wall ends against a twisted face, its end is a twisted face fitted through four corners on that face, so between them it is up to ${env.formatDistance(endGap)} off it. Every face is exact.`,
-    });
+    if (endGap) stateLoss(env, END_REFIT, offsetSaid('offset.end-refit', { gap: endGap }, env.formatDistance));
     return { committed: true };
 }
 
@@ -168,7 +159,7 @@ export const THICKNESS_VARIES = 'offset.thickness-varies';
  * The warning a wall states when it ends against an unselected twisted face.
  * @internal
  */
-export const END_REFIT = 'offset.end-refit';
+const END_REFIT = 'offset.end-refit';
 
 /**
  * Decision 2026-11-19: a twisted sheet's wall (or a lone twisted face's
@@ -178,17 +169,9 @@ export const END_REFIT = 'offset.end-refit';
  */
 export function stateThicknessLoss(env: OffsetNoticeEnv, distance: number, thickness: { thinnest: number; thickest: number; refit?: boolean }): void {
     if (!(thickness.thinnest < thickness.thickest)) return;
-    const f = env.formatDistance;
     // ADR-113 D4: a twisted face of a solid, its copy re-fitted through its corners.
-    if (thickness.refit) {
-        stateLoss(env, THICKNESS_VARIES, {
-            message: `The wall is ${f(thickness.thinnest)} to ${f(thickness.thickest)} thick across the twisted faces.`,
-            detail: `Offset: the far side of a twisted face is re-fitted as a twisted face through its corners, each ${f(Math.abs(distance))} from the face, so between them the wall is ${f(thickness.thinnest)} to ${f(thickness.thickest)} thick measured square to the face. Every face is exact.`,
-        });
-        return;
-    }
-    stateLoss(env, THICKNESS_VARIES, {
-        message: `The wall is ${f(thickness.thinnest)} to ${f(thickness.thickest)} thick where the sheet twists.`,
-        detail: `Offset: a twisted sheet is thickened by moving its copy ${f(Math.abs(distance))} one way, so measured square to the sheet the wall is ${f(thickness.thickest)} at most and ${f(thickness.thinnest)} where the sheet leans most. Every face is exact.`,
-    });
+    const why = thickness.refit ? 'refit' : 'sheet';
+    stateLoss(env, THICKNESS_VARIES, offsetSaid('offset.thickness-varies', {
+        why, distance: Math.abs(distance), thinnest: thickness.thinnest, thickest: thickness.thickest,
+    }, env.formatDistance));
 }

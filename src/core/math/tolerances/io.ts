@@ -75,7 +75,13 @@ export const STEP_CAP_POLE_REL = decades(APPROXIMATION_REL, 3); // 1e-3
  * How many times an offset surface's fit may cut its pieces in half where it is off (`stepOffsetSurface`): its bound on the fit's size. A count, not a length.
  * @internal
  */
-export const STEP_OFFSET_REFINES = 4;
+export const STEP_OFFSET_REFINES = 6;
+
+/**
+ * How many more times an extrusion's offset may cut its pieces in half on toward its aim, once within the fit's tolerance (`stepOffsetSurface`). A count, not a length.
+ * @internal
+ */
+export const STEP_OFFSET_AIM_REFINES = 4;
 
 /**
  * How many samples an offset surface's least-squares fit takes along each of its pieces, a direction at a time (`stepOffsetSurface`); its error is checked halfway between them. A count, not a length.
@@ -526,16 +532,36 @@ export const IMPORT_FILL_SIGN_SHARE = decades(APPROXIMATION_REL, 4); // 1e-2
 export const STL_FIT_REL = APPROXIMATION_REL;
 
 /**
- * The least fit tolerance, in units of float32 rounding of the largest coordinate (`stlRead`): an STL stores single precision, so a vertex is off its true point by up to half a unit in each coordinate, a little under one unit in all three. Format precision: four units, so the rounding never refuses a fit.
+ * The least fit tolerance, in units of rounding of the largest coordinate (`stlRead`): a binary STL stores single precision (an ASCII one what its digits state), so a vertex is off its true point by up to half a unit in each coordinate, a little under one unit in all three. Format precision: four units, so the rounding never refuses a fit.
  * @internal
  */
 export const STL_FLOAT32_ROUNDINGS = 4;
 
 /**
- * The fit tolerance's floor for a mesh whose largest coordinate is `m`: {@link STL_FLOAT32_ROUNDINGS} units of float32 rounding there. Format precision.
+ * The fit tolerance's floor for a mesh whose largest coordinate is `m` and whose numbers carry unit roundoff `roundoff` (`stlMesh.readStlCorners`: float32 for a binary file, what the digits state for an ASCII one): {@link STL_FLOAT32_ROUNDINGS} units of rounding there. Format precision.
  * @internal
  */
-export const stlFloat32Floor = (m: number): number => STL_FLOAT32_ROUNDINGS * FLOAT32_UNIT_ROUNDOFF * 2 * m;
+export const stlRoundingFloor = (m: number, roundoff: number): number => STL_FLOAT32_ROUNDINGS * 2 * stlRoundingError(m, roundoff);
+
+/**
+ * How far rounding may move a coordinate as large as `m`, for numbers that carry unit roundoff `roundoff`: half a unit in the last place, at most. Two corners of an STL file nearer than this cannot be told apart (`stlWeld`). Format precision.
+ * @internal
+ */
+export const stlRoundingError = (m: number, roundoff: number): number => roundoff * m;
+
+/**
+ * The unit roundoff of an ASCII STL file whose numbers state at most `digits` significant digits (`stlMesh.readStlCorners`): half a unit in the last digit, relative to the least leading digit, but no coarser than float32 (what the reader assumed of every file before it read the digits) and no finer than a double. A file written by a program that prints its doubles in full carries a double's precision, and its corners are welded and fitted to that. Format precision.
+ * @internal
+ */
+export const stlDigitsRoundoff = (digits: number): number =>
+    Math.min(FLOAT32_UNIT_ROUNDOFF, Math.max(FLOAT64_EPSILON / 2, 10 ** (1 - digits) / 2));
+
+/**
+ * How far apart two corners of an STL file may be and still be one vertex (`stlMesh.indexStl`), for a mesh whose largest coordinate is `m`, whose bounding-box diagonal is `size`, and whose numbers carry unit roundoff `roundoff`: {@link stlRoundingFloor} at the part's own size, but never less than the rounding at its place ({@link stlRoundingError}) nor more than the floor there. Near the origin that is the floor at the largest coordinate. A small part far from the origin is not flattened by a weld as wide as its distance makes the floor (two corners a unit of float32 apart there are as likely two points of a fine curve as one point rounded two ways, so they stay apart); but corners nearer than the rounding there are one, or a sliver the rounding laid flat lies folded on its neighbor. Format precision.
+ * @internal
+ */
+export const stlWeld = (m: number, size: number, roundoff: number): number =>
+    Math.min(stlRoundingFloor(m, roundoff), Math.max(stlRoundingFloor(size, roundoff), stlRoundingError(m, roundoff)));
 
 /**
  * The most vertices a Levenberg–Marquardt fit reads (`stlFit`); a larger region is read at evenly spread vertices, and every vertex is then measured against the result. Not a tolerance: a cost bound.

@@ -17,6 +17,8 @@
  * is the two together.
  * @internal
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isDegenerateAxis, revolveOpenProfile, revolveProfileFaceted } from './Revolve';
@@ -140,8 +142,7 @@ export function revolveOpenChain(
  * axis, so they sweep the same circle).
  * @internal
  */
-export const REVOLVE_SELF_CROSSING_HINT =
-    'Move the axis so that no two points of the profile lie at the same height and distance from it.';
+export const REVOLVE_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#revolve'));
 
 /**
  * A revolve's axis: a point on it and its direction (need not be unit

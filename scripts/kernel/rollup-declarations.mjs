@@ -3,7 +3,7 @@
 // editor and `tsc` read the ones an entry imports. This rolls them up into
 // one file per entry with rollup-plugin-dts, and the declarations two or
 // more entries share go into shared chunks, so a class reached from two
-// entries (`HalfEdgeMesh` from `.` and `./core`, say) is one declaration and
+// entries (`Model` from `.` and `./core`, say) is one declaration and
 // a mesh from one entry is assignable where another entry asks for one.
 import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** A line break between entities in the files written below. */
 const NL = '\n';
@@ -57,8 +58,8 @@ async function volume(bytes: Uint8Array): Promise<number> {
     expect(el.refused).toEqual([]);
     let v = 0;
     for (const b of el.bodies) {
-        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-        v += computeMassProperties(b.mesh).volume!;
+        expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+        v += computeMassProperties(meshOf(b.model)).volume!;
     }
     return v;
 }

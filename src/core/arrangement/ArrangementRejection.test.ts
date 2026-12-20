@@ -17,7 +17,7 @@ describe('ArrangementRejection — the refusal channel', () => {
             const r = caught as ArrangementRejection;
             expect(r.code).toBe(code);
             expect(r.tag).toBe(`arrangement-${code}`);
-            expect(r.message).toMatch(/was not drawn\. \(arrangement-/);
+            expect(r.message).toMatch(/was not drawn\.$/);
         }
     });
 

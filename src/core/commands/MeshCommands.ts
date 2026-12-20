@@ -17,7 +17,7 @@ import { checkpointerFor, type CheckpointToken } from './KernelCheckpoint';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { kernelPart } from '../kernelPart';
 import { differenceFromLoadOf } from '../half-edge/LoadEquivalence';
-import { settleAsLoaded } from '../half-edge/HalfEdgeMeshIO';
+import { meshRecordsToJSON, settleAsLoaded } from '../half-edge/HalfEdgeMeshIO';
 
 /** Under vitest, a commit's first run is checked against a load of its after-state. */
 const CHECK_FIRST_LOAD: boolean = KERNEL_SELF_CHECKS;
@@ -191,6 +191,23 @@ function allOrNothing<T>(kernel: IGeometryKernel, standing: CheckpointToken | nu
         }
         throw e;
     }
+}
+
+/**
+ * `state` (a checkpoint `kernel` stands at but for its records) with the
+ * records the model keeps beside its entities read again (the carriers);
+ * its entity arrays are kept, so a diff from the other end of the step
+ * stays local. `null` for a kernel that is not a half-edge mesh. Only for
+ * a pass that wrote no entity.
+ */
+function withRecordsOf(kernel: IGeometryKernel, state: CheckpointToken): CheckpointToken | null {
+    if (!(kernel instanceof HalfEdgeMesh) || state === null || typeof state !== 'object') return null;
+    const s = state as Record<string, unknown>;
+    if (!Array.isArray(s.vertices) || !Array.isArray(s.halfEdges) || !Array.isArray(s.faces)) return null;
+    const next = { vertices: s.vertices, halfEdges: s.halfEdges, faces: s.faces, ...meshRecordsToJSON(kernel) } as CheckpointToken;
+    replay?.side.rebase?.(kernel, state, next);
+    standsAtNow(kernel, next);
+    return next;
 }
 
 /**
@@ -441,6 +458,20 @@ export class SnapshotCommand implements Command {
     }
 
     /**
+     * Read the model's records into the after-state again, its entities
+     * kept (a pass after the command changed only the carriers); `false`
+     * when it cannot, and the caller refreshes the whole state.
+     */
+    refreshRecords(): boolean {
+        if (this.afterState === null) return false;
+        const next = withRecordsOf(this.mesh, this.afterState);
+        if (next === null) return false;
+        this.afterState = next;
+        this.delta = null;
+        return true;
+    }
+
+    /**
      * On first call, captures `beforeState` if not pre-filled, runs the
      * action, and captures `afterState`. On subsequent calls (redo),
      * restores `afterState` directly. If the action throws, the kernel
@@ -668,8 +699,28 @@ export class StateChangeCommand implements Command {
      */
     rerecordAfterState(): void {
         if (this.afterState === null) return;
+        const was = this.afterState;
         this.afterState = takeCheckpoint(this.mesh);
+        // The mesh stands at it: the next undo and redo write back only what changed.
+        replay?.side.rebase?.(this.mesh, was, this.afterState);
+        standsAtNow(this.mesh, this.afterState);
         this.delta = null;
+    }
+
+    /**
+     * Read the model's records into the after-state again, its entities
+     * kept (the carrier pass, which writes no entity); `false` when it
+     * cannot, and the caller re-records the whole state. Never for a pass
+     * that wrote an entity (the active tags): its after-state must be
+     * read whole ({@link rerecordAfterState}).
+     */
+    refreshRecords(): boolean {
+        if (this.afterState === null) return false;
+        const next = withRecordsOf(this.mesh, this.afterState);
+        if (next === null) return false;
+        this.afterState = next;
+        this.delta = null;
+        return true;
     }
 
     /**

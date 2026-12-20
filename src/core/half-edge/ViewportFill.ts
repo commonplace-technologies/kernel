@@ -15,6 +15,7 @@ import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
+import { MIN_RULED_RAIL_SAMPLES, straightRailsFlat } from './StraightRails';
 import { edgeDrawPolyline, freeformEdgePolyline } from './CurvedEdgeGeometry';
 import { hasRails } from './FaceSurface';
 import { flatFill, orientFillToLoops, surfaceStrip } from './FaceTessellator';
@@ -160,7 +161,7 @@ export function selectedEdgeSegments(mesh: HalfEdgeMesh, selection: ReadonlySet<
  * tessellation for an arc, a Bezier or a surface trim.
  * @internal
  */
-export function pushEdgeSegments(out: Vector3[], edge: HalfEdge, mesh: HalfEdgeMesh): void {
+function pushEdgeSegments(out: Vector3[], edge: HalfEdge, mesh: HalfEdgeMesh): void {
     const polyline = edgeDrawPolyline(edge, mesh);
     for (let i = 0; i + 1 < polyline.length; i++) out.push(polyline[i], polyline[i + 1]);
 }
@@ -266,10 +267,11 @@ export function emitViewportFace(
 
 /**
  * Which kind of fill {@link emitFaceTriangles} emitted: a surface's own
- * grid (`surface`), the earcut fill of the face's boundary (`flat`), or
+ * grid (`surface`), the tessellation core's, already turned to the face's
+ * loops (`core`), the earcut fill of the face's boundary (`flat`), or
  * nothing.
  */
-type FillKind = 'surface' | 'flat' | 'none';
+type FillKind = 'surface' | 'core' | 'flat' | 'none';
 
 function emitFaceTriangles(
     mesh: HalfEdgeMesh,
@@ -287,13 +289,39 @@ function emitFaceTriangles(
     // path below unchanged.
     const gridFill = hostPatchFill?.faces.get(face.id);
     if (gridFill) {
-        const { positions, normals } = gridFill;
+        const { positions, normals, corners } = gridFill;
+        const start = sinks.facePositions.length;
         for (let k = 0; k < positions.length; k++) {
             sinks.facePositions.push(positions[k]);
             sinks.faceNormals.push(normals[k]);
         }
+        orientFillToLoops(mesh, face, sinks.facePositions, sinks.faceNormals, start, deviation);
+        // A slot on a model vertex (found by its point, after the turn
+        // above): registered for a drag, and smoothed across a soft edge
+        // there, as the flat fill below does.
+        if (corners && corners.size > 0) {
+            const ownerAt = new Map<string, string>();
+            for (const [slot, ownerId] of corners) {
+                ownerAt.set(`${positions[3 * slot]},${positions[3 * slot + 1]},${positions[3 * slot + 2]}`, ownerId);
+            }
+            const P = sinks.facePositions;
+            for (let k = start; k < P.length; k += 3) {
+                const ownerId = ownerAt.get(`${P[k]},${P[k + 1]},${P[k + 2]}`);
+                if (!ownerId) continue;
+                const i = k / 3;
+                let entries = sinks.idToIndex.get(ownerId);
+                if (!entries) { entries = []; sinks.idToIndex.set(ownerId, entries); }
+                entries.push({ type: 'face', index: i, vector: new Vector3(P[k], P[k + 1], P[k + 2]) });
+                const smoothed = smoothNormalByFaceVertex.get(`${face.id}|${ownerId}`);
+                if (smoothed) {
+                    sinks.faceNormals[k] = smoothed.x;
+                    sinks.faceNormals[k + 1] = smoothed.y;
+                    sinks.faceNormals[k + 2] = smoothed.z;
+                }
+            }
+        }
         sinks.colorContexts.push({ face, triangleVertexCount: positions.length / 3 });
-        return 'surface';
+        return 'core';
     }
 
     const surface = surfaceStrip(mesh, face, deviation);
@@ -336,10 +364,13 @@ function emitFaceTriangles(
 
             // Extract ruling line segments for overlay rendering.
             // Each column i connects rail A sample to rail B sample.
+            // A flat face between straight rails is one quad (N = 2); its
+            // grain still draws as many rulings as a strip's least.
             const { railA, railB } = face.surface;
-            const aSamples = sampleHalfEdgeUniform(railA, N);
-            const bSamples = sampleHalfEdgeUniform(railB, N).slice().reverse();
-            for (let i = 0; i < N; i++) {
+            const lines = straightRailsFlat(railA, railB) ? Math.max(N, MIN_RULED_RAIL_SAMPLES) : N;
+            const aSamples = sampleHalfEdgeUniform(railA, lines);
+            const bSamples = sampleHalfEdgeUniform(railB, lines).slice().reverse();
+            for (let i = 0; i < lines; i++) {
                 sinks.rulingPositions.push(aSamples[i].clone());
                 sinks.rulingPositions.push(bSamples[i].clone());
             }

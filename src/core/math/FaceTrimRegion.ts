@@ -359,7 +359,7 @@ function fnTransitions(p: Piece2, q: Implicit2): P2[] {
  * Queries whose transitions a kept piece remembers ({@link keepPieceTransitions}).
  * @internal
  */
-export const PIECE_TRANSITION_QUERIES = 512;
+const PIECE_TRANSITION_QUERIES = 512;
 
 const KEPT_TRANSITIONS = new WeakMap<Piece2, Map<string, P2[]>>();
 
@@ -450,6 +450,23 @@ function sampledTransitions(at: (s: number) => P2, cls: (p: P2) => boolean): P2[
  */
 const SIDE_BRACKET = 1 / 4096;
 
+/**
+ * How far clear of a query's `x` (a fraction of `max(1, |x|)`) both ends
+ * of a crossing's bracket must lie for the crossing to be counted on that
+ * side without narrowing it to rounding ({@link crossingsRightOf}). Nearer
+ * than this, a trim piece read by projection (a point of an intersection
+ * curve) can turn back by its own rounding between the bracket's ends, so
+ * the crossing is read to rounding as before: at `1e-12` the containment
+ * of one tight sweep's pieces read differently from main, at `1e-10` and
+ * `1e-8` not (`SweepTightCurve` cases, 2026-12-19).
+ */
+const SIDE_CLEAR = PARAM_EPS;
+
+/** Do both points lie more than `clear` to one side of `x`? */
+function clearOf(lo: P2, hi: P2, x: number, clear: number): boolean {
+    return (lo[0] > x + clear && hi[0] > x + clear) || (lo[0] < x - clear && hi[0] < x - clear);
+}
+
 /** A kept piece's crossings of a row, each bisected to {@link SIDE_BRACKET} or to rounding. */
 const KEPT_ROWS = new WeakMap<Piece2, Map<string, Narrowed[]>>();
 
@@ -493,10 +510,20 @@ function crossingsRightOf(p: Piece2, y: number, x: number): number {
         let b = row[k];
         const right = b.pLo[0] > x;
         if (right !== b.pHi[0] > x) {
-            // To rounding, by false position: a query point all but on the
-            // piece (a stretch split's bisection steps) reads the crossing
-            // in a handful of the piece's points, not some forty.
-            b = { ...narrowSignChange(at, (pt) => g2(q, pt[0], pt[1]), b), prev: b.prev };
+            // By false position, until the bracket's ends both lie clear
+            // of `x` on one side ({@link SIDE_CLEAR}): a query point all
+            // but on the piece (a stretch split's bisection steps) reads
+            // the crossing in a handful of the piece's points, not some
+            // forty, and one a little way off in fewer still. Only a
+            // bracket narrowed to rounding is kept for the row.
+            const clear = SIDE_CLEAR * Math.max(1, Math.abs(x));
+            const r = narrowSignChange(at, (pt) => g2(q, pt[0], pt[1]), b, (lo, hi) => clearOf(lo, hi, x, clear));
+            if (clearOf(r.pLo, r.pHi, x, clear)) {
+                if (r.pLo[0] > x) n++;
+                continue;
+            }
+            // Not clear: narrowed to rounding.
+            b = { ...r, prev: b.prev };
             row[k] = b;
             if (b.pHi[0] > x) n++;
         } else if (right) {
@@ -876,7 +903,7 @@ export function regionLineCrossings(r: Region, p0: P2, d: P2, lam0: number, lam1
  * its boundary is on it; {@link regionLineClip} reads it so.
  * @internal
  */
-export function regionLineAlong(r: Region, p0: P2, d: P2, tol: number): Array<[number, number]> {
+function regionLineAlong(r: Region, p0: P2, d: P2, tol: number): Array<[number, number]> {
     const dd = d[0] * d[0] + d[1] * d[1];
     if (!(dd > 0)) return [];
     const len = Math.sqrt(dd);
@@ -956,44 +983,4 @@ export function regionCircleCrossings(r: Region, c: P2, radius: number): P2[] {
         for (const p of loop.pieces) out.push(...pieceTransitions(p, q));
     }
     return out;
-}
-
-/**
- * The arc pieces of the region's loops that a curve `q(s)`, `s ∈ [0, 1]`,
- * runs along: every sample of the curve is within `tol` of the piece's
- * circle. A plane's section of a cylinder whose rim is an arc edge of the
- * flat face lies on that edge; the containment test is whatever the last
- * bit says there, so the caller reads such a stretch as on the face, as
- * {@link regionLineAlong} does for a segment.
- * @internal
- */
-export function regionArcsAlong(r: Region, q: (s: number) => P2, tol: number): Array<Extract<Piece2, { kind: 'arc' }>> {
-    if (r.period !== null) return [];
-    const pts: P2[] = [];
-    for (let i = 0; i <= ALONG_SAMPLES; i++) pts.push(q(i / ALONG_SAMPLES));
-    const out: Array<Extract<Piece2, { kind: 'arc' }>> = [];
-    for (const loop of [...(r.outer ? [r.outer] : []), ...r.holes]) {
-        if (loop.kind !== 'path') continue;
-        for (const p of loop.pieces) {
-            if (p.kind !== 'arc') continue;
-            if (pts.every((x) => Math.abs(hypot2(x[0] - p.c[0], x[1] - p.c[1]) - p.r) <= tol)) out.push(p);
-        }
-    }
-    return out;
-}
-
-/** Samples of a curve for {@link regionArcsAlong}. */
-const ALONG_SAMPLES = 16;
-
-/**
- * Is `x` on the arc piece `p` (within its sweep, `tol` of slack at its
- * ends)? The point is taken to lie on the piece's circle.
- * @internal
- */
-export function onArcPiece(p: Extract<Piece2, { kind: 'arc' }>, x: P2, tol: number): boolean {
-    if (hypot2(x[0] - p.a[0], x[1] - p.a[1]) <= tol || hypot2(x[0] - p.b[0], x[1] - p.b[1]) <= tol) return true;
-    const th = Math.atan2(x[1] - p.c[1], x[0] - p.c[0]);
-    let d = (((th - p.a0) % TWO_PI) + TWO_PI) % TWO_PI;
-    if (p.sweep < 0) d = d === 0 ? 0 : TWO_PI - d;
-    return d <= Math.abs(p.sweep);
 }

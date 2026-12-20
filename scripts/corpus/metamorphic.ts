@@ -26,14 +26,9 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import {
-    HalfEdgeMesh,
-    computeMassProperties,
     draw,
-    kernelQuery,
-    kernelTessellation,
     intersect,
     loadKernel,
-    meshVerbContext,
     move,
     setMeshPostconditionGate,
     subtract,
@@ -43,6 +38,10 @@ import {
 import { readStep } from '@commonplace-technologies/kernel-step';
 import type { Entry, Manifest } from './measure';
 import { replayDeepcad } from './deepcad';
+import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../src/core/kernelApi';
+import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
+import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 const env = process.env;
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -92,8 +91,8 @@ async function booleanOf(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Op): Promise<Outc
 }
 
 const vol = (o: Outcome) => (o.kind === 'solid' ? o.volume : o.kind === 'empty' ? 0 : null);
-const loose = (...os: Outcome[]) => os.some((o) => o.kind === 'solid' && (o.engine === 'bsp' || o.faceted > 0));
-const show = (o: Outcome) => (o.kind === 'solid' ? `${o.volume.toPrecision(9)}${o.engine === 'bsp' ? ' (bsp)' : ''}${o.faceted ? ` (${o.faceted} faceted)` : ''}` : o.kind === 'empty' ? 'empty' : o.kind === 'refused' ? `refused ${o.code}` : o.kind === 'invalid' ? `invalid ${o.rule}` : `threw ${o.message}`);
+const loose = (...os: Outcome[]) => os.some((o) => o.kind === 'solid' && (o.engine === 'bsp' || o.engine === 'refitted' || o.faceted > 0));
+const show = (o: Outcome) => (o.kind === 'solid' ? `${o.volume.toPrecision(9)}${o.engine === 'bsp' || o.engine === 'refitted' ? ` (${o.engine})` : ''}${o.faceted ? ` (${o.faceted} faceted)` : ''}` : o.kind === 'empty' ? 'empty' : o.kind === 'refused' ? `refused ${o.code}` : o.kind === 'invalid' ? `invalid ${o.rule}` : `threw ${o.message}`);
 const kindOf = (o: Outcome) => (o.kind === 'refused' ? `refused ${o.code}` : o.kind === 'invalid' ? 'invalid' : o.kind === 'threw' ? 'threw' : 'answered');
 
 interface Break { relation: string; detail: string }
@@ -153,7 +152,7 @@ async function pairOf(entry: Entry): Promise<[HalfEdgeMesh, HalfEdgeMesh] | stri
         for (const body of read.bodies.filter((x) => !x.open)) {
             const placed = read.placements.filter((p) => p.bodyId === body.id);
             for (const p of placed.length ? placed : [null]) {
-                const mesh = placed.length > 1 ? body.mesh.clone() : body.mesh;
+                const mesh = placed.length > 1 ? meshOf(body.model).clone() : meshOf(body.model);
                 const matrix = p ? new Matrix4().fromArray(p.matrix) : null;
                 if (matrix && !matrix.equals(new Matrix4()) && !(await move(meshVerbContext(mesh), { matrix })).ok) return 'placing a body refused';
                 solids.push(mesh);

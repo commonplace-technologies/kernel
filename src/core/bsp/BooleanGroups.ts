@@ -19,6 +19,7 @@
  * cluster its own scale.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Box3, Vector3 } from '../math/linear';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
@@ -29,6 +30,7 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
 import { meshUnionOfParts } from '../half-edge/DisjointShells';
 import { pairUsesBySide } from '../half-edge/PinchedEdgePairing';
+import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { overlappingBoxPairs } from '../math/BoxPairs';
 import type { Box3 as PairBox } from '../math/CurveSurfaceSolve';
 import type { SolidImprintStats } from '../half-edge/SolidImprint';
@@ -280,14 +282,15 @@ export function exactBooleanByGroups(
         stats.keptA += r.stats.keptA; stats.keptB += r.stats.keptB; stats.joined += r.stats.joined; stats.healed += r.stats.healed;
         for (const k of Object.keys(timings) as Array<keyof ExactBooleanTimings>) timings[k] += r.timings[k];
     }
-    if (parts.length === 0) return { kind: 'refused', stage: 'select', reason: 'empty-result', message: `The ${op} keeps no piece of either solid.`, timings };
+    if (parts.length === 0) return { kind: 'refused', stage: 'select', reason: 'empty-result', message: sentences(say('boolean.keeps-nothing', { op })), timings };
     const mesh = meshUnionOfParts(parts[0], parts.slice(1));
     // Shells of one operand that touch along an edge reach the engine with
     // its ring left out (`MeshBoolean.closedShellsWithoutRings`): two twin
-    // pairs between the same two vertices. A cut cluster stores the ring
-    // again as it sews; a cluster kept uncut stores it here, or the two
-    // solids meet only at the edge's ends, each a vertex pinched between
-    // them that an edit of one drags the other's faces by.
-    pairUsesBySide(mesh);
+    // pairs between the same two vertices. A cut cluster pairs them by side
+    // as it sews; a cluster kept uncut is paired here, and each solid then
+    // gets its own ends (`splitPinchBetweenShells`), or the two would meet
+    // at vertices pinched between them. A join the operand held is stored
+    // again after the Boolean (`MeshBoolean.rejoinOperandEdges`).
+    if (pairUsesBySide(mesh) > 0) splitPinchBetweenShells(mesh);
     return { kind: 'exact', mesh, volume, stats, timings };
 }

@@ -18,41 +18,40 @@ snapping, scenes and rendering are the host's.
 
 ```ts
 import {
-    HalfEdgeMesh, draw, kernelQuery, kernelTessellation, loadKernel,
-    erase, loadMesh, meshVerbContext, offset, planTransform, saveMesh,
-    transformEntities, validate,
+    Model, draw, erase, loadKernel, loadModel, offset, planTransform, query,
+    redo, saveModel, tessellate, transformEntities, undo, validate,
 } from '@commonplace-technologies/kernel';
 import { Matrix4 } from '@commonplace-technologies/kernel/math';
 
 await loadKernel();
 
-const mesh = new HalfEdgeMesh();
-const ctx = meshVerbContext(mesh); // the mesh and its undo history
+const model = new Model(); // an empty model, with its own undo history
 ```
 
 `loadKernel()` loads every part of the kernel that otherwise loads on
 first use (solvers, evaluators, the exact Boolean, validator rules). Await
 it once before the first edit; nothing after it waits for a load (a host
 with a first-frame budget loads each part as it goes instead:
-[Loading](LOADING.md)). A
-`HalfEdgeMesh` is one model: any number of solids, sheets, wires and
-points, in one frame, Z up, unitless.
+[Loading](LOADING.md)). A `Model` is any number of solids, sheets, wires
+and points, in one frame, Z up, unitless. It is a handle: the host names
+what is in it by id, reads it through `query`, and changes it through
+the verbs.
 
 > **Frame and units.** The kernel is Z up; three.js defaults to Y up, so
 > set `camera.up.set(0, 0, 1)` (or rotate the scene) before you draw. A
-> mesh is unitless: the host says what a unit is. Where a unit has to be
-> named, the kernel says which: STEP reads and writes meters, so a mesh
+> model is unitless: the host says what a unit is. Where a unit has to be
+> named, the kernel says which: STEP reads and writes meters, so a model
 > read from STEP is in meters and one written to STEP is taken to be;
 > paper output (`paperModel`, `paperPageSvg`, `paperPdf`) treats a model
 > unit as a meter at `scale: 1` and sizes the page in millimeters.
 
-`meshVerbContext(mesh)` pairs the mesh with a `MeshHistory`, the undo
-stack every verb on that context commits to. Keep one per open model.
+The model carries its own history, the undo stack every verb on it
+commits to. Keep one model per open document.
 
 ## 2. Run a verb
 
 ```ts
-const box = await draw.cuboid(ctx, {
+const box = await draw.cuboid(model, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
     height: 2.5,
 });
@@ -77,17 +76,17 @@ Every verb resolves to a `VerbResult`:
 | `notices` | Status lines and warnings it raised while it ran, each with a `code`. |
 | `created`, `removed` | The ids of the vertices, half-edges and faces it made and removed. |
 
-A refused verb leaves the mesh exactly as it was: no partial edit to
+A refused verb leaves the model exactly as it was: no partial edit to
 clean up, and no step on the history.
 
 ```ts
-const refused = await offset(ctx, { mode: 'push', faceIds: ['no-such-face'], distance: 1 });
+const refused = await offset(model, { mode: 'push', faceIds: ['no-such-face'], distance: 1 });
 refused.ok;          // false
 refused.error?.code; // a stable tag
 ```
 
 Each verb's codes are a typed union (`RefusalCode<'offset'>`), so a
-`switch` on `code` is checked, and `canRun(ctx, verb, operands)` asks
+`switch` on `code` is checked, and `canRun(model, verb, operands)` asks
 whether a verb would accept its operands before the amount is chosen,
 changing nothing: [Refusals and `canRun`](REFUSALS.md).
 
@@ -98,7 +97,7 @@ it would leave, and nothing is kept: [Dry runs](DRY_RUN.md).
 ## 3. Show the model
 
 ```ts
-const tess = kernelTessellation(mesh);
+const tess = tessellate(model);
 const frame = tess.frame({ curvature: false, faceDebug: false });
 
 for (const f of frame.faces) {
@@ -110,7 +109,7 @@ for (const e of frame.edges) {
 }
 ```
 
-Keep one tessellation per mesh and call `frame()` once per redraw. A frame
+Keep one tessellation per model and call `frame()` once per redraw. A frame
 re-emits only what changed since the last one: `reemittedFaces` and
 `reemittedEdges` name them, and `spliced` says where each record of the
 last frame went, so a renderer can update its buffers in place rather
@@ -129,7 +128,7 @@ camera and, if it places the model, through the inverse of that
 placement) and asks:
 
 ```ts
-const q = kernelQuery(mesh);
+const q = query(model);
 
 const hit = q.pickFace([1, 1, 10], [0, 0, -1]);
 // { faceId, point: [x, y, z], distance } or null
@@ -167,7 +166,7 @@ snapping.
 ## 5. Edit what was picked
 
 ```ts
-const pushed = await offset(ctx, { mode: 'push', faceIds: [hit!.faceId], distance: 0.5 });
+const pushed = await offset(model, { mode: 'push', faceIds: [hit!.faceId], distance: 0.5 });
 ```
 
 Ids the host holds stay good across an edit, except for the entities the
@@ -182,9 +181,9 @@ pointer move and commit it on release:
 
 ```ts
 const drag = { entityIds: [hit!.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
-const plan = planTransform(mesh, drag);  // the mesh is not touched
-// draw kernelTessellation(plan.preview).frame(...) while dragging
-await transformEntities(ctx, drag);      // one undo step, the same result
+const plan = planTransform(model, drag);  // the model is not touched
+// draw plan.preview, the result to be, while dragging
+await transformEntities(model, drag);      // one undo step, the same result
 ```
 
 [Move, rotate and scale](TRANSFORM.md) covers how neighbors bend, weld and
@@ -193,7 +192,7 @@ split, which ids survive, and the refusals.
 To delete what was picked, erase it by id:
 
 ```ts
-const erased = await erase(ctx, { entityIds: [hit!.faceId] }); // one undo step
+const erased = await erase(model, { entityIds: [hit!.faceId] }); // one undo step
 erased.removed; // the ids it removed: drop them from the selection
 ```
 
@@ -204,32 +203,30 @@ takes its faces with it; a face goes and leaves its edges.
 ## 6. Undo and redo
 
 ```ts
-ctx.commandManager.undo(); // false when there is nothing to undo
-ctx.commandManager.redo();
-ctx.commandManager.canUndo();
-ctx.commandManager.canRedo();
+undo(model); // false when there is nothing to undo
+redo(model); // false when there is nothing to redo
 ```
 
-Each committed verb is one step. Undo puts the mesh back exactly as it was
+Each committed verb is one step. Undo puts the model back exactly as it was
 before the step, ids included, so a selection made before the step is
 good again after the undo; redo puts the step back the same way. A new
 verb after an undo clears the redo side. The history keeps the last 50
-steps by default (`new MeshHistory({ maxStackSize })`, passed as
-`meshVerbContext(mesh, history)`).
+steps by default (`new Model({ history: new MeshHistory({ maxStackSize }) })`
+keeps more or fewer).
 
-Steps are applied to the mesh in place: hold on to the `HalfEdgeMesh`
-object, not to snapshots of it. A `kernelQuery` or `kernelTessellation`
-made before an undo reads the model as it is after it.
+Steps are applied to the model in place: hold on to the `Model`, not to
+snapshots of it. A `query` or `tessellate` made before an undo reads the
+model as it is after it.
 
 ## 7. Save and load
 
 ```ts
-const text = JSON.stringify(saveMesh(mesh));
+const text = JSON.stringify(saveModel(model));
 
-const loaded = loadMesh(JSON.parse(text));
+const loaded = loadModel(JSON.parse(text));
 if (loaded.ok) {
-    validate(loaded.mesh, { expectClosed: true }).ok; // true
-    kernelQuery(loaded.mesh).face(hit!.faceId) !== null; // true: ids survive
+    validate(loaded.model, { expectClosed: true }).ok; // true
+    query(loaded.model).face(hit!.faceId) !== null; // true: ids survive
 }
 ```
 
@@ -238,11 +235,12 @@ refusals.
 
 ## 8. Check what you have
 
-- `validate(mesh, { expectClosed: true })`: the validator's rules, with
+- `validate(model, { expectClosed: true })`: the validator's rules, with
   the entity each problem is on.
-- `computeMassProperties(mesh)`: area, volume, centroid and inertia,
+- `query(model).massProperties()`: area, volume, centroid and inertia,
   integrated on the faces' own surfaces.
-- `isMeshClosed`, `computeEulerPoincareCounts`.
+- `query(model).bodies()`: each connected solid, sheet or wire, with its
+  id and whether it is closed; `query(model).counts()`.
 
 ## Where to go next
 

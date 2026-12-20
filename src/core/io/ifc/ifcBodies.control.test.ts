@@ -2,14 +2,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import type { ReadProgress } from '../generated-import/readControl';
+import type { ReadProgress } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/ifc/wall-opening-column.ifc');
 const bytes = (): Uint8Array => new Uint8Array(readFileSync(FIXTURE));
 
 /** What an element came to, comparable across reads. */
-const summary = (e: IfcElement) => ({ id: e.globalId, cuts: e.cuts, refused: e.refused, bodies: e.bodies.map((b) => [b.id, b.mesh.faces.size, b.open, b.matrix]) });
+const summary = (e: IfcElement) => ({ id: e.globalId, cuts: e.cuts, refused: e.refused, bodies: e.bodies.map((b) => [b.id, meshOf(b.model).faces.size, b.open, b.matrix]) });
 
 describe('readIfcBodies with a read control', () => {
     it('reads the same elements and cuts, and hands over each body once its element is cut', async () => {

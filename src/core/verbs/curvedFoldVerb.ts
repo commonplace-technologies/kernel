@@ -19,6 +19,8 @@
  * are refused with a reason; they wait for slice C4 and later.
  * @internal
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { z } from 'zod';
 import { Matrix4, Vector3 } from '../math/linear';
 import { invertMatrix4 } from '../math/PinnedThreeMath';
@@ -88,25 +90,26 @@ export type CurvedFoldSheetRefusal =
     | 'unknown-crease' | 'crease-not-curved' | 'not-two-panels' | 'not-flat' | 'panel-shape' | 'sheet-edited' | CurvedFoldRefusal;
 
 const MESSAGES: Record<CurvedFoldSheetRefusal, string> = {
-    'unknown-crease': 'That edge is not in this model.',
-    'crease-not-curved': 'Fold Curved Crease folds along an arc or a cubic curve with a face on each side.',
-    'not-two-panels': 'The curved crease must join two faces with no holes, and the crease must be their only edge in common.',
-    'not-flat': 'The two faces must be flat and lie in one plane.',
-    'sheet-edited': 'The sheet has changed since it was folded, so its flat state no longer fits it.',
-    'panel-shape': 'For now each side must be a band across the crease: straight sides along one direction and a straight edge across them, or for an arc a ring sector about its center.',
-    'fold-out-of-range': 'The fold must be more than 0° and less than 180°.',
-    'degenerate': 'The crease or the sheet has no extent.',
-    'crease-not-graph': 'A line along the sheet\'s sides meets the crease twice: the crease must run across the sheet.',
-    'crease-corner': 'The crease has a corner.',
-    'too-steep': 'The crease is too steep against the sheet\'s sides to fold this far.',
-    'arc-wraps': 'The arc would go round more than once folded this far.',
-    'no-fit': 'The fold could not be made within the model\'s tolerance.',
+    'unknown-crease': sentencesAtLoad(say('foldCurvedCrease/unknown-crease')),
+    'crease-not-curved': sentencesAtLoad(say('crease-not-curved')),
+    'not-two-panels': sentencesAtLoad(say('not-two-panels')),
+    'not-flat': sentencesAtLoad(say('foldCurvedCrease/not-flat')),
+    'sheet-edited': sentencesAtLoad(say('sheet-edited')),
+    'panel-shape': sentencesAtLoad(say('panel-shape')),
+    'fold-out-of-range': sentencesAtLoad(say('fold-out-of-range')),
+    degenerate: sentencesAtLoad(say('foldCurvedCrease/degenerate')),
+    'crease-not-graph': sentencesAtLoad(say('crease-not-graph')),
+    'crease-corner': sentencesAtLoad(say('crease-corner')),
+    'too-steep': sentencesAtLoad(say('too-steep')),
+    'arc-wraps': sentencesAtLoad(say('arc-wraps')),
+    'no-fit': sentencesAtLoad(say('no-fit')),
 };
 
 class Refused extends Error {
     readonly reason: CurvedFoldSheetRefusal;
     constructor(reason: CurvedFoldSheetRefusal, detail?: string) {
-        super(detail ? `${MESSAGES[reason]} (${detail})` : MESSAGES[reason]);
+        // The solver's own reason is internal text: it goes to `cause`.
+        super(MESSAGES[reason], detail ? { cause: detail } : undefined);
         this.reason = reason;
     }
 }
@@ -962,7 +965,7 @@ export function applyCurvedFold(mesh: HalfEdgeMesh, params: FoldCurvedCreasePara
         };
     } catch (e) {
         if (changed) mesh.fromJSON(before);
-        if (e instanceof Refused) throw new VerbOperandError(e.message, e.reason);
+        if (e instanceof Refused) throw new VerbOperandError(e.message, e.reason, typeof e.cause === 'string' ? e.cause : undefined);
         throw e;
     }
 }

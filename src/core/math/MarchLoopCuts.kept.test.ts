@@ -71,4 +71,34 @@ describe('a face\'s loops crossed by many planes', () => {
         expect(keptLoopPlaneCrossings(key, at, new Vector3(0, 0, 1), 1.5, roots)).toEqual([]);
         expect(reads).toBe(0);
     });
+
+    it('gives the two ends of a piece lying in the plane, and searches it for no root', () => {
+        // A surface flat (z = 0) below v = 0.6: the outline's bottom side
+        // and three of the hole's sides lie in the plane z = 0.
+        const flat = (u: number, v: number) => new Vector3(u, v, v <= 0.6 ? 0 : (v - 0.6) ** 2);
+        const roots = (f: (s: number) => number, grid: Parameters<Parameters<typeof keptLoopPlaneCrossings>[4]>[1]) =>
+            sampledRoots(f, 0, 1, tol, 16, grid).roots.map((x) => x.t);
+        const read = (inPlane?: number) => {
+            const key = { region: region() };
+            let reads = 0;
+            const at = (u: number, v: number) => { reads++; return flat(u, v); };
+            keptLoopPlaneCrossings(key, at, new Vector3(0, 0, 1), 0.5, roots, inPlane);
+            reads = 0;
+            const got = keptLoopPlaneCrossings(key, at, new Vector3(0, 0, 1), 0, roots, inPlane);
+            return { got, reads };
+        };
+        const searched = read(), kept = read(tol);
+        const has = (got: Vector3[], u: number, v: number) => got.some((p) => p.distanceTo(new Vector3(u, v, 0)) <= 1e-12);
+        // Every corner in the plane is a crossing either way.
+        for (const [u, v] of [[0, 0], [1, 0], [0.4, 0.4], [0.6, 0.4], [0.4, 0.6], [0.6, 0.6]]) {
+            expect(has(searched.got, u, v)).toBe(true);
+            expect(has(kept.got, u, v)).toBe(true);
+        }
+        expect(kept.got.every((p) => Math.abs(p.z) <= tol)).toBe(true);
+        // The searched answer adds a point at every grid step along the
+        // in-plane pieces, each a golden-section search; the kept one only
+        // their ends (the upright sides, half in the plane, still search).
+        expect(kept.got.length).toBeLessThan(searched.got.length);
+        expect(kept.reads).toBeLessThan(searched.reads / 2);
+    });
 });

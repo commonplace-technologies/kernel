@@ -22,10 +22,12 @@ import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
 import { addedSince, markPresence, type PresenceMark } from '../half-edge/PresenceMark';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { VerbNotice } from './VerbNotice';
-import type { Refusal } from '../kernelShapes';
+import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type RenderOptions, type Said } from '../messages/say';
 import { recordFaceLineage } from '../half-edge/FaceLineage';
-import { becameNothing, readBecame, type VerbBecame } from './VerbBecame';
+import { becameNothing, geometryWritesOf, readBecame, readBodyLines, type VerbBecame, type VerbOperandIds } from './VerbBecame';
+import type { MeshDelta } from '../commands/MeshDelta';
+import { updateBodies } from '../half-edge/BodyIndex';
 
 /**
  * What a verb runs on, besides its mesh: the executor its step goes
@@ -199,6 +201,10 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     readonly cause?: string;
 }
 
+/** A {@link VerbError} before the runner settles its code and so its kind. */
+/** @internal */
+export type UnkindedError = Omit<VerbError, 'kind'> & { readonly kind?: VerbError['kind'] };
+
 /**
  * Kernel entity ids, by kind.
  *
@@ -327,7 +333,7 @@ function diff(
  * The typed error for an `execute` that did not commit.
  * @internal
  */
-export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opts: RenderOptions = {}): VerbError {
+export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opts: RenderOptions = {}): UnkindedError {
     if (!refusal) return errorOfSaid(say('not-committed', { verb: name }), opts);
     switch (refusal.kind) {
         case 'postcondition':
@@ -340,7 +346,7 @@ export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opt
 }
 
 /** A refusal raised from the catalog, its sentence written as `opts` asks. */
-function errorOfSaid(said: Said, opts: RenderOptions): VerbError {
+function errorOfSaid(said: Said, opts: RenderOptions): UnkindedError {
     return { code: said.code, message: sentences(said, opts) };
 }
 
@@ -349,7 +355,7 @@ function thrownText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-function errorOfThrow(error: unknown, opts: RenderOptions = {}): VerbError {
+function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
     if (error instanceof VerbOperandError) {
         const said = error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
         return error.internal === undefined ? said : { ...said, cause: error.internal };
@@ -383,12 +389,12 @@ const rendering = (ctx: VerbHost): RenderOptions => ({ formatDistance: ctx.forma
  * the verb states itself but does not declare throws, so the list beside
  * the verb cannot fall behind what its tests reach.
  */
-function declared(spec: { name: string; codes?: readonly string[] }, error: VerbError, own: boolean): VerbError {
-    if (!spec.codes || GENERAL.has(error.code) || spec.codes.includes(error.code)) return error;
+function declared(spec: { name: string; codes?: readonly string[] }, error: UnkindedError, own: boolean): VerbError {
+    if (!spec.codes || GENERAL.has(error.code) || spec.codes.includes(error.code)) return { ...error, kind: refusalKind(error.code) };
     if (own && KERNEL_SELF_CHECKS) {
         throw new Error(`${spec.name}: the refusal code '${error.code}' is not among the verb's declared refusals; add it to the verb's list.`);
     }
-    return { ...error, code: 'threw', cause: error.code };
+    return { ...error, code: 'threw', kind: refusalKind('threw'), cause: error.code };
 }
 
 /**
@@ -419,10 +425,12 @@ export interface VerbSpec<T, C extends string = string, P = undefined> {
     /** The mesh the verb edits, for `created` / `removed` and the imprint. */
     mesh?: HalfEdgeMesh;
     /**
-     * Other meshes whose faces the verb takes in (a Boolean's other
-     * solid): their face ids are named in `became` as faces from before.
+     * The ids of the faces and half-edges the verb took in from another
+     * mesh (a Boolean's other solid), read after the body: they are named
+     * in `became` as entities from before, and each line says which of its
+     * sources they were (`fromOther`).
      */
-    others?: readonly HalfEdgeMesh[];
+    operands?: () => VerbOperandIds | null;
     /**
      * Imprint what the step made or moved, as the tools do after they
      * commit. Needs `mesh`.
@@ -479,7 +487,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
 ): Promise<VerbResult<T, C | GeneralRefusalCode>> {
     const notices: VerbNotice[] = [];
     const notify = (n: VerbNotice) => { notices.push(n); };
-    const fail = (error: VerbError, own = false): VerbResult<T, C | GeneralRefusalCode> => ({
+    const fail = (error: UnkindedError, own = false): VerbResult<T, C | GeneralRefusalCode> => ({
         ok: false,
         error: declared(spec, error, own) as VerbError<C | GeneralRefusalCode>,
         notices,
@@ -514,17 +522,21 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         return { ok: true, notices, created: none(), removed: none(), became: becameNothing() };
     }
     run.sandbox?.enter();
+    // The body index catches up with any write since the last edit, so it
+    // holds the model as it is before this one (`BodyIndex.ts`).
+    if (spec.mesh) updateBodies(spec.mesh);
     const before = idsBefore(spec.mesh);
     try {
         // Every cut, merge and build the step and its imprint make is noted
         // while it runs (`FaceLineage.ts`), and read into `became` after.
-        const operands = {
-            faces: new Set((spec.others ?? []).flatMap((m) => [...m.faces.keys()])),
-            halfEdges: new Set((spec.others ?? []).flatMap((m) => [...m.halfEdges.keys()])),
-        };
-        const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail));
+        // The step's change to the model's saved form, read for the faces
+        // it moved or reshaped (`reshaped`).
+        const step: { delta: MeshDelta | null } = { delta: null };
+        const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail, step));
         if (!result.ok || !spec.mesh) return result;
-        return { ...result, became: readBecame(spec.mesh, log, result.created, result.removed, operands) };
+        const operands = spec.operands?.() ?? null;
+        const became = readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta));
+        return { ...result, became: { ...became, bodies: readBodyLines(updateBodies(spec.mesh), became.faces) } };
     } finally {
         release(before);
         run.sandbox?.exit();
@@ -549,9 +561,11 @@ function runVerbBody<T, C extends string, P>(
     notices: VerbNotice[],
     notify: (n: VerbNotice) => void,
     before: IdsBefore | null,
-    fail: (error: VerbError, own?: boolean) => VerbResult<T, C | GeneralRefusalCode>,
+    fail: (error: UnkindedError, own?: boolean) => VerbResult<T, C | GeneralRefusalCode>,
+    step: { delta: MeshDelta | null },
 ): VerbResult<T, C | GeneralRefusalCode> {
     let outcome: ReturnType<VerbBody<T, P>>;
+    const previous = spec.mesh ? stepOrNull(ctx.commandManager) : null;
     try {
         const checked = (spec.check ? spec.check() : undefined) as P;
         outcome = spec.body(notify, checked);
@@ -569,12 +583,15 @@ function runVerbBody<T, C extends string, P>(
         notify(imprintNotRun(spec.name, 'imprint.undeclared'));
     }
     const mesh = spec.mesh;
+    const committed: Command | null = mesh ? stepOrNull(ctx.commandManager) : null;
+    // Only a step this verb pushed: a body that commits nothing new leaves
+    // the last one another edit's.
+    if (committed && committed !== previous) step.delta = deltaOf(committed);
     const done = (): VerbResult<T, C | GeneralRefusalCode> => {
         if (mesh) noteUncheckedCommit(mesh, notify);
         return { ok: true, value: outcome.value, notices, ...diff(before, mesh), became: becameNothing() };
     };
     if (!imprint || !mesh) return done();
-    const committed: Command | null = lastStepOf(ctx.commandManager);
     // The step has committed: from here on nothing may load, and nothing
     // may throw out of the runner. The imprint is a step of its own,
     // merged into the verb's undo entry only when it commits; when it
@@ -596,6 +613,16 @@ function runVerbBody<T, C extends string, P>(
         }
     }
     return done();
+}
+
+/** The newest step, or `null` from an executor that cannot say. */
+function stepOrNull(executor: CommandExecutor): Command | null {
+    return executor.lastStep || executor.peekLastCommand ? lastStepOf(executor) : null;
+}
+
+/** A step's change to the model's saved form, when it keeps one (`SnapshotCommand`, `StateChangeCommand`). */
+function deltaOf(command: Command): MeshDelta | null {
+    return (command as { readonly resolvedDelta?: MeshDelta | null }).resolvedDelta ?? null;
 }
 
 /** The notice for an imprint that did not run; its code says why (`imprint.failed`, …). */

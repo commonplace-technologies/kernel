@@ -8,7 +8,7 @@
  */
 import { hypot2 } from '../math/hypot';
 import { PAGE_ARC_CUBIC_DEVIATION_MM } from '../math/tolerances/other';
-import type { PageBezier, PageCurve, PagePoint } from './PageCurves';
+import { pageArc, pageEllipse, pageRadians, type PageBezier, type PageCurve, type PagePoint } from './PageCurves';
 
 /**
  * A similarity of the page: scale by `scale`, turn by `rotation`
@@ -31,8 +31,8 @@ export function transformPageCurve(c: PageCurve, t: PageSimilarity): PageCurve {
     const P = (p: PagePoint): PagePoint => { const v = V(p); return [v[0] + t.offset[0], v[1] + t.offset[1]]; };
     switch (c.kind) {
         case 'line': return { kind: 'line', from: P(c.from), to: P(c.to) };
-        case 'arc': return { ...c, center: P(c.center), radius: c.radius * t.scale, startAngle: c.startAngle + t.rotation };
-        case 'ellipse': return { ...c, center: P(c.center), axisU: V(c.axisU), axisV: V(c.axisV) };
+        case 'arc': { const { start, sweep } = pageRadians(c); return pageArc(P(c.center), c.radius * t.scale, start + t.rotation, sweep); }
+        case 'ellipse': { const { start, sweep } = pageRadians(c); return pageEllipse(P(c.center), V(c.axisU), V(c.axisV), start, sweep); }
         case 'bezier': return { kind: 'bezier', segments: c.segments.map((b) => ({ ...b, controls: b.controls.map(P) })) };
     }
 }
@@ -40,7 +40,8 @@ export function transformPageCurve(c: PageCurve, t: PageSimilarity): PageCurve {
 /** An arc as the ellipse it is (equal, square semi-diameters). */
 function asEllipse(c: Extract<PageCurve, { kind: 'arc' | 'ellipse' }>): Extract<PageCurve, { kind: 'ellipse' }> {
     if (c.kind === 'ellipse') return c;
-    return { kind: 'ellipse', center: c.center, axisU: [c.radius, 0], axisV: [0, c.radius], startAngle: c.startAngle, sweepAngle: c.sweepAngle };
+    const { start, sweep } = pageRadians(c);
+    return pageEllipse(c.center, [c.radius, 0], [0, c.radius], start, sweep);
 }
 
 const pointAt = (e: Extract<PageCurve, { kind: 'ellipse' }>, th: number): PagePoint =>
@@ -103,7 +104,7 @@ export function pageCurveCubics(c: PageCurve, tolerance: number = PAGE_ARC_CUBIC
     }
     const e = asEllipse(c);
     const { rx } = principalAxes(e);
-    const sweep = e.sweepAngle;
+    const { start, sweep } = pageRadians(e);
     // At least one piece per quarter turn; double until each piece's gap (on the larger axis) is within tolerance.
     let n = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2)));
     while (rx * cubicArcGap(sweep / n) > tolerance) n *= 2;
@@ -111,7 +112,7 @@ export function pageCurveCubics(c: PageCurve, tolerance: number = PAGE_ARC_CUBIC
     const k = (4 / 3) * Math.tan(step / 4);
     const out: [PagePoint, PagePoint, PagePoint, PagePoint][] = [];
     for (let i = 0; i < n; i++) {
-        const t0 = e.startAngle + i * step, t1 = t0 + step;
+        const t0 = start + i * step, t1 = t0 + step;
         const p0 = pointAt(e, t0), p3 = pointAt(e, t1);
         // Tangent of the parameter: −sin θ · U + cos θ · V.
         const d0: PagePoint = [-Math.sin(t0) * e.axisU[0] + Math.cos(t0) * e.axisV[0], -Math.sin(t0) * e.axisU[1] + Math.cos(t0) * e.axisV[1]];
@@ -151,16 +152,17 @@ export function svgPathData(c: PageCurve, X: (x: number) => string, Y: (y: numbe
             const ax = principalAxes(e);
             // SVG's frame is the page's turned upside down: its angles and turning run the other way.
             const rot = n((-ax.rotation * 180) / Math.PI);
-            const ccwOnPage = ax.ccw === e.sweepAngle > 0;
+            const { start: a0, sweep } = pageRadians(e);
+            const ccwOnPage = ax.ccw === sweep > 0;
             const sweepFlag = ccwOnPage ? 0 : 1;
             const arc = (to: PagePoint, large: boolean) => `A${n(ax.rx)} ${n(ax.ry)} ${rot} ${large ? 1 : 0} ${sweepFlag} ${pt(to)}`;
-            const start = pointAt(e, e.startAngle);
+            const start = pointAt(e, a0);
             // A whole turn: two half arcs (one arc's ends would coincide).
-            if (Math.abs(e.sweepAngle) >= 2 * Math.PI) {
-                const half = pointAt(e, e.startAngle + e.sweepAngle / 2);
+            if (Math.abs(e.sweepDegrees) >= 360) {
+                const half = pointAt(e, a0 + sweep / 2);
                 return `M${pt(start)}${arc(half, false)}${arc(start, false)}`;
             }
-            return `M${pt(start)}${arc(pointAt(e, e.startAngle + e.sweepAngle), Math.abs(e.sweepAngle) > Math.PI)}`;
+            return `M${pt(start)}${arc(pointAt(e, a0 + sweep), Math.abs(e.sweepDegrees) > 180)}`;
         }
     }
 }

@@ -14,6 +14,7 @@ import { straightLoopHasNoArea } from './DegeneracyRules';
 import { chordHasNoBearing } from './DegeneracyErrors';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { checkCoplanarFold } from './CoplanarFold';
+import { faceFoldsBack } from './FoldedBackLoop';
 
 /**
  * Creates a general ruled surface face between two existing boundary
@@ -87,14 +88,19 @@ import { checkCoplanarFold } from './CoplanarFold';
  * the other way. A quad that meets a face across any of its four edges
  * folded flat onto it (validator rule 20, `checkCoplanarFold`) returns
  * `null` after the mesh has changed, and the caller's command rolls back.
+ * So does a quad whose loop runs back along itself (rule 43,
+ * `faceFoldsBack`): a rail that ends on the other rail between that
+ * rail's ends makes a ruling lying back along it (fuzz hunt, seventh
+ * cause of the Skin postcondition bucket).
  *
  * @param mesh - The mesh whose topology is read and mutated.
  * @param railAEdge - First rail half-edge (boundary, or a half of an edge with no free side).
  * @param railBEdge - Second rail half-edge (the same).
+ * @param copies - The rails are free copies of edges taking new uses (corners of their own at the edges' corners).
  * @returns The newly created ruled face, or null on failure.
  * @internal
  */
-export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBEdge: HalfEdge): Face | null {
+export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBEdge: HalfEdge, copies = false): Face | null {
     // Validate both edges are the mesh's own: a half-edge kept across a
     // snapshot restore has the id of a live one, and rings that name
     // half-edges no longer in the mesh.
@@ -117,6 +123,16 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     if (railAEdge.twin && railBEdge.twin
         && (chordHasNoBearing(railAEdge.vertex.position, railBEdge.twin.vertex.position)
             || chordHasNoBearing(railBEdge.vertex.position, railAEdge.twin.vertex.position))) {
+        return null;
+    }
+    // A ruling lying along an edge between other corners at the same two
+    // points (solids touching there, each keeping its own corners) is an
+    // edge already there, joined to neither rail: the face would bring the
+    // touching solids into one shell, their faces on each other (rule 36;
+    // fuzz hunt, eighth cause of the Skin postcondition bucket).
+    if (!copies && railAEdge.twin && railBEdge.twin
+        && (rulingOnCopiedEdge(mesh, railAEdge.vertex, railBEdge.twin.vertex)
+            || rulingOnCopiedEdge(mesh, railBEdge.vertex, railAEdge.twin.vertex))) {
         return null;
     }
     // Two straight rails on one line (the halves of an edge a notch
@@ -149,7 +165,7 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
             if (copyB && copyB !== railBEdge) ops.dropFreeCopy(mesh, copyB);
         };
         if (!copyA || !copyB) { drop(); return null; }
-        const face = loftBetweenEdges(mesh, copyA, copyB);
+        const face = loftBetweenEdges(mesh, copyA, copyB, true);
         if (!face) { drop(); return null; }
         if (copyA !== railAEdge) ops.addEdgeUse(mesh, railAEdge, copyA);
         if (copyB !== railBEdge) ops.addEdgeUse(mesh, railBEdge, copyB);
@@ -300,6 +316,12 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
     if (checkCoplanarFold(mesh, new Set(), [railAEdge, ruling1, railBEdge, ruling0]).errors.length > 0) {
         return null;
     }
+    // A rail ending on the other rail between its ends (two solids
+    // touching there, a box corner on a wedge's edge) gives a ruling along
+    // that rail, back over it: the quad is flat and its loop runs back
+    // along itself (validator rule 43; fuzz hunt, seventh cause of the
+    // Skin postcondition bucket).
+    if (faceFoldsBack(mesh, loftFace, undefined, true)) return null;
 
     // Spatial-index the new face so picking / raycasting finds it
     // immediately. The face topology is complete at
@@ -357,6 +379,20 @@ function cellCount(ops: RadialEdgeOpsImpl, mesh: HalfEdgeMesh): number {
 function existingRuling(mesh: HalfEdgeMesh, from: HalfEdge, to: HalfEdge): HalfEdge | null {
     if (!to.twin) return null;
     return mesh.findHalfEdge(from.vertex, to.twin.vertex);
+}
+
+/**
+ * Whether a straight edge runs between a vertex at `from`'s point and one
+ * at `to`'s point other than `from` and `to` themselves: corners another
+ * piece keeps of its own where it touches (`chordHasNoBearing` apart).
+ */
+function rulingOnCopiedEdge(mesh: HalfEdgeMesh, from: Vertex, to: Vertex): boolean {
+    for (const h of mesh.halfEdges.values()) {
+        const start = h.twin?.vertex;
+        if (!start || h.curve.type !== 'line' || (start === from && h.vertex === to)) continue;
+        if (chordHasNoBearing(start.position, from.position) && chordHasNoBearing(h.vertex.position, to.position)) return true;
+    }
+    return false;
 }
 
 /**

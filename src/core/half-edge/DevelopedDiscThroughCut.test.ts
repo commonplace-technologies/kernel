@@ -255,7 +255,7 @@ describe('ADR-026 4c-8 — refusals and the cap cases', () => {
             impl().throughCut.throughCut(w.mesh, w.mesh.faces.get(disc.id)!, () => { throw new Error('manifold said no'); });
         } catch (e) { err = e; }
         expect((err as DevelopedTrimRejection).reason).toBe('through-cut-unsupported');
-        expect((err as Error).message).toMatch(/manifold said no/);
+        expect(String((err as Error).cause)).toMatch(/manifold said no/);
         expect(JSON.stringify(w.mesh.toJSON())).toBe(before);
     });
 });

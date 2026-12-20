@@ -73,16 +73,24 @@ jobs:
       - run: npm ci --no-audit --no-fund
 
       - name: Restore the models
-        uses: actions/cache@v4
+        id: models
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/kernel-corpus/${{ matrix.suite }}
           key: corpus-models-${{ matrix.suite }}-${{ hashFiles(format('test-models/corpus/{0}/manifest.json', matrix.suite), 'scripts/corpus/occt-build.py') }}
 
       # A no-op when the cache held them all. ABC's archives are 7-Zip files,
       # which the runner's 7z extracts; the archive is dropped once its models
-      # are out, so the cache holds the models only.
+      # are out, so the cache holds the models only. A source that does not
+      # answer marks the suite source down (fetch.mjs): its cases are
+      # reported skipped, and nothing is saved to the cache. Before that, the
+      # file is asked of the mirror, when the read token for it is set.
       - name: Fetch the models
         if: matrix.suite != 'occt-boolean'
+        env:
+          # The private mirror (commonplace-technologies/corpus-mirror), asked only with its read token.
+          CORPUS_MIRROR: ${{ secrets.CORPUS_MIRROR_TOKEN && 'https://api.github.com/repos/commonplace-technologies/corpus-mirror/contents' || vars.CORPUS_MIRROR }}
+          CORPUS_MIRROR_TOKEN: ${{ secrets.CORPUS_MIRROR_TOKEN }}
         run: node scripts/corpus/fetch.mjs ${{ matrix.suite }} --drop-archives
 
       - if: matrix.suite == 'occt-boolean'
@@ -92,6 +100,21 @@ jobs:
       - name: Make the operands with OpenCASCADE
         if: matrix.suite == 'occt-boolean'
         run: scripts/corpus/occt-operands.sh
+
+      # Saved only when every model came: an entry saved without them would
+      # hold every later run to it, as the key changes only with the manifest.
+      - name: Check the models came
+        id: came
+        if: steps.models.outputs.cache-hit != 'true'
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: test -e "$HOME/.cache/kernel-corpus/$SUITE/.source-down" && echo "all=false" >> "$GITHUB_OUTPUT" || echo "all=true" >> "$GITHUB_OUTPUT"
+      - name: Save the models
+        if: steps.came.outputs.all == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/kernel-corpus/${{ matrix.suite }}
+          key: ${{ steps.models.outputs.cache-primary-key }}
 
       - name: Run the suite
         env:

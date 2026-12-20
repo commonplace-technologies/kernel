@@ -18,6 +18,7 @@ import type { HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { hasRails } from '../half-edge/FaceSurface';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
+import { vertexBand } from '../half-edge/TouchBand';
 
 /**
  * The vertex a half-edge leaves from.
@@ -38,9 +39,8 @@ export const isRailOf = (h: HalfEdge): boolean => {
 
 /**
  * The two solids' edges along a seam they only touch along (both sides of
- * each kept, ADR-110 ruling 4), put on one curve, as a joined seam's
- * halves are: the join after the build (`joinCoincidentShells`) reads two
- * edges of one kind. A box's edge and a half cylinder's rim arc tangent to
+ * each kept), put on one curve, as a joined seam's halves are: the two
+ * solids' copies of the edge, kept apart, then lie on one curve. A box's edge and a half cylinder's rim arc tangent to
  * it at a corner the two share, the cylinder a jitter of 1e-9 into the box,
  * cross the box's side at two points 3.7e-5 apart: in some frames the
  * imprint cut that stretch as a seam, a line on the box and an arc on the
@@ -190,4 +190,50 @@ export function seatOnClosedRail(ca: HalfEdgeMesh, x: HalfEdge, rail: EdgeCurve)
         if (h.vertex === v && h !== x && h !== x.twin) return;
     }
     v.position.copy(p);
+}
+
+/**
+ * How far apart the two ends the imprint paired at a seam may stand
+ * (ADR-309 D2): the imprint's band `tol` (the weld while it has none),
+ * plus each end's own band (`TouchBand.vertexBand`: its tolerance and
+ * trim tubes), summed as Jackson's local tolerances sum.
+ * @internal
+ */
+export function seamEndBand(tol: number | undefined, va: Vertex, vb: Vertex): number {
+    return (tol ?? activeWeldTolerance()) + vertexBand(va) + vertexBand(vb);
+}
+
+/**
+ * ADR-309 D3: the sew's refusal (reason and message) for two vertices the
+ * Boolean judged one point at a seam that stand apart past their band.
+ * @internal
+ */
+export function seamContradiction(seam: string, u: Vertex, v: Vertex, gap: number): [{ stage: 'sew'; reason: 'coincidence-contradicts' }, string] {
+    return [{ stage: 'sew', reason: 'coincidence-contradicts' }, `At the seam ${seam}, vertices ${u.id} and ${v.id} were judged one point, but stand ${gap} apart.`];
+}
+
+/**
+ * ADR-309 D3: the sew's refusal for a class of vertices judged one point
+ * that reaches past a vertex `v` judged apart from it, nearer to its member
+ * `u` than the class is wide.
+ * @internal
+ */
+export function seamReachContradiction(seam: string, u: Vertex, v: Vertex, gap: number): [{ stage: 'sew'; reason: 'coincidence-contradicts' }, string] {
+    return [{ stage: 'sew', reason: 'coincidence-contradicts' }, `At the seam ${seam}, the vertices judged one point with ${u.id} reach past ${v.id}, judged apart, ${gap} from it.`];
+}
+
+/**
+ * ADR-309 D1, D4: whether B's seam half runs the same way as A's, so that
+ * its origin is A's origin. The imprint decided it once when it paired the
+ * seam (`seamEndsAt`); a difference has since turned B inside out, which
+ * turns each of its halves round. A pair the imprint did not mark (built
+ * by hand) is read by the shorter sum of end gaps, as before.
+ * @internal
+ */
+export function endsStraight(
+    pr: { ends?: 'straight' | 'crossed' }, op: 'union' | 'difference' | 'intersection', a0: Vertex, a1: Vertex, b0: Vertex, b1: Vertex,
+): boolean {
+    if (pr.ends) return (pr.ends === 'straight') !== (op === 'difference');
+    return a0.position.distanceTo(b0.position) + a1.position.distanceTo(b1.position)
+        <= a0.position.distanceTo(b1.position) + a1.position.distanceTo(b0.position);
 }

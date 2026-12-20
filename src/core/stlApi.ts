@@ -6,7 +6,8 @@
  * surface fits comes in as its triangles. The bodies are the kernel
  * package's `HalfEdgeMesh`. The host's own import does not load this file.
  */
-import { readOnWorker, serveReadsOn, type ReadWorkerLike as ReadWorkerLikeImpl, type ReadWorkers as ReadWorkersImpl, type ReadWorkerScope as ReadWorkerScopeImpl } from './io/generated-import/readWorker';
+import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
+import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
 import {
     readStlBodies,
     type StlFitReport as StlFitReportImpl,
@@ -18,7 +19,7 @@ import {
     type StlWriteOptions as StlWriteOptionsImpl,
     type StlWriteResult as StlWriteResultImpl,
 } from './io/stl/stlWrite';
-import type { Body } from './kernelShapes';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states
@@ -93,75 +94,10 @@ export function readStl(bytes: Uint8Array, options: StlReadOptions = {}): Promis
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function serveStlReads(scope: ReadWorkerScopeImpl = globalThis as unknown as ReadWorkerScopeImpl): void {
+export function serveStlReads(scope: WorkerScope = globalThis as unknown as WorkerScope): void {
     serveReadsOn(scope, { stl: (bytes, options) => readStlBodies(bytes, options) });
 }
 
-/**
- * Workers a call may share its work with (the readers' `workers`
- * setting): `create` makes a worker whose script calls the package's
- * server (`serveStlReads` and its kin), and `count` is how many it may
- * make. A read keeps the page live through the whole read, parse
- * included, and a cancel ends the workers at once. An IFC read is spread
- * over up to `count` workers, each parsing the file and building and
- * cutting its share of the elements; a STEP or STL read runs on one.
- * Every other option must cross to the worker, so a function among them
- * (an `IfcSelect`'s `where`) is refused there.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type Workers = ReadWorkersImpl;
-
-/**
- * What a call needs of a worker: a browser `Worker` is one.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type WorkerLike = ReadWorkerLikeImpl;
-
-/**
- * Where a worker's server listens and answers (`serveStepReads` and
- * its kin): a worker's global scope is one.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type WorkerScope = ReadWorkerScopeImpl;
-
-/**
- * The earlier name of `Workers`.
- *
- * @deprecated Use `Workers`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type ReadWorkers = Workers;
-
-/**
- * The earlier name of `WorkerLike`.
- *
- * @deprecated Use `WorkerLike`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type ReadWorkerLike = WorkerLike;
-
-/**
- * The earlier name of `WorkerScope`.
- *
- * @deprecated Use `WorkerScope`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type ReadWorkerScope = WorkerScope;
 
 
 /**
@@ -177,17 +113,6 @@ export type ReadWorkerScope = WorkerScope;
 export type StlWriteOptions = StlWriteOptionsImpl;
 
 /**
- * The old name of `Body` here: a body to write, its mesh in meters, and
- * optionally where it stands.
- *
- * @deprecated Use `Body`; this name goes in 0.2.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type StlWriteBody = Body;
-
-/**
  * The file `writeStl` wrote (`bytes`), its triangle count, and how many
  * faces gave no triangles.
  *
@@ -198,7 +123,7 @@ export type StlWriteBody = Body;
 export type StlWriteResult = StlWriteResultImpl;
 
 /**
- * Write kernel bodies as an STL file: every face's triangles, a curved
+ * Write placed models as an STL file: every face's triangles, a curved
  * face's within the chord tolerance of its surface. STL keeps triangles
  * only, so the exact surfaces, the edges and the faces' names are not in
  * the file.
@@ -207,6 +132,6 @@ export type StlWriteResult = StlWriteResultImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeStl(bodies: readonly Body[], options: StlWriteOptions = {}): StlWriteResult {
+export function writeStl(bodies: readonly PlacedModel[], options: StlWriteOptions = {}): StlWriteResult {
     return writeStlBodies(bodies, options);
 }

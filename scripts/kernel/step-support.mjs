@@ -1,76 +1,149 @@
 #!/usr/bin/env node
 // The kernel's `./step-support` entry (plan 132 W5): the kernel names the
-// STEP package imports, re-exported from one module, so `kernel-step` is
-// built against the kernel's entries and never reaches into its files
-// (no `./internal/*`).
+// packages beside the kernel import, re-exported from one module. Those
+// packages import them by name, from `@commonplace-technologies/kernel/step-support`
+// (plan 132 W6), never by a path into the kernel's files, so the source is
+// what ships: the build does not rewrite their imports.
 //
 //   node scripts/kernel/step-support.mjs           # check src/kernel/step-support.ts is current
 //   node scripts/kernel/step-support.mjs --write   # regenerate it
 //
-// `node scripts/kernel/step-support.mjs` counts the names a STEP member imports that the
-// entry does not carry (`internalImports`), so a STEP change that needs a
-// new kernel name fails `check:kernel-package` until this is re-run.
+// A change that imports a new name from the entry fails `check:kernel-package`
+// until this is re-run; `--write` finds the kernel member that exports it,
+// and drops a name nothing imports any more.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { config, isCivilMember, isDxfMember, isFoldMember, isIfcMember, isMember, isStepMember, isStlMember, memberFiles, resolveImport } from '../../eslint-rules/kernel-package.mjs';
+import { PACKAGES_BESIDE, config, isBesideMember, isMember, memberFiles, resolveImport } from '../../eslint-rules/kernel-package.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const STEP_SUPPORT = 'src/kernel/step-support.ts';
 
+/** The specifier the packages beside the kernel import kernel names from. */
+export const STEP_SUPPORT_ENTRY = '@commonplace-technologies/kernel/step-support';
+
+/** Every non-test member file of the packages beside the kernel. */
+const besideFiles = (root) => PACKAGES_BESIDE.flatMap((p) => memberFiles(root, config[p.key]));
+
 /**
- * What the STEP members import from kernel members: kernel file → the
- * names it is asked for, split into values and types (a name imported both
- * ways is a value). An import for side effects alone leaves the file with
- * no names.
+ * The names the packages beside the kernel import from the kernel's
+ * `./step-support` entry, split into values and types (a name imported
+ * both ways is a value).
  * @param {string} [root]
- * @returns {Map<string, { values: Set<string>, types: Set<string> }>}
+ * @returns {{ values: Set<string>, types: Set<string> }}
  */
-export function stepKernelNames(root = ROOT) {
-    const out = new Map();
-    const entry = (file) => {
-        if (!out.has(file)) out.set(file, { values: new Set(), types: new Set() });
-        return out.get(file);
-    };
-    // The IFC, FOLD and STL packages bundle the STEP members they use and import the kernel through this entry too; so does the DXF package.
-    for (const from of [...memberFiles(root, config.stepPackage), ...memberFiles(root, config.ifcPackage), ...memberFiles(root, config.foldPackage), ...memberFiles(root, config.stlPackage), ...memberFiles(root, config.dxfPackage), ...memberFiles(root, config.civilPackage)]) {
+export function entryNames(root = ROOT) {
+    const values = new Set();
+    const types = new Set();
+    for (const from of besideFiles(root)) {
         const sf = ts.createSourceFile(from, readFileSync(join(root, from), 'utf8'), ts.ScriptTarget.ES2022, true);
-        const kernelFile = (spec) => {
-            if (!spec?.startsWith('.')) return undefined;
-            const t = resolveImport(root, from, spec).file;
-            return t !== undefined && isMember(t) && !isStepMember(t) && !isIfcMember(t) && !isFoldMember(t) && !isStlMember(t) && !isDxfMember(t) && !isCivilMember(t) ? t : undefined;
-        };
         const visit = (n) => {
-            if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
-                const file = kernelFile(n.moduleSpecifier.text);
-                if (file) {
-                    const e = entry(file);
-                    const clause = ts.isImportDeclaration(n) ? n.importClause : undefined;
-                    const allType = ts.isImportDeclaration(n) ? clause?.isTypeOnly === true : n.isTypeOnly;
-                    if (clause?.name || (clause?.namedBindings && ts.isNamespaceImport(clause.namedBindings))
-                        || (ts.isExportDeclaration(n) && n.exportClause === undefined)) {
-                        throw new Error(`step-support: ${from} takes a default, namespace or star import of ${file}; name what it uses`);
-                    }
-                    const list = clause?.namedBindings ?? (ts.isExportDeclaration(n) ? n.exportClause : undefined);
-                    if (list && (ts.isNamedImports(list) || ts.isNamedExports(list))) {
-                        for (const el of list.elements) (allType || el.isTypeOnly ? e.types : e.values).add((el.propertyName ?? el.name).text);
-                    }
+            if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)
+                && n.moduleSpecifier.text === STEP_SUPPORT_ENTRY) {
+                const clause = ts.isImportDeclaration(n) ? n.importClause : undefined;
+                const allType = ts.isImportDeclaration(n) ? clause?.isTypeOnly === true : n.isTypeOnly;
+                const list = clause?.namedBindings ?? (ts.isExportDeclaration(n) ? n.exportClause : undefined);
+                if (!list || !(ts.isNamedImports(list) || ts.isNamedExports(list)) || clause?.name) {
+                    throw new Error(`step-support: ${from} takes a default, namespace, star or bare import of ${STEP_SUPPORT_ENTRY}; name what it uses`);
                 }
-            } else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) {
-                const file = kernelFile(n.argument.literal.text);
-                if (file && n.qualifier) entry(file).types.add(n.qualifier.getText().split('.')[0]);
-            } else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword) {
-                const arg = n.arguments[0];
-                if (arg && ts.isStringLiteral(arg) && kernelFile(arg.text)) {
-                    throw new Error(`step-support: ${from} loads ${arg.text} with import(); a STEP member loads kernel code through a kernel loader`);
-                }
+                for (const el of list.elements) (allType || el.isTypeOnly ? types : values).add((el.propertyName ?? el.name).text);
+            } else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)
+                && n.argument.literal.text === STEP_SUPPORT_ENTRY && n.qualifier) {
+                types.add(n.qualifier.getText().split('.')[0]);
             }
             ts.forEachChild(n, visit);
         };
         visit(sf);
     }
-    for (const e of out.values()) for (const v of e.values) e.types.delete(v);
+    for (const v of values) types.delete(v);
+    return { values, types };
+}
+
+/**
+ * The imports by relative path that a package beside the kernel makes of a
+ * kernel member, as `from -> file` lines: each should name the entry instead.
+ * @param {string} [root]
+ */
+export function kernelPathImports(root = ROOT) {
+    const out = [];
+    for (const from of besideFiles(root)) {
+        const sf = ts.createSourceFile(from, readFileSync(join(root, from), 'utf8'), ts.ScriptTarget.ES2022, true);
+        const visit = (n) => {
+            let spec;
+            if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) spec = n.moduleSpecifier.text;
+            else if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) spec = n.argument.literal.text;
+            else if (ts.isCallExpression(n) && n.expression.kind === ts.SyntaxKind.ImportKeyword && n.arguments[0] && ts.isStringLiteral(n.arguments[0])) spec = n.arguments[0].text;
+            if (spec?.startsWith('.')) {
+                const t = resolveImport(root, from, spec).file;
+                if (t !== undefined && isMember(t) && !isBesideMember(t)) out.push(`${from} -> ${t}`);
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(sf);
+    }
+    return [...new Set(out)].sort();
+}
+
+/** The kernel file each name `src/kernel/step-support.ts` re-exports comes from, as it stands. */
+function entryFiles(root) {
+    const out = new Map();
+    let text = '';
+    try { text = readFileSync(join(root, STEP_SUPPORT), 'utf8'); } catch { return out; }
+    for (const m of text.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*'([^']+)'/g)) {
+        const file = resolveImport(root, STEP_SUPPORT, m[2]).file;
+        for (const n of m[1].split(',')) if (n.trim()) out.set(n.trim().split(/\s+as\s+/).pop(), file);
+    }
+    return out;
+}
+
+/** The kernel members that declare an export named `name`. */
+function declaringMembers(root, name) {
+    const found = [];
+    for (const file of memberFiles(root)) {
+        if (isBesideMember(file)) continue;
+        const text = readFileSync(join(root, file), 'utf8');
+        if (!text.includes(name)) continue;
+        const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, false);
+        const declares = sf.statements.some((s) => {
+            const exported = ts.canHaveModifiers(s) && (ts.getModifiers(s) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+            if (exported && 'name' in s && s.name && ts.isIdentifier(s.name) && s.name.text === name) return true;
+            if (exported && ts.isVariableStatement(s)) return s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name);
+            return ts.isExportDeclaration(s) && !s.moduleSpecifier && s.exportClause && ts.isNamedExports(s.exportClause)
+                && s.exportClause.elements.some((e) => e.name.text === name);
+        });
+        if (declares) found.push(file);
+    }
+    return found;
+}
+
+/**
+ * What the packages beside the kernel import through the entry, by the
+ * kernel file each name comes from: kernel file → its names, split into
+ * values and types. A name keeps the file the entry takes it from today; a
+ * new name is looked up among the kernel members that export it, and must
+ * be found in exactly one.
+ * @param {string} [root]
+ * @returns {Map<string, { values: Set<string>, types: Set<string> }>}
+ */
+export function stepKernelNames(root = ROOT) {
+    const { values, types } = entryNames(root);
+    const known = entryFiles(root);
+    const out = new Map();
+    const add = (name, kind) => {
+        let file = known.get(name);
+        if (file === undefined) {
+            const found = declaringMembers(root, name);
+            if (found.length !== 1) {
+                throw new Error(`step-support: ${name} is exported by ${found.length === 0 ? 'no kernel member' : found.join(' and ')}; add it to ${STEP_SUPPORT} by hand`);
+            }
+            file = found[0];
+        }
+        if (!out.has(file)) out.set(file, { values: new Set(), types: new Set() });
+        out.get(file)[kind].add(name);
+    };
+    for (const v of values) add(v, 'values');
+    for (const t of types) add(t, 'types');
     return new Map([...out].sort(([a], [b]) => a.localeCompare(b)));
 }
 

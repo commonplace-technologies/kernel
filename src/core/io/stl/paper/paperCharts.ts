@@ -1,5 +1,5 @@
 /**
- * Charts: the mesh split into the fewest patches that each lie within
+ * Charts: the mesh split into few patches that each lie within
  * `gap` of one plane, cylinder or cone (`paperSurface.ts`), so each patch
  * can be one exact developable part. After D-Charts (Julius, Kraevoy and
  * Sheffer, 2005), grown bottom up as in hierarchical face clustering
@@ -15,10 +15,11 @@
  *
  * Clusters never merge across a sharp or open edge.
  */
-import { hypot3 } from '../../../math/hypot';
-import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support';
 import { liesFlat } from './paperDevelop';
 import { distanceTo, fitDevelopable, misfacing, type Developable, type Fit, type Patch } from './paperSurface';
+import { holdToGap, MEASURE_SHARE, triangleGap } from './paperMeasure';
 import { triNormal, vtx, type MeshTopology } from './paperMesh';
 import type { Regions } from './paperMesh';
 import type { V3 } from '../stlMath';
@@ -143,19 +144,24 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
             areas: sample.map((t) => top.area[t]),
         };
     };
-    /** Fit on a sample, but measure the gap at every vertex, so large charts are held to it too. */
+    /** The largest distance from a point of triangle t to s. */
+    const triangleGapOf = (s: Developable, t: number): number =>
+        triangleGap(s, vtx(m, m.tri[3 * t]), vtx(m, m.tri[3 * t + 1]), vtx(m, m.tri[3 * t + 2]), opts.gap * MEASURE_SHARE, opts.gap);
+    /** Fit on a sample, but measure the gap at every point of every triangle, so charts are held to it between corners too. */
     const fitChart = (ts: number[], refine = true): Fit => {
         const pt = patchOf(ts);
         const f = fitDevelopable(pt, opts.gap, refine, opts.kinds);
         if (f.gap > opts.gap) return f;
         // A chart that folds back on itself is no chart, whatever its gap.
         if (misfacing(f.surface, pt) > (opts.misfacing ?? 1)) return { surface: f.surface, gap: Infinity };
-        const seen = new Set<number>();
-        for (const t of ts) for (let k = 0; k < 3; k++) seen.add(m.tri[3 * t + k]);
-        if (seen.size <= maxSample) return f;
-        let g = 0;
-        for (const v of seen) { g = Math.max(g, distanceTo(f.surface, vtx(m, v))); if (g > opts.gap) break; }
-        return { surface: f.surface, gap: g };
+        let g = f.gap;
+        for (const t of ts) { g = Math.max(g, triangleGapOf(f.surface, t)); if (g > opts.gap) break; }
+        if (g <= opts.gap || !refine) return { surface: f.surface, gap: g };
+        // Within the gap at the points it was fitted on, past it between them: refit on those points too.
+        const cells: number[] = [];
+        for (const t of ts) for (let k = 0; k < 3; k++) cells.push(...vtx(m, m.tri[3 * t + k]));
+        const held = holdToGap(f.surface, cells, pt.points, opts.gap, opts.gap * MEASURE_SHARE / CHART_REFIT_SHARE, CHART_REFIT_ROUNDS);
+        return held.fits ? { surface: held.surface, gap: held.gap } : { surface: f.surface, gap: g };
     };
     const near: Set<number>[] = Array.from({ length: count }, () => new Set());
     for (let t = 0; t < nT; t++) for (const u of neighborsOf(t)) {
@@ -223,11 +229,7 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
     // 3. Dissolve small charts into their neighbors.
     const fit: (Fit | null)[] = tris.map((ts, c) => (alive[c] ? fitChart(ts) : null));
     const areaOf = (ts: number[]): number => ts.reduce((s, t) => s + top.area[t], 0);
-    const near3 = (c: number, t: number): boolean => {
-        const s = fit[c]!.surface;
-        for (let k = 0; k < 3; k++) if (distanceTo(s, vtx(m, m.tri[3 * t + k])) > opts.gap) return false;
-        return true;
-    };
+    const near3 = (c: number, t: number): boolean => triangleGapOf(fit[c]!.surface, t) <= opts.gap;
     for (let pass = 0; pass < (opts.dissolvePasses ?? 4); pass++) {
         let removed = 0;
         const order = tris.map((_, c) => c).filter((c) => alive[c]).sort((x, y) => areaOf(tris[x]) - areaOf(tris[y]));
@@ -323,5 +325,8 @@ export function developableCharts(top: MeshTopology, sharp: Regions, opts: Chart
 
 /** A gap this small a share of the allowed gap is the fit's rounding, not a worse fit: such pairs rank as equal, smaller unions first. */
 const FIT_NOISE = APPROXIMATION_REL;
+/** A chart past the gap between its corners is refit this many rounds, deciding to this fraction of the measure's margin. */
+const CHART_REFIT_ROUNDS = 4;
+const CHART_REFIT_SHARE = 8;
 /** Points (and triangles) each chart's sample for a merge offer holds: offers only rank the pairs, the merge itself is fit on more. */
 const OFFER_SAMPLE = 256;

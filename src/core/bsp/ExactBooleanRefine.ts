@@ -1,16 +1,15 @@
 /**
  * ADR-118 — the record a commit keeps of its exact-first Booleans while the
- * exact engine answers them off the main thread, the exact engine first
- * and the BSP soup only as the fallback (decision 2026-10-24).
+ * exact engine answers them off the main thread (decision 2026-10-24).
  *
  * Bake and Solidify, with the `exactBooleanFirst` gate on, plan through
  * {@link ExactRefineTrace.engine}. An exact-first call the record does not hold
  * runs nothing: it is recorded as a job for the worker (the operands as
  * `meshToJSON` snapshots) and answered with {@link PENDING_RESULT}. The
  * rest of that pass runs no Boolean of its own (a call without
- * `exactFirst`, or a fallback not yet run, is answered pending too), so a
- * planner that reads a pending answer as a refusal pays for no BSP
- * Boolean; but every other exact-first call it still meets is recorded
+ * `exactFirst`, or a refused call not yet run again, is answered pending
+ * too), so a planner that reads a pending answer as a refusal pays for no
+ * Boolean on this thread; but every other exact-first call it still meets is recorded
  * as well, so the worker gets all of a round's independent jobs at once
  * (Solidify goes on to its other groups when one waits). The caller
  * commits nothing while the record has jobs; when they are answered it
@@ -19,11 +18,15 @@
  * itself when the engine's refusal is a verdict on the result
  * (`ExactBooleanPolicy.ts`: pinched, over the tolerance cap), which no
  * fallback may override; and otherwise (another refusal, a timeout) the
- * BSP engine and its re-fit, run then and kept. A planner whose later
+ * whole exact-first Boolean of the base engine, run then on this thread and
+ * kept: its retries (the trims' weld, shell by shell, bent flat faces
+ * split) may answer where the worker's bare exact engine refused, then the
+ * BSP engine's answer where nothing is left faceted, else a refusal
+ * (decided 2026-12-18: no faceted answer). A planner whose later
  * Booleans read an earlier one's result meets one new call per pass along
  * that chain, so it takes one round per step of it.
  * {@link ExactRefineTrace.settle} stops the waiting: from then on a call
- * the record does not hold runs the BSP engine at once.
+ * the record does not hold runs the base engine's exact-first Boolean at once.
  *
  * Calls are matched by their operation and by a fingerprint of each
  * operand (see `fingerprint`: its faces, loops, curves and exact
@@ -38,6 +41,8 @@
  * @see ADR-118
  * @internal
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
 import { faceSurfaceToJSON } from '../half-edge/FaceSurface';
@@ -47,7 +52,7 @@ import type { ExactBooleanJob, ExactBooleanJobResult } from './ExactBoolean';
 import type { BooleanOp } from './Recombine';
 import type { TrimmedRailRefitReport } from './TrimmedRailRefit';
 import { emptyRefitReport } from './RefitReportStart';
-import { exactFallbackRefusal, exactPolicyRefusal } from './ExactBooleanPolicy';
+import { exactPolicyRefusal } from './ExactBooleanPolicy';
 
 type Entry = (a: HalfEdgeMesh, b: HalfEdgeMesh, options?: BooleanOptions) => BooleanResult;
 
@@ -80,7 +85,7 @@ export interface RefineJob {
 export const PENDING_RESULT: Extract<BooleanResult, { ok: false }> = Object.freeze({
     ok: false,
     reason: 'unsupported-input',
-    detail: 'The exact Boolean has not answered yet.',
+    detail: sentencesAtLoad(say('boolean.pending')),
 });
 
 interface Recorded {
@@ -88,8 +93,8 @@ interface Recorded {
     answered: boolean;
     /** The exact result's snapshot, when the engine returned one. */
     exact: { mesh: unknown; ms: number } | null;
-    /** The BSP fallback, run once the engine refused, and kept as a copy. */
-    bsp: BooleanResult | null;
+    /** The exact-first Boolean run on this thread once the worker refused, kept as a copy. */
+    inThread: BooleanResult | null;
     /** What the re-fit reported with it. */
     report: TrimmedRailRefitReport | null;
     /** The engine's refusal (`stage:reason`), when it refused. */
@@ -269,7 +274,7 @@ export class ExactRefineTrace {
 
     /**
      * Stop waiting on the exact engine: from now on a curved call the
-     * record does not hold runs the BSP engine and its re-fit at once.
+     * record does not hold runs the base engine's exact-first Boolean at once.
      */
     settle(): void {
         this.settled = true;
@@ -278,7 +283,8 @@ export class ExactRefineTrace {
 
     /**
      * Record what came back for a job: the exact result, or anything else
-     * (a refusal, a timeout, a cancel), which the BSP engine then answers.
+     * (a refusal, a timeout, a cancel), which the base engine's exact-first
+     * Boolean then answers on this thread.
      */
     resolve(key: string, out: (ExactBooleanJobResult & { ms?: number }) | { kind: string }): void {
         const r = this.recorded.get(key);
@@ -299,20 +305,19 @@ export class ExactRefineTrace {
      * as jobs (see the module doc). Every other member of `base` is kept.
      */
     engine<E extends BooleanEngineLike>(base: E): E {
-        const bsp = (fn: Entry, a: HalfEdgeMesh, b: HalfEdgeMesh, options: BooleanOptions): Recorded => {
-            const r = fn.call(base, a, b, { ...options, exactFirst: false });
+        const inThread = (fn: Entry, a: HalfEdgeMesh, b: HalfEdgeMesh, options: BooleanOptions): Recorded => {
+            const r = fn.call(base, a, b, { ...options, exactFirst: true });
             return {
                 answered: true,
                 exact: null,
-                bsp: copyResult(r),
+                inThread: copyResult(r),
                 report: options.refitReport ? copyReport(options.refitReport) : null,
             };
         };
         const wrap = (name: 'meshUnion' | 'meshDifference' | 'meshIntersection', op: BooleanOp): Entry => (a, b, options) => {
             const fn = base[name];
             if (!fn) throw new Error(`ExactRefineTrace: the engine has no ${name}.`);
-            // A pass already waiting runs no Boolean of its own (the BSP
-            // engine), but goes on recording the exact-first calls it meets.
+            // A pass already waiting runs no Boolean of its own, but goes on recording the exact-first calls it meets.
             const waiting = this.misses > 0;
             if (!options?.exactFirst) {
                 if (!waiting) return fn.call(base, a, b, options);
@@ -324,14 +329,14 @@ export class ExactRefineTrace {
             // Settled: a job still out is answered as a refusal would be.
             if (hit && !hit.answered && this.settled) hit.answered = true;
             if (!hit && this.settled) {
-                hit = bsp(fn, a, b, options);
+                hit = inThread(fn, a, b, options);
                 this.recorded.set(key, hit);
-                return copyResult(hit.bsp!);
+                return copyResult(hit.inThread!);
             }
             if (!hit || !hit.answered) {
                 this.misses++;
                 if (!hit) {
-                    this.recorded.set(key, { answered: false, exact: null, bsp: null, report: null });
+                    this.recorded.set(key, { answered: false, exact: null, inThread: null, report: null });
                     this.fresh.push({ key, job: { op, a: meshToJSON(a), b: meshToJSON(b) } });
                 }
                 return PENDING_RESULT;
@@ -343,27 +348,24 @@ export class ExactRefineTrace {
                 meshFromJSON(mesh, hit.exact.mesh);
                 return { ok: true, mesh, engine: { used: 'exact', exactMs: hit.exact.ms } };
             }
-            // A refusal that is a verdict on the result stands: the BSP
-            // engine is not asked (`ExactBooleanPolicy.ts`).
+            // A refusal that is a verdict on the result stands: nothing is
+            // run again (`ExactBooleanPolicy.ts`).
             const policy = exactPolicyRefusal(hit.refusal);
             if (policy) return { ...policy };
-            // The exact engine refused: the soup and its re-fit, once, in
-            // a pass that is not waiting (a waiting pass runs no Boolean).
-            if (!hit.bsp && waiting) {
+            // The exact engine refused: the whole exact-first Boolean, once,
+            // in a pass that is not waiting (a waiting pass runs no Boolean).
+            if (!hit.inThread && waiting) {
                 this.misses++;
                 return PENDING_RESULT;
             }
-            // Where the BSP engine fails after crossing seams, the result
-            // would touch itself (`exactFallbackRefusal`), as `MeshBoolean` says.
-            const answer = (r: BooleanResult): BooleanResult => (r.ok ? r : exactFallbackRefusal(hit.refusal, r));
-            if (!hit.bsp) {
-                const ran = bsp(fn, a, b, options);
-                hit.bsp = ran.bsp;
+            if (!hit.inThread) {
+                const ran = inThread(fn, a, b, options);
+                hit.inThread = ran.inThread;
                 hit.report = ran.report;
-                return answer(copyResult(hit.bsp!));
+                return copyResult(hit.inThread!);
             }
             if (options.refitReport && hit.report) Object.assign(options.refitReport, copyReport(hit.report));
-            return answer(copyResult(hit.bsp));
+            return copyResult(hit.inThread);
         };
         return {
             ...base,

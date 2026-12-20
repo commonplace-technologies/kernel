@@ -850,3 +850,15 @@ export const SWEEP_ARC_SPLINE_FIT_REL = decades(APPROXIMATION_REL, 2); // 1e-4
  * @internal
  */
 export const SEAM_POINT_NOISE_REL = decades(RESOLUTION_REL, -3); // 1e-12
+
+/**
+ * Fuzz hunt bucket d51db0e2ea (eighth cause) — the sine of the
+ * angle between two faces' surfaces below which the point both share
+ * under a chord edge (`SharedRimPoint.ts`) is not solved for: the two
+ * tangent planes meet along a line too ill-conditioned to place, and each
+ * face reads the edge as before (a flat face the line, a curved face the
+ * curve under it on its own surface). Dimensionless.
+ * Basis: {@link RENDER_DEVIATION_REL} (1e-3): a chord edge's own sag.
+ * @internal
+ */
+export const SHARED_RIM_TANGENT_SIN = RENDER_DEVIATION_REL; // 1e-3

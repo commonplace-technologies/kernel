@@ -439,3 +439,22 @@ export function splitBezier(z: ImportBezier, t: number): [ImportBezier, ImportBe
     });
     return [back(left), back(right)];
 }
+
+/**
+ * Bézier pieces end to end as one clamped NURBS curve, its parameter 0 to
+ * the number of pieces.
+ * @internal
+ */
+export function joinPieces(pieces: ImportBezierN[]): ImportNurbsCurve {
+    const p = pieces[0].controls.length - 1;
+    const controls: Vec3[] = [pieces[0].controls[0]];
+    const weights: number[] = [pieces[0].weights[0]];
+    const knots: number[] = Array(p + 1).fill(0);
+    pieces.forEach((z, k) => {
+        // Scaled so the piece's first weight is the last one written: the same curve, a continuous net.
+        const f = weights[weights.length - 1] / z.weights[0];
+        for (let i = 1; i <= p; i++) { controls.push(z.controls[i]); weights.push(z.weights[i] * f); }
+        knots.push(...Array(k + 1 < pieces.length ? p : p + 1).fill(k + 1));
+    });
+    return { degree: p, knots, controls, weights };
+}

@@ -246,7 +246,8 @@ export function developableBezier(f: Frame): Fixture {
     const P = (x: number, y: number, z: number) => f.map(new Vector3(x, y, z));
     const alpha: BezierCurve = { type: 'bezier-cubic', controls: [P(-3, 0, 0), P(-1, 1.5, 0), P(1, -1, 0.5), P(3, 0.5, 0)] };
     const off = f.dir(new Vector3(0.3, 0.2, 3)).multiplyScalar(f.k);
-    const beta: BezierCurve = { type: 'bezier-cubic', controls: alpha.controls.map((c) => c.clone().add(off)) as BezierCurve['controls'] };
+    const [a0, a1, a2, a3] = alpha.controls;
+    const beta: BezierCurve = { type: 'bezier-cubic', controls: [a0.clone().add(off), a1.clone().add(off), a2.clone().add(off), a3.clone().add(off)] };
     const face = handFace(
         mesh,
         [alpha.controls[0], alpha.controls[3], beta.controls[3], beta.controls[0]],

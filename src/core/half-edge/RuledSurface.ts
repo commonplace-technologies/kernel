@@ -35,7 +35,9 @@ import {
     sampleHalfEdgeAtParameters,
     selfLoopArcForward,
     selfLoopSenseIsAnchored } from './EdgeTessellation';
+import { MIN_RULED_RAIL_SAMPLES as MIN_RULED_SUBDIVISIONS, straightRailsFlat } from './StraightRails';
 import { closedArcRailsSameSense } from './ClosedRailSense';
+import { pinchedRulingPartial, railDerivativesCancel } from './RuledPinchedRuling';
 import { ruledChainRails, sampleRuledChain } from './RuledChain';
 import {
     hasRails,
@@ -336,10 +338,9 @@ function unorientedNormal(railA: HalfEdge, railB: HalfEdge, flipB: boolean, u: n
     // pairing is un-flipped — encoded by `flipB`: d(uB)/du = −1 when
     // flipped, +1 otherwise).
     const dUbDu = flipB ? -1 : 1;
-    const dSdu = new Vector3()
-        .addScaledVector(tanA, 1 - v)
-        .addScaledVector(tanB, v * dUbDu);
-
+    let dSdu = new Vector3().addScaledVector(tanA, 1 - v).addScaledVector(tanB, v * dUbDu);
+    // Rail derivatives that cancel (a pinched ruling) leave rounding: read one-sided (`RuledPinchedRuling.ts`).
+    if (railDerivativesCancel(dSdu, tanA.clone().multiplyScalar(1 - v), tanB.clone().multiplyScalar(v))) dSdu = pinchedRulingPartial(railA, railB, flipB, u, v) ?? dSdu;
     let normal = new Vector3().crossVectors(dSdu, dSdv);
     let len = normal.length();
     if (len < NORMAL_DEGENERACY_EPS) {
@@ -677,15 +678,6 @@ function ruledVertexNormal(
     return nrm.dot(cell) < 0 ? nrm.negate() : nrm;
 }
 
-/**
- * Minimum number of samples along each rail when tessellating a ruled
- * face. Straight-line rails produce only 2 adaptive samples (start +
- * end), which yields a single flat quad — far too coarse for twisted
- * or non-planar faces. Eight subdivisions (7 quads, 14 triangles)
- * captures moderate twist at negligible cost.
- */
-const MIN_RULED_SUBDIVISIONS = 8;
-
 /** @internal */
 export function tessellateRuledFace(
     face: Face,
@@ -724,7 +716,7 @@ export function tessellateRuledFace(
         const adaptiveSamplesB = tessellateHalfEdge(railB, maxDeviation);
         if (adaptiveSamplesB.length < 2) return null;
 
-        N = Math.max(adaptiveSamplesA.length, adaptiveSamplesB.length, MIN_RULED_SUBDIVISIONS);
+        N = Math.max(adaptiveSamplesA.length, adaptiveSamplesB.length, straightRailsFlat(railA, railB) ? 2 : MIN_RULED_SUBDIVISIONS);
         sample = (count) => {
             const a = sampleHalfEdgeUniform(railA, count);
             const b = sampleHalfEdgeUniform(railB, count).slice().reverse();

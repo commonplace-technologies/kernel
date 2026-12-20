@@ -51,7 +51,6 @@ import {
     intersect as combineIntersect,
     layOutNet,
     loft,
-    meshVerbContext,
     MeshHistory,
     move as combineMove,
     offset,
@@ -77,6 +76,7 @@ import { normalizeMessage as norm } from './signature';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
+import { meshVerbContext } from '../../../kernelApi';
 
 type P3 = [number, number, number];
 
@@ -735,7 +735,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             // The crease: the drawn edge with the sheet on both sides (the line also divides the outline where it ends).
             const crease = line.created.halfEdges.map((id) => mesh.halfEdges.get(id)).find((h) => h?.face && h.twin?.face
                 && Math.abs(h.vertex.position.x - x) < 1e-9 && Math.abs(h.twin.vertex.position.x - x) < 1e-9)?.id;
-            if (!crease) return { result: { ...line, ok: false, error: { code: 'no-crease', message: 'the line did not divide the sheet' } } };
+            if (!crease) return { result: { ...line, ok: false, error: { code: 'no-crease', message: 'the line did not divide the sheet', kind: 'geometry' } } };
             const faceIds = [...mesh.faces.keys()];
             const area = w * d;
             doc.markVerb();
@@ -763,7 +763,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
             if (!box.ok) return { result: box };
             const mesh = doc.lastMesh!;
             const suspect = (r: VerbResult<unknown>, what: string): VerbResult<unknown> =>
-                ({ ...r, error: { code: NET_REFUSED, message: `${what}: ${r.error?.code}: ${r.error?.message}` } });
+                ({ ...r, error: { code: NET_REFUSED, message: `${what}: ${r.error?.code}: ${r.error?.message}`, kind: 'internal' } });
             const laid = await layOutNet(ctx, { faceIds: [...mesh.faces.keys()] });
             if (!laid.ok || !laid.value) return { result: suspect(laid, 'Lay Out Net refused a box') };
             const volume = w * d * h;
@@ -779,7 +779,7 @@ export async function runStep(doc: FuzzDocument, step: VerbStep): Promise<{ resu
         case 'undo': {
             if (!doc.cm.canUndo()) return null;
             doc.cm.undo();
-            return { result: { ok: true, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [] } } };
+            return { result: { ok: true, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } } };
         }
     }
 }
@@ -928,7 +928,7 @@ export async function runVerbSequence(
         const made = doc.lastMesh as HalfEdgeMesh | null;
         if (ran.frames && made) {
             const value = result.value as { engine?: string; faceted?: number } | undefined;
-            const loose = value?.engine === 'bsp' || (value?.faceted ?? 0) > 0;
+            const loose = (value?.engine === 'bsp' || value?.engine === 'refitted') || (value?.faceted ?? 0) > 0;
             const size = Math.max(1, ...ran.frames.map((f) => Math.abs(f.volume ?? 0)), Math.abs(computeSignedVolume(made)));
             const breaks = frameBreaks('ok', made.faces.size ? computeSignedVolume(made) : 0, loose, ran.frames, size, (value?.faceted ?? 0) > 0);
             if (breaks.length) return fail(i, step, 'frame', breaks);

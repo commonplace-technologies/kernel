@@ -27,6 +27,7 @@ import { entityIdMark, rewindEntityIds } from '../half-edge/EntityId';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelTessellation, type TessellationFrame, type TessellationOptions } from '../half-edge/KernelTessellation';
 import { activeCameraOf, definitionToEdit, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './VerbCore';
+import { refusalKind } from '../kernelShapes';
 
 /**
  * The options a public verb takes besides its operands.
@@ -40,6 +41,12 @@ export interface VerbOptions {
     readonly dryRun?: boolean;
     /** How the dry run's frame is drawn (default: no heatmap, no debug colors). */
     readonly tessellation?: Partial<TessellationOptions>;
+    /**
+     * The saved camera the change is drawn from, which a drawn entity's
+     * lineage records. Read when the verb's subject is a `Model`; an edit
+     * context answers its own active camera.
+     */
+    readonly cameraId?: string;
 }
 
 /**
@@ -75,7 +82,7 @@ export async function dryRunVerb<T, C extends string>(
     if (!(definition.geometry instanceof HalfEdgeMesh)) {
         const none = () => ({ vertices: [], halfEdges: [], faces: [] });
         const message = 'This context has no mesh to edit.';
-        return { ok: false, error: { code: 'unsupported-geometry' as C, message }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [] } };
+        return { ok: false, error: { code: 'unsupported-geometry' as C, message, kind: refusalKind('unsupported-geometry') }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [], bodies: [] } };
     }
     const copy = definition.geometry.clone();
     // The copy's refusals and sheds are this answer, not news for the

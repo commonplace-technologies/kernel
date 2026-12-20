@@ -214,7 +214,7 @@ function sheetRunAt(ring: readonly HalfEdge[], sheet: ReadonlySet<Face>): { run:
  *
  * @internal
  */
-export function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
+function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
     const maxSteps = mesh.halfEdges.size + 1;
 
     // 2. BFS the 2D sheet component: start at the target, queue any

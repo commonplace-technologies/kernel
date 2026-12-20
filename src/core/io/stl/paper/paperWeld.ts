@@ -12,9 +12,9 @@
  * surface that meets there, and otherwise moves into those surfaces' slabs
  * by alternating projection.
  */
-import { APPROXIMATION_REL } from '../../../math/tolerances/basis';
-import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
-import { hypot3 } from '../../../math/hypot';
+import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import type { Developable } from './paperSurface';
 import type { PaperPiece } from './paperParts';
 import { vtx, type MeshTopology } from './paperMesh';
@@ -77,6 +77,33 @@ const project = (p: V3, s: Developable): V3 => {
 };
 const dist = (a: V3, b: V3): number => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const area = (l: V2[]): number => { let a = 0; for (let i = 0; i < l.length; i++) { const p = l[i], q = l[(i + 1) % l.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+
+/** Points along a side as each face draws it, enough that the polyline through them is within a hair of the curve. */
+const SIDE_SAMPLES = 32;
+
+/**
+ * A side from `p` to `q` (both on `s`) as its face draws it: on a plane the
+ * chord; on a cylinder or cone the curve linear in (angle about the axis,
+ * place along the generator), the line in (u, v) a rail face writes, as
+ * `SIDE_SAMPLES` + 1 points.
+ */
+function drawnSide(s: Developable, p: V3, q: V3): V3[] {
+    if (s.kind === 'plane') return [p, q];
+    const fr = railFrame(s), [x, y] = unwrap([p, q], fr);
+    return Array.from({ length: SIDE_SAMPLES + 1 }, (_, i) => fr.at(x[0] + ((y[0] - x[0]) * i) / SIDE_SAMPLES, x[1] + ((y[1] - x[1]) * i) / SIDE_SAMPLES));
+}
+
+/** The distance from `r` to the polyline through `pts`. */
+function toPolyline(r: V3, pts: V3[]): number {
+    if (pts.length === 1) return dist(r, pts[0]);
+    let best = Infinity;
+    for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], d = sub(pts[i + 1], a), l2 = dot(d, d), w = sub(r, a);
+        const t = l2 > 0 ? Math.max(0, Math.min(1, dot(w, d) / l2)) : 0;
+        best = Math.min(best, dist(r, [a[0] + t * d[0], a[1] + t * d[1], a[2] + t * d[2]]));
+    }
+    return best;
+}
 
 
 /**
@@ -242,17 +269,28 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         const [x, y] = unwrap([a, b], railFrame(sf));
         return Math.abs(y[0] - x[0]);
     };
+    // A side is drawn on each surface it bounds as a line in that face's (u, v): on a plane the chord, on a
+    // cylinder or cone a curve linear in (angle about the axis, place along the generator), which on a wide
+    // cone can stand well off the chord. The dropped corners, laid on each surface, must lie within `thin`
+    // of the side as drawn there, and the side as drawn within `thin` of the corners' polyline.
     const rdp = (vs: number[], surfaces: Developable[], all: boolean): void => {
         keep.add(vs[0]); keep.add(vs[vs.length - 1]); ends.add(vs[0]); ends.add(vs[vs.length - 1]);
         if (all || !(thin > 0)) { for (const v of vs) keep.add(v); return; }
         const go = (a: number, b: number): void => {
-            const p = pos.get(vs[a])!, q = pos.get(vs[b])!, d = sub(q, p), l = len(d);
-            let best = -1, idx = -1;
-            for (let j = a + 1; j < b; j++) {
-                const r = sub(pos.get(vs[j])!, p), e = l > 0 ? len(cross(r, d)) / l : len(r);
-                if (e > best) { best = e; idx = j; }
+            const p = pos.get(vs[a])!, q = pos.get(vs[b])!;
+            let best = -1, idx = -1, apart = 0;
+            for (const sf of surfaces) {
+                const on = (j: number): V3 => (sf.kind === 'plane' ? pos.get(vs[j])! : project(pos.get(vs[j])!, sf));
+                const side = drawnSide(sf, on(a), on(b));
+                const between: V3[] = [];
+                for (let j = a; j <= b; j++) between.push(on(j));
+                for (let j = a + 1; j < b; j++) {
+                    const e = toPolyline(between[j - a], side);
+                    if (e > best) { best = e; idx = j; }
+                }
+                if (b > a + 1) for (const x of side) apart = Math.max(apart, toPolyline(x, between));
             }
-            if (idx >= 0 && (best > thin || surfaces.some((sf) => turn(sf, p, q) > MAX_SIDE_TURN))) { keep.add(vs[idx]); go(a, idx); go(idx, b); }
+            if (idx >= 0 && (best > thin || apart > thin || surfaces.some((sf) => turn(sf, p, q) > MAX_SIDE_TURN))) { keep.add(vs[idx]); go(a, idx); go(idx, b); }
         };
         if (vs.length > 2) go(0, vs.length - 1);
     };

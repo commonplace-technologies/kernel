@@ -44,21 +44,22 @@
 import {
     bezierPoint, nurbsCurveBeziers, nurbsCurveDomain, nurbsCurvePieces, nurbsCurvePoint, nurbsDomain, nurbsSurfacePoint,
     nurbsSurfaceProblem, toClampedBicubic, toClampedExact, transposeNurbsSurface, MAX_IMPORT_DEGREE,
-    type ImportBezierN, type ImportNurbsCurve,
+    joinPieces, type ImportBezierN, type ImportNurbsCurve,
 } from '../importNurbs';
 import type { ImportNurbsSurface, ImportShell, ImportShellArc, ImportShellRevolution, Vec3 } from '../ImportIR';
-import type { StepEntity, StepValue } from '../../StepFile';
+import { bool, listOf, refId, type StepEntity, type StepValue } from '../../StepFile';
 import { assembleShell, type ShellEdgeCurve, type ShellFaceInput, type ShellTrim } from './brepShell';
 import { poleSides } from './brepShellTrims';
 import type { TrimChain } from './rhino3dmTrims';
-import { StepUnsupported, vec, type StepGeometry } from './stepGeometry';
+import { pointsDiagonal, StepUnsupported, vec, type StepGeometry } from './stepGeometry';
 import { facetShell } from './shellFacets';
 import { fitUvChain } from './stepUvFit';
 import { CONIC_EDGE_TYPES, conicEdge, reverseCurve } from './stepEdgeConics';
 import { bandSeamPair, meridianClear } from './stepBandSeam';
+import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRingTrims } from './stepRingSplit';
 import { cutHoledTorus } from './stepHoledTorus';
 import { area2, flatOuterLoop } from './stepFlatLoops';
-import { orderElbowBand, seamRuns, thetaBulge, thetaRange } from './stepThetaSpan';
+import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
 import { netSize, offsetBase, offsetNurbs } from './stepOffsetSurface';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, straight, trimSteps, wrapInto } from './stepTrimChains';
 import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles } from './stepSurface';
@@ -74,29 +75,11 @@ import {
 const TWO_PI = 2 * Math.PI;
 /** How far, as a fraction of its extent, a face's NURBS form reaches past the samples of a trim off the parameter lines. */
 const EXTENT_PAD = 1 / 8;
-const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
-const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
 /** `x` into (−π, π]. */
 /** An arc about its normal turned over: the same points in the same order, about the opposite normal. */
 const turnedOver = (a: ImportShellArc): ImportShellArc => ({ ...a, normal: vec.mul(a.normal, -1), startAngle: -a.startAngle, sweepAngle: -a.sweepAngle });
 const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
-
-/** Bézier pieces end to end as one clamped NURBS curve, its parameter 0 to the number of pieces. */
-function joinPieces(pieces: ImportBezierN[]): ImportNurbsCurve {
-    const p = pieces[0].controls.length - 1;
-    const controls: Vec3[] = [pieces[0].controls[0]];
-    const weights: number[] = [pieces[0].weights[0]];
-    const knots: number[] = Array(p + 1).fill(0);
-    pieces.forEach((z, k) => {
-        // Scaled so the piece's first weight is the last one written: the same curve, a continuous net.
-        const f = weights[weights.length - 1] / z.weights[0];
-        for (let i = 1; i <= p; i++) { controls.push(z.controls[i]); weights.push(z.weights[i] * f); }
-        knots.push(...Array(k + 1 < pieces.length ? p : p + 1).fill(k + 1));
-    });
-    return { degree: p, knots, controls, weights };
-}
 
 /**
  * The surface as the shell assembly holds it: clamped bicubic, the same
@@ -149,12 +132,16 @@ interface CurvedFace {
  * @internal
  */
 export class StepBrep {
-    private readonly vertices: Vec3[] = [];
+    readonly vertices: Vec3[] = [];
     private readonly vertexOf = new Map<number, number>();
     private readonly edges: ShellEdgeCurve[] = [];
     private readonly edgeEnds: [number, number][] = [];
     private readonly edgeOf = new Map<number, number>();
     private readonly faces: ShellFaceInput[] = [];
+    /** The source the file gives a face, by the index its face takes in {@link faces}. */
+    private readonly sourceAt = new Map<number, NonNullable<ShellFaceInput['source']>>();
+    /** The file's reference of each face read, by the index its faces take in {@link faces}: what an error in {@link shell} names. */
+    private readonly refAt = new Map<number, number>();
     private readonly curved: { index: number; face: CurvedFace }[] = [];
     private readonly splines: { index: number; face: SplineFace }[] = [];
     /** Each edge's `EDGE_CURVE` (for its pcurves) and whether it runs with its curve; none for a seam made here. */
@@ -167,6 +154,10 @@ export class StepBrep {
     private onTol = 0;
     /** The entity of the curve {@link onTol} was measured on. */
     private onWorst = '';
+    /** How far its vertices lie from each edge's curve, by the edge's index (none for an edge made here): {@link onTol} for one edge. */
+    private readonly edgeOnTol: number[] = [];
+    /** {@link onTol} of the edge being read. */
+    private edgeOn = 0;
     /** How far the edges of curved faces lie off their surfaces, at most ({@link measureOffSurface}). */
     private offTol = 0;
     planar = 0;
@@ -188,13 +179,15 @@ export class StepBrep {
     private readonly radiansPer: number;
     /** A body the caps refuse read with every gap as measured, for its fallback facets alone (`readStep`). */
     private readonly lenient: boolean;
+    private readonly bodySize: number;
     /** Each hair edge's vertex entities, by the one each is (`hairVertices`): set before the faces are read. */
     hairs = new Map<number, number>();
-    constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false) {
+    constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false, bodySize = 0) {
         this.g = g;
         this.tol = tol;
         this.radiansPer = radiansPer;
         this.lenient = lenient;
+        this.bodySize = bodySize;
     }
 
     get faceCount(): number { return this.faces.length; }
@@ -228,6 +221,7 @@ export class StepBrep {
      */
     private onCurve(type: string, d: number): void {
         if (d > this.onTol) { this.onTol = d; this.onWorst = type; }
+        if (d > this.edgeOn) this.edgeOn = d;
     }
 
     private checkOnCurve(): void {
@@ -240,6 +234,7 @@ export class StepBrep {
         const hit = this.edgeOf.get(e.id);
         if (hit !== undefined) return hit;
         if (e.type !== 'EDGE_CURVE') throw new StepUnsupported(e.type, 'expected an EDGE_CURVE');
+        this.edgeOn = 0;
         const a = this.vertex(e.args[1]), b = this.vertex(e.args[2]);
         const pa = this.vertices[a], pb = this.vertices[b];
         const sameSense = bool(e.args[4]);
@@ -280,6 +275,7 @@ export class StepBrep {
         const k = this.edges.push(curve) - 1;
         this.edgeEnds.push([a, b]);
         this.edgeSource[k] = { entity: e, sameSense };
+        this.edgeOnTol[k] = this.edgeOn;
         this.edgeOf.set(e.id, k);
         return k;
     }
@@ -424,8 +420,26 @@ export class StepBrep {
         return pts;
     }
 
-    /** A face of the shell, turned over when `turned` (a face of a void's shell given reversed). */
+    /** A face of the shell, turned over when `turned` (a face of a void's shell given reversed); with the source the file gives it, when it adds one. */
     face(v: StepValue | undefined, turned = false): void {
+        const at = this.faces.length;
+        this.readFace(v, turned);
+        const e = this.g.file.get(refId(v) ?? -1), id = e?.type === 'ORIENTED_FACE' ? refId(e.args[2]) : e?.id;
+        const source = id === undefined || id === null ? undefined : this.g.faceSources.get(id);
+        if (source && this.faces.length === at + 1) this.sourceAt.set(at, source);
+        const r = refId(v);
+        if (r !== null) for (let i = at; i < this.faces.length; i++) this.refAt.set(i, r);
+    }
+
+    /** `fit` for the face at `index`; an error it throws names that face (`readBrepLeavingOut` leaves it out). */
+    private named<T>(index: number, fit: () => T): T {
+        try { return fit(); } catch (err) {
+            if (err instanceof StepUnsupported && err.face === undefined) err.face = this.refAt.get(index);
+            throw err;
+        }
+    }
+
+    private readFace(v: StepValue | undefined, turned: boolean): void {
         let f = this.g.entity(v, 'face');
         let flip = turned;
         if (f.type === 'ORIENTED_FACE') {
@@ -659,7 +673,26 @@ export class StepBrep {
      * is no measure of where its points are.
      */
     private measuredTol(): number {
-        return Math.max(10 * this.onTol, STEP_FIT_REL * this.size(), STEP_VERTEX_ON_CURVE_FLOOR);
+        return this.seenAt(this.onTol);
+    }
+
+    /** {@link measuredTol} for points that stray `on` off their curves. */
+    private seenAt(on: number): number {
+        return Math.max(10 * on, STEP_FIT_REL * this.size(), STEP_VERTEX_ON_CURVE_FLOOR);
+    }
+
+    /**
+     * {@link measuredTol} as a face's own edges show it: how far the face's
+     * points are seen to stray, which tells its width, its height and its
+     * poles. One loose edge elsewhere in the body (a B-spline whose end is
+     * a few micrometers off its vertex, ABC 0007 78764) says nothing of a
+     * small face's points: measured over the body, it made a cylinder a
+     * thousandth of an inch tall a face of no height.
+     */
+    private faceSeen(face: CurvedFace): number {
+        let on = 0;
+        for (const l of face.loops) for (const t of l.trims) on = Math.max(on, this.edgeOnTol[t.edge] ?? 0);
+        return this.seenAt(on);
     }
 
     /**
@@ -706,11 +739,9 @@ export class StepBrep {
         return Math.max(STEP_TRIM_AIM_REL * this.size(), STEP_VERTEX_ON_CURVE_FLOOR);
     }
 
-    /** The diagonal of the body's vertices' box. */
+    /** The diagonal of the body's vertices' box; at least `bodySize`, the body's, when this reads one face of it alone (`facesAlone`). */
     private size(): number {
-        let lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
-        for (const p of this.vertices) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), Math.min(lo[2], p[2])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
-        return this.vertices.length ? dist(lo, hi) : 0;
+        return Math.max(this.bodySize, pointsDiagonal(this.vertices));
     }
 
     /** The curved faces' NURBS forms and trims, then the shell. */
@@ -735,20 +766,26 @@ export class StepBrep {
         const why = new Map<number, string>(), ruled = this.ruledWalls(fitTol, why);
         tallyCylinderCone(this.cylinderCone, this.curved, ruled, why);
         // ADR-134 D5: every cylinder or cone face keeps the surface the file names, whatever it is built as.
-        for (const { index, face } of this.curved) Object.assign(this.faces[index], ruled.has(index) ? {} : { ...this.curvedInput(face, fitTol), ...railsOf(face, this.measuredTol()) }, analyticOf(face.surface));
+        for (const { index, face } of this.curved) this.named(index, () => Object.assign(this.faces[index], ruled.has(index) ? {} : { ...this.curvedInput(face, fitTol), ...railsOf(face, this.measuredTol()) }, analyticOf(face.surface)));
         for (const [index, { trims, tip }] of ruled) Object.assign(this.faces[index], { reversed: false, ...(tip ? { tip: true } : { ruled: true }), loops: [{ outer: true, trims }] });
         this.coneTips = [...ruled.values()].filter((r) => r.tip).length;
         this.ruledFaces = ruled.size - this.coneTips;
-        for (const { index, face } of this.splines) {
+        for (const { index, face } of this.splines) this.named(index, () => {
             const f = this.poleOnV(face, fitTol);
             const rails = developableRailsOf(f.raw, f.reversed, fitTol); // ADR-134: a paper face written to STEP, read back as one
             Object.assign(this.faces[index], { reversed: f.reversed, ...(f !== face ? { swapped: true } : {}) }, this.splineInput(f, fitTol), rails ? { rails } : {});
-        }
+        });
+        for (const [index, source] of this.sourceAt) this.faces[index].source = source;
+        const stopped: { face?: number } = {};
         const assembled = assembleShell({
             faces: this.faces, edges: this.edges, edgeEnds: this.edgeEnds, vertices: this.vertices,
-            tol: this.shellTol(), fitTol, exactFlatEdges: true,
+            tol: this.shellTol(), fitTol, exactFlatEdges: true, stopped,
         });
-        if (!assembled) throw new StepUnsupported('shell', 'its faces did not assemble into one shell');
+        if (!assembled) {
+            const err = new StepUnsupported('shell', 'its faces did not assemble into one shell');
+            if (stopped.face !== undefined) err.face = this.refAt.get(stopped.face);
+            throw err;
+        }
         const revolution = this.revolution();
         if (revolution) this.revolvedShells++;
         // The fallback (every face, curved ones as facets; R1) draws in points nearer than the file's own measured gaps (an
@@ -957,15 +994,17 @@ export class StepBrep {
         const { face, index } = c, s = face.surface;
         const [w0, w1] = windingLoops(face)!;
         const ends = [face.loops[w0], face.loops[w1]], holes = face.loops.filter((_, k) => k !== w0 && k !== w1);
-        const turn0 = loopTurn(ends[0]);
-        const thetaOf = (v: number) => s.local(this.vertices[v]).theta;
-        const rhoOf = (v: number) => s.local(this.vertices[v]).rho;
-        const seen = this.measuredTol();
+        const thetaOf = (v: number) => s.local(this.vertices[v]).theta, rhoOf = (v: number) => s.local(this.vertices[v]).rho, seen = this.measuredTol();
         const lined = (a: number, b: number) => Math.abs(wrapPi(thetaOf(a) - thetaOf(b))) * Math.max(rhoOf(a), rhoOf(b)) <= seen;
-        const starts = ends.map((l) => l.trims.map((t) => t.sv));
-        const up = turn0 > 0;
+        const starts = ends.map((l) => l.trims.map((t) => t.sv)), up = loopTurn(ends[0]) > 0;
         let pair = bandSeamPair([starts[0], starts[1]], face.loops, (v) => s.local(this.vertices[v]), lined, up, s.periodicM, seen / (maxRho(face) || 1),
-            (t) => ends.every((l) => l.trims.length === 1 && l.trims[0].sv === l.trims[0].ev && !this.pinned(l.trims[0].sv)) && ends.every((l) => this.moveRingVertex(l.trims[0].edge, t, s)));
+            (t) => {
+                const rings = ends.every((l) => l.trims.length === 1 && l.trims[0].sv === l.trims[0].ev) ? ends.map((l) => l.trims[0].edge) : null;
+                if (!rings?.some((e) => this.pinned(this.edgeEnds[e][0]))) return !!rings && rings.every((e) => this.moveRingVertex(e, t, s));
+                // A neighbor's seam holds a circle's vertex where it is: both circles cut at the clear meridian instead (ABC 00067966).
+                const cut = rings.every((e) => canSplitRingAt(this.edges[e], t, s)) ? rings.map((e) => this.splitRing(e, t, s)) : [];
+                return cut[0] != null && cut[1] != null ? [cut[0], cut[1]] : false;
+            });
         if (!pair) {
             // A whole conic's vertex on nothing else moved round: to a meridian clear of every loop first (one through a hole adds a loop: ABC 0007 00079111), else anywhere.
             for (const clear of [true, false]) for (const k of [1, 0]) {
@@ -1037,31 +1076,28 @@ export class StepBrep {
         const [v, w] = this.edgeEnds[e];
         if (!arc || !n || v !== w) return false;
         if (this.edgeEnds.some(([p, q], k) => k !== e && !this.dropped.has(k) && (p === v || q === v))) return false;
-        const y = vec.cross(arc.normal, arc.refAxis), rb = arc.minor ?? arc.radius;
-        const pointAt = (t: number) => vec.add(vec.add(arc.center, vec.mul(arc.refAxis, arc.radius * Math.cos(t))), vec.mul(y, rb * Math.sin(t)));
-        // The conic's angle whose point is at `theta` about the axis: sampled, then halved down.
-        const off = (t: number) => Math.abs(wrapPi(s.local(pointAt(t)).theta - theta));
-        let best = 0, bd = Infinity;
-        for (let i = 0; i < 360; i++) { const t = (TWO_PI * i) / 360; const d = off(t); if (d < bd) { bd = d; best = t; } }
-        let lo = best - TWO_PI / 360, hi = best + TWO_PI / 360;
-        for (let i = 0; i < 100; i++) {
-            const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
-            if (off(m1) < off(m2)) hi = m2; else lo = m1;
-        }
-        const t0 = (lo + hi) / 2;
-        if (off(t0) > ANGULAR_RESOLUTION) return false;
-        // The NURBS the way it ran: counter-clockwise about the arc's normal or not.
-        const p0 = n.controls[0], tangent = vec.sub(n.controls[1], p0);
-        const ccwRun = vec.dot(tangent, vec.cross(arc.normal, vec.sub(p0, arc.center))) > 0;
-        const ccw = conicArc({ o: arc.center, x: arc.refAxis, y, z: arc.normal }, arc.radius, rb, t0, TWO_PI);
-        const moved = this.curveOf(ccwRun ? ccw : reverseCurve(ccw));
-        moved.arc = { ...arc, startAngle: t0 };
-        this.edges[e] = moved;
-        this.vertices[v] = pointAt(t0);
+        const t0 = ringAngleAt(arc, theta, s);
+        if (t0 === null) return false;
+        this.edges[e] = ringFrom(arc, n, t0, (x) => this.curveOf(x));
+        this.vertices[v] = ringPoint(arc, t0);
         for (const { face } of this.curved) {
             for (const l of face.loops) if (l.trims.some((t) => t.edge === e)) l.samples = l.trims.map((t) => this.samples(t, face.surface));
         }
         return true;
+    }
+
+    /** The whole conic `e` cut at its point at `theta` about `s`'s axis ({@link splitRingAt}), in every loop that uses it: the new vertex, or `null`. */
+    private splitRing(e: number, theta: number, s: RevolvedSurface): number | null {
+        const v = this.edgeEnds[e][0], cut = splitRingAt({ vertices: this.vertices, edges: this.edges, edgeEnds: this.edgeEnds, edgeSource: this.edgeSource, edgeOnTol: this.edgeOnTol, curveOf: (n) => this.curveOf(n) }, e, theta, s);
+        if (!cut || cut[1] === e) return cut?.[0] ?? null;
+        const [w, e2] = cut, split = (trims: ShellTrim[]) => splitRingTrims(trims, e, e2, v, w);
+        for (const f of [...this.faces, ...this.splines.map((x) => x.face)]) for (const l of f.loops) l.trims = split(l.trims);
+        for (const r of this.ruledCandidates) r.trims = split(r.trims);
+        for (const { face } of this.curved) {
+            if (face.cap) face.cap.rim = split(face.cap.rim);
+            for (const l of face.loops) if (l.trims.some((t) => t.edge === e)) { l.trims = split(l.trims); l.samples = l.trims.map((t) => this.samples(t, face.surface)); }
+        }
+        return w;
     }
 
     /** Is the edge used by any face's loop? */
@@ -1147,7 +1183,7 @@ export class StepBrep {
     /** A curved face's NURBS form, its loops and its trims in the form's `(u, v)`. */
     private curvedInput(face: CurvedFace, fitTol: number): Partial<ShellFaceInput> {
         const s = face.surface;
-        const seen = this.measuredTol();
+        const seen = this.faceSeen(face);
         const angTol = seen / (maxRho(face) || 1);
         const mTol = seen / s.meridianScale;
         // At a pole: on the axis as near as the file's points are seen to be (its stated uncertainty can be most of a small sphere's radius).
@@ -1745,65 +1781,4 @@ function maxRho(face: CurvedFace): number {
 function windingLoops(face: CurvedFace): [number, number] | null {
     const w = face.loops.map((l, k) => ({ k, t: loopTurn(l) })).filter((x) => Math.abs(x.t) > Math.PI);
     return w.length === 2 && Math.sign(w[0].t) !== Math.sign(w[1].t) ? [w[0].k, w[1].k] : null;
-}
-
-/** How far a loop turns about its surface's axis, as its samples run. */
-function loopTurn(l: UvLoop): number {
-    let t = 0;
-    for (const run of l.samples) for (let i = 1; i < run.length; i++) t += wrapPi(run[i].theta - run[i - 1].theta);
-    return t;
-}
-
-/** Whether a trim runs along a parameter line: `θ` fixed (a ruling, a meridian) or `m` fixed (a circle of latitude). */
-function isoOf(q: Sample[], angTol: number, mTol: number): 'theta' | 'm' | null {
-    const firm = q.filter((x) => !x.pole);
-    if (firm.length && firm.every((x) => Math.abs(x.theta - firm[0].theta) <= angTol)) return 'theta';
-    if (q.every((x) => Math.abs(x.m - q[0].m) <= mTol)) return 'm';
-    return null;
-}
-
-/**
- * θ unwrapped along a loop: continuous along each trim and from one trim
- * to the next, except at a pole, where the loop runs along the pole's
- * line in `(u, v)`: at the face's top (`m` above `mMid`) toward smaller
- * `θ`, at its bottom toward larger (counter-clockwise), a whole turn when
- * the trims either side are on one meridian. A pole sample takes its
- * trim's nearest `θ`.
- */
-function unwrapTheta(l: UvLoop, mMid: number, angTol: number): UvLoop {
-    const n = l.samples.length;
-    // Start at a trim whose first sample is not at a pole.
-    const s0 = Math.max(0, l.samples.findIndex((run) => !run[0].pole));
-    const order = Array.from({ length: n }, (_, i) => (s0 + i) % n);
-    let prev: Sample | null = null;
-    for (const k of order) {
-        const run = l.samples[k];
-        // Fill a pole sample's θ from its run.
-        const firm = run.findIndex((q) => !q.pole);
-        if (firm < 0) throw new StepUnsupported('pole', 'a trim along a pole');
-        for (let i = 0; i < run.length; i++) {
-            if (!run[i].pole) continue;
-            let best = firm;
-            for (let j = 0; j < run.length; j++) if (!run[j].pole && Math.abs(j - i) < Math.abs(best - i)) best = j;
-            run[i].theta = run[best].theta;
-        }
-        let ref: number;
-        if (prev === null) {
-            ref = run[firm].theta;
-        } else if (prev.pole && run[0].pole) {
-            const top = prev.m > mMid;
-            let d = wrapPi(run[0].theta - prev.theta);
-            if (top) { if (d > angTol) d -= TWO_PI; if (Math.abs(d) <= angTol) d = -TWO_PI; } else { if (d < -angTol) d += TWO_PI; if (Math.abs(d) <= angTol) d = TWO_PI; }
-            ref = prev.theta + d;
-        } else {
-            ref = prev.theta + wrapPi(run[0].theta - prev.theta);
-        }
-        let cur = ref;
-        for (let i = 0; i < run.length; i++) {
-            cur = i === 0 ? ref : cur + wrapPi(run[i].theta - cur);
-            run[i].theta = cur;
-        }
-        prev = run[run.length - 1];
-    }
-    return l;
 }

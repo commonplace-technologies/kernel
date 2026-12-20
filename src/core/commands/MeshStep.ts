@@ -20,6 +20,8 @@ import {
 import type { EditLaneOps } from '../half-edge/EditLane';
 import type { SharedLinePair } from '../half-edge/SharedLines';
 import { editLane } from '../half-edge/EditLane';
+import type { CarrierTable } from '../half-edge/CarrierTable';
+import { closeStepLineage, currentFaceLineage, openStepLineage, type StepLineage } from '../half-edge/FaceLineage';
 
 /**
  * What {@link beginMeshStep} read before the command ran.
@@ -33,6 +35,8 @@ export type MeshStepCaptures = readonly [
     sweeps: ReturnType<EditLaneOps['captureSweeps']>,
     patchFills: ReturnType<typeof capturePatchFills>,
     sharedLines: readonly SharedLinePair[],
+    carriers: CarrierTable,
+    lineage: StepLineage,
 ] | undefined;
 
 /**
@@ -60,7 +64,10 @@ export function beginMeshStep(command: Command): MeshStepCaptures {
     const sharedLines = command instanceof SnapshotCommand
         ? commandPasses().splitSharedLines(mesh, () => command.captureBeforeState())
         : [];
-    return [mesh, editLane().captureRevolutions(mesh), editLane().captureLoftResamples(mesh), editLane().captureLoftRails(mesh), editLane().captureSweeps(mesh), capturePatchFills(mesh), sharedLines];
+    editLane().watchCarriers(mesh);
+    const captured = [mesh, editLane().captureRevolutions(mesh), editLane().captureLoftResamples(mesh), editLane().captureLoftRails(mesh), editLane().captureSweeps(mesh), capturePatchFills(mesh), sharedLines, mesh.records.carriers] as const;
+    // What the step cuts, merges and builds, for the carriers (last: nothing may throw after it opens).
+    return [...captured, openStepLineage()];
 }
 
 /**
@@ -98,7 +105,17 @@ export function finishMeshStep(command: Command, captures: MeshStepCaptures): vo
         // The copies of each shared line welded again where they still
         // are two wires (a loop closed on one keeps them apart).
         if (captures && captures[6].length > 0) followed += commandPasses().settleSharedLines(captures[0], captures[6]);
+        // The carriers follow the faces the step cut, merged and built
+        // (`CarrierSync.ts`), last: they read the faces as they now stand.
+        const carriers = captures ? editLane().syncCarriers(captures[0], captures[7], closeStepLineage(captures[8])) : false;
         if (fix || curves.length > 0 || followed > 0) command.refreshAfterState();
+        // The carriers alone: the after-state keeps its entities (so its diff stays local).
+        else if (carriers && !command.refreshRecords?.()) command.refreshAfterState();
+    } else if (captures) {
+        // A command whose after-state was built before it ran: what the
+        // work noted is in the log around the step (a verb's), if any.
+        closeStepLineage(captures[8]);
+        if (command.rerecordAfterState && editLane().syncCarriers(captures[0], captures[7], currentFaceLineage()) && !command.refreshRecords?.()) command.rerecordAfterState();
     }
 
     // A curve whose shape changed with its vertices where they

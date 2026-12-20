@@ -1,6 +1,6 @@
 {
   "$comment": "API oracle violations the kernel still has. Shrink-only: scripts/kernel/api-oracle/ratchet.mjs fails on a new violation, and on a listed one that is fixed (--write takes it off).",
-  "ruleset": "9",
+  "ruleset": "10",
   "rules": {
     "C1": [
       "paperPDF",
@@ -214,8 +214,6 @@
       "MeshPostconditionSkip.measuredMs",
       "MeshPostconditionSkip.reason",
       "MeshPostconditionSkip.vertexCount",
-      "Model.dirty",
-      "Model.units",
       "RaycastBudget.maxCellProbes",
       "RaycastBudget.minRadius",
       "RaycastStats.cellProbes",
@@ -249,7 +247,6 @@
     "C9": [],
     "C10": [
       "(TangentDevelopableFaceSurface.directrix)",
-      "(VisibilityContext.hides)",
       "(subRegionOffset)",
       "DevelopParams",
       "DevelopTangentParams",
@@ -265,10 +262,7 @@
       "SkinParams"
     ],
     "C11": [
-      "boolean-check: 2 (MeshHistory.execute, CommandExecutor.execute)",
-      "null: 82 (IGeometryKernel.boundingBox, IGeometryKernel.getBoundingBox, SpatialIndex.edgeShape, …)",
-      "result: 72 (KernelQuery.develop, loadMesh, checkFlatFold, …)",
-      "string: 6 (sheetStockFromMaterial, validateMaterial, validateSheetStock, …)"
+      "string: 2 (PageDxfLayers.line, PageDxfLayers.text)"
     ],
     "C12": [
       "ellipse-on-curved-wall",
@@ -335,11 +329,7 @@
       "patch-rejected ~ skin-rejected"
     ],
     "C15": [],
-    "C16": [
-      "readIfc (async)",
-      "readStep (async)",
-      "readStl (async)"
-    ],
+    "C16": [],
     "C17": [],
     "C18": [],
     "H1": [
@@ -364,6 +354,8 @@
       "(KernelQuery.edgeCurve).sweepAngle (radians)",
       "(KernelQuery.faceSurface).halfAngle (radians)",
       "(MaterialSpec.bias).maxShear (radians)",
+      "(PageCurveReading.shape).startAngle (radians)",
+      "(PageCurveReading.shape).sweepAngle (radians)",
       "(PaperOptions.placements).rotation (radians)",
       "(draw.arcCenterRadius).sweep (radians)",
       "ArcCurve.startAngle (radians)",
@@ -409,7 +401,6 @@
       "(SurfaceTrim.uvCurve): type",
       "(SurfaceTrimJSON.uvCurve): type",
       "(TangentDevelopableFaceSurface.directrix): none",
-      "(VisibilityContext.hides): none",
       "(subRegionOffset): none",
       "BezierKindCurve: type",
       "DevelopParams: none",
@@ -428,7 +419,6 @@
       "RailCurveValueJSON: type",
       "RegrainParams: none",
       "SkinParams: none",
-      "StepValue: k",
       "TangentDevelopableDirectrixJSON: type"
     ]
   }

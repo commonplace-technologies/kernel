@@ -1,7 +1,8 @@
 /**
  * a review (2026-11-24) — `ExactRefineTrace`: what a call is matched
- * by, what a waiting pass still records, and a refusal the BSP engine
- * may not override.
+ * by, what a waiting pass still records, a policy refusal that stands,
+ * and any other refusal run again exact-first on the base engine (no BSP
+ * fallback since 2026-12-18).
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -96,7 +97,7 @@ describe('ExactRefineTrace', () => {
         expect(t.takeJobs()).toHaveLength(2);
     });
 
-    it('a waiting pass records every exact-first call it meets, and runs no BSP Boolean', () => {
+    it('a waiting pass records every exact-first call it meets, and runs no Boolean', () => {
         const base = countingEngine();
         const t = new ExactRefineTrace();
         const e = t.engine(base);
@@ -110,7 +111,7 @@ describe('ExactRefineTrace', () => {
         expect(t.misses).toBe(3);
     });
 
-    it('a policy refusal stands; any other refusal goes to the BSP engine', () => {
+    it('a policy refusal stands; any other refusal goes to the base engine exact-first', () => {
         const base = countingEngine();
         const t = new ExactRefineTrace();
         const e = t.engine(base);
@@ -128,22 +129,22 @@ describe('ExactRefineTrace', () => {
         expect(base.calls).toBe(1);
     });
 
-    it('crossing seams the BSP engine cannot close either are a result touching itself; its other refusals stand', () => {
-        const failing = (reason: 'numerical-failure' | 'unsupported-input'): BooleanEngineLike => ({
-            meshUnion: (): BooleanResult => ({ ok: false, reason, detail: reason }),
-            meshDifference: (): BooleanResult => ({ ok: false, reason, detail: reason }),
-        });
-        for (const [reason, expected] of [['numerical-failure', 'non-manifold-result'], ['unsupported-input', 'unsupported-input']] as const) {
-            const t = new ExactRefineTrace();
-            const e = t.engine(failing(reason));
-            const run = () => e.meshUnion(box([0, 0, 0], [2, 2, 2]), box([1, 1, 1], [3, 3, 3]), { exactFirst: true });
-            run();
-            const [job] = t.takeJobs();
-            t.resolve(job.key, refused('sew', 'seams-cross'));
-            t.beginPass();
-            // Asked twice: the BSP engine's answer, then the recorded one.
-            expect(run()).toMatchObject({ ok: false, reason: expected });
-            expect(run()).toMatchObject({ ok: false, reason: expected });
-        }
+    it('a refused call is run again exact-first on the base engine, and its refusal is the answer', () => {
+        const asked: (boolean | undefined)[] = [];
+        const refusing: BooleanEngineLike = {
+            meshUnion: (_a, _b, o): BooleanResult => { asked.push(o?.exactFirst); return { ok: false, reason: 'non-manifold-result', detail: 'seams cross' }; },
+            meshDifference: (): BooleanResult => ({ ok: false, reason: 'exact-refused', detail: '' }),
+        };
+        const t = new ExactRefineTrace();
+        const e = t.engine(refusing);
+        const run = () => e.meshUnion(box([0, 0, 0], [2, 2, 2]), box([1, 1, 1], [3, 3, 3]), { exactFirst: true });
+        run();
+        const [job] = t.takeJobs();
+        t.resolve(job.key, refused('sew', 'seams-cross'));
+        t.beginPass();
+        // Asked twice: the base engine's answer, then the recorded one.
+        expect(run()).toMatchObject({ ok: false, reason: 'non-manifold-result' });
+        expect(run()).toMatchObject({ ok: false, reason: 'non-manifold-result' });
+        expect(asked).toEqual([true]);
     });
 });

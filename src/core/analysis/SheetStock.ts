@@ -33,7 +33,9 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { bendAt } from './CurvatureField';
 import { buildClassOf, type BuildClass } from './Buildability';
 import { goreSplit, splitToTolerance } from './StripSplit';
-import { bendRadiusAt, materialFromSheetStock, strainLimitAt, type MaterialSpec } from './Material';
+import { bendRadiusAt, materialFromSheetStock, refusalOf, stockFaults, strainLimitAt, type MaterialSpec, type StockFault } from './Material';
+import type { Refusal } from '../kernelShapes';
+import { isSaid, say } from '../messages/say';
 
 /**
  * One sheet material (ADR-113 D2). Every length is in model units
@@ -82,41 +84,56 @@ export interface SheetStock {
 
 /**
  * `value` read as a {@link SheetStock} (a project's own stock, from JSON),
- * or the reason it is not one.
+ * or a refusal saying what stops it: `not-an-object`, `missing-field`,
+ * `invalid-field` or `inconsistent-fields`, as {@link validateMaterial}.
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function validateSheetStock(value: unknown): SheetStock | string {
-    if (typeof value !== 'object' || value === null) return 'A sheet stock is an object.';
+export function validateSheetStock(value: unknown):
+    | {
+        /** The value is a sheet stock. */
+        readonly ok: true;
+        /** The sheet stock. */
+        readonly stock: SheetStock;
+    }
+    | {
+        /** It is not. */
+        readonly ok: false;
+        /** Why: the field that stops it, as a code and a sentence. */
+        readonly error: Refusal<'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields'>;
+    } {
+    const s = readSheetStock(value);
+    return isSaid(s) ? refusalOf(s) : { ok: true, stock: s };
+}
+
+function readSheetStock(value: unknown): SheetStock | StockFault {
+    const fault = stockFaults('sheet-stock');
+    if (typeof value !== 'object' || value === null) return fault.notAnObject();
     const o = value as Record<string, unknown>;
-    if (typeof o.id !== 'string' || o.id === '') return 'A sheet stock needs an id.';
-    if (typeof o.name !== 'string' || o.name === '') return `Sheet stock ${o.id} needs a name.`;
-    const positive = (k: string, x: unknown): string | null =>
-        typeof x === 'number' && Number.isFinite(x) && x > 0 ? null : `Sheet stock ${o.id}: ${k} must be a positive length.`;
+    if (typeof o.id !== 'string' || o.id === '') return fault.noId();
+    const id = o.id;
+    if (typeof o.name !== 'string' || o.name === '') return fault.missing(id, 'name');
+    const positive = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x > 0;
     for (const k of ['length', 'width', 'thickness'] as const) {
-        const e = positive(k, o[k]);
-        if (e) return e;
+        if (!positive(o[k])) return fault.invalid(id, k, 'term.rule-positive-length');
     }
-    if ((o.width as number) > (o.length as number)) return `Sheet stock ${o.id}: width is the short side, and is longer than length.`;
-    if (o.grain !== 'length' && o.grain !== 'none') return `Sheet stock ${o.id}: grain is 'length' or 'none'.`;
+    if ((o.width as number) > (o.length as number)) return say('inconsistent-fields#short-side', { kind: 'term.sheet-stock', id });
+    if (o.grain !== 'length' && o.grain !== 'none') return fault.invalid(id, 'grain', 'term.rule-grain');
     const r = o.minBendRadius as Record<string, unknown> | undefined;
-    if (typeof r !== 'object' || r === null) return `Sheet stock ${o.id} needs minBendRadius.`;
+    if (typeof r !== 'object' || r === null) return fault.missing(id, 'minBendRadius');
     for (const k of ['axisAlongGrain', 'axisAcrossGrain'] as const) {
-        const e = positive(`minBendRadius.${k}`, r[k]);
-        if (e) return e;
+        if (!positive(r[k])) return fault.invalid(id, `minBendRadius.${k}`, 'term.rule-positive-length');
     }
-    if (o.grain === 'none' && r.axisAlongGrain !== r.axisAcrossGrain) {
-        return `Sheet stock ${o.id} has no grain, so its two bend radii must be equal.`;
-    }
-    if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return `Sheet stock ${o.id}: kerf must be a length of 0 or more.`;
-    if (2 * (o.kerf as number) >= (o.width as number)) return `Sheet stock ${o.id}: the kerf leaves no sheet.`;
+    if (o.grain === 'none' && r.axisAlongGrain !== r.axisAcrossGrain) return say('inconsistent-fields#radii-equal', { kind: 'term.sheet-stock', id });
+    if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return fault.invalid(id, 'kerf', 'term.rule-length-or-zero');
+    if (2 * (o.kerf as number) >= (o.width as number)) return say('inconsistent-fields#kerf', { kind: 'term.sheet-stock', id });
     if (!(typeof o.allowedStrain === 'number' && Number.isFinite(o.allowedStrain) && o.allowedStrain >= 0 && o.allowedStrain < 1)) {
-        return `Sheet stock ${o.id}: allowedStrain must be a strain from 0 to below 1.`;
+        return fault.invalid(id, 'allowedStrain', 'term.rule-strain');
     }
-    if (o.source !== undefined && typeof o.source !== 'string') return `Sheet stock ${o.id}: source is text.`;
+    if (o.source !== undefined && typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');
     return {
-        id: o.id, name: o.name,
+        id, name: o.name,
         length: o.length as number, width: o.width as number, thickness: o.thickness as number,
         grain: o.grain,
         minBendRadius: { axisAlongGrain: r.axisAlongGrain as number, axisAcrossGrain: r.axisAcrossGrain as number },

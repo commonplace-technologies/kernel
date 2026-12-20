@@ -130,7 +130,7 @@ export function segmentCrossesPolygon(
  * compares it with a band).
  * @internal
  */
-export function segmentDistanceSq(p: Vector3, a: Vector3, b: Vector3): number {
+function segmentDistanceSq(p: Vector3, a: Vector3, b: Vector3): number {
     const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z;
     const px = p.x - a.x, py = p.y - a.y, pz = p.z - a.z;
     const uu = ux * ux + uy * uy + uz * uz;

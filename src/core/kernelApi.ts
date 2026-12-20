@@ -10,14 +10,16 @@
  * existing geometry is the bare verb (`loft`, `revolve`, `fillet`,
  * `sweep`). Everything is `@experimental` in 0.1.
  */
-import type { BooleanOptions as BooleanOptionsImpl, BooleanResult as BooleanResultImpl } from './bsp/MeshBoolean';
+import type { BooleanOptions as BooleanOptionsImpl } from './bsp/MeshBoolean';
 import type { Command as CommandImpl, CommandExecutor as CommandExecutorImpl, CommandRefusal as CommandRefusalImpl } from './commands/Command';
-import { MeshHistory as MeshHistoryImpl, meshVerbContext as meshVerbContextImpl } from './commands/MeshHistory';
+import { MeshHistory as MeshHistoryImpl } from './commands/MeshHistory';
+export { meshVerbContext } from './commands/ModelHistory';
 import { setMeshPostconditionGate as setMeshPostconditionGateImpl } from './commands/MeshPostconditionGate';
 import { unfoldFaces, type Pattern as PatternImpl, type UnfoldOptions as UnfoldOptionsImpl } from './analysis/Unfolding';
 import { paperModel as paperModelImpl, type PaperModel as PaperModelImpl, type PaperOptions as PaperOptionsImpl } from './analysis/PaperCraft';
 import { pageSVG, pagesPDF } from './analysis/PaperOutput';
-import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import type { Model } from './Model';
+import { meshOf } from './half-edge/ModelTable';
 import { kernelQuery } from './half-edge/KernelQuery';
 import { kernelTessellation as kernelTessellationImpl } from './half-edge/KernelTessellation';
 import type { KernelTessellation as KernelTessellationImpl, TessellationOptions as TessellationOptionsImpl } from './half-edge/KernelTessellation';
@@ -275,7 +277,7 @@ export const transformEntities = namedVerb<TransformEntitiesParams, TransformVal
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const planTransform = planTransformImpl;
+export function planTransform(model: Model, params: TransformParamsImpl, options?: TransformOptionsImpl): ReturnType<typeof planTransformImpl> { return planTransformImpl(meshOf(model), params, options); }
 
 /**
  * The refusal codes of {@link transformEntities} and {@link planTransform}.
@@ -538,8 +540,8 @@ export type FoldUpNetValue = FoldUpNetValueImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkFlatFold(mesh: HalfEdgeMesh, faceIds: readonly string[]): FlatFoldCheckImpl {
-    return checkFlatFoldImpl(kernelQuery(mesh)!, faceIds);
+export function checkFlatFold(model: Model, faceIds: readonly string[]): FlatFoldCheckImpl {
+    return checkFlatFoldImpl(kernelQuery(model)!, faceIds);
 }
 
 /**
@@ -579,11 +581,11 @@ export type FlatFoldProblem = FoldVertexProblem;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function unfold(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: UnfoldOptionsImpl & {
+export function unfold(model: Model, faceIds?: readonly string[], options: UnfoldOptionsImpl & {
     /** When `false`, each face is its own island. Defaults to `true`. */
     readonly connect?: boolean;
 } = {}): PatternImpl {
-    return unfoldFaces(mesh, faceIds, options);
+    return unfoldFaces(meshOf(model), faceIds, options);
 }
 
 /**
@@ -620,8 +622,8 @@ export type UnfoldOptions = UnfoldOptionsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function paperModel(mesh: HalfEdgeMesh, faceIds?: readonly string[], options: PaperOptionsImpl = {}): PaperModelImpl {
-    return paperModelImpl(mesh, faceIds, options);
+export function paperModel(model: Model, faceIds?: readonly string[], options: PaperOptionsImpl = {}): PaperModelImpl {
+    return paperModelImpl(meshOf(model), faceIds, options);
 }
 
 /**
@@ -767,14 +769,6 @@ export const MeshHistory = MeshHistoryImpl;
  */
 export type MeshHistory = MeshHistoryImpl;
 
-/**
- * The verb host over one mesh and a `MeshHistory`.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const meshVerbContext = meshVerbContextImpl;
 
 /**
  * Turn the postcondition gate on or off. On, a step that leaves a new
@@ -845,7 +839,7 @@ export interface ValidationProblem {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function validate(mesh: HalfEdgeMesh, options: {
+export function validate(model: Model, options: {
     /** Also require every shell to be closed. */
     readonly expectClosed?: boolean;
     /** `'-1'` checks a void, wound inward; `'+1'` (the default) a solid, facing outward. */
@@ -859,7 +853,7 @@ export function validate(mesh: HalfEdgeMesh, options: {
     const KINDS = { Vertex: 'vertex', HalfEdge: 'half-edge', Face: 'face' } as const;
     // A mesh the verbs give out has been through the orientation pass: a closed solid is checked
     // as facing outward unless the caller says it is a void (wound outward too; the Context signs it).
-    const problems = validateMesh(mesh, options.sign ?? '+1', { expectClosed: options.expectClosed }).map((message): ValidationProblem => {
+    const problems = validateMesh(meshOf(model), options.sign ?? '+1', { expectClosed: options.expectClosed }).map((message): ValidationProblem => {
         const m = /^(Vertex|HalfEdge|Face) ([^\s:]+):/.exec(message);
         return m ? { entity: { kind: KINDS[m[1] as keyof typeof KINDS], id: m[2] }, message } : { message };
     });
@@ -873,7 +867,7 @@ export function validate(mesh: HalfEdgeMesh, options: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const isMeshClosed = isMeshClosedImpl;
+export function isMeshClosed(model: Model): boolean { return isMeshClosedImpl(meshOf(model)); }
 
 /**
  * V, E, F, H, shells and genus, for the Euler-Poincaré check.
@@ -882,7 +876,7 @@ export const isMeshClosed = isMeshClosedImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeEulerPoincareCounts = computeEulerPoincareCountsImpl;
+export function computeEulerPoincareCounts(model: Model): ReturnType<typeof computeEulerPoincareCountsImpl> { return computeEulerPoincareCountsImpl(meshOf(model)); }
 
 /**
  * The signed volume a closed mesh encloses.
@@ -891,7 +885,7 @@ export const computeEulerPoincareCounts = computeEulerPoincareCountsImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeSignedVolume = computeSignedVolumeImpl;
+export function computeSignedVolume(model: Model): number { return computeSignedVolumeImpl(meshOf(model)); }
 
 /**
  * Volume, area, centroid and inertia.
@@ -900,7 +894,7 @@ export const computeSignedVolume = computeSignedVolumeImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const computeMassProperties = computeMassPropertiesImpl;
+export function computeMassProperties(model: Model, options?: Parameters<typeof computeMassPropertiesImpl>[1]): MassPropertiesResultImpl { return computeMassPropertiesImpl(meshOf(model), options); }
 
 /**
  * What `computeMassProperties` returns.
@@ -912,15 +906,6 @@ export const computeMassProperties = computeMassPropertiesImpl;
 export type MassPropertiesResult = MassPropertiesResultImpl;
 
 // --- Boolean (`meshUnion`, `meshIntersection`, `meshDifference`: `kernelBooleans.ts`) ---
-
-/**
- * A Boolean's result: the mesh and which engine answered, or the reason.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type BooleanResult = BooleanResultImpl;
 
 /**
  * Options for a Boolean.

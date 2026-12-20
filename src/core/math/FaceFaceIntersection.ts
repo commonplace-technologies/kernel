@@ -132,6 +132,7 @@ import { prepareRuledPair, traceRuledIntersection, type RuledIntersectionBranch,
 import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
 import { railDerivative, railPairPoint, type RailPairValue } from './RailPairSurface';
 import { railPoint } from './RailPairScale';
+import { parallelSectionsCoincide } from './ParallelSectionsCoincide';
 import {
     registerFaceIntersectionSolver,
     type FaceFaceBoundaryPiece, type FaceFaceContact, type FaceFaceCurve, type FaceFaceForm,
@@ -675,13 +676,12 @@ function solveRails(A: Side, B: Side, tol: number, stats: { residuals: number },
     if (crossing) return crossing;
     const tr = traceRuledIntersection(s1, s2, stats);
     const tracks = (src: Source): Track[] => boundaryTracks(A, B, src, tol);
-    if (tr.kind === 'refused' && tr.reason === 'coincident-surfaces') {
-        // ADR-106 probes for points of one surface on the other; a shared
-        // tangent ruling satisfies that too, so the overlap must have area.
+    const pair = prepareRuledPair(s1, s2);
+    // One surface by ADR-106's probe, or parallel sections within the band (`ParallelSectionsCoincide.ts`): a shared tangent ruling passes either, so the overlap must have area.
+    if ((tr.kind === 'refused' && tr.reason === 'coincident-surfaces') || (pair.parallel && parallelSectionsCoincide(s1, s2, tol))) {
         const overlap = buildOverlap(A, B, tol);
         if (overlap) return { curves: [], contacts: [], overlap, method: 'ruled-trace', certified: true };
     }
-    const pair = prepareRuledPair(s1, s2);
     if (pair.parallel) {
         // ADR-106's parallel case, with the touches it does not see (or refuses).
         const curves = parallelRulings(s1, s2, A, B, tol).flatMap((src) => emit(A, B, src, tracks(src), tol));

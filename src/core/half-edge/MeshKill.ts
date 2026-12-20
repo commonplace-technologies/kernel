@@ -11,6 +11,7 @@ import { isDetachedWire, releaseFromRing, ringNext, writeRingFromThreading } fro
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache, invalidateFaceSimpleCacheAtVertex } from './MeshFaceSimple';
 import { noteFaceMerged, noteHalfEdgeMerged } from './FaceLineage';
+import { joinedFaceSource } from './FaceSource';
 
 /**
  * Inverse Euler Operator: Kill Vertex (KEV-like).
@@ -301,7 +302,7 @@ export function killVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
  *
  * @internal
  */
-export function loopHolding(mesh: HalfEdgeMesh, face: Face, h: HalfEdge): number | null {
+function loopHolding(mesh: HalfEdgeMesh, face: Face, h: HalfEdge): number | null {
     const roots = [face.outerLoop, ...face.innerLoops];
     const maxSteps = mesh.halfEdges.size + 1;
     for (let r = 0; r < roots.length; r++) {
@@ -320,7 +321,7 @@ export function loopHolding(mesh: HalfEdgeMesh, face: Face, h: HalfEdge): number
  *
  * @internal
  */
-export function assignLoopFace(mesh: HalfEdgeMesh, root: HalfEdge | null, face: Face): void {
+function assignLoopFace(mesh: HalfEdgeMesh, root: HalfEdge | null, face: Face): void {
     const maxSteps = mesh.halfEdges.size + 1;
     let h: HalfEdge | null = root;
     for (let i = 0; h && i < maxSteps; i++) {
@@ -338,7 +339,7 @@ export function assignLoopFace(mesh: HalfEdgeMesh, root: HalfEdge | null, face: 
  *
  * @internal
  */
-export function registerJoinedLoop(_mesh: HalfEdgeMesh, face: Face, root: HalfEdge): void {
+function registerJoinedLoop(_mesh: HalfEdgeMesh, face: Face, root: HalfEdge): void {
     face.innerLoops.push(root);
 }
 
@@ -537,6 +538,8 @@ export function killEdge(mesh: HalfEdgeMesh, edge: HalfEdge): boolean {
     mesh.spatialIndex.remove(faceB.id);
     mesh.faces.delete(faceB.id);
     noteFaceMerged(faceB, faceA);
+    const source = joinedFaceSource(faceA.source, faceB.source);
+    if (source !== faceA.source) faceA.source = source;
     mesh.reindexFace(faceA);
 
     // Post-dissolve descriptor repair (mirrors splitEdge's

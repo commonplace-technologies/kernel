@@ -11,8 +11,10 @@ import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { isPlaneResolveRejection } from '../half-edge/PlaneResolve';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
-import { type OffsetNoticeEnv, say, CHAIN_CODE, type OffsetStepEnv, ladderMinDistance, wrapped, run } from './OffsetStepEnv';
+import { CHAIN_CODE, ladderMinDistance, run, say, sayPair, wrapped, type OffsetNoticeEnv, type OffsetStepEnv } from './OffsetStepEnv';
 import { vertexAt, ladderCopiesCurve, LADDER_CURVE_KIND_REASON, makeMovedCurveEdge, faceBetweenEdgeAndCopy } from './OffsetLadder';
+import { say as raise, sentences } from '../messages/say';
+import { offsetSaid } from '../half-edge/OffsetSaid';
 
 // ─── The offset curve of an edge chain (ADR-101 Phase 4) ──────────────────
 
@@ -35,10 +37,8 @@ export function planChainOffset(
         say(
             env,
             CHAIN_CODE,
-            doubled ? 'The chain doubles back.' : 'These edges cannot be offset together.',
-            doubled
-                ? 'Offset: the selected edges double back on themselves at a corner, so they have no parallel copy. Select edges that turn a corner instead.'
-                : `Offset: ${err instanceof Error ? err.message : String(err)}`,
+            sentences(raise(doubled ? 'chain.doubled#short' : 'chain.refused#short')),
+            doubled ? sentences(raise('chain.doubled')) : err instanceof Error ? err.message : String(err),
         );
         return null;
     }
@@ -61,21 +61,16 @@ export function chainOffsetStep(
     const { plan, distance } = input;
     const format = env.formatDistance;
     if (!(Math.abs(distance) >= ladderMinDistance())) {
-        say(env, CHAIN_CODE, 'The offset needs a distance.', 'Offset: a parallel copy needs a distance other than zero.');
+        sayPair(env, CHAIN_CODE, offsetSaid('chain.no-distance', {}, format));
         return { committed: false };
     }
     if (!edgeChainOffsetFeasible(plan, distance)) {
         const limit = distance > 0 ? plan.max! : plan.min!;
-        say(
-            env,
-            CHAIN_CODE,
-            `Too far: under ${format(Math.abs(limit))}.`,
-            `Offset: at that distance an edge of the copy would shrink to nothing — it must be under ${format(Math.abs(limit))} on this side.`,
-        );
+        sayPair(env, CHAIN_CODE, offsetSaid('chain.too-far', { what: 'chain', limit: Math.abs(limit) }, format));
         return { committed: false };
     }
     if (edgeChainOffsetCrosses(plan, distance)) {
-        say(env, CHAIN_CODE, 'The copy would cross the edges.', 'Offset: at that distance the parallel copy would cross the selected edges or itself. Use a smaller distance, or select fewer edges.');
+        sayPair(env, CHAIN_CODE, offsetSaid('chain.crosses', {}, format));
         return { committed: false };
     }
     const positions = edgeChainOffsetPositions(plan, distance);
@@ -121,7 +116,7 @@ export function chainOffsetStep(
     if (!run(env, command, failure)) {
         if (failure.error !== null) {
             const err = failure.error;
-            say(env, CHAIN_CODE, 'The offset could not be drawn.', `Offset: ${err instanceof Error ? err.message : String(err)}`);
+            say(env, CHAIN_CODE, 'The offset could not be drawn.', err instanceof Error ? err.message : String(err));
         }
         return { committed: false };
     }
@@ -145,7 +140,7 @@ export function chainLiftStep(
 ): { committed: boolean; made: string[] } {
     const { offset } = input;
     if (!(offset.length() >= ladderMinDistance())) {
-        say(env, CHAIN_CODE, 'The wall needs a height.', 'Offset: a wall needs a height other than zero, off the edges\' plane.');
+        sayPair(env, CHAIN_CODE, offsetSaid('chain.no-height', {}, env.formatDistance));
         return { committed: false, made: [] };
     }
     const ids = [...input.vertexIds];
@@ -188,7 +183,7 @@ export function chainLiftStep(
     if (!run(env, command, failure)) {
         if (failure.error !== null) {
             const err = failure.error;
-            say(env, CHAIN_CODE, 'The wall could not be drawn.', `Offset: ${err instanceof Error ? err.message : String(err)}`);
+            say(env, CHAIN_CODE, 'The wall could not be drawn.', err instanceof Error ? err.message : String(err));
         }
         return { committed: false, made: [] };
     }

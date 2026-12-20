@@ -19,14 +19,23 @@
  *   fillet does).
  * 3. Every group left over is a flat region. One of one or two triangles
  *   that meets another leftover group across a smooth edge is counted as a
- *   facet of a surface no kind fitted.
+ *   facet of a surface no kind fitted. Flat regions that touch and lie in
+ *   one plane become one. One of slivers lying on a curved neighbor (an
+ *   ear cut off a rim) goes to that neighbor, and so does any smaller
+ *   region every triangle of which lies on a larger curved neighbor and
+ *   faces its way (a coarse fan of chords where a rim meets a box's edge).
+ *
+ * A vertex standing on a chord between two others (a T-junction closed by
+ * splitting the coarser face's triangle) counts as on a surface where the
+ * chord's ends are: the fit reads a face, not how its neighbor was sampled,
+ * so one solid tessellated two ways segments the same way.
  * @internal
  */
-import { heFrom, heTo, triCentroid, triNormal, vertexAt, type StlMesh } from './stlMesh';
+import { heNext, triCentroid, triNormal, vertexAt, type StlMesh } from './stlMesh';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, reject, scale, sub, type V3 } from './stlMath';
-import { fitSurface, maxDeviation, type FitSample } from './stlFit';
+import { fitSurface, type FitSample } from './stlFit';
 import { sameSurface, signedDistance, surfaceNormal, type FitSurface, type FitSurfaceType } from './stlSurface';
-import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '../../math/tolerances/io';
+import { STL_CHORD_SAG_MAX, STL_ESTIMATE_REACH, STL_TURNED_AXIS_REL, STL_NORMAL_AGREEMENT, STL_REFIT_REACH, STL_RESIDUAL_FLOOR, STL_RESIDUAL_RATIO, STL_SLIVER_WIDTH, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
 
 /**
 
@@ -81,6 +90,16 @@ const MAX_CHAIN_SEEDS = 6;
 export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentation {
     const groups = flatGroups(m, tol);
     const nG = groups.list.length;
+    const chordal = chordalVertices(m, tol);
+    /**
+     * Whether corner `v` lies on the surface to `within`, or stands on a chord
+     * whose ends do (a T-junction's point, off the surface by the chord's sag).
+     */
+    const onSurface = (surf: FitSurface, v: number, within: number): boolean => {
+        if (Math.abs(signedDistance(surf, vertexAt(m, v))) <= within) return true;
+        const ends = chordal.get(v);
+        return ends !== undefined && ends.every((e) => Math.abs(signedDistance(surf, vertexAt(m, e))) <= within);
+    };
     // Group adjacency across smooth edges.
     const smooth: Set<number>[] = Array.from({ length: nG }, () => new Set<number>());
     for (let h = 0; h < 3 * m.nT; h++) {
@@ -108,11 +127,20 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     const claimed = new Int32Array(nG).fill(-1);
     const regions: StlRegion[] = [];
     const groupVertices = groups.list.map((tris) => uniqueVertices(m, tris));
-    const sampleOf = (gs: Iterable<number>): FitSample => {
+    /**
+     * The groups' corners, centroids, normals and areas, to fit a surface to.
+     * Refitting `near` a surface, a corner that stands on a chord off it is
+     * left out (it would pull the surface off the others).
+     */
+    const sampleOf = (gs: Iterable<number>, near?: FitSurface): FitSample => {
         const s: FitSample = { points: [], centroids: [], normals: [], areas: [] };
         const seen = new Set<number>();
         for (const g of gs) {
-            for (const v of groupVertices[g]) if (!seen.has(v)) { seen.add(v); s.points.push(vertexAt(m, v)); }
+            for (const v of groupVertices[g]) {
+                if (seen.has(v)) continue;
+                seen.add(v);
+                if (!near || !chordal.has(v) || Math.abs(signedDistance(near, vertexAt(m, v))) <= tol) s.points.push(vertexAt(m, v));
+            }
             for (const t of groups.list[g]) { s.centroids.push(triCentroid(m, t)); s.normals.push(triNormal(m, t)); s.areas.push(m.area[t]); }
         }
         return s;
@@ -136,13 +164,15 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     };
     const fits = (surf: FitSurface | null, gs: number[]): surf is FitSurface => {
         if (!surf) return false;
-        for (const g of gs) for (const v of groupVertices[g]) if (Math.abs(signedDistance(surf, vertexAt(m, v))) > tol) return false;
+        for (const g of gs) for (const v of groupVertices[g]) if (!onSurface(surf, v, tol)) return false;
         return facing(surf, gs) !== 0 && !turnsTooFar(surf, gs);
     };
 
     for (let seed = 0; seed < nG; seed++) {
         if (claimed[seed] >= 0 || smooth[seed].size === 0) continue;
-        let best: { groups: number[]; surface: FitSurface; tris: number; sag: number; rms: number } | null = null;
+        type Reading = { groups: number[]; surface: FitSurface; tris: number; sag: number; rms: number };
+        let best: Reading | null = null;
+        let cylinder: Reading | null = null;
         const free = [...smooth[seed]].filter((g) => claimed[g] < 0);
         if (!free.length) continue;
         for (const kind of CURVED_KINDS) {
@@ -160,6 +190,9 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
                 if (!fits(surf, gs)) continue;
                 const grown = grow(gs, surf);
                 if (turnsTooFar(grown.surface, grown.groups)) continue;
+                // Slivers alone (ears cut off a rim, every corner on the rim's curve) lie on many a surface through that
+                // curve: no reading of them is evidence. They go to the face beside them after.
+                if (grown.groups.every((g) => groups.list[g].every((t) => sliver(grown.surface, t)))) continue;
                 // As many corners as the surface has parameters lie on it whatever they are: a reading is evidence
                 // only past that count.
                 if (sampleOf(grown.groups).points.length <= SURFACE_PARAMETERS[kind]) continue;
@@ -170,6 +203,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
                 const sag = sagOf(grown.surface, grown.groups);
                 const rms = Math.max(residual(grown.surface, grown.groups), STL_RESIDUAL_FLOOR * tol);
                 if (!best || better({ tris, sag, rms }, best)) best = { ...grown, tris, sag, rms };
+                if (kind === 'cylinder' && (!cylinder || better({ tris, sag, rms }, cylinder))) cylinder = { ...grown, tris, sag, rms };
                 // A reading to the file's rounding, or one that takes in the seed's whole neighborhood, ends the
                 // search for this kind; another may be a wrong surface through a mixed neighborhood, and the next
                 // seed may hold one surface only.
@@ -177,6 +211,10 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
                 if (rms <= STL_RESIDUAL_FLOOR * tol || free.every((g) => taken.has(g))) break;
             }
         }
+        // A cone turned a hair from a cylinder fits a cylinder's facets as well, by the one more parameter it has: it is
+        // taken only where it reads clearly closer or more, else the same wall reads as one kind one time and the
+        // other the next.
+        if (best?.surface.type === 'cone' && cylinder && cylinder.tris >= best.tris && !(best.rms * STL_RESIDUAL_RATIO < cylinder.rms)) best = cylinder;
         if (!best || best.groups.length < MIN_CURVED_GROUPS || dominated(best.groups)) continue;
         const sense = facing(best.surface, best.groups);
         if (!sense) continue;
@@ -228,7 +266,10 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     /** The root mean square distance of the groups' corners from the surface. */
     function residual(surf: FitSurface, gs: number[]): number {
         let sum = 0, n = 0;
-        for (const g of gs) for (const v of groupVertices[g]) { sum += signedDistance(surf, vertexAt(m, v)) ** 2; n++; }
+        for (const g of gs) for (const v of groupVertices[g]) {
+            const d = signedDistance(surf, vertexAt(m, v));
+            if (Math.abs(d) <= tol || !chordal.has(v)) { sum += d ** 2; n++; }
+        }
         return n ? Math.sqrt(sum / n) : 0;
     }
 
@@ -272,7 +313,12 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
      * its rims where the quads' own surface does not.
      */
     function turnsTooFar(surf: FitSurface, gs: number[]): boolean {
-        for (const g of gs) for (const t of groups.list[g]) for (let k = 0; k < 3; k++) {
+        for (const g of gs) for (const t of groups.list[g]) if (cutsAcross(surf, t)) return true;
+        return false;
+    }
+
+    function cutsAcross(surf: FitSurface, t: number): boolean {
+        for (let k = 0; k < 3; k++) {
             const a = vertexAt(m, m.tri[3 * t + k]), b = vertexAt(m, m.tri[3 * t + (k + 1) % 3]);
             if (Math.abs(signedDistance(surf, scale(add(a, b), 0.5))) > STL_CHORD_SAG_MAX * dist(a, b) + tol) return true;
         }
@@ -378,7 +424,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     }
 
     function nearSurface(surf: FitSurface, g: number): boolean {
-        for (const v of groupVertices[g]) if (Math.abs(signedDistance(surf, vertexAt(m, v))) > STL_REFIT_REACH * tol) return false;
+        for (const v of groupVertices[g]) if (!onSurface(surf, v, STL_REFIT_REACH * tol)) return false;
         return true;
     }
 
@@ -397,7 +443,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
             // until the surface changes.
             if (!ok && !turnedAway.has(h) && nearSurface(surf, h)) {
                 const all = [...inRegion, h];
-                const refit = fitSurface(surf.type, sampleOf(all), size, surf);
+                const refit = fitSurface(surf.type, sampleOf(all, surf), size, surf);
                 if (fits(refit, all)) { surf = refit; ok = true; turnedAway.clear(); } else turnedAway.add(h);
             }
             if (!ok) continue;
@@ -405,12 +451,12 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
             // Fitted again each time the region doubles, so the surface follows the region rather than its seed.
             if (inRegion.size >= 2 * lastFit) {
                 lastFit = inRegion.size;
-                const refit = fitSurface(surf.type, sampleOf(inRegion), size, surf);
+                const refit = fitSurface(surf.type, sampleOf(inRegion, surf), size, surf);
                 if (fits(refit, [...inRegion])) { surf = refit; turnedAway.clear(); }
             }
             for (const n of smooth[h]) if (!inRegion.has(n) && claimed[n] < 0) queue.push(n);
         }
-        const last = fitSurface(surf.type, sampleOf(inRegion), size, surf);
+        const last = fitSurface(surf.type, sampleOf(inRegion, surf), size, surf);
         if (fits(last, [...inRegion])) surf = last;
         return { groups: [...inRegion], surface: surf };
     }
@@ -438,7 +484,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     // corners and that it faces with; only when every triangle finds one, so a real flat face keeps its triangles.
     const holds = (r: number, t: number) => {
         const R = kept[r];
-        return [0, 1, 2].every((k) => Math.abs(signedDistance(R.surface, vertexAt(m, m.tri[3 * t + k]))) <= tol)
+        return [0, 1, 2].every((k) => onSurface(R.surface, m.tri[3 * t + k], tol))
             && R.sense * dot(triNormal(m, t), surfaceNormal(R.surface, triCentroid(m, t))) > 0;
     };
     for (let g = 0; g < nG; g++) {
@@ -467,11 +513,43 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
         kept.push({ tris: groups.list[g], surface: groups.plane[g], sense: 1, facet });
         for (const t of groups.list[g]) regionOf[t] = i;
     }
+    // Flat regions that touch and lie in one plane to the tolerance are one face: growing a group from its largest
+    // triangle, the plane it follows can tilt by a hair and leave the rest of a face (a cap tilted off the face
+    // around it by less than the tolerance across its width) to a second group.
+    const planeOf = (tris: number[]): FitSurface | null => {
+        const sample: FitSample = { points: uniqueVertices(m, tris).map((v) => vertexAt(m, v)), centroids: [], normals: [], areas: [] };
+        for (const t of tris) { sample.centroids.push(triCentroid(m, t)); sample.normals.push(triNormal(m, t)); sample.areas.push(m.area[t]); }
+        return fitSurface('plane', sample, size);
+    };
+    let joined = false;
+    for (let merged = true; merged;) {
+        merged = false;
+        for (let a = 0; a < kept.length && !merged; a++) {
+            const A = kept[a];
+            if (A.surface.type !== 'plane' || A.facet || !A.tris.length) continue;
+            const next = new Set<number>();
+            for (const t of A.tris) for (let k = 0; k < 3; k++) {
+                const o = m.twin[3 * t + k], x = o < 0 ? -1 : regionOf[Math.floor(o / 3)];
+                if (x > a && kept[x].surface.type === 'plane' && !kept[x].facet && kept[x].tris.length) next.add(x);
+            }
+            for (const b of next) {
+                const B = kept[b];
+                if (dot((A.surface as { normal: V3 }).normal, (B.surface as { normal: V3 }).normal) <= 0) continue;
+                const both = [...A.tris, ...B.tris];
+                const plane = planeOf(both);
+                if (!plane || !uniqueVertices(m, both).every((v) => Math.abs(signedDistance(plane, vertexAt(m, v))) <= tol)) continue;
+                A.tris = both; A.surface = plane; B.tris = [];
+                for (const t of both) regionOf[t] = a;
+                merged = joined = true;
+                break;
+            }
+        }
+    }
     // A region of needles alone (triangles no wider than the tolerance, their corners all but in a line: a
     // T-junction filled in) is no face: each goes to the region across its long side, whose edge it then is.
     const side = (t: number, k: number) => dist(vertexAt(m, m.tri[3 * t + k]), vertexAt(m, m.tri[3 * t + (k + 1) % 3]));
     const needles = kept.map((r) => r.surface.type === 'plane' && r.tris.every((t) => width[t] <= tol));
-    let gone = false;
+    let gone = joined;
     for (let moved = true; moved;) moved = kept.some((r, i) => {
         if (!needles[i] || !r.tris.length) return false;
         const to = r.tris.map((t) => {
@@ -489,6 +567,119 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
         gone = true;
         return true;
     });
+    // A region every triangle of which lies on a larger curved neighbor's surface, facing it as that neighbor's own
+    // do, is a piece of that neighbor drawn coarser than the rest: a fan of long chords near where a rim meets a
+    // box's edge, each triangle turned too far from the next for its group to join the neighbor across a smooth
+    // edge, which a cone or a plane fits on its own the next time the same face is drawn otherwise.
+    // Where a flat face's outline meets a curved one, the writer may set the outline's point on a chord of the
+    // curved face's tessellation, off its surface by that chord's sag. Such a point, in the plane of a flat region
+    // it bounds, counts as on the curved surface when it stands off it no farther than the chord points the file
+    // shows elsewhere on that surface do.
+    const chordSag = new Map<number, number>();
+    const sagOn = (x: number): number => {
+        let s = chordSag.get(x);
+        if (s === undefined) {
+            s = tol;
+            for (const v of uniqueVertices(m, kept[x].tris)) if (chordal.has(v) && onSurface(kept[x].surface, v, tol)) s = Math.max(s, Math.abs(signedDistance(kept[x].surface, vertexAt(m, v))));
+            chordSag.set(x, s);
+        }
+        return s;
+    };
+    // The triangles round each vertex: a point counted on the curved surface by its outline is one on the edge
+    // between that surface and one flat face, with nothing else round it but scraps of a triangle or two; not a
+    // corner where other faces meet them.
+    const around = new Map<number, number[]>();
+    for (let t = 0; t < m.nT; t++) for (let k = 0; k < 3; k++) { const v = m.tri[3 * t + k], l = around.get(v); if (l) l.push(t); else around.set(v, [t]); }
+    const flatAt = new Map<number, number[]>();
+    kept.forEach((r, i) => { if (r.surface.type === 'plane' && !r.facet) for (const v of uniqueVertices(m, r.tris)) { const l = flatAt.get(v); if (l) l.push(i); else flatAt.set(v, [i]); } });
+    // How far the insides of a region's own triangles stand off its surface: the sag the file's tessellation of it
+    // allows. A triangle standing off it farther is no piece of that tessellation (a flat cut on a shaft has its
+    // corners on the shaft too), however its corners lie.
+    const ownSag = new Map<number, number>();
+    const probes = (t: number): V3[] => {
+        const p = [0, 1, 2].map((k) => vertexAt(m, m.tri[3 * t + k]));
+        return [triCentroid(m, t), ...[0, 1, 2].map((k) => scale(add(p[k], p[(k + 1) % 3]), 0.5))];
+    };
+    const sagOff = (x: number, t: number) => Math.max(...probes(t).map((q) => Math.abs(signedDistance(kept[x].surface, q))));
+    const tessellationSag = (x: number): number => {
+        let s = ownSag.get(x);
+        if (s === undefined) { s = 0; for (const t of kept[x].tris) s = Math.max(s, sagOff(x, t)); ownSag.set(x, s); }
+        return s;
+    };
+    /**
+     * Whether point `v` of region `R` counts as on curved region `x`'s surface: on it, or an outline point on a chord
+     * of it, where round the point lie only `R`, `x`, the flat face it bounds and pieces joining `x` with `R`.
+     */
+    const onOutline = (x: number, v: number, R: number, joining: (r: number) => boolean) => onSurface(kept[x].surface, v, tol)
+        || (Math.abs(signedDistance(kept[x].surface, vertexAt(m, v))) <= sagOn(x)
+            && (flatAt.get(v) ?? []).some((f) => f !== R && kept[f].tris.length > 0 && Math.abs(signedDistance(kept[f].surface, vertexAt(m, v))) <= tol
+                && (around.get(v) ?? []).every((t) => { const r = regionOf[t]; return r === R || r === x || r === f || joining(r); })));
+    const joins = (R: number, x: number, joining: (r: number) => boolean) => {
+        const X = kept[x];
+        return kept[R].tris.every((t) => !cutsAcross(X.surface, t) && sagOff(x, t) <= tessellationSag(x) + tol
+            && [0, 1, 2].every((j) => onOutline(x, m.tri[3 * t + j], R, joining))
+            && (sliver(X.surface, t) || X.sense * dot(triNormal(m, t), surfaceNormal(X.surface, triCentroid(m, t))) >= STL_NORMAL_AGREEMENT));
+    };
+    for (let moved = true; moved;) {
+        moved = false;
+        // Each region's larger curved neighbor it would join, counting any piece round an outline point as joining;
+        // then, until nothing changes, a region keeps its neighbor only where the pieces round its outline points
+        // join that neighbor too.
+        const to = new Map<number, number>();
+        kept.forEach((R, i) => {
+            if (!R.tris.length) return;
+            const across = new Set<number>();
+            for (const t of R.tris) for (let k = 0; k < 3; k++) {
+                const o = m.twin[3 * t + k], x = o < 0 ? -1 : regionOf[Math.floor(o / 3)];
+                if (x >= 0 && x !== i && kept[x].surface.type !== 'plane' && kept[x].tris.length > R.tris.length) across.add(x);
+            }
+            for (const x of across) if (joins(i, x, () => true)) { to.set(i, x); break; }
+        });
+        for (let dropped = true; dropped;) {
+            dropped = false;
+            for (const [i, x] of to) if (!joins(i, x, (r) => to.get(r) === x)) { to.delete(i); dropped = true; }
+        }
+        for (const [i, x] of to) {
+            if (to.has(x)) continue;
+            for (const t of kept[i].tris) { kept[x].tris.push(t); regionOf[t] = x; }
+            kept[i].tris = [];
+            gone = moved = true;
+        }
+    }
+    // A flat region left over of slivers alone, each lying on a curved neighbor's surface across one of its sides
+    // (an ear cut off a rim: three samples of the curve in a row, a triangle in no face's plane with every corner on
+    // the faces either side), goes to that neighbor. Its normal says nothing, so it met nothing across a smooth edge.
+    // After the needles, which may be what it borders on the curved side.
+    for (let moved = true; moved;) {
+        moved = false;
+        kept.forEach((R, i) => {
+            if (R.surface.type !== 'plane' || !R.tris.length) return;
+            const to = R.tris.map((t) => {
+                for (let k = 0; k < 3; k++) {
+                    const o = m.twin[3 * t + k], x = o < 0 ? -1 : regionOf[Math.floor(o / 3)];
+                    if (x < 0 || x === i || kept[x].surface.type === 'plane' || !sliver(kept[x].surface, t) || cutsAcross(kept[x].surface, t)) continue;
+                    if ([0, 1, 2].every((j) => onSurface(kept[x].surface, m.tri[3 * t + j], tol))) return x;
+                }
+                return -1;
+            });
+            if (to.some((x) => x < 0)) return;
+            R.tris.forEach((t, k) => { kept[to[k]].tris.push(t); regionOf[t] = to[k]; });
+            R.tris = [];
+            gone = moved = true;
+        });
+    }
+    // Curved regions on one surface that the passes above brought to touch (two halves of a rod, each grown from
+    // its own seeds and then given the triangles between them) are one face, as before those passes.
+    const touchesKept = (A: StlRegion, b: number) => A.tris.some((t) => [0, 1, 2].some((k) => { const o = m.twin[3 * t + k]; return o >= 0 && regionOf[Math.floor(o / 3)] === b; }));
+    for (let merged = true; merged;) {
+        merged = false;
+        for (let a = 0; a < kept.length; a++) for (let b = a + 1; b < kept.length; b++) {
+            const A = kept[a], B = kept[b];
+            if (!A.tris.length || !B.tris.length || A.surface.type === 'plane' || A.sense !== B.sense || !sameSurface(A.surface, B.surface, tol, size) || !touchesKept(B, a)) continue;
+            for (const t of B.tris) regionOf[t] = a;
+            A.tris.push(...B.tris); B.tris = []; gone = merged = true;
+        }
+    }
     if (gone) {
         const left = kept.filter((r) => r.tris.length);
         left.forEach((r, i) => { for (const t of r.tris) regionOf[t] = i; });
@@ -526,6 +717,52 @@ function extent(points: readonly V3[]): number {
     const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
     for (const p of points) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
     return dist(lo, hi);
+}
+
+/**
+ * The vertices that stand on a chord: two triangles across an edge from `v`
+ * that are one triangle split at a point of its side (`v` on the segment
+ * between their far corners, to the tolerance). Where one face samples a
+ * curved edge more finely than the face across, the coarser face's triangle
+ * is split at the finer face's sample to close the T-junction, and the
+ * sample stands on the coarser face's chord, off that face's surface by the
+ * chord's sag: its distance from a surface tells nothing about the face, and
+ * it is read on the surface where the chord's ends are. Each such vertex
+ * maps to the chord's ends (past any other points the chord is split at).
+ */
+function chordalVertices(m: StlMesh, tol: number): Map<number, [number, number]> {
+    const out = new Map<number, [number, number]>();
+    for (let h = 0; h < 3 * m.nT; h++) {
+        const tw = m.twin[h];
+        if (tw < h) continue;
+        const ia = m.tri[heNext(heNext(h))], ib = m.tri[heNext(heNext(tw))];
+        const a = vertexAt(m, ia), b = vertexAt(m, ib);
+        const ab = sub(b, a), l2 = dot(ab, ab);
+        if (!(l2 > 0)) continue;
+        for (const v of [m.tri[h], m.tri[heNext(h)]]) {
+            const p = vertexAt(m, v), s = dot(sub(p, a), ab) / l2;
+            if (s > 0 && s < 1 && !out.has(v) && dist(p, add(a, scale(ab, s))) <= tol) out.set(v, [ia, ib]);
+        }
+    }
+    // A chord split at more than one point: each point's ends are the chord's, past the other points on it.
+    const far = (v: number, e: number): number => {
+        for (let guard = 0; guard < 64; guard++) {
+            const next = out.get(e)?.reduce((x, y) => (dist(vertexAt(m, y), vertexAt(m, v)) > dist(vertexAt(m, x), vertexAt(m, v)) ? y : x));
+            if (next === undefined || dist(vertexAt(m, next), vertexAt(m, v)) <= dist(vertexAt(m, e), vertexAt(m, v))) break;
+            e = next;
+        }
+        return e;
+    };
+    const ends = new Map<number, [number, number]>();
+    for (const [v, [a, b]] of out) ends.set(v, [far(v, a), far(v, b)]);
+    return ends;
+}
+
+/** Whether triangle `t` is no wider than `tol`: its least altitude, twice its area over its longest side. */
+function needle(m: StlMesh, t: number, tol: number): boolean {
+    let longest = 0;
+    for (let k = 0; k < 3; k++) longest = Math.max(longest, dist(vertexAt(m, m.tri[3 * t + k]), vertexAt(m, m.tri[3 * t + (k + 1) % 3])));
+    return 2 * m.area[t] <= tol * longest;
 }
 
 function uniqueVertices(m: StlMesh, tris: number[]): number[] {
@@ -566,6 +803,17 @@ function flatGroups(m: StlMesh, tol: number): { list: number[][]; of: Int32Array
             if (dot(e, n) < 0) e = scale(e, -1);
             n = e; o = c;
         };
+        /** Whether across a side of needle `u` other than half-edge `from`'s lies an unclaimed triangle in the plane, facing its way. */
+        const bridges = (u: number, from: number): boolean => {
+            for (let j = 0; j < 3; j++) {
+                const h = 3 * u + j, x = m.twin[h];
+                if (h === from || x < 0) continue;
+                const w = Math.floor(x / 3);
+                if (of[w] >= 0 || dot(triNormal(m, w), n) <= 0) continue;
+                if (Math.abs(dot(sub(vertexAt(m, m.tri[3 * w + ((x % 3) + 2) % 3]), o), n)) <= tol) return true;
+            }
+            return false;
+        };
         const stack = [seed];
         let lastFit = verts.size;
         while (stack.length) {
@@ -574,7 +822,10 @@ function flatGroups(m: StlMesh, tol: number): { list: number[][]; of: Int32Array
                 const tw = m.twin[3 * t + k];
                 if (tw < 0) continue;
                 const u = Math.floor(tw / 3);
-                if (of[u] >= 0 || dot(triNormal(m, u), n) <= 0) continue;
+                // A needle (no wider than the tolerance) faces anywhere, so it joins only as a bridge: where across its
+                // other sides lies a triangle of the group's plane, facing its way (a needle at a crease, its corners on
+                // both faces, joins neither).
+                if (of[u] >= 0 || (dot(triNormal(m, u), n) <= 0 && !(needle(m, u, tol) && bridges(u, tw)))) continue;
                 const far = m.tri[3 * u + ((tw % 3) + 2) % 3];
                 if (Math.abs(dot(sub(vertexAt(m, far), o), n)) > tol) continue;
                 of[u] = g; tris.push(u); stack.push(u);
@@ -587,6 +838,3 @@ function flatGroups(m: StlMesh, tol: number): { list: number[][]; of: Int32Array
     }
     return { list, of, normal, plane };
 }
-
-/** @internal */
-export { heFrom, heTo, maxDeviation };

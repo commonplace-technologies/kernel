@@ -39,7 +39,7 @@ export function markCarried(entity: { readonly id: string }): void {
  * lineage learns where it came from (`FaceLineage.ts`).
  * @internal
  */
-export function markSplitFrom(piece: { readonly id: string; color?: string }, from: { readonly id: string; readonly color?: string }): void {
+export function markSplitFrom(piece: Parameters<typeof pieceCutFrom>[0], from: Parameters<typeof pieceCutFrom>[1]): void {
     markCarried(piece);
     pieceCutFrom(piece, from);
 }

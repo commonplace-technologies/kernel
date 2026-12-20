@@ -9,32 +9,16 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh,
     Vector3,
-    bendMargin,
-    bendRadiusAt,
-    checkFaceBend,
-    checkFaceTwist,
-    checkMaterialBend,
-    checkMaterialBuild,
-    checkMaterialTwist,
-    checkSheetBuild,
     loadUnfolding,
-    materialFromSheetStock,
-    readMaterialLibrary,
-    requiredBendRadius,
-    sheetStockFromMaterial,
-    thickenPattern,
     unfold,
-    validateMaterial,
-    validateSheetStock,
-    type MaterialSpec,
-    type SheetBuildCheck,
-    type SheetStock,
 } from '../kernel/core';
+import { validateMaterialLibrary } from '../kernel/fabrication';
 import { closeBottomFromNullFaceLoop, addPolygonPrismShell } from './half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from './half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from './half-edge/HostPatchCore';
+import { bendMargin, bendRadiusAt, checkFaceBend, checkFaceTwist, checkMaterialBend, checkMaterialBuild, checkMaterialTwist, checkSheetBuild, materialFromSheetStock, requiredBendRadius, sheetStockFromMaterial, thickenPattern, validateMaterial, validateSheetStock, type MaterialSpec, type SheetBuildCheck } from '../kernel/fabrication';
+import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 
 beforeAll(async () => {
     await loadUnfolding();
@@ -46,7 +30,7 @@ const LIBRARIES = ['plywood', 'sheet-metal', 'fabric', 'membrane'];
 const library = (name: string): unknown => JSON.parse(readFileSync(resolve(__dirname, `../../materials/${name}.json`), 'utf8'));
 
 function ply6(): MaterialSpec {
-    const m = readMaterialLibrary(library('plywood')).materials.find((x) => x.id === 'ply-birch-6');
+    const m = validateMaterialLibrary(library('plywood')).materials.find((x) => x.id === 'ply-birch-6');
     if (!m) throw new Error('plywood.json has no ply-birch-6');
     return m;
 }
@@ -65,33 +49,35 @@ describe('starter material libraries, read as data', () => {
     it('every library the package ships reads with no errors, each entry citing its source', () => {
         const ids = new Set<string>();
         for (const name of LIBRARIES) {
-            const { materials, errors } = readMaterialLibrary(library(name));
+            const { materials, errors } = validateMaterialLibrary(library(name));
             expect(errors, name).toEqual([]);
             expect(materials.length, name).toBeGreaterThan(0);
             for (const m of materials) {
                 expect(typeof m.source, m.id).toBe('string');
                 expect(ids.has(m.id), `${m.id} is in two libraries`).toBe(false);
                 ids.add(m.id);
-                expect(validateMaterial(JSON.parse(JSON.stringify(m)))).toEqual(m);
+                expect(validateMaterial(JSON.parse(JSON.stringify(m)))).toEqual({ ok: true, material: m });
             }
         }
     });
 
     it('a sheet material reads as a sheet stock and back, through JSON', () => {
         const m = ply6();
-        const stock = sheetStockFromMaterial(m);
-        if (typeof stock === 'string') throw new Error(stock);
-        const read: SheetStock | string = validateSheetStock(JSON.parse(JSON.stringify(stock)));
-        expect(read).toEqual(stock);
+        const made = sheetStockFromMaterial(m);
+        if (!made.ok) throw new Error(made.error.message);
+        const stock = made.stock;
+        expect(validateSheetStock(JSON.parse(JSON.stringify(stock)))).toEqual({ ok: true, stock });
         expect(materialFromSheetStock(stock).bend).toEqual(m.bend);
-        expect(typeof validateSheetStock({ id: 'x' })).toBe('string');
+        expect(validateSheetStock({ id: 'x' })).toMatchObject({ ok: false, error: { code: 'missing-field' } });
     });
 });
 
 describe('bend checks against a material', () => {
     it('reads the grain: a wall bent about an axis along the grain takes the smaller radius', () => {
         const m = ply6();
-        const stock = sheetStockFromMaterial(m) as SheetStock;
+        const made = sheetStockFromMaterial(m);
+        if (!made.ok) throw new Error(made.error.message);
+        const stock = made.stock;
         const along = m.bend!.axisAlong;
         const across = m.bend!.axisAcross;
         expect(bendRadiusAt(m, 0)).toBeCloseTo(along, 12);

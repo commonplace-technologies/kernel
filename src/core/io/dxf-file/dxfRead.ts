@@ -11,11 +11,12 @@
  * paper space) is counted by type.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../../deprecatedNames';
-import type { PageCurve } from '../../analysis/PageCurves';
+import { toDegrees, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
+import { pageArc, pageEllipse, type PageCurve } from '@commonplace-technologies/kernel/step-support';
 import { curveEntities } from './paperDxf';
-import { RESOLUTION_REL } from '../../math/tolerances/basis';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /** A group: its code and its value as written. */
 interface Group { code: number; value: string }
@@ -61,15 +62,27 @@ const all = (e: RawEntity, code: number): number[] => e.groups.filter((g) => g.c
 /** An MTEXT code that takes a value up to `;`: font, height, color, alignment, tracking, width, paragraph… */
 const MTEXT_VALUE_CODES = new Set('ACcFfHQTWpa'.split(''));
 
+/** AutoCAD's control codes, `%%` and a letter, as the symbols they stand for. */
+const CONTROL_SYMBOLS: Record<string, string> = { d: '°', p: '±', c: 'Ø', '%': '%' };
+
 /**
- * MTEXT's text as plain text: `\P` and `\N` (paragraph, column) a new line,
- * `\~` a space, a stacked fraction `\Sa^b;` as `a/b`, `\\`, `\{` and `\}`
- * the character, and the formatting codes and grouping braces left out.
+ * A string from the file as plain text, read left to right in one pass:
+ * `\U+XXXX` the character, AutoCAD's control codes (`%%d`, `%%p`, `%%c`,
+ * `%%%`) the symbols they stand for, and in MTEXT (`mtext`) `\P` and `\N`
+ * (paragraph, column) a new line, `\~` a space, a stacked fraction
+ * `\Sa^b;` as `a/b`, `\\`, `\{` and `\}` the character, and the
+ * formatting codes and grouping braces left out. One pass, so what one
+ * escape gives is never read as the start of another: `%%%d` is a percent
+ * sign and a d, and in MTEXT `\\U+0041` a backslash and `U+0041`.
  */
-function plainMtext(t: string): string {
+function readString(t: string, mtext = false): string {
     let out = '';
     for (let i = 0; i < t.length; i++) {
         const ch = t[i];
+        const unicode = ch === '\\' ? /^U\+([0-9A-Fa-f]{4})/.exec(t.slice(i + 1, i + 7)) : null;
+        if (unicode) { out += String.fromCharCode(parseInt(unicode[1], 16)); i += 6; continue; }
+        if (ch === '%' && t[i + 1] === '%' && (t[i + 2] ?? '').toLowerCase() in CONTROL_SYMBOLS) { out += CONTROL_SYMBOLS[t[i + 2].toLowerCase()]; i += 2; continue; }
+        if (!mtext) { out += ch; continue; }
         if (ch === '{' || ch === '}') continue;
         if (ch !== '\\' || i + 1 >= t.length) { out += ch; continue; }
         const code = t[++i];
@@ -84,13 +97,6 @@ function plainMtext(t: string): string {
         } else if (!'LlOoKkX'.includes(code)) out += `\\${code}`;
     }
     return out;
-}
-
-/** A string from the file: `\U+XXXX` escapes read, MTEXT formatting left out. */
-function readString(s: string, mtext = false): string {
-    let t = s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-    if (mtext) t = plainMtext(t);
-    return t.replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%[cC]/g, 'Ø').replace(/%%%/g, '%');
 }
 
 /**
@@ -127,9 +133,9 @@ function placedArc(m: Placement, layer: string, center: DxfPoint, r: number, sta
         // A point at angle θ goes to angle turn ± θ.
         const at = (th: number) => (mirror ? turn - th : turn + th);
         const a0 = mirror ? at(start + sweep) : at(start);
-        return curveEntities({ kind: 'arc', center: c, radius: r * s, startAngle: a0, sweepAngle: sweep }, layer) ?? [];
+        return curveEntities(pageArc(c, r * s, a0, sweep), layer) ?? [];
     }
-    const curve: PageCurve = { kind: 'ellipse', center: apply(m, center), axisU: applyVector(m, [r, 0]), axisV: applyVector(m, [0, r]), startAngle: start, sweepAngle: sweep };
+    const curve: PageCurve = pageEllipse(apply(m, center), applyVector(m, [r, 0]), applyVector(m, [0, r]), start, sweep);
     return curveEntities(curve, layer) ?? [];
 }
 
@@ -182,9 +188,26 @@ const skip = (ctx: Context, what: string) => { ctx.skipped[what] = (ctx.skipped[
 /** The longest chain of nested INSERTs followed: deeper is taken for a block that inserts itself. */
 const MAX_BLOCK_DEPTH = 64;
 
+/**
+ * Whether group `code` holds a real number: coordinates (10–39), distances,
+ * scales and angles (40–59), more reals (110–149), the extrusion
+ * (210–239), and extended data reals (1010–1059).
+ */
+const isRealCode = (code: number): boolean =>
+    (code >= 10 && code <= 59) || (code >= 110 && code <= 149) || (code >= 210 && code <= 239) || (code >= 1010 && code <= 1059);
+
+/**
+ * Whether a real-number group of `e` (or of a VERTEX after it) is not a
+ * finite number: an infinity, a NaN, or text that is not a number. Such an
+ * entity is left out and counted, never read with the bad value replaced.
+ */
+const holdsBadNumber = (e: RawEntity, vertices: readonly RawEntity[] = []): boolean =>
+    [e, ...vertices].some((r) => r.groups.some((g) => isRealCode(g.code) && !(g.value.trim() !== '' && Number.isFinite(Number(g.value.trim())))));
+
 /** One raw entity (with the VERTEX entities after a POLYLINE) placed by `m`, as drawing entities. */
 function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLayer: string, ctx: Context): DxfEntity[] {
     if (numOf(e, 67) === 1) { skip(ctx, 'paper space'); return []; }
+    if (holdsBadNumber(e, vertices)) { skip(ctx, `${e.type} (a number that is not finite)`); return []; }
     const own = readString(first(e, 8) ?? '0');
     // An entity on layer 0 inside a block takes the layer of the INSERT that places it.
     const layer = own === '0' && ctx.depth > 0 ? parentLayer : own;
@@ -224,7 +247,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
             }
             let sweep = ((t - s) % TURN + TURN) % TURN;
             if (sweep === 0) sweep = TURN;
-            const curve: PageCurve = { kind: 'ellipse', center: apply(m, center), axisU: applyVector(m, major), axisV: applyVector(m, minor), startAngle: s, sweepAngle: sweep };
+            const curve: PageCurve = pageEllipse(apply(m, center), applyVector(m, major), applyVector(m, minor), s, sweep);
             return curveEntities(curve, layer) ?? [];
         }
         case 'SPLINE': {
@@ -363,7 +386,7 @@ export function readDxfText(source: string): DxfReadOutcome {
             i = j;
         }
     }
-    if (!sections.has('ENTITIES')) return { ok: false, message: 'no ENTITIES section: not a DXF drawing' };
+    if (!sections.has('ENTITIES')) return { ok: false, message: sentences(say('unreadable#no-entities')) };
 
     const header = sections.get('HEADER') ?? [];
     let version = 'unknown', units: DxfUnits = 'unitless';
@@ -393,7 +416,8 @@ export function readDxfText(source: string): DxfReadOutcome {
     const ctx: Context = { blocks: new Map(), skipped: {}, depth: 0 };
     let current: { name: string; base: DxfPoint; entities: RawEntity[] } | null = null;
     for (const e of split(sections.get('BLOCKS') ?? [])) {
-        if (e.type === 'BLOCK') current = { name: first(e, 2) ?? '', base: [numOf(e, 10), numOf(e, 20)], entities: [] };
+        // A block whose base is not a finite point is not kept: an INSERT of it reads as one of no such block.
+        if (e.type === 'BLOCK') current = holdsBadNumber(e) ? null : { name: first(e, 2) ?? '', base: [numOf(e, 10), numOf(e, 20)], entities: [] };
         else if (e.type === 'ENDBLK') { if (current) ctx.blocks.set(current.name, current); current = null; }
         else current?.entities.push(e);
     }

@@ -14,6 +14,8 @@
  * @module
  */
 
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { shiftPageCurve } from './PageCurves';
 import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, type SheetSide } from '../folding/BendAllowance';
 import type { Pattern, PatternEdge, PatternIsland, PatternPiece, Point2 } from './Unfolding';
@@ -80,8 +82,8 @@ export type ThickPatternResult =
     };
 
 const MESSAGES = {
-    'hem-mold-line': 'A closed hem has no mold line; draw the part as a sheet and fold it.',
-    'curved-fold': 'This fold is not between straight edges, so it has no straight mold line to measure from.',
+    'hem-mold-line': sentencesAtLoad(say('layOutNet/hem-mold-line')),
+    'curved-fold': sentencesAtLoad(say('layOutNet/curved-fold')),
 } as const;
 
 type Refusal = Extract<ThickPatternResult, { ok: false }>;

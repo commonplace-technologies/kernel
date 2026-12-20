@@ -118,6 +118,62 @@ export interface ServerOptions {
     tools: readonly ToolDefinition[];
     resources?: readonly Resource[];
     prompts?: readonly Prompt[];
+    /**
+     * The ids that name things now, by kind. Given, every id field of a
+     * listed tool carries them as an `enum`, so a client that decodes
+     * against the schema can only name a thing that exists; the server
+     * then says the tool list changed after every edit. Off when left out.
+     */
+    ids?: () => IdsNow;
+}
+
+/** The ids that name things now, by kind (see {@link ServerOptions.ids}). */
+export interface IdsNow {
+    /** The ids of every face. */
+    readonly faces: readonly string[];
+    /** The ids of every edge, each edge once. */
+    readonly edges: readonly string[];
+    /** The ids of every vertex. */
+    readonly vertices: readonly string[];
+}
+
+/** A message the server sends unasked: a JSON-RPC notification, with no id and no answer. */
+export interface JsonRpcNotification {
+    /** Always `'2.0'`. */
+    readonly jsonrpc: '2.0';
+    /** What the server is telling the client, such as `notifications/tools/list_changed`. */
+    readonly method: string;
+}
+
+/** Which ids a field takes, read off its name: faces, edges, vertices, or any entity. */
+function idKindOf(field: string): keyof IdsNow | 'entities' | null {
+    if (/(^|[a-z])(f|F)aceIds?$/.test(field)) return 'faces';
+    if (/(^|[a-z])(e|E)dgeIds?$/.test(field)) return 'edges';
+    if (/(^|[a-z])(v|V)ertexIds?$/.test(field)) return 'vertices';
+    if (/^entityIds?$/.test(field)) return 'entities';
+    return null;
+}
+
+/** `schema` with an `enum` of the ids now on every id field, at any depth. */
+function withIdEnums(schema: unknown, ids: IdsNow): unknown {
+    if (Array.isArray(schema)) return schema.map((s) => withIdEnums(s, ids));
+    if (!schema || typeof schema !== 'object') return schema;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(schema as Record<string, unknown>)) out[key] = withIdEnums(value, ids);
+    const properties = out.properties as Record<string, Record<string, unknown>> | undefined;
+    if (properties) {
+        for (const [field, property] of Object.entries(properties)) {
+            const kind = idKindOf(field);
+            if (!kind) continue;
+            const names = kind === 'entities' ? [...ids.faces, ...ids.edges, ...ids.vertices] : ids[kind];
+            if (names.length === 0) continue;
+            if (property.type === 'string') properties[field] = { ...property, enum: [...names] };
+            else if (property.type === 'array' && (property.items as { type?: string } | undefined)?.type === 'string') {
+                properties[field] = { ...property, items: { ...(property.items as object), enum: [...names] } };
+            }
+        }
+    }
+    return out;
 }
 
 const PARSE_ERROR = -32700;
@@ -135,7 +191,7 @@ function inputSchemaOf(schema: z.ZodType): Record<string, unknown> {
 }
 
 /** A zod error as sentences an agent can act on. */
-export function describeIssues(error: z.ZodError): string {
+function describeIssues(error: z.ZodError): string {
     return error.issues
         .map((i) => `${i.path.length > 0 ? i.path.join('.') : 'input'}: ${i.message}`)
         .join('; ');
@@ -147,6 +203,7 @@ export class McpServer {
     private readonly listedTools: unknown[];
 
     private readonly options: ServerOptions;
+    private readonly notifications: JsonRpcNotification[] = [];
 
     constructor(options: ServerOptions) {
         this.options = options;
@@ -185,6 +242,15 @@ export class McpServer {
         }
     }
 
+    /**
+     * The notifications the server has to send since this was last called
+     * (with {@link ServerOptions.ids}, that the tool list changed): the
+     * transport writes them after the response.
+     */
+    takeNotifications(): JsonRpcNotification[] {
+        return this.notifications.splice(0);
+    }
+
     /** Parse one line of the stdio transport and answer it. */
     async handleLine(line: string): Promise<JsonRpcResponse | null> {
         let message: unknown;
@@ -205,7 +271,7 @@ export class McpServer {
                 return {
                     protocolVersion,
                     capabilities: {
-                        tools: { listChanged: false },
+                        tools: { listChanged: this.options.ids !== undefined },
                         ...(resources.length > 0 ? { resources: { subscribe: false, listChanged: false } } : {}),
                         ...(prompts.length > 0 ? { prompts: { listChanged: false } } : {}),
                     },
@@ -218,10 +284,18 @@ export class McpServer {
             case 'notifications/initialized':
             case 'notifications/cancelled':
                 return {};
-            case 'tools/list':
-                return { tools: this.listedTools };
-            case 'tools/call':
-                return this.callTool(params);
+            case 'tools/list': {
+                const ids = this.options.ids?.();
+                return { tools: ids ? this.listedTools.map((t) => withIdEnums(t, ids)) : this.listedTools };
+            }
+            case 'tools/call': {
+                const result = await this.callTool(params);
+                const tool = this.tools.get(String(params.name));
+                if (this.options.ids && !result.isError && tool && !tool.readOnly) {
+                    this.notifications.push({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+                }
+                return result;
+            }
             case 'resources/list':
                 return {
                     resources: resources.map((r) => ({ uri: r.uri, name: r.name, title: r.title, description: r.description, mimeType: r.mimeType })),
@@ -253,11 +327,17 @@ export class McpServer {
         const tool = typeof params.name === 'string' ? this.tools.get(params.name) : undefined;
         if (!tool) throw new RpcError(INVALID_PARAMS, `No tool ${String(params.name)}.`);
         const parsed = tool.input.safeParse(params.arguments ?? {});
-        if (!parsed.success) return errorResult(`Invalid input for ${tool.name}: ${describeIssues(parsed.error)}`, { code: 'invalid-input' });
+        if (!parsed.success) {
+            const message = `Invalid operands for ${tool.name}: ${describeIssues(parsed.error)}`;
+            return errorResult(message, { code: 'invalid-operands', message, kind: 'operands' });
+        }
         try {
             return await tool.run(parsed.data);
         } catch (error) {
-            return errorResult(`${tool.name} failed: ${error instanceof Error ? error.message : String(error)}`, { code: 'failed' });
+            const message = `${tool.name} failed inside the kernel.`;
+            return errorResult(`${message} (${error instanceof Error ? error.message : String(error)})`, {
+                code: 'threw', message, kind: 'internal', cause: error instanceof Error ? error.message : String(error),
+            });
         }
     }
 }

@@ -5,16 +5,16 @@
  * read says why.
  */
 import { describe, expect, it } from 'vitest';
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { kernelQuery } from '../../half-edge/KernelQuery';
-import { validateMesh } from '../../half-edge/MeshValidator';
-import { readFoldSheet } from '../../folding/FoldSheet';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
+import { readFoldSheet } from '@commonplace-technologies/kernel/step-support';
 import { halvedSquare, miuraSheet } from '../../folding/FoldSheet.testutil';
 import { planFold } from '../../folding/planFold';
 import { FOLD_UNITLESS_SIDE_MM, FoldReadError, foldToImportIR, sheetToFold, type FoldDocument } from './FoldFile';
 import { buildFold } from './foldIO';
-import { FOLD_CURVED_SIDE, foldTextFor } from './foldIO';
-import { HalfEdgeMesh as Mesh } from '../../half-edge/HalfEdgeMesh';
+import { foldCurvedSide, foldTextFor } from './foldIO';
+import { HalfEdgeMesh as Mesh } from '@commonplace-technologies/kernel/step-support';
 import { drawBulgingSheet } from '../../folding/FoldSheet.curved.testutil';
 import { threeFolds } from '../../folding/FoldSequence.testutil';
 import { FOLD_STEPS_LOST, foldHistory, storedFoldSteps } from '../../folding/FoldSequence';
@@ -181,11 +181,16 @@ describe('FOLD export', () => {
         // Laid flat again, every crease keeps its length and the pattern its shape.
         const sheet = readFoldSheet(kernelQuery(f.mesh)!, q.faceIds());
         if (!sheet.ok) throw new Error(sheet.reason);
-        for (const [a, b] of doc.edges_vertices!) {
-            const was = Math.hypot(flat[a * 3] - flat[b * 3], flat[a * 3 + 1] - flat[b * 3 + 1], flat[a * 3 + 2] - flat[b * 3 + 2]);
-            const now = Math.hypot(doc.vertices_coords![a][0] - doc.vertices_coords![b][0], doc.vertices_coords![a][1] - doc.vertices_coords![b][1]);
-            expect(now).toBeCloseTo(was, 6);
-        }
+        // The file numbers vertices its own way: the edges' lengths, sorted, are the sheet's.
+        const sides = new Map<string, [number, number]>();
+        for (const loop of f.sheet.panelVertices) loop.forEach((a, i) => {
+            const b = loop[(i + 1) % loop.length];
+            sides.set(a < b ? `${a},${b}` : `${b},${a}`, [a, b]);
+        });
+        const was = [...sides.values()].map(([a, b]) => Math.hypot(flat[a * 3] - flat[b * 3], flat[a * 3 + 1] - flat[b * 3 + 1], flat[a * 3 + 2] - flat[b * 3 + 2])).sort((x, y) => x - y);
+        const now = doc.edges_vertices!.map(([a, b]) => Math.hypot(doc.vertices_coords![a][0] - doc.vertices_coords![b][0], doc.vertices_coords![a][1] - doc.vertices_coords![b][1])).sort((x, y) => x - y);
+        expect(now).toHaveLength(was.length);
+        now.forEach((l, i) => expect(l).toBeCloseTo(was[i], 6));
         // Read back flat, with the marks it had.
         const back = built(doc);
         expect(back.mesh.faces.size).toBe(f.mesh.faces.size);
@@ -262,7 +267,7 @@ describe('FOLD and curved sides', () => {
     it('does not write a sheet with a curved side, and says why', () => {
         const mesh = new Mesh();
         drawBulgingSheet(mesh);
-        expect(foldTextFor(mesh, new Set(), {})).toEqual({ ok: false, message: FOLD_CURVED_SIDE });
+        expect(foldTextFor(mesh, new Set(), {})).toEqual({ ok: false, message: foldCurvedSide() });
     });
 });
 
@@ -338,6 +343,6 @@ describe('a fold sequence through FOLD', () => {
         e.foldSteps = [...e.foldSteps!, 10];
         const lost = foldTextFor(mesh, new Set(), {});
         expect(lost.ok && lost.note).toBe(FOLD_STEPS_LOST);
-        expect(lost.ok && JSON.parse(lost.text).file_frames.map((f: { frame_title: string }) => f.frame_title)).toEqual(['Folded']);
+        expect(lost.ok && JSON.parse(lost.text).file_frames.map((f: { frame_title: string }) => f.frame_title)).toEqual(['Step 1']);
     });
 });

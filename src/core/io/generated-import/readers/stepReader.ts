@@ -40,14 +40,16 @@
  * Loaded with the import, off first paint.
  * @internal
  */
-import { partArgs, readStepFile, type StepEntity, type StepFile, type StepValue } from '../../StepFile';
-import type { ImportDefinition, ImportFace, ImportIR, ImportInstance, ImportLayer, ImportLengthUnit, ImportShell, Vec3 } from '../ImportIR';
+import { bool, listOf, num, partArgs, readStepFile, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '../../StepFile';
+import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportIR, type ImportInstance, type ImportLayer, type ImportLengthUnit, type ImportShell, type Vec3 } from '../ImportIR';
 import type { AdapterLedgerEntry } from '../ledger';
 import { hairVertices } from './stepHairEdges';
 import { StepBrep } from './stepBrep';
-import { UNIT_ZERO } from '../../../math/tolerances/basis';
-import { StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
+import { pointsDiagonal, StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
+import { say, sentences } from '../../../messages/say';
+import { sampledFallback } from '../sampledFallback';
+import { stepFaceSources } from './stepFaceSources';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -164,6 +166,8 @@ const REPRESENTATIONS = [
 /** AP242 tessellated items read as triangles (S5). */
 const TESSELLATED_BODIES = ['TESSELLATED_SOLID', 'TESSELLATED_SHELL'];
 const TESSELLATED_FACES = ['TRIANGULATED_FACE', 'COMPLEX_TRIANGULATED_FACE', 'TRIANGULATED_SURFACE_SET', 'COMPLEX_TRIANGULATED_SURFACE_SET'];
+/** The items of a shape representation read as bodies. */
+const BODY_ITEMS = ['MANIFOLD_SOLID_BREP', 'BREP_WITH_VOIDS', 'SHELL_BASED_SURFACE_MODEL', 'FACETED_BREP', ...TESSELLATED_BODIES, ...TESSELLATED_FACES];
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
@@ -186,26 +190,13 @@ function inverseRigid(m: number[]): number[] {
     return out;
 }
 
-const refId = (v: StepValue | undefined): number | null => (v?.k === 'ref' ? v.id : null);
-const bool = (v: StepValue | undefined): boolean => !(v?.k === 'enum' && v.v === 'F');
-const listOf = (v: StepValue | undefined): readonly StepValue[] => (v?.k === 'list' ? v.items : []);
-const str = (v: StepValue | undefined): string => (v?.k === 'str' ? v.v : '');
-/** A measure's number, bare or typed (`VOLUME_MEASURE(1.E3)`). */
-const measure = (v: StepValue | undefined): number | null =>
-    v?.k === 'num' ? v.v : v?.k === 'typed' && v.args[0]?.k === 'num' ? v.args[0].v : null;
-
-/** The IR units nearest the file's: an exact match, or meters with the coordinates scaled. */
-const UNIT_METERS: [ImportLengthUnit, number][] = [['mm', 0.001], ['cm', 0.01], ['m', 1], ['in', 0.0254], ['ft', 0.3048]];
-const PREFIX: Record<string, number> = Object.fromEntries(Object.entries({
-    EXA: 18, PETA: 15, TERA: 12, GIGA: 9, MEGA: 6, KILO: 3, HECTO: 2, DECA: 1, DECI: -1, CENTI: -2, MILLI: -3, MICRO: -6, NANO: -9, PICO: -12,
-}).map(([name, power]) => [name, 10 ** power]));
 
 /** Meters per length unit of `u` (an `SI_UNIT` or a `CONVERSION_BASED_UNIT` over one), or null. */
 function metersPer(file: StepFile, u: StepEntity, depth = 0): number | null {
     if (depth > 4 || !partArgs(u, 'LENGTH_UNIT')) return null;
     const si = partArgs(u, 'SI_UNIT');
     if (si) {
-        const prefix = si[0]?.k === 'enum' ? PREFIX[si[0].v] ?? 1 : 1;
+        const prefix = si[0]?.k === 'enum' ? SI_PREFIX[si[0].v] ?? 1 : 1;
         return si[1]?.k === 'enum' && si[1].v === 'METRE' ? prefix : null;
     }
     const conv = partArgs(u, 'CONVERSION_BASED_UNIT');
@@ -225,7 +216,7 @@ function metersPer(file: StepFile, u: StepEntity, depth = 0): number | null {
 function radiansPer(file: StepFile, u: StepEntity, depth = 0): number | null {
     if (depth > 4 || !partArgs(u, 'PLANE_ANGLE_UNIT')) return null;
     const si = partArgs(u, 'SI_UNIT');
-    if (si) return si[1]?.k === 'enum' && si[1].v === 'RADIAN' ? (si[0]?.k === 'enum' ? PREFIX[si[0].v] ?? 1 : 1) : null;
+    if (si) return si[1]?.k === 'enum' && si[1].v === 'RADIAN' ? (si[0]?.k === 'enum' ? SI_PREFIX[si[0].v] ?? 1 : 1) : null;
     const conv = partArgs(u, 'CONVERSION_BASED_UNIT');
     const m = conv && refId(conv[1]) !== null ? file.get(refId(conv[1])!) : undefined;
     if (!m) return null;
@@ -271,12 +262,16 @@ function uncertaintyOf(file: StepFile, ctx: StepEntity): number {
  * A B-rep body's shells, each read by its own {@link StepBrep} (a solid's
  * outer shell and voids by one), `lenient` as that takes it.
  */
-function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, lenient: boolean): { shells: ImportShell[]; readers: StepBrep[] } {
+function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, lenient: boolean, skip?: ReadonlySet<number>): { shells: ImportShell[]; readers: StepBrep[] } {
+    const read = (reader: StepBrep, fv: StepValue, flip?: boolean): void => {
+        const id = refId(fv);
+        if (!(skip && id !== null && skip.has(id))) reader.face(fv, flip);
+    };
     if (e.type === 'SHELL_BASED_SURFACE_MODEL') {
         const readers = listOf(e.args[1]).map((sh) => {
             const reader = new StepBrep(g, tol, radians, lenient), faces = listOf(g.entity(sh, 'shell').args[1]);
             reader.hairs = hairVertices(g, faces);
-            for (const fv of faces) reader.face(fv);
+            for (const fv of faces) read(reader, fv);
             return reader;
         });
         return { shells: readers.map((r) => r.shell()), readers };
@@ -288,9 +283,107 @@ function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, 
         let flip = false;
         if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
         // A void's shell given turned over (as ISO 10303-42 has it, facing into the void): each face read turned.
-        for (const fv of listOf(shell.args[1])) reader.face(fv, flip);
+        for (const fv of listOf(shell.args[1])) read(reader, fv, flip);
     }
     return { shells: [reader.shell()], readers: [reader] };
+}
+
+/** Up to this share of a body's faces may be laid as facets to read the rest exactly; past it the whole body is. */
+const MAX_LEFT_OUT_SHARE = 0.5;
+/** Re-reads of a body, each leaving out one more face an error names, before it is laid as facets whole: each re-read costs a whole body's read. */
+const MAX_NAMED_ROUNDS = 8;
+
+/** A body's faces, each with whether its shell is given turned over. */
+function bodyFaces(g: StepGeometry, e: StepEntity): [StepValue, boolean][] {
+    const faces: [StepValue, boolean][] = [];
+    if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const sh of listOf(e.args[1])) for (const fv of listOf(g.entity(sh, 'shell').args[1])) faces.push([fv, false]);
+    else for (const sh of [e.args[1], ...(e.type === 'BREP_WITH_VOIDS' ? listOf(e.args[2]) : [])]) {
+        let shell = g.entity(sh, 'CLOSED_SHELL'), flip = false;
+        if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
+        for (const fv of listOf(shell.args[1])) faces.push([fv, flip]);
+    }
+    return faces;
+}
+
+/**
+ * A body whose strict read stops, read exactly but for the few faces that
+ * stop it: each face is read alone, strictly and held to the body's size;
+ * those that fail alone are left out of a strict read of the body and laid
+ * as their own facets instead (`facesAlone`). The shells come back open
+ * where those faces were, the facets beside them. `undefined` when more
+ * than `MAX_LEFT_OUT_SHARE` of the faces fail, none does, or the body
+ * still does not read without them: the caller lays the whole body as
+ * facets then.
+ */
+function readBrepLeavingOut(g: StepGeometry, e: StepEntity, tol: number, radians: number, lost: { n: number; of: number }, named?: number): { shells: ImportShell[]; readers: StepBrep[]; facets: ImportFace[] } | undefined {
+    const faces = bodyFaces(g, e);
+    const bodySize = bodySizeOf(g, faces, tol, radians);
+    const cap = Math.floor(MAX_LEFT_OUT_SHARE * faces.length);
+    const skip = new Set<number>(), left: [StepValue, boolean][] = [];
+    for (const [fv, flip] of faces) {
+        const id = refId(fv);
+        if (id === null) return undefined;
+        try {
+            const reader = new StepBrep(g, tol, radians, false, bodySize);
+            reader.hairs = hairVertices(g, [fv]);
+            reader.face(fv, flip);
+            reader.shell();
+        } catch {
+            skip.add(id);
+            left.push([fv, flip]);
+            if (skip.size > cap) return undefined;
+        }
+    }
+    // The face the whole body's read stopped at, where that read named one and it reads alone.
+    const first = named === undefined || skip.has(named) ? undefined : faces.find(([fv]) => refId(fv) === named);
+    if (first) { skip.add(named!); left.push(first); }
+    if (!skip.size || skip.size > cap) return undefined;
+    // A face that reads alone may still fail beside the others (its edges split where they meet theirs): the
+    // error names it, and it is left out too, until the rest reads or the share left out passes the cap.
+    const byId = new Map(faces.map(([fv, flip]) => [refId(fv), [fv, flip] as [StepValue, boolean]]));
+    for (let round = 0; ; round++) {
+        try {
+            const got = readBrep(g, e, tol, radians, false, skip);
+            return { ...got, facets: laidAlone(g, left, tol, radians, bodySize, lost) };
+        } catch (err) {
+            const next = err instanceof StepUnsupported ? err.face : undefined;
+            const face = next === undefined ? undefined : byId.get(next);
+            if (!face || skip.has(next!) || skip.size >= cap || round >= MAX_NAMED_ROUNDS) return undefined;
+            skip.add(next!);
+            left.push(face);
+        }
+    }
+}
+
+/** The diagonal of the box of a body's faces' corners. */
+function bodySizeOf(g: StepGeometry, faces: readonly [StepValue, boolean][], tol: number, radians: number): number {
+    const corners: Vec3[] = [];
+    for (const [fv, flip] of faces) {
+        const reader = new StepBrep(g, tol, radians, true);
+        try { reader.face(fv, flip); } catch { /* its corners read before it stopped still count */ }
+        for (const p of reader.vertices) corners.push(p);
+    }
+    return pointsDiagonal(corners);
+}
+
+/** Each face read alone, leniently, as its facets; one that cannot be read even so is counted lost. */
+function laidAlone(g: StepGeometry, faces: readonly [StepValue, boolean][], tol: number, radians: number, bodySize: number, lost: { n: number; of: number }): ImportFace[] {
+    const out: ImportFace[] = [];
+    for (const [fv, flip] of faces) {
+        try {
+            const reader = new StepBrep(g, tol, radians, true, bodySize);
+            reader.hairs = hairVertices(g, [fv]);
+            reader.face(fv, flip);
+            const h = reader.shell();
+            for (const f of sampledFallback(h)) out.push(f);
+            lost.n += unlaid(h);
+            lost.of += h.faces.length;
+        } catch {
+            lost.n++;
+            lost.of++;
+        }
+    }
+    return out;
 }
 
 /**
@@ -320,31 +413,16 @@ function unlaid(h: ImportShell): number {
 /**
  * A body whose faces do not assemble into a shell even read leniently:
  * each face read alone, as a sheet, and its facets kept,
- * which weld where the faces met when the part is built. None when a face
- * cannot be read even alone: the body is refused, not brought in short.
+ * which weld where the faces met when the part is built. A face that
+ * cannot be read even alone is counted lost, as a face its fallback lays
+ * no facet for is (`unlaid`): the caller refuses the body when most of its
+ * faces are lost, and otherwise brings it in with the loss said.
  * @internal
  */
 export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians: number, lost = { n: 0, of: 0 }): ImportFace[] {
-    const faces: [StepValue, boolean][] = [];
-    if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const sh of listOf(e.args[1])) for (const fv of listOf(g.entity(sh, 'shell').args[1])) faces.push([fv, false]);
-    else for (const sh of [e.args[1], ...(e.type === 'BREP_WITH_VOIDS' ? listOf(e.args[2]) : [])]) {
-        let shell = g.entity(sh, 'CLOSED_SHELL'), flip = false;
-        if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
-        for (const fv of listOf(shell.args[1])) faces.push([fv, flip]);
-    }
-    const out: ImportFace[] = [];
-    for (const [fv, flip] of faces) {
-        try {
-            const reader = new StepBrep(g, tol, radians, true);
-            reader.hairs = hairVertices(g, [fv]);
-            reader.face(fv, flip);
-            const h = reader.shell();
-            out.push(...h.fallback);
-            lost.n += unlaid(h);
-            lost.of += h.faces.length;
-        } catch { return []; }
-    }
-    return out;
+    // The body's size, from every face's corners: each face alone is judged against the body's tolerances, not its own.
+    const faces = bodyFaces(g, e);
+    return laidAlone(g, faces, tol, radians, bodySizeOf(g, faces, tol, radians), lost);
 }
 
 function facetedFaces(g: StepGeometry, shell: StepEntity): ImportFace[] {
@@ -425,10 +503,12 @@ export function readStep(bytes: Uint8Array): StepRead {
     const file = readStepFile(new TextDecoder().decode(bytes));
     const { meters, radians, uncertainty, basis } = unitsOf(file);
     // Keep the file's unit when the IR has it; otherwise write meters.
-    const named = UNIT_METERS.find(([, m]) => Math.abs(m - meters) <= UNIT_ZERO * m);
-    const unit: ImportLengthUnit = named ? named[0] : 'm';
+    const named = namedLengthUnit(meters);
+    const unit: ImportLengthUnit = named ?? 'm';
     const scale = named ? 1 : meters;
     const g = new StepGeometry(file, scale);
+    // Where the file says a face's surface came from (the kernel's own writer adds it): kept on the built face.
+    g.faceSources = stepFaceSources(file, meters / scale, (u) => metersPer(file, u));
     const tol = uncertainty * scale;
     const stats: Writable<StepStats> = {
         solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, coloredBodies: 0, coloredFaces: 0,
@@ -516,8 +596,11 @@ export function readStep(bytes: Uint8Array): StepRead {
     /** Each shape's bodies read, and its tessellated items, read once every B-rep has been. */
     const read = new Map<number, { shells: ImportShell[]; sheets: ImportShell[]; faces: ImportFace[]; tessellated: StepEntity[] }>();
     const lostOf = new Map<number, number>(); // faces a faceted body's fallback could not lay, by shape
+    const laidFaces = { count: 0, why: new Set<string>() }; // faces laid as facets beside an exact body (readBrepLeavingOut)
     /** B-reps (and their shells) read, and refused: what a tessellated body's link names. */
     const readBodies = new Set<number>(), refusedBodies = new Set<number>();
+    /** Surface models read (and their shells): what a layer names when it holds a shape's surfaces apart from its solid. */
+    const sheetBodies = new Set<number>();
     /** The B-reps (or shells) a tessellated item says it was made from: its triangles stand in for one refused. */
     const linkedFromTessellation = new Set<number>();
     for (const t of [...TESSELLATED_BODIES, ...TESSELLATED_FACES]) for (const e of file.ofType(t)) {
@@ -540,6 +623,9 @@ export function readStep(bytes: Uint8Array): StepRead {
             for (const item of listOf(r.args[1])) {
                 const e = refId(item) !== null ? file.get(refId(item)!) : undefined;
                 if (!e || bodyShape.has(e.id)) continue;
+                // Only a body (or a placement of another shape) is read: a construction plane, a sketch or
+                // an axis beside it is not, and is no body's, so a layer that holds it holds no body.
+                if (e.type !== 'MAPPED_ITEM' && !BODY_ITEMS.includes(e.type)) continue;
                 if (e.type !== 'MAPPED_ITEM') bodyShape.set(e.id, shape);
                 if (TESSELLATED_BODIES.includes(e.type) || TESSELLATED_FACES.includes(e.type)) { tessellated.push(e); continue; }
                 const body = [e.id, ...(e.type === 'MANIFOLD_SOLID_BREP' || e.type === 'BREP_WITH_VOIDS' ? [refId(e.args[1])] : e.type === 'SHELL_BASED_SURFACE_MODEL' ? listOf(e.args[1]).map(refId) : [])]
@@ -555,24 +641,38 @@ export function readStep(bytes: Uint8Array): StepRead {
                             // A body the caps refuse comes in as its own facets, with the reason, unless the
                             // file's triangles stand in for it. Anything else that stops it (or stops this) refuses it.
                             if (!(err instanceof StepUnsupported) || body.some((b) => linkedFromTessellation.has(b))) throw err;
-                            let fallback: ImportFace[];
+                            // Exact without the few faces that stop it, when that is all: the rest stays exact.
                             const lost = { n: 0, of: 0 };
+                            const kept = readBrepLeavingOut(g, e, shapeTol, radians, lost, err.face);
+                            if (kept) {
+                                if (lost.n) lostOf.set(shape, (lostOf.get(shape) ?? 0) + lost.n);
+                                shells.push(...kept.shells.map(withOwn));
+                                for (const f of kept.facets) faces.push(f);
+                                for (const b of body) readBodies.add(b);
+                                stats.solids++;
+                                laidFaces.count += lost.of - lost.n;
+                                laidFaces.why.add(err.message);
+                                continue;
+                            }
+                            let fallback: ImportFace[];
                             try {
                                 const hs = readBrep(g, e, shapeTol, radians, true).shells;
-                                fallback = hs.flatMap((h) => h.fallback);
+                                fallback = hs.flatMap(sampledFallback);
                                 for (const h of hs) { lost.n += unlaid(h); lost.of += h.faces.length; }
                             } catch { fallback = facesAlone(g, e, shapeTol, radians, lost); }
                             // Most of the body's faces not laid is not the part: refused. A few lost are counted and said.
                             if (2 * lost.n > lost.of) throw err;
                             if (lost.n) lostOf.set(shape, (lostOf.get(shape) ?? 0) + lost.n);
                             if (!fallback.length) throw err;
-                            faces.push(...fallback);
+                            // One at a time: a finely faceted body's facets are more than a call's arguments may be.
+                            for (const f of fallback) faces.push(f);
                             stats.facetedBodies[err.entity] = (stats.facetedBodies[err.entity] ?? 0) + 1;
                             stats.facetedWhy[err.entity] ??= err.message;
                             continue;
                         }
                         (e.type === 'SHELL_BASED_SURFACE_MODEL' ? sheets : shells).push(...got.shells.map(withOwn));
                         for (const b of e.type === 'SHELL_BASED_SURFACE_MODEL' ? listOf(e.args[1]).map(refId).filter((x): x is number => x !== null) : body) readBodies.add(b);
+                        if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const b of body) sheetBodies.add(b);
                         for (const reader of got.readers) {
                             stats.ruledFaces += reader.ruledFaces;
                             for (const [k, n] of Object.entries(reader.cylinderCone)) stats.cylinderCone[k] = (stats.cylinderCone[k] ?? 0) + n;
@@ -683,20 +783,30 @@ export function readStep(bytes: Uint8Array): StepRead {
     };
     const hidden = new Set<number>();
     for (const inv of file.ofType('INVISIBILITY')) for (const it of listOf(inv.args[0])) if (refId(it) !== null) hidden.add(refId(it)!);
+    // The definitions a layer's item is in: where a shape's surfaces stand apart from its solid,
+    // a surface model is in the surfaces' definition only and a solid in the solid's only (a CAD
+    // writer hides its construction surfaces on a layer of their own: CTC 04's 'Fill.1').
+    const defsOfItem = (e: StepEntity | undefined): string[] => {
+        const shape = shapeOfItem(e);
+        if (shape === undefined) return [];
+        const solid = defOfShape.get(shape), sheet = sheetDefOfShape.get(shape);
+        const item = e?.type === 'STYLED_ITEM' ? undefined : e;
+        if (item && solid !== undefined && sheet !== undefined && bodyShape.has(item.id)) return [sheetBodies.has(item.id) ? sheet : solid];
+        return [solid, sheet].filter((d): d is string => d !== undefined);
+    };
     const layers: ImportLayer[] = [];
-    const layersOfShape = new Map<number, string[]>();
+    const layersOfDef = new Map<string, string[]>();
     for (const pla of file.ofType('PRESENTATION_LAYER_ASSIGNMENT')) {
-        const shapes = new Set(listOf(pla.args[2]).map((it) => shapeOfItem(ref(it))).filter((s): s is number => s !== undefined && (defOfShape.has(s) || sheetDefOfShape.has(s))));
-        if (!shapes.size) continue;
+        const defs = new Set(listOf(pla.args[2]).flatMap((it) => defsOfItem(ref(it))));
+        if (!defs.size) continue;
         const name = str(pla.args[0]) || `Layer ${layers.length + 1}`;
         let layer = layers.find((l) => l.name === name);
         if (!layer) { layer = { id: `l${layers.length}`, name }; layers.push(layer); }
         if (hidden.has(pla.id)) layer.visible = false;
-        for (const s of shapes) if (!layersOfShape.get(s)?.includes(layer.id)) layersOfShape.set(s, [...(layersOfShape.get(s) ?? []), layer.id]);
+        for (const d of defs) if (!layersOfDef.get(d)?.includes(layer.id)) layersOfDef.set(d, [...(layersOfDef.get(d) ?? []), layer.id]);
     }
-    const shapeOfDef = new Map([...defOfShape, ...sheetDefOfShape].map(([s, d]) => [d, s]));
     for (const inst of instances) {
-        const on = layersOfShape.get(shapeOfDef.get(inst.definition)!);
+        const on = layersOfDef.get(inst.definition);
         if (on?.length) inst.layers = on;
     }
 
@@ -709,29 +819,33 @@ export function readStep(bytes: Uint8Array): StepRead {
     }
     const ledger: AdapterLedgerEntry[] = [];
     if (stats.coloredBodies + stats.coloredFaces) {
-        const what = [stats.coloredBodies && `${stats.coloredBodies} bodies`, stats.coloredFaces && `${stats.coloredFaces} faces`].filter(Boolean).join(' and ');
+        const which = stats.coloredBodies && stats.coloredFaces ? 'both' : stats.coloredBodies ? 'bodies' : 'faces';
         ledger.push({ effect: 'lost', subject: 'colors', count: stats.coloredBodies + stats.coloredFaces, reversible: 'from-source',
-            detail: `The file colors ${what}; the kernel colors by tag, so they come in uncolored.` });
+            detail: sentences(say('ledger.read.step-colors', { which, bodies: stats.coloredBodies, faces: stats.coloredFaces })) });
     }
     // Tessellated bodies (S5): triangles, where a B-rep would have been exact.
     if (stats.tessellatedStandIns) {
         ledger.push({ effect: 'changed', subject: 'tessellated bodies', count: stats.tessellatedStandIns, reversible: 'from-source',
-            detail: `The file's triangles stand in for ${stats.tessellatedStandIns} B-rep${stats.tessellatedStandIns > 1 ? 's' : ''} the reader refused: faceted, not exact.` });
+            detail: sentences(say('ledger.read.step-stand-ins', { count: stats.tessellatedStandIns })) });
     }
     // Bodies the caps refused, as their own facets.
     const facetedCount = Object.values(stats.facetedBodies).reduce((a, b) => a + b, 0);
     if (facetedCount) {
         const why = Object.values(stats.facetedWhy).join('; ');
         ledger.push({ effect: 'changed', subject: 'faceted bodies', count: facetedCount, reversible: 'from-source',
-            detail: `${facetedCount} bod${facetedCount > 1 ? 'ies' : 'y'} the reader could not read exactly came in as facets (${why}): faceted, not exact.` });
+            detail: sentences(say('ledger.read.step-faceted', { count: facetedCount, why })) });
+    }
+    if (laidFaces.count) {
+        ledger.push({ effect: 'changed', subject: 'faceted faces', count: laidFaces.count, reversible: 'from-source',
+            detail: sentences(say('ledger.read.step-faces-faceted', { count: laidFaces.count, why: [...laidFaces.why].join('; ') })) });
     }
     if (stats.tessellatedBesideBrep) {
         ledger.push({ effect: 'kept', subject: 'tessellated bodies', count: stats.tessellatedBesideBrep, reversible: 'exact',
-            detail: `${stats.tessellatedBesideBrep} triangulation${stats.tessellatedBesideBrep > 1 ? 's' : ''} written beside the B-rep it was made from left out: the B-rep was read.` });
+            detail: sentences(say('ledger.read.step-triangulations', { count: stats.tessellatedBesideBrep })) });
     }
 
     // Validation properties (D7): a product's own volume, area and centroid.
-    const metersIr = named ? named[1] : 1;
+    const metersIr = named ? METERS_PER_UNIT[named] : 1;
     const shapeOfPds = (pds: StepEntity): number | undefined => {
         for (const sdr of file.ofType('SHAPE_DEFINITION_REPRESENTATION')) {
             if (refId(sdr.args[0]) !== pds.id) continue;
@@ -770,7 +884,7 @@ export function readStep(bytes: Uint8Array): StepRead {
             const e = ref(it);
             if (e?.type === 'CARTESIAN_POINT') { v.centroid = g.point(it); continue; }
             if (e?.type !== 'MEASURE_REPRESENTATION_ITEM') continue;
-            const x = measure(e.args[1]);
+            const x = num(e.args[1]);
             const kind = e.args[1]?.k === 'typed' ? e.args[1].type : '';
             if (x === null) continue;
             if (kind === 'VOLUME_MEASURE') v.volume = inIr(x, ref(e.args[2]), 3);

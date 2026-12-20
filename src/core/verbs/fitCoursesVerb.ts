@@ -22,7 +22,7 @@ import { checkCourseBend, maxCourseSize, type BendMargin, type SheetStock } from
 import { sheetStockFromMaterial, validateMaterial } from '../analysis/Material';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbResult } from './VerbCore';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -111,9 +111,9 @@ function checkStockBend(fit: CourseFitResult, stock: SheetStock, grain: 'along-c
 /** `value` read as a sheet stock, or a refusal naming why it is not one. */
 function readStock(value: unknown): SheetStock {
     const material = validateMaterial(value);
-    const stock = typeof material === 'string' ? material : sheetStockFromMaterial(material);
-    if (typeof stock === 'string') throw new VerbOperandError(`Fit Courses: ${stock}`, 'course-fit.stock');
-    return stock;
+    const stock = material.ok ? sheetStockFromMaterial(material.material) : material;
+    if (!stock.ok) throw new VerbOperandError(`Fit Courses: ${stock.error.message}`, 'course-fit.stock');
+    return stock.stock;
 }
 
 /**
@@ -144,8 +144,9 @@ export function fitCoursesInMesh(
         maxWidth: Number.isFinite(maxWidth) ? maxWidth : undefined,
     });
     if (!fit.ok) {
-        const where = fit.course !== undefined ? ` (course ${fit.course + 1})` : '';
-        throw new VerbOperandError(`Fit Courses${where}: ${fit.reason}`, fit.code);
+        if (fit.course === undefined) throw new VerbOperandError(fit.reason, fit.code);
+        const reason = sentences(fit.reason, { formatDistance: ctx.formatDistance });
+        throw new VerbOperandError(say('course-fit.in-course', { reason, course: fit.course + 1 }), fit.code);
     }
     const bends = stock ? checkStockBend(fit, stock, grain) : undefined;
     const out: FitCoursesOutcome = { courses: [] };

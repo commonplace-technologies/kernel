@@ -12,6 +12,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { closedBandReach } from '../half-edge/ClosedBandReach';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
+import { OUT_OF_RANGE } from '../half-edge/OffsetSaid';
 import { isIntrinsicDiscFace, isIntrinsicPatchFace } from '../half-edge/HostPatchCore';
 import { offsetFaceNormal, type OffsetPlan } from '../half-edge/OffsetPlan';
 import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type FaceTranslation } from '../half-edge/OffsetSurface';
@@ -33,7 +34,7 @@ import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
-import { finelyCrossingAround, selfTouchingAround } from './FineLoopCrossing';
+import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -58,7 +59,7 @@ export function canMoveFaceInPlace(face: Face): boolean {
  * edge is not one: it is carried with the move (ADR-110 Q6).
  * @internal
  */
-export function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string>[] {
+function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string>[] {
     if (!face.outerLoop) return [];
     const shell = new Set(collectShellFaces(face.outerLoop));
     const outside = new Set<string>();
@@ -75,7 +76,7 @@ export function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string
  * (`null` if it is gone).
  * @internal
  */
-export function separateSolids(mesh: HalfEdgeMesh, face: Face, others: readonly Set<string>[]): Face | null {
+function separateSolids(mesh: HalfEdgeMesh, face: Face, others: readonly Set<string>[]): Face | null {
     const own = sketchPartOf(mesh, others);
     if (!own) return face;
     mesh.fromJSON(meshUnionOfParts(own, [solidPartOf(mesh, others)]).toJSON());
@@ -142,7 +143,7 @@ export function planarFacesAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[
  * read the bent hole and enclosed 0.56 more than the kernel).
  * @internal
  */
-export function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
+function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
     if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return false;
     if (face.innerLoops.length === 0) return true;
     const n = flatFaceNormal(mesh, face);
@@ -173,7 +174,7 @@ export function moveBendsNeighbor(mesh: HalfEdgeMesh, moved: readonly Vertex[], 
  * it. Walls square to the face only stretch.
  * @internal
  */
-export function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): boolean {
+function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): boolean {
     const n = offsetFaceNormal(mesh, face);
     for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) {
         if (f === face || !planar.has(f.id)) continue;
@@ -356,7 +357,11 @@ export function executeOffsetPlan(
                 if (slid === 'refused' && joined) mesh.fromJSON(joined);
                 if (slid === 'refused' || (slid === 'done' && (!standing || stood()))) return { committed: slid === 'done', validated: false };
             }
-            if (inPlace && slantFaceInPlace(mesh, pushed, plan.distance, shear, expectClosed) && (!standing || stood())) {
+            // A straight pull moves the face along its normal: a flat wall that does not stand square to
+            // the face would tilt about its far edge, giving up the solid behind it (fuzz hunt bucket
+            // 6c970ea399, run 78). The segment below is built instead, as the inward move carves.
+            const tilts = inPlace && !sheared && leansFromMove(mesh, pushed, planarFacesAround(mesh, mesh.getFaceVertices(pushed, 'outer')));
+            if (inPlace && !tilts && slantFaceInPlace(mesh, pushed, plan.distance, shear, expectClosed) && (!standing || stood())) {
                 return { committed: true, validated: false };
             }
             {
@@ -633,8 +638,18 @@ export function executeOffsetPlan(
             // pushed along its own surface's normals.
             const rail = trimmedRailImplOrNull()?.offset;
             if (!rail) return { committed: false, validated: false };
+            const tangledBefore = finelyTangledAround(mesh, mesh.getFaceVertices(face, 'outer'));
+            const unmoved = mesh.toJSON();
             try {
                 rail.offset(mesh, face, plan.distance);
+                // A flat face beside the wall left crossing itself under rule 8g's band, its corner slid a
+                // fraction of a micron past the line it slides on (fuzz hunt bucket d288001ffe, run 73):
+                // a sliver as narrow folded out to a corner is joined; any other, the outline would change.
+                joinFoldedCorners(mesh, mesh.getFaceVertices(face, 'outer'));
+                if ([...finelyTangledAround(mesh, mesh.getFaceVertices(face, 'outer'))].some((id) => !tangledBefore.has(id))) {
+                    mesh.fromJSON(unmoved);
+                    throw outlineWouldChange();
+                }
                 return { committed: true, validated: false };
             } catch (err) {
                 if (opts.startState) restoreStart(mesh, opts.startState);
@@ -808,7 +823,7 @@ function slideFace(
     if (limit?.curvedEdge) {
         const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
         if (pushed !== 'unused') return pushed ? 'done' : 'refused';
-    } else if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, 'out of range.'), env.formatDistance, limit.t), env);
+    } else if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t), env);
     let valid = false;
     // A face around already crossing itself under the band is the model's, not this slide's.
     const crossedBefore = finelyCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'));
@@ -823,7 +838,7 @@ function slideFace(
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';
-        return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', 'out of range.'), env.formatDistance, reach), env);
+        return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, reach), env);
     }
     // A corner slid round an arc can swing a flat cap's straight seam
     // through the cap's other arc (rule 8g does not read a flat `ruled`

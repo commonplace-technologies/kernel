@@ -14,6 +14,8 @@
  * re-exports them.
  * @internal
  */
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
@@ -25,7 +27,6 @@ import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { operand } from '../deprecatedNames';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
-import { say } from '../messages/say';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -38,8 +39,7 @@ export const SKIN_NAME = 'Skin';
  * straight lines meet: the two edges run in ways that make them cross).
  * @internal
  */
-export const SKIN_SELF_CROSSING_HINT =
-    'Skin edges that do not wind round each other, or split one edge and skin the parts.';
+export const SKIN_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#skin'));
 
 /**
  * What the kernel's refusal of a rail pair reads as (the Skin tool's

@@ -11,7 +11,7 @@
  * @internal
  */
 import type { P2 } from './ifcProfile';
-import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, UNIT_ZERO } from '../../math/tolerances/basis';
+import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * One rational Bézier span: its controls (the first and the last are its
@@ -37,7 +37,7 @@ function fromHom(h: number[][]): Bez2 {
  * The point of `b` at `t` in [0, 1] (de Casteljau's algorithm on the homogeneous controls).
  * @internal
  */
-export function bezPoint(b: Bez2, t: number): P2 {
+function bezPoint(b: Bez2, t: number): P2 {
     const q = hom(b);
     for (let r = 1; r < q.length; r++) {
         for (let i = 0; i < q.length - r; i++) q[i] = [0, 1, 2].map((e) => (1 - t) * q[i][e] + t * q[i + 1][e]);

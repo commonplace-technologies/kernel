@@ -62,7 +62,7 @@ export type LayerOrderResult =
  * `undecided`. A count, not a tolerance.
  * @internal
  */
-export const LAYER_ORDER_BUDGET = 200_000;
+const LAYER_ORDER_BUDGET = 200_000;
 
 /**
  * The most panels the Fold tool and `FoldChecks.checkFlatFold` order layers

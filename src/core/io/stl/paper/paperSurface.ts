@@ -16,9 +16,9 @@
  * The measure is the largest distance from the patch's vertices to the
  * fitted surface, which is the gap the part will have.
  */
-import { APPROXIMATION_REL, RESOLUTION_REL, TINY, UNIT_ZERO } from '../../../math/tolerances/basis';
-import { PAPER_ANGLE_STEP } from '../../../math/tolerances/io';
-import { hypot2, hypot3 } from '../../../math/hypot';
+import { APPROXIMATION_REL, RESOLUTION_REL, TINY, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { PAPER_ANGLE_STEP } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { len, cross, dot, scale, solveDense, sub, symmetricEigen, unit, type V3 } from '../stlMath';
 import { minimaxFit } from '../stlMinimax';
 import { subsample } from '../stlFit';
@@ -94,22 +94,6 @@ export function distanceTo(s: Developable, p: V3): number {
     const ca = Math.cos(s.halfAngle), sa = Math.sin(s.halfAngle);
     // The cone is the ray at the half angle from the apex, turned about the axis.
     return h * ca + rho * sa >= 0 ? Math.abs(rho * ca - h * sa) : hypot2(h, rho);
-}
-
-/**
- * The radius the sheet bends to at `p` (on or near the surface), across its
- * rulings: infinite on a plane, the radius on a cylinder, and on a cone the
- * distance from the apex along the generator times the tangent of the half
- * angle (the curvature radius of the cone's circle there).
- * @internal
- */
-export function bendRadiusAt(s: Developable, p: V3): number {
-    if (s.kind === 'plane') return Infinity;
-    if (s.kind === 'cylinder') return s.radius;
-    const d: V3 = [p[0] - s.apex[0], p[1] - s.apex[1], p[2] - s.apex[2]];
-    const along = Math.abs(d[0] * s.axis[0] + d[1] * s.axis[1] + d[2] * s.axis[2]);
-    // Distance along the generator is along the axis over cos(half angle).
-    return (along / Math.cos(s.halfAngle)) * Math.tan(s.halfAngle);
 }
 
 /**
@@ -338,14 +322,71 @@ function aroundApex(s: Developable, pts: V3[]): boolean {
  * Every kind a piece may be.
  * @internal
  */
-export const ALL_KINDS: readonly Developable['kind'][] = ['plane', 'cylinder', 'cone'];
+const ALL_KINDS: readonly Developable['kind'][] = ['plane', 'cylinder', 'cone'];
+
+/**
+ * Where a plane is not allowed, a flat (or nearly flat) patch still has a
+ * cylinder and a cone that hold it: bent across its narrower extent, so
+ * gently that it stands at most this share of the target off its plane
+ * (half on each side), or, with no target, this share of its half-width.
+ */
+const FLAT_BEND_SHARE = 1 / 4;
+/**
+ * A flat patch's cone has this half angle (radians), narrow: its apex lies
+ * far beyond the patch along it, so near the patch it is all but the
+ * cylinder, and a face's sides, lines in (angle, place along the
+ * generator), run as near straight as on that cylinder.
+ */
+const FLAT_CONE_HALF_ANGLE = 0.1;
+
+/**
+ * A cylinder and a cone that stand within a small bend of a patch's plane
+ * (`FLAT_BEND_SHARE`), for a patch no allowed kind fits as itself: the
+ * plane is a cylinder or cone of unbounded radius, and the patch needs
+ * only one whose radius is large enough. The cylinder's axis runs along
+ * the patch's longer extent (its points' principal direction), so the bend
+ * is across the narrower; the cone's one generator through the patch's
+ * middle runs the same way, its apex beyond the patch, and its radius of
+ * curvature across, which grows along the generator, is the cylinder's
+ * radius at least. The cone is narrow (`FLAT_CONE_HALF_ANGLE`), its apex
+ * far off: a wide one, near the patch, would draw a face's sides as arcs
+ * round its axis.
+ */
+function flatBent(pt: Patch, target: number | undefined): Developable[] {
+    const plane = fitPlane(pt);
+    if (plane.kind !== 'plane' || !pt.points.length) return [];
+    const n = plane.normal;
+    const c: V3 = [0, 0, 0];
+    for (const p of pt.points) for (let k = 0; k < 3; k++) c[k] += p[k] / pt.points.length;
+    const m: M3 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (const p of pt.points) { const q = sub(p, c), e = dot(q, n), r = [q[0] - e * n[0], q[1] - e * n[1], q[2] - e * n[2]]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) m[3 * i + j] += r[i] * r[j]; }
+    const u = eigenSym3(m).vectors[2], v = unit(cross(n, u));
+    let along = 0, across = 0;
+    for (const p of pt.points) { const q = sub(p, c); along = Math.max(along, Math.abs(dot(q, u))); across = Math.max(across, Math.abs(dot(q, v))); }
+    if (!(along > 0)) return [];
+    const w = Math.max(across, RESOLUTION_REL * along);
+    const bend = target !== undefined && target > 0 ? FLAT_BEND_SHARE * target : FLAT_BEND_SHARE * w;
+    // The circle through the patch's middle line and its two long edges, sagging `bend` between them; set off half of
+    // it from the plane so the patch stands within half the bend either side.
+    const R = (w * w + bend * bend) / (2 * bend);
+    const mid: V3 = [c[0] - (dot(c, n) - plane.d) * n[0], c[1] - (dot(c, n) - plane.d) * n[1], c[2] - (dot(c, n) - plane.d) * n[2]];
+    const low: V3 = [mid[0] - (bend / 2) * n[0], mid[1] - (bend / 2) * n[1], mid[2] - (bend / 2) * n[2]];
+    const cylinder: Developable = { kind: 'cylinder', axis: u, center: [low[0] + R * n[0], low[1] + R * n[1], low[2] + R * n[2]], radius: R };
+    // The cone's radius of curvature across its generator at g from the apex is g tan(half angle): R at the patch's near end.
+    const halfAngle = FLAT_CONE_HALF_ANGLE, D = along + R / Math.tan(halfAngle);
+    const apex: V3 = [low[0] - D * u[0], low[1] - D * u[1], low[2] - D * u[2]];
+    const axis = unit([Math.cos(halfAngle) * u[0] + Math.sin(halfAngle) * n[0], Math.cos(halfAngle) * u[1] + Math.sin(halfAngle) * n[1], Math.cos(halfAngle) * u[2] + Math.sin(halfAngle) * n[2]]);
+    return [cylinder, { kind: 'cone', axis, apex, halfAngle }];
+}
 
 /** @internal */
 export function fitDevelopable(pt: Patch, target?: number, refine = true, kinds: readonly Developable['kind'][] = ALL_KINDS): Fit {
     let best: Fit = { surface: fitPlane(pt), gap: Infinity };
     if (kinds.includes('plane')) best.gap = gapOf(best.surface, pt.points);
     let bestCone: Fit | null = null;
-    for (const s of [kinds.includes('cylinder') ? fitCylinder(pt) : null, ...(kinds.includes('cone') ? fitCones(pt) : [])]) {
+    // Without a plane, a flat patch is a cylinder or cone bent too little to stand off it (`flatBent`).
+    const bent = kinds.includes('plane') ? [] : flatBent(pt, target).filter((s) => kinds.includes(s.kind));
+    for (const s of [kinds.includes('cylinder') ? fitCylinder(pt) : null, ...(kinds.includes('cone') ? fitCones(pt) : []), ...bent]) {
         if (!s) continue;
         const g = gapOf(s, pt.points);
         if (s.kind === 'cone' && (!bestCone || g < bestCone.gap)) bestCone = { surface: s, gap: g };

@@ -24,6 +24,9 @@
 import { edgeGlueGap } from './GluedSeam';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
+import type { Model } from '../Model';
+import type { BodyId, EdgeId, FaceId, VertexId } from './EntityIdTypes';
+import { meshOrNull } from './ModelTable';
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import type { CreaseMark } from '../folding/CreaseMark';
@@ -48,6 +51,7 @@ import type { DevelopResult, Pattern, UnfoldOptions } from '../analysis/Unfoldin
 import { isFlatFace, loopTrace } from './FlatFace';
 import { newellVector as newellOf } from '../math/PlanarPolygon';
 import { isTier2 } from './FaceKindTier';
+import type { FaceSource } from './FaceSource';
 import { meshBoundingBox } from './MeshBoundingBox';
 import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
@@ -68,7 +72,6 @@ export type { MassPropertiesOptions, MassPropertiesRecord, MassPropertiesResult,
  * @internal
  */
 export { loadMassProperties } from './MassPropertiesCore';
-
 
 export type {
     DevelopResult, Pattern, PatternEdge, PatternIsland, PatternMethod, PatternPiece, PatternRefusal,
@@ -108,21 +111,22 @@ export type EntityKind = 'face' | 'edge' | 'vertex';
  */
 export interface FaceRecord {
     /** The face's id. */
-    readonly id: string;
+    readonly id: FaceId;
     /** The surface kind (`'planar'`, `'ruled'`, `'nurbs-surface-bicubic'`, …). */
     readonly surface: string;
     /** Whether the face is flat, whatever its surface kind (a ruled or trimmed face whose rails lie in one plane is). */
     readonly flat: boolean;
     /**
      * A doubly curved patch carried for context (an imported NURBS or Bézier
-     * patch, not one of the paper surfaces): `true`. Carried, not
-     * guaranteed. Its shape is kept exactly through a move, any affine
-     * map, a save, a Boolean and a STEP export, but the paper promises do
-     * not hold on it: it never unrolls exactly, a push shifts it rigidly
-     * or is refused, and edge treatments refuse it. `docs/kernel/QUERY.md`
-     * lists what each verb does with one.
+     * patch, not one of the paper surfaces): `true`. Carried, not guaranteed.
+     * Its shape is kept exactly through a move, any affine map, a save, a
+     * Boolean and a STEP export, but the paper promises do not hold on it: it
+     * never unrolls exactly, a push shifts it rigidly or is refused, and edge
+     * treatments refuse it. `docs/kernel/QUERY.md` lists what each verb does.
      */
     readonly carried: boolean;
+    /** Where the face's surface came from, when fitted to a triangle mesh or one of its facets; absent on a face drawn or built exactly. */
+    readonly source?: FaceSource;
     /** The outline's Newell normal (unit), traced along its edges (curved ones too), or `null` when degenerate. */
     readonly normal: Point3 | null;
     /**
@@ -132,11 +136,11 @@ export interface FaceRecord {
      */
     readonly area: number | null;
     /** The outline's vertex ids, in loop order. */
-    readonly outline: readonly string[];
+    readonly outline: readonly VertexId[];
     /** Each hole's vertex ids, in loop order. */
-    readonly holes: readonly string[][];
+    readonly holes: readonly VertexId[][];
     /** The ids of every edge on the face's boundary, holes included. */
-    readonly edgeIds: readonly string[];
+    readonly edgeIds: readonly EdgeId[];
     /** The face's color, as a CSS color string, when it has one of its own. */
     readonly color?: string;
     /** Its tag ids (ADR-128 D2), when it has any. */
@@ -152,15 +156,15 @@ export interface FaceRecord {
  */
 export interface EdgeRecord {
     /** The edge's canonical id: the id of one of its halves, always the same one. */
-    readonly id: string;
+    readonly id: EdgeId;
     /** The vertex the edge leaves, or `null` for a dangling half. */
-    readonly start: string | null;
+    readonly start: VertexId | null;
     /** The vertex the edge reaches. */
-    readonly end: string;
+    readonly end: VertexId;
     /** The curve kind (`'line'`, `'arc'`, `'bezier'`, …). */
     readonly curve: string;
     /** The faces on the edge: none for a wire, one for a boundary, two inside a shell, one more for each further use (a fin, an inner wall). */
-    readonly faceIds: readonly string[];
+    readonly faceIds: readonly FaceId[];
     /** A detached wire: no face on either side and in no face loop. */
     readonly wire: boolean;
     /** Whether the edge is soft: drawn as a smooth fold between its faces rather than as a crease. */
@@ -199,7 +203,7 @@ export interface EdgeRecord {
  */
 export interface RingMemberRecord {
     /** The edge's canonical id. */
-    readonly edgeId: string;
+    readonly edgeId: EdgeId;
     /** The vertex at the edge's other end. */
     readonly to: string;
     /** The face on the side of the member before it in the ring, or `null`. */
@@ -219,13 +223,13 @@ export interface RingMemberRecord {
  */
 export interface VertexRecord {
     /** The vertex's id. */
-    readonly id: string;
+    readonly id: VertexId;
     /** Where the vertex is. */
     readonly position: Point3;
     /** The canonical ids of the edges that meet at the vertex. */
-    readonly edgeIds: readonly string[];
+    readonly edgeIds: readonly EdgeId[];
     /** The ids of the faces that meet at the vertex. */
-    readonly faceIds: readonly string[];
+    readonly faceIds: readonly FaceId[];
 }
 
 /**
@@ -236,12 +240,18 @@ export interface VertexRecord {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface BodyRecord {
+    /**
+     * The body's id: the smallest id among its faces (edges, vertices when it
+     * has none). Ids sort by age, so it is its oldest face's and lasts: a cut
+     * body's piece with that face keeps it, joined bodies take the older's.
+     */
+    readonly id: BodyId;
     /** The ids of the body's faces. */
-    readonly faceIds: readonly string[];
+    readonly faceIds: readonly FaceId[];
     /** The canonical ids of the body's edges. */
-    readonly edgeIds: readonly string[];
+    readonly edgeIds: readonly EdgeId[];
     /** The ids of the body's vertices. */
-    readonly vertexIds: readonly string[];
+    readonly vertexIds: readonly VertexId[];
     /** Every edge has a face on both sides, so the faces bound a volume. */
     readonly closed: boolean;
 }
@@ -301,6 +311,9 @@ export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
  * The read side of the kernel. {@link kernelQuery} makes one over a
  * kernel instance.
  *
+ * Every answer is a copy the caller owns: writing into it changes neither
+ * the model nor the next answer, and it does not follow later edits.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
@@ -324,10 +337,7 @@ export interface KernelQuery {
         /** The earlier name of `vertexCount`, kept until 0.2.0. @deprecated Use `vertexCount`. */
         readonly vertices: number;
     };
-    /**
-     * The model's axis-aligned bounding box, curved edges' bulge included;
-     * `null` for a model with no vertices.
-     */
+    /** The model's axis-aligned bounding box, curved edges' bulge included; `null` for a model with no vertices. */
     bounds(): {
         /** The lowest x, y and z. */
         readonly min: Point3;
@@ -335,30 +345,30 @@ export interface KernelQuery {
         readonly max: Point3;
     } | null;
     /** The ids of every face. */
-    faceIds(): string[];
+    faceIds(): FaceId[];
     /** The canonical ids of every edge, one per edge. */
-    edgeIds(): string[];
+    edgeIds(): EdgeId[];
     /** The ids of every vertex. */
-    vertexIds(): string[];
+    vertexIds(): VertexId[];
     /** What an id names, or `null`. Either half of an edge reads as `'edge'`. */
     kindOf(id: string): EntityKind | null;
     /** The canonical id of the edge `id` names (either half), or `null`. */
-    edgeIdOf(id: string): string | null;
+    edgeIdOf(id: string): EdgeId | null;
 
     /** The face with this id, as plain values, or `null` when there is none. */
-    face(id: string): FaceRecord | null;
+    face(id: FaceId): FaceRecord | null;
     /** The edge with this id (either half's), as plain values, or `null` when there is none. */
-    edge(id: string): EdgeRecord | null;
+    edge(id: EdgeId): EdgeRecord | null;
     /** The vertex with this id, as plain values with the edges and faces that meet there, or `null` when there is none. */
-    vertex(id: string): VertexRecord | null;
+    vertex(id: VertexId): VertexRecord | null;
     /** A vertex's position, without the scan {@link vertex} makes for what meets there. */
-    position(vertexId: string): Point3 | null;
+    position(vertexId: VertexId): Point3 | null;
     /**
      * The edges at a vertex in the order of its stored ring (ADR-109), or
      * `null` for an unknown vertex or a ring that does not close. O(degree),
      * where {@link vertex} scans the mesh and returns its edges unordered.
      */
-    vertexRing(vertexId: string): RingMemberRecord[] | null;
+    vertexRing(vertexId: VertexId): RingMemberRecord[] | null;
 
     /**
      * The face a ray meets first, on the face's own surface and inside its
@@ -375,33 +385,33 @@ export interface KernelQuery {
     pickEdge(origin: Point3, direction: Point3, maxGap: number): EdgeHit | null;
 
     /** Faces sharing an edge with `faceId`, without repeats. */
-    neighborsOfFace(faceId: string): string[] | null;
+    neighborsOfFace(faceId: FaceId): FaceId[] | null;
     /** The connected pieces of the model, wires and loose points included. */
     bodies(): BodyRecord[];
     /** The piece holding `id` (any entity), or `null`. */
     bodyOf(id: string): BodyRecord | null;
 
     /** The point at `t` along an edge, from its start (0) to its end (1). */
-    edgePointAt(edgeId: string, t: number): Point3 | null;
+    edgePointAt(edgeId: EdgeId, t: number): Point3 | null;
     /** The edge's length along its curve. */
-    edgeLength(edgeId: string): number | null;
+    edgeLength(edgeId: EdgeId): number | null;
     /** The edge as a polyline within `maxDeviation` of its curve, start to end. */
-    edgePolyline(edgeId: string, maxDeviation?: number): Point3[] | null;
+    edgePolyline(edgeId: EdgeId, maxDeviation?: number): Point3[] | null;
     /**
      * A face as triangles, 9 numbers each (three corners), where the
      * viewport draws it (`FaceFillTriangles.ts`), holes left open; `null`
      * for an unknown face or one that does not tessellate.
      */
-    faceTriangles(faceId: string, maxDeviation?: number): Float64Array | null;
+    faceTriangles(faceId: FaceId, maxDeviation?: number): Float64Array | null;
 
     /** The parameter ranges {@link facePointAt} takes. */
-    faceDomain(faceId: string): FaceDomain | null;
+    faceDomain(faceId: FaceId): FaceDomain | null;
     /** The point of the face's surface at `(u, v)` of its {@link faceDomain}. */
-    facePointAt(faceId: string, u: number, v: number): Point3 | null;
+    facePointAt(faceId: FaceId, u: number, v: number): Point3 | null;
     /** The surface's unit normal at `(u, v)`, on the face's front side. */
-    faceNormalAt(faceId: string, u: number, v: number): Point3 | null;
+    faceNormalAt(faceId: FaceId, u: number, v: number): Point3 | null;
     /** The closest point of the face's (untrimmed) surface to `p`. */
-    projectToFace(faceId: string, p: Point3): FaceProjection | null;
+    projectToFace(faceId: FaceId, p: Point3): FaceProjection | null;
 
     /**
      * The edge's curve as a definition (a line, an arc, an ellipse, a
@@ -409,14 +419,14 @@ export interface KernelQuery {
      * {@link edgePointAt} does; `on-surface` for a curve the kernel holds
      * on a surface, with no closed form to hand out.
      */
-    edgeCurve(edgeId: string): CurveDef | null;
+    edgeCurve(edgeId: EdgeId): CurveDef | null;
     /**
      * The surface the face lies on (untrimmed), as a definition: a plane,
      * cylinder, cone, sphere or torus where it is one to rounding, else
      * its rails or NURBS net; `other` for a surface with no definition to
      * hand out.
      */
-    faceSurface(faceId: string): SurfaceDef | null;
+    faceSurface(faceId: FaceId): SurfaceDef | null;
     /**
      * Where two edges meet, solved exactly on their own curves within the
      * kernel's tolerance: the crossings a cut would split them at, and
@@ -424,13 +434,13 @@ export interface KernelQuery {
      * solver has no answer yet (its module still loading: `loadKernel()`
      * loads it) or none at all (an edge on a surface that is gone).
      */
-    intersectEdges(edgeA: string, edgeB: string): EdgeIntersection | null;
+    intersectEdges(edgeA: EdgeId, edgeB: EdgeId): EdgeIntersection | null;
     /**
      * Where an edge meets a face's surface, each point flagged `inside`
      * when it is on the face itself (within its trim). `null` for an edge
      * that is a curve on a surface, or a face the solver cannot read.
      */
-    intersectEdgeFace(edgeId: string, faceId: string): EdgeFaceIntersection | null;
+    intersectEdgeFace(edgeId: EdgeId, faceId: FaceId): EdgeFaceIntersection | null;
     /**
      * The face's tangent plane at the point of its (untrimmed) surface
      * nearest `p`: that point, the front-side unit normal there, its
@@ -439,15 +449,15 @@ export interface KernelQuery {
      * {@link classifyPointOnFace} to know whether the point is on the
      * face itself.
      */
-    tangentPlane(faceId: string, p: Point3): TangentPlane | null;
+    tangentPlane(faceId: FaceId, p: Point3): TangentPlane | null;
 
     /** Whether `p`, on or near the face's surface, lies inside its trim. */
-    classifyPointOnFace(faceId: string, p: Point3): FacePointClass;
+    classifyPointOnFace(faceId: FaceId, p: Point3): FacePointClass;
     /**
      * Where `p` lies against the solid the faces bound: by default every
      * face; `faceIds` names one closed shell.
      */
-    classifyPointInBody(p: Point3, faceIds?: readonly string[]): BodyPointClass;
+    classifyPointInBody(p: Point3, faceIds?: readonly FaceId[]): BodyPointClass;
 
     /**
      * Area, volume, centroid and inertia of the faces (every face by
@@ -464,7 +474,7 @@ export interface KernelQuery {
      * when it has none. `null` while the unfold module loads (the load is
      * started; `loadUnfolding()` or `loadKernel()` awaits it).
      */
-    develop(faceId: string, options?: UnfoldOptions): DevelopResult | null;
+    develop(faceId: FaceId, options?: UnfoldOptions): DevelopResult | null;
     /**
      * The faces (every face by default) unfolded into nets, hinged along
      * shared straight edges, each edge reported as a fold (with its signed
@@ -472,7 +482,7 @@ export interface KernelQuery {
      * `connect: false` gives one island per face. `null` while the unfold
      * module loads.
      */
-    unfold(faceIds?: readonly string[], options?: UnfoldOptions & {
+    unfold(faceIds?: readonly FaceId[], options?: UnfoldOptions & {
         /** When `false`, each face is its own island. Defaults to `true`. */
         readonly connect?: boolean;
     }): Pattern | null;
@@ -497,25 +507,25 @@ function originOf(h: HalfEdge): Vertex | null {
 
 class HalfEdgeQuery implements KernelQuery {
     readonly kind = 'half-edge' as const;
-    private readonly mesh: HalfEdgeMesh;
-    constructor(mesh: HalfEdgeMesh) { this.mesh = mesh; }
+    readonly #mesh: HalfEdgeMesh;
+    constructor(mesh: HalfEdgeMesh) { this.#mesh = mesh; }
 
     counts(): ReturnType<KernelQuery['counts']> {
-        const counts = { faceCount: this.mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
+        const counts = { faceCount: this.#mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.#mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
         return withDeprecatedNames(counts, { faces: 'faceCount', edges: 'edgeCount', vertices: 'vertexCount' });
     }
     bounds() {
-        const box = meshBoundingBox(this.mesh);
+        const box = meshBoundingBox(this.#mesh);
         return box ? { min: [box.min.x, box.min.y, box.min.z] as Point3, max: [box.max.x, box.max.y, box.max.z] as Point3 } : null;
     }
-    faceIds() { return [...this.mesh.faces.keys()]; }
+    faceIds() { return [...this.#mesh.faces.keys()]; }
     edgeIds() { return this.edgeHalves().map((h) => h.id); }
-    vertexIds() { return [...this.mesh.vertices.keys()]; }
+    vertexIds() { return [...this.#mesh.vertices.keys()]; }
 
     kindOf(id: string): EntityKind | null {
-        if (this.mesh.faces.has(id)) return 'face';
-        if (this.mesh.halfEdges.has(id)) return 'edge';
-        if (this.mesh.vertices.has(id)) return 'vertex';
+        if (this.#mesh.faces.has(id)) return 'face';
+        if (this.#mesh.halfEdges.has(id)) return 'edge';
+        if (this.#mesh.vertices.has(id)) return 'vertex';
         return null;
     }
 
@@ -524,7 +534,7 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     face(id: string): FaceRecord | null {
-        const mesh = this.mesh;
+        const mesh = this.#mesh;
         const face = mesh.faces.get(id);
         if (!face) return null;
         const outline = mesh.getFaceVertices(face, 'outer');
@@ -542,6 +552,7 @@ class HalfEdgeQuery implements KernelQuery {
             edgeIds: [...new Set(mesh.getFaceEdges(face, 'all').map((h) => canonical(h).id))],
             ...(face.color !== undefined ? { color: face.color } : {}),
             ...(face.tags ? { tags: [...face.tags] } : {}),
+            ...(face.source ? { source: { ...face.source } } : {}),
         };
     }
 
@@ -567,12 +578,12 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     vertex(id: string): VertexRecord | null {
-        const vertex = this.mesh.vertices.get(id);
+        const vertex = this.#mesh.vertices.get(id);
         if (!vertex) return null;
         const edgeIds = new Set<string>();
         const faceIds = new Set<string>();
         // A scan, not a ring walk: a read must not throw on a damaged ring.
-        for (const h of this.mesh.halfEdges.values()) {
+        for (const h of this.#mesh.halfEdges.values()) {
             if (h.vertex !== vertex && originOf(h) !== vertex) continue;
             edgeIds.add(canonical(h).id);
             if (h.face) faceIds.add(h.face.id);
@@ -581,11 +592,11 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     vertexRing(vertexId: string): RingMemberRecord[] | null {
-        const vertex = this.mesh.vertices.get(vertexId);
+        const vertex = this.#mesh.vertices.get(vertexId);
         if (!vertex) return null;
         let ring: HalfEdge[];
         try {
-            ring = collectVertexRing(vertex, this.mesh.loopWalkBound(), 'KernelQuery.vertexRing');
+            ring = collectVertexRing(vertex, this.#mesh.loopWalkBound(), 'KernelQuery.vertexRing');
         } catch {
             return null;
         }
@@ -599,23 +610,23 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     position(vertexId: string): Point3 | null {
-        const v = this.mesh.vertices.get(vertexId);
+        const v = this.#mesh.vertices.get(vertexId);
         return v ? tuple(v.position) : null;
     }
 
     pickFace(origin: Point3, direction: Point3): FaceHit | null {
-        return pickFaceAlongRay(this.mesh, origin, direction);
+        return pickFaceAlongRay(this.#mesh, origin, direction);
     }
 
     pickEdge(origin: Point3, direction: Point3, maxGap: number): EdgeHit | null {
-        return pickEdgeNearRay(this.mesh, origin, direction, maxGap);
+        return pickEdgeNearRay(this.#mesh, origin, direction, maxGap);
     }
 
     neighborsOfFace(faceId: string): string[] | null {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return null;
         const out = new Set<string>();
-        for (const h of this.mesh.getFaceEdges(face, 'all')) {
+        for (const h of this.#mesh.getFaceEdges(face, 'all')) {
             for (const other of facesOn(h)) if (other !== face) out.add(other.id);
         }
         return [...out];
@@ -647,20 +658,20 @@ class HalfEdgeQuery implements KernelQuery {
     edgeLength(edgeId: string): number | null {
         const h = this.half(edgeId);
         if (!h) return null;
-        try { return halfEdgeCurveLength(h, this.mesh); } catch { return null; }
+        try { return halfEdgeCurveLength(h, this.#mesh); } catch { return null; }
     }
 
     edgePolyline(edgeId: string, maxDeviation: ChordDeviation = OWN_SIZE_DEVIATION): Point3[] | null {
         const h = this.half(edgeId);
         if (!h) return null;
-        try { return tessellateHalfEdge(h, maxDeviation, this.mesh).map(tuple); } catch { return null; }
+        try { return tessellateHalfEdge(h, maxDeviation, this.#mesh).map(tuple); } catch { return null; }
     }
 
     faceTriangles(faceId: string, maxDeviation: ChordDeviation = OWN_SIZE_DEVIATION): Float64Array | null {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return null;
         try {
-            const fill = faceFillTriangles(this.mesh, face, maxDeviation);
+            const fill = faceFillTriangles(this.#mesh, face, maxDeviation);
             return fill && fill.length >= 9 ? Float64Array.from(fill) : null;
         } catch { return null; }
     }
@@ -670,7 +681,7 @@ class HalfEdgeQuery implements KernelQuery {
         if (!read) return null;
         const { face, model } = read;
         if (model.space === 'plane' && model.plane) {
-            const pts = this.mesh.getFaceVertices(face, 'outer').map((v) => toFrame(model.plane!, v.position));
+            const pts = this.#mesh.getFaceVertices(face, 'outer').map((v) => toFrame(model.plane!, v.position));
             if (pts.length === 0) return null;
             const us = pts.map((p) => p[0]);
             const vs = pts.map((p) => p[1]);
@@ -714,7 +725,7 @@ class HalfEdgeQuery implements KernelQuery {
             // The front side is the outline's winding side, traced along
             // its edges as `face(id).normal` is (a curved side can wind
             // against its corners).
-            const front = outlineNormal(this.mesh, face);
+            const front = outlineNormal(this.#mesh, face);
             if (front && n.dot(front) < 0) n.negate();
             return tuple(n);
         } catch {
@@ -753,12 +764,12 @@ class HalfEdgeQuery implements KernelQuery {
         if (!read) return null;
         const { face, model } = read;
         try {
-            const flat = isFlatFace(this.mesh, face);
-            const front = outlineNormal(this.mesh, face);
+            const flat = isFlatFace(this.#mesh, face);
+            const front = outlineNormal(this.#mesh, face);
             // A flat face whose surface kind has no plane of its own (a
             // `trimmed-rail` region of two rails in one plane: a thickened
             // vault's end) is that plane.
-            if (flat && !model.plane && front) return planeThrough(loopTrace(this.mesh, this.mesh.getFaceEdges(face, 'outer')), front);
+            if (flat && !model.plane && front) return planeThrough(loopTrace(this.#mesh, this.#mesh.getFaceEdges(face, 'outer')), front);
             return surfaceDefOf(face, model, flat, front);
         } catch {
             return null;
@@ -768,14 +779,14 @@ class HalfEdgeQuery implements KernelQuery {
     intersectEdges(edgeA: string, edgeB: string): EdgeIntersection | null {
         const a = this.half(edgeA), b = this.half(edgeB);
         if (!a || !b) return null;
-        try { return intersectEdgePair(this.mesh, a, b); } catch { return null; }
+        try { return intersectEdgePair(this.#mesh, a, b); } catch { return null; }
     }
 
     intersectEdgeFace(edgeId: string, faceId: string): EdgeFaceIntersection | null {
         const h = this.half(edgeId);
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!h || !face) return null;
-        try { return intersectEdgeWithFace(this.mesh, h, face); } catch { return null; }
+        try { return intersectEdgeWithFace(this.#mesh, h, face); } catch { return null; }
     }
 
     tangentPlane(faceId: string, p: Point3): TangentPlane | null {
@@ -786,10 +797,10 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     classifyPointOnFace(faceId: string, p: Point3): FacePointClass {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return 'unknown';
         try {
-            const r = pointInFaceTrimmedTriState(this.mesh, vec(p), face);
+            const r = pointInFaceTrimmedTriState(this.#mesh, vec(p), face);
             return r === 'indeterminate' ? 'unknown' : r;
         } catch {
             return 'unknown';
@@ -801,33 +812,33 @@ class HalfEdgeQuery implements KernelQuery {
         if (faceIds) {
             faces = [];
             for (const id of faceIds) {
-                const f = this.mesh.faces.get(id);
+                const f = this.#mesh.faces.get(id);
                 if (!f) return 'unknown';
                 faces.push(f);
             }
         }
-        const r = classifyPointInSolid(this.mesh, vec(p), faces ? { faces } : {});
+        const r = classifyPointInSolid(this.#mesh, vec(p), faces ? { faces } : {});
         return r.kind === 'classified' ? r.side : 'unknown';
     }
 
     // ─── internals ───────────────────────────────────────────────────
 
     private half(id: string): HalfEdge | null {
-        const h = this.mesh.halfEdges.get(id);
+        const h = this.#mesh.halfEdges.get(id);
         return h ? canonical(h) : null;
     }
 
     private edgeHalves(): HalfEdge[] {
         const out: HalfEdge[] = [];
-        for (const h of this.mesh.halfEdges.values()) if (canonical(h) === h) out.push(h);
+        for (const h of this.#mesh.halfEdges.values()) if (canonical(h) === h) out.push(h);
         return out;
     }
 
     private model(faceId: string): { face: Face; model: FaceModel } | null {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return null;
         try {
-            const model = cachedFaceModel(face, { faces: this.mesh.faces }, faceModel);
+            const model = cachedFaceModel(face, { faces: this.#mesh.faces }, faceModel);
             return typeof model === 'string' ? null : { face, model };
         } catch {
             return null;
@@ -835,16 +846,16 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     develop(faceId: string, options?: UnfoldOptions): DevelopResult | null {
-        return unfoldingOrNull()?.developFace(this.mesh, faceId, options) ?? null;
+        return unfoldingOrNull()?.developFace(this.#mesh, faceId, options) ?? null;
     }
 
     unfold(faceIds?: readonly string[], options?: UnfoldOptions & { connect?: boolean }): Pattern | null {
-        return unfoldingOrNull()?.unfoldFaces(this.mesh, faceIds, options) ?? null;
+        return unfoldingOrNull()?.unfoldFaces(this.#mesh, faceIds, options) ?? null;
     }
 
     massProperties(options?: MassPropertiesOptions): MassPropertiesResult | null {
         try {
-            return massPropertiesOrNull(this.mesh, options);
+            return massPropertiesOrNull(this.#mesh, options);
         } catch {
             return null;
         }
@@ -852,11 +863,11 @@ class HalfEdgeQuery implements KernelQuery {
 
     /** A vertex of the entity `id` names, to find its component by. */
     private anchorVertex(id: string): string | null {
-        if (this.mesh.vertices.has(id)) return id;
-        const h = this.mesh.halfEdges.get(id);
+        if (this.#mesh.vertices.has(id)) return id;
+        const h = this.#mesh.halfEdges.get(id);
         if (h) return h.vertex.id;
-        const face = this.mesh.faces.get(id);
-        return face ? (this.mesh.getFaceVertices(face, 'outer')[0]?.id ?? null) : null;
+        const face = this.#mesh.faces.get(id);
+        return face ? (this.#mesh.getFaceVertices(face, 'outer')[0]?.id ?? null) : null;
     }
 
     private components(): { bodies: BodyRecord[]; byEntity: Map<string, number> } {
@@ -868,8 +879,8 @@ class HalfEdgeQuery implements KernelQuery {
             while (parent.get(x) !== r) { const next = parent.get(x)!; parent.set(x, r); x = next; }
             return r;
         };
-        for (const id of this.mesh.vertices.keys()) parent.set(id, id);
-        for (const h of this.mesh.halfEdges.values()) {
+        for (const id of this.#mesh.vertices.keys()) parent.set(id, id);
+        for (const h of this.#mesh.halfEdges.values()) {
             const o = originOf(h);
             if (!o || !parent.has(o.id) || !parent.has(h.vertex.id)) continue;
             const a = find(o.id);
@@ -884,22 +895,26 @@ class HalfEdgeQuery implements KernelQuery {
             if (i === undefined) {
                 i = bodies.length;
                 index.set(root, i);
-                bodies.push({ faceIds: [], edgeIds: [], vertexIds: [], closed: true });
+                bodies.push({ id: '', faceIds: [], edgeIds: [], vertexIds: [], closed: true });
             }
             return bodies[i];
         };
-        for (const id of this.mesh.vertices.keys()) at(id).vertexIds.push(id);
+        for (const id of this.#mesh.vertices.keys()) at(id).vertexIds.push(id);
         for (const h of this.edgeHalves()) {
             if (!parent.has(h.vertex.id)) continue;
             const body = at(h.vertex.id);
             body.edgeIds.push(h.id);
             if (facesOn(h).length < 2) body.closed = false;
         }
-        for (const face of this.mesh.faces.values()) {
-            const v = this.mesh.getFaceVertices(face, 'outer')[0];
+        for (const face of this.#mesh.faces.values()) {
+            const v = this.#mesh.getFaceVertices(face, 'outer')[0];
             if (v && parent.has(v.id)) at(v.id).faceIds.push(face.id);
         }
-        for (const body of bodies) if (body.faceIds.length === 0) body.closed = false;
+        for (const body of bodies) {
+            if (body.faceIds.length === 0) body.closed = false;
+            // Ids sort by when they were drawn (`EntityId.ts`): the smallest is the oldest.
+            body.id = ([body.faceIds, body.edgeIds, body.vertexIds].find((ids) => ids.length > 0)?.reduce((a, b) => (b < a ? b : a)) ?? '') as string;
+        }
         const byEntity = new Map<string, number>();
         for (const [id] of parent) byEntity.set(id, index.get(find(id))!);
         return { bodies, byEntity };
@@ -964,7 +979,7 @@ function planeThrough(walk: readonly Vector3[], front: Vector3): SurfaceDef {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function kernelQuery(geometry: HalfEdgeMesh): KernelQuery;
+export function kernelQuery(geometry: Model | HalfEdgeMesh): KernelQuery;
 /**
  * The read side of any value: a {@link KernelQuery} when it is a mesh this
  * kernel reads, else `null`.
@@ -975,7 +990,8 @@ export function kernelQuery(geometry: HalfEdgeMesh): KernelQuery;
  */
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null;
 export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null {
-    return geometry instanceof HalfEdgeMesh ? new HalfEdgeQuery(geometry) : null;
+    const mesh = meshOrNull(geometry);
+    return mesh ? new HalfEdgeQuery(mesh) : null;
 }
 
 /** A crease mark as the query gives it: its angle under `degrees`, and under `angle` until 0.2.0. */

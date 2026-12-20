@@ -22,22 +22,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+    PACKAGES_BESIDE,
     config,
     hostGlobalsOf,
     leaksOf,
     memberFiles,
     scanHostGlobals,
     scanKernelPackage,
-    scanFoldPackage,
-    scanStlPackage,
-    scanDxfPackage,
-    scanCivilPackage,
-    scanIfcPackage,
+    scanPackage,
     scanStepPackage,
-    stepKernelImports,
     threeNamesOf,
 } from '../../eslint-rules/kernel-package.mjs';
 import kernelBoundary from '../../eslint-rules/kernel-boundary.json';
+import { kernelPathImports, stepKernelNames } from '../../scripts/kernel/step-support.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** A path as the files under config/ write it (`../src/x`), read from the repo root (`src/x`). */
@@ -105,103 +102,31 @@ describe('kernel package', () => {
         ]);
     });
 
-    it('the IFC package imports only itself, the STEP and kernel packages and its listed packages', () => {
-        const ifc = config.ifcPackage;
-        expect(scanIfcPackage(repoRoot)).toEqual([]);
-        for (const p of [...ifc.memberDirs, ...ifc.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
+    // Every package beside the kernel but STEP (checked above) is checked the same way.
+    const readers = PACKAGES_BESIDE.filter((p) => p.name !== 'step');
+    it.each(readers)('the $label package imports only itself, the kernel package and its listed packages', ({ name, key }) => {
+        const group = config[key];
+        expect(scanPackage(repoRoot, key)).toEqual([]);
+        for (const p of [...group.memberDirs, ...group.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
         // No file is in two packages.
-        const own = memberFiles(repoRoot, ifc);
-        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || memberFiles(repoRoot, config.stepPackage).includes(f))).toEqual([]);
-        // It takes nothing from three but the math value types.
-        const allowed = new Set(kernelBoundary.valueTypes);
-        const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
-        expect(bad).toEqual([]);
-        expect(ifc.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-ifc.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...ifc.memberDirs.filter((d) => d !== 'src/kernel-ifc').map((d) => `${d}/**/*.ts`),
-            ...ifc.memberFiles,
-            'src/kernel-ifc/index.ts',
-        ]);
-    });
-
-    it('the FOLD package imports only itself, the STEP and kernel packages and its listed packages', () => {
-        const fold = config.foldPackage;
-        expect(scanFoldPackage(repoRoot)).toEqual([]);
-        for (const p of [...fold.memberDirs, ...fold.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
-        // No file is in two packages.
-        const own = memberFiles(repoRoot, fold);
-        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || memberFiles(repoRoot, config.stepPackage).includes(f) || memberFiles(repoRoot, config.ifcPackage).includes(f))).toEqual([]);
-        // It takes nothing from three but the math value types.
-        const allowed = new Set(kernelBoundary.valueTypes);
-        const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
-        expect(bad).toEqual([]);
-        expect(fold.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-fold.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...fold.memberDirs.filter((d) => d !== 'src/kernel-fold').map((d) => `${d}/**/*.ts`),
-            ...fold.memberFiles,
-            'src/kernel-fold/index.ts',
-        ]);
-    });
-
-    it('the STL package imports only itself, the STEP and kernel packages and its listed packages', () => {
-        const stl = config.stlPackage;
-        expect(scanStlPackage(repoRoot)).toEqual([]);
-        for (const p of [...stl.memberDirs, ...stl.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
-        // No file is in two packages.
-        const own = memberFiles(repoRoot, stl);
-        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || memberFiles(repoRoot, config.stepPackage).includes(f) || memberFiles(repoRoot, config.ifcPackage).includes(f) || memberFiles(repoRoot, config.foldPackage).includes(f))).toEqual([]);
-        // It takes nothing from three but the math value types.
-        const allowed = new Set(kernelBoundary.valueTypes);
-        const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
-        expect(bad).toEqual([]);
-        expect(stl.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-stl.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...stl.memberDirs.filter((d) => d !== 'src/kernel-stl').map((d) => `${d}/**/*.ts`),
-            ...stl.memberFiles,
-            'src/kernel-stl/index.ts',
-        ]);
-    });
-
-    it('the DXF package imports only itself, the kernel package and its listed packages', () => {
-        const dxf = config.dxfPackage;
-        expect(scanDxfPackage(repoRoot)).toEqual([]);
-        for (const p of [...dxf.memberDirs, ...dxf.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
-        // No file is in two packages.
-        const own = memberFiles(repoRoot, dxf);
-        const others = [config.stepPackage, config.ifcPackage, config.foldPackage, config.stlPackage];
+        const own = memberFiles(repoRoot, group);
+        const others = PACKAGES_BESIDE.filter((p) => p.key !== key).map((p) => config[p.key]);
         expect(own.filter((f) => memberFiles(repoRoot).includes(f) || others.some((o) => memberFiles(repoRoot, o).includes(f)))).toEqual([]);
         // It takes nothing from three but the math value types.
         const allowed = new Set(kernelBoundary.valueTypes);
         const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
-        expect(dxf.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-dxf.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
+        expect(group.packages).not.toContain('manifold-3d');
+        const text = readFileSync(join(repoRoot, `config/tsconfig.kernel-${name}.json`), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
         expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...dxf.memberDirs.filter((d) => d !== 'src/kernel-dxf').map((d) => `${d}/**/*.ts`),
-            ...dxf.memberFiles,
-            'src/kernel-dxf/index.ts',
+            ...group.memberDirs.filter((d) => d !== `src/kernel-${name}`).map((d) => `${d}/**/*.ts`),
+            ...group.memberFiles,
+            `src/kernel-${name}/index.ts`,
         ]);
     });
 
-    it('the civil package imports only itself and the kernel package', () => {
-        const civil = config.civilPackage;
-        expect(scanCivilPackage(repoRoot)).toEqual([]);
-        for (const p of [...civil.memberDirs, ...civil.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
-        // No file is in two packages.
-        const own = memberFiles(repoRoot, civil);
-        const others = [config.stepPackage, config.ifcPackage, config.foldPackage, config.stlPackage, config.dxfPackage];
-        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || others.some((o) => memberFiles(repoRoot, o).includes(f)))).toEqual([]);
-        // Its code lists no npm package: the alignment math needs none.
-        expect(civil.packages).toEqual([]);
-        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-civil.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...civil.memberDirs.filter((d) => d !== 'src/kernel-civil').map((d) => `${d}/**/*.ts`),
-            ...civil.memberFiles,
-            'src/kernel-civil/index.ts',
-        ]);
+    it('the civil package lists no npm package: the alignment math needs none', () => {
+        expect(config.civilPackage.packages).toEqual([]);
     });
 
     it('has an experimental entry, and its main entry is the lane-free twin plus the lanes', () => {
@@ -224,16 +149,18 @@ describe('kernel package', () => {
         expect(text('src/kernel/experimental.ts')).not.toMatch(/^import\s*['"]/m);
     });
 
-    it('the STEP package\'s entry exports readStep, and reaches the kernel through its members', () => {
+    it('the STEP package\'s entry exports readStep, and reaches the kernel by name', () => {
         const names = (file: string) => [...readFileSync(join(repoRoot, file), 'utf-8')
             .replace(/\/\/.*$/gm, '')
             .matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)]
             .flatMap(([, list]) => list.split(',').map((n) => n.trim()).filter(Boolean));
         expect(names('src/kernel-step/index.ts')).toContain('readStep');
-        // What the kernel build exposes to it as `internal/` entries: kernel members only, never its own files.
-        const reached = stepKernelImports(repoRoot);
+        // The kernel files its `./step-support` entry takes names from: kernel members only, never a package's own files.
+        const reached = [...stepKernelNames(repoRoot).keys()];
         expect(reached.length).toBeGreaterThan(0);
         expect(reached.filter((f) => !memberFiles(repoRoot).includes(f))).toEqual([]);
+        // No package beside the kernel imports a kernel file by its path (plan 132 W6).
+        expect(kernelPathImports(repoRoot)).toEqual([]);
     });
 
     it('counts static, type-only, dynamic and re-export imports, not comments', () => {

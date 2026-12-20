@@ -141,7 +141,7 @@ export const addCuboidShellOp: FuzzOp<{
  * stress different topology code paths than 5/6/8 do).
  * @internal
  */
-export const addPolygonPrismShellOp: FuzzOp<{
+const addPolygonPrismShellOp: FuzzOp<{
     n: 3 | 5 | 6 | 8;
     radius: number;
     height: number;
@@ -255,9 +255,8 @@ function makeConicPartner(railA: BezierCurve, apex: Vector3, scale: number): Bez
  * boundary, just outside" case.
  */
 function makeNearTwistedPartner(railA: BezierCurve, offset: Vector3, twist: number): BezierCurve {
-    const cyl = makeCylindricalPartner(railA, offset);
-    cyl.controls[1] = cyl.controls[1].clone().add(new Vector3(0, twist, 0));
-    return cyl;
+    const [c0, c1, c2, c3] = makeCylindricalPartner(railA, offset).controls;
+    return { type: 'bezier-cubic', controls: [c0, c1.clone().add(new Vector3(0, twist, 0)), c2, c3] };
 }
 
 /**
@@ -461,7 +460,7 @@ function buildQuarterArcRational(
  * pre-check is mirrored here.
  * @internal
  */
-export const generateRationalCubicArcEdgeOp: FuzzOp<{
+const generateRationalCubicArcEdgeOp: FuzzOp<{
     cx: number; cy: number; cz: number;
     radius: number;
 }> = {
@@ -538,7 +537,7 @@ function translateRationalBezierCubic(
  * is treated as a fuzz-skip.
  * @internal
  */
-export const generateRationalRailDevelopableBezierFaceOp: FuzzOp<{
+const generateRationalRailDevelopableBezierFaceOp: FuzzOp<{
     cx: number; cy: number; cz: number;
     radius: number;
     offsetY: number;
@@ -621,7 +620,7 @@ export const generateRationalRailDevelopableBezierFaceOp: FuzzOp<{
  * `makeBezierGeneralEdge`'s validation: every control finite, degree ≥ 1.
  * @internal
  */
-export const generateBezierGeneralEdgeOp: FuzzOp<{
+const generateBezierGeneralEdgeOp: FuzzOp<{
     degree: 2 | 3 | 4 | 5;
     originX: number; originY: number; originZ: number;
     span: number;
@@ -682,7 +681,7 @@ export const generateBezierGeneralEdgeOp: FuzzOp<{
  * geometrically the same as the corresponding control point).
  * @internal
  */
-export const generateRationalBezierGeneralEdgeOp: FuzzOp<{
+const generateRationalBezierGeneralEdgeOp: FuzzOp<{
     degree: 2 | 3 | 4 | 5;
     originX: number; originY: number; originZ: number;
     span: number;
@@ -782,7 +781,7 @@ function buildHelixDirectrixCubic(
  * helix-fit construction here has well-separated controls by design.
  * @internal
  */
-export const generateTangentDevelopableFaceCubicOp: FuzzOp<{
+const generateTangentDevelopableFaceCubicOp: FuzzOp<{
     originX: number; originY: number; originZ: number;
     span: number;
     bumpY: number;
@@ -837,7 +836,7 @@ export const generateTangentDevelopableFaceCubicOp: FuzzOp<{
  * controls (the conic representation is well-conditioned).
  * @internal
  */
-export const generateTangentDevelopableFaceRationalOp: FuzzOp<{
+const generateTangentDevelopableFaceRationalOp: FuzzOp<{
     cx: number; cy: number; cz: number;
     radius: number;
     sMin: number;
@@ -905,7 +904,7 @@ function buildNurbsDirectrix(
  * non-trivial (2 pieces).
  * @internal
  */
-export const generateTangentDevelopableFaceNurbsOp: FuzzOp<{
+const generateTangentDevelopableFaceNurbsOp: FuzzOp<{
     originX: number; originY: number; originZ: number;
     span: number;
     bumpY: number;
@@ -1002,7 +1001,7 @@ function buildBicubicPatchNet(
  * (3 of 4 seeds) to exercise the rational path.
  * @internal
  */
-export const generateRationalBicubicPatchFaceOp: FuzzOp<{
+const generateRationalBicubicPatchFaceOp: FuzzOp<{
     regime: 'saddle' | 'dome' | 'flatRect';
     originX: number; originY: number; originZ: number;
     span: number;

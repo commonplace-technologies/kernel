@@ -6,6 +6,8 @@
  *
  * @module
  */
+import { say, sentences } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import type { KernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
 import { RigidFoldSolver, preferenceFromMarks, type FoldDriveOutcome } from './RigidFoldSolver';
@@ -17,7 +19,7 @@ import { plateBodies, type PlateBodies } from './PlateContact';
 import type { SheetMaterial } from './SheetPlate';
 import { readModelObstacles } from './ModelObstacles';
 import { bendSheet } from './BendPanels';
-import { FOLD_STEPS_LOST, driveToState, foldStepsOn } from './FoldSequence';
+import { driveToState, foldStepsOn } from './FoldSequence';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
@@ -121,23 +123,23 @@ export type FoldPlan<Solver = RigidFoldSolver> =
  * @internal
  */
 export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
-    'empty': 'Fold needs the faces of a sheet.',
-    'unknown-face': 'Some of these faces are not in the mesh.',
-    'not-flat': 'Every panel of a sheet must be flat.',
-    'not-connected': 'The faces do not make one sheet: they must join across edges.',
-    'not-a-disk': 'The faces do not make an open sheet: a closed solid does not fold yet.',
-    'branching-edge': 'An edge of the sheet meets more than two faces.',
-    'curved-edge': 'Fold folds along straight creases; this crease is curved.',
-    'corrupt-ring': 'The edges round a vertex of this sheet do not read as a ring.',
-    'unknown-crease': 'That edge is not a crease of this sheet.',
-    'nothing-to-fold': 'Fold needs crease angles or a progress to fold to.',
-    'locked': 'The sheet cannot fold that way: its creases lock.',
-    'contact': 'The sheet cannot fold that way without passing through itself or the model.',
-    'no-rigid-path': 'Fold found no way to this state with stiff panels. Folding it by hand bends or slides the paper on the way, and Fold keeps every panel flat.',
-    'steps-lost': FOLD_STEPS_LOST,
-    'no-such-step': 'The sheet has no fold step of that number.',
-    'plate': 'The sheet\'s material cannot be made into a plate here.',
-    'not-flexible': 'A sheet folds with flex (allowedStrain) only when its panels are straight-sided, without bend or a material plate.',
+    empty: sentencesAtLoad(say('fold/empty')),
+    'unknown-face': sentencesAtLoad(say('fold/unknown-face')),
+    'not-flat': sentencesAtLoad(say('fold/not-flat')),
+    'not-connected': sentencesAtLoad(say('fold/not-connected')),
+    'not-a-disk': sentencesAtLoad(say('fold/not-a-disk')),
+    'branching-edge': sentencesAtLoad(say('fold/branching-edge')),
+    'curved-edge': sentencesAtLoad(say('fold/curved-edge')),
+    'corrupt-ring': sentencesAtLoad(say('fold/corrupt-ring')),
+    'unknown-crease': sentencesAtLoad(say('fold/unknown-crease')),
+    'nothing-to-fold': sentencesAtLoad(say('fold/nothing-to-fold')),
+    locked: sentencesAtLoad(say('fold/locked')),
+    contact: sentencesAtLoad(say('fold/contact')),
+    'no-rigid-path': sentencesAtLoad(say('fold/no-rigid-path')),
+    'steps-lost': sentencesAtLoad(say('fold/steps-lost')),
+    'no-such-step': sentencesAtLoad(say('fold/no-such-step')),
+    plate: sentencesAtLoad(say('fold/plate')),
+    'not-flexible': sentencesAtLoad(say('fold/not-flexible')),
 };
 
 /** `nothing-to-fold` given `followMarks: true` and no angles or progress. */
@@ -198,13 +200,13 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
-        if (ground < 0) return no('unknown-face', 'The ground face is not one of the sheet\'s faces.');
+        if (ground < 0) return no('unknown-face', sentences(say('fold/unknown-face#ground')));
     } else {
         ground = largestPanel(q, sheet);
     }
     for (const { edgeId } of request.angles ?? []) {
         const canonical = q.edgeIdOf(edgeId);
-        if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', `Edge ${edgeId} is not a crease of this sheet.`);
+        if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', notACrease(edgeId));
     }
     if (flexes(request.allowedStrain) && (request.bend || request.material || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
     let plates: PlateBodies | undefined;
@@ -214,6 +216,11 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
         plates = bodies;
     }
     return { ok: true, sheet, request, ground, plates };
+}
+
+/** The sentence for an `angles` edge that is not a crease of the sheet. */
+function notACrease(edgeId: string): string {
+    return `Edge ${edgeId} is not a crease of this sheet.`;
 }
 
 /**
@@ -231,11 +238,17 @@ export function checkFoldOperands(q: KernelQuery, request: FoldPlanRequest): { o
  * the ground face.
  * @internal
  */
-export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'>): { ok: true } | { ok: false; code: FoldSheetRefusal | 'unknown-face'; message: string } {
+export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'> & { readonly angles?: readonly { readonly edgeId: string }[] }): { ok: true } | { ok: false; code: FoldSheetRefusal | 'unknown-face' | 'unknown-crease'; message: string } {
     const read = readFoldSheet(q, request.faceIds);
     if (!read.ok) return { ok: false, code: read.reason, message: FOLD_REFUSALS[read.reason] };
     if (request.groundFaceId !== undefined && !read.sheet.panelIds.includes(request.groundFaceId)) {
-        return { ok: false, code: 'unknown-face', message: 'The ground face is not one of the sheet\'s faces.' };
+        return { ok: false, code: 'unknown-face', message: sentences(say('fold/unknown-face#ground')) };
+    }
+    for (const { edgeId } of request.angles ?? []) {
+        const canonical = q.edgeIdOf(edgeId);
+        if (canonical === null || read.sheet.creaseByEdge.get(canonical) === undefined) {
+            return { ok: false, code: 'unknown-crease', message: notACrease(edgeId) };
+        }
     }
     return { ok: true };
 }
@@ -532,12 +545,12 @@ export type ReshapePlan =
  * @internal
  */
 export const RESHAPE_REFUSALS: Readonly<Record<FreeformRefusal | 'nothing-to-fold', string>> = {
-    'has-holes': 'A folded sheet with a hole cannot be reshaped yet.',
-    'curved-sides': 'A folded sheet with a curved side cannot be reshaped yet.',
-    'fixed-vertex': 'That vertex is on the panel holding still: move a vertex of another panel.',
-    'odd-vertex': 'A vertex of an odd number of creases never folds flat, so the sheet cannot be kept flat-foldable.',
-    'not-closed': 'The sheet does not unfold flat as it is (or does not fold flat, when asked), so it cannot be reshaped.',
-    'nothing-to-fold': 'The sheet cannot move that vertex that way: its panels and vertices hold it.',
+    'has-holes': sentencesAtLoad(say('has-holes')),
+    'curved-sides': sentencesAtLoad(say('curved-sides')),
+    'fixed-vertex': sentencesAtLoad(say('fixed-vertex')),
+    'odd-vertex': sentencesAtLoad(say('odd-vertex')),
+    'not-closed': sentencesAtLoad(say('not-closed#reshape')),
+    'nothing-to-fold': sentencesAtLoad(say('nothing-to-fold#reshape')),
 };
 
 /**
@@ -553,7 +566,7 @@ export function planReshape(q: KernelQuery, request: ReshapePlanRequest): Reshap
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
-        if (ground < 0) return no('unknown-face', 'The ground face is not one of the sheet\'s faces.');
+        if (ground < 0) return no('unknown-face', sentences(say('fold/unknown-face#ground')));
     } else {
         ground = largestPanel(q, sheet);
     }

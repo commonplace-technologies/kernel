@@ -47,6 +47,7 @@
  * @see ADR-026 §4c.2
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import { RESIDUAL_REL, magnitudeFor, relativeCoincidenceTolerance, scaleFor } from './ScaleRelativeTolerance';
 import { hypot2 } from './hypot';
@@ -728,7 +729,7 @@ export function checkTorsalDiscAdmissible(
     const margin = relativeCoincidenceTolerance(dev.scale);
     const [uc, vc] = center;
     if (!Number.isFinite(radius) || !(radius > margin)) {
-        return { ok: false, reason: 'invalid-radius', detail: 'The radius must be a positive length.' };
+        return { ok: false, reason: 'invalid-radius', detail: sentences(say('invalid-radius#radius-positive-length')) };
     }
     const exits = (detail: string) => ({ ok: false as const, reason: 'exits-host-face' as const, detail });
     if (!Number.isFinite(uc) || !Number.isFinite(vc) || !(vc > 0 && vc < 1)) return exits('The center is not on the face.');
@@ -746,7 +747,7 @@ export function checkTorsalDiscAdmissible(
             if (!(hypot2(q.x - c.x, q.y - c.y) > 2 * radius + margin)) {
                 return {
                     ok: false, reason: 'wraps-band',
-                    detail: 'The circle is too large: it would overlap itself around the curved face.',
+                    detail: sentences(say('wraps-band#circle-too-large')),
                 };
             }
         }

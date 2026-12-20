@@ -347,7 +347,7 @@ function buildFromSoup(
             }
             sourcePlanes = { byFace, tolerance: soup.triPlaneTolerance, isStraight: soup.sliverIsStraight, apart: soup.sourceFacesApart };
         }
-        mc.mergeCoplanarFaces(allEdgeIds, absorbedToSurvivor, { sourcePlanes, memoizeCorners: true });
+        mc.mergeCoplanarFaces(allEdgeIds, absorbedToSurvivor, { sourcePlanes, memoizeCorners: true, facets: true });
 
         // ADR-007 Phase 2d — `killEdge`-based merge has no concept of
         // face-with-hole topology. When it collapses a triangulated

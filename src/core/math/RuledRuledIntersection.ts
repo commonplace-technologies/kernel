@@ -60,6 +60,7 @@
  * Pure math: no mesh, no topology.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import {
     type RailPairValue,
@@ -978,9 +979,8 @@ export function traceRuledIntersection(
     const overlap = overlapPoint(pair);
     if (overlap) {
         return {
-            kind: 'refused',
-            reason: 'coincident-surfaces',
-            message: 'The two surfaces lie on each other over an area, so they share no single curve.',
+            kind: 'refused', reason: 'coincident-surfaces',
+            message: sentences(say('coincident-surfaces')),
             at: overlap,
         };
     }
@@ -990,7 +990,7 @@ export function traceRuledIntersection(
     const tangent = (node: RawNode): RuledIntersectionResult => ({
         kind: 'refused',
         reason: 'near-tangent',
-        message: 'The two surfaces meet almost tangent to each other somewhere along their shared curve.',
+        message: sentences(say('near-tangent')),
         at: railPairPoint(pair.s1, node.u, clamp01(node.v)),
     });
     let previous: LevelTrace | null = null;
@@ -1012,7 +1012,7 @@ export function traceRuledIntersection(
     return {
         kind: 'refused',
         reason: 'unresolved-topology',
-        message: 'The shared curve of the two surfaces could not be traced reliably.',
+        message: sentences(say('unresolved-topology#surfaces')),
         at: null,
     };
 }

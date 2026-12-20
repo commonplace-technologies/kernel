@@ -162,7 +162,7 @@ export function twoProduct(a: number, b: number): [number, number] {
  * once and re-used across every component of the expansion.
  * @internal
  */
-export function twoProductPresplit(
+function twoProductPresplit(
     a: number,
     b: number,
     bLow: number,
@@ -359,7 +359,7 @@ export function twoTwoSum(
  * `Two-One-Diff` — `[a0, a1] - b` as a 3-component expansion.
  * @internal
  */
-export function twoOneDiff(a1: number, a0: number, b: number): [number, number, number] {
+function twoOneDiff(a1: number, a0: number, b: number): [number, number, number] {
     const [c0, qdiff] = twoDiff(a0, b);
     const [c1, c2] = twoSum(a1, qdiff);
     return [c0, c1, c2];

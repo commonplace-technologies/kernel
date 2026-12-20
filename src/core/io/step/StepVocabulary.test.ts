@@ -18,17 +18,17 @@
  */
 import { rowSheet } from '../../half-edge/RowEdge.testutil';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, Vector3 } from '../../math/linear';
-import { HalfEdgeMesh, type Face, type HalfEdge } from '../../half-edge/HalfEdgeMesh';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh, type Face, type HalfEdge } from '@commonplace-technologies/kernel/step-support';
 import type { FaceSurfaceKind, RuledChainFaceSurface, TangentDevelopableFaceSurface, TrimmedPatchFaceSurface } from '../../half-edge/FaceSurface';
 import { buildGeneralBump } from '../../half-edge/TrimmedGeneralNurbsFace.testutil';
 import { applyRuledChains, chainPoint, planRuledChain, ruledChainRails } from '../../half-edge/RuledChain';
-import type { EdgeCurve, SurfaceTrim } from '../../half-edge/EdgeCurve';
+import type { EdgeCurve, SurfaceTrim } from '@commonplace-technologies/kernel/step-support';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../../half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from '../../half-edge/HostPatchCore';
-import { sampleHalfEdgeAtParameters, tessellateFaceBoundaryAllLoops } from '../../half-edge/EdgeTessellation';
-import { normalAt, resolveRailBFlip } from '../../half-edge/RuledSurface';
+import { sampleHalfEdgeAtParameters, tessellateFaceBoundaryAllLoops } from '@commonplace-technologies/kernel/step-support';
+import { normalAt, resolveRailBFlip } from '@commonplace-technologies/kernel/step-support';
 import { intersectAndImprint } from '../../half-edge/Imprint';
 import { HOSTS, bump, imprint } from '../../half-edge/DevelopedDiscBump.testutil';
 import { FRAMES as G_FRAMES, chartNormal, chartPoint, tiltedBand } from '../../half-edge/GeodesicCircle.testutil';
@@ -38,9 +38,9 @@ import { FRAMES, bicubicPatch, handFace, nurbs, type Fixture } from '../../math/
 import { loadCurveIntersectionSolver } from '../../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../../math/FaceIntersection';
 import { gridDomain, gridPoint, type GridSurfaceValue } from '../../math/GridSurface';
-import { railPairPoint, type RailCurveValue, type RailPairValue } from '../../math/RailPairEval';
-import type { NurbsCurveCubic } from '../../math/NurbsMath';
-import { readStepFile, type StepEntity, type StepFile, type StepValue } from '../StepFile';
+import { railPairPoint, type RailCurveValue, type RailPairValue } from '@commonplace-technologies/kernel/step-support';
+import type { NurbsCurveCubic } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
 import { exportPlacements, type StepExportResult } from './StepExporter';
 import { BrepGeometry } from './BrepGeometry';
 
@@ -754,6 +754,7 @@ const RAIL_CASES: Record<RailCurveValue['type'], () => FaceCase> = {
     'patch-intersection': () => {
         // The line where a sheet z = h meets the sheet y = 1, as a chart of
         // two rail-pair surfaces; rail B is rail A lifted by 0.7 (a shift's wall).
+        // The two lines lie in the plane y = 1, so the face is written as that plane.
         const sheet = (z: number): RailPairValue => ({
             railA: { type: 'segment', a: P(0, 0, z), b: P(2, 0, z) }, railB: { type: 'segment', a: P(0, 2, z), b: P(2, 2, z) },
         });
@@ -764,7 +765,7 @@ const RAIL_CASES: Record<RailCurveValue['type'], () => FaceCase> = {
             nodes: [0, 0.5, 1].map((u) => [u, 0.5, u, (z + 1) / 2] as [number, number, number, number]),
             points: [0, 0.5, 1].map((u) => P(2 * u, 1, z)),
         });
-        return trimmedRailSheet('rails: a chart of two sheets and its lift', chart(0), chart(0.7), 'fitted');
+        return trimmedRailSheet('rails: a chart of two sheets and its lift', chart(0), chart(0.7), 'exact', 'PLANE');
     },
 };
 

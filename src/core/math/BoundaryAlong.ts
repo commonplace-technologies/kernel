@@ -47,7 +47,7 @@ interface Prepared {
 export type BoundaryCurves = readonly Prepared[];
 
 /** @internal */
-export function boundaryCurves(r: Region, at: (q: P2) => Vector3): BoundaryCurves {
+function boundaryCurves(r: Region, at: (q: P2) => Vector3): BoundaryCurves {
     const qs: Array<(s: number) => P2> = [];
     for (const loop of [...(r.outer ? [r.outer] : []), ...r.holes]) {
         if (loop.kind !== 'path') continue;
@@ -76,7 +76,7 @@ export function boundaryCurves(r: Region, at: (q: P2) => Vector3): BoundaryCurve
  * first query).
  * @internal
  */
-export function regionBoundaryNear(r: Region, at: (q: P2) => Vector3, tol: number, curves: BoundaryCurves | null = null): (P: Vector3) => boolean {
+function regionBoundaryNear(r: Region, at: (q: P2) => Vector3, tol: number, curves: BoundaryCurves | null = null): (P: Vector3) => boolean {
     return (P) => {
         curves ??= boundaryCurves(r, at);
         for (const c of curves) {
@@ -190,4 +190,27 @@ export function wholeAlong(near: (s: number) => boolean, along?: (s: number) => 
     for (let i = 0; i <= STRETCH_SAMPLES + 1; i++) if (!on(i / (STRETCH_SAMPLES + 1))) return false;
     for (let i = 0; i <= WHOLE_SAMPLES; i++) if (!on(i / WHOLE_SAMPLES)) return false;
     return true;
+}
+
+/**
+ * For a clip's stretch split (`StretchSplit.splitStretch`'s `settled`): a
+ * change of the inside test between samples `i − 1` and `i` of `n` that
+ * lies inside a run of four samples along the boundary (`near` at
+ * `i − 2 … i + 1`). There the curve runs along one of the face's own
+ * edges (a plane through an edge the face already has: each piece of a
+ * tight sweep's union is cut by its neighbor's end cap), the test changes
+ * at nearly every sample by its rounding, and {@link absorbAlong} makes
+ * the stretches between such changes one piece whatever their ends; each
+ * change bisected to rounding read the whole boundary some sixty times.
+ * `near(s)` is read once per parameter.
+ * @internal
+ */
+export function settledAlong(near: (s: number) => boolean): (i: number, n: number) => boolean {
+    const read = new Map<number, boolean>();
+    const on = (s: number): boolean => {
+        let v = read.get(s);
+        if (v === undefined) { v = near(s); read.set(s, v); }
+        return v;
+    };
+    return (i, n) => i >= 2 && i + 1 <= n && on((i - 2) / n) && on((i - 1) / n) && on(i / n) && on((i + 1) / n);
 }

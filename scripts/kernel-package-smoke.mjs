@@ -96,12 +96,12 @@ try {
 
     const consumer = `
 import {
-    HalfEdgeMesh, loadKernel, draw, validate, isMeshClosed, computeMassProperties, meshVerbContext,
-    meshDifference, kernelTessellation, toleranceContext, setMeshPostconditionGate, subtract, move, develop, offset,
-    decomposeNurbsSurfaceToRationalBezierPatches, kernelQuery, saveMesh, loadMesh, Matrix4,
-    readMaterialLibrary, sheetStockFromMaterial, checkMaterialBuild,
+    Model, loadKernel, draw, validate, isMeshClosed, toleranceContext, setMeshPostconditionGate,
+    subtract, move, develop, offset, decomposeNurbsSurfaceToRationalBezierPatches, query, tessellate,
+    saveModel, loadModel, undo, redo, Matrix4,
 } from '${manifest.name}';
-import { HalfEdgeMesh as CoreMesh } from '${manifest.name}/core';
+import { Model as CoreModel } from '${manifest.name}/core';
+import { checkMaterialBuild, sheetStockFromMaterial, validateMaterialLibrary } from '${manifest.name}/fabrication';
 import plywood from '${manifest.name}/materials/plywood.json' with { type: 'json' };
 import { readStep, writeStep } from '${stepManifest.name}';
 import { readIfc } from '${ifcManifest.name}';
@@ -116,117 +116,97 @@ await loadKernel();
 setMeshPostconditionGate(true);
 /** @type {(x: number, size: number) => Parameters<typeof draw.cuboid>[1]} */
 const box = (x, size) => ({ base: { shape: 'rectangle', corners: [[x, 0, 0], [x + size, 0, 0], [x + size, size, 0], [x, size, 0]] }, height: size });
+/** @type {(m: Model) => number} */
+const volume = (m) => query(m).massProperties()?.volume ?? NaN;
 
-// Body, verbs, history: draw a box, undo it, redo it.
-const mesh = new HalfEdgeMesh();
-const faces = () => mesh.faces.size;
-const ctx = meshVerbContext(mesh);
-const made = await draw.cuboid(ctx, box(0, 2));
+// A model, verbs, history: draw a box, undo it, redo it.
+const model = new Model();
+const faces = () => query(model).counts().faceCount;
+const made = await draw.cuboid(model, box(0, 2));
 check(made.ok && faces() === 6, 'draw.cuboid made ' + faces() + ' faces');
-check(ctx.commandManager.undo() && faces() === 0, 'undo left faces');
-check(ctx.commandManager.redo() && faces() === 6, 'redo did not bring the box back');
-const refused = await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, height: 1 });
+check(undo(model) && faces() === 0, 'undo left faces');
+check(redo(model) && faces() === 6, 'redo did not bring the box back');
+const refused = await draw.cuboid(model, { base: { shape: 'rectangle', corners: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, height: 1 });
 check(!refused.ok && typeof refused.error?.code === 'string' && faces() === 6, 'a degenerate box was not refused with a code');
 
-// A mesh made from one entry is the mesh another entry asks for: the
+// A model made from one entry is the model another entry asks for: the
 // declarations the entries share are one declaration (scripts/kernel/rollup-declarations.mjs).
-check(typeof validate(new CoreMesh()).ok === 'boolean', 'validate did not read a mesh made from ./core');
+check(typeof validate(new CoreModel()).ok === 'boolean', 'validate did not read a model made from ./core');
 
 // Query.
-const report = validate(mesh, { expectClosed: true });
+const report = validate(model, { expectClosed: true });
 check(report.ok, 'the box is not valid: ' + report.problems.map((p) => p.message).join('; '));
-check(isMeshClosed(mesh), 'the box is not closed');
-const mass = computeMassProperties(mesh);
-check(Math.abs((mass.volume ?? NaN) - 8) < 1e-9, 'the box has volume ' + mass.volume);
+check(isMeshClosed(model), 'the box is not closed');
+check(Math.abs(volume(model) - 8) < 1e-9, 'the box has volume ' + volume(model));
 
-// Boolean: a 2-box less a 2-box shifted one unit along x leaves a 1 x 2 x 2 slab.
-const cutter = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(cutter), box(1, 2));
-const cut = meshDifference(mesh, cutter);
-check(cut.ok, 'the subtract was refused: ' + (cut.ok ? '' : cut.reason));
-check(Math.abs((computeMassProperties(cut.mesh).volume ?? NaN) - 4) < 1e-9, 'the subtract has volume ' + computeMassProperties(cut.mesh).volume);
-check(validate(cut.mesh, { expectClosed: true }).ok, 'the subtract is not a valid closed solid');
-
-// The same subtract as an edit on the mesh, then a rigid move, then undo both.
-const history = ctx.commandManager;
-const edited = await subtract(ctx, { other: cutter });
-check(edited.ok && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 4) < 1e-9, 'subtract as an edit left volume ' + computeMassProperties(mesh).volume);
+// Boolean: a 2-box less a 2-box shifted one unit along x leaves a 1 x 2 x 2 slab, as one step; then a rigid move; undo both.
+const cutter = new Model();
+await draw.cuboid(cutter, box(1, 2));
+const edited = await subtract(model, { other: cutter });
+check(edited.ok && Math.abs(volume(model) - 4) < 1e-9, 'subtract left volume ' + volume(model));
+check(validate(model, { expectClosed: true }).ok, 'the subtract is not a valid closed solid');
 // The verb loads the exact engine with its solvers: nothing here loaded them first.
 check(edited.ok && edited.value?.engine === 'exact' && edited.value.faceted === 0, 'subtract ran on the ' + (edited.ok ? edited.value?.engine : 'no') + ' engine, not the exact one');
-const moved = await move(ctx, { matrix: new Matrix4().makeTranslation(0, 0, 5) });
-check(moved.ok && validate(mesh, { expectClosed: true }).ok, 'the moved solid is not valid');
-const scaled = await move(ctx, { matrix: new Matrix4().makeScale(2, 2, 2) });
+const slab = model.clone();
+const moved = await move(model, { matrix: new Matrix4().makeTranslation(0, 0, 5) });
+check(moved.ok && validate(model, { expectClosed: true }).ok, 'the moved solid is not valid');
+const scaled = await move(model, { matrix: new Matrix4().makeScale(2, 2, 2) });
 check(!scaled.ok && scaled.error?.code === 'not-rigid', 'a scale was not refused as not-rigid');
 // The same translation as plain column-major entries, not a three Matrix4 (plan 132 W3).
-const plain = await move(ctx, { matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1] } });
-check(plain.ok && history.undo(), 'a move by plain matrix entries failed');
-check(history.undo() && history.undo() && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 8) < 1e-9, 'undo did not bring the box back');
+const plain = await move(model, { matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1] } });
+check(plain.ok && undo(model), 'a move by plain matrix entries failed');
+check(undo(model) && undo(model) && Math.abs(volume(model) - 8) < 1e-9, 'undo did not bring the box back');
 
 // Offset (push): pull the box's top face up by one, then undo.
-const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 2) < 1e-9));
-check(top, 'the box has no top face');
-const pulled = await offset(ctx, { mode: 'push', faceIds: [top.id], distance: 1 });
-check(pulled.ok && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 12) < 1e-9, 'offset left volume ' + computeMassProperties(mesh).volume + ' ' + (pulled.error?.code ?? ''));
-check(history.undo() && Math.abs((computeMassProperties(mesh).volume ?? NaN) - 8) < 1e-9, 'undo did not take the offset back');
+const pick = query(model).pickFace([0.5, 0.5, 10], [0, 0, -1]);
+check(pick, 'the box has no top face');
+const pulled = await offset(model, { mode: 'push', faceIds: [pick.faceId], distance: 1 });
+check(pulled.ok && Math.abs(volume(model) - 12) < 1e-9, 'offset left volume ' + volume(model) + ' ' + (pulled.error?.code ?? ''));
+check(undo(model) && Math.abs(volume(model) - 8) < 1e-9, 'undo did not take the offset back');
 
-// A developable face from a rail, on its own mesh.
-const sheet = new HalfEdgeMesh();
-const developed = await develop(meshVerbContext(sheet), { rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } });
-check(developed.ok && sheet.faces.size === 1 && validate(sheet).ok, 'develop did not make one valid face');
+// A developable face from a rail, in its own model.
+const sheet = new Model();
+const developed = await develop(sheet, { rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } });
+check(developed.ok && query(sheet).counts().faceCount === 1 && validate(sheet).ok, 'develop did not make one valid face');
 
 // Materials as data: a starter library the package ships, read and checked
 // against the developed face. The kernel picks no material; the caller does.
-const library = readMaterialLibrary(plywood);
+const library = validateMaterialLibrary(plywood);
 check(library.errors.length === 0 && library.materials.length > 0, 'the plywood library did not read: ' + JSON.stringify(library.errors));
 const ply = library.materials[0];
-check(typeof sheetStockFromMaterial(ply) !== 'string', 'a plywood material is not a sheet stock');
-const built = checkMaterialBuild(sheet, [...sheet.faces.values()][0], ply);
+check(sheetStockFromMaterial(ply).ok, 'a plywood material is not a sheet stock');
+const built = checkMaterialBuild(sheet, { faceId: query(sheet).faceIds()[0], material: ply });
 check(built !== null && built.buildClass === 'developable' && built.bend !== null, 'the developed face was not checked against plywood');
 
 // Tessellation and tolerance.
-const tess = kernelTessellation(cut.mesh);
+const tess = tessellate(slab);
 check(tess !== null, 'no tessellation');
 check(typeof toleranceContext === 'object', 'no tolerance context');
 check(typeof decomposeNurbsSurfaceToRationalBezierPatches === 'function', 'experimental entry is missing a name');
 
 // The STEP package: write the box, read it back, and edit what was read with
-// a kernel verb. The body it returns is this kernel's HalfEdgeMesh, not a copy's.
-const file = writeStep([{ mesh }], { name: 'box', units: 'mm', timestamp: new Date(0) });
-check(file.summary.solids === 1, 'writeStep wrote ' + file.summary.solids + ' solids');
+// a kernel verb. The model it returns is this kernel's Model, not a copy's.
+const file = writeStep([{ model }], { name: 'box', units: 'mm', timestamp: new Date(0) });
+check(file.ok && file.ledger.every((e) => e.stage === 'write' && e.effect === 'kept'), 'writeStep wrote the box inexactly: ' + JSON.stringify(file.ledger));
 const back = await readStep(new TextEncoder().encode(file.text));
 if (!back.ok) throw new Error('readStep refused its own file: ' + back.message);
 check(back.unit === 'mm' && back.bodies.length === 1, 'readStep read ' + back.bodies.length + ' bodies in ' + back.unit);
-const part = back.bodies[0].mesh;
-check(part instanceof HalfEdgeMesh, 'the STEP package runs on a second copy of the kernel');
-check(Math.abs((computeMassProperties(part).volume ?? NaN) - 8) < 1e-9, 'the part read back has volume ' + computeMassProperties(part).volume);
-const partTop = [...part.faces.values()].find((f) => part.getFaceVertices(f).every((v) => Math.abs(v.position.z - 2) < 1e-9));
+const part = back.bodies[0].model;
+check(part instanceof Model, 'the STEP package runs on a second copy of the kernel');
+check(Math.abs(volume(part) - 8) < 1e-9, 'the part read back has volume ' + volume(part));
+const partTop = query(part).pickFace([1, 1, 10], [0, 0, -1]);
 check(partTop, 'the part read back has no top face');
-const grown = await offset(meshVerbContext(part), { mode: 'push', faceIds: [partTop.id], distance: 1 });
-check(grown.ok && Math.abs((computeMassProperties(part).volume ?? NaN) - 12) < 1e-9, 'offset on the part read back left volume ' + computeMassProperties(part).volume);
+const grown = await offset(part, { mode: 'push', faceIds: [partTop.faceId], distance: 1 });
+check(grown.ok && Math.abs(volume(part) - 12) < 1e-9, 'offset on the part read back left volume ' + volume(part));
 const unread = await readStep(new TextEncoder().encode('not a STEP file'));
 check(!unread.ok && unread.code === 'unreadable', 'a file that is not STEP was not refused as unreadable');
 
-// Points in and out without three types (plan 132 W3): a plain { x, y, z }
-// goes in, and what comes out is read as one.
-const loose = new HalfEdgeMesh();
-const corner = loose.addVertex({ x: 1, y: 2, z: 3 });
-check(loose.findVertexAt({ x: 1, y: 2, z: 3 }) === corner, 'a vertex added at a plain point is not found there');
-/** @type {import('${manifest.name}').Vec3Like} */
-const at = corner.position;
-check(at.x === 1 && at.y === 2 && at.z === 3, 'the vertex is not where it was added');
-// @ts-expect-error the package declares positions as Vec3Like, not three's Vector3
-void (() => corner.position.clone());
-const box3 = mesh.getBoundingBox();
-check(box3 !== null && box3.getSize({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } }).z === 2, 'getBoundingBox gave the wrong size');
-
-// The mesh survives its own JSON.
-const copy = new HalfEdgeMesh();
-copy.fromJSON(cut.mesh.toJSON());
-check(copy.faces.size === cut.mesh.faces.size, 'the mesh did not survive toJSON / fromJSON');
+const bounds = query(model).bounds();
+check(bounds !== null && Math.abs(bounds.max[2] - bounds.min[2] - 2) < 1e-9, 'the bounds have the wrong height');
 
 // The read side by id, and a pick (docs/kernel/QUERY.md): a ray down onto the box's top.
-const q = kernelQuery(mesh);
-check(q !== null && q.counts().faces === 6, 'kernelQuery does not read the box');
+const q = query(model);
+check(q.counts().faceCount === 6, 'query does not read the box');
 const hit = q.pickFace([0.5, 0.5, 10], [0, 0, -1]);
 check(hit !== null && Math.abs(hit.point[2] - 2) < 1e-9, 'pickFace missed the top of the box');
 const topRecord = q.face(hit.faceId);
@@ -235,12 +215,12 @@ check(q.neighborsOfFace(hit.faceId)?.length === 4, 'the top face does not have f
 check(q.pickEdge([1, -0.01, 10], [0, 0, -1], 0.05) !== null, 'pickEdge found no edge');
 
 // Save and load (docs/kernel/SAVE_AND_LOAD.md): ids survive, a newer format is refused.
-const saved = JSON.stringify(saveMesh(mesh));
-const loaded = loadMesh(JSON.parse(saved));
-check(loaded.ok && loaded.mesh.faces.has(hit.faceId), 'loadMesh lost the picked face id');
-const newer = loadMesh({ ...JSON.parse(saved), formatVersion: '2999-01-01' });
+const saved = JSON.stringify(saveModel(model));
+const loaded = loadModel(JSON.parse(saved));
+check(loaded.ok && query(loaded.model).face(hit.faceId) !== null, 'loadModel lost the picked face id');
+const newer = loadModel({ ...JSON.parse(saved), formatVersion: '2999-01-01' });
 check(!newer.ok && newer.error.code === 'newer-format', 'a newer document was not refused');
-console.log('kernel-package-smoke: body, verbs, history, query, Boolean and tessellation ran through', '${manifest.name}');
+console.log('kernel-package-smoke: a model, verbs, history, query, Boolean and tessellation ran through', '${manifest.name}');
 console.log('kernel-package-smoke: a STEP write, read and edit ran through', '${stepManifest.name}');
 
 // IFC: a wall with an opening, a mapped window, a round column and a slab.
@@ -248,7 +228,7 @@ const ifcRead = await readIfc(new TextEncoder().encode(${JSON.stringify(readFile
 check(ifcRead.ok, 'readIfc refused the fixture');
 check(ifcRead.elements.length === 4 && ifcRead.cuts.made >= 1, 'readIfc read ' + ifcRead.elements.length + ' elements, ' + ifcRead.cuts.made + ' cuts');
 const wall = ifcRead.elements.find((e) => e.ifcClass === 'IfcWall');
-check(wall && Math.abs(wall.bodies.reduce((v, b) => v + (computeMassProperties(b.mesh).volume ?? NaN), 0) - 1.98) < 1e-6, 'the wall opening was not cut');
+check(wall && Math.abs(wall.bodies.reduce((v, b) => v + volume(b.model), 0) - 1.98) < 1e-6, 'the wall opening was not cut');
 console.log('kernel-package-smoke: an IFC building read and cut through', '${ifcManifest.name}');
 
 // FOLD: a square creased along one diagonal (valley, 90°), read, written and read again.
@@ -260,13 +240,13 @@ const square = JSON.stringify({
     edges_foldAngle: [0, 0, 0, 0, 90],
     faces_vertices: [[0, 1, 2], [0, 2, 3]],
 });
-const foldRead = readFold(square);
-check(foldRead.ok && kernelQuery(foldRead.mesh).faceIds().length === 2, 'readFold did not read the square as two faces');
-const foldWritten = writeFold(foldRead.mesh, { units: 'mm' });
+const foldRead = await readFold(square);
+check(foldRead.ok && query(foldRead.model).faceIds().length === 2, 'readFold did not read the square as two faces');
+const foldWritten = writeFold(foldRead.model, { units: 'mm' });
 check(foldWritten.ok, 'writeFold refused the square: ' + (foldWritten.ok ? '' : foldWritten.message));
 const foldBack = JSON.parse(foldWritten.text);
 check(foldBack.edges_assignment.filter((/** @type {string} */ a) => a === 'V').length === 1 && foldBack.edges_foldAngle.includes(90), 'the valley crease did not come back');
-check(readFold(foldWritten.text).ok, 'readFold refused what writeFold wrote');
+check((await readFold(foldWritten.text)).ok, 'readFold refused what writeFold wrote');
 console.log('kernel-package-smoke: a FOLD read and write ran through', '${foldManifest.name}');
 
 // STL: a cylinder 20 mm across and 50 mm tall in 32 facets, read back as an exact cylinder.
@@ -284,21 +264,22 @@ facets.forEach((t, i) => t.forEach((p, k) => p.forEach((x, a) => view.setFloat32
 const stlRead = await readStl(stlBytes);
 check(stlRead.ok && stlRead.report.faces.cylinder === 1 && stlRead.bodies.length === 1, 'readStl did not fit the cylinder');
 const stlWritten = writeStl(stlRead.bodies);
-check(stlWritten.triangles > 32 && stlWritten.skippedFaces === 0 && stlWritten.bytes.length === 84 + 50 * stlWritten.triangles, 'writeStl did not write the cylinder');
-const stlVolume = computeMassProperties(stlRead.bodies[0].mesh).volume ?? NaN;
+check(stlWritten.ok && !stlWritten.ledger.some((e) => e.effect === 'lost' && e.subject === 'faces') && (stlWritten.bytes.length - 84) / 50 > 32, 'writeStl did not write the cylinder');
+const stlVolume = volume(stlRead.bodies[0].model);
 check(Math.abs(stlVolume / (Math.PI * 0.01 * 0.01 * 0.05) - 1) < 1e-6, 'the fitted cylinder has the volume ' + stlVolume);
 console.log('kernel-package-smoke: an STL mesh read into an exact cylinder and written back through', '${stlManifest.name}');
 
 // DXF: a 40 mm square with a 10 mm hole written, read back, and drawn into a model as a face with a hole.
-const dxfText = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
+const dxfWritten = writeDxf({ units: 'mm', layers: [{ name: 'cut', color: 1 }], entities: [
     { kind: 'polyline', layer: 'cut', points: [[0, 0], [40, 0], [40, 40], [0, 40]], closed: true },
     { kind: 'circle', layer: 'cut', center: [20, 20], radius: 5 },
 ] });
-const dxfRead = readDxf(dxfText);
+check(dxfWritten.ok && dxfWritten.ledger.some((e) => e.stage === 'write' && e.subject === 'units'), 'writeDxf did not write the square, or gave no ledger');
+const dxfRead = await readDxf(dxfWritten.text);
 check(dxfRead.ok && dxfRead.version === 'AC1015' && dxfRead.drawing.entities.length === 2, 'readDxf did not read what writeDxf wrote');
-const dxfMesh = new HalfEdgeMesh();
-const dxfDrawn = await drawDxf(meshVerbContext(dxfMesh), dxfRead.drawing);
-check(dxfDrawn.drawn === 2 && dxfMesh.faces.size === 2, 'drawDxf did not draw the square and its hole');
+const dxfModel = new Model();
+const dxfDrawn = await drawDxf(dxfModel, dxfRead.drawing);
+check(dxfDrawn.drawn === 2 && query(dxfModel).counts().faceCount === 2, 'drawDxf did not draw the square and its hole');
 console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dxfManifest.name}');
 
 // Civil: a straight and a quarter circle of radius 100, its end, a station and a point's offset.
@@ -409,11 +390,11 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
         }
         return bytes;
     };
-    const meshMain = upFrontVite('mesh-main', `import { HalfEdgeMesh } from '${manifest.name}';\nconsole.log(new HalfEdgeMesh().faces.size);\n`);
-    const meshCore = upFrontVite('mesh-core', `import { HalfEdgeMesh } from '${manifest.name}/core';\nconsole.log(new HalfEdgeMesh().faces.size);\n`);
-    console.log(`kernel-package-smoke: Vite, importing HalfEdgeMesh loads ${(meshMain / 1e6).toFixed(2)} MB up front from the entry, ${(meshCore / 1e6).toFixed(2)} MB from ./core.`);
+    const meshMain = upFrontVite('mesh-main', `import { Model } from '${manifest.name}';\nconsole.log(new Model().id);\n`);
+    const meshCore = upFrontVite('mesh-core', `import { Model } from '${manifest.name}/core';\nconsole.log(new Model().id);\n`);
+    console.log(`kernel-package-smoke: Vite, importing Model loads ${(meshMain / 1e6).toFixed(2)} MB up front from the entry, ${(meshCore / 1e6).toFixed(2)} MB from ./core.`);
     if (meshCore > 0.25 * meshMain) {
-        throw new Error(`kernel-package-smoke: importing HalfEdgeMesh from ./core loads ${meshCore} bytes up front under Vite, not well under the main entry's ${meshMain}: ./core registers the lanes`);
+        throw new Error(`kernel-package-smoke: importing Model from ./core loads ${meshCore} bytes up front under Vite, not well under the main entry's ${meshMain}: ./core registers the lanes`);
     }
     const core = upFront('one-core', `import { computeSignedVolume, loadEditLane } from '${manifest.name}/core';\nconsole.log(typeof computeSignedVolume, typeof loadEditLane);\n`);
     console.log(`kernel-package-smoke: esbuild, the one-function import from ./core loads ${(core.eager / 1e6).toFixed(2)} of the bundle's ${(core.whole / 1e6).toFixed(2)} MB up front.`);
@@ -442,21 +423,18 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     if (existsSync(join(ROOT, 'node_modules/@types/three'))) link('@types/three', join(ROOT, 'node_modules/@types/three'));
     writeFileSync(join(project, 'adapter.mjs'), `
 import * as THREE from 'three';
-import { HalfEdgeMesh, Vector3, draw, kernelTessellation, loadKernel, meshVerbContext, move } from '${manifest.name}';
+import { Model, Vector3, draw, loadKernel, move, tessellate } from '${manifest.name}';
 import { facesToBufferGeometry, edgesToBufferGeometry, toThreeVector3, toThreeMatrix4 } from '${manifest.name}/three';
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
 await loadKernel();
-const mesh = new HalfEdgeMesh();
-const ctx = meshVerbContext(mesh);
-await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
+const model = new Model();
+await draw.cuboid(model, { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
 // three's own values go in as they are.
-const moved = await move(ctx, { matrix: new THREE.Matrix4().makeTranslation(0, 0, 2) });
+const moved = await move(model, { matrix: new THREE.Matrix4().makeTranslation(0, 0, 2) });
 check(moved.ok, 'a three.js Matrix4 did not move the box');
-const v = mesh.addVertex(new THREE.Vector3(5, 5, 5));
-check(v.position instanceof Vector3 && !(v.position instanceof THREE.Vector3), 'the kernel kept a three.js object as a position');
-check(toThreeVector3(v.position) instanceof THREE.Vector3 && toThreeMatrix4({ elements: new THREE.Matrix4().elements }) instanceof THREE.Matrix4, 'the adapter did not make three.js classes');
-const frame = kernelTessellation(mesh).frame({ curvature: false, faceDebug: false });
+check(toThreeVector3(new Vector3(5, 5, 5)) instanceof THREE.Vector3 && toThreeMatrix4({ elements: new THREE.Matrix4().elements }) instanceof THREE.Matrix4, 'the adapter did not make three.js classes');
+const frame = tessellate(model).frame({ curvature: false, faceDebug: false });
 const faces = facesToBufferGeometry(frame);
 check(faces instanceof THREE.BufferGeometry && faces.groups.length === 6, 'facesToBufferGeometry made ' + faces.groups.length + ' groups');
 check(edgesToBufferGeometry(frame).getAttribute('position').count === 24, 'edgesToBufferGeometry did not draw 12 edges');

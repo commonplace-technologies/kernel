@@ -15,7 +15,10 @@ import { RADIAL_RING_IMPL } from './RadialRing';
 import { RADIAL_EDGE_OPS } from './RadialEdgeOps';
 import { registerRadialEdgeOps, registerRadialRingImpl } from './RadialRingCore';
 import { registerEditLane } from './EditLane';
+import { MESSAGES_EN } from '../messages/messagesEn';
+import { registerEnglishCatalog } from '../messages/say';
 
 registerRadialRingImpl(RADIAL_RING_IMPL);
 registerRadialEdgeOps(RADIAL_EDGE_OPS);
+registerEnglishCatalog(MESSAGES_EN);
 registerEditLane(editLaneOps);
