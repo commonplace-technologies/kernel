@@ -20,7 +20,9 @@
 // A source that does not answer (a network error, or HTTP 429 or 5xx,
 // after three tries) is not the kernel's failure. When $CORPUS_MIRROR is
 // set, the file is asked of it next, at $CORPUS_MIRROR/<suite>/<file>
-// (with $CORPUS_MIRROR_TOKEN as a bearer token when set); the pinned
+// (an archive's members each by its own file; $CORPUS_MIRROR_TOKEN as a
+// bearer token when set; a mirror on api.github.com is a repository's
+// contents, asked for raw); the pinned
 // SHA-256 is checked whichever answered. When neither answers, the suite
 // is marked `source down` ($CORPUS_CACHE/<suite>/.source-down holds why)
 // and this exits 0 for it: run.mjs then reports the suite skipped, not
@@ -72,17 +74,26 @@ async function downloadFrom(url, to, headers = {}) {
     renameSync(part, to);
 }
 
+/** The mirror's copy of `suite`/`name` into `to`. A mirror on the GitHub API (a repository's contents) is asked for the file's bytes. */
+async function fromMirror(suite, name, to) {
+    const mirror = process.env.CORPUS_MIRROR.replace(/\/$/, '');
+    const token = process.env.CORPUS_MIRROR_TOKEN;
+    const headers = {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(mirror.startsWith('https://api.github.com/') ? { Accept: 'application/vnd.github.raw' } : {}),
+    };
+    await downloadFrom(`${mirror}/${suite}/${name.split('/').map(encodeURIComponent).join('/')}`, to, headers);
+}
+
 /** `url` into `to`; where its source does not answer, the mirror's copy of `suite`/`name`, when a mirror is set. */
 async function download(url, to, suite, name) {
     try {
         await downloadFrom(url, to);
     } catch (err) {
-        const mirror = process.env.CORPUS_MIRROR;
-        if (!(err instanceof SourceDown) || !mirror) throw err;
+        if (!(err instanceof SourceDown) || !process.env.CORPUS_MIRROR) throw err;
         console.error(`${err.message}; asking the mirror`);
-        const token = process.env.CORPUS_MIRROR_TOKEN;
         try {
-            await downloadFrom(`${mirror.replace(/\/$/, '')}/${suite}/${encodeURI(name)}`, to, token ? { Authorization: `Bearer ${token}` } : {});
+            await fromMirror(suite, name, to);
         } catch (again) {
             throw again instanceof SourceDown ? new SourceDown(`${err.message}; mirror: ${again.message}`) : again;
         }
@@ -129,12 +140,25 @@ async function fetchSuite(suite) {
         if (!have) {
             console.error(`${suite}: downloading ${a.url} …`);
             try {
-                await download(a.url, archive, suite, a.file);
+                await downloadFrom(a.url, archive);
                 if (sha256(archive) !== a.sha256) { console.error(`${suite}: ${a.file} is not the pinned ${a.sha256}`); rmSync(archive); return 1; }
                 have = true;
             } catch (err) {
                 if (!(err instanceof SourceDown)) throw err;
-                down.push(err.message);
+                if (!process.env.CORPUS_MIRROR) down.push(err.message);
+                else {
+                    // The mirror holds the members, not the archive: each is asked for by its file.
+                    console.error(`${err.message}; asking the mirror for its ${fromArchive.length} members`);
+                    for (const e of fromArchive) {
+                        try {
+                            await fromMirror(suite, e.file, join(root, e.file));
+                        } catch (again) {
+                            if (!(again instanceof SourceDown)) { console.error(`${e.id}: ${again.message}`); failed++; continue; }
+                            down.push(`${err.message}; mirror: ${again.message}`);
+                            break;
+                        }
+                    }
+                }
             }
         }
         if (have) {
