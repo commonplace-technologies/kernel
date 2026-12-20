@@ -89,3 +89,27 @@ export function weldOnTest(tol: number): NonNullable<Classify['weld']> {
         },
     };
 }
+
+/**
+ * Whether a region of several pieces, whose sample reads `bare` alone but
+ * lies on the other solid to within a tolerance, is read on it: each piece
+ * read on its own (`read`). A region on the other solid is bounded by
+ * seams everywhere, so each of its pieces reads `on`; where the pieces
+ * read `on` and `bare` only, the imprint found no boundary there and the
+ * sample's `on` is the tolerance's, not the solids' (a 0.3 mm triangle
+ * within the weld of a wall it does not lie on, beside pieces of its own
+ * plane read `in`; ABC 0007 73215). True otherwise, so that a refusal or
+ * a third side still reaches the caller.
+ * @internal
+ */
+export function regionReadsOn(
+    region: readonly Face[], read: (f: Face) => { side?: string; kind?: string }, bare: string,
+): boolean {
+    let anyBare = false;
+    for (const f of region) {
+        const r = read(f);
+        if (r.kind === 'refused' || (r.side !== 'on' && r.side !== bare)) return true;
+        anyBare ||= r.side === bare;
+    }
+    return !anyBare;
+}
