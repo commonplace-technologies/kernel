@@ -51,6 +51,7 @@ import { LINEAR_MAP_REL, SCALE_MIN_FACTOR } from '../math/tolerances/scene';
 import { toleranceContext } from '../ToleranceContext';
 import { bentFaces, loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { invariantRefusal, predictVertexTranslate, refusePlacementTwist } from './predictVertexTranslate';
+import { refusalKind } from '../kernelShapes';
 import { VerbOperandError, activeMesh, runVerb, type GeneralRefusalCode, type MeshVerbContext, type VerbEntityIds, type VerbError, type VerbResult, type VerbRunOptions } from './VerbCore';
 import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
@@ -559,9 +560,10 @@ export function planTransform(mesh: HalfEdgeMesh, params: TransformParams, optio
         const s = solve(mesh, withOptions(params, options));
         return s ? planOf(mesh, s) : emptyPlan(mesh);
     } catch (error) {
-        if (error instanceof VerbOperandError) return { ok: false, code: error.code, message: error.message };
+        if (error instanceof VerbOperandError) return { ok: false, code: error.code, message: error.message, kind: refusalKind(error.code) };
         const reason = (error as { reason?: unknown } | null)?.reason;
-        return { ok: false, code: typeof reason === 'string' ? reason : 'threw', message: error instanceof Error ? error.message : String(error) };
+        const code = typeof reason === 'string' ? reason : 'threw';
+        return { ok: false, code, message: error instanceof Error ? error.message : String(error), kind: refusalKind(code) };
     }
 }
 

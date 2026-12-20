@@ -1,4 +1,4 @@
-import type { Refusal } from '../kernelShapes';
+import type { Refusal, RefusalKind } from '../kernelShapes';
 
 /**
  * Why kernel-civil could not build or evaluate an alignment.
@@ -25,6 +25,10 @@ export type CivilRefusalCode =
 export class CivilRefusal extends Error implements Refusal<CivilRefusalCode> {
     /** Why: a stable code a program can branch on. */
     readonly code: CivilRefusalCode;
+    /** Which part of the call the reason lies in: the operands for a bad number or kind, else the geometry. */
+    get kind(): RefusalKind {
+        return this.code === 'bad-input' || this.code === 'unknown-kind' ? 'operands' : 'geometry';
+    }
     /** The index of the segment at fault, when one is. */
     readonly segmentIndex: number | undefined;
     constructor(code: CivilRefusalCode, message: string, segmentIndex?: number) {

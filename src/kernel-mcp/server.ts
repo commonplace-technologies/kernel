@@ -4,8 +4,9 @@
  */
 import { query } from '@commonplace-technologies/kernel';
 import { version } from '../../package.json';
-import { McpServer, type Prompt, type Resource } from './protocol';
+import { McpServer, type IdsNow, type Prompt, type Resource } from './protocol';
 import { buildTools, type Session } from './tools';
+import type { Scene } from './scene';
 
 /** The name this server gives itself when an MCP client connects. */
 export const SERVER_NAME = 'commonplace-kernel';
@@ -17,8 +18,9 @@ export const INSTRUCTIONS = [
     'You are building a 3D scene with a geometry kernel for architecture whose surfaces are made the way paper is: flat',
     'faces, ruled faces, and sheets that bend from flat stock without stretching.',
     'Coordinates are [x, y, z] with Z up, in the scene units (meters unless set_units says otherwise).',
-    'The scene holds named models; most tools take `model` (default "main"). Booleans combine two models, so build a',
-    'cutter in its own model and subtract it.',
+    'The scene holds named models; most tools take `model` (default "main"). unite, subtract and intersect take two models:',
+    '`model` becomes the result and `other` stays, so build a cutter in its own model, subtract it, then delete_model it.',
+    'Every edit takes dryRun: true to ask whether it would run without making it.',
     'Ids of faces, edges and vertices are opaque strings. Every edit returns the ids it created; an id stays valid until an',
     'edit splits or erases its entity. Find ids with list_faces (filter by `facing`) and list_edges.',
     'A typical move: make_box, then list_faces facing [0,0,1] to get the top, draw_rectangle or draw_circle on it, then',
@@ -33,12 +35,23 @@ const BUILD_PROMPT = (description: string): string => [
     '',
     'Work in steps. First call scene_summary. Plan the parts and their sizes in the scene units. Build the main mass with',
     'make_box, make_cylinder, or a profile (draw_line closed) pushed with offset, revolved, lofted or swept. Cut openings by',
-    'subtracting cutter models with combine, or by drawing on a face and pushing it in. After every two or three edits, call',
+    'subtracting cutter models, or by drawing on a face and pushing it in. After every two or three edits, call',
     'view to check the shape. When it is right, call measure, then save.',
 ].join('\n');
 
+/** How a server is set up beyond its session. */
+export interface ServerSetup {
+    /**
+     * List the ids that name things now as an `enum` on every id field, and
+     * say the tool list changed after every edit, so a client that decodes
+     * against the schema can only name a face, edge or vertex that exists.
+     * Off by default: the lists grow with the scene.
+     */
+    readonly idEnums?: boolean;
+}
+
 /** Assemble the MCP server for a session: its tools, the scene as resources, and, when the scene may change, a prompt that starts a build. */
-export function createServer(session: Session): McpServer {
+export function createServer(session: Session, setup: ServerSetup = {}): McpServer {
     const { scene } = session;
     const resources: Resource[] = [
         {
@@ -78,5 +91,20 @@ export function createServer(session: Session): McpServer {
         tools: buildTools(session),
         resources,
         prompts,
+        ...(setup.idEnums ? { ids: () => idsNow(scene) } : {}),
     });
+}
+
+/** Every face, edge and vertex id in the scene, for {@link ServerSetup.idEnums}. */
+function idsNow(scene: Scene): IdsNow {
+    const faces: string[] = [];
+    const edges: string[] = [];
+    const vertices: string[] = [];
+    for (const b of scene.list()) {
+        const q = query(b.model);
+        faces.push(...q.faceIds());
+        edges.push(...q.edgeIds());
+        vertices.push(...q.vertexIds());
+    }
+    return { faces, edges, vertices };
 }

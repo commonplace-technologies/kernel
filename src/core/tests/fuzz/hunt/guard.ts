@@ -10,18 +10,16 @@
 import { huntTarget } from './targets';
 import { bucketId, bucketKey } from './signature';
 
-const ready = new Set<string>();
-
 /**
  * Runs `c` on the target named `target` and throws unless it runs clean.
  * @internal
  */
 export async function expectCleanReplay(target: string, bucket: string, c: unknown): Promise<void> {
     const t = huntTarget(target);
-    if (!ready.has(target)) {
-        await t.setup?.();
-        ready.add(target);
-    }
+    // Every replay, not once per worker: in a shared worker another test
+    // file may have reset what the setup set (a verb target's postcondition
+    // gate), and a replay without it accepts a result the gate rolls back.
+    await t.setup?.();
     const failure = await t.run(c);
     if (!failure) return;
     const id = bucketId(bucketKey(failure));

@@ -371,7 +371,7 @@ const DEGREES = 180 / Math.PI;
 const point = (p: { readonly x: number; readonly y: number }): FlatPoint => ({ x: p.x, y: p.y });
 const points = (ps: readonly { readonly x: number; readonly y: number }[]): FlatPoint[] => ps.map(point);
 const use = (u: MaterialStrainUse): StrainUse => ({ along: u.along, across: u.across, shear: u.shear, worst: u.worst, governing: u.governing });
-const refused = (error: Refusal<FabricationRefusalCode>) => ({ ok: false as const, error: { code: error.code, message: error.message } });
+const refused = (error: Refusal<FabricationRefusalCode>) => ({ ok: false as const, error: { code: error.code, message: error.message, kind: error.kind } });
 const grainOf = (g: GrainPlacement | undefined): GrainRadians | undefined =>
     (g === undefined || g === 'length' || g === 'width' ? g : { angle: g.degrees / DEGREES });
 

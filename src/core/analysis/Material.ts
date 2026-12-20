@@ -19,7 +19,7 @@
 import { grainRadians } from '../deprecatedNames';
 import { radiansOperand, toDegrees, withEarlierValues } from '../deprecatedNames';
 import type { SheetStock } from './SheetStock';
-import type { Refusal } from '../kernelShapes';
+import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type Said } from '../messages/say';
 
 type LibraryCode = 'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields' | 'not-a-library' | 'duplicate-id';
@@ -306,7 +306,7 @@ export function stockFaults(kind: StockKind) {
  * @internal
  */
 export function refusalOf<C extends string>(fault: Said<C>): { readonly ok: false; readonly error: Refusal<C> } {
-    return { ok: false, error: { code: fault.code, message: sentences(fault) } };
+    return { ok: false, error: { code: fault.code, message: sentences(fault), kind: refusalKind(fault.code) } };
 }
 
 /**

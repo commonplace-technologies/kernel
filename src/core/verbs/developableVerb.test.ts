@@ -204,7 +204,7 @@ describe('tangentDevelopable', () => {
         const before = json(mesh);
         const r = await tangentDevelopable(ctx, params);
         expect(r.ok).toBe(false);
-        expect(r.error).toEqual({ code: 'degenerate-directrix', message: TANGENT_DEVELOPABLE_DEGENERATE_MESSAGE });
+        expect(r.error).toEqual({ code: 'degenerate-directrix', message: TANGENT_DEVELOPABLE_DEGENERATE_MESSAGE, kind: 'geometry' });
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
     });

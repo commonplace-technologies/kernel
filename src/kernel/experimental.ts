@@ -242,8 +242,8 @@ export type { VerbDefinition, VerbDocument, VerbEntityIds } from '../core/verbs/
 export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
-export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
-export type { LengthUnit, PlacedModel, Refusal } from '../core/kernelShapes';
+export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, REFUSAL_KINDS, refusalKind } from '../core/kernelShapes';
+export type { LengthUnit, PlacedModel, Refusal, RefusalKind } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
 // Per-capability loaders, host hooks and tolerance settings
 // (docs/kernel/LOADING.md).
