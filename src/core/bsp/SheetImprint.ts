@@ -47,6 +47,7 @@ import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { tessellateMeshForBsp } from './TessellationGateway';
 import { buildBspTree, classifyPointAgainstBspTree, type BspNode } from './BspTree';
+import { edgeRunsInFace, sheetFacesOnResult } from './SheetFaceOnResult';
 
 /**
  * What cuts a part's sheets before they are carried: the solids inside
@@ -413,6 +414,11 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
     const mesh = meshUnionOfParts(result, sheetMeshes);
     const sheetSet = new Set([...mesh.faces.values()].filter((f) => !resultFaceIds.has(f.id)));
     const scaleOf = (h: HalfEdge): number => Math.max(1, h.vertex.position.length(), h.twin!.vertex.position.length());
+    const chord = (h: HalfEdge): number => TOLERANCES.booleanTessellationChord * scaleOf(h);
+    // A sheet face lying on a result face is that face (`SheetFaceOnResult.ts`): the rest of its sheet joins the result there.
+    const stacked = sheetFacesOnResult(mesh, sheetSet, (h) => within(attachedBefore, h, chord(h)), chord);
+    removeFaces(mesh, stacked);
+    for (const f of stacked) sheetSet.delete(f);
 
     // The cuts lie on the other solid's surface: where that surface is the
     // result's, the result's face is cut along each sheet edge that runs
@@ -454,6 +460,8 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
             const tol = TOLERANCES.booleanTessellationChord * scaleOf(c);
             if (within(freeBefore, c, tol)) continue;
             for (const t of seatsFirst(c, targets, atVertex)) {
+                // After a stacked face went, its sheet stays off a result edge lying in another face (the result touches itself there).
+                if (stacked.length > 0 && edgeRunsInFace(mesh, t, live, tol)) continue;
                 const pair = `${c.curve.type}|${t.curve.type}`;
                 if (pair === 'line|line' && movesResultCorner(c, t, corners, tol, TOLERANCES.zeroVectorLength * scaleOf(c))) continue;
                 if (pair === 'line|line' || pair === 'arc|arc') {
