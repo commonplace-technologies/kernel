@@ -50,7 +50,7 @@ import { adoptLoaded, checkpointFrom } from './JournalCheckpoint';
 import { rebaseRestorePoint, restoreFromJournal } from './RestoreInPlace';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { parseGlued } from './GluedSeam';
-import { carrierTableFromJSON } from './CarrierTable';
+import { carrierTableInPlace } from './CarrierTable';
 
 /** One record of the mesh's JSON. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the untyped snapshot schema (HalfEdgeMeshIO)
@@ -162,7 +162,7 @@ function linkFace(mesh: HalfEdgeMesh, f: Face, r: RecordJSON): void {
 const ENTITY_KEYS = new Set(['vertices', 'halfEdges', 'faces']);
 
 /** The derivation records kept beside the entities (ADR-091 band 4, ADR-117), each read whole. */
-const RECORD_STORES: Readonly<Record<string, (mesh: HalfEdgeMesh, data: unknown, whole: Record<string, unknown>) => void>> = {
+const RECORD_STORES: Readonly<Record<string, (mesh: HalfEdgeMesh, data: unknown, whole: Record<string, unknown>, changes: Readonly<Record<string, RecordChanges>>) => void>> = {
     revolutions: revolutionsFromJSON,
     loftResamples: loftResamplesFromJSON,
     loftRails: loftRailsFromJSON,
@@ -174,9 +174,11 @@ const RECORD_STORES: Readonly<Record<string, (mesh: HalfEdgeMesh, data: unknown,
     carrierOfHalfEdge: readCarriers,
 };
 
-/** The carrier table, read whole from the target's three collections. */
-function readCarriers(mesh: HalfEdgeMesh, _data: unknown, whole: Record<string, unknown>): void {
-    mesh.records.carriers = carrierTableFromJSON(whole);
+/** The carrier table, from the target's three collections and what changed in them. */
+function readCarriers(mesh: HalfEdgeMesh, _data: unknown, whole: Record<string, unknown>, changes: Readonly<Record<string, RecordChanges>>): void {
+    mesh.records.carriers = carrierTableInPlace(mesh.records.carriers, whole, {
+        carriers: changes.carriers, carrierOfFace: changes.carrierOfFace, carrierOfHalfEdge: changes.carrierOfHalfEdge,
+    });
 }
 
 /**
@@ -394,7 +396,7 @@ export function replayIntoMesh(
     // 6. The derivation records, each read whole when it changed.
     for (const key of Object.keys(changes)) {
         const read = Object.hasOwn(RECORD_STORES, key) ? RECORD_STORES[key] : undefined;
-        if (read) read(mesh, json[key], json);
+        if (read) read(mesh, json[key], json, changes);
     }
 
     // 7. The record order: an added record goes to the end of its map,
