@@ -109,20 +109,17 @@ import { Vector3 } from './linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { TOLERANCES } from './KernelTolerances';
 import { memo } from './paramMemo';
-import {
-    CURVE_SURFACE_TANGENT_SIN, boxDiag, projectFromCoarseSeed, projectToSurface, type Box3, type SurfaceEval,
-} from './CurveSurfaceSolve';
+import { CURVE_SURFACE_TANGENT_SIN, boxDiag, projectFromCoarseSeed, projectToSurface, type Box3, type SurfaceEval } from './CurveSurfaceSolve';
 import { faceModel, splitStretch, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
 import { cachedFaceModel } from './FaceModelCache';
-import {
-    piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2,
-} from './FaceTrimRegion';
+import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2 } from './FaceTrimRegion';
 import { pointLike, segDistance, segDistance2 } from './CurveExtent';
 import { intersectPlaneFaceModel } from './PlaneFaceIntersection';
 import { circleCornerEnds } from './SphereTorusSection';
 import { coaxialParallels, offSection, offSurfaceTracks, revolutionCoords } from './CoaxialRevolution';
 import { equalCylinderPlanes } from './EqualCylinders';
-import { newtonStep, solveLinear } from './FaceFaceRoots';
+import { evInto, lmDirectionInto, lmNormals, lmScratchGive, lmScratchTake, newtonStep, type LmEv, type LmScratch } from './FaceFaceRoots';
+import { surfacePartialsInto, surfacePointInto } from './SurfaceEvalInto';
 import { keepsClearOf } from './OverlapCurveReach';
 import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
@@ -709,14 +706,7 @@ function solveRails(A: Side, B: Side, tol: number, stats: { residuals: number },
 interface X4 { u: number; v: number; s: number; t: number }
 interface Node4 extends X4 { P: Vector3 }
 
-interface Ev {
-    PA: Vector3;
-    PB: Vector3;
-    su: Vector3;
-    sv: Vector3;
-    ss: Vector3;
-    st: Vector3;
-}
+type Ev = LmEv;
 
 interface MarchCtx {
     A: Side;
@@ -734,10 +724,12 @@ function withCoord(x: X4, i: number, val: number): X4 {
     return y;
 }
 
-function evAt(cx: MarchCtx, x: X4): Ev {
+/** Both surfaces read at `x`, into `out` when given (the same values, no new vectors). */
+function evAt(cx: MarchCtx, x: X4, out: Ev = evInto()): Ev {
     const ua = cx.A.wrapU(x.u), sb = cx.B.wrapU(x.s);
-    const a = cx.SA.partials(ua, x.v), b = cx.SB.partials(sb, x.t);
-    return { PA: cx.SA.point(ua, x.v), PB: cx.SB.point(sb, x.t), su: a.su, sv: a.sv, ss: b.su, st: b.sv };
+    surfacePartialsInto(cx.SA, ua, x.v, out.su, out.sv); surfacePartialsInto(cx.SB, sb, x.t, out.ss, out.st);
+    surfacePointInto(cx.SA, ua, x.v, out.PA); surfacePointInto(cx.SB, sb, x.t, out.PB);
+    return out;
 }
 
 /** Bounds of coordinate `i`, or `null` when it wraps. */
@@ -816,23 +808,25 @@ function seedSolve(cx: MarchCtx, x0: X4): { x: X4; res: number } {
 }
 
 function lmSolve(cx: MarchCtx, x0: X4, holdAtBounds: boolean): { x: X4; res: number } {
-    let x = x0, e = evAt(cx, x), f = e.PA.distanceTo(e.PB), mu = -1;
+    // Levenberg–Marquardt in scratch taken for this solve (a solve nested in a read takes its own): no allocation a step.
+    const sc = lmScratchTake();
+    try { return lmSolveIn(cx, x0, holdAtBounds, sc); } finally { lmScratchGive(sc); }
+}
+function lmSolveIn(cx: MarchCtx, x0: X4, holdAtBounds: boolean, { evs, J, JJ, y, dx }: LmScratch): { x: X4; res: number } {
+    let x = x0, e = evAt(cx, x, evs[0]), f = e.PA.distanceTo(e.PB), mu = -1;
     const stop = EPS4 * cx.scale, held = [false, false, false, false];
     for (let it = 0; it < 80 && f > stop; it++) {
-        const F = e.PA.clone().sub(e.PB);
-        const cols = [e.su, e.sv, e.ss.clone().negate(), e.st.clone().negate()].map((c, i) => (held[i] ? new Vector3() : c));
-        const J = [0, 1, 2].map((r) => cols.map((c) => c.getComponent(r)));
-        const JJ = [0, 1, 2].map((r) => [0, 1, 2].map((s) => J[r].reduce((acc, _, k) => acc + J[r][k] * J[s][k], 0)));
-        if (mu < 0) mu = DAMPING * (JJ[0][0] + JJ[1][1] + JJ[2][2]);
+        const f0 = e.PA.x - e.PB.x, f1 = e.PA.y - e.PB.y, f2 = e.PA.z - e.PB.z;
+        lmNormals(e.su, e.sv, e.ss, e.st, held, J, JJ);
+        if (mu < 0) mu = DAMPING * (JJ[0] + JJ[4] + JJ[8]);
         let moved = false;
         for (let k = 0; k < 12; k++) {
-            const y = solveLinear(JJ.map((row, r) => row.map((val, s) => val + (r === s ? mu : 0))), [F.x, F.y, F.z]);
-            if (!y) { mu *= 4; continue; }
-            const dx = [0, 1, 2, 3].map((c) => J[0][c] * y[0] + J[1][c] * y[1] + J[2][c] * y[2]);
+            if (!lmDirectionInto(J, JJ, mu, f0, f1, f2, y, dx)) { mu *= 4; continue; }
             const raw = { u: x.u - dx[0], v: x.v - dx[1], s: x.s - dx[2], t: x.t - dx[3] };
-            const push = holdAtBounds ? [0, 1, 2, 3].filter((i) => !held[i] && atBoundPushedOut(cx, x, raw, i)) : [];
-            if (push.length > 0) { for (const i of push) held[i] = true; moved = true; break; }
-            const xn = clampDomains(cx, raw), en = evAt(cx, xn), fn = en.PA.distanceTo(en.PB);
+            let push = false;
+            if (holdAtBounds) for (let i = 0; i < 4; i++) if (!held[i] && atBoundPushedOut(cx, x, raw, i)) held[i] = push = true;
+            if (push) { moved = true; break; }
+            const xn = clampDomains(cx, raw), en = evAt(cx, xn, e === evs[0] ? evs[1] : evs[0]), fn = en.PA.distanceTo(en.PB);
             if (fn < f) { x = xn; e = en; f = fn; mu /= 4; moved = true; break; }
             mu *= 4;
         }

@@ -28,7 +28,7 @@
     "src/core/math/CurveIntersectionSolver.ts": 1602,
     "src/core/math/CurveSurfaceIntersection.ts": 1240,
     "src/core/math/CurveSurfaceSolve.ts": 1387,
-    "src/core/math/FaceFaceIntersection.ts": 1206,
+    "src/core/math/FaceFaceIntersection.ts": 1200,
     "src/core/math/KernelTolerances.ts": 1682,
     "src/core/math/PlaneFaceIntersection.ts": 1153,
     "src/core/math/RuledRuledIntersection.ts": 1146,
