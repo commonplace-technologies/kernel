@@ -1,9 +1,13 @@
 /**
- * A body the reader can read neither as a shell nor leniently, one face of
- * which cannot be read even alone (`facesAlone`): the faces it can read come
- * in as their facets and the one it cannot is counted lost, so the part is
- * placed short by one face, saying so, rather than refused whole. Most of a
- * body's faces lost still refuses it.
+ * A body the reader cannot read as a shell because a few faces fail: the
+ * rest of the body is read exactly without them (`readBrepLeavingOut`), the
+ * faces laid as their facets beside it, rather than all laid as facets (ABC
+ * 66202, 69140: one bad face sent bodies of thousands of faces to facets).
+ * A face that cannot be laid even as facets would leave a hole in the exact
+ * rest, so then the body comes in as before: read neither as a shell nor
+ * leniently, its faces come in as their facets and that one is counted
+ * lost (`facesAlone`), the part placed short by one face, saying so. Most
+ * of a body's faces lost still refuses it.
  */
 import { describe, expect, it } from 'vitest';
 import { readStep } from './stepReader';
@@ -47,13 +51,26 @@ function cube(broken: number, off = 0): Uint8Array {
 }
 
 describe('a face the STEP reader cannot read even alone', () => {
-    it('is counted lost; the rest of the body comes in as its facets', () => {
+    it('is counted lost; the rest of the body comes in as its facets, closing round no hole', () => {
         const r = readStep(cube(1));
         expect(r.stats.refused).toEqual({});
         expect(Object.values(r.stats.facetedBodies)).toEqual([1]);
         const def = r.ir.definitions[0];
         expect(def.faces.length).toBeGreaterThanOrEqual(5);
+        expect(def.shells ?? []).toEqual([]);
         expect(def.fallbackLostFaces).toBe(1);
+    });
+
+    it('lays as facets only the faces that fail, beside the exact rest', () => {
+        // 0.016 mm off: past the strict band of the 17.3 mm cube, within its lenient cap, so the two faces on that edge read leniently alone.
+        const r = readStep(cube(0, 0.016));
+        expect(r.stats.refused).toEqual({});
+        expect(r.stats.facetedBodies).toEqual({});
+        const def = r.ir.definitions[0];
+        expect(def.shells?.map((h) => h.faces.length)).toEqual([4]);
+        expect(def.faces.length).toBeGreaterThanOrEqual(2);
+        expect(def.fallbackLostFaces ?? 0).toBe(0);
+        expect(r.ir.ledger?.some((e) => e.subject === 'faceted faces')).toBe(true);
     });
 
     it('each face alone is held to the body\'s tolerance, not its own smaller one', () => {
