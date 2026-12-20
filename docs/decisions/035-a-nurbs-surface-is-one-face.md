@@ -64,7 +64,7 @@ bicubic patch kind already covers a single patch.
 
 ## In the code
 
-- `src/core/half-edge/FaceSurface.ts` (`NurbsSurfaceBicubicFaceSurface`)
-- `src/core/math/NurbsSurfaceMath.ts` (`decomposeNurbsSurfaceToRationalBezierPatches`)
-- `src/core/math/RationalBezierSurfaceMath.ts`
-- `src/core/half-edge/BrepShellBuilder.ts` (a B-rep reader's shells, with their shared edges)
+- `packages/kernel/src/core/half-edge/FaceSurface.ts` (`NurbsSurfaceBicubicFaceSurface`)
+- `packages/kernel/src/core/math/NurbsSurfaceMath.ts` (`decomposeNurbsSurfaceToRationalBezierPatches`)
+- `packages/kernel/src/core/math/RationalBezierSurfaceMath.ts`
+- `packages/kernel/src/core/half-edge/BrepShellBuilder.ts` (a B-rep reader's shells, with their shared edges)

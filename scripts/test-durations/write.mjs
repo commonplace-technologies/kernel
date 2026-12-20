@@ -40,7 +40,7 @@ if (inputs.length === 1 && inputs[0].endsWith('.json')) {
     let loading = 0;
     for (const log of inputs) {
         const text = readFileSync(log, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
-        for (const m of text.matchAll(/[✓×❯↓] (src\/\S+\.test\.ts) \([^)]*\)(?: (\d+)ms)?/g)) files[m[1]] = Number(m[2] ?? 0) / 1000;
+        for (const m of text.matchAll(/[✓×❯↓] ((?:packages\/[^/\s]+\/src|tests)\/\S+\.test\.ts) \([^)]*\)(?: (\d+)ms)?/g)) files[m[1]] = Number(m[2] ?? 0) / 1000;
         for (const m of text.matchAll(/Duration\s+[\d.]+s\s+\(transform ([\d.]+)(m?s), setup ([\d.]+)(m?s), import ([\d.]+)(m?s)/g)) {
             for (const [v, u] of [[m[1], m[2]], [m[3], m[4]], [m[5], m[6]]]) loading += u === 'ms' ? Number(v) / 1000 : Number(v);
         }

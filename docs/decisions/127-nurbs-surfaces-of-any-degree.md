@@ -73,8 +73,8 @@ eagerly loaded part gains is the JSON shape and its reader.
 
 ## In the code
 
-- `src/core/math/NurbsSurfaceMath.ts` (`NurbsSurface`, `MAX_NURBS_DEGREE`)
-- `src/core/math/GridSurface.ts`, `src/core/half-edge/TrimmedPatch.ts`
-- `src/core/half-edge/FaceSurface.ts` (`NurbsSurfaceFaceSurface`)
-- `src/core/io/step/BrepGeometry.ts`
-- `src/core/io/generated-import/`
+- `packages/kernel/src/core/math/NurbsSurfaceMath.ts` (`NurbsSurface`, `MAX_NURBS_DEGREE`)
+- `packages/kernel/src/core/math/GridSurface.ts`, `packages/kernel/src/core/half-edge/TrimmedPatch.ts`
+- `packages/kernel/src/core/half-edge/FaceSurface.ts` (`NurbsSurfaceFaceSurface`)
+- `packages/kernel-step/src/BrepGeometry.ts`
+- `packages/kernel/src/core/io/generated-import/`

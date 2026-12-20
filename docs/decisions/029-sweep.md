@@ -62,5 +62,5 @@ tube.
 
 ## In the code
 
-- `src/core/half-edge/Sweep.ts`, `src/core/half-edge/SweepFrame.ts`
-- `src/core/half-edge/SweepExact.ts`, `src/core/half-edge/SweepPlanarCurve.ts`, `src/core/half-edge/SweepArcSpline.ts`, `src/core/half-edge/SweepTightTurn.ts`
+- `packages/kernel/src/core/half-edge/Sweep.ts`, `packages/kernel/src/core/half-edge/SweepFrame.ts`
+- `packages/kernel/src/core/half-edge/SweepExact.ts`, `packages/kernel/src/core/half-edge/SweepPlanarCurve.ts`, `packages/kernel/src/core/half-edge/SweepArcSpline.ts`, `packages/kernel/src/core/half-edge/SweepTightTurn.ts`

@@ -63,7 +63,7 @@ const baseLines = (f) => {
 const entries = JSON.parse(readFileSync(ENTRIES, 'utf8'));
 const listed = entries.files;
 const sizes = new Map();
-for (const p of sources(join(ROOT, 'src'))) sizes.set(relative(ROOT, p).split(sep).join('/'), count(readFileSync(p, 'utf8')));
+for (const p of ['packages', 'tests'].flatMap((d) => [...sources(join(ROOT, d))])) sizes.set(relative(ROOT, p).split(sep).join('/'), count(readFileSync(p, 'utf8')));
 
 if (process.argv.includes('--write')) {
     const next = {};

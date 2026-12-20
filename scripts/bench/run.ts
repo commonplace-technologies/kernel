@@ -34,9 +34,9 @@ import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/
 import { writeStep } from '@commonplace-technologies/kernel-step';
 import { BREP_BENCH_COMMIT } from '../step-measure.mjs';
 import { Refused } from './refuse';
-import { computeMassProperties } from '../../src/core/kernelApi';
-import { modelOf } from '../../src/core/Model';
-import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
+import { computeMassProperties } from '../../packages/kernel/src/core/kernelApi';
+import { modelOf } from '../../packages/kernel/src/core/Model';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CACHE = process.env.STEP_MEASURE_CACHE ?? join(homedir(), '.cache', 'kernel-step-measure');
