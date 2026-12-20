@@ -109,7 +109,7 @@ import { dropPiecesAlongBoundary } from './ImprintAlongBoundary';
 import { curvesInCutOrder } from './ImprintOrder';
 import { removeEdgeCopies, removeStubs, zipLoopSpikes } from './ImprintStubs';
 import { takeLineContacts, type LineContact } from './ImprintLineContact';
-import { onWithinTolerance, onWithinWeld, weldOnTest } from './ImprintOnTolerance';
+import { onWithinTolerance, onWithinWeld, regionReadsOn, weldOnTest } from './ImprintOnTolerance';
 import { paddedCurveBox } from './FaceBounds';
 import { PieceReach, reachOf } from './ImprintReach';
 import { seatBezierEnds } from './ImprintSeatEnds';
@@ -900,7 +900,7 @@ function classifySide(
             if (c.kind === 'refused') return { kind: 'refused', reason: c.reason, message: c.message, face: f };
             // ADR-309 D1: the sample is asked "on the other solid?" as a lone piece's is (`classifyPiece`), tolerances included.
             const loose = c.side !== 'on' && (onWithinTolerance(own, other, f, s.point, classify) || onWithinWeld(own, other, f, s, classify)) > 0;
-            rep = { face: f, side: loose ? 'on' : c.side, point: s.point };
+            rep = { face: f, side: loose && regionReadsOn(region, (g) => classifyPiece(own, other, g, classify), c.side) ? 'on' : c.side, point: s.point };
             break;
         }
         if (!rep) return first!;
