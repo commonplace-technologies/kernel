@@ -496,14 +496,16 @@ models of the size in the testbed's examples, each of which runs in
 under two seconds. But heavier work is slow, and it is worth saying
 plainly how slow.
 
-On the public test files the kernel is checked against, run one at a
-time on an ordinary four-core server, the typical case (read the file,
-make a few edits, check the result) takes about a fifth of a second.
-One in ten takes more than three seconds. The hardest, large imported
-mechanical parts with hundreds of curved faces, take many minutes, and
-a few take twenty. Combining two curved solids, such as two crossing
-cylinders, can take a second or more where a mature kernel answers
-in milliseconds.
+On the public test files the kernel is checked against, run on an
+ordinary four-core computer, a Boolean between two simple solids takes
+well under a tenth of a second, but combining two curved solids, such as
+two crossing cylinders, can take a second or more where a mature kernel
+answers in milliseconds. A mechanical part read from a file, edited a
+few times and checked takes from a twentieth of a second for a small
+machined block to a minute or two for a large test part with hundreds of
+curved faces. A building model takes from a tenth of a second to ten
+minutes. A few of the hardest files run past the thirty minutes the test
+allows them.
 
 Some of the reasons are choices, and some are simply where the work is:
 
