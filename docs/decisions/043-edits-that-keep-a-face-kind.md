@@ -64,6 +64,6 @@ constraint from one face to its neighbor.
 
 ## In the code
 
-- `src/core/half-edge/FaceKindInvariantPolicy.ts`, `src/core/half-edge/policies/`
-- `src/core/half-edge/analyzeVertexMoveInvariants.ts`, `src/core/half-edge/FaceKindEditRequest.ts`
-- `src/core/verbs/transformEntitiesVerb.ts`
+- `packages/kernel/src/core/half-edge/FaceKindInvariantPolicy.ts`, `packages/kernel/src/core/half-edge/policies/`
+- `packages/kernel/src/core/half-edge/analyzeVertexMoveInvariants.ts`, `packages/kernel/src/core/half-edge/FaceKindEditRequest.ts`
+- `packages/kernel/src/core/verbs/transformEntitiesVerb.ts`

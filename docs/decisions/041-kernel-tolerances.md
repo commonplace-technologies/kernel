@@ -17,7 +17,7 @@ developable at high degree.
 ## Decision
 
 1. **One source.** Kernel tolerances are defined in one place: a basis of
-   quanta (`src/core/math/tolerances/basis.ts`), in the manner of
+   quanta (`packages/kernel/src/core/math/tolerances/basis.ts`), in the manner of
    OpenCASCADE's `Confusion`, `Angular` and `Approximation`, plus named
    multiples of them, each with its reason (`KernelTolerances.ts` and the
    modules beside the basis). Linear resolution is relative to the size of
@@ -49,5 +49,5 @@ developable at high degree.
 
 ## In the code
 
-`src/core/math/tolerances/`, `src/core/math/KernelTolerances.ts`,
-`src/core/ToleranceModel.ts`, `eslint-rules/tolerance-literals.mjs`.
+`packages/kernel/src/core/math/tolerances/`, `packages/kernel/src/core/math/KernelTolerances.ts`,
+`packages/kernel/src/core/ToleranceModel.ts`, `eslint-rules/tolerance-literals.mjs`.

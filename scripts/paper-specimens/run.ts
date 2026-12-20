@@ -16,8 +16,8 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { paperFit } from '../../src/core/paperFitApi';
-import { paperModel, paperPageSvg, paperPdf } from '../../src/core/kernelApi';
+import { paperFit } from '../../packages/kernel-stl/src/paperFitApi';
+import { paperModel, paperPageSvg, paperPdf } from '../../packages/kernel/src/core/kernelApi';
 import { can, checkWinding, frustum, holedBlock, ribbedBar, saddle, sphere, tee, torus, tube, type Mesh } from './shapes';
 
 const MM = 0.001;
