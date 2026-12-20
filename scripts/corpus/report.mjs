@@ -41,6 +41,7 @@ for (const f of files) {
     for (const s of summary) {
         const t = bySuite.get(s.suite) ?? { suite: s.suite, cases: 0, passing: 0, steps: 0, stepsOk: 0, near: 0, wrong: 0, missing: 0, regressed: [], improved: [], notPassing: [] };
         t.cases += s.cases; t.passing += s.passing; t.steps += s.steps; t.stepsOk += s.stepsOk; t.missing += s.missing.length;
+        if (s.sourceDown) t.sourceDown = s.sourceDown;
         t.regressed.push(...s.regressed.map(([at, why]) => ({ at, why })));
         t.improved.push(...s.improved.map(([at, why]) => ({ at, why })));
         for (const c of s.outcomes) {
@@ -80,7 +81,7 @@ const cell = (s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 // The job summary.
 let md = `# Model corpus, ${run.date}\n\n| Suite | Cases | Every step passes | Steps passing | Near the reference | Wrong | Regressed |\n|---|---|---|---|---|---|---|\n`;
-for (const s of suites) md += `| ${s.suite} | ${s.cases} | ${s.passing} | ${s.stepsOk} of ${s.steps} | ${s.near} | ${s.wrong} | ${s.regressed.length} |\n`;
+for (const s of suites) md += `| ${s.suite}${s.sourceDown ? ' (source down)' : ''} | ${s.cases} | ${s.passing} | ${s.stepsOk} of ${s.steps} | ${s.near} | ${s.wrong} | ${s.regressed.length} |\n`;
 for (const s of suites.filter((x) => x.regressed.length)) md += `\n## ${s.suite}: regressed\n\n${s.regressed.map((r) => `- \`${r.at}\`: ${cell(r.why)}`).join('\n')}\n`;
 writeFileSync(join(outDir, 'summary.md'), md);
 
@@ -101,7 +102,7 @@ const sections = suites.map((s) => {
     const np = s.notPassing.length
         ? `<details><summary>${s.notPassing.length} steps do not pass</summary><table><thead><tr><th>Case</th><th>Step</th><th>Outcome</th></tr></thead><tbody>${s.notPassing.map((n) => `<tr><td><code>${esc(n.id)}</code></td><td><code>${esc(n.step)}</code></td><td>${esc(LABEL[n.status] ?? n.status)}${n.detail ? `: ${esc(n.detail)}` : ''}</td></tr>`).join('')}</tbody></table></details>`
         : '<p>Every step passes.</p>';
-    return `<section id="${esc(s.suite)}"><h2>${esc(s.title)}</h2><p class="credit">${esc(s.credit)}${s.homepage ? ` <a href="${esc(s.homepage)}">Source</a>.` : ''}</p><p>${s.cases} cases, ${s.passing} with every step passing; ${s.stepsOk} of ${s.steps} steps pass${s.near || s.wrong ? `; ${s.near} come out near the reference and ${s.wrong} wrong` : ''}.${s.missing ? ` ${s.missing} cases were not run: their models could not be fetched.` : ''}</p>${reg}${imp}${np}</section>`;
+    return `<section id="${esc(s.suite)}"><h2>${esc(s.title)}</h2><p class="credit">${esc(s.credit)}${s.homepage ? ` <a href="${esc(s.homepage)}">Source</a>.` : ''}</p><p>${s.cases} cases, ${s.passing} with every step passing; ${s.stepsOk} of ${s.steps} steps pass${s.near || s.wrong ? `; ${s.near} come out near the reference and ${s.wrong} wrong` : ''}.${s.missing ? (s.sourceDown ? ` ${s.missing} cases were skipped: their source did not answer (${esc(s.sourceDown)}).` : ` ${s.missing} cases were not run: their models could not be fetched.`) : ''}</p>${reg}${imp}${np}</section>`;
 }).join('\n');
 
 const html = `<!DOCTYPE html>
