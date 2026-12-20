@@ -62,7 +62,7 @@ async function list(editable: boolean, method: string): Promise<Record<string, u
 }
 
 const code = (v: unknown): string => `\`${typeof v === 'string' ? v : JSON.stringify(v)}\``;
-const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+const cell = (text: string): string => text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
 /** A value's type in words: the JSON Schema read back into a short phrase. */
 function typeOf(s: Schema): string {
@@ -165,7 +165,7 @@ async function build(): Promise<string> {
         '',
         '| Tool | Title | Read-only too |',
         '|---|---|---|',
-        ...editable.map((t) => `| [\`${t.name}\`](#${t.name.replace(/_/g, '_')}) | ${cell(t.title)} | ${readOnly.has(t.name) ? 'yes' : ''} |`),
+        ...editable.map((t) => `| [\`${t.name}\`](#${t.name}) | ${cell(t.title)} | ${readOnly.has(t.name) ? 'yes' : ''} |`),
         '',
     ];
     for (const t of editable) {
