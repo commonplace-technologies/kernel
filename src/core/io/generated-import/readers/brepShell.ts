@@ -767,16 +767,24 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
     }
     for (const { fi, s, tl } of trimmedLoops) {
         const t = trimmedFace(faces[fi], s, tl, chains, out, fitTol, tol);
-        if (!t) return stopAt(fi);
+        if (!t || !t.loops.every((l) => loopCloses(out, l))) return stopAt(fi);
         out.faces.push({ ...t, ...carried(faces[fi]) });
     }
     for (let k = 0; k < pieces.length; k++) {
         const p = pieces[k], f = faces[p.face];
         const samples = exactSamples(p, f, tol);
         if (!samples) return null;
-        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [expand(pieceLoops[k].map((x) => x.use))], ...carried(f) });
+        const loop = expand(pieceLoops[k].map((x) => x.use));
+        if (!loopCloses(out, loop)) return stopAt(p.face);
+        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [loop], ...carried(f) });
     }
     return { shell: out, segmentedCurvedEdges };
+}
+
+/** Whether each use of a loop ends where the next starts (the shell builder refuses a loop that does not, the whole shell with it). */
+function loopCloses(shell: Pick<ImportShell, 'edges'>, loop: readonly number[]): boolean {
+    const ends = (x: number) => { const e = shell.edges[x >= 0 ? x : -x - 1]; return x >= 0 ? [e.from, e.to] : [e.to, e.from]; };
+    return loop.every((x, k) => ends(x)[1] === ends(loop[(k + 1) % loop.length])[0]);
 }
 
 /**
