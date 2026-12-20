@@ -52,11 +52,6 @@ export type FoldReadResult =
           readonly ok: true;
           /** The sheet, in meters. */
           readonly model: Model;
-          /**
-           * The sheet's mesh.
-           * @deprecated Read `model`; this field goes in 0.3.0.
-           */
-          readonly mesh: HalfEdgeMesh;
           /** The file's title. */
           readonly title: string;
           /** How many fold steps the sheet carries; `stepFrames` names the frame each came from. */
@@ -119,7 +114,7 @@ export async function readFold(file: string | Uint8Array, options: {
     const built = r.built.find((b) => b.status === 'built' && b.mesh);
     const definition = r.ir.definitions[0];
     if (!built?.mesh) return { ok: false, ...refusalFields('rejected', sentences(say('rejected#nothing-built'))), ledger: r.ledger };
-    const read = { ok: true as const, model: modelOf(built.mesh), mesh: built.mesh, title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
+    const read = { ok: true as const, model: modelOf(built.mesh), title: definition.name ?? options.name ?? 'FOLD sheet', foldStepCount: r.stepFrames.length, vertexIds: r.vertexIds, stepFrames: r.stepFrames, ledger: r.ledger };
     return withDeprecatedNames(read, { foldSteps: 'foldStepCount' });
 }
 
@@ -144,7 +139,7 @@ export interface FoldWriteOptions {
 }
 
 /**
- * What `writeFold` wrote: the file's text, and a `note` when something
+ * What `writeFold` wrote: the file's text, and a `ledger` that says what
  * could not go in as it is (a curved crease written as straight pieces, a
  * fold sequence an edit has lost). Or why the faces are not a sheet FOLD
  * can hold (`message`).
@@ -161,11 +156,6 @@ export type FoldWriteResult =
           readonly text: string;
           /** What went into the file, and what could not go in as it is. */
           readonly ledger: readonly LedgerEntry[];
-          /**
-           * What could not go in as it is, in a sentence, when something could not.
-           * @deprecated Read `ledger`; this field goes in 0.3.0.
-           */
-          readonly note?: string;
       }
     | {
           ok: false;
@@ -181,7 +171,7 @@ export type FoldWriteResult =
  * mark asks for), then the sheet's stored fold sequence as further
  * frames, or, when the sheet is folded and has none, its folded state.
  * A sheet with a curved side is refused; a curved crease is written as
- * straight pieces and the note says so.
+ * straight pieces and the ledger says so.
  *
  * The file depends on the sheet alone, not on the order the mesh keeps
  * it in: a sheet read from a file written here is written again as the
@@ -197,5 +187,5 @@ export function writeFold(sheet: Model | HalfEdgeMesh, options: FoldWriteOptions
     });
     if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message }, message: r.message };
     const ledger = foldWriteLedger(r.note, options.units ?? 'm');
-    return r.note ? { ok: true, text: r.text, ledger, note: r.note } : { ok: true, text: r.text, ledger };
+    return { ok: true, text: r.text, ledger };
 }

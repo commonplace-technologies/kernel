@@ -10,22 +10,19 @@
  */
 import { z } from 'zod';
 import {
-    computeMassProperties,
     draw,
     develop,
     erase,
     fillet,
     fold,
     intersect,
-    kernelQuery,
-    loadMesh,
     loft,
     markCrease,
     move,
     offset,
     patch,
+    query,
     revolve,
-    saveMesh,
     skin,
     subtract,
     sweep,
@@ -33,14 +30,13 @@ import {
     unite,
     toleranceContext,
     validate,
-    type HalfEdgeMesh,
-    type MeshVerbContext,
+    type Model,
     type VerbResult,
 } from '@commonplace-technologies/kernel';
 import { exportObj, exportPaper, exportStep, exportStl } from './exporters';
 import { bezierThrough, placement, type Mat4 } from './geometry';
 import { modelSummary, boundsOf, facesOf, facesOfRaw, round, roundFace, roundV, type FaceInfo } from './read';
-import { MODEL_NAME, UNITS, adoptMesh, entryOf, type Scene, type SceneEntry, type Units } from './scene';
+import { MODEL_NAME, UNITS, type Scene, type Units } from './scene';
 import { defineTool, errorResult, okResult, type ToolDefinition, type ToolResult } from './protocol';
 import { VIEWS, renderImage, type Raster, type Vec3, type ViewName } from './render';
 
@@ -51,12 +47,7 @@ import { VIEWS, renderImage, type Raster, type Vec3, type ViewName } from './ren
  */
 export interface Session {
     /** The open scene. */
-    readonly scene?: Scene;
-    /**
-     * The open scene, by its earlier name.
-     * @deprecated Give `scene`; this field goes in 0.3.0.
-     */
-    readonly model?: Scene;
+    readonly scene: Scene;
     /** The scene file, as answers name it. Exports go beside it. */
     readonly path: string;
     /** Whether the tools may change the scene. When false, only the tools that read and export are offered. */
@@ -74,17 +65,6 @@ export interface Session {
     encodePng: (raster: Raster) => Promise<Uint8Array>;
 }
 
-/** The session's scene, whichever field the host gave it in. */
-export function sceneOf(session: Session): Scene {
-    const scene = session.scene ?? session.model;
-    if (!scene) throw new Error('The session has no scene.');
-    return scene;
-}
-
-/** The models of a scene as the tools hold them, in the order they were made. */
-function entriesOf(scene: Scene): SceneEntry[] {
-    return scene.list().map((m) => entryOf(scene, m.name)!);
-}
 
 /** Bytes as base64, in any host (`btoa` is in browsers and in Node 16 and later). */
 function base64(bytes: Uint8Array): string {
@@ -107,8 +87,8 @@ const existingModel = z.string().min(1).default('main').describe('The model to w
 // --- running an edit ---------------------------------------------------------
 
 /** The ids an edit made and removed, with edges named once (by their canonical id). */
-function idsOf(mesh: HalfEdgeMesh, r: VerbResult<unknown>): Record<string, unknown> {
-    const q = kernelQuery(mesh)!;
+function idsOf(model: Model, r: VerbResult<unknown>): Record<string, unknown> {
+    const q = query(model);
     const edges = (halfEdges: readonly string[], live: boolean): string[] => {
         const set = new Set<string>();
         for (const h of halfEdges) {
@@ -155,30 +135,28 @@ async function runVerb(
     label: string,
     name: string,
     make: boolean,
-    verb: (ctx: MeshVerbContext, mesh: HalfEdgeMesh) => Promise<VerbResult<unknown>>,
-    describe?: (value: unknown, mesh: HalfEdgeMesh) => Record<string, unknown>,
+    verb: (model: Model) => Promise<VerbResult<unknown>>,
+    describe?: (value: unknown, model: Model) => Record<string, unknown>,
 ): Promise<ToolResult> {
-    const scene = sceneOf(session);
+    const { scene } = session;
     if (!make) {
         const missing = needModel(scene, name);
         if (missing) return missing;
     }
     const r = await scene.step(label, [name], async () => {
-        scene.ensure(name);
-        const model = entryOf(scene, name)!;
-        const result = await verb(model.ctx, model.mesh);
+        const result = await verb(scene.ensure(name).model);
         return { changed: result.ok, result };
     });
     if (!r.ok) return refusal(label, r);
-    const model = entryOf(scene, name)!;
-    const ids = idsOf(model.mesh, r);
+    const { model } = scene.get(name)!;
+    const ids = idsOf(model, r);
     const createdFaces = (ids.created as { faces: string[] }).faces;
     const notices = noticesOf(r);
     return okResult(`${label}: done in model "${name}".`, {
         model: name,
         ...ids,
-        ...(createdFaces.length > 0 && createdFaces.length <= 24 ? { faces: facesOf(model.mesh, createdFaces) } : {}),
-        ...(describe ? describe(r.value, model.mesh) : r.value !== undefined ? { value: r.value } : {}),
+        ...(createdFaces.length > 0 && createdFaces.length <= 24 ? { faces: facesOf(model, createdFaces) } : {}),
+        ...(describe ? describe(r.value, model) : r.value !== undefined ? { value: r.value } : {}),
         ...(notices.length > 0 ? { notices } : {}),
     });
 }
@@ -204,7 +182,7 @@ const rotateParam = z.object({
 // --- the tools ---------------------------------------------------------------
 
 export function buildTools(session: Session): ToolDefinition[] {
-    const scene = sceneOf(session);
+    const { scene } = session;
     const reads: ToolDefinition[] = [
         defineTool({
             name: 'scene_summary',
@@ -241,7 +219,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model, facing, withinDegrees, near, limit }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                let faces = facesOfRaw(entryOf(scene, model)!.mesh);
+                let faces = facesOfRaw(scene.get(model)!.model);
                 if (facing) {
                     const l = Math.hypot(...facing);
                     if (l === 0) return errorResult('`facing` has no length.', { code: 'invalid-input' });
@@ -276,7 +254,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model, faceId, wiresOnly, limit }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const q = kernelQuery(entryOf(scene, model)!.mesh)!;
+                const q = query(scene.get(model)!.model);
                 let ids: string[];
                 if (faceId) {
                     const f = q.face(faceId);
@@ -307,9 +285,9 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model, id: eid }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const q = kernelQuery(entryOf(scene, model)!.mesh)!;
+                const q = query(scene.get(model)!.model);
                 const kind = q.kindOf(eid);
-                if (kind === 'face') return okResult(`Face ${eid}.`, { kind, record: q.face(eid), surface: q.faceSurface(eid), geometry: facesOf(entryOf(scene, model)!.mesh, [eid])[0] });
+                if (kind === 'face') return okResult(`Face ${eid}.`, { kind, record: q.face(eid), surface: q.faceSurface(eid), geometry: facesOf(scene.get(model)!.model, [eid])[0] });
                 if (kind === 'edge') return okResult(`Edge ${eid}.`, { kind, record: q.edge(eid), curve: q.edgeCurve(eid), length: q.edgeLength(eid) });
                 if (kind === 'vertex') return okResult(`Vertex ${eid}.`, { kind, record: q.vertex(eid) });
                 return errorResult(`No entity ${eid} in model "${model}".`, { code: 'unknown-id' });
@@ -329,10 +307,10 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model, from, direction }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const mesh = entryOf(scene, model)!.mesh;
-                const hit = kernelQuery(mesh)!.pickFace(from, direction);
+                const found = scene.get(model)!.model;
+                const hit = query(found).pickFace(from, direction);
                 if (!hit) return okResult('The ray meets no face.', { hit: null });
-                return okResult(`The ray meets face ${hit.faceId}.`, { hit: { faceId: hit.faceId, point: roundV(hit.point), distance: round(hit.distance) }, face: facesOf(mesh, [hit.faceId])[0] });
+                return okResult(`The ray meets face ${hit.faceId}.`, { hit: { faceId: hit.faceId, point: roundV(hit.point), distance: round(hit.distance) }, face: facesOf(found, [hit.faceId])[0] });
             },
         }),
         defineTool({
@@ -344,9 +322,10 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const mesh = entryOf(scene, model)!.mesh;
-                const mass = computeMassProperties(mesh);
-                const check = validate(mesh, { expectClosed: mass.closed });
+                const found = scene.get(model)!.model;
+                const mass = query(found).massProperties();
+                if (!mass) return errorResult('The measuring module is still loading; try again.', { code: 'failed' });
+                const check = validate(found, { expectClosed: mass.closed });
                 return okResult(`Model "${model}": ${mass.closed ? `closed solid, volume ${round(mass.volume)}` : 'open (a sheet or wires)'}, `
                     + `${check.ok ? 'valid' : `${check.problems.length} validator problem(s)`}.`, {
                     closed: mass.closed,
@@ -354,7 +333,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                     area: round(mass.area),
                     centroid: mass.closed ? roundV(mass.centroid) : roundV(mass.areaCentroid),
                     shells: mass.shells.length,
-                    bounds: boundsOf(mesh),
+                    bounds: boundsOf(found),
                     valid: check.ok,
                     problems: check.problems.slice(0, 10).map((p) => p.message),
                     units: scene.units,
@@ -375,7 +354,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             }),
             readOnly: true,
             run: async ({ view, direction, models, size }) => {
-                const chosen = entriesOf(scene).filter((b) => !models || models.includes(b.name));
+                const chosen = scene.list().filter((b) => !models || models.includes(b.name));
                 const raster = renderImage(chosen, { direction: direction ?? [...VIEWS[view]] as Vec3, size });
                 if (!raster) return okResult('There is nothing to draw yet.');
                 const png = await session.encodePng(raster);
@@ -644,7 +623,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 const verb = op === 'unite' ? unite : op === 'subtract' ? subtract : intersect;
                 const label = op === 'unite' ? 'Unite' : op === 'subtract' ? 'Subtract' : 'Intersect';
                 const r = await scene.step(label, [model, other], async () => {
-                    const result = await verb(entryOf(scene, model)!.ctx, { other: entryOf(scene, other)!.mesh });
+                    const result = await verb(scene.get(model)!.model, { other: scene.get(other)!.model });
                     if (result.ok && !keepOther) scene.remove(other);
                     return { changed: result.ok, result };
                 });
@@ -673,11 +652,10 @@ export function buildTools(session: Session): ToolDefinition[] {
                 const m = placement({ translate, rotate, about });
                 if (!copyTo) return runVerb(session, 'Move model', model, false, (ctx) => move(ctx, { matrix: matrixOf(m) }));
                 if (scene.has(copyTo)) return errorResult(`There is already a model "${copyTo}".`, { code: 'model-exists' });
-                const copied = loadMesh(saveMesh(entryOf(scene, model)!.mesh), { tolerances: 'keep' });
-                if (!copied.ok) return errorResult(`Could not copy: ${copied.error.message}`, { code: 'failed' });
+                const copied = scene.get(model)!.model.clone();
                 const r = await scene.step('Copy model', [copyTo], async () => {
-                    const made = adoptMesh(scene, copyTo, copied.mesh);
-                    const result = await move(made.ctx, { matrix: matrixOf(m) });
+                    const made = scene.adopt(copyTo, copied);
+                    const result = await move(made.model, { matrix: matrixOf(m) });
                     return { changed: result.ok, result };
                 });
                 if (!r.ok) return refusal('Copy model', r);
@@ -800,7 +778,7 @@ export function buildTools(session: Session): ToolDefinition[] {
 
 /** The exports: they read the scene, so a read-only session has them too. */
 function buildExportTools(session: Session): ToolDefinition[] {
-    const scene = sceneOf(session);
+    const { scene } = session;
     return [
         defineTool({
             name: 'export_scene',
@@ -814,13 +792,13 @@ function buildExportTools(session: Session): ToolDefinition[] {
             }),
             readOnly: true,
             run: async ({ format, models, path }) => {
-                const chosen = entriesOf(scene).filter((b) => !models || models.includes(b.name)).filter((b) => kernelQuery(b.mesh).counts().faceCount > 0);
+                const chosen = scene.list().filter((b) => !models || models.includes(b.name)).filter((b) => query(b.model).counts().faceCount > 0);
                 if (chosen.length === 0) return errorResult('There are no faces to export.', { code: 'empty' });
                 if (format === 'step') {
                     const name = session.path.replace(/^.*[\\/]/, '').replace(/\.json$/i, '');
                     const out = exportStep(chosen, scene.units, name);
                     const file = await session.writeExport(path, 'step', out.text);
-                    return okResult(`Wrote ${file}.`, { file, summary: out.summary as Record<string, unknown> });
+                    return okResult(`Wrote ${file}.`, { file, ledger: out.ledger });
                 }
                 const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen, scene.units) : exportObj(chosen));
                 return okResult(`Wrote ${file}.`, { file });
@@ -845,7 +823,7 @@ function buildExportTools(session: Session): ToolDefinition[] {
             run: async ({ model, faceIds, format, paper, ratio, path }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const out = await exportPaper(entryOf(scene, model)!, scene.units, { faceIds, format, paper, ratio });
+                const out = await exportPaper(scene.get(model)!, scene.units, { faceIds, format, paper, ratio });
                 const files: string[] = [];
                 if (out.pdf !== undefined) {
                     files.push(await session.writeExport(path, `${model.replace(/\s+/g, '-')}.pattern.pdf`, latin1(out.pdf)));

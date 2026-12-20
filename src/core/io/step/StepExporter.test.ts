@@ -28,6 +28,7 @@ import { railPairNormal, railPairPoint } from '@commonplace-technologies/kernel/
 import { offsetWall } from '../../half-edge/OffsetWall';
 import type { BezierCurve, EdgeCurve, RationalBezierCubic } from '@commonplace-technologies/kernel/step-support';
 import { pointOnArc } from '../../math/ArcMath';
+import { meshOf } from '../../half-edge/ModelTable';
 import { StepTree, place, placed } from './StepExporter.testutil';
 import { readStepFile } from '@commonplace-technologies/kernel/step-support';
 import { readStep } from '../../stepApi';
@@ -222,7 +223,7 @@ describe('ADR-134 D3: cylinders and cones as analytic surfaces', () => {
         expect(back.ok).toBe(true);
         if (!back.ok) return;
         expect(back.bodies).toHaveLength(1);
-        expect(Math.abs(kernelVolume(back.bodies[0].mesh) - 2 * Math.PI)).toBeLessThan(1e-9);
+        expect(Math.abs(kernelVolume(meshOf(back.bodies[0].model)) - 2 * Math.PI)).toBeLessThan(1e-9);
         corpus('analytic-cylinder', r, { volume: 2 * Math.PI, solids: 1, surfaces: { cylinder: 1, plane: 2, bspline: 0 } });
     });
 
@@ -244,7 +245,7 @@ describe('ADR-134 D3: cylinders and cones as analytic surfaces', () => {
         expect(back.bodies).toHaveLength(1);
         const body = back.bodies[0];
         const at = back.placements.find((q) => q.bodyId === body.id);
-        const got = kernelVolume(body.mesh) * (at ? new Matrix4().fromArray(at.matrix).determinant() : 1);
+        const got = kernelVolume(meshOf(body.model)) * (at ? new Matrix4().fromArray(at.matrix).determinant() : 1);
         expect(Math.abs(got - 8 * VOLUME) / (8 * VOLUME)).toBeLessThan(1e-9);
         corpus('analytic-cone', r, { volume: 8 * VOLUME, solids: 1, surfaces: { cylinder: 4, cone: 4, plane: 8, bspline: 0 } });
     });
@@ -276,7 +277,7 @@ describe('ADR-134 D3: cylinders and cones as analytic surfaces', () => {
         const back = await readStep(new TextEncoder().encode(r.text));
         expect(back.ok).toBe(true);
         if (!back.ok) return;
-        expect(Math.abs(kernelVolume(back.bodies[0].mesh) - VOLUME) / VOLUME).toBeLessThan(1e-9);
+        expect(Math.abs(kernelVolume(meshOf(back.bodies[0].model)) - VOLUME) / VOLUME).toBeLessThan(1e-9);
         corpus('analytic-cone-mirrored', r, { volume: VOLUME, solids: 1, surfaces: { cylinder: 4, cone: 4, plane: 8, bspline: 0 } });
     });
 });
@@ -524,7 +525,7 @@ describe('an Offset wall on a lone developable sheet: its cap an OFFSET_SURFACE 
             // Read back in meters, as the kernel's lengths are. Our reader
             // re-fits the offset as a cubic within its own tolerance
             // (stepOffsetSurface), so the volume moves at a part in 10⁶.
-            expect(kernelVolume(back.bodies[0].mesh) / volume - 1).toBeCloseTo(0, 5);
+            expect(kernelVolume(meshOf(back.bodies[0].model)) / volume - 1).toBeCloseTo(0, 5);
         });
     }
 });

@@ -23,15 +23,15 @@ tunes.
 | `@commonplace-technologies/kernel/math` | The vector, matrix and box classes the kernel computes with (`Vector3`, `Matrix4`, `Box3`, …). Registers nothing. |
 
 The main entry and `./core` export the same names, and the same objects: a
-mesh made through one is a mesh to the other. The per-capability loaders
+model made through one is a model to the other. The per-capability loaders
 are deprecated on the main entry, which needs none, and stay on `./core`. Only what loads with the entry
 differs.
 
 ```ts
-// First frame: the mesh and the read side, nothing else.
-import { HalfEdgeMesh, kernelQuery, loadEditLane } from '@commonplace-technologies/kernel/core';
+// First frame: the model and the read side, nothing else.
+import { Model, query, loadEditLane } from '@commonplace-technologies/kernel/core';
 
-const mesh = new HalfEdgeMesh();
+const model = new Model();
 // When the browser is first idle, or before the first edit or document read:
 await loadEditLane();
 ```

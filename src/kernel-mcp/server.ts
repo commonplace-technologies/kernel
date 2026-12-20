@@ -2,10 +2,10 @@
  * The kernel's MCP server, assembled: the tools over one open scene, the
  * scene as resources, and a prompt that starts a build.
  */
-import { kernelQuery } from '@commonplace-technologies/kernel';
+import { query } from '@commonplace-technologies/kernel';
 import { version } from '../../package.json';
 import { McpServer, type Prompt, type Resource } from './protocol';
-import { buildTools, sceneOf, type Session } from './tools';
+import { buildTools, type Session } from './tools';
 
 /** The name this server gives itself when an MCP client connects. */
 export const SERVER_NAME = 'commonplace-kernel';
@@ -39,7 +39,7 @@ const BUILD_PROMPT = (description: string): string => [
 
 /** Assemble the MCP server for a session: its tools, the scene as resources, and, when the scene may change, a prompt that starts a build. */
 export function createServer(session: Session): McpServer {
-    const scene = sceneOf(session);
+    const { scene } = session;
     const resources: Resource[] = [
         {
             uri: 'scene://summary',
@@ -49,7 +49,7 @@ export function createServer(session: Session): McpServer {
             mimeType: 'application/json',
             read: async () => JSON.stringify({
                 units: scene.units,
-                models: scene.list().map((b) => ({ name: b.name, ...kernelQuery(b.model)!.counts() })),
+                models: scene.list().map((b) => ({ name: b.name, ...query(b.model).counts() })),
             }, null, 2),
         },
         {

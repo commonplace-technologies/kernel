@@ -25,6 +25,7 @@ import { nurbsDomeBox, FRAMES } from '../bsp/GridSolids.testutil';
 import { cylinderWall, surfaceAt } from '../bsp/TessellationGateway.hostPatch.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
+import { meshOf } from './ModelTable';
 
 beforeAll(async () => {
     await loadTessellationDigest();
@@ -305,7 +306,7 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
     it('a second frame keeps every record; a moved corner redraws the faces at it', async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ftc_11_asme1_rb.stp')));
         if (!read.ok) throw new Error(read.message);
-        const mesh = read.bodies[0].mesh;
+        const mesh = meshOf(read.bodies[0].model);
         const t = kernelTessellation(mesh)!;
         const first = t.frame(PLAIN);
         expect(first.reemittedFaces.length).toBe(mesh.faces.size);

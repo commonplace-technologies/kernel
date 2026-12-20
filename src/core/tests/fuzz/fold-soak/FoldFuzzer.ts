@@ -30,7 +30,7 @@
  */
 // (Loads the arrangement: a loop a crease closes is filled from it, ADR-080 W23.)
 import '../../../arrangement/ArrangementFaceSync';
-import { fold, loadMesh, markCrease, meshVerbContext, MeshHistory, saveMesh, type VerbResult } from '../../../../kernel';
+import { fold, markCrease, MeshHistory, type VerbResult } from '../../../../kernel';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
 import { validateMesh } from '../../../half-edge/MeshValidator';
@@ -39,6 +39,8 @@ import { checkFoldSheet } from '../../../folding/FoldChecks';
 import { FOLD_MIN_STEP } from '../../../math/tolerances/folding';
 import { PanelContact } from '../../../folding/PanelContact';
 import { creasePattern, drawCreasePattern, type PatternSpec } from './foldPatterns';
+import { loadMesh, saveMesh } from '../../../half-edge/MeshDocument';
+import { meshVerbContext } from '../../../kernelApi';
 
 /**
  * One step of a fold sequence.

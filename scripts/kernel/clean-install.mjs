@@ -148,40 +148,40 @@ console.log('clean-install: imported ' + entries.length + ' entries, each with n
     run(process.execPath, 'exports.mjs');
 
     // 3 and 4. The kernel loads; a STEP body is read, edited by a verb, and written as STL.
-    // Written against what 0.2 keeps: the mesh is read through kernelQuery and changed by verbs.
+    // Written against the model handle: a model is read through query and changed by verbs.
     writeFileSync(join(project, 'together.mjs'), `
-import { HalfEdgeMesh, computeMassProperties, draw, kernelQuery, loadKernel, meshVerbContext, offset, validate } from '${SCOPE}/kernel';
+import { Model, draw, loadKernel, offset, query, validate } from '${SCOPE}/kernel';
 import { readStep, writeStep } from '${SCOPE}/kernel-step';
 import { readStl, writeStl } from '${SCOPE}/kernel-stl';
 
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
-/** @type {(mesh: HalfEdgeMesh) => number} */
-const volume = (mesh) => computeMassProperties(mesh).volume ?? NaN;
+/** @type {(model: Model) => number} */
+const volume = (model) => query(model).massProperties()?.volume ?? NaN;
 
-/** A STEP file written, read, its body pushed by a kernel verb, written as STL and read back. */
+/** A STEP file written, read, its model pushed by a kernel verb, written as STL and read back. */
 export const together = async () => {
     await loadKernel();
-    const box = new HalfEdgeMesh();
-    const drawn = await draw.cuboid(meshVerbContext(box), { base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] }, height: 2 });
+    const box = new Model();
+    const drawn = await draw.cuboid(box, { base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] }, height: 2 });
     check(drawn.ok, 'draw.cuboid was refused');
-    const step = writeStep([{ mesh: box }], { name: 'box', units: 'mm', timestamp: new Date(0) });
+    const step = writeStep([{ model: box }], { name: 'box', units: 'mm', timestamp: new Date(0) });
     check(step.ok, 'writeStep refused the box');
     const read = await readStep(new TextEncoder().encode(step.text));
     if (!read.ok) throw new Error('readStep refused the file writeStep wrote: ' + read.message);
     check(read.bodies.length === 1, 'readStep read ' + read.bodies.length + ' bodies');
-    const part = read.bodies[0].mesh;
-    check(part instanceof HalfEdgeMesh, 'the STEP package made its body with a second copy of the kernel');
-    const hit = kernelQuery(part)?.pickFace([1, 1, 10], [0, 0, -1]);
-    check(hit, 'the body read from STEP has no top face under the ray');
-    const pushed = await offset(meshVerbContext(part), { mode: 'push', faceIds: [hit.faceId], distance: 1 });
-    check(pushed.ok && Math.abs(volume(part) - 12) < 1e-9, 'push on the body read from STEP left volume ' + volume(part));
-    check(validate(part, { expectClosed: true }).ok, 'the pushed body is not a valid closed solid');
-    const stl = writeStl([{ mesh: part }]);
-    check(stl.ok, 'writeStl refused the pushed body');
+    const part = read.bodies[0].model;
+    check(part instanceof Model, 'the STEP package made its model with a second copy of the kernel');
+    const hit = query(part).pickFace([1, 1, 10], [0, 0, -1]);
+    check(hit, 'the model read from STEP has no top face under the ray');
+    const pushed = await offset(part, { mode: 'push', faceIds: [hit.faceId], distance: 1 });
+    check(pushed.ok && Math.abs(volume(part) - 12) < 1e-9, 'push on the model read from STEP left volume ' + volume(part));
+    check(validate(part, { expectClosed: true }).ok, 'the pushed model is not a valid closed solid');
+    const stl = writeStl([{ model: part }]);
+    check(stl.ok, 'writeStl refused the pushed model');
     const back = await readStl(stl.bytes);
     check(back.ok && back.bodies.length === 1, 'readStl did not read what writeStl wrote');
-    const ratio = volume(back.bodies[0].mesh) / volume(part);
+    const ratio = volume(back.bodies[0].model) / volume(part);
     check(Math.abs(ratio - 1) < 1e-9, 'the STL read back holds ' + ratio + ' of the pushed volume');
     return { stlBytes: stl.bytes.length, ratio };
 };

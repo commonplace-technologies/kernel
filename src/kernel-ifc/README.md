@@ -31,7 +31,7 @@ if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
 for (const element of read.elements) {
     // element.ifcClass ('IfcWall'), element.name, element.globalId
     for (const body of element.bodies) {
-        // body.mesh is the kernel's HalfEdgeMesh, in meters;
+        // body.model is a kernel Model, in meters;
         // body.matrix (column-major 4×4) places it in the model.
     }
 }

@@ -20,6 +20,7 @@ import { readStepBodies, type StepBodiesResult } from '../stepBodies';
 import { readStep } from './stepReader';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
 import { loadMassProperties } from '../../../half-edge/MassPropertiesCore';
+import { meshOf } from '../../../half-edge/ModelTable';
 
 const opts = { projectName: 'Test', author: '', timestamp: new Date('2026-11-10T00:00:00Z') };
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -72,7 +73,7 @@ describe('the kernel\'s own STEP, read back', () => {
         expect(text).not.toMatch(/PCURVE/);
         const r = await read(bytes(text));
         expect(r.stats).toMatchObject({ solids: 1, refused: {} });
-        const v = volumeOf(r.bodies[0].mesh);
+        const v = volumeOf(meshOf(r.bodies[0].model));
         expect(Math.abs(v / (2 * Math.PI * 3) - 1)).toBeLessThan(2e-5);
     }, 60_000);
 
@@ -95,7 +96,7 @@ describe('the kernel\'s own STEP, read back', () => {
 
         const r = await read(bytes(text));
         expect(r.bodies).toHaveLength(2);
-        for (const b of r.bodies) expect(computeSignedVolume(b.mesh)).toBeCloseTo(6, 9);
+        for (const b of r.bodies) expect(computeSignedVolume(meshOf(b.model))).toBeCloseTo(6, 9);
         expect(r.placements.map((p) => corner(new Matrix4().fromArray(p.matrix))).sort()).toEqual(worlds.map(corner).sort());
     });
 
@@ -140,7 +141,7 @@ describe('OpenCASCADE\'s STEP', () => {
             expect(r.unit).toBe(want.unit === 'INCH' ? 'in' : 'mm');
             expect(r.bodies).toHaveLength(want.solids);
             // Built in meters; OpenCASCADE measures in millimeters.
-            const v = r.bodies.reduce((s, b) => s + computeSignedVolume(b.mesh), 0);
+            const v = r.bodies.reduce((s, b) => s + computeSignedVolume(meshOf(b.model)), 0);
             expect(v * 1e9 / want.volume_mm3).toBeCloseTo(1, 9);
             // The uncertainty is the file's, in its own unit.
             expect(r.uncertainty).toBe(readStep(bytes(text)).absoluteTolerance);
@@ -156,7 +157,7 @@ describe('OpenCASCADE\'s STEP', () => {
         expect(shell.edges).toHaveLength(1);
         expect(shell.edges[0]).toMatchObject({ from: 0, to: 0, arc: { radius: 7 } });
         expect(r.bodies[0].open).toBe(true);
-        const mesh = r.bodies[0].mesh;
+        const mesh = meshOf(r.bodies[0].model);
         const area = [...mesh.faces.values()].reduce((s, f) => s + computeFaceSurfaceArea(mesh, f), 0);
         expect(area * 1e6 / want.area_mm2).toBeCloseTo(1, 6);
     });
@@ -174,7 +175,7 @@ describe('OpenCASCADE\'s STEP', () => {
             expect(r.stats.curvedFaces).toBeGreaterThan(0);
             expect(r.bodies).toHaveLength(want.solids);
             expect(faceted(r)).toBe(0);
-            const v = r.bodies.reduce((s, b) => s + volumeOf(b.mesh), 0);
+            const v = r.bodies.reduce((s, b) => s + volumeOf(meshOf(b.model)), 0);
             expect(Math.abs(v * 1e9 / want.volume_mm3 - 1)).toBeLessThan(2e-5);
         }, 60_000);
     }
@@ -192,7 +193,7 @@ describe('OpenCASCADE\'s STEP', () => {
             expect(r.stats).toMatchObject({ solids: want.solids, faces: want.faces, refused: {} });
             expect(r.bodies).toHaveLength(want.solids);
             expect(faceted(r)).toBe(0);
-            const v = r.bodies.reduce((s, b) => s + volumeOf(b.mesh), 0);
+            const v = r.bodies.reduce((s, b) => s + volumeOf(meshOf(b.model)), 0);
             expect(Math.abs(v * 1e9 / want.volume_mm3 - 1)).toBeLessThan(2e-5);
         }, 60_000);
     }
@@ -265,9 +266,9 @@ describe('OpenCASCADE\'s STEP', () => {
         expect(r.placements.map((p) => p.bodyId).sort()).toEqual(defs.map((d) => d.id).sort());
         const [solid, surfaces] = defs.map((d) => r.bodies.find((b) => b.id === d.id)!);
         expect(solid.open).toBe(false);
-        expect(computeSignedVolume(solid.mesh) * 1e9 / occt('box-square-hole').want.volume_mm3).toBeCloseTo(1, 9);
+        expect(computeSignedVolume(meshOf(solid.model)) * 1e9 / occt('box-square-hole').want.volume_mm3).toBeCloseTo(1, 9);
         expect(surfaces.open).toBe(true);
-        expect(surfaces.mesh.faces.size).toBe(1);
+        expect(meshOf(surfaces.model).faces.size).toBe(1);
     }, 60_000);
 
     it('a hidden layer that holds the surfaces beside a solid hides the surfaces, not the solid', () => {

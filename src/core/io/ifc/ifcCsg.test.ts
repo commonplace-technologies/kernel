@@ -4,6 +4,7 @@ import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
 import { apply } from './ifcModel';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /**
  * CSG primitives (`IfcCsgSolid` over a block, a pyramid, a cylinder, a
@@ -56,9 +57,9 @@ async function readOne(bytes: Uint8Array) {
     expect(read.stats.refused).toEqual({});
     expect(read.stats.csgPrimitives).toBe(1);
     const [b] = read.elements[0].bodies;
-    expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-    const points = [...b.mesh.vertices.values()].map((v) => apply(b.matrix, [v.position.x, v.position.y, v.position.z]));
-    return { volume: computeMassProperties(b.mesh).volume!, points, mesh: b.mesh };
+    expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+    const points = [...meshOf(b.model).vertices.values()].map((v) => apply(b.matrix, [v.position.x, v.position.y, v.position.z]));
+    return { volume: computeMassProperties(meshOf(b.model)).volume!, points, mesh: meshOf(b.model) };
 }
 
 /** Whether `p` is one of `points`. */
@@ -120,7 +121,7 @@ describe('readIfcBodies: CSG primitives, exact', () => {
         if (!read.ok) throw new Error(read.message);
         expect(read.stats.refused).toEqual({});
         expect(read.elements[0].cuts).toEqual({ made: 1, refused: 0 });
-        closeTo(computeMassProperties(read.elements[0].bodies[0].mesh).volume!, 32 - 2 * Math.PI);
+        closeTo(computeMassProperties(meshOf(read.elements[0].bodies[0].model)).volume!, 32 - 2 * Math.PI);
     });
 
     it('a block less a Boolean (a block less a cylinder): the inner Boolean made first, then cut', async () => {
@@ -132,7 +133,7 @@ describe('readIfcBodies: CSG primitives, exact', () => {
         if (!read.ok) throw new Error(read.message);
         expect(read.stats.refused).toEqual({});
         expect(read.elements[0].bodies).toHaveLength(1);
-        closeTo(computeMassProperties(read.elements[0].bodies[0].mesh).volume!, 32 - (8 - 2 * Math.PI));
+        closeTo(computeMassProperties(meshOf(read.elements[0].bodies[0].model)).volume!, 32 - (8 - 2 * Math.PI));
     });
 
     it('refuses a sphere under a nonuniform map, by name', async () => {

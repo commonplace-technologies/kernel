@@ -4,8 +4,9 @@
  * still reads as a caller's use of the kernel.
  * @internal
  */
-import { HalfEdgeMesh, Matrix4, computeMassProperties, transformEntities, draw, erase, fillet, intersect, loft, meshVerbContext, offset, revolve, subtract, sweep, unite, type MeshVerbContext } from '@commonplace-technologies/kernel';
+import { HalfEdgeMesh, Matrix4, transformEntities, draw, erase, fillet, intersect, loft, offset, revolve, subtract, sweep, unite, type MeshVerbContext } from '@commonplace-technologies/kernel';
 import { ok } from './refuse';
+import { computeMassProperties, meshVerbContext } from '../../src/core/kernelApi';
 
 export type P3 = [number, number, number];
 

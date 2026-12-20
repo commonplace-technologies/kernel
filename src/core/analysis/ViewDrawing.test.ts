@@ -13,6 +13,7 @@ import type { PagePoint } from './PageCurves';
 import { viewDrawing, type ViewDrawing } from './ViewDrawing';
 import { VIEW_STYLES } from './ViewStyles';
 import { poleOfInaccessibility, viewBasis } from './ViewGeometry';
+import { modelOf } from '../Model';
 
 type V3 = [number, number, number];
 const ISO: V3 = [-1, 1, -0.8];
@@ -221,7 +222,7 @@ describe('viewDrawing — hidden surfaces removed, as vectors', () => {
     it('several bodies, each placed by a matrix: one drawing of the assembly', async () => {
         const part = await cylinder([0, 0, 0], 0.5, 1);
         const shift = (x: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
-        const d = viewDrawing([{ mesh: part }, { mesh: part, matrix: shift(3), ghost: true }], { direction: [0, 1, 0] });
+        const d = viewDrawing([{ model: modelOf(part) }, { model: modelOf(part), matrix: shift(3), ghost: true }], { direction: [0, 1, 0] });
         // From the front, two rectangles: the first drawn, the second muted.
         const xs = layer(d, 'silhouette').map((l) => l.points[0][0]).sort((a, b) => a - b);
         expect(xs).toHaveLength(2);
@@ -308,7 +309,7 @@ describe('viewDrawing — the House display styles', () => {
     it('CAD: every line a hairline, each body in its own categorical color', async () => {
         const part = await box([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], 1);
         const shift = (x: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, 0, 1];
-        const d = viewDrawing([{ mesh: part }, { mesh: part, matrix: shift(2) }, { mesh: part, matrix: shift(4), color: '#123456' }], { direction: ISO, style: 'cad' });
+        const d = viewDrawing([{ model: modelOf(part) }, { model: modelOf(part), matrix: shift(2) }, { model: modelOf(part), matrix: shift(4), color: '#123456' }], { direction: ISO, style: 'cad' });
         expect(pens(d).visible!.width).toBe(0);
         const colors = new Set(layer(d, 'visible').map((l) => l.color));
         expect(colors).toEqual(new Set([VIEW_STYLES.cad.entityColors[0], VIEW_STYLES.cad.entityColors[1], '#123456']));

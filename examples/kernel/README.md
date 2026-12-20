@@ -114,8 +114,8 @@ completion and hover show the API's JSDoc. Type errors never stop a run.
 no type errors, as the editor checks them.
 
 A click in the view picks a face, edge or corner through the worker
-(`kernelQuery(model).pickEdge` / `pickFace`), and the Inspect tab shows what
-`kernelQuery` says of it, each answer under the call that reads it.
+(`query(model).pickEdge` / `pickFace`), and the Inspect tab shows what
+`query` says of it, each answer under the call that reads it.
 
 The script runs in a Web Worker (`testbed/run.worker.ts`), never in the
 page: a fresh worker per run, with the next one already loading the kernel.

@@ -27,9 +27,22 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh, computeMassProperties, develop, draw, faceSurfaceAreaOrNull, fillet, intersect, kernelQuery, loadKernel,
-    loadMesh, meshVerbContext, offset, revolve, saveMesh, unfold, unite, validate,
+    HalfEdgeMesh,
+    develop,
+    draw,
+    faceSurfaceAreaOrNull,
+    fillet,
+    intersect,
+    loadKernel,
+    offset,
+    revolve,
+    unfold,
+    unite,
+    validate,
 } from '../../kernel/index';
+import { computeMassProperties, meshVerbContext } from '../kernelApi';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { loadMesh, saveMesh } from '../half-edge/MeshDocument';
 
 type P = [number, number, number];
 

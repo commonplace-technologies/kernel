@@ -14,6 +14,7 @@ import { miuraSheet } from '../../folding/FoldSheet.testutil';
 import { threeFolds } from '../../folding/FoldSequence.testutil';
 import { planFold } from '../../folding/planFold';
 import type { FoldDocument, FoldFrame } from './FoldFile';
+import { meshOf as meshOfModel } from '../../half-edge/ModelTable';
 
 const FIXTURES = join(__dirname, '../../../../test-models/import/fold');
 const fixtures = readdirSync(FIXTURES).filter((f) => f.endsWith('.fold'));
@@ -21,7 +22,7 @@ const fixtures = readdirSync(FIXTURES).filter((f) => f.endsWith('.fold'));
 async function meshOf(text: string, label: string): Promise<HalfEdgeMesh> {
     const r = await readFold(text);
     if (!r.ok) throw new Error(`${label}: readFold refused: ${r.message}`);
-    return r.mesh;
+    return meshOfModel(r.model);
 }
 
 function textOf(mesh: HalfEdgeMesh, label: string, units: 'mm' | 'in' | 'm' = 'mm'): string {
