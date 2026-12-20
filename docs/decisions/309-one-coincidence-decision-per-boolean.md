@@ -4,8 +4,13 @@
 one record of the vertices it judges one point (D1, D3), seeded by the
 imprint's edge cuts; the imprint decides which end of a seam meets which
 once, and the sew reads it (D4); the imprint reads an edge's end with
-the sew's band (D2). Stage 2 has begun: a piece is "on" the other solid
-by one test, alone or as the sample of a region.
+the sew's band (D2). Stage 2 is built (December 2026): the imprint pairs
+each seam with its nearest partner, read once (edge–edge); it decides
+once which corner of one solid lies on which flat face of the other, and
+the classifier reads that decision (vertex–face, D4); a piece is "on" the
+other solid by one test, alone or as the sample of a region; and a test
+holds the record's band within the validator's (D5). Stage 3 (face–face)
+is on hold, as D6 says.
 
 ## Context
 
