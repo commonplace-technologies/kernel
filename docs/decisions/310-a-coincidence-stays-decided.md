@@ -51,9 +51,12 @@ than the release band, or whose planes do not meet near it, stays; so
 does every vertex of a face with a curved edge. The older face's plane
 wins, as the older face keeps its id in a merge. Both operands snap (the
 other on a copy: it is read, never changed), so the answer does not
-depend on which one is edited. The snap runs only when a class holds a
-member farther than the weld from its plane: within the weld the
-Boolean already reads the faces as one plane (ADR-309).
+depend on which one is edited. The snap runs when a class holds a
+member off its plane by more than the resolution of the model's size (a
+thousandth of the weld), and moves no vertex by less: a member inside
+the weld snaps too, since a rigid move of the model can bring it there
+from past the weld, and the answer must not depend on where the model
+stands; rounding moves nothing (amended 20 December 2026).
 
 **D4. No creep.** A class's spread (its members' offsets from the root's
 plane, on both sides) never exceeds the release band. A member that
