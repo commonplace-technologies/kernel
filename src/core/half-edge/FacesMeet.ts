@@ -8,10 +8,10 @@
  *
  * A touch is not reported. Two faces may touch at a point or along a line
  * with no edge of one at the other (#648: the touch is kept and never
- * shared, each side keeping its own surface, as at a point under ADR-110
- * ruling 5). Two shells placed on each other are separate (ADR-034 row
- * 4), so only faces of one connected component (vertices joined by
- * edges) are read against each other, as rule 36 reads.
+ * shared, each side keeping its own surface, as at a point, ADR-110).
+ * Two shells placed on each other are separate (ADR-034 row 4), so only
+ * faces of one connected component (vertices joined by edges) are read
+ * against each other, as rule 36 reads.
  *
  * A crossing is a triangle of one face's fill passing through one of the
  * other's (Möller's plane-span test, `SurfaceSelfCrossing.trianglesCross`)
