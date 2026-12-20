@@ -151,7 +151,7 @@ A `Model` is a handle: make one with `new Model()`, copy it with
 verb back with `undo(model)`, and save it with `saveModel`. It has no other
 members: what is in it is named by id. The mesh-shaped names it replaced
 (`meshVerbContext`, `kernelQuery`, `saveMesh`, …) left the package in
-0.3.0; [Moving from 0.2 to 0.3](../../docs/kernel/MIGRATING_0.3.md) says
+0.2.0; [Moving from 0.1 to 0.2](../../docs/kernel/MIGRATING_0.2.md) says
 what to use instead.
 
 The package ships one file per module, and its `"sideEffects"` lists only the
