@@ -48,6 +48,8 @@ import { StepBrep } from './stepBrep';
 import { pointsDiagonal, StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
+import { sampledFallback } from '../sampledFallback';
+import { stepFaceSources } from './stepFaceSources';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -338,7 +340,7 @@ export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians:
             reader.hairs = hairVertices(g, [fv]);
             reader.face(fv, flip);
             const h = reader.shell();
-            for (const f of h.fallback) out.push(f);
+            for (const f of sampledFallback(h)) out.push(f);
             lost.n += unlaid(h);
             lost.of += h.faces.length;
         } catch {
@@ -431,6 +433,8 @@ export function readStep(bytes: Uint8Array): StepRead {
     const unit: ImportLengthUnit = named ?? 'm';
     const scale = named ? 1 : meters;
     const g = new StepGeometry(file, scale);
+    // Where the file says a face's surface came from (the kernel's own writer adds it): kept on the built face.
+    g.faceSources = stepFaceSources(file, meters / scale, (u) => metersPer(file, u));
     const tol = uncertainty * scale;
     const stats: Writable<StepStats> = {
         solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, coloredBodies: 0, coloredFaces: 0,
@@ -566,7 +570,7 @@ export function readStep(bytes: Uint8Array): StepRead {
                             const lost = { n: 0, of: 0 };
                             try {
                                 const hs = readBrep(g, e, shapeTol, radians, true).shells;
-                                fallback = hs.flatMap((h) => h.fallback);
+                                fallback = hs.flatMap(sampledFallback);
                                 for (const h of hs) { lost.n += unlaid(h); lost.of += h.faces.length; }
                             } catch { fallback = facesAlone(g, e, shapeTol, radians, lost); }
                             // Most of the body's faces not laid is not the part: refused. A few lost are counted and said.

@@ -24,6 +24,7 @@ export { decomposeNurbsSurfaceToRationalBezierPatches } from '../core/math/Nurbs
 export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
 export type { KernelBoundingBox, Vec3Target } from '../core/IGeometryKernel';
 export { Model } from '../core/Model';
+export type { BodyId, EdgeId, FaceId, VertexId } from '../core/half-edge/EntityIdTypes';
 export { loadModel, query, saveModel, tessellate } from '../core/modelApi';
 export { meshVerbContext, redo, undo } from '../core/commands/ModelHistory';
 export { kernelQuery } from '../core/half-edge/KernelQuery';
@@ -42,6 +43,7 @@ export type {
     VertexRecord,
 } from '../core/half-edge/KernelQuery';
 export type { EdgeHit, FaceHit } from '../core/half-edge/KernelQueryPick';
+export type { FaceSource } from '../core/half-edge/FaceSource';
 export type {
     CurveDef,
     EdgeCrossing,
@@ -275,7 +277,7 @@ export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
-export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
+export type { Body, LengthUnit, PlacedModel, Refusal } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
 // Per-capability loaders, host hooks and tolerance settings
 // (docs/kernel/LOADING.md).

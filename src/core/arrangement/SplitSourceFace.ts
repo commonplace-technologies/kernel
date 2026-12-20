@@ -6,6 +6,7 @@
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { cellContains, interiorPoint, type ArrangementStructure, type Cell } from './Arrangement2D';
 import { faceLineageListening, noteFaceMerged, noteFaceSplit } from '../half-edge/FaceLineage';
+import { joinedFaceSource } from '../half-edge/FaceSource';
 
 /**
  * The before-cell holding the created cell's interior point, when that
@@ -32,7 +33,8 @@ export function splitSourceFace(
  * holding its interior point, and each face it deletes merged into the
  * face of the after-cell holding its before-cell's interior point (a line
  * erased between two faces). A cell over empty plane or a void has no
- * note.
+ * note. A deleted face's source (`FaceSource.ts`) joins the face it
+ * merged into, whether or not anyone listens.
  * @internal
  */
 export function noteArrangementLineage(
@@ -41,15 +43,23 @@ export function noteArrangementLineage(
     assignments: ReadonlyArray<{ rec: { cell: Cell }; face: Face; isNew: boolean }>,
     deletedFaceIds: readonly string[],
 ): void {
-    if (!faceLineageListening()) return;
-    for (const a of assignments) {
-        const source = a.isNew ? splitSourceFace(before, cellFace, a.rec.cell) : null;
-        if (source) noteFaceSplit(a.face, source);
+    const listening = faceLineageListening();
+    const fromOf = (faceId: string) => before.cells.find((r) => cellFace.get(r.cell.id)?.id === faceId);
+    const sourced = deletedFaceIds.some((id) => { const r = fromOf(id); return r ? cellFace.get(r.cell.id)?.source !== undefined : false; });
+    if (!listening && !sourced) return;
+    if (listening) {
+        for (const a of assignments) {
+            const source = a.isNew ? splitSourceFace(before, cellFace, a.rec.cell) : null;
+            if (source) noteFaceSplit(a.face, source);
+        }
     }
     for (const faceId of deletedFaceIds) {
-        const from = before.cells.find((r) => cellFace.get(r.cell.id)?.id === faceId);
+        const from = fromOf(faceId);
         const rep = from ? interiorPoint(from.cell) : null;
         const into = rep ? assignments.find((a) => cellContains(a.rec.cell, rep))?.face : undefined;
-        if (into) noteFaceMerged({ id: faceId }, into);
+        if (!into || !from) continue;
+        if (listening) noteFaceMerged({ id: faceId }, into);
+        const source = joinedFaceSource(into.source, cellFace.get(from.cell.id)?.source);
+        if (source !== into.source) into.source = source;
     }
 }

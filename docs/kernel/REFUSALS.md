@@ -48,10 +48,10 @@ Every verb may return these:
 |---|---|
 | `invalid-operands` | The operands do not parse: a missing or extra field, a number that is not finite, an amount the verb needs and was not given. |
 | `postcondition-refused` | The step would leave the model invalid (the postcondition gate); `violations` names the rules. |
-| `read-only-context` | The host keeps the mesh this context edits read-only. |
+| `read-only-context` | The host keeps the model this verb edits read-only. |
 | `not-committed` | The history did not keep the step and gave no reason. |
 | `load-failed` | A part of the kernel the verb needs did not load. |
-| `unsupported-geometry` | The context has no mesh to edit. |
+| `unsupported-geometry` | There is no model to edit. |
 | `threw` | The kernel failed in a way no rule of the verb names. `message` says so plainly; `cause` carries the internal tag or text, for bug reports. |
 
 A draw verb that makes edges also returns `non-manifold`: the edge it
@@ -72,7 +72,7 @@ lists them, and `refusalCodes(verb)` returns them at run time.
 ## `canRun`
 
 ```ts
-const asked = await canRun(ctx, 'revolve', {
+const asked = await canRun(model, 'revolve', {
     profile: { kind: 'face', faceId },
     axis: { from: [0, 0, 0], to: [0, 0, 1] },
     // no `degrees` yet: the user has not typed an angle
@@ -80,7 +80,7 @@ const asked = await canRun(ctx, 'revolve', {
 if (!asked.ok) grayOut('Revolve', asked.message); // asked.code: RefusalCode<'revolve'>
 ```
 
-`canRun(ctx, verb, operands)` runs the checks the verb's commit runs
+`canRun(model, verb, operands)` runs the checks the verb's commit runs
 before it builds anything, on the same code, and answers `{ ok: true }`
 or the `code` and `message` the commit would refuse with. Its chunks
 load (the first call, as the first commit would), the ids resolve, and

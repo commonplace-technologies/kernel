@@ -90,31 +90,44 @@ class PlaneGrid {
     }
 }
 
+/** Above this many plane pairs, the joins look candidates up in a {@link PlaneGrid} instead of reading every plane. */
+const SCAN_PAIRS = 1 << 22;
+
+/** A class: its root, its members, and their farthest offsets from the root's plane on either side. */
+interface AliasClass { root: PlaneCarrier; members: PlaneCarrier[]; lo: number; hi: number }
+
 /**
  * Settle the alias classes of `out` (the carriers after an edit), from the
  * classes `prior` gives each carrier before it. `age` orders carriers
- * eldest first. Returns the carriers with `alias` set on every member of
- * a class of two or more, and cleared on every other.
+ * eldest first. A carrier `settled` says is as it was when its class was
+ * last settled (same plane) is not tried for a join again: only the
+ * carriers an edit changed, and those that left a class, are, so an edit
+ * costs what it changed, not the model. Writes `alias` on every member of
+ * a class of two or more, and clears it on every other, into `into`
+ * (a copy of `out` unless given), and returns it.
  * @internal
  */
 export function stickAliases(
     out: ReadonlyMap<string, Carrier>,
     prior: (id: string) => string | undefined,
-    age: ReadonlyMap<string, number>,
+    age: ReadonlyMap<string, number> | ((id: string) => number),
     band: number,
+    settled: (c: PlaneCarrier) => boolean = () => false,
+    into: Map<string, Carrier> = new Map(out),
 ): Map<string, Carrier> {
     const release = band * releaseRatio;
     const cos = Math.cos(toleranceContext.angular);
-    const rank = (id: string): number => age.get(id) ?? Number.MAX_SAFE_INTEGER;
-    const live: PlaneCarrier[] = [];
-    for (const c of out.values()) if (c.kind === 'plane' && !c.ghost && c.into === undefined) live.push(c);
+    const rank = typeof age === 'function' ? age : (id: string): number => age.get(id) ?? Number.MAX_SAFE_INTEGER;
     const elderFirst = (a: PlaneCarrier, b: PlaneCarrier): boolean => rank(a.id) < rank(b.id) || (rank(a.id) === rank(b.id) && a.id < b.id);
-    live.sort((a, b) => (elderFirst(a, b) ? -1 : elderFirst(b, a) ? 1 : 0));
-    const byId = new Map(live.map((c) => [c.id, c]));
-
-    // Each class: its root and the offsets of its members from the root's plane.
-    interface Class { root: PlaneCarrier; members: PlaneCarrier[]; lo: number; hi: number }
-    const classOf = new Map<PlaneCarrier, Class>();
+    const order = (a: PlaneCarrier, b: PlaneCarrier): number => (elderFirst(a, b) ? -1 : elderFirst(b, a) ? 1 : 0);
+    const live: PlaneCarrier[] = [];
+    const byId = new Map<string, PlaneCarrier>();
+    for (const c of out.values()) {
+        if (c.kind === 'plane' && !c.ghost && c.into === undefined) { live.push(c); byId.set(c.id, c); }
+    }
+    const classOf = new Map<PlaneCarrier, AliasClass>();
+    const unsettled = new Set<PlaneCarrier>();
+    for (const c of live) if (!settled(c)) unsettled.add(c);
 
     // 1. The classes as they were, less what parted from them.
     const priorClasses = new Map<string, PlaneCarrier[]>();
@@ -126,34 +139,62 @@ export function stickAliases(
     }
     for (const [r, members] of priorClasses) {
         // The root stays while it is live; else the eldest member left takes its place.
+        members.sort(order);
         const root = byId.get(r) ?? members[0];
-        let kept = members
-            .map((m) => ({ m, d: m === root ? 0 : offsetFrom(root, m, cos) }))
-            .filter((x): x is { m: PlaneCarrier; d: number } => x.d !== null && Math.abs(x.d) <= release);
-        // No creep: the farthest from the root leaves until the spread fits.
-        kept.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
-        while (kept.length > 1) {
+        const offsets = members.map((m) => ({ m, d: m === root ? 0 : offsetFrom(root, m, cos) }));
+        const inBand = offsets.filter((x): x is { m: PlaneCarrier; d: number } => x.d !== null && Math.abs(x.d) <= release);
+        let kept = inBand;
+        if (kept.length > 1) {
             const ds = kept.map((x) => x.d);
-            if (Math.max(...ds) - Math.min(...ds) <= release) break;
-            kept = kept.slice(0, -1);
+            if (Math.max(...ds) - Math.min(...ds) > release) {
+                // No creep: the farthest from the root leaves until the spread fits.
+                kept = [...kept].sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+                while (kept.length > 1) {
+                    const spread = kept.map((x) => x.d);
+                    if (Math.max(...spread) - Math.min(...spread) <= release) break;
+                    kept = kept.slice(0, -1);
+                }
+            }
+        }
+        // A member that left is tried for a join again.
+        if (kept.length < members.length) {
+            const stays = new Set(kept.length < 2 ? [] : kept.map((x) => x.m));
+            for (const m of members) if (!stays.has(m)) unsettled.add(m);
         }
         if (kept.length < 2) continue;
-        const k: Class = { root, members: kept.map((x) => x.m), lo: Math.min(...kept.map((x) => x.d)), hi: Math.max(...kept.map((x) => x.d)) };
+        const ds = kept.map((x) => x.d);
+        const k: AliasClass = { root, members: kept.map((x) => x.m), lo: Math.min(...ds), hi: Math.max(...ds) };
         for (const m of k.members) classOf.set(m, k);
     }
 
-    // 2. Joins at the weld, eldest first.
-    const grid = new PlaneGrid(Math.max(2 * Math.sin(toleranceContext.angular), UNIT_ZERO), Math.max(band, TINY));
-    for (const c of live) grid.add(c);
-    const single = (c: PlaneCarrier): Class => {
+    // 2. Joins at the weld, eldest first, of the carriers not settled.
+    const tried = [...unsettled].sort(order);
+    let grid: PlaneGrid | null = null;
+    const candidates = (c: PlaneCarrier): PlaneCarrier[] => {
+        let pool: Iterable<PlaneCarrier> = live;
+        if (tried.length * live.length > SCAN_PAIRS) {
+            if (!grid) {
+                grid = new PlaneGrid(Math.max(2 * Math.sin(toleranceContext.angular), UNIT_ZERO), Math.max(band, TINY));
+                for (const p of live) grid.add(p);
+            }
+            pool = grid.near(c);
+        }
+        const near: PlaneCarrier[] = [];
+        const kc = classOf.get(c);
+        for (const o of pool) {
+            if (o === c || (kc !== undefined && classOf.get(o) === kc)) continue;
+            const d = offsetFrom(c, o, cos);
+            if (d !== null && Math.abs(d) <= band) near.push(o);
+        }
+        return near.sort(order);
+    };
+    const single = (c: PlaneCarrier): AliasClass => {
         let k = classOf.get(c);
         if (!k) { k = { root: c, members: [c], lo: 0, hi: 0 }; classOf.set(c, k); }
         return k;
     };
-    for (const c of live) {
-        for (const o of grid.near(c)) {
-            const d = offsetFrom(c, o, cos);
-            if (d === null || Math.abs(d) > band) continue;
+    for (const c of tried) {
+        for (const o of candidates(c)) {
             const kc = single(c), ko = single(o);
             if (kc === ko) continue;
             const [elder, younger] = elderFirst(kc.root, ko.root) ? [kc, ko] : [ko, kc];
@@ -171,7 +212,6 @@ export function stickAliases(
     }
 
     // 3. Write the classes.
-    const result = new Map(out);
     for (const c of out.values()) {
         if (c.kind !== 'plane') continue;
         const k = byId.has(c.id) ? classOf.get(c) : undefined;
@@ -179,7 +219,7 @@ export function stickAliases(
         if (alias === c.alias) continue;
         const { alias: _old, ...rest } = c;
         void _old;
-        result.set(c.id, alias === undefined ? rest : { ...rest, alias });
+        into.set(c.id, alias === undefined ? rest : { ...rest, alias });
     }
-    return result;
+    return into;
 }

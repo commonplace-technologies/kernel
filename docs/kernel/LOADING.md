@@ -70,9 +70,9 @@ whether that load has landed.
 | `loadImprint()` | `imprintLoaded()` | The imprint (the step that cuts every face a committed edit crosses) and its curve and face intersection solvers; it loads the curve evaluator too. | A verb asked to imprint awaits it. |
 | `loadSweepAlongPath()` | `sweepAlongPathLoaded()` | `sweep` of a profile along a path of edges. | The verb awaits it. |
 | `loadCurvedOffset()` | `curvedOffsetLoaded()` | What `offset` needs to push or drill a curved face: the trimmed-rail sweep, the drill and the exact Boolean they compose with. | `offset` awaits it. Rejects in a build that holds it out (`curvedOffsetHeld()`), and `offset` then refuses such a push with a reason. |
-| `loadMassProperties()` | | `kernelQuery(mesh).massProperties()`. | The read returns `null` and starts the load. |
-| `loadUnfolding()` | | `kernelQuery(mesh).develop()` and `.unfold()`. | The reads return `null` and start the load. |
-| `loadReplayStep()` | | In-place undo and redo, started by the first history. | Undo and redo restore a step's state whole: the same result, slower on a large mesh. |
+| `loadMassProperties()` | | `query(model).massProperties()`. | The read returns `null` and starts the load. |
+| `loadUnfolding()` | | `query(model).develop()` and `.unfold()`. | The reads return `null` and start the load. |
+| `loadReplayStep()` | | In-place undo and redo, started by the first history. | Undo and redo restore a step's state whole: the same result, slower on a large model. |
 | `loadGeometryClass()` | `geometryClassLoaded()` | The surface analysis: surface and edge type, and the curvature map's samples. | The tessellation's `surfaceClass`, `edgeClass` and `curvatureSamples` read `null`. |
 | `loadSurfaceArea()` | `surfaceAreaLoaded()` | The true area of a face, integrated on its surface. | `faceSurfaceAreaOrNull(mesh, face)` reads `null` and starts the load. |
 

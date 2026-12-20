@@ -33,6 +33,12 @@
     },
     {
       "entry": "src/kernel/experimental.ts",
+      "names": ["Body"],
+      "use": "Use `PlacedModel`: a `Model` and where it stands. Readers hand over `model` beside `mesh`, and writers and view drawings take either.",
+      "removal": "0.3.0"
+    },
+    {
+      "entry": "src/kernel/experimental.ts",
       "names": ["saveMesh", "loadMesh"],
       "use": "Use `saveModel(model)` and `loadModel(document)`, which write and read the same documents and give a `Model`.",
       "removal": "0.3.0"

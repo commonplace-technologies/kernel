@@ -2,7 +2,7 @@
  * Runs the TypeScript snippets of a kernel guide (docs/kernel/*.md) through
  * the kernel package's own entry, so a change that breaks a guide's code
  * breaks a test. A guide's first ```ts block is its preamble (imports and
- * the empty mesh); each `## ` section's blocks then run, in order, after a
+ * the empty model); each `## ` section's blocks then run, in order, after a
  * fresh copy of the preamble. Every verb a snippet calls is recorded, so a
  * test can require that each one committed.
  */
@@ -27,7 +27,7 @@ export interface GuideSection {
 export interface SectionRun {
     /** Each verb call: its name and whether it committed. */
     calls: { verb: string; ok: boolean; code?: string }[];
-    /** The bindings the preamble made (`mesh`, `ctx`, `q`), and anything the code returned. */
+    /** The bindings the preamble made (`model`, or `mesh` and `ctx`; `q`), and anything the code returned. */
     scope: Record<string, unknown>;
 }
 
@@ -94,7 +94,7 @@ export async function runSection(preamble: string, section: GuideSection): Promi
     // Imports become bindings of the recorded kernel; everything else runs as written.
     const body = (preamble + '\n' + section.code)
         .replace(/import\s*\{([\s\S]*?)\}\s*from\s*'@commonplace-technologies\/kernel';/g, 'const {$1} = kernel;')
-        + '\nreturn { mesh, ctx, q: typeof q === "undefined" ? undefined : q };';
+        + '\nreturn { model: typeof model === "undefined" ? undefined : model, mesh: typeof mesh === "undefined" ? undefined : mesh, ctx: typeof ctx === "undefined" ? undefined : ctx, q: typeof q === "undefined" ? undefined : q };';
     const js = transformSync(`async function run(kernel: any) {\n${body}\n}`, { loader: 'ts' }).code;
     const scope = await new AsyncFunction('kernel', `${js}\nreturn run(kernel);`)(recorded(calls)) as Record<string, unknown>;
     return { calls, scope };

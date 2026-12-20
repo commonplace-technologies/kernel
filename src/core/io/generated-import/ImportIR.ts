@@ -18,6 +18,7 @@
 import type { AdapterLedgerEntry } from './ledger';
 import { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, type LengthUnit } from '../../kernelShapes';
 import { UNIT_ZERO } from '../../math/tolerances/basis';
+import type { FaceSource } from '../../half-edge/FaceSource';
 
 /** @internal */
 export type Vec3 = [number, number, number];
@@ -67,6 +68,13 @@ export interface ImportFace {
      * terrain's breakline) stays.
      */
     mergeGroup?: number;
+    /**
+     * A facet standing for a curved face (or a face with curved edges) of
+     * a shell that came in as its fallback (`sampledFallback`): the
+     * builder marks the faces it makes from it as a mesh's facets
+     * (`FaceSource.ts`), so a writer does not call them exact.
+     */
+    sampled?: true;
 }
 
 /**
@@ -234,6 +242,12 @@ export interface ImportShell {
          * need not recognize it again. In the file's units; `axis` and `x` unit.
          */
         analytic?: ImportAnalyticSurface;
+        /**
+         * Where the face's surface came from, as the source records it
+         * (STEP's `source` attribute, `StepFaceSources.ts`): kept on the
+         * built face, its gap in the IR's units.
+         */
+        source?: FaceSource;
         loops: number[][];
         /**
          * A trimmed NURBS face's trim curves, one per use, aligned with

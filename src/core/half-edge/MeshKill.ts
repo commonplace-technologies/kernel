@@ -11,6 +11,7 @@ import { isDetachedWire, releaseFromRing, ringNext, writeRingFromThreading } fro
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache, invalidateFaceSimpleCacheAtVertex } from './MeshFaceSimple';
 import { noteFaceMerged, noteHalfEdgeMerged } from './FaceLineage';
+import { joinedFaceSource } from './FaceSource';
 
 /**
  * Inverse Euler Operator: Kill Vertex (KEV-like).
@@ -537,6 +538,8 @@ export function killEdge(mesh: HalfEdgeMesh, edge: HalfEdge): boolean {
     mesh.spatialIndex.remove(faceB.id);
     mesh.faces.delete(faceB.id);
     noteFaceMerged(faceB, faceA);
+    const source = joinedFaceSource(faceA.source, faceB.source);
+    if (source !== faceA.source) faceA.source = source;
     mesh.reindexFace(faceA);
 
     // Post-dissolve descriptor repair (mirrors splitEdge's

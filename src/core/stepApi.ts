@@ -17,7 +17,8 @@ import type { ReadProgress as ReadProgressImpl } from '@commonplace-technologies
 import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
 import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
 import { exportPlacements, type StepExportSummary, type StepSchema } from './io/step/StepExporter';
-import type { Body, LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import type { Body, LengthUnit, PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { placedMesh } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { stepWriteLedger } from './io/step/stepWriteLedger';
 
@@ -156,7 +157,7 @@ export interface StepWriteResult {
 }
 
 /**
- * Write kernel bodies as one STEP part. Each body is a mesh in meters and,
+ * Write placed models as one STEP part. Each is a model in meters and,
  * optionally, where it stands (a column-major 4×4 matrix; the origin when
  * left out).
  *
@@ -165,10 +166,10 @@ export interface StepWriteResult {
  * @experimental — stable-by target: 2027-Q2
  */
 export function writeStep(
-    bodies: readonly Body[],
+    bodies: readonly (PlacedModel | Body)[],
     options: StepWriteOptions = {},
 ): StepWriteResult {
-    const placements = bodies.map((b) => ({ mesh: b.mesh, world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));
+    const placements = bodies.map((b) => ({ mesh: placedMesh(b), world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));
     const { text, summary, sourced } = exportPlacements(placements, {
         projectName: options.name ?? 'Model',
         author: options.author ?? '',

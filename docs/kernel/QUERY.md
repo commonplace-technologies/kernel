@@ -4,16 +4,16 @@ title: "Reading the model"
 
 # Reading the model
 
-`kernelQuery(mesh)` is the kernel's read side: what a host asks of a model
+`query(model)` is the kernel's read side: what a host asks of a model
 by entity id, with plain values back. Callers get ids, numbers and
-`[x, y, z]` tuples, never the mesh's own objects, so nothing a read
+`[x, y, z]` tuples, never the kernel's own objects, so nothing a read
 returns can change the model or go stale under an edit. The verbs are how
 a model changes; this is how it is read.
 
 ```ts
-import { kernelQuery } from '@commonplace-technologies/kernel';
+import { query } from '@commonplace-technologies/kernel';
 
-const q = kernelQuery(mesh); // given a value that may not be a mesh, it returns null for a non-mesh
+const q = query(model);
 ```
 
 A query reads the model live: make one per read or keep one for the
@@ -52,6 +52,7 @@ and `q.edgeIdOf(id)` gives the canonical one.
 | `holes` | Each hole's vertex ids, in loop order |
 | `edgeIds` | Every edge on the boundary, holes included |
 | `color`, `tags` | When it has them |
+| `source` | When the surface is a reading of a triangle mesh: `kind` is `'fitted'` (fitted to the mesh, every point of it within `gap` model units) or `'faceted'` (one of its flat facets). Absent on a face drawn or built exactly; no verb reads it |
 
 The surface kinds are the paper vocabulary and what is imported for
 context: `planar`; the ruled family (`ruled`, `ruled-chain`,

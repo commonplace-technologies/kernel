@@ -18,8 +18,8 @@ The kernel is computation only. It opens no files and no network
 connections, and it evaluates no code it is given.
 
 Its entry points are built to answer input they cannot use with a
-refusal, never a throw or a model they cannot hold: `loadMesh` refuses a
-document whose records do not make a mesh, `readStep` refuses what it
+refusal, never a throw or a model they cannot hold: `loadModel` refuses a
+document whose records do not make a model, `readStep` refuses what it
 cannot read, and every verb refuses operands that are not finite. The
 writers (`paperPageSvg`, `paperPdf`, `writeStep`) escape every value they
 write from a model or a page.

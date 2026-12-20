@@ -5,19 +5,18 @@ title: "Move, rotate and scale"
 # Move, rotate and scale
 
 `transformEntities` moves, rotates or scales corners, edges and faces of a
-mesh by an affine map, as one undo step. `planTransform` answers what that
-step would make without touching the mesh, so a host can draw a live
+model by an affine map, as one undo step. `planTransform` answers what that
+step would make without touching the model, so a host can draw a live
 preview while the user drags and commit on release.
 
 ```ts
-import { kernelTessellation, meshVerbContext, planTransform, transformEntities } from '@commonplace-technologies/kernel';
+import { kernelTessellation, planTransform, transformEntities } from '@commonplace-technologies/kernel';
 import { Matrix4 } from '@commonplace-technologies/kernel/math';
 
-const ctx = meshVerbContext(mesh);
 const start = { entityIds: [cornerId], matrix: new Matrix4().makeTranslation(0.3, 0.2, 0) };
 
-// Every pointer move: plan from the mesh as it was when the drag began.
-const plan = planTransform(mesh, start);
+// Every pointer move: plan from the model as it was when the drag began.
+const plan = planTransform(model, start);
 if ('preview' in plan) {
     const frame = kernelTessellation(plan.preview).frame({ curvature: false, faceDebug: false });
     // draw `frame`; show `plan.note` at the cursor
@@ -26,7 +25,7 @@ if ('preview' in plan) {
 }
 
 // On release:
-const done = await transformEntities(ctx, start);
+const done = await transformEntities(model, start);
 done.ok;      // true
 done.removed; // the ids the step removed: drop them from the selection
 ```
@@ -75,14 +74,14 @@ or moved).
 | `reshapedFaceIds` | Faces whose surface kind changes (a twist's ruled faces, faces made flat again). |
 | `removed` | The existing vertex, half-edge and face ids the step removes. |
 | `createdCounts` | How many vertices, half-edges and faces the step makes. |
-| `preview` | A detached mesh to draw: the step's result with every weld left open. |
+| `preview` | A detached mesh to draw (with `kernelTessellation` until 0.3.0, when it becomes a model): the step's result with every weld left open. |
 | `note` | A sentence for the cursor when a corner splits or an edge welds. |
 
-A plan is a pure function of the mesh and the operands. It reads the mesh
+A plan is a pure function of the model and the operands. It reads the model
 and never writes it, and planning twice answers the same. Plan from the
 gesture's start state every frame rather than from the last preview; the
-commit re-plans from the mesh it is given and makes exactly what the plan
-said for that mesh.
+commit re-plans from the model it is given and makes exactly what the plan
+said for that model.
 
 ## Which ids survive
 
@@ -141,14 +140,14 @@ not carry the notice.
 
 ## Refusals
 
-A refusal leaves the mesh untouched. `planTransform` returns it as
+A refusal leaves the model untouched. `planTransform` returns it as
 `{ code, message }`; `transformEntities` as its result's `error`. The codes
 are in `TRANSFORM_REFUSAL_CODES`:
 
 | Code | When |
 |---|---|
 | `nothing-to-transform` | `ids` is empty. |
-| `unknown-entity` | An id is not a vertex, edge or face of the mesh. |
+| `unknown-entity` | An id is not a vertex, edge or face of the model. |
 | `invalid-operands` | The matrix has a coordinate that is not a finite number. |
 | `not-affine` | The matrix's last row is not `0 0 0 1`. |
 | `reflects` | The determinant is negative: a mirror turns faces over and is not this verb. |
@@ -167,8 +166,8 @@ are in `TRANSFORM_REFUSAL_CODES`:
 | `face-kind-invariant` | A developable curved wall would twist into a surface that is not developable. `twistCurved: true` allows it. |
 
 The step itself can also be refused by the history's postcondition gate
-(`postcondition-refused`) or because the mesh is read-only
+(`postcondition-refused`) or because the model is read-only
 (`read-only-context`).
 
-To move the whole mesh rigidly, use `move`; it carries every curve and
+To move the whole model rigidly, use `move`; it carries every curve and
 surface exactly and takes no ids.

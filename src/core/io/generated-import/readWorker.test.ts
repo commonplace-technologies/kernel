@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { addCuboidShell } from '../../half-edge/CuboidBuilder';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { meshOf } from '../../half-edge/ModelTable';
 import { Matrix4, Vector3 } from '../../math/linear';
 import { exportPlacements } from '../step/StepExporter';
 import type { ReadProgress } from './readControl';
@@ -38,6 +39,9 @@ describe('readOnWorker: a read run on a worker', () => {
         expect(read.ledger).toEqual(plain.ledger);
         expect(read.bodies.every((b) => b.mesh instanceof HalfEdgeMesh)).toBe(true);
         for (const b of read.bodies) expect(handed.find((h) => h.id === b.id)?.mesh).toBe(b.mesh);
+        // A model crosses as its mesh and is that mesh's handle on this side.
+        for (const b of read.bodies) expect(meshOf(b.model)).toBe(b.mesh);
+        for (const h of handed) expect(meshOf(h.model)).toBe(h.mesh);
         expect(progress.some((p) => p.stage === 'build' && p.done === p.total)).toBe(true);
         expect(terminated()).toBe(true);
     });

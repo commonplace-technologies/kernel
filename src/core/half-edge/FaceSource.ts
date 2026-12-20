@@ -20,15 +20,36 @@ import { LINEAR_MAP_REL } from '../math/tolerances/scene';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 
 /**
- * Where a face's surface came from: `fitted`, a surface fitted to a
- * triangle mesh, every point of the mesh it stands for within `gap` of
- * it; `faceted`, one flat facet of a triangle mesh, as the mesh gave it.
- * `gap` is in the mesh's length unit, and absent when it is not known.
- * @internal
+ * Where a face's surface came from, when it is a reading of a triangle
+ * mesh rather than geometry the model was given or drawn. A face read
+ * as `face.source` is fitted, within a gap of 0.1, or faceted.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export interface FaceSource {
+    /**
+     * `'fitted'`: a surface fitted to a triangle mesh, every point of the
+     * mesh it stands for within `gap` of it. `'faceted'`: one flat facet
+     * of a triangle mesh, as the mesh gave it.
+     */
     readonly kind: 'fitted' | 'faceted';
+    /** The largest distance from the fitted surface to the mesh, in model units; absent when it is not known. */
     readonly gap?: number;
+}
+
+/**
+ * The source of a face two faces were joined into, with sources `a` and
+ * `b`: a join never makes a reading of a mesh exact. A mesh's facets if
+ * either was one; else fitted if either was, within the larger gap (not
+ * known when either fitted face's is not); else none.
+ * @internal
+ */
+export function joinedFaceSource(a: FaceSource | undefined, b: FaceSource | undefined): FaceSource | undefined {
+    if (!a || !b) return a ?? b;
+    if (a.kind === 'faceted' || b.kind === 'faceted') return { kind: 'faceted' };
+    return a.gap === undefined || b.gap === undefined ? { kind: 'fitted' } : { kind: 'fitted', gap: Math.max(a.gap, b.gap) };
 }
 
 /**
