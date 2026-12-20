@@ -7,6 +7,8 @@ import { bucketId, bucketKey, geometryTags, messageStem, refusalCodeOf, ruleOf, 
 import { shrinkCase } from './shrink';
 import type { HuntFailure } from './HuntTarget';
 import { HUNT_TARGETS } from './targets';
+import { expectCleanReplay } from './guard';
+import { _resetMeshPostconditionGate, isMeshPostconditionGateEnabled } from '../../../commands/MeshPostconditionGate';
 
 const failure = (over: Partial<HuntFailure>): HuntFailure => ({
     kind: 'apply-threw', step: 0, op: 'extrudeFace', errors: ['x'], severity: 'crash', ...over,
@@ -119,5 +121,18 @@ describe('fuzz hunt targets', () => {
         const t = HUNT_TARGETS.find((x) => x.name === 'kernel/L1')!;
         await t.setup?.();
         expect(await t.run({ sequence: [{ opName: 'addVertex', args: [1, 2, 3] }] })).toBeNull();
+    });
+
+    // In a shared worker (isolate: false) a test file before a guard may
+    // reset the gate its target's setup turned on; the guard must turn it
+    // on again, or its replay accepts what the gate would refuse.
+    it('sets its target up again for every guard replay', async () => {
+        const c = { steps: [{ op: 'box', root: false, at: [0, 0, 0], size: [1, 1, 1], turn: 0, jitter: 0 }] };
+        await expectCleanReplay('verbs/random', 'none', c);
+        _resetMeshPostconditionGate();
+        expect(isMeshPostconditionGateEnabled()).toBe(false);
+        await expectCleanReplay('verbs/random', 'none', c);
+        expect(isMeshPostconditionGateEnabled()).toBe(true);
+        _resetMeshPostconditionGate();
     });
 });
