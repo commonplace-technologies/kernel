@@ -259,7 +259,7 @@ function report(end: RunEnd): void {
             script.markError(end.errorLine, end.error);
             setStatus(`Error${refused}`);
         } else {
-            if (end.meshes.length === 0 && flats.length === 0) line('Nothing shown: call show(mesh) to draw a mesh.', 'mesh');
+            if (end.meshes.length === 0 && flats.length === 0) line('Nothing shown: call show(model) to draw a model.', 'mesh');
             setStatus(`Done in ${seconds(end.ms)}${refused}`);
         }
     } else if (end.status === 'failed') {

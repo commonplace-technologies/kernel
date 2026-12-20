@@ -91,8 +91,8 @@ suite('kernel testbed examples', () => {
         expect(outcome.errorLine).toBe(3);
     });
 
-    it('refuses to show what is not a mesh', async () => {
+    it('refuses to show what is not a model', async () => {
         const outcome = await runScript('show({});');
-        expect(outcome.error).toMatch(/HalfEdgeMesh/);
+        expect(outcome.error).toMatch(/takes a Model/);
     });
 });

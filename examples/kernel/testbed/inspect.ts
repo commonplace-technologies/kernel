@@ -4,7 +4,10 @@
  * developer would write it, so the Inspector teaches `QUERY.md` by
  * example. No DOM: the run worker answers with it, and Node tests it.
  */
-import { kernelQuery, validate, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
+import { kernelQuery, validate, type HalfEdgeMesh, type Model } from '@commonplace-technologies/kernel';
+
+/** A model the run showed: a `Model`, or a mesh as earlier scripts give it. */
+type Shown = Model | HalfEdgeMesh;
 
 type Point3 = readonly [number, number, number];
 
@@ -40,7 +43,7 @@ const variable = (label: string): string => {
 };
 const quote = (s: string): string => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
-function inspectMesh(mesh: HalfEdgeMesh, index: number, label: string): Inspection {
+function inspectMesh(mesh: Shown, index: number, label: string): Inspection {
     const q = kernelQuery(mesh);
     const v = `kernelQuery(${variable(label)})`;
     const problems = validate(mesh).problems;
@@ -55,7 +58,7 @@ function inspectMesh(mesh: HalfEdgeMesh, index: number, label: string): Inspecti
     };
 }
 
-function inspectFace(mesh: HalfEdgeMesh, index: number, label: string, id: string, at?: Point3): Inspection | null {
+function inspectFace(mesh: Shown, index: number, label: string, id: string, at?: Point3): Inspection | null {
     const q = kernelQuery(mesh);
     const face = q.face(id);
     if (!face) return null;
@@ -84,7 +87,7 @@ function summarizeDevelop(developed: unknown): unknown {
     return out;
 }
 
-function inspectEdge(mesh: HalfEdgeMesh, index: number, label: string, id: string): Inspection | null {
+function inspectEdge(mesh: Shown, index: number, label: string, id: string): Inspection | null {
     const q = kernelQuery(mesh);
     const edge = q.edge(id);
     if (!edge) return null;
@@ -99,7 +102,7 @@ function inspectEdge(mesh: HalfEdgeMesh, index: number, label: string, id: strin
     };
 }
 
-function inspectVertex(mesh: HalfEdgeMesh, index: number, label: string, id: string): Inspection | null {
+function inspectVertex(mesh: Shown, index: number, label: string, id: string): Inspection | null {
     const q = kernelQuery(mesh);
     const vertex = q.vertex(id);
     if (!vertex) return null;
@@ -116,7 +119,7 @@ function inspectVertex(mesh: HalfEdgeMesh, index: number, label: string, id: str
 const distance = (a: Point3, b: Point3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** The nearest entity on the ray across every shown mesh: an edge within reach beats the face behind it, a corner beats its edge. */
-function pick(meshes: readonly HalfEdgeMesh[], labels: readonly string[], request: Extract<InspectRequest, { kind: 'pick' }>): Inspection | null {
+function pick(meshes: readonly Shown[], labels: readonly string[], request: Extract<InspectRequest, { kind: 'pick' }>): Inspection | null {
     let best: { mesh: number; kind: 'face' | 'edge' | 'vertex'; id: string; depth: number; point: Point3 } | null = null;
     meshes.forEach((mesh, index) => {
         if (request.mesh !== undefined && request.mesh !== index) return;
@@ -148,7 +151,7 @@ function pick(meshes: readonly HalfEdgeMesh[], labels: readonly string[], reques
 
 /** Answer `request` about the run's shown meshes; `null` when it names nothing that is there (an id an edit retired). */
 export function inspect(
-    meshes: readonly HalfEdgeMesh[],
+    meshes: readonly Shown[],
     labels: readonly string[],
     request: InspectRequest | { kind: 'face'; mesh: number; id: string; at: Point3 },
 ): Inspection | null {
