@@ -7,6 +7,8 @@
  * @internal
  */
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { validateMesh } from '../half-edge/MeshValidator';
+import { toleranceContext } from '../ToleranceContext';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
 import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { say, sentences } from '../messages/say';
@@ -32,7 +34,13 @@ import type { BooleanOp } from './Recombine';
  *  - unless the caller asked `exactOnly` (`fallback` null), the BSP engine
  *    with the curved re-fit: its answer is kept only where NOTHING is left
  *    faceted (`stillFacetedCount` zero, no rim left as chords): every
- *    curved face back on its own surface, every cut a curve on it. A
+ *    curved face back on its own surface, every cut a curve on it, and
+ *    the answer a valid solid at the caller's own linear tolerance
+ *    (`callerLinear`), not only at the operands' coarser weld the engines
+ *    ran at. A BSP soup of two overlapping shells (Thingi10K 103283, a
+ *    compound of polyhedra) left two corners 6e-5 apart on a face, past
+ *    the 5.5e-5 weld, and its outline crossed itself between them: valid
+ *    at the weld, and refused by every check the caller runs at 1e-6. A
  *    polyhedral pair's soup is exact as it is. A refusal of its own (an
  *    operand it does not take, an operand whose surface crosses itself,
  *    `OperandRepair.ts`; nothing kept) is its answer;
@@ -52,6 +60,7 @@ export function exactRefusalAnswer(
     fallback: ((options: BooleanOptions) => BooleanResult) | null, options: BooleanOptions,
     tally: Pick<BspEngineTally, 'fallback' | 'refused'>, contained: () => BooleanResult,
     swapped: { exact: () => BooleanResult | null; fallback: (options: BooleanOptions) => BooleanResult } | null = null,
+    callerLinear: number | null = null,
 ): BooleanResult {
     const code = engine.exactRefusal;
     const policy = exactPolicyRefusal(code);
@@ -69,6 +78,12 @@ export function exactRefusalAnswer(
         // Facet-free is not enough: the answer is held to measures read off the exact operands.
         const off = r.ok && facetFree && !isWholeOperandAnswer(r.mesh) ? fallbackFidelity(op, a, b, r.mesh) : null;
         if (off) { facetFree = false; unfaithful ??= off.code; }
+        // A solid at the operands' weld is not enough either: the caller checks it at its own tolerance.
+        if (r.ok && facetFree && callerLinear !== null && callerLinear < toleranceContext.linear
+            && toleranceContext.withLinear(callerLinear, () => validateMesh(r.mesh, '+1', { expectClosed: true }).length > 0)) {
+            facetFree = false;
+            unfaithful ??= 'fidelity:invalid-at-caller-tolerance';
+        }
         if (options.refitReport && facetFree) Object.assign(options.refitReport, report);
         // Pieces touching at one point they share become separate solids, each
         // with its own vertex there, as on the exact engine (ADR-034 property

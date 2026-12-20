@@ -64,7 +64,12 @@ export function fallbackFidelity(
     const onA = (p: Vector3): boolean => testA.on(p, weld), onB = (p: Vector3): boolean => testB.on(p, weld);
     for (const face of result.faces.values()) {
         const s = interiorSamplePoint(face, { faces: result.faces });
-        if (s.kind === 'refused') return { code: 'fidelity:face-unreadable', id: face.id };
+        if (s.kind === 'refused') {
+            // A flat face too thin to sample inside (a sliver of the soup) lies
+            // in the plane of its edges, which the edge check reads.
+            if (face.surface.kind === 'planar') continue;
+            return { code: 'fidelity:face-unreadable', id: face.id };
+        }
         if (!onA(s.point) && !onB(s.point)) return { code: 'fidelity:off-surface', id: face.id, at: s.point.toArray() };
     }
     const seen = new Set<HalfEdge>();
