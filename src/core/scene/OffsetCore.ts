@@ -190,7 +190,7 @@ export interface FaceOffsetInput extends FaceOffsetPolicy {
  * SINGLE `planOffset` classifier what to do (the same classifier the
  * preview reads, so preview and commit cannot diverge), run the matching
  * executor, and check the result: an invalid one is rolled back and
- * refused (`offset.invalid-result`).
+ * refused (`cannot-build`).
  *
  * The Euler–Poincaré invariant (`expectClosed`) is asserted only when the
  * OPERAND was a closed solid, keyed on the input so a wrongly opened shell
@@ -210,11 +210,11 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
     // pushed by less than a weld became a closed "box" whose cap lay on
     // its base, every side face a sliver the weld would collapse.
     if (!(Math.abs(input.distance) > offsetMinDistance()) || !Number.isFinite(input.distance)) {
-        // `offset.rejected`, the code a zero distance has always had (the
+        // `zero-distance`, the code a zero distance has always had (the
         // verb catalog names it so).
         refuse(
             env,
-            'offset.rejected',
+            'zero-distance',
             'Offset needs a distance other than zero.',
             `(distance ${input.distance})`,
         );
@@ -231,7 +231,7 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
         // A neighbor with no area (a self-crossing sweep leaves one) has no side for the push to meet: refuse.
         if (!(err instanceof DegenerateFaceNormal)) throw err;
         restoreStart(mesh, input.startState);
-        refuse(env, 'offset.degenerate-face', 'A face beside this one has no area, so the push cannot tell how it meets it.', `(${err.message})`);
+        refuse(env, 'degenerate-face', 'A face beside this one has no area, so the push cannot tell how it meets it.', `(${err.message})`);
         return { applied: false, executed: false };
     }
     if (!result.committed) { check.close(); return { applied: false, executed: false }; }
@@ -298,7 +298,7 @@ export function faceOffsetStep(
     // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads.
     if (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), before).refused) {
         restoreStart(mesh, input.startState);
-        refuse(env, 'offset.join-loading', 'That push is still loading. Try the offset again in a moment.', '(the Boolean has not loaded)');
+        refuse(env, 'loading', 'That push is still loading. Try the offset again in a moment.', '(the Boolean has not loaded)');
         return { ...applied, applied: false, committed: false };
     }
     env.stampSince?.(input.startState);
@@ -313,7 +313,7 @@ export function faceOffsetStep(
 /**
  * ADR-028 R4 slice 6 — why a single face cannot be pushed or pulled at all
  * (a swept-curve piece, a trimmed patch, a cone's tip), or `null`: said
- * before the gesture starts, as `offset.curved-push-unsupported`.
+ * before the gesture starts, as `curved-pull-unsupported`.
  * @internal
  */
 export function faceOffsetRefusal(mesh: HalfEdgeMesh, face: Face): string | null {
@@ -351,10 +351,10 @@ export interface FrameInsetStepResult {
  * Frame-inset the outer loop of `faceId` by `distance` (positive inward)
  * from `startState`, as ONE `StateChangeCommand` — or refuse visibly and
  * run nothing. Refusals (the mesh left at `startState`):
- * `offset.frame-inset-failed` (the face is gone, or `offsetFace`
- * declined), `offset.frame-inset-zero`, `offset.frame-inset-too-far`
+ * `unknown-face` (the face is gone, or `offsetFace`
+ * declined), `zero-distance`, `too-far`
  * (judged by the kernel's own `frameInsetIsInvalid`, naming the
- * `maxSafeFrameInset` that works), `offset.invalid-result` (the
+ * `maxSafeFrameInset` that works), `cannot-build` (the
  * `validateMesh` postcondition, `expectClosed` when the operand was a
  * closed solid).
  * @internal
@@ -368,7 +368,7 @@ export function frameInsetStep(
     restoreStart(mesh, startState);
     const face = input.faceId ? mesh.faces.get(input.faceId) : undefined;
     if (!face) {
-        refuse(env, 'offset.frame-inset-failed', 'Frame inset was canceled: the face is no longer there.');
+        refuse(env, 'unknown-face', 'Frame inset was canceled: the face is no longer there.');
         return { applied: false, committed: false };
     }
     const verts = mesh.getFaceVertices(face);
@@ -378,11 +378,11 @@ export function frameInsetStep(
 
     if (Math.abs(distance) <= offsetMinDistance() || !Number.isFinite(distance)) {
         const why = 'Frame inset needs a distance other than zero.';
-        refuse(env, 'offset.frame-inset-zero', why, `(distance ${distance})`);
+        refuse(env, 'zero-distance', why, `(distance ${distance})`);
         return { applied: false, committed: false };
     }
     if (distance < 0 && outsetLeavesSurface(mesh, face, normal)) {
-        refuse(env, 'offset.frame-outset-off-face', OUTSET_OFF_FACE, `(distance ${distance})`);
+        refuse(env, 'outset-off-face', OUTSET_OFF_FACE, `(distance ${distance})`);
         return { applied: false, committed: false };
     }
     // An inset keeps the face's holes inside its inner face, clear of the frame.
@@ -395,12 +395,12 @@ export function frameInsetStep(
         const message = safe > offsetMinDistance()
             ? `Frame ${verb} of ${fmt(Math.abs(distance))} would ${what}. The most this face allows is about ${fmt(safe)}.`
             : `This face cannot be frame-${verb} at all without crossing itself.`;
-        refuse(env, 'offset.frame-inset-too-far', message, `(requested ${distance}, safe ${safe})`);
+        refuse(env, 'too-far', message, `(requested ${distance}, safe ${safe})`);
         return { applied: false, committed: false };
     }
     if (distance < 0 && verts.length >= 3
         && !outsetFrameSide(mesh, verts, mesh.getFaceEdges(face), computeFrameInsetPositions(positions, normal, distance), normal)) {
-        refuse(env, 'offset.frame-outset-off-face', OUTSET_BLOCKED, `(distance ${distance})`);
+        refuse(env, 'outset-off-face', OUTSET_BLOCKED, `(distance ${distance})`);
         return { applied: false, committed: false };
     }
 
@@ -410,7 +410,7 @@ export function frameInsetStep(
     if (!result) {
         check.close();
         restoreStart(mesh, startState);
-        refuse(env, 'offset.frame-inset-failed', 'Frame inset could not be applied to this face.', `(offsetFace returned null for distance ${distance})`);
+        refuse(env, 'unknown-face', 'Frame inset could not be applied to this face.', `(offsetFace returned null for distance ${distance})`);
         return { applied: false, committed: false };
     }
     const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
@@ -418,7 +418,7 @@ export function frameInsetStep(
         restoreStart(mesh, startState);
         refuse(
             env,
-            'offset.invalid-result',
+            'cannot-build',
             'That frame inset was undone: the result was not valid geometry. Try a smaller distance.',
             `(${errors[0]})`,
         );

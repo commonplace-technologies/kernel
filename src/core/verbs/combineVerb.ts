@@ -117,7 +117,7 @@ function combine(
             const result = op(target, read, { exactFirst: true, exactOnly: params.exactOnly === true, refitCurvedFaces: true, refitReport });
             // The Boolean's own reason is the verb's code: `empty-result`,
             // `disjoint`, `numerical-failure`, `unsupported-input`,
-            // `non-manifold-result`, `invalid-operand`; `exact-refused` with `exactOnly`.
+            // `non-manifold-result`, `invalid-solid`; `exact-refused` with `exactOnly`.
             if (!result.ok) throw new VerbOperandError(result.detail, result.reason);
             // A structural copy (the edit lane's clone), not a JSON round
             // trip; JSON only where the result

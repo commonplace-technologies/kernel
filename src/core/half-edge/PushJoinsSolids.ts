@@ -43,7 +43,7 @@ import { computeFaceBoundingSphere, MAX_BOUNDARY_WALK_STEPS, paddedCurveBox, typ
 export interface PushJoin {
     joined: number;
     declined: number;
-    refused?: { code: 'offset.join-loading'; detail: string };
+    refused?: { code: 'loading'; detail: string };
 }
 
 /**
@@ -192,7 +192,7 @@ export function joinSolidsThePushMet(
     const met = split.solids.filter((s) => s !== pushed && [...s].some((id) => near.has(id)));
     if (met.length === 0) return none;
     const drill = carver();
-    if (drill === 'loading') return { ...none, refused: { code: 'offset.join-loading', detail: 'the Boolean has not loaded' } };
+    if (drill === 'loading') return { ...none, refused: { code: 'loading', detail: 'the Boolean has not loaded' } };
     // A build without the Boolean leaves them apart, as before the ruling.
     if (!drill) return { ...none, declined: met.length };
 

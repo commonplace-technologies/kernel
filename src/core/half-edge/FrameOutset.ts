@@ -8,7 +8,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { faceRegionWires, flatFaceNormal } from './FaceRegion';
 
 /**
- * The refusal shown for `offset.frame-outset-off-face`.
+ * The refusal shown for `outset-off-face`.
  * @internal
  */
 export const OUTSET_OFF_FACE = 'Frame outset grows a face only across a larger flat face around it: '

@@ -59,7 +59,7 @@ export const FOLD_EN = {
         detail: 'For now that means straight sides along one direction and a straight edge across them, or, for an arc, a ring sector about its center.',
     },
     'fold-out-of-range': { message: 'The fold must be more than 0° and less than 180°.' },
-    'foldCurvedCrease/degenerate': { message: 'The crease or the sheet has no extent.' },
+    'foldCurvedCrease/degenerate-face': { message: 'The crease or the sheet has no extent.' },
     'crease-not-graph': { message: "A line along the sheet's sides meets the crease twice.", detail: 'The crease must run across the sheet.' },
     'crease-corner': { message: 'The crease has a corner.' },
     'too-steep': { message: "The crease is too steep against the sheet's sides to fold this far." },

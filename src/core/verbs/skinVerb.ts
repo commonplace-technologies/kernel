@@ -43,7 +43,7 @@ export const SKIN_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#s
 
 /**
  * What the kernel's refusal of a rail pair reads as (the Skin tool's
- * footer error, and the verb's `skin-rejected` message).
+ * footer error, and the verb's `cannot-build` message).
  * @internal
  */
 export const SKIN_REJECTED_MESSAGE =
@@ -129,7 +129,7 @@ export interface SkinStepResult {
  * first aligned anti-parallel to rail A where it is free to be
  * ({@link orientRailB}), so the quad is never a bow-tie. A pair the
  * kernel refuses (`loftBetweenEdges` returns `null`) throws inside the
- * command — a `skin-rejected` {@link VerbOperandError} — so the snapshot
+ * command — a `cannot-build` {@link VerbOperandError} — so the snapshot
  * rolls back and no empty step is pushed.
  * @internal
  */
@@ -147,12 +147,12 @@ export function skinStep(
         } catch (error) {
             // A new use of an edge that would overlap a face already on it
             // (or whose curve is not the edge's) is the kernel refusing
-            // the pair, as a `null` is: `skin-rejected`, not a throw.
+            // the pair, as a `null` is: `cannot-build`, not a throw.
             const ops = radialEdgeOpsOrNull();
-            if (ops && error instanceof ops.EdgeUseRejection) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'skin-rejected');
+            if (ops && error instanceof ops.EdgeUseRejection) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'cannot-build');
             throw error;
         }
-        if (!made.face) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'skin-rejected');
+        if (!made.face) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'cannot-build');
     }, SKIN_NAME);
     const committed = commandManager.execute(command);
     // The face only counts if the command that made it stayed (a refused
@@ -203,7 +203,7 @@ export type SkinParams = z.infer<typeof skinParams>;
  * Skin one ruled face between two edges of the mesh, as one undo
  * step, and imprint it as the tool does. The value is the face's id.
  * Refusals: `unknown-edge`, `same-edge` (both ids name one edge), and
- * `skin-rejected` (the kernel refused the pair: they already share a
+ * `cannot-build` (the kernel refused the pair: they already share a
  * face or a corner, a ruling meets an edge already there, the skin would
  * lie over a face or pass through the solid's surface, the two edges lie
  * on one line, or a rail has no side to build on).

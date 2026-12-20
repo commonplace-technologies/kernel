@@ -1,9 +1,9 @@
 /**
  * A frame inset of a face with a hole: the hole passes to the inner face
  * when the inset outline holds it clear inside, and the inset is refused
- * as too far (`offset.frame-inset-too-far`, naming the most the face
+ * as too far (`too-far`, naming the most the face
  * allows) when the frame would reach it. Before, `offsetFace` deleted the
- * face and left its hole naming it (`offset.invalid-result`).
+ * face and left its hole naming it (`meets-wall`).
  */
 import { describe, expect, it } from 'vitest';
 import { FuzzDocument, runStep, type VerbStep } from './VerbFuzzer';
@@ -42,7 +42,7 @@ describe('frame inset of a face with a hole', () => {
         const before = doc.saved();
         const ran = await runStep(doc, { op: 'offset', mode: 'inset', face: 0, steps: 1, reach: 0 });
         expect(ran?.result.ok).toBe(false);
-        expect(ran?.result.error?.code).toBe('offset.frame-inset-too-far');
+        expect(ran?.result.error?.code).toBe('too-far');
         expect(ran?.result.error?.message).toMatch(/cross an opening in the face\. The most this face allows is about 0\.21/);
         expect(doc.saved()).toBe(before);
     });

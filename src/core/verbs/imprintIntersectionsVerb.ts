@@ -138,7 +138,7 @@ export function imprintIntersections(
             } catch (e) {
                 if (e instanceof SurfaceImprintRejection) throw e;
                 notify({ level: 'error', code: 'imprint.kernel-rejected', message: String(e) });
-                throw new VerbOperandError(say('imprint/kernel-rejected'), undefined, String(e));
+                throw new VerbOperandError(say('imprint/cannot-build'), undefined, String(e));
             }
 
             let thrown: unknown = null;

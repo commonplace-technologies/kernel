@@ -343,7 +343,7 @@ function planEllipse(
     const center = vec(params.center);
     const where = placement(mesh, center, params);
     if (where.kind === 'curved') {
-        throw new VerbOperandError(say('ellipse-on-curved-wall'));
+        throw new VerbOperandError(say('draw.ellipse/host-kind-unsupported'));
     }
     const n = where.normal;
     const a = vec(params.axis);
@@ -366,7 +366,7 @@ function planEllipse(
 /**
  * Draw an ellipse, as one undo step named `Create ellipse` (`Create
  * circle` when its semi-axes are equal: it is that circle, ADR-107 D5).
- * Refusals: `radius-too-small`, `ellipse-on-curved-wall`, and those of
+ * Refusals: `radius-too-small`, `host-kind-unsupported`, and those of
  * {@link drawCircle}'s placement.
  * @internal
  */

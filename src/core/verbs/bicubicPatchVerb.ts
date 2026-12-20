@@ -50,7 +50,7 @@ export type BicubicPatchParams = z.infer<typeof bicubicPatchParams>;
  * Add one rational bicubic patch face to the mesh, as
  * one undo step (`Bicubic patch`). The value is the new face's id.
  * Refusals: `degenerate-patch` (the four corners coincide) and
- * `patch-rejected` (anything else the constructor declines, which Zod
+ * `cannot-build` (anything else the constructor declines, which Zod
  * has not already caught: a wrong count, a weight ≤ 0 or a non-finite
  * number).
  * @internal
@@ -75,7 +75,7 @@ export function bicubicPatch(ctx: MeshVerbContext, params: BicubicPatchParams, r
         },
         mutate: (m): string => {
             const face = makeRationalBezierBicubicPatchFace(m, controls, params.weights);
-            if (!face) throw new VerbOperandError(say('patch-rejected'));
+            if (!face) throw new VerbOperandError(say('cannot-build#patch'));
             return face.id;
         },
     }, run);

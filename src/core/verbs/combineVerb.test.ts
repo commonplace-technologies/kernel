@@ -83,11 +83,11 @@ describe('Booleans and a rigid move as edits on one mesh (plan 132 step 5)', () 
         const mesh = new HalfEdgeMesh();
         expect((await cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: turned([1, 1.5, 1], 3, 0.5) }, height: 0.5 })).ok).toBe(true);
         const bottom = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z === 1))!;
-        // Offset now refuses this outset (`offset.frame-outset-off-face`), and the kernel op
+        // Offset now refuses this outset (`outset-off-face`), and the kernel op
         // builds no fold since 2026-11-26 (`outsetFrame`). A document saved before carries
         // it: the fixture is that op's old result, saved.
         const inset = await offsetVerb(meshVerbContext(mesh), { mode: 'inset', faceIds: [bottom.id], edgeIds: [], vertexIds: [], distance: -1.5 });
-        expect(inset.error?.code).toBe('offset.frame-outset-off-face');
+        expect(inset.error?.code).toBe('outset-off-face');
         expect(mesh.offsetFace(bottom, -1.5)).toBeNull();
         mesh.fromJSON(flangeFold as Parameters<HalfEdgeMesh['fromJSON']>[0]);
         const before = JSON.stringify(mesh.toJSON());
@@ -97,7 +97,7 @@ describe('Booleans and a rigid move as edits on one mesh (plan 132 step 5)', () 
 
         const result = await intersect(meshVerbContext(mesh, new MeshHistory()), { other: above });
         expect(result.ok).toBe(false);
-        expect(result.error?.code).toBe('invalid-operand');
+        expect(result.error?.code).toBe('invalid-solid');
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     });
 

@@ -2,7 +2,7 @@
  * A cutter whose cylinder wall lies on a coaxial wall of the part, of the
  * same radius: two Offset (push) carves of DeepCAD flat faces, which the
  * exact Boolean refused `imprint:unpartnered` (and the carve then refused
- * `offset.carve-not-exact`).
+ * `removes-solid`).
  *
  * - DeepCAD 0058: a blind hole's floor pushed up to the floor of the hole
  *   above it. The cutter's wall runs up inside the upper hole's wall and

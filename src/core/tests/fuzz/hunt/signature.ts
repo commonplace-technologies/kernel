@@ -79,7 +79,7 @@ export function messageStem(message: string): string {
 
 /**
 
- * A refusal code in a message, e.g. `bake/unsupported-input`, `offset.carve-not-exact`.
+ * A refusal code in a message, e.g. `bake/unsupported-input`, `removes-solid`.
 
  * @internal
 

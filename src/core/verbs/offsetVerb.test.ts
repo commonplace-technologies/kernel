@@ -151,14 +151,14 @@ describe('offsetVerb — push', () => {
         const d = doc();
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         const top = faceAt(d.mesh, 'z', 1);
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [top.id], distance: 0 })), 'offset.rejected');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [top.id], distance: 0 })), 'zero-distance');
     });
 
     it('refuses a loose trimmed freeform sheet: its shift would be no solid', async () => {
         const d = doc();
         buildTrimmedBump(d.mesh);
         const patch = [...d.mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-patch')!;
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [patch.id], distance: 0.2 })), 'offset.rejected');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [patch.id], distance: 0.2 })), 'zero-distance');
     });
 
     it('refuses a slant on a face that can only be pushed square (a disc)', async () => {
@@ -167,7 +167,7 @@ describe('offsetVerb — push', () => {
         await refused(
             d,
             () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [half.id], distance: 1, shear: [0.5, 0, 0] })),
-            'offset.cannot-slant',
+            'cannot-slant',
         );
     });
 });
@@ -219,7 +219,7 @@ describe('offsetVerb — face sets', () => {
         await refused(
             d,
             () => offsetVerb(d.ctx, params({ mode: 'move', faceIds: [top.id, bottom.id], distance: -0.6 })),
-            'offset-wall-refused',
+            'cannot-build',
         );
     });
 });
@@ -263,7 +263,7 @@ describe('offsetVerb — frame inset', () => {
         const d = doc();
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         const top = faceAt(d.mesh, 'z', 1);
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'inset', faceIds: [top.id], distance: 0.7 })), 'offset.frame-inset-too-far');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'inset', faceIds: [top.id], distance: 0.7 })), 'too-far');
     });
 
     it('refuses an outset of a solid\'s face: the ring would be a flange of no thickness outside the solid', async () => {
@@ -272,7 +272,7 @@ describe('offsetVerb — frame inset', () => {
         const d = doc();
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         const top = faceAt(d.mesh, 'z', 1);
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'inset', faceIds: [top.id], distance: -0.3 })), 'offset.frame-outset-off-face');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'inset', faceIds: [top.id], distance: -0.3 })), 'outset-off-face');
     });
 
     it('still outsets a face inside a larger flat face, and a loose sheet', async () => {
@@ -286,7 +286,7 @@ describe('offsetVerb — frame inset', () => {
         const first = await offsetVerb(d.ctx, params({ mode: 'inset', faceIds: [top.id], distance: 0.3 }));
         const inner = d.mesh.faces.get(first.value!.ids[0])!;
         // Bordered by the four quads of the first frame: no one face to build in, refused with the reason.
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'inset', faceIds: [inner.id], distance: -0.1 })), 'offset.frame-outset-off-face');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'inset', faceIds: [inner.id], distance: -0.1 })), 'outset-off-face');
         // A rectangle drawn on a box's top: its ring is cut from the top around it.
         const e = doc();
         addCuboidShell(e.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(4, 4, 1) });
@@ -357,13 +357,13 @@ describe('offsetVerb — edge chains, groups and rungs', () => {
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         const top = faceAt(d.mesh, 'z', 1);
         const loop = d.mesh.getFaceHalfEdges(top, 'outer').map((h) => h.id);
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'chain', edgeIds: loop, distance: 0.1 })), 'offset.not-a-chain');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'chain', edgeIds: loop, distance: 0.1 })), 'not-a-chain');
     });
 
     it('refuses a zero chain distance with the tool\'s code', async () => {
         const d = doc();
         const edges = freeL(d.mesh);
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'chain', edgeIds: edges, distance: 0 })), 'offset-chain-refused');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'chain', edgeIds: edges, distance: 0 })), 'cannot-build');
     });
 
     it('moves loose vertices as a group (Offset selection): each draws its edge', async () => {
@@ -404,8 +404,8 @@ describe('offsetVerb — edge chains, groups and rungs', () => {
         const p = d.mesh.addVertex(new Vector3(5, 5, 0));
         await refused(d, () => offsetVerb(d.ctx, params({
             mode: 'group', edgeIds: edges, vertexIds: [p.id], vector: [0, 0, 1],
-        })), 'offset.mixed-selection');
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'group', vertexIds: [p.id], vector: [0, 0, 0] })), 'offset-group-zero');
+        })), 'mixed-selection');
+        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'group', vertexIds: [p.id], vector: [0, 0, 0] })), 'zero-distance');
     });
 });
 

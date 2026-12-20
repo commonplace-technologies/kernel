@@ -197,7 +197,7 @@ export function groupOffsetStep(
 ): { committed: boolean; made: string[] } {
     const { offset } = input;
     if (offset.length() < ladderMinDistance()) {
-        refuse(env, 'offset-group-zero', sentences(raise('ladder.zero', { what: 'offset' })));
+        refuse(env, 'zero-distance', sentences(raise('ladder.zero', { what: 'offset' })));
         return { committed: false, made: [] };
     }
     const failure: { error: unknown } = { error: null };
@@ -218,7 +218,7 @@ export function groupOffsetStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-group-refused', err instanceof Error ? err.message : String(err));
+        refuse(env, 'cannot-build', err instanceof Error ? err.message : String(err));
     }
     return { committed, made: committed ? made : [] };
 }
@@ -239,7 +239,7 @@ export function ladderVertexStep(
 ): { committed: boolean; made: string[] } {
     const { vertex, offset } = input;
     if (offset.length() < ladderMinDistance()) {
-        refuse(env, 'offset-ladder-zero', sentences(raise('ladder.zero', { what: 'offset' })));
+        refuse(env, 'zero-distance', sentences(raise('ladder.zero', { what: 'offset' })));
         return { committed: false, made: [] };
     }
     const failure: { error: unknown } = { error: null };
@@ -262,7 +262,7 @@ export function ladderVertexStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-ladder-refused', err instanceof Error ? err.message : String(err));
+        refuse(env, 'cannot-build', err instanceof Error ? err.message : String(err));
     }
     return { committed, made: committed ? made : [] };
 }
@@ -431,13 +431,13 @@ export function ladderEdgeStep(
     const concentric = arcPlan ? (input.concentric ?? offset.dot(arcPlan.sides[0])) : 0;
     const sweep = arcPlan ? Math.abs(concentric) : ladderTranslateSweep(he, offset);
     if (sweep < ladderMinDistance()) {
-        refuse(env, 'offset-ladder-zero', sentences(raise('ladder.zero', { what: 'depth' })));
+        refuse(env, 'zero-distance', sentences(raise('ladder.zero', { what: 'depth' })));
         return { committed: false, made: null };
     }
     if (arcPlan && !edgeChainOffsetFeasible(arcPlan, concentric)) {
         const format = env.formatDistance;
         const limit = concentric > 0 ? arcPlan.max! : arcPlan.min!;
-        sayPair(env, 'offset-ladder-refused', offsetSaid('chain.too-far', { what: 'arc', limit: Math.abs(limit) }, format));
+        sayPair(env, 'cannot-build', offsetSaid('chain.too-far', { what: 'arc', limit: Math.abs(limit) }, format));
         return { committed: false, made: null };
     }
     const inPlane = ladderOffsetInPlane(plan, offset);
@@ -465,7 +465,7 @@ export function ladderEdgeStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-ladder-refused', err instanceof Error ? err.message : String(err));
+        refuse(env, 'cannot-build', err instanceof Error ? err.message : String(err));
     }
     // Not committed with no captured error: the W13 postcondition gate
     // refused and has already reported it.
@@ -493,17 +493,17 @@ function ladderCircleStep(
     const distance = inPlane ? (input.concentric ?? ladderCircleDistance(circle, null, offset, he.vertex.position)) : 0;
     const sweep = inPlane ? Math.abs(distance) : offset.length();
     if (sweep < ladderMinDistance()) {
-        refuse(env, 'offset-ladder-zero', sentences(raise('ladder.zero', { what: 'depth' })));
+        refuse(env, 'zero-distance', sentences(raise('ladder.zero', { what: 'depth' })));
         return { committed: false, made: null };
     }
     if (inPlane && circle.radius + distance <= circle.radius * TOLERANCES.planeResolveCollapse) {
         const format = env.formatDistance;
-        sayPair(env, 'offset-ladder-refused', offsetSaid('chain.too-far', { what: 'circle', limit: circle.radius }, format));
+        sayPair(env, 'cannot-build', offsetSaid('chain.too-far', { what: 'circle', limit: circle.radius }, format));
         return { committed: false, made: null };
     }
     const builders = offsetCircleOrNull();
     if (!builders) {
-        refuse(env, 'offset-ladder-loading', sentences(raise('ladder.loading')));
+        refuse(env, 'loading', sentences(raise('ladder.loading')));
         return { committed: false, made: null };
     }
     const failure: { error: unknown } = { error: null };
@@ -528,7 +528,7 @@ function ladderCircleStep(
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
-        refuse(env, 'offset-ladder-refused', err instanceof Error ? err.message : String(err));
+        refuse(env, 'cannot-build', err instanceof Error ? err.message : String(err));
     }
     return { committed, made: committed ? made : null };
 }

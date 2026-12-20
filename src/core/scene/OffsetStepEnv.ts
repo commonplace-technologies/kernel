@@ -122,13 +122,13 @@ export function run(env: OffsetStepEnv, command: Command, failure: { error: unkn
  * The footer code of every face-set refusal (the wall's and the move's).
  * @internal
  */
-export const FACE_SET_CODE = 'offset-wall-refused';
+export const FACE_SET_CODE = 'cannot-build';
 
 /**
  * The footer code of every offset-curve refusal.
  * @internal
  */
-export const CHAIN_CODE = 'offset-chain-refused';
+export const CHAIN_CODE = 'cannot-build';
 
 // ─── Shared helpers (the preview reads them too) ──────────────────────────
 

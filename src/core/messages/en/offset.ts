@@ -93,44 +93,44 @@ export const OFFSET_EN = {
     'plan.past-curve': { message: 'That is farther than the curve of this wall allows.', detail: 'Try a smaller distance.' },
     'plan.degenerate-face': { message: 'The face has no area, or its corners are in a line.' },
     // A curved wall's offset (TrimmedRailOffset) refused.
-    'offset-surface-not-a-rail-pair': {
+    'surface-cannot-offset': {
         message: 'This curved face cannot be offset: pushed along its normals, it is no longer a surface between two rails.',
         detail: 'Cylinder and cone walls can be.',
     },
-    'offset-past-focal': { message: 'That is deeper than the curve of this wall allows.', detail: 'Try a smaller distance.' },
+    'past-center': { message: 'That is deeper than the curve of this wall allows.', detail: 'Try a smaller distance.' },
     'reaches-far-wall': { message: 'That push runs into another face.', detail: 'Try a smaller distance.' },
     'boundary-would-change': { message: 'At that distance the outline of this face would have to change shape.', detail: 'Try a smaller distance.' },
     'boundary-unsupported': { message: 'This curved face has something an offset cannot carry: a raised circle, a circle inside a circle, an opening, or a freeform edge.' },
     // The result checked after a push.
-    'offset.self-crossing-solid': {
+    'self-crossing-solid': {
         message: 'This solid\'s surface passes through or folds onto itself, so it cannot be pushed.',
         detail: 'Repair the model where its faces cross or overlap, and try again.',
     },
-    'offset.invalid-result': {
+    'cannot-build#invalid-result': {
         message: 'That offset was undone, because the result was not a valid solid.',
         detail: 'Try a different distance or direction.',
     },
     // Offset's operands (offsetStep).
     'unknown-vertex': { message: 'There is no vertex {$vertex} in the model.', params: { vertex: 'id' } },
-    'offset.cannot-slant': {
+    'cannot-slant': {
         message: 'This face can only be pushed square to itself.',
         detail: 'A face with a curved edge or surface, a sub-region, or a circle on a curved wall cannot be pushed at a slant.',
     },
-    'offset.frame-inset-not-flat': { message: 'A frame inset needs a flat face, and this face\'s outline does not lie in one plane.' },
+    'inset-not-flat': { message: 'A frame inset needs a flat face, and this face\'s outline does not lie in one plane.' },
     'offset/invalid-operands': {
         message: '.input {$want :string} .match $want faces {{The {$mode} offset takes one or more faces.}} one-face {{The {$mode} offset takes exactly one face.}} one-element {{The ladder offset takes exactly one vertex or one edge.}} * {{The {$mode} offset takes a {$want}.}}',
         note: 'mode: the offset\'s mode as code writes it (wall, move, inset, ladder…); never translated. want: faces, one-face, one-element, or an operand name as code writes it (distance, vector).',
         params: { mode: 'id', want: 'id' },
     },
-    'offset-wall-refused': { message: 'These faces cannot be offset.' },
-    'offset.not-a-chain': { message: 'The edges are not one open chain of straight edges and circular arcs lying in one plane.' },
-    'offset-chain-refused': { message: 'These edges cannot be offset together.' },
+    'cannot-build#wall': { message: 'These faces cannot be offset.' },
+    'not-a-chain': { message: 'The edges are not one open chain of straight edges and circular arcs lying in one plane.' },
+    'cannot-build#chain': { message: 'These edges cannot be offset together.' },
     'nothing-to-offset': { message: 'Give the loose edges or the loose vertices to offset.' },
-    'offset.mixed-selection': {
+    'mixed-selection': {
         message: 'Edges are given together with loose points.',
         detail: 'Offset the edges, or the points, or move everything with Move.',
     },
-    'offset-ladder-intersection-edge': { message: 'An edge where two curved surfaces meet cannot be offset on its own.' },
+    'edge-between-curved-faces': { message: 'An edge where two curved surfaces meet cannot be offset on its own.' },
     'offset.no-distance#short': {
         message: '.input {$mode :string} .match $mode move {{The move needs a distance.}} * {{The wall needs a thickness.}}',
         params: { mode: 'text' },
@@ -140,7 +140,7 @@ export const OFFSET_EN = {
         note: 'mode: move (faces moved in place) or wall.',
         params: { mode: 'text' },
     },
-    'offset.join-loading': { message: 'That move is still loading.', detail: 'Try the offset again in a moment.' },
+    'loading#join': { message: 'That move is still loading.', detail: 'Try the offset again in a moment.' },
     'offset.end-refit#short': {
         message: 'The wall\'s end strays up to {$gap :distance} from the twisted face it meets.',
         params: { gap: 'distance' },
@@ -201,12 +201,12 @@ export const OFFSET_EN = {
         message: 'Only a straight edge, an arc, an ellipse or a cubic Bézier can be offset on its own.',
         detail: 'Offset the face this curve bounds instead.',
     },
-    'offset.face-too-far#short': {
+    'offset/too-far#short': {
         message: '.input {$what :string} .match $what through {{Too far: that push would go through the solid.}} * {{Too far: that push would remove the whole solid.}}',
         note: 'what: through (only what stands on the face would be left) or emptied.',
         params: { what: 'text' },
     },
-    'offset.face-too-far': {
+    'offset/too-far': {
         message: '.input {$what :string} .match $what through {{The solid behind the face is thinner than the push, so only what stands on the face would be left.}} * {{The solid behind the face is thinner than the push, so nothing would be left.}}',
         note: 'what: through or emptied.',
         params: { what: 'text' },

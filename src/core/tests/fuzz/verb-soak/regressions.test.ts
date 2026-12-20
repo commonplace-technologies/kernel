@@ -39,7 +39,7 @@ describe('verb soak finds, November 2026', () => {
             { op: 'offset', mode: 'inset', face: 277, steps: 1, reach: 1 },
         ], OPTS);
         expect(describeFailure(failure)).toBeNull();
-        expect(outcomes.get('offset/offset.frame-inset-too-far')).toBe(1);
+        expect(outcomes.get('offset/too-far')).toBe(1);
     }, 120_000);
 
     // Soak run 3, 2026-11-28: a circle swept round a corner sharper than its
@@ -90,7 +90,7 @@ describe('verb soak finds, 2–7 December 2026', () => {
             { op: 'sweep', size: 2, path: [[-2, 0, 1], [0, -1, 0]], circle: false },
         ], OPTS);
         expect(describeFailure(failure)).toBeNull();
-        expect(outcomes.get('sweep/sweep.walls-fold-flat')).toBe(1);
+        expect(outcomes.get('sweep/walls-fold-flat')).toBe(1);
     }, 120_000);
 
     // Seed 7: a push on one strip of a faceted sweep moved the corners of

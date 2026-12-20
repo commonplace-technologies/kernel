@@ -126,7 +126,7 @@ describe.each(FILES)('a carried patch: %s', (name) => {
             const n0 = carriedFaces(copy).length;
             const r = await offset(ctx(copy), { mode: 'push', faceIds: [f.id], distance });
             if (r.ok) expect(carriedFaces(copy)).toHaveLength(n0); // a rigid shift: the patch keeps its shape
-            else expect(['offset.patch-push-refused', 'offset.carve-not-exact']).toContain(r.error?.code);
+            else expect(['cannot-build', 'removes-solid']).toContain(r.error?.code);
         }
         const edge = m.getFaceHalfEdges(f)[0];
         const r = await fillet(ctx(m.clone()), { edgeId: edge.id, radius: 0.02 * size });

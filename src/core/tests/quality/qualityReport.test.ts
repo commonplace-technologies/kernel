@@ -8,7 +8,7 @@ import { measureProgram } from '../../../../scripts/quality/usability';
 
 describe('release quality report: corpus records', () => {
     it('reads a refusal code from the detail, and names the step when the detail is a sentence', () => {
-        expect(codeOf({ status: 'refused', detail: 'offset.face-too-far' }, 'push#0.1+')).toBe('offset.face-too-far');
+        expect(codeOf({ status: 'refused', detail: 'too-far' }, 'push#0.1+')).toBe('too-far');
         expect(codeOf({ status: 'refused', detail: 'numerical-failure: the sew did not close' }, 'subtract-box#0')).toBe('numerical-failure');
         expect(codeOf({ status: 'refused', detail: '0 of 0 agree, 1 not read' }, 'reference')).toBe('(reference, no code)');
         expect(codeOf({ status: 'refused', detail: 'stopped' }, 'fold#3')).toBe('(fold, no code)');

@@ -169,7 +169,7 @@ describe('ExactCarve — a flat face pushed into a solid with curved faces', () 
 
         const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance: -2.5 });
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('offset.face-too-far');
+        expect(r.error?.code).toBe('too-far');
         expect(r.error?.message).toBe('Too far: that push would remove the whole solid.');
         expect(kinds(mesh)).toBe(before);
         expect(computeSignedVolume(mesh)).toBe(volume);
@@ -282,7 +282,7 @@ describe('ExactCarve — never the composer on a part with curved faces (R1)', (
 
         const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance: -2.5 });
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('offset.face-too-far');
+        expect(r.error?.code).toBe('too-far');
         expect(r.error?.message).toBe('Too far: that push would go through the solid.');
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     }, 60_000);
@@ -307,7 +307,7 @@ describe('ExactCarve — never the composer on a part with curved faces (R1)', (
         const r = await pushFaceVerb(ctx, { faceId: floor.id, distance: -1.2 });
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         if (!r.ok) {
-            expect(r.error?.code).toBe('offset.carve-not-exact');
+            expect(r.error?.code).toBe('removes-solid');
             return;
         }
         // The two holes are one hole through the block, its walls still on their cylinder (pieces of

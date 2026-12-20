@@ -77,6 +77,7 @@ import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
 import { meshVerbContext } from '../../../kernelApi';
+import { say, sentences } from '../../../messages/say';
 
 type P3 = [number, number, number];
 
@@ -124,12 +125,11 @@ const FINER_SOUPS = [{ cap: Infinity, fraction: 0.001 }, { cap: Infinity, fracti
 const NET_REFUSED = 'net.round-trip-refused';
 
 /**
- * Refusal codes that are not an answer about the operands but the kernel
- * saying its own result went wrong: a Boolean's arithmetic failed, a push
- * built a result its own check rejected. On solids drawn on a grid, each
- * is a defect behind a typed refusal.
+ * Refusals that are the kernel saying its own result went wrong (a Boolean's arithmetic failed, a push built a
+ * result its own check rejected, `REJECTED_PUSH`). On solids drawn on a grid, each is a defect behind a typed refusal.
  */
-const SUSPECT_CODES = new Set(['numerical-failure', 'offset.invalid-result', NET_REFUSED]);
+const SUSPECT_CODES = new Set(['numerical-failure', NET_REFUSED]);
+const REJECTED_PUSH = sentences(say('cannot-build#invalid-result')); // `cannot-build` with this sentence: the push's own check failed
 
 /**
  * One step of a verb sequence.
@@ -899,7 +899,7 @@ export async function runVerbSequence(
             if (code === 'postcondition-refused') {
                 return fail(i, step, 'postcondition-refused', [...(result.error?.violations ?? []), result.error?.message ?? '']);
             }
-            if (SUSPECT_CODES.has(code) && !doc.operandsCross) return fail(i, step, 'suspect-refusal', [`${code}: ${result.error?.message ?? ''}`]);
+            if ((SUSPECT_CODES.has(code) || (code === 'cannot-build' && result.error?.message === REJECTED_PUSH)) && !doc.operandsCross) return fail(i, step, 'suspect-refusal', [`${code}: ${result.error?.message ?? ''}`]);
             if (ran.frames) {
                 const breaks = frameBreaks(code, null, false, ran.frames, 1);
                 if (breaks.length) return fail(i, step, 'frame', breaks);

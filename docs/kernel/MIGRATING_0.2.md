@@ -186,6 +186,62 @@ also changes unit: convert, don't just rename.
 | `writeFold` | `note` | `ledger` |
 | `planTransform` | `preview`, a mesh | `preview`, a `Model`: draw it with `tessellate(plan.preview)` |
 
+## Calls that answer differently
+
+These calls keep their names and change what they answer. None of them
+has a 0.1.6 form to move to first: change each as you install 0.2.0.
+
+| Call | In 0.1 | In 0.2 |
+|---|---|---|
+| `readFold`, `readDxf`, `readIfcDocument` | the result | a promise of it, like `readStep`, `readIfc` and `readStl`: `await` it |
+| `writeDxf` | the file's text | `{ ok: true, text, ledger }`, or `{ ok: false, error }` with `unwritable` where it threw |
+| `validateMaterial` | the material, or a sentence | `{ ok: true, material }` or `{ ok: false, error }` |
+| `validateSheetStock`, `validateLinearStock`, `sheetStockFromMaterial` | the stock, or a sentence | `{ ok: true, stock }` or `{ ok: false, error }` |
+
+## Refusal codes
+
+A code names what the caller hit, without the verb's name in front and
+without naming the kernel's own parts, and one meaning has one code on
+every verb. Three meanings that came up on many verbs are now general
+codes any verb may return: `loading` (a part the step needs is still
+loading; the same call works in a moment), `cannot-build` (the step was
+understood but its result could not be built; `message` says what to
+try) and `zero-distance`. A host that switches on a code gets a
+TypeScript error at each earlier one. There is no 0.1.6 step: a refusal
+carries one code, so the earlier codes stop in 0.2.0.
+
+| Verb | In 0.1 | In 0.2 |
+|---|---|---|
+| `offset` | `offset.face-too-far`, `offset.frame-inset-too-far` | `too-far` |
+| `offset` | `offset.carve-not-exact` | `removes-solid` |
+| `offset` | `offset.fuse-not-exact`, `offset.sheet-wall-overlap`, and `offset.invalid-result` where the push would lay a wall on the wall beside it | `meets-wall` |
+| `offset` | `offset.island-undercut` | `undercuts` |
+| `offset` | `offset.void-through-wall` | `through-void-wall` |
+| `offset` | `offset.self-crossing-solid` | `self-crossing-solid` |
+| `offset` | `offset.degenerate-face` | `degenerate-face` |
+| `offset` | `offset.cannot-slant` | `cannot-slant` |
+| `offset` | `offset.curved-push-unsupported` | `curved-pull-unsupported` |
+| `offset` | `offset.strip-through-unsupported` | `through-unsupported` |
+| `offset` | `offset.rail-drill-unavailable`, `offset.rail-sweep-unavailable` | `not-in-build` |
+| `offset` | `offset.frame-inset-curved`, `offset.frame-inset-not-flat` | `inset-not-flat` |
+| `offset` | `offset.frame-outset-off-face` | `outset-off-face` |
+| `offset` | `offset.frame-inset-failed` | `unknown-face` |
+| `offset` | `offset.not-a-chain` | `not-a-chain` |
+| `offset` | `offset.mixed-selection` | `mixed-selection` |
+| `offset` | `offset-ladder-intersection-edge`, `offset-ladder-curve-kind` | `edge-between-curved-faces` |
+| `offset` | `offset-surface-not-a-rail-pair` | `surface-cannot-offset` |
+| `offset`, `draw.circle`, `draw.arc` | `offset-past-focal` | `past-center` |
+| `offset` | `offset-ladder-zero`, `offset-group-zero`, `offset.frame-inset-zero`, `offset.rejected` | `zero-distance` |
+| `offset` | `offset-ladder-loading`, `offset.composer-loading`, `offset.join-loading`, `offset.rail-sweep-loading` | `loading` |
+| `offset` | `offset-ladder-refused`, `offset-group-refused`, `offset-wall-refused`, `offset-chain-refused`, `offset.composer-failed`, `offset.sweep-failed`, `offset.sub-region-failed`, `offset.through-cut-failed`, `offset.rail-offset-failed`, `offset.rail-sweep-failed`, `offset.patch-push-refused`, and `offset.invalid-result` where the result was not a valid solid | `cannot-build` |
+| `sweep` | `sweep.path-folds-back`, `sweep.curved-profile-path`, `sweep.translation-path`, `sweep.walls-fold-flat` | `path-folds-back`, `path-curve-kind`, `translation-path`, `walls-fold-flat` |
+| `draw.ellipse` | `ellipse-on-curved-wall` | `host-kind-unsupported` |
+| `skin`, `patch`, `loft`, `imprint`, `layOutNet` | `skin-rejected`, `patch-rejected`, `kernel-rejected`, `failed` | `cannot-build` |
+| `layOutNet` | `has-hole` | `has-holes` |
+| `revolve` | `face-has-holes`, `face-too-few-corners`, `face-curved-edges` | `has-holes`, `too-few-corners`, `curved-edge` |
+| `foldCurvedCrease` | `degenerate` | `degenerate-face` |
+| `unite`, `subtract`, `intersect` | `invalid-operand` | `invalid-solid` |
+
 ## What a host passes in
 
 A host that gives the verbs its own document or command executor (a scene

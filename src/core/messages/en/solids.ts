@@ -11,15 +11,15 @@ import type { MessageCatalog } from '../say';
  * @internal
  */
 export const SOLIDS_EN = {
-    'face-has-holes': {
+    'revolve/has-holes': {
         message: 'Face {$face} has holes, so it cannot be a Revolve profile.',
         params: { face: 'id' },
     },
-    'face-too-few-corners': {
+    'revolve/too-few-corners': {
         message: 'Face {$face} has fewer than three corners, so it cannot be a Revolve profile.',
         params: { face: 'id' },
     },
-    'face-curved-edges': {
+    'revolve/curved-edge': {
         message: 'Face {$face} has an edge that is not a line, arc, ellipse or cubic Bézier, so it cannot be a Revolve profile.',
         params: { face: 'id' },
     },
@@ -90,7 +90,7 @@ export const SOLIDS_EN = {
         note: 'first, second: corner numbers on the source profile, counted from 1.',
         params: { first: 'number', second: 'number' },
     },
-    'loft/kernel-rejected': {
+    'loft/cannot-build': {
         message: 'These profiles could not be lofted. Nothing was changed.',
     },
     'loft.rail-faceted': {

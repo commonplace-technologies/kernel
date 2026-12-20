@@ -64,7 +64,7 @@ const PLACEMENT = ['zero-normal', 'unknown-face', 'degenerate-face', 'normal-off
 const ON_CURVED_WALL = refusalsCovering<DevelopedTrimRejectionReason>()([
     'host-kind-unsupported', 'non-developable-host', 'development-deferred', 'promote-region-unsupported',
     'face-not-in-mesh', 'degenerate-host', 'invalid-radius', 'exits-host-face', 'wraps-band', 'crosses-edge',
-    'offset-past-focal', 'bump-unsupported', 'decal-too-wide-for-straight-cut', 'through-cut-unsupported',
+    'past-center', 'bump-unsupported', 'decal-too-wide-for-straight-cut', 'through-cut-unsupported',
     'past-cut-locus', 'geodesic-unconverged', 'stretch-unsupported',
 ] as const);
 
@@ -78,7 +78,7 @@ export const CIRCLE_CODES = ['radius-too-small', ...PLACEMENT, 'unsupported-host
  * `draw.ellipse`.
  * @internal
  */
-export const ELLIPSE_CODES = ['radius-too-small', 'ellipse-on-curved-wall', ...PLACEMENT, ...NON_MANIFOLD] as const;
+export const ELLIPSE_CODES = ['radius-too-small', 'host-kind-unsupported', ...PLACEMENT, ...NON_MANIFOLD] as const;
 
 /**
  * `draw.arc`, `draw.arcTwoPoint`, `draw.arcCenterRadius`.
@@ -109,7 +109,7 @@ export const LOFT_CODES = refusalsCovering<LoftProfileRejection | LoftRailRefusa
     'unknown-face', 'unknown-edge', 'unknown-corner', 'same-face', 'empty',
     'inner-loops', 'non-line-edge', 'too-few-corners', 'chain-unequal-counts', 'chain-curved',
     'rail-not-a-wire', 'rail-misses-profile', 'rail-curve-kind', 'rails-share-corner',
-    'curved-unpaired', 'degenerate-profile', 'uncorrespondable-profiles', 'kernel-rejected',
+    'curved-unpaired', 'degenerate-profile', 'uncorrespondable-profiles',
 ] as const);
 
 /**
@@ -118,7 +118,7 @@ export const LOFT_CODES = refusalsCovering<LoftProfileRejection | LoftRailRefusa
  */
 export const REVOLVE_CODES = refusalsCovering<RevolveProfileRejection | RevolveRefusalReason>()([
     'unknown-face', 'unknown-edge', 'profile-not-a-wire', 'profile-not-open-chain',
-    'face-has-holes', 'face-too-few-corners', 'face-curved-edges',
+    'has-holes', 'too-few-corners', 'curved-edge',
     'degenerate-axis', 'axis-pierces-face', 'axis-crosses-outline-often', 'profile-shares-edges',
     'curve-not-revolvable', 'curve-meets-axis', 'corner-touches-axis', 'curve-evaluator-loading',
 ] as const);
@@ -127,7 +127,7 @@ export const REVOLVE_CODES = refusalsCovering<RevolveProfileRejection | RevolveR
  * `skin`.
  * @internal
  */
-export const SKIN_CODES = ['unknown-edge', 'same-edge', 'skin-rejected'] as const;
+export const SKIN_CODES = ['unknown-edge', 'same-edge'] as const;
 
 /**
  * `sweep`.
@@ -135,7 +135,7 @@ export const SKIN_CODES = ['unknown-edge', 'same-edge', 'skin-rejected'] as cons
  */
 export const SWEEP_CODES = refusalsCovering<SweepRefusalReason>()([
     'unknown-face', 'unknown-edge', 'path-not-a-wire', 'path-not-open-chain',
-    'sweep.path-folds-back', 'sweep.curved-profile-path', 'sweep.translation-path', 'sweep.walls-fold-flat',
+    'path-folds-back', 'path-curve-kind', 'translation-path', 'walls-fold-flat',
 ] as const);
 
 /**
@@ -143,8 +143,7 @@ export const SWEEP_CODES = refusalsCovering<SweepRefusalReason>()([
  * @internal
  */
 export const IMPRINT_CODES = refusalsCovering<IntersectAndImprintRefusal>()([
-    'unknown-face', 'same-face', 'kernel-rejected',
-    'not-loaded', 'face-not-in-mesh', 'surface-unresolved', 'no-intersection', 'faces-overlap', 'surface-kind-unsupported',
+    'unknown-face', 'same-face', 'not-loaded', 'face-not-in-mesh', 'surface-unresolved', 'no-intersection', 'faces-overlap', 'surface-kind-unsupported',
     'face-kind-unsupported', 'rails-not-carried', 'off-face', 'outside-face', 'wraps-band', 'band-hosts-features',
     'edge-unreadable', 'runs-beside-edge', 'curve-unsplittable', 'on-boundary',
 ] as const);
@@ -169,7 +168,7 @@ type BooleanRefusal = Extract<BooleanResult, { ok: false }>['reason'];
  */
 export const COMBINE_CODES = refusalsCovering<BooleanRefusal>()([
     'same-operand', 'empty-result', 'disjoint', 'numerical-failure', 'unsupported-input', 'non-manifold-result',
-    'tolerance-over-cap', 'coincidence-contradicts', 'invalid-operand', 'inverted-operand', 'exact-refused',
+    'tolerance-over-cap', 'coincidence-contradicts', 'invalid-solid', 'inverted-operand', 'exact-refused',
 ] as const);
 
 /**
@@ -190,18 +189,10 @@ export const MOVE_CODES = ['not-rigid'] as const;
  */
 export const OFFSET_CODES = refusalsCovering<TrimmedRailOffsetRejectionReason>()([
     'unknown-face', 'unknown-edge', 'unknown-vertex', 'nothing-to-offset',
-    'offset.curved-push-unsupported', 'offset.cannot-slant', 'offset.frame-inset-curved', 'offset.frame-inset-not-flat',
-    'offset.not-a-chain', 'offset.mixed-selection',
-    'offset-ladder-intersection-edge', 'offset-ladder-curve-kind', 'offset-ladder-zero', 'offset-ladder-refused', 'offset-ladder-loading',
-    'offset-wall-refused', 'offset-chain-refused', 'offset-group-zero', 'offset-group-refused',
-    'offset.rejected', 'offset.void-through-wall', 'offset.face-too-far', 'offset.invalid-result', 'offset.fuse-not-exact',
-    'offset.self-crossing-solid', 'offset.sheet-wall-overlap', 'offset.degenerate-face', 'offset.island-undercut',
-    'offset.frame-inset-zero', 'offset.frame-inset-too-far', 'offset.frame-inset-failed', 'offset.frame-outset-off-face',
-    'offset.carve-not-exact', 'offset.composer-failed', 'offset.composer-loading', 'offset.join-loading',
-    'offset.patch-push-refused', 'offset.strip-through-unsupported', 'offset.sub-region-failed', 'offset.sweep-failed',
-    'offset.through-cut-failed', 'offset.rail-drill-unavailable', 'offset.rail-offset-failed', 'offset.rail-sweep-failed',
-    'offset.rail-sweep-loading', 'offset.rail-sweep-unavailable',
-    'offset-surface-not-a-rail-pair', 'offset-past-focal', 'reaches-far-wall', 'boundary-would-change', 'boundary-unsupported',
+    'curved-pull-unsupported', 'cannot-slant', 'inset-not-flat', 'not-a-chain', 'mixed-selection',
+    'edge-between-curved-faces', 'through-void-wall', 'too-far', 'meets-wall', 'self-crossing-solid', 'degenerate-face', 'undercuts',
+    'outset-off-face',
+    'removes-solid', 'through-unsupported', 'not-in-build', 'surface-cannot-offset', 'past-center', 'reaches-far-wall', 'boundary-would-change', 'boundary-unsupported',
 ] as const);
 
 /**
@@ -242,7 +233,7 @@ export const FOLD_LAYERS_CODES = refusalsCovering<LayerFoldRefusal>()([
  */
 export const FOLD_CURVED_CREASE_CODES = refusalsCovering<CurvedFoldSheetRefusal>()([
     'unknown-crease', 'crease-not-curved', 'not-two-panels', 'not-flat', 'panel-shape', 'sheet-edited',
-    'fold-out-of-range', 'degenerate', 'crease-not-graph', 'crease-corner', 'too-steep', 'arc-wraps', 'no-fit',
+    'fold-out-of-range', 'degenerate-face', 'crease-not-graph', 'crease-corner', 'too-steep', 'arc-wraps', 'no-fit',
 ] as const);
 
 /**
@@ -250,7 +241,7 @@ export const FOLD_CURVED_CREASE_CODES = refusalsCovering<CurvedFoldSheetRefusal>
  * @internal
  */
 export const LAY_OUT_NET_CODES = [
-    'not-one-net', 'not-flat', 'has-hole', 'curved-edge', 'refused-face', 'hem-mold-line', 'curved-fold', 'corner-relief', 'failed',
+    'not-one-net', 'not-flat', 'has-holes', 'curved-edge', 'refused-face', 'hem-mold-line', 'curved-fold', 'corner-relief',
 ] as const;
 
 /**
@@ -278,5 +269,5 @@ export const FILLET_CODES = refusalsCovering<SolidFilletRefusalReason>()([
  */
 export const PATCH_CODES = refusalsCovering<PatchFillRefusal>()([
     'unknown-edge', 'not-a-frame', 'unsupported-side', 'arc-too-wide', 'corners-do-not-meet', 'weight-not-positive',
-    'not-divisible', 'no-nudge', 'degenerate-patch', 'patch-rejected',
+    'not-divisible', 'no-nudge', 'degenerate-patch',
 ] as const);

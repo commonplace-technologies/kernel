@@ -140,7 +140,7 @@ export interface LayOutNetValue {
 }
 
 /** Why a set of faces does not lay out as one net. */
-type LayOutRefusal = 'not-one-net' | 'not-flat' | 'has-hole' | 'curved-edge' | 'refused-face' | 'hem-mold-line' | 'curved-fold' | 'corner-relief' | 'failed';
+type LayOutRefusal = 'not-one-net' | 'not-flat' | 'has-holes' | 'curved-edge' | 'refused-face' | 'hem-mold-line' | 'curved-fold' | 'corner-relief' | 'cannot-build';
 
 const layOutRefusal = (code: Exclude<LayOutRefusal, 'refused-face'>): VerbOperandError =>
     new VerbOperandError(say(`layOutNet/${code}`));
@@ -165,7 +165,7 @@ function pageNet(island: PatternIsland): { points: Point2[]; edges: PageEdge[]; 
     const pieces: { faceId: string; corners: number[] }[] = [];
     for (const piece of island.pieces) {
         if (piece.method !== 'planar') throw layOutRefusal('not-flat');
-        if (piece.loops.length !== 1) throw layOutRefusal('has-hole');
+        if (piece.loops.length !== 1) throw layOutRefusal('has-holes');
         const corners: number[] = [];
         for (const edge of piece.edges) {
             if (edge.path.length !== 2 || edge.role === 'touch') throw layOutRefusal('curved-edge');
@@ -190,7 +190,7 @@ function pageNet(island: PatternIsland): { points: Point2[]; edges: PageEdge[]; 
 /**
  * Unfold `faceIds` into one net and draw it flat in the mesh,
  * as one undo step named `Lay Out Net`. Refuses with `not-one-net`,
- * `not-flat`, `has-hole`, `curved-edge` or `refused-face`.
+ * `not-flat`, `has-holes`, `curved-edge` or `refused-face`.
  * @internal
  */
 export function layOutNet(ctx: MeshVerbContext, params: LayOutNetParams, run?: VerbRunOptions): VerbOutcome<LayOutNetValue, typeof LAY_OUT_NET_CODES> {

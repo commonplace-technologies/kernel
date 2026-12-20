@@ -45,7 +45,7 @@ lists them in order.
 | `operands` | the call's shape: a field missing, of the wrong type or outside its range; a context that cannot be changed | `invalid-operands`, `read-only-context` | yes |
 | `reference` | an id that names nothing, or names a thing in the wrong place or role | `unknown-face`, `not-in-operand`, `same-operand` | yes |
 | `geometry` | the shapes the ids name: the call is well formed, and the kernel has no answer it can give | `degenerate-profile`, `unsupported-geometry` | no: only the commit knows |
-| `loading` | a part of the kernel the call needs, which did not load | `load-failed` | no |
+| `loading` | a part of the kernel the call needs, which did not load or is still loading | `load-failed`, `loading` | no |
 | `internal` | the kernel itself; the call may be fine | `threw`, `postcondition-refused` | no |
 
 A host can use `kind` to place the blame: `operands` and `reference` are
@@ -70,6 +70,9 @@ Every verb may return these:
 | `read-only-context` | The host keeps the model this verb edits read-only. |
 | `not-committed` | The history did not keep the step and gave no reason. |
 | `load-failed` | A part of the kernel the verb needs did not load. |
+| `loading` | A part of the kernel the verb needs is still loading: the same call works in a moment. |
+| `cannot-build` | The step was understood, but its result could not be built. `message` says what to try (another distance, a smaller selection). |
+| `zero-distance` | The step needs a distance other than zero. |
 | `unsupported-geometry` | There is no model to edit. |
 | `threw` | The kernel failed in a way no rule of the verb names. `message` says so plainly; `cause` carries the internal tag or text, for bug reports. |
 
@@ -83,8 +86,8 @@ take it, for example along the line where the faces of two overlapping
 solids cross, so it would thread one face's loop through another's.
 
 Each verb adds its own, from its operand rules (`unknown-face`,
-`not-a-frame`, `axis-pierces-face`, `offset.curved-push-unsupported`, …)
-and from what building it finds (`offset.face-too-far`, `locked`,
+`not-a-frame`, `axis-pierces-face`, `curved-pull-unsupported`, …)
+and from what building it finds (`too-far`, `locked`,
 `seam-gap`, …). [Each verb's own codes](#each-verbs-own-codes) below
 lists them, and `refusalCodes(verb)` returns them at run time.
 
@@ -116,7 +119,7 @@ Offset's `distance` and `vector`, Revolve's `degrees`, Fillet's `radius`
 (`CanRunOperands<V>`). A draw verb is checked with all its operands.
 
 `ok` says the operands pass. The commit can still refuse for what only
-building it finds: an amount too large (`offset.face-too-far`), a fold
+building it finds: an amount too large (`too-far`), a fold
 that locks, a result the postcondition gate refuses. To know the result
 of a particular amount, run the verb.
 
@@ -141,34 +144,34 @@ holds this table to the code, so it is the list the kernel returns.
 | `draw.line` | `zero-length-segment`, `unknown-face`, `not-a-ruled-host`, `non-manifold`, `edge-unplaceable` |
 | `draw.rectangle` | `degenerate-rectangle`, `not-a-rectangle`, `non-manifold`, `edge-unplaceable` |
 | `draw.points` | (the general codes only) |
-| `draw.circle` | `radius-too-small`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `unsupported-host`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
-| `draw.ellipse` | `radius-too-small`, `ellipse-on-curved-wall`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `non-manifold`, `edge-unplaceable` |
-| `draw.arc` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
-| `draw.arcTwoPoint` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
-| `draw.arcCenterRadius` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.circle` | `radius-too-small`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `unsupported-host`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `past-center`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.ellipse` | `radius-too-small`, `host-kind-unsupported`, `zero-normal`, `unknown-face`, `degenerate-face`, `normal-off-host`, `center-off-host`, `non-manifold`, `edge-unplaceable` |
+| `draw.arc` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `past-center`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.arcTwoPoint` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `past-center`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
+| `draw.arcCenterRadius` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `past-center`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
 | `draw.curve` | `zero-chord`, `non-manifold`, `edge-unplaceable` |
 | `draw.cuboid` | `degenerate-base`, `degenerate-height`, `invalid-sweep`, `non-planar-base`, `rim-off-plane`, `non-manifold`, `edge-unplaceable` |
-| `loft` | `unknown-face`, `unknown-edge`, `unknown-corner`, `same-face`, `empty`, `inner-loops`, `non-line-edge`, `too-few-corners`, `chain-unequal-counts`, `chain-curved`, `rail-not-a-wire`, `rail-misses-profile`, `rail-curve-kind`, `rails-share-corner`, `curved-unpaired`, `degenerate-profile`, `uncorrespondable-profiles`, `kernel-rejected` |
-| `revolve` | `unknown-face`, `unknown-edge`, `profile-not-a-wire`, `profile-not-open-chain`, `face-has-holes`, `face-too-few-corners`, `face-curved-edges`, `degenerate-axis`, `axis-pierces-face`, `axis-crosses-outline-often`, `profile-shares-edges`, `curve-not-revolvable`, `curve-meets-axis`, `corner-touches-axis`, `curve-evaluator-loading` |
-| `skin` | `unknown-edge`, `same-edge`, `skin-rejected` |
-| `sweep` | `unknown-face`, `unknown-edge`, `path-not-a-wire`, `path-not-open-chain`, `sweep.path-folds-back`, `sweep.curved-profile-path`, `sweep.translation-path`, `sweep.walls-fold-flat` |
-| `imprint` | `unknown-face`, `same-face`, `kernel-rejected`, `not-loaded`, `face-not-in-mesh`, `surface-unresolved`, `no-intersection`, `faces-overlap`, `surface-kind-unsupported`, `face-kind-unsupported`, `rails-not-carried`, `off-face`, `outside-face`, `wraps-band`, `band-hosts-features`, `edge-unreadable`, `runs-beside-edge`, `curve-unsplittable`, `on-boundary` |
+| `loft` | `unknown-face`, `unknown-edge`, `unknown-corner`, `same-face`, `empty`, `inner-loops`, `non-line-edge`, `too-few-corners`, `chain-unequal-counts`, `chain-curved`, `rail-not-a-wire`, `rail-misses-profile`, `rail-curve-kind`, `rails-share-corner`, `curved-unpaired`, `degenerate-profile`, `uncorrespondable-profiles` |
+| `revolve` | `unknown-face`, `unknown-edge`, `profile-not-a-wire`, `profile-not-open-chain`, `has-holes`, `too-few-corners`, `curved-edge`, `degenerate-axis`, `axis-pierces-face`, `axis-crosses-outline-often`, `profile-shares-edges`, `curve-not-revolvable`, `curve-meets-axis`, `corner-touches-axis`, `curve-evaluator-loading` |
+| `skin` | `unknown-edge`, `same-edge` |
+| `sweep` | `unknown-face`, `unknown-edge`, `path-not-a-wire`, `path-not-open-chain`, `path-folds-back`, `path-curve-kind`, `translation-path`, `walls-fold-flat` |
+| `imprint` | `unknown-face`, `same-face`, `not-loaded`, `face-not-in-mesh`, `surface-unresolved`, `no-intersection`, `faces-overlap`, `surface-kind-unsupported`, `face-kind-unsupported`, `rails-not-carried`, `off-face`, `outside-face`, `wraps-band`, `band-hosts-features`, `edge-unreadable`, `runs-beside-edge`, `curve-unsplittable`, `on-boundary` |
 | `merge` | `nothing-to-merge` |
 | `erase` | `unknown-entity` |
-| `unite` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-operand`, `inverted-operand`, `exact-refused` |
-| `subtract` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-operand`, `inverted-operand`, `exact-refused` |
-| `intersect` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-operand`, `inverted-operand`, `exact-refused` |
+| `unite` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
+| `subtract` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
+| `intersect` | `same-operand`, `empty-result`, `disjoint`, `numerical-failure`, `unsupported-input`, `non-manifold-result`, `tolerance-over-cap`, `coincidence-contradicts`, `invalid-solid`, `inverted-operand`, `exact-refused` |
 | `move` | `not-rigid` |
 | `transformEntities` | `nothing-to-transform`, `unknown-entity`, `not-affine`, `reflects`, `degenerate-matrix`, `too-far`, `no-change`, `would-stretch`, `face-inverts`, `edge-collapses`, `needs-new-edge`, `ill-conditioned`, `over-constrained`, `curved-neighbor`, `holed-face`, `cannot-fold`, `face-kind-invariant` |
-| `offset` | `unknown-face`, `unknown-edge`, `unknown-vertex`, `nothing-to-offset`, `offset.curved-push-unsupported`, `offset.cannot-slant`, `offset.frame-inset-curved`, `offset.frame-inset-not-flat`, `offset.not-a-chain`, `offset.mixed-selection`, `offset-ladder-intersection-edge`, `offset-ladder-curve-kind`, `offset-ladder-zero`, `offset-ladder-refused`, `offset-ladder-loading`, `offset-wall-refused`, `offset-chain-refused`, `offset-group-zero`, `offset-group-refused`, `offset.rejected`, `offset.void-through-wall`, `offset.face-too-far`, `offset.invalid-result`, `offset.fuse-not-exact`, `offset.self-crossing-solid`, `offset.sheet-wall-overlap`, `offset.degenerate-face`, `offset.island-undercut`, `offset.frame-inset-zero`, `offset.frame-inset-too-far`, `offset.frame-inset-failed`, `offset.frame-outset-off-face`, `offset.carve-not-exact`, `offset.composer-failed`, `offset.composer-loading`, `offset.join-loading`, `offset.patch-push-refused`, `offset.strip-through-unsupported`, `offset.sub-region-failed`, `offset.sweep-failed`, `offset.through-cut-failed`, `offset.rail-drill-unavailable`, `offset.rail-offset-failed`, `offset.rail-sweep-failed`, `offset.rail-sweep-loading`, `offset.rail-sweep-unavailable`, `offset-surface-not-a-rail-pair`, `offset-past-focal`, `reaches-far-wall`, `boundary-would-change`, `boundary-unsupported` |
+| `offset` | `unknown-face`, `unknown-edge`, `unknown-vertex`, `nothing-to-offset`, `curved-pull-unsupported`, `cannot-slant`, `inset-not-flat`, `not-a-chain`, `mixed-selection`, `edge-between-curved-faces`, `through-void-wall`, `too-far`, `meets-wall`, `self-crossing-solid`, `degenerate-face`, `undercuts`, `outset-off-face`, `removes-solid`, `through-unsupported`, `not-in-build`, `surface-cannot-offset`, `past-center`, `reaches-far-wall`, `boundary-would-change`, `boundary-unsupported` |
 | `develop` | `degenerate-rail`, `degenerate-ruling`, `degenerate-directrix` |
 | `regrain` | `nothing-to-flip`, `unknown-face`, `no-ruled-quads` |
 | `markCrease` | `not-a-crease`, `nothing-to-mark` |
 | `fold` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `has-holes`, `curved-sides`, `fixed-vertex`, `odd-vertex`, `not-closed` |
-| `foldCurvedCrease` | `unknown-crease`, `crease-not-curved`, `not-two-panels`, `not-flat`, `panel-shape`, `sheet-edited`, `fold-out-of-range`, `degenerate`, `crease-not-graph`, `crease-corner`, `too-steep`, `arc-wraps`, `no-fit` |
+| `foldCurvedCrease` | `unknown-crease`, `crease-not-curved`, `not-two-panels`, `not-flat`, `panel-shape`, `sheet-edited`, `fold-out-of-range`, `degenerate-face`, `crease-not-graph`, `crease-corner`, `too-steep`, `arc-wraps`, `no-fit` |
 | `foldLayers` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `has-holes`, `curved-sides`, `not-folded-flat`, `layers-unknown`, `degenerate-line`, `nothing-to-fold`, `line-crosses-twice`, `layers-joined`, `not-a-reverse`, `not-flat-foldable` |
-| `layOutNet` | `not-one-net`, `not-flat`, `has-hole`, `curved-edge`, `refused-face`, `hem-mold-line`, `curved-fold`, `corner-relief`, `failed` |
+| `layOutNet` | `not-one-net`, `not-flat`, `has-holes`, `curved-edge`, `refused-face`, `hem-mold-line`, `curved-fold`, `corner-relief` |
 | `foldUpNet` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `seam-gap`, `not-closed` |
 | `fillet` | `unknown-edge`, `not-a-line`, `same-edge`, `invalid-geometry`, `manifold-edge`, `not-a-solid-edge`, `curved-face`, `flat-edge`, `vertex-blend`, `end-face-not-square`, `radius-too-large`, `invalid-radius`, `shared-edge` |
-| `patch` | `unknown-edge`, `not-a-frame`, `unsupported-side`, `arc-too-wide`, `corners-do-not-meet`, `weight-not-positive`, `not-divisible`, `no-nudge`, `degenerate-patch`, `patch-rejected` |
+| `patch` | `unknown-edge`, `not-a-frame`, `unsupported-side`, `arc-too-wide`, `corners-do-not-meet`, `weight-not-positive`, `not-divisible`, `no-nudge`, `degenerate-patch` |
 <!-- refusal-codes:end -->

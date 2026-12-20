@@ -98,7 +98,7 @@ export interface LoftStepError {
     /**
      * `unknown-face`, `curved-unpaired`, `degenerate-profile`,
      * `uncorrespondable-profiles`, a rail refusal (`rail-misses-profile`,
-     * `rail-curve-kind`, `rails-share-corner`), or `kernel-rejected`.
+     * `rail-curve-kind`, `rails-share-corner`), or `cannot-build`.
      */
     code: string;
     /** The refusal, from the message catalog. */
@@ -124,7 +124,7 @@ export interface LoftStepResult {
 function errorOf(err: unknown): LoftStepError {
     if (err instanceof LoftRailRefusal) return { code: err.code, said: say(err.code) };
     if (err instanceof LoftCorrespondenceError) return { code: err.said.code, said: err.said };
-    return { code: 'kernel-rejected', said: say('loft/kernel-rejected'), internal: err instanceof Error ? err.message : String(err) };
+    return { code: 'cannot-build', said: say('loft/cannot-build'), internal: err instanceof Error ? err.message : String(err) };
 }
 
 /** The step's refusal for a source profile gone from the mesh. */
@@ -436,7 +436,7 @@ export type LoftParams = z.infer<typeof loftParams>;
  * `chain-unequal-counts`, `chain-curved`, `curved-unpaired`, the rail
  * refusals (`rail-not-a-wire`, `rail-misses-profile`, `rail-curve-kind`,
  * `rails-share-corner`), `degenerate-profile`,
- * `uncorrespondable-profiles`, `kernel-rejected`.
+ * `uncorrespondable-profiles`, `cannot-build`.
  * @internal
  */
 export function loft(ctx: MeshVerbContext, params: LoftParams, run?: VerbRunOptions): VerbOutcome<undefined, typeof LOFT_CODES> {

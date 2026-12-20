@@ -35,8 +35,8 @@ describe('Offset — the least distance follows the model\'s weld', () => {
 
     it.each([1e-3, 1, 1e3])('the same click-or-drag decision at %s× the size', (k) => {
         toleranceContext.update({ linearTolerance: 1e-6 * k });
-        expect(frameInsetCodes(k, 0.5e-6 * k)).toEqual(['offset.frame-inset-zero']);
-        expect(frameInsetCodes(k, 3e-6 * k)).not.toContain('offset.frame-inset-zero');
+        expect(frameInsetCodes(k, 0.5e-6 * k)).toEqual(['zero-distance']);
+        expect(frameInsetCodes(k, 3e-6 * k)).not.toContain('zero-distance');
     });
 });
 
@@ -63,7 +63,7 @@ describe('Offset — a face push at or under the weld is a click, not a zero-thi
         toleranceContext.update({ linearTolerance: 1e-6 * k });
         for (const d of [0.5e-6 * k, -0.5e-6 * k, 1e-8 * k]) {
             const under = pushCodes(k, d);
-            expect(under.codes).toEqual(['offset.rejected']);
+            expect(under.codes).toEqual(['zero-distance']);
             expect(under.applied).toBe(false);
             expect(under.faces).toBe(1);
         }

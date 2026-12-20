@@ -146,7 +146,7 @@ describe('verb fuzzer — fixed classes stay fixed', () => {
     }, 120_000);
 
     // Soak seeds 2 and 3, 2026-11-19: a push beside a face a self-crossing sweep left with no area threw
-    // `DegenerateFaceNormal` (isSubRegionFace) out of the verb; it is the typed refusal `offset.degenerate-face`.
+    // `DegenerateFaceNormal` (isSubRegionFace) out of the verb; it is the typed refusal `degenerate-face`.
     it('a push beside a face with no area refuses, typed', async () => {
         const { failure, outcomes } = await runVerbSequence([
             { op: 'cylinder', root: false, at: [1, 5, 2], radius: 4, height: 4, axis: 1, wedge: 2, jitter: 3 },
@@ -154,7 +154,7 @@ describe('verb fuzzer — fixed classes stay fixed', () => {
             { op: 'push', face: 200, steps: -5, reach: 3 },
         ], OPTS);
         expect(failure && describeFailure(failure)).toBeNull();
-        expect(outcomes.get('push/offset.degenerate-face')).toBe(1);
+        expect(outcomes.get('push/degenerate-face')).toBe(1);
     }, 120_000);
 
     // Soak seed 4, 2026-11-29: a solid cut by a cylinder's wedge, then intersected with that wedge. The two only
@@ -174,7 +174,7 @@ describe('verb fuzzer — fixed classes stay fixed', () => {
     // Soak seed 5, 2026-11-30 (and the headless property at seed 6): two boxes in one place, then a skin from an
     // edge of one onto an edge of the other. The new use of the edge would overlap a face already on it
     // (`EdgeUseRejection`); since the verbs' refusal codes were typed its kernel tag came back as `threw`.
-    // Skin reports it as `skin-rejected`, as it does a pair `loftBetweenEdges` returns `null` for.
+    // Skin reports it as `cannot-build`, as it does a pair `loftBetweenEdges` returns `null` for.
     it('a skin whose new edge use would overlap a face is refused, typed', async () => {
         const { failure, outcomes } = await runVerbSequence([
             { op: 'box', root: false, at: [0, 0, 0], size: [1, 1, 1], turn: 0, jitter: 0 },
@@ -182,7 +182,7 @@ describe('verb fuzzer — fixed classes stay fixed', () => {
             { op: 'skin', a: 10, b: 409 },
         ], OPTS);
         expect(failure && describeFailure(failure)).toBeNull();
-        expect(outcomes.get('skin/skin-rejected')).toBe(1);
+        expect(outcomes.get('skin/cannot-build')).toBe(1);
     }, 120_000);
 });
 

@@ -70,7 +70,7 @@ export function carvePocketIntoSolid(
     // normal and the signed `distance` keeps its meaning.
     const corners: Vector3[] = densifiedOuterBoundary(host, face);
     if (corners.length < 3) {
-        refuse(env, 'offset.degenerate-face', 'That face has too few corners to offset.', `(pocket carve needs ≥ 3 boundary points; got ${corners.length})`);
+        refuse(env, 'degenerate-face', 'That face has too few corners to offset.', `(pocket carve needs ≥ 3 boundary points; got ${corners.length})`);
         return false;
     }
 
@@ -90,7 +90,7 @@ export function carvePocketIntoSolid(
     if (!flat && distance < 0 && onOpenSheet(host, face)) {
         // No solid behind a curved face of an open sheet to carve, and its grown segment is not built (`carveOnOpenSheetGrows`):
         // the Boolean ran on the sheet and refused for an unbalanced seam (ABC 0007 00073035).
-        refuse(env, 'offset.curved-push-unsupported', 'That curved face is on an open surface, so there is no solid behind it to push into. Pushing in a curved face of an open surface is not supported yet.');
+        refuse(env, 'curved-pull-unsupported', 'That curved face is on an open surface, so there is no solid behind it to push into. Pushing in a curved face of an open surface is not supported yet.');
         return false;
     }
     const said = (c: string, m: string, d: string) => refuse(env, c, m, d);
@@ -170,7 +170,7 @@ export function carvePocketIntoSolid(
     } catch (err) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
-            'offset.sweep-failed',
+            'cannot-build',
             'The offset volume could not be built. Try a different distance.',
             err instanceof Error ? err.message : String(err),
         );
@@ -184,7 +184,7 @@ export function carvePocketIntoSolid(
         if (RAIL_SWEEP_HELD) {
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
-                'offset.rail-drill-unavailable',
+                'not-in-build',
                 'That window cannot be pushed through a curved wall in this build.',
                 'the Boolean carve is held out of this build',
             );
@@ -194,7 +194,7 @@ export function carvePocketIntoSolid(
         if (!drill) {
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
-                'offset.rail-sweep-loading',
+                'loading',
                 'That push is still loading. Try the offset again in a moment.',
                 'the BSP chunk has not landed',
             );
@@ -205,7 +205,7 @@ export function carvePocketIntoSolid(
         } catch (err) {
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
-                'offset.composer-failed',
+                'cannot-build',
                 'The offset could not be cut into the solid. Try again, or use a different distance.',
                 err instanceof Error ? err.message : String(err),
             );
@@ -226,14 +226,14 @@ export function carvePocketIntoSolid(
         const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
         if (distance < 0 && trial && nothingBehind(trial, corners[0], nn)) { // plan 101 Q8: nothing, or only what stands on the face, left
             if (beforeHeal) host.fromJSON(beforeHeal);
-            const said = offsetSaid('offset.face-too-far', { what: plain ? 'through' : 'emptied' }, env.formatDistance);
-            refuse(env, 'offset.face-too-far', said.message, said.detail);
+            const said = offsetSaid('offset/too-far', { what: plain ? 'through' : 'emptied' }, env.formatDistance);
+            refuse(env, 'too-far', said.message, said.detail);
             return false;
         }
     } catch (err) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
-            'offset.composer-failed',
+            'cannot-build',
             'The offset could not be cut into the solid. Try again, or use a different distance.',
             err instanceof Error ? err.message : String(err),
         );
@@ -242,7 +242,7 @@ export function carvePocketIntoSolid(
     if (!result?.mesh) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
-            'offset.composer-loading',
+            'loading',
             'The solid engine is still loading. Try the offset again in a moment.',
             '(polyhedral bridge not ready)',
         );
@@ -272,7 +272,7 @@ export function carvePocketIntoSolid(
  * a tube's 188 walls lean 0.057° from the axis it is pushed along) leaves
  * a wedge of the wall along the hole, a few thousandths thick at the far
  * end and nothing at the face: two faces at a 0.06° dihedral, a fold.
- * The push was refused (`offset.invalid-result`).
+ * The push was refused (`cannot-build`).
  * @internal
  */
 export function leaningWallFarCorners(host: HalfEdgeMesh, face: Face, corners: readonly Vector3[], nn: Vector3, travel: number): Vector3[] | null {

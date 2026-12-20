@@ -8,7 +8,7 @@
  * seams merged coplanar faces by their corners alone, so the groove was
  * merged into the floor on either side of it, and the floor took the
  * band's surface: "trimmed-rail boundary vertex … off the face's surface",
- * and the push refused `offset.carve-not-exact`.
+ * and the push refused `removes-solid`.
  *
  * The same groove, made directly: a block minus a rod (radius `r`) lying
  * along `x` past both its ends, its axis `d·r` above the block's top. What

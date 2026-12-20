@@ -2,7 +2,7 @@
  * Offset welds at the size of what it acts on with no weld set, as it does
  * under a host's weld (ADR-083 D2). It welded at the legacy 1e-4 whatever
  * its size: a box 10 µm across, its top pushed in 0.5 µm, was refused
- * (`offset.rejected`), though the same push at 1 m (5 cm) or 1 mm (50 µm)
+ * (`zero-distance`), though the same push at 1 m (5 cm) or 1 mm (50 µm)
  * commits. The same case at each scale must come out the same.
  */
 import { describe, expect, it } from 'vitest';

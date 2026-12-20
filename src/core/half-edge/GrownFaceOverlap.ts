@@ -79,8 +79,8 @@ function curvedRails(face: Face | undefined): boolean {
 export function laidRefusal(mesh: HalfEdgeMesh, faceId: string): { code: string; message: string } {
     const face = mesh.faces.get(faceId);
     return face && onOpenSheet(mesh, face)
-        ? { code: 'offset.sheet-wall-overlap', message: sentences(say('offset.sheet-wall-overlap')) }
-        : { code: 'offset.invalid-result', message: sentences(say('push.wall-on-wall')) };
+        ? { code: 'meets-wall', message: sentences(say('meets-wall#open-surface')) }
+        : { code: 'meets-wall', message: sentences(say('push.wall-on-wall')) };
 }
 
 /**
@@ -151,7 +151,7 @@ function loopVertices(start: HalfEdge): Vector3[] {
  * prism can be built, the carver is not loaded, or the Boolean refuses.
  * `declined.detail` is then set to why, when the fuse was tried on a loaded
  * carver: no exact prism, or the Boolean's refusal (the caller's typed
- * `offset.fuse-not-exact`). `swept`: where no prism is built on a curved
+ * `meets-wall`). `swept`: where no prism is built on a curved
  * face (a ruled wall of curved rails not pushed square to its rulings),
  * the volume the grown segment's top sweeps back to the face
  * ({@link sweptFreeform}), its surfaces kept (ABC 0007-00079111).

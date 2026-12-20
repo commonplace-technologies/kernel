@@ -128,7 +128,7 @@ describe('pathSweep verb', () => {
             const before = json(d.mesh);
             const r = await pathSweep(d.ctx, { profileFaceId: disc, pathEdgeIds: [...d.pathIds, arcEdge.id] });
             expect(r.ok).toBe(false);
-            expect(r.error?.code).toBe('sweep.curved-profile-path');
+            expect(r.error?.code).toBe('path-curve-kind');
             expect(r.error?.message).toMatch(/not supported/);
             expect(json(d.mesh)).toBe(before);
             expect(d.ctx.commandManager.canUndo()).toBe(false);
@@ -162,7 +162,7 @@ describe('pathSweep verb', () => {
 
         it('sweep.path-folds-back: the path turns straight back on itself', () => refuses(
             (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
-            'sweep.path-folds-back',
+            'path-folds-back',
             [new Vector3(0, 0, 2), new Vector3(4, 0, 2), new Vector3(2, 0, 2)],
         ));
 
@@ -172,7 +172,7 @@ describe('pathSweep verb', () => {
         // neighbors, which only the commit's check refused, untyped.
         it('sweep.walls-fold-flat: a stretch exactly as long as the profile reaches round the corner', () => refuses(
             (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
-            'sweep.walls-fold-flat',
+            'walls-fold-flat',
             [new Vector3(0, 0, 1), new Vector3(-1, 0, 1), new Vector3(-1, -0.5, 1)],
         ));
 
@@ -182,7 +182,7 @@ describe('pathSweep verb', () => {
         // check refused it, untyped.
         it('sweep.walls-fold-flat: a wall inside the turn shrunk to nothing', () => refuses(
             (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
-            'sweep.walls-fold-flat',
+            'walls-fold-flat',
             [new Vector3(0, 0, 2), new Vector3(0, 1.5, 2), new Vector3(0.5, 1.5, 2)],
         ));
 
@@ -191,7 +191,7 @@ describe('pathSweep verb', () => {
         // in the start cap's plane, one side running back along another.
         it('sweep.walls-fold-flat: a first stretch as long as the profile reaches round the corner after it', () => refuses(
             (d) => ({ profileFaceId: d.profileId, pathEdgeIds: d.pathIds }),
-            'sweep.walls-fold-flat',
+            'walls-fold-flat',
             [new Vector3(0, 0, 1), new Vector3(0, 0, 0.5), new Vector3(0, 1, 0.5), new Vector3(0.5, 2.5, 0.5)],
         ));
 

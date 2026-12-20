@@ -78,7 +78,7 @@ the kernel makes about paper surfaces do not hold on it.
 | `subtract`, `unite`, `intersect` against it | Exact when the exact Boolean makes the result (`value.engine` is `'exact'`): the patch is cut along its true intersection and stays a patch. Where the Boolean falls back, `value.faceted` counts the faces left as facets |
 | Measure (`massProperties`) | On the patch's own surface |
 | `unfold` | Never exact. With `exactOnly` it is refused (`not-exact`, `not-developable` or `failed`); without, it may be laid out in strips or gores with its stretch reported |
-| `offset` push or pull | A rigid shift of the patch along its facing direction, its shape unchanged, with straight side walls; refused (`offset.patch-push-refused`, `offset.carve-not-exact`) where that does not make a valid solid. Never a true offset surface |
+| `offset` push or pull | A rigid shift of the patch along its facing direction, its shape unchanged, with straight side walls; refused (`cannot-build`, `removes-solid`) where that does not make a valid solid. Never a true offset surface |
 | `fillet` on its edges | Refused |
 | `erase` | As on any face: erasing an edge takes the faces on it |
 
