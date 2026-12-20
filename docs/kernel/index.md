@@ -79,7 +79,7 @@ from its test corpus today:
 [STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md) and
 [DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md).
 
-The package README (`src/kernel/README.md`) has a first edit in a dozen
+The package README (`packages/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed
 (`npm run testbed:kernel`).
 
@@ -91,7 +91,7 @@ npm run docs:api:kernel
 
 writes the generated reference for all eight packages to
 `docs/api/kernel-reference/` (open its `index.html`). It is built from the
-packages' own entries (`src/kernel/index.ts`, `src/kernel-step/index.ts`
+packages' own entries (`packages/kernel/src/kernel/index.ts`, `packages/kernel-step/src/index.ts`
 and the rest) and their doc comments, so it lists exactly what a package
 user can import.
 

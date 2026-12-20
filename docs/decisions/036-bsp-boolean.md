@@ -61,6 +61,6 @@ T-junction zip and coplanar resolve; ADR-133 says how it scales.
 
 ## In the code
 
-- `src/core/bsp/MeshBoolean.ts`, `src/core/bsp/BspTree.ts`, `src/core/bsp/LazyBspTree.ts`, `src/core/bsp/Classify.ts`, `src/core/bsp/Recombine.ts`
-- `src/core/bsp/TessellationGateway.ts`, `src/core/bsp/VertexWeld.ts`, `src/core/bsp/ResolveTJunctions.ts`, `src/core/bsp/CoplanarResolve.ts`, `src/core/bsp/AssembleBrep.ts`
-- `src/core/bsp/TrimmedRailRefit.ts`, `src/core/bsp/TrimmedPatchRefit.ts`, `src/core/bsp/FaceRetag.ts`
+- `packages/kernel/src/core/bsp/MeshBoolean.ts`, `packages/kernel/src/core/bsp/BspTree.ts`, `packages/kernel/src/core/bsp/LazyBspTree.ts`, `packages/kernel/src/core/bsp/Classify.ts`, `packages/kernel/src/core/bsp/Recombine.ts`
+- `packages/kernel/src/core/bsp/TessellationGateway.ts`, `packages/kernel/src/core/bsp/VertexWeld.ts`, `packages/kernel/src/core/bsp/ResolveTJunctions.ts`, `packages/kernel/src/core/bsp/CoplanarResolve.ts`, `packages/kernel/src/core/bsp/AssembleBrep.ts`
+- `packages/kernel/src/core/bsp/TrimmedRailRefit.ts`, `packages/kernel/src/core/bsp/TrimmedPatchRefit.ts`, `packages/kernel/src/core/bsp/FaceRetag.ts`

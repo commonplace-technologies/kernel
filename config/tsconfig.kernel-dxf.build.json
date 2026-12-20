@@ -9,7 +9,7 @@
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "rootDir": "../src",
+    "rootDir": "../",
     "outDir": "../dist-kernel-dxf/types"
   }
 }

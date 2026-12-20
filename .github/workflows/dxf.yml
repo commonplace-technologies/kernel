@@ -1,5 +1,5 @@
 # The DXF files kernel-dxf writes, checked by an independent reader on
-# every pull request: src/core/io/dxf-file/dxf.test.ts writes its files
+# every pull request: packages/kernel-dxf/src/dxf.test.ts writes its files
 # with what each should hold, and scripts/dxf/check.py reads them with
 # ezdxf (https://ezdxf.mozman.at) in its strict reader, audits them, and
 # checks every entity. About a minute.
@@ -41,7 +41,7 @@ jobs:
       - name: Write the files
         env:
           DXF_CHECK_DIR: ${{ runner.temp }}/dxf
-        run: npx vitest run src/core/io/dxf-file/dxf.test.ts
+        run: npx vitest run packages/kernel-dxf/src/dxf.test.ts
 
       - name: Read them with ezdxf
         run: python scripts/dxf/check.py "${{ runner.temp }}/dxf"

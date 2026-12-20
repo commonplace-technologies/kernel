@@ -1,5 +1,5 @@
 (* ADR-036 / ADR-118 exact-predicate reference signs: prints the grids of
-   src/core/math/oracle/predicates.wolfram.json. The offsets 237 and -482 put the predicate's
+   packages/kernel/src/core/math/oracle/predicates.wolfram.json. The offsets 237 and -482 put the predicate's
    zero through the middle of its grid (found by solving for the zero at i = j = 32).
    Each grid moves one point by whole ulps, u = 2^-53 (an ulp of numbers in [0.5, 1)), about a spot
    where the predicate is zero or nearly so, and records the sign of the exact determinant of the
