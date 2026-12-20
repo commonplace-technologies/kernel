@@ -59,7 +59,7 @@ import {
 import { PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis';
 import { DISTINCT_ROOT_PARAM, FIRST_FLATNESS_REL, NEWTON_FD_STEP, PARAM_STEP_STALL, ROUNDING_ZERO } from './tolerances/math';
 import { CENTRAL_DIFF_STEP } from './tolerances/shared';
-import { findOverlaps, projectOnto, togetherBeside } from './CurveOverlapSearch';
+import { findOverlaps, mergeContactRuns, projectOnto, togetherBeside } from './CurveOverlapSearch';
 import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
@@ -1342,7 +1342,7 @@ function solveAtResolution(
             gap: r.gap,
         });
     }
-    return dedupeCrossings(roots, tol);
+    return mergeContactRuns((t) => A.at(t), (t) => B.at(t), dedupeCrossings(roots, tol), tol);
 }
 
 /** Two resolutions agree: the same number of crossings, pairwise within `tol`, with the same flags. */
