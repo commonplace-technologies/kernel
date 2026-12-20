@@ -33,9 +33,10 @@ const wrap2Pi = (x: number): number => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 
  * samples between its ends, the shortest first. With none clear and each
  * end one vertex (a whole circle's), the nearest `θ` whose meridian is
  * clear between the ends' `m` (a few steps into the clear run) is offered
- * to `reseat`, which moves both vertices there or says it cannot (a tube's
- * wall through a row of holes in line with its circles' vertices: ABC
- * 00064770); with no pair lined up and neither vertex's own meridian clear,
+ * to `reseat`, which moves both vertices there, or gives the two it cut
+ * into the circles there where they cannot move (ABC 00067966), or says it
+ * cannot (a tube's wall through a row of holes in line with its circles'
+ * vertices: ABC 00064770); with no pair lined up and neither vertex's own meridian clear,
  * the same, from the near vertex's `θ` on (ABC 0007 00079111); with one
  * clear, `null`, for the caller to move the other vertex there. Else the first pair `lined` accepts, as before; else `null`. `at(v)` is vertex `v`'s place,
  * `angTol` how far off the meridian (radians) a loop point is on it.
@@ -49,7 +50,7 @@ export function bandSeamPair(
     up: boolean,
     periodicM: boolean,
     angTol: number,
-    reseat?: (theta: number) => boolean,
+    reseat?: (theta: number) => boolean | [number, number],
 ): [number, number] | null {
     const pairs: { a: number; b: number; span: number }[] = [];
     let first: [number, number] | null = null;
@@ -89,7 +90,8 @@ export function bandSeamPair(
             while (hi - lo < N - 1 && clearAt(lo - 1)) lo--;
             // A few steps into the run from the side found first, or its middle where it is narrower than that.
             const mid = (lo + hi) / 2, into = j0 >= 0 ? Math.min(j0 + RESEAT_MARGIN, mid) : Math.max(j0 - RESEAT_MARGIN, mid);
-            if (reseat(thetaAt(hi - lo >= 2 * RESEAT_MARGIN ? into : mid))) return [starts[0][0], starts[1][0]];
+            const moved = reseat(thetaAt(hi - lo >= 2 * RESEAT_MARGIN ? into : mid));
+            if (moved) return moved === true ? [starts[0][0], starts[1][0]] : moved;
             return first;
         }
     }
