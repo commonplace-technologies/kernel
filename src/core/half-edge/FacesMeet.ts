@@ -1,51 +1,39 @@
 /**
- * Validator rule 45: two faces of a mesh that share no edge do not meet.
- * A Boolean, an imprint or a push can leave two faces touching or passing
- * through each other where no edge holds the contact (a corner edge left
- * a hair from a wall it shares no edge with), and every other rule reads
- * one face, one loop or one ring at a time, so the mesh validates. The
- * rule follows the checker springrep describes in its design notes (MIT OR
- * Apache-2.0): every pair of faces whose boxes meet is searched, and a
- * contact no edge or vertex of both holds is reported.
+ * Validator rule 45: two faces of one shell that share no edge do not
+ * pass through each other. A Boolean, an imprint or a push can leave two
+ * faces crossing where no edge holds the crossing, and every other rule
+ * reads one face, one loop or one ring at a time, so the mesh validates.
+ * The search follows the checker springrep describes in its design notes
+ * (MIT OR Apache-2.0): every pair of faces whose boxes meet is read.
  *
- * Two shells placed on each other are valid and separate (ADR-034 row 4),
- * so only faces of one connected component (vertices joined by edges)
- * are read against each other, as rule 36 reads.
+ * A touch is not reported. Two faces may touch at a point or along a line
+ * with no edge of one at the other (#648: the touch is kept and never
+ * shared, each side keeping its own surface, as at a point under ADR-110
+ * ruling 5). Two shells placed on each other are separate (ADR-034 row
+ * 4), so only faces of one connected component (vertices joined by
+ * edges) are read against each other, as rule 36 reads.
  *
- * Two readings, on each pair of faces with no edge in common:
+ * A crossing is a triangle of one face's fill passing through one of the
+ * other's (Möller's plane-span test, `SurfaceSelfCrossing.trianglesCross`)
+ * deeper than the weld band (`relativeCoincidenceTolerance`, as rule 36
+ * reads) and the two fills' chord sag together, so a chord cutting under
+ * a curved surface never reads as one. The sag is read on the face's own
+ * surface (`distanceToRailSurface`); a face whose surface cannot be read
+ * is left out, so the rule never reports a crossing it cannot measure.
+ * Triangles at a corner of both faces (a vertex they share, or two of
+ * theirs within the model's linear tolerance: a solid pinched at a
+ * corner) are not read: there a curved face's chord can cross the other
+ * face's plane where the surface does not (OCCT ZG4, B less A).
  *
- * - **Touch.** A point of an edge of one face, sampled along the edge,
- *   lies within the band of the other face's surface and inside its
- *   region, away from every vertex the two faces share. The distance to
- *   a curved surface is the surface's own (`distanceToRailSurface`); the
- *   region is read on the face's triangulation. A corner of both faces
- *   (a vertex they share, or two of theirs at one point: a solid pinched
- *   at a corner, ADR-110 ruling 5) holds the contact there; two corners
- *   within the model's linear tolerance (`LINEAR_REL` of its size) are one.
- * - **Crossing.** A triangle of one face's triangulation passes through
- *   a triangle of the other's (Möller's plane-span test,
- *   `SurfaceSelfCrossing.trianglesCross`), deeper than the band and the
- *   two triangulations' chord sag together, so a chord cutting under a
- *   curved surface never reads as a crossing.
- *
- * The band is the weld band (`relativeCoincidenceTolerance`, as rule 36
- * reads), widened at a tolerant edge or vertex by its tolerance (ADR-126
- * D4). A face whose surface cannot be read (a kind `distanceToRailSurface`
- * does not invert, or its grid code not loaded) is left out: the rule
- * never reports a contact it cannot measure.
- *
- * Opt-in (`validateMesh`'s `checkFacesMeet`): it reads every face pair
- * whose boxes meet, so its cost is measured on the corpus before it runs
- * by default.
+ * Opt-in (`validateMesh`'s `checkFacesMeet`).
  * @internal
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { distanceToRailSurface } from './RailSurfaceDistance';
-import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { trianglesCross } from './SurfaceSelfCrossing';
-import { edgeTolerance, vertexTolerance } from './TouchBand';
+import { vertexTolerance } from './TouchBand';
 import { LINEAR_REL, relativeCoincidenceTolerance, scaleFor } from '../math/ScaleRelativeTolerance';
 import { registerFacesMeetImpl, type FacesMeetImpl } from './FacesMeetCore';
 
@@ -55,14 +43,11 @@ const SAG_SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 
 /** At most this many triangles of a face are read for its sag. */
 const SAG_TRIANGLES = 32;
 
-/** Samples read along each edge, ends included. */
-const EDGE_SAMPLES = 9;
-
 interface FaceRead {
     face: Face;
     /** Nine numbers a triangle. */
     tris: Float64Array;
-    /** The farthest a triangle's centroid lies off the face's surface. */
+    /** The farthest the fill was read off the face's surface. */
     sag: number;
     lo: Vector3;
     hi: Vector3;
@@ -76,21 +61,6 @@ function boundary(mesh: HalfEdgeMesh, face: Face): HalfEdge[] {
     } catch {
         return [];
     }
-}
-
-/** Distance from `p` to `face`'s surface: its plane, or its curved surface's own; `null` when it cannot be read. */
-function surfaceDistance(mesh: HalfEdgeMesh, face: Face, tris: Float64Array, p: Vector3): number | null {
-    if (face.surface.kind !== 'planar') return distanceToRailSurface(mesh, face, p);
-    // The plane of the largest triangle.
-    let best = -1, n = new Vector3(), o = new Vector3();
-    for (let i = 0; i + 9 <= tris.length; i += 9) {
-        const a = new Vector3(tris[i], tris[i + 1], tris[i + 2]);
-        const c = new Vector3(tris[i + 3] - a.x, tris[i + 4] - a.y, tris[i + 5] - a.z)
-            .cross(new Vector3(tris[i + 6] - a.x, tris[i + 7] - a.y, tris[i + 8] - a.z));
-        const area = c.length();
-        if (area > best) { best = area; n = c.multiplyScalar(1 / area); o = a; }
-    }
-    return best > 0 ? Math.abs(n.dot(p.clone().sub(o))) : null;
 }
 
 function readFace(mesh: HalfEdgeMesh, face: Face): FaceRead | null {
@@ -130,50 +100,10 @@ function readFace(mesh: HalfEdgeMesh, face: Face): FaceRead | null {
     return { face, tris, sag, lo, hi, edges, vertices };
 }
 
-/** Distance from `p` to triangle `i` of `P` (Ericson, closest point on a triangle). */
-function triangleDistance(P: Float64Array, i: number, p: Vector3): number {
-    const a = new Vector3(P[i], P[i + 1], P[i + 2]), b = new Vector3(P[i + 3], P[i + 4], P[i + 5]), c = new Vector3(P[i + 6], P[i + 7], P[i + 8]);
-    const ab = b.clone().sub(a), ac = c.clone().sub(a), ap = p.clone().sub(a);
-    const d1 = ab.dot(ap), d2 = ac.dot(ap);
-    if (d1 <= 0 && d2 <= 0) return p.distanceTo(a);
-    const bp = p.clone().sub(b), d3 = ab.dot(bp), d4 = ac.dot(bp);
-    if (d3 >= 0 && d4 <= d3) return p.distanceTo(b);
-    const vc = d1 * d4 - d3 * d2;
-    if (vc <= 0 && d1 >= 0 && d3 <= 0) return p.distanceTo(a.clone().addScaledVector(ab, d1 / (d1 - d3)));
-    const cp = p.clone().sub(c), d5 = ab.dot(cp), d6 = ac.dot(cp);
-    if (d6 >= 0 && d5 <= d6) return p.distanceTo(c);
-    const vb = d5 * d2 - d1 * d6;
-    if (vb <= 0 && d2 >= 0 && d6 <= 0) return p.distanceTo(a.clone().addScaledVector(ac, d2 / (d2 - d6)));
-    const va = d3 * d6 - d5 * d4;
-    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return p.distanceTo(b.clone().addScaledVector(c.clone().sub(b), (d4 - d3) / (d4 - d3 + d5 - d6)));
-    const denom = 1 / (va + vb + vc);
-    return p.distanceTo(a.clone().addScaledVector(ab, vb * denom).addScaledVector(ac, vc * denom));
-}
-
 function overlaps(f: FaceRead, g: FaceRead, pad: number): boolean {
     return f.lo.x - pad <= g.hi.x && g.lo.x - pad <= f.hi.x
         && f.lo.y - pad <= g.hi.y && g.lo.y - pad <= f.hi.y
         && f.lo.z - pad <= g.hi.z && g.lo.z - pad <= f.hi.z;
-}
-
-/** A point of an edge of `f` touching `g` away from their shared vertices, or `null`. */
-function touch(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, shared: readonly Vertex[], band: number, corner: number): Vector3 | null {
-    const seen = new Set<HalfEdge>();
-    for (const h of f.edges) {
-        if (seen.has(h) || !h.twin || g.edges.has(h)) continue;
-        seen.add(h); seen.add(h.twin);
-        const reach = band + edgeTolerance(h) + Math.max(vertexTolerance(h.vertex), vertexTolerance(h.twin.vertex));
-        for (const p of sampleHalfEdgeUniform(h, EDGE_SAMPLES, mesh)) {
-            if (p.x < g.lo.x - reach || p.x > g.hi.x + reach || p.y < g.lo.y - reach || p.y > g.hi.y + reach || p.z < g.lo.z - reach || p.z > g.hi.z + reach) continue;
-            if (shared.some((v) => p.distanceTo(v.position) <= corner + reach + vertexTolerance(v))) continue;
-            const d = surfaceDistance(mesh, g.face, g.tris, p);
-            if (d === null || d > reach) continue;
-            let inside = false;
-            for (let i = 0; i + 9 <= g.tris.length && !inside; i += 9) inside = triangleDistance(g.tris, i, p) <= reach + g.sag;
-            if (inside) return p;
-        }
-    }
-    return null;
 }
 
 /** Whether the triangle at `at` of `P` has a corner within `reach` of one of `corners`. */
@@ -186,13 +116,10 @@ function nearCorner(P: Float64Array, at: number, corners: readonly Vertex[], rea
 }
 
 /**
- * Whether a triangle of `f` passes through one of `g` deeper than `depth`.
- * A pair with a corner at a corner of both faces is not read: there the
- * chords leave the surfaces at an angle, and a chord of a curved face
- * leaving the shared corner can cross the other face's plane where the
- * surface does not (OCCT ZG4, B less A: a cylinder wall meeting a flat
- * face at one corner, its chord across the face's plane for 3e-3 where
- * the wall rises off it from the corner).
+ * Whether a triangle of `f` passes through one of `g` deeper than `depth`,
+ * leaving out triangles with a corner within `reach` of `corners` (OCCT
+ * ZG4, B less A: a cylinder wall meeting a flat face at one corner, its
+ * chord across the face's plane for 3e-3 where the wall rises off it).
  */
 function crosses(f: FaceRead, g: FaceRead, depth: number, corners: readonly Vertex[], reach: number): boolean {
     // Only the triangles of each inside the other face's box.
@@ -223,8 +150,8 @@ function crosses(f: FaceRead, g: FaceRead, depth: number, corners: readonly Vert
 }
 
 /**
- * Rule 45: every pair of faces of `mesh` that share no edge and meet,
- * one message each.
+ * Rule 45: every pair of faces of one shell of `mesh` that share no edge
+ * and pass through each other, one message each.
  * @internal
  */
 export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number } = {}): string[] {
@@ -260,15 +187,9 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number } = {})
             if (g.lo.x - pad > f.hi.x) break;
             if (!overlaps(f, g, pad) || shellOf(f) !== shellOf(g)) continue;
             if ([...f.edges].some((h) => g.edges.has(h))) continue;
-            // A corner of both: a vertex they share, or two at one point (a
-            // solid pinched at a corner stays one, ADR-110 ruling 5).
+            // A corner of both: a vertex they share, or two at one point.
             const shared = [...f.vertices].filter((v) => g.vertices.has(v)
                 || [...g.vertices].some((w) => w.position.distanceTo(v.position) <= corner + vertexTolerance(v) + vertexTolerance(w)));
-            const p = touch(mesh, f, g, shared, band, corner) ?? touch(mesh, g, f, shared, band, corner);
-            if (p) {
-                errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and touch at (${p.toArray().map((x) => x.toPrecision(9)).join(', ')}) (rule 45)`);
-                continue;
-            }
             if (crosses(f, g, pad, shared, corner)) errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and pass through each other (rule 45)`);
         }
     }

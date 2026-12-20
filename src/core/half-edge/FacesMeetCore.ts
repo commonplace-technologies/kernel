@@ -1,6 +1,7 @@
 /**
  * The eager seam of validator rule 45 (`FacesMeet.ts`, off the
- * first-paint path): two faces that share no edge do not meet.
+ * first-paint path): two faces that share no edge do not pass through
+ * each other.
  *
  * The rule is opt-in (`validateMesh`'s `checkFacesMeet`), and its reading
  * lives in its own chunk, loaded on first use. Until it has loaded the
@@ -17,7 +18,7 @@ import { kernelPart } from '../kernelPart';
  * @internal
  */
 export interface FacesMeetImpl {
-    /** Rule 45's messages, one per pair of faces that share no edge and meet. */
+    /** Rule 45's messages, one per pair of faces that share no edge and pass through each other. */
     checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number }): string[];
 }
 
