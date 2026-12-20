@@ -5,7 +5,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import type { SolidClassification, SolidSide } from './ExactSolidClassify';
 
@@ -13,7 +13,11 @@ import type { SolidClassification, SolidSide } from './ExactSolidClassify';
  * @internal */
 export type Classify = ((mesh: HalfEdgeMesh, p: Vector3) => SolidClassification) & {
     /** The imprint's weld, and whether a point lies within it of an operand's boundary (`onWithinWeld`). */
-    weld?: { tol: number; on: (mesh: HalfEdgeMesh, p: Vector3) => boolean };
+    weld?: {
+        tol: number; on: (mesh: HalfEdgeMesh, p: Vector3) => boolean;
+        /** Whether a vertex of one operand lies on `mesh`'s boundary: the coincidence record's answer (ADR-309 D4). */
+        vertex?: (mesh: HalfEdgeMesh, v: Vertex) => boolean;
+    };
 };
 
 /**

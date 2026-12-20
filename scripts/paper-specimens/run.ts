@@ -168,7 +168,7 @@ for (const s of SPECIMENS) {
     const fitSeconds = (performance.now() - t0) / 1000;
     if (!fit.ok) { console.log(`${s.name}: refused ${fit.error.code}: ${fit.error.message}`); records.push({ name: s.name, refused: fit.error }); continue; }
     // Glued seams fold where both sides lay flat within 0.1 mm, unless that makes a part too big for a page.
-    const layOut = (fold: boolean) => paperModel(fit.mesh, undefined, {
+    const layOut = (fold: boolean) => paperModel(fit.model, undefined, {
         paper: { size: 'Letter', orientation: 'portrait' }, scale: 1, ...(fold ? { foldGlued: { within: 0.1 * MM } } : {}),
     });
     let model = layOut(true);

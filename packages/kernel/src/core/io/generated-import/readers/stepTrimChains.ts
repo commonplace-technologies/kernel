@@ -80,10 +80,12 @@ export const wrapInto = (x: number, a: number, b: number): number => a + ((((x -
  * ABC 00061778), and its distance. In a direction the
  * surface closes round (`closed`), a step past the domain's end comes in
  * at the other: clamped there, a point just across the seam from the
- * start is never reached.
+ * start is never reached. A caller that needs no distance past `cap` (its
+ * result counts only within it) passes it: the finer grids then look only
+ * where the surface could come nearer than it.
  * @internal
  */
-export function invertOn(s: ImportNurbsSurface, p: Vec3, guess?: [number, number], closed: readonly [boolean, boolean] = [false, false]): { uv: [number, number]; d: number } {
+export function invertOn(s: ImportNurbsSurface, p: Vec3, guess?: [number, number], closed: readonly [boolean, boolean] = [false, false], cap = Infinity): { uv: [number, number]; d: number } {
     if (guess) return newtonOn(s, p, guess[0], guess[1], closed);
     const [u0, u1, v0, v1] = nurbsDomain(s);
     let best = fromGrid(s, p, STEP_INVERT_GRID, closed);
@@ -92,7 +94,7 @@ export function invertOn(s: ImportNurbsSurface, p: Vec3, guess?: [number, number
     for (const c of s.controls) { lo = [Math.min(lo[0], c[0]), Math.min(lo[1], c[1]), Math.min(lo[2], c[2])]; hi = [Math.max(hi[0], c[0]), Math.max(hi[1], c[1]), Math.max(hi[2], c[2])]; }
     const near = APPROXIMATION_REL * dist(lo, hi);
     for (let n = STEP_INVERT_GRID * STEP_INVERT_REFINE, k = 0; best.d > near && k < 2; n *= STEP_INVERT_REFINE, k++) {
-        const fine = fromGrid(s, p, n, closed);
+        const fine = fromGrid(s, p, n, closed, Math.min(best.d, cap));
         if (fine.d < best.d) best = fine;
     }
     // Still missed: the surface runs most of its way in a sliver of its domain (knots crowded at one end, ABC
@@ -100,7 +102,7 @@ export function invertOn(s: ImportNurbsSurface, p: Vec3, guess?: [number, number
     // No larger than the finest even grid.
     const us = spanGrid(s.knotsU, u0, u1), vs = spanGrid(s.knotsV, v0, v1), finest = STEP_INVERT_GRID * STEP_INVERT_REFINE ** 2 + 1;
     if (best.d > near && us.length * vs.length <= finest * finest) {
-        const fine = fromGrid(s, p, [us, vs], closed);
+        const fine = fromGrid(s, p, [us, vs], closed, Math.min(best.d, cap));
         if (fine.d < best.d) best = fine;
     }
     return best;
@@ -116,14 +118,21 @@ function spanGrid(knots: readonly number[], t0: number, t1: number): number[] {
  * Gauss–Newton from each of the best few local minima of a grid (`N` ×
  * `N` even steps, or the given parameters), the nearest result kept.
  */
-function fromGrid(s: ImportNurbsSurface, p: Vec3, grid0: number | readonly [readonly number[], readonly number[]], closed: readonly [boolean, boolean]): { uv: [number, number]; d: number } {
+function fromGrid(s: ImportNurbsSurface, p: Vec3, grid0: number | readonly [readonly number[], readonly number[]], closed: readonly [boolean, boolean], bound = Infinity): { uv: [number, number]; d: number } {
     const [u0, u1, v0, v1] = nurbsDomain(s);
     const even = (N: number, t0: number, t1: number) => Array.from({ length: N + 1 }, (_, i) => t0 + ((t1 - t0) * i) / N);
     const [us, vs] = typeof grid0 === 'number' ? [even(grid0, u0, u1), even(grid0, v0, v1)] : grid0;
     const NU = us.length - 1, NV = vs.length - 1;
     const grid: number[] = [];
     const at = (a: number, b: number): [number, number] => [us[a], vs[b]];
-    for (let a = 0; a <= NU; a++) for (let b = 0; b <= NV; b++) grid.push(dist(nurbsSurfacePointInto(s, us[a], vs[b], NEWTON_A), p));
+    const pts = typeof grid0 === 'number' ? surfaceGrid(s, grid0, us, vs) : null;
+    // Below a distance already found, only the knot spans whose control net comes nearer than it can hold a nearer
+    // point (a NURBS patch lies in the hull of its controls): the grid points of the others are not evaluated.
+    const far = Number.isFinite(bound) && !pts ? spanFar(s, p, bound, us, vs) : null;
+    for (let a = 0, k = 0; a <= NU; a++) for (let b = 0; b <= NV; b++, k += 3) {
+        grid.push(pts ? hypot3(pts[k] - p[0], pts[k + 1] - p[1], pts[k + 2] - p[2])
+            : far?.(a, b) ? Infinity : dist(nurbsSurfacePointInto(s, us[a], vs[b], NEWTON_A), p));
+    }
     const g = (a: number, b: number) => grid[a * (NV + 1) + b];
     const minima: { a: number; b: number; d: number }[] = [];
     for (let a = 0; a <= NU; a++) for (let b = 0; b <= NV; b++) {
@@ -136,12 +145,77 @@ function fromGrid(s: ImportNurbsSurface, p: Vec3, grid0: number | readonly [read
         if (low) minima.push({ a, b, d });
     }
     minima.sort((x, y) => x.d - y.d);
+    if (minima.length && !Number.isFinite(minima[0].d)) return { uv: at(minima[0].a, minima[0].b), d: Infinity };
     let best: { uv: [number, number]; d: number } | undefined;
     for (const m of minima.slice(0, STEP_INVERT_SEEDS)) {
+        if (!Number.isFinite(m.d)) break;
         const r = newtonOn(s, p, ...at(m.a, m.b), closed);
         if (!best || r.d < best.d) best = r;
     }
     return best!;
+}
+
+/**
+ * A surface's points on an even grid of `n` steps each way, kept for the surface: every point of a face's edges
+ * is inverted onto it from the same grid, and evaluating that grid again for each was most of a large NURBS
+ * part's read (ABC 0007 75507). Only grids up to {@link STEP_INVERT_GRID} × {@link STEP_INVERT_REFINE} are kept
+ * (about 100 KB a surface); a finer one is evaluated each time.
+ */
+const SURFACE_GRIDS = new WeakMap<ImportNurbsSurface, Map<number, Float64Array>>();
+function surfaceGrid(s: ImportNurbsSurface, n: number, us: readonly number[], vs: readonly number[]): Float64Array | null {
+    if (n > STEP_INVERT_GRID * STEP_INVERT_REFINE) return null;
+    let byN = SURFACE_GRIDS.get(s);
+    if (!byN) SURFACE_GRIDS.set(s, (byN = new Map()));
+    let g = byN.get(n);
+    if (!g) {
+        g = new Float64Array(us.length * vs.length * 3);
+        for (let a = 0, k = 0; a < us.length; a++) for (let b = 0; b < vs.length; b++, k += 3) {
+            const q = nurbsSurfacePointInto(s, us[a], vs[b], NEWTON_A);
+            g[k] = q[0]; g[k + 1] = q[1]; g[k + 2] = q[2];
+        }
+        byN.set(n, g);
+    }
+    return g;
+}
+
+/** Each knot span's control-net box of a surface (`[lo, hi]` × 3 per span, `u` spans outer), kept for the surface. */
+const SPAN_BOXES = new WeakMap<ImportNurbsSurface, Float64Array>();
+function spanBoxes(s: ImportNurbsSurface): Float64Array {
+    let boxes = SPAN_BOXES.get(s);
+    if (boxes) return boxes;
+    const nu = s.countU - s.degreeU, nv = s.countV - s.degreeV;
+    boxes = new Float64Array(nu * nv * 6);
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+        const o = (i * nv + j) * 6;
+        boxes.fill(Infinity, o, o + 3); boxes.fill(-Infinity, o + 3, o + 6);
+        for (let a = i; a <= i + s.degreeU; a++) for (let b = j; b <= j + s.degreeV; b++) {
+            const c = s.controls[a * s.countV + b];
+            for (let x = 0; x < 3; x++) { boxes[o + x] = Math.min(boxes[o + x], c[x]); boxes[o + 3 + x] = Math.max(boxes[o + 3 + x], c[x]); }
+        }
+    }
+    SPAN_BOXES.set(s, boxes);
+    return boxes;
+}
+
+/** The span of `knots` (degree `deg`, `count` controls) that holds `t`, counted from 0. */
+function spanOf(knots: readonly number[], deg: number, count: number, t: number): number {
+    let lo = deg, hi = count - 1;
+    if (t >= knots[hi]) return hi - deg;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (knots[m] <= t) lo = m; else hi = m - 1; }
+    return lo - deg;
+}
+
+/** Whether the grid point `(us[a], vs[b])` lies in a knot span whose control-net box is `bound` or more from `p`. Null when weights are not all positive (the hull property needs them). */
+function spanFar(s: ImportNurbsSurface, p: Vec3, bound: number, us: readonly number[], vs: readonly number[]): ((a: number, b: number) => boolean) | null {
+    if (!s.weights.every((w) => w > 0)) return null;
+    const boxes = spanBoxes(s), nv = s.countV - s.degreeV;
+    const iu = us.map((u) => spanOf(s.knotsU, s.degreeU, s.countU, u)), iv = vs.map((v) => spanOf(s.knotsV, s.degreeV, s.countV, v));
+    return (a, b) => {
+        const o = (iu[a] * nv + iv[b]) * 6;
+        let d2 = 0;
+        for (let x = 0; x < 3; x++) { const e = Math.max(boxes[o + x] - p[x], 0, p[x] - boxes[o + 3 + x]); d2 += e * e; }
+        return d2 >= bound * bound;
+    };
 }
 
 /** Gauss–Newton on `s` toward `p` from `(u, v)` ({@link invertOn}). */
@@ -216,8 +290,8 @@ export function offSurface(s: ImportNurbsSurface, c: Pick<ShellEdgeCurve, 'domai
     let worst = 0, last: [number, number] | undefined;
     for (const t of at) {
         const p = c.pointAt(t) as Vec3;
-        let r = invertOn(s, p, last);
-        if (last && r.d > Math.min(cap, Math.max(known, worst))) { const g = invertOn(s, p); if (g.d < r.d) r = g; }
+        let r = invertOn(s, p, last, undefined, cap);
+        if (last && r.d > Math.min(cap, Math.max(known, worst))) { const g = invertOn(s, p, undefined, undefined, cap); if (g.d < r.d) r = g; }
         last = r.uv;
         if (r.d <= cap) worst = Math.max(worst, r.d);
     }

@@ -23,7 +23,7 @@
  * ruled face) flat over its dense boundary.
  * @internal
  */
-import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { RimSampler } from './RimSampler';
 import { faceRoute, sampleFace, sampleFilledStripFace, samplePlanarFace, type FaceRoute } from './FaceSamplers';
 import type { SampledFace } from './SampledFace';
@@ -87,28 +87,11 @@ function emit(mesh: HalfEdgeMesh, deviation: ChordDeviation, faceFilter?: Readon
     const edgeSampleIndices = new Map<string, number[]>();
     for (const face of mesh.faces.values()) {
         if (faceFilter && !faceFilter.has(face.id)) continue;
-        let route: FaceRoute | null = null;
-        let sampled: SampledFace | null = null;
-        try {
-            route = faceRoute(mesh, face, sampler);
-            sampled = sampleFace(mesh, face, route, sampler);
-        } catch (err) {
-            if (!(err instanceof BooleanTessellationRejection)) throw err;
-            // A holed strip whose holes will not trim comes out filled,
-            // and says so; anything else, flat over its boundary.
-            if (route?.kind === 'strip' && face.innerLoops.length > 0) {
-                sampled = sampleFilledStripFace(face, sampler);
-                if (sampled) holeFilledFaceIds.add(face.id);
-            } else {
-                route = null;
-            }
-        }
-        if (!sampled && route?.kind !== 'planar') {
-            sampled = samplePlanarFace(mesh, face, sampler);
-            route = null;
-        }
-        if (!sampled) continue;
-        if (route && route.kind !== 'planar') curvedFaceIds.add(face.id);
+        const one = sampleCoreFace(mesh, face, sampler);
+        if (!one) continue;
+        const { sampled } = one;
+        if (one.holeFilled) holeFilledFaceIds.add(face.id);
+        if (one.curved) curvedFaceIds.add(face.id);
         const local = sampled.positions.map((p) => indexOf(p.x, p.y, p.z));
         const t = sampled.triangles;
         for (let k = 0; k < t.length; k += 3) {
@@ -125,4 +108,42 @@ function emit(mesh: HalfEdgeMesh, deviation: ChordDeviation, faceFilter?: Readon
         }
     }
     return { positions, tris, triFaces, curvedFaceIds, holeFilledFaceIds, edgeSampleIndices };
+}
+
+/**
+ * One face sampled by the tessellation core, routed as every emitter
+ * routes it: by its own route, a holed strip whose holes will not trim
+ * filled (`holeFilled`), anything else that refuses flat over its
+ * boundary. `curved` when it came off a curved route. `null` when nothing
+ * samples it.
+ * @internal
+ */
+export function sampleCoreFace(
+    mesh: HalfEdgeMesh,
+    face: Face,
+    sampler: RimSampler,
+): { sampled: SampledFace; curved: boolean; holeFilled: boolean } | null {
+    let route: FaceRoute | null = null;
+    let sampled: SampledFace | null = null;
+    let holeFilled = false;
+    try {
+        route = faceRoute(mesh, face, sampler);
+        sampled = sampleFace(mesh, face, route, sampler);
+    } catch (err) {
+        if (!(err instanceof BooleanTessellationRejection)) throw err;
+        // A holed strip whose holes will not trim comes out filled, and
+        // says so; anything else, flat over its boundary.
+        if (route?.kind === 'strip' && face.innerLoops.length > 0) {
+            sampled = sampleFilledStripFace(face, sampler);
+            holeFilled = sampled !== null;
+        } else {
+            route = null;
+        }
+    }
+    if (!sampled && route?.kind !== 'planar') {
+        sampled = samplePlanarFace(mesh, face, sampler);
+        route = null;
+    }
+    if (!sampled) return null;
+    return { sampled, curved: !!route && route.kind !== 'planar', holeFilled };
 }
