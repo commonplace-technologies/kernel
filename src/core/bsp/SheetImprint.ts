@@ -47,7 +47,7 @@ import { faceFillTriangles } from '../half-edge/FaceFillTriangles';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { tessellateMeshForBsp } from './TessellationGateway';
 import { buildBspTree, classifyPointAgainstBspTree, type BspNode } from './BspTree';
-import { sheetFacesOnResult } from './SheetFaceOnResult';
+import { edgeRunsInFace, sheetFacesOnResult } from './SheetFaceOnResult';
 
 /**
  * What cuts a part's sheets before they are carried: the solids inside
@@ -460,6 +460,8 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
             const tol = TOLERANCES.booleanTessellationChord * scaleOf(c);
             if (within(freeBefore, c, tol)) continue;
             for (const t of seatsFirst(c, targets, atVertex)) {
+                // After a stacked face went, its sheet stays off a result edge lying in another face (the result touches itself there).
+                if (stacked.length > 0 && edgeRunsInFace(mesh, t, live, tol)) continue;
                 const pair = `${c.curve.type}|${t.curve.type}`;
                 if (pair === 'line|line' && movesResultCorner(c, t, corners, tol, TOLERANCES.zeroVectorLength * scaleOf(c))) continue;
                 if (pair === 'line|line' || pair === 'arc|arc') {

@@ -15,6 +15,7 @@
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { pointInFaceTrimmedTriState } from '../half-edge/PointLocation';
 
 /**
  * The sheet faces of `mesh` (of `sheets`) that lie on a result face (any
@@ -52,4 +53,28 @@ export function sheetFacesOnResult(
         if (on) out.push(s);
     }
     return out;
+}
+
+/**
+ * Whether the result edge `t` runs through the inside of another flat
+ * face of `mesh`, one that does not hold it: the result touches itself
+ * along `t` (a pocket's edge cut up to a far wall, its line lying in that
+ * wall). A sheet joined there would leave that face's side of the edge
+ * unordered (fuzz hunt e371f566fe: the cells count one fewer), so it is
+ * not joined there and stays the sheet's own edge.
+ *
+ * @internal
+ */
+export function edgeRunsInFace(mesh: HalfEdgeMesh, t: HalfEdge, sheets: ReadonlySet<Face>, tol: number): boolean {
+    const a = t.twin!.vertex.position, b = t.vertex.position;
+    const mid = a.clone().lerp(b, 0.5);
+    for (const f of mesh.faces.values()) {
+        if (sheets.has(f) || f === t.face || f === t.twin?.face) continue;
+        const n = flatFaceNormal(mesh, f);
+        if (!n) continue;
+        const p0 = mesh.getFaceVertices(f, 'outer')[0].position;
+        if (Math.abs(a.clone().sub(p0).dot(n)) > tol || Math.abs(b.clone().sub(p0).dot(n)) > tol) continue;
+        if (pointInFaceTrimmedTriState(mesh, mid, f) === 'inside') return true;
+    }
+    return false;
 }
