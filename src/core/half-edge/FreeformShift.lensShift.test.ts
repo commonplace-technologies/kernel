@@ -9,7 +9,6 @@
  * Each copy must run the way its source runs.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { shiftFreeformFace } from './FreeformShift';
 import { validateMesh } from './MeshValidator';
