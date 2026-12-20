@@ -30,8 +30,7 @@ import { kernelQuery } from '../half-edge/KernelQuery';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import { joinSeams, type OpenSeam } from '../half-edge/JoinSeams';
-import { FOLD_REFUSALS, planFold } from '../folding/planFold';
-import { readFoldSheet } from '../folding/FoldSheet';
+import { checkReshapeOperands, planFold } from '../folding/planFold';
 import type { FoldDriveOutcome } from '../folding/RigidFoldSolver';
 import type { PatternIsland, Point2 } from '../analysis/Unfolding';
 import { loadUnfolding, unfoldingOrNull } from '../analysis/UnfoldingCore';
@@ -420,9 +419,11 @@ export function foldUpNet(ctx: MeshVerbContext, params: FoldUpNetParams, run?: V
         mesh: editedMesh(ctx),
         check: () => {
             const mesh = activeMesh(ctx);
-            // The sheet the net's faces make: the first thing the fold reads.
-            const read = readFoldSheet(kernelQuery(mesh)!, params.faceIds);
-            if (!read.ok) throw new VerbOperandError(FOLD_REFUSALS[read.reason], read.reason);
+            // The sheet the net's faces make, and the ground face among
+            // them: what the fold reads before it solves, so `canRun`
+            // refuses what the commit would.
+            const read = checkReshapeOperands(kernelQuery(mesh)!, params);
+            if (!read.ok) throw new VerbOperandError(read.message, read.code);
             return mesh;
         },
         body: (_notify, mesh) => {
