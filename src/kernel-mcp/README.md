@@ -45,7 +45,7 @@ edit.
 | `make_box`, `make_cylinder`, `draw_line`, `draw_rectangle`, `draw_circle`, `draw_arc`, `draw_curve` | Make solids, profiles, paths and rails |
 | `offset` | Push and pull faces, give sheets a thickness, inset outlines |
 | `revolve`, `loft`, `sweep`, `skin`, `develop` | Solids and surfaces from profiles; ruled and developable sheets |
-| `combine` | Unite, subtract and intersect two models |
+| `unite`, `subtract`, `intersect` | Booleans between two models: `model` becomes the result, `other` stays |
 | `transform_model`, `transform_entities` | Move, turn and copy models; move, turn and scale faces, edges and corners |
 | `fillet`, `patch`, `erase`, `mark_crease`, `fold`, `delete_model` | Round, fill, remove, crease and fold |
 | `scene_summary`, `list_faces`, `list_edges`, `describe`, `pick`, `measure` | Find ids, read geometry, measure volume and area, check validity |
@@ -53,14 +53,35 @@ edit.
 | `undo`, `redo`, `save`, `set_units` | History and the file |
 | `export_scene`, `export_paper_pattern` | STEP, STL or OBJ; every face laid flat for cutting, as PDF or SVG |
 
-A scene holds named models. The Booleans combine two of them, so the agent
-builds a cutter in a model of its own and subtracts it. Every edit is one step
-of an undo history across all the models.
+A scene holds named models. A Boolean reads two of them and changes only
+`model`, so the agent builds a cutter in a model of its own, subtracts it, and
+deletes the cutter when it is done with it. Every edit is one step of an undo
+history across all the models.
 
-Each edit commits a valid model or is refused with a code and a sentence that
-says why, and the model is left as it was. The agent reads the reason and tries
-another way. Each edit answers with the ids of the faces, edges and corners it
-made, so the agent can name what it just made in the next step.
+The tools speak the kernel's language. A tool that runs one kernel verb has
+the verb's name, or a plain one for it (`erase`, `offset`, `fold`), and its
+fields have the names of the verb's operands (`entityIds`, `hostFaceId`,
+`firstRailEdgeId`); a test holds them to it.
+
+Each edit commits a valid model or is refused, and the model is left as it
+was. A refusal comes back as the kernel gives it: a `code` to branch on, a
+`message` that says why, and a `kind` that says where the reason lies
+(`operands`, `reference`, `geometry`, `loading` or `internal`). The agent
+reads the reason and tries another way. Each edit answers with the ids of the
+faces, edges and corners it made, what became of the faces it changed
+(`became`), and the kernel's notices, each with its code, so the agent can
+name what it just made in the next step. Every edit also takes
+`dryRun: true`, which asks whether it would run and changes nothing.
+
+Refusals the scene makes itself have codes of their own: `unknown-model`,
+`model-exists`, `same-operand`, `nothing-to-undo`, `nothing-to-redo` and
+`empty` (nothing to export).
+
+Started with `--id-enums`, the server lists the ids that exist now as an
+`enum` on every id field, and tells the client the tool list changed after
+each edit, so a client that decodes against the schema can only name a face,
+edge or vertex that exists. It is off by default, because the lists grow with
+the scene.
 
 Coordinates are `[x, y, z]` with Z up, in the scene's units: meters unless the
 agent sets others. Exports are written beside the scene file, never outside
