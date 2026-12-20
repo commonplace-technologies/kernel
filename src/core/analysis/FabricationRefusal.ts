@@ -61,5 +61,6 @@ export function refuse(code: FabricationRefusalCode, message: string): Fabricati
  * @internal
  */
 export function isRefusal(value: unknown): value is FabricationRefusal {
-    return typeof value === 'object' && value !== null && 'code' in value && 'message' in value && Object.keys(value).length === 2;
+    return typeof value === 'object' && value !== null && 'code' in value && 'message' in value
+        && Object.keys(value).every((k) => k === 'code' || k === 'message' || k === 'kind');
 }
