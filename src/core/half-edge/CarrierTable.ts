@@ -101,6 +101,13 @@ export class CarrierTable {
      * table counts from its saved order.
      */
     readonly ages: Map<string, number>;
+    /**
+     * The table this one was derived from, until this one is saved: its
+     * saved arrays are then built from that one's, by what changed
+     * ({@link carrierTableToJSON}). Dropped once saved, so a chain of
+     * tables never holds more than one generation back.
+     */
+    base: CarrierTable | undefined;
 
     constructor(
         carriers: ReadonlyMap<string, Carrier> = new Map(),
@@ -113,6 +120,7 @@ export class CarrierTable {
         this.ofHalfEdge = ofHalfEdge;
         this.records = from && from !== NO_CARRIERS ? from.records : new Map();
         this.ages = from && from !== NO_CARRIERS ? from.ages : new Map();
+        this.base = from && from !== NO_CARRIERS ? from : undefined;
     }
 
     /** Whether the table holds nothing. */
@@ -177,12 +185,28 @@ export function carrierTableToJSON(t: CarrierTable): Record<string, unknown> {
     // object, so a checkpoint and a diff compare references.
     let json = savedForms.get(t);
     if (json) return json;
+    const base = t.base;
+    t.base = undefined;
     const cache = t.records;
     const assignment = (id: string, carrier: string): { id: string; carrier: string } => {
         let r = cache.get(id);
         if (!r || r.carrier !== carrier) cache.set(id, r = { id, carrier });
         return r;
     };
+    const prev = base !== undefined ? savedForms.get(base) : undefined;
+    if (base !== undefined && prev !== undefined) {
+        // Built from the arrays of the table this one came from, by what
+        // changed: the cost of the edit, and a diff of the two reads only
+        // the records replaced.
+        const carriers = replaced(prev.carriers, base.carriers, t.carriers, (c) => recordOf(c));
+        const ofFace = carriers && replaced(prev.carrierOfFace, base.ofFace, t.ofFace, (c, id) => assignment(id, c));
+        const ofHalfEdge = ofFace && replaced(prev.carrierOfHalfEdge, base.ofHalfEdge, t.ofHalfEdge, (c, id) => assignment(id, c));
+        if (carriers && ofFace && ofHalfEdge) {
+            json = { carriers, carrierOfFace: ofFace, carrierOfHalfEdge: ofHalfEdge };
+            savedForms.set(t, json);
+            return json;
+        }
+    }
     const carriers: Record<string, unknown>[] = [];
     for (const c of t.carriers.values()) carriers.push(recordOf(c));
     const ofFace: { id: string; carrier: string }[] = [];
@@ -195,9 +219,65 @@ export function carrierTableToJSON(t: CarrierTable): Record<string, unknown> {
         for (const r of ofFace) cache.set(r.id, r);
         for (const r of ofHalfEdge) cache.set(r.id, r);
     }
+    for (const a of [carriers, ofFace, ofHalfEdge] as { id: string }[][]) indexed(a);
     json = { carriers, carrierOfFace: ofFace, carrierOfHalfEdge: ofHalfEdge };
     savedForms.set(t, json);
     return json;
+}
+
+/*
+ * The saved arrays carry the marks the journal checkpoint puts on the
+ * entity arrays (`JournalCheckpoint.ts`): registered symbols, so an undo
+ * step's diff (`MeshDelta.ts`) reads an array built from another by what
+ * changed, and applies a step by index.
+ */
+const CHECKPOINT_BASE = Symbol.for('commonplace.checkpoint.base');
+const CHECKPOINT_ID = Symbol.for('commonplace.checkpoint.id');
+const RECORD_INDEX = Symbol.for('commonplace.records.index');
+/** Carrier arrays are numbered apart from the journal's (which count up from 1). */
+let nextArrayId = -1;
+
+/** Each id's index in an array, shared by the arrays built from it with no record added, taken out or moved. */
+type IdIndex = ReadonlyMap<string, number>;
+
+/** Mark `records`, built whole, with its index by id and a number of its own. */
+function indexed(records: readonly { id: string }[]): void {
+    const index = new Map<string, number>();
+    records.forEach((r, i) => index.set(r.id, i));
+    Object.defineProperty(records, RECORD_INDEX, { value: index });
+    Object.defineProperty(records, CHECKPOINT_ID, { value: nextArrayId-- });
+}
+
+/**
+ * The saved array of `now` built from `prev`, the saved array of `was`:
+ * `prev` with the record of each entry whose value changed replaced, and
+ * marked as built from it. `null` when an entry was added, taken out or
+ * moved (the array is then built whole), or `prev` carries no index.
+ */
+function replaced<V>(
+    prev: unknown, was: ReadonlyMap<string, V>, now: ReadonlyMap<string, V>, record: (v: V, id: string) => unknown,
+): unknown[] | null {
+    if (!Array.isArray(prev) || was.size !== now.size || prev.length !== now.size) return null;
+    const index = (prev as { [RECORD_INDEX]?: IdIndex })[RECORD_INDEX];
+    const id = (prev as { [CHECKPOINT_ID]?: number })[CHECKPOINT_ID];
+    if (index === undefined || id === undefined) return null;
+    let out: unknown[] | null = null;
+    const changed: number[] = [];
+    const a = was.entries(), b = now.entries();
+    for (let i = 0; i < now.size; i++) {
+        const [ka, va] = a.next().value as [string, V];
+        const [kb, vb] = b.next().value as [string, V];
+        if (ka !== kb) return null;
+        if (va === vb) continue;
+        out ??= prev.slice();
+        out[i] = record(vb, kb);
+        changed.push(i);
+    }
+    if (out === null) return prev;
+    Object.defineProperty(out, CHECKPOINT_BASE, { value: { baseId: id, changed, removed: [], added: 0 } });
+    Object.defineProperty(out, RECORD_INDEX, { value: index });
+    Object.defineProperty(out, CHECKPOINT_ID, { value: nextArrayId-- });
+    return out;
 }
 
 /** Each table's saved form, built once. */
@@ -309,6 +389,12 @@ export function carrierTableInPlace(
         }
         for (const key of ['carrierOfFace', 'carrierOfHalfEdge'] as const) {
             for (const r of fresh(key, data[key])) t.records.set((r as { id: string }).id, r as { id: string; carrier: string });
+        }
+        // Numbered, and indexed if the step did not keep an index, so the next table's arrays are built from these.
+        for (const a of [data.carriers, data.carrierOfFace, data.carrierOfHalfEdge] as { id: string }[][]) {
+            if ((a as { [CHECKPOINT_ID]?: number })[CHECKPOINT_ID] !== undefined) continue;
+            if ((a as { [RECORD_INDEX]?: IdIndex })[RECORD_INDEX] === undefined) indexed(a);
+            else Object.defineProperty(a, CHECKPOINT_ID, { value: nextArrayId-- });
         }
         savedForms.set(t, { carriers: data.carriers, carrierOfFace: data.carrierOfFace, carrierOfHalfEdge: data.carrierOfHalfEdge });
     }
