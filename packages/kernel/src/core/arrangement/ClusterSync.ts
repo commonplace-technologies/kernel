@@ -16,7 +16,7 @@ import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import type { HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { cellContains, interiorPoint, type ArrangementStructure, type CellDiff, type DartRec, type FragmentRec } from './Arrangement2D';
-import { orient2d, type Pt } from './predicates';
+import type { Pt } from './predicates';
 import type { ArcCurve, BezierCurve, EdgeCurve } from '../half-edge/EdgeCurve';
 import { intersectGeoms, projectToCurve, type Curve2D } from './Curve2D';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
@@ -445,10 +445,25 @@ function deriveHealVids(
         const pg = ctx.arr.vertexPosition(other(gf));
         const ph = ctx.arr.vertexPosition(other(hf));
         if (!pg || !ph) continue;
-        if (orient2d(pg, p, ph) !== 0) continue; // a real corner bend — never heal
+        // A real corner bend is never healed. The corners are projected
+        // into the plane's frame, so ones in a line in 3D come out off it
+        // by rounding: the test is the vertex's distance from the chord,
+        // between its ends, within the plane's tolerance (plan 080 P4).
+        if (!onChord(pg, p, ph, Math.max(ctx.arr.weldTolerance(), ctx.planeTol))) continue;
         heals.push(vid);
     }
     return heals;
+}
+
+/** Whether `p` lies on the segment from `a` to `b`, strictly between them, within `tol`. */
+function onChord(a: Pt, p: Pt, b: Pt, tol: number): boolean {
+    const cx = b.x - a.x, cy = b.y - a.y;
+    const len2 = cx * cx + cy * cy;
+    if (len2 === 0) return false;
+    const t = ((p.x - a.x) * cx + (p.y - a.y) * cy) / len2;
+    if (t <= 0 || t >= 1) return false;
+    const dx = p.x - a.x - t * cx, dy = p.y - a.y - t * cy;
+    return dx * dx + dy * dy <= tol * tol;
 }
 
 /** Is dart `d`'s mesh half a cluster-side (non-foreign) half? */
