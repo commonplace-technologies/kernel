@@ -206,6 +206,7 @@
     "../src/core/scene/OffsetLadder.ts",
     "../src/core/scene/OffsetPlanExecution.ts",
     "../src/core/scene/OffsetCarvePocket.ts",
+    "../src/core/scene/OffsetWallCutter.ts",
     "../src/core/scene/CornerOnlyNeighbors.ts",
     "../src/core/scene/FineLoopCrossing.ts",
     "../src/core/scene/RuledStanding.ts",
