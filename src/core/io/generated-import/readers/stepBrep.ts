@@ -56,6 +56,7 @@ import { facetShell } from './shellFacets';
 import { fitUvChain } from './stepUvFit';
 import { CONIC_EDGE_TYPES, conicEdge, reverseCurve } from './stepEdgeConics';
 import { bandSeamPair, meridianClear } from './stepBandSeam';
+import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRingTrims } from './stepRingSplit';
 import { cutHoledTorus } from './stepHoledTorus';
 import { area2, flatOuterLoop } from './stepFlatLoops';
 import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
@@ -993,15 +994,17 @@ export class StepBrep {
         const { face, index } = c, s = face.surface;
         const [w0, w1] = windingLoops(face)!;
         const ends = [face.loops[w0], face.loops[w1]], holes = face.loops.filter((_, k) => k !== w0 && k !== w1);
-        const turn0 = loopTurn(ends[0]);
-        const thetaOf = (v: number) => s.local(this.vertices[v]).theta;
-        const rhoOf = (v: number) => s.local(this.vertices[v]).rho;
-        const seen = this.measuredTol();
+        const thetaOf = (v: number) => s.local(this.vertices[v]).theta, rhoOf = (v: number) => s.local(this.vertices[v]).rho, seen = this.measuredTol();
         const lined = (a: number, b: number) => Math.abs(wrapPi(thetaOf(a) - thetaOf(b))) * Math.max(rhoOf(a), rhoOf(b)) <= seen;
-        const starts = ends.map((l) => l.trims.map((t) => t.sv));
-        const up = turn0 > 0;
+        const starts = ends.map((l) => l.trims.map((t) => t.sv)), up = loopTurn(ends[0]) > 0;
         let pair = bandSeamPair([starts[0], starts[1]], face.loops, (v) => s.local(this.vertices[v]), lined, up, s.periodicM, seen / (maxRho(face) || 1),
-            (t) => ends.every((l) => l.trims.length === 1 && l.trims[0].sv === l.trims[0].ev && !this.pinned(l.trims[0].sv)) && ends.every((l) => this.moveRingVertex(l.trims[0].edge, t, s)));
+            (t) => {
+                const rings = ends.every((l) => l.trims.length === 1 && l.trims[0].sv === l.trims[0].ev) ? ends.map((l) => l.trims[0].edge) : null;
+                if (!rings?.some((e) => this.pinned(this.edgeEnds[e][0]))) return !!rings && rings.every((e) => this.moveRingVertex(e, t, s));
+                // A neighbor's seam holds a circle's vertex where it is: both circles cut at the clear meridian instead (ABC 00067966).
+                const cut = rings.every((e) => canSplitRingAt(this.edges[e], t, s)) ? rings.map((e) => this.splitRing(e, t, s)) : [];
+                return cut[0] != null && cut[1] != null ? [cut[0], cut[1]] : false;
+            });
         if (!pair) {
             // A whole conic's vertex on nothing else moved round: to a meridian clear of every loop first (one through a hole adds a loop: ABC 0007 00079111), else anywhere.
             for (const clear of [true, false]) for (const k of [1, 0]) {
@@ -1073,31 +1076,28 @@ export class StepBrep {
         const [v, w] = this.edgeEnds[e];
         if (!arc || !n || v !== w) return false;
         if (this.edgeEnds.some(([p, q], k) => k !== e && !this.dropped.has(k) && (p === v || q === v))) return false;
-        const y = vec.cross(arc.normal, arc.refAxis), rb = arc.minor ?? arc.radius;
-        const pointAt = (t: number) => vec.add(vec.add(arc.center, vec.mul(arc.refAxis, arc.radius * Math.cos(t))), vec.mul(y, rb * Math.sin(t)));
-        // The conic's angle whose point is at `theta` about the axis: sampled, then halved down.
-        const off = (t: number) => Math.abs(wrapPi(s.local(pointAt(t)).theta - theta));
-        let best = 0, bd = Infinity;
-        for (let i = 0; i < 360; i++) { const t = (TWO_PI * i) / 360; const d = off(t); if (d < bd) { bd = d; best = t; } }
-        let lo = best - TWO_PI / 360, hi = best + TWO_PI / 360;
-        for (let i = 0; i < 100; i++) {
-            const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
-            if (off(m1) < off(m2)) hi = m2; else lo = m1;
-        }
-        const t0 = (lo + hi) / 2;
-        if (off(t0) > ANGULAR_RESOLUTION) return false;
-        // The NURBS the way it ran: counter-clockwise about the arc's normal or not.
-        const p0 = n.controls[0], tangent = vec.sub(n.controls[1], p0);
-        const ccwRun = vec.dot(tangent, vec.cross(arc.normal, vec.sub(p0, arc.center))) > 0;
-        const ccw = conicArc({ o: arc.center, x: arc.refAxis, y, z: arc.normal }, arc.radius, rb, t0, TWO_PI);
-        const moved = this.curveOf(ccwRun ? ccw : reverseCurve(ccw));
-        moved.arc = { ...arc, startAngle: t0 };
-        this.edges[e] = moved;
-        this.vertices[v] = pointAt(t0);
+        const t0 = ringAngleAt(arc, theta, s);
+        if (t0 === null) return false;
+        this.edges[e] = ringFrom(arc, n, t0, (x) => this.curveOf(x));
+        this.vertices[v] = ringPoint(arc, t0);
         for (const { face } of this.curved) {
             for (const l of face.loops) if (l.trims.some((t) => t.edge === e)) l.samples = l.trims.map((t) => this.samples(t, face.surface));
         }
         return true;
+    }
+
+    /** The whole conic `e` cut at its point at `theta` about `s`'s axis ({@link splitRingAt}), in every loop that uses it: the new vertex, or `null`. */
+    private splitRing(e: number, theta: number, s: RevolvedSurface): number | null {
+        const v = this.edgeEnds[e][0], cut = splitRingAt({ vertices: this.vertices, edges: this.edges, edgeEnds: this.edgeEnds, edgeSource: this.edgeSource, edgeOnTol: this.edgeOnTol, curveOf: (n) => this.curveOf(n) }, e, theta, s);
+        if (!cut || cut[1] === e) return cut?.[0] ?? null;
+        const [w, e2] = cut, split = (trims: ShellTrim[]) => splitRingTrims(trims, e, e2, v, w);
+        for (const f of [...this.faces, ...this.splines.map((x) => x.face)]) for (const l of f.loops) l.trims = split(l.trims);
+        for (const r of this.ruledCandidates) r.trims = split(r.trims);
+        for (const { face } of this.curved) {
+            if (face.cap) face.cap.rim = split(face.cap.rim);
+            for (const l of face.loops) if (l.trims.some((t) => t.edge === e)) { l.trims = split(l.trims); l.samples = l.trims.map((t) => this.samples(t, face.surface)); }
+        }
+        return w;
     }
 
     /** Is the edge used by any face's loop? */
