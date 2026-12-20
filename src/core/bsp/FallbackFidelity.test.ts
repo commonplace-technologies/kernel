@@ -11,8 +11,9 @@ import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { bakeRigidTransform } from '../scene/bakeRigidTransform';
 import { fallbackFidelity } from './FallbackFidelity';
-import { loadExactBooleanEngine, meshDifference } from './MeshBoolean';
+import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
 import { digonHost, localBox } from './TrimmedRailRefit.testutil';
+import sliver from './FallbackFidelity.sliver.fixture.json';
 
 const refuse = { on: false };
 vi.mock('./ExactBoolean', async (importOriginal) => {
@@ -84,4 +85,17 @@ describe('the fallback answer on the engine report', () => {
         expect(r.engine?.used).toBe('refitted');
         expect(fallbackFidelity('difference', a, b, r.mesh)).toBeNull();
     });
+});
+
+describe('a flat sliver of the soup', () => {
+    const load = (json: unknown) => { const m = new HalfEdgeMesh(); m.fromJSON(json as Parameters<HalfEdgeMesh['fromJSON']>[0]); return m; };
+
+    it('is read by its edges where no point inside it can be sampled', () => {
+        // Thingi10K 40921: the union's BSP answer holds a flat face too thin
+        // to sample inside; refusing it for that refused a good push.
+        const r = meshUnion(load(sliver.a), load(sliver.b), { exactFirst: true });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.engine?.fallbackRefusal).toBeUndefined();
+    }, 120_000);
 });
