@@ -16,8 +16,9 @@
  * over the cap ({@link TOLERANCE_CAP_REL} of the shell's diagonal) is not
  * a tolerance; the edge keeps none, and is the validator's to judge as
  * before. A flat face's deviation within the kernel's own band
- * ({@link FACE_PLANARITY_REL} of the diagonal, what `isLoopPlanar`
- * allows) is exact to the kernel and is not counted: straight edges
+ * ({@link FACE_PLANARITY_REL} of the face's own extent, what `isLoopPlanar`
+ * and rule 35's flat-face check allow) is exact to the kernel and is not
+ * counted: straight edges
  * measure a rounding off their plane, and a tolerance is an exception
  * (D1). A trim's is always counted: the kernel judges a trimmed face's
  * boundary at a band far below that (rule 27), so a measured trim
@@ -29,6 +30,7 @@ import { newellNormal } from './oracle';
 import { TOLERANCE_CAP_REL } from '../../math/tolerances/halfEdge';
 import { FACE_PLANARITY_REL } from '../../math/ScaleRelativeTolerance';
 import { hypot3 } from '../../math/hypot';
+import { pointSetDiameter } from '../../math/PointSetDiameter';
 
 /** Points along an arc or ellipse, its ends and between. */
 const ARC_SAMPLES = 8;
@@ -68,7 +70,7 @@ export function shellEdgeTolerances(shell: ImportShell): (number | undefined)[] 
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of shell.vertices) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
     const diag = shell.vertices.length ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
-    const cap = TOLERANCE_CAP_REL * diag, flat = FACE_PLANARITY_REL * diag;
+    const cap = TOLERANCE_CAP_REL * diag;
     const tol = new Float64Array(ne);
     const eligible = new Uint8Array(ne).fill(1);
     const used = new Uint8Array(ne);
@@ -77,7 +79,12 @@ export function shellEdgeTolerances(shell: ImportShell): (number | undefined)[] 
         const ok = mayBeTolerant(f);
         // A flat face's plane: its outer loop's Newell normal through the
         // loop's centroid, from its vertices and the probes of its curves.
-        let plane: { n: Vec3; c: Vec3 } | null = null;
+        // Its band is the face's own: rule 35 reads a flat face against
+        // the planarity band of its outline's extent, not the shell's, so a
+        // small face beside a vertex a writer left off its plane (ABC 0007
+        // 77139: 5.4e-8 off a face 7e-3 across, in a part 0.1 across) has
+        // its edges' deviation counted.
+        let plane: { n: Vec3; c: Vec3; flat: number } | null = null;
         if (isFlat(f) && f.loops.length) {
             const pts: Vec3[] = f.loops[0].map((x) => shell.vertices[x >= 0 ? shell.edges[x].from : shell.edges[-x - 1].to]);
             const n = newellNormal(pts);
@@ -85,7 +92,9 @@ export function shellEdgeTolerances(shell: ImportShell): (number | undefined)[] 
             if (len > 0) {
                 const c: Vec3 = [0, 0, 0];
                 for (const p of pts) for (let a = 0; a < 3; a++) c[a] += p[a] / pts.length;
-                plane = { n: [n[0] / len, n[1] / len, n[2] / len], c };
+                const outline = f.loops[0].flatMap((x) => curveProbes(shell, shell.edges[edgeOf(x)]));
+                const flat = FACE_PLANARITY_REL * pointSetDiameter(outline.map(([x, y, z]) => ({ x, y, z })));
+                plane = { n: [n[0] / len, n[1] / len, n[2] / len], c, flat };
             }
         }
         f.loops.forEach((loop, li) => loop.forEach((x, k) => {
@@ -95,7 +104,7 @@ export function shellEdgeTolerances(shell: ImportShell): (number | undefined)[] 
             const trim = f.trims?.[li]?.[k];
             if (trim) tol[e] = Math.max(tol[e], trim.tolerance);
             if (plane) {
-                const { n, c } = plane;
+                const { n, c, flat } = plane;
                 for (const p of curveProbes(shell, shell.edges[e])) {
                     const d = Math.abs((p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] + (p[2] - c[2]) * n[2]);
                     if (d > flat && d > tol[e]) tol[e] = d;
