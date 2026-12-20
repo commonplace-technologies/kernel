@@ -117,6 +117,7 @@ import { clearRingEntries } from '../half-edge/LinkSplice';
 import { faceLineageListening, holdFaceLineage } from '../half-edge/FaceLineage';
 import { exactShellByShell } from './ShellwiseBoolean';
 import { splitWarpedFlatFaces } from './WarpedFaceSplit';
+import { toleranceContext } from '../ToleranceContext';
 
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
@@ -895,6 +896,7 @@ function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, o
     if (inverted) return { ok: false, reason: 'inverted-operand', detail: inverted };
     // Both engines weld at the operands' size when no weld is set (`withOperandWeld`).
     const welds = operandWelds([a, b]);
+    const callerLinear = toleranceContext.linear;
     return withOperandWeld([a, b], () => {
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
         const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh, opts = options) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
@@ -933,7 +935,7 @@ function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, o
             fallback: (o: BooleanOptions) => orContained(bsp(b, a, o), b, a, op),
         };
         return exactRefusalAnswer(op, a, b, exact.engine, options.exactOnly ? null : (o) => orContained(bsp(a, b, o), a, b, op), options,
-            bspTally, () => orContained({ ok: false, reason: 'numerical-failure', detail: '' }, a, b, op), swapped);
+            bspTally, () => orContained({ ok: false, reason: 'numerical-failure', detail: '' }, a, b, op), swapped, callerLinear);
     });
 }
 
