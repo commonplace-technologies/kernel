@@ -75,6 +75,7 @@ import {
 } from './FaceRetag';
 import { CRACK_WIDTH_IN_BANDS, resolveTJunctions, triangulateReconciled, type ReconciledPolygon } from './ResolveTJunctions';
 import { splitTouchingLoops } from './TouchingLoopSplit';
+import { zipRefitSpikes } from './RefitSpikes';
 import { createVertexWeld } from './VertexWeld';
 import { flatFinFragments } from './FlatFins';
 import { separateSharedEdges } from './SharedEdgeSoup';
@@ -470,6 +471,8 @@ export function assembleBrep(
         // corners (a box corner on a cylinder's ruling): the touch is cut
         // here, as the merge's are (fuzz hunt d51db0e2ea, run 73).
         if (mergeCoplanar) splitTouchingLoops(mesh, weldEpsilon, composedFaceToInputFaceIds);
+        // It can also close a strip between a wall and an edge beside it to no width (`RefitSpikes.ts`).
+        if (mergeCoplanar) zipRefitSpikes(mesh, weldEpsilon);
     }
     if (options.sourceTags) carryBooleanFaceTags(mesh, composedFaceToInputFaceIds, registry, options.sourceTags, options.sourceColor);
     if (options.keepIds) {

@@ -53,6 +53,17 @@ export function zipLoopSpikes(mesh: HalfEdgeMesh, tol: number): number {
     return zipped;
 }
 
+/**
+ * Zip `p` then `q` in `face`'s loop when they are a spike of no width
+ * ({@link zipLoopSpikes}'s test, for one pair). Returns whether it did.
+ * @internal
+ */
+export function zipSpike(mesh: HalfEdgeMesh, face: Face, p: HalfEdge, q: HalfEdge, tol: number): boolean {
+    if (p.next !== q || !isSpike(mesh, face, p, q, tol) || mesh.getFaceHalfEdges(face, 'outer').length < 5) return false;
+    zip(mesh, face, p, q, tol);
+    return true;
+}
+
 /** `p` then `q` in `face`'s loop go out and back along one stretch, and may be zipped. */
 function isSpike(mesh: HalfEdgeMesh, face: Face, p: HalfEdge, q: HalfEdge, tol: number): boolean {
     const pt = p.twin, qt = q.twin;
