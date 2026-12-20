@@ -1,11 +1,13 @@
 /**
- * Plan 080 P4: an erase of free wires (edges with no face on any use) is
- * a plain kill (`WireErase.eraseFreeWires`), not a branch of the legacy
- * per-edge erase. No face changes; an end with nothing left on it goes;
- * an end left a straight pass-through is healed. The result does not
- * depend on the order the edges are named in: the legacy erase healed
- * after each edge, so naming one edge first could fuse the next one with
- * a wire nobody asked to erase, and erase that too.
+ * Plan 080 P4: an erase that merges nothing is a plain kill
+ * (`BoundaryErase.eraseWithoutMerge`), not a branch of the legacy
+ * per-edge erase. A free wire (no face on any use) changes no face; an
+ * edge whose faces each lie on a plane of their own (a box edge, a
+ * sheet's open edge) takes those faces with it. An end with nothing left
+ * on it goes; an end left a straight pass-through is healed. The result
+ * does not depend on the order the edges are named in: the legacy erase
+ * healed after each edge, so naming one edge first could fuse the next
+ * one with a wire nobody asked to erase, and erase that too.
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -71,6 +73,53 @@ describe('erasing free wires', () => {
         expect(mesh.vertices.size).toBe(8);
         expect(mesh.halfEdges.size).toBe(24);
         expect(mesh.faces.size).toBe(6);
+        expect(validateMesh(mesh)).toEqual([]);
+    });
+});
+
+describe('erasing edges whose faces lie on planes of their own', () => {
+    const corner = (mesh: HalfEdgeMesh, x: number, y: number, z: number): Vertex =>
+        [...mesh.vertices.values()].find((v) => v.position.distanceTo(P(x, y, z)) < 1e-12)!;
+
+    it('an edge of a box: the two faces on it go, their other edges stay', () => {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: P(0, 0, 0), max: P(2, 3, 4) });
+        const top = edgeBetween(mesh, corner(mesh, 0, 0, 4), corner(mesh, 2, 0, 4));
+        const r = eraseEdges(mesh, new Set([top.id]));
+        expect(r).toEqual({ edgesErased: 1, facesMerged: 0, facesDeleted: 2 });
+        expect(mesh.faces.size).toBe(4);
+        expect(mesh.halfEdges.size).toBe(22);
+        expect(mesh.vertices.size).toBe(8);
+        expect(validateMesh(mesh)).toEqual([]);
+    });
+
+    it('two edges of a box, in either order: the same faces go', () => {
+        const counts: string[] = [];
+        for (const flip of [false, true]) {
+            const mesh = new HalfEdgeMesh();
+            addCuboidShell(mesh, { min: P(0, 0, 0), max: P(2, 3, 4) });
+            const a = edgeBetween(mesh, corner(mesh, 0, 0, 4), corner(mesh, 2, 0, 4)).id;
+            const b = edgeBetween(mesh, corner(mesh, 2, 3, 0), corner(mesh, 2, 3, 4)).id;
+            const r = eraseEdges(mesh, new Set(flip ? [b, a] : [a, b]));
+            expect(r).toEqual({ edgesErased: 2, facesMerged: 0, facesDeleted: 4 });
+            expect(validateMesh(mesh)).toEqual([]);
+            counts.push(`${mesh.vertices.size}/${mesh.halfEdges.size}/${mesh.faces.size}`);
+        }
+        expect(counts).toEqual(['8/20/2', '8/20/2']);
+    });
+
+    it('the open edge of a sheet off any plane: the sheet goes, its other edges stay as wires', () => {
+        const mesh = new HalfEdgeMesh();
+        // A pentagon on the plane z = x + 1 (five corners: a flat four-sided
+        // face is ruled, ADR-003).
+        const v = [P(0, 0, 1), P(2, 0, 3), P(3, 2, 4), P(1, 3, 2), P(-1, 2, 0)].map((p) => mesh.addVertex(p));
+        for (let i = 0; i < 5; i++) mesh.makeFaceEdge(v[i], v[(i + 1) % 5]);
+        expect(mesh.faces.size).toBe(1);
+        const r = eraseEdges(mesh, new Set([edgeBetween(mesh, v[0], v[1]).id]));
+        expect(r).toEqual({ edgesErased: 1, facesMerged: 0, facesDeleted: 1 });
+        expect(mesh.faces.size).toBe(0);
+        expect(mesh.halfEdges.size).toBe(8);
+        expect(mesh.vertices.size).toBe(5);
         expect(validateMesh(mesh)).toEqual([]);
     });
 });

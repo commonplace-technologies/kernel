@@ -45,7 +45,7 @@ const n = (k) => totals[k] ?? 0;
 const pct = (a, b) => (b > 0 ? `${((100 * a) / b).toFixed(1)}%` : '–');
 const rows = (pairs) => pairs.map(([k, v]) => `| ${k} | ${v} |`).join('\n');
 const draws = n('draw:routed') + n('draw:legacy');
-const erases = n('erase:routed') + n('erase:wire') + n('erase:legacy');
+const erases = n('erase:routed') + n('erase:wire') + n('erase:kill') + n('erase:legacy');
 const legacyErase = Object.entries(totals).filter(([k]) => k.startsWith('erase:legacy:'));
 const plane = Object.entries(totals).filter(([k]) => k.startsWith('plane:'));
 const facets = Object.entries(totals).filter(([k]) => k.startsWith('plane-facets:'));
@@ -70,6 +70,7 @@ ${rows([
 |---|---|---|
 | draws that reached \`legacyDraw\` | ${n('draw:legacy')} of ${draws} | ${pct(n('draw:legacy'), draws)} |
 | erases taken as free wires | ${n('erase:wire')} of ${erases} | ${pct(n('erase:wire'), erases)} |
+| erases that killed faces and merged none | ${n('erase:kill')} of ${erases} | ${pct(n('erase:kill'), erases)} |
 | erases that reached \`legacyEraseEdges\` | ${n('erase:legacy')} of ${erases} | ${pct(n('erase:legacy'), erases)} |
 | face pairs a merge after an edit and the cluster plane test judge differently | ${disagree} of ${judged} | ${pct(disagree, judged)} |
 
