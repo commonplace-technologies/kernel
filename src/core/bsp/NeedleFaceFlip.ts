@@ -18,13 +18,19 @@
  * @internal
  */
 import { Box3, Vector3 } from '../math/linear';
-import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 
 /** The half-edges of a three-sided face with straight sides and no holes, or `null`. */
 function straightTriangle(mesh: HalfEdgeMesh, f: Face): HalfEdge[] | null {
     if (f.surface.kind !== 'planar' || f.innerLoops.length > 0) return null;
     const hs = mesh.getFaceHalfEdges(f, 'outer');
     return hs.length === 3 && hs.every((h) => h.curve.type === 'line') ? hs : null;
+}
+
+/** The corner of the straight triangle `f` that is not an end of `h`, its side. */
+function cornerOff(mesh: HalfEdgeMesh, f: Face, h: HalfEdge): Vertex | null {
+    const ends = [h.vertex, h.twin?.vertex];
+    return mesh.getFaceVertices(f, 'outer').find((v) => !ends.includes(v)) ?? null;
 }
 
 /** The distance from `p` to the line through `a` and `b`, and where along `a b` its foot lies (0 at `a`, 1 at `b`). */
@@ -51,17 +57,19 @@ function needlesToFlip(mesh: HalfEdgeMesh, near: Box3, width: number): HalfEdge[
         const ps = hs.map((h) => h.vertex.position);
         if (!new Box3().setFromPoints(ps).intersectsBox(near)) continue;
         for (const long of hs) {
-            const far = long.twin?.next;
-            if (!long.next || !far) continue;
-            const a = long.twin!.vertex.position, b = long.vertex.position;
-            const apex = long.next.vertex.position;
+            const apexV = cornerOff(mesh, f, long);
+            if (!apexV || !long.twin) continue;
+            const a = long.twin.vertex.position, b = long.vertex.position;
+            const apex = apexV.position;
             const { d, t } = offLine(apex, a, b);
             if (!(d <= width) || t <= 0 || t >= 1) continue;
             const across = long.twin?.face ?? null;
             if (!across || across === f || taken.has(across)) continue;
             const other = straightTriangle(mesh, across);
             if (!other) continue;
-            const x = far.vertex.position;
+            const xV = cornerOff(mesh, across, long);
+            if (!xV) continue;
+            const x = xV.position;
             // The flip's triangles `m b x` and `x a m`: each must stand clear of a needle itself.
             if (!(offLine(x, apex, b).d > width && offLine(x, a, apex).d > width && offLine(apex, a, x).d > width && offLine(apex, b, x).d > width)) continue;
             found.push(long);
@@ -86,8 +94,9 @@ export function flipNeedleTriangles(mesh: HalfEdgeMesh, near: Box3, width: numbe
     let made = 0;
     for (const n of needles) {
         const long = copy.halfEdges.get(n.id);
-        if (!long?.twin?.face || !long.face || !long.next || !long.twin.next) return null;
-        const apex = long.next.vertex, x = long.twin.next.vertex;
+        if (!long?.twin?.face || !long.face) return null;
+        const apex = cornerOff(copy, long.face, long), x = cornerOff(copy, long.twin.face, long);
+        if (!apex || !x) return null;
         const sides = [long.face, long.twin.face];
         if (!copy.killEdge(long)) return null;
         // The quad `a m b x` the two triangles leave, under whichever id the kill kept.
