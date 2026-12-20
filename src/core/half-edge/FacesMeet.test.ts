@@ -10,6 +10,9 @@ import { cylinder, placed, sphere } from './RevolvedSolids.testutil';
 import { loadFacesMeet } from './FacesMeetCore';
 import { validateMesh } from './MeshValidator';
 import { checkFacesMeet } from './FacesMeet';
+import { RADIAL_FRAMES, boxWithFin } from './RadialFixtures.testutil';
+import { collectRadialRing } from './RadialRingCore';
+import { calculateNewellVector } from './MeshNormals';
 
 const prism = (corners: Array<[number, number]>): HalfEdgeMesh => {
     const m = new HalfEdgeMesh();
@@ -39,6 +42,23 @@ describe('rule 45: faces that share no edge do not pass through each other', () 
     it('passes a notch whose tip touches the wall across from it: a touch is kept (#648)', () => {
         // The notch's tip (4, 2) lies on the wall x = 4, which shares no edge with the notch's walls.
         expect(checkFacesMeet(prism([[0, 0], [4, 0], [4, 4], [0, 4], [0, 3], [4, 2], [0, 1]]))).toEqual([]);
+    });
+
+    it('passes a notch whose tip passes the wall by less than the linear tolerance; reports it past that', () => {
+        // The tip 1e-7 past x = 4: one place with the wall at the model's linear tolerance.
+        expect(checkFacesMeet(prism([[0, 0], [4, 0], [4, 4], [0, 4], [0, 3], [4 + 1e-7, 2], [0, 1]]))).toEqual([]);
+        expect(checkFacesMeet(prism([[0, 0], [4, 0], [4, 4], [0, 4], [0, 3], [4.001, 2], [0, 1]])).length).toBeGreaterThan(0);
+    });
+
+    it('reads a fin as a shell of its own: a box grown round it does not report it', () => {
+        // The fin stands on the box's edge at x = y = 2, leaning over the face x = 2;
+        // pushing that face out takes the fin inside the box (ADR-034 row 4).
+        const f = RADIAL_FRAMES['axis-aligned'];
+        const { mesh, shared } = boxWithFin(f);
+        const xFace = collectRadialRing(shared[0], mesh.loopWalkBound(), 'test').map((m) => m.face!).find((face) =>
+            face && calculateNewellVector(mesh, mesh.getFaceVertices(face)).normalize().dot(f.u) > 0.99)!;
+        mesh.extrudeFace(xFace, 0.5 * f.s);
+        expect(checkFacesMeet(mesh)).toEqual([]);
     });
 
     it('reports walls that pass through each other', () => {

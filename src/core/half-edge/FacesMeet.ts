@@ -9,17 +9,21 @@
  * A touch is not reported. Two faces may touch at a point or along a line
  * with no edge of one at the other (#648: the touch is kept and never
  * shared, each side keeping its own surface, as at a point, ADR-110).
- * Two shells placed on each other are separate (ADR-034 row 4), so only
- * faces of one connected component (vertices joined by edges) are read
- * against each other, as rule 36 reads.
+ * Shells may pass through each other (ADR-034 row 4), so only faces of
+ * one shell are read against each other: faces joined across edges that
+ * two faces use, no more. A sheet standing on an edge (a fin, a skin
+ * joined to a solid) is a shell of its own, and so is each of two solids
+ * that a drawn sheet joins.
  *
  * A crossing is a triangle of one face's fill passing through one of the
  * other's (Möller's plane-span test, `SurfaceSelfCrossing.trianglesCross`)
- * deeper than the weld band (`relativeCoincidenceTolerance`, as rule 36
- * reads) and the two fills' chord sag together, so a chord cutting under
- * a curved surface never reads as one. The sag is read on the face's own
- * surface (`distanceToRailSurface`); a face whose surface cannot be read
- * is left out, so the rule never reports a crossing it cannot measure.
+ * deeper than the model's linear tolerance and the two triangles' chord
+ * sag together: shallower, the two are one place, and a chord cutting
+ * under a curved surface never reads as a crossing. The sag is read on
+ * the face's own surface (`distanceToRailSurface`), first on a stride
+ * through the face, then at the two triangles found; a face whose surface
+ * cannot be read is left out, so the rule never reports a crossing it
+ * cannot measure.
  * Triangles at a corner of both faces (a vertex they share, or two of
  * theirs within the model's linear tolerance: a solid pinched at a
  * corner) are not read: there a curved face's chord can cross the other
@@ -63,6 +67,25 @@ function boundary(mesh: HalfEdgeMesh, face: Face): HalfEdge[] {
     }
 }
 
+/**
+ * How far the triangle at `i` of `tris` strays from `face`'s surface, read
+ * at its centroid and its sides' midpoints, where a chord strays farthest
+ * (0 on a flat face; `null` where the surface cannot be read).
+ */
+function triangleSag(mesh: HalfEdgeMesh, face: Face, tris: Float64Array, i: number): number | null {
+    if (face.surface.kind === 'planar') return 0;
+    let sag = 0;
+    for (const w of SAG_SAMPLES) {
+        const d = distanceToRailSurface(mesh, face, new Vector3(
+            w[0] * tris[i] + w[1] * tris[i + 3] + w[2] * tris[i + 6],
+            w[0] * tris[i + 1] + w[1] * tris[i + 4] + w[2] * tris[i + 7],
+            w[0] * tris[i + 2] + w[1] * tris[i + 5] + w[2] * tris[i + 8]));
+        if (d === null) return null;
+        sag = Math.max(sag, d);
+    }
+    return sag;
+}
+
 function readFace(mesh: HalfEdgeMesh, face: Face): FaceRead | null {
     const fill = faceFillTriangles(mesh, face);
     if (!fill || fill.length < 9) return null;
@@ -74,19 +97,12 @@ function readFace(mesh: HalfEdgeMesh, face: Face): FaceRead | null {
     }
     let sag = 0;
     if (face.surface.kind !== 'planar') {
-        // Read at each triangle's centroid and its sides' midpoints, where a chord strays farthest.
-        const at = (i: number, w: readonly number[]) => new Vector3(
-            w[0] * tris[i] + w[1] * tris[i + 3] + w[2] * tris[i + 6],
-            w[0] * tris[i + 1] + w[1] * tris[i + 4] + w[2] * tris[i + 7],
-            w[0] * tris[i + 2] + w[1] * tris[i + 5] + w[2] * tris[i + 8]);
         // A stride through the triangles: the fill's sag is the same order everywhere on a face.
         const stride = 9 * Math.max(1, Math.ceil(tris.length / 9 / SAG_TRIANGLES));
         for (let i = 0; i + 9 <= tris.length; i += stride) {
-            for (const w of SAG_SAMPLES) {
-                const d = distanceToRailSurface(mesh, face, at(i, w));
-                if (d === null) return null;
-                sag = Math.max(sag, d);
-            }
+            const d = triangleSag(mesh, face, tris, i);
+            if (d === null) return null;
+            sag = Math.max(sag, d);
         }
     }
     const halves = boundary(mesh, face);
@@ -116,12 +132,13 @@ function nearCorner(P: Float64Array, at: number, corners: readonly Vertex[], rea
 }
 
 /**
- * Whether a triangle of `f` passes through one of `g` deeper than `depth`,
+ * Whether a triangle of `f` passes through one of `g` deeper than `depth`
+ * and the two triangles' sag,
  * leaving out triangles with a corner within `reach` of `corners` (OCCT
  * ZG4, B less A: a cylinder wall meeting a flat face at one corner, its
  * chord across the face's plane for 3e-3 where the wall rises off it).
  */
-function crosses(f: FaceRead, g: FaceRead, depth: number, corners: readonly Vertex[], reach: number): boolean {
+function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, corners: readonly Vertex[], reach: number): boolean {
     // Only the triangles of each inside the other face's box.
     const within = (r: FaceRead, box: FaceRead): number[] => {
         const out: number[] = [];
@@ -143,7 +160,10 @@ function crosses(f: FaceRead, g: FaceRead, depth: number, corners: readonly Vert
         for (const j of gs) {
             P.set(g.tris.subarray(j, j + 9), 9);
             if (nearCorner(P, 9, corners, reach)) continue;
-            if (trianglesCross(P, 0, 1, depth)) return true;
+            if (!trianglesCross(P, 0, 1, depth + f.sag + g.sag)) continue;
+            // A face's sag is read on a stride: held again at these two triangles' own.
+            const sf = triangleSag(mesh, f.face, f.tris, i), sg = triangleSag(mesh, g.face, g.tris, j);
+            if (sf !== null && sg !== null && trianglesCross(P, 0, 1, depth + sf + sg)) return true;
         }
     }
     return false;
@@ -174,30 +194,46 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number } = {})
         }
         if (r) reads.push(r);
     }
-    // Connected components, by union-find over the edges.
-    const parent = new Map<Vertex, Vertex>();
-    const find = (v: Vertex): Vertex => {
-        let r = v;
+    // Shells: faces joined across edges that two faces use, no more. A
+    // sheet standing on an edge (a fin, a skin joined to a solid) is a
+    // shell of its own, as are two solids a drawn sheet joins: shells may
+    // pass through each other (ADR-034 row 4).
+    const parent = new Map<Face, Face>();
+    const find = (f: Face): Face => {
+        let r = f;
         while (parent.get(r) !== undefined && parent.get(r) !== r) r = parent.get(r)!;
-        parent.set(v, r);
+        parent.set(f, r);
         return r;
     };
-    for (const h of mesh.halfEdges.values()) if (h.twin) { const a = find(h.vertex), b = find(h.twin.vertex); if (a !== b) parent.set(a, b); }
-    const shellOf = (r: FaceRead): Vertex | null => { const v = r.vertices.values().next().value; return v ? find(v) : null; };
+    const uses = new Map<string, Face[]>();
+    for (const h of mesh.halfEdges.values()) {
+        if (!h.face || !h.twin) continue;
+        const a = h.vertex.id, b = h.twin.vertex.id;
+        const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+        const list = uses.get(key);
+        if (list) list.push(h.face);
+        else uses.set(key, [h.face]);
+    }
+    for (const list of uses.values()) {
+        if (list.length !== 2) continue;
+        const a = find(list[0]), b = find(list[1]);
+        if (a !== b) parent.set(a, b);
+    }
+    const shellOf = (r: FaceRead): Face => find(r.face);
     reads.sort((x, y) => x.lo.x - y.lo.x);
     const errors: string[] = [];
     for (let i = 0; i < reads.length; i++) {
         const f = reads[i];
         for (let j = i + 1; j < reads.length; j++) {
             const g = reads[j];
-            const pad = band + f.sag + g.sag;
+            const pad = corner + f.sag + g.sag;
             if (g.lo.x - pad > f.hi.x) break;
             if (!overlaps(f, g, pad) || shellOf(f) !== shellOf(g)) continue;
             if ([...f.edges].some((h) => g.edges.has(h))) continue;
             // A corner of both: a vertex they share, or two at one point.
             const shared = [...f.vertices].filter((v) => g.vertices.has(v)
                 || [...g.vertices].some((w) => w.position.distanceTo(v.position) <= corner + vertexTolerance(v) + vertexTolerance(w)));
-            if (crosses(f, g, pad, shared, corner)) errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and pass through each other (rule 45)`);
+            if (crosses(mesh, f, g, corner, shared, corner)) errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and pass through each other (rule 45)`);
         }
     }
     return errors;
