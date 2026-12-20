@@ -14,7 +14,6 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Matrix4 } from 'three';
 import {
-    HalfEdgeMesh,
     draw,
     intersect,
     loadKernel,
@@ -38,6 +37,7 @@ import { type DxfCase, type DxfReference, dxfDrawStep, dxfImportStep, dxfWriteSt
 import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../src/core/kernelApi';
 import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
 import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;

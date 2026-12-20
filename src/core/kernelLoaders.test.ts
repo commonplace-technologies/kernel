@@ -22,7 +22,7 @@ import { LINEAR_REL, PLANARITY_REL } from './math/ScaleRelativeTolerance';
 describe('the lane-free entry', () => {
     it('exports the same names as the package entry', () => {
         expect(Object.keys(core).sort()).toEqual(Object.keys(entry).sort());
-        for (const name of ['HalfEdgeMesh', 'query', 'loadKernel', 'loadEditLane', 'configureTolerances'] as const) {
+        for (const name of ['Model', 'query', 'loadKernel', 'loadEditLane', 'configureTolerances'] as const) {
             expect(core[name]).toBe(entry[name]);
         }
     });

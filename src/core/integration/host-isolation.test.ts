@@ -19,7 +19,6 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh,
     checkFlatFold,
     erase,
     fillet,
@@ -41,6 +40,7 @@ import {
 import { computeMassProperties, kernelTessellation, meshVerbContext } from '../kernelApi';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { loadMesh, saveMesh } from '../half-edge/MeshDocument';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 
 /** What a write to one place in a result did. */

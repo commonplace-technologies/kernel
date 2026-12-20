@@ -1,10 +1,11 @@
 // A body's id (plan: the model behind a handle, D3): the smallest id among
 // its faces, which lasts as the body does.
 import { describe, expect, it } from 'vitest';
-import { HalfEdgeMesh, draw, loadKernel, offset, unite } from '../../kernel/index';
+import { draw, loadKernel, offset, unite } from '../../kernel/index';
 import { kernelQuery } from './KernelQuery';
 import { loadMesh, saveMesh } from './MeshDocument';
 import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
 
 const rect = (x0: number, x1: number) => ({ shape: 'rectangle', corners: [[x0, 0, 0], [x1, 0, 0], [x1, 3, 0], [x0, 3, 0]] } as const);
 

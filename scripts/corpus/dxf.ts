@@ -5,10 +5,11 @@
  * scripts/corpus/dxf-reference.py), drawn into a model with the kernel's
  * drawing verbs, and written back out and read again.
  */
-import { HalfEdgeMesh, validate } from '@commonplace-technologies/kernel';
+import { validate } from '@commonplace-technologies/kernel';
 import { drawDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity, type DxfPoint, type DxfReadResult } from '@commonplace-technologies/kernel-dxf';
 import type { StepOutcome } from './measure';
 import { meshVerbContext } from '../../src/core/kernelApi';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<DxfReadResult, { ok: true }>;
 

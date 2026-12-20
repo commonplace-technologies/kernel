@@ -13,7 +13,7 @@ import { readStepBodies } from '../io/generated-import/stepBodies';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
-import { kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
+import { frameStateOf, kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
 import { setKernelJournal } from './KernelJournal';
 import { collectPointMarkPositions, selectedEdgeSegments } from './ViewportFill';
 import { buildMonogonSolid, attachDecal } from './DevelopedArcTrim.testutil';
@@ -278,7 +278,7 @@ describe('the journal reader (ADR-120 P4)', () => {
         expect(new Set(frame.reemittedFaces)).toEqual(faces);
         expect(new Set(frame.reemittedEdges)).toEqual(edges);
         // Read by position: the index of the last frame was built.
-        expect((t as unknown as { cache: { last: { index: unknown } } }).cache.last.index).not.toBeNull();
+        expect((frameStateOf(t) as { last: { index: unknown } }).last.index).not.toBeNull();
         frame.faces.forEach((f, i) => { if (!faces.has(f.face.id)) expect(f).toBe(first.faces[i]); });
     });
 

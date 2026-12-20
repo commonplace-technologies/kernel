@@ -26,7 +26,6 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import {
-    HalfEdgeMesh,
     draw,
     intersect,
     loadKernel,
@@ -42,6 +41,7 @@ import { replayDeepcad } from './deepcad';
 import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../src/core/kernelApi';
 import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
 import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 const env = process.env;
 const ROOT = resolve(import.meta.dirname, '../..');
