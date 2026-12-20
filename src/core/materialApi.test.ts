@@ -9,7 +9,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh,
     Vector3,
     loadUnfolding,
     unfold,
@@ -19,6 +18,7 @@ import { closeBottomFromNullFaceLoop, addPolygonPrismShell } from './half-edge/C
 import { loadDevelopedArcEvaluator } from './half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from './half-edge/HostPatchCore';
 import { bendMargin, bendRadiusAt, checkFaceBend, checkFaceTwist, checkMaterialBend, checkMaterialBuild, checkMaterialTwist, checkSheetBuild, materialFromSheetStock, requiredBendRadius, sheetStockFromMaterial, thickenPattern, validateMaterial, validateSheetStock, type MaterialSpec, type SheetBuildCheck } from '../kernel/fabrication';
+import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 
 beforeAll(async () => {
     await loadUnfolding();

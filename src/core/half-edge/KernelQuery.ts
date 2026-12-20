@@ -507,25 +507,25 @@ function originOf(h: HalfEdge): Vertex | null {
 
 class HalfEdgeQuery implements KernelQuery {
     readonly kind = 'half-edge' as const;
-    private readonly mesh: HalfEdgeMesh;
-    constructor(mesh: HalfEdgeMesh) { this.mesh = mesh; }
+    readonly #mesh: HalfEdgeMesh;
+    constructor(mesh: HalfEdgeMesh) { this.#mesh = mesh; }
 
     counts(): ReturnType<KernelQuery['counts']> {
-        const counts = { faceCount: this.mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
+        const counts = { faceCount: this.#mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.#mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
         return withDeprecatedNames(counts, { faces: 'faceCount', edges: 'edgeCount', vertices: 'vertexCount' });
     }
     bounds() {
-        const box = meshBoundingBox(this.mesh);
+        const box = meshBoundingBox(this.#mesh);
         return box ? { min: [box.min.x, box.min.y, box.min.z] as Point3, max: [box.max.x, box.max.y, box.max.z] as Point3 } : null;
     }
-    faceIds() { return [...this.mesh.faces.keys()]; }
+    faceIds() { return [...this.#mesh.faces.keys()]; }
     edgeIds() { return this.edgeHalves().map((h) => h.id); }
-    vertexIds() { return [...this.mesh.vertices.keys()]; }
+    vertexIds() { return [...this.#mesh.vertices.keys()]; }
 
     kindOf(id: string): EntityKind | null {
-        if (this.mesh.faces.has(id)) return 'face';
-        if (this.mesh.halfEdges.has(id)) return 'edge';
-        if (this.mesh.vertices.has(id)) return 'vertex';
+        if (this.#mesh.faces.has(id)) return 'face';
+        if (this.#mesh.halfEdges.has(id)) return 'edge';
+        if (this.#mesh.vertices.has(id)) return 'vertex';
         return null;
     }
 
@@ -534,7 +534,7 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     face(id: string): FaceRecord | null {
-        const mesh = this.mesh;
+        const mesh = this.#mesh;
         const face = mesh.faces.get(id);
         if (!face) return null;
         const outline = mesh.getFaceVertices(face, 'outer');
@@ -578,12 +578,12 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     vertex(id: string): VertexRecord | null {
-        const vertex = this.mesh.vertices.get(id);
+        const vertex = this.#mesh.vertices.get(id);
         if (!vertex) return null;
         const edgeIds = new Set<string>();
         const faceIds = new Set<string>();
         // A scan, not a ring walk: a read must not throw on a damaged ring.
-        for (const h of this.mesh.halfEdges.values()) {
+        for (const h of this.#mesh.halfEdges.values()) {
             if (h.vertex !== vertex && originOf(h) !== vertex) continue;
             edgeIds.add(canonical(h).id);
             if (h.face) faceIds.add(h.face.id);
@@ -592,11 +592,11 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     vertexRing(vertexId: string): RingMemberRecord[] | null {
-        const vertex = this.mesh.vertices.get(vertexId);
+        const vertex = this.#mesh.vertices.get(vertexId);
         if (!vertex) return null;
         let ring: HalfEdge[];
         try {
-            ring = collectVertexRing(vertex, this.mesh.loopWalkBound(), 'KernelQuery.vertexRing');
+            ring = collectVertexRing(vertex, this.#mesh.loopWalkBound(), 'KernelQuery.vertexRing');
         } catch {
             return null;
         }
@@ -610,23 +610,23 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     position(vertexId: string): Point3 | null {
-        const v = this.mesh.vertices.get(vertexId);
+        const v = this.#mesh.vertices.get(vertexId);
         return v ? tuple(v.position) : null;
     }
 
     pickFace(origin: Point3, direction: Point3): FaceHit | null {
-        return pickFaceAlongRay(this.mesh, origin, direction);
+        return pickFaceAlongRay(this.#mesh, origin, direction);
     }
 
     pickEdge(origin: Point3, direction: Point3, maxGap: number): EdgeHit | null {
-        return pickEdgeNearRay(this.mesh, origin, direction, maxGap);
+        return pickEdgeNearRay(this.#mesh, origin, direction, maxGap);
     }
 
     neighborsOfFace(faceId: string): string[] | null {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return null;
         const out = new Set<string>();
-        for (const h of this.mesh.getFaceEdges(face, 'all')) {
+        for (const h of this.#mesh.getFaceEdges(face, 'all')) {
             for (const other of facesOn(h)) if (other !== face) out.add(other.id);
         }
         return [...out];
@@ -658,20 +658,20 @@ class HalfEdgeQuery implements KernelQuery {
     edgeLength(edgeId: string): number | null {
         const h = this.half(edgeId);
         if (!h) return null;
-        try { return halfEdgeCurveLength(h, this.mesh); } catch { return null; }
+        try { return halfEdgeCurveLength(h, this.#mesh); } catch { return null; }
     }
 
     edgePolyline(edgeId: string, maxDeviation: ChordDeviation = OWN_SIZE_DEVIATION): Point3[] | null {
         const h = this.half(edgeId);
         if (!h) return null;
-        try { return tessellateHalfEdge(h, maxDeviation, this.mesh).map(tuple); } catch { return null; }
+        try { return tessellateHalfEdge(h, maxDeviation, this.#mesh).map(tuple); } catch { return null; }
     }
 
     faceTriangles(faceId: string, maxDeviation: ChordDeviation = OWN_SIZE_DEVIATION): Float64Array | null {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return null;
         try {
-            const fill = faceFillTriangles(this.mesh, face, maxDeviation);
+            const fill = faceFillTriangles(this.#mesh, face, maxDeviation);
             return fill && fill.length >= 9 ? Float64Array.from(fill) : null;
         } catch { return null; }
     }
@@ -681,7 +681,7 @@ class HalfEdgeQuery implements KernelQuery {
         if (!read) return null;
         const { face, model } = read;
         if (model.space === 'plane' && model.plane) {
-            const pts = this.mesh.getFaceVertices(face, 'outer').map((v) => toFrame(model.plane!, v.position));
+            const pts = this.#mesh.getFaceVertices(face, 'outer').map((v) => toFrame(model.plane!, v.position));
             if (pts.length === 0) return null;
             const us = pts.map((p) => p[0]);
             const vs = pts.map((p) => p[1]);
@@ -725,7 +725,7 @@ class HalfEdgeQuery implements KernelQuery {
             // The front side is the outline's winding side, traced along
             // its edges as `face(id).normal` is (a curved side can wind
             // against its corners).
-            const front = outlineNormal(this.mesh, face);
+            const front = outlineNormal(this.#mesh, face);
             if (front && n.dot(front) < 0) n.negate();
             return tuple(n);
         } catch {
@@ -764,12 +764,12 @@ class HalfEdgeQuery implements KernelQuery {
         if (!read) return null;
         const { face, model } = read;
         try {
-            const flat = isFlatFace(this.mesh, face);
-            const front = outlineNormal(this.mesh, face);
+            const flat = isFlatFace(this.#mesh, face);
+            const front = outlineNormal(this.#mesh, face);
             // A flat face whose surface kind has no plane of its own (a
             // `trimmed-rail` region of two rails in one plane: a thickened
             // vault's end) is that plane.
-            if (flat && !model.plane && front) return planeThrough(loopTrace(this.mesh, this.mesh.getFaceEdges(face, 'outer')), front);
+            if (flat && !model.plane && front) return planeThrough(loopTrace(this.#mesh, this.#mesh.getFaceEdges(face, 'outer')), front);
             return surfaceDefOf(face, model, flat, front);
         } catch {
             return null;
@@ -779,14 +779,14 @@ class HalfEdgeQuery implements KernelQuery {
     intersectEdges(edgeA: string, edgeB: string): EdgeIntersection | null {
         const a = this.half(edgeA), b = this.half(edgeB);
         if (!a || !b) return null;
-        try { return intersectEdgePair(this.mesh, a, b); } catch { return null; }
+        try { return intersectEdgePair(this.#mesh, a, b); } catch { return null; }
     }
 
     intersectEdgeFace(edgeId: string, faceId: string): EdgeFaceIntersection | null {
         const h = this.half(edgeId);
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!h || !face) return null;
-        try { return intersectEdgeWithFace(this.mesh, h, face); } catch { return null; }
+        try { return intersectEdgeWithFace(this.#mesh, h, face); } catch { return null; }
     }
 
     tangentPlane(faceId: string, p: Point3): TangentPlane | null {
@@ -797,10 +797,10 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     classifyPointOnFace(faceId: string, p: Point3): FacePointClass {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return 'unknown';
         try {
-            const r = pointInFaceTrimmedTriState(this.mesh, vec(p), face);
+            const r = pointInFaceTrimmedTriState(this.#mesh, vec(p), face);
             return r === 'indeterminate' ? 'unknown' : r;
         } catch {
             return 'unknown';
@@ -812,33 +812,33 @@ class HalfEdgeQuery implements KernelQuery {
         if (faceIds) {
             faces = [];
             for (const id of faceIds) {
-                const f = this.mesh.faces.get(id);
+                const f = this.#mesh.faces.get(id);
                 if (!f) return 'unknown';
                 faces.push(f);
             }
         }
-        const r = classifyPointInSolid(this.mesh, vec(p), faces ? { faces } : {});
+        const r = classifyPointInSolid(this.#mesh, vec(p), faces ? { faces } : {});
         return r.kind === 'classified' ? r.side : 'unknown';
     }
 
     // ─── internals ───────────────────────────────────────────────────
 
     private half(id: string): HalfEdge | null {
-        const h = this.mesh.halfEdges.get(id);
+        const h = this.#mesh.halfEdges.get(id);
         return h ? canonical(h) : null;
     }
 
     private edgeHalves(): HalfEdge[] {
         const out: HalfEdge[] = [];
-        for (const h of this.mesh.halfEdges.values()) if (canonical(h) === h) out.push(h);
+        for (const h of this.#mesh.halfEdges.values()) if (canonical(h) === h) out.push(h);
         return out;
     }
 
     private model(faceId: string): { face: Face; model: FaceModel } | null {
-        const face = this.mesh.faces.get(faceId);
+        const face = this.#mesh.faces.get(faceId);
         if (!face) return null;
         try {
-            const model = cachedFaceModel(face, { faces: this.mesh.faces }, faceModel);
+            const model = cachedFaceModel(face, { faces: this.#mesh.faces }, faceModel);
             return typeof model === 'string' ? null : { face, model };
         } catch {
             return null;
@@ -846,16 +846,16 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     develop(faceId: string, options?: UnfoldOptions): DevelopResult | null {
-        return unfoldingOrNull()?.developFace(this.mesh, faceId, options) ?? null;
+        return unfoldingOrNull()?.developFace(this.#mesh, faceId, options) ?? null;
     }
 
     unfold(faceIds?: readonly string[], options?: UnfoldOptions & { connect?: boolean }): Pattern | null {
-        return unfoldingOrNull()?.unfoldFaces(this.mesh, faceIds, options) ?? null;
+        return unfoldingOrNull()?.unfoldFaces(this.#mesh, faceIds, options) ?? null;
     }
 
     massProperties(options?: MassPropertiesOptions): MassPropertiesResult | null {
         try {
-            return massPropertiesOrNull(this.mesh, options);
+            return massPropertiesOrNull(this.#mesh, options);
         } catch {
             return null;
         }
@@ -863,11 +863,11 @@ class HalfEdgeQuery implements KernelQuery {
 
     /** A vertex of the entity `id` names, to find its component by. */
     private anchorVertex(id: string): string | null {
-        if (this.mesh.vertices.has(id)) return id;
-        const h = this.mesh.halfEdges.get(id);
+        if (this.#mesh.vertices.has(id)) return id;
+        const h = this.#mesh.halfEdges.get(id);
         if (h) return h.vertex.id;
-        const face = this.mesh.faces.get(id);
-        return face ? (this.mesh.getFaceVertices(face, 'outer')[0]?.id ?? null) : null;
+        const face = this.#mesh.faces.get(id);
+        return face ? (this.#mesh.getFaceVertices(face, 'outer')[0]?.id ?? null) : null;
     }
 
     private components(): { bodies: BodyRecord[]; byEntity: Map<string, number> } {
@@ -879,8 +879,8 @@ class HalfEdgeQuery implements KernelQuery {
             while (parent.get(x) !== r) { const next = parent.get(x)!; parent.set(x, r); x = next; }
             return r;
         };
-        for (const id of this.mesh.vertices.keys()) parent.set(id, id);
-        for (const h of this.mesh.halfEdges.values()) {
+        for (const id of this.#mesh.vertices.keys()) parent.set(id, id);
+        for (const h of this.#mesh.halfEdges.values()) {
             const o = originOf(h);
             if (!o || !parent.has(o.id) || !parent.has(h.vertex.id)) continue;
             const a = find(o.id);
@@ -899,15 +899,15 @@ class HalfEdgeQuery implements KernelQuery {
             }
             return bodies[i];
         };
-        for (const id of this.mesh.vertices.keys()) at(id).vertexIds.push(id);
+        for (const id of this.#mesh.vertices.keys()) at(id).vertexIds.push(id);
         for (const h of this.edgeHalves()) {
             if (!parent.has(h.vertex.id)) continue;
             const body = at(h.vertex.id);
             body.edgeIds.push(h.id);
             if (facesOn(h).length < 2) body.closed = false;
         }
-        for (const face of this.mesh.faces.values()) {
-            const v = this.mesh.getFaceVertices(face, 'outer')[0];
+        for (const face of this.#mesh.faces.values()) {
+            const v = this.#mesh.getFaceVertices(face, 'outer')[0];
             if (v && parent.has(v.id)) at(v.id).faceIds.push(face.id);
         }
         for (const body of bodies) {

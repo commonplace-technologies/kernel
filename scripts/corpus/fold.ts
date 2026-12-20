@@ -5,7 +5,7 @@
  * kernel's Fold, and the sheet written back as a file the FOLD
  * specification allows.
  */
-import { HalfEdgeMesh, fold, validate } from '@commonplace-technologies/kernel';
+import { fold, validate } from '@commonplace-technologies/kernel';
 import { readFold, writeFold, type FoldReadResult } from '@commonplace-technologies/kernel-fold';
 import type { StepOutcome } from './measure';
 // The state check reads where the kernel places a stored step, which no
@@ -15,6 +15,7 @@ import { largestPanel } from '../../src/core/folding/planFold';
 import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
 import { meshVerbContext } from '../../src/core/kernelApi';
 import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<FoldReadResult, { ok: true }>;
 type Doc = Record<string, unknown> & { file_frames?: Record<string, unknown>[] };

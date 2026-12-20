@@ -54,7 +54,7 @@ export type {
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
 export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
-export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshLoadResult, MeshTolerances } from '../core/half-edge/MeshDocument';
+export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshTolerances } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,
@@ -116,7 +116,6 @@ export {
 } from '../core/kernelApi';
 export type {
     BooleanOptions,
-    BooleanResult,
     Command,
     CommandExecutor,
     CommandRefusal,

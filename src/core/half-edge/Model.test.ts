@@ -3,7 +3,6 @@
 // handle holds nothing a host can read.
 import { describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh,
     Model,
     draw,
     isMeshClosed,
@@ -17,6 +16,7 @@ import { meshOf, meshOrNull } from './ModelTable';
 import { computeMassProperties, kernelTessellation, meshVerbContext } from '../kernelApi';
 import { kernelQuery } from './KernelQuery';
 import { loadMesh, saveMesh } from './MeshDocument';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
 
 const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 

@@ -40,6 +40,21 @@ upgrade after.
 | The material and fabrication checks (`checkMaterialBuild`, `sheetStockFromMaterial`, `validateMaterial`, `thickenPattern` and the rest) | Import them from `@commonplace-technologies/kernel/fabrication`. |
 | `readMaterialLibrary` | `validateMaterialLibrary`, the same check. |
 
+## The mesh
+
+0.3.0 also takes `HalfEdgeMesh` off the main entry and `./core`. In 0.2
+every member of it but `new HalfEdgeMesh()`, `id` and `clone()` was
+struck through; in 0.3 the class itself is gone from the published names,
+and so is every way to reach one from a `Model`.
+
+| Removed | Use instead |
+|---|---|
+| `new HalfEdgeMesh()` | `new Model()`. |
+| `mesh.clone()`, `mesh.id` | `model.clone()`, `model.id`. |
+| A `HalfEdgeMesh` given to `validate`, `isMeshClosed`, `computeSignedVolume`, `computeEulerPoincareCounts`, `planTransform`, `checkFlatFold`, `unfold`, `paperModel`, `viewDrawing`, `writeFold`, `canRun`, the `./fabrication` checks and planners, or as a Boolean's `other` | The `Model`. |
+| `BooleanResult` | Nothing: it described what `meshUnion` and the others answered. The verbs answer with `VerbResult`. |
+| `MeshLoadResult` | What `loadModel` answers: `{ ok: true, model }` or `{ ok: false, error }`. |
+
 ## Fields the readers and writers no longer carry
 
 | Removed | Use instead |

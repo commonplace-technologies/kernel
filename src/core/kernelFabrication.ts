@@ -402,7 +402,7 @@ function seamsOf(keys: readonly string[], seams: readonly PieceSeams[]): CutSeam
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function planCuts(model: Model | HalfEdgeMesh, params: {
+export function planCuts(model: Model, params: {
     /** The face to cut, by id. */
     readonly faceId: string;
     /** The material it is cut from. */
@@ -479,7 +479,7 @@ export function cutPlanJson(plan: CutPlan): Record<string, unknown> {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function patternWoven(model: Model | HalfEdgeMesh, params: {
+export function patternWoven(model: Model, params: {
     /** The face to pattern, by id. */
     readonly faceId: string;
     /** The woven material, which must have a bias limit. */
@@ -522,7 +522,7 @@ export function patternWoven(model: Model | HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function patternMembrane(model: Model | HalfEdgeMesh, params: {
+export function patternMembrane(model: Model, params: {
     /** The face to pattern, by id. */
     readonly faceId: string;
     /** The membrane, which must be cut from a roll. */
@@ -565,7 +565,7 @@ export function patternMembrane(model: Model | HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function placeReliefSlit(model: Model | HalfEdgeMesh, params: {
+export function placeReliefSlit(model: Model, params: {
     /** The face the piece lies on, by id. */
     readonly faceId: string;
     /** The material the piece is cut from. */
@@ -604,7 +604,7 @@ export function placeReliefSlit(model: Model | HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMemberTwist(model: Model | HalfEdgeMesh, params: {
+export function checkMemberTwist(model: Model, params: {
     /** The face the members lie on, by id. */
     readonly faceId: string;
     /** The stock the members are cut from. */

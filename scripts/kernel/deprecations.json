@@ -54,12 +54,5 @@
       "names": ["KernelBoundingBox", "Vec3Target"],
       "use": "Read the model's bounding box with `kernelQuery(mesh).bounds()`: `{ min, max }` as `[x, y, z]` points, or `null` for an empty model."
     }
-  ],
-  "members": {
-    "HalfEdgeMesh": {
-      "file": "core/half-edge/HalfEdgeMesh.d.ts",
-      "keep": ["constructor", "id", "clone"],
-      "use": "Read the mesh through `kernelQuery(mesh)` and change it through the verbs, which keep the undo history, refusal codes and the check after each edit; save and load it with `saveMesh` and `loadMesh`."
-    }
-  }
+  ]
 }
