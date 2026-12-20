@@ -357,7 +357,11 @@ export function executeOffsetPlan(
                 if (slid === 'refused' && joined) mesh.fromJSON(joined);
                 if (slid === 'refused' || (slid === 'done' && (!standing || stood()))) return { committed: slid === 'done', validated: false };
             }
-            if (inPlace && slantFaceInPlace(mesh, pushed, plan.distance, shear, expectClosed) && (!standing || stood())) {
+            // A straight pull moves the face along its normal: a flat wall that does not stand square to
+            // the face would tilt about its far edge, giving up the solid behind it (fuzz hunt bucket
+            // 6c970ea399, run 78). The segment below is built instead, as the inward move carves.
+            const tilts = inPlace && !sheared && leansFromMove(mesh, pushed, planarFacesAround(mesh, mesh.getFaceVertices(pushed, 'outer')));
+            if (inPlace && !tilts && slantFaceInPlace(mesh, pushed, plan.distance, shear, expectClosed) && (!standing || stood())) {
                 return { committed: true, validated: false };
             }
             {

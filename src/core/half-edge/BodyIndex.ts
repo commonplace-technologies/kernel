@@ -17,7 +17,17 @@
  * half-edge written, each vertex written or added. A change of how the
  * vertices connect rewrites the vertex ring (`rotationNext`) at both ends
  * of the edge it adds, removes or moves, so every piece a body falls into
- * holds a seed. From the seeds a search runs, one breadth-first search
+ * holds a seed.
+ *
+ * The search reads a vertex's neighbors off every fan at it
+ * (`collectVertexFans`, ADR-110 D4): an edge with more than one use
+ * joins the fans of its uses, each its own `rotationNext` cycle, so the
+ * cycle from `v.halfEdge` alone can leave out half the edges at `v`. A
+ * fan that meets the others at the point only (a pinched vertex, ADR-034
+ * property 4) is reached through no ring at all, so the index also keeps
+ * how many half-edges leave each vertex, read from the same journal: a
+ * vertex whose fans hold fewer is pinched, and the search gives way to a
+ * build. From the seeds a search runs, one breadth-first search
  * per seed taken a step at a time in turn (an interleaved search, as in
  * Even and Shiloach's decremental connectivity): two searches that meet
  * join, and a search that runs out of vertices has found a whole piece.
@@ -39,6 +49,7 @@
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { JournaledFace, JournaledHalfEdge, JournaledVertex, JournalMap, type JournalReader } from './KernelJournal';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
+import { collectVertexFans, isRingCorruption } from './RadialRingCore';
 
 /**
  * What became of the bodies an update touched.
@@ -70,6 +81,10 @@ interface Index {
     readonly reader: JournalReader;
     vertexCell: Map<string, Cell>;
     faceCell: Map<string, Cell>;
+    /** The vertex each half-edge leaves (`h.twin.vertex`), by id. */
+    origin: Map<string, string>;
+    /** How many half-edges leave each vertex, by id. */
+    degree: Map<string, number>;
     built: boolean;
 }
 
@@ -86,7 +101,7 @@ const indexes = new WeakMap<HalfEdgeMesh, Index>();
 export function updateBodies(mesh: HalfEdgeMesh): BodyChanges | null {
     if (!(mesh.vertices instanceof JournalMap)) return null;
     let index = indexes.get(mesh);
-    if (!index) indexes.set(mesh, index = { reader: mesh.journal.listen(), vertexCell: new Map(), faceCell: new Map(), built: false });
+    if (!index) indexes.set(mesh, index = { reader: mesh.journal.listen(), vertexCell: new Map(), faceCell: new Map(), origin: new Map(), degree: new Map(), built: false });
     const read = index.reader.read();
     let changes: BodyChanges | null;
     if (read.untracked || !index.built) changes = rebuild(mesh, index);
@@ -163,6 +178,19 @@ export function buildBodies(mesh: HalfEdgeMesh): { vertexCell: Map<string, Cell>
     return { vertexCell, faceCell };
 }
 
+/** The vertex each half-edge leaves, and how many leave each vertex, read from every half-edge. */
+function buildDegrees(mesh: HalfEdgeMesh): { origin: Map<string, string>; degree: Map<string, number> } {
+    const origin = new Map<string, string>();
+    const degree = new Map<string, number>();
+    for (const h of mesh.halfEdges.values()) {
+        const o = h.twin?.vertex;
+        if (!o) continue;
+        origin.set(h.id, o.id);
+        degree.set(o.id, (degree.get(o.id) ?? 0) + 1);
+    }
+    return { origin, degree };
+}
+
 function smallest(ids: Iterable<string>): string {
     let m: string | null = null;
     for (const id of ids) if (m === null || id < m) m = id;
@@ -175,6 +203,9 @@ function rebuild(mesh: HalfEdgeMesh, index: Index): BodyChanges | null {
     const now = buildBodies(mesh);
     index.vertexCell = now.vertexCell;
     index.faceCell = now.faceCell;
+    const degrees = buildDegrees(mesh);
+    index.origin = degrees.origin;
+    index.degree = degrees.degree;
     index.built = true;
     if (!was) return null;
     const before = new Set<string>();
@@ -196,18 +227,57 @@ function rebuild(mesh: HalfEdgeMesh, index: Index): BodyChanges | null {
     };
 }
 
-/** Each half-edge leaving `v`, around its ring; throws {@link Stale} when the ring does not close. */
-function ringOf(v: Vertex, bound: number, visit: (h: HalfEdge) => void): void {
-    const start = v.halfEdge;
-    if (!start) return;
-    let h: HalfEdge = start;
+/**
+ * Each half-edge leaving `v`, around every fan at it. Throws {@link Stale}
+ * when a ring does not close, or when the fans hold fewer half-edges than
+ * leave `v` (a fan that meets the others at the point only, which no ring
+ * leads to).
+ */
+function ringOf(v: Vertex, bound: number, degree: ReadonlyMap<string, number>, visit: (h: HalfEdge) => void): void {
+    let fans: HalfEdge[][];
+    try {
+        fans = collectVertexFans(v, bound, 'BodyIndex');
+    } catch (e) {
+        if (isRingCorruption(e)) throw new Stale();
+        throw e;
+    }
     let n = 0;
-    do {
-        visit(h);
-        const next = h.rotationNext;
-        if (!next || ++n > bound) throw new Stale();
-        h = next;
-    } while (h !== start);
+    for (const fan of fans) n += fan.length;
+    if (n !== (degree.get(v.id) ?? 0)) throw new Stale();
+    for (const fan of fans) for (const h of fan) visit(h);
+}
+
+/**
+ * Bring the kept count of half-edges leaving each vertex up to date with
+ * the half-edges the journal names: a half-edge's origin is its twin's
+ * vertex, so a write to either half can move it. Throws {@link Stale} on a
+ * half-edge that leaves a vertex no longer in the mesh.
+ */
+function updateDegrees(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]): void {
+    const ids = new Set<string>();
+    for (const e of entities) {
+        if (!(e instanceof JournaledHalfEdge)) continue;
+        ids.add(e.id);
+        if (e.twin) ids.add(e.twin.id);
+        const now = mesh.halfEdges.get(e.id);
+        if (now?.twin) ids.add(now.twin.id);
+    }
+    const { origin, degree } = index;
+    const add = (vid: string, by: number): void => {
+        const n = (degree.get(vid) ?? 0) + by;
+        if (n > 0) degree.set(vid, n);
+        else degree.delete(vid);
+    };
+    for (const id of ids) {
+        const o = mesh.halfEdges.get(id)?.twin?.vertex ?? null;
+        if (o && mesh.vertices.get(o.id) !== o) throw new Stale();
+        const was = origin.get(id);
+        const now = o?.id;
+        if (was === now) continue;
+        if (was !== undefined) add(was, -1);
+        if (now !== undefined) { add(now, 1); origin.set(id, now); }
+        else origin.delete(id);
+    }
 }
 
 interface Search {
@@ -219,6 +289,8 @@ interface Search {
 
 function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]): BodyChanges {
     const { vertexCell, faceCell } = index;
+    updateDegrees(mesh, index, entities);
+    const { degree } = index;
     const beforeId = new Map<Cell, string>();
     const made = new Set<Cell>();
     const touch = (c: Cell): void => { if (!beforeId.has(c) && !made.has(c)) beforeId.set(c, c.id); };
@@ -260,7 +332,7 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
         const o = h.twin?.vertex;
         if (!o || mesh.vertices.get(o.id) !== o) throw new Stale();
         let ring = rings.get(o);
-        if (!ring) { ring = new Set(); const into = ring; ringOf(o, bound, (g) => { into.add(g); }); rings.set(o, ring); }
+        if (!ring) { ring = new Set(); const into = ring; ringOf(o, bound, degree, (g) => { into.add(g); }); rings.set(o, ring); }
         if (!ring.has(h)) throw new Stale();
     }
     for (const id of goneVertices) touch(vertexCell.get(id)!);
@@ -303,7 +375,7 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
             if (s.head >= s.queue.length) { running.delete(i); continue; }
             const v = s.queue[s.head++];
             let me = i;
-            ringOf(v, bound, (h) => {
+            ringOf(v, bound, degree, (h) => {
                 const w = h.vertex;
                 if (mesh.vertices.get(w.id) !== w) throw new Stale();
                 const at = reached.get(w);
@@ -353,7 +425,7 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
     // its outline (a hole's island is a body of its own), named by the
     // vertex its outer loop's first half-edge reaches, as `buildBodies` does.
     const facesAround = (v: Vertex, visit: (fid: string) => void): void => {
-        ringOf(v, bound, (h) => {
+        ringOf(v, bound, degree, (h) => {
             for (const f of [h.face, h.twin?.face]) {
                 if (f && f.outerLoop?.vertex === v && mesh.faces.get(f.id) === f) visit(f.id);
             }
@@ -412,7 +484,7 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
     const after: Cell[] = host ? [host, ...pieces] : pieces;
     for (const c of after) {
         if (c.minFace === null) c.minFace = smallest(c.faces) || null;
-        c.id = c.minFace ?? smallestHalf(c, mesh, bound) ?? smallest(c.vertices);
+        c.id = c.minFace ?? smallestHalf(c, mesh, bound, degree) ?? smallest(c.vertices);
     }
     for (const c of beforeId.keys()) {
         if (c === host) continue;
@@ -420,7 +492,7 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
         // with members left (no seed reached it) keeps them.
         if (c.vertices.size > 0) {
             if (c.minFace === null) c.minFace = smallest(c.faces) || null;
-            c.id = c.minFace ?? smallestHalf(c, mesh, bound) ?? smallest(c.vertices);
+            c.id = c.minFace ?? smallestHalf(c, mesh, bound, degree) ?? smallest(c.vertices);
             fromOf(c).add(beforeId.get(c)!);
             after.push(c);
         }
@@ -434,12 +506,12 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
 }
 
 /** The smallest id among the half-edges of a body without faces. */
-function smallestHalf(c: Cell, mesh: HalfEdgeMesh, bound: number): string | null {
+function smallestHalf(c: Cell, mesh: HalfEdgeMesh, bound: number, degree: ReadonlyMap<string, number>): string | null {
     let m: string | null = null;
     for (const vid of c.vertices) {
         const v = mesh.vertices.get(vid);
         if (!v) continue;
-        ringOf(v, bound, (h) => {
+        ringOf(v, bound, degree, (h) => {
             if (m === null || h.id < m) m = h.id;
             const t = h.twin;
             if (t && (m === null || t.id < m)) m = t.id;
@@ -461,4 +533,8 @@ function checkAgainstBuild(mesh: HalfEdgeMesh, index: Index): void {
     }
     if (fresh.faceCell.size !== index.faceCell.size) say(`${index.faceCell.size} faces kept, ${fresh.faceCell.size} in the mesh`);
     for (const [fid, c] of fresh.faceCell) if (index.faceCell.get(fid)?.id !== c.id) say(`face ${fid} kept in ${index.faceCell.get(fid)?.id}, found in ${c.id}`);
+    const degrees = buildDegrees(mesh);
+    if (degrees.origin.size !== index.origin.size) say(`${index.origin.size} half-edge origins kept, ${degrees.origin.size} in the mesh`);
+    for (const [hid, vid] of degrees.origin) if (index.origin.get(hid) !== vid) say(`half-edge ${hid} kept leaving ${index.origin.get(hid)}, found leaving ${vid}`);
+    for (const [vid, n] of degrees.degree) if (index.degree.get(vid) !== n) say(`vertex ${vid} kept with ${index.degree.get(vid) ?? 0} half-edges leaving it, found with ${n}`);
 }

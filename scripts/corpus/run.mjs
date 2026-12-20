@@ -60,7 +60,10 @@ async function runSuite(suite) {
         if (!ok) missing.push(e.id);
         return ok;
     });
-    if (missing.length) process.stderr.write(`${suite}: ${missing.length} cases left out, their models not in ${cache} as pinned\n`);
+    // Their source did not answer (fetch.mjs): left out as skipped, not failed.
+    const marker = join(cache, '.source-down');
+    const sourceDown = missing.length && existsSync(marker) ? readFileSync(marker, 'utf8').split('\n')[0] : null;
+    if (missing.length) process.stderr.write(`${suite}: ${missing.length} cases left out, their models not in ${cache} as pinned${sourceDown ? ` (skipped, source down: ${sourceDown})` : ''}\n`);
 
     const outcomes = new Map();
     const queue = todo.filter((e) => !e.solo).map((e) => e.id);
@@ -114,7 +117,7 @@ async function runSuite(suite) {
         queue.push(id);
         await worker([`--max-old-space-size=${soloHeapMb}`]);
     }
-    return { suite, manifest, missing, outcomes, secs: Math.round((Date.now() - started) / 1000) };
+    return { suite, manifest, missing, sourceDown, outcomes, secs: Math.round((Date.now() - started) / 1000) };
 }
 
 const describe = (o) => `${o.status}${o.detail ? `: ${o.detail}` : ''}`;
@@ -213,15 +216,16 @@ for (const suite of suites) {
     for (const [at, why] of improved) console.log(`  improved ${at}: ${why}`);
     // A case the record does not hold yet prints its outcomes, so a record can be written from a hosted run's log.
     for (const c of run.outcomes.values()) if (!(c.id in record)) console.log(`  unrecorded ${JSON.stringify(c.id)}: ${JSON.stringify(c.steps)}`);
-    if (regressed.length || (run.outcomes.size === 0 && !only)) failed = true;
-    summary.push({ suite, cases, passing, steps: steps.length, stepsOk, missing: run.missing, regressed, improved, outcomes: [...run.outcomes.values()] });
+    if (run.sourceDown) console.log(`${suite}: ${run.missing.length} cases skipped (source down: ${run.sourceDown})`);
+    if (regressed.length || (run.outcomes.size === 0 && !only && !run.sourceDown)) failed = true;
+    summary.push({ suite, cases, passing, steps: steps.length, stepsOk, missing: run.missing, ...(run.sourceDown ? { sourceDown: run.sourceDown } : {}), regressed, improved, outcomes: [...run.outcomes.values()] });
     if (env.CORPUS_WRITE === '1') {
         writeRecord(suite, run, record);
         console.log(`${suite}: record written (${cases} cases)`);
     }
     const rows = (list) => list.map(([at, why]) => `| \`${at}\` | ${why.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')} |`).join('\n');
     md += `## ${run.manifest.title ?? suite}\n\n${cases} cases in ${run.secs} s: ${passing} with every step passing; ${stepsOk} of ${steps.length} steps pass.`;
-    if (run.missing.length) md += ` ${run.missing.length} cases were not run: their models were not in the cache.`;
+    if (run.missing.length) md += run.sourceDown ? ` ${run.missing.length} cases skipped (source down): ${run.sourceDown}.` : ` ${run.missing.length} cases were not run: their models were not in the cache.`;
     md += ` ${regressed.length} steps regressed against the record, ${improved.length} improved.\n`;
     if (bsp.calls) md += `\nThe BSP engine answered ${bsp.calls} Booleans in ${bsp.cases} cases: ${bsp.alone} on its own, ${bsp.fallback} after the exact engine refused${bsp.why ? ` (${bsp.why})` : ''}.\n`;
     if (regressed.length) md += `\n### Regressed\n\n| Step | |\n|---|---|\n${rows(regressed)}\n`;
