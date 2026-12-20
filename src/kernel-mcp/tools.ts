@@ -891,7 +891,6 @@ function buildExportTools(session: Session): ToolDefinition[] {
                 + 'out on pages at a standard scale, as a PDF (or one SVG per page); the answer gives each piece\'s flat size in scene units. '
                 + 'Faces that would have to stretch are listed as refused. For a sheet thickened to stock (offset wall or push), pass '
                 + 'only the faces of one side in faceIds: that is the blank to cut, without the edge strips.',
-            readOnly: true,
             input: z.object({
                 model: existingModel,
                 faceIds: z.array(id).optional().describe('Only these faces. Default every face.'),
