@@ -128,6 +128,7 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
             planesAt.set(v, list);
         }
     }
+    const shortest = shortestEdges(mesh, planesAt);
     const moved = new Set<Vertex>();
     let farthest = 0;
     for (const [v, cs] of planesAt) {
@@ -135,7 +136,7 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
         const delta = leastMove(v.position, cs);
         if (!delta) continue;
         const len = delta.length();
-        if (len <= still || len > release) continue;
+        if (len <= still || len > release || len * CRUSH_RATIO >= (shortest.get(v) ?? Infinity)) continue;
         v.position = v.position.clone().add(delta);
         moved.add(v);
         farthest = Math.max(farthest, len);
@@ -143,6 +144,27 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
     if (moved.size === 0) return 0;
     reindex(mesh, moved);
     return farthest;
+}
+
+/**
+ * How many times its move a vertex's shortest edge must be for the vertex
+ * to snap. The snap mends drift; it never crushes a feature smaller than
+ * the weld (a 0.1 mm block cut from a 300 m site, ADR-126's local
+ * tolerance), whose opposite faces the alias pass may class together.
+ */
+const CRUSH_RATIO = 10;
+
+/** The length of the shortest edge at each vertex of `at`. */
+function shortestEdges(mesh: HalfEdgeMesh, at: ReadonlyMap<Vertex, unknown>): Map<Vertex, number> {
+    const out = new Map<Vertex, number>();
+    for (const h of mesh.halfEdges.values()) {
+        if (!h.twin) continue;
+        const a = h.twin.vertex, b = h.vertex;
+        if (!at.has(a) && !at.has(b)) continue;
+        const len = a.position.distanceTo(b.position);
+        for (const v of [a, b]) if (at.has(v) && len < (out.get(v) ?? Infinity)) out.set(v, len);
+    }
+    return out;
 }
 
 /** The index entries of what moved: the vertices, the edges at them and the faces round those. */
