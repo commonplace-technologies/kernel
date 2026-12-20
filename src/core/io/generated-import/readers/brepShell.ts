@@ -644,13 +644,13 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
             if (r.d <= fitTol) on.push({ w, s: r.s });
         }
         on.sort((a, b) => a.s - b.s);
-        if (on.length < 2) return null;
+        if (on.length < 2) return stopAt(p.face);
         const candidates = [...f.loops.flatMap((l) => l.trims.flatMap((t) => (t.edge >= 0 ? runs.get(t.edge)! : []))), ...cutEdges[p.face]];
         const loop: { use: Use; sa: number; sb: number }[] = [];
         for (let k = 0; k < on.length; k++) {
             const a = on[k], b = on[(k + 1) % on.length];
             const sa = a.s, sb = k + 1 < on.length ? b.s : b.s + 4;
-            if (sb - sa < UNIT_ZERO) return null;
+            if (sb - sa < UNIT_ZERO) return stopAt(p.face);
             const g = candidates.find((x) => {
                 const e = G[x];
                 if (!((e.from === a.w && e.to === b.w) || (e.from === b.w && e.to === a.w))) return false;
@@ -659,7 +659,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
                 const s = r.s < sa - PARAM_RESOLUTION ? r.s + 4 : r.s;
                 return s > sa && s < sb;
             });
-            if (g === undefined) return null;
+            if (g === undefined) return stopAt(p.face);
             loop.push({ use: [g, G[g].from !== a.w], sa, sb });
         }
         pieceLoops.push(loop);
