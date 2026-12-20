@@ -48,6 +48,7 @@ import { closedBandPastReach } from './ClosedBandPastReach';
 import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
 import { offsetSaid } from './OffsetSaid';
+import { cylinderWallSweep, patchOnCylinder } from './CylinderWallSweep';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -417,8 +418,8 @@ function tooFar(what: 'through' | 'emptied', more?: string): [string, string] {
  * `offset.carve-not-exact` at any distance, after the cutter's span had
  * been measured (ABC 0007 00076995: a thread's patch, whose flanks face
  * both ways along the rod, spent ten minutes there). A cone, a `ruled` or
- * `trimmed-rail` wall and a `planar` face may have another cutter, and are
- * left to it. `false` when not refused.
+ * `trimmed-rail` wall, a patch on a cylinder and a `planar` face may have
+ * another cutter, and are left to it. `false` when not refused.
  * @internal
  */
 export function refusedFoldedCarve(
@@ -432,6 +433,8 @@ export function refusedFoldedCarve(
     const cone = faceFrame(host, face);
     if (cone?.kind === 'cone' && cone.slope !== 0) return false;
     if (!freeformSweepFolds(host, face, nn)) return false;
+    // A patch on a cylinder is carved along its normals (`cylinderWallSweep`), which no fold stops.
+    if (patchOnCylinder(host, face)) return false;
     refuse('offset.carve-not-exact', FACETS, `the ${kind} wall is not an extrusion square to the push, and it folds back over itself along the push, so its sweep has no exact cutter`);
     return true;
 }
@@ -837,7 +840,8 @@ export function pushCylinderWallPastReach(
  * ones). A wall that is an extrusion is carved by the exact Boolean (with
  * the BSP re-fit after it) with {@link extrudedWallPrism}, a freeform or
  * ruled face by its shift's sweep, a cylinder wall whose shift folds (past
- * a half turn) by its offset ({@link concentricWallPrism}), and a `planar`
+ * a half turn) by its offset ({@link concentricWallPrism}, or
+ * `cylinderWallSweep` for one held as a NURBS patch), and a `planar`
  * face its outline does not hold flat (an imported Bézier rim, ABC 0007
  * 00070489) by its prism; any
  * other is refused `offset.carve-not-exact`, as is a carve either Boolean would
@@ -865,7 +869,7 @@ export function carveCurvedFaceExactly(
     const seamed = cone?.kind === 'cone' && cone.slope !== 0
         ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * hypot2(1, cone.slope) / Math.abs(cone.slope)))
         : null;
-    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
+    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? cylinderWallSweep(host, face, -sweep) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
     if (!prism) {
         refuse('offset.carve-not-exact', message, `the ${face.surface.kind} wall is not an extrusion square to the push, so its sweep has no exact cutter`);
         return false;
