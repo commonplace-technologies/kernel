@@ -7,7 +7,10 @@ import type { ImportShell } from '../ImportIR';
 import type { ShellFaceInput, ShellTrim } from './brepShell';
 import type { TrimChain } from './rhino3dmTrims';
 
-/** Whether each use of a loop ends where the next starts (the shell builder refuses a loop that does not, the whole shell with it). */
+/**
+ * Whether each use of a loop ends where the next starts (the shell builder refuses a loop that does not, the whole shell with it).
+ * @internal
+ */
 export function loopCloses(shell: Pick<ImportShell, 'edges'>, loop: readonly number[]): boolean {
     const ends = (x: number) => { const e = shell.edges[x >= 0 ? x : -x - 1]; return x >= 0 ? [e.from, e.to] : [e.to, e.from]; };
     return loop.every((x, k) => ends(x)[1] === ends(loop[(k + 1) % loop.length])[0]);
