@@ -1,7 +1,6 @@
 {
   "$comment": "Named types reachable from the kernel API that no entry exports, today. Shrink-only: scripts/kernel/named-types.mjs fails on a new one, and on a listed one that is now exported (--write takes it off).",
   "unnamed": [
-    "src/core/bsp/MeshBoolean.ts#BooleanEngineReport",
     "src/core/bsp/TrimmedRailRefit.ts#TrimmedRailRefitReport",
     "src/core/folding/CreaseMark.ts#CreaseKind",
     "src/core/folding/CreaseMark.ts#CreaseMark",
@@ -64,6 +63,7 @@
     "src/core/half-edge/FaceSurface.ts#TrimmedPatchFaceSurfaceJSON",
     "src/core/half-edge/FaceSurface.ts#TrimmedRailFaceSurface",
     "src/core/half-edge/FaceSurface.ts#TrimmedRailFaceSurfaceJSON",
+    "src/core/half-edge/HalfEdgeMesh.ts#HalfEdgeMesh",
     "src/core/half-edge/LoftResample.ts#LoftRailRecord",
     "src/core/half-edge/LoftResample.ts#LoftResample",
     "src/core/half-edge/MeshHistoryRecords.ts#MeshHistoryRecords",

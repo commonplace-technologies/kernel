@@ -3,8 +3,10 @@
 // `redo(model)` walk its steps, and `cameraId` says which saved camera a
 // drawn entity was drawn from.
 import { describe, expect, it } from 'vitest';
-import { MeshHistory, Model, draw, kernelQuery, loadKernel, meshVerbContext, redo, undo } from '../../kernel/index';
+import { MeshHistory, Model, draw, loadKernel, redo, undo } from '../../kernel/index';
 import { meshOf } from '../half-edge/ModelTable';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { meshVerbContext } from '../kernelApi';
 
 const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 const faces = (model: Model): number => kernelQuery(model).counts().faceCount;

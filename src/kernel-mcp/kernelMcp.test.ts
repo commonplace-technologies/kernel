@@ -4,14 +4,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { draw, kernelQuery, loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { draw, loadKernel, query, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
 import { createServer } from './server';
 import type { Session } from './tools';
 import { z } from 'zod';
 import { VERB_OPERANDS } from '../core/kernelOperands';
-import { Model, Scene } from './scene';
+import { Scene } from './scene';
 import { bezierThrough } from './geometry';
 
 let dir: string;
@@ -335,26 +335,17 @@ describe('Scene units and saved state', () => {
         expect(scene.units).toBe('m');
     });
 
-    it('still takes the earlier assignments on the earlier name until 0.3.0', () => {
-        const model = new Model();
-        model.units = 'in';
-        model.dirty = true;
-        expect(model.units).toBe('in');
-        expect(model.dirty).toBe(true);
-    });
-
-    it('reads a version 1 file, whose models were named bodies, and the earlier names still work', async () => {
+    it('reads a version 1 file, whose models were named bodies', async () => {
         await loadKernel();
         const scene = new Scene();
-        expect((await draw.line(scene.ensure('wall').ctx, { points: [[0, 0, 0], [1, 0, 0]] })).ok).toBe(true);
+        expect((await draw.line(scene.ensure('wall').model, { points: [[0, 0, 0], [1, 0, 0]] })).ok).toBe(true);
         const written = scene.toFile();
         expect(written.version).toBe(2);
         const v1 = { format: written.format, version: 1, units: 'mm', bodies: written.models };
         const read = Scene.fromFile(v1);
         expect(read.units).toBe('mm');
         expect(read.list().map((m) => m.name)).toEqual(['wall']);
-        expect(kernelQuery(read.get('wall')!.model)!.counts().edgeCount).toBe(1);
-        expect(new Model()).toBeInstanceOf(Scene);
+        expect(query(read.get('wall')!.model).counts().edgeCount).toBe(1);
     });
 });
 

@@ -38,7 +38,7 @@ await loadKernel(); // once, before the first read
 const read = await readStl(bytes, { unit: 'mm' }); // the file as a Uint8Array
 if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
 for (const body of read.bodies) {
-  // body.mesh is the kernel's HalfEdgeMesh, in meters.
+  // body.model is a kernel Model, in meters.
 }
 // read.report.faces counts the faces by surface: { plane, cylinder, cone, sphere, torus, facet }.
 // read.report.step is the fitted model as a STEP file.
@@ -137,7 +137,7 @@ if (fit.ok) {
   fit.pieces;          // each piece's surface, its triangles, and how far it stands from the mesh
   fit.distances;       // how far the sheet stands from the mesh, measured at every point
   fit.largestDistance; // the larger of distances.fromMesh and distances.fromSheet
-  const net = unfold(fit.mesh, undefined, { exactOnly: true });
+  const net = unfold(fit.model, undefined, { exactOnly: true });
 }
 ```
 

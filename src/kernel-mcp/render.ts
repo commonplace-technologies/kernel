@@ -4,8 +4,7 @@
  * from the viewer) with the edges on top, written as a PNG. No GPU and no
  * dependency beyond Node's zlib, so it runs wherever the server does.
  */
-import { kernelTessellation, type HalfEdgeMesh, type Point3 } from '@commonplace-technologies/kernel';
-import type { Model } from '@commonplace-technologies/kernel/step-support';
+import { tessellate, type Model, type Point3 } from '@commonplace-technologies/kernel';
 
 /** A point or direction as `[x, y, z]`. */
 export type Vec3 = [number, number, number];
@@ -45,17 +44,6 @@ export interface RenderModel {
     readonly model: Model;
 }
 
-/**
- * One model to draw, given by its structure.
- * @deprecated Give a {@link RenderModel}; this name goes in 0.3.0.
- */
-export interface RenderBody {
-    /** The model's name. */
-    readonly name: string;
-    /** The model's geometry. */
-    readonly mesh: HalfEdgeMesh;
-}
-
 /** How to draw: where the camera looks and how large the picture is. */
 export interface RenderOptions {
     /** The direction the camera looks along. */
@@ -92,7 +80,7 @@ export interface Raster {
 }
 
 /** Render the models to an RGB raster, or null when there is nothing to draw. */
-export function renderImage(models: readonly (RenderModel | RenderBody)[], options: RenderOptions): Raster | null {
+export function renderImage(models: readonly RenderModel[], options: RenderOptions): Raster | null {
     const { right, up, forward } = cameraBasis(options.direction);
     const W = options.size;
     const H = options.size;
@@ -101,7 +89,7 @@ export function renderImage(models: readonly (RenderModel | RenderBody)[], optio
     const tris: Tri[] = [];
     const lines: Vec3[][] = [];
     for (const [i, drawn] of models.entries()) {
-        const frame = kernelTessellation('model' in drawn ? drawn.model : drawn.mesh).frame({ curvature: false, faceDebug: false });
+        const frame = tessellate(drawn.model).frame({ curvature: false, faceDebug: false });
         const color = PALETTE[i % PALETTE.length];
         for (const f of frame.faces) {
             const p = f.positions;

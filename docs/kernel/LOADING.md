@@ -23,23 +23,23 @@ tunes.
 | `@commonplace-technologies/kernel/math` | The vector, matrix and box classes the kernel computes with (`Vector3`, `Matrix4`, `Box3`, …). Registers nothing. |
 
 The main entry and `./core` export the same names, and the same objects: a
-mesh made through one is a mesh to the other. The per-capability loaders
+model made through one is a model to the other. The per-capability loaders
 are deprecated on the main entry, which needs none, and stay on `./core`. Only what loads with the entry
 differs.
 
 ```ts
-// First frame: the mesh and the read side, nothing else.
-import { HalfEdgeMesh, kernelQuery, loadEditLane } from '@commonplace-technologies/kernel/core';
+// First frame: the model and the read side, nothing else.
+import { Model, query, loadEditLane } from '@commonplace-technologies/kernel/core';
 
-const mesh = new HalfEdgeMesh();
+const model = new Model();
 // When the browser is first idle, or before the first edit or document read:
 await loadEditLane();
 ```
 
 The package's manifest lists precisely which files run for their effects
 (`sideEffects`), so a bundler that honors it keeps only what the names a
-host imports reach. Bundled by Rollup or Vite, importing `HalfEdgeMesh`
-from `./core` keeps 0.23 MB up front, against 2.18 MB for the same import
+host imports reach. Bundled by Rollup or Vite, importing `Model`
+from `./core` keeps 0.28 MB up front, against 2.64 MB for the same import
 from the main entry, which holds the whole kernel (minified, measured by
 `npm run test:kernel-package`). esbuild keeps every listed file that the
 import graph reaches, used or not, so under it `./core` is lighter than
@@ -64,7 +64,7 @@ whether that load has landed.
 
 | Loader | Reader | What it loads | Before it loads |
 |---|---|---|---|
-| `loadEditLane()` | `editLaneLoaded()` | The edit lane and command passes: validation, repair, merge, every modeling operation an edit or a document read runs. | A verb refuses with `threw`; a `HalfEdgeMesh` method that needs the lane throws `EditLaneNotLoaded`. Await it before the first edit or document read. Not needed after importing the main entry. |
+| `loadEditLane()` | `editLaneLoaded()` | The edit lane and command passes: validation, repair, merge, every modeling operation an edit or a document read runs. | A verb refuses with `threw`; `loadModel` throws `EditLaneNotLoaded`. Await it before the first edit or document read. Not needed after importing the main entry. |
 | `loadRadialRing()` | | The radial ring's checker and copier (validator rules 29 and 30, where three or more faces meet an edge). | Loaded with the edit lane. A reading of the rings beside it is not available yet. |
 | `loadCurveEvaluator()` | `curveEvaluatorLoaded()` | Exact evaluation of developed arcs, trimmed rails and the curves a patch carries. | A verb that must evaluate such a curve refuses with its own loading code (`revolve`: `curve-evaluator-loading`; `refusalCodes(verb)` lists each verb's); a read returns `null`; display draws the curve on its fallback. |
 | `loadImprint()` | `imprintLoaded()` | The imprint (the step that cuts every face a committed edit crosses) and its curve and face intersection solvers; it loads the curve evaluator too. | A verb asked to imprint awaits it. |

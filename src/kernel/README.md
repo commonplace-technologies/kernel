@@ -131,7 +131,7 @@ panel above and every face of the result still lays flat exactly
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |
 | Move, rotate and scale | `transformEntities`, with `planTransform` for a live preview |
 | Refusals and previews | `canRun`, `refusalCodes`, `RefusalCode<V>`; `{ dryRun: true }` on every verb |
-| Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back); `meshUnion`, `meshDifference`, `meshIntersection` as functions, the same way (deprecated, removed in 0.2.0) |
+| Booleans | `unite`, `subtract`, `intersect` as edits, exact engine first (`exactOnly` to refuse rather than fall back) |
 | History | `undo`, `redo`; `MeshHistory` to keep more or fewer steps |
 | Queries | `query` (faces, edges, vertices and bodies by id, surface and curve evaluation, neighbors, picking, mass properties), `validate` |
 | Display | `tessellate` |
@@ -149,11 +149,10 @@ Every point the kernel holds is its own `Vector3`. The signatures name the struc
 A `Model` is a handle: make one with `new Model()`, copy it with
 `clone()`, read it with `query(model)`, change it with the verbs, take a
 verb back with `undo(model)`, and save it with `saveModel`. It has no other
-members: what is in it is named by id. The mesh-shaped names it replaces
-(`meshVerbContext`, `kernelQuery`, `saveMesh`, …) are deprecated in the
-published types and leave them in 0.3.0, with `HalfEdgeMesh` itself; the
-names listed in `scripts/kernel/deprecations.json` say what to use
-instead.
+members: what is in it is named by id. The mesh-shaped names it replaced
+(`meshVerbContext`, `kernelQuery`, `saveMesh`, …) left the package in
+0.2.0; [Moving from 0.1 to 0.2](../../docs/kernel/MIGRATING_0.2.md) says
+what to use instead.
 
 The package ships one file per module, and its `"sideEffects"` lists only the
 few files that register parts of the kernel. The main entry holds the whole

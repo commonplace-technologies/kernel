@@ -6,9 +6,9 @@ import { inspect } from '../../../examples/kernel/testbed/inspect';
 import { runScript } from '../../../examples/kernel/testbed/run';
 
 const BOX = [
-    'const { HalfEdgeMesh, draw, meshVerbContext } = kernel;',
-    'const box = new HalfEdgeMesh();',
-    "await draw.cuboid(meshVerbContext(box), { base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 1 });",
+    'const { Model, draw } = kernel;',
+    'const box = new Model();',
+    "await draw.cuboid(box, { base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 1 });",
     "show(box, 'the box');",
 ].join('\n');
 
@@ -30,9 +30,9 @@ describe('kernel testbed drawing and Inspector', () => {
         const { shown, labels } = await runScript(BOX);
         const d = drawing(shown[0], labels[0]);
         const mesh = inspect(shown, labels, { kind: 'mesh', mesh: 0 })!;
-        expect(mesh.blocks[0]).toEqual({ call: 'kernelQuery(theBox).counts()', value: { faceCount: 6, edgeCount: 12, vertexCount: 8 } });
+        expect(mesh.blocks[0]).toEqual({ call: 'query(theBox).counts()', value: { faceCount: 6, edgeCount: 12, vertexCount: 8 } });
         const face = inspect(shown, labels, { kind: 'face', mesh: 0, id: d.faceIds[0] })!;
-        expect(face.blocks[0].call).toBe(`kernelQuery(theBox).face('${d.faceIds[0]}')`);
+        expect(face.blocks[0].call).toBe(`query(theBox).face('${d.faceIds[0]}')`);
         expect((face.blocks[1].value as string[]).length).toBe(4);
         const edge = inspect(shown, labels, { kind: 'edge', mesh: 0, id: d.edgeIds[0] })!;
         expect(edge.entity).toEqual({ kind: 'edge', id: d.edgeIds[0] });

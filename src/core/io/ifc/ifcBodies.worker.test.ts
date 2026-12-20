@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { readIfc, serveIfcReads } from '../../ifcApi';
 import { sameThreadWorker } from '../generated-import/readWorker.testutil';
+import { meshOf } from '../../half-edge/ModelTable';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/ifc/wall-opening-column.ifc');
 
@@ -19,7 +20,7 @@ describe('readIfc on a worker', () => {
         const { worker } = ifcWorker();
         const read = await readIfc(bytes, { workers: { count: 1, create: () => worker } });
         if (!plain.ok || !read.ok) throw new Error('not read');
-        const summary = (r: typeof plain) => r.elements.map((e) => [e.globalId, e.cuts, e.refused, e.bodies.map((b) => [b.id, b.mesh.faces.size, b.matrix])]);
+        const summary = (r: typeof plain) => r.elements.map((e) => [e.globalId, e.cuts, e.refused, e.bodies.map((b) => [b.id, meshOf(b.model).faces.size, b.matrix])]);
         expect(summary(read)).toEqual(summary(plain));
         expect(read.document?.entityCount).toBe(plain.document?.entityCount);
         expect(read.document?.schema).toBe(plain.document?.schema);
@@ -36,7 +37,7 @@ describe('readIfc on a worker', () => {
         const handed = new Set<unknown>();
         const read = await readIfc(bytes, { workers: { count: 3, create: () => made[k++].worker }, onBody: (_b, e) => { handed.add(e); } });
         if (!plain.ok || !read.ok) throw new Error('not read');
-        const summary = (r: typeof plain) => r.elements.map((e) => [e.globalId, e.cuts, e.refused, e.bodies.map((b) => [b.id, b.mesh.faces.size, b.mesh.vertices.size, b.matrix])]);
+        const summary = (r: typeof plain) => r.elements.map((e) => [e.globalId, e.cuts, e.refused, e.bodies.map((b) => [b.id, meshOf(b.model).faces.size, meshOf(b.model).vertices.size, b.matrix])]);
         expect(k).toBe(3);
         expect(summary(read)).toEqual(summary(plain));
         expect(read.ledger).toEqual(plain.ledger);

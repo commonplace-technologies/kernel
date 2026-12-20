@@ -390,40 +390,52 @@ function drawnEdges(mesh: HalfEdgeMesh): HalfEdge[] {
     return edges;
 }
 
+let readFrameState: (t: HalfEdgeTessellation) => unknown;
+
+/**
+ * The incremental frame's state of `t` (`TessellationCache.ts`), for the
+ * kernel's own tests; `null` for a tessellation it did not make.
+ * @internal
+ */
+export function frameStateOf(t: KernelTessellation): unknown {
+    return t instanceof HalfEdgeTessellation ? readFrameState(t) : null;
+}
+
 class HalfEdgeTessellation implements KernelTessellation {
     readonly kind = 'half-edge' as const;
-    private readonly mesh: HalfEdgeMesh;
-    /** The incremental frame's state (`TessellationCache.ts`), once it has run. */
-    cache: unknown = null;
-    /** The incremental frame's reader of the mesh's change journal (ADR-120 P4). */
-    journal?: JournalReader;
-    private fill: HostPatchViewportFill | null = null;
+    readonly #mesh: HalfEdgeMesh;
+    // Every field is an ES private field (`#`), so a host walking the
+    // tessellation reaches none of the kernel's objects (plan 122, D6).
+    /** The incremental frame's state (`TessellationCache.ts`) and its reader of the mesh's change journal (ADR-120 P4). */
+    readonly #frames: { cache: unknown; journal?: JournalReader } = { cache: null };
+    static { readFrameState = (t) => t.#frames.cache; }
+    #fill: HostPatchViewportFill | null = null;
     /** The mesh's change journal as the fill last read it. */
-    private fillReader?: JournalReader;
+    #fillReader?: JournalReader;
     /** The last fill built, kept while the journal reads no write since. */
-    private fillMemo: { fill: HostPatchViewportFill | null; generation: number; evaluators: string } | null = null;
-    private fillGeneration = 0;
+    #fillMemo: { fill: HostPatchViewportFill | null; generation: number; evaluators: string } | null = null;
+    #fillGeneration = 0;
     /** The last frame's chord rule, which the selection highlight reuses. */
-    private deviation: ChordDeviation = OWN_SIZE_DEVIATION;
+    #deviation: ChordDeviation = OWN_SIZE_DEVIATION;
 
-    constructor(mesh: HalfEdgeMesh) { this.mesh = mesh; }
+    constructor(mesh: HalfEdgeMesh) { this.#mesh = mesh; }
 
     frame(options: TessellationOptions): TessellationFrame {
-        const mesh = this.mesh;
+        const mesh = this.#mesh;
         if (!cacheImpl) void loadTessellationDigest();
         const { fill, generation: fillGeneration } = this.resolveFill();
-        this.fill = fill;
+        this.#fill = fill;
         const hasSoft = mesh.softHalfEdges().size > 0;
         const smooth = hasSoft ? softEdgeSmoothNormals(mesh) : new Map<string, Vector3>();
         const deviation = displayDeviationRule(quantizedLinear(options.linear));
-        this.deviation = deviation;
+        this.#deviation = deviation;
         const fillOpts = { isCurvatureOn: options.curvature, isFaceDebugOn: options.faceDebug, smoothNormalByFaceVertex: smooth, hostPatchFill: fill, deviation };
         const source: FrameSource = {
             mesh, options, fill, fillGeneration, edges: () => drawnEdges(mesh), hasSoft, smooth,
             emitEdge: (edge) => this.emitEdge(edge, fill, deviation),
             emitFace: (face) => this.emitFace(face, fillOpts),
         };
-        if (cacheImpl) return withoutHidden(cacheImpl.incrementalFrame(this, source), mesh, options.visibility);
+        if (cacheImpl) return withoutHidden(cacheImpl.incrementalFrame(this.#frames, source), mesh, options.visibility);
         const edges = source.edges();
         const faces: FaceTriangles[] = [];
         for (const face of mesh.faces.values()) {
@@ -446,8 +458,8 @@ class HalfEdgeTessellation implements KernelTessellation {
      * not kept.
      */
     private resolveFill(): { fill: HostPatchViewportFill | null; generation: number } {
-        const mesh = this.mesh;
-        const read = (this.fillReader ??= mesh.journal.listen()).read();
+        const mesh = this.#mesh;
+        const read = (this.#fillReader ??= mesh.journal.listen()).read();
         // A lazy evaluator that has loaded since can change what the core samples.
         const evaluators = [developedArcImplOrNull(), trimmedRailImplOrNull(), surfaceIntersectionImplOrNull(), hostPatchImplOrNull()]
             .map((impl) => (impl ? 1 : 0)).join('');
@@ -455,11 +467,11 @@ class HalfEdgeTessellation implements KernelTessellation {
         // plain maps (the journal switched off when it was built) writes
         // where no journal sees.
         const journaled = mesh.faces instanceof JournalMap && mesh.halfEdges instanceof JournalMap && mesh.vertices instanceof JournalMap;
-        const memo = this.fillMemo;
+        const memo = this.#fillMemo;
         if (memo && journaled && memo.evaluators === evaluators && !read.untracked && read.entities.length === 0) return memo;
         const { fill, pending } = resolveHostPatchViewportFill(mesh);
-        const built = { fill, generation: ++this.fillGeneration, evaluators };
-        this.fillMemo = pending ? null : built;
+        const built = { fill, generation: ++this.#fillGeneration, evaluators };
+        this.#fillMemo = pending ? null : built;
         return built;
     }
 
@@ -467,7 +479,7 @@ class HalfEdgeTessellation implements KernelTessellation {
         TESSELLATION_STATS.edgeEmits++;
         const startV = edge.twin!.vertex;
         const endV = edge.vertex;
-        const samples = edgeOverlayCurveSamples(edge, fill?.rimPolylines ?? null, this.mesh, deviation);
+        const samples = edgeOverlayCurveSamples(edge, fill?.rimPolylines ?? null, this.#mesh, deviation);
         // Frozen: the cache hands this record to every later frame (see `frame`).
         return Object.freeze({
             id: edge.id,
@@ -481,26 +493,26 @@ class HalfEdgeTessellation implements KernelTessellation {
     }
 
     /** One set of sinks for every face of a frame: cleared, not reallocated. */
-    private readonly sinks: ViewportFaceFillSinks = {
+    readonly #sinks: ViewportFaceFillSinks = {
         facePositions: [], faceNormals: [], colorContexts: [], rulingPositions: [], idToIndex: new Map(),
     };
 
     private emitFace(face: Face, opts: Parameters<typeof emitViewportFace>[2]): FaceTriangles | null {
         TESSELLATION_STATS.faceEmits++;
-        const sinks = this.sinks;
+        const sinks = this.#sinks;
         sinks.facePositions.length = 0;
         sinks.faceNormals.length = 0;
         sinks.colorContexts.length = 0;
         sinks.rulingPositions.length = 0;
         sinks.idToIndex.clear();
         try {
-            emitViewportFace(this.mesh, face, opts, sinks);
+            emitViewportFace(this.#mesh, face, opts, sinks);
         } catch (e) {
             // Paint time: a face whose loop does not close is not
             // drawn, and the frame goes on (never take the
             // renderer down). `validateMesh` reports the face.
             if (!(e instanceof FaceLoopCorruption)) throw e;
-            this.mesh.onWarning?.(`tessellation: ${e.message}; the face is not drawn`);
+            this.#mesh.onWarning?.(`tessellation: ${e.message}; the face is not drawn`);
             return null;
         }
         const ctx: FaceColorContext | undefined = sinks.colorContexts[0];
@@ -531,15 +543,15 @@ class HalfEdgeTessellation implements KernelTessellation {
     }
 
     position(vertexId: string): readonly [number, number, number] | null {
-        const v = this.mesh.vertices.get(vertexId);
+        const v = this.#mesh.vertices.get(vertexId);
         return v ? [v.position.x, v.position.y, v.position.z] : null;
     }
 
     vertices(): IdPoints {
         const ids: string[] = [];
-        const positions = new Float64Array(this.mesh.vertices.size * 3);
+        const positions = new Float64Array(this.#mesh.vertices.size * 3);
         let i = 0;
-        for (const v of this.mesh.vertices.values()) {
+        for (const v of this.#mesh.vertices.values()) {
             ids.push(v.id);
             positions[i++] = v.position.x; positions[i++] = v.position.y; positions[i++] = v.position.z;
         }
@@ -549,8 +561,8 @@ class HalfEdgeTessellation implements KernelTessellation {
     faceCentroids(): IdPoints {
         const ids: string[] = [];
         const pts: number[] = [];
-        for (const f of this.mesh.faces.values()) {
-            const verts = this.mesh.getFaceVertices(f);
+        for (const f of this.#mesh.faces.values()) {
+            const verts = this.#mesh.getFaceVertices(f);
             if (verts.length === 0) continue;
             const center = new Vector3();
             for (const v of verts) center.add(v.position);
@@ -563,17 +575,17 @@ class HalfEdgeTessellation implements KernelTessellation {
 
     pointMarks(visibility?: VisibilityContext): Float64Array {
         // Hide and Show: a hidden point (its flag, or a hidden tag) is not drawn.
-        return Float64Array.from(collectPointMarkPositions(this.mesh, (v) => !v.hidden && !(visibility?.hides?.(v) ?? false)));
+        return Float64Array.from(collectPointMarkPositions(this.#mesh, (v) => !v.hidden && !(visibility?.hides?.(v) ?? false)));
     }
 
     selectedEdgeSegments(selection: ReadonlySet<string>): Float64Array {
-        return toF64(selectedEdgeSegments(this.mesh, selection));
+        return toF64(selectedEdgeSegments(this.#mesh, selection));
     }
 
     selectedVertexPositions(selection: ReadonlySet<string>): Float64Array {
         const out: number[] = [];
         if (selection.size === 0) return new Float64Array(0);
-        for (const v of this.mesh.vertices.values()) {
+        for (const v of this.#mesh.vertices.values()) {
             if (selection.has(v.id)) out.push(v.position.x, v.position.y, v.position.z);
         }
         return Float64Array.from(out);
@@ -583,14 +595,14 @@ class HalfEdgeTessellation implements KernelTessellation {
         if (selection.size === 0) return null;
         const all: number[] = [];
         for (const id of selection) {
-            const face = this.mesh.faces.get(id);
+            const face = this.#mesh.faces.get(id);
             if (!face) continue;
             // ADR-002: a curved face is highlighted on its surface, through
             // the same surface-following triangulation the offset tool hover
             // uses; ADR-026 4c-3c: a host-patch face (or its rail host) on
             // the grid triangles the fill drew.
-            const positions = this.fill?.faces.get(face.id)?.positions
-                ?? faceFillTriangles(this.mesh, face, this.deviation);
+            const positions = this.#fill?.faces.get(face.id)?.positions
+                ?? faceFillTriangles(this.#mesh, face, this.#deviation);
             if (!positions) continue;
             for (let i = 0; i < positions.length; i++) all.push(positions[i]);
         }
@@ -598,28 +610,28 @@ class HalfEdgeTessellation implements KernelTessellation {
     }
 
     curvatureScore(faceId: string): number | null {
-        const face = this.mesh.faces.get(faceId);
-        return face ? computeIsometryScore(face, this.mesh) : 0;
+        const face = this.#mesh.faces.get(faceId);
+        return face ? computeIsometryScore(face, this.#mesh) : 0;
     }
 
     surfaceClass(faceId: string): number | null {
-        const face = this.mesh.faces.get(faceId);
-        return face && geometryClassImpl ? geometryClassImpl.surfaceClassIndex(this.mesh, face) : null;
+        const face = this.#mesh.faces.get(faceId);
+        return face && geometryClassImpl ? geometryClassImpl.surfaceClassIndex(this.#mesh, face) : null;
     }
 
     edgeClass(edgeId: string): number | null {
-        const he = this.mesh.halfEdges.get(edgeId);
+        const he = this.#mesh.halfEdges.get(edgeId);
         return he && geometryClassImpl ? geometryClassImpl.edgeClassIndex(he.curve) : null;
     }
 
     curvatureSamples(faceId: string, positions: Float32Array, normals: Float32Array): Float32Array | null {
-        const face = this.mesh.faces.get(faceId);
-        return face && geometryClassImpl ? geometryClassImpl.faceCurvatureSamples(this.mesh, face, positions, normals) : null;
+        const face = this.#mesh.faces.get(faceId);
+        return face && geometryClassImpl ? geometryClassImpl.faceCurvatureSamples(this.#mesh, face, positions, normals) : null;
     }
 
     isocurves(faceId: string, count: number): Float32Array | null {
-        const face = this.mesh.faces.get(faceId);
-        return face && geometryClassImpl ? geometryClassImpl.faceIsocurves(this.mesh, face, count, this.deviation) : null;
+        const face = this.#mesh.faces.get(faceId);
+        return face && geometryClassImpl ? geometryClassImpl.faceIsocurves(this.#mesh, face, count, this.#deviation) : null;
     }
 
     curvatureCombs(edgeIds: ReadonlySet<string> | null, gain: number): Float32Array {
@@ -628,13 +640,13 @@ class HalfEdgeTessellation implements KernelTessellation {
         const picked = new Set<HalfEdge>();
         const take = (h: HalfEdge) => { picked.add(edgeOf(h)); };
         if (edgeIds === null) {
-            for (const h of this.mesh.halfEdges.values()) take(h);
+            for (const h of this.#mesh.halfEdges.values()) take(h);
         } else {
             for (const id of edgeIds) {
-                const h = this.mesh.halfEdges.get(id);
+                const h = this.#mesh.halfEdges.get(id);
                 if (h) take(h);
-                const face = this.mesh.faces.get(id);
-                if (face) for (const fh of this.mesh.getFaceHalfEdges(face)) take(fh);
+                const face = this.#mesh.faces.get(id);
+                if (face) for (const fh of this.#mesh.getFaceHalfEdges(face)) take(fh);
             }
         }
         const curves: NonNullable<ReturnType<GeometryClassModule['combCurve']>>[] = [];
@@ -646,7 +658,7 @@ class HalfEdgeTessellation implements KernelTessellation {
     }
 
     awaitsEvaluator(): boolean {
-        return (meshNeedsGridFill(this.mesh) && hostPatchImplOrNull() === null) || (editLaneOpsLoaded() && editLane().meshAwaitsTwistGrid(this.mesh)); // no lane, no faces yet
+        return (meshNeedsGridFill(this.#mesh) && hostPatchImplOrNull() === null) || (editLaneOpsLoaded() && editLane().meshAwaitsTwistGrid(this.#mesh)); // no lane, no faces yet
     }
 
     loadEvaluator(): Promise<unknown> {

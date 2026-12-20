@@ -100,7 +100,7 @@ async function inspect(request: InspectRequest, reveal = true): Promise<void> {
 }
 
 const inspector = new Inspector(inspectPane, kindOf, (mesh, kind, id) => void inspect({ kind, mesh, id }));
-inspector.clear('Click a face, edge or corner in the view to read it through kernelQuery.');
+inspector.clear('Click a face, edge or corner in the view to read it through query.');
 
 const view = new View(viewHost, (ray) => {
     if (ray) void inspect({ kind: 'pick', ...ray });

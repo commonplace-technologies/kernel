@@ -10,6 +10,7 @@ import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** An entity reference, `#n`. */
 const ref = (n: number): string => `#${n}`;
@@ -71,16 +72,16 @@ async function read(bytes: Uint8Array) {
     expect(got.stats.areaSweeps).toBe(1);
     const [el] = got.elements;
     expect(el.refused).toEqual([]);
-    for (const b of el.bodies) expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
+    for (const b of el.bodies) expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
     return el.bodies;
 }
 
 type Body = Awaited<ReturnType<typeof read>>[number];
-const corners = (b: Body) => [...b.mesh.vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z]);
+const corners = (b: Body) => [...meshOf(b.model).vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z]);
 /** Whether `want` is one of the body's corners, within `tol`. */
 const hasCorner = (b: Body, want: number[], tol = 1e-9) =>
     expect(Math.min(...corners(b).map((p) => Math.hypot(p[0] - want[0], p[1] - want[1], p[2] - want[2])))).toBeLessThan(tol);
-const volume = (b: Body) => computeMassProperties(b.mesh).volume!;
+const volume = (b: Body) => computeMassProperties(meshOf(b.model)).volume!;
 
 describe('readIfcBodies: area sweeps along alignment curves', () => {
     it('along a steady grade, from StartParam to EndParam: a prism, square to the slope', async () => {

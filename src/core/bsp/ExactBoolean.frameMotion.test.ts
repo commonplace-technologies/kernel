@@ -17,12 +17,13 @@
  *   fallback committed a flat shell where the exact engine finds nothing.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { meshVerbContext, move } from '../../kernel';
+import { move } from '../../kernel';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { Matrix4 } from '../math/linear';
 import fixture from './ExactBoolean.frameMotion.fixture.json';
 import { loadExactBooleanEngine, meshDifference } from './MeshBoolean';
+import { meshVerbContext } from '../kernelApi';
 
 function load(json: unknown): HalfEdgeMesh {
     const m = new HalfEdgeMesh();

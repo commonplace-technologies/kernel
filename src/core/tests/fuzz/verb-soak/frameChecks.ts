@@ -6,7 +6,6 @@
 import { Matrix4, Quaternion, Vector3 } from '../../../math/linear';
 import {
     intersect as combineIntersect,
-    meshVerbContext,
     move as combineMove,
     subtract as combineSubtract,
     unite as combineUnite,
@@ -15,6 +14,7 @@ import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeSignedVolume } from '../../../half-edge/MeshValidator';
 import { BOOLEAN_VOLUME_BOUND_REL } from '../../../math/tolerances/halfEdge';
+import { meshVerbContext } from '../../../kernelApi';
 
 /**
  * A Boolean's outcome on copies of its operands: `ok` with the result's

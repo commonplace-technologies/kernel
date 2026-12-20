@@ -4,7 +4,7 @@
  * takes the deprecated form with a `Face` object, until 0.2.0 removes it.
  * The checks themselves are in `analysis/SheetStock.ts`.
  */
-import type { Face, HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import type { Face } from './half-edge/HalfEdgeMesh';
 import type { Model } from './Model';
 import { meshOf } from './half-edge/ModelTable';
 import type { MaterialSpec } from './analysis/Material';
@@ -21,7 +21,7 @@ import {
 } from './analysis/SheetStock';
 
 /** The face an id form names, or the face a deprecated form passed; `null` for an unknown id. */
-function faceOf(model: Model | HalfEdgeMesh, operand: Face | { readonly faceId: string }): Face | null {
+function faceOf(model: Model, operand: Face | { readonly faceId: string }): Face | null {
     return 'faceId' in operand ? meshOf(model).faces.get(operand.faceId) ?? null : operand;
 }
 
@@ -36,15 +36,15 @@ function faceOf(model: Model | HalfEdgeMesh, operand: Face | { readonly faceId: 
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkFaceBend(model: Model | HalfEdgeMesh, params: {
+export function checkFaceBend(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
 }, options?: FaceBendOptions): FaceBendCheck | null;
 /** @deprecated Name the face by its id: `checkFaceBend(model, { faceId, stock }, options)`. Removed in 0.2.0. */
-export function checkFaceBend(model: Model | HalfEdgeMesh, face: Face, stock: SheetStock, options?: FaceBendOptions): FaceBendCheck | null;
-export function checkFaceBend(model: Model | HalfEdgeMesh, a: Face | {
+export function checkFaceBend(model: Model, face: Face, stock: SheetStock, options?: FaceBendOptions): FaceBendCheck | null;
+export function checkFaceBend(model: Model, a: Face | {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
@@ -66,15 +66,15 @@ export function checkFaceBend(model: Model | HalfEdgeMesh, a: Face | {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMaterialBend(model: Model | HalfEdgeMesh, params: {
+export function checkMaterialBend(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
 }, options?: FaceBendOptions): FaceBendCheck | null;
 /** @deprecated Name the face by its id: `checkMaterialBend(mesh, { faceId, material }, options)`. Removed in 0.2.0. */
-export function checkMaterialBend(model: Model | HalfEdgeMesh, face: Face, material: MaterialSpec, options?: FaceBendOptions): FaceBendCheck | null;
-export function checkMaterialBend(model: Model | HalfEdgeMesh, a: Face | {
+export function checkMaterialBend(model: Model, face: Face, material: MaterialSpec, options?: FaceBendOptions): FaceBendCheck | null;
+export function checkMaterialBend(model: Model, a: Face | {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
@@ -96,7 +96,7 @@ export function checkMaterialBend(model: Model | HalfEdgeMesh, a: Face | {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkFaceTwist(model: Model | HalfEdgeMesh, params: {
+export function checkFaceTwist(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
@@ -104,14 +104,14 @@ export function checkFaceTwist(model: Model | HalfEdgeMesh, params: {
 }): FaceTwistCheck | null;
 /** @deprecated Name the face by its id: `checkFaceTwist(mesh, { faceId, stock })`. Removed in 0.2.0. */
 export function checkFaceTwist(face: Face, stock: SheetStock): FaceTwistCheck | null;
-export function checkFaceTwist(a: Model | HalfEdgeMesh | Face, b: SheetStock | {
+export function checkFaceTwist(a: Model | Face, b: SheetStock | {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
 }): FaceTwistCheck | null {
     if ('faceId' in b) {
-        const face = faceOf(a as Model | HalfEdgeMesh, b);
+        const face = faceOf(a as Model, b);
         return face ? materialTwist(face, materialFromSheetStock(b.stock)) : null;
     }
     return materialTwist(a as Face, materialFromSheetStock(b));
@@ -124,7 +124,7 @@ export function checkFaceTwist(a: Model | HalfEdgeMesh | Face, b: SheetStock | {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMaterialTwist(model: Model | HalfEdgeMesh, params: {
+export function checkMaterialTwist(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
@@ -132,14 +132,14 @@ export function checkMaterialTwist(model: Model | HalfEdgeMesh, params: {
 }): FaceTwistCheck | null;
 /** @deprecated Name the face by its id: `checkMaterialTwist(mesh, { faceId, material })`. Removed in 0.2.0. */
 export function checkMaterialTwist(face: Face, material: MaterialSpec): FaceTwistCheck | null;
-export function checkMaterialTwist(a: Model | HalfEdgeMesh | Face, b: MaterialSpec | {
+export function checkMaterialTwist(a: Model | Face, b: MaterialSpec | {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
 }): FaceTwistCheck | null {
     if ('faceId' in b) {
-        const face = faceOf(a as Model | HalfEdgeMesh, b);
+        const face = faceOf(a as Model, b);
         return face ? materialTwist(face, b.material) : null;
     }
     return materialTwist(a as Face, b);
@@ -154,15 +154,15 @@ export function checkMaterialTwist(a: Model | HalfEdgeMesh | Face, b: MaterialSp
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkSheetBuild(model: Model | HalfEdgeMesh, params: {
+export function checkSheetBuild(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
 }, options?: FaceBendOptions): SheetBuildCheck | null;
 /** @deprecated Name the face by its id: `checkSheetBuild(mesh, { faceId, stock }, options)`. Removed in 0.2.0. */
-export function checkSheetBuild(model: Model | HalfEdgeMesh, face: Face, stock: SheetStock, options?: FaceBendOptions): SheetBuildCheck | null;
-export function checkSheetBuild(model: Model | HalfEdgeMesh, a: Face | {
+export function checkSheetBuild(model: Model, face: Face, stock: SheetStock, options?: FaceBendOptions): SheetBuildCheck | null;
+export function checkSheetBuild(model: Model, a: Face | {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
@@ -181,15 +181,15 @@ export function checkSheetBuild(model: Model | HalfEdgeMesh, a: Face | {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMaterialBuild(model: Model | HalfEdgeMesh, params: {
+export function checkMaterialBuild(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
 }, options?: FaceBendOptions): SheetBuildCheck | null;
 /** @deprecated Name the face by its id: `checkMaterialBuild(mesh, { faceId, material }, options)`. Removed in 0.2.0. */
-export function checkMaterialBuild(model: Model | HalfEdgeMesh, face: Face, material: MaterialSpec, options?: FaceBendOptions): SheetBuildCheck | null;
-export function checkMaterialBuild(model: Model | HalfEdgeMesh, a: Face | {
+export function checkMaterialBuild(model: Model, face: Face, material: MaterialSpec, options?: FaceBendOptions): SheetBuildCheck | null;
+export function checkMaterialBuild(model: Model, a: Face | {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */

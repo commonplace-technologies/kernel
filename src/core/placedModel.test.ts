@@ -1,9 +1,7 @@
 // Readers hand over models, writers take them (plan: the model behind a
-// handle, D5, slice M6): `PlacedModel`, `{ model, matrix }`, beside the
-// older `{ mesh, matrix }` until the removal release.
+// handle, D5, slices M6 and M8): `PlacedModel`, `{ model, matrix }`.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, query, viewDrawing } from '../kernel/index';
-import { meshOf } from './half-edge/ModelTable';
+import { Model, draw, loadKernel, query } from '../kernel/index';
 import { readStep, writeStep } from './stepApi';
 import { readStl, writeStl } from './stlApi';
 import { readFold, writeFold } from './foldApi';
@@ -19,52 +17,44 @@ async function cuboid(): Promise<Model> {
 }
 
 describe('PlacedModel', () => {
-    it('STEP: a model written is read back as a model, its mesh beside it', async () => {
+    it('STEP: a model written is read back as a model, and nothing else', async () => {
         const model = await cuboid();
         const moved = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1];
         const written = writeStep([{ model, matrix: moved }], { timestamp: new Date(0) });
+        expect(Object.keys(written).sort()).toEqual(['ledger', 'ok', 'text']);
         const r = await readStep(new TextEncoder().encode(written.text));
         if (!r.ok) throw new Error(r.message);
         expect(r.bodies).toHaveLength(1);
         const [b] = r.bodies;
         expect(b.model).toBeInstanceOf(Model);
-        expect(meshOf(b.model)).toBe(b.mesh);
+        expect('mesh' in b).toBe(false);
         expect(query(b.model).counts()).toMatchObject({ faceCount: 6 });
-        // The older shape still writes the same file.
-        expect(writeStep([{ mesh: meshOf(model), matrix: moved }], { timestamp: new Date(0) }).text).toBe(written.text);
     });
 
-    it('STL: writes a placed model as it writes the body of the older shape, and reads models', async () => {
+    it('STL: writes a placed model, and reads models', async () => {
         const model = await cuboid();
         const a = writeStl([{ model }]);
-        const b = writeStl([{ mesh: meshOf(model) }]);
-        expect(a.ok && b.ok).toBe(true);
-        if (!a.ok || !b.ok) return;
-        expect([...a.bytes]).toEqual([...b.bytes]);
+        expect(a.ok).toBe(true);
+        expect(Object.keys(a).sort()).toEqual(['bytes', 'ledger', 'ok']);
         const r = await readStl(a.bytes);
         if (!r.ok) throw new Error(r.message);
-        for (const body of r.bodies) expect(meshOf(body.model)).toBe(body.mesh);
+        for (const body of r.bodies) {
+            expect(body.model).toBeInstanceOf(Model);
+            expect('mesh' in body).toBe(false);
+        }
     });
 
-    it('FOLD: writes a model as it writes its mesh, and reads a model', async () => {
+    it('FOLD: writes a model, and reads a model', async () => {
         await loadKernel();
         const sheet = new Model();
         const r0 = await draw.rectangle(sheet, { corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] });
-        if (!r0.ok) throw new Error(r0.error.message);
+        if (!r0.ok) throw new Error(r0.error!.message);
         const a = writeFold(sheet);
-        const b = writeFold(meshOf(sheet));
-        if (!a.ok || !b.ok) throw new Error('not written');
-        expect(a.text).toBe(b.text);
+        if (!a.ok) throw new Error('not written');
+        expect('note' in a).toBe(false);
         const read = await readFold(a.text);
         if (!read.ok) throw new Error(read.error.message);
-        expect(meshOf(read.model)).toBe(read.mesh);
-    });
-
-    it('a view drawing takes placed models', async () => {
-        const model = await cuboid();
-        const direction = [-1, 1, -0.8] as [number, number, number];
-        const placed = viewDrawing([{ model }], { direction });
-        const older = viewDrawing([{ mesh: meshOf(model) }], { direction });
-        expect(JSON.stringify(placed)).toBe(JSON.stringify(older));
+        expect(read.model).toBeInstanceOf(Model);
+        expect('mesh' in read).toBe(false);
     });
 });

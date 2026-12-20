@@ -51,7 +51,6 @@ import {
     intersect as combineIntersect,
     layOutNet,
     loft,
-    meshVerbContext,
     MeshHistory,
     move as combineMove,
     offset,
@@ -77,6 +76,7 @@ import { normalizeMessage as norm } from './signature';
 import { KNOWN_VERB_BUGS } from './knownVerbBugs';
 import { frameBreaks, frameChecks, type FrameOutcome } from './frameChecks';
 import { LOSS_CODES, paperByFace, paperLosses, type PaperMap } from './paperLosses';
+import { meshVerbContext } from '../../../kernelApi';
 
 type P3 = [number, number, number];
 

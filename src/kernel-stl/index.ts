@@ -7,7 +7,7 @@
 export { readStl, serveStlReads, writeStl } from '../core/stlApi';
 // The worker types are written once, beside readStep.
 export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/step-support';
-export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteBody, StlWriteOptions, StlWriteResult } from '../core/stlApi';
+export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteOptions, StlWriteResult } from '../core/stlApi';
 export { fitSurface, largestSurfaceDistance } from '../core/surfaceFitApi';
 export type { FittedSurface, SurfaceFit, SurfaceFitOptions, SurfaceFitPatch } from '../core/surfaceFitApi';
 export { paperFit } from '../core/paperFitApi';
