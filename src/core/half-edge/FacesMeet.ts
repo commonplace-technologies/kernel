@@ -164,7 +164,14 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number } = {})
     const corner = Math.max(band, LINEAR_REL * scale);
     const reads: FaceRead[] = [];
     for (const face of mesh.faces.values()) {
-        const r = readFace(mesh, face);
+        // A face whose fill or surface cannot be read is left out (a NURBS
+        // face of a degree the decomposition refuses throws there).
+        let r: FaceRead | null = null;
+        try {
+            r = readFace(mesh, face);
+        } catch {
+            r = null;
+        }
         if (r) reads.push(r);
     }
     // Connected components, by union-find over the edges.
