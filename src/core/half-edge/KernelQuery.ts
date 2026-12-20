@@ -308,7 +308,7 @@ export type FacePointClass = 'inside' | 'outside' | 'unknown';
 export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
 
 /**
- * The read side of the kernel. {@link kernelQuery} makes one over a
+ * The read side of the kernel. `kernelQuery` makes one over a
  * kernel instance.
  *
  * Every answer is a copy the caller owns: writing into it changes neither

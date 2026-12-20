@@ -127,7 +127,7 @@ export interface ServerOptions {
     ids?: () => IdsNow;
 }
 
-/** The ids that name things now, by kind (see {@link ServerOptions.ids}). */
+/** The ids that name things now, by kind (see `ServerOptions.ids`). */
 export interface IdsNow {
     /** The ids of every face. */
     readonly faces: readonly string[];
@@ -244,7 +244,7 @@ export class McpServer {
 
     /**
      * The notifications the server has to send since this was last called
-     * (with {@link ServerOptions.ids}, that the tool list changed): the
+     * (with `ServerOptions.ids`, that the tool list changed): the
      * transport writes them after the response.
      */
     takeNotifications(): JsonRpcNotification[] {

@@ -41,7 +41,7 @@
   "excludePrivate": true,
   "excludeExternals": true,
   "skipErrorChecking": true,
-  "treatWarningsAsErrors": false,
+  "treatWarningsAsErrors": true,
   "validation": {
     "notExported": false,
     "invalidLink": true
