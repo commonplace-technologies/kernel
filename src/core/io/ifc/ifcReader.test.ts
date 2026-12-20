@@ -6,6 +6,7 @@ import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies, type IfcElement } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** Every element is kept, with no body and the reasons none was read. */
 function expectNoBodies(elements: readonly ({ readonly bodies: readonly unknown[]; readonly refused: readonly string[] } | { readonly definitions: readonly unknown[]; readonly refused: readonly string[] })[]): void {
@@ -49,13 +50,13 @@ const element = (type: string, items: string, extra = '') => `#100=${type}('1hOS
 /** A reference to entity `n`. */
 const ref = (n: number) => `#${n}`;
 
-const volumeOf = (e: IfcElement) => e.bodies.reduce((v, b) => v + (computeMassProperties(b.mesh).volume ?? NaN), 0);
+const volumeOf = (e: IfcElement) => e.bodies.reduce((v, b) => v + (computeMassProperties(meshOf(b.model)).volume ?? NaN), 0);
 
 async function readOk(bytes: Uint8Array) {
     const read = await readIfcBodies(bytes);
     if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
     for (const e of read.elements) for (const b of e.bodies) {
-        expect(validateMesh(b.mesh, '+1', { expectClosed: !b.open }), `${e.ifcClass} ${e.name}`).toEqual([]);
+        expect(validateMesh(meshOf(b.model), '+1', { expectClosed: !b.open }), `${e.ifcClass} ${e.name}`).toEqual([]);
     }
     return read;
 }
@@ -80,7 +81,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
         expect(by.get('IfcColumn')!.bodies[0].matrix.slice(12, 15)).toEqual([5, 0, 0]);
         expect(by.get('IfcSlab')!.bodies[0].matrix.slice(12, 15)).toEqual([-0.5, -1.5, -0.2]);
         // Its wall is the kernel's curved face, not facets.
-        const column = kernelQuery(by.get('IfcColumn')!.bodies[0].mesh);
+        const column = kernelQuery(meshOf(by.get('IfcColumn')!.bodies[0].model));
         expect(column.counts().faceCount).toBe(3);
         expect(read.stats.extrusionArcs).toBe(2);
         expect(read.stats.skipped).toEqual({ IfcOpeningElement: 1 });
@@ -267,8 +268,8 @@ ${quarter(150, 1000, 0)}
         expect(read.unit).toBe('ft');
         const body = read.elements[0].bodies[0];
         expect(body.open).toBe(false);
-        expect(computeMassProperties(body.mesh).volume).toBeCloseTo(0.3048 ** 3, 12);
-        expect(kernelQuery(body.mesh).counts().faceCount).toBe(6);
+        expect(computeMassProperties(meshOf(body.model)).volume).toBeCloseTo(0.3048 ** 3, 12);
+        expect(kernelQuery(meshOf(body.model)).counts().faceCount).toBe(6);
     });
 
     it('places a mapped item through a mirroring operator and keeps it facing out', async () => {
@@ -284,8 +285,8 @@ ${quarter(150, 1000, 0)}
 #117=IFCCARTESIANTRANSFORMATIONOPERATOR3D($,#116,#12,$,$);
 #120=IFCMAPPEDITEM(#115,#117);`));
         const body = read.elements[0].bodies[0];
-        expect(computeMassProperties(body.mesh).volume).toBeCloseTo(0.15, 9);
-        const box = body.mesh.getBoundingBox()!;
+        expect(computeMassProperties(meshOf(body.model)).volume).toBeCloseTo(0.15, 9);
+        const box = meshOf(body.model).getBoundingBox()!;
         expect(box.min.y).toBeCloseTo(-0.5, 9);
         expect(box.max.y).toBeCloseTo(0, 9);
     });
@@ -343,7 +344,7 @@ ${rect(160, 570, -180, 974, 120)}
 #130=IFCRELVOIDSELEMENT('0PPCo0_gPA7wruqoSJRqNB',$,$,$,#100,#120);`));
         expect(read.cuts).toMatchObject({ made: 1, missed: 0, refused: {}, bsp: 0 });
         expect(read.elements[0].cuts).toEqual({ made: 1, refused: 0 });
-        expect(read.elements[0].bodies[0].mesh.faces.size).toBe(10);
+        expect(meshOf(read.elements[0].bodies[0].model).faces.size).toBe(10);
         expect(volumeOf(read.elements[0])).toBeCloseTo(1.72 * 0.12 * 3.35 - 0.9 * 0.12 * 2.1, 7);
     });
 

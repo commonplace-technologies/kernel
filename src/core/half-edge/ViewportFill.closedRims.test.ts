@@ -24,6 +24,7 @@ import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import './CurvedSurfaceBuilders';
 import { loadKernel } from '../kernelLoad';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import { meshOf } from './ModelTable';
 
 const NIST = 'test-models/cases/files/public/nist';
 
@@ -63,7 +64,8 @@ describe('the viewport draws imported solids closed', () => {
             const r = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/${part}.stp`)));
             if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
             let solids = 0;
-            for (const { mesh } of r.bodies) {
+            for (const { model } of r.bodies) {
+                const mesh = meshOf(model);
                 if ([...mesh.halfEdges.values()].some((h) => !h.face || !h.twin?.face)) continue;
                 solids++;
                 expect(openPoints(mesh)).toBe(0);

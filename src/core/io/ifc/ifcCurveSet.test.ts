@@ -3,6 +3,7 @@ import '../../kernel';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfc } from './ifcReader';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** Entity references, by number. */
 const refs = (...n: number[]) => n.map((k) => `#${k}`).join(',');
@@ -55,14 +56,14 @@ describe('IfcGeometricSet', () => {
         expect(el.bodies).toHaveLength(1);
         const body = el.bodies[0];
         expect(body.open).toBe(true);
-        expect(body.mesh.faces.size).toBe(0);
-        expect(validateMesh(body.mesh, '+1', { expectClosed: false })).toEqual([]);
+        expect(meshOf(body.model).faces.size).toBe(0);
+        expect(validateMesh(meshOf(body.model), '+1', { expectClosed: false })).toEqual([]);
         const tags = Object.values(body.sources ?? {});
         // Four sides of the square, both halves each; the arc's halves; the point.
         expect(tags.filter((t) => t === 110)).toHaveLength(8);
         expect(tags.filter((t) => t === 120).length).toBeGreaterThan(0);
         expect(tags.filter((t) => t === 130)).toHaveLength(1);
-        const marks = [...body.mesh.vertices.values()].filter((v) => v.isPoint);
+        const marks = [...meshOf(body.model).vertices.values()].filter((v) => v.isPoint);
         expect(marks.map((v) => [v.position.x, v.position.y, v.position.z])).toEqual([[7, 7, 1.5]]);
         expect(readIfc(file(refs(110, 120, 130), square + arc + point)).stats.curveSets).toBe(1);
     });

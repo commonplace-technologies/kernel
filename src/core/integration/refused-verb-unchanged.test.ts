@@ -20,8 +20,11 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as kernel from '../../kernel/index';
-import { HalfEdgeMesh, MeshHistory, draw, kernelQuery, loadKernel, meshVerbContext, saveMesh, validate } from '../../kernel/index';
+import { HalfEdgeMesh, MeshHistory, draw, loadKernel, validate } from '../../kernel/index';
 import { VERB_OPERANDS } from '../kernelOperands';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { meshVerbContext } from '../kernelApi';
+import { saveMesh } from '../half-edge/MeshDocument';
 
 type Ctx = ReturnType<typeof meshVerbContext>;
 type Verb = (ctx: Ctx, params: unknown) => Promise<{ ok: boolean; error?: { code: string } }>;

@@ -6,7 +6,9 @@
  * holds as `became-history.test.ts` holds through a verb context.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Model, draw, kernelQuery, loadKernel, redo, saveMesh, subtract, undo, type FaceBecame } from '../../kernel/index';
+import { Model, draw, loadKernel, redo, subtract, undo, type FaceBecame } from '../../kernel/index';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { saveMesh } from '../half-edge/MeshDocument';
 
 beforeAll(async () => {
     await loadKernel();

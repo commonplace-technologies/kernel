@@ -17,6 +17,7 @@ import { halfEdgeToMeshGL } from './MeshGLConverter';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import './CurvedSurfaceBuilders';
 import { loadKernel } from '../kernelLoad';
+import { meshOf } from './ModelTable';
 
 // The bridge installs the T-junction heal, as it does in the app.
 const REPO_FILES = 'test-models/cases/files';
@@ -45,7 +46,8 @@ describe('imported curved solids convert watertight', () => {
             const r = await readStepBodies(new Uint8Array(readFileSync(`${REPO_FILES}/${file}`)));
             if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
             let solids = 0;
-            for (const { mesh } of r.bodies) {
+            for (const { model } of r.bodies) {
+                const mesh = meshOf(model);
                 if ([...mesh.halfEdges.values()].some((h) => !h.face || !h.twin?.face)) continue;
                 solids++;
                 const kinds = new Set([...mesh.faces.values()].map((f) => f.surface.kind));

@@ -19,7 +19,7 @@ import {
     type StlWriteOptions as StlWriteOptionsImpl,
     type StlWriteResult as StlWriteResultImpl,
 } from './io/stl/stlWrite';
-import type { Body, PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states
@@ -113,17 +113,6 @@ export function serveStlReads(scope: WorkerScope = globalThis as unknown as Work
 export type StlWriteOptions = StlWriteOptionsImpl;
 
 /**
- * The old name here of what `writeStl` takes: a placed model (or a body
- * of the older shape) in meters, and optionally where it stands.
- *
- * @deprecated Use `PlacedModel`; this name goes in 0.3.0.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type StlWriteBody = PlacedModel | Body;
-
-/**
  * The file `writeStl` wrote (`bytes`), its triangle count, and how many
  * faces gave no triangles.
  *
@@ -143,6 +132,6 @@ export type StlWriteResult = StlWriteResultImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeStl(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
+export function writeStl(bodies: readonly PlacedModel[], options: StlWriteOptions = {}): StlWriteResult {
     return writeStlBodies(bodies, options);
 }

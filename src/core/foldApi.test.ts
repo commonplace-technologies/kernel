@@ -7,6 +7,7 @@ import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readFold, writeFold } from './foldApi';
 import type { FoldDocument } from './io/fold/FoldFile';
+import { meshOf } from './half-edge/ModelTable';
 
 /** A 100 mm square creased along its diagonal, marked valley at `angle`. */
 const square = (angle = 90): FoldDocument => ({
@@ -24,10 +25,10 @@ describe('readFold / writeFold', () => {
         for (const file of [JSON.stringify(square()), new TextEncoder().encode(JSON.stringify(square()))]) {
             const r = await readFold(file, { name: 'square' });
             if (!r.ok) throw new Error(r.message);
-            const q = kernelQuery(r.mesh);
+            const q = kernelQuery(meshOf(r.model));
             expect(q.faceIds()).toHaveLength(2);
-            expect(validateMesh(r.mesh, '+1', { expectClosed: false })).toEqual([]);
-            const box = r.mesh.getBoundingBox();
+            expect(validateMesh(meshOf(r.model), '+1', { expectClosed: false })).toEqual([]);
+            const box = meshOf(r.model).getBoundingBox();
             if (!box) throw new Error('no bounding box');
             expect(box.max.x - box.min.x).toBeCloseTo(0.1, 12);
             expect(r.title).toBe('square');
@@ -38,7 +39,7 @@ describe('readFold / writeFold', () => {
     it('writes the sheet back with its valley crease at the angle its mark asks for', async () => {
         const r = await readFold(JSON.stringify(square(120)));
         if (!r.ok) throw new Error(r.message);
-        const w = writeFold(r.mesh, { units: 'mm', title: 'square' });
+        const w = writeFold(meshOf(r.model), { units: 'mm', title: 'square' });
         if (!w.ok) throw new Error(w.message);
         expect(w.ledger).toEqual([{ stage: 'write', effect: 'kept', subject: 'units', reversible: 'exact', detail: 'Lengths are written in millimeters.' }]);
         const doc = JSON.parse(w.text) as FoldDocument;
@@ -66,7 +67,7 @@ describe('readFold / writeFold', () => {
         if (!r.ok) throw new Error(r.message);
         expect(r.foldStepCount).toBe(2);
         expect(r.foldSteps).toBe(2);
-        const w = writeFold(r.mesh, { units: 'mm' });
+        const w = writeFold(meshOf(r.model), { units: 'mm' });
         if (!w.ok) throw new Error(w.message);
         const back = JSON.parse(w.text) as FoldDocument;
         // The steps' angles are kept; their titles are not (a step is stored as its crease angles).
@@ -92,7 +93,7 @@ describe('readFold / writeFold', () => {
         expect(none).toMatchObject({ ok: false, code: 'unreadable' });
         const r = await readFold(JSON.stringify(square()));
         if (!r.ok) throw new Error(r.message);
-        const empty = writeFold(r.mesh, { faceIds: ['no-such-face'] });
+        const empty = writeFold(meshOf(r.model), { faceIds: ['no-such-face'] });
         expect(empty.ok).toBe(true); // unknown ids are skipped: every face is written
     });
 });

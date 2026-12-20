@@ -43,25 +43,24 @@ import { silhouetteRulings } from './ViewSilhouette';
 import { dashedPattern, endFlare, PAPER_FACE_FLOOR, VIEW_STYLES, wobbleLine, type ViewStyle, type ViewStyleName } from './ViewStyles';
 import { hypot2, hypot3 } from '../math/hypot';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
-import { placedMesh, type Body } from '../kernelShapes';
+import { placedMesh } from '../kernelShapes';
 import type { Model } from '../Model';
 import type { Writable } from '../math/Writable';
 
 export type { ViewVec } from './ViewGeometry';
 
+/** A body of the view with its mesh found: what the drawing walks. */
+interface DrawnBody extends Omit<ViewBody, 'model'> {
+    readonly mesh: HalfEdgeMesh;
+}
+
 /**
  * One model of a view (a placed model), and which of its faces to draw.
- * Give `model`, or, until 0.3.0, `mesh`.
  * @internal
  */
 export interface ViewBody {
     /** The model, in its own frame. */
-    readonly model?: Model;
-    /**
-     * The model's mesh, for a body of the older shape.
-     * @deprecated Give `model`; this field goes in 0.3.0.
-     */
-    readonly mesh?: HalfEdgeMesh;
+    readonly model: Model;
     /** Where the model stands: a column-major 4 × 4 affine matrix. Where it is when left out. */
     readonly matrix?: ArrayLike<number>;
     /** Faces drawn; every face when omitted (and `ghostFaceIds` is too). Faces not listed are left out and hide nothing. */
@@ -207,8 +206,8 @@ const RANK: Partial<Record<PaperLayer, number>> = { visible: 4, silhouette: 3, g
  * @internal
  */
 export function viewDrawing(scene: HalfEdgeMesh | readonly ViewBody[], options: ViewDrawingOptions): ViewDrawing {
-    const bodies: readonly (ViewBody & Body)[] = Array.isArray(scene)
-        ? (scene as readonly ViewBody[]).map((b) => ({ ...b, mesh: placedMesh(b as Body) }))
+    const bodies: readonly DrawnBody[] = Array.isArray(scene)
+        ? (scene as readonly ViewBody[]).map((b) => ({ ...b, mesh: placedMesh(b) }))
         : [{ mesh: scene as HalfEdgeMesh, faceIds: options.faceIds, ghostFaceIds: options.ghostFaceIds }];
     const { right, up, forward } = viewBasis(options.direction);
     const placements = bodies.map((b) => new Placement(b.matrix));
@@ -719,7 +718,7 @@ function chainLines(
  * the deviation of every point of it.
  */
 function exactCurve(
-    line: ChainedLine, segs: readonly Seg[], edges: readonly EdgeRec[], bodies: readonly (ViewBody & Body)[], placements: readonly Placement[],
+    line: ChainedLine, segs: readonly Seg[], edges: readonly EdgeRec[], bodies: readonly DrawnBody[], placements: readonly Placement[],
     rulingsOf: (face: number) => ReturnType<typeof silhouetteRulings>,
     view: { right: ViewVec; up: ViewVec; forward: ViewVec; scale: number; origin: PagePoint }, deviation: number,
 ): PageLine {

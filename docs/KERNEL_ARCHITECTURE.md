@@ -72,9 +72,10 @@ verb(ctx, params)
   result    { ok, value, created, removed, notices } or { ok: false, error: { code, message } }
 ```
 
-- **The context.** `meshVerbContext(mesh)` pairs a mesh with a `MeshHistory`.
-  A verb reads the mesh it edits and the history it commits to from the
-  context, and nothing else: no scene, no selection, no global.
+- **The context.** A verb's subject is a `Model`, which carries its mesh
+  and its `MeshHistory`. A verb reads the mesh it edits and the history it
+  commits to from the model, and nothing else: no scene, no selection, no
+  global.
 - **One command per verb.** A mesh verb's whole change is one closure run as
   one `SnapshotCommand`, so one undo takes back one verb.
 - **The step is shared.** `src/core/commands/MeshStep.ts` holds the three
@@ -105,10 +106,7 @@ Two rules follow for a host of the package:
 
 - Await `loadKernel()` once before the first edit. It loads the parts that
   register themselves when loaded.
-- Use the verbs. A verb awaits what it needs before it runs. The bare
-  functions (`meshUnion`, `meshDifference`, `meshIntersection`, deprecated)
-  do not: called before the exact engine has loaded they run on the BSP
-  engine alone.
+- Use the verbs. A verb awaits what it needs before it runs.
 
 The test setup under vitest preloads several of these, so a test can pass
 where a bare host would take a different path. The clean-consumer check
@@ -122,12 +120,6 @@ re-fitted to the surface it came from. The verb's value says which engine
 answered (`engine`) and how many faces were left as flat facets (`faceted`).
 With `exactOnly: true` the verb refuses (`exact-refused`) where the exact
 engine refuses, and the BSP engine does not run.
-
-The functions `meshUnion`, `meshDifference` and `meshIntersection` run the
-same way: the exact engine first, then the BSP engine with the re-fit. They
-take the same `exactOnly`, and `exactFirst: false` for the BSP engine
-alone. They are deprecated in favor of the verbs and leave the package in
-0.2.0.
 
 
 ## How the boundary is kept

@@ -7,7 +7,7 @@ import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-suppor
 import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import type { Body, PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
 import { placedMesh } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { stlWriteLedger } from '@commonplace-technologies/kernel/step-support';
@@ -30,10 +30,10 @@ export interface StlWriteOptions {
 }
 
 /**
- * A body to write: the kernel's {@link Body}.
+ * A model to write, and where it stands.
  * @internal
  */
-export type StlWriteBody = PlacedModel | Body;
+export type StlWriteBody = PlacedModel;
 
 /** @internal */
 export interface StlWriteResult {
@@ -43,16 +43,6 @@ export interface StlWriteResult {
     readonly bytes: Uint8Array;
     /** What went into the file, what changed on the way out, and what STL could not hold. */
     readonly ledger: readonly LedgerEntry[];
-    /**
-     * Triangles written.
-     * @deprecated Read `ledger`; this field goes in 0.3.0.
-     */
-    readonly triangles: number;
-    /**
-     * Faces that gave no triangles (a face that does not tessellate).
-     * @deprecated Read `ledger`; this field goes in 0.3.0.
-     */
-    readonly skippedFaces: number;
 }
 
 /** @internal */
@@ -104,7 +94,7 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
             lines.push('    endloop', '  endfacet');
         }
         lines.push(`endsolid ${name}`, '');
-        return { ok: true, bytes: new TextEncoder().encode(lines.join('\n')), ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
+        return { ok: true, bytes: new TextEncoder().encode(lines.join('\n')), ledger: stlWriteLedger(count, skippedFaces, unit) };
     }
     const bytes = new Uint8Array(84 + 50 * count);
     const view = new DataView(bytes.buffer);
@@ -118,5 +108,5 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
         for (let k = 0; k < 3; k++) view.setFloat32(base + 4 * k, n[k], true);
         for (let k = 0; k < 9; k++) view.setFloat32(base + 12 + 4 * k, corners[9 * t + k], true);
     }
-    return { ok: true, bytes, ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
+    return { ok: true, bytes, ledger: stlWriteLedger(count, skippedFaces, unit) };
 }

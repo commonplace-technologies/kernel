@@ -3,6 +3,7 @@ import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** An entity reference, `#n`. */
 const ref = (n: number): string => `#${n}`;
@@ -68,8 +69,8 @@ async function volumeOf(bytes: Uint8Array) {
     expect(read.stats.refused).toEqual({});
     expect(read.stats.revolutions).toBe(1);
     const [b] = read.elements[0].bodies;
-    expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-    return computeMassProperties(b.mesh).volume!;
+    expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+    return computeMassProperties(meshOf(b.model)).volume!;
 }
 
 const tube: [number, number][] = [[2, 0], [3, 0], [3, 1], [2, 1]];

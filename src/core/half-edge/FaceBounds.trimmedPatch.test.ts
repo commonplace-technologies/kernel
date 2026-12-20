@@ -17,6 +17,7 @@ import { kernelTessellation } from './KernelTessellation';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from './FaceBounds';
 import { faceContainmentBox } from './FacePrefilter';
 import { faceBounds } from './CommitImprintFaceGrid';
+import { meshOf } from './ModelTable';
 
 const OCCT = join(__dirname, '../../../test-models/import/step/occt');
 
@@ -27,7 +28,8 @@ describe('face bounds hold a trimmed patch\'s dome', () => {
             if (!r.ok) throw new Error(r.message);
             const misses: string[] = [];
             let patches = 0;
-            for (const { mesh } of r.bodies) {
+            for (const { model } of r.bodies) {
+                const mesh = meshOf(model);
                 const frame = kernelTessellation(mesh).frame({ curvature: false, faceDebug: false });
                 for (const ft of frame.faces) {
                     const face = mesh.faces.get(ft.face.id)!;

@@ -10,6 +10,7 @@ import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
 import { readIfc } from './ifcReader';
 import { IFC_RULES, type IfcRuleCode } from './ifcRules';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** Every element is kept, with no body and the reasons none was read. */
 function expectNoBodies(elements: readonly ({ bodies: unknown[]; refused: string[] } | { definitions: unknown[]; refused: string[] })[]): void {
@@ -96,8 +97,8 @@ async function volume(b: Uint8Array) {
     if (!r.ok) throw new Error(r.message);
     let v = 0;
     for (const e of r.elements) for (const body of e.bodies) {
-        expect(validateMesh(body.mesh, '+1', { expectClosed: !body.open })).toEqual([]);
-        v += Math.abs(computeMassProperties(body.mesh).volume ?? NaN);
+        expect(validateMesh(meshOf(body.model), '+1', { expectClosed: !body.open })).toEqual([]);
+        v += Math.abs(computeMassProperties(meshOf(body.model)).volume ?? NaN);
     }
     return { v, r };
 }
@@ -246,7 +247,7 @@ ${axis2 ? `#74=IFCDIRECTION((${axis2}));
         expect(v).toBeCloseTo(1.5, 9);
         if (!r.ok) throw new Error();
         // Mirrored in the y axis: the triangle lies at x ≤ 0.
-        const xs = [...r.elements[0].bodies[0].mesh.vertices.values()].map((p) => p.position.x);
+        const xs = [...meshOf(r.elements[0].bodies[0].model).vertices.values()].map((p) => p.position.x);
         expect(Math.min(...xs)).toBeCloseTo(-3, 9);
         expect(Math.max(...xs)).toBeCloseTo(0, 9);
     });

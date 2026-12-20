@@ -3,6 +3,7 @@ import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /**
  * Sectioned solids and surfaces (`IfcSectionedSolidHorizontal`,
@@ -58,8 +59,8 @@ async function body(bytes: Uint8Array, closed: boolean) {
     const [el] = read.elements;
     expect(el.refused).toEqual([]);
     const [b] = el.bodies;
-    expect(validateMesh(b.mesh, '+1', { expectClosed: closed })).toEqual([]);
-    return computeMassProperties(b.mesh);
+    expect(validateMesh(meshOf(b.model), '+1', { expectClosed: closed })).toEqual([]);
+    return computeMassProperties(meshOf(b.model));
 }
 
 async function refusal(bytes: Uint8Array): Promise<string[]> {
