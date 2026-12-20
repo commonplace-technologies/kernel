@@ -38,6 +38,7 @@ import { SHIFT_FOLD_AREA_REL, SHIFT_WALL_PLANE_ANGLE, TOLERANCE_CAP_REL } from '
 import './CurvedSurfaceBuilders';
 import { isNurbsGridKind } from './GridCarrier';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { gridNormal, projectToGrid } from '../math/GridSurface';
 
 /**
  * A refused shift: why, in a sentence.
@@ -154,22 +155,55 @@ function sweepable(face: Face): boolean {
  * Whether `face` turns back on itself seen along `dir`: some part of it
  * faces along `dir` and some against, so the solid its shift sweeps would
  * overlap itself (a wall past a half turn). Read off the face's fill.
+ * @internal
  */
-function foldsAlong(mesh: HalfEdgeMesh, face: Face, dir: Vector3): boolean {
+export function foldsAlong(mesh: HalfEdgeMesh, face: Face, dir: Vector3): boolean {
     const fill = faceFillTriangles(mesh, face);
     if (!fill) return true;
     // The area facing each way, seen along `dir`: a fill's slivers at a
     // tangent rim may lean either way by a sliver of the area.
+    const facing = surfaceFacing(face, dir);
     let along = 0, against = 0;
-    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), m = new Vector3();
     for (let i = 0; i + 8 < fill.length; i += 9) {
         a.set(fill[i], fill[i + 1], fill[i + 2]);
         b.set(fill[i + 3], fill[i + 4], fill[i + 5]).sub(a);
         c.set(fill[i + 6], fill[i + 7], fill[i + 8]).sub(a);
-        const t = b.cross(c).dot(dir);
+        const n = b.cross(c);
+        let t = n.dot(dir);
+        // A fill triangle facing against is asked of the surface under it:
+        // a trimmed patch's fill turns slivers over where it meets a rim
+        // (ABC 0007-00072291's thread run-out at its end plane) and folds
+        // whole strips on a patch winding many thread turns (ABC 00067941,
+        // 00069097), where the surface itself faces along everywhere.
+        if (t < 0 && facing) {
+            m.set(fill[i] + fill[i + 3] + fill[i + 6], fill[i + 1] + fill[i + 4] + fill[i + 7], fill[i + 2] + fill[i + 5] + fill[i + 8]).divideScalar(3);
+            const cos = facing(m);
+            if (cos !== null) t = n.length() * cos;
+        }
         if (t > 0) along += t; else against -= t;
     }
     return Math.min(along, against) > SHIFT_FOLD_AREA_REL * (along + against);
+}
+
+/**
+ * For a trimmed patch: the cosine between `dir` and the face's front normal
+ * on its exact surface at the foot of a point (`S_u × S_v`, turned over
+ * where the patch is `reversed`); `null` where the surface has no normal.
+ * `null` for any other face, whose fill is read as it is.
+ */
+function surfaceFacing(face: Face, dir: Vector3): ((p: Vector3) => number | null) | null {
+    const s = face.surface;
+    if (s.kind !== 'trimmed-patch') return null;
+    const sign = s.reversed ? -1 : 1;
+    let seed: { u: number; v: number } | undefined;
+    return (p) => {
+        const foot = projectToGrid(s.patch, p, seed);
+        if (!Number.isFinite(foot.u) || !Number.isFinite(foot.v)) return null;
+        seed = { u: foot.u, v: foot.v };
+        const n = gridNormal(s.patch, foot.u, foot.v);
+        return n.lengthSq() > 0 ? sign * n.dot(dir) : null;
+    };
 }
 
 /**
