@@ -64,8 +64,8 @@ consistent total order.
 
 ## In the code
 
-- `src/core/half-edge/SectorCycleSort.ts` (`sectorCycleSortAndRelink`,
+- `packages/kernel/src/core/half-edge/SectorCycleSort.ts` (`sectorCycleSortAndRelink`,
   `legacyTangentPlaneSortAndRelink`)
-- `src/core/half-edge/FanAngularOrder.ts`, `src/core/math/ExactAngularOrder.ts`
-- `src/core/half-edge/OpenFanSort.ts`, `src/core/half-edge/SolidCornerWires.ts`
-- `src/core/half-edge/VertexRing.ts` (`writeFanOrder`)
+- `packages/kernel/src/core/half-edge/FanAngularOrder.ts`, `packages/kernel/src/core/math/ExactAngularOrder.ts`
+- `packages/kernel/src/core/half-edge/OpenFanSort.ts`, `packages/kernel/src/core/half-edge/SolidCornerWires.ts`
+- `packages/kernel/src/core/half-edge/VertexRing.ts` (`writeFanOrder`)

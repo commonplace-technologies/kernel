@@ -69,7 +69,7 @@ What to look for:
 This script imports two packages by name and nothing else from this tree:
 `@commonplace-technologies/kernel` (the model, the verbs, validation, mass properties) and
 `@commonplace-technologies/kernel-step` (`readStep`, `writeStep`). In this repository the
-names resolve to `src/kernel` and `src/kernel-step`; `npm run build:kernel`
+names resolve to `packages/kernel/src/kernel` and `packages/kernel-step/src`; `npm run build:kernel`
 builds the packages themselves, and `npm run test:kernel-package` installs
 them into an empty project and runs them there
 ([ADR-132](../../docs/decisions/132-kernel-first-release.md)).
@@ -110,7 +110,7 @@ JavaScript against the packages' own declarations
 (`scripts/testbed-types.mjs` builds them when a source is newer, on
 start and on build) and the helpers in `testbed/globals.d.ts.txt`, so
 completion and hover show the API's JSDoc. Type errors never stop a run.
-`src/core/integration/kernel-testbed-types.test.ts` holds every preset to
+`tests/core/integration/kernel-testbed-types.test.ts` holds every preset to
 no type errors, as the editor checks them.
 
 A click in the view picks a face, edge or corner through the worker
@@ -139,7 +139,7 @@ the script and its output, one blue for hover and selection and one red for
 errors, and a dark scheme that follows the system's.
 The preset scripts are in `testbed/examples.ts`; they run in Node on every
 pull request through the page's own runner
-(`src/core/integration/kernel-testbed.test.ts`), each within 2 s and
+(`tests/core/integration/kernel-testbed.test.ts`), each within 2 s and
 refusing only where it means to (`refusals`).
 
 ## Measuring it

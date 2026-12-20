@@ -72,6 +72,6 @@ adjacent pieces share a tangent plane along their common ruling.
 
 ## In the code
 
-- `src/core/math/TangentDevelopableMath.ts`, `src/core/math/TangentDevelopableUnfold.ts`
-- `src/core/math/DevelopableChain.ts`, `src/core/half-edge/DevelopableChainBuild.ts`
-- `src/core/half-edge/policies/TangentDevelopablePolicy.ts`
+- `packages/kernel/src/core/math/TangentDevelopableMath.ts`, `packages/kernel/src/core/math/TangentDevelopableUnfold.ts`
+- `packages/kernel/src/core/math/DevelopableChain.ts`, `packages/kernel/src/core/half-edge/DevelopableChainBuild.ts`
+- `packages/kernel/src/core/half-edge/policies/TangentDevelopablePolicy.ts`

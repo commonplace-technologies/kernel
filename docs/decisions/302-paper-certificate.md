@@ -58,8 +58,8 @@ The notice tells them it will not unfold.
 
 ## In the code
 
-- `src/core/analysis/PaperCertificate.ts`, `src/core/analysis/DevelopabilityCertificate.ts`
-- `src/core/math/RailPairRecognize.ts`
-- `src/core/analysis/Buildability.ts`
-- `src/core/verbs/paperNotice.ts`
+- `packages/kernel/src/core/analysis/PaperCertificate.ts`, `packages/kernel/src/core/analysis/DevelopabilityCertificate.ts`
+- `packages/kernel/src/core/math/RailPairRecognize.ts`
+- `packages/kernel/src/core/analysis/Buildability.ts`
+- `packages/kernel/src/core/verbs/paperNotice.ts`
 - [`docs/kernel/PAPER.md`](../kernel/PAPER.md)

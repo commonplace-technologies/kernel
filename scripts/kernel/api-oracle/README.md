@@ -28,7 +28,7 @@ in the same pull request.
 ```
 npm run api:oracle                                   # score this checkout
 node scripts/kernel/api-oracle/oracle.mjs --root <dir>   # score another checkout
-API_ORACLE_CALLS=/tmp/calls.json npx vitest run src/core/apiOracleCalls.test.ts
+API_ORACLE_CALLS=/tmp/calls.json npx vitest run tests/core/apiOracleCalls.test.ts
 node scripts/kernel/api-oracle/history.mjs --calls /tmp/calls.json   # rescore every release into history.json
 ```
 
@@ -39,7 +39,7 @@ node scripts/kernel/api-oracle/history.mjs --calls /tmp/calls.json   # rescore e
 | `oracle.mjs` | Scores one checkout and prints a summary, or writes the full result as JSON |
 | `ratchet.mjs` | Fails on a violation not in `baseline.json`, or on a listed one that is fixed; `--write` records today's list |
 | `history.mjs` | Scores every release tag and this checkout into `history.json` |
-| `src/core/apiOracleCalls.test.ts` | The call checks: every verb, given operands its schema rejects, refuses with `invalid-operands` through the verb and `canRun` |
+| `tests/core/apiOracleCalls.test.ts` | The call checks: every verb, given operands its schema rejects, refuses with `invalid-operands` through the verb and `canRun` |
 
 A layer's score is the mean of its rules' scores; a rule's score is the share
 of the items it examined that pass. The call checks need the checkout's verbs

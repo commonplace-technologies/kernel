@@ -92,6 +92,6 @@ depend on the trace.
 
 ## In the code
 
-- `src/core/math/RuledRuledIntersection.ts`, `src/core/math/RuledRuledParallel.ts`
-- `src/core/half-edge/SurfaceIntersectionEdge.ts`, `src/core/half-edge/SurfaceIntersectionCore.ts`, `src/core/half-edge/SurfaceIntersectionImprint.ts`
-- `src/core/half-edge/MeshValidator.ts` (rule 37)
+- `packages/kernel/src/core/math/RuledRuledIntersection.ts`, `packages/kernel/src/core/math/RuledRuledParallel.ts`
+- `packages/kernel/src/core/half-edge/SurfaceIntersectionEdge.ts`, `packages/kernel/src/core/half-edge/SurfaceIntersectionCore.ts`, `packages/kernel/src/core/half-edge/SurfaceIntersectionImprint.ts`
+- `packages/kernel/src/core/half-edge/MeshValidator.ts` (rule 37)

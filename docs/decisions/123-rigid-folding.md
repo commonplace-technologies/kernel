@@ -74,6 +74,6 @@ that actually bend become edges.
 
 ## In the code
 
-`src/core/folding/` (`FoldSheet.ts`, `RigidFoldSolver.ts`,
+`packages/kernel/src/core/folding/` (`FoldSheet.ts`, `RigidFoldSolver.ts`,
 `PanelContact.ts`, `BendPanels.ts`, `FoldChecks.ts`),
-`src/core/verbs/foldVerb.ts`.
+`packages/kernel/src/core/verbs/foldVerb.ts`.

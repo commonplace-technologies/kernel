@@ -53,6 +53,8 @@ experimental: names and signatures can change between releases.
 |---|---|
 | [How the kernel works, in plain language](HOW_IT_WORKS.md) | What the kernel is, paper surfaces, what it promises and what it is not, with no code. For readers who will not program against it. |
 | [Build models with an AI agent](AI_AGENTS.md) | Let an agent such as Claude build, check and export a model from a description, through the kernel's MCP server. No code. |
+| [The MCP server, in detail](MCP.md) | The server's contract: protocol, scene and history, replies, refusals, ids as enums, exports, and embedding it in a host. |
+| [MCP server: every tool](MCP_TOOLS.md) | Every tool, resource and prompt, with every field: type, default and meaning. Written from the server. |
 | [Build your own modeler](BUILD_A_MODELER.md) | The loop a modeler runs: load, draw, display, pick, edit, undo, save. Start here. |
 | [Verbs, by example](VERBS.md) | One working snippet per verb family: drawing, pushing a face, the offset modes, revolve, loft, sweep, skin, fillet, erase and patch, the Booleans. |
 | [Paper surfaces](PAPER.md) | Developable faces made exactly, laid flat with nothing approximated, thickened and cut; creases, folding, nets, and paper models to print. |
@@ -77,7 +79,7 @@ from its test corpus today:
 [STL](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-stl/EXPECTATIONS.md) and
 [DXF](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-dxf/EXPECTATIONS.md).
 
-The package README (`src/kernel/README.md`) has a first edit in a dozen
+The package README (`packages/kernel/README.md`) has a first edit in a dozen
 lines. `examples/kernel/` has runnable scripts and a testbed
 (`npm run testbed:kernel`).
 
@@ -89,7 +91,7 @@ npm run docs:api:kernel
 
 writes the generated reference for all eight packages to
 `docs/api/kernel-reference/` (open its `index.html`). It is built from the
-packages' own entries (`src/kernel/index.ts`, `src/kernel-step/index.ts`
+packages' own entries (`packages/kernel/src/kernel/index.ts`, `packages/kernel-step/src/index.ts`
 and the rest) and their doc comments, so it lists exactly what a package
 user can import.
 
