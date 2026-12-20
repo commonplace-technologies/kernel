@@ -135,6 +135,10 @@ function hunt() {
     const refusalHits = Object.fromEntries([...REFUSAL_CLASSES, 'unclassified'].map((c) => [c, 0]));
     const buckets = new Map();
     let frameHits = 0;
+    // Of the wrong-result and invalid hits: those the frame check found
+    // (counted in their own rate, per verbs/frame case) and those the
+    // postcondition gate refused and rolled back (the caller got a refusal).
+    let wrongFrame = 0, gateRefused = 0;
     for (const r of runs) {
         for (const [name, t] of Object.entries(r.targets)) {
             const x = (targets[name] ??= { cases: 0, failing: 0, cpuSeconds: 0 });
@@ -145,7 +149,12 @@ function hunt() {
             const issue = issues.get(id);
             const sev = r.severity?.[id] ?? issue?.severity ?? 'unfiled';
             hits[sev] = (hits[sev] ?? 0) + n;
-            if ((r.kind?.[id] ?? issue?.kind) === 'frame') frameHits += n;
+            const kind = r.kind?.[id] ?? issue?.kind;
+            if (kind === 'frame') frameHits += n;
+            if (sev === 'wrong-result' || sev === 'invalid') {
+                if (kind === 'frame') wrongFrame += n;
+                else if (kind === 'postcondition-refused') gateRefused += n;
+            }
             if (sev === 'refusal') refusalHits[issue?.refusalClass ?? 'unclassified'] += n;
             const b = buckets.get(id) ?? { id, severity: sev, hits: 0, issue: issue?.number ?? null };
             b.hits += n;
@@ -167,7 +176,13 @@ function hunt() {
         cases, cpuHours: Math.round(cpuSeconds / 360) / 10, targets,
         hits,
         rates: {
-            wrongAccepted: perMillion(hits['wrong-result'] + hits.invalid, cases),
+            // Wrong results the kernel returned as a success: neither a
+            // frame hit (its own rate below) nor a result the gate refused.
+            wrongAccepted: perMillion(hits['wrong-result'] + hits.invalid - wrongFrame - gateRefused, cases),
+            // The figure reports before 0.2.0 gave: every wrong-result and
+            // invalid hit, frame hits and gate refusals included.
+            wrongOrInvalidAll: perMillion(hits['wrong-result'] + hits.invalid, cases),
+            gateRefused: perMillion(gateRefused, cases),
             wrongResult: perMillion(hits['wrong-result'], cases),
             invalid: perMillion(hits.invalid, cases),
             crash: perMillion(hits.crash, cases),
@@ -176,6 +191,7 @@ function hunt() {
             frameDependent: perMillion(frame.hits, frame.cases),
         },
         frame,
+        wrongSplit: { frame: wrongFrame, gateRefused },
         refusalHits,
         buckets: [...buckets.values()].sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || b.hits - a.hits),
         recurred,
@@ -256,7 +272,9 @@ function markdown(r) {
         L.push('## Generated operations (fuzz hunt)', '');
         L.push(`${h.runs.length} nightly hunt runs on commits of this release: ${fmt(h.cases)} generated cases in ${fmt(h.cpuHours)} CPU-hours. Seeds ${h.runs.map((x) => x.seed).join(', ') || 'none'}; generator versions ${[...new Set(h.runs.map((x) => x.generator))].join(', ') || 'none'}. A case is one generated model and the operations run on it; a hit is a case whose outcome breaks the target's checks, sorted into a root-cause bucket.`, '');
         L.push('| Per million generated cases | |', '|---|---|');
-        L.push(`| Wrong results accepted (wrong result or invalid model returned as a success) | ${fmt(h.rates.wrongAccepted)} |`);
+        L.push(`| Wrong results accepted (a wrong result or an invalid model returned as a success; frame hits and gate refusals left out, below) | ${fmt(h.rates.wrongAccepted)} |`);
+        L.push(`| Caught by the postcondition gate (an invalid result the gate refused and rolled back: the caller got a refusal) | ${fmt(h.rates.gateRefused)} |`);
+        L.push(`| All wrong-result and invalid hits, frame hits and gate refusals included (the figure reports gave before 0.2.0) | ${fmt(h.rates.wrongOrInvalidAll)} |`);
         L.push(`| of which wrong result | ${fmt(h.rates.wrongResult)} |`);
         L.push(`| of which invalid model | ${fmt(h.rates.invalid)} |`);
         L.push(`| Crashes (threw, hung) | ${fmt(h.rates.crash)} |`);
@@ -335,7 +353,7 @@ function line(r) {
     const parts = [`Since ${r.window.since}`];
     if (r.hunt) {
         const h = r.hunt;
-        parts.push(`hunt ${fmt(h.cases)} cases: wrong accepted ${fmt(h.rates.wrongAccepted)}/M, crashes ${fmt(h.rates.crash)}/M, refusals ${fmt(h.rates.refusal)}/M, frame-dependent ${fmt(h.rates.frameDependent)}/M, recurred ${h.recurred.length}`);
+        parts.push(`hunt ${fmt(h.cases)} cases: wrong accepted ${fmt(h.rates.wrongAccepted)}/M (all wrong or invalid ${fmt(h.rates.wrongOrInvalidAll)}/M, gate caught ${fmt(h.rates.gateRefused)}/M), crashes ${fmt(h.rates.crash)}/M, refusals ${fmt(h.rates.refusal)}/M, frame-dependent ${fmt(h.rates.frameDependent)}/M, recurred ${h.recurred.length}`);
     }
     if (r.refusalIssues) parts.push(`refusal issues open: not built ${r.refusalIssues['refusal:not-built'].open}, no valid answer ${r.refusalIssues['refusal:no-valid-answer'].open}, uncertain ${r.refusalIssues['refusal:uncertain'].open}, bad input ${r.refusalIssues['refusal:bad-input'].open}`);
     parts.push(`corpus exact Booleans ${fmt(exactShare(a.booleans), '%')}, fallback ${a.booleans.fallback}, wrong steps ${a.status.wrong ?? 0}`);
