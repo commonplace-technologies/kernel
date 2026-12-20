@@ -1,12 +1,13 @@
 /**
- * A body the reader cannot read as a shell because one face cannot be read
- * even alone: the rest of the body is read exactly without it
- * (`readBrepLeavingOut`), the face laid as its facets where it can be and
- * counted lost where not, so the part is placed short by one face, saying
- * so, rather than refused whole or laid all as facets (ABC 66202, 69140:
- * one bad face sent bodies of thousands of faces to facets). Most of
- * a body's faces failing still lays it all as facets (`facesAlone`), and
- * most of them lost refuses it.
+ * A body the reader cannot read as a shell because a few faces fail: the
+ * rest of the body is read exactly without them (`readBrepLeavingOut`), the
+ * faces laid as their facets beside it, rather than all laid as facets (ABC
+ * 66202, 69140: one bad face sent bodies of thousands of faces to facets).
+ * A face that cannot be laid even as facets would leave a hole in the exact
+ * rest, so then the body comes in as before: read neither as a shell nor
+ * leniently, its faces come in as their facets and that one is counted
+ * lost (`facesAlone`), the part placed short by one face, saying so. Most
+ * of a body's faces lost still refuses it.
  */
 import { describe, expect, it } from 'vitest';
 import { readStep } from './stepReader';
@@ -50,13 +51,13 @@ function cube(broken: number, off = 0): Uint8Array {
 }
 
 describe('a face the STEP reader cannot read even alone', () => {
-    it('is counted lost; the rest of the body comes in exact', () => {
+    it('is counted lost; the rest of the body comes in as its facets, closing round no hole', () => {
         const r = readStep(cube(1));
         expect(r.stats.refused).toEqual({});
-        expect(r.stats.facetedBodies).toEqual({});
+        expect(Object.values(r.stats.facetedBodies)).toEqual([1]);
         const def = r.ir.definitions[0];
-        expect(def.faces).toEqual([]);
-        expect(def.shells?.map((h) => h.faces.length)).toEqual([5]);
+        expect(def.faces.length).toBeGreaterThanOrEqual(5);
+        expect(def.shells ?? []).toEqual([]);
         expect(def.fallbackLostFaces).toBe(1);
     });
 
