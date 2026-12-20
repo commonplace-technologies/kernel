@@ -118,7 +118,7 @@ export function writeDxf(drawing: DxfDrawing): DxfWriteResult {
         const text = writeDxfText(drawing);
         return { ok: true, text, ledger: dxfWriteLedger(drawing) };
     } catch (e) {
-        if (e instanceof DxfUnwritable) return { ok: false, error: { code: 'unwritable', message: e.message } };
+        if (e instanceof DxfUnwritable) return { ok: false, error: { code: 'unwritable', message: e.message, kind: 'geometry' } };
         throw e;
     }
 }
