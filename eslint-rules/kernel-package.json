@@ -119,6 +119,7 @@
     "src/core/controller/CircleCurvedHost.ts",
     "src/core/controller/DrawCommit.ts",
     "src/core/controller/EraseController.ts",
+    "src/core/controller/EraseSurgery.ts",
     "src/core/controller/eraseEntities.ts",
     "src/core/controller/LineDraw.ts",
     "src/core/controller/MergeController.ts",
