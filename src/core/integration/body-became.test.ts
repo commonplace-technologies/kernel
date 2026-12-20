@@ -2,10 +2,11 @@
 // handle, D3, slice M5c): `became.bodies`, read from a body index kept up
 // to date from the change journal.
 import { describe, expect, it } from 'vitest';
-import { HalfEdgeMesh, Model, draw, erase, loadKernel, offset, query, subtract } from '../../kernel/index';
+import { Model, draw, erase, loadKernel, offset, query, subtract } from '../../kernel/index';
 import { buildBodies, updateBodies } from '../half-edge/BodyIndex';
 import { meshOf } from '../half-edge/ModelTable';
 import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 const rect = (x0: number, x1: number, y0 = 0, y1 = 3) => ({ shape: 'rectangle', corners: [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]] } as const);
 const ids = (model: Model) => query(model).bodies().map((b) => b.id).sort();

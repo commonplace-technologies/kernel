@@ -96,7 +96,7 @@ try {
 
     const consumer = `
 import {
-    HalfEdgeMesh, Model, loadKernel, draw, validate, isMeshClosed, toleranceContext, setMeshPostconditionGate,
+    Model, loadKernel, draw, validate, isMeshClosed, toleranceContext, setMeshPostconditionGate,
     subtract, move, develop, offset, decomposeNurbsSurfaceToRationalBezierPatches, query, tessellate,
     saveModel, loadModel, undo, redo, Matrix4,
 } from '${manifest.name}';
@@ -196,16 +196,6 @@ check(grown.ok && Math.abs(volume(part) - 12) < 1e-9, 'offset on the part read b
 const unread = await readStep(new TextEncoder().encode('not a STEP file'));
 check(!unread.ok && unread.code === 'unreadable', 'a file that is not STEP was not refused as unreadable');
 
-// Points in and out without three types (plan 132 W3): a plain { x, y, z }
-// goes in, and what comes out is read as one.
-const loose = new HalfEdgeMesh();
-const corner = loose.addVertex({ x: 1, y: 2, z: 3 });
-check(loose.findVertexAt({ x: 1, y: 2, z: 3 }) === corner, 'a vertex added at a plain point is not found there');
-/** @type {import('${manifest.name}').Vec3Like} */
-const at = corner.position;
-check(at.x === 1 && at.y === 2 && at.z === 3, 'the vertex is not where it was added');
-// @ts-expect-error the package declares positions as Vec3Like, not three's Vector3
-void (() => corner.position.clone());
 const bounds = query(model).bounds();
 check(bounds !== null && Math.abs(bounds.max[2] - bounds.min[2] - 2) < 1e-9, 'the bounds have the wrong height');
 
@@ -395,11 +385,11 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
         }
         return bytes;
     };
-    const meshMain = upFrontVite('mesh-main', `import { HalfEdgeMesh } from '${manifest.name}';\nconsole.log(new HalfEdgeMesh().faces.size);\n`);
-    const meshCore = upFrontVite('mesh-core', `import { HalfEdgeMesh } from '${manifest.name}/core';\nconsole.log(new HalfEdgeMesh().faces.size);\n`);
-    console.log(`kernel-package-smoke: Vite, importing HalfEdgeMesh loads ${(meshMain / 1e6).toFixed(2)} MB up front from the entry, ${(meshCore / 1e6).toFixed(2)} MB from ./core.`);
+    const meshMain = upFrontVite('mesh-main', `import { Model } from '${manifest.name}';\nconsole.log(new Model().id);\n`);
+    const meshCore = upFrontVite('mesh-core', `import { Model } from '${manifest.name}/core';\nconsole.log(new Model().id);\n`);
+    console.log(`kernel-package-smoke: Vite, importing Model loads ${(meshMain / 1e6).toFixed(2)} MB up front from the entry, ${(meshCore / 1e6).toFixed(2)} MB from ./core.`);
     if (meshCore > 0.25 * meshMain) {
-        throw new Error(`kernel-package-smoke: importing HalfEdgeMesh from ./core loads ${meshCore} bytes up front under Vite, not well under the main entry's ${meshMain}: ./core registers the lanes`);
+        throw new Error(`kernel-package-smoke: importing Model from ./core loads ${meshCore} bytes up front under Vite, not well under the main entry's ${meshMain}: ./core registers the lanes`);
     }
     const core = upFront('one-core', `import { computeSignedVolume, loadEditLane } from '${manifest.name}/core';\nconsole.log(typeof computeSignedVolume, typeof loadEditLane);\n`);
     console.log(`kernel-package-smoke: esbuild, the one-function import from ./core loads ${(core.eager / 1e6).toFixed(2)} of the bundle's ${(core.whole / 1e6).toFixed(2)} MB up front.`);
@@ -428,7 +418,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     if (existsSync(join(ROOT, 'node_modules/@types/three'))) link('@types/three', join(ROOT, 'node_modules/@types/three'));
     writeFileSync(join(project, 'adapter.mjs'), `
 import * as THREE from 'three';
-import { HalfEdgeMesh, Model, Vector3, draw, loadKernel, move, tessellate } from '${manifest.name}';
+import { Model, Vector3, draw, loadKernel, move, tessellate } from '${manifest.name}';
 import { facesToBufferGeometry, edgesToBufferGeometry, toThreeVector3, toThreeMatrix4 } from '${manifest.name}/three';
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
@@ -438,9 +428,7 @@ await draw.cuboid(model, { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 
 // three's own values go in as they are.
 const moved = await move(model, { matrix: new THREE.Matrix4().makeTranslation(0, 0, 2) });
 check(moved.ok, 'a three.js Matrix4 did not move the box');
-const v = new HalfEdgeMesh().addVertex(new THREE.Vector3(5, 5, 5));
-check(v.position instanceof Vector3 && !(v.position instanceof THREE.Vector3), 'the kernel kept a three.js object as a position');
-check(toThreeVector3(v.position) instanceof THREE.Vector3 && toThreeMatrix4({ elements: new THREE.Matrix4().elements }) instanceof THREE.Matrix4, 'the adapter did not make three.js classes');
+check(toThreeVector3(new Vector3(5, 5, 5)) instanceof THREE.Vector3 && toThreeMatrix4({ elements: new THREE.Matrix4().elements }) instanceof THREE.Matrix4, 'the adapter did not make three.js classes');
 const frame = tessellate(model).frame({ curvature: false, faceDebug: false });
 const faces = facesToBufferGeometry(frame);
 check(faces instanceof THREE.BufferGeometry && faces.groups.length === 6, 'facesToBufferGeometry made ' + faces.groups.length + ' groups');

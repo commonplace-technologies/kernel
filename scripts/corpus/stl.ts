@@ -3,12 +3,12 @@
  * read with `kernel-stl`, fitted (the default), and the fit held against
  * the same file read as it states (`fit: false`).
  */
-import { type HalfEdgeMesh } from '@commonplace-technologies/kernel';
 import { readStl, writeStl, type StlReadResult } from '@commonplace-technologies/kernel-stl';
 import type { StepOutcome } from './measure';
 import { computeMassProperties } from '../../src/core/kernelApi';
 import { meshOf } from '../../src/core/half-edge/ModelTable';
 import { modelOf } from '../../src/core/Model';
+import { type HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<StlReadResult, { ok: true }>;
 

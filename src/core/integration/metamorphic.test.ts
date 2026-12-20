@@ -27,7 +27,6 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh,
     develop,
     draw,
     faceSurfaceAreaOrNull,
@@ -43,6 +42,7 @@ import {
 import { computeMassProperties, meshVerbContext } from '../kernelApi';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { loadMesh, saveMesh } from '../half-edge/MeshDocument';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 type P = [number, number, number];
 

@@ -26,7 +26,7 @@ import { say } from '../messages/say';
  */
 export interface CombineParams {
     /** The other solid: a model, or the mesh it hides. It is read, never changed. */
-    readonly other: Model | HalfEdgeMesh;
+    readonly other: Model;
     /**
      * Refuse with `exact-refused` where the exact engine refuses, instead
      * of running the BSP fallback (whose answer is kept only where its

@@ -20,7 +20,6 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh,
     draw,
     erase,
     loadKernel,
@@ -34,6 +33,7 @@ import {
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { loadMesh, saveMesh } from '../half-edge/MeshDocument';
 import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 type P = [number, number, number];
 

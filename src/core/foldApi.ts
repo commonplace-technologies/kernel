@@ -7,7 +7,7 @@
  * kernel package's `HalfEdgeMesh`. The host's own import and export do not
  * load this file.
  */
-import type { HalfEdgeMesh, Model } from '@commonplace-technologies/kernel/step-support';
+import type { Model } from '@commonplace-technologies/kernel/step-support';
 import { meshOf, modelOf } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
@@ -181,7 +181,7 @@ export type FoldWriteResult =
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeFold(sheet: Model | HalfEdgeMesh, options: FoldWriteOptions = {}): FoldWriteResult {
+export function writeFold(sheet: Model, options: FoldWriteOptions = {}): FoldWriteResult {
     const r = foldTextFor(meshOf(sheet), new Set(options.faceIds ?? []), {
         units: options.units ?? 'm', title: options.title, creator: options.creator,
     });

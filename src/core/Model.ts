@@ -2,7 +2,7 @@
 // M3). A `Model` is a handle: it has no fields of its own, and the kernel
 // finds the model's data, and the history its verbs commit through, from
 // it through a table no host can reach (`half-edge/ModelTable.ts`). So a
-// host names things in a model by id, reads them through `kernelQuery`,
+// host names things in a model by id, reads them through `query`,
 // changes them through the verbs, and never depends on how the kernel
 // stores them.
 import type { MeshHistory } from './commands/MeshHistory';
@@ -12,15 +12,13 @@ import { bind, knownModel, meshOf, storeHistory } from './half-edge/ModelTable';
 /**
  * A model: any number of solids, sheets, wires and points, in one frame, Z
  * up, unitless. A handle: it holds nothing a host can read. Name the things
- * in it by id, read it with `kernelQuery(model)`, change it with the verbs,
- * and save it with `saveMesh(model)`.
+ * in it by id, read it with `query(model)`, change it with the verbs,
+ * and save it with `saveModel(model)`.
  *
  * A model carries its own undo history: each verb's change is one step,
  * `undo(model)` takes the newest back and `redo(model)` puts it again. A
  * host that keeps one history for several models (a document with nested
  * definitions) passes that history to each: `new Model({ history })`.
- *
- * Every function that takes a `HalfEdgeMesh` takes a `Model` too.
  *
  * @since 2026-Q4
  * @stability experimental
