@@ -14,18 +14,17 @@ import type { BodyChanges } from '../half-edge/BodyIndex';
 /**
  * What happened to a face in one edit.
  *
- * - `kept`: the same face under the same id, now smaller: pieces were cut from it.
+ * - `kept`: the same face under the same id, with a new shape or place: pieces were cut from it, a corner of it moved, or the curve of an edge it kept whole changed.
  * - `split`: a new face, a piece cut from the face in `from`.
  * - `merged`: a face that absorbed the faces in `from` (its own id first, when it had one before).
  * - `made`: a new face built by the edit, a piece of no face; `from` names the faces it was built from, when there were any.
  * - `removed`: a face gone, with nothing that came from it.
- * - `reshaped`: the same face under the same id, with a new shape or place: a corner of it moved, or the curve of an edge it kept whole changed. A face with another line is not `reshaped` as well.
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export type FaceBecameKind = 'kept' | 'split' | 'merged' | 'made' | 'removed' | 'reshaped';
+export type FaceBecameKind = 'kept' | 'split' | 'merged' | 'made' | 'removed';
 
 /**
  * One face an edit touched.
@@ -103,7 +102,7 @@ export interface BodyBecame {
 /**
  * What became of the faces and half-edges an edit touched: one line each,
  * not saved in the model. One the edit left alone has no line; one it
- * only moved or reshaped is `reshaped`. Vertices have none.
+ * only moved or reshaped is `kept`. Vertices have none.
  *
  * It is one edit's answer. A host that wants ancestry over many edits
  * chains the lines. The ids they name are kept: a save and a load keep
@@ -119,9 +118,9 @@ export interface BodyBecame {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbBecame {
-    /** One line per face the edit cut, merged, made, removed or reshaped. */
+    /** One line per face the edit cut, merged, made, removed, moved or reshaped. */
     readonly faces: readonly FaceBecame[];
-    /** One line per half-edge the edit cut, joined, made, removed or reshaped. */
+    /** One line per half-edge the edit cut, joined, made, removed, moved or reshaped. */
     readonly halfEdges: readonly HalfEdgeBecame[];
     /**
      * One line per body the edit cut, joined, made or removed, or whose
@@ -203,7 +202,7 @@ export function geometryWritesOf(delta: MeshDelta | null | undefined): GeometryW
  * has no line, and a piece of one is `split` from it. Given, every line
  * says which of its sources were the other mesh's (`fromOther`).
  * `shape`, what the edit wrote of the model's shape, gives a line to each
- * face and half-edge it moved or reshaped and gave no other line.
+ * face and half-edge it moved or reshaped and gave no other line: `kept`.
  *
  * An id in the log that is neither in the model before the edit nor after
  * it belonged to an entity on a scratch mesh (a Boolean's piece, a
@@ -233,12 +232,12 @@ export function readBecame(
     const halfEdges = linesOf(log.halfEdges, (id) => mesh.halfEdges.has(id), created.halfEdges, removed.halfEdges, operands?.halfEdges, operands?.original, movedHalves, operands !== null);
     const reshapedFaces = new Set<string>();
     for (const l of halfEdges) {
-        const face = l.kind === 'reshaped' ? mesh.halfEdges.get(l.id)?.face : null;
+        const face = l.shaped ? mesh.halfEdges.get(l.id)?.face : null;
         if (face) reshapedFaces.add(face.id);
     }
     return {
         faces: linesOf(log, (id) => mesh.faces.has(id), created.faces, removed.faces, operands?.faces, operands?.original, reshapedFaces, operands !== null)
-            .map(({ id, kind, from, fromOther }) => (fromOther ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
+            .map(({ id, kind, from, fromOther }): FaceBecame => (fromOther ? { face: id, kind, from, fromOther } : { face: id, kind, from })),
         halfEdges: halfEdges.map(({ id, kind, from, fromOther }) => (fromOther ? { halfEdge: id, kind, from, fromOther } : { halfEdge: id, kind, from })),
     };
 }
@@ -273,7 +272,7 @@ function linesOf(
     const hasLine = new Set(lines.map((l) => l.id));
     const createdSet = new Set(created);
     for (const id of reshaped) {
-        if (has(id) && !hasLine.has(id) && !createdSet.has(id)) lines.push({ id, kind: 'reshaped', from: [id] });
+        if (has(id) && !hasLine.has(id) && !createdSet.has(id)) lines.push({ id, kind: 'kept', from: [id], shaped: true });
     }
     for (const id of created) {
         // An entity of the other mesh that arrived whole under a new id.
@@ -290,7 +289,8 @@ function linesOf(
     });
 }
 
-type Line = { id: string; kind: FaceBecameKind; from: readonly string[]; fromOther?: readonly string[] };
+/** `shaped`: the line is only for a move or a new shape (no cut, join or birth); internal, never in the result. */
+type Line = { id: string; kind: FaceBecameKind; from: readonly string[]; fromOther?: readonly string[]; shaped?: true };
 
 /** The lines of one kind of entity: `has` says whether the model holds an id after the edit. */
 function readLines(
