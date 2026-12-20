@@ -28,6 +28,8 @@ export const MAX_CURVE_NESTING = 32;
  */
 export class StepUnsupported extends Error {
     readonly entity: string;
+    /** The face (its reference in the shell's list) being read when this was thrown, where the reader knows it. */
+    face?: number;
     constructor(entity: string, detail = '') {
         super(`STEP ${entity}${detail ? `: ${detail}` : ''}`);
         this.entity = entity;

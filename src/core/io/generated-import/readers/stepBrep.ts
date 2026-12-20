@@ -58,7 +58,7 @@ import { CONIC_EDGE_TYPES, conicEdge, reverseCurve } from './stepEdgeConics';
 import { bandSeamPair, meridianClear } from './stepBandSeam';
 import { cutHoledTorus } from './stepHoledTorus';
 import { area2, flatOuterLoop } from './stepFlatLoops';
-import { orderElbowBand, seamRuns, thetaBulge, thetaRange } from './stepThetaSpan';
+import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
 import { netSize, offsetBase, offsetNurbs } from './stepOffsetSurface';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, straight, trimSteps, wrapInto } from './stepTrimChains';
 import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles } from './stepSurface';
@@ -139,6 +139,8 @@ export class StepBrep {
     private readonly faces: ShellFaceInput[] = [];
     /** The source the file gives a face, by the index its face takes in {@link faces}. */
     private readonly sourceAt = new Map<number, NonNullable<ShellFaceInput['source']>>();
+    /** The file's reference of each face read, by the index its faces take in {@link faces}: what an error in {@link shell} names. */
+    private readonly refAt = new Map<number, number>();
     private readonly curved: { index: number; face: CurvedFace }[] = [];
     private readonly splines: { index: number; face: SplineFace }[] = [];
     /** Each edge's `EDGE_CURVE` (for its pcurves) and whether it runs with its curve; none for a seam made here. */
@@ -151,6 +153,10 @@ export class StepBrep {
     private onTol = 0;
     /** The entity of the curve {@link onTol} was measured on. */
     private onWorst = '';
+    /** How far its vertices lie from each edge's curve, by the edge's index (none for an edge made here): {@link onTol} for one edge. */
+    private readonly edgeOnTol: number[] = [];
+    /** {@link onTol} of the edge being read. */
+    private edgeOn = 0;
     /** How far the edges of curved faces lie off their surfaces, at most ({@link measureOffSurface}). */
     private offTol = 0;
     planar = 0;
@@ -214,6 +220,7 @@ export class StepBrep {
      */
     private onCurve(type: string, d: number): void {
         if (d > this.onTol) { this.onTol = d; this.onWorst = type; }
+        if (d > this.edgeOn) this.edgeOn = d;
     }
 
     private checkOnCurve(): void {
@@ -226,6 +233,7 @@ export class StepBrep {
         const hit = this.edgeOf.get(e.id);
         if (hit !== undefined) return hit;
         if (e.type !== 'EDGE_CURVE') throw new StepUnsupported(e.type, 'expected an EDGE_CURVE');
+        this.edgeOn = 0;
         const a = this.vertex(e.args[1]), b = this.vertex(e.args[2]);
         const pa = this.vertices[a], pb = this.vertices[b];
         const sameSense = bool(e.args[4]);
@@ -266,6 +274,7 @@ export class StepBrep {
         const k = this.edges.push(curve) - 1;
         this.edgeEnds.push([a, b]);
         this.edgeSource[k] = { entity: e, sameSense };
+        this.edgeOnTol[k] = this.edgeOn;
         this.edgeOf.set(e.id, k);
         return k;
     }
@@ -417,6 +426,16 @@ export class StepBrep {
         const e = this.g.file.get(refId(v) ?? -1), id = e?.type === 'ORIENTED_FACE' ? refId(e.args[2]) : e?.id;
         const source = id === undefined || id === null ? undefined : this.g.faceSources.get(id);
         if (source && this.faces.length === at + 1) this.sourceAt.set(at, source);
+        const r = refId(v);
+        if (r !== null) for (let i = at; i < this.faces.length; i++) this.refAt.set(i, r);
+    }
+
+    /** `fit` for the face at `index`; an error it throws names that face (`readBrepLeavingOut` leaves it out). */
+    private named<T>(index: number, fit: () => T): T {
+        try { return fit(); } catch (err) {
+            if (err instanceof StepUnsupported && err.face === undefined) err.face = this.refAt.get(index);
+            throw err;
+        }
     }
 
     private readFace(v: StepValue | undefined, turned: boolean): void {
@@ -653,7 +672,26 @@ export class StepBrep {
      * is no measure of where its points are.
      */
     private measuredTol(): number {
-        return Math.max(10 * this.onTol, STEP_FIT_REL * this.size(), STEP_VERTEX_ON_CURVE_FLOOR);
+        return this.seenAt(this.onTol);
+    }
+
+    /** {@link measuredTol} for points that stray `on` off their curves. */
+    private seenAt(on: number): number {
+        return Math.max(10 * on, STEP_FIT_REL * this.size(), STEP_VERTEX_ON_CURVE_FLOOR);
+    }
+
+    /**
+     * {@link measuredTol} as a face's own edges show it: how far the face's
+     * points are seen to stray, which tells its width, its height and its
+     * poles. One loose edge elsewhere in the body (a B-spline whose end is
+     * a few micrometers off its vertex, ABC 0007 78764) says nothing of a
+     * small face's points: measured over the body, it made a cylinder a
+     * thousandth of an inch tall a face of no height.
+     */
+    private faceSeen(face: CurvedFace): number {
+        let on = 0;
+        for (const l of face.loops) for (const t of l.trims) on = Math.max(on, this.edgeOnTol[t.edge] ?? 0);
+        return this.seenAt(on);
     }
 
     /**
@@ -727,21 +765,26 @@ export class StepBrep {
         const why = new Map<number, string>(), ruled = this.ruledWalls(fitTol, why);
         tallyCylinderCone(this.cylinderCone, this.curved, ruled, why);
         // ADR-134 D5: every cylinder or cone face keeps the surface the file names, whatever it is built as.
-        for (const { index, face } of this.curved) Object.assign(this.faces[index], ruled.has(index) ? {} : { ...this.curvedInput(face, fitTol), ...railsOf(face, this.measuredTol()) }, analyticOf(face.surface));
+        for (const { index, face } of this.curved) this.named(index, () => Object.assign(this.faces[index], ruled.has(index) ? {} : { ...this.curvedInput(face, fitTol), ...railsOf(face, this.measuredTol()) }, analyticOf(face.surface)));
         for (const [index, { trims, tip }] of ruled) Object.assign(this.faces[index], { reversed: false, ...(tip ? { tip: true } : { ruled: true }), loops: [{ outer: true, trims }] });
         this.coneTips = [...ruled.values()].filter((r) => r.tip).length;
         this.ruledFaces = ruled.size - this.coneTips;
-        for (const { index, face } of this.splines) {
+        for (const { index, face } of this.splines) this.named(index, () => {
             const f = this.poleOnV(face, fitTol);
             const rails = developableRailsOf(f.raw, f.reversed, fitTol); // ADR-134: a paper face written to STEP, read back as one
             Object.assign(this.faces[index], { reversed: f.reversed, ...(f !== face ? { swapped: true } : {}) }, this.splineInput(f, fitTol), rails ? { rails } : {});
-        }
+        });
         for (const [index, source] of this.sourceAt) this.faces[index].source = source;
+        const stopped: { face?: number } = {};
         const assembled = assembleShell({
             faces: this.faces, edges: this.edges, edgeEnds: this.edgeEnds, vertices: this.vertices,
-            tol: this.shellTol(), fitTol, exactFlatEdges: true,
+            tol: this.shellTol(), fitTol, exactFlatEdges: true, stopped,
         });
-        if (!assembled) throw new StepUnsupported('shell', 'its faces did not assemble into one shell');
+        if (!assembled) {
+            const err = new StepUnsupported('shell', 'its faces did not assemble into one shell');
+            if (stopped.face !== undefined) err.face = this.refAt.get(stopped.face);
+            throw err;
+        }
         const revolution = this.revolution();
         if (revolution) this.revolvedShells++;
         // The fallback (every face, curved ones as facets; R1) draws in points nearer than the file's own measured gaps (an
@@ -1140,7 +1183,7 @@ export class StepBrep {
     /** A curved face's NURBS form, its loops and its trims in the form's `(u, v)`. */
     private curvedInput(face: CurvedFace, fitTol: number): Partial<ShellFaceInput> {
         const s = face.surface;
-        const seen = this.measuredTol();
+        const seen = this.faceSeen(face);
         const angTol = seen / (maxRho(face) || 1);
         const mTol = seen / s.meridianScale;
         // At a pole: on the axis as near as the file's points are seen to be (its stated uncertainty can be most of a small sphere's radius).
@@ -1738,65 +1781,4 @@ function maxRho(face: CurvedFace): number {
 function windingLoops(face: CurvedFace): [number, number] | null {
     const w = face.loops.map((l, k) => ({ k, t: loopTurn(l) })).filter((x) => Math.abs(x.t) > Math.PI);
     return w.length === 2 && Math.sign(w[0].t) !== Math.sign(w[1].t) ? [w[0].k, w[1].k] : null;
-}
-
-/** How far a loop turns about its surface's axis, as its samples run. */
-function loopTurn(l: UvLoop): number {
-    let t = 0;
-    for (const run of l.samples) for (let i = 1; i < run.length; i++) t += wrapPi(run[i].theta - run[i - 1].theta);
-    return t;
-}
-
-/** Whether a trim runs along a parameter line: `θ` fixed (a ruling, a meridian) or `m` fixed (a circle of latitude). */
-function isoOf(q: Sample[], angTol: number, mTol: number): 'theta' | 'm' | null {
-    const firm = q.filter((x) => !x.pole);
-    if (firm.length && firm.every((x) => Math.abs(x.theta - firm[0].theta) <= angTol)) return 'theta';
-    if (q.every((x) => Math.abs(x.m - q[0].m) <= mTol)) return 'm';
-    return null;
-}
-
-/**
- * θ unwrapped along a loop: continuous along each trim and from one trim
- * to the next, except at a pole, where the loop runs along the pole's
- * line in `(u, v)`: at the face's top (`m` above `mMid`) toward smaller
- * `θ`, at its bottom toward larger (counter-clockwise), a whole turn when
- * the trims either side are on one meridian. A pole sample takes its
- * trim's nearest `θ`.
- */
-function unwrapTheta(l: UvLoop, mMid: number, angTol: number): UvLoop {
-    const n = l.samples.length;
-    // Start at a trim whose first sample is not at a pole.
-    const s0 = Math.max(0, l.samples.findIndex((run) => !run[0].pole));
-    const order = Array.from({ length: n }, (_, i) => (s0 + i) % n);
-    let prev: Sample | null = null;
-    for (const k of order) {
-        const run = l.samples[k];
-        // Fill a pole sample's θ from its run.
-        const firm = run.findIndex((q) => !q.pole);
-        if (firm < 0) throw new StepUnsupported('pole', 'a trim along a pole');
-        for (let i = 0; i < run.length; i++) {
-            if (!run[i].pole) continue;
-            let best = firm;
-            for (let j = 0; j < run.length; j++) if (!run[j].pole && Math.abs(j - i) < Math.abs(best - i)) best = j;
-            run[i].theta = run[best].theta;
-        }
-        let ref: number;
-        if (prev === null) {
-            ref = run[firm].theta;
-        } else if (prev.pole && run[0].pole) {
-            const top = prev.m > mMid;
-            let d = wrapPi(run[0].theta - prev.theta);
-            if (top) { if (d > angTol) d -= TWO_PI; if (Math.abs(d) <= angTol) d = -TWO_PI; } else { if (d < -angTol) d += TWO_PI; if (Math.abs(d) <= angTol) d = TWO_PI; }
-            ref = prev.theta + d;
-        } else {
-            ref = prev.theta + wrapPi(run[0].theta - prev.theta);
-        }
-        let cur = ref;
-        for (let i = 0; i < run.length; i++) {
-            cur = i === 0 ? ref : cur + wrapPi(run[i].theta - cur);
-            run[i].theta = cur;
-        }
-        prev = run[run.length - 1];
-    }
-    return l;
 }
