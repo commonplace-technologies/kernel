@@ -35,24 +35,24 @@ export default defineConfig({
     sourcemap: false,
     lib: {
       entry: {
-        index: path.resolve(ROOT, 'src/kernel/index.ts'),
+        index: path.resolve(ROOT, 'packages/kernel/src/kernel/index.ts'),
         // The same names without the lanes' registration.
-        core: path.resolve(ROOT, 'src/kernel/core.ts'),
+        core: path.resolve(ROOT, 'packages/kernel/src/kernel/core.ts'),
         // For the STEP package only (plan 132 W5): the kernel names it imports.
-        'step-support': path.resolve(ROOT, 'src/kernel/step-support.ts'),
+        'step-support': path.resolve(ROOT, 'packages/kernel/src/kernel/step-support.ts'),
         // The vector, matrix and box classes (`./math`).
-        math: path.resolve(ROOT, 'src/kernel/math.ts'),
+        math: path.resolve(ROOT, 'packages/kernel/src/kernel/math.ts'),
         // Cutting a face from a material (`./fabrication`).
-        fabrication: path.resolve(ROOT, 'src/kernel/fabrication.ts'),
+        fabrication: path.resolve(ROOT, 'packages/kernel/src/kernel/fabrication.ts'),
         // The optional three.js adapter (ADR-132 §4): the one entry that imports `three`.
-        three: path.resolve(ROOT, 'src/kernel/three.ts'),
+        three: path.resolve(ROOT, 'packages/kernel/src/kernel/three.ts'),
       },
       formats: ['es'],
     },
     rollupOptions: {
       external,
       treeshake: { moduleSideEffects: (id: string, isExternal: boolean) => !isExternal && effects.has(id) },
-      output: { preserveModules: true, preserveModulesRoot: 'src', entryFileNames: '[name].js' },
+      output: { preserveModules: true, preserveModulesRoot: 'packages/kernel/src', entryFileNames: '[name].js' },
     },
   },
   worker: { format: 'es', rollupOptions: { external } },

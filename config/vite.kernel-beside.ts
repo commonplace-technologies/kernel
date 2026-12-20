@@ -32,7 +32,7 @@ export function besideConfig(name: string): UserConfig {
   /**
    * Fails the build on an import of a kernel file by its path: the packages
    * beside the kernel import it by name (plan 132 W6), and the guard
-   * (src/core/kernelPackage.guard.test.ts) holds them to it.
+   * (tests/core/kernelPackage.guard.test.ts) holds them to it.
    */
   const kernelByName: Plugin = {
     name: 'kernel-by-name',
@@ -61,7 +61,7 @@ export function besideConfig(name: string): UserConfig {
       // No source maps: they would ship the sources a second time.
       sourcemap: false,
       lib: {
-        entry: { index: path.resolve(ROOT, `src/kernel-${name}/index.ts`) },
+        entry: { index: path.resolve(ROOT, `packages/kernel-${name}/src/index.ts`) },
         formats: ['es'],
       },
       rollupOptions: {

@@ -18,11 +18,11 @@ Comment only on what can change a result:
   stored ring, not `h.twin.next` or `h.prev.twin`.
 - **Tolerances.** A distance or angle that decides whether two things
   coincide must come from the tolerance basis
-  (`src/core/math/tolerances/`), never from a new literal such as `1e-9`.
+  (`packages/kernel/src/core/math/tolerances/`), never from a new literal such as `1e-9`.
 - **Refusals.** An operation that cannot produce a valid result must
   refuse with a stated reason and leave the model unchanged. Flag any path
   that returns a partial or invalid model instead.
-- **Public API.** Flag any change to what `src/kernel/` exports, and any
+- **Public API.** Flag any change to what `packages/kernel/src/kernel/` exports, and any
   public type that exposes a mutable internal.
 - **Tests.** A fix needs a test that fails without it. Flag a change to
   behavior with no test, and a test that cannot fail.

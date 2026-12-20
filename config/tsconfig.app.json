@@ -18,40 +18,40 @@
     "baseUrl": "..",
     "paths": {
       "@/*": [
-        "./src/*"
+        "./packages/kernel/src/*"
       ],
       "@commonplace-technologies/kernel": [
-        "./src/kernel/index.ts"
+        "./packages/kernel/src/kernel/index.ts"
       ],
       "@commonplace-technologies/kernel/core": [
-        "./src/kernel/core.ts"
+        "./packages/kernel/src/kernel/core.ts"
       ],
       "@commonplace-technologies/kernel/math": [
-        "./src/kernel/math.ts"
+        "./packages/kernel/src/kernel/math.ts"
       ],
       "@commonplace-technologies/kernel/fabrication": [
-        "./src/kernel/fabrication.ts"
+        "./packages/kernel/src/kernel/fabrication.ts"
       ],
       "@commonplace-technologies/kernel/step-support": [
-        "./src/kernel/step-support.ts"
+        "./packages/kernel/src/kernel/step-support.ts"
       ],
       "@commonplace-technologies/kernel-step": [
-        "./src/kernel-step/index.ts"
+        "./packages/kernel-step/src/index.ts"
       ],
       "@commonplace-technologies/kernel-ifc": [
-        "./src/kernel-ifc/index.ts"
+        "./packages/kernel-ifc/src/index.ts"
       ],
       "@commonplace-technologies/kernel-fold": [
-        "./src/kernel-fold/index.ts"
+        "./packages/kernel-fold/src/index.ts"
       ],
       "@commonplace-technologies/kernel-stl": [
-        "./src/kernel-stl/index.ts"
+        "./packages/kernel-stl/src/index.ts"
       ],
       "@commonplace-technologies/kernel-dxf": [
-        "./src/kernel-dxf/index.ts"
+        "./packages/kernel-dxf/src/index.ts"
       ],
       "@commonplace-technologies/kernel-civil": [
-        "./src/kernel-civil/index.ts"
+        "./packages/kernel-civil/src/index.ts"
       ]
     },
     "moduleResolution": "bundler",
@@ -69,10 +69,11 @@
     "noUncheckedSideEffectImports": true
   },
   "include": [
-    "../src",
+    "../packages/*/src",
+    "../tests",
     "../examples"
   ],
   "exclude": [
-    "../src/kernel/host-globals.d.ts"
+    "../packages/kernel/src/kernel/host-globals.d.ts"
   ]
 }

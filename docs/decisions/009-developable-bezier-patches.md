@@ -82,6 +82,6 @@ single patch of this kind; it is its own face kind (ADR-031).
 
 ## In the code
 
-- `src/core/math/LangRoschel.ts`, `src/core/math/RulingTwist.ts`, `src/core/math/BezierMath.ts`, `src/core/math/BezierGeneralMath.ts`
-- `src/core/half-edge/policies/DevelopableBezierPolicy.ts`
-- `src/core/half-edge/MeshValidator.ts` (rule 7.5)
+- `packages/kernel/src/core/math/LangRoschel.ts`, `packages/kernel/src/core/math/RulingTwist.ts`, `packages/kernel/src/core/math/BezierMath.ts`, `packages/kernel/src/core/math/BezierGeneralMath.ts`
+- `packages/kernel/src/core/half-edge/policies/DevelopableBezierPolicy.ts`
+- `packages/kernel/src/core/half-edge/MeshValidator.ts` (rule 7.5)

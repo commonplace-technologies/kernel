@@ -86,7 +86,7 @@ never reads the ellipse as its chord.
 
 ## In the code
 
-- `src/core/half-edge/EdgeCurve.ts` (`EllipseCurve`)
-- `src/core/math/EllipseMath.ts`, `src/core/math/EllipseMetric.ts`
-- `src/core/half-edge/CarryTransform.ts`
-- `src/core/half-edge/MeshValidator.ts` (rule 39)
+- `packages/kernel/src/core/half-edge/EdgeCurve.ts` (`EllipseCurve`)
+- `packages/kernel/src/core/math/EllipseMath.ts`, `packages/kernel/src/core/math/EllipseMetric.ts`
+- `packages/kernel/src/core/half-edge/CarryTransform.ts`
+- `packages/kernel/src/core/half-edge/MeshValidator.ts` (rule 39)

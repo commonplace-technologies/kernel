@@ -133,7 +133,7 @@ of a particular amount, run the verb.
 ## Each verb's own codes
 
 The codes each verb adds to the general ones, in the order
-`refusalCodes(verb)` returns them. `src/core/kernelRefusalsDoc.test.ts`
+`refusalCodes(verb)` returns them. `tests/core/kernelRefusalsDoc.test.ts`
 holds this table to the code, so it is the list the kernel returns.
 `transformEntities`'s are also exported as `TRANSFORM_REFUSAL_CODES`
 ([Move, rotate and scale](TRANSFORM.md#refusals)).

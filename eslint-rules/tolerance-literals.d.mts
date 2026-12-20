@@ -1,6 +1,6 @@
 // Types for tolerance-literals.mjs, imported by
-// src/core/toleranceLiterals.test.ts and src/core/math/KernelTolerances.test.ts.
-export declare const SCOPE: string;
+// tests/core/toleranceLiterals.test.ts and packages/kernel/src/core/math/KernelTolerances.test.ts.
+export declare const SCOPES: string[];
 export declare const EXCLUDED_DIRS: string[];
 export declare const HOMES: string[];
 export declare const HOME_DIR: string;

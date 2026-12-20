@@ -92,7 +92,7 @@ Boolean between them reads it.
 ## Tests
 
 Rockwood's test 7 with drifting offsets
-(`src/core/integration/sticky-coincidence.test.ts`): two solids touching
+(`tests/core/integration/sticky-coincidence.test.ts`): two solids touching
 along an edge, tops half a weld apart, joined; one top pushed 1.2 welds
 further, 1.7 welds apart. The names still alias and the next Boolean
 (a slab laid over both) meets both tops as one plane. The same 1.7 welds

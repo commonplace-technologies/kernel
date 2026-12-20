@@ -15,7 +15,7 @@ This page walks the workflow: make paper faces, lay them flat, thicken
 and cut them, fold sheets on creases, turn solids into nets, and print a
 model to cut out. The same ideas without code are in
 [How the kernel works, in plain language](HOW_IT_WORKS.md). Every snippet here runs as
-`src/core/integration/kernel-paper-guide.test.ts`. Each section's
+`tests/core/integration/kernel-paper-guide.test.ts`. Each section's
 snippets run on an empty model made like this:
 
 ```ts
@@ -118,7 +118,7 @@ The STL package's `paperFit` makes such a model from a triangle mesh: few
 planes, cylinders and cones within a gap of it, joined by glued seams,
 ready for `unfold`, with how far the sheet stands from the mesh measured at
 every point ([Fitting a mesh with paper
-pieces](../../src/kernel-stl/README.md#fitting-a-mesh-with-paper-pieces)).
+pieces](../../packages/kernel-stl/README.md#fitting-a-mesh-with-paper-pieces)).
 
 ## Thicken and cut
 

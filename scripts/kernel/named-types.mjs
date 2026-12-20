@@ -12,7 +12,7 @@
 //    named type declared in the kernel's sources (an interface, a type
 //    alias, a class or an enum) that the walk reaches must be exported by
 //    some entry under its own name. Members tagged @internal, private or
-//    protected members, and types declared outside `src/` (the language's
+//    protected members, and types declared outside the packages' sources (the language's
 //    own, three's) are not walked.
 // 2. A verb (a value whose type is the kernel's public verb shape) takes a
 //    named parameter type and resolves to a named value type, or to nothing
@@ -46,14 +46,14 @@ export function program(files) {
     const cfg = ts.readConfigFile(join(ROOT, 'config/tsconfig.kernel.json'), ts.sys.readFile);
     const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, join(ROOT, 'config'));
     return ts.createProgram({
-        rootNames: [...files.map((f) => join(ROOT, f)), join(ROOT, 'src/kernel/host-globals.d.ts')],
+        rootNames: [...files.map((f) => join(ROOT, f)), join(ROOT, 'packages/kernel/src/kernel/host-globals.d.ts')],
         options: { ...parsed.options, noEmit: true, types: [] },
     });
 }
 
 const isOurs = (decl) => {
     const f = rel(decl.getSourceFile().fileName);
-    return f.startsWith('src/') && !f.includes('node_modules');
+    return /^(?:packages\/[^/]+\/src|tests)\//.test(f) && !f.includes('node_modules');
 };
 
 /** True when a declaration's leading JSDoc carries @internal. */

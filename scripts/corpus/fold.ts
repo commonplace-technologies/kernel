@@ -10,12 +10,12 @@ import { readFold, writeFold, type FoldReadResult } from '@commonplace-technolog
 import type { StepOutcome } from './measure';
 // The state check reads where the kernel places a stored step, which no
 // public name gives: from the kernel's source, as this repository's own.
-import { placeStep, storedFoldSteps } from '../../src/core/folding/FoldSequence';
-import { largestPanel } from '../../src/core/folding/planFold';
-import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
-import { meshVerbContext } from '../../src/core/kernelApi';
-import { meshOf } from '../../src/core/half-edge/ModelTable';
-import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
+import { placeStep, storedFoldSteps } from '../../packages/kernel/src/core/folding/FoldSequence';
+import { largestPanel } from '../../packages/kernel/src/core/folding/planFold';
+import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
+import { meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<FoldReadResult, { ok: true }>;
 type Doc = Record<string, unknown> & { file_frames?: Record<string, unknown>[] };

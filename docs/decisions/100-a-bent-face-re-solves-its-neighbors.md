@@ -73,5 +73,5 @@ ADR-300) gets the solved geometry, not the stretched one.
 
 ## In the code
 
-- `src/core/half-edge/BendResolve.ts`, `src/core/half-edge/PlaneResolve.ts`, `src/core/half-edge/FoldBend.ts`
-- `src/core/verbs/transformEntitiesVerb.ts`
+- `packages/kernel/src/core/half-edge/BendResolve.ts`, `packages/kernel/src/core/half-edge/PlaneResolve.ts`, `packages/kernel/src/core/half-edge/FoldBend.ts`
+- `packages/kernel/src/core/verbs/transformEntitiesVerb.ts`

@@ -89,7 +89,7 @@ on every Boolean fixture without a disagreement.
 
 ## In the code
 
-`src/core/bsp/ExactBoolean.ts`, `src/core/half-edge/SolidImprint.ts`,
-`src/core/half-edge/ExactSolidClassify.ts`, `src/core/bsp/Recombine.ts`,
-`src/core/bsp/MeshBoolean.ts` (the fallback),
-`src/core/verbs/combineVerb.ts`.
+`packages/kernel/src/core/bsp/ExactBoolean.ts`, `packages/kernel/src/core/half-edge/SolidImprint.ts`,
+`packages/kernel/src/core/half-edge/ExactSolidClassify.ts`, `packages/kernel/src/core/bsp/Recombine.ts`,
+`packages/kernel/src/core/bsp/MeshBoolean.ts` (the fallback),
+`packages/kernel/src/core/verbs/combineVerb.ts`.
