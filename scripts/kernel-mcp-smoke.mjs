@@ -73,7 +73,7 @@ try {
 
     await call('make_box', { corner: [0, 0, 0], size: [2, 2, 1] });
     await call('make_cylinder', { model: 'cutter', center: [1, 1, -1], radius: 0.4, height: 3 });
-    const cut = await call('combine', { op: 'subtract', model: 'main', other: 'cutter' });
+    const cut = await call('combine', { op: 'subtract', model: 'main', other: 'cutter', keepOther: false });
     const volume = cut.structuredContent.model.volume;
     if (Math.abs(volume - (4 - Math.PI * 0.16)) > 1e-4) fail(`volume ${volume}`);
     const view = await call('view', { size: 160 });

@@ -629,13 +629,14 @@ export function buildTools(session: Session): ToolDefinition[] {
         defineTool({
             name: 'combine',
             title: 'Boolean',
-            description: 'Unite, subtract or intersect two models: `model` becomes the result and `other` is used up (unless '
-                + 'keepOther). To cut a hole, make the cutter in its own model (e.g. make_cylinder with model "cutter") and subtract it.',
+            description: 'Unite, subtract or intersect two models: `model` becomes the result and `other` stays as it was, '
+                + 'as with the kernel\'s own verbs (keepOther: false removes it). To cut a hole, make the cutter in its own model '
+                + '(e.g. make_cylinder with model "cutter") and subtract it.',
             input: z.object({
                 op: z.enum(['unite', 'subtract', 'intersect']),
                 model: existingModel.describe('The model that becomes the result.'),
                 other: z.string().min(1).describe('The other model.'),
-                keepOther: z.boolean().default(false),
+                keepOther: z.boolean().default(true).describe('Keep the other model after the Boolean (default true).'),
             }),
             run: async ({ op, model, other, keepOther }) => {
                 const missing = needModel(scene, model) ?? needModel(scene, other);

@@ -103,9 +103,19 @@ describe('kernel MCP server', () => {
         expect(m.volume).toBeCloseTo(12 - Math.PI * 0.16, 3);
     });
 
-    it('subtracts a cutter model and undoes and redoes it', async () => {
+    it('subtracts a cutter model and leaves the cutter as it was, as the kernel verb does', async () => {
+        await ok('make_cylinder', { model: 'kept-cutter', center: [30, 1.5, -1], radius: 0.5, height: 3 });
+        await ok('make_box', { model: 'kept-host', corner: [29, 0, 0], size: [2, 3, 1] });
+        await ok('combine', { op: 'subtract', model: 'kept-host', other: 'kept-cutter' });
+        const summary = await ok('scene_summary');
+        expect(summary.models.map((b: { name: string }) => b.name)).toContain('kept-cutter');
+        await ok('delete_model', { model: 'kept-cutter' });
+        await ok('delete_model', { model: 'kept-host' });
+    });
+
+    it('subtracts a cutter model with keepOther false and undoes and redoes it', async () => {
         await ok('make_cylinder', { model: 'cutter', center: [3, 1.5, -1], radius: 0.5, height: 3 });
-        const cut = await ok('combine', { op: 'subtract', model: 'main', other: 'cutter' });
+        const cut = await ok('combine', { op: 'subtract', model: 'main', other: 'cutter', keepOther: false });
         expect(cut.model.volume).toBeCloseTo(12 - Math.PI * 0.16 - Math.PI * 0.25, 3);
 
         let summary = await ok('scene_summary');
