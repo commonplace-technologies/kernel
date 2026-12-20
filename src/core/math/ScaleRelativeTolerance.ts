@@ -190,6 +190,27 @@ export function contextLinearTolerance(
 }
 
 /**
+ * The model's linear tolerance for an axis-aligned box: {@link LINEAR_REL}
+ * times its diagonal, never under what its farthest coordinate can resolve
+ * ({@link coordinateFloor}). A mesh's vertex box gives the band a
+ * pass-through corner is tested against: three orders looser than
+ * {@link boxCoincidenceTolerance}, so corners a Boolean computed through
+ * single-precision coordinates (a few ulps of a float off their line) still
+ * count as on it. Returns 0 for an empty box.
+ * @internal
+ */
+export function boxLinearTolerance(
+    min: { readonly x: number; readonly y: number; readonly z: number },
+    max: { readonly x: number; readonly y: number; readonly z: number },
+): number {
+    if (min.x > max.x) return 0;
+    return Math.max(
+        LINEAR_REL * hypot3(max.x - min.x, max.y - min.y, max.z - min.z),
+        coordinateFloor(Math.max(-min.x, max.x, -min.y, max.y, -min.z, max.z)),
+    );
+}
+
+/**
  * The dimensionless relative constant for the KERNEL-INTERNAL face-planarity
  * band (ADR-083 Phase 1, Family 1). Unlike the weld (decision B → user-facing
  * `toleranceContext`), planarity is a genuine kernel topological decision, so
