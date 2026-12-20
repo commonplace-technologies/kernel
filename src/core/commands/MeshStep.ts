@@ -21,7 +21,6 @@ import type { EditLaneOps } from '../half-edge/EditLane';
 import type { SharedLinePair } from '../half-edge/SharedLines';
 import { editLane } from '../half-edge/EditLane';
 import type { CarrierTable } from '../half-edge/CarrierTable';
-import { syncCarriers } from '../half-edge/CarrierSync';
 import { closeStepLineage, currentFaceLineage, openStepLineage, type StepLineage } from '../half-edge/FaceLineage';
 
 /**
@@ -107,7 +106,7 @@ export function finishMeshStep(command: Command, captures: MeshStepCaptures): vo
         if (captures && captures[6].length > 0) followed += commandPasses().settleSharedLines(captures[0], captures[6]);
         // The carriers follow the faces the step cut, merged and built
         // (`CarrierSync.ts`), last: they read the faces as they now stand.
-        const carriers = captures ? syncCarriers(captures[0], captures[7], closeStepLineage(captures[8])) : false;
+        const carriers = captures ? editLane().syncCarriers(captures[0], captures[7], closeStepLineage(captures[8])) : false;
         if (fix || curves.length > 0 || followed > 0) command.refreshAfterState();
         // The carriers alone: the after-state keeps its entities (so its diff stays local).
         else if (carriers && !command.refreshRecords?.()) command.refreshAfterState();
@@ -115,7 +114,7 @@ export function finishMeshStep(command: Command, captures: MeshStepCaptures): vo
         // A command whose after-state was built before it ran: what the
         // work noted is in the log around the step (a verb's), if any.
         closeStepLineage(captures[8]);
-        if (command.rerecordAfterState && syncCarriers(captures[0], captures[7], currentFaceLineage())) command.rerecordAfterState();
+        if (command.rerecordAfterState && editLane().syncCarriers(captures[0], captures[7], currentFaceLineage())) command.rerecordAfterState();
     }
 
     // A curve whose shape changed with its vertices where they
