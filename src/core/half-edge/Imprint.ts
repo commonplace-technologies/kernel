@@ -974,26 +974,25 @@ function attachRing(
     mesh.faces.set(island.id, island); pieceCutFrom(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
-    adoptHolesInside(mesh, host, island, holeLoop[0]);
     p.halfEdge = first.h1;
     q.halfEdge = second.h1;
     return [island, first.h1, second.h1];
 }
 
 /**
- * The holes of `host` that a new island (`attachRing`, `closeWireRing`,
- * a monogon) closes round go with it: a section imprinted round a bore
- * the cut had already made (NIST FTC 06: a part's section on a cutter's
- * face, its bore imprinted first) holds the bore, and a hole left in the
- * host would overlap the hole the island punched there. Holes clear of
- * the island stay. Only the island's new hole in `host` is skipped.
+ * The holes of `host` that a new island (`attachRing`, `closeWireRing`)
+ * closes around go with it (NIST FTC 06: a section imprinted around a bore
+ * the cut made first holds the bore). Holes clear of it, and its own hole
+ * in `host`, stay. Called once the island has its surface: a curved piece
+ * read as its corners' plane holds nothing off it (a sphere's cap circle
+ * stayed with the host inside a box's cut around the dome).
  */
-function adoptHolesInside(mesh: HalfEdgeMesh, host: Face, island: Face, hole: HalfEdge): void {
+function adoptHolesInside(mesh: HalfEdgeMesh, host: Face, island: Face): void {
     if (host.innerLoops.length < 2) return;
     const keep: HalfEdge[] = [];
     let moved = false;
     for (const root of host.innerLoops) {
-        if (root === hole || containment(mesh, root.vertex.position, island) !== 'inside') { keep.push(root); continue; }
+        if (root.twin?.face === island || containment(mesh, root.vertex.position, island) !== 'inside') { keep.push(root); continue; }
         island.innerLoops.push(root);
         let e: HalfEdge | null = root;
         for (let k = 0; e && k <= mesh.loopWalkBound(); k++) { e.face = island; e = e.next; if (e === root) break; }
@@ -1106,7 +1105,6 @@ function closeWireRing(mesh: HalfEdgeMesh, host: Face, h: Host, ring: HalfEdge[]
     mesh.faces.set(island.id, island); pieceCutFrom(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
-    adoptHolesInside(mesh, host, island, holeLoop[0]);
     return island;
 }
 
@@ -1577,7 +1575,7 @@ function applyPlan(
         out.edges.push(he);
         const ring = wireRingThrough(mesh, he);
         const island = ring ? closeWireRing(mesh, piece, host, ring, st.inside) : null;
-        if (island) settle(island);
+        if (island) { settle(island); adoptHolesInside(mesh, piece, island); }
         else out.wires.push(he);
     }
     // 4. Closed curves inside the face, clear of its loops.
@@ -1610,6 +1608,7 @@ function applyPlan(
         if (!a || !b) { out.skipped.push(skip('curve-unsplittable')); continue; }
         const [island, e1, e2] = attachRing(mesh, piece, host, [a, b], isl.inside);
         settle(island);
+        adoptHolesInside(mesh, piece, island);
         out.edges.push(e1, e2);
     }
     // A vertex made for a stretch that was then skipped has no edge.
