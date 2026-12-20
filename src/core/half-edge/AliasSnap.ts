@@ -128,6 +128,15 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
             planesAt.set(v, list);
         }
     }
+    // A vertex where a curved edge ends stays too, whichever face that edge
+    // bounds: a flat face of straight edges can share its corner with a
+    // curved neighbor's arc, and moving the corner would leave the arc off it.
+    for (const h of mesh.halfEdges.values()) {
+        if (!h.curve || h.curve.type === 'line') continue;
+        planesAt.delete(h.vertex);
+        const from = h.twin?.vertex ?? h.prev?.vertex;
+        if (from) planesAt.delete(from);
+    }
     const shortest = shortestEdges(mesh, planesAt);
     const moved = new Set<Vertex>();
     let farthest = 0;
