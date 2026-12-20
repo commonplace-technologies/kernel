@@ -362,7 +362,7 @@ describe('kernel MCP server, ids listed as enums (opt-in)', () => {
     it('lists the ids that exist on every id field, and says the list changed after an edit', async () => {
         await loadKernel();
         const scene = new Scene();
-        const session = { scene, path: 'ids.json', editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session;
+        const session = { scene, path: join(tmpdir(), 'kernel-mcp-ids'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session;
         const server = createServer(session, { idEnums: true });
         const send = async (method: string, params?: unknown) => (await server.handle({ jsonrpc: '2.0', id: 1, method, params })) as any;
         const init = await send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
@@ -381,7 +381,7 @@ describe('kernel MCP server, ids listed as enums (opt-in)', () => {
 
     it('lists no enums by default', async () => {
         const scene = new Scene();
-        const server = createServer({ scene, path: 'x.json', editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
+        const server = createServer({ scene, path: join(tmpdir(), 'kernel-mcp-x'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
         const tools = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })) as any).result.tools;
         const offsetTool = tools.find((t: { name: string }) => t.name === 'offset');
         expect(offsetTool.inputSchema.properties.faceIds.items.enum).toBeUndefined();
@@ -420,7 +420,7 @@ function propertyNames(schema: any, out = new Set<string>()): Set<string> {
 describe('kernel MCP tools name their fields as the kernel does', () => {
     it('gives each field of a tool that is one verb the name the verb\'s operand has', async () => {
         const scene = new Scene();
-        const server = createServer({ scene, path: 'p.json', editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
+        const server = createServer({ scene, path: join(tmpdir(), 'kernel-mcp-p'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
         const tools = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })) as any).result.tools as { name: string; inputSchema: unknown }[];
         const strays: string[] = [];
         for (const [tool, verb] of Object.entries(MIRRORS)) {
