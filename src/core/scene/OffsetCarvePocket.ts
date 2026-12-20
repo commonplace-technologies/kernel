@@ -25,6 +25,7 @@ import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/I
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
+import { wallFollowingCutter } from './OffsetWallCutter';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 
 /**
@@ -215,13 +216,25 @@ export function carvePocketIntoSolid(
     }
 
     const solid = closedShellsBeside(host, face); // The composer takes closed shells only; open geometry rides beside them (ADR-110 D7).
+    // Composed in the cutter's own frame: its caps and walls, and the host faces they lie in, keep their planes through the composer's
+    // float32 rounding wherever the solid sits. Shells that run through each other where it cuts (a soup's parts) are united if that is invalid.
+    const carveWith = (cutter: HalfEdgeMesh) => {
+        const composed = composePolyhedralSyncIfReady(solid.shells, cutter, undefined, cutterFrame(start));
+        return composed?.overlappingShells && validateMesh(composed.mesh, '+1', { expectClosed: true }).length > 0
+            ? composePolyhedralSyncIfReady(solid.shells, cutter, undefined, cutterFrame(start), true)
+            : composed;
+    };
     let result;
     try {
-        // Composed in the cutter's own frame: its caps and walls, and the host faces they lie in, keep their planes through the composer's
-        // float32 rounding wherever the solid sits. Shells that run through each other where it cuts (a soup's parts) are united if that is invalid.
-        result = composePolyhedralSyncIfReady(solid.shells, sweptMesh, undefined, cutterFrame(start));
-        if (result?.overlappingShells && validateMesh(result.mesh, '+1', { expectClosed: true }).length > 0) {
-            result = composePolyhedralSyncIfReady(solid.shells, sweptMesh, undefined, cutterFrame(start), true);
+        try {
+            result = carveWith(sweptMesh);
+        } catch (err) {
+            // Walls of a mesh read from triangles, each leaning its own way: the cutter's sides are the walls themselves.
+            const walls = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && !plain && distance < 0
+                ? wallFollowingCutter(host, face, nn, -sweep)
+                : null;
+            if (!walls) throw err;
+            result = carveWith(walls);
         }
         const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
         if (distance < 0 && trial && nothingBehind(trial, corners[0], nn)) { // plan 101 Q8: nothing, or only what stands on the face, left
