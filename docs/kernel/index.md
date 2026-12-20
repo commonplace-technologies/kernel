@@ -53,6 +53,8 @@ experimental: names and signatures can change between releases.
 |---|---|
 | [How the kernel works, in plain language](HOW_IT_WORKS.md) | What the kernel is, paper surfaces, what it promises and what it is not, with no code. For readers who will not program against it. |
 | [Build models with an AI agent](AI_AGENTS.md) | Let an agent such as Claude build, check and export a model from a description, through the kernel's MCP server. No code. |
+| [The MCP server, in detail](MCP.md) | The server's contract: protocol, scene and history, replies, refusals, ids as enums, exports, and embedding it in a host. |
+| [MCP server: every tool](MCP_TOOLS.md) | Every tool, resource and prompt, with every field: type, default and meaning. Written from the server. |
 | [Build your own modeler](BUILD_A_MODELER.md) | The loop a modeler runs: load, draw, display, pick, edit, undo, save. Start here. |
 | [Verbs, by example](VERBS.md) | One working snippet per verb family: drawing, pushing a face, the offset modes, revolve, loft, sweep, skin, fillet, erase and patch, the Booleans. |
 | [Paper surfaces](PAPER.md) | Developable faces made exactly, laid flat with nothing approximated, thickened and cut; creases, folding, nets, and paper models to print. |
