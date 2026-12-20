@@ -207,7 +207,10 @@ const savedRecords = new WeakMap<Carrier, Record<string, unknown>>();
 
 function recordOf(c: Carrier): Record<string, unknown> {
     let r = savedRecords.get(c);
-    if (!r) savedRecords.set(c, r = carrierToRecord(c));
+    if (!r) {
+        savedRecords.set(c, r = carrierToRecord(c));
+        carrierOfRecord.set(r, c);
+    }
     return r;
 }
 
@@ -225,22 +228,8 @@ function triple(v: unknown): Triple | null {
 export function carrierTableFromJSON(data: { carriers?: unknown; carrierOfFace?: unknown; carrierOfHalfEdge?: unknown }): CarrierTable {
     const carriers = new Map<string, Carrier>();
     for (const r of Array.isArray(data.carriers) ? data.carriers : []) {
-        if (!r || typeof r !== 'object' || typeof r.id !== 'string') continue;
-        if (r.kind === 'plane') {
-            const normal = triple(r.normal);
-            if (!normal || typeof r.offset !== 'number') continue;
-            carriers.set(r.id, {
-                kind: 'plane', id: r.id, normal, offset: r.offset,
-                ...(r.ghost === true ? { ghost: true as const } : {}),
-                ...(typeof r.into === 'string' ? { into: r.into } : {}),
-                ...(r.flip === true ? { flip: true as const } : {}),
-                ...(typeof r.alias === 'string' ? { alias: r.alias } : {}),
-            });
-        } else if (r.kind === 'line') {
-            const point = triple(r.point), direction = triple(r.direction);
-            if (!point || !direction || typeof r.host !== 'string') continue;
-            carriers.set(r.id, { kind: 'line', id: r.id, host: r.host, point, direction, ...(r.ghost === true ? { ghost: true as const } : {}) });
-        }
+        const c = carrierFromRecord(r);
+        if (c) carriers.set(c.id, c);
     }
     const assignments = (v: unknown): Map<string, string> => {
         const out = new Map<string, string>();
@@ -250,6 +239,121 @@ export function carrierTableFromJSON(data: { carriers?: unknown; carrierOfFace?:
         return out;
     };
     return new CarrierTable(carriers, assignments(data.carrierOfFace), assignments(data.carrierOfHalfEdge));
+}
+
+/** The carrier a saved record holds (the one built it, when known), or `null` when it cannot be read. */
+function carrierFromRecord(r: unknown): Carrier | null {
+    if (!r || typeof r !== 'object') return null;
+    const known = carrierOfRecord.get(r);
+    if (known !== undefined) return known;
+    const x = r as Record<string, unknown>;
+    if (typeof x.id !== 'string') return null;
+    if (x.kind === 'plane') {
+        const normal = triple(x.normal);
+        if (!normal || typeof x.offset !== 'number') return null;
+        return {
+            kind: 'plane', id: x.id, normal, offset: x.offset,
+            ...(x.ghost === true ? { ghost: true as const } : {}),
+            ...(typeof x.into === 'string' ? { into: x.into } : {}),
+            ...(x.flip === true ? { flip: true as const } : {}),
+            ...(typeof x.alias === 'string' ? { alias: x.alias } : {}),
+        };
+    }
+    if (x.kind === 'line') {
+        const point = triple(x.point), direction = triple(x.direction);
+        if (!point || !direction || typeof x.host !== 'string') return null;
+        return { kind: 'line', id: x.id, host: x.host, point, direction, ...(x.ghost === true ? { ghost: true as const } : {}) };
+    }
+    return null;
+}
+
+/**
+ * Each saved carrier record a table built, and the carrier it was built
+ * from, so a state read back (an undo or redo written into the mesh,
+ * {@link carrierTableInPlace}) finds the carrier again rather than build
+ * a new one.
+ */
+const carrierOfRecord = new WeakMap<object, Carrier>();
+
+/**
+ * The table `data` saves, read back during an undo or redo written into
+ * the mesh, whose table now is `now`. Its saved form is `data`'s own
+ * arrays and records (checkpoint records are never written to), and each
+ * carrier whose record is unchanged is the carrier it was, so the next
+ * checkpoint, diff and check compare by reference what the step did not
+ * touch. `now` itself when it already saves as `data`.
+ * @internal
+ */
+export function carrierTableInPlace(
+    now: CarrierTable,
+    data: { carriers?: unknown; carrierOfFace?: unknown; carrierOfHalfEdge?: unknown },
+    changes?: { readonly [K in 'carriers' | 'carrierOfFace' | 'carrierOfHalfEdge']?: SavedChanges },
+): CarrierTable {
+    const was = savedForms.get(now);
+    if (was && was.carriers === data.carriers && was.carrierOfFace === data.carrierOfFace && was.carrierOfHalfEdge === data.carrierOfHalfEdge) return now;
+    const t = (was && changes ? patched(now, changes) : null) ?? (() => {
+        const read = carrierTableFromJSON(data);
+        return new CarrierTable(read.carriers, read.ofFace, read.ofHalfEdge, now);
+    })();
+    const whole = (v: unknown, n: number): boolean => Array.isArray(v) && v.length === n;
+    if (whole(data.carriers, t.carriers.size) && whole(data.carrierOfFace, t.ofFace.size) && whole(data.carrierOfHalfEdge, t.ofHalfEdge.size)) {
+        // Only the records that changed need entering: the others are the
+        // ones `now` saved as, already entered.
+        const fresh = (key: 'carriers' | 'carrierOfFace' | 'carrierOfHalfEdge', all: unknown): Iterable<unknown> =>
+            changes?.[key] && was ? changes[key]!.set.values() : all as unknown[];
+        for (const r of fresh('carriers', data.carriers)) {
+            const c = t.carriers.get((r as { id: string }).id);
+            if (!c) continue;
+            savedRecords.set(c, r as Record<string, unknown>);
+            carrierOfRecord.set(r as object, c);
+        }
+        for (const key of ['carrierOfFace', 'carrierOfHalfEdge'] as const) {
+            for (const r of fresh(key, data[key])) t.records.set((r as { id: string }).id, r as { id: string; carrier: string });
+        }
+        savedForms.set(t, { carriers: data.carriers, carrierOfFace: data.carrierOfFace, carrierOfHalfEdge: data.carrierOfHalfEdge });
+    }
+    return t;
+}
+
+/** What changed in one saved collection, as an undo step writes it (`MeshDeltaReplay.RecordChanges`). */
+interface SavedChanges {
+    readonly set: ReadonlyMap<string, unknown>;
+    readonly removed: ReadonlySet<string>;
+    readonly reorder: boolean;
+}
+
+/**
+ * `now` with `changes` written in, or `null` when they add or reorder
+ * records (the saved order then has to be read whole) or hold one that
+ * cannot be read.
+ */
+function patched(now: CarrierTable, changes: { readonly [K in 'carriers' | 'carrierOfFace' | 'carrierOfHalfEdge']?: SavedChanges }): CarrierTable | null {
+    for (const c of Object.values(changes)) if (c?.reorder) return null;
+    const carriers = changes.carriers ? new Map(now.carriers) : now.carriers;
+    if (changes.carriers) {
+        for (const id of changes.carriers.removed) (carriers as Map<string, Carrier>).delete(id);
+        for (const [id, r] of changes.carriers.set) {
+            if (!(carriers as Map<string, Carrier>).has(id)) return null;
+            const c = carrierFromRecord(r);
+            if (!c || c.id !== id) return null;
+            (carriers as Map<string, Carrier>).set(id, c);
+        }
+    }
+    const assign = (from: ReadonlyMap<string, string>, ch: SavedChanges | undefined): ReadonlyMap<string, string> | null => {
+        if (!ch) return from;
+        const out = new Map(from);
+        for (const id of ch.removed) out.delete(id);
+        for (const [id, r] of ch.set) {
+            const carrier = (r as { carrier?: unknown }).carrier;
+            if (!out.has(id) || typeof carrier !== 'string' || !carriers.has(carrier)) return null;
+            out.set(id, carrier);
+        }
+        return out;
+    };
+    const ofFace = assign(now.ofFace, changes.carrierOfFace);
+    const ofHalfEdge = assign(now.ofHalfEdge, changes.carrierOfHalfEdge);
+    if (!ofFace || !ofHalfEdge) return null;
+    return new CarrierTable(carriers, ofFace, ofHalfEdge, now);
 }
 
 /**

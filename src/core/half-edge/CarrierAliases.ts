@@ -93,6 +93,13 @@ class PlaneGrid {
 /** Above this many plane pairs, the joins look candidates up in a {@link PlaneGrid} instead of reading every plane. */
 const SCAN_PAIRS = 1 << 22;
 
+/** The farthest apart two of `ds` are. */
+function spreadOf(ds: readonly number[]): number {
+    let lo = Infinity, hi = -Infinity;
+    for (const d of ds) { lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    return hi - lo;
+}
+
 /** A class: its root, its members, and their farthest offsets from the root's plane on either side. */
 interface AliasClass { root: PlaneCarrier; members: PlaneCarrier[]; lo: number; hi: number }
 
@@ -138,23 +145,33 @@ export function stickAliases(
         if (l) l.push(c); else priorClasses.set(r, [c]);
     }
     for (const [r, members] of priorClasses) {
+        const was = byId.get(r);
+        // A class none of whose members the edit moved stands as it was:
+        // its spread is read only if a join asks for it.
+        if (was !== undefined && members.every(settled)) {
+            const k: AliasClass = { root: was, members, lo: NaN, hi: NaN };
+            if (members.length > 1) for (const m of members) classOf.set(m, k);
+            continue;
+        }
         // The root stays while it is live; else the eldest member left takes its place.
         members.sort(order);
-        const root = byId.get(r) ?? members[0];
+        let root = was ?? members[0];
+        // A root the edit moved off the class's plane leaves it alone: the
+        // eldest member still where it was holds the class (else moving the
+        // root of a class of thousands would break it into thousands, each
+        // tried for a join again).
+        if (!settled(root)) {
+            const anchor = members.find((m) => m !== root && settled(m));
+            const d = anchor ? offsetFrom(anchor, root, cos) : 0;
+            if (anchor && (d === null || Math.abs(d) > release)) root = anchor;
+        }
         const offsets = members.map((m) => ({ m, d: m === root ? 0 : offsetFrom(root, m, cos) }));
         const inBand = offsets.filter((x): x is { m: PlaneCarrier; d: number } => x.d !== null && Math.abs(x.d) <= release);
         let kept = inBand;
-        if (kept.length > 1) {
-            const ds = kept.map((x) => x.d);
-            if (Math.max(...ds) - Math.min(...ds) > release) {
-                // No creep: the farthest from the root leaves until the spread fits.
-                kept = [...kept].sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
-                while (kept.length > 1) {
-                    const spread = kept.map((x) => x.d);
-                    if (Math.max(...spread) - Math.min(...spread) <= release) break;
-                    kept = kept.slice(0, -1);
-                }
-            }
+        if (kept.length > 1 && spreadOf(kept.map((x) => x.d)) > release) {
+            // No creep: the farthest from the root leaves until the spread fits.
+            kept = [...kept].sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+            while (kept.length > 1 && spreadOf(kept.map((x) => x.d)) > release) kept = kept.slice(0, -1);
         }
         // A member that left is tried for a join again.
         if (kept.length < members.length) {
@@ -162,10 +179,22 @@ export function stickAliases(
             for (const m of members) if (!stays.has(m)) unsettled.add(m);
         }
         if (kept.length < 2) continue;
-        const ds = kept.map((x) => x.d);
-        const k: AliasClass = { root, members: kept.map((x) => x.m), lo: Math.min(...ds), hi: Math.max(...ds) };
+        let lo = Infinity, hi = -Infinity;
+        for (const x of kept) { lo = Math.min(lo, x.d); hi = Math.max(hi, x.d); }
+        const k: AliasClass = { root, members: kept.map((x) => x.m), lo, hi };
         for (const m of k.members) classOf.set(m, k);
     }
+    /** A class's spread, read from its members' offsets the first time a join asks. */
+    const bounds = (k: AliasClass): AliasClass => {
+        if (!Number.isNaN(k.lo)) return k;
+        let lo = 0, hi = 0;
+        for (const m of k.members) {
+            const d = m === k.root ? 0 : offsetFrom(k.root, m, cos) ?? 0;
+            lo = Math.min(lo, d); hi = Math.max(hi, d);
+        }
+        k.lo = lo; k.hi = hi;
+        return k;
+    };
 
     // 2. Joins at the weld, eldest first, of the carriers not settled.
     const tried = [...unsettled].sort(order);
@@ -195,7 +224,7 @@ export function stickAliases(
     };
     for (const c of tried) {
         for (const o of candidates(c)) {
-            const kc = single(c), ko = single(o);
+            const kc = bounds(single(c)), ko = bounds(single(o));
             if (kc === ko) continue;
             const [elder, younger] = elderFirst(kc.root, ko.root) ? [kc, ko] : [ko, kc];
             const shift = offsetFrom(elder.root, younger.root, cos);
