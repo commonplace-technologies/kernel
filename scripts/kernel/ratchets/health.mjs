@@ -16,7 +16,7 @@
 //                   counted once per declaration file and name.
 //   domGlobals      references the members' type-check cannot resolve without
 //                   the DOM library: one per file and name. The host globals
-//                   the kernel declares for itself (src/kernel/host-globals.d.ts)
+//                   the kernel declares for itself (packages/kernel/src/kernel/host-globals.d.ts)
 //                   count as resolved.
 //   internalImports names the packages beside the kernel import from its
 //                   `./step-support` entry that the entry does not carry, and
@@ -40,7 +40,7 @@ import { classifyTests } from './held-tests.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 const BASELINE = join(HERE, 'health.json');
-const ENTRIES = ['src/kernel/index.ts', 'src/kernel-step/index.ts'];
+const ENTRIES = ['packages/kernel/src/kernel/index.ts', 'packages/kernel-step/src/index.ts'];
 const args = new Set(process.argv.slice(2));
 
 const kernel = memberFiles(ROOT);
@@ -111,7 +111,7 @@ function checkWithoutDom() {
     });
     const options = {
         ...parsed.options, lib: ['lib.es2022.d.ts'], types: [], noEmit: false, declaration: true, emitDeclarationOnly: true,
-        incremental: false, composite: false, tsBuildInfoFile: undefined, rootDir: join(ROOT, 'src'), outDir: join(ROOT, '.d.ts-in-memory'),
+        incremental: false, composite: false, tsBuildInfoFile: undefined, rootDir: ROOT, outDir: join(ROOT, '.d.ts-in-memory'),
     };
     // The declaration files config/tsconfig.kernel.json lists (the host globals) come along.
     const hostDeclarations = parsed.fileNames.filter((f) => f.endsWith('.d.ts'));
@@ -237,7 +237,7 @@ function publicForeignTypes(declarations) {
 
     const hits = new Map(); // `three:Vector3` → Set of `entry name`
     for (const entry of ENTRIES) {
-        const file = entry.replace(/^src\//, '').replace(/\.ts$/, '.d.ts');
+        const file = entry.replace(/\.ts$/, '.d.ts');
         if (!declarations.has(file)) throw new Error(`health: no declarations for ${entry}`);
         for (const name of exportsOf(file)) {
             // A declaration `export declare const x: typeof y` is y's signature:
@@ -301,16 +301,16 @@ const verbose = !args.has('--check');
 if (verbose) {
     console.log('kernel package health\n');
     console.log(`runtime import cycles: ${numbers.cycles} (${numbers.cycleFiles} files)`);
-    for (const c of cycles) console.log(`  ${c.length}  ${c.map((f) => f.replace(/^src\/core\//, '')).join(', ')}`);
+    for (const c of cycles) console.log(`  ${c.length}  ${c.map((f) => f.replace(/^packages\/kernel\/src\/core\//, '')).join(', ')}`);
     console.log(`\nthree / zod in exported declarations: ${numbers.publicThree} / ${numbers.publicZod} (name, export) pairs`);
     for (const [k, users] of [...foreign].sort((a, b) => b[1].size - a[1].size)) {
         const list = [...users].sort();
         console.log(`  ${String(users.size).padStart(4)}  ${k.padEnd(18)} ${list.slice(0, 6).join(', ')}${list.length > 6 ? ', …' : ''}`);
     }
     console.log(`\nnames only the DOM supplies: ${numbers.domGlobals} (file, name) pairs`);
-    for (const [k, n] of [...dom].sort()) console.log(`  ${k.replace(/^src\/core\//, '')}${n > 1 ? ` ×${n}` : ''}`);
+    for (const [k, n] of [...dom].sort()) console.log(`  ${k.replace(/^packages\/kernel\/src\/core\//, '')}${n > 1 ? ` ×${n}` : ''}`);
     console.log(`\nkernel names the packages beside it import past ./step-support: ${numbers.internalImports}`);
-    for (const f of internal) console.log(`  ${f.replace(/^src\/core\//, '')}`);
+    for (const f of internal) console.log(`  ${f.replace(/^packages\/kernel\/src\/core\//, '')}`);
     console.log(`\ntests beside members that cannot run with the members alone: ${numbers.heldTests} of ${candidates.size}`);
     for (const [test, why] of [...blocked].sort()) console.log(`  ${test}: ${why}`);
 }

@@ -13,12 +13,12 @@
  */
 import { writeFileSync } from 'node:fs';
 import { Session } from 'node:inspector';
-import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
-import { meshGLToHalfEdge } from '../../src/core/half-edge/MeshGLConverter';
-import { meshVerbContext } from '../../src/core/commands/MeshHistory';
-import { drawPolyline } from '../../src/core/verbs/lineVerb';
-import { activeMesh, type MeshVerbContext } from '../../src/core/verbs/VerbCore';
-import { loadKernel } from '../../src/core/kernelLoad';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
+import { meshGLToHalfEdge } from '../../packages/kernel/src/core/half-edge/MeshGLConverter';
+import { meshVerbContext } from '../../packages/kernel/src/core/commands/MeshHistory';
+import { drawPolyline } from '../../packages/kernel/src/core/verbs/lineVerb';
+import { activeMesh, type MeshVerbContext } from '../../packages/kernel/src/core/verbs/VerbCore';
+import { loadKernel } from '../../packages/kernel/src/core/kernelLoad';
 
 type V3 = [number, number, number];
 class Soup {

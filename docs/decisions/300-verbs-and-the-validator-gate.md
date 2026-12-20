@@ -73,7 +73,7 @@ for that model.
 
 ## In the code
 
-- `src/core/verbs/VerbCore.ts`, `src/core/verbs/verbCodes.ts`, `src/core/kernelCanRun.ts`
-- `src/core/commands/MeshPostconditionGate.ts`
-- `src/core/half-edge/MeshValidator.ts`
+- `packages/kernel/src/core/verbs/VerbCore.ts`, `packages/kernel/src/core/verbs/verbCodes.ts`, `packages/kernel/src/core/kernelCanRun.ts`
+- `packages/kernel/src/core/commands/MeshPostconditionGate.ts`
+- `packages/kernel/src/core/half-edge/MeshValidator.ts`
 - [`docs/kernel/VERBS.md`](../kernel/VERBS.md), [`docs/kernel/REFUSALS.md`](../kernel/REFUSALS.md), [`docs/kernel/DRY_RUN.md`](../kernel/DRY_RUN.md)

@@ -55,6 +55,6 @@ fails the same way.
 
 ## In the code
 
-- `src/core/half-edge/EntityId.ts`
-- `src/core/half-edge/ExactSolidClassify.ts` (the fixed directions)
-- `src/core/half-edge/BendResolve.idOrder.test.ts`
+- `packages/kernel/src/core/half-edge/EntityId.ts`
+- `packages/kernel/src/core/half-edge/ExactSolidClassify.ts` (the fixed directions)
+- `packages/kernel/src/core/half-edge/BendResolve.idOrder.test.ts`

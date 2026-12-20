@@ -2,7 +2,7 @@
 // Known Limitations index — generated from docs/limitations/{live,retired}/*.md.
 //
 // One file per limitation and one regression file per limitation
-// (src/core/half-edge/limitations/), so two PRs that add or retire different
+// (packages/kernel/src/core/half-edge/limitations/), so two PRs that add or retire different
 // limitations never edit the same lines. Nothing hand-maintains a list of
 // them: this script prints the index on demand. The one exception is the
 // plain-language list at the top of docs/limitations/README.md, for readers
@@ -14,12 +14,12 @@
 // --check (run by `npm run check:docs`) fails when:
 //   1. a limitation file has no `# Title` first line or no first paragraph;
 //   2. a live limitation names no regression under
-//      src/core/half-edge/limitations/ that exists (a test file with the same
+//      packages/kernel/src/core/half-edge/limitations/ that exists (a test file with the same
 //      slug as the limitation also counts);
 //   3. any tracked markdown file, or a regression file's
 //      `// Regression for docs/limitations/...` header, names a
 //      docs/limitations/{live,retired}/*.md or a
-//      src/core/half-edge/limitations/*.test.ts path that does not exist
+//      packages/kernel/src/core/half-edge/limitations/*.test.ts path that does not exist
 //      (a limitation moved from live/ to retired/, a test file renamed);
 //   4. src/core/half-edge/KnownLimitations.test.ts exists again (the
 //      regressions live one per file now);
@@ -35,7 +35,7 @@ import { execSync } from 'node:child_process';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = 'docs/limitations';
-const TESTS = 'src/core/half-edge/limitations';
+const TESTS = 'packages/kernel/src/core/half-edge/limitations';
 const check = process.argv.includes('--check');
 const problems = [];
 
@@ -99,7 +99,7 @@ if (check) {
   const testFiles = new Set(
     existsSync(join(repoRoot, TESTS)) ? readdirSync(join(repoRoot, TESTS)).filter((f) => f.endsWith('.test.ts')) : [],
   );
-  const testRefRe = /src\/core\/half-edge\/limitations\/([A-Za-z0-9._-]+\.test\.ts)/g;
+  const testRefRe = /packages\/kernel\/src\/core\/half-edge\/limitations\/([A-Za-z0-9._-]+\.test\.ts)/g;
   const docRefRe = /docs\/limitations\/(live|retired)\/([A-Za-z0-9._-]+\.md)/g;
   const relDocRefRe = /\]\((?:\.\.\/)*(live|retired)\/([A-Za-z0-9._-]+\.md)\)/g;
 

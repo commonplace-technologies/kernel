@@ -1,4 +1,4 @@
-"""Recompute the sign grids of src/core/math/oracle/predicates.wolfram.json
+"""Recompute the sign grids of packages/kernel/src/core/math/oracle/predicates.wolfram.json
 in exact rational arithmetic (Python's fractions), without Wolfram, and
 check them against the fixture: the same predicates and inputs as
 predicates.wl, written again from their determinants.
@@ -9,7 +9,7 @@ Prints one line per grid and exits non-zero on any difference.
 """
 import json, re, sys
 from fractions import Fraction as F
-d=json.load(open(sys.argv[1] if len(sys.argv) > 1 else 'src/core/math/oracle/predicates.wolfram.json'))
+d=json.load(open(sys.argv[1] if len(sys.argv) > 1 else 'packages/kernel/src/core/math/oracle/predicates.wolfram.json'))
 x=lambda v:F(v)  # the double a decimal literal parses to, exactly
 u=F(1,2**53); n=64; half=32
 sg=lambda v:'+' if v>0 else '-' if v<0 else '0'
