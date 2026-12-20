@@ -23,6 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { loadKernel } from '@commonplace-technologies/kernel';
 import { readFold, writeFold } from '@commonplace-technologies/kernel-fold';
 import { FOLD_STATE_REL, stateMiss } from './fold';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 
 type Graph = Record<string, unknown>;
 interface Ear {
@@ -47,7 +48,7 @@ async function main(): Promise<void> {
     for (const e of manifest.entries) {
         const read = await readFold(readFileSync(join(cache, e.file), 'utf8'));
         if (!read.ok) continue;
-        const w = writeFold(read.mesh, { units: 'mm' });
+        const w = writeFold(meshOf(read.model), { units: 'mm' });
         if (!w.ok) { tally.refused++; continue; }
         tally.written++;
         const doc = JSON.parse(w.text) as Graph & { file_frames?: Graph[] };

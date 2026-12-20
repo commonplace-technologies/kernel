@@ -1,5 +1,5 @@
 import { combine, cylinder, revolved } from '../../kit';
-import { meshVerbContext } from '@commonplace-technologies/kernel';
+import { meshVerbContext } from '../../../../packages/kernel/src/core/kernelApi';
 
 /** A hub (radius 12, z ±14), a rim (radius 28, z ±9), a bore of radius 6, and a V groove: the triangle (22, 0), (29, -5), (29, 5) turned and taken away. */
 export default async function build() {

@@ -74,7 +74,7 @@ is built in the wall's `(u, v)`.
 
 ## In the code
 
-- `src/core/arrangement/Arrangement2D.ts`, `src/core/arrangement/predicates.ts`, `src/core/arrangement/Curve2D.ts`
-- `src/core/arrangement/ArrangementSync.ts`, `src/core/arrangement/ArrangementFaceSync.ts`, `src/core/arrangement/ClusterSync.ts`
-- `src/core/arrangement/HostArrangementDraw.ts` (curved walls)
-- `src/core/arrangement/ArrangementFuzz.test.ts`
+- `packages/kernel/src/core/arrangement/Arrangement2D.ts`, `packages/kernel/src/core/arrangement/predicates.ts`, `packages/kernel/src/core/arrangement/Curve2D.ts`
+- `packages/kernel/src/core/arrangement/ArrangementSync.ts`, `packages/kernel/src/core/arrangement/ArrangementFaceSync.ts`, `packages/kernel/src/core/arrangement/ClusterSync.ts`
+- `packages/kernel/src/core/arrangement/HostArrangementDraw.ts` (curved walls)
+- `packages/kernel/src/core/arrangement/ArrangementFuzz.test.ts`

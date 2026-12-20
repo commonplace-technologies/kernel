@@ -14,17 +14,16 @@
  */
 import { Vector3 } from 'three';
 import {
-    HalfEdgeMesh,
-    computeMassProperties,
     draw,
     erase,
     intersect,
-    kernelQuery,
-    meshVerbContext,
     offset,
     subtract,
     unite,
 } from '@commonplace-technologies/kernel';
+import { computeMassProperties, meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
+import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 type P = { x: number; y: number; z: number };
 type Curve =

@@ -5,7 +5,7 @@ title: "Verbs, by example"
 # Verbs, by example
 
 One short, working snippet for each verb family. Every snippet here runs,
-as `src/core/integration/kernel-verbs-guide.test.ts`. For
+as `tests/core/integration/kernel-verbs-guide.test.ts`. For
 the loop around them (display, picking, undo, saving), read
 [Build your own modeler](BUILD_A_MODELER.md) first. For the paper
 workflow (developable faces, unfolding, creases, folding, printing), read
@@ -260,6 +260,6 @@ result (`npm run testbed:kernel`). Its presets are in
 Open one at `http://localhost:3310/?example=<id>`: `offset-drag` (offset
 a face, drag a corner with `planTransform` and `transformEntities`, undo),
 `opening` (`subtract` a window from a curved wall), `refusal` (`canRun`,
-`refusalCodes` and a refused verb), `save-load` (`saveMesh` and
-`loadMesh`), `step` (write STEP and read it back). The paper verbs have
+`refusalCodes` and a refused verb), `save-load` (`saveModel` and
+`loadModel`), `step` (write STEP and read it back). The paper verbs have
 their own presets: see [Paper](PAPER.md#in-the-testbed).

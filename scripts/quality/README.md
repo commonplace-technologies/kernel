@@ -25,7 +25,7 @@ two sections that need it.
 | File | What it does |
 |---|---|
 | `report.mjs` | Puts the report together for one release against the release before it |
-| `tally.mjs` | Counts a corpus record's steps (held by `src/core/tests/quality/qualityReport.test.ts`) |
+| `tally.mjs` | Counts a corpus record's steps (held by `tests/core/tests/quality/qualityReport.test.ts`) |
 | `measure.mjs` | Times each operation and the peak memory on fixed external models |
 | `usability.ts` | Counts what representative tasks take, and what refusal messages say |
 
@@ -36,7 +36,7 @@ commits after the earlier tag, up to and including the release's own.
 
 ### Generated operations
 
-From the nightly fuzz hunt ([`src/core/tests/fuzz/hunt/`](../../src/core/tests/fuzz/hunt/README.md)):
+From the nightly fuzz hunt ([`tests/core/tests/fuzz/hunt/`](../../tests/core/tests/fuzz/hunt/README.md)):
 every hunt run on a commit in the window, read from the run log issue
 (label `fuzz-hunt-log`), which records each run's seed, generator version,
 and the cases and CPU time of each target. A **case** is one generated
@@ -48,8 +48,18 @@ root-cause bucket with a severity:
 - **Wrong results accepted**: a verb reported success and the result was
   wrong (`wrong-result`: a volume or measure off, a paper face that is no
   longer paper, undo or redo that does not restore, a refusal that changed
-  the model, a different outcome in another frame) or invalid (`invalid`:
-  the validator refuses the model the verb committed).
+  the model) or invalid (`invalid`: the validator refuses the model the
+  verb committed). A different outcome in another frame is left out: it is
+  counted below, per `verbs/frame` case. So is a result the postcondition
+  gate refused.
+- **Caught by the postcondition gate**: the verb built an invalid model,
+  and the gate refused it and rolled it back (kind `postcondition-refused`,
+  severity `invalid`). The caller got a refusal, not the model. Each is
+  still a finding with a fix thread.
+- **All wrong-result and invalid hits**: the two lines above plus the
+  frame hits, every hit of severity `wrong-result` or `invalid`. This is
+  the figure reports before 0.2.0 called "wrong results accepted"; it is
+  kept beside the split so the two can be compared.
 - **Crashes**: a verb threw, or a case never finished.
 - **Suspect refusals**: the generator built the edit to succeed, and the
   kernel refused it with a typed code.

@@ -14,14 +14,9 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Matrix4 } from 'three';
 import {
-    HalfEdgeMesh,
-    computeMassProperties,
     draw,
     intersect,
-    kernelQuery,
-    kernelTessellation,
     loadKernel,
-    meshVerbContext,
     move,
     offset,
     setMeshPostconditionGate,
@@ -31,7 +26,7 @@ import {
 } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
 import { readIfc, type IfcReadResult } from '@commonplace-technologies/kernel-ifc';
-import { takeBspEngineTally } from '../../src/core/bsp/MeshBoolean';
+import { takeBspEngineTally } from '../../packages/kernel/src/core/bsp/MeshBoolean';
 import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
 import { replayDeepcad } from './deepcad';
 import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
@@ -39,6 +34,10 @@ import { type AttributeReference, attributesStep, documentStep } from './ifc-doc
 import { type FoldCase, foldImportStep, foldStatesSteps, foldWriteStep, readFoldCase } from './fold';
 import { type StlCase, readStlCase, stlFitStep, stlRoundTripStep } from './stl';
 import { type DxfCase, type DxfReference, dxfDrawStep, dxfImportStep, dxfWriteStep, readDxfCase } from './dxf';
+import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
+import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;
@@ -74,13 +73,13 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     if (entry.kind === 'fold') {
         const c = await readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
         if (!('read' in c)) return c;
-        return { solids: [], sheets: [c.read.mesh], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, fold: c };
+        return { solids: [], sheets: [meshOf(c.read.model)], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, fold: c };
     }
     if (entry.kind === 'stl') {
         const c = await readStlCase(new Uint8Array(readFileSync(join(cache, entry.file))));
         if (!('read' in c)) return c;
         const model: Model = { solids: [], sheets: [], lost: 0, stl: c };
-        for (const b of c.read.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
+        for (const b of c.read.bodies) (b.open ? model.sheets : model.solids).push(meshOf(b.model));
         return model;
     }
     if (entry.kind === 'dxf') {
@@ -94,7 +93,7 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
         const read = await readIfc(bytes);
         if (!read.ok) return { status: 'read-failed', detail: `${read.code}: ${read.message}` };
         const model: Model = { solids: [], sheets: [], lost: Object.values(read.stats.refused).reduce((a, b) => a + b, 0), ifc: ifcElementsOf(read), ifcRead: { read, bytes } };
-        for (const e of read.elements) for (const b of e.bodies) (b.open ? model.sheets : model.solids).push(b.mesh);
+        for (const e of read.elements) for (const b of e.bodies) (b.open ? model.sheets : model.solids).push(meshOf(b.model));
         return model;
     }
     const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
@@ -103,7 +102,7 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     for (const body of read.bodies) {
         const placed = read.placements.filter((p) => p.bodyId === body.id);
         for (const p of placed.length ? placed : [null]) {
-            const mesh = placed.length > 1 ? body.mesh.clone() : body.mesh;
+            const mesh = placed.length > 1 ? meshOf(body.model).clone() : meshOf(body.model);
             const matrix = p ? new Matrix4().fromArray(p.matrix) : null;
             if (matrix && !matrix.equals(new Matrix4())) {
                 const moved = await move(meshVerbContext(mesh), { matrix });

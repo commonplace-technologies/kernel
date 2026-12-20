@@ -214,8 +214,6 @@
       "MeshPostconditionSkip.measuredMs",
       "MeshPostconditionSkip.reason",
       "MeshPostconditionSkip.vertexCount",
-      "Model.dirty",
-      "Model.units",
       "RaycastBudget.maxCellProbes",
       "RaycastBudget.minRadius",
       "RaycastStats.cellProbes",
@@ -331,9 +329,7 @@
       "patch-rejected ~ skin-rejected"
     ],
     "C15": [],
-    "C16": [
-      "readMaterialLibrary (sync)"
-    ],
+    "C16": [],
     "C17": [],
     "C18": [],
     "H1": [

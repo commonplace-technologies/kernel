@@ -9,11 +9,11 @@
 //    in its leading JSDoc: @public, @experimental or @internal. A @public or
 //    @experimental export also carries @since and @stability.
 // 2. The entries re-export by name, each name from the file that declares
-//    it, and only names with the entry's tag: `src/api/kernel.ts` the
-//    @public names, `src/kernel/experimental.ts`, `src/kernel-step/index.ts`,
-//    `src/kernel-ifc/index.ts`, `src/kernel-fold/index.ts`, `src/kernel-stl/index.ts`,
-//    `src/kernel-dxf/index.ts`, `src/kernel-civil/index.ts` and
-//    `src/kernel/math.ts` @experimental ones. `src/kernel-mcp/index.ts` is
+//    it, and only names with the entry's tag: `packages/kernel/src/api/kernel.ts` the
+//    @public names, `packages/kernel/src/kernel/experimental.ts`, `packages/kernel-step/src/index.ts`,
+//    `packages/kernel-ifc/src/index.ts`, `packages/kernel-fold/src/index.ts`, `packages/kernel-stl/src/index.ts`,
+//    `packages/kernel-dxf/src/index.ts`, `packages/kernel-civil/src/index.ts` and
+//    `packages/kernel/src/kernel/math.ts` @experimental ones. `packages/kernel-mcp/src/index.ts` is
 //    frozen by name, tier not checked.
 // 3. Each name scripts/kernel/deprecations.json deprecates is still
 //    exported by the entry it names.
@@ -31,20 +31,20 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SURFACE = 'scripts/kernel/api-surface.json';
 /** Each entry and the one tier its names have. */
 const ENTRIES = [
-    { file: 'src/api/kernel.ts', tier: 'public' },
-    { file: 'src/kernel/experimental.ts', tier: 'experimental' },
-    { file: 'src/kernel-step/index.ts', tier: 'experimental' },
-    { file: 'src/kernel-ifc/index.ts', tier: 'experimental' },
-    { file: 'src/kernel-fold/index.ts', tier: 'experimental' },
-    { file: 'src/kernel-stl/index.ts', tier: 'experimental' },
-    { file: 'src/kernel-dxf/index.ts', tier: 'experimental' },
-    { file: 'src/kernel-civil/index.ts', tier: 'experimental' },
-    { file: 'src/kernel/three.ts', tier: 'experimental' },
-    { file: 'src/kernel/math.ts', tier: 'experimental' },
-    { file: 'src/kernel/fabrication.ts', tier: 'experimental' },
+    { file: 'packages/kernel/src/api/kernel.ts', tier: 'public' },
+    { file: 'packages/kernel/src/kernel/experimental.ts', tier: 'experimental' },
+    { file: 'packages/kernel-step/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel-ifc/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel-fold/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel-stl/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel-dxf/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel-civil/src/index.ts', tier: 'experimental' },
+    { file: 'packages/kernel/src/kernel/three.ts', tier: 'experimental' },
+    { file: 'packages/kernel/src/kernel/math.ts', tier: 'experimental' },
+    { file: 'packages/kernel/src/kernel/fabrication.ts', tier: 'experimental' },
     // Frozen by name only, tier not checked: the MCP server's library
     // entry, whose files are not kernel package members.
-    { file: 'src/kernel-mcp/index.ts', tier: null },
+    { file: 'packages/kernel-mcp/src/index.ts', tier: null },
 ];
 const DEPRECATIONS = 'scripts/kernel/deprecations.json';
 const posix = (p) => p.split(sep).join('/');
@@ -99,7 +99,7 @@ function scanMembers() {
 }
 
 const STEP_SUPPORT_ENTRY = '@commonplace-technologies/kernel/step-support';
-const STEP_SUPPORT = 'src/kernel/step-support.ts';
+const STEP_SUPPORT = 'packages/kernel/src/kernel/step-support.ts';
 let stepSupport;
 /** The kernel file each name the `./step-support` entry re-exports comes from. */
 function stepSupportFiles() {

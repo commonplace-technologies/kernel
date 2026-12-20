@@ -2,7 +2,7 @@
  * Runs a testbed script: the body of an async function with the two
  * packages and two helpers in scope. No DOM here: the page runs it in a
  * worker (`run.worker.ts`), and the examples are tested in Node
- * (`src/core/integration/kernel-testbed.test.ts`) through the same
+ * (`tests/core/integration/kernel-testbed.test.ts`) through the same
  * function.
  */
 import * as kernel from '@commonplace-technologies/kernel';
@@ -30,7 +30,7 @@ export interface TraceEntry {
 export interface RunSink {
     print?(line: string): void;
     trace?(entry: TraceEntry): void;
-    show?(model: kernel.Model | kernel.HalfEdgeMesh, label: string): void;
+    show?(model: kernel.Model, label: string): void;
 }
 
 /** A file the page opened for the script (`file`): its name and bytes. */
@@ -58,7 +58,7 @@ export interface RunOutcome {
     /** Every verb call, in order. */
     trace: TraceEntry[];
     /** The meshes it showed, in order, their labels, and where each stands (a column-major 4×4, or none). */
-    shown: (kernel.Model | kernel.HalfEdgeMesh)[];
+    shown: kernel.Model[];
     labels: string[];
     matrices: (number[] | undefined)[];
     /** What it drew flat, in order. */
@@ -192,7 +192,7 @@ export function downloadOf(name: unknown, data: unknown): Download {
 export async function runScript(source: string, sink: RunSink = {}, file: OpenedFile | null = null): Promise<RunOutcome> {
     const outcome: RunOutcome = { lines: [], trace: [], shown: [], labels: [], matrices: [], flats: [], downloads: [] };
     const show = (mesh: unknown, label?: unknown, matrix?: unknown): void => {
-        if (!(mesh instanceof kernel.Model) && !(mesh instanceof kernel.HalfEdgeMesh)) throw new Error('show(model) takes a Model.');
+        if (!(mesh instanceof kernel.Model)) throw new Error('show(model) takes a Model.');
         const placed = matrix === undefined || matrix === null ? undefined : Array.from(matrix as ArrayLike<number>);
         if (placed && (placed.length !== 16 || !placed.every(Number.isFinite))) throw new Error('show(model, label, matrix): matrix must be 16 numbers, column-major.');
         const name = typeof label === 'string' && label !== '' ? label : `model ${outcome.shown.length + 1}`;
@@ -231,17 +231,17 @@ export async function runScript(source: string, sink: RunSink = {}, file: Opened
 }
 
 /** A mesh in one line: faces by surface kind, area, volume, what the validator says. */
-export function describe(mesh: kernel.Model | kernel.HalfEdgeMesh): string {
-    const q = kernel.kernelQuery(mesh);
+export function describe(model: kernel.Model): string {
+    const q = kernel.query(model);
     const kinds = new Map<string, number>();
     for (const id of q.faceIds()) {
         const kind = q.face(id)!.surface;
         kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
     }
-    const mass = kernel.computeMassProperties(mesh);
-    const { problems } = kernel.validate(mesh);
+    const mass = q.massProperties();
+    const { problems } = kernel.validate(model);
     const byKind = [...kinds].sort().map(([k, n]) => `${n} ${k}`).join(', ');
-    return `${q.counts().faceCount} faces (${byKind || 'none'}), area ${mass.area.toPrecision(6)}, `
-        + `volume ${mass.volume === null ? 'open' : Math.abs(mass.volume).toPrecision(6)}, `
+    return `${q.counts().faceCount} faces (${byKind || 'none'}), area ${mass ? mass.area.toPrecision(6) : '?'}, `
+        + `volume ${!mass || mass.volume === null ? 'open' : Math.abs(mass.volume).toPrecision(6)}, `
         + (problems.length === 0 ? 'validator clean' : `${problems.length} validator problems: ${problems[0].message}`);
 }

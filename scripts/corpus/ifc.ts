@@ -3,9 +3,11 @@
  * element's volume as read, against IfcOpenShell's measure of the same
  * element or against the net volume the file's own quantity sets give.
  */
-import { computeMassProperties, kernelQuery, kernelTessellation } from '@commonplace-technologies/kernel';
 import type { IfcReadResult } from '@commonplace-technologies/kernel-ifc';
 import type { StepOutcome } from './measure';
+import { computeMassProperties, kernelTessellation } from '../../packages/kernel/src/core/kernelApi';
+import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 
 type Vec = [number, number, number];
 type Box = { min: Vec; max: Vec };
@@ -38,9 +40,9 @@ function addBox(box: Box | null, body: Extract<IfcReadResult, { ok: true }>['ele
             if (w > out.max[i]) out.max[i] = w;
         }
     };
-    const q = kernelQuery(body.mesh);
+    const q = kernelQuery(meshOf(body.model));
     for (const id of q.vertexIds()) add(...q.position(id)!);
-    const tris = kernelTessellation(body.mesh).selectedFaceTriangles(new Set(q.faceIds()));
+    const tris = kernelTessellation(meshOf(body.model)).selectedFaceTriangles(new Set(q.faceIds()));
     if (tris) for (let i = 0; i + 2 < tris.length; i += 3) add(tris[i], tris[i + 1], tris[i + 2]);
     return out;
 }
@@ -53,14 +55,14 @@ export function ifcElementsOf(read: Extract<IfcReadResult, { ok: true }>): IfcRe
         let box: Box | null = null;
         for (const b of e.bodies) {
             box = addBox(box, b);
-            const v = b.open ? null : computeMassProperties(b.mesh).volume;
+            const v = b.open ? null : computeMassProperties(meshOf(b.model)).volume;
             volume = volume === null || v === null || v === undefined ? null : volume + Math.abs(v);
         }
         elements.set(e.globalId, { ifcClass: e.ifcClass, volume, box });
     }
     const refused = Object.values(read.stats.refused).reduce((a, b) => a + b, 0);
     const cutsRefused = Object.values(read.cuts.refused).reduce((a, b) => a + b, 0);
-    // Breaks of buildingSMART's rules the reader met (src/core/io/ifc/ifcRules.ts), by code.
+    // Breaks of buildingSMART's rules the reader met (packages/kernel-ifc/src/ifcRules.ts), by code.
     const rules = Object.entries(read.stats.rules).map(([code, n]) => `${code}×${n}`).join(' ');
     const summary = `${read.schema}, ${read.elements.filter((x) => x.bodies.length).length} elements, ${refused} body items not read, ${read.cuts.made} cuts made, ${cutsRefused} refused, ${read.cuts.bsp} by the BSP engine${rules ? `; rules broken: ${rules}` : ''}`;
     return { elements, skipped: new Set(Object.keys(read.stats.skipped)), summary };

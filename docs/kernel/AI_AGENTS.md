@@ -86,7 +86,7 @@ reason and tries another way. It cannot leave a broken model behind.
 | Push and pull faces, thicken sheets, inset outlines | `offset` |
 | Revolve, loft, sweep along a path, skin between two edges | `revolve`, `loft`, `sweep`, `skin` |
 | Make sheets that bend from flat stock | `develop` |
-| Unite, subtract and intersect | `combine` |
+| Unite, subtract and intersect two models, and delete a model | `unite`, `subtract`, `intersect`, `delete_model` |
 | Move, turn, copy and scale | `transform_model`, `transform_entities` |
 | Round edges, fill openings, erase | `fillet`, `patch`, `erase` |
 | Mark creases and fold | `mark_crease`, `fold` |
@@ -104,6 +104,10 @@ Undo takes back the last edit, whichever models it changed. Lengths are in
 meters unless the agent is told to use other units. Exports are written next
 to the scene file and never outside its folder.
 
+Every tool, with every field it takes, is in [MCP server: every tool](MCP_TOOLS.md).
+How the server works, what each reply and refusal carries, and how to embed
+it in your own host: [The MCP server, in detail](MCP.md).
+
 ## Without the package
 
 To run the server from a copy of this repository, for example to try a
@@ -116,5 +120,5 @@ npm ci
 claude mcp add kernel -- npm --prefix "$PWD" run -s mcp -- "$HOME/scene.json"
 ```
 
-The server's source is `src/kernel-mcp/`. It uses only the two public
+The server's source is `packages/kernel-mcp/src/`. It uses only the two public
 packages, so it also shows how to drive the kernel from a program.

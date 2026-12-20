@@ -1,6 +1,7 @@
-import { computeMassProperties, draw, erase } from '@commonplace-technologies/kernel';
+import { draw, erase } from '@commonplace-technologies/kernel';
 import { sweepAlong } from '../../kit';
 import { ok } from '../../refuse';
+import { computeMassProperties } from '../../../../packages/kernel/src/core/kernelApi';
 
 /** The hollow square (18 outside, 14 inside) at x = 30 in the plane y = 0, swept a quarter turn along the arc of radius 30 about z. */
 export default async function build() {

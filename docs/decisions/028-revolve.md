@@ -51,5 +51,5 @@ turn, R4 the exact walls on those stations.
 
 ## In the code
 
-- `src/core/half-edge/RevolveExact.ts`, `src/core/half-edge/RevolvePatch.ts`, `src/core/half-edge/RevolvePoleFaces.ts`, `src/core/half-edge/RevolveAcrossAxis.ts`
-- `src/core/half-edge/Revolve.ts`
+- `packages/kernel/src/core/half-edge/RevolveExact.ts`, `packages/kernel/src/core/half-edge/RevolvePatch.ts`, `packages/kernel/src/core/half-edge/RevolvePoleFaces.ts`, `packages/kernel/src/core/half-edge/RevolveAcrossAxis.ts`
+- `packages/kernel/src/core/half-edge/Revolve.ts`

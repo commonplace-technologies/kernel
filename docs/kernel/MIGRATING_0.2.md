@@ -4,14 +4,14 @@ title: "Moving from 0.1 to 0.2"
 
 # Moving from 0.1 to 0.2
 
-0.2.0 removes the names that the 0.1 releases marked "until 0.2.0". Most
-of the change follows from one idea: the mesh is now a handle. In 0.1 a
-host could reach inside a `HalfEdgeMesh` and read its faces, half-edges and
-vertices as objects. In 0.2 the mesh is something the host holds and hands
-to the kernel. It reads the model through `kernelQuery(mesh)`, changes it
-through the verbs, and saves it with `saveMesh`. Everything else in this
-guide is a rename or a move, and each one has a replacement that already
-works in 0.1.6.
+0.2.0 removes the names that the 0.1 releases marked "until 0.2.0", and
+the mesh with them. Most of the change follows from one idea: the model is
+now a handle. In 0.1 a host held a `HalfEdgeMesh` and could reach inside
+it to read its faces, half-edges and vertices as objects. In 0.2 it holds
+a `Model`, which has nothing inside to read. It makes one with
+`new Model()`, reads it with `query(model)`, changes it with the verbs,
+takes a change back with `undo(model)`, and saves it with `saveModel`.
+Everything else in this guide is a rename or a move.
 
 ## The short way
 
@@ -27,9 +27,11 @@ works in 0.1.6.
    npm install @commonplace-technologies/kernel@0.2.0 @commonplace-technologies/kernel-step@0.2.0
    ```
 
-Code written for 0.2 runs on 0.1.6, so steps 1 and 2 can ship on their own
-before you upgrade. The [worked port](#a-worked-port) at the end was checked
-this way: the 0.2 version type-checks and runs on both 0.1.6 and 0.2.0.
+Steps 1 and 2 cover the renames and moves, and can ship on their own
+before you upgrade. The move from the mesh to `Model` cannot: `Model`
+arrives in 0.2.0 itself, so make it as you install 0.2.0, with the tables
+under [The model is a handle](#the-model-is-a-handle). The
+[worked port](#a-worked-port) at the end type-checks and runs on 0.2.0.
 
 ## How you will know something was missed
 
@@ -41,29 +43,32 @@ this way: the 0.2 version type-checks and runs on both 0.1.6 and 0.2.0.
   name refuses with `error.code` `invalid-operands`, and the model is left
   as it was. A field read by its earlier name is `undefined`.
 
-## The mesh is a handle
+## The model is a handle
 
-The published `HalfEdgeMesh` keeps its constructor, `type`, `id` and
-`clone()`. Its other members (`faces`, `vertices`, `halfEdges`,
-`getFaceVertices`, `addVertex`, `toJSON`, `fromJSON`, `getBoundingBox`
-and the rest) are no longer in the package's types. The classes `Face`,
-`HalfEdge` and `Vertex`, and the types `FaceLoopSelector` and
-`ContainmentResult`, are no longer exported.
+`HalfEdgeMesh` is no longer exported, and nothing a host can reach from a
+`Model` is the kernel's own structure. The classes `Face`, `HalfEdge` and
+`Vertex`, and the types `FaceLoopSelector` and `ContainmentResult`, are
+gone with it.
 
 | In 0.1 | In 0.2 |
 |---|---|
-| `mesh.faces.size` | `kernelQuery(mesh).counts().faceCount` (also `edgeCount`, `vertexCount`) |
-| `[...mesh.faces.keys()]` | `kernelQuery(mesh).faceIds()` (also `edgeIds()`, `vertexIds()`) |
-| `mesh.getFaceVertices(face)` | `kernelQuery(mesh).face(id).outline`: vertex ids in loop order; `holes` for the inner loops |
-| `vertex.position` | `kernelQuery(mesh).position(id)`: `[x, y, z]` |
-| `mesh.getBoundingBox()` (with `getCenter`, `getSize`) | `kernelQuery(mesh).bounds()`: `{ min, max }` as `[x, y, z]`, or `null` for an empty model |
+| `new HalfEdgeMesh()` | `new Model()` |
+| `mesh.clone()`, `mesh.id` | `model.clone()`, `model.id` |
+| `meshVerbContext(mesh)`, `MeshHostContext` | Pass the `Model` itself as the verb's subject: `draw.cuboid(model, …)`. Take a step back with `undo(model)` and put it again with `redo(model)`. A host that keeps one history for several models passes it to each: `new Model({ history })`. |
+| `mesh.faces.size` | `query(model).counts().faceCount` (also `edgeCount`, `vertexCount`) |
+| `[...mesh.faces.keys()]` | `query(model).faceIds()` (also `edgeIds()`, `vertexIds()`) |
+| `mesh.getFaceVertices(face)` | `query(model).face(id).outline`: vertex ids in loop order; `holes` for the inner loops |
+| `vertex.position` | `query(model).position(id)`: `[x, y, z]` |
+| `mesh.getBoundingBox()` (with `getCenter`, `getSize`) | `query(model).bounds()`: `{ min, max }` as `[x, y, z]`, or `null` for an empty model |
+| `computeMassProperties(mesh)`, `faceSurfaceAreaOrNull(face)` | `query(model).massProperties()`, with `{ faceIds: [id] }` for one face's area |
 | `mesh.addVertex(…)` and other direct edits | A verb: `draw.line`, `draw.cuboid`, `offset`, … (see [Verbs, by example](VERBS.md)) |
-| `mesh.toJSON()` / `mesh.fromJSON(json)` | `saveMesh(mesh)` / `loadMesh(document)`, which checks the format version (see [Save and load](SAVE_AND_LOAD.md)) |
-| `faceSurfaceAreaOrNull(face)` | `kernelQuery(mesh).massProperties({ faceIds: [id] })` |
+| `mesh.toJSON()` / `mesh.fromJSON(json)` | `saveModel(model)` / `loadModel(document)`, which checks the format version and answers `{ ok, model }` (see [Save and load](SAVE_AND_LOAD.md)) |
+| A mesh given to `validate`, `isMeshClosed`, `computeSignedVolume`, `computeEulerPoincareCounts`, `planTransform`, `unfold`, `paperModel`, `viewDrawing`, the `./fabrication` checks and planners, or a writer | The `Model` |
+| `kernelTessellation(mesh)` | `tessellate(model)` |
 
-A query reads the live model: one `kernelQuery(mesh)` keeps answering
-after later edits, with ids, numbers and tuples that never point into the
-mesh. See [Reading the model](QUERY.md) for every record it returns.
+A query reads the live model: one `query(model)` keeps answering after
+later edits, with ids, numbers and tuples that never point into the
+model. See [Reading the model](QUERY.md) for every record it returns.
 
 The mesh's interface type, `IGeometryKernel`, keeps only `type` and `id`,
 for the same reason.
@@ -73,20 +78,21 @@ for the same reason.
 | In 0.1 | In 0.2 |
 |---|---|
 | `Vector3`, `Matrix4`, `Box3`, `Euler`, `Line3`, `Matrix3`, `Plane`, `Quaternion`, `Ray`, `Sphere`, `Vector2` from the main entry | Import from `@commonplace-technologies/kernel/math`. Verbs and reads already take plain `[x, y, z]`, `{ x, y, z }` or three.js values. |
-| `meshUnion(a, b)`, `meshDifference(a, b)`, `meshIntersection(a, b)` | The `unite`, `subtract` and `intersect` verbs, which edit the mesh in their context as one undoable step and report the engine that answered. To keep the original, run the verb on `mesh.clone()`. |
+| `meshUnion(a, b)`, `meshDifference(a, b)`, `meshIntersection(a, b)` | The `unite`, `subtract` and `intersect` verbs, which edit the model they are given as one undoable step, take the other `Model` as `other`, and report the engine that answered. To keep the original, run the verb on `model.clone()`. |
 | `detectSubRegionDispatch`, `subRegionOffset`, `carveSubRegionThroughHost` and the other sub-region functions | The `offset` verb, which pushes, pulls and cuts a region inside a face. |
 | `setMeshPostconditionGate` | Nothing: the check after every edit is always on. |
 | `setMeshPostconditionRefusalHandler` | Read the verb's result: `error.code` `postcondition-refused`, with the broken rules in `error.violations`. |
 | `setMeshPostconditionSkipHandler` | Read the verb's notices: the warning `postcondition-skipped` on a model too large to check. |
 | `loadEditLane`, `loadImprint`, `loadSurfaceArea` and the other per-part loaders on the main entry | Not needed: the main entry loads every part as it is imported, and `await loadKernel()` finishes it. A host that loads parts as it goes imports them from `@commonplace-technologies/kernel/core` (see [Loading](LOADING.md)). |
 | `paperPageSVG`, `paperPDF`, `paperPagesPDF` | `paperPageSvg`, `paperPdf`, `paperPagesPdf` |
-| `KernelBoundingBox`, `Vec3Target` | `kernelQuery(mesh).bounds()` |
+| `KernelBoundingBox`, `Vec3Target` | `query(model).bounds()` |
 | `OffsetOperands` | `OffsetParams` |
 
 The material and fabrication checks (`checkMaterialBuild`,
-`sheetStockFromMaterial`, `validateMaterial` and the rest) move to
-`@commonplace-technologies/kernel/fabrication`. They are still on the
-main entry in 0.2 and leave it in 0.3.0, so move these imports now.
+`sheetStockFromMaterial`, `validateMaterial`, `thickenPattern` and the
+rest) move to `@commonplace-technologies/kernel/fabrication`, and are no
+longer on the main entry. `readMaterialLibrary` is `validateMaterialLibrary`,
+the same check.
 
 ## Verb operands
 
@@ -103,7 +109,7 @@ new form.
 | `draw.cuboid`'s base | `shape` | `kind` |
 | `draw.arcCenterRadius`, a sector base | `sweep` (radians) | `sweepDegrees` |
 | `paperFit` | `sharpAngle` | `sharpDegrees` |
-| `checkFaceBend`, `checkFaceTwist`, `checkSheetBuild` and their `checkMaterial…` forms | a `Face` object | the face's id: `checkFaceBend(mesh, { faceId, stock }, options)` |
+| `checkFaceBend`, `checkFaceTwist`, `checkSheetBuild` and their `checkMaterial…` forms | a `Face` object | the face's id: `checkFaceBend(model, { faceId, stock }, options)` |
 | `bendRadiusAt`, `strainLimitAt`, `requiredBendRadius`, `bendMargin` | the grain angle as a number of radians | `{ grainDegrees }` |
 
 `kind` is now required on `develop`, `fillet`, `patch`, `regrain` and the
@@ -137,9 +143,9 @@ also changes unit: convert, don't just rename.
 
 | Where | In 0.1 (radians) | In 0.2 (degrees) |
 |---|---|---|
-| `kernelQuery` arc and ellipse definitions (`edgeCurve`) | `startAngle`, `sweepAngle` | `startDegrees`, `sweepDegrees` |
-| `kernelQuery` cone (`faceSurface`) and `fitSurface` | `halfAngle` | `halfAngleDegrees` |
-| A crease mark (`kernelQuery`) | `angle` | `degrees` |
+| `query` arc and ellipse definitions (`edgeCurve`) | `startAngle`, `sweepAngle` | `startDegrees`, `sweepDegrees` |
+| `query` cone (`faceSurface`) and `fitSurface` | `halfAngle` | `halfAngleDegrees` |
+| A crease mark (`query`) | `angle` | `degrees` |
 | Page curves (paper patterns) | `startAngle`, `sweepAngle` | `startDegrees`, `sweepDegrees` |
 | Page text, cant points | `angle` | `degrees` |
 | Paper layout placements | `rotation` | `rotationDegrees` |
@@ -154,7 +160,7 @@ also changes unit: convert, don't just rename.
 | Where | In 0.1 | In 0.2 |
 |---|---|---|
 | Every reader's refusal (`readStep`, `readIfc`, `readFold`, `readStl`, `readDxf`), the writers, and `canRun` | `code`, `message` beside `error` | `error.code`, `error.message` |
-| `kernelQuery(mesh).counts()` | `faces`, `edges`, `vertices` | `faceCount`, `edgeCount`, `vertexCount` |
+| `query(model).counts()` | `faces`, `edges`, `vertices` | `faceCount`, `edgeCount`, `vertexCount` |
 | `nurbs` surface definitions | `countU`, `countV` | `uCount`, `vCount` |
 | Edge intersections | `tA`, `tB` | `firstParameter`, `secondParameter` |
 | `readFold` | `foldSteps` | `foldStepCount` |
@@ -170,8 +176,15 @@ also changes unit: convert, don't just rename.
 | Tessellation records | `rulingNumQuads` | `rulingQuadCount` |
 | The curved-wall re-fit report | `curvedFacets`, `leftFaceted` | `curvedFacetCount`, `stillFacetedCount` |
 | Tolerance settings | `linearRel`, `planarityRel`, `resolutionRel` | `linearRatio`, `planarityRatio`, `resolutionRatio` |
-| The history (`ctx.commandManager`) | `peekLastCommand()`, `getUndoStackSize()`, `getRecentHistory(n)` | `lastStep()`, `undoCount()`, `recentSteps(n)` |
+| A host's own history (`ctx.commandManager`) | `peekLastCommand()`, `getUndoStackSize()`, `getRecentHistory(n)` | `lastStep()`, `undoCount()`, `recentSteps(n)` |
 | The spatial index | `getOccupiedBounds()` | `occupiedBounds()` |
+| What `readStep`, `readIfc`, `readStl`, `readFold` and `paperFit` return | `mesh` | `model` |
+| What `writeStep`, `writeStl` and `viewDrawing` take | `Body`: `{ mesh, matrix }` | `PlacedModel`: `{ model, matrix? }` |
+| `writeStep` | `summary` | `ledger` |
+| `writeStl` | `triangles`, `skippedFaces` | `ledger` |
+| `readDxf` | `skipped` | `ledger`: one entry per type left out, with its `count` |
+| `writeFold` | `note` | `ledger` |
+| `planTransform` | `preview`, a mesh | `preview`, a `Model`: draw it with `tessellate(plan.preview)` |
 
 ## What a host passes in
 
@@ -193,11 +206,27 @@ public: they handed out the kernel's own entity objects.
 - `kernel-step`, `kernel-ifc` and `kernel-stl` no longer export
   `ReadWorkers`, `ReadWorkerLike` or `ReadWorkerScope`; use `Workers`,
   `WorkerLike` and `WorkerScope`. `kernel-stl` drops `StlWriteBody`; use
-  `Body`.
+  `PlacedModel`.
+- `drawDxf(meshVerbContext(mesh), drawing)` is `drawDxf(model, drawing)`,
+  one step of the model's history.
 - `kernel-fold` drops `FoldUnits`; use `LengthUnit`.
 - `readStl` and `writeStl` take the length unit only as `units`, not `unit`.
 - Each reader's refusal is `{ ok: false, error: { code, message } }`, as
   in the table above.
+
+## The MCP server
+
+| Removed | Use instead |
+|---|---|
+| `Model` (the whole workspace), `Body` | `Scene`, and its `NamedModel`s: `{ name, model }`. |
+| `Session.model` | `Session.scene`. |
+| `sceneOf(session)` | `session.scene`. |
+| `MODEL_FORMAT`, `MODEL_FORMAT_VERSION`, `ModelFile`, `BODY_NAME` | `SCENE_FORMAT`, `SCENE_FORMAT_VERSION`, `SceneFile`, `MODEL_NAME`. |
+| `RenderBody` | `RenderModel`: `{ name, model }`. |
+| Setting `units` or `dirty` on the scene | `scene.setUnits(units)`, one undoable step, and `scene.markSaved()`. |
+
+A scene file written by 0.1 (version 1, its models under `bodies`) still
+opens.
 
 ## A worked port
 
@@ -246,12 +275,11 @@ const read = await readStep(new TextEncoder().encode('not a STEP file'));
 if (!read.ok) console.log('refused:', read.code);
 ```
 
-The same host for 0.2. It type-checks under `strict` and runs on 0.1.6
-and on 0.2.0:
+The same host for 0.2. It type-checks under `strict` and runs on 0.2.0:
 
 ```ts
 // 0.2
-import { HalfEdgeMesh, draw, kernelQuery, loadKernel, loadMesh, meshVerbContext, offset, saveMesh, subtract } from '@commonplace-technologies/kernel';
+import { Model, draw, loadKernel, loadModel, offset, query, saveModel, subtract, undo } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
 
 await loadKernel();
@@ -260,41 +288,49 @@ const cube = (x: number) => ({
     base: { kind: 'rectangle', corners: [[x, 0, 0], [x + 2, 0, 0], [x + 2, 2, 0], [x, 2, 0]] },
     height: 2,
 } as const);
-const block = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(block), cube(0));
-const cutter = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(cutter), cube(1));
+const block = new Model();
+await draw.cuboid(block, cube(0));
+const cutter = new Model();
+await draw.cuboid(cutter, cube(1));
 
-// subtract edits the mesh it is given, so run it on a copy to keep the block.
+// subtract edits the model it is given, so run it on a copy to keep the block.
 const part = block.clone();
-const ctx = meshVerbContext(part);
-const cut = await subtract(ctx, { other: cutter });
+const cut = await subtract(part, { other: cutter });
 if (!cut.ok) throw new Error(cut.error?.message);
-const q = kernelQuery(part);
+const q = query(part);
 console.log('faces:', q.counts().faceCount);
 
 const top = q.faceIds().find((id) => q.face(id)?.outline.every((v) => q.position(v)?.[2] === 2));
 if (top === undefined) throw new Error('no top face');
-const pushed = await offset(ctx, { mode: 'push', faceIds: [top], distance: 1 });
+const pushed = await offset(part, { mode: 'push', faceIds: [top], distance: 1 });
 if (!pushed.ok) throw new Error(pushed.error?.message);
-console.log('steps to undo:', ctx.commandManager.undoCount());
-const bounds = q.bounds();
-if (bounds === null) throw new Error('empty model');
-console.log('height:', bounds.max[2] - bounds.min[2]);
+const height = () => {
+    const bounds = q.bounds();
+    if (bounds === null) throw new Error('empty model');
+    return bounds.max[2] - bounds.min[2];
+};
+console.log('height:', height());
 
-const arc = await draw.arcCenterRadius(ctx, { center: [0, 0, 3], start: [1, 0, 3], sweepDegrees: 90 });
+const arc = await draw.arcCenterRadius(part, { center: [0, 0, 3], start: [1, 0, 3], sweepDegrees: 90 });
 if (!arc.ok) throw new Error(arc.error?.message);
 
-const saved = JSON.stringify(saveMesh(part));
-const loaded = loadMesh(JSON.parse(saved));
+const saved = JSON.stringify(saveModel(part));
+const loaded = loadModel(JSON.parse(saved));
 if (!loaded.ok) throw new Error(loaded.error.message);
-console.log('faces after load:', kernelQuery(loaded.mesh).counts().faceCount);
+console.log('faces after load:', query(loaded.model).counts().faceCount);
+
+// Take back the quarter circle and the push.
+undo(part);
+undo(part);
+console.log('height after undo:', height());
 
 const read = await readStep(new TextEncoder().encode('not a STEP file'));
 if (!read.ok) console.log('refused:', read.error.code);
 ```
 
 Both print the same model: 6 faces, a height of 3 after the push, 7
-faces after loading (the quarter circle divides the top face). One line
-differs: "steps to undo" is 1 in 0.1 and 2 in 0.2, because the subtract
-is now a step in the part's history that `undo` can take back.
+faces after loading (the quarter circle divides the top face). The 0.1
+host counts its steps to undo; a `Model` keeps its history inside, so the
+0.2 host takes two steps back with `undo` and prints the height of 2 the
+part had before the push. The subtract is a step of that history too:
+a third `undo` would take it back.

@@ -60,5 +60,5 @@ the set. Other curved faces are refused.
 
 ## In the code
 
-- `src/core/half-edge/PlaneResolve.ts`, `src/core/half-edge/OffsetWall.ts`, `src/core/half-edge/OffsetPlan.ts`
-- `src/core/verbs/offsetVerb.ts`
+- `packages/kernel/src/core/half-edge/PlaneResolve.ts`, `packages/kernel/src/core/half-edge/OffsetWall.ts`, `packages/kernel/src/core/half-edge/OffsetPlan.ts`
+- `packages/kernel/src/core/verbs/offsetVerb.ts`

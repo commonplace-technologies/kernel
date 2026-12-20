@@ -1,6 +1,6 @@
 /**
  * The Inspect tab: an `Inspection` (from the worker, `inspect.ts`) as
- * property lists, each under the `kernelQuery` call that produced it, with
+ * property lists, each under the `query` call that produced it, with
  * the raw record behind a disclosure. Ids of the shown mesh are links that
  * inspect that entity.
  */

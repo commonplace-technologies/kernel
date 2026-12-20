@@ -10,7 +10,7 @@
 
 ### The NURBS core
 
-`src/core/math/nurbs/NurbsCore.ts` (440 lines) holds the B-spline algorithms once, on plain arrays and with no kernel types, so the import oracle, the STEP reader and writer and the kernel all read it. The algorithms are from Piegl and Tiller, *The NURBS Book* (2nd ed.):
+`packages/kernel/src/core/math/nurbs/NurbsCore.ts` (440 lines) holds the B-spline algorithms once, on plain arrays and with no kernel types, so the import oracle, the STEP reader and writer and the kernel all read it. The algorithms are from Piegl and Tiller, *The NURBS Book* (2nd ed.):
 
 - the knot span search by binary search (A2.1);
 - the nonzero basis functions by the Cox–de Boor recurrence (A2.2), and their derivatives (§2.3);
@@ -137,7 +137,7 @@ Order: T5a first, then T5 → T6 → T7 → T8. T9 is independent and may never 
 
 | # | Slice | Gate | Size (days) |
 |---|---|---|---|
-| N4 | **Bézier in the core.** The Bézier routines move into `src/core/math/nurbs/`, on plain homogeneous arrays as the B-spline ones are: de Casteljau evaluation and subdivision, the Bernstein basis and its derivatives, the product of two Bernstein polynomials, degree elevation, any degree, rational or not. The allocation-free readers the hot loops need (`PatchEval.ts`, `HomBezierEval.ts`, the unrolled degrees of `BernsteinEval.ts`) become its specializations, with the same operations in the same order. | Property tests against every copy it replaces, to the bit where the operation order is kept, to 1e-12 relative where it is not; bench of the curve–surface Newton–Raphson loop no slower | 2–3 |
+| N4 | **Bézier in the core.** The Bézier routines move into `packages/kernel/src/core/math/nurbs/`, on plain homogeneous arrays as the B-spline ones are: de Casteljau evaluation and subdivision, the Bernstein basis and its derivatives, the product of two Bernstein polynomials, degree elevation, any degree, rational or not. The allocation-free readers the hot loops need (`PatchEval.ts`, `HomBezierEval.ts`, the unrolled degrees of `BernsteinEval.ts`) become its specializations, with the same operations in the same order. | Property tests against every copy it replaces, to the bit where the operation order is kept, to 1e-12 relative where it is not; bench of the curve–surface Newton–Raphson loop no slower | 2–3 |
 | N5 | **The core's gaps.** Bézier decomposition with an interior knot of multiplicity above the degree (the curve is cut at the break); knot removal (Tiller's algorithm, A5.8) only if the STEP writer's compaction needs it; general degree in `NurbsMath.ts`. | The DXF reader's spline split through the core, its output identical on the DXF suite | 1–2 |
 | N6 | **Copies retire, trigger by trigger.** A private evaluator or a repeated routine moves onto the core when a trigger in section 3 touches it, not all at once: each such move can change results in the last bits, and every one is measured on its own. | Corpus record unchanged, or changed only where the pull request says why | 0.5 each |
 | N7 | **The gate grows.** `NurbsCoreOnly.test.ts` also refuses a new de Casteljau or Bernstein recurrence outside the core, against a list of the copies still allowed that may only shrink. | The list in the test | 0.5 |
