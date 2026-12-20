@@ -250,13 +250,20 @@ export function beginFreeformShift(
     if (tops.length !== loop.length) throw new Error('beginFreeformShift: the copy has another number of corners');
     const topLoop = mesh.getFaceHalfEdges(top, 'outer');
     // Two edges may join the same two corners (a face of two edges): each
-    // copy is told from the other by lying nearer its own source.
+    // copy is the one that runs the way its source runs, from `a` to `b`
+    // (the copy keeps the face's sense). The copies are still straight here,
+    // so where that does not tell them apart, by lying nearer its own source.
+    // Matched by nearness alone, two straight copies tie, and the copy of
+    // each edge could take the other's curve: the copy's loop then ran its
+    // region the other way round in (u, v) (ABC 00068663, ABC 0007 00070148).
     const mids = loop.map((h) => sampleHalfEdgeUniform(h, 3)[1]);
     const taken = new Set<HalfEdge>();
     const edges = loop.map((_, i) => {
         const a = tops[(i + loop.length - 1) % loop.length];
         const b = tops[i];
-        const joins = topLoop.filter((x) => !taken.has(x) && ((x.vertex === b && x.twin?.vertex === a) || (x.vertex === a && x.twin?.vertex === b)));
+        const all = topLoop.filter((x) => !taken.has(x) && ((x.vertex === b && x.twin?.vertex === a) || (x.vertex === a && x.twin?.vertex === b)));
+        const along = all.filter((x) => x.vertex === b);
+        const joins = along.length > 0 ? along : all;
         const e = joins.length > 1
             ? joins.reduce((p, q) => (sampleHalfEdgeUniform(q, 3)[1].distanceTo(mids[i]) < sampleHalfEdgeUniform(p, 3)[1].distanceTo(mids[i]) ? q : p))
             : joins[0];

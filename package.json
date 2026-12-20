@@ -45,7 +45,8 @@
     "api:oracle": "node scripts/kernel/api-oracle/oracle.mjs",
     "check:api": "node scripts/kernel/check-api.mjs && node scripts/kernel/named-types.mjs && node scripts/kernel/reachable-internals.mjs && node scripts/kernel/api-oracle/ratchet.mjs",
     "check:ratchets": "node scripts/kernel/ratchets/file-size.mjs && node scripts/kernel/ratchets/export-tags.mjs && node scripts/kernel/ratchets/health.mjs --check && node scripts/kernel/ratchets/link-writes.mjs --check && node scripts/kernel/ratchets/message-literals.mjs --check",
-    "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check",
+    "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check && tsx --tsconfig config/tsconfig.app.json scripts/kernel/mcp-reference.ts --check",
+    "docs:mcp": "tsx --tsconfig config/tsconfig.app.json scripts/kernel/mcp-reference.ts",
     "bench:draw": "node scripts/perf/draw-scale.mjs",
     "bench:boolean": "node scripts/perf/boolean-scale.mjs"
   },
