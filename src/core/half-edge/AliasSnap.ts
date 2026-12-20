@@ -128,6 +128,8 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
             planesAt.set(v, list);
         }
     }
+    // An end of a curved edge stays too, whatever face it is on: the curve would be left off it.
+    for (const h of mesh.halfEdges.values()) if (h.curve && h.curve.type !== 'line') { planesAt.delete(h.vertex); if (h.twin) planesAt.delete(h.twin.vertex); }
     const shortest = shortestEdges(mesh, planesAt);
     const moved = new Set<Vertex>();
     let farthest = 0;
