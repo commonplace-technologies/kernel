@@ -19,6 +19,7 @@
  * @internal
  */
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { withCurveGridsInPlace } from '../half-edge/CurveGridShare';
 import { meshUnionOfParts, shellAabb, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { aabbOverlap, type AABB } from '../half-edge/VolumeClassifier';
 import { meshUnion } from '../bsp/MeshBoolean';
@@ -95,8 +96,9 @@ export function uniteMadeShells(mesh: HalfEdgeMesh, shells: readonly (readonly F
     // engine kept them; its new ones are fresh).
     const gone = new Set<string>();
     for (const s of shells) for (const id of shellEntityIds(mesh, s)) gone.add(id);
-    const json = mesh.toJSON() as { vertices: { id: string }[]; halfEdges: { id: string }[]; faces: { id: string }[] } & Record<string, unknown>;
-    const fresh = acc.toJSON() as typeof json;
+    // Each payload's shared surfaces put back first: the records of two payloads are joined.
+    const json = withCurveGridsInPlace(mesh.toJSON() as { vertices: { id: string }[]; halfEdges: { id: string }[]; faces: { id: string }[] } & Record<string, unknown>);
+    const fresh = withCurveGridsInPlace(acc.toJSON() as typeof json);
     json.vertices = json.vertices.filter((v) => !gone.has(v.id)).concat(fresh.vertices);
     json.halfEdges = json.halfEdges.filter((h) => !gone.has(h.id)).concat(fresh.halfEdges);
     json.faces = json.faces.filter((f) => !gone.has(f.id)).concat(fresh.faces);
