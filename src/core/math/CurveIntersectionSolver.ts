@@ -59,7 +59,7 @@ import {
 import { PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis';
 import { DISTINCT_ROOT_PARAM, FIRST_FLATNESS_REL, NEWTON_FD_STEP, PARAM_STEP_STALL, ROUNDING_ZERO } from './tolerances/math';
 import { CENTRAL_DIFF_STEP } from './tolerances/shared';
-import { findOverlaps, projectOnto, togetherBeside } from './CurveOverlapSearch';
+import { findOverlaps, mergeContactRuns, projectOnto, togetherBeside } from './CurveOverlapSearch';
 import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
@@ -1342,44 +1342,7 @@ function solveAtResolution(
             gap: r.gap,
         });
     }
-    return mergeContactRuns(A, B, dedupeCrossings(roots, tol), tol);
-}
-
-/**
- * A run of roots read as one touch spans at most this many tolerances:
- * where two curves touch, they stay within the tolerance over a stretch
- * of a few tolerances (the square root of twice the tolerance times the
- * curvature radius, at this kernel's tolerances and sizes); a longer run
- * is a shared stretch or crossings of their own.
- */
-const CONTACT_RUN_TOLS = 8;
-
-/**
- * Three or more roots in a row, each joined to the next by a stretch
- * where the curves stay within `tol`, and spanning at most
- * {@link CONTACT_RUN_TOLS} tolerances, as one tangent contact at the
- * middle one. Where two curves touch, seeds along the few tolerances
- * where they stay within `tol` refine to roots of their own, more than
- * `tol` apart, and how many there are depends on the resolution and on
- * rounding: the count never settled where the touch is exact (a plane
- * cutting a cylinder along a curve tangent to one of the plane face's
- * edges) and did where a rigid move had rounded it apart. Two roots are
- * joined when the curves meet within `tol` halfway between them, in both
- * parameters. Two roots alone stay two: a pair of near-tangent crossings
- * reads the same way.
- */
-function mergeContactRuns(A: Evaluable, B: Evaluable, roots: CurveCrossing[], tol: number): CurveCrossing[] {
-    const joined = (p: CurveCrossing, q: CurveCrossing): boolean =>
-        A.at((p.tA + q.tA) / 2).distanceTo(B.at((p.tB + q.tB) / 2)) <= tol;
-    const out: CurveCrossing[] = [];
-    for (let i = 0; i < roots.length;) {
-        let j = i;
-        while (j + 1 < roots.length && joined(roots[j], roots[j + 1])) j++;
-        if (j - i >= 2 && roots[j].point.distanceTo(roots[i].point) <= CONTACT_RUN_TOLS * tol) out.push({ ...roots[(i + j) >> 1], tangent: true });
-        else for (let k = i; k <= j; k++) out.push(roots[k]);
-        i = j + 1;
-    }
-    return out;
+    return mergeContactRuns((t) => A.at(t), (t) => B.at(t), dedupeCrossings(roots, tol), tol);
 }
 
 /** Two resolutions agree: the same number of crossings, pairwise within `tol`, with the same flags. */
