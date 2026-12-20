@@ -594,7 +594,7 @@ await draw.cuboid(cutter, {
 await subtract(part, { other: cutter });
 
 const written = writeStep([{ model: part }], { name: 'notched block', timestamp: new Date(0) });
-print('wrote', written.text.length, 'bytes of STEP:', written.summary.faces);
+print('wrote', written.text.length, 'bytes of STEP:', written.ledger.map((e) => e.detail).join(' '));
 download('notched-block.step', written.text);
 
 // Press Open file above to read a .step or .stp of your own instead.

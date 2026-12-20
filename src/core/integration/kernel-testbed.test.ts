@@ -62,10 +62,10 @@ suite('kernel testbed examples', () => {
 
     it('traces each verb call, a refusal with its code', async () => {
         const outcome = await runScript([
-            'const { HalfEdgeMesh, draw, meshVerbContext, subtract } = kernel;',
-            'const a = new HalfEdgeMesh();',
-            "await draw.cuboid(meshVerbContext(a), { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });",
-            'await subtract(meshVerbContext(a), { other: a });',
+            'const { Model, draw, subtract } = kernel;',
+            'const a = new Model();',
+            "await draw.cuboid(a, { base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });",
+            'await subtract(a, { other: a });',
             "show(a, 'block');",
         ].join('\n'));
         expect(outcome.error).toBeUndefined();
