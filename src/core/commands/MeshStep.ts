@@ -64,6 +64,7 @@ export function beginMeshStep(command: Command): MeshStepCaptures {
     const sharedLines = command instanceof SnapshotCommand
         ? commandPasses().splitSharedLines(mesh, () => command.captureBeforeState())
         : [];
+    editLane().watchCarriers(mesh);
     const captured = [mesh, editLane().captureRevolutions(mesh), editLane().captureLoftResamples(mesh), editLane().captureLoftRails(mesh), editLane().captureSweeps(mesh), capturePatchFills(mesh), sharedLines, mesh.records.carriers] as const;
     // What the step cuts, merges and builds, for the carriers (last: nothing may throw after it opens).
     return [...captured, openStepLineage()];

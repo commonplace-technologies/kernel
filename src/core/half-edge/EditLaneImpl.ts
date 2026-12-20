@@ -51,4 +51,4 @@ export { makeCircleEdge, retagEdgeAsSurfaceTrim, surfaceTrimForChord, surfaceTri
 export { canMirror, reversesOrientation, rewindForMirror } from './MirrorPlacement';
 // The carriers' sync after each step (`commands/MeshStep.ts`): with the
 // flat-face test it reads, it would put the ruled-surface math on first paint.
-export { syncCarriers } from './CarrierSync';
+export { syncCarriers, watchCarriers } from './CarrierSync';

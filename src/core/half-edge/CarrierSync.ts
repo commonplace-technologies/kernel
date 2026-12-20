@@ -164,6 +164,8 @@ export interface CarrierDirt {
 
 interface SyncMemo {
     readonly reader: JournalReader;
+    /** Made by {@link watchCarriers} at the start of the mesh's first step: not yet synced. */
+    fresh: boolean;
     /** Each face's reading, until a write touches it. */
     readonly readings: Map<Face, FlatFaceReading | null>;
 }
@@ -185,6 +187,22 @@ function aroundVertex(v: { halfEdge: HalfEdge | null }, faces: Set<Face>, halfEd
 }
 
 /**
+ * Start following `mesh`'s writes before its first step, so that a step
+ * that writes nothing (an edit elsewhere in the model, a step that only
+ * reads) leaves a mesh that has never been synced as it was: its saved
+ * bytes change only when it does. Run by the command manager as a step
+ * begins (`commands/MeshStep.ts`).
+ * @internal
+ */
+export function watchCarriers(mesh: HalfEdgeMesh): void {
+    if (memos.has(mesh) || !(mesh.faces instanceof JournalMap) || !(mesh.halfEdges instanceof JournalMap) || !(mesh.vertices instanceof JournalMap)) return;
+    const reader = mesh.journal.listen();
+    // A reader's first read is untracked (it has seen nothing): from here on it sees the step's writes.
+    reader.read();
+    memos.set(mesh, { reader, readings: new Map(), fresh: true });
+}
+
+/**
  * What changed in `mesh` since its last sync, and its memo of face
  * readings with the changed faces' taken out.
  */
@@ -194,11 +212,14 @@ function readDirt(mesh: HalfEdgeMesh): { dirt: CarrierDirt | null; readings: Map
     }
     let memo = memos.get(mesh);
     if (!memo) {
-        memo = { reader: mesh.journal.listen(), readings: new Map() };
+        memo = { reader: mesh.journal.listen(), readings: new Map(), fresh: false };
         memos.set(mesh, memo);
     }
     const read = memo.reader.read();
-    if (read.untracked) {
+    // The mesh's first sync reads it whole; a step that wrote nothing
+    // before it leaves the mesh as it was, and the first that writes reads it whole.
+    if (read.untracked || (memo.fresh && read.entities.length > 0)) {
+        memo.fresh = false;
         memo.readings.clear();
         return { dirt: null, readings: memo.readings };
     }
