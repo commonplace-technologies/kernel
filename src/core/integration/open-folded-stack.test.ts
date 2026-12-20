@@ -11,9 +11,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { HalfEdgeMesh, fold, loadKernel, meshVerbContext, setMeshPostconditionGate, validate } from '../../kernel/index';
+import { HalfEdgeMesh, fold, loadKernel, setMeshPostconditionGate, validate } from '../../kernel/index';
 import { foldLayers } from '../../kernel/experimental';
 import { activeMesh } from '../verbs/VerbCore';
+import { meshVerbContext } from '../kernelApi';
 
 async function stack() {
     await loadKernel();

@@ -485,7 +485,7 @@ showFlat(pattern, 'the blade, flat, rulings in gray');
         id: 'offset-drag',
         group: 'Modeling',
         title: 'Offset a face, drag a corner, undo',
-        source: `const { Model, computeMassProperties, draw, offset, planTransform, query, redo, transformEntities, undo } = kernel;
+        source: `const { Model, draw, offset, planTransform, query, redo, transformEntities, undo } = kernel;
 
 const part = new Model();
 await draw.cuboid(part, {
@@ -497,7 +497,7 @@ await draw.cuboid(part, {
 const q = query(part);
 const top = q.pickFace([1.5, 1, 10], [0, 0, -1]).faceId;
 await offset(part, { mode: 'push', faceIds: [top], distance: 1 });
-print('volume after the offset:', computeMassProperties(part).volume);
+print('volume after the offset:', query(part).massProperties().volume);
 
 // Drag one top corner. Plan first (what a pointer move shows), then commit.
 const corner = query(part).vertexIds().find((id) => {
@@ -510,11 +510,11 @@ const plan = planTransform(part, drag);
 print('the plan:', 'preview' in plan ? 'faces bend by ' + plan.bend + ', the preview has '
     + query(plan.preview).counts().faceCount + ' faces' : 'refused, ' + plan.code);
 await transformEntities(part, drag);
-print('volume after the drag:', computeMassProperties(part).volume.toFixed(4));
+print('volume after the drag:', query(part).massProperties().volume.toFixed(4));
 
 // Each verb is one undo step.
 undo(part);
-print('volume after undo:', computeMassProperties(part).volume);
+print('volume after undo:', query(part).massProperties().volume);
 redo(part);
 show(part, 'part');
 `,

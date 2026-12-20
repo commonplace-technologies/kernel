@@ -10,8 +10,9 @@
  * Each rail's image is now taken before any edge moves.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, computeMassProperties, draw, intersect, loadKernel, meshVerbContext, revolve, transformEntities, type MeshVerbContext } from '../../kernel';
+import { Matrix4, draw, intersect, loadKernel, revolve, transformEntities, type MeshVerbContext } from '../../kernel';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { computeMassProperties, meshVerbContext } from '../kernelApi';
 
 beforeAll(async () => {
     await loadKernel();

@@ -11,9 +11,10 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh, draw, kernelTessellation, loadKernel, meshVerbContext } from '../../kernel/index';
+import { HalfEdgeMesh, draw, loadKernel } from '../../kernel/index';
 import { tessellateRuledFace } from './RuledSurface';
 import { FRAMES, twistedQuad } from '../math/CurveSurfaceIntersection.testutil';
+import { kernelTessellation, meshVerbContext } from '../kernelApi';
 
 beforeAll(async () => {
     await loadKernel();

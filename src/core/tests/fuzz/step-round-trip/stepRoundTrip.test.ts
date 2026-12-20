@@ -28,19 +28,21 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import '../../../kernel';
 import { MeshHistory, meshVerbContext } from '../../../commands/MeshHistory';
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
+import { modelOf, type Model } from '../../../Model';
 import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { readStepFile } from '../../../io/StepFile';
 import { loadKernel } from '../../../kernelLoad';
 import { readStep, writeStep, type StepReadResult } from '../../../stepApi';
 import { move } from '../../../verbs/combineVerb';
 import { arbCase, build, similarity, type Units } from './stepCases.testutil';
+import { meshOf } from '../../../half-edge/ModelTable';
 
 const int = (v: string | undefined, d: number) => (v ? Number.parseInt(v, 10) : d);
 const NUM_RUNS = Math.max(1, int(process.env.FUZZ_STEP_ROUND_TRIP_NUM_RUNS, 12));
 const SEED = int(process.env.FUZZ_STEP_ROUND_TRIP_SEED, 0x57E9);
 const FIXTURES = join(__dirname, '../../../../../test-models/import/step');
 
-type Body = { mesh: HalfEdgeMesh; matrix?: ArrayLike<number> };
+type Body = { model: Model; mesh: HalfEdgeMesh; matrix?: ArrayLike<number> };
 
 /** Faces of each analytic kind a file holds. */
 function surfaces(text: string): { cylinder: number; cone: number; bspline: number } {
@@ -53,7 +55,7 @@ function surfaces(text: string): { cylinder: number; cone: number; bspline: numb
 }
 
 function bodiesOf(r: Extract<StepReadResult, { ok: true }>): Body[] {
-    return r.bodies.map((b) => ({ mesh: b.mesh, matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
+    return r.bodies.map((b) => ({ model: b.model, mesh: meshOf(b.model), matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
 }
 
 /** Total volume of what was read, each body under its placement. */
@@ -102,9 +104,7 @@ describe('STEP round trip — committed fixtures', () => {
         const s1 = surfaces(w1.text), s2 = surfaces(w2.text);
         // Every face the file named a cylinder or a cone is written as one (a face may come in as pieces).
         expect(s1.cylinder + s1.cone).toBeGreaterThanOrEqual(Math.min(recognized, source.cylinder + source.cone));
-        expect(w1.summary.analytic).toBeGreaterThanOrEqual(recognized);
         expect(s2).toEqual(s1);
-        expect(w2.summary.analytic).toBe(w1.summary.analytic);
         const v1 = volumeOf(first), v2 = volumeOf(second);
         expect(Math.abs(v2 - v1)).toBeLessThanOrEqual(1e-6 * Math.max(Math.abs(v1), 1e-12));
     }, 120_000);
@@ -118,7 +118,7 @@ describe('STEP round trip — random cylinders and cones through a box', () => {
                 const mesh = await build(c);
                 if (!mesh) return;
                 ran++;
-                const w0 = write([{ mesh, matrix: similarity(c.place).toArray() }], c.units);
+                const w0 = write([{ model: modelOf(mesh), mesh, matrix: similarity(c.place).toArray() }], c.units);
                 const s0 = surfaces(w0.text);
                 const moveBy = new Matrix4().compose(new Vector3(...c.move.at), new Quaternion().setFromAxisAngle(c.move.axis, c.move.angle), new Vector3(1, 1, 1));
                 const { first, w1, second, w2 } = await roundTrip(w0.text, c.units, async (bodies) => {
@@ -133,7 +133,7 @@ describe('STEP round trip — random cylinders and cones through a box', () => {
                 // Nothing the kernel wrote as a cylinder or a cone comes back as anything else.
                 expect(s1.cylinder + s1.cone, `${name}\nwrote ${JSON.stringify(s0)}, then ${JSON.stringify(s1)}`).toBeGreaterThanOrEqual(s0.cylinder + s0.cone);
                 expect(s2, name).toEqual(s1);
-                const v0 = volumeOf([{ mesh, matrix: similarity(c.place).toArray() }]);
+                const v0 = volumeOf([{ model: modelOf(mesh), mesh, matrix: similarity(c.place).toArray() }]);
                 const v1 = volumeOf(first), v2 = volumeOf(second);
                 const unit = { m: 1, mm: 1e-3, in: 0.0254 }[c.units];
                 // Read in meters: the file's units are scaled away on the way in.

@@ -39,6 +39,7 @@ import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { loadFaceArea } from '../half-edge/FaceAreaCore';
 import { prepareExactBoolean, sewExactBoolean, type PieceSide } from './ExactBoolean';
 import { withOperandWeld } from './BooleanScale';
+import { meshOf } from '../half-edge/ModelTable';
 
 beforeAll(async () => {
     await Promise.all([loadDevelopedArcEvaluator(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadHostPatchImpl(), loadFaceArea()]);
@@ -151,7 +152,7 @@ function stepCase(file: string): Make {
     return async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync(join(__dirname, `ExactBoolean.${file}.step`))));
         if (!read.ok) throw new Error(`the file did not read: ${read.code}`);
-        const solids = read.bodies.filter((x) => !x.open).map((x) => x.mesh);
+        const solids = read.bodies.filter((x) => !x.open).map((x) => meshOf(x.model));
         if (solids.length !== 2) throw new Error(`${solids.length} solids`);
         return [solids[0], solids[1]];
     };

@@ -11,29 +11,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import {
     HalfEdgeMesh,
     Vector3,
-    bendMargin,
-    bendRadiusAt,
-    checkFaceBend,
-    checkFaceTwist,
-    checkMaterialBend,
-    checkMaterialBuild,
-    checkMaterialTwist,
-    checkSheetBuild,
     loadUnfolding,
-    materialFromSheetStock,
-    requiredBendRadius,
-    sheetStockFromMaterial,
-    thickenPattern,
     unfold,
-    validateMaterial,
-    validateSheetStock,
-    type MaterialSpec,
-    type SheetBuildCheck,
 } from '../kernel/core';
 import { validateMaterialLibrary } from '../kernel/fabrication';
 import { closeBottomFromNullFaceLoop, addPolygonPrismShell } from './half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from './half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from './half-edge/HostPatchCore';
+import { bendMargin, bendRadiusAt, checkFaceBend, checkFaceTwist, checkMaterialBend, checkMaterialBuild, checkMaterialTwist, checkSheetBuild, materialFromSheetStock, requiredBendRadius, sheetStockFromMaterial, thickenPattern, validateMaterial, validateSheetStock, type MaterialSpec, type SheetBuildCheck } from '../kernel/fabrication';
 
 beforeAll(async () => {
     await loadUnfolding();

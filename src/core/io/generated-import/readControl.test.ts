@@ -11,6 +11,7 @@ import { boxDiagonal } from './importShellMeasure';
 import { readStep } from './readers/stepReader';
 import { importSizeBound, type ReadProgress } from './readControl';
 import { readStepBodies } from './stepBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/step/occt/box-blind-hole.step');
 
@@ -38,7 +39,7 @@ describe('readStepBodies with a read control', () => {
         }).finally(() => { ended = true; });
         if (!plain.ok || !read.ok) throw new Error('not read');
         expect(read.bodies.map((b) => b.id)).toEqual(plain.bodies.map((b) => b.id));
-        expect(read.bodies.map((b) => b.mesh.faces.size)).toEqual(plain.bodies.map((b) => b.mesh.faces.size));
+        expect(read.bodies.map((b) => meshOf(b.model).faces.size)).toEqual(plain.bodies.map((b) => meshOf(b.model).faces.size));
         expect(read.placements).toEqual(plain.placements);
         expect(read.ledger).toEqual(plain.ledger);
         expect([...early].sort()).toEqual(read.bodies.map((b) => b.id).sort());
@@ -72,6 +73,6 @@ describe('readStepBodies with a read control', () => {
         const read = await readStepBodies(bytes);
         if (!read.ok) throw new Error(read.message);
         const bound = importSizeBound(ir.definitions, METERS_PER_UNIT[read.unit]);
-        for (const b of read.bodies) expect(boxDiagonal(b.mesh)).toBeLessThanOrEqual(bound);
+        for (const b of read.bodies) expect(boxDiagonal(meshOf(b.model))).toBeLessThanOrEqual(bound);
     });
 });

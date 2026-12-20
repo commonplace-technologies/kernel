@@ -7,13 +7,14 @@
 // volume) let it through. Both the fallback's own answer and the hunt case
 // must be clean.
 import { beforeAll, expect, it } from 'vitest';
-import { meshVerbContext, move } from '../../../../../kernel';
+import { move } from '../../../../../kernel';
 import { HalfEdgeMesh } from '../../../../half-edge/HalfEdgeMesh';
 import { computeSignedVolume } from '../../../../half-edge/MeshValidator';
 import { Matrix4 } from '../../../../math/linear';
 import fixture from '../../../../bsp/ExactBoolean.frameMotion.fixture.json';
 import { emptyRefitReport, loadExactBooleanEngine, meshDifference } from '../../../../bsp/MeshBoolean';
 import { expectCleanReplay } from '../guard';
+import { meshVerbContext } from '../../../../kernelApi';
 
 const CASE_SEAM_PINCH: unknown = {"steps":[{"op":"cylinder","root":true,"at":[0,1,1],"radius":5,"height":5,"axis":1,"wedge":0,"jitter":0},{"op":"box","root":true,"at":[0,0,0],"size":[2,5,1],"turn":0,"jitter":1},{"op":"push","face":59,"steps":-3,"reach":0},{"op":"loft","size":[2,0,6],"top":[2,0,0],"turn":0,"circle":true},{"op":"combine","kind":"subtract","a":0,"b":0}]};
 

@@ -5,10 +5,24 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-    Model, draw, erase, kernelQuery, kernelTessellation, loadKernel, loadModel, offset, planTransform, query,
-    redo, saveModel, tessellate, transformEntities, undo, validate,
+    Model,
+    draw,
+    erase,
+    loadKernel,
+    loadModel,
+    offset,
+    planTransform,
+    query,
+    redo,
+    saveModel,
+    tessellate,
+    transformEntities,
+    undo,
+    validate,
 } from '../../kernel/index';
 import { Matrix4 } from '../../kernel/math';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { kernelTessellation } from '../kernelApi';
 
 describe('docs/kernel/BUILD_A_MODELER.md', () => {
     it('draws, displays, picks, edits, undoes, saves and loads', async () => {

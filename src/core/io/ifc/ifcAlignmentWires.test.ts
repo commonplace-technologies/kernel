@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 function file(segments: string, items: string): Uint8Array {
     return new TextEncoder().encode(`ISO-10303-21;
@@ -59,8 +60,8 @@ async function wire(bytes: Uint8Array) {
     const el = read.elements.find((e) => e.ifcClass === 'IfcAlignment')!;
     const [b] = el.bodies;
     expect(b.open).toBe(true);
-    const ends = [...b.mesh.vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z]);
-    return { read, edges: b.mesh.halfEdges.size / 2, ends };
+    const ends = [...meshOf(b.model).vertices.values()].map((v) => [v.position.x, v.position.y, v.position.z]);
+    return { read, edges: meshOf(b.model).halfEdges.size / 2, ends };
 }
 
 describe('readIfc: alignment axes as wires', () => {

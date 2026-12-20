@@ -15,11 +15,12 @@ import {
     setMeshPostconditionRefusalHandler,
 } from '../../../commands/MeshPostconditionGate';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
-import { fold, meshVerbContext, MeshHistory } from '../../../../kernel';
+import { fold, MeshHistory } from '../../../../kernel';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { creasePattern, drawCreasePattern } from './foldPatterns';
 import { readFoldSheet } from '../../../folding/FoldSheet';
 import { PanelContact } from '../../../folding/PanelContact';
+import { meshVerbContext } from '../../../kernelApi';
 import '../../../arrangement/ArrangementFaceSync';
 
 beforeEach(() => {

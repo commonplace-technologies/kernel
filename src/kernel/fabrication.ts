@@ -33,11 +33,10 @@ export { LINEAR_STOCK_LIBRARY, checkMemberCurve, linearStockById, pickStockLengt
 export type { LinearStock, MemberTwistCheck, StockLength } from '../core/analysis/LinearStock';
 
 // Materials and sheet stock as data, and the checks that read them
-// (ADR-303). The same names are on `./experimental` until 0.3.0.
+// (ADR-303).
 export {
     bendRadiusAt,
     materialFromSheetStock,
-    readMaterialLibrary,
     sheetStockFromMaterial,
     strainLimitAt,
     validateMaterial,

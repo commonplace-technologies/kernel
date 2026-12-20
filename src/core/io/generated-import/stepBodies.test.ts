@@ -10,6 +10,7 @@ import { validateMesh } from '../../half-edge/MeshValidator';
 import { exportPlacements } from '../step/StepExporter';
 import { readStep } from './readers/stepReader';
 import { readStepBodies } from './stepBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/step/occt/box-blind-hole.step');
 
@@ -18,7 +19,8 @@ describe('readStepBodies: a STEP file as kernel bodies, with no scene (plan 132 
         const read = await readStepBodies(new Uint8Array(readFileSync(FIXTURE)));
         if (!read.ok) throw new Error(read.message);
         expect(read.bodies).toHaveLength(1);
-        const { mesh, open } = read.bodies[0];
+        const { model, open } = read.bodies[0];
+        const mesh = meshOf(model);
         expect(open).toBe(false);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(read.validation.every((v) => v.pass)).toBe(true);
@@ -38,8 +40,8 @@ describe('readStepBodies: a STEP file as kernel bodies, with no scene (plan 132 
         if (!read.ok) throw new Error(read.message);
         expect(read.unit).toBe('mm');
         expect(read.bodies).toHaveLength(1);
-        expect(computeMassProperties(read.bodies[0].mesh).volume!).toBeCloseTo(volume, 9);
-        expect(validateMesh(read.bodies[0].mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeMassProperties(meshOf(read.bodies[0].model)).volume!).toBeCloseTo(volume, 9);
+        expect(validateMesh(meshOf(read.bodies[0].model), '+1', { expectClosed: true })).toEqual([]);
     });
 
     it('refuses a body whose geometry is malformed with a parse error that says what and where, not a TypeError', async () => {

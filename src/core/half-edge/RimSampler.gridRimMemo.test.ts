@@ -12,6 +12,7 @@ import { OWN_SIZE_DEVIATION } from './RenderDeviation';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import './CurvedSurfaceBuilders';
 import { loadKernel } from '../kernelLoad';
+import { meshOf } from './ModelTable';
 
 beforeAll(async () => { await Promise.all([loadDevelopedArcEvaluator(), loadKernel()]); }, 60_000);
 
@@ -20,7 +21,7 @@ describe('a rebuilt sampler keeps the grid rim splits it can', () => {
         it(part, async () => {
             const r = await readStepBodies(new Uint8Array(readFileSync(`test-models/cases/files/public/nist/${part}.stp`)));
             if (!r.ok) throw new Error(r.message);
-            const mesh = r.bodies[0].mesh;
+            const mesh = meshOf(r.bodies[0].model);
             const a = emitCoreSoup(mesh, OWN_SIZE_DEVIATION);
             const b = emitCoreSoup(mesh, OWN_SIZE_DEVIATION);
             expect(b.positions).toEqual(a.positions);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 const HEAD = `ISO-10303-21;
 HEADER;
@@ -48,9 +49,9 @@ describe('readIfcBodies with faces that fail the import checks', () => {
         if (!r.ok) throw new Error(r.message);
         expect(r.elements[0].refused).toEqual([]);
         const body = r.elements[0].bodies[0];
-        expect(validateMesh(body.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(validateMesh(meshOf(body.model), '+1', { expectClosed: true })).toEqual([]);
         // Only the top is bent (corner 8 rises within the two side planes): two triangles for it.
-        expect(body.mesh.faces.size).toBe(7);
+        expect(meshOf(body.model).faces.size).toBe(7);
     });
 
     it('refuses a face set whose face crosses itself (TAS001), and reads the rest of the file', async () => {

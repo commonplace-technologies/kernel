@@ -30,34 +30,11 @@ export interface PlacedModel {
 }
 
 /**
- * The mesh a placed model, or a body of the older shape, stands for.
+ * The mesh a placed model stands for.
  * @internal
  */
-export function placedMesh(placed: PlacedModel | Body): HalfEdgeMesh {
-    return 'model' in placed && placed.model ? meshOf(placed.model) : (placed as Body).mesh;
-}
-
-/**
- * A body of the older shape: a mesh, and where it stands. Readers still
- * hand over `mesh` beside `model` until 0.3.0; writers and drawings still
- * take it. Use {@link PlacedModel}.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export interface Body {
-    /**
-     * The body's mesh, in its own frame.
-     * @deprecated Read `model`; this field goes in 0.3.0.
-     */
-    readonly mesh: HalfEdgeMesh;
-    /**
-     * Where the body stands: a column-major 4 × 4 affine matrix, its
-     * translation in the mesh's units. Where it is (the identity) when left
-     * out.
-     */
-    readonly matrix?: ArrayLike<number>;
+export function placedMesh(placed: PlacedModel): HalfEdgeMesh {
+    return meshOf(placed.model);
 }
 
 /**

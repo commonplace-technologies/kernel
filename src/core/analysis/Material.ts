@@ -536,16 +536,3 @@ export function validateMaterialLibrary(json: unknown): {
     return { materials, errors };
 }
 
-/**
- * {@link validateMaterialLibrary}'s earlier name, kept until 0.3.0 (as
- * `./experimental` keeps the material names).
- * @deprecated Use {@link validateMaterialLibrary}: the same check, named for
- * what it does (it takes parsed JSON, not a file).
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export function readMaterialLibrary(json: unknown): ReturnType<typeof validateMaterialLibrary> {
-    return validateMaterialLibrary(json);
-}

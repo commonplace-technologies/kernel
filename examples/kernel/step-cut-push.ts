@@ -21,7 +21,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
     Model,
-    computeMassProperties,
     draw,
     loadKernel,
     offset,
@@ -66,7 +65,7 @@ function faceKinds(model: Model): string {
 function describe(label: string, model: Model): void {
     const { problems } = validate(model, { expectClosed: true });
     // Area and volume are integrated on the faces' own surfaces, not on facets.
-    const mass = computeMassProperties(model);
+    const mass = query(model).massProperties()!;
     console.log(`  ${label}: ${query(model).counts().faceCount} faces (${faceKinds(model)}), area ${mass.area.toPrecision(10)}, `
         + `volume ${mass.volume === null ? 'open' : Math.abs(mass.volume).toPrecision(10)}, `
         + (problems.length === 0 ? 'validator clean' : `${problems.length} validator problems: ${problems[0].message}`));
@@ -131,7 +130,7 @@ export async function run(input: string, output?: string): Promise<RunSummary> {
     // One model and its history: every step below is an undoable edit on it.
     const part = body.model;
     describe('as read', part);
-    const asRead = computeMassProperties(part);
+    const asRead = query(part).massProperties()!;
     summary.read = { volume: asRead.volume, area: asRead.area };
 
     // 2. Subtract a box that cuts a notch into the middle of one top edge.
@@ -174,7 +173,7 @@ export async function run(input: string, output?: string): Promise<RunSummary> {
     // 5. Write STEP.
     const step = writeStep([{ model: part }], { name: 'step-cut-push', author: 'kernel example', timestamp: new Date(0) });
     if (output) writeFileSync(output, step.text);
-    console.log(`${output ? `wrote ${output}` : 'STEP'} (${step.text.length} bytes): ${JSON.stringify(step.summary)}`);
+    console.log(`${output ? `wrote ${output}` : 'STEP'} (${step.text.length} bytes): ${step.ledger.map((e) => e.detail).join(' ')}`);
     summary.problems = validate(part, { expectClosed: true }).problems.length;
     summary.stepBytes = step.text.length;
     return summary;

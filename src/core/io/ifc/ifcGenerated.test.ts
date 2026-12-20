@@ -9,6 +9,7 @@ import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** mulberry32: a small seeded generator. */
 function rng(seed: number) {
@@ -193,8 +194,8 @@ describe('readIfcBodies on generated files: volumes known by formula', () => {
         let volume = 0;
         for (const b of read.elements[0].bodies) {
             expect(b.open).toBe(false);
-            expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-            volume += Math.abs(computeMassProperties(b.mesh).volume ?? NaN);
+            expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+            volume += Math.abs(computeMassProperties(meshOf(b.model)).volume ?? NaN);
         }
         expect(Math.abs(volume - c.volume) / c.volume).toBeLessThan(1e-9);
     });
