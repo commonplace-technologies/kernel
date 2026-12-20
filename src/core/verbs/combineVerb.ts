@@ -62,7 +62,7 @@ function noMesh<T>(error: unknown): Promise<VerbResult<T, GeneralRefusalCode>> {
     return Promise.resolve({
         ok: false,
         // `activeMesh` throws only this.
-        error: { code: 'unsupported-geometry', message: (error as Error).message },
+        error: { code: 'unsupported-geometry', message: (error as Error).message, kind: 'geometry' },
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },

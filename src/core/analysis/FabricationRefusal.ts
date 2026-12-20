@@ -5,7 +5,7 @@
  * {@link Refusal} with a stable code and one plain sentence.
  * @internal
  */
-import type { Refusal } from '../kernelShapes';
+import { refusalKind, type Refusal } from '../kernelShapes';
 
 /**
  * Why a face cannot be cut from a material as asked.
@@ -53,7 +53,7 @@ export type FabricationRefusal = Refusal<FabricationRefusalCode>;
  * @internal
  */
 export function refuse(code: FabricationRefusalCode, message: string): FabricationRefusal {
-    return { code, message };
+    return { code, message, kind: refusalKind(code) };
 }
 
 /**

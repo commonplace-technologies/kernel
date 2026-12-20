@@ -241,7 +241,7 @@ export type PaperFitResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): PaperFitResult {
-    const refuse = (message: string): PaperFitResult => ({ ok: false, error: { code: 'invalid-mesh', message } });
+    const refuse = (message: string): PaperFitResult => ({ ok: false, error: { code: 'invalid-mesh', message, kind: 'geometry' } });
     if (!(options.gap > 0) || !Number.isFinite(options.gap)) throw new RangeError('paperFit: gap must be a positive number');
     if (options.sharpDegrees !== undefined && options.sharpAngle !== undefined) throw new RangeError('paperFit: give sharpDegrees, not also its earlier name sharpAngle');
     if (options.leaveOff !== undefined && options.leaveOff !== 'narrow' && options.leaveOff !== 'nothing') throw new RangeError("paperFit: leaveOff must be 'narrow' or 'nothing'");
@@ -277,7 +277,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         seamCost,
         leaveOff: options.leaveOff ?? 'narrow',
     });
-    if (!fitted.ok) return { ok: false, error: { code: fitted.code, message: fitted.message } };
+    if (!fitted.ok) return { ok: false, error: { code: fitted.code, message: fitted.message, kind: 'geometry' } };
     const run = simplified ? onInput(fitted, simplified, welded) : fitted;
     // The sheet's faces are fitted, and say within what, so a writer does not call them exact.
     markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
