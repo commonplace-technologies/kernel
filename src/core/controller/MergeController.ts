@@ -157,6 +157,14 @@ export interface MergeCoplanarOptions {
      * then agree on which faces are one.
      */
     facets?: boolean;
+    /**
+     * The edit that makes two faces the merge judged one into one: the face
+     * they became, or `null` when nothing changed. Absent,
+     * `HalfEdgeMesh.killEdge`, which keeps `h.face`. An edit
+     * after which the faces derive from their plane's arrangement is
+     * `ArrangementMerge.arrangementMergeKill` (plan 080 P3).
+     */
+    killEdge?: (h: HalfEdge) => Face | null;
 }
 
 // --- Debug logging ---
@@ -541,9 +549,10 @@ export class MergeController {
                 const killHE = this.isStraightSliver(faceA, options?.sourcePlanes) ? e.twin!
                     : this.isStraightSliver(faceB, options?.sourcePlanes) || !rank ? e
                     : rank(faceB) < rank(faceA) ? e.twin! : e;
-                const survivor = killHE.face!;
-                const absorbed = killHE.twin!.face!;
-                if (this.mesh.killEdge(killHE)) {
+                const pair = [killHE.face!, killHE.twin!.face!];
+                const survivor = options?.killEdge ? options.killEdge(killHE) : this.mesh.killEdge(killHE) ? pair[0] : null;
+                const absorbed = pair[0] === survivor ? pair[1] : pair[0];
+                if (survivor) {
                     corners?.forget(survivor, absorbed);
                     mergedCount++;
                     survivors.add(survivor.id);

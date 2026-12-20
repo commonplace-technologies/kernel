@@ -4,7 +4,7 @@
  * Hide and Show), as `rebuildFaceRegion` does for the parts it makes.
  */
 import type { Face } from '../half-edge/HalfEdgeMesh';
-import { cellContains, interiorPoint, type ArrangementStructure, type Cell } from './Arrangement2D';
+import { cellContains, interiorPoint, type ArrangementStructure, type Cell, type CellDiff } from './Arrangement2D';
 import { faceLineageListening, noteFaceMerged, noteFaceSplit } from '../half-edge/FaceLineage';
 import { joinedFaceSource } from '../half-edge/FaceSource';
 
@@ -25,6 +25,33 @@ export function splitSourceFace(
     if (!rep) return null;
     const from = before.cells.find((r) => cellContains(r.cell, rep));
     return from ? cellFace.get(from.cell.id) ?? null : null;
+}
+
+/**
+ * Plan 080 P3: the face a cell the arrangement created by joining cells
+ * keeps: the face of the largest before-cell that did not survive and
+ * whose interior point the new cell holds (ADR-080 D4: matched by
+ * interior points, then the larger one). An erase or a merge of the line
+ * between two faces so keeps one of their ids, as the mesh's own merge
+ * does, rather than minting a third. `null` when no such cell had a face.
+ * @internal
+ */
+export function joinedFace(
+    before: ArrangementStructure,
+    cellFace: ReadonlyMap<string, Face | null>,
+    cell: Cell,
+    diff: CellDiff,
+): Face | null {
+    const survived = new Set(diff.survived.map((s) => s.before.id));
+    let best: { area: number; face: Face } | null = null;
+    for (const r of before.cells) {
+        const face = cellFace.get(r.cell.id);
+        if (!face || survived.has(r.cell.id)) continue;
+        const rep = interiorPoint(r.cell);
+        if (!rep || !cellContains(cell, rep)) continue;
+        if (!best || r.cell.area > best.area) best = { area: r.cell.area, face };
+    }
+    return best?.face ?? null;
 }
 
 /**
