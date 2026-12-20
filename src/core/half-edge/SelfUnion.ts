@@ -47,6 +47,7 @@
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from './HalfEdgeMesh';
+import { withCurveGridsInPlace } from './CurveGridShare';
 import { imprint, type ImprintCurve } from './Imprint';
 import { copyPartOrClone } from './PartCopy';
 import { turnFaceOver } from './MirrorPlacement';
@@ -594,8 +595,9 @@ function unionOf(
 
 /** Step 5: the shell's entities in `mesh` replaced by `out`'s. */
 function replaceShell(mesh: HalfEdgeMesh, shellIds: ReadonlySet<string>, out: HalfEdgeMesh): SelfUnionResult {
-    const json = mesh.toJSON() as { vertices: { id: string }[]; halfEdges: { id: string }[]; faces: { id: string }[] } & Record<string, unknown>;
-    const fresh = out.toJSON() as typeof json;
+    // Each payload's shared surfaces put back first: the records of two payloads are joined.
+    const json = withCurveGridsInPlace(mesh.toJSON() as { vertices: { id: string }[]; halfEdges: { id: string }[]; faces: { id: string }[] } & Record<string, unknown>);
+    const fresh = withCurveGridsInPlace(out.toJSON() as typeof json);
     json.vertices = json.vertices.filter((v) => !shellIds.has(v.id)).concat(fresh.vertices);
     json.halfEdges = json.halfEdges.filter((h) => !shellIds.has(h.id)).concat(fresh.halfEdges);
     json.faces = json.faces.filter((f) => !shellIds.has(f.id)).concat(fresh.faces);

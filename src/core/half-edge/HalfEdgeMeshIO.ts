@@ -18,6 +18,7 @@
  * (they are shared with non-mesh callers); this module is the
  * mesh-level orchestration only.
  */
+import { shareCurveGrids, unshareCurveGrids } from './CurveGridShare';
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { reserveEntityIds } from './EntityId';
 import { editLane } from './EditLane';
@@ -70,11 +71,14 @@ import { hypot3 } from '../math/hypot';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pre-existing public signature (HalfEdgeMesh.toJSON): the schema is consumed untyped by SnapshotCommand / storage / fuzz corpus
 /** @internal */
 export function meshToJSON(mesh: HalfEdgeMesh): any {
+    const halfEdges = Array.from(mesh.halfEdges.values(), halfEdgeToRecord);
+    const curveGrids = shareCurveGrids(halfEdges);
     return {
         vertices: Array.from(mesh.vertices.values(), vertexToRecord),
-        halfEdges: Array.from(mesh.halfEdges.values(), halfEdgeToRecord),
+        halfEdges,
         faces: Array.from(mesh.faces.values(), faceToRecord),
         ...meshRecordsToJSON(mesh),
+        ...(curveGrids.length ? { curveGrids } : {}),
     };
 }
 
@@ -251,6 +255,8 @@ export function meshRecordsToJSON(mesh: HalfEdgeMesh) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- pre-existing public signature (HalfEdgeMesh.fromJSON): must accept legacy untyped snapshots (pre-ADR-006 `halfEdge` field, pre-Phase-2 label-less edges)
 /** @internal */
 export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
+    // A save that shares its edge curves' surfaces (`curveGrids`) has them put back first.
+    const halfEdgeData: typeof data.halfEdges = unshareCurveGrids(data);
     mesh.vertices.clear();
     mesh.halfEdges.clear();
     mesh.faces.clear();
@@ -312,7 +318,7 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
     }
 
     // 3. Create HalfEdges (without linking pointers yet)
-    for (const eData of data.halfEdges) {
+    for (const eData of halfEdgeData) {
         const e: HalfEdge = newHalfEdge({
             id: eData.id,
             vertex: mesh.vertices.get(eData.vertex)!, // Destination
@@ -372,7 +378,7 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
     // `twin.next`. That derivation is the format migration.
     const deriveRing: HalfEdge[] = [];
     let storesRadialRing = false;
-    for (const eData of data.halfEdges) {
+    for (const eData of halfEdgeData) {
         const e = mesh.halfEdges.get(eData.id)!;
         if (eData.twin) e.twin = mesh.halfEdges.get(eData.twin) || null;
         if (eData.next) e.next = mesh.halfEdges.get(eData.next) || null;
@@ -433,7 +439,7 @@ export function meshFromJSON(mesh: HalfEdgeMesh, data: any): void {
 
     // ADR-058 Path Y labels of an older document (read by 5c).
     const labeled = new Set<HalfEdge>();
-    for (const eData of data.halfEdges) {
+    for (const eData of halfEdgeData) {
         if (typeof eData.innerLoopMembership !== 'number') continue;
         const e = mesh.halfEdges.get(eData.id);
         if (e) labeled.add(e);
