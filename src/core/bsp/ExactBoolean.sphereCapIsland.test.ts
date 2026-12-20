@@ -1,7 +1,7 @@
 /**
  * A box cutting a unit sphere (two trimmed-patch halves, imported from
  * Rhino) so that one face of the box meets one half in a circle around its
- * dome, inside the cut the box's sides make on that half (Modeler corpus
+ * dome, inside the cut the box's sides make on that half (problem-model corpus
  * case 2026-10-31-sphere, its cutter moved by
  * https://github.com/commonplace-technologies/kernel/pull/730).
  *
