@@ -38,6 +38,8 @@ import { hypot3 } from '../math/hypot';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceLineageLog } from './FaceLineage';
 import { isFlatFace } from './FlatFace';
+import { FaceLoopCorruption } from './DegeneracyErrors';
+import { VertexRingCorruption } from './VertexRingWalk';
 import { CarrierTable, sameCarrierTable, type Carrier, type LineCarrier, type PlaneCarrier } from './CarrierTable';
 import { JournalMap, JournaledFace, JournaledHalfEdge, JournaledVertex, type JournalReader } from './KernelJournal';
 import { ringNext } from './VertexRing';
@@ -164,6 +166,8 @@ export interface CarrierDirt {
 
 interface SyncMemo {
     readonly reader: JournalReader;
+    /** Made by {@link watchCarriers} at the start of the mesh's first step: not yet synced. */
+    fresh: boolean;
     /** Each face's reading, until a write touches it. */
     readonly readings: Map<Face, FlatFaceReading | null>;
 }
@@ -185,6 +189,22 @@ function aroundVertex(v: { halfEdge: HalfEdge | null }, faces: Set<Face>, halfEd
 }
 
 /**
+ * Start following `mesh`'s writes before its first step, so that a step
+ * that writes nothing (an edit elsewhere in the model, a step that only
+ * reads) leaves a mesh that has never been synced as it was: its saved
+ * bytes change only when it does. Run by the command manager as a step
+ * begins (`commands/MeshStep.ts`).
+ * @internal
+ */
+export function watchCarriers(mesh: HalfEdgeMesh): void {
+    if (memos.has(mesh) || !(mesh.faces instanceof JournalMap) || !(mesh.halfEdges instanceof JournalMap) || !(mesh.vertices instanceof JournalMap)) return;
+    const reader = mesh.journal.listen();
+    // A reader's first read is untracked (it has seen nothing): from here on it sees the step's writes.
+    reader.read();
+    memos.set(mesh, { reader, readings: new Map(), fresh: true });
+}
+
+/**
  * What changed in `mesh` since its last sync, and its memo of face
  * readings with the changed faces' taken out.
  */
@@ -194,11 +214,14 @@ function readDirt(mesh: HalfEdgeMesh): { dirt: CarrierDirt | null; readings: Map
     }
     let memo = memos.get(mesh);
     if (!memo) {
-        memo = { reader: mesh.journal.listen(), readings: new Map() };
+        memo = { reader: mesh.journal.listen(), readings: new Map(), fresh: false };
         memos.set(mesh, memo);
     }
     const read = memo.reader.read();
-    if (read.untracked) {
+    // The mesh's first sync reads it whole; a step that wrote nothing
+    // before it leaves the mesh as it was, and the first that writes reads it whole.
+    if (read.untracked || (memo.fresh && read.entities.length > 0)) {
+        memo.fresh = false;
         memo.readings.clear();
         return { dirt: null, readings: memo.readings };
     }
@@ -595,8 +618,18 @@ function lineHost(
  * @internal
  */
 export function syncCarriers(mesh: HalfEdgeMesh, before: CarrierTable, log: FaceLineageLog | null): boolean {
-    const { dirt, readings } = readDirt(mesh);
-    const next = syncedCarriers(mesh, before, log, dirt, readings);
+    let next: CarrierTable;
+    try {
+        const { dirt, readings } = readDirt(mesh);
+        next = syncedCarriers(mesh, before, log, dirt, readings);
+    } catch (e) {
+        if (!(e instanceof FaceLoopCorruption || e instanceof VertexRingCorruption)) throw e;
+        // A step that broke a face loop or a vertex ring is the gate's
+        // to refuse (ADR-080 W13), which runs after this pass: the table
+        // stays as it was, and the next sync reads the model whole.
+        memos.delete(mesh);
+        return false;
+    }
     if (sameCarrierTable(next, mesh.records.carriers)) return false;
     mesh.records.carriers = next;
     return true;

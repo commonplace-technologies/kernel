@@ -21,6 +21,8 @@
  * repeat; the caller then clones and deletes as before. Under vitest every
  * copy is compared with the clone-and-delete and a difference throws.
  *
+ * Both carry the carriers of the part alone (`carriersOfPart`).
+ *
  * The records are written in the mesh's map order, so the copy iterates
  * as the clone-and-delete would. What differs is only what is not saved
  * state: the copy's spatial index is sized to the part, not to the model.
@@ -33,6 +35,7 @@ import { trimHostOf } from './DeleteBookkeeping';
 import { collectVertexFans, isRingCorruption } from './RadialRingCore';
 import { jsonEqual } from './RestoreInPlace';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
+import { carriersOfPart } from './CarrierTable';
 
 const CHECK: boolean = KERNEL_SELF_CHECKS;
 
@@ -85,6 +88,7 @@ function cloneAndDelete(mesh: HalfEdgeMesh, keep: ReadonlySet<string>): HalfEdge
     for (const id of copy.halfEdges.keys()) if (!keep.has(id)) outside.add(id);
     for (const id of copy.vertices.keys()) if (!keep.has(id)) outside.add(id);
     if (outside.size > 0) copy.deleteEntities(outside);
+    copy.records.carriers = carriersOfPart(mesh.records.carriers, keep);
     return copy;
 }
 
@@ -105,6 +109,7 @@ export function copyPart(mesh: HalfEdgeMesh, keep: ReadonlySet<string>): HalfEdg
     for (const [id, f] of mesh.faces) if (keep.has(id)) faces.push(faceToRecord(f));
     const copy = new HalfEdgeMesh();
     copy.fromJSON({ vertices, halfEdges, faces });
+    copy.records.carriers = carriersOfPart(mesh.records.carriers, keep);
     if (CHECK) {
         const want = cloneAndDelete(mesh, keep).toJSON();
         if (!jsonEqual(copy.toJSON(), want)) throw new Error('copyPart: the copy differs from the clone with the rest deleted');

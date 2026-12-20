@@ -193,3 +193,21 @@ describe('canRun', () => {
         }
     });
 });
+
+describe('canRun on a model', () => {
+    it('asks a model the way it asks an edit context, and changes nothing', async () => {
+        const { Model } = await import('./Model');
+        const { query } = await import('./modelApi');
+        const model = new Model();
+        const made = await draw.cuboid(model, {
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] },
+            height: 1,
+        });
+        expect(made.ok).toBe(true);
+        const top = query(model).faceIds()[0];
+        expect(await canRun(model, 'offset', { mode: 'push', faceIds: [top] })).toEqual({ ok: true });
+        const missing = await canRun(model, 'offset', { mode: 'push', faceIds: ['no-such-face'] });
+        expect(missing.ok).toBe(false);
+        expect(query(model).counts().faceCount).toBe(6);
+    });
+});

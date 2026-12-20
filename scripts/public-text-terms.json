@@ -89,7 +89,7 @@
     "^src/core/half-edge/Example\\.ts$",
     "^(\\./)?bin\\.js$",
     "^dist-kernel-mcp/",
-    "^(model|claude_desktop_config)\\.json$",
+    "^(model|scene|claude_desktop_config)\\.json$",
     "^(results|history|corpus-summary|occt-summary)\\.json$",
     "^summary\\.md$",
     "^(hunt-out/.*|buckets|shard-\\d+)(\\.json)?$",

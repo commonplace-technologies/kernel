@@ -61,6 +61,8 @@ ${rows([
     ['face tracing (`rebuildFaceRegion`)', n('face-region')],
     ['the imprint, flat face (one stretch)', n('imprint-stretch:flat')],
     ['the imprint, curved face (one stretch)', n('imprint-stretch:curved')],
+    ['a merge after an edit, through the arrangement', n('merge:arrangement')],
+    ['a merge after an edit, by killing the edge', n('merge:kill')],
 ])}
 
 | Path | Count | Share |

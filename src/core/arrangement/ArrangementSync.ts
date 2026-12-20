@@ -33,7 +33,7 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointInLoop2D, type Point2D } from '../half-edge/PointInLoop2D';
 import { Arrangement2D, type ArrangementStructure, type CellDiff, type DartRec } from './Arrangement2D';
-import { noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
+import { joinedFace, noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
 import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
@@ -656,7 +656,7 @@ function reconcile(
         // tunnel walls. Skipping here is what keeps a through-hole
         // uncapped.
         if (plan.voidAfter.has(rec.cell.id)) continue;
-        const existing = survivedFace.get(rec.cell.id) ?? null;
+        const existing = survivedFace.get(rec.cell.id) ?? joinedFace(ctx.beforeStructure, ctx.cellFace, rec.cell, diff);
         const source = existing === null ? splitSourceFace(ctx.beforeStructure, ctx.cellFace, rec.cell) : null;
         const face: Face = existing ?? newFace({
             id: newEntityId(),

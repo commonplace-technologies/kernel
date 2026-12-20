@@ -1,9 +1,9 @@
 /**
- * A shown mesh as the page draws it (`MeshDrawing`): the kernel's own
+ * A shown model as the page draws it (`MeshDrawing`): the kernel's own
  * tessellation and ids, copied into arrays the worker can transfer. No
  * DOM: the run worker calls it, and Node tests it.
  */
-import { kernelQuery, kernelTessellation, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
+import { kernelQuery, kernelTessellation, type HalfEdgeMesh, type Model } from '@commonplace-technologies/kernel';
 import { EDGE_KINDS, type MeshDrawing } from './protocol';
 import { describe } from './run';
 
@@ -20,11 +20,11 @@ function place(xyz: Float32Array, m: readonly number[], w: 0 | 1): void {
 }
 
 /**
- * A mesh as the page draws it: the kernel's own tessellation, copied into
+ * A model as the page draws it: the kernel's own tessellation, copied into
  * arrays the page can own; placed by `matrix` (column-major 4×4, a
  * rotation, translation and uniform scale) when one is given.
  */
-export function drawing(mesh: HalfEdgeMesh, label: string, matrix?: readonly number[]): MeshDrawing {
+export function drawing(mesh: Model | HalfEdgeMesh, label: string, matrix?: readonly number[]): MeshDrawing {
     const frame = kernelTessellation(mesh).frame({ curvature: false, faceDebug: false });
     let floats = 0;
     for (const face of frame.faces) floats += face.positions.length;

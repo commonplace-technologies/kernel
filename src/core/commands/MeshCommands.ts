@@ -699,18 +699,28 @@ export class StateChangeCommand implements Command {
      */
     rerecordAfterState(): void {
         if (this.afterState === null) return;
-        const kept = withRecordsOf(this.mesh, this.afterState);
-        if (kept !== null) {
-            this.afterState = kept;
-            this.delta = null;
-            return;
-        }
         const was = this.afterState;
         this.afterState = takeCheckpoint(this.mesh);
         // The mesh stands at it: the next undo and redo write back only what changed.
         replay?.side.rebase?.(this.mesh, was, this.afterState);
         standsAtNow(this.mesh, this.afterState);
         this.delta = null;
+    }
+
+    /**
+     * Read the model's records into the after-state again, its entities
+     * kept (the carrier pass, which writes no entity); `false` when it
+     * cannot, and the caller re-records the whole state. Never for a pass
+     * that wrote an entity (the active tags): its after-state must be
+     * read whole ({@link rerecordAfterState}).
+     */
+    refreshRecords(): boolean {
+        if (this.afterState === null) return false;
+        const next = withRecordsOf(this.mesh, this.afterState);
+        if (next === null) return false;
+        this.afterState = next;
+        this.delta = null;
+        return true;
     }
 
     /**

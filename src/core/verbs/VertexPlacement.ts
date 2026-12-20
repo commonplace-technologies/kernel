@@ -15,6 +15,7 @@ import { applyFold, type FoldChord } from '../half-edge/FoldBend';
 import { applyRuledChains, type RuledChainPlan } from '../half-edge/RuledChain';
 import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
 import type { MergeController } from '../controller/MergeController';
+import { arrangementMergeKill } from '../arrangement/ArrangementMerge';
 import { collectVertexFans } from '../half-edge/RadialRingCore';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { HostedWallOutcome } from '../half-edge/HostedWallCopy';
@@ -316,7 +317,7 @@ export function mergeAfterMove(
     // subdivisions (e.g. drawn pentagrams where pentagon vertices are
     // degree-4 intersection points). The discriminator: skip kills where
     // both endpoints stay at degree ≥ 3 post-kill.
-    merge.mergeCoplanarFaces(affectedEdges, undefined, { preserveIntentionalSubdivisions: true });
+    merge.mergeCoplanarFaces(affectedEdges, undefined, { preserveIntentionalSubdivisions: true, killEdge: arrangementMergeKill(mesh) });
 }
 
 /**

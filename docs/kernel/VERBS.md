@@ -38,6 +38,10 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   `value`: `draw.line` returns its `halfEdgeIds` in order, `develop` and
   `skin` return the new `faceId`, `offset` returns the selection a tool
   would leave in `ids`. An edge is named by either of its half-edge ids.
+  Each kind of id has its own type, `FaceId`, `EdgeId`, `VertexId` and
+  `BodyId`: all strings at run time, but a face's id passed where an
+  edge's belongs does not compile. A plain string is taken anywhere, so
+  ids a host stored come back as they are.
 - **What became of a face.** `became.faces` has one line for each face
   the step cut, merged, made or removed: the face's id, how (`kept`,
   `split`, `merged`, `made`, `removed`) and the ids, from before the step,
@@ -46,8 +50,13 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   the top `merged` from both. A face the step left alone or only moved
   has no line. `became.halfEdges` does the same for half-edges: where a
   line ends on an edge, that edge's two halves are `kept` and each gains
-  a `split` piece. A host that holds face or edge ids follows them
-  through an edit with it; it is not saved in the model.
+  a `split` piece. `became.bodies` does the same for bodies, the
+  separate solids, sheets and wires in the model: a box drawn into an
+  empty model is `made`, a cut that parts a solid leaves one piece `kept`
+  and the other `split` from it, and a line that joins two sheets leaves
+  one body `merged` from both. A body's id is the id of its oldest face.
+  A host that holds face, edge or body ids follows them through an edit
+  with `became`; it is not saved in the model.
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
   `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
