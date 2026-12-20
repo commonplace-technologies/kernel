@@ -934,10 +934,10 @@ function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, o
         // a refusal both are asked once more the other way round, so both
         // orders get one answer.
         const swapped = op === 'difference' ? null : {
-            exact: (): BooleanResult | null => {
+            exact: (): BooleanResult | string | null => {
                 if (exact.engine.exactRefusal?.startsWith('skip:')) return null;
                 const s = tryExact(b, a, op, options);
-                return s.mesh ? { ok: true, mesh: s.mesh, engine: s.engine } : null;
+                return s.mesh ? { ok: true, mesh: s.mesh, engine: s.engine } : s.engine.exactRefusal ?? null;
             },
             fallback: (o: BooleanOptions) => orContained(bsp(b, a, o), b, a, op),
         };
