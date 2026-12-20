@@ -64,6 +64,8 @@ describe('exact Boolean: a box face cutting a circle around a sphere half\'s dom
         ['a box through the upper half only', [-0.6, 0.5, -0.6], [0.6, 0.9, 0.6], 1],
         ['caps cut off both halves', [-0.6, -0.9, -0.6], [0.6, 0.9, 0.6], 2],
     ];
+    // The corpus cutter takes 3 s alone on a laptop and 11 to 13 s in a
+    // loaded CI job: past vitest's default 5 s on a busy machine.
     for (const [name, min, max, caps] of cases) {
         it(`${name}: the difference is exact, valid, and keeps each cap as its own solid`, () => {
             const r = exactBoolean(sphere(), box(min, max), 'difference');
@@ -74,6 +76,6 @@ describe('exact Boolean: a box face cutting a circle around a sphere half\'s dom
             expect(Math.abs(r.volume - expected)).toBeLessThan(2e-3 * expected);
             // The rest of the ball, and each cap above (or below) the box.
             expect(findSolidShells(r.mesh).solids.length).toBe(1 + caps);
-        });
+        }, 60_000);
     }
 });
