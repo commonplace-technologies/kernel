@@ -5,7 +5,8 @@
  * its records' `gridRef`s and lost the table, so the Modeler's checkpoint
  * shadow read "curveGrids differs", and an undo or a speculative edit's
  * rollback read every shared surface as missing (ABC 00068663, ABC 0007
- * 00070148: a push-out after it refused as an invalid result).
+ * 00070148), and the restore that read the checkpoint without looking
+ * for none threw (ABC 00068663, a push-out).
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -14,6 +15,8 @@ import { checkpointFrom } from './JournalCheckpoint';
 import { replayIntoMesh } from './MeshDeltaReplay';
 import { probeOnMesh } from './LiveSpeculation';
 import { insertionSerial } from './KernelJournal';
+import { markRestorePoint, restoreFromSnapshot } from './RestoreInPlace';
+import './JournalRestore';
 import type { PatchIntersectionCurve } from './EdgeCurve';
 
 type Json = Record<string, unknown> & { halfEdges: { id: string }[] };
@@ -104,5 +107,14 @@ describe('the journal on a part that shares its edges\' surfaces (curveGrids)', 
         const v = [...mesh.vertices.values()][3];
         probeOnMesh(mesh, [v], (m, [w]) => { w.position.z += 1; return m.halfEdges.size; });
         expect(mesh.toJSON()).toEqual(before);
+    });
+
+    it('restores such a part to a restore point whole, without the journal', () => {
+        const mesh = wire(80, 1000);
+        const snapshot = mesh.toJSON() as Json;
+        markRestorePoint(mesh, snapshot);
+        [...mesh.vertices.values()][3].position.z += 1;
+        expect(() => restoreFromSnapshot(mesh, snapshot)).not.toThrow();
+        expect(mesh.toJSON()).toEqual(snapshot);
     });
 });
