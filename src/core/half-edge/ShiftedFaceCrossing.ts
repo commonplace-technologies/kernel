@@ -14,6 +14,9 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { SHIFT_CROSSING_MARGIN } from '../math/tolerances/halfEdge';
+import { flatFaceNormal } from './FaceRegion';
+import { gridNormal, gridPoint, isGridSurface, projectToGrid, type GridSurfaceValue } from '../math/GridSurface';
+import { toleranceContext } from '../ToleranceContext';
 
 /**
  * A sentence naming a face the shift made that passes through a face it
@@ -73,6 +76,7 @@ export function shiftedFaceCrossing(mesh: HalfEdgeMesh, before: ReadonlySet<stri
         }
     }
     const a = new Vector3(), b = new Vector3();
+    const sides = new Map<Face, ((p: Vector3) => number | null) | null>();
     const seen = new Set<number>();
     for (const f of made) {
         const t = faceFillTriangles(mesh, f);
@@ -91,13 +95,52 @@ export function shiftedFaceCrossing(mesh: HalfEdgeMesh, before: ReadonlySet<stri
                     for (const j of grid.get((x * cells + y) * cells + z) ?? []) {
                         if (seen.has(j)) continue;
                         seen.add(j);
-                        if (segmentPierces(keptTris, j, a, b) && !meet(f, keptFace[j])) return `Face ${f.id} the shift made passes through face ${keptFace[j].id}`;
+                        if (!segmentPierces(keptTris, j, a, b) || meet(f, keptFace[j])) continue;
+                        if (onBothSides(mesh, keptFace[j], a, b, sides)) return `Face ${f.id} the shift made passes through face ${keptFace[j].id}`;
                     }
                 }
             }
         }
     }
     return null;
+}
+
+/**
+ * Whether `a` and `b`, the ends of a fill edge that passes through a fill
+ * triangle of `face`, lie on either side of `face`'s exact surface by more
+ * than the linear tolerance: two fills meeting at a slant cross each other
+ * by their chords where the surfaces only come near (ABC 0007-00073035,
+ * 1e-4 apart on 1.2 mm triangles). A face whose surface is not read here
+ * is judged by its fill.
+ */
+function onBothSides(
+    mesh: HalfEdgeMesh, face: Face, a: Vector3, b: Vector3, sides: Map<Face, ((p: Vector3) => number | null) | null>,
+): boolean {
+    let side = sides.get(face);
+    if (side === undefined) sides.set(face, (side = signedDistanceTo(mesh, face)));
+    if (!side) return true;
+    const da = side(a), db = side(b);
+    if (da === null || db === null) return true;
+    const band = toleranceContext.linear;
+    return (da > band && db < -band) || (da < -band && db > band);
+}
+
+/** The signed distance of a point from `face`'s surface (either sign may be the front), for a flat face or a grid surface; `null` for another. */
+function signedDistanceTo(mesh: HalfEdgeMesh, face: Face): ((p: Vector3) => number | null) | null {
+    const s = face.surface;
+    const n = flatFaceNormal(mesh, face);
+    if (n) {
+        const o = mesh.getFaceVertices(face)[0]?.position;
+        return o ? (p) => p.clone().sub(o).dot(n) : null;
+    }
+    const g: GridSurfaceValue | null = s.kind === 'trimmed-patch' ? s.patch : isGridSurface(s) ? s : null;
+    if (!g) return null;
+    return (p) => {
+        const foot = projectToGrid(g, p);
+        if (!Number.isFinite(foot.u) || !Number.isFinite(foot.v)) return null;
+        const nrm = gridNormal(g, foot.u, foot.v);
+        return nrm.lengthSq() > 0 ? p.clone().sub(gridPoint(g, foot.u, foot.v)).dot(nrm) : null;
+    };
 }
 
 /** The box of triangle `i` of `t`: min x, y, z then max x, y, z. */
