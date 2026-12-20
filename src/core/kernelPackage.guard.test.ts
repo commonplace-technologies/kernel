@@ -31,10 +31,10 @@ import {
     scanKernelPackage,
     scanPackage,
     scanStepPackage,
-    stepKernelImports,
     threeNamesOf,
 } from '../../eslint-rules/kernel-package.mjs';
 import kernelBoundary from '../../eslint-rules/kernel-boundary.json';
+import { kernelPathImports, stepKernelNames } from '../../scripts/kernel/step-support.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** A path as the files under config/ write it (`../src/x`), read from the repo root (`src/x`). */
@@ -150,16 +150,18 @@ describe('kernel package', () => {
         expect(text('src/kernel/experimental.ts')).not.toMatch(/^import\s*['"]/m);
     });
 
-    it('the STEP package\'s entry exports readStep, and reaches the kernel through its members', () => {
+    it('the STEP package\'s entry exports readStep, and reaches the kernel by name', () => {
         const names = (file: string) => [...readFileSync(join(repoRoot, file), 'utf-8')
             .replace(/\/\/.*$/gm, '')
             .matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)]
             .flatMap(([, list]) => list.split(',').map((n) => n.trim()).filter(Boolean));
         expect(names('src/kernel-step/index.ts')).toContain('readStep');
-        // What the kernel build exposes to it as `internal/` entries: kernel members only, never its own files.
-        const reached = stepKernelImports(repoRoot);
+        // The kernel files its `./step-support` entry takes names from: kernel members only, never a package's own files.
+        const reached = [...stepKernelNames(repoRoot).keys()];
         expect(reached.length).toBeGreaterThan(0);
         expect(reached.filter((f) => !memberFiles(repoRoot).includes(f))).toEqual([]);
+        // No package beside the kernel imports a kernel file by its path (plan 132 W6).
+        expect(kernelPathImports(repoRoot)).toEqual([]);
     });
 
     it('counts static, type-only, dynamic and re-export imports, not comments', () => {

@@ -60,7 +60,10 @@ async function runSuite(suite) {
         if (!ok) missing.push(e.id);
         return ok;
     });
-    if (missing.length) process.stderr.write(`${suite}: ${missing.length} cases left out, their models not in ${cache} as pinned\n`);
+    // Their source did not answer (fetch.mjs): left out as skipped, not failed.
+    const marker = join(cache, '.source-down');
+    const sourceDown = missing.length && existsSync(marker) ? readFileSync(marker, 'utf8').split('\n')[0] : null;
+    if (missing.length) process.stderr.write(`${suite}: ${missing.length} cases left out, their models not in ${cache} as pinned${sourceDown ? ` (skipped, source down: ${sourceDown})` : ''}\n`);
 
     const outcomes = new Map();
     const queue = todo.filter((e) => !e.solo).map((e) => e.id);
@@ -114,14 +117,14 @@ async function runSuite(suite) {
         queue.push(id);
         await worker([`--max-old-space-size=${soloHeapMb}`]);
     }
-    return { suite, manifest, missing, outcomes, secs: Math.round((Date.now() - started) / 1000) };
+    return { suite, manifest, missing, sourceDown, outcomes, secs: Math.round((Date.now() - started) / 1000) };
 }
 
 const describe = (o) => `${o.status}${o.detail ? `: ${o.detail}` : ''}`;
 const better = (now, was) => {
     // `near` ranks between a pass and everything else; `wrong` ranks last.
     const rank = (o) => ({ ok: 3, near: 2, wrong: 0 })[o?.status] ?? 1;
-    return rank(now) > rank(was) || (now.status === 'ok' && was.status === 'ok' && was.engine === 'bsp' && now.engine === 'exact');
+    return rank(now) > rank(was) || (now.status === 'ok' && was.status === 'ok' && (was.engine === 'bsp' || was.engine === 'refitted') && now.engine === 'exact');
 };
 
 /** Each step against the record: what regressed, what improved, and what does not pass as recorded. */
@@ -135,7 +138,7 @@ function compare(run, record) {
             if (!w) { if (o.status !== 'ok') held.push([at, `${describe(o)} (new)`]); continue; }
             if (w.status === 'ok' && o.status !== 'ok') regressed.push([at, `was ok, now ${describe(o)}`]);
             else if (w.status === 'near' && o.status === 'wrong') regressed.push([at, `was near the reference, now ${describe(o)}`]);
-            else if (w.status === 'ok' && w.engine === 'exact' && o.engine === 'bsp') regressed.push([at, 'was exact, now from the fallback engine']);
+            else if (w.status === 'ok' && w.engine === 'exact' && (o.engine === 'bsp' || o.engine === 'refitted')) regressed.push([at, 'was exact, now from the fallback engine']);
             else if (w.status === 'ok' && (o.faceted ?? 0) > (w.faceted ?? 0)) regressed.push([at, `faceted faces ${w.faceted ?? 0} → ${o.faceted}`]);
             else if ((o.lost ?? 0) > (w.lost ?? 0)) regressed.push([at, `faces left out by the reader ${w.lost ?? 0} → ${o.lost}`]);
             else if (w.agree !== undefined && (o.agree ?? 0) < w.agree) regressed.push([at, `elements agreeing with the reference ${w.agree} → ${o.agree ?? 0}: ${describe(o)}`]);
@@ -163,19 +166,25 @@ function compare(run, record) {
  * the exact engine's refusals that sent it there, most first.
  */
 function bspCount(outcomes) {
-    let cases = 0, alone = 0, fallback = 0;
-    const by = new Map();
+    let cases = 0, alone = 0, fallback = 0, refused = 0;
+    const by = new Map(), refusedBy = new Map();
+    const tally = (into, counts) => {
+        let total = 0;
+        for (const [why, n] of Object.entries(counts ?? {})) {
+            total += n;
+            into.set(why, (into.get(why) ?? 0) + n);
+        }
+        return total;
+    };
     for (const c of outcomes) {
         if (!c.bsp) continue;
         cases++;
         alone += c.bsp.alone;
-        for (const [why, n] of Object.entries(c.bsp.fallback)) {
-            fallback += n;
-            by.set(why, (by.get(why) ?? 0) + n);
-        }
+        fallback += tally(by, c.bsp.fallback);
+        refused += tally(refusedBy, c.bsp.refused);
     }
-    const why = [...by].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).map(([w, n]) => `${w} ${n}`).join(', ');
-    return { calls: alone + fallback, cases, alone, fallback, why };
+    const list = (m) => [...m].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).map(([w, n]) => `${w} ${n}`).join(', ');
+    return { calls: alone + fallback, cases, alone, fallback, why: list(by), refused, refusedWhy: list(refusedBy) };
 }
 
 function writeRecord(suite, run, record) {
@@ -202,19 +211,21 @@ for (const suite of suites) {
     console.log(`${suite}: ${cases} cases in ${run.secs} s, ${passing} with every step ok; ${stepsOk} of ${steps.length} steps ok; ${regressed.length} regressed, ${improved.length} improved`);
     const bsp = bspCount(run.outcomes.values());
     if (bsp.calls) console.log(`  BSP engine: ${bsp.calls} calls in ${bsp.cases} cases, ${bsp.alone} on its own, ${bsp.fallback} after the exact engine refused${bsp.why ? ` (${bsp.why})` : ''}`);
+    if (bsp.refused) console.log(`  Exact refusals returned (no facet-free answer): ${bsp.refused} (${bsp.refusedWhy})`);
     for (const [at, why] of regressed) console.log(`  REGRESSED ${at}: ${why}`);
     for (const [at, why] of improved) console.log(`  improved ${at}: ${why}`);
     // A case the record does not hold yet prints its outcomes, so a record can be written from a hosted run's log.
     for (const c of run.outcomes.values()) if (!(c.id in record)) console.log(`  unrecorded ${JSON.stringify(c.id)}: ${JSON.stringify(c.steps)}`);
-    if (regressed.length || (run.outcomes.size === 0 && !only)) failed = true;
-    summary.push({ suite, cases, passing, steps: steps.length, stepsOk, missing: run.missing, regressed, improved, outcomes: [...run.outcomes.values()] });
+    if (run.sourceDown) console.log(`${suite}: ${run.missing.length} cases skipped (source down: ${run.sourceDown})`);
+    if (regressed.length || (run.outcomes.size === 0 && !only && !run.sourceDown)) failed = true;
+    summary.push({ suite, cases, passing, steps: steps.length, stepsOk, missing: run.missing, ...(run.sourceDown ? { sourceDown: run.sourceDown } : {}), regressed, improved, outcomes: [...run.outcomes.values()] });
     if (env.CORPUS_WRITE === '1') {
         writeRecord(suite, run, record);
         console.log(`${suite}: record written (${cases} cases)`);
     }
     const rows = (list) => list.map(([at, why]) => `| \`${at}\` | ${why.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')} |`).join('\n');
     md += `## ${run.manifest.title ?? suite}\n\n${cases} cases in ${run.secs} s: ${passing} with every step passing; ${stepsOk} of ${steps.length} steps pass.`;
-    if (run.missing.length) md += ` ${run.missing.length} cases were not run: their models were not in the cache.`;
+    if (run.missing.length) md += run.sourceDown ? ` ${run.missing.length} cases skipped (source down): ${run.sourceDown}.` : ` ${run.missing.length} cases were not run: their models were not in the cache.`;
     md += ` ${regressed.length} steps regressed against the record, ${improved.length} improved.\n`;
     if (bsp.calls) md += `\nThe BSP engine answered ${bsp.calls} Booleans in ${bsp.cases} cases: ${bsp.alone} on its own, ${bsp.fallback} after the exact engine refused${bsp.why ? ` (${bsp.why})` : ''}.\n`;
     if (regressed.length) md += `\n### Regressed\n\n| Step | |\n|---|---|\n${rows(regressed)}\n`;

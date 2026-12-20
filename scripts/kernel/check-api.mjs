@@ -99,6 +99,21 @@ function scanMembers() {
     return out;
 }
 
+const STEP_SUPPORT_ENTRY = '@commonplace-technologies/kernel/step-support';
+const STEP_SUPPORT = 'src/kernel/step-support.ts';
+let stepSupport;
+/** The kernel file each name the `./step-support` entry re-exports comes from. */
+function stepSupportFiles() {
+    if (stepSupport) return stepSupport;
+    stepSupport = new Map();
+    const text = readFileSync(join(ROOT, STEP_SUPPORT), 'utf8');
+    for (const m of text.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*'([^']+)'/g)) {
+        const file = `${posix(relative(ROOT, resolve(ROOT, dirname(STEP_SUPPORT), m[2])))}.ts`;
+        for (const n of m[1].split(',')) if (n.trim()) stepSupport.set(n.trim().split(/\s+as\s+/).pop(), file);
+    }
+    return stepSupport;
+}
+
 /** An entry's named re-exports: [{ name, from, line }]; a problem for anything else. */
 function reexportsOf(entry, problems) {
     const text = readFileSync(join(ROOT, entry), 'utf8');
@@ -112,10 +127,16 @@ function reexportsOf(entry, problems) {
             problems.push(`${entry}:${line}: an entry re-exports by name only`);
             continue;
         }
-        const from = `${posix(relative(ROOT, resolve(ROOT, dirname(entry), stmt.moduleSpecifier.text)))}.ts`;
+        const spec = stmt.moduleSpecifier.text;
+        // A name a package beside the kernel takes from the kernel's `./step-support`
+        // entry (plan 132 W6) is declared in the kernel file the entry takes it from.
+        const viaEntry = spec === STEP_SUPPORT_ENTRY ? stepSupportFiles() : undefined;
+        const from = viaEntry ? undefined : `${posix(relative(ROOT, resolve(ROOT, dirname(entry), spec)))}.ts`;
         for (const el of stmt.exportClause.elements) {
             if (el.propertyName) problems.push(`${entry}:${line}: "${el.propertyName.text}" is renamed; a public name keeps its declared name`);
-            out.push({ name: el.name.text, from, line });
+            const file = viaEntry ? viaEntry.get(el.name.text) : from;
+            if (file === undefined) problems.push(`${entry}:${line}: "${el.name.text}" is not in ${STEP_SUPPORT_ENTRY}`);
+            else out.push({ name: el.name.text, from: file, line });
         }
     }
     return out;

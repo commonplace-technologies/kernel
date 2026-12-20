@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { readIfc } from './ifcReader';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** A flat terrain: a 2 × 1 strip of two squares, each two triangles; `flags` per triangle. */
 const terrain = (flags: string) => new TextEncoder().encode(`ISO-10303-21;
@@ -32,14 +33,14 @@ describe('IfcTriangulatedIrregularNetwork flags', () => {
     it('merges a flat terrain with no breaklines into one face', async () => {
         const r = await readIfcBodies(terrain('(0,0,0,0)'));
         if (!r.ok) throw new Error(r.error.message);
-        expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
+        expect(meshOf(r.elements[0].bodies[0].model).faces.size).toBe(1);
     });
 
     it('keeps a breakline as an edge between coplanar triangles', async () => {
         // Edge 2 of the first triangle (2 to 5) is the line between the two squares.
         const r = await readIfcBodies(terrain('(2,0,0,0)'));
         if (!r.ok) throw new Error(r.error.message);
-        const mesh = r.elements[0].bodies[0].mesh;
+        const mesh = meshOf(r.elements[0].bodies[0].model);
         expect(mesh.faces.size).toBeGreaterThan(1);
         const onLine = [...mesh.edges.values()].some((e) => {
             const a = e.vertex.position, b = e.twin!.vertex.position;
@@ -55,7 +56,7 @@ describe('IfcTriangulatedIrregularNetwork flags', () => {
         expect(read.ir.ledger?.some((e) => e.subject.includes('holes or voids') && e.count === 2)).toBe(true);
         const r = await readIfcBodies(terrain('(0,0,-1,-2)'));
         if (!r.ok) throw new Error(r.error.message);
-        expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
+        expect(meshOf(r.elements[0].bodies[0].model).faces.size).toBe(1);
     });
 
     it('leaves out a triangle that names a point the list does not hold, keeps the flags in step, and says so', async () => {
@@ -69,7 +70,7 @@ describe('IfcTriangulatedIrregularNetwork flags', () => {
         const r = await readIfcBodies(bad('(0,0,0,-1)'));
         if (!r.ok) throw new Error(r.error.message);
         // The first square stands whole.
-        expect(r.elements[0].bodies[0].mesh.faces.size).toBe(1);
+        expect(meshOf(r.elements[0].bodies[0].model).faces.size).toBe(1);
     });
 
     it('still refuses a surface every triangle of which names a missing point', () => {

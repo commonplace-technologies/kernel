@@ -14,6 +14,8 @@ import { activeMesh } from '../../../verbs/VerbCore';
 import { readStep, writeStep } from '../../../stepApi';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { developableRailsOf, tangentOf } from './stepDevelopableRail';
+import { meshOf } from '../../../half-edge/ModelTable';
+import { modelOf } from '../../../Model';
 
 type P3 = [number, number, number];
 type Ctx = ReturnType<typeof meshVerbContext>;
@@ -33,10 +35,10 @@ async function roundTrip(make: (ctx: Ctx) => Promise<{ ok: boolean }>) {
     const ctx = meshVerbContext(new HalfEdgeMesh());
     expect((await make(ctx)).ok).toBe(true);
     const designed = activeMesh(ctx);
-    const back = await readStep(new TextEncoder().encode(writeStep([{ mesh: designed }], { name: 'panel' }).text));
+    const back = await readStep(new TextEncoder().encode(writeStep([{ model: modelOf(designed) }], { name: 'panel' }).text));
     if (!back.ok) throw new Error('the STEP file did not read back');
     expect(back.bodies).toHaveLength(1);
-    return { before: read(designed), after: read(back.bodies[0].mesh) };
+    return { before: read(designed), after: read(meshOf(back.bodies[0].model)) };
 }
 
 /** Both outlines are drawn within the pattern's chord budget, each edge sampled its own way: their areas agree to that. */

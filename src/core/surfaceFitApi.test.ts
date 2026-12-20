@@ -94,4 +94,13 @@ describe('fitSurface', () => {
         const start = fitSurface(patch, { kind: 'cylinder' })!.surface;
         expect(fitSurface(patch, { kind: 'cylinder', objective: 'estimate', start })!.surface).toEqual(start);
     });
+
+    it('reads a cone only where the patch reads its taper: a cylinder\'s patch says nothing about a cone', () => {
+        // Least squares on a cylinder's patch walks a cone's apex off toward infinity, a hair closer each step.
+        expect(fitSurface(cylinderPatch(1.5), { kind: 'cone' })).toBeNull();
+        const frustum = grid((u, v) => { const t = u * Math.PI, r = 1.5 - 0.2 * v; return { x: r * Math.cos(t), y: r * Math.sin(t), z: 2 * v }; }, 10);
+        const cone = fitSurface(frustum, { kind: 'cone' })!;
+        expect(cone.surface.kind).toBe('cone');
+        expect(cone.largestDistance).toBeLessThan(1e-6);
+    });
 });

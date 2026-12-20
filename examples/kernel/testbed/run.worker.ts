@@ -5,7 +5,7 @@
  * cannot hang the page, and kernel state never carries from run to run.
  * After the run it stays to answer the Inspector about what it showed.
  */
-import { loadKernel, type HalfEdgeMesh } from '@commonplace-technologies/kernel';
+import { loadKernel, type Model } from '@commonplace-technologies/kernel';
 import { drawing } from './drawing';
 import { inspect } from './inspect';
 import type { MeshDrawing, PageMessage, WorkerMessage } from './protocol';
@@ -14,7 +14,7 @@ import { runScript, type OpenedFile } from './run';
 const post = (message: WorkerMessage, transfer: Transferable[] = []): void => postMessage(message, { transfer });
 
 let busy = false;
-let shown: HalfEdgeMesh[] = [];
+let shown: Model[] = [];
 let labels: string[] = [];
 
 async function run(runId: number, source: string, file: OpenedFile | null): Promise<void> {

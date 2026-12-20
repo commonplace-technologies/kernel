@@ -186,15 +186,19 @@ export function scanKernelPackage(repoRoot) {
         .sort();
 }
 
+/** The kernel package's npm name, which the packages beside it import it by. */
+export const KERNEL_NAME = '@commonplace-technologies/kernel';
+
 /**
  * Every leak of the package whose record is `key`, sorted: an import of a
- * file that is in neither it nor the kernel package, or of an npm package
- * it does not list.
+ * file that is not its own (a kernel file included: the kernel is imported
+ * by name), or of an npm package it does not list.
  * @param {string} repoRoot
  * @param {string} key
  */
 export function scanPackage(repoRoot, key) {
-    const world = { packages: config[key].packages, isMember: (f) => isPackageMember(key, f) || isMember(f) };
+    // The kernel by name only (plan 132 W6): its `./step-support` entry and its public entries.
+    const world = { packages: [...config[key].packages, KERNEL_NAME], isMember: (f) => isPackageMember(key, f) };
     return memberFiles(repoRoot, config[key])
         .flatMap((f) => leaksOf(repoRoot, f, readFileSync(join(repoRoot, f), 'utf-8'), world))
         .sort();
@@ -212,31 +216,6 @@ export const scanStlPackage = (repoRoot) => scanPackage(repoRoot, 'stlPackage');
 export const scanDxfPackage = (repoRoot) => scanPackage(repoRoot, 'dxfPackage');
 /** @param {string} repoRoot */
 export const scanCivilPackage = (repoRoot) => scanPackage(repoRoot, 'civilPackage');
-
-/**
- * The kernel member files the STEP package's members import, sorted: what
- * the kernel package must expose to it as `internal/` entries, so the STEP
- * package uses the one kernel a consumer has installed (plan 132 step 6b).
- * @param {string} repoRoot
- */
-export function stepKernelImports(repoRoot) {
-    const out = new Set();
-    for (const file of memberFiles(repoRoot, config.stepPackage)) {
-        for (const m of stripComments(readFileSync(join(repoRoot, file), 'utf-8')).matchAll(SPECIFIER)) {
-            const target = resolveImport(repoRoot, file, m[1]);
-            if (target.file !== undefined && isMember(target.file) && !isStepMember(target.file)) out.add(target.file);
-        }
-    }
-    return [...out].sort();
-}
-
-/**
- * The `internal/` entry name of a kernel member: its path under `src/`, no extension.
- * @param {string} file repo-relative posix path
- */
-export function internalEntryOf(file) {
-    return `internal/${file.replace(/^src\//, '').replace(/\.tsx?$/, '')}`;
-}
 
 /** `import { a, type b as c } from 'three'` and `export { … } from 'three'`. */
 const THREE_NAMED = /\b(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]three['"]/g;

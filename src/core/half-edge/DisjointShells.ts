@@ -32,6 +32,7 @@ import { VertexRingCorruption } from './VertexRing';
 import { FaceLoopCorruption } from './DegeneracyErrors';
 import { newEntityId } from './EntityId';
 import { meshToJSON } from './HalfEdgeMeshIO';
+import { withCurveGridsInPlace } from './CurveGridShare';
 
 /**
  * Find disjoint face shells in `mesh`. Returns one face-id set per
@@ -136,8 +137,9 @@ export function splitDisjointShells(mesh: HalfEdgeMesh): HalfEdgeMesh[] {
  * was skipped, and nothing was joined. A curve with no bound makes the
  * box infinite, the same conservative answer as a walk overrun.
  * Returns `null` for an empty face set.
+ * @internal
  */
-function shellAabb(mesh: HalfEdgeMesh, faceIds: Set<string>): AABB | null {
+export function shellAabb(mesh: HalfEdgeMesh, faceIds: ReadonlySet<string>): AABB | null {
     const min = new Vector3(Infinity, Infinity, Infinity);
     const max = new Vector3(-Infinity, -Infinity, -Infinity);
     const box = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
@@ -360,7 +362,7 @@ export function solidPartOf(mesh: HalfEdgeMesh, solids: readonly Set<string>[]):
  * @internal
  */
 export function solidShellsKeepingIds(mesh: HalfEdgeMesh, solids: readonly Set<string>[]): HalfEdgeMesh[] {
-    const data = meshToJSON(mesh);
+    const data = withCurveGridsInPlace(meshToJSON(mesh)); // split by shell: each part's surfaces its own
     const shellOfFace = new Map<string, number>();
     solids.forEach((faces, i) => { for (const id of faces) shellOfFace.set(id, i); });
     type Part = { vertices: unknown[]; halfEdges: Record<string, unknown>[]; faces: unknown[] };
@@ -431,12 +433,12 @@ export function sketchPartOf(mesh: HalfEdgeMesh, solids: readonly Set<string>[])
  */
 export function meshUnionOfParts(base: HalfEdgeMesh, extras: readonly HalfEdgeMesh[]): HalfEdgeMesh {
     if (extras.length === 0) return base;
-    const data = meshToJSON(base);
+    const data = withCurveGridsInPlace(meshToJSON(base)); // joined with others' records: each surface its own
     const taken = new Set<string>();
     const own = (d: MeshParts) => [...d.vertices, ...d.halfEdges, ...d.faces].map((e) => e.id);
     for (const id of own(data)) taken.add(id);
     for (const extra of extras) {
-        const part = rekeyTaken(meshToJSON(extra), taken, own);
+        const part = rekeyTaken(withCurveGridsInPlace(meshToJSON(extra)), taken, own);
         for (const id of own(part)) taken.add(id);
         // Element by element: a spread push of a large mesh passes the
         // engine's argument limit.

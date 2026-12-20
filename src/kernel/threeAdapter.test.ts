@@ -1,9 +1,11 @@
 /** The `./three` entry (ADR-132 §4): kernel values to three.js classes and a frame to geometry. */
 import { describe, expect, it } from 'vitest';
 import { Box3, Matrix4 as ThreeMatrix4, Quaternion as ThreeQuaternion, Vector3 as ThreeVector3 } from 'three';
-import { HalfEdgeMesh, draw, kernelTessellation, loadKernel, meshVerbContext } from './index';
+import { draw, loadKernel } from './index';
 import { Matrix4, Vector3 } from './math';
 import { edgesToBufferGeometry, facesToBufferGeometry, toThreeBox3, toThreeMatrix4, toThreeQuaternion, toThreeVector3 } from './three';
+import { kernelTessellation, meshVerbContext } from '../core/kernelApi';
+import { HalfEdgeMesh } from '../core/half-edge/HalfEdgeMesh';
 
 describe('@commonplace-technologies/kernel/three', () => {
     it('converts kernel values to three.js classes', () => {

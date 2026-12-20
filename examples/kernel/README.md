@@ -28,7 +28,7 @@ What to look for:
   faces stay on the panel's own surfaces, so every face still lays flat.
 - **Each step commits or refuses.** A step is a verb of the package, the one
   the host's tool calls on commit, with the postcondition gate on. It either
-  leaves a mesh the validator accepts, or returns `refused [code] message`
+  leaves a model the validator accepts, or returns `refused [code] message`
   and the model as it was. `unfold` with `exactOnly` refuses a face that
   would have to stretch to lie flat, rather than approximating it.
 
@@ -55,19 +55,19 @@ What to look for:
 
 - **Each step commits or refuses.** A step is a verb of the package, the one
   the host's tool calls on commit, with the postcondition gate on. It either
-  leaves a mesh the validator accepts, or returns `refused [code] message`
+  leaves a model the validator accepts, or returns `refused [code] message`
   and the model as it was. Try a part or a distance that should fail.
 - **Curved faces stay on their surfaces.** The hole's wall is read as an
   exact face, not facets, and is still one after the cut. The line the STEP
   writer prints at the end counts faces and edges written `exact`, `fitted`
   and `skipped`.
-- **Undo is the mesh's own history.** `meshVerbContext(mesh)` gives the mesh
-  an undo stack; every verb is one step on it.
+- **Undo is the model's own history.** Every verb is one step on it;
+  `undo(model)` takes the last one back and `redo(model)` puts it again.
 - **The exact engine answers first.** The subtract prints which engine made
   its result and how many faces, if any, were left as flat facets.
 
 This script imports two packages by name and nothing else from this tree:
-`@commonplace-technologies/kernel` (the mesh, the verbs, validation, mass properties) and
+`@commonplace-technologies/kernel` (the model, the verbs, validation, mass properties) and
 `@commonplace-technologies/kernel-step` (`readStep`, `writeStep`). In this repository the
 names resolve to `src/kernel` and `src/kernel-step`; `npm run build:kernel`
 builds the packages themselves, and `npm run test:kernel-package` installs
@@ -94,14 +94,14 @@ npm run build:kernel-testbed  # static files in dist-kernel-testbed/
 
 A script is the body of an async function. `kernel`, `step` and `ifc` are
 the kernel, STEP and IFC packages, `file` is the file opened with Open file
-(its name and bytes, or null), `show(mesh, label?)` draws a mesh from the
+(its name and bytes, or null), `show(model, label?)` draws a model from the
 kernel's own tessellation, and `print(...)` writes a line. `showFlat(x, label?)` draws
 an `unfold()` pattern, a `paperModel()` (its first page) or a page of one,
 or an SVG string, in the Flat view beside the model (`testbed/flat.ts`;
 valley folds dashed, mountain folds dash-dot, rulings gray), and
 `download(name, data)` offers a file in Output. Under the view, each verb call
 is listed as it happens (committed, refused with its code and message, or a
-`dryRun` preview), and each mesh shown is described by its faces by surface
+`dryRun` preview), and each model shown is described by its faces by surface
 kind, its area and volume, and what the validator says. An error names the
 script line it came from.
 
@@ -114,12 +114,12 @@ completion and hover show the API's JSDoc. Type errors never stop a run.
 no type errors, as the editor checks them.
 
 A click in the view picks a face, edge or corner through the worker
-(`kernelQuery(mesh).pickEdge` / `pickFace`), and the Inspect tab shows what
-`kernelQuery` says of it, each answer under the call that reads it.
+(`query(model).pickEdge` / `pickFace`), and the Inspect tab shows what
+`query` says of it, each answer under the call that reads it.
 
 The script runs in a Web Worker (`testbed/run.worker.ts`), never in the
 page: a fresh worker per run, with the next one already loading the kernel.
-The worker owns the kernel and every mesh and sends the page only what it
+The worker owns the kernel and every model and sends the page only what it
 draws. Stop (or Esc) and the time limit (10 s, or 30 s or 60 s) terminate
 it, so a script that never returns cannot hang the page. The worker's
 Content Security Policy (`RUN_WORKER_CSP` in

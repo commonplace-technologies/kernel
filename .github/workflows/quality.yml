@@ -1,0 +1,82 @@
+# The release quality report (scripts/quality/README.md): correctness on
+# generated operations and on the model corpus, refusals by class, operation
+# time and peak memory on fixed external models, what interchange loses, and
+# what a developer meets.
+#
+# It runs when a GitHub release is published, and attaches the report to
+# that release as quality-<tag>.md and quality-<tag>.json. Run by hand from
+# the Actions tab, it reports on the tag or branch it is run from against
+# the release before it (or `since`), and keeps the report as the run's
+# artifact and job summary only.
+name: Quality report
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      since:
+        description: The release to compare with (empty = the last tag before this one)
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write   # to attach the report to the release
+      issues: read      # the fuzz hunt's run log and the refusal issues
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the release before, its records and its API surface
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Fetch NIST's test parts
+        run: node scripts/corpus/fetch.mjs nist
+      - name: Time and memory on fixed external models
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: node scripts/quality/measure.mjs --out "$RUNNER_TEMP/measures.json"
+      - name: What a developer meets
+        env:
+          TSX_TSCONFIG_PATH: config/tsconfig.app.json
+        run: node --import tsx scripts/quality/usability.ts > "$RUNNER_TEMP/usability.json"
+      - name: The report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ inputs.since }}
+          RELEASE: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          since=()
+          [ -n "$SINCE" ] && since=(--since "$SINCE")
+          node scripts/quality/report.mjs --release "$RELEASE" "${since[@]}" \
+            --measures "$RUNNER_TEMP/measures.json" --usability "$RUNNER_TEMP/usability.json" --out quality-report
+          cat quality-report/quality.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quality-report
+          path: |
+            quality-report/
+            ${{ runner.temp }}/measures.json
+            ${{ runner.temp }}/usability.json
+          retention-days: 90
+      - name: Attach the report to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cp quality-report/quality.md "quality-$TAG.md"
+          cp quality-report/quality.json "quality-$TAG.json"
+          gh release upload "$TAG" "quality-$TAG.md" "quality-$TAG.json" --clobber

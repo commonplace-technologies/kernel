@@ -69,7 +69,7 @@ describe('mergeTriangles', () => {
         const before = json(mesh);
         const r = await mergeTriangles(ctx, { entityIds: [[...mesh.faces.keys()][0]] });
         expect(r.ok).toBe(false);
-        expect(r.error).toEqual({ code: 'nothing-to-merge', message: MERGE_TRIANGLES_REASON });
+        expect(r.error).toEqual({ code: 'nothing-to-merge', message: MERGE_TRIANGLES_REASON, kind: 'geometry' });
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
     });
@@ -102,7 +102,7 @@ describe('mergeTrianglePair', () => {
         const before = json(mesh);
         const r = await mergeTrianglePair(ctx, { edgeId: boundary.id });
         expect(r.ok).toBe(false);
-        expect(r.error).toEqual({ code: 'not-a-triangle-pair', message: MERGE_PAIR_REASON });
+        expect(r.error).toEqual({ code: 'not-a-triangle-pair', message: MERGE_PAIR_REASON, kind: 'geometry' });
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
     });

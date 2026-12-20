@@ -17,7 +17,7 @@
  * @module
  */
 import type { SheetStock } from './SheetStock';
-import type { Refusal } from '../kernelShapes';
+import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type Said } from '../messages/say';
 
 type LibraryCode = 'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields' | 'not-a-library' | 'duplicate-id';
@@ -298,7 +298,7 @@ export function stockFaults(kind: StockKind) {
  * @internal
  */
 export function refusalOf<C extends string>(fault: Said<C>): { readonly ok: false; readonly error: Refusal<C> } {
-    return { ok: false, error: { code: fault.code, message: sentences(fault) } };
+    return { ok: false, error: { code: fault.code, message: sentences(fault), kind: refusalKind(fault.code) } };
 }
 
 /**
@@ -526,16 +526,3 @@ export function validateMaterialLibrary(json: unknown): {
     return { materials, errors };
 }
 
-/**
- * {@link validateMaterialLibrary}'s earlier name, kept until 0.3.0 (as
- * `./experimental` keeps the material names).
- * @deprecated Use {@link validateMaterialLibrary}: the same check, named for
- * what it does (it takes parsed JSON, not a file).
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export function readMaterialLibrary(json: unknown): ReturnType<typeof validateMaterialLibrary> {
-    return validateMaterialLibrary(json);
-}

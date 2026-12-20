@@ -5,9 +5,10 @@
  * themselves are in `verbs/verbCodes.ts`.
  * @internal
  */
+import { verbHost } from './commands/ModelHistory';
+import type { Model } from './Model';
 import type { FoldParams, FoldUpNetParams, LayOutNetParams, MarkCreaseParams } from './kernelApi';
 import type { FoldCurvedCreaseParams } from './kernelCurvedFold';
-import type { Mutable } from './kernelDryRun';
 import type { FoldLayersParams } from './kernelLayerFold';
 import type {
     CombineParams, DevelopParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawCircleParams, DrawCuboidParams,
@@ -61,6 +62,7 @@ import {
 } from './verbs/verbCodes';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
+import { misplacedAdjunctFault, type Mutable } from './kernelDryRun';
 import { operandFault, operandFaultText } from './kernelOperands';
 
 // --- Verbs -------------------------------------------------------------------
@@ -74,7 +76,7 @@ import { operandFault, operandFaultText } from './kernelOperands';
 export function invalidOperands<T>(issues: readonly { message: string }[]): Promise<VerbResultImpl<T, GeneralRefusalCode>> {
     const none = () => ({ vertices: [], halfEdges: [], faces: [] });
     const message = issues.map((i) => i.message).join(' ');
-    return Promise.resolve({ ok: false, error: { code: 'invalid-operands', message }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [] } });
+    return Promise.resolve({ ok: false, error: { code: 'invalid-operands', message, kind: 'operands' }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [], bodies: [] } });
 }
 
 /** Each verb's own refusal codes, by the name {@link canRun} takes. */
@@ -334,7 +336,7 @@ export type CanRunResult<C extends string = string> = {
   };
 
 /**
- * Would `verb` accept these operands? Runs the
+ * Would `verb` accept these operands in `model`? Runs the
  * checks the verb's commit runs first, on the same code: its chunks load,
  * the ids resolve, and its operand rules apply (Revolve's profile and
  * axis, Offset's curved-push and frame-inset rules, Loft's profiles and
@@ -352,10 +354,13 @@ export type CanRunResult<C extends string = string> = {
  * @experimental — stable-by target: 2027-Q2
  */
 export async function canRun<V extends KernelVerbName>(
-    ctx: MeshVerbContextImpl,
+    model: Model | MeshVerbContextImpl,
     verb: V,
     operands: CanRunOperands<V>,
 ): Promise<CanRunResult<RefusalCode<V>>> {
+    const ctx = verbHost(model);
+    const misplaced = misplacedAdjunctFault(verb, operands);
+    if (misplaced) return { ok: false, ...refusalFields('invalid-operands' as RefusalCode<V>, misplaced) };
     const bad = operandFault(verb, operands, { canRun: true });
     if (bad) return { ok: false, ...refusalFields('invalid-operands' as RefusalCode<V>, operandFaultText(bad, { formatDistance: ctx.formatDistance })) };
     const check = VERB_CHECKS[verb] as (ctx: MeshVerbContextImpl, params: CanRunOperands<V>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>;

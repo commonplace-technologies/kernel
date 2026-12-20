@@ -41,7 +41,8 @@
  * so the verbs draw on a curved wall as the tools do.
  * @internal
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
@@ -80,12 +81,12 @@ export type CurvedArcFallback = 'not-developable' | 'leaves-wall' | 'meets-face-
 
  */
 export const CURVED_ARC_FALLBACK_MESSAGES: Readonly<Record<CurvedArcFallback, string>> = {
-    'not-developable': sentences(say('not-developable#arc-fallback')),
-    'leaves-wall': sentences(say('leaves-wall#arc-fallback')),
-    'meets-face-edge': sentences(say('meets-face-edge#arc-fallback')),
-    'closes-loop': sentences(say('closes-loop#arc-fallback')),
-    'crosses-edge': sentences(say('crosses-edge#arc-fallback')),
-    degenerate: sentences(say('degenerate#arc-fallback')),
+    'not-developable': sentencesAtLoad(say('not-developable#arc-fallback')),
+    'leaves-wall': sentencesAtLoad(say('leaves-wall#arc-fallback')),
+    'meets-face-edge': sentencesAtLoad(say('meets-face-edge#arc-fallback')),
+    'closes-loop': sentencesAtLoad(say('closes-loop#arc-fallback')),
+    'crosses-edge': sentencesAtLoad(say('crosses-edge#arc-fallback')),
+    degenerate: sentencesAtLoad(say('degenerate#arc-fallback')),
 };
 
 /**

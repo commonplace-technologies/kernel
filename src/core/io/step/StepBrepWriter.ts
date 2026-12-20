@@ -16,18 +16,20 @@
  *
  * @module
  */
-import { type Matrix4, Vector3 } from '../../math/linear';
-import type { Face, HalfEdge, HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import type { ArcCurve } from '../../half-edge/EdgeCurve';
-import { tessellateHalfEdge } from '../../half-edge/EdgeTessellation';
-import { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '../../math/EllipseMath';
-import { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '../../half-edge/RadialRingCore';
-import { Part21Data, stepBool, stepList, stepReal } from '../Part21';
+import { type Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import type { Face, HalfEdge, HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import type { ArcCurve } from '@commonplace-technologies/kernel/step-support';
+import { tessellateHalfEdge } from '@commonplace-technologies/kernel/step-support';
+import { ellipsePrincipalForm, isEllipseCollapsed, pointOnEllipse } from '@commonplace-technologies/kernel/step-support';
+import { halfEdgesOfEdge, radialEdgeOpsOrNull, runsSameWay } from '@commonplace-technologies/kernel/step-support';
+import { Part21Data, stepBool, stepList, stepReal } from '@commonplace-technologies/kernel/step-support';
 import { BrepGeometry, type SurfaceGeom } from './BrepGeometry';
 import { transformNurbs, type Nurbs } from './StepNurbs';
-import { NURBS_COEFFICIENT_MATCH } from '../../math/tolerances/io';
-import type { ParametricTrimPiece } from '../../half-edge/ParametricTrim';
-import { isNurbsGridKind } from '../../half-edge/GridCarrier';
+import { NURBS_COEFFICIENT_MATCH } from '@commonplace-technologies/kernel/step-support';
+import type { ParametricTrimPiece } from '@commonplace-technologies/kernel/step-support';
+import { isNurbsGridKind } from '@commonplace-technologies/kernel/step-support';
+import type { FaceSource } from '@commonplace-technologies/kernel/step-support';
+import { largestStretch } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What one mesh came out as, and what the summary (D4) counts.
@@ -53,6 +55,21 @@ export interface StepBrepResult {
     skipped: Map<string, number>;
     /** Each written `ADVANCED_FACE` of a colored face, with its CSS color (D7). */
     styled: { item: string; color: string }[];
+    /**
+     * Faces among `faces.exact` whose surface was not the model's own
+     * (`FaceSource.ts`): fitted to a mesh (with the
+     * largest gap a face carries, in world units, 0 when none says), or a
+     * mesh's flat facets; and edges among `edges.exact` with such a face
+     * on a side.
+     */
+    sourced: { fitted: number; fittedGap: number; faceted: number; edges: number };
+    /**
+     * Each written `ADVANCED_FACE` whose face carries a source, with that
+     * source (its gap in file units) and whether it went into an open
+     * shell (a sheet) rather than a solid, for the file's user-defined
+     * attributes.
+     */
+    sources: { item: string; source: FaceSource; sheet: boolean }[];
 }
 
 /** @internal */
@@ -98,7 +115,10 @@ class BrepWriter {
     private paramContext: string | null = null;
     private readonly result: StepBrepResult = {
         solids: [], sheets: [], faces: { exact: 0, fitted: 0, skipped: 0 }, edges: { exact: 0, fitted: 0, sampled: 0 }, pcurves: 0, analytic: 0, offsetSurfaces: 0, worstFit: 0, skipped: new Map(), styled: [],
+        sourced: { fitted: 0, fittedGap: 0, faceted: 0, edges: 0 }, sources: [],
     };
+    /** The source of each written face item that has one, gap in file units. */
+    private readonly itemSources = new Map<string, FaceSource>();
 
     private readonly data: Part21Data;
     private readonly mesh: HalfEdgeMesh;
@@ -176,7 +196,7 @@ class BrepWriter {
         const dest = he.vertex;
         const c = he.curve;
         let geom: string;
-        let forward = true;
+        let forward = true, exact = true;
         if (c.type === 'line') {
             const a = origin.position.clone().applyMatrix4(this.m);
             const b = dest.position.clone().applyMatrix4(this.m);
@@ -214,6 +234,7 @@ class BrepWriter {
                 geom = this.bsplineCurve(e.nurbs);
             }
             this.result.edges[e.kind]++;
+            exact = e.kind === 'exact';
         }
         const start = forward ? origin : dest;
         const end = forward ? dest : origin;
@@ -227,6 +248,8 @@ class BrepWriter {
             const same = x === he || (x !== twin && (origin === dest ? this.sameWalk(x, he) : runsSameWay(x, he)));
             along.set(x, same ? forward : !forward);
         }
+        // An edge of a face fitted to a mesh, or of a mesh's facet, follows that face.
+        if (exact && halves.some((x) => x.face?.source)) this.result.sourced.edges++;
         const pcurves = he.tol !== undefined ? this.pcurves(along) : [];
         if (pcurves.length > 0) geom = this.data.add(`SURFACE_CURVE('',${geom},${stepList(pcurves)},.CURVE_3D.)`);
         const id = this.data.add(`EDGE_CURVE('',${this.vertex(start)},${this.vertex(end)},${geom},.T.)`);
@@ -387,11 +410,37 @@ class BrepWriter {
             for (const l of inner) bounds.push(this.data.add(`FACE_BOUND('',${l},.T.)`));
             if (surf.fitted) this.result.faces.fitted++;
             else this.result.faces.exact++;
+            if (!surf.fitted && face.source) this.countSourced(face.source);
             id = this.data.add(`ADVANCED_FACE('',${stepList(bounds)},${surf.id},${stepBool(surf.sense)})`);
             if (face.color) this.result.styled.push({ item: id, color: face.color });
+            if (face.source) this.itemSources.set(id, this.placedSource(face.source));
         }
         this.faceIds.set(face, id);
         return id;
+    }
+
+    /** `source` as written: its gap in file units. */
+    private placedSource(source: FaceSource): FaceSource {
+        if (source.gap === undefined) return { kind: source.kind };
+        return { kind: source.kind, gap: source.gap * (this.scale ?? largestStretch(this.m)) };
+    }
+
+    /** A solid's closed shell, or a sheet's open one, of written face items; noting the items' sources. */
+    private shell(items: readonly string[], closed: boolean): void {
+        if (closed) this.result.solids.push(this.data.add(`MANIFOLD_SOLID_BREP('',${this.data.add(`CLOSED_SHELL('',${stepList(items)})`)})`));
+        else this.result.sheets.push(this.data.add(`OPEN_SHELL('',${stepList(items)})`));
+        for (const item of items) {
+            const source = this.itemSources.get(item);
+            if (source) this.result.sources.push({ item, source, sheet: !closed });
+        }
+    }
+
+    /** A face written on a surface that came from a mesh, counted by where it came from. */
+    private countSourced(source: FaceSource): void {
+        const c = this.result.sourced;
+        if (source.kind === 'faceted') { c.faceted++; return; }
+        c.fitted++;
+        if (source.gap !== undefined) c.fittedGap = Math.max(c.fittedGap, source.gap * (this.scale ?? largestStretch(this.m)));
     }
 
     /**
@@ -409,6 +458,7 @@ class BrepWriter {
         const id = this.data.add(`ADVANCED_FACE('',${stepList(bounds)},${surf.id},${stepBool(!surf.sense)})`);
         this.reversedIds.set(face, id);
         if (face.color) this.result.styled.push({ item: id, color: face.color });
+        if (face.source) this.itemSources.set(id, this.placedSource(face.source));
         return id;
     }
 
@@ -460,12 +510,7 @@ class BrepWriter {
         for (const members of this.components(faces)) {
             const written = members.map((g) => this.face(g)).filter((id): id is string => id !== null);
             if (written.length === 0) continue;
-            if (written.length === members.length && this.isClosed(members)) {
-                const shell = this.data.add(`CLOSED_SHELL('',${stepList(written)})`);
-                this.result.solids.push(this.data.add(`MANIFOLD_SOLID_BREP('',${shell})`));
-            } else {
-                this.result.sheets.push(this.data.add(`OPEN_SHELL('',${stepList(written)})`));
-            }
+            this.shell(written, written.length === members.length && this.isClosed(members));
         }
     }
 
@@ -499,12 +544,7 @@ class BrepWriter {
                 items.push(id);
             }
             if (items.length === 0) continue;
-            if (complete) {
-                const shell = this.data.add(`CLOSED_SHELL('',${stepList(items)})`);
-                this.result.solids.push(this.data.add(`MANIFOLD_SOLID_BREP('',${shell})`));
-            } else {
-                this.result.sheets.push(this.data.add(`OPEN_SHELL('',${stepList(items)})`));
-            }
+            this.shell(items, complete);
         }
         this.writeShells(faces.filter((f) => !inCell.has(f)));
         return this.done();

@@ -196,8 +196,9 @@ function keptEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, o
  * both ends) when it is within `cap`. Declines (changing nothing) for a
  * wire, an edge with other uses, an edge whose two sides are one face, or
  * a face left with fewer than three edges.
+ * @internal
  */
-function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number): boolean {
+export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number): boolean {
     const t = h.twin;
     if (!t || !h.face || !t.face || h.face === t.face || edgeStoresRadialRing(h)) return false;
     if (!h.prev || !h.next || !t.prev || !t.next) return false;
@@ -238,8 +239,11 @@ function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Verte
     return true;
 }
 
-/** Each Bézier or arc of `halves` put on the vertices it now ends at, within `cap`. */
-function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
+/**
+ * Each Bézier or arc of `halves` put on the vertices it now ends at, within `cap`.
+ * @internal
+ */
+export function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
     const done = new Map<EdgeCurve, EdgeCurve>();
     for (const h of halves) {
         const c = h.curve;
@@ -281,7 +285,7 @@ function curveEndsOntoVertices(halves: readonly HalfEdge[], cap: number): void {
  * operand and as nothing on the other (fuzz hunt fb9ff3ce53: two crossed
  * cylinders tangent at a point, one's end cap through it, 7e-10 into each
  * other, a loop 5e-5 across). In other frames the same touch is read as a
- * line the solids touch along (`sew:line-contact`); either way the result
+ * line the solids touch along, kept as an unshared touch; here the result
  * would be pinched there (ADR-110 ruling 5: two pieces at a curved
  * tangency are refused). A real cut, however small, has a chord through
  * the other solid's inside; a line contact is longer, or a slit.

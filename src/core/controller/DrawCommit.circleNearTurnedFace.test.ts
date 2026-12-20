@@ -17,7 +17,8 @@ import {
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { Vector3 } from '../math/linear';
 import { validateMesh } from '../half-edge/MeshValidator';
-import { draw, meshVerbContext, MeshHistory } from '../../kernel';
+import { draw, MeshHistory } from '../../kernel';
+import { meshVerbContext } from '../kernelApi';
 
 beforeAll(() => {
     setMeshPostconditionGate(true);

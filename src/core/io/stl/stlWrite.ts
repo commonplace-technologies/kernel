@@ -2,14 +2,15 @@
  * Kernel bodies written as STL: every face's triangles, curved faces
  * within a chord tolerance of their surfaces, in the unit asked for.
  */
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '../../half-edge/MeshGLConverter';
-import { OWN_SIZE_DEVIATION } from '../../half-edge/RenderDeviation';
-import { METERS_PER_UNIT } from '../generated-import/ImportIR';
-import type { LengthUnit } from '../../kernelShapes';
-import { hypot3 } from '../../math/hypot';
-import type { Body } from '../../kernelShapes';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { stlWriteLedger } from '../writeLedger';
+import { halfEdgeToMeshGL, type MeshGLGridReport } from '@commonplace-technologies/kernel/step-support';
+import { OWN_SIZE_DEVIATION } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { placedMesh } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { stlWriteLedger } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlWriteOptions {
@@ -24,10 +25,10 @@ export interface StlWriteOptions {
 }
 
 /**
- * A body to write: the kernel's {@link Body}.
+ * A model to write, and where it stands.
  * @internal
  */
-export type StlWriteBody = Body;
+export type StlWriteBody = PlacedModel;
 
 /** @internal */
 export interface StlWriteResult {
@@ -37,16 +38,6 @@ export interface StlWriteResult {
     readonly bytes: Uint8Array;
     /** What went into the file, what changed on the way out, and what STL could not hold. */
     readonly ledger: readonly LedgerEntry[];
-    /**
-     * Triangles written.
-     * @deprecated Read `ledger`; this field goes in 0.3.0.
-     */
-    readonly triangles: number;
-    /**
-     * Faces that gave no triangles (a face that does not tessellate).
-     * @deprecated Read `ledger`; this field goes in 0.3.0.
-     */
-    readonly skippedFaces: number;
 }
 
 /** @internal */
@@ -59,11 +50,12 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
     for (const b of bodies) {
         // The kernel's print tessellation: every face over one shared sampling of the edges, so two faces meet
         // on the same points and the file closes where the body does (a face drawn on its own leaves cracks).
+        const mesh = placedMesh(b);
         const ids = new Map<string, number>();
         let n = 1;
-        for (const id of b.mesh.faces.keys()) ids.set(id, n++);
+        for (const id of mesh.faces.keys()) ids.set(id, n++);
         const report = { gridFaceIds: new Set<string>() } as MeshGLGridReport;
-        const soup = halfEdgeToMeshGL(b.mesh, 0, undefined, ids, report, deviation ?? OWN_SIZE_DEVIATION);
+        const soup = halfEdgeToMeshGL(mesh, 0, undefined, ids, report, deviation ?? OWN_SIZE_DEVIATION);
         const pos = report.positions ?? Array.from(soup.vertProperties);
         const drawn = new Set(soup.faceID ?? []);
         for (const k of ids.values()) if (!drawn.has(k)) skippedFaces++;
@@ -97,7 +89,7 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
             lines.push('    endloop', '  endfacet');
         }
         lines.push(`endsolid ${name}`, '');
-        return { ok: true, bytes: new TextEncoder().encode(lines.join('\n')), ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
+        return { ok: true, bytes: new TextEncoder().encode(lines.join('\n')), ledger: stlWriteLedger(count, skippedFaces, unit) };
     }
     const bytes = new Uint8Array(84 + 50 * count);
     const view = new DataView(bytes.buffer);
@@ -111,5 +103,5 @@ export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWrit
         for (let k = 0; k < 3; k++) view.setFloat32(base + 4 * k, n[k], true);
         for (let k = 0; k < 9; k++) view.setFloat32(base + 12 + 4 * k, corners[9 * t + k], true);
     }
-    return { ok: true, bytes, ledger: stlWriteLedger(count, skippedFaces, unit), triangles: count, skippedFaces };
+    return { ok: true, bytes, ledger: stlWriteLedger(count, skippedFaces, unit) };
 }

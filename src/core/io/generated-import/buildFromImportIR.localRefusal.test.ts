@@ -7,6 +7,7 @@
  * faceted fallback (9,338 facets), which was refused whole.
  */
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { buildDefinitions } from './buildFromImportIR';
 import type { ImportFace, ImportIR, Vec3 } from './ImportIR';
 import { validateMesh } from '../../half-edge/MeshValidator';
@@ -56,5 +57,18 @@ describe('buildDefinitions — open pieces are refused locally', () => {
         expect(b.refusedPieces).toEqual([]);
         expect(validateMesh(b.mesh!, '+1', { checkCoplanarFold: true })).toEqual([]);
         expect(b).toMatchObject({ unfolded: 1, builtFaces: 2 });
+    });
+
+    it('keeps rebuilding while faces are left out, however many rounds only unmerge them', () => {
+        // Six facets of ABC 0007 78764's faceted Part 1 (13,144 facets):
+        // a region stated twice, then a face refused for an edge running
+        // back along itself (rule 43), each found only once the one
+        // before is left out. Counting every rebuild, not every leave-out,
+        // ran out of rounds and refused the whole part.
+        const faces = JSON.parse(readFileSync(new URL('./buildFromImportIR.leaveOuts.fixture.json', import.meta.url), 'utf-8')) as ImportFace[];
+        const [b] = buildDefinitions(ir(faces), { allowOpen: true });
+        expect(b.status).toBe('built');
+        expect(b).toMatchObject({ twiceStated: 1, refusedPieces: [expect.objectContaining({ reason: 'validator', faces: 1 })] });
+        expect(validateMesh(b.mesh!, '+1')).toEqual([]);
     });
 });

@@ -26,14 +26,14 @@
  * `u0` and `u1` are one ruling (a full band).
  *
  * **Boxes.** Subdivision prunes with axis-aligned boxes that contain the
- * piece: the control hull for Bézier curves and rational patches (valid
- * because weights are positive), the chord box widened by the sagitta
- * for an arc of at most a quarter turn, the rails' boxes blended for a
- * rail pair (the surface is linear in `v`), and for a surface known only
- * through its point evaluator, the hull of a sample grid widened by the
- * bilinear-interpolation error bound `(δu²·|S_uu| + δv²·|S_vv|) / 8`,
- * with the second derivatives estimated from the samples' second
- * differences and doubled.
+ * piece: the control hull for Bézier curves, rational patches and the
+ * tangent developable's exact (6, 1) form (weights positive), the chord
+ * box widened by the sagitta for an arc of at most a quarter turn, the
+ * rails' boxes blended for a rail pair (linear in `v`). Boxed from
+ * samples, not conservative
+ * (https://github.com/commonplace-technologies/kernel/issues/665): rails
+ * and surfaces known only by a point evaluator (an offset surface among
+ * them), trim-rim and patch-intersection rails.
  *
  * Pure math: no mesh, no topology.
  * @internal
@@ -835,15 +835,15 @@ export function patchSurface(pieces: readonly PatchPiece[]): SurfaceEval {
 /**
  * A surface known through its point evaluator alone. Partials are central
  * finite differences (one-sided at the domain's edges); boxes are the
- * sampled bound of {@link sampledBox}. Used for the tangent-developable
- * kind (whose `S_s` the caller supplies exactly) and for an offset
- * surface that is not itself a rail pair.
+ * caller's conservative `box` padded by the rounding floor, else the
+ * estimate of {@link sampledBox}. Used for the tangent developable (whose
+ * `S_s` and boxes the caller supplies exactly) and {@link offsetSurface}.
  * @internal
  */
 export function sampledSurface(
     point: (u: number, v: number) => Vector3,
     domain: { u0: number; u1: number; v0: number; v1: number },
-    opts: { closedU?: boolean; sv?: (u: number, v: number) => Vector3; linearInV?: boolean } = {},
+    opts: { closedU?: boolean; sv?: (u: number, v: number) => Vector3; linearInV?: boolean; box?: (a0: number, a1: number, b0: number, b1: number) => Box3 } = {},
 ): SurfaceEval {
     const { u0, u1, v0, v1 } = domain;
     const scale = sampledScale(point, u0, u1, v0, v1);
@@ -862,7 +862,7 @@ export function sampledSurface(
     };
     const node = (a0: number, a1: number, b0: number, b1: number): SurfNode => ({
         u0: a0, u1: a1, v0: b0, v1: b1,
-        box: sampledBox(point, a0, a1, b0, b1, 6, opts.linearInV ? 1 : 6, floor),
+        box: opts.box ? padBox(opts.box(a0, a1, b0, b1), floor) : sampledBox(point, a0, a1, b0, b1, 6, opts.linearInV ? 1 : 6, floor),
         split: () => {
             // Through the middle, both ways (a chord alone reads zero
             // across a piece that closes on itself).

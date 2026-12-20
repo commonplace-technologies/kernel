@@ -16,11 +16,12 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { readStep } from '../stepApi';
 import { buildClassOf } from './Buildability';
 import { analyzeDevelopability } from './Developability';
+import { meshOf } from '../half-edge/ModelTable';
 
 async function curvedFaces(name: string): Promise<{ mesh: HalfEdgeMesh; faces: Face[] }> {
     const r = await readStep(new Uint8Array(readFileSync(`test-models/import/step/occt/${name}.step`)));
     if (!r.ok) throw new Error(`${name}: ${r.error.message}`);
-    const mesh = r.bodies[0].mesh;
+    const mesh = meshOf(r.bodies[0].model);
     return { mesh, faces: [...mesh.faces.values()].filter((f) => f.surface.kind === 'trimmed-patch' || f.surface.kind === 'nurbs-surface-bicubic' || f.surface.kind === 'trimmed-rail') };
 }
 

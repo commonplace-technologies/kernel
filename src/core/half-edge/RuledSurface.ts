@@ -37,6 +37,7 @@ import {
     selfLoopSenseIsAnchored } from './EdgeTessellation';
 import { MIN_RULED_RAIL_SAMPLES as MIN_RULED_SUBDIVISIONS, straightRailsFlat } from './StraightRails';
 import { closedArcRailsSameSense } from './ClosedRailSense';
+import { pinchedRulingPartial, railDerivativesCancel } from './RuledPinchedRuling';
 import { ruledChainRails, sampleRuledChain } from './RuledChain';
 import {
     hasRails,
@@ -337,10 +338,9 @@ function unorientedNormal(railA: HalfEdge, railB: HalfEdge, flipB: boolean, u: n
     // pairing is un-flipped — encoded by `flipB`: d(uB)/du = −1 when
     // flipped, +1 otherwise).
     const dUbDu = flipB ? -1 : 1;
-    const dSdu = new Vector3()
-        .addScaledVector(tanA, 1 - v)
-        .addScaledVector(tanB, v * dUbDu);
-
+    let dSdu = new Vector3().addScaledVector(tanA, 1 - v).addScaledVector(tanB, v * dUbDu);
+    // Rail derivatives that cancel (a pinched ruling) leave rounding: read one-sided (`RuledPinchedRuling.ts`).
+    if (railDerivativesCancel(dSdu, tanA.clone().multiplyScalar(1 - v), tanB.clone().multiplyScalar(v))) dSdu = pinchedRulingPartial(railA, railB, flipB, u, v) ?? dSdu;
     let normal = new Vector3().crossVectors(dSdu, dSdv);
     let len = normal.length();
     if (len < NORMAL_DEGENERACY_EPS) {

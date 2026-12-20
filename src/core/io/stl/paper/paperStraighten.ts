@@ -6,8 +6,8 @@
  * the slivers between the old border and the cut change hands. A run whose
  * slivers would leave their new chart's gap is left as it was.
  */
-import { RESOLUTION_REL } from '../../../math/tolerances/basis';
-import { hypot3 } from '../../../math/hypot';
+import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import type { Developable } from './paperSurface';
 import { projectTo } from './paperSurface';
 import { developChart } from './paperDevelop';

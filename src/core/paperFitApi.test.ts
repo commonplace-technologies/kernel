@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { paperFit } from './paperFitApi';
 import { unfold } from './kernelApi';
-import { validateMesh } from './half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import type { SurfaceFitPatch } from './surfaceFitApi';
+import { meshOf } from './half-edge/ModelTable';
+import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 
 type P = { x: number; y: number; z: number };
 
@@ -29,7 +31,7 @@ function boxSoup(a: number, b: number, c: number): SurfaceFitPatch {
     return { points, triangles };
 }
 
-function laysFlat(mesh: Parameters<typeof unfold>[0]): void {
+function laysFlat(mesh: HalfEdgeMesh): void {
     expect(validateMesh(mesh)).toEqual([]);
     expect(unfold(mesh, undefined, { exactOnly: true }).refused).toEqual([]);
 }
@@ -48,7 +50,7 @@ describe('paperFit', () => {
         expect(r.faceCount).toBe(1);
         expect(r.faceCount).toBe(1);
         expect(r.largestDistance).toBeLessThanOrEqual(0.01);
-        laysFlat(r.mesh);
+        laysFlat(meshOf(r.model));
     });
 
     it('welds a triangle soup box into six planes joined by glued seams', () => {
@@ -56,12 +58,14 @@ describe('paperFit', () => {
         if (!r.ok) throw new Error(r.error.message);
         expect(r.pieces.map((p) => p.surface.kind)).toEqual(Array(6).fill('plane'));
         expect(r.faceCount).toBe(6);
-        expect(r.largestDistance).toBeLessThan(1e-9);
+        // Measured at every point: the sheet is the box, so no more than the measure's margin.
+        expect(r.largestDistance).toBeLessThanOrEqual(r.distances.margin);
+        expect(r.distances.margin).toBeLessThanOrEqual(0.001 / 8);
         expect(r.leftOff).toBeUndefined();
         let glued = 0;
-        for (const h of r.mesh.halfEdges.values()) if (h.glued !== undefined) glued++;
+        for (const h of meshOf(r.model).halfEdges.values()) if (h.glued !== undefined) glued++;
         expect(glued).toBe(24);
-        laysFlat(r.mesh);
+        laysFlat(meshOf(r.model));
     });
 
     it('splits a bent sheet where the flat runs into the bend', () => {
@@ -81,8 +85,10 @@ describe('paperFit', () => {
         // Every triangle of the input is in a piece.
         const all = new Set(r.pieces.flatMap((p) => p.triangles));
         expect(all.size).toBe(bent.triangles.length);
-        expect(r.largestDistance).toBeLessThanOrEqual(0.005);
-        laysFlat(r.mesh);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.005 + r.distances.margin);
+        // The seam between the flat and the bend opens no wider than twice the gap.
+        expect(r.distances.seam).toBeLessThanOrEqual(2 * 0.005 + r.distances.margin);
+        laysFlat(meshOf(r.model));
     });
 
     it('leaves off a piece narrower than the gap, its neighbors\' sides beside it open', () => {
@@ -124,7 +130,77 @@ describe('paperFit', () => {
         const total = triangles.reduce((t, x) => t + areaOf(x), 0);
         expect(r.leftOff?.triangles).toEqual([triangles.length - 2, triangles.length - 1]);
         expect(r.leftOff?.area).toBeCloseTo((areaOf(triangles[triangles.length - 2]) + areaOf(triangles[triangles.length - 1])) / total, 9);
-        laysFlat(r.mesh);
+        // The chamfer, with its outline; leaving it off opens the closed box, and the box stays one sheet.
+        expect(r.leftOff?.pieces).toHaveLength(1);
+        const off = r.leftOff!.pieces[0];
+        expect(off.triangles).toEqual([triangles.length - 2, triangles.length - 1]);
+        expect(off.outline).toHaveLength(1);
+        expect(off.outline[0]).toHaveLength(4);
+        expect(off.opensHole).toBe(true);
+        expect(r.leftOff?.splitsSheet).toBe(false);
+        laysFlat(meshOf(r.model));
+        // Kept, it is a piece of its own.
+        const all = paperFit({ points, triangles }, { gap: 0.2, kinds: ['plane'], leaveOff: 'nothing' });
+        if (!all.ok) throw new Error(all.error.message);
+        expect(all.leftOff).toBeUndefined();
+        expect(new Set(all.pieces.flatMap((p) => p.triangles)).size).toBe(triangles.length);
+        expect(all.pieces).toHaveLength(7);
+        laysFlat(meshOf(all.model));
+    });
+
+    it('says when leaving a narrow piece off splits the sheet', () => {
+        // Two unit squares, one 0.5 above the other, joined by a ramp 0.1 wide at 45 degrees: the ramp is narrower
+        // than the gap of 0.12, so it is left off and the sheet falls in two; kept, the sheet is one.
+        const points: P[] = [], triangles: [number, number, number][] = [];
+        const fan = (q: [number, number, number][]): void => {
+            const k = points.length;
+            for (const p of q) points.push({ x: p[0], y: p[1], z: p[2] });
+            for (let i = 1; i + 1 < q.length; i++) triangles.push([k, k + i, k + i + 1]);
+        };
+        fan([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0.55, 1, 0], [0.45, 1, 0], [0, 1, 0]]);
+        fan([[0.45, 1, 0], [0.55, 1, 0], [0.55, 1.5, 0.5], [0.45, 1.5, 0.5]]);
+        fan([[0, 2.5, 0.5], [0, 1.5, 0.5], [0.45, 1.5, 0.5], [0.55, 1.5, 0.5], [1, 1.5, 0.5], [1, 2.5, 0.5]]);
+        const r = paperFit({ points, triangles }, { gap: 0.12, kinds: ['plane'] });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces).toHaveLength(2);
+        expect(r.leftOff?.pieces).toHaveLength(1);
+        expect(r.leftOff?.pieces[0].opensHole).toBe(false);
+        expect(r.leftOff?.splitsSheet).toBe(true);
+        const kept = paperFit({ points, triangles }, { gap: 0.12, kinds: ['plane'], leaveOff: 'nothing' });
+        if (!kept.ok) throw new Error(kept.error.message);
+        expect(kept.pieces).toHaveLength(3);
+        expect(kept.leftOff).toBeUndefined();
+    });
+
+    it('measures between the mesh\'s corners, not only at them', () => {
+        // A 24-sided prism whose corners lie on a cylinder of radius 100: the flat sides stand inside the cylinder
+        // through the corners by up to 100 (1 − cos 7.5°) ≈ 0.856, so no cylinder is nearer than half that, 0.428,
+        // to every point of the prism, however near it is at the corners.
+        const n = 24, rows = 4, points: P[] = [], triangles: [number, number, number][] = [];
+        for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) {
+            const a = (2 * Math.PI * i) / n;
+            points.push({ x: 100 * Math.cos(a), y: 100 * Math.sin(a), z: (100 * j) / rows });
+        }
+        for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) {
+            const a = j * n + i, b = j * n + ((i + 1) % n);
+            triangles.push([a, b, b + n], [a, b + n, a + n]);
+        }
+        const r = paperFit({ points, triangles }, { gap: 0.6 });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces).toHaveLength(1);
+        expect(r.pieces[0].surface.kind).toBe('cylinder');
+        expect(r.pieces[0].asTriangles).toBeUndefined();
+        expect(r.distances.fromMesh).toBeGreaterThanOrEqual(0.428 - r.distances.margin);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.6);
+        expect(r.largestDistance).toBe(Math.max(r.distances.fromMesh, r.distances.fromSheet));
+        // The rims: the sheet's open edges are circles, within the gap of the prism's polygons.
+        expect(r.distances.outline).toBeLessThanOrEqual(0.6);
+        laysFlat(meshOf(r.model));
+        // With a gap under 0.428 no cylinder holds it: each side is its own plane.
+        const flat = paperFit({ points, triangles }, { gap: 0.2 });
+        if (!flat.ok) throw new Error(flat.error.message);
+        expect(flat.pieces.every((p) => p.surface.kind === 'plane' || p.asTriangles)).toBe(true);
+        expect(flat.largestDistance).toBeLessThanOrEqual(0.2);
     });
 
     it('builds a plane piece with a hole as one face with an inner loop', () => {
@@ -136,10 +212,10 @@ describe('paperFit', () => {
         const r = paperFit(sheet, { gap: 0.001 });
         if (!r.ok) throw new Error(r.error.message);
         expect(r.pieces.filter((p) => p.asTriangles)).toEqual([]);
-        const holed = [...r.mesh.faces.values()].filter((f) => f.innerLoops.length > 0);
+        const holed = [...meshOf(r.model).faces.values()].filter((f) => f.innerLoops.length > 0);
         expect(holed).toHaveLength(1);
         expect(r.faceCount).toBe(r.pieces.length);
-        laysFlat(r.mesh);
+        laysFlat(meshOf(r.model));
     });
 
     it('builds a cylinder piece with a hole as one face with an inner loop', () => {
@@ -155,8 +231,8 @@ describe('paperFit', () => {
         expect(r.pieces.filter((p) => p.asTriangles)).toEqual([]);
         const cyl = r.pieces.filter((p) => p.surface.kind === 'cylinder' && p.triangles.length > 100);
         expect(cyl).toHaveLength(1);
-        expect([...r.mesh.faces.values()].filter((f) => f.innerLoops.length > 0)).toHaveLength(1);
-        laysFlat(r.mesh);
+        expect([...meshOf(r.model).faces.values()].filter((f) => f.innerLoops.length > 0)).toHaveLength(1);
+        laysFlat(meshOf(r.model));
     });
 
     it('builds a cone tip slit up to its apex as one face that unfolds exactly', () => {
@@ -176,8 +252,27 @@ describe('paperFit', () => {
         expect(r.pieces[0].surface.kind).toBe('cone');
         expect(r.pieces[0].asTriangles).toBeUndefined();
         expect(r.faceCount).toBe(1);
-        laysFlat(r.mesh);
+        laysFlat(meshOf(r.model));
     });
+
+    it('draws a wide cone piece\'s outline on the mesh, not across a stretch it thinned', () => {
+        // A square on a cone of half angle 80° (nearly flat), its near side 0.5 from the apex: that side turns
+        // about 127° round the axis. A face's side is a line in (angle, place along the generator), which there
+        // bows well off the chord between its ends, so thinning the outline must read the side as drawn.
+        const c = 1 / Math.tan((80 * Math.PI) / 180), gap = 0.02;
+        const m = grid((u, v) => { const x = 0.5 + 2 * u, y = -1 + 2 * v; return { x, y, z: c * Math.hypot(x, y) }; }, 12);
+        const r = paperFit(m, { gap });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.map((p) => p.surface.kind)).toEqual(['cone']);
+        expect(r.pieces[0].asTriangles).toBeUndefined();
+        // Before, the thinned near side stood 3.5 gaps off the mesh's outline.
+        expect(r.distances.outline).toBeLessThanOrEqual(gap);
+        expect(r.distances.fromMesh).toBeLessThanOrEqual(gap);
+        // The measure settles on this smooth curved piece: before, it stopped at a bound of about 3 gaps.
+        expect(r.distances.fromSheet).toBeLessThanOrEqual(gap);
+        expect(r.distances.margin).toBeLessThanOrEqual(gap / 8);
+        laysFlat(meshOf(r.model));
+    }, 60_000);
 
     it('holds to the kinds it is given', () => {
         const half = grid((u, v) => ({ x: Math.cos(u * Math.PI), y: Math.sin(u * Math.PI), z: v }), 24, 4);
@@ -186,8 +281,32 @@ describe('paperFit', () => {
         expect(r.pieces.length).toBeGreaterThan(1);
         expect(r.pieces.every((p) => p.surface.kind === 'plane')).toBe(true);
         expect(r.largestDistance).toBeLessThanOrEqual(0.02);
-        laysFlat(r.mesh);
+        laysFlat(meshOf(r.model));
     });
+
+    it('holds to the kinds it is given where a piece is flat', () => {
+        // Without 'plane', a flat side is a cylinder or cone bent too little to stand off it, not a plane.
+        for (const kinds of [['cylinder'], ['cone'], ['cylinder', 'cone']] as const) {
+            const r = paperFit(boxSoup(1, 1, 1), { gap: 0.001, kinds });
+            if (!r.ok) throw new Error(r.error.message);
+            expect(r.pieces).toHaveLength(6);
+            for (const p of r.pieces) {
+                expect(kinds).toContain(p.surface.kind);
+                expect(p.asTriangles).toBeUndefined();
+            }
+            expect(r.largestDistance).toBeLessThanOrEqual(0.001);
+            laysFlat(meshOf(r.model));
+        }
+        // A prism's flat sides, cones only.
+        const n = 48, rows = 4, points: P[] = [], triangles: [number, number, number][] = [];
+        for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) points.push({ x: 10 * Math.cos((2 * Math.PI * i) / n), y: 10 * Math.sin((2 * Math.PI * i) / n), z: j / rows });
+        const at = (j: number, i: number): number => j * n + (i % n);
+        for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) triangles.push([at(j, i), at(j, i + 1), at(j + 1, i + 1)], [at(j, i), at(j + 1, i + 1), at(j + 1, i)]);
+        const r = paperFit({ points, triangles }, { gap: 0.05, kinds: ['cone'] });
+        if (!r.ok) throw new Error(r.error.message);
+        expect(r.pieces.every((p) => p.surface.kind === 'cone')).toBe(true);
+        expect(r.largestDistance).toBeLessThanOrEqual(0.05);
+    }, 60_000);
 
     it('refuses a mesh it cannot read, and a gap that is not positive', () => {
         const none = paperFit({ points: [], triangles: [] }, { gap: 0.1 });
@@ -204,6 +323,7 @@ describe('paperFit', () => {
         const outside = paperFit({ points: half.points, triangles: [[0, 1, 99]] }, { gap: 0.1 });
         expect(!outside.ok && outside.error.code).toBe('invalid-mesh');
         expect(() => paperFit(half, { gap: 0 })).toThrow(RangeError);
+        expect(() => paperFit(half, { gap: 0.1, leaveOff: 'some' as 'nothing' })).toThrow(RangeError);
     });
 
     it('fails a mesh whose every piece is narrower than the gap', () => {

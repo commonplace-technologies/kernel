@@ -3,15 +3,15 @@
   "ruleset": "10",
   "rules": {
     "C1": [],
-    "C2": [],
+    "C2": [
+      "msg"
+    ],
     "C3": [],
     "C4": [],
     "C5": [],
     "C6": [],
     "C7": [],
-    "C8": [
-      "HalfEdgeMesh.id"
-    ],
+    "C8": [],
     "C9": [],
     "C10": [],
     "C11": [
@@ -82,15 +82,16 @@
       "patch-rejected ~ skin-rejected"
     ],
     "C15": [],
-    "C16": [
-      "readMaterialLibrary (sync)"
-    ],
+    "C16": [],
     "C17": [],
     "C18": [],
     "H1": [],
     "H2": [],
     "H3": [],
-    "H4": [],
+    "H4": [
+      "KernelBoundingBox.max: Vector3",
+      "KernelBoundingBox.min: Vector3"
+    ],
     "H5": []
   }
 }

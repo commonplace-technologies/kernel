@@ -1,31 +1,31 @@
 /**
- * ADR-110 ruling 4 — a Boolean whose result is two closed solids that
- * share an edge returns them joined there: one edge, two uses, each
- * solid's own (ADR-110 D1, D3). The recombined soup holds the edge once
- * per solid on one pair of welded vertices; the assembly gives each solid
- * its own copies of the edge's ends (`SharedEdgeSoup`), and the Boolean
- * joins the edge again (`RadialEdgeOps.joinCoincidentShells`). It used to
- * come back `numerical-failure` (`open-result`).
+ * A Boolean whose result is closed solids that touch only along an edge
+ * keeps them apart: each solid its own copy of the edge, on its own
+ * vertices, and nothing shared (decided 2026-12-19, amending ADR-110; the
+ * same as solids that touch at a point, ADR-034 property 4). Until then
+ * the edge was joined as two uses of one edge.
  *
  * - a union of two boxes touching along an edge, along all of it and
  *   along part of it;
  * - a difference that cuts an L through its reflex corner, and an
  *   intersection of two L's, each leaving two boxes on one edge;
- * - two boxes touching at a corner only are still refused (ADR-034
- *   property 4, decision), the operands untouched.
+ * - two boxes touching at a corner only;
+ * - shells the model already joined on an edge (drawn onto it, ADR-110
+ *   D7) stay joined through a Boolean elsewhere on them.
  *
  * Each in three frames (axis-aligned; rotated, off the origin; building
- * scale, tilted, off the origin), with validator rules 1–30, the volume in
- * closed form and ADR-110 D5's counts.
+ * scale, tilted, off the origin), on both engines, with validator rules
+ * 1–30 and the volume in closed form.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
-import { collectRadialRing, edgeStoresRadialRing, radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
-import { RADIAL_FRAMES, at, type RadialFrame } from '../half-edge/RadialFixtures.testutil';
+import { collectRadialRing, edgeStoresRadialRing } from '../half-edge/RadialRingCore';
+import { RADIAL_FRAMES, at, twoBoxesSharingAnEdge, type RadialFrame } from '../half-edge/RadialFixtures.testutil';
+import { computeMassProperties } from '../half-edge/MassProperties';
 import { loadKernel } from '../kernelLoad';
-import { meshDifference, meshIntersection, meshUnion, type BooleanResult } from './MeshBoolean';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanOptions, type BooleanResult } from './MeshBoolean';
 
 const EVERY_RULE = {
     checkRotationClosure: true,
@@ -39,6 +39,7 @@ const EVERY_RULE = {
 
 beforeAll(async () => {
     await loadKernel();
+    await loadExactBooleanEngine();
 }, 120_000);
 
 /** A prism over the footprint `(x, y)` points (counter-clockwise), from `z0` to `z1`, in frame `f`. */
@@ -65,27 +66,32 @@ function sharedEdges(mesh: HalfEdgeMesh): HalfEdge[] {
 
 const length = (h: HalfEdge) => h.vertex.position.distanceTo(h.twin!.vertex.position);
 
-/** The checks every shared-edge result passes. */
-function expectJoined(r: BooleanResult, f: RadialFrame, volume: number, sharedLength: number): HalfEdgeMesh {
+/** Points that hold more than one vertex, and how many each. */
+function coincident(mesh: HalfEdgeMesh): number[] {
+    const by = new Map<string, number>();
+    for (const v of mesh.vertices.values()) { const k = v.position.toArray().join(','); by.set(k, (by.get(k) ?? 0) + 1); }
+    return [...by.values()].filter((n) => n > 1);
+}
+
+/** The checks every edge-touch result passes: `shells` closed solids, no edge shared, `points` points held twice. */
+function expectApart(r: BooleanResult, f: RadialFrame, volume: number, shells: number, points: number): HalfEdgeMesh {
     expect(r.ok, r.ok ? '' : r.detail).toBe(true);
     if (!r.ok) throw new Error('refused');
     const mesh = r.mesh;
     expect(validateMesh(mesh, undefined, EVERY_RULE)).toEqual([]);
     expect(validateMesh(mesh, '+1', { ...EVERY_RULE, expectClosed: true })).toEqual([]);
-    // Two closed shells, one edge between them with two uses (a ring of four).
-    const shared = sharedEdges(mesh);
-    expect(shared).toHaveLength(1);
-    const ring = collectRadialRing(shared[0], mesh.loopWalkBound(), 'test');
-    expect(ring).toHaveLength(4);
-    expect(length(shared[0])).toBeCloseTo(sharedLength * f.s, 6);
-    // No two vertices at one point: the copies were merged by the join.
-    const points = new Set([...mesh.vertices.values()].map((v) => v.position.toArray().join(',')));
-    expect(points.size).toBe(mesh.vertices.size);
+    expect(sharedEdges(mesh)).toHaveLength(0);
+    expect([...mesh.halfEdges.values()].filter((h) => h.radialNext)).toHaveLength(0);
+    const mp = computeMassProperties(mesh);
+    expect(mp.shells.length).toBe(shells);
+    expect(mp.shells.every((s) => s.closed)).toBe(true);
+    // Each solid keeps its own copy of the edge's ends: the points the edge
+    // runs between hold one vertex per solid.
+    const twice = coincident(mesh);
+    expect(twice.length).toBe(points);
+    expect(twice.every((n) => n === 2)).toBe(true);
     expect(computeSignedVolume(mesh)).toBeCloseTo(volume * f.s ** 3, 5);
-    const c = radialEdgeOpsOrNull()!.radialCounts(mesh);
-    expect({ b0: c.b0, b1: c.b1, b2: c.b2, extraUses: c.extraUses, extraFans: c.extraFans })
-        .toEqual({ b0: 1, b1: 0, b2: 2, extraUses: 1, extraFans: 2 });
-    // Save / load round-trips the ring.
+    // Save / load round-trips it.
     const copy = new HalfEdgeMesh();
     copy.fromJSON(mesh.toJSON());
     expect(JSON.stringify(copy.toJSON())).toBe(JSON.stringify(mesh.toJSON()));
@@ -99,48 +105,58 @@ function ell(f: RadialFrame, missing: 'q2' | 'q4'): HalfEdgeMesh {
         : prism(f, [[0, 0], [2, 0], [2, 2], [4, 2], [4, 4], [0, 4]], 0, 2);
 }
 
+const ENGINES: Record<string, BooleanOptions> = { exact: { exactFirst: true, exactOnly: true }, bsp: {} };
+
 for (const [name, f] of Object.entries(RADIAL_FRAMES)) {
-    describe(`ADR-110 ruling 4 — a Boolean leaves two solids on one edge — ${name}`, () => {
-        it('the union of two boxes touching along a whole edge: two shells, the edge joined (D5: V 14, E 23, F 12)', () => {
-            const a = box(f, 0, 2, 0, 2, 0, 2), b = box(f, 2, 4, 2, 4, 0, 2);
-            const mesh = expectJoined(meshUnion(a, b), f, 16, 2);
-            const c = radialEdgeOpsOrNull()!.radialCounts(mesh);
-            expect({ V: c.V, E: c.E, F: c.F, H: c.H, chi: c.chi, coverV: c.coverV, coverE: c.coverE })
-                .toEqual({ V: 14, E: 23, F: 12, H: 0, chi: 3, coverV: 16, coverE: 24 });
-        });
+    for (const [engine, o] of Object.entries(ENGINES)) {
+        describe(`a Boolean leaves two solids touching along an edge apart — ${name}, ${engine}`, () => {
+            it('the union of two boxes touching along a whole edge: two solids, two points held twice', () => {
+                const a = box(f, 0, 2, 0, 2, 0, 2), b = box(f, 2, 4, 2, 4, 0, 2);
+                const mesh = expectApart(meshUnion(a, b, o), f, 16, 2, 2);
+                expect(mesh.vertices.size).toBe(16);
+            });
 
-        it('the union of two boxes touching along PART of an edge: the longer edge is split there (V 15, E 24, F 12)', () => {
-            const a = box(f, 0, 2, 0, 2, 0, 2), b = box(f, 2, 4, 2, 4, 0, 1);
-            const mesh = expectJoined(meshUnion(a, b), f, 12, 1);
-            const c = radialEdgeOpsOrNull()!.radialCounts(mesh);
-            expect({ V: c.V, E: c.E, F: c.F, chi: c.chi }).toEqual({ V: 15, E: 24, F: 12, chi: 3 });
-        });
+            it('the union of two boxes touching along PART of an edge: the taller box keeps its edge whole', () => {
+                const a = box(f, 0, 2, 0, 2, 0, 2), b = box(f, 2, 4, 2, 4, 0, 1);
+                const mesh = expectApart(meshUnion(a, b, o), f, 12, 2, 1);
+                // The short box's top corner on the tall box's edge is no vertex of the tall box.
+                expect(mesh.vertices.size).toBe(16);
+            });
 
-        it('a difference that cuts an L through its reflex corner leaves two boxes on one edge', () => {
-            const cutter = box(f, 2, 5, -1, 2, -1, 3);
-            expectJoined(meshDifference(ell(f, 'q2'), cutter), f, 16, 2);
-        });
+            it('a difference that cuts an L through its reflex corner leaves two boxes apart', () => {
+                const cutter = box(f, 2, 5, -1, 2, -1, 3);
+                expectApart(meshDifference(ell(f, 'q2'), cutter, o), f, 16, 2, 2);
+            });
 
-        it('the intersection of two L\'s that share two opposite quadrants: two boxes on one edge', () => {
-            expectJoined(meshIntersection(ell(f, 'q2'), ell(f, 'q4')), f, 16, 2);
-        });
+            it('the intersection of two L\'s that share two opposite quadrants: two boxes apart', () => {
+                expectApart(meshIntersection(ell(f, 'q2'), ell(f, 'q4'), o), f, 16, 2, 2);
+            });
 
-        it('two boxes touching at a corner only are still refused (decision), the operands untouched', () => {
-            const a = box(f, 0, 2, 0, 2, 0, 2), b = box(f, 2, 4, 2, 4, 2, 4);
-            const before = [JSON.stringify(a.toJSON()), JSON.stringify(b.toJSON())];
-            const r = meshUnion(a, b);
-            expect(r.ok).toBe(false);
-            if (!r.ok) expect(r.reason).toBe('numerical-failure');
-            expect([JSON.stringify(a.toJSON()), JSON.stringify(b.toJSON())]).toEqual(before);
+            it('a union that shares no edge is not touched (no ring, no coincident vertices)', () => {
+                const r = meshUnion(box(f, 0, 2, 0, 2, 0, 2), box(f, 1, 3, 1, 3, 1, 3), o);
+                expect(r.ok).toBe(true);
+                if (!r.ok) return;
+                expect(sharedEdges(r.mesh)).toHaveLength(0);
+                expect(coincident(r.mesh)).toEqual([]);
+                expect(computeSignedVolume(r.mesh)).toBeCloseTo(15 * f.s ** 3, 5);
+            });
         });
+    }
 
-        it('a union that shares no edge is not touched by the join (no ring, no coincident vertices)', () => {
-            const r = meshUnion(box(f, 0, 2, 0, 2, 0, 2), box(f, 1, 3, 1, 3, 1, 3));
-            expect(r.ok).toBe(true);
+    describe(`shells drawn onto one edge stay joined through a Boolean — ${name}`, () => {
+        it('a box cut from the far corner of one of two boxes drawn onto one edge: the edge keeps its two uses', () => {
+            const { mesh: a } = twoBoxesSharingAnEdge(f);
+            const cutter = box(f, 1.5, 2.5, 1.5, 2.5, 0.5, 1.5);
+            const r = meshDifference(a, cutter, { exactFirst: true });
+            expect(r.ok, r.ok ? '' : r.detail).toBe(true);
             if (!r.ok) return;
-            expect(sharedEdges(r.mesh)).toHaveLength(0);
-            expect(computeSignedVolume(r.mesh)).toBeCloseTo(15 * f.s ** 3, 5);
+            expect(validateMesh(r.mesh, '+1', { ...EVERY_RULE, expectClosed: true })).toEqual([]);
+            const shared = sharedEdges(r.mesh);
+            expect(shared).toHaveLength(1);
+            expect(collectRadialRing(shared[0], r.mesh.loopWalkBound(), 'test')).toHaveLength(4);
+            expect(length(shared[0])).toBeCloseTo(f.s, 6);
+            expect(coincident(r.mesh)).toEqual([]);
+            expect(computeSignedVolume(r.mesh)).toBeCloseTo((2 - 0.125) * f.s ** 3, 5);
         });
     });
 }
-

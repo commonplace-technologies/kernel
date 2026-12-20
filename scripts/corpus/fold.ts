@@ -5,13 +5,17 @@
  * kernel's Fold, and the sheet written back as a file the FOLD
  * specification allows.
  */
-import { HalfEdgeMesh, fold, kernelQuery, meshVerbContext, validate } from '@commonplace-technologies/kernel';
+import { fold, validate } from '@commonplace-technologies/kernel';
 import { readFold, writeFold, type FoldReadResult } from '@commonplace-technologies/kernel-fold';
 import type { StepOutcome } from './measure';
 // The state check reads where the kernel places a stored step, which no
 // public name gives: from the kernel's source, as this repository's own.
 import { placeStep, storedFoldSteps } from '../../src/core/folding/FoldSequence';
 import { largestPanel } from '../../src/core/folding/planFold';
+import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
+import { meshVerbContext } from '../../src/core/kernelApi';
+import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<FoldReadResult, { ok: true }>;
 type Doc = Record<string, unknown> & { file_frames?: Record<string, unknown>[] };
@@ -57,9 +61,9 @@ export async function readFoldCase(text: string): Promise<FoldCase | StepOutcome
 /** The import step: every face the file lists is a face of the sheet, and the sheet passes the validator. */
 export function foldImportStep(c: FoldCase): StepOutcome {
     const { doc, read } = c;
-    const faces = kernelQuery(read.mesh).faceIds().length;
+    const faces = kernelQuery(meshOf(read.model)).faceIds().length;
     const listed = Array.isArray(doc.faces_vertices) ? doc.faces_vertices.length : null;
-    const problems = validate(read.mesh, { expectClosed: false }).problems;
+    const problems = validate(meshOf(read.model), { expectClosed: false }).problems;
     const lost = read.ledger.filter((l) => l.effect === 'lost').length;
     const detail = `${faces} faces${listed !== null ? ` of ${listed} listed` : ' traced'}, ${read.foldStepCount} fold steps`;
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0].message.split(':')[0]}`, lost };
@@ -84,7 +88,7 @@ export function foldImportStep(c: FoldCase): StepOutcome {
 export async function foldStatesSteps(c: FoldCase): Promise<Record<string, StepOutcome>> {
     const { doc, read } = c;
     const out: Record<string, StepOutcome> = {};
-    const q0 = kernelQuery(read.mesh);
+    const q0 = kernelQuery(meshOf(read.model));
     const faceIds = q0.faceIds();
     const flat = new Map(q0.vertexIds().map((id) => [id, q0.position(id)!] as const));
     const stored = storedFoldSteps(q0, faceIds);
@@ -110,7 +114,7 @@ export async function foldStatesSteps(c: FoldCase): Promise<Record<string, StepO
                 }
             }
         }
-        const mesh = read.mesh.clone() as HalfEdgeMesh;
+        const mesh = meshOf(read.model).clone() as HalfEdgeMesh;
         const r = await fold(meshVerbContext(mesh), { faceIds, step: k + 1 });
         const key = `fold#${k + 1}`;
         // A step that is the sheet as it lies (a folded form that lies flat) is there already.
@@ -254,7 +258,7 @@ function hornRotation(X: readonly P3[], Y: readonly P3[]): number[][] {
  */
 export async function foldWriteStep(c: FoldCase): Promise<StepOutcome> {
     const { read } = c;
-    const w = writeFold(read.mesh, { units: 'mm' });
+    const w = writeFold(meshOf(read.model), { units: 'mm' });
     if (!w.ok) return { status: 'refused', detail: w.error.message };
     const doc = JSON.parse(w.text) as Doc;
     const problems = foldSpecProblems(doc);
@@ -262,12 +266,12 @@ export async function foldWriteStep(c: FoldCase): Promise<StepOutcome> {
     const back = await readFold(w.text);
     if (!back.ok) return { status: 'wrong', detail: `does not read back: ${back.error.message}` };
     const count = (r: Read) => {
-        const q = kernelQuery(r.mesh);
+        const q = kernelQuery(meshOf(r.model));
         return `${q.faceIds().length} faces, ${r.foldStepCount} steps`;
     };
     if (count(back) !== count(read)) return { status: 'wrong', detail: `read back as ${count(back)}, not ${count(read)}` };
     // Written again from the file read back: the same file.
-    const again = writeFold(back.mesh, { units: 'mm' });
+    const again = writeFold(meshOf(back.model), { units: 'mm' });
     if (!again.ok) return { status: 'wrong', detail: `read back, is not written again: ${again.error.message}` };
     if (again.text !== w.text) return { status: 'wrong', detail: 'read back and written again, is not the same file' };
     return { status: 'ok', detail: count(read) };

@@ -75,6 +75,7 @@ import {
 } from './FaceRetag';
 import { CRACK_WIDTH_IN_BANDS, resolveTJunctions, triangulateReconciled, type ReconciledPolygon } from './ResolveTJunctions';
 import { splitTouchingLoops } from './TouchingLoopSplit';
+import { zipRefitSpikes } from './RefitSpikes';
 import { createVertexWeld } from './VertexWeld';
 import { flatFinFragments } from './FlatFins';
 import { separateSharedEdges } from './SharedEdgeSoup';
@@ -135,10 +136,9 @@ export interface AssembleBrepOptions {
     /** Filled with what the re-fit did, when `refitCurvedFaces` ran. */
     refitReport?: TrimmedRailRefitReport;
     /**
-     * ADR-110 ruling 4 — `separated` is increased by the number of vertices
-     * the assembly gave each shell its own copy of, where the result's
-     * shells share an edge ({@link separateSharedEdges}). Zero means the
-     * shells share no edge, and the result needs no join.
+     * `separated` is increased by the number of vertices the assembly gave
+     * each shell its own copy of, where the result's shells touch along an
+     * edge ({@link separateSharedEdges}). Zero means no shells touch so.
      */
     sharedEdges?: { separated: number };
     /**
@@ -270,10 +270,10 @@ export function weldBooleanSoup(
     // linear tolerance collapsed (`mendFoldedEdges`).
     mendSourceFolds(positions, triVerts, triPoly, reconciled, (CRACK_WIDTH_IN_BANDS + 2) * weldEpsilon);
 
-    // ADR-110 ruling 4 — an edge the result's shells share is in the soup
-    // four times; each shell gets its own copy of that edge's ends, and
-    // the Boolean joins the edge again as two uses (`MeshBoolean`). A soup
-    // with no such edge is untouched.
+    // An edge the result's shells only touch along is in the soup four
+    // times; each shell gets its own copy of that edge's ends, and they
+    // stay apart (ADR-110 as amended 2026-12-19). A soup with no such
+    // edge is untouched.
     const separated = separateSharedEdges(positions, triVerts, weldEpsilon);
     return { weldEpsilon, reconciled, positions, triVerts, triPoly, separated };
 }
@@ -471,6 +471,8 @@ export function assembleBrep(
         // corners (a box corner on a cylinder's ruling): the touch is cut
         // here, as the merge's are (fuzz hunt d51db0e2ea, run 73).
         if (mergeCoplanar) splitTouchingLoops(mesh, weldEpsilon, composedFaceToInputFaceIds);
+        // It can also close a strip between a wall and an edge beside it to no width (`RefitSpikes.ts`).
+        if (mergeCoplanar) zipRefitSpikes(mesh, weldEpsilon);
     }
     if (options.sourceTags) carryBooleanFaceTags(mesh, composedFaceToInputFaceIds, registry, options.sourceTags, options.sourceColor);
     if (options.keepIds) {

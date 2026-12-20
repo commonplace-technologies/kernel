@@ -25,6 +25,8 @@ import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { kernelQuery } from './KernelQuery';
 import { computeMassProperties } from './MassProperties';
 import { validateMesh } from './MeshValidator';
+import { meshOf } from './ModelTable';
+import { modelOf } from '../Model';
 
 const OCCT = join(__dirname, '../../../test-models/import/step/occt');
 /** Files whose faces include doubly curved patches: Bézier octants, NURBS fillets, a lofted wall, a torus. */
@@ -40,7 +42,7 @@ const ctx = (m: HalfEdgeMesh) => meshVerbContext(m, new MeshHistory());
 async function load(name: string): Promise<HalfEdgeMesh> {
     const r = await readStep(new TextEncoder().encode(readFileSync(join(OCCT, `${name}.step`), 'latin1')));
     if (!r.ok) throw new Error(`${name}: not read`);
-    return r.bodies[0].mesh;
+    return meshOf(r.bodies[0].model);
 }
 
 /** The middle of a face's corners, and the size of the whole mesh. */
@@ -79,11 +81,11 @@ describe.each(FILES)('a carried patch: %s', (name) => {
         loaded.fromJSON(JSON.parse(JSON.stringify(m.toJSON())));
         expect(carriedFaces(loaded)).toHaveLength(n0);
         expect(Math.abs(volume(loaded) - 2 * v0) / v0).toBeLessThan(1e-9);
-        const w = writeStep([{ mesh: m }], { name: 'carried' });
-        expect(w.summary.faces).toMatchObject({ fitted: 0, skipped: 0 });
+        const w = writeStep([{ model: modelOf(m) }], { name: 'carried' });
+        expect(w.ledger.filter((e) => e.subject === 'faces' && e.effect !== 'kept')).toEqual([]);
         const back = await readStep(new TextEncoder().encode(w.text));
         expect(back.ok).toBe(true);
-        if (back.ok) expect(Math.abs(volume(back.bodies[0].mesh) - 2 * v0) / v0).toBeLessThan(1e-6);
+        if (back.ok) expect(Math.abs(volume(meshOf(back.bodies[0].model)) - 2 * v0) / v0).toBeLessThan(1e-6);
     }, 120_000);
 
     it('is cut exactly by a Boolean: the patch stays a patch, with no facets', async () => {

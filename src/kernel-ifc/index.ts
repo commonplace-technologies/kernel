@@ -10,5 +10,5 @@ export type {
     IfcValue,
 } from '../core/ifcApi';
 // The worker types are written once, beside readStep.
-export type { WorkerLike, Workers, WorkerScope } from '../core/workerApi';
+export type { WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/step-support';
 export type { IfcDocumentParts } from '../core/io/ifc/ifcDocument';

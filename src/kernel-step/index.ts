@@ -4,10 +4,10 @@
 // second copy. Each name is also in host code, which
 // `npm run check:api` keeps equal to the tags.
 export { readStep, serveStepReads, writeStep } from '../core/stepApi';
-export type { WorkerLike, Workers, WorkerScope } from '../core/workerApi';
+export type { WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/step-support';
 export type { ReadProgress, StepBody, StepBodyPlacement, StepReadOptions, StepReadResult, StepWriteOptions, StepWriteResult } from '../core/stepApi';
-export type { LedgerChoice, LedgerEffect, LedgerEntry, LedgerStage, Reversibility } from '../core/io/generated-import/ledger';
-export type { ReadSignal } from '../core/io/generated-import/readControl';
-export type { StepStats } from '../core/io/generated-import/readers/stepReader';
-export type { StepValidationCheck } from '../core/io/generated-import/stepBodies';
+export type { LedgerChoice, LedgerEffect, LedgerEntry, LedgerStage, Reversibility } from '@commonplace-technologies/kernel/step-support';
+export type { ReadSignal } from '@commonplace-technologies/kernel/step-support';
+export type { StepStats } from '@commonplace-technologies/kernel/step-support';
+export type { StepValidationCheck } from '@commonplace-technologies/kernel/step-support';
 export type { StepExportSummary } from '../core/io/step/StepExporter';

@@ -13,44 +13,48 @@ import * as m2 from '../core/analysis/Unfolding';
 import * as m3 from '../core/arrangement/ArrangementFaceSync';
 import * as m4 from '../core/bsp/ExactBoolean';
 import * as m5 from '../core/bsp/ExactBooleanWorkerHandler';
-import * as m6 from '../core/bsp/TrimmedRailDrill';
-import * as m7 from '../core/bsp/TrimmedRailSweep';
-import * as m8 from '../core/commands/CommandPasses';
-import * as m9 from '../core/commands/ReplayStep';
-import * as m10 from '../core/controller/ArcCurvedHost';
-import * as m11 from '../core/controller/CircleCurvedHost';
-import * as m12 from '../core/half-edge/CoincidentFaces';
-import * as m13 from '../core/half-edge/CommitImprint';
-import * as m14 from '../core/half-edge/CurvedSurfaceBuilders';
-import * as m15 from '../core/half-edge/DevelopedArcTrim';
-import * as m16 from '../core/half-edge/EditLaneImpl';
-import * as m17 from '../core/half-edge/EllipseDraw';
-import * as m18 from '../core/half-edge/FaceArea';
-import * as m19 from '../core/half-edge/FlipFaceGrain';
-import * as m20 from '../core/half-edge/JournalRestore';
-import * as m21 from '../core/half-edge/MassProperties';
-import * as m22 from '../core/half-edge/MeshDeltaReplay';
-import * as m23 from '../core/half-edge/OffsetCircle';
-import * as m24 from '../core/half-edge/PatchFill';
-import * as m25 from '../core/half-edge/PinchedLoops';
-import * as m26 from '../core/half-edge/PropagateGrain';
-import * as m27 from '../core/half-edge/RadialEdgeOps';
-import * as m28 from '../core/half-edge/RadialRing';
-import * as m29 from '../core/half-edge/RationalizeGrain';
-import * as m30 from '../core/half-edge/RestoreInPlace';
-import * as m31 from '../core/half-edge/RevolutionReconcile';
-import * as m32 from '../core/half-edge/ScopedValidation';
-import * as m33 from '../core/half-edge/SurfaceIntersectionImprint';
-import * as m34 from '../core/half-edge/Sweep';
-import * as m35 from '../core/half-edge/SweepReconcile';
-import * as m36 from '../core/half-edge/TJunctionHeal';
-import * as m37 from '../core/half-edge/TessellationCache';
-import * as m38 from '../core/half-edge/ToleranceOps';
-import * as m39 from '../core/half-edge/ToleranceRule';
-import * as m40 from '../core/math/CurveIntersectionSolver';
-import * as m41 from '../core/math/FaceFaceIntersection';
-import * as m42 from '../core/verbs/developableBrushStep';
-import * as m43 from '../core/verbs/offsetStep';
+import * as m6 from '../core/bsp/MeshBoolean';
+import * as m7 from '../core/bsp/TrimmedRailDrill';
+import * as m8 from '../core/bsp/TrimmedRailSweep';
+import * as m9 from '../core/commands/CommandPasses';
+import * as m10 from '../core/commands/ReplayStep';
+import * as m11 from '../core/controller/ArcCurvedHost';
+import * as m12 from '../core/controller/CircleCurvedHost';
+import * as m13 from '../core/half-edge/CoincidentFaces';
+import * as m14 from '../core/half-edge/CommitImprint';
+import * as m15 from '../core/half-edge/CurvedSurfaceBuilders';
+import * as m16 from '../core/half-edge/DevelopedArcTrim';
+import * as m17 from '../core/half-edge/EditLaneImpl';
+import * as m18 from '../core/half-edge/EllipseDraw';
+import * as m19 from '../core/half-edge/FaceArea';
+import * as m20 from '../core/half-edge/FlipFaceGrain';
+import * as m21 from '../core/half-edge/JournalRestore';
+import * as m22 from '../core/half-edge/MassProperties';
+import * as m23 from '../core/half-edge/MeshDeltaReplay';
+import * as m24 from '../core/half-edge/OffsetCircle';
+import * as m25 from '../core/half-edge/PatchFill';
+import * as m26 from '../core/half-edge/PinchedLoops';
+import * as m27 from '../core/half-edge/PropagateGrain';
+import * as m28 from '../core/half-edge/RadialEdgeOps';
+import * as m29 from '../core/half-edge/RadialRing';
+import * as m30 from '../core/half-edge/RationalizeGrain';
+import * as m31 from '../core/half-edge/RestoreInPlace';
+import * as m32 from '../core/half-edge/RevolutionReconcile';
+import * as m33 from '../core/half-edge/ScopedValidation';
+import * as m34 from '../core/half-edge/ShellOverlap';
+import * as m35 from '../core/half-edge/SurfaceIntersectionImprint';
+import * as m36 from '../core/half-edge/Sweep';
+import * as m37 from '../core/half-edge/SweepReconcile';
+import * as m38 from '../core/half-edge/TJunctionHeal';
+import * as m39 from '../core/half-edge/TessellationCache';
+import * as m40 from '../core/half-edge/ToleranceOps';
+import * as m41 from '../core/half-edge/ToleranceRule';
+import * as m42 from '../core/math/CurveIntersectionSolver';
+import * as m43 from '../core/math/FaceFaceIntersection';
+import * as m44 from '../core/messages/messagesEn';
+import * as m45 from '../core/verbs/developableBrushStep';
+import * as m46 from '../core/verbs/offsetStep';
+import * as m47 from '../core/verbs/uniteMadeShells';
 
 holdKernelParts([
     m0,
@@ -97,4 +101,8 @@ holdKernelParts([
     m41,
     m42,
     m43,
+    m44,
+    m45,
+    m46,
+    m47,
 ]);

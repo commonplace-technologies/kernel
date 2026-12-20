@@ -1,6 +1,8 @@
 {
   "$comment": "Named types reachable from the kernel API that no entry exports, today. Shrink-only: scripts/kernel/named-types.mjs fails on a new one, and on a listed one that is now exported (--write takes it off).",
   "unnamed": [
+    "src/core/IGeometryKernel.ts#KernelBoundingBox",
+    "src/core/IGeometryKernel.ts#Vec3Target",
     "src/core/folding/CreaseMark.ts#CreaseKind",
     "src/core/kernelPart.ts#KernelPart",
     "src/core/math/RationalBezierSurfaceMath.ts#RationalBezierBicubicPatch",

@@ -65,17 +65,16 @@ export const BOOLEANS_EN = {
     'self-crossing.hint#revolve': { message: 'Move the axis so that no two points of the profile lie at the same height and distance from it.' },
     'self-crossing.hint#developableBrush': { message: 'Draw the two rails so they do not wind around each other.' },
     // A Boolean refused (MeshBoolean, BooleanGroups).
-    'boolean.join-loading': {
-        message: 'The result shares an edge between two solids, and the part of the kernel that joins them is still loading.',
-        detail: 'Try again in a moment.',
-    },
     'boolean.no-faces': { message: 'One of the selected solids has no faces.' },
     'boolean.untessellated': { message: 'A selected solid could not be turned into triangles for the operation.' },
     'boolean.failed': { message: 'These solids could not be combined, so the model was left unchanged.' },
     'boolean.exact-refused': {
-        message: 'The exact Boolean refused these solids ({$why}).',
-        note: 'why: the exact engine\'s refusal code, as stage:reason (for example imprint:stand-in). A code, not words: leave it as it is. It moves to the refusal\'s params with 0.2.0.',
-        params: { why: 'id' },
+        message: 'The kernel could not work out exactly where these solids meet, so the model was left unchanged.',
+        detail: 'Move one of them slightly and try again.',
+    },
+    'boolean.loading': {
+        message: 'The part of the kernel that combines solids is still loading.',
+        detail: 'Try again in a moment.',
     },
     'boolean.still-faceted': {
         message: '.input {$count :number} .match $count 1 {{One face of a curved surface would be left as facets.}} * {{{$count} faces of curved surfaces would be left as facets.}}',
@@ -106,10 +105,6 @@ export const BOOLEANS_EN = {
     'boolean.sliver': {
         message: 'One of these solids only grazes the other here, by less than the kernel can tell apart at this size, so the solids could not be combined and the model was left unchanged.',
         detail: 'Move one of them so they overlap by more, or not at all, and try again.',
-    },
-    'boolean.narrow-face': {
-        message: 'One of these solids has a step or sliver narrower than the kernel can tell apart at this size, and the other solid crosses it, so the solids could not be combined and the model was left unchanged.',
-        detail: 'Push the narrow face flush or further, or move one solid so the other does not cross it, and try again.',
     },
     'boolean.self-crossing-operand': {
         message: "This solid's surface passes through or folds onto itself, so it does not bound one volume and cannot be cut.",

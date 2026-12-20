@@ -8,6 +8,7 @@ import type { RevolutionRecord } from './RevolutionRecord';
 import type { LoftRailRecord, LoftResample } from './LoftResample';
 import type { SweepRecord } from './SweepRecord';
 import type { PatchFillRecord } from './PatchFillRecord';
+import { NO_CARRIERS, type CarrierTable } from './CarrierTable';
 
 /**
  * The feature-history records of one mesh. Each map is empty for a mesh
@@ -41,4 +42,11 @@ export class MeshHistoryRecords {
      * (`PatchFillRecord.ts`), keyed by face id.
      */
     patchFills: Map<string, PatchFillRecord> = new Map();
+    /**
+     * The carriers of the flat faces and drawn lines, for names that
+     * survive splits and merges (`CarrierTable.ts`). Replaced, never
+     * written into, by the sync after each edit (`CarrierSync.ts`).
+     * @internal
+     */
+    carriers: CarrierTable = NO_CARRIERS;
 }

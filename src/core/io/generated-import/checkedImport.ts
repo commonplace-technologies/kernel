@@ -16,6 +16,7 @@ import { buildDefinitionsStreamed, type BuildShare, type ReadTicker } from './re
 import { loadDevelopedArcEvaluator } from '../../half-edge/DevelopedArcCore';
 import { loadToleranceOps } from '../../half-edge/EntityTolerance';
 import { hypot3 } from '../../math/hypot';
+import { sampledFallback } from './sampledFallback';
 
 /**
  * The Rhino face counts {@link buildCheckedThreeDm} words its ledger
@@ -80,7 +81,7 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number, extentMe
     const tol = oracleTolerance(read, { absoluteTolerance });
     const close = hypot3(tol, tol, tol);
     const fallbackOf = (h: ImportShell): ImportShell => {
-        const fallback = collapseShortSides(h.fallback, close, 0).filter((f) => ![f.outer, ...(f.holes ?? [])].some((l) => badLoop(l, tol)));
+        const fallback = collapseShortSides(sampledFallback(h), close, 0).filter((f) => ![f.outer, ...(f.holes ?? [])].some((l) => badLoop(l, tol)));
         return { ...h, fallback };
     };
     const ir: ImportIR = faceted.size

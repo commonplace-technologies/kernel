@@ -5,11 +5,17 @@
  */
 import { describe, expect, it } from 'vitest';
 import { kernelQuery, loadMassProperties } from './half-edge/KernelQuery';
-import { validateMesh } from './half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readFileSync } from 'node:fs';
 import { readStl, writeStl } from './stlApi';
 import { readStep } from './stepApi';
 import { binaryStl, box, cylinder, sphere, torus } from './io/stl/stlShapes.testutil';
+import { meshOf } from './half-edge/ModelTable';
+
+/** Triangles in an STL file, binary or ASCII. */
+const trianglesIn = (bytes: Uint8Array): number => (new TextDecoder().decode(bytes.slice(0, 6)) === 'solid '
+    ? new TextDecoder().decode(bytes).match(/facet normal/g)?.length ?? 0
+    : new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true));
 
 type Tri = Parameters<typeof binaryStl>[0][number];
 
@@ -31,8 +37,8 @@ const volumeOf = async (bytes: Uint8Array, options: Parameters<typeof readStl>[1
     await loadMassProperties();
     let volume = 0;
     for (const b of r.bodies) {
-        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-        volume += kernelQuery(b.mesh)?.massProperties()?.volume ?? 0;
+        expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+        volume += kernelQuery(meshOf(b.model))?.massProperties()?.volume ?? 0;
     }
     return { r, volume };
 };
@@ -127,12 +133,12 @@ describe('writeStl', () => {
         const first = await volumeOf(binaryStl(cylinder(10, 50)));
         for (const ascii of [false, true]) {
             const w = writeStl(first.r.ok ? first.r.bodies : [], { ascii });
-            expect(w.skippedFaces).toBe(0);
-            expect(w.triangles).toBeGreaterThan(32);
+            expect(w.ledger.filter((e) => e.effect === 'lost' && e.subject === 'faces')).toEqual([]);
+            expect(trianglesIn(w.bytes)).toBeGreaterThan(32);
             // The ledger says what STL could not hold, and leaves out no face.
             expect(w.ok).toBe(true);
             expect(w.ledger.map((e) => [e.effect, e.subject])).toEqual([['changed', 'faces'], ['lost', 'surfaces'], ['kept', 'units']]);
-            expect(w.ledger[0].detail).toBe(`Written as ${w.triangles} triangles; curved faces lie within the chord tolerance of their surfaces.`);
+            expect(w.ledger[0].detail).toBe(`Written as ${trianglesIn(w.bytes)} triangles; curved faces lie within the chord tolerance of their surfaces.`);
             expect(w.ledger[2].detail).toBe('Lengths are written in millimeters.');
             if (ascii) expect(new TextDecoder().decode(w.bytes.slice(0, 6))).toBe('solid ');
             const again = await volumeOf(w.bytes);
@@ -145,16 +151,16 @@ describe('writeStl', () => {
         const first = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])));
         const bodies = first.r.ok ? first.r.bodies : [];
         // Moved 1 m along x, written in meters.
-        const moved = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1] })), { units: 'm' });
+        const moved = writeStl(bodies.map((b) => ({ model: b.model, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1] })), { units: 'm' });
         const view = new DataView(moved.bytes.buffer);
-        expect(moved.triangles).toBe(12);
+        expect(trianglesIn(moved.bytes)).toBe(12);
         for (let t = 0; t < 12; t++) for (let k = 0; k < 3; k++) expect(view.getFloat32(84 + 50 * t + 12 + 12 * k, true)).toBeGreaterThanOrEqual(1 - 1e-6);
         const back = await volumeOf(moved.bytes, { units: 'm' });
         // Float32 at 1 m holds a millimeter part to about 6e-8 m: a few parts in 1e5 of its volume.
         expect(back.volume / 6e-9 - 1).toBeCloseTo(0, 3);
         const cyl = await volumeOf(binaryStl(cylinder(10, 50)));
-        const coarse = writeStl(cyl.r.ok ? cyl.r.bodies : []).triangles;
-        const fine = writeStl(cyl.r.ok ? cyl.r.bodies : [], { maxDeviation: 0.001 }).triangles;
+        const coarse = trianglesIn(writeStl(cyl.r.ok ? cyl.r.bodies : []).bytes);
+        const fine = trianglesIn(writeStl(cyl.r.ok ? cyl.r.bodies : [], { maxDeviation: 0.001 }).bytes);
         expect(fine).toBeGreaterThan(coarse);
     });
 
@@ -163,10 +169,10 @@ describe('writeStl', () => {
         // every triangle inside out, and the file enclosed a negative volume.
         const first = await volumeOf(binaryStl(box([0, 0, 0], [1, 2, 3])));
         const bodies = first.r.ok ? first.r.bodies : [];
-        const mirrored = writeStl(bodies.map((b) => ({ mesh: b.mesh, matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] })), { units: 'mm' });
+        const mirrored = writeStl(bodies.map((b) => ({ model: b.model, matrix: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] })), { units: 'mm' });
         const view = new DataView(mirrored.bytes.buffer);
         let volume = 0;
-        for (let t = 0; t < mirrored.triangles; t++) {
+        for (let t = 0; t < trianglesIn(mirrored.bytes); t++) {
             const p = [0, 1, 2].map((k) => [0, 1, 2].map((i) => view.getFloat32(84 + 50 * t + 12 + 12 * k + 4 * i, true)));
             volume += (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) - p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) + p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) / 6;
         }

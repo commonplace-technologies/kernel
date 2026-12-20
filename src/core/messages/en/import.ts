@@ -214,6 +214,11 @@ export const IMPORT_EN = {
         note: "why: the reader's reasons, in English (internal text).",
         params: { count: 'number', why: 'text' },
     },
+    'ledger.read.step-faces-faceted': {
+        message: '.input {$count :number} .match $count 1 {{One face the reader could not read exactly came in as facets ({$why}); the rest of its body is exact.}} * {{{$count} faces the reader could not read exactly came in as facets ({$why}); the rest of their bodies are exact.}}',
+        note: "why: the reader's reasons, in English (internal text).",
+        params: { count: 'number', why: 'text' },
+    },
     'ledger.read.step-triangulations': {
         message: '.input {$count :number} .match $count 1 {{One triangulation written beside the B-rep it was made from was left out: the B-rep was read.}} * {{{$count} triangulations written beside the B-reps they were made from were left out: the B-reps were read.}}',
         params: { count: 'number' },

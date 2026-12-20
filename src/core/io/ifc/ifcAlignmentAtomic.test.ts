@@ -17,9 +17,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { alignmentFromDesign } from '../../civil/alignment';
-import { hypot2, hypot3 } from '../../math/hypot';
-import { readStepFile, type StepEntity, type StepValue } from '../StepFile';
+import { alignmentFromDesign } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile, type StepEntity, type StepValue } from '@commonplace-technologies/kernel/step-support';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { alignmentAxis } from './ifcAlignmentWires';
 import { IfcModel, ifcUnits, listOf, num, refId } from './ifcModel';

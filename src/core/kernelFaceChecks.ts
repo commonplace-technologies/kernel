@@ -1,8 +1,10 @@
 /**
  * The public face checks against a stock or a material, the face named by
- * its id: `checkFaceBend(mesh, { faceId, stock }, { grain })`. The checks themselves are in `analysis/SheetStock.ts`.
+ * its id: `checkFaceBend(model, { faceId, stock }, { grain })`. The checks themselves are in `analysis/SheetStock.ts`.
  */
 import type { Face, HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
+import type { Model } from './Model';
+import { meshOf } from './half-edge/ModelTable';
 import type { MaterialSpec } from './analysis/Material';
 import { materialFromSheetStock } from './analysis/Material';
 import {
@@ -32,12 +34,13 @@ function faceOf(mesh: HalfEdgeMesh, operand: { readonly faceId: string }): Face 
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkFaceBend(mesh: HalfEdgeMesh, params: {
+export function checkFaceBend(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
 }, options?: FaceBendOptions): FaceBendCheck | null {
+    const mesh = meshOf(model);
     const face = faceOf(mesh, params);
     if (!face) return null;
     return materialBend(mesh, face, materialFromSheetStock(params.stock), options);
@@ -52,12 +55,13 @@ export function checkFaceBend(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMaterialBend(mesh: HalfEdgeMesh, params: {
+export function checkMaterialBend(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
 }, options?: FaceBendOptions): FaceBendCheck | null {
+    const mesh = meshOf(model);
     const face = faceOf(mesh, params);
     if (!face) return null;
     return materialBend(mesh, face, params.material, options);
@@ -72,12 +76,13 @@ export function checkMaterialBend(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkFaceTwist(mesh: HalfEdgeMesh, params: {
+export function checkFaceTwist(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
 }): FaceTwistCheck | null {
+    const mesh = meshOf(model);
     const face = faceOf(mesh, params);
     return face ? materialTwist(face, materialFromSheetStock(params.stock)) : null;
 }
@@ -89,12 +94,13 @@ export function checkFaceTwist(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMaterialTwist(mesh: HalfEdgeMesh, params: {
+export function checkMaterialTwist(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
 }): FaceTwistCheck | null {
+    const mesh = meshOf(model);
     const face = faceOf(mesh, params);
     return face ? materialTwist(face, params.material) : null;
 }
@@ -108,12 +114,13 @@ export function checkMaterialTwist(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkSheetBuild(mesh: HalfEdgeMesh, params: {
+export function checkSheetBuild(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The stock it is cut from. */
     readonly stock: SheetStock;
 }, options?: FaceBendOptions): SheetBuildCheck | null {
+    const mesh = meshOf(model);
     const face = faceOf(mesh, params);
     if (!face) return null;
     return materialBuild(mesh, face, materialFromSheetStock(params.stock), options);
@@ -125,12 +132,13 @@ export function checkSheetBuild(mesh: HalfEdgeMesh, params: {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function checkMaterialBuild(mesh: HalfEdgeMesh, params: {
+export function checkMaterialBuild(model: Model, params: {
     /** The face to check, by id. */
     readonly faceId: string;
     /** The material it is made of. */
     readonly material: MaterialSpec;
 }, options?: FaceBendOptions): SheetBuildCheck | null {
+    const mesh = meshOf(model);
     const face = faceOf(mesh, params);
     if (!face) return null;
     return materialBuild(mesh, face, params.material, options);

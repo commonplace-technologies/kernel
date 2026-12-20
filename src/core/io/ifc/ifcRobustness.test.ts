@@ -5,8 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import { validateMesh } from '../../half-edge/MeshValidator';
+import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** Every element is kept, with no body and the reasons none was read. */
 function expectNoBodies(elements: readonly ({ readonly bodies: readonly unknown[]; readonly refused: readonly string[] } | { readonly definitions: readonly unknown[]; readonly refused: readonly string[] })[]): void {
@@ -52,7 +53,7 @@ async function read(b: Uint8Array, ms = 5000) {
     const start = performance.now();
     const r = await readIfcBodies(b);
     expect(performance.now() - start).toBeLessThan(ms);
-    if (r.ok) for (const e of r.elements) for (const body of e.bodies) expect(validateMesh(body.mesh, '+1', { expectClosed: !body.open })).toEqual([]);
+    if (r.ok) for (const e of r.elements) for (const body of e.bodies) expect(validateMesh(meshOf(body.model), '+1', { expectClosed: !body.open })).toEqual([]);
     return r;
 }
 

@@ -79,7 +79,7 @@ describe('flipGrain', () => {
         const before = json(mesh);
         const r = await flipGrain(ctx, { kind: 'flip', faceIds: ['no-such-face', [...mesh.halfEdges.keys()][0]] });
         expect(r.ok).toBe(false);
-        expect(r.error).toEqual({ code: 'nothing-to-flip', message: FLIP_GRAIN_REASON });
+        expect(r.error).toEqual({ code: 'nothing-to-flip', message: FLIP_GRAIN_REASON, kind: 'geometry' });
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
     });
@@ -136,13 +136,13 @@ describe('rationalizeGrain', () => {
         expect((await rationalizeGrain(ctx, { kind: 'all' })).ok).toBe(true);
         const settled = json(mesh);
         const again = await rationalizeGrain(ctx, { kind: 'all' });
-        expect(again.error).toEqual({ code: 'nothing-to-flip', message: RATIONALIZE_GRAIN_NOTHING });
+        expect(again.error).toEqual({ code: 'nothing-to-flip', message: RATIONALIZE_GRAIN_NOTHING, kind: 'geometry' });
         expect(json(mesh)).toBe(settled);
         expect(ctx.commandManager.recentSteps(10)).toEqual(['Rationalize Grain']);
 
         const empty = meshVerbContext(new HalfEdgeMesh());
         const none = await rationalizeGrain(empty, { kind: 'all' });
-        expect(none.error).toEqual({ code: 'no-ruled-quads', message: RATIONALIZE_GRAIN_REASON });
+        expect(none.error).toEqual({ code: 'no-ruled-quads', message: RATIONALIZE_GRAIN_REASON, kind: 'geometry' });
         expect(empty.commandManager.canUndo()).toBe(false);
     });
 });

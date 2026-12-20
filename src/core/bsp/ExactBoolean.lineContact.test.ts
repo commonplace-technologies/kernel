@@ -11,11 +11,12 @@
  * along it (#627).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { draw, meshVerbContext } from '../../kernel';
+import { draw } from '../../kernel';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findDisjointFaceShells } from '../half-edge/DisjointShells';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion } from './MeshBoolean';
+import { meshVerbContext } from '../kernelApi';
 
 type P3 = [number, number, number];
 

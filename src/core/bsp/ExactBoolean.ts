@@ -72,14 +72,14 @@ import { railPairScale } from '../math/RailPairSurface';
 import { computeFaceMoments } from '../half-edge/FaceArea';
 import { resultThinnerThanWeld, thinnerThanWeld, withoutWeldThinShells } from './WeldThinShells';
 import { M_AREA, M_VEC } from '../half-edge/SurfaceMoments';
-import { meshStoresRadialRing, radialEdgeOpsOrNull } from '../half-edge/RadialRingCore';
+import { meshStoresRadialRing } from '../half-edge/RadialRingCore';
 import { writeRingFromThreading } from '../half-edge/VertexRing';
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { faceIntersectionSolverOrNull } from '../math/FaceIntersection';
 import { curveIntersectionSolverOrNull } from '../math/CurveIntersection';
 import type { SolidSide } from '../half-edge/ExactSolidClassify';
 import { healSeams, loopHalves } from './FlatFaceHeal';
-import { edgeTouchingItself, pairUsesBySide } from '../half-edge/PinchedEdgePairing';
+import { pairUsesBySide } from '../half-edge/PinchedEdgePairing';
 import { keepsPiece, type BooleanOp } from './Recombine';
 import { rigidSpan, withOperandWeld } from './BooleanScale';
 import { seamVerticesOntoBothSides } from './SeamVertexPoint';
@@ -107,9 +107,7 @@ import { flatFaceIds, flattenWeldedQuads, notFlatFaceIds } from './WeldedFlatPie
  * - `sew`: B cannot be turned inside out (`reverse-unsupported`), a kept
  *   piece has an edge whose other side was dropped and which is no seam
  *   (`open-boundary`), a seam keeps an odd number of pieces
- *   (`unbalanced-seam`) or four whose two edges cannot then be joined
- *   as two uses of one edge (`more-than-two-uses`: the solids touch
- *   there, ADR-110 ruling 4), the two kept
+ *   (`unbalanced-seam`), the two kept
  *   halves of a seam run the same way (`seam-sense`), or both are rails
  *   of a band on two different curve objects round a closed seam that
  *   are not one circle (`seam-rail-conflict`), or a tolerant seam would
@@ -140,7 +138,7 @@ export type ExactBooleanRefusal =
     | { stage: 'select'; reason: 'empty-result' }
     | {
         stage: 'sew';
-        reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'more-than-two-uses' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
+        reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
             | 'touches-itself' | 'seams-cross';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
@@ -444,7 +442,8 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // pairs, to check that they do part the result's shells.
     const vmap = new Map<Vertex, Vertex>();
     // ADR-309 D1, D3: every end the sew judges one point, decided once, kept as one class.
-    const record = new CoincidenceRecord((u, v) => seamEndBand(p.tol, u, v));
+    // No pair's band is below the Boolean's own (`seamEndBand` adds each vertex's band to it).
+    const record = new CoincidenceRecord((u, v) => seamEndBand(p.tol, u, v), p.tol ?? activeWeldTolerance());
     for (const c of p.cuts ?? []) {
         const va = ca.vertices.get(c.a), vb = cb.vertices.get(c.b);
         const no = va && vb ? record.join(va, vb, `cut ${c.a}`) : null;
@@ -454,7 +453,6 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     const joins: Array<{ x: HalfEdge; y: HalfEdge }> = [];
     const seamHalves = new Set<HalfEdge>();
     const seamVertices = new Set<Vertex>();
-    const edgeTouching: Array<{ a: HalfEdge; b: HalfEdge }> = [];
     for (const pr of p.partners) {
         if (stubs.has(pr.b)) continue;
         const ha = ca.halfEdges.get(pr.a);
@@ -467,14 +465,13 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         const kA = [ha, ha.twin].filter(kept);
         const kB = [hb, hb.twin].filter(kept);
         if (kA.length === 2 && kB.length === 2) {
-            // ADR-110 ruling 4: the two solids touch along this seam and
-            // nowhere across it. Each keeps its own edge, on its own
-            // vertices, and the result's shared edge is joined as two uses
-            // once the mesh is built (as the BSP engine does).
+            // The two solids touch along this seam and nowhere across it.
+            // Each keeps its own edge, on its own vertices: solids that
+            // only touch along an edge share nothing there (decided
+            // 2026-12-19, amending ADR-110), as at a point.
             const straight = endsStraight(pr, op, a0, a1, b0, b1);
-            // The join after the build finds the two edges' ends by exact
-            // position (`joinCoincidentShells`), so B's ends take A's: two
-            // imprints of one point can differ in the last bits, and in
+            // B's ends take A's position, so the two edges coincide exactly:
+            // two imprints of one point can differ in the last bits, and in
             // one frame and not in another (a cylinder's wall read at a
             // half turn, 1e-15 off its axis plane; the metamorphic check,
             // OCCT bfuse_complex J1 moved).
@@ -491,10 +488,15 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
                 // it as its tolerance, on whichever vertex the join keeps (ADR-126 D8).
                 if (gap > resolutionAt(hb, rigidSpan([ca, cb]))) for (const v of [vb, va]) v.tol = Math.max(v.tol ?? 0, (vb.tol ?? 0) + gap);
             }
-            // The join reads two edges on one curve: a line and the arc
-            // tangent to it within the weld (fuzz hunt fb9ff3ce53) take one.
+            // Two edges on one curve: a line and the arc tangent to it
+            // within the weld (fuzz hunt fb9ff3ce53) take one.
             touchingSeamOnOneCurve(ha, hb);
-            edgeTouching.push({ a: ha, b: hb });
+            // An end the imprint put on a straight edge of the other solid
+            // (a short box against a tall one's edge) joins nothing now:
+            // the heal takes it back out where it is collinear.
+            for (const v of [a0, a1, b0, b1]) seamVertices.add(v);
+            // In one shell, the two copies are a solid touching itself along the line: refused below.
+            touching.push([b0, straight ? a0 : a1], [b1, straight ? a1 : a0]);
             continue;
         }
         const straight = endsStraight(pr, op, a0, a1, b0, b1);
@@ -673,19 +675,10 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         }
     }
     const sewn = copyOf(out);
-    if (edgeTouching.length > 0) {
-        // The solids that touch along a seam hold an edge each there, ends
-        // coincident: joined as two uses of one edge (ADR-110 D1, D3).
-        const ops = radialEdgeOpsOrNull();
-        if (!ops || !ops.joinCoincidentShells(sewn)) {
-            return refused({ stage: 'sew', reason: 'more-than-two-uses' },
-                `Four kept pieces meet on the seam ${edgeTouching[0].a.id}, and the two solids' edges there could not be joined as two uses.`);
-        }
-    }
-    // Pieces sewn to each other across an edge they only touch along: one use each (ADR-110 ruling 4).
+    // Pieces sewn to each other across an edge they only touch along: each
+    // face paired with its own solid's (`pairUsesBySide`); the heal's
+    // vertex split then gives each solid its own ends there.
     pairUsesBySide(sewn);
-    const self = edgeTouchingItself(sewn);
-    if (self) return refused({ stage: 'sew', reason: 'touches-itself' }, `The result would touch itself along the edge of ${self.id}, where the solids only touch.`);
     return {
         kind: 'sewn',
         mesh: sewn,
@@ -802,9 +795,10 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         // ADR-126 D8: a seam vertex's own tolerance below the seam's it now joins is the seam's.
         for (const id of s.seamVertices) { const v = mesh.vertices.get(id); if (v?.tol !== undefined) setVertexTolerance(v, v.tol); }
         timings.heal = now() - t;
-        // Pieces touching at one point they share are kept as separate
-        // solids, each with its own vertex there (ADR-034 property 4, decided
-        // 2026-12-09): the form two boxes united corner to corner already have.
+        // Pieces touching at one point they share, or along an edge, are
+        // kept as separate solids, each with its own vertices there (ADR-034
+        // property 4, decided 2026-12-09; ADR-110 as amended 2026-12-19):
+        // the form two boxes placed corner to corner already have.
         splitPinchBetweenShells(mesh);
 
         // Validate.

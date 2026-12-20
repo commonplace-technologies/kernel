@@ -18,7 +18,8 @@
  * the mesh.
  * @internal
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { edgeGlueGap } from '../half-edge/GluedSeam';
 import { Vector2 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -254,10 +255,10 @@ export type DevelopResult =
     };
 
 const MESSAGES: Record<PatternRefusalCode, string> = {
-    'unknown-face': sentences(say('unfold/unknown-face')),
-    'not-developable': sentences(say('unfold/not-developable')),
-    'not-exact': sentences(say('unfold/not-exact')),
-    failed: sentences(say('unfold/failed')),
+    'unknown-face': sentencesAtLoad(say('unfold/unknown-face')),
+    'not-developable': sentencesAtLoad(say('unfold/not-developable')),
+    'not-exact': sentencesAtLoad(say('unfold/not-exact')),
+    failed: sentencesAtLoad(say('unfold/failed')),
 };
 
 function refusal(faceId: string, code: PatternRefusalCode): PatternRefusal {

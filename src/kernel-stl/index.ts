@@ -6,9 +6,11 @@
 // equal to the tags.
 export { readStl, serveStlReads, writeStl } from '../core/stlApi';
 // The worker types are written once, beside readStep.
-export type { WorkerLike, Workers, WorkerScope } from '../core/workerApi';
+export type { WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/step-support';
 export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteOptions, StlWriteResult } from '../core/stlApi';
 export { fitSurface, largestSurfaceDistance } from '../core/surfaceFitApi';
 export type { FittedSurface, SurfaceFit, SurfaceFitOptions, SurfaceFitPatch } from '../core/surfaceFitApi';
 export { paperFit } from '../core/paperFitApi';
-export type { PaperFitOptions, PaperFitPiece, PaperFitResult } from '../core/paperFitApi';
+export { simplifyMesh } from '../core/simplifyMeshApi';
+export type { SimplifyMeshOptions, SimplifyMeshResult } from '../core/simplifyMeshApi';
+export type { PaperFitDistances, PaperFitLeftOffPiece, PaperFitOptions, PaperFitPiece, PaperFitPieceDistances, PaperFitResult } from '../core/paperFitApi';

@@ -34,6 +34,7 @@ import { exactBoolean } from './ExactBoolean';
 import { withOperandWeld } from './BooleanScale';
 import { computeMassProperties } from '../half-edge/MassProperties';
 import { loadFaceArea } from '../half-edge/FaceAreaCore';
+import { meshOf } from '../half-edge/ModelTable';
 
 beforeAll(async () => {
     await Promise.all([loadDevelopedArcEvaluator(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadHostPatchImpl(), loadFaceArea()]);
@@ -44,7 +45,7 @@ const T = 120_000;
 async function operands(name: string): Promise<[HalfEdgeMesh, HalfEdgeMesh]> {
     const read = await readStepBodies(new Uint8Array(readFileSync(join(__dirname, `ExactBoolean.wallHole.${name}.step`))));
     if (!read.ok) throw new Error(`the file did not read: ${read.error.code}`);
-    const solids = read.bodies.filter((b) => !b.open).map((b) => b.mesh);
+    const solids = read.bodies.filter((b) => !b.open).map((b) => meshOf(b.model));
     if (solids.length !== 2) throw new Error(`${solids.length} solids`);
     return [solids[0], solids[1]];
 }

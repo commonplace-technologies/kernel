@@ -23,7 +23,7 @@ import {
     setMeshPostconditionRefusalHandler,
 } from '../commands/MeshPostconditionGate';
 import { closedBandReach } from '../half-edge/ClosedBandReach';
-import { addCuboidShell } from '../half-edge/CuboidBuilder';
+import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { computeMassProperties } from '../half-edge/MassProperties';
@@ -56,8 +56,11 @@ async function plateWithHole(): Promise<{ ctx: MeshHostContext; mesh: HalfEdgeMe
     const plate = new HalfEdgeMesh();
     addCuboidShell(plate, { min: new Vector3(0, 0, 0), max: new Vector3(SIZE, SIZE, THICK) });
     const cylinder = new HalfEdgeMesh();
-    cylinder.makeCircleEdge(new Vector3(SIZE - GAP - R, SIZE / 2, 0), R, new Vector3(0, 0, 1));
-    cylinder.extrudeFace([...cylinder.faces.values()][0], THICK);
+    const { face: disc } = cylinder.makeCircleEdge(new Vector3(SIZE - GAP - R, SIZE / 2, 0), R, new Vector3(0, 0, 1));
+    const base = disc.outerLoop!.twin!;
+    cylinder.extrudeFace(disc, THICK);
+    // A closed cutter: the exact engine takes closed solids only (no BSP fallback since 2026-12-18).
+    closeBottomFromNullFaceLoop(cylinder, base);
     const cut = meshDifference(plate, cylinder, { refitCurvedFaces: true, refitReport: emptyRefitReport(), exactFirst: true });
     if (!cut.ok) throw new Error('the cut was refused');
     const mesh = cut.mesh;
@@ -73,8 +76,10 @@ async function plateWithHole(): Promise<{ ctx: MeshHostContext; mesh: HalfEdgeMe
 /** A cylinder of radius `r` on the hole's axis, from `z0` up `h`. */
 function rod(r: number, z0: number, h: number): HalfEdgeMesh {
     const c = new HalfEdgeMesh();
-    c.makeCircleEdge(new Vector3(SIZE - GAP - R, SIZE / 2, z0), r, new Vector3(0, 0, 1));
-    c.extrudeFace([...c.faces.values()][0], h);
+    const { face: disc } = c.makeCircleEdge(new Vector3(SIZE - GAP - R, SIZE / 2, z0), r, new Vector3(0, 0, 1));
+    const base = disc.outerLoop!.twin!;
+    c.extrudeFace(disc, h);
+    closeBottomFromNullFaceLoop(c, base);
     return c;
 }
 

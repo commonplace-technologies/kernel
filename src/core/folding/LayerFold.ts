@@ -35,7 +35,8 @@
  *
  * @module
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import type { HalfEdgeMesh, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery, type KernelQuery } from '../half-edge/KernelQuery';
 import { MOUNTAIN_SIGN, readFoldSheet, type FoldSheet, type FoldSheetRefusal } from './FoldSheet';
@@ -167,14 +168,14 @@ function refuse(code: LayerFoldRefusal, message: string): never {
 }
 
 const SHEET_MESSAGES: Record<FoldSheetRefusal, string> = {
-    empty: sentences(say('foldLayers/empty')),
-    'unknown-face': sentences(say('foldLayers/unknown-face')),
-    'not-flat': sentences(say('foldLayers/not-flat')),
-    'not-connected': sentences(say('foldLayers/not-connected')),
-    'not-a-disk': sentences(say('foldLayers/not-a-disk')),
-    'branching-edge': sentences(say('foldLayers/branching-edge')),
-    'curved-edge': sentences(say('foldLayers/curved-edge')),
-    'corrupt-ring': sentences(say('foldLayers/corrupt-ring')),
+    empty: sentencesAtLoad(say('foldLayers/empty')),
+    'unknown-face': sentencesAtLoad(say('foldLayers/unknown-face')),
+    'not-flat': sentencesAtLoad(say('foldLayers/not-flat')),
+    'not-connected': sentencesAtLoad(say('foldLayers/not-connected')),
+    'not-a-disk': sentencesAtLoad(say('foldLayers/not-a-disk')),
+    'branching-edge': sentencesAtLoad(say('foldLayers/branching-edge')),
+    'curved-edge': sentencesAtLoad(say('foldLayers/curved-edge')),
+    'corrupt-ring': sentencesAtLoad(say('foldLayers/corrupt-ring')),
 };
 
 /**

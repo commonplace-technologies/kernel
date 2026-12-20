@@ -101,7 +101,7 @@ import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type Region } from './FaceTrimRegion';
 import { projectiveSectionEllipse } from './PlaneRailSection';
 import { conicCylinderRecord } from './ConicCylinderSection';
-import { absorbAlong, keptBoundaryNear } from './BoundaryAlong';
+import { absorbAlong, keptBoundaryNear, settledAlong } from './BoundaryAlong';
 import { pointLike, spanOf } from './CurveExtent';
 import { FLOAT64_EPSILON, TINY } from './tolerances/basis';
 import { ellipseRecord, sphereTorusSection } from './SphereTorusSection';
@@ -964,7 +964,7 @@ function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
             if (crit && Math.abs(f(crit[0], crit[1])) <= cx.tol) curContacts.push(crit);
             continue;
         }
-        crossings ??= keptLoopPlaneCrossings(m, pointOf, cx.n, cx.d, (h, grid) => sampledRoots(h, 0, 1, cx.tol, 16, grid).roots.map((r) => r.t));
+        crossings ??= keptLoopPlaneCrossings(m, pointOf, cx.n, cx.d, (h, grid) => sampledRoots(h, 0, 1, cx.tol, 16, grid).roots.map((r) => r.t), cx.tol);
         curves.push(...marchRecords(m, cx, c, f, grad, W, certified, crossings));
     }
     for (const [u, v] of curContacts) {
@@ -1064,7 +1064,7 @@ function marchRecords(
         // A stretch along the face's boundary is on it: one piece, not slivers cut at rounding.
         const near = surfaceBoundaryNear(m, cx);
         // Cut also where the face's loops cross the plane on this chain (`MarchLoopCuts.ts`).
-        const sampled = splitStretch(0, 1, null, inside), at = (s: number) => { const p = uvOn(s); return surf.point(W(p[0]), p[1]); };
+        const sampled = splitStretch(0, 1, null, inside, settledAlong((s) => { const p = uvOn(s); return near(surf.point(W(p[0]), p[1])); })), at = (s: number) => { const p = uvOn(s); return surf.point(W(p[0]), p[1]); };
         const cuts = chainCuts(at, pts, cum, crossings, sampled.slice(1).map((p) => p.s0), cx.tol);
         pieces = absorbAlong(cuts.length >= sampled.length ? splitStretch(0, 1, cuts, inside) : sampled, (s) => {
             if (inside(s)) return true;

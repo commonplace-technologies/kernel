@@ -12,7 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { HalfEdgeMesh, fold, loadKernel, meshVerbContext, validate } from '../../kernel/index';
+import { fold, loadKernel, validate } from '../../kernel/index';
 import { setMeshPostconditionGate } from '../commands/MeshPostconditionGate';
 import { foldLayers } from '../../kernel/experimental';
 import { activeMesh } from '../verbs/VerbCore';
@@ -22,6 +22,8 @@ import { foldStepsOn, placeStep } from '../folding/FoldSequence';
 import { flatFoldAngles } from '../folding/FoldedLayers';
 import { layerOrder } from '../folding/LayerOrder';
 import { layerOrderFromSteps } from '../folding/LayerHistory';
+import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 async function stack() {
     await loadKernel();

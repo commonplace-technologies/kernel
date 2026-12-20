@@ -8,10 +8,12 @@
  * renderer.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { readStepBodies } from '../io/generated-import/stepBodies';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
-import { kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
+import { frameStateOf, kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
 import { setKernelJournal } from './KernelJournal';
 import { collectPointMarkPositions, selectedEdgeSegments } from './ViewportFill';
 import { buildMonogonSolid, attachDecal } from './DevelopedArcTrim.testutil';
@@ -23,6 +25,7 @@ import { nurbsDomeBox, FRAMES } from '../bsp/GridSolids.testutil';
 import { cylinderWall, surfaceAt } from '../bsp/TessellationGateway.hostPatch.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
+import { meshOf } from './ModelTable';
 
 beforeAll(async () => {
     await loadTessellationDigest();
@@ -275,7 +278,7 @@ describe('the journal reader (ADR-120 P4)', () => {
         expect(new Set(frame.reemittedFaces)).toEqual(faces);
         expect(new Set(frame.reemittedEdges)).toEqual(edges);
         // Read by position: the index of the last frame was built.
-        expect((t as unknown as { cache: { last: { index: unknown } } }).cache.last.index).not.toBeNull();
+        expect((frameStateOf(t) as { last: { index: unknown } }).last.index).not.toBeNull();
         frame.faces.forEach((f, i) => { if (!faces.has(f.face.id)) expect(f).toBe(first.faces[i]); });
     });
 
@@ -288,4 +291,39 @@ describe('the journal reader (ADR-120 P4)', () => {
         (v.position as unknown as { _z: number })._z += 1;
         expect(() => t.frame(PLAIN)).toThrow(/changed behind the journal/);
     });
+});
+
+// A mesh drawn from the tessellation core (an imported part, NIST FTC 11)
+// keeps the core's fill while its journal reads no write, and builds it
+// afresh after one (plan 2026-11-24, slices T5–T8: the fill once ran the
+// core over the whole mesh on every frame). Without the journal it is
+// built every frame, as before.
+describe.each([false, true])('the core fill is kept while the mesh is unchanged (journal %s)', (journal) => {
+    let was = false;
+    beforeAll(() => { was = setKernelJournal(journal); });
+    afterAll(() => { setKernelJournal(was); });
+
+    it('a second frame keeps every record; a moved corner redraws the faces at it', async () => {
+        const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ftc_11_asme1_rb.stp')));
+        if (!read.ok) throw new Error(read.error.message);
+        const mesh = meshOf(read.bodies[0].model);
+        const t = kernelTessellation(mesh)!;
+        const first = t.frame(PLAIN);
+        expect(first.reemittedFaces.length).toBe(mesh.faces.size);
+        const second = t.frame(PLAIN);
+        if (journal) {
+            expect(second.reemittedFaces).toEqual([]);
+            second.faces.forEach((f, i) => expect(f).toBe(first.faces[i]));
+        } else {
+            expect(second.reemittedFaces.length).toBe(mesh.faces.size);
+        }
+        const he = [...mesh.halfEdges.values()].find((h) => h.face)!;
+        const v = he.vertex;
+        const faces = new Set([...mesh.halfEdges.values()].filter((h) => h.vertex === v && h.face).map((h) => h.face!.id));
+        v.position.z += 1e-3;
+        const third = t.frame(PLAIN);
+        for (const id of faces) expect(third.reemittedFaces).toContain(id);
+        const at = (fr: typeof first, id: string) => Array.from(fr.faces.find((f) => f.face.id === id)!.positions);
+        expect([...faces].some((id) => at(third, id).join() !== at(first, id).join())).toBe(true);
+    }, 120_000);
 });

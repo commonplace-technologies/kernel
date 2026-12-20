@@ -5,9 +5,11 @@
  * scripts/corpus/dxf-reference.py), drawn into a model with the kernel's
  * drawing verbs, and written back out and read again.
  */
-import { HalfEdgeMesh, meshVerbContext, validate } from '@commonplace-technologies/kernel';
+import { validate } from '@commonplace-technologies/kernel';
 import { drawDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity, type DxfPoint, type DxfReadResult } from '@commonplace-technologies/kernel-dxf';
 import type { StepOutcome } from './measure';
+import { meshVerbContext } from '../../src/core/kernelApi';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<DxfReadResult, { ok: true }>;
 
@@ -170,7 +172,7 @@ function boxMiss(box: DxfReference['box'], ref: DxfReference['box']): number {
  */
 export function dxfImportStep(c: DxfCase, ref: DxfReference | undefined, setAside?: string): StepOutcome {
     const counts = kindCounts(c.read.drawing);
-    const skipped = Object.entries(c.read.skipped).sort().map(([k, v]) => `${v} ${k}`).join(', ');
+    const skipped = c.read.ledger.map((e) => [e.subject, e.count ?? 0] as const).sort().map(([k, v]) => `${v} ${k}`).join(', ');
     const detail = `${c.read.version}, ${c.read.drawing.units}: ${listCounts(counts)}${skipped ? `; left out ${skipped}` : ''}`;
     if (!ref) return { status: 'unchecked', detail: `${detail}; ezdxf did not read the file` };
     if (setAside) return { status: 'unchecked', detail: `${detail}; ezdxf reads ${listCounts(ref.counts)}, set aside: ${setAside}` };

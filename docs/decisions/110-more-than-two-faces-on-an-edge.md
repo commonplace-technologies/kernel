@@ -1,6 +1,8 @@
 # ADR-110: An edge may carry more than two faces
 
 **Status:** Accepted 2026-10-14; built in phases from 2026-10-15.
+Amended 2026-12-19: a Boolean does not share an edge between solids that
+only touch along it (D7, D8).
 
 ## Context
 
@@ -68,17 +70,26 @@ adds a use. Erasing an edge removes every face on it. Moving a shared
 vertex moves every fan. Offsetting a face that owns the edge leaves the
 fin on it. A Boolean's operands are the closed shells; an attached sheet
 is carried, cut where the other operand crosses it, and stays attached
-where its edge survives.
+where its edge survives. A Boolean whose result has solids that only
+touch along an edge keeps them apart: each solid has its own copy of the
+edge, on its own vertices, and the edge has one use (amended 2026-12-19;
+until then the edge was joined with a use per solid). An edge the
+operands already shared, such as two shells drawn onto it, stays joined
+where the result still holds it.
 
 **D8. What changes in ADR-034.** A vertex may have more than one fan,
-joined through edges with more than one use; two shells may share an
-edge. Retired: the `manifold-edge` refusals. Kept: `manifold-vertex-fan`
-for a vertex shared with no edge.
+joined through edges with more than one use; two shells drawn onto an
+edge may share it. Retired: the `manifold-edge` refusals. Kept:
+`manifold-vertex-fan` for a vertex shared with no edge. Solids that a
+Boolean leaves touching, at a point, along a line in a face or along an
+edge, share nothing: ADR-034 property 5 covers all three.
 
 ## Consequences
 
-- Fins, walls on slab edges and shells sharing an edge are modeled
-  directly, and stay attached when anything moves.
+- Fins, walls on slab edges and shells drawn onto one edge are modeled
+  directly, and stay attached when anything moves. Solids a Boolean
+  leaves touching along an edge are not attached: moving one leaves the
+  other where it is.
 - Booleans, export and closed-shell readers need no change: they walk
   `twin`, as before.
 - A model with no such edge saves byte for byte as before.

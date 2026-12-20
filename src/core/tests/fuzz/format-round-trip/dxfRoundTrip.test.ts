@@ -23,6 +23,10 @@ import { loadKernel } from '../../../kernelLoad';
 import { RESOLUTION_REL } from '../../../math/tolerances/basis';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 
+/** What a DXF read left out, by type, from its ledger. */
+const leftOut = (r: { readonly ledger: readonly { readonly subject: string; readonly count?: number }[] }): Record<string, number> =>
+    Object.fromEntries(r.ledger.map((e) => [e.subject, e.count ?? 0]));
+
 /** The text `writeDxf` wrote; a refusal fails the test. */
 function written(d: DxfDrawing): string {
     const w = writeDxf(d);
@@ -175,7 +179,7 @@ function expectSameFile(a: string, b: string, name: string): void {
 async function read(text: string): Promise<DxfDrawing> {
     const r = await readDxf(text);
     if (!r.ok) throw new Error(`readDxf refused: ${r.error.message}`);
-    expect(r.skipped).toEqual({});
+    expect(leftOut(r)).toEqual({});
     return r.drawing;
 }
 

@@ -21,6 +21,7 @@ import { loadMassProperties } from '../../../half-edge/MassPropertiesCore';
 import { readStepBodies } from '../stepBodies';
 import { StepTestFile } from './stepReader.testFile.testutil';
 import { cutsBetween } from './stepHoledTorus';
+import { meshOf } from '../../../half-edge/ModelTable';
 
 beforeAll(async () => { await loadMassProperties(); }, 60_000);
 
@@ -58,7 +59,7 @@ async function built(bytes: Uint8Array): Promise<HalfEdgeMesh> {
     expect(r.stats.refused).toEqual({});
     // No shell came in as flat faces and facets.
     expect(r.ledger.find((e) => e.subject === 'shells' && e.effect === 'changed')).toBeUndefined();
-    const mesh = r.bodies[0].mesh;
+    const mesh = meshOf(r.bodies[0].model);
     expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     return mesh;
 }

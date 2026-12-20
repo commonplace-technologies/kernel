@@ -29,11 +29,17 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../kernel';
-import { Vector3 } from '../../math/linear';
-import { loadKernel } from '../../kernelLoad';
-import type { Body } from '../../kernelShapes';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { loadKernel } from '@commonplace-technologies/kernel/step-support';
+import type { Model } from '../../Model';
+import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+
+/** A model read back, its mesh, and where it stands. */
+type Body = { model: Model; mesh: HalfEdgeMesh; matrix?: ArrayLike<number> };
 import { readStl, writeStl, type StlReadResult } from '../../stlApi';
 import { build, similarity, type Case } from '../../tests/fuzz/step-round-trip/stepCases.testutil';
+import { meshOf } from '../../half-edge/ModelTable';
+import { modelOf } from '../../Model';
 
 beforeAll(async () => { await loadKernel(); });
 
@@ -103,7 +109,7 @@ const CASES: { name: string; c: Case; units: Units; ascii: boolean; faces: Parti
 
 function bodiesOf(r: StlReadResult): Body[] {
     if (!r.ok) throw new Error(`readStl refused: ${r.error.message}`);
-    return r.bodies.map((b) => ({ mesh: b.mesh, matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
+    return r.bodies.map((b) => ({ model: b.model, mesh: meshOf(b.model), matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
 }
 
 const facesOf = (r: StlReadResult) => (r.ok ? r.report.faces : null);
@@ -113,7 +119,7 @@ describe('readStl fits the same faces from two tessellations of one solid', () =
         it(name, async () => {
             const mesh = await build(c);
             expect(mesh, 'the Boolean built the solid').not.toBeNull();
-            const first = await readStl(writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units, ascii }).bytes, { units });
+            const first = await readStl(writeStl([{ model: modelOf(mesh!), matrix: similarity(c.place).toArray() }], { units, ascii }).bytes, { units });
             const second = await readStl(writeStl(bodiesOf(first), { units, ascii }).bytes, { units });
             const expected = { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0, ...faces };
             expect(facesOf(first)).toEqual(expected);

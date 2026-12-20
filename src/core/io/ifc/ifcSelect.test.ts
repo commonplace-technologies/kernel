@@ -5,6 +5,7 @@ import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { readIfcBodies } from './ifcBodies';
 import type { IfcSelect } from './ifcSelect';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /**
  * Choosing elements before the build. The fixture holds a 4 m wall with a
@@ -33,7 +34,7 @@ describe('IFC: choosing which elements to build', () => {
         expect(read.stats.unselected).toBe(2);
         const wall = read.elements.find((e) => e.ifcClass === 'IfcWall')!;
         expect(wall.cuts).toEqual({ made: 1, refused: 0 });
-        expect(computeMassProperties(wall.bodies[0].mesh).volume).toBeCloseTo(2.4 - 0.42, 9);
+        expect(computeMassProperties(meshOf(wall.bodies[0].model)).volume).toBeCloseTo(2.4 - 0.42, 9);
     });
 
     it('chooses by GlobalId', async () => {

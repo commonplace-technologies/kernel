@@ -11,6 +11,7 @@
  * - the typed refusals, with the mesh untouched.
  */
 import { Matrix4, Vector3 } from '../math/linear';
+import { meshOf } from '../half-edge/ModelTable';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MeshHistory, meshVerbContext } from '../commands/MeshHistory';
 import {
@@ -90,7 +91,7 @@ describe('planTransform is pure, and transformEntities makes what it plans', () 
             expect(again.createdCounts).toEqual(p.createdCounts);
             expect(again.welds).toEqual(p.welds);
             expect([...again.positions]).toEqual([...p.positions]);
-            expect(shape(again.preview)).toEqual(shape(p.preview));
+            expect(shape(meshOf(again.preview))).toEqual(shape(meshOf(p.preview)));
 
             const ctx = meshVerbContext(mesh, new MeshHistory());
             const r = await transformEntities(ctx, { ...params, imprint: false });
@@ -104,8 +105,8 @@ describe('planTransform is pure, and transformEntities makes what it plans', () 
                 if (v) expect(v.position.distanceTo(new Vector3(...at)), id).toBeLessThan(1e-9);
             }
             if (p.welds.length === 0) {
-                expect(shape(p.preview)).toEqual(shape(mesh));
-                expectSamePositions(p.preview, mesh);
+                expect(shape(meshOf(p.preview))).toEqual(shape(mesh));
+                expectSamePositions(meshOf(p.preview), mesh);
             }
 
             // One step; undo returns the mesh exactly.
@@ -134,10 +135,10 @@ describe('the id rule: a weld keeps the corner that moves, and the preview leave
         expect(p.removed.faces).toEqual([]);
         expect(p.note).toBe('The edge closes up: its ends join');
         // The preview keeps both corners, one on the other.
-        const a = p.preview.vertices.get(dragged.id)!;
-        const b = p.preview.vertices.get(other.id)!;
+        const a = meshOf(p.preview).vertices.get(dragged.id)!;
+        const b = meshOf(p.preview).vertices.get(other.id)!;
         expect(a.position.distanceTo(b.position)).toBeLessThan(1e-9);
-        expect(p.preview.vertices.size).toBe(8);
+        expect(meshOf(p.preview).vertices.size).toBe(8);
     });
 
     for (const [name, f] of Object.entries(RADIAL_FRAMES)) {
@@ -152,9 +153,9 @@ describe('the id rule: a weld keeps the corner that moves, and the preview leave
             const params: TransformParams = { entityIds: [corner.id], matrix: translation(d.x, d.y, d.z) };
             const p = plan(mesh, params);
             expect(p.welds.map((w) => [w.keepId, w.dropId])).toEqual([[corner.id, finTop.id]]);
-            expect(p.preview.vertices.has(corner.id)).toBe(true);
-            expect(p.preview.vertices.has(finTop.id)).toBe(true);
-            expect(p.preview.vertices.get(corner.id)!.position.distanceTo(p.preview.vertices.get(finTop.id)!.position)).toBeLessThan(tol);
+            expect(meshOf(p.preview).vertices.has(corner.id)).toBe(true);
+            expect(meshOf(p.preview).vertices.has(finTop.id)).toBe(true);
+            expect(meshOf(p.preview).vertices.get(corner.id)!.position.distanceTo(meshOf(p.preview).vertices.get(finTop.id)!.position)).toBeLessThan(tol);
 
             const r = await transformEntities(meshVerbContext(mesh), { ...params, imprint: false });
             expect(r.ok).toBe(true);

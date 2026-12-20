@@ -6,21 +6,21 @@
  * than the disk is wide) is reported with the sweep's reason.
  * @internal
  */
-import { meshVerbContext } from '../../commands/MeshHistory';
-import { meshDifference, meshUnion } from '../../bsp/MeshBoolean';
-import { meshUnionOfParts } from '../../half-edge/DisjointShells';
-import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { arcInRadians, drawCenterRadiusArc } from '../../verbs/arcVerb';
-import { drawCircle } from '../../verbs/circleVerb';
-import { drawPolyline } from '../../verbs/lineVerb';
-import { cuboid } from '../../verbs/cuboidVerb';
-import { pathSweep, pathSweepPlaced } from '../../verbs/pathSweepVerb';
-import { Matrix4, Vector3 } from '../../math/linear';
-import { placeMeshForCompose } from '../../scene/PlaceMesh';
-import { hypot3 } from '../../math/hypot';
-import { revolveVerb } from '../../verbs/revolveVerb';
+import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
+import { meshDifference, meshUnion } from '@commonplace-technologies/kernel/step-support';
+import { meshUnionOfParts } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
+import { drawCircle } from '@commonplace-technologies/kernel/step-support';
+import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
+import { cuboid } from '@commonplace-technologies/kernel/step-support';
+import { pathSweep, pathSweepPlaced } from '@commonplace-technologies/kernel/step-support';
+import { Matrix4, Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { placeMeshForCompose } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { revolveVerb } from '@commonplace-technologies/kernel/step-support';
 import type { IfcTurned } from './ifcCsg';
-import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../../math/tolerances/basis';
+import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, unit, type V3 } from './ifcModel';
 import type { AreaSweep, PathPiece3, SweptDisk } from './ifcSweptDisk';
 

@@ -6,8 +6,8 @@
  * the kernel's own path sweep, so a bar's bends stay exact.
  * @internal
  */
-import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../math/tolerances/basis';
-import type { StepEntity, StepValue } from '../StepFile';
+import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, refId, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { Loop2, Profile2 } from './ifcProfile';
 

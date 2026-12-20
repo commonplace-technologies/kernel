@@ -39,6 +39,7 @@ import { loadPaperCheck, newFacesNotPaper, notPaperNotice } from './paperNotice'
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { LOFT_CODES } from './verbCodes';
 import { say, sentences, type MessageKey, type Said } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
  * The undo entry's name, in the app and headlessly.
@@ -51,14 +52,14 @@ export const LOFT_NAME = 'Loft';
  * pair up so that the strips between them run through each other).
  * @internal
  */
-export const LOFT_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#loft'));
+export const LOFT_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#loft'));
 
 /**
  * ADR-027 L4 — what a loft along rails says when it has walls it could
  * not carry exactly (`LoftRailPlan.faceted`), read from the message catalog.
  * @internal
  */
-export const LOFT_RAIL_FACETED_NOTICE = sentences(say('loft.rail-faceted'));
+export const LOFT_RAIL_FACETED_NOTICE = sentencesAtLoad(say('loft.rail-faceted'));
 
 /**
  * What {@link loftStep} lofts: the source profile, the target profile(s)

@@ -4,7 +4,7 @@
  * commit, and the mesh it leaves must pass the validator.
  */
 import { describe, expect, it } from 'vitest';
-import { validate, type HalfEdgeMesh } from '../../kernel/index';
+import { validate, type Model } from '../../kernel/index';
 import { guideSections, runSection } from './kernelGuideSnippets.testutil';
 
 const { preamble, sections } = guideSections('docs/kernel/VERBS.md');
@@ -25,7 +25,7 @@ describe('docs/kernel/VERBS.md', () => {
             const { calls, scope } = await runSection(preamble, section);
             expect(calls.length).toBeGreaterThan(0);
             expect(calls.filter((c) => !c.ok)).toEqual([]);
-            expect(validate(scope.mesh as HalfEdgeMesh).problems).toEqual([]);
+            expect(validate(scope.model as Model).problems).toEqual([]);
         }, 60_000);
     }
 });

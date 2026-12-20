@@ -10,10 +10,16 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import '../../kernel';
-import { Vector3 } from '../../math/linear';
-import { loadKernel } from '../../kernelLoad';
+import { Vector3 } from '@commonplace-technologies/kernel/step-support';
+import { loadKernel } from '@commonplace-technologies/kernel/step-support';
 import { readStl, writeStl } from '../../stlApi';
 import { build } from '../../tests/fuzz/step-round-trip/stepCases.testutil';
+import { modelOf } from '../../Model';
+
+/** Triangles in an STL file, binary or ASCII. */
+const trianglesIn = (bytes: Uint8Array): number => (new TextDecoder().decode(bytes.slice(0, 6)) === 'solid '
+    ? new TextDecoder().decode(bytes).match(/facet normal/g)?.length ?? 0
+    : new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true));
 
 /** Each corner of a binary STL's triangles, as written. */
 function cornersOf(bytes: Uint8Array): Set<string> {
@@ -35,12 +41,12 @@ describe('writeStl: rims of curved faces', () => {
             units: 'm', move: { axis: new Vector3(0, 0, 1), angle: 0, at: [0, 0, 0] },
         });
         if (!mesh) throw new Error('the Boolean refused the case');
-        const first = writeStl([{ mesh }], { units: 'm' });
+        const first = writeStl([{ model: modelOf(mesh) }], { units: 'm' });
         const read = await readStl(first.bytes, { units: 'm', fit: false });
         if (!read.ok) throw new Error(read.error.message);
-        const again = writeStl(read.bodies.map((b) => ({ mesh: b.mesh, matrix: read.placements.find((p) => p.bodyId === b.id)?.matrix })), { units: 'm' });
+        const again = writeStl(read.bodies.map((b) => ({ model: b.model, matrix: read.placements.find((p) => p.bodyId === b.id)?.matrix })), { units: 'm' });
         const before = cornersOf(first.bytes), after = cornersOf(again.bytes);
         expect([...before].filter((c) => !after.has(c))).toEqual([]);
-        expect(again.triangles).toBe(first.triangles);
+        expect(trianglesIn(again.bytes)).toBe(trianglesIn(first.bytes));
     });
 });

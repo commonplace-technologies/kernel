@@ -12,11 +12,11 @@ declare const ifc: typeof import('./kernel-types/kernel-ifc/index');
 /** The file opened with Open file (its name and bytes), or null when none is. */
 declare const file: { name: string; bytes: Uint8Array } | null;
 /**
- * Draw a mesh in the view, after the script ends, as it is then. The
- * Inspector names it by `label` (default `mesh 1`, `mesh 2` …). `matrix`
+ * Draw a model in the view, after the script ends, as it is then. The
+ * Inspector names it by `label` (default `model 1`, `model 2` …). `matrix`
  * (16 numbers, column-major) places it, as an IFC body's `matrix` does.
  */
-declare function show(mesh: import('./kernel-types/kernel/index').HalfEdgeMesh, label?: string, matrix?: ArrayLike<number>): void;
+declare function show(model: import('./kernel-types/kernel/index').Model, label?: string, matrix?: ArrayLike<number>): void;
 /** Write a line to Output. Values that are not strings are written as JSON. */
 declare function print(...values: unknown[]): void;
 /**

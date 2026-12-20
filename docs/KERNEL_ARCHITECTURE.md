@@ -72,9 +72,10 @@ verb(ctx, params)
   result    { ok, value, created, removed, notices } or { ok: false, error: { code, message } }
 ```
 
-- **The context.** `meshVerbContext(mesh)` pairs a mesh with a `MeshHistory`.
-  A verb reads the mesh it edits and the history it commits to from the
-  context, and nothing else: no scene, no selection, no global.
+- **The context.** A verb's subject is a `Model`, which carries its mesh
+  and its `MeshHistory`. A verb reads the mesh it edits and the history it
+  commits to from the model, and nothing else: no scene, no selection, no
+  global.
 - **One command per verb.** A mesh verb's whole change is one closure run as
   one `SnapshotCommand`, so one undo takes back one verb.
 - **The step is shared.** `src/core/commands/MeshStep.ts` holds the three

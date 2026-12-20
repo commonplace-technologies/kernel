@@ -8,6 +8,7 @@ import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { momentVolumeAndArea } from '../../half-edge/ShellVolume';
 import { importShellMeasure, validateImportShells } from './importShellMeasure';
 import { readStepBodies } from './stepBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 const FIXTURE = join(__dirname, '../../../../test-models/import/step/occt/box-blind-hole.step');
 
@@ -32,7 +33,8 @@ describe('importShellMeasure: an imported shell measured on its fill where that 
     it('gives a curved part read from STEP the sign and, within its fill\'s deviation, the size of its exact volume', async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync(FIXTURE)));
         if (!read.ok) throw new Error(read.error.message);
-        const { mesh } = read.bodies[0];
+        const { model } = read.bodies[0];
+        const mesh = meshOf(model);
         const exact = momentVolumeAndArea(mesh);
         const m = importShellMeasure(mesh);
         expect(Math.sign(m.volume)).toBe(Math.sign(exact.volume));

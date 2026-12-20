@@ -27,12 +27,13 @@ import {
 } from '../../../commands/MeshPostconditionGate';
 import { setShadowMismatchHandler, type ShadowMismatch } from '../../../commands/KernelCheckpoint';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
-import { fold, meshVerbContext, MeshHistory } from '../../../../kernel';
+import { fold, MeshHistory } from '../../../../kernel';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { readFoldSheet } from '../../../folding/FoldSheet';
 import { PanelContact } from '../../../folding/PanelContact';
 import { creasePattern, drawCreasePattern, type PatternSpec } from './foldPatterns';
 import { runFoldSequence, type FoldSequence } from './FoldFuzzer';
+import { meshVerbContext } from '../../../kernelApi';
 import '../../../arrangement/ArrangementFaceSync';
 
 beforeEach(() => {

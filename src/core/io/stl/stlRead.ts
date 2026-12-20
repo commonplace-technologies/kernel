@@ -18,26 +18,28 @@
  * the mesh's size (never less than the file's own float32 rounding).
  * @internal
  */
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '../generated-import/checkedImport';
-import { ReadTicker, type ReadControl } from '../generated-import/readControl';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '../generated-import/ImportIR';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { readStep, STEP_OBJECTS } from '../generated-import/readers/stepReader';
-import { collapseShortSides } from '../generated-import/readers/shellFacets';
-import { badLoop, oracleTolerance } from '../generated-import/oracle';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
+import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { readStep, STEP_OBJECTS } from '@commonplace-technologies/kernel/step-support';
+import { collapseShortSides } from '@commonplace-technologies/kernel/step-support';
+import { badLoop, oracleTolerance } from '@commonplace-technologies/kernel/step-support';
 import { triangleSoupDefinition } from './triangleSoup';
-import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '../generated-import/stepBodies';
+import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '@commonplace-technologies/kernel/step-support';
 import { flipCaps, indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
 import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
-import { hypot3 } from '../../math/hypot';
-import { STL_FIT_REL, stlRoundingFloor } from '../../math/tolerances/io';
-import type { LengthUnit } from '../../kernelShapes';
-import type { Refusal } from '../../kernelShapes';
-import { refusalFields } from '../../kernelShapes';
-import type { Writable } from '../../math/Writable';
-import { say, sentences } from '../../messages/say';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { modelOf } from '@commonplace-technologies/kernel/step-support';
+import { STL_FIT_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
+import type { Writable } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlReadOptions {
@@ -283,8 +285,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
             : buildCheckedThreeDm(checkThreeDm(ir, builtTol), { objects: STEP_OBJECTS });
     };
     let checked = await build(compose(new Set()));
-    // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them.
-    const refusedFits = new Set((checked.built ?? []).filter((b) => b.status !== 'built' && owner.has(b.id)).map((b) => owner.get(b.id)!));
+    // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them; so
+    // does one that came in open from a closed piece (a face of its fit the STEP reader could lay as nothing).
+    const refusedFits = new Set((checked.built ?? []).filter((b) => owner.has(b.id) && (b.status !== 'built' || (b.open === true && mesh.closed[owner.get(b.id)!]))).map((b) => owner.get(b.id)!));
     if (refusedFits.size) {
         for (const c of refusedFits) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.checker-refused')) });
         checked = await build(compose(refusedFits));
@@ -297,8 +300,11 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-checks')) });
         else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-refused')) });
         if (b.status !== 'built' || !b.mesh) continue;
-        bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
-        report.bodies.push({ bodyId: b.id, fitted: c !== undefined && !b.oracleFacetedShells && !b.facetedShells, tolerance: builtTol * toFile });
+        bodies.push({ id: b.id, name: b.name, model: modelOf(b.mesh), open: b.open === true });
+        const isFitted = c !== undefined && !b.oracleFacetedShells && !b.facetedShells;
+        report.bodies.push({ bodyId: b.id, fitted: isFitted, tolerance: builtTol * toFile });
+        // The faces say where they came from, so a later writer does not call them exact.
+        markFaceSources(b.mesh, isFitted ? { kind: 'fitted', gap: builtTol * METERS_PER_UNIT[stepUnit] } : { kind: 'faceted' });
         for (const f of b.mesh.faces.values()) {
             if (!f.surface || f.surface.kind === 'planar') builtCounts.flat++; else builtCounts.curved++;
         }

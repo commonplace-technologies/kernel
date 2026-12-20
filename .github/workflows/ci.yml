@@ -83,6 +83,14 @@ jobs:
       - run: npm run check:kernel-package
       - run: npm run build:kernel
       - run: npm run test:kernel-package
+      # The eight packages packed and installed by npm into an empty project,
+      # then run in Node and in Chromium (the runner image's Google Chrome)
+      # and type-checked under both module resolutions (kernel issue
+      # https://github.com/commonplace-technologies/kernel/issues/657).
+      - if: matrix.three == 'lowest'
+        run: npm run test:clean-install
+        env:
+          CLEAN_INSTALL_CHROME: /usr/bin/google-chrome
       # The testbed bundle's build sits at Node's default 2 GB heap and has
       # run out of it on a hosted runner.
       - run: npm run build:kernel-testbed

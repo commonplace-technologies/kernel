@@ -100,7 +100,7 @@ async function inspect(request: InspectRequest, reveal = true): Promise<void> {
 }
 
 const inspector = new Inspector(inspectPane, kindOf, (mesh, kind, id) => void inspect({ kind, mesh, id }));
-inspector.clear('Click a face, edge or corner in the view to read it through kernelQuery.');
+inspector.clear('Click a face, edge or corner in the view to read it through query.');
 
 const view = new View(viewHost, (ray) => {
     if (ray) void inspect({ kind: 'pick', ...ray });
@@ -259,7 +259,7 @@ function report(end: RunEnd): void {
             script.markError(end.errorLine, end.error);
             setStatus(`Error${refused}`);
         } else {
-            if (end.meshes.length === 0 && flats.length === 0) line('Nothing shown: call show(mesh) to draw a mesh.', 'mesh');
+            if (end.meshes.length === 0 && flats.length === 0) line('Nothing shown: call show(model) to draw a model.', 'mesh');
             setStatus(`Done in ${seconds(end.ms)}${refused}`);
         }
     } else if (end.status === 'failed') {

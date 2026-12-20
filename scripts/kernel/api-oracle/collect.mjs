@@ -18,6 +18,15 @@ export function entriesOf(root) {
         .filter((e) => existsSync(join(root, e.file)));
 }
 
+/** The package names the checkout resolves to its own sources (config/tsconfig.app.json `paths`), if it has them. */
+function pathsOf(root) {
+    const file = join(root, 'config/tsconfig.app.json');
+    if (!existsSync(file)) return {};
+    const { config } = ts.readConfigFile(file, ts.sys.readFile);
+    const paths = config?.compilerOptions?.paths;
+    return paths ? { baseUrl: root, paths } : {};
+}
+
 function program(root, files) {
     const globals = join(root, 'src/kernel/host-globals.d.ts');
     return ts.createProgram({
@@ -26,6 +35,8 @@ function program(root, files) {
             target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
             strict: true, skipLibCheck: true, noEmit: true, types: [], lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
             allowImportingTsExtensions: true, resolveJsonModule: true,
+            // A package beside the kernel imports it by name (plan 132 W6).
+            ...pathsOf(root),
         },
     });
 }

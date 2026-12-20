@@ -6,7 +6,6 @@
 import { Matrix4, Quaternion, Vector3 } from '../../../math/linear';
 import {
     intersect as combineIntersect,
-    meshVerbContext,
     move as combineMove,
     subtract as combineSubtract,
     unite as combineUnite,
@@ -15,6 +14,7 @@ import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import { computeSignedVolume } from '../../../half-edge/MeshValidator';
 import { BOOLEAN_VOLUME_BOUND_REL } from '../../../math/tolerances/halfEdge';
+import { meshVerbContext } from '../../../kernelApi';
 
 /**
  * A Boolean's outcome on copies of its operands: `ok` with the result's
@@ -66,7 +66,7 @@ async function booleanOnCopies(edited: HalfEdgeMesh, other: HalfEdgeMesh, kind: 
     const r = await FRAME_VERBS[kind](meshVerbContext(x), { other: y });
     if (!r.ok) return { relation, code: r.error?.code ?? 'unknown', band };
     const v = r.value as { engine?: string; faceted?: number } | undefined;
-    return { relation, code: 'ok', volume: x.faces.size ? computeSignedVolume(x) : 0, loose: v?.engine === 'bsp' || (v?.faceted ?? 0) > 0, faceted: (v?.faceted ?? 0) > 0, band };
+    return { relation, code: 'ok', volume: x.faces.size ? computeSignedVolume(x) : 0, loose: v?.engine === 'bsp' || v?.engine === 'refitted' || (v?.faceted ?? 0) > 0, faceted: (v?.faceted ?? 0) > 0, band };
 }
 
 /**

@@ -18,9 +18,10 @@
 //                   the DOM library: one per file and name. The host globals
 //                   the kernel declares for itself (src/kernel/host-globals.d.ts)
 //                   count as resolved.
-//   internalImports names the STEP package imports from kernel members that
-//                   the kernel's `./step-support` entry does not carry: each
-//                   would need the kernel's files, not its entries.
+//   internalImports names the packages beside the kernel import from its
+//                   `./step-support` entry that the entry does not carry, and
+//                   imports they make of a kernel file by its path (plan 132
+//                   W6): each would need the kernel's files, not its entries.
 //   heldTests       tests beside the members that cannot run with the members
 //                   alone (held-tests.mjs): a test helper that is not a
 //                   member, say, or a package the kernel does not list.
@@ -33,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { config, isMember, isStepMember, memberFiles, resolveImport } from '../../../eslint-rules/kernel-package.mjs';
-import { stepKernelNames, stepSupportExports } from '../step-support.mjs';
+import { kernelPathImports, stepKernelNames, stepSupportExports } from '../step-support.mjs';
 import { classifyTests } from './held-tests.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -279,8 +280,11 @@ const { dom, declarations } = checkWithoutDom();
 const foreign = publicForeignTypes(declarations);
 const count = (pkg) => [...foreign].filter(([k]) => k.startsWith(`${pkg}:`)).reduce((n, [, users]) => n + users.size, 0);
 const carried = stepSupportExports(ROOT);
-const internal = [...stepKernelNames(ROOT)].flatMap(([file, { values, types }]) =>
-    [...values, ...types].filter((n) => !carried.has(n)).map((n) => `${file}: ${n}`));
+const internal = [
+    ...[...stepKernelNames(ROOT)].flatMap(([file, { values, types }]) =>
+        [...values, ...types].filter((n) => !carried.has(n)).map((n) => `${file}: ${n}`)),
+    ...kernelPathImports(ROOT),
+];
 const { blocked, candidates } = classifyTests(ROOT);
 
 const numbers = {
@@ -305,7 +309,7 @@ if (verbose) {
     }
     console.log(`\nnames only the DOM supplies: ${numbers.domGlobals} (file, name) pairs`);
     for (const [k, n] of [...dom].sort()) console.log(`  ${k.replace(/^src\/core\//, '')}${n > 1 ? ` ×${n}` : ''}`);
-    console.log(`\nkernel names the STEP package imports past ./step-support: ${numbers.internalImports}`);
+    console.log(`\nkernel names the packages beside it import past ./step-support: ${numbers.internalImports}`);
     for (const f of internal) console.log(`  ${f.replace(/^src\/core\//, '')}`);
     console.log(`\ntests beside members that cannot run with the members alone: ${numbers.heldTests} of ${candidates.size}`);
     for (const [test, why] of [...blocked].sort()) console.log(`  ${test}: ${why}`);

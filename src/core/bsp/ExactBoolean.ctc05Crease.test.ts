@@ -33,6 +33,7 @@ import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { withOperandWeld } from './BooleanScale';
 import { exactBoolean } from './ExactBoolean';
+import { meshOf } from '../half-edge/ModelTable';
 
 /** The corpus files kept in the repository (`test-models/cases/files`). */
 const REPO_FILES = 'test-models/cases/files';
@@ -55,7 +56,7 @@ describe('NIST CTC 05 box subtract', () => {
         const file = 'public/nist/nist_ctc_05_asme1_rd.stp';
         const r = await readStepBodies(new Uint8Array(readFileSync(`${REPO_FILES}/${file}`)));
         if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
-        const solids = r.bodies.map((b) => b.mesh)
+        const solids = r.bodies.map((b) => meshOf(b.model))
             .filter((m) => [...m.halfEdges.values()].every((h) => h.face && h.twin?.face));
         expect(solids.length).toBe(1);
         const part = solids[0];

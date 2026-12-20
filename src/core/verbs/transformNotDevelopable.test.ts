@@ -10,8 +10,10 @@
  * (the issue's repro, through the public entry).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HalfEdgeMesh, draw, loadKernel, meshVerbContext, transformEntities } from '../../kernel/index';
 import { Matrix4 } from '../../kernel/math';
+import { draw, loadKernel, transformEntities } from '../../kernel/index';
+import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 beforeAll(async () => {
     await loadKernel();

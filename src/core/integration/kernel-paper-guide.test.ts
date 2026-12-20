@@ -5,7 +5,7 @@
  * guide states in its comments must hold.
  */
 import { describe, expect, it } from 'vitest';
-import { unfold, validate, type HalfEdgeMesh } from '../../kernel/index';
+import { unfold, validate, type Model } from '../../kernel/index';
 import { guideSections, runSection } from './kernelGuideSnippets.testutil';
 
 const { preamble, sections } = guideSections('docs/kernel/PAPER.md');
@@ -32,11 +32,11 @@ describe('docs/kernel/PAPER.md', () => {
             const { calls, scope } = await runSection(preamble, section);
             expect(calls.length).toBeGreaterThan(0);
             expect(calls.filter((c) => !c.ok)).toEqual([]);
-            const mesh = scope.mesh as HalfEdgeMesh;
-            expect(validate(mesh).problems).toEqual([]);
+            const model = scope.model as Model;
+            expect(validate(model).problems).toEqual([]);
             // The sections that end with an exact pattern: every paper face lies flat exactly.
             if (['Thicken and cut', 'A cone, unrolled', 'Make paper faces', 'Nets'].includes(section.heading)) {
-                expect(unfold(mesh, undefined, { exactOnly: true, connect: false }).refused).toEqual([]);
+                expect(unfold(model, undefined, { exactOnly: true, connect: false }).refused).toEqual([]);
             }
         }, 60_000);
     }

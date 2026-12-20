@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import '../../kernel';
-import { readStepFile } from '../StepFile';
+import { readStepFile } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
 import { IfcDocument, writeReal, writeString } from './ifcDocument';
 

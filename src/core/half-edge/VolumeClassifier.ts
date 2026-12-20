@@ -6,8 +6,9 @@
  * small and testable.
  *
  * Active consumers: the scene graph uses `aabbOverlap`
- * for the disjoint-pair early-out; tools and panelization use
- * `faceBoundingBox` and the typed `AABB`.
+ * for the disjoint-pair early-out, and its callers the typed `AABB`.
+ * (A face's box is `FaceBounds.ts`'s, which bounds curved edges and
+ * surfaces; a box of the corners alone misses an arc's bulge.)
  *
  * `pointInPolyhedron` (ray-parity) is retained for future point-
  * classification work — the original consumer (orthogonal composer)
@@ -79,40 +80,6 @@ export function aabbOverlap(
         a.min.z <= b.max.z + tolerance &&
         a.max.z >= b.min.z - tolerance
     );
-}
-
-/**
- * Compute the AABB of a face by walking its outer and inner loops.
- * Returns `null` for a degenerate face with no outer loop.
- *
- * Exported so panelization and other consumers can share per-face
- * boxes.
- * @internal
- */
-export function faceBoundingBox(face: Face): AABB | null {
-    if (!face.outerLoop) return null;
-
-    const min = new Vector3(Infinity, Infinity, Infinity);
-    const max = new Vector3(-Infinity, -Infinity, -Infinity);
-
-    const visit = (start: HalfEdge) => {
-        let h: HalfEdge = start;
-        do {
-            const p = h.vertex.position;
-            if (p.x < min.x) min.x = p.x;
-            if (p.y < min.y) min.y = p.y;
-            if (p.z < min.z) min.z = p.z;
-            if (p.x > max.x) max.x = p.x;
-            if (p.y > max.y) max.y = p.y;
-            if (p.z > max.z) max.z = p.z;
-            h = h.next!;
-        } while (h !== start);
-    };
-
-    visit(face.outerLoop);
-    for (const inner of face.innerLoops) visit(inner);
-
-    return { min, max };
 }
 
 // ---------------------------------------------------------------------------

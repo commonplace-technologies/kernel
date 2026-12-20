@@ -14,7 +14,8 @@
  * re-exports them.
  * @internal
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
@@ -37,7 +38,7 @@ export const SKIN_NAME = 'Skin';
  * straight lines meet: the two edges run in ways that make them cross).
  * @internal
  */
-export const SKIN_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#skin'));
+export const SKIN_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#skin'));
 
 /**
  * What the kernel's refusal of a rail pair reads as (the Skin tool's

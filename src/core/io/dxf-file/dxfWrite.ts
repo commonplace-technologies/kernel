@@ -9,10 +9,10 @@
  * bulges.
  * @internal
  */
-import { hypot2 } from '../../math/hypot';
-import { say, sentences, type Said } from '../../messages/say';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { writeEntry } from '../writeLedger';
+import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences, type Said } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { writeEntry } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
 
 /**

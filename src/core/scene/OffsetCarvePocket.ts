@@ -24,6 +24,8 @@ import { carveCurvedFaceExactly, carveFlatFaceExactly, refusedFoldedCarve, hasCu
 import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/IslandMoat';
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
+import { getPlanarityRel } from '../half-edge/useExactTopology';
+import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 
 /**
  * Translate every vertex in `vertices` by `shear` (ADR-095 amendment 2026-09-26).
@@ -145,7 +147,14 @@ export function carvePocketIntoSolid(
     let [sweptMesh, plain] = [new HalfEdgeMesh(), null as HalfEdgeMesh | null]; // a curved face sweeps as its own surface
     try {
         sweptMesh = sweptFaceCutter(host, face, nn, Math.sign(distance) * sweep, span.lift, shear) ?? sweptMesh;
-        if (sweptMesh.faces.size === 0) addPolygonPrismShell(sweptMesh, start, Math.sign(distance) * sweep);
+        if (sweptMesh.faces.size === 0) {
+            addPolygonPrismShell(sweptMesh, start, Math.sign(distance) * sweep);
+            // A wall beside the face that leans off the push by less than a fold: the cutter's wall lies in it.
+            const far = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && islands.length === 0
+                ? leaningWallFarCorners(host, face, start, nn, Math.sign(distance) * sweep)
+                : null;
+            if (far) moveFarCorners(sweptMesh, start, nn, Math.sign(distance) * sweep, far);
+        }
         // ADR-095 amendment 2026-09-26 — a slanted carve: the prism's far cap (every vertex off the
         // start plane) moves by the shear, so the cutter is the oblique prism the preview showed.
         if (shear.lengthSq() > 0) {
@@ -247,6 +256,81 @@ export function carvePocketIntoSolid(
     keepRimIds(carved, rim);
     host.fromJSON(carved.toJSON());
     return true;
+}
+
+/**
+ * The far corners of the straight cutter of flat `face`, swept from its
+ * outline `corners` by `travel` along `nn`, where a flat wall beside the
+ * face leans off the push by more than the angular resolution and less
+ * than the planarity band read as an angle (`getPlanarityRel`, the angle
+ * under which rule 20 reads two faces as folded): that side of the cutter
+ * lies in the wall's plane, as the face's own slide keeps it. `null` when
+ * no wall leans so, or the outline is not the face's straight edges, or
+ * a corner's two sides meet in no line that runs along the push.
+ *
+ * A straight cutter beside a wall with a slight draft (Thingi10K 472057:
+ * a tube's 188 walls lean 0.057° from the axis it is pushed along) leaves
+ * a wedge of the wall along the hole, a few thousandths thick at the far
+ * end and nothing at the face: two faces at a 0.06° dihedral, a fold.
+ * The push was refused (`offset.invalid-result`).
+ * @internal
+ */
+export function leaningWallFarCorners(host: HalfEdgeMesh, face: Face, corners: readonly Vector3[], nn: Vector3, travel: number): Vector3[] | null {
+    const edges = host.getFaceEdges(face, 'outer');
+    const n = corners.length;
+    if (edges.length !== n || n < 3) return null;
+    const fold = Math.sin(getPlanarityRel());
+    const walls: Vector3[] = [];
+    let leans = false;
+    for (let i = 0; i < n; i++) {
+        const he = edges[i];
+        const [from, to] = [corners[(i - 1 + n) % n], corners[i]];
+        if ((he.curve && he.curve.type !== 'line') || !he.vertex.position.equals(to)) return null;
+        const along = to.clone().sub(from).normalize();
+        let wall = along.clone().cross(nn).normalize();
+        const beside = he.twin?.face;
+        const m = beside && beside !== face ? flatFaceNormal(host, beside)?.normalize() : null;
+        const lean = m ? Math.abs(m.dot(nn)) : 0;
+        if (m && lean > ANGULAR_RESOLUTION && lean < fold) {
+            // The wall's plane, turned about the edge to hold it exactly.
+            wall = m.addScaledVector(along, -m.dot(along)).normalize();
+            leans = true;
+        }
+        walls.push(wall);
+    }
+    if (!leans) return null;
+    const far: Vector3[] = [];
+    for (let i = 0; i < n; i++) {
+        const [a, b] = [walls[i], walls[(i + 1) % n]];
+        let line = a.clone().cross(b);
+        // Two sides in one plane (a straight run of the outline): the push in it.
+        if (line.length() < ANGULAR_RESOLUTION) line = nn.clone().addScaledVector(a, -nn.dot(a));
+        line.normalize();
+        const run = line.dot(nn);
+        if (!(Math.abs(run) > RUN_ALONG_PUSH)) return null;
+        far.push(corners[i].clone().addScaledVector(line, travel / run));
+    }
+    return far;
+}
+
+/**
+ * The least cosine between the push and the line a corner of the cutter
+ * runs along ({@link leaningWallFarCorners}). Two sides a few degrees
+ * apart that each lean a thousandth meet in a line some hundredths off
+ * the push (472057: 0.034 rad apart, 1e-3 and 4e-4 lean); two sides of
+ * one straight run meet in the edge itself, across the push.
+ */
+const RUN_ALONG_PUSH = 0.5;
+
+/** Move the far corners of a prism swept from `start` by `travel` along `nn` to `far`. */
+function moveFarCorners(prism: HalfEdgeMesh, start: readonly Vector3[], nn: Vector3, travel: number, far: readonly Vector3[]): void {
+    const straight = start.map((c) => c.clone().addScaledVector(nn, travel));
+    for (const v of prism.vertices.values()) {
+        if (!(Math.abs(v.position.clone().sub(start[0]).dot(nn)) > Math.abs(travel) / 2)) continue;
+        let best = 0;
+        for (let i = 1; i < straight.length; i++) if (straight[i].distanceToSquared(v.position) < straight[best].distanceToSquared(v.position)) best = i;
+        v.position.copy(far[best]);
+    }
 }
 
 /** A half-edge of a face's rim: its id, and where it runs from and to. */

@@ -141,9 +141,11 @@ function canonicalFromRing(h: HalfEdge, bound: number): HalfEdge {
  * direction: which half it is says nothing about the edge's orientation.
  *
  * It is the half-edge with the smallest id among the halves of every use
- * (ADR-110 calls it the first member of the ring; ids are saved with the
- * document, so the choice is stable for the edge's life, and it changes
- * only when a use is added or removed). On a one-use edge that is the
+ * (ADR-110 calls it the first member of the ring). Ids are saved with the
+ * document and sort by when they were drawn (`EntityId.ts`), so the
+ * choice is stable for the edge's life: a use added later has larger ids
+ * and leaves it as it was. It changes only when the half it names is
+ * removed. On a one-use edge that is the
  * half of `h`'s pair with the smaller id; on a wire likewise. O(1) on a
  * one-use edge, O(faces on the edge) otherwise; throws
  * {@link RadialRingCorruption} on a stored ring that does not close.

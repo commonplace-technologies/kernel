@@ -11,6 +11,7 @@
  * is described there.
  * @internal
  */
+import { tallyEngine } from './EngineTally';
 import { CHECK_LOCAL_READS } from '../half-edge/LocalReach';
 import {
     collectVertexRing,
@@ -32,8 +33,8 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointInLoop2D, type Point2D } from '../half-edge/PointInLoop2D';
 import { Arrangement2D, type ArrangementStructure, type CellDiff, type DartRec } from './Arrangement2D';
-import { noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
-import { relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
+import { joinedFace, noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
+import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
@@ -47,7 +48,7 @@ import { newFace } from '../half-edge/KernelJournal';
 import { invalidateFaceSimpleCache } from '../half-edge/MeshFaceSimple';
 import { relinkVertexRotation } from '../half-edge/VertexFanSort';
 import { linkNext, setHalfEdgeFace, setInnerLoops, setOuterLoop, setOutgoing } from '../half-edge/LinkSplice';
-import { hypot2, hypot3 } from '../math/hypot';
+import { hypot2 } from '../math/hypot';
 
 // ---------------------------------------------------------------------------
 // Adoption — rebuild the arrangement from the mesh (stateless)
@@ -259,17 +260,13 @@ export function planeTolerance(mesh: HalfEdgeMesh, extraPts: readonly Vector3[])
         const walked = new Box3().setFromPoints([...mesh.vertices.values()].map((v) => v.position));
         if (!walked.min.equals(b.min) || !walked.max.equals(b.max)) throw new Error('planeTolerance: the kept vertex box is not the vertices\' box');
     }
-    let x0 = b.min.x, y0 = b.min.y, z0 = b.min.z, x1 = b.max.x, y1 = b.max.y, z1 = b.max.z;
+    const min = { x: b.min.x, y: b.min.y, z: b.min.z };
+    const max = { x: b.max.x, y: b.max.y, z: b.max.z };
     for (const p of extraPts) {
-        if (p.x < x0) x0 = p.x;
-        if (p.x > x1) x1 = p.x;
-        if (p.y < y0) y0 = p.y;
-        if (p.y > y1) y1 = p.y;
-        if (p.z < z0) z0 = p.z;
-        if (p.z > z1) z1 = p.z;
+        min.x = Math.min(min.x, p.x); min.y = Math.min(min.y, p.y); min.z = Math.min(min.z, p.z);
+        max.x = Math.max(max.x, p.x); max.y = Math.max(max.y, p.y); max.z = Math.max(max.z, p.z);
     }
-    if (x0 > x1) return 0;
-    return relativeCoincidenceTolerance(hypot3(x1 - x0, y1 - y0, z1 - z0), Math.max(-x0, x1, -y0, y1, -z0, z1));
+    return boxCoincidenceTolerance(min, max);
 }
 
 /** @internal */
@@ -469,6 +466,7 @@ export function runSync(
             plan = validated;
         }
         reconcile(mesh, ctx, after, diff, plan);
+        tallyEngine('arrangement');
     } finally {
         HalfEdgeMesh.debugEdgeConstructionValidator = savedHook;
     }
@@ -658,18 +656,18 @@ function reconcile(
         // tunnel walls. Skipping here is what keeps a through-hole
         // uncapped.
         if (plan.voidAfter.has(rec.cell.id)) continue;
-        const existing = survivedFace.get(rec.cell.id) ?? null;
+        const existing = survivedFace.get(rec.cell.id) ?? joinedFace(ctx.beforeStructure, ctx.cellFace, rec.cell, diff);
         const source = existing === null ? splitSourceFace(ctx.beforeStructure, ctx.cellFace, rec.cell) : null;
         const face: Face = existing ?? newFace({
             id: newEntityId(),
             outerLoop: null,
             innerLoops: [],
             surface: { kind: 'planar' },
-            // ADR-128 D2: a split face's parts keep its tags (and its color, ruled 2026-12-17).
+            // ADR-128 D2: a split face's parts keep its tags (and its color, ruled 2026-12-17, and where it came from).
             ...(source?.tags ? { tags: source.tags } : {}),
             // Hide and Show: every part of a hidden face stays hidden.
             ...(source?.hidden ? { hidden: true as const } : {}),
-            ...(source?.color ? { color: source.color } : {}),
+            ...(source?.color ? { color: source.color } : {}), ...(source?.source ? { source: source.source } : {}),
         });
         keptFaceIds.add(face.id);
         assignments.push({ rec, face, isNew: existing === null });

@@ -30,7 +30,7 @@
  */
 // (Loads the arrangement: a loop a crease closes is filled from it, ADR-080 W23.)
 import '../../../arrangement/ArrangementFaceSync';
-import { fold, loadMesh, markCrease, meshVerbContext, MeshHistory, saveMesh, type VerbResult } from '../../../../kernel';
+import { fold, markCrease, MeshHistory, type VerbResult } from '../../../../kernel';
 import { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../../../half-edge/KernelQuery';
 import { validateMesh } from '../../../half-edge/MeshValidator';
@@ -39,6 +39,8 @@ import { checkFoldSheet } from '../../../folding/FoldChecks';
 import { FOLD_MIN_STEP } from '../../../math/tolerances/folding';
 import { PanelContact } from '../../../folding/PanelContact';
 import { creasePattern, drawCreasePattern, type PatternSpec } from './foldPatterns';
+import { loadMesh, saveMesh } from '../../../half-edge/MeshDocument';
+import { meshVerbContext } from '../../../kernelApi';
 
 /**
  * One step of a fold sequence.
@@ -205,7 +207,7 @@ export async function runFoldSequence(sequence: FoldSequence): Promise<FoldRun> 
                 // One verb per kind: mountains, then valleys.
                 const kinds = step.creases.map((_, j) => (step.kinds[j % step.kinds.length] % 2 === 0 ? 'mountain' : 'valley'));
                 const ids = (kind: string) => edgeIds.filter((_, j) => kinds[j] === kind);
-                result = { ok: false, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [] } };
+                result = { ok: false, notices: [], created: { vertices: [], halfEdges: [], faces: [] }, removed: { vertices: [], halfEdges: [], faces: [] }, became: { faces: [], halfEdges: [], bodies: [] } };
                 steps = 0;
                 for (const kind of ['mountain', 'valley'] as const) {
                     if (ids(kind).length === 0) continue;

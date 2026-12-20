@@ -135,10 +135,10 @@ import { TINY } from '../math/tolerances/basis';
 import { newFace, newHalfEdge, newVertex } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
-import { linkEdgePairAtVertex } from './VertexFanSort';
+import { addDetachedWire, splitStretch } from './ImprintStretch';
 import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
-import { say, sentences } from '../messages/say';
+import { say, sentences, sentencesAtLoad } from '../messages/sayAtLoad';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -974,26 +974,25 @@ function attachRing(
     mesh.faces.set(island.id, island); pieceCutFrom(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
-    adoptHolesInside(mesh, host, island, holeLoop[0]);
     p.halfEdge = first.h1;
     q.halfEdge = second.h1;
     return [island, first.h1, second.h1];
 }
 
 /**
- * The holes of `host` that a new island (`attachRing`, `closeWireRing`,
- * a monogon) closes round go with it: a section imprinted round a bore
- * the cut had already made (NIST FTC 06: a part's section on a cutter's
- * face, its bore imprinted first) holds the bore, and a hole left in the
- * host would overlap the hole the island punched there. Holes clear of
- * the island stay. Only the island's new hole in `host` is skipped.
+ * The holes of `host` that a new island (`attachRing`, `closeWireRing`)
+ * closes around go with it (NIST FTC 06: a section imprinted around a bore
+ * the cut made first holds the bore). Holes clear of it, and its own hole
+ * in `host`, stay. Called once the island has its surface: a curved piece
+ * read as its corners' plane holds nothing off it (a sphere's cap circle
+ * stayed with the host inside a box's cut around the dome).
  */
-function adoptHolesInside(mesh: HalfEdgeMesh, host: Face, island: Face, hole: HalfEdge): void {
+function adoptHolesInside(mesh: HalfEdgeMesh, host: Face, island: Face): void {
     if (host.innerLoops.length < 2) return;
     const keep: HalfEdge[] = [];
     let moved = false;
     for (const root of host.innerLoops) {
-        if (root === hole || containment(mesh, root.vertex.position, island) !== 'inside') { keep.push(root); continue; }
+        if (root.twin?.face === island || containment(mesh, root.vertex.position, island) !== 'inside') { keep.push(root); continue; }
         island.innerLoops.push(root);
         let e: HalfEdge | null = root;
         for (let k = 0; e && k <= mesh.loopWalkBound(); k++) { e.face = island; e = e.next; if (e === root) break; }
@@ -1046,18 +1045,6 @@ function anchoredVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
         }
     }
     return false;
-}
-
-/**
- * A wire `a → b` carrying `curve`, detached (ADR-109: in both vertex rings,
- * in no face loop). Face detection does not run: a ring the wire closes is
- * made an island by {@link closeWireRing}.
- */
-function addDetachedWire(mesh: HalfEdgeMesh, a: Vertex, b: Vertex, curve: EdgeCurve): HalfEdge {
-    const { h1, h2 } = mesh.createHalfEdgePair(a, b, curve);
-    linkEdgePairAtVertex(mesh, a, h1, h2, true);
-    linkEdgePairAtVertex(mesh, b, h2, h1, true);
-    return h1;
 }
 
 /**
@@ -1118,7 +1105,6 @@ function closeWireRing(mesh: HalfEdgeMesh, host: Face, h: Host, ring: HalfEdge[]
     mesh.faces.set(island.id, island); pieceCutFrom(island, host);
     mesh.spatialIndex.insert({ id: island.id, position: inside.clone(), type: 'face' });
     mesh.punchHole(host, holeLoop[0]);
-    adoptHolesInside(mesh, host, island, holeLoop[0]);
     return island;
 }
 
@@ -1489,7 +1475,7 @@ function applyPlan(
         const vA = vertexOnBoundary(mesh, [piece], st.curve.start, tol, own, st.curve.tube);
         const vB = vertexOnBoundary(mesh, [piece], st.curve.end, tol, own, st.curve.tube);
         if (!vA || !vB || vA === vB || (st.curve.curve.type === 'line' && straightCopyAt(mesh, vA, vB, tol))) { out.skipped.push(skip('on-boundary')); continue; }
-        const he = mesh.splitFaceAlongCurve(piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
+        const he = splitStretch(mesh, piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
         for (const f of [he.face, he.twin?.face]) if (f) settle(f);
         if (!he.face) out.wires.push(he);
         out.edges.push(he);
@@ -1515,7 +1501,8 @@ function applyPlan(
         }
         // An end on a wire an earlier cut left in the face (its own end free): the wire split there (DeepCAD 0031-00316496).
         const onWire = best ? undefined : mesh.spatialIndex.query(p, tol).map((c) => (c.type === 'edge' ? mesh.halfEdges.get(c.id) : undefined)).find((h) => !!h && isDetachedWire(h) && onEdgeInterior(mesh, h, p, tol) && pieces.includes(faceHoldingWire(mesh, h)!));
-        const v = best ?? (onWire ? splitEdgeForImprint(mesh, onWire, p) : mesh.addVertex(p.clone()));
+        // A free end made on a flat face within the tolerance of its plane lies on it: a corner of the other operand off it would tilt a short wire out of the face (fuzz hunt 2af00a2824, a moved box corner 1e-6 under a cylinder's cap).
+        const pl = host.kind === 'flat' ? host.model?.plane : null, off = pl ? pl.d - pl.n.dot(p) : 0, v = best ?? (onWire ? splitEdgeForImprint(mesh, onWire, p) : mesh.addVertex(pl && Math.abs(off) <= tol ? p.clone().addScaledVector(pl.n, off) : p.clone()));
         if (!best && !onWire) fresh.add(v);
         made.push(v);
         return v;
@@ -1564,7 +1551,7 @@ function applyPlan(
             if (!mid || !a || !b) { out.skipped.push(skip('curve-unsplittable')); continue; }
             const m = mesh.addVertex(mid.clone());
             const w = addDetachedWire(mesh, vA, m, arcOntoEnds(a.curve, vA, m));
-            const he = mesh.splitFaceAlongCurve(piece, m, vA, arcOntoEnds(b.curve, m, vA));
+            const he = splitStretch(mesh, piece, m, vA, arcOntoEnds(b.curve, m, vA));
             for (const f of [he.face, he.twin?.face]) if (f) settle(f);
             if (!he.face) out.wires.push(he, w);
             out.edges.push(w, he);
@@ -1578,7 +1565,7 @@ function applyPlan(
         if (joined && onEdgeInterior(mesh, joined, st.inside, tol)) { out.skipped.push(skip('on-boundary')); continue; }
         if (joined && st.curve.curve.type === 'line' && joined.curve.type === 'line') { out.skipped.push(skip('on-boundary')); continue; }
         if (anchoredVertex(mesh, vA) || anchoredVertex(mesh, vB)) {
-            const he = mesh.splitFaceAlongCurve(piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
+            const he = splitStretch(mesh, piece, vA, vB, arcOntoEnds(st.curve.curve, vA, vB, tol));
             for (const f of [he.face, he.twin?.face]) if (f) settle(f);
             if (!he.face) out.wires.push(he);
             out.edges.push(he);
@@ -1588,7 +1575,7 @@ function applyPlan(
         out.edges.push(he);
         const ring = wireRingThrough(mesh, he);
         const island = ring ? closeWireRing(mesh, piece, host, ring, st.inside) : null;
-        if (island) settle(island);
+        if (island) { settle(island); adoptHolesInside(mesh, piece, island); }
         else out.wires.push(he);
     }
     // 4. Closed curves inside the face, clear of its loops.
@@ -1621,6 +1608,7 @@ function applyPlan(
         if (!a || !b) { out.skipped.push(skip('curve-unsplittable')); continue; }
         const [island, e1, e2] = attachRing(mesh, piece, host, [a, b], isl.inside);
         settle(island);
+        adoptHolesInside(mesh, piece, island);
         out.edges.push(e1, e2);
     }
     // A vertex made for a stretch that was then skipped has no edge.
@@ -1965,11 +1953,11 @@ export type IntersectAndImprintRefusal =
 
 /** @internal */
 const INTERSECT_REFUSAL_MESSAGES: Readonly<Record<Exclude<IntersectAndImprintRefusal, ImprintSkipReason>, string>> = {
-    'not-loaded': sentences(say('not-loaded')),
-    'surface-unresolved': sentences(say('surface-unresolved')),
-    'no-intersection': sentences(say('no-intersection')),
-    'faces-overlap': sentences(say('faces-overlap')),
-    'surface-kind-unsupported': sentences(say('surface-kind-unsupported')),
+    'not-loaded': sentencesAtLoad(say('not-loaded')),
+    'surface-unresolved': sentencesAtLoad(say('surface-unresolved')),
+    'no-intersection': sentencesAtLoad(say('no-intersection')),
+    'faces-overlap': sentencesAtLoad(say('faces-overlap')),
+    'surface-kind-unsupported': sentencesAtLoad(say('surface-kind-unsupported')),
 };
 
 /**

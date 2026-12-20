@@ -6,29 +6,30 @@
  * is reported, with the Boolean's reason; nothing is approximated.
  * @internal
  */
-import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '../../bsp/MeshBoolean';
-import { emptyRefitReport } from '../../bsp/RefitReportStart';
-import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../../half-edge/DisjointShells';
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
+import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '@commonplace-technologies/kernel/step-support';
+import { emptyRefitReport } from '@commonplace-technologies/kernel/step-support';
+import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import type { CurveSet } from './ifcSweptDisk';
 import type { SweptDiskMemo } from './ifcSweptDiskBuild';
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '../generated-import/checkedImport';
-import type { ReadShare } from '../generated-import/readWorker';
-import { ReadTicker, type ReadControl } from '../generated-import/readControl';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from '../generated-import/ImportIR';
-import type { BuiltDefinition } from '../generated-import/buildFromImportIR';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { readStepFile } from '../StepFile';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkedFromBuilt, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
+import type { ReadShare } from '@commonplace-technologies/kernel/step-support';
+import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR } from '@commonplace-technologies/kernel/step-support';
+import type { BuiltDefinition } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { readStepFile } from '@commonplace-technologies/kernel/step-support';
 import { IfcDocument } from './ifcDocument';
 import { checkElements } from './ifcElementChecks';
 import { readIfcFile, type IfcStats } from './ifcReader';
 import type { IfcSelect } from './ifcSelect';
-import type { LengthUnit } from '../../kernelShapes';
-import type { Body } from '../../kernelShapes';
-import type { Refusal } from '../../kernelShapes';
-import { refusalFields } from '../../kernelShapes';
-import type { Writable } from '../../math/Writable';
-import { say, sentences } from '../../messages/say';
+import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { modelOf } from '@commonplace-technologies/kernel/step-support';
+import type { Refusal } from '@commonplace-technologies/kernel/step-support';
+import { refusalFields } from '@commonplace-technologies/kernel/step-support';
+import type { Writable } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How to read: `document: false` reads the bodies alone; `select` builds
@@ -49,12 +50,12 @@ export interface IfcReadOptions extends ReadControl {
 }
 
 /**
- * One body of an element: a mesh in meters, and where it stands (a
+ * One body of an element: a model in meters, and where it stands (a
  * column-major 4×4 matrix, its translation in meters). `open` when it is
  * a sheet that does not close.
  * @internal
  */
-export interface IfcBody extends Body {
+export interface IfcBody extends PlacedModel {
     /** The body's id. */
     readonly id: string;
     /** True when the body is a sheet that does not close. */
@@ -197,7 +198,7 @@ function cutEachShell(host: HalfEdgeMesh, cutter: HalfEdgeMesh, refitReport: Ret
             if (r.reason === 'disjoint') continue;
             return null;
         }
-        if (r.engine?.used === 'bsp') return null;
+        if (r.engine?.used === 'bsp' || r.engine?.used === 'refitted') return null;
         mesh = r.mesh;
         made = true;
     }
@@ -237,7 +238,7 @@ function handOverBuilt(
             const el = elements[i];
             if (early.has(i) || !el.definitions.every((id) => built.has(id))) continue;
             const bodies = el.definitions.map((id): IfcBody => ({
-                id, mesh: built.get(id)!.mesh!, open: built.get(id)!.open === true, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                id, model: modelOf(built.get(id)!.mesh!), open: built.get(id)!.open === true, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
             }));
             const e: IfcElement = { globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: { made: 0, refused: 0 }, refused: [...el.refused] };
             early.set(i, e);
@@ -440,7 +441,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             refuse(result.reason, count);
             return;
         }
-        if (result.engine?.used === 'bsp') cutStats.bsp++;
+        if (result.engine?.used === 'bsp' || result.engine?.used === 'refitted') cutStats.bsp++;
         host.mesh = result.mesh;
         cutStats.made += count;
         tally.made += count;
@@ -467,9 +468,9 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             const t = perHost.get(id);
             if (t) { tally.made += t.made; tally.refused += t.refused; }
             const matrix = placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-            if (b) bodies.push({ id, mesh: b.mesh, open: b.open, matrix });
+            if (b) bodies.push({ id, model: modelOf(b.mesh), open: b.open, matrix });
             const w = wires.get(id);
-            if (w) bodies.push({ id: `${id}.wires`, mesh: w.mesh, open: true, matrix, sources: w.sources });
+            if (w) bodies.push({ id: `${id}.wires`, model: modelOf(w.mesh), open: true, matrix, sources: w.sources });
             if (!b && !w && !sweptRefused.has(id)) refused.push(notBuilt.get(id) ?? 'not built');
             refused.push(...(sweptRefused.get(id) ?? []));
         }

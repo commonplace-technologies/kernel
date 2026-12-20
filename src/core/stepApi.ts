@@ -5,20 +5,21 @@
  * bodies are the kernel package's `HalfEdgeMesh`. The host's own import
  * and export do not load this file.
  */
-import { Matrix4 } from './math/linear';
+import { Matrix4 } from '@commonplace-technologies/kernel/step-support';
 import {
     readStepBodies,
     type StepBodiesResult as StepBodiesResultImpl,
     type StepBody as StepBodyImpl,
     type StepBodyPlacement as StepBodyPlacementImpl,
     type StepReadControl,
-} from './io/generated-import/stepBodies';
-import type { ReadProgress as ReadProgressImpl } from './io/generated-import/readControl';
-import { readOnWorker, serveReadsOn } from './io/generated-import/readWorker';
-import type { WorkerScope } from './workerApi';
-import { exportPlacements, type StepExportSummary, type StepSchema } from './io/step/StepExporter';
-import type { Body, LengthUnit } from './kernelShapes';
-import type { LedgerEntry } from './io/generated-import/ledger';
+} from '@commonplace-technologies/kernel/step-support';
+import type { ReadProgress as ReadProgressImpl } from '@commonplace-technologies/kernel/step-support';
+import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
+import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
+import { exportPlacements, type StepSchema } from './io/step/StepExporter';
+import type { LengthUnit, PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { placedMesh } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { stepWriteLedger } from './io/step/stepWriteLedger';
 
 /**
@@ -148,15 +149,10 @@ export interface StepWriteResult {
     readonly text: string;
     /** What went into the file exactly, what changed on the way out, and what was left out. */
     readonly ledger: readonly LedgerEntry[];
-    /**
-     * What was written, and how, in counts.
-     * @deprecated Read `ledger`; this field goes in 0.3.0.
-     */
-    readonly summary: StepExportSummary;
 }
 
 /**
- * Write kernel bodies as one STEP part. Each body is a mesh in meters and,
+ * Write placed models as one STEP part. Each is a model in meters and,
  * optionally, where it stands (a column-major 4×4 matrix; the origin when
  * left out).
  *
@@ -165,11 +161,11 @@ export interface StepWriteResult {
  * @experimental — stable-by target: 2027-Q2
  */
 export function writeStep(
-    bodies: readonly Body[],
+    bodies: readonly PlacedModel[],
     options: StepWriteOptions = {},
 ): StepWriteResult {
-    const placements = bodies.map((b) => ({ mesh: b.mesh, world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));
-    const { text, summary } = exportPlacements(placements, {
+    const placements = bodies.map((b) => ({ mesh: placedMesh(b), world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));
+    const { text, summary, sourced } = exportPlacements(placements, {
         projectName: options.name ?? 'Model',
         author: options.author ?? '',
         timestamp: options.timestamp ?? new Date(),
@@ -177,5 +173,5 @@ export function writeStep(
         units: options.units,
         structure: 'flat',
     });
-    return { ok: true, text, ledger: stepWriteLedger(summary), summary };
+    return { ok: true, text, ledger: stepWriteLedger(summary, sourced) };
 }

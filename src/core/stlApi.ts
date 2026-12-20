@@ -6,8 +6,8 @@
  * surface fits comes in as its triangles. The bodies are the kernel
  * package's `HalfEdgeMesh`. The host's own import does not load this file.
  */
-import { readOnWorker, serveReadsOn } from './io/generated-import/readWorker';
-import type { WorkerScope } from './workerApi';
+import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
+import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
 import {
     readStlBodies,
     type StlFitReport as StlFitReportImpl,
@@ -19,7 +19,7 @@ import {
     type StlWriteOptions as StlWriteOptionsImpl,
     type StlWriteResult as StlWriteResultImpl,
 } from './io/stl/stlWrite';
-import type { Body } from './kernelShapes';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * How `readStl` reads: the unit the file's numbers are in (STL states
@@ -112,7 +112,6 @@ export function serveStlReads(scope: WorkerScope = globalThis as unknown as Work
  */
 export type StlWriteOptions = StlWriteOptionsImpl;
 
-
 /**
  * The file `writeStl` wrote (`bytes`), its triangle count, and how many
  * faces gave no triangles.
@@ -124,7 +123,7 @@ export type StlWriteOptions = StlWriteOptionsImpl;
 export type StlWriteResult = StlWriteResultImpl;
 
 /**
- * Write kernel bodies as an STL file: every face's triangles, a curved
+ * Write placed models as an STL file: every face's triangles, a curved
  * face's within the chord tolerance of its surface. STL keeps triangles
  * only, so the exact surfaces, the edges and the faces' names are not in
  * the file.
@@ -133,6 +132,6 @@ export type StlWriteResult = StlWriteResultImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function writeStl(bodies: readonly Body[], options: StlWriteOptions = {}): StlWriteResult {
+export function writeStl(bodies: readonly PlacedModel[], options: StlWriteOptions = {}): StlWriteResult {
     return writeStlBodies(bodies, options);
 }

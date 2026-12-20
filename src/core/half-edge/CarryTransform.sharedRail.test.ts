@@ -11,8 +11,9 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Matrix4 } from '../../kernel/math';
-import { computeMassProperties, draw, intersect, loadKernel, meshVerbContext, revolve, transformEntities, type MeshVerbContext } from '../../kernel';
+import { draw, intersect, loadKernel, revolve, transformEntities, type MeshVerbContext } from '../../kernel';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
+import { computeMassProperties, meshVerbContext } from '../kernelApi';
 
 beforeAll(async () => {
     await loadKernel();

@@ -213,10 +213,12 @@ console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in
 // --- The packages beside the kernel ----------------------------------------
 // The STEP, IFC, FOLD, STL, DXF and civil packages (PACKAGES_BESIDE,
 // eslint-rules/kernel-package.mjs), built in that order and each the same
-// way. None carries a second copy of the kernel: the library build sends an
-// import of a kernel member to the kernel's `./step-support` entry
-// (config/vite.kernel-beside.ts, plan 132 W5), and the declarations are
-// pointed the same way here. The import code the readers share (the Part 21
+// way. None carries a second copy of the kernel: each imports it by name,
+// from the kernel's `./step-support` entry (plan 132 W5, W6), which the
+// library build keeps external (config/vite.kernel-beside.ts). The
+// declarations tsc writes can still name a kernel file where it spells out
+// an inferred type (`import("../core/…")`); those are pointed at the entry
+// here. The import code the readers share (the Part 21
 // parser, the STEP B-rep reader, the import builder and its checks) is kernel
 // members, so it ships once, in the kernel package.
 /** What each package's manifest says of it beyond its name; README.md comes from its `src/kernel-<name>/`. */
@@ -246,6 +248,11 @@ export const STEP_PACKAGE_NAME = besideName('step');
 export const STL_PACKAGE_NAME = besideName('stl');
 
 const walk = walkFiles;
+/** Removes the folders under `dir` that the kernel's declarations, removed above, left empty. */
+const pruneEmptyDirs = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) pruneEmptyDirs(join(dir, e.name));
+    if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
+};
 /** The source file a declaration under `types/` was emitted from, repo-relative. */
 const sourceOf = (rel) => {
     const stem = `src/${rel.replace(/\.d\.ts$/, '')}`;
@@ -274,6 +281,7 @@ for (const { name, key } of PACKAGES_BESIDE) {
         });
         writeFileSync(abs, text);
     }
+    pruneEmptyDirs(types);
 
     const { description, keywords } = BESIDE_MANIFESTS[name];
     const besideManifest = {
@@ -375,3 +383,35 @@ writeFileSync(join(MCP_OUT, 'package.json'), `${JSON.stringify(mcpManifest, null
 copyFileSync(join(ROOT, 'src/kernel-mcp/README.md'), join(MCP_OUT, 'README.md'));
 copyNotices(MCP_OUT);
 console.log(`build-kernel-package: ${MCP_PACKAGE_NAME}@${mcpManifest.version} in dist-kernel-mcp/`);
+
+// --- Relative imports in the declarations name their files ---------------------
+// The sources import each other without extensions (`moduleResolution:
+// "bundler"`), and tsc copies those specifiers into the .d.ts files as they
+// are. A consumer whose tsconfig says `"moduleResolution": "nodenext"` (or
+// node16), the setting TypeScript recommends for Node, refuses an
+// extensionless relative import in an ES module and so sees none of the
+// package's names (kernel issue https://github.com/commonplace-technologies/kernel/issues/657,
+// found by scripts/kernel/clean-install.mjs). Each relative specifier is
+// rewritten to the `.js` file, or the folder's `index.js`, whose declarations
+// sit beside it; both module resolutions read that.
+for (const dir of ['dist-kernel', ...PACKAGES_BESIDE.map(({ name }) => `dist-kernel-${name}`), 'dist-kernel-mcp']) {
+    const types = join(ROOT, dir, 'types');
+    let rewritten = 0;
+    for (const abs of walk(types)) {
+        if (!abs.endsWith('.d.ts')) continue;
+        const text = readFileSync(abs, 'utf8');
+        const out = text.replace(SPEC, (whole, lead, quote, spec) => {
+            if (/\.(js|mjs|cjs|json)$/.test(spec)) return whole;
+            const at = resolve(dirname(abs), spec);
+            const target = existsSync(`${at}.d.ts`) ? `${spec}.js` : existsSync(join(at, 'index.d.ts')) ? `${spec.replace(/\/$/, '')}/index.js` : null;
+            if (target === null) return whole;
+            rewritten++;
+            return `${lead}${quote}${target}${quote}`;
+        });
+        if (out !== text) writeFileSync(abs, out);
+    }
+    const bare = walk(types).filter((f) => f.endsWith('.d.ts')).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(SPEC)]
+        .filter((m) => !/\.(js|mjs|cjs|json)$/.test(m[3])).map((m) => `${relative(ROOT, f)}: ${m[3]}`));
+    if (bare.length > 0) throw new Error(`build-kernel-package: declarations import files that are not in ${dir}:\n  ${bare.slice(0, 20).join('\n  ')}`);
+    console.log(`build-kernel-package: ${rewritten} relative imports in ${dir}/types name their .js files`);
+}

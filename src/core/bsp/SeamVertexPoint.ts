@@ -12,6 +12,14 @@
  * (fuzz hunt 4293349a53). The vertex now takes whichever of the two
  * positions lies nearer every kept face at it, on both sides, where A's
  * curves there can follow it.
+ *
+ * A third position is asked first: where a straight edge of A at the
+ * vertex crosses the plane of a flat face there. A box's side cut across
+ * the line two cones share (ABC 00068452, a cone 0.0127 across tangent
+ * to one 0.069 across along a ruling) met it 6.9e-10 off the side in A's
+ * imprint and on the large cone in B's, 3.7e-11 off the small one, whose
+ * band is 2e-11: the line's crossing with the side lies on the side and
+ * on the line as A has it, so on both cones as far as their edge is.
  * @see ADR-118
  * @internal
  */
@@ -21,6 +29,7 @@ import { hostOf, type Host } from '../half-edge/Imprint';
 import { projectToRailPair } from '../math/RailPairEval';
 import { projectNearPole } from '../half-edge/TrimmedPatchProjection';
 import { SEAM_POINT_NOISE_REL } from '../math/tolerances/halfEdge';
+import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { originOf } from './ExactBooleanSeams';
 import { arcOntoVertices } from '../half-edge/ArcOntoEnds';
 import { pointOnArc } from '../math/ArcMath';
@@ -49,6 +58,34 @@ function curvesFollow(atVa: readonly HalfEdge[], va: Vertex, p: Vector3): boolea
         if (gap > curveEndTolerance([o, e])) return false;
     }
     return true;
+}
+
+/**
+ * Where each straight half of A at `va` (its other end `o`) crosses the
+ * plane of a flat face in `faces`, for a plane the line runs across, not
+ * along ({@link ANGULAR_RESOLUTION} in sine), nearer `va` than `o`: the
+ * point on that line and that plane both.
+ */
+function lineCrossings(atVa: readonly HalfEdge[], va: Vertex, faces: readonly Host[]): Vector3[] {
+    const out: Vector3[] = [];
+    for (const h of atVa) {
+        if (h.curve.type !== 'line') continue;
+        const o = originOf(h) === va ? h.vertex.position : originOf(h).position;
+        const dir = va.position.clone().sub(o);
+        const len = dir.length();
+        if (!(len > 0)) continue;
+        for (const host of faces) {
+            if (host.kind !== 'flat') continue;
+            const pl = host.model!.plane!;
+            const across = pl.n.dot(dir);
+            if (!(Math.abs(across) > ANGULAR_RESOLUTION * len)) continue;
+            // Along the line, nearer `va` than `o`: a crossing at the other end would fold the edge to nothing.
+            const t = (pl.d - pl.n.dot(o)) / across;
+            if (!(Math.abs(t - 1) < 0.5)) continue;
+            out.push(dir.clone().multiplyScalar(t).add(o));
+        }
+    }
+    return out;
 }
 
 /** Distance from `p` to the face's surface (a patch's, in its domain). */
@@ -122,9 +159,14 @@ export function seamVerticesOntoBothSides(
             return w;
         };
         let best = va.position, bestGap = worst(va.position);
-        for (const vb of vbs) {
-            const g = worst(vb.position);
-            if (g < 0.5 * bestGap && curvesFollow(halvesAtA.get(va) ?? [], va, vb.position)) { best = vb.position; bestGap = g; }
+        // A straight edge's crossing with a flat face first, then B's ends; a crossing no farther
+        // from A's point than twice the gap the two imprints left (the crossing lies about as far as B's end).
+        const atVa = halvesAtA.get(va) ?? [];
+        const reach = 2 * Math.max(...vbs.map((vb) => vb.position.distanceTo(va.position)));
+        for (const p of [...lineCrossings(atVa, va, faces), ...vbs.map((vb) => vb.position)]) {
+            if (!(p.distanceTo(va.position) <= reach)) continue;
+            const g = worst(p);
+            if (g < 0.5 * bestGap && curvesFollow(atVa, va, p)) { best = p; bestGap = g; }
         }
         if (best !== va.position) { va.position.copy(best); moved.add(va); }
     }

@@ -70,5 +70,5 @@ the model, and exports.
 
 ## In the code
 
-- `src/kernel-mcp/` (`tools.ts`, `model.ts`, `render.ts`, `protocol.ts`, `server.ts`)
+- `src/kernel-mcp/` (`tools.ts`, `scene.ts`, `render.ts`, `protocol.ts`, `server.ts`)
 - [`docs/kernel/AI_AGENTS.md`](../kernel/AI_AGENTS.md)

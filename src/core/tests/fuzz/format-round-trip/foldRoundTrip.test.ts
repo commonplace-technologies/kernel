@@ -30,6 +30,7 @@ import { computeFaceSurfaceArea } from '../../../half-edge/FaceArea';
 import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../../../half-edge/MeshValidator';
 import type { FoldDocument } from '../../../io/fold/FoldFile';
+import { meshOf } from '../../../half-edge/ModelTable';
 
 const int = (v: string | undefined, d: number) => (v ? Number.parseInt(v, 10) : d);
 const NUM_RUNS = Math.max(1, int(process.env.FUZZ_FOLD_ROUND_TRIP_NUM_RUNS, 40));
@@ -38,7 +39,7 @@ const FIXTURES = join(__dirname, '../../../../../test-models/import/fold');
 
 function sheet(r: FoldReadResult, label: string): HalfEdgeMesh {
     if (!r.ok) throw new Error(`${label}: readFold refused: ${r.error.message}`);
-    return r.mesh;
+    return meshOf(r.model);
 }
 
 function write(mesh: HalfEdgeMesh, units: Parameters<typeof writeFold>[1] extends infer O ? O extends { units?: infer U } ? U : never : never, label: string): string {

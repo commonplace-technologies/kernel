@@ -92,7 +92,7 @@ describe('canRun', () => {
         expect(asked.ok).toBe(false);
         const committed = await revolve(ctx, { ...across, degrees: 90 });
         const refusal = { code: committed.error?.code, message: committed.error?.message };
-        expect(asked).toEqual({ ok: false, error: refusal });
+        expect(asked).toEqual({ ok: false, error: { ...refusal, kind: 'geometry' } });
         expect(committed.error?.code).toBe('axis-pierces-face');
     });
 
@@ -126,7 +126,7 @@ describe('canRun', () => {
         const mergeAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'merge', { entityIds: ids }));
         const merged = await merge(ctx, { entityIds: ids });
         const mergeRefusal = { code: 'nothing-to-merge', message: merged.error?.message };
-        expect(mergeAsked).toEqual({ ok: false, error: mergeRefusal });
+        expect(mergeAsked).toEqual({ ok: false, error: { ...mergeRefusal, kind: 'geometry' } });
         // A box's faces are flat, not ruled quads: nothing to flip.
         const flipAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'regrain', { kind: 'flip', faceIds: ids.slice(0, 1) }));
         const flipped = await regrain(ctx, { kind: 'flip', faceIds: ids.slice(0, 1) });
@@ -192,5 +192,23 @@ describe('canRun', () => {
             expect(asked.ok, verb).toBe(false);
             if (!asked.ok) expect(refusalCodes(verb), `${verb}: ${asked.error.code}`).toContain(asked.error.code);
         }
+    });
+});
+
+describe('canRun on a model', () => {
+    it('asks a model the way it asks an edit context, and changes nothing', async () => {
+        const { Model } = await import('./Model');
+        const { query } = await import('./modelApi');
+        const model = new Model();
+        const made = await draw.cuboid(model, {
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] },
+            height: 1,
+        });
+        expect(made.ok).toBe(true);
+        const top = query(model).faceIds()[0];
+        expect(await canRun(model, 'offset', { mode: 'push', faceIds: [top] })).toEqual({ ok: true });
+        const missing = await canRun(model, 'offset', { mode: 'push', faceIds: ['no-such-face'] });
+        expect(missing.ok).toBe(false);
+        expect(query(model).counts().faceCount).toBe(6);
     });
 });

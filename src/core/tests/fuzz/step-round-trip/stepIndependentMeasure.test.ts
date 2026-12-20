@@ -40,6 +40,8 @@ import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { loadKernel } from '../../../kernelLoad';
 import { readStep, writeStep } from '../../../stepApi';
 import { arbCase, build, similarity, type Units } from './stepCases.testutil';
+import { meshOf } from '../../../half-edge/ModelTable';
+import { modelOf, type Model } from '../../../Model';
 
 const MASS = process.env.STEP_MASS_BIN;
 const int = (v: string | undefined, d: number) => (v ? Number.parseInt(v, 10) : d);
@@ -50,7 +52,7 @@ const REL = 1e-6;
 /** `mass` answers in millimeters; the kernel's bodies are in meters. */
 const MM = 1000;
 
-type Body = { mesh: HalfEdgeMesh; matrix?: ArrayLike<number> };
+type Body = { model: Model; mesh: HalfEdgeMesh; matrix?: ArrayLike<number> };
 
 interface Measured {
     volume?: number;
@@ -124,8 +126,8 @@ describe.skipIf(!MASS)('STEP export measured independently (brep-bench mass)', (
         if (!r.ok) throw new Error(`read failed: ${JSON.stringify(r).slice(0, 300)}`);
         // Open sheets are written as surfaces, not solids: only closed bodies are measured.
         const bodies: Body[] = r.bodies
-            .filter((b) => computeMassProperties(b.mesh).closed)
-            .map((b) => ({ mesh: b.mesh, matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
+            .filter((b) => computeMassProperties(meshOf(b.model)).closed)
+            .map((b) => ({ model: b.model, mesh: meshOf(b.model), matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
         if (bodies.length === 0) return;
         for (const units of ['m', 'mm', 'in'] as Units[]) {
             const w = writeStep(bodies, { name: 'measure', units, timestamp: new Date(0) });
@@ -149,7 +151,7 @@ describe.skipIf(!MASS)('STEP export measured independently (brep-bench mass)', (
         const pushed = await offset(ctx, { mode: 'push', faceIds: [faceId], distance: 0.05 });
         expect(pushed.ok, JSON.stringify(pushed).slice(0, 300)).toBe(true);
         for (const units of ['m', 'mm'] as Units[]) {
-            check(writeStep([{ mesh }], { name: 'measure', units, timestamp: new Date(0) }).text, [{ mesh }], dir, `panel.${units}`);
+            check(writeStep([{ model: modelOf(mesh) }], { name: 'measure', units, timestamp: new Date(0) }).text, [{ model: modelOf(mesh), mesh }], dir, `panel.${units}`);
         }
         const cutter = new HalfEdgeMesh();
         await draw.cuboid(meshVerbContext(cutter), {
@@ -158,7 +160,7 @@ describe.skipIf(!MASS)('STEP export measured independently (brep-bench mass)', (
         });
         const cut = await subtract(ctx, { other: cutter });
         if (!cut.ok) return;
-        check(writeStep([{ mesh }], { name: 'measure', units: 'mm', timestamp: new Date(0) }).text, [{ mesh }], dir, 'panel-window.mm');
+        check(writeStep([{ model: modelOf(mesh) }], { name: 'measure', units: 'mm', timestamp: new Date(0) }).text, [{ model: modelOf(mesh), mesh }], dir, 'panel-window.mm');
     }, 120_000);
 
     it(`random cylinders and cones through a box (numRuns=${NUM_RUNS})`, async () => {
@@ -168,7 +170,7 @@ describe.skipIf(!MASS)('STEP export measured independently (brep-bench mass)', (
                 const mesh = await build(c);
                 if (!mesh) return;
                 ran++;
-                const bodies = [{ mesh, matrix: similarity(c.place).toArray() }];
+                const bodies = [{ model: modelOf(mesh), mesh, matrix: similarity(c.place).toArray() }];
                 const w = writeStep(bodies, { name: 'measure', units: c.units, timestamp: new Date(0) });
                 check(w.text, bodies, dir, `case-${ran}`);
             }),

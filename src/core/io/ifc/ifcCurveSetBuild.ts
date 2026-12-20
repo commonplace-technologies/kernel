@@ -8,14 +8,14 @@
  * came from.
  * @internal
  */
-import { meshVerbContext } from '../../commands/MeshHistory';
-import { meshUnionOfParts } from '../../half-edge/DisjointShells';
-import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { arcInRadians, drawCenterRadiusArc } from '../../verbs/arcVerb';
-import { drawCurve as drawBezier } from '../../verbs/curveVerb';
-import { eraseEntities } from '../../verbs/eraseEntitiesVerb';
-import { drawPolyline } from '../../verbs/lineVerb';
-import { plotPoints } from '../../verbs/pointVerb';
+import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
+import { meshUnionOfParts } from '@commonplace-technologies/kernel/step-support';
+import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
+import { drawCurve as drawBezier } from '@commonplace-technologies/kernel/step-support';
+import { eraseEntities } from '@commonplace-technologies/kernel/step-support';
+import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
+import { plotPoints } from '@commonplace-technologies/kernel/step-support';
 import { halves } from './ifcSweptDiskBuild';
 import type { V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';

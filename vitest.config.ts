@@ -25,6 +25,7 @@ export default defineConfig({
             { find: /^@commonplace-technologies\/kernel\/core$/, replacement: path.resolve(__dirname, './src/kernel/core.ts') },
             { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(__dirname, './src/kernel/math.ts') },
             { find: /^@commonplace-technologies\/kernel\/fabrication$/, replacement: path.resolve(__dirname, './src/kernel/fabrication.ts') },
+            { find: /^@commonplace-technologies\/kernel\/step-support$/, replacement: path.resolve(__dirname, './src/kernel/step-support.ts') },
             { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, './src/kernel-step/index.ts') },
             { find: /^@commonplace-technologies\/kernel-stl$/, replacement: path.resolve(__dirname, './src/kernel-stl/index.ts') },
             { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, './src/kernel-ifc/index.ts') },
@@ -49,6 +50,8 @@ export default defineConfig({
             'src/test-setup/checkpointShadow.ts',
             'src/test-setup/curvedSurfaceBuilders.ts',
             'src/test-setup/arrangementFill.ts',
+            // Plan 080 P0: `scripts/arrangement/engine-tally.mjs`.
+            ...(process.env.ENGINE_TALLY_OUT ? ['src/test-setup/engineTally.ts'] : []),
         ],
     },
 });

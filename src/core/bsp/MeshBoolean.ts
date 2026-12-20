@@ -77,11 +77,12 @@
 
 // The edit lane (its first-paint rule, Tier 1): registered before any edit here.
 import { say, sentences } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Box3, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { ruledChainStrips } from '../half-edge/RuledChainStrips';
 import '../half-edge/registerEditLane';
-import { loadRadialRing, meshStoresRadialRing, radialEdgeOpsOrNull, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { loadRadialRing, meshStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { loadFaceArea } from '../half-edge/FaceAreaCore';
 import { loadPinchedLoops } from '../half-edge/PinchedLoopsCore';
@@ -89,7 +90,8 @@ import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
-import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { joinCoincidentShells } from '../half-edge/JoinCoincidentShells';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { resultThinnerThanWeld } from './WeldThinShells';
 import { foldedBackLoop } from '../half-edge/FoldedBackLoop';
@@ -99,7 +101,7 @@ import {
 } from './TessellationGateway';
 import { lazyBspTree, reachBoxOf } from './LazyBspTree';
 import { recombine, type BooleanOp } from './Recombine';
-import { bspWithOperandRepair, SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
+import { bspWithOperandRepair } from './OperandRepair';
 import { assembleBrep, weldBooleanSoup } from './AssembleBrep';
 import { type TrimmedRailRefitReport } from './TrimmedRailRefit';
 import { emptyRefitReport } from './RefitReportStart';
@@ -108,15 +110,15 @@ import { kernelPart } from '../kernelPart';
 import type * as ExactBooleanModule from './ExactBoolean';
 import { containedOperandAnswer } from './ContainedOperand';
 import { booleanBandFor, booleanChord, bspWeld, withBooleanBand, operandWelds, retryAtJointWeld, retryAtTrimWeld, withOperandWeld, type BooleanBand } from './BooleanScale';
-import { exactFallbackRefusal, exactPolicyRefusal, lineContactFaceted } from './ExactBooleanPolicy';
+import { exactRefusalAnswer } from './ExactRefusalAnswer';
 import { polygonsVolume, volumeOutOfBounds } from './VolumeBounds';
 import { BOOLEAN_VOLUME_BOUND_REL } from '../math/tolerances/halfEdge';
 import { clearRingEntries } from '../half-edge/LinkSplice';
-import { pinchedVertices } from '../half-edge/PinchedVertices';
-import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { faceLineageListening, holdFaceLineage } from '../half-edge/FaceLineage';
 import { exactShellByShell } from './ShellwiseBoolean';
 import { splitWarpedFlatFaces } from './WarpedFaceSplit';
+import { flipNeedleTriangles } from './NeedleFaceFlip';
+import { toleranceContext } from '../ToleranceContext';
 
 // What a caller of the curved re-fit needs beside the three entry points
 // (the hooks reach this module through one lazy import).
@@ -154,8 +156,10 @@ export type BooleanResult =
            * ADR-118 slice 4 — which engine made the result, present when
            * the caller asked for the exact one first
            * (`BooleanOptions.exactFirst`): `'exact'` (classify and select
-           * on the exact pieces) or `'bsp'` (the soup and its re-fit), and
-           * for `'bsp'`, why the exact engine did not return the result:
+           * on the exact pieces), `'refitted'` (the soup with curved faces
+           * re-fitted, checked against the operands) or `'bsp'` (the soup,
+           * nothing re-fitted), and for the last two, why the exact engine
+           * did not return the result:
            * an upfront skip (`skip:<reason>`, nothing was tried) or its
            * refusal (`<stage>:<reason>`).
            */
@@ -179,10 +183,12 @@ export type BooleanResult =
               | 'invalid-operand'
               // An operand is a solid turned inside out: its faces face in, so it bounds a negative volume.
               | 'inverted-operand'
-              // `exactOnly`: the exact engine refused, and the BSP fallback was not run. The detail names the exact refusal.
+              // The exact engine refused (with `exactOnly`, or where the BSP fallback's answer was faceted). The engine's own code is on `engine`.
               | 'exact-refused';
           /** A sentence saying why, for a person. */
           readonly detail: string;
+          /** With `reason: 'exact-refused'`: the exact engine's report, its refusal code (`stage:reason`) included. */
+          readonly engine?: BooleanEngineReport;
       };
 
 /**
@@ -190,10 +196,17 @@ export type BooleanResult =
  * @internal
  */
 export interface BooleanEngineReport {
-    /** Which engine made the result: the exact one, or the BSP tree's. */
-    readonly used: 'exact' | 'bsp';
-    /** Why the exact engine did not return the result (`used: 'bsp'`). */
+    /**
+     * Which engine made the result: the exact one, or the BSP tree's;
+     * `refitted` where the BSP tree's triangles had curved faces put back
+     * on their surfaces and the answer passed the fidelity checks
+     * (`FallbackFidelity.ts`): built from an approximation, then checked.
+     */
+    readonly used: 'exact' | 'bsp' | 'refitted';
+    /** Why the exact engine did not return the result (`used: 'bsp'` or `'refitted'`). */
     readonly exactRefusal?: string;
+    /** On a refusal: the fidelity check a facet-free BSP answer failed (`fidelity:<reason>`). */
+    readonly fallbackRefusal?: string;
     /** Milliseconds the exact engine spent, skip or refusal included. */
     readonly exactMs: number;
 }
@@ -224,24 +237,26 @@ export interface BooleanOptions {
     readonly refitReport?: TrimmedRailRefitReport;
     /**
      * ADR-118 D1 — run the exact classify-and-select engine
-     * (`ExactBoolean.exactBoolean`) on the closed shells first, and the BSP
-     * engine (with the re-fit, when asked) only when it refuses. The
-     * package's `meshUnion` / `meshDifference` / `meshIntersection` default
-     * it to `true`, as the `unite` / `subtract` / `intersect` verbs pass it;
-     * here the default is `false`, the BSP engine alone.
+     * (`ExactBoolean.exactBoolean`) on the closed shells first, with its
+     * retries (`tryExact`), and where it refuses, the BSP engine with the
+     * curved re-fit, its answer kept only where nothing is left faceted
+     * (`exactRefusal`; decided 2026-12-18: no faceted answer, each refusal
+     * left a case to solve exactly). The package's `meshUnion` /
+     * `meshDifference` / `meshIntersection` default it to `true`, as the
+     * `unite` / `subtract` / `intersect` verbs pass it; here the default is
+     * `false`, the BSP engine alone.
      * A host's Solidify planner passes it while the `exactBooleanFirst` gate is on
      * (`ExactBooleanFlag.ts`, on by default); Solidify and the Bake tools
-     * themselves take it off again (`ExactRefineTrace`) and run the exact
-     * engine in a worker first, this engine its fallback. The Offset
-     * rail sweep and the kernel composer a committed push carves with
-     * (`BooleanComposer.ts`) pass it too; the drill does not
-     * (`carveCutterRefitted`). No live or preview path calls this
-     * module. The
-     * engine is lazy: until `loadExactBooleanEngine()` has resolved the
-     * call is the BSP engine (`skip:not-loaded`). An
-     * exact result has nothing faceted, so `refitReport` is filled with an
-     * empty report (`leftFaceted: 0`). Operands the engine is known not to
-     * take skip it without its cost (`exactBooleanSkipReason`).
+     * run the exact engine in a worker first (`ExactRefineTrace`), and
+     * this call where the worker refused. The Offset rail sweep and the
+     * kernel composer a committed push carves with (`BooleanComposer.ts`)
+     * pass it too; the drill does not (`carveCutterRefitted`). No live or
+     * preview path calls this module. The engine is lazy: until
+     * `loadExactBooleanEngine()` has resolved the call refuses
+     * (`skip:not-loaded`, said as still loading). An exact result has
+     * nothing faceted, so `refitReport` is filled with an empty report
+     * (`leftFaceted: 0`). Operands the engine is known not to take skip it
+     * without its cost (`exactBooleanSkipReason`).
      */
     readonly exactFirst?: boolean;
     /**
@@ -249,9 +264,9 @@ export interface BooleanOptions {
      * of running the BSP engine (a caller that would reject the BSP's
      * result anyway, as the Offset exact carve does on a solid whose curved
      * faces the re-fit cannot put back, need not pay for it). The refusal's
-     * reason is `exact-refused`, its detail the exact engine's own refusal.
-     * A verdict on the result (`empty-result`, `non-manifold-result`,
-     * `tolerance-over-cap`) keeps its own reason.
+     * reason is `exact-refused`, with a plain sentence, and the exact
+     * engine's code on `engine`. A verdict on the result (`empty-result`,
+     * `non-manifold-result`, `tolerance-over-cap`) keeps its own reason.
      */
     readonly exactOnly?: boolean;
 }
@@ -261,7 +276,7 @@ export interface BooleanOptions {
  * chunk: `ExactBoolean` reaches the face-face and curve solvers and the
  * developed-arc implementation statically, which the BSP engine must not
  * load. Until it has loaded, `exactFirst` skips it (`skip:not-loaded`) and
- * the BSP engine runs; Solidify and the Bake tools await
+ * the Boolean refuses; Solidify and the Bake tools await
  * {@link loadExactBooleanEngine} before they run.
  */
 let exactEngine: Pick<typeof ExactBooleanModule, 'exactBoolean' | 'exactBooleanSkipReason'> | null = null;
@@ -272,7 +287,7 @@ let exactEngine: Pick<typeof ExactBooleanModule, 'exactBoolean' | 'exactBooleanS
  */
 export const loadExactBooleanEngine = kernelPart('exact-boolean', async () => {
     // The engine and everything it reads lazily: with a solver missing it
-    // skips itself (`skip:not-loaded`) and the caller gets the BSP engine.
+    // skips itself (`skip:not-loaded`) and the Boolean refuses.
     const [mod] = await Promise.all([
         import('./ExactBoolean'),
         loadDevelopedArcEvaluator(), loadFaceIntersectionSolver(), loadCurveIntersectionSolver(),
@@ -285,17 +300,17 @@ export const loadExactBooleanEngine = kernelPart('exact-boolean', async () => {
 const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
- * ADR-110 ruling 4 — closed shells that touch along an edge hold it as
- * one edge with a use per shell: each shell's own twin pair, the pairs
- * linked in a stored ring (a Boolean whose result left two solids on an
- * edge). The exact engine skips an operand with a stored ring
+ * ADR-110 — closed shells drawn onto one edge hold it as one edge with a
+ * use per shell: each shell's own twin pair, the pairs linked in a stored
+ * ring. The exact engine skips an operand with a stored ring
  * (`radial-edges`), and the BSP engine's soup can pair such an edge's
  * faces across the shells where it cuts one shell's faces along the edge
  * and not the other's (DeepCAD 0098-00981087: a join onto one of two
  * solids on an edge came back one body). Every use being a face pair of a
  * closed shell, the exact engine takes a copy with the ring left out: two
- * twin pairs between the same two vertices, as its own sew makes them
- * before `pairUsesBySide` stores the ring again. `null` when `mesh`
+ * twin pairs between the same two vertices, as its own sew makes them,
+ * and the join is stored again after the Boolean
+ * ({@link rejoinOperandEdges}). `null` when `mesh`
  * stores no ring, or a ring has a member without a face on each side (a
  * sheet, which `booleanOnShells` splits off first).
  */
@@ -305,6 +320,39 @@ function closedShellsWithoutRings(mesh: HalfEdgeMesh): HalfEdgeMesh | null {
     const copy = mesh.clone();
     for (const h of copy.halfEdges.values()) clearRingEntries(h, true);
     return copy;
+}
+
+/**
+ * The edges of `meshes` that closed shells share (a stored ring whose
+ * every member has a face on each side), as segments between their ends.
+ */
+function operandSharedEdges(meshes: readonly HalfEdgeMesh[]): Array<[Vector3, Vector3]> {
+    const out: Array<[Vector3, Vector3]> = [];
+    for (const m of meshes) {
+        if (!meshStoresRadialRing(m)) continue;
+        const seen = new Set<HalfEdge>();
+        for (const h of m.halfEdges.values()) {
+            if (!h.radialNext || seen.has(h) || !h.twin) continue;
+            for (let r: HalfEdge | null = h; r && !seen.has(r); r = r.radialNext) { seen.add(r); if (r.twin) seen.add(r.twin); }
+            out.push([h.twin.vertex.position.clone(), h.vertex.position.clone()]);
+        }
+    }
+    return out;
+}
+
+/**
+ * A Boolean keeps solids that only touch along an edge apart, each with
+ * its own copy of the edge (decided 2026-12-19, amending ADR-110 for
+ * Boolean results). An edge the operands already shared (shells drawn
+ * onto one edge) is joined again where the result still holds it twice:
+ * the Boolean does not undo a join it did not make. Where that join is
+ * refused, the result is kept as it is, the solids apart.
+ */
+function rejoinOperandEdges(r: BooleanResult, along: ReadonlyArray<[Vector3, Vector3]>): BooleanResult {
+    if (!r.ok || along.length === 0) return r;
+    const copy = r.mesh.clone();
+    if (!joinCoincidentShells(copy, along) || validateMesh(copy, '+1', { expectClosed: true }).length > 0) return r;
+    return { ...r, mesh: copy };
 }
 
 /**
@@ -330,9 +378,15 @@ function tryExact(
         // A of several solids touching face to face: a shell at a time (`ShellwiseBoolean.ts`).
         const each = exactShellByShell(a, b, op, engine.exactBoolean);
         if (each) return { mesh: each, engine: { used: 'exact', exactMs: nowMs() - t0 } };
-        // A flat face off flat past the containment band: its triangles (`WarpedFaceSplit.ts`).
+        // A flat face off flat past the containment band: its triangles (`WarpedFaceSplit.ts`);
+        // a needle triangle narrower than the tolerance: flipped out (`NeedleFaceFlip.ts`).
         const box = (m: HalfEdgeMesh) => new Box3().setFromPoints([...m.vertices.values()].map((v) => v.position));
-        const again = () => { const sa = splitWarpedFlatFaces(a, box(b)), sb = splitWarpedFlatFaces(b, box(a)); return sa || sb ? engine.exactBoolean(sa ?? a, sb ?? b, op) : null; };
+        const mended = (m: HalfEdgeMesh, near: Box3): HalfEdgeMesh | null => {
+            const split = splitWarpedFlatFaces(m, near);
+            const flipped = flipNeedleTriangles(split ?? m, near, toleranceContext.linear);
+            return flipped ?? split;
+        };
+        const again = () => { const sa = mended(a, box(b)), sb = mended(b, box(a)); return sa || sb ? engine.exactBoolean(sa ?? a, sb ?? b, op) : null; };
         const r2 = faceLineageListening() ? holdFaceLineage(again, (x) => x !== null && x.kind !== 'refused').value : again();
         if (r2 && r2.kind !== 'refused') return { mesh: r2.mesh, engine: { used: 'exact', exactMs: nowMs() - t0 } };
     }
@@ -368,9 +422,9 @@ function meshBoolean(
     // (`OperandRepair.ts`) passes it in.
     return withBooleanBand(band, () => {
         const run = (opts: BooleanOptions, density: number): BooleanResult => {
-            const shared = { separated: 0 };
-            const r = assembleBoolean(a, b, op, opts, shared, reversed, density);
-            return r.ok && shared.separated > 0 ? joinSharedEdges(r) : r;
+            // Shells the assembly separated where they only touch along an
+            // edge (`SharedEdgeSoup`) stay apart (ADR-110 as amended 2026-12-19).
+            return assembleBoolean(a, b, op, opts, { separated: 0 }, reversed, density);
         };
         if (!options.refitCurvedFaces) return run(options, 1);
         let report = emptyRefitReport();
@@ -395,31 +449,6 @@ function meshBoolean(
 const REFIT_RETRY_DENSITIES = [2];
 /** Re-fit bails a finer soup can resolve: a cut vertex the soup put off the curve the two walls share. */
 const NECK_BAILS = new Set(['cut-vertex-not-on-shared-curve', 'curved-neighbor-near-tangent']);
-
-/**
- * ADR-110 ruling 4 — a result whose closed shells share an edge (two boxes
- * that touch along one edge after a union; an L cut through its reflex
- * corner) comes out of the assembly with each shell holding its own copy
- * of that edge (`SharedEdgeSoup`): two vertices at each of its ends. The
- * edge is joined again as two uses of one edge (ADR-110 D1, D3), and the
- * result validated as before. Only a result the assembly separated comes
- * here. Shells that touch at a point only are not separated by the
- * assembly and are refused there, as before (ADR-034 property 4).
- */
-function joinSharedEdges(r: Extract<BooleanResult, { ok: true }>): BooleanResult {
-    const ops = radialEdgeOpsOrNull();
-    if (!ops) {
-        return {
-            ok: false,
-            reason: 'numerical-failure',
-            detail: sentences(say('boolean.join-loading')),
-        };
-    }
-    if (!ops.joinCoincidentShells(r.mesh) || validateMesh(r.mesh, '+1', { expectClosed: true }).length > 0) {
-        return openResultFailure();
-    }
-    return r;
-}
 
 /** Tessellate, build the trees, recombine, assemble and gate. */
 function assembleBoolean(
@@ -673,7 +702,7 @@ function assembleBoolean(
  *
  * @internal
  */
-export const OPEN_RESULT_DETAIL = sentences(say('boolean.open-result'));
+export const OPEN_RESULT_DETAIL = sentencesAtLoad(say('boolean.open-result'));
 
 export { PINCHED_RESULT_DETAIL, TOLERANCE_OVER_CAP_DETAIL } from './ExactBooleanPolicy';
 
@@ -826,19 +855,23 @@ function hasSheetBesideSolid(mesh: HalfEdgeMesh): boolean {
 }
 
 /**
- * The calls that reached the BSP engine since the tally was last taken:
- * on their own (`exactFirst` not set) and, by the exact engine's refusal,
- * after it refused. The corpus run takes it a case at a time
+ * Since the tally was last taken, by the exact engine's refusal code: the
+ * calls that reached the BSP engine on their own (`exactFirst` not set),
+ * the fallback runs after the exact engine refused, and the refusals the
+ * Boolean returned (`exactOnly`, or the fallback's answer faceted). The corpus run takes it a case at a time
  * (`scripts/corpus/worker.ts`), so a call an Offset makes inside counts
  * as well as the Boolean verbs'.
  * @internal
  */
 export interface BspEngineTally {
     alone: number;
+    /** BSP fallback runs after an exact refusal, by the exact engine's code. */
     fallback: Record<string, number>;
+    /** Exact refusals the Boolean returned (no fallback, or its answer faceted), by code. */
+    refused: Record<string, number>;
 }
 
-let bspTally: BspEngineTally = { alone: 0, fallback: {} };
+let bspTally: BspEngineTally = { alone: 0, fallback: {}, refused: {} };
 
 /**
  * The BSP engine's calls since the last time this was called, and a fresh
@@ -847,17 +880,22 @@ let bspTally: BspEngineTally = { alone: 0, fallback: {} };
  */
 export function takeBspEngineTally(): BspEngineTally {
     const t = bspTally;
-    bspTally = { alone: 0, fallback: {} };
+    bspTally = { alone: 0, fallback: {}, refused: {} };
     return t;
 }
 
 /**
  * The Boolean of two closed shells (no attached sheets): ADR-118 D1, the
- * exact engine first when the caller asks (`exactFirst`), the BSP engine
- * otherwise or when it refuses, unchanged, unless its refusal is a
- * verdict on the result (`ExactBooleanPolicy.ts`): that refusal stands.
+ * exact engine first when the caller asks (`exactFirst`), and where it
+ * refuses, `exactRefusal` (a facet-free BSP answer, or a refusal); the BSP
+ * engine alone otherwise.
  */
 function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, options?: BooleanOptions): BooleanResult {
+    return rejoinOperandEdges(shellsBooleanApart(a0, b0, op, options), operandSharedEdges([a0, b0]));
+}
+
+/** {@link shellsBoolean}, solids that touch along an edge left apart. */
+function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, options?: BooleanOptions): BooleanResult {
     // ADR-100 A5 — a twisted `ruled-chain` face is cut into its bilinear strips first.
     const a = ruledChainStrips(a0) ?? a0;
     const b = ruledChainStrips(b0) ?? b0;
@@ -865,6 +903,7 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
     if (inverted) return { ok: false, reason: 'inverted-operand', detail: inverted };
     // Both engines weld at the operands' size when no weld is set (`withOperandWeld`).
     const welds = operandWelds([a, b]);
+    const callerLinear = toleranceContext.linear;
     return withOperandWeld([a, b], () => {
         // A numerical failure on operands that are not one clean solid each is retried or explained (`OperandRepair.ts`).
         const bsp = (x: HalfEdgeMesh, y: HalfEdgeMesh, opts = options) => bspWithOperandRepair(x, y, op, (p, q, o, asked, band, reversed) => (
@@ -884,40 +923,26 @@ function shellsBoolean(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, option
         // only touch): the BSP engine is not asked, as its soup of the faces
         // the two share need not close (nightly verb soak, 2026-11-29).
         if (exact.engine.exactRefusal === 'select:empty-result') return { ok: false, reason: 'empty-result', detail: emptyDetail(op) };
-        if (options.exactOnly) {
-            return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.exact-refused', { why: exact.engine.exactRefusal ?? 'unknown' })) };
-        }
-        // A refusal that is a verdict on the result (it would touch itself
-        // at a point the kernel cannot build, ADR-034 property 4; the cut needs a tolerance over
-        // ADR-126 D2's cap) stands: the BSP engine is not asked, as its
-        // soup could close a solid the verdict forbids.
-        const policy = exactPolicyRefusal(exact.engine.exactRefusal);
-        if (policy) return policy;
-        // An operand with an edge shorter than the tolerance, on the other's
-        // surface, that the exact engine could not cut: the BSP engine's
-        // soup closes there or not by where its rounding falls, so the
-        // operands moved or swapped got a result one way and a refusal the
-        // other (fuzz hunt 4293349a53: a step of 7e-7 left by a jittered
-        // cylinder). The refusal the BSP engine gives when it does not close
-        // (`OperandRepair.ts`) is the answer in every frame.
-        if (subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)) return { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL };
-        // The fallback's re-fit is read for a line the solids touch along
-        // (`sew:line-contact`): a result left faceted there is refused below.
-        const report = options.refitCurvedFaces && exact.engine.exactRefusal === 'sew:line-contact' ? options.refitReport ?? emptyRefitReport() : undefined;
-        const why = exact.engine.exactRefusal ?? 'unknown';
-        bspTally.fallback[why] = (bspTally.fallback[why] ?? 0) + 1;
-        const r = orContained(bsp(a, b, report ? { ...options, refitReport: report } : options), a, b, op);
-        if (r.ok && report && report.stillFacetedCount > 0) return lineContactFaceted(exact.engine.exactRefusal);
-        // The policy is the result's, whichever engine made it: pieces of a
-        // fallback result touching at one point they share become separate
-        // solids, each with its own vertex there, as on the exact engine
-        // (ADR-034 property 4, decided 2026-12-09); one solid touching
-        // itself at a point is kept. A tangency the exact engine reads in
-        // one frame and fails to imprint in another (a cone's rim touching
-        // a box's edge, moved: fuzz hunt fb9ff3ce53) gets the same answer
-        // in every frame.
-        if (r.ok && pinchedVertices(r.mesh).length > 0) splitPinchBetweenShells(r.mesh);
-        return r.ok ? { ...r, engine: exact.engine } : exactFallbackRefusal(exact.engine.exactRefusal, r);
+        // The exact engine refused: the BSP engine answers only where its
+        // re-fit leaves nothing faceted; otherwise the Boolean refuses
+        // (decided 2026-12-18: no faceted answer; each refusal left is a
+        // case to solve exactly).
+        // A union or intersection is the same Boolean with its operands
+        // swapped; the engine, imprinting one on the other, can refuse in
+        // one order and answer in the other, and the BSP engine's re-fit
+        // can leave facets in one order only (fuzz hunt 4293349a53). Before
+        // a refusal both are asked once more the other way round, so both
+        // orders get one answer.
+        const swapped = op === 'difference' ? null : {
+            exact: (): BooleanResult | string | null => {
+                if (exact.engine.exactRefusal?.startsWith('skip:')) return null;
+                const s = tryExact(b, a, op, options);
+                return s.mesh ? { ok: true, mesh: s.mesh, engine: s.engine } : s.engine.exactRefusal ?? null;
+            },
+            fallback: (o: BooleanOptions) => orContained(bsp(b, a, o), b, a, op),
+        };
+        return exactRefusalAnswer(op, a, b, exact.engine, options.exactOnly ? null : (o) => orContained(bsp(a, b, o), a, b, op), options,
+            bspTally, () => orContained({ ok: false, reason: 'numerical-failure', detail: '' }, a, b, op), swapped, callerLinear);
     });
 }
 

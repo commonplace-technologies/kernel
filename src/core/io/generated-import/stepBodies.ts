@@ -16,7 +16,8 @@ import type { LedgerEntry } from './ledger';
 import { readStep, STEP_OBJECTS, type StepStats, type StepValidation } from './readers/stepReader';
 import { hypot3 } from '../../math/hypot';
 import type { LengthUnit } from '../../kernelShapes';
-import type { Body } from '../../kernelShapes';
+import type { PlacedModel } from '../../kernelShapes';
+import { modelOf } from '../../Model';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
 
@@ -94,12 +95,12 @@ export async function checkStepValidation(
 }
 
 /**
- * One body read from a STEP file: a mesh in meters. `open` when it holds
+ * One body read from a STEP file: a model in meters. `open` when it holds
  * a sheet that does not close. It has no `matrix`: a STEP body may stand
  * in several places, each one of the read's `placements`.
  * @internal
  */
-export interface StepBody extends Body {
+export interface StepBody extends PlacedModel {
     /** The body's id, which its placements name. */
     readonly id: string;
     /** The body's name, from the file. */
@@ -189,7 +190,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     const checked = control
         ? await buildCheckedThreeDmStreamed(oracle, ticker, (b) => {
             if (!onBody || !b.mesh || !oracle.kept) return;
-            onBody({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true }, placementsOf(oracle.kept, b.id));
+            onBody({ id: b.id, name: b.name, model: modelOf(b.mesh), open: b.open === true }, placementsOf(oracle.kept, b.id));
         }, { objects: STEP_OBJECTS })
         : buildCheckedThreeDm(oracle, { objects: STEP_OBJECTS });
     if (!checked.kept) {
@@ -197,7 +198,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     }
     const bodies: StepBody[] = [];
     for (const b of checked.built) {
-        if (b.status === 'built' && b.mesh) bodies.push({ id: b.id, name: b.name, mesh: b.mesh, open: b.open === true });
+        if (b.status === 'built' && b.mesh) bodies.push({ id: b.id, name: b.name, model: modelOf(b.mesh), open: b.open === true });
     }
     const built = new Set(bodies.map((b) => b.id));
     const placements = placementsOf(checked.kept, (id) => built.has(id));

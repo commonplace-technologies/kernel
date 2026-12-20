@@ -18,7 +18,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import earcut from 'earcut';
+import { triangulateRings } from './CollinearRuns';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isConic } from './EdgeCurve';
@@ -126,8 +126,15 @@ export function flatFill(mesh: HalfEdgeMesh, face: Face, deviation: ChordDeviati
         else if (ay > ax && ay > az) flatCoordinates.push(p.x, p.z);
         else flatCoordinates.push(p.x, p.y);
     }
-    // Hole starts in VERTEX units; none: earcut runs as without holes.
-    const indices = earcut(flatCoordinates, holeStartIndices.length > 0 ? holeStartIndices : undefined);
+    // The planar triangulation the tessellation core uses too.
+    const starts = [0, ...holeStartIndices, points.length];
+    const rings: number[][] = [];
+    for (let r = 0; r + 1 < starts.length; r++) {
+        const ring: number[] = [];
+        for (let i = starts[r]; i < starts[r + 1]; i++) ring.push(i);
+        rings.push(ring);
+    }
+    const indices = triangulateRings(rings, points, (i) => ({ x: flatCoordinates[2 * i], y: flatCoordinates[2 * i + 1] })) ?? [];
     // earcut winds every triangle one way in the 2D frame whichever way the
     // boundary runs, so after the drop of an axis the triangles face +x, −y
     // or +z by the dominant axis alone: a face facing the other way came out

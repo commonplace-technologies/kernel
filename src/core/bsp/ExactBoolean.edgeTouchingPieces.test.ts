@@ -1,11 +1,12 @@
 /**
- * ADR-110 ruling 4 — a Boolean whose result is solids that touch only
- * along an edge returns them as separate bodies, each with its own use of
- * the edge (a review, 2026-11-24: 52 OCCT Boolean cases and DeepCAD
- * 0098-00981087 came back as one body pinched along that edge). The exact
- * engine sewed the edge as two twin pairs between the same two vertices,
- * pairing each piece's face with the next piece's; `pairUsesBySide` pairs
- * them by the side each solid lies on.
+ * A Boolean whose result is solids that touch only along an edge returns
+ * them as separate bodies that share nothing there: each its own copy of
+ * the edge, on its own vertices (decided 2026-12-19, amending ADR-110; a
+ * review, 2026-11-24: 52 OCCT Boolean cases and DeepCAD 0098-00981087
+ * came back as one body pinched along that edge). The exact engine sews
+ * the edge as two twin pairs between the same two vertices, pairing each
+ * piece's face with the next piece's; `pairUsesBySide` pairs them by the
+ * side each solid lies on, and the vertex split gives each its own ends.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -31,7 +32,8 @@ function solids(mesh: HalfEdgeMesh) {
     expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     const mp = computeMassProperties(mesh);
     const shared = [...mesh.halfEdges.values()].filter((h) => h.radialNext).length;
-    return { shells: mp.shells.length, closed: mp.shells.every((s) => s.closed), volume: mp.volume ?? NaN, shared };
+    const points = new Set([...mesh.vertices.values()].map((v) => v.position.toArray().join(',')));
+    return { shells: mp.shells.length, closed: mp.shells.every((s) => s.closed), volume: mp.volume ?? NaN, shared, twice: mesh.vertices.size - points.size };
 }
 
 describe('pieces of a Boolean that touch along an edge are separate bodies', () => {
@@ -43,11 +45,13 @@ describe('pieces of a Boolean that touch along an edge are separate bodies', () 
         expect(s.shells).toBe(4);
         expect(s.closed).toBe(true);
         expect(s.volume).toBeCloseTo(8 - 2 * Math.PI, 9);
-        // Four tangent lines, each one edge of two uses: four faces in its ring.
-        expect(s.shared).toBe(16);
+        // Four tangent lines, each held once by each of the two pieces on
+        // it: nothing shared, and each line's two ends held twice.
+        expect(s.shared).toBe(0);
+        expect(s.twice).toBe(8);
     }, 120_000);
 
-    it('an L cut through its reflex corner is two boxes sharing an edge', () => {
+    it('an L cut through its reflex corner is two boxes touching along an edge, apart', () => {
         const l = meshDifference(box([0, 0, 0], [2, 2, 1]), box([1, 1, -1], [3, 3, 2]), { exactFirst: true });
         if (!l.ok) throw new Error(`${l.reason}: ${l.detail}`);
         const r = meshDifference(l.mesh, box([-1, -1, -1], [1, 1, 2]), { exactFirst: true });
@@ -56,7 +60,8 @@ describe('pieces of a Boolean that touch along an edge are separate bodies', () 
         const s = solids(r.mesh);
         expect(s.shells).toBe(2);
         expect(s.volume).toBeCloseTo(2, 9);
-        expect(s.shared).toBe(4);
+        expect(s.shared).toBe(0);
+        expect(s.twice).toBe(2);
     }, 120_000);
 
     it('a box whose sides are tangent to a cylinder to 1e-13, minus the cylinder, is three pieces (OCCT boptuc_simple X8)', () => {

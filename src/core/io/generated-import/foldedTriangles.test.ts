@@ -169,3 +169,34 @@ describe('mendFoldedEdges — a strip of no width along a cut line', () => {
         for (const s of ['0,2', '2,4', '4,3', '3,5', '5,1']) expect(sides.has(s) && sides.has(s.split(',').reverse().join(','))).toBe(true);
     });
 });
+
+describe('mendFoldedEdges — a cap whose split would meet a corner at its own tip', () => {
+    it('leaves no triangle with two corners at one point (Thingi10K 41713)', () => {
+        // As above, but the triangle across the base has its third corner
+        // w at the tip's own place: one point the soup holds twice (a
+        // corner split between two fans). Splitting that triangle at the
+        // tip makes triangles with two corners at v, whose face then runs
+        // back along itself (validator rule 43): the import left three
+        // needle triangles of 41713 out as a refused piece.
+        const positions = [
+            0, 0, 0, // 0 p
+            1, 0, 0, // 1 q
+            0.5, -1e-5, 0, // 2 v
+            0.5, -1e-5, 0, // 3 w, at v
+            1, 1, 0, // 4 u1
+            0, 1, 0, // 5 u2
+        ];
+        const soup = {
+            positions,
+            tris: [1, 0, 3, /**/ 0, 1, 2, /**/ 2, 1, 4, /**/ 0, 2, 5],
+            triFace: [0, 1, 2, 3],
+            triPlane: new Array<number>(16).fill(0),
+        };
+        mendFoldedEdges(soup, 1e-3, [0, 1, 2, 3]);
+        const at = (i: number) => positions.slice(i * 3, i * 3 + 3).join(',');
+        for (let t = 0; t < soup.tris.length / 3; t++) {
+            const [a, b, c] = [soup.tris[t * 3], soup.tris[t * 3 + 1], soup.tris[t * 3 + 2]].map(at);
+            expect(a === b || b === c || a === c, `triangle ${t}`).toBe(false);
+        }
+    });
+});

@@ -299,7 +299,14 @@ export class Alignment {
         }
         runs.push({ from, to: this.length, base });
         const out: number[] = [];
-        for (const r of runs) {
+        for (const [k, run] of runs.entries()) {
+            // A run is cut to the alignment, and one starting past its end
+            // has no stations on it. A run of no length before another (an
+            // equation at 0, or two at one distance) carries no station of
+            // its own: the later equation's station holds there.
+            if (run.from > this.length) continue;
+            const r = { from: run.from, to: Math.min(run.to, this.length), base: run.base };
+            if (r.to <= r.from && k < runs.length - 1) continue;
             const d = r.from + (station - r.base);
             if (d >= r.from - JOIN_TOLERANCE && d <= r.to + JOIN_TOLERANCE && !out.some((x) => Math.abs(x - d) <= JOIN_TOLERANCE)) out.push(Math.min(Math.max(d, 0), this.length));
         }

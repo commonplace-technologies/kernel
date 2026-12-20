@@ -27,10 +27,21 @@ import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { validateMesh } from '../../../half-edge/MeshValidator';
 import { deviationOfSurface } from '../../../half-edge/RenderDeviation';
 import { loadKernel } from '../../../kernelLoad';
-import type { Body } from '../../../kernelShapes';
+
 import { STL_FIT_REL } from '../../../math/tolerances/io';
 import { readStl, writeStl, type StlReadResult } from '../../../stlApi';
 import { arbCase, build, similarity, type Case } from '../step-round-trip/stepCases.testutil';
+import { meshOf } from '../../../half-edge/ModelTable';
+import { modelOf, type Model } from '../../../Model';
+import type { HalfEdgeMesh } from '../../../half-edge/HalfEdgeMesh';
+
+/** A model, its mesh, and where it stands. */
+type Body = { model: Model; mesh: HalfEdgeMesh; matrix?: ArrayLike<number> };
+
+/** Triangles in an STL file, binary or ASCII. */
+const trianglesIn = (bytes: Uint8Array): number => (new TextDecoder().decode(bytes.slice(0, 6)) === 'solid '
+    ? new TextDecoder().decode(bytes).match(/facet normal/g)?.length ?? 0
+    : new DataView(bytes.buffer, bytes.byteOffset).getUint32(80, true));
 
 const int = (v: string | undefined, d: number) => (v ? Number.parseInt(v, 10) : d);
 const NUM_RUNS = Math.max(1, int(process.env.FUZZ_STL_ROUND_TRIP_NUM_RUNS, 8));
@@ -147,7 +158,7 @@ function fileFolds(tris: readonly Tri[]): boolean {
 
 function bodiesOf(r: StlReadResult, label: string): Body[] {
     if (!r.ok) throw new Error(`${label}: readStl refused: ${r.error.message}`);
-    return r.bodies.map((b) => ({ mesh: b.mesh, matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
+    return r.bodies.map((b) => ({ model: b.model, mesh: meshOf(b.model), matrix: r.placements.find((p) => p.bodyId === b.id)?.matrix }));
 }
 
 /** Total volume of the bodies, each under its placement, in cubic meters. */
@@ -212,7 +223,7 @@ describe('STL round trip — random cylinders and cones through a box', () => {
                 if (!mesh) return;
                 ran++;
                 const name = JSON.stringify({ ...c, axis: c.axis.toArray(), units, ascii });
-                const source: Body = { mesh, matrix: similarity(c.place).toArray() };
+                const source: Body = { model: modelOf(mesh), mesh, matrix: similarity(c.place).toArray() };
                 const k = METERS[units] ** 3;
                 const exact = volumeOf([source]);
                 // Float32 rounding of a corner, relative to the part: a part placed far out (or written in a unit
@@ -221,9 +232,9 @@ describe('STL round trip — random cylinders and cones through a box', () => {
 
                 // As the file states it.
                 const w1 = writeStl([source], { units, ascii });
-                expect(w1.skippedFaces, name).toBe(0);
+                expect(w1.ledger.filter((e) => e.effect === 'lost' && e.subject === 'faces'), name).toEqual([]);
                 const t1 = trianglesOf(w1.bytes);
-                expect(t1, name).toHaveLength(w1.triangles);
+                expect(t1, name).toHaveLength(trianglesIn(w1.bytes));
                 const asStated = await readStl(w1.bytes, { units, fit: false });
                 // A binary file far out whose own triangles fold is refused, with the checker's reasons: never read
                 // as an empty model.
@@ -319,7 +330,7 @@ describe('STL round trip — a bore a hair askew of the box', () => {
         };
         const mesh = await build(c);
         expect(mesh).toBeTruthy();
-        const w1 = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'm' });
+        const w1 = writeStl([{ model: modelOf(mesh!), matrix: similarity(c.place).toArray() }], { units: 'm' });
         const first = await readStl(w1.bytes, { units: 'm' });
         const bodies = bodiesOf(first, 'askew bore');
         const second = await readStl(writeStl(bodies, { units: 'm' }).bytes, { units: 'm' });
@@ -340,7 +351,7 @@ describe('STL round trip — a part five meters out', () => {
         };
         const mesh = await build(c);
         expect(mesh).toBeTruthy();
-        const w = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'm' });
+        const w = writeStl([{ model: modelOf(mesh!), matrix: similarity(c.place).toArray() }], { units: 'm' });
         const r = await readStl(w.bytes, { units: 'm', fit: false });
         const bodies = bodiesOf(r, 'five meters out');
         expect(r.ok && r.report.closedComponentCount).toBe(r.ok && r.report.componentCount);
@@ -361,7 +372,7 @@ describe('STL round trip — a small frustum seven meters out', () => {
         };
         const mesh = await build(c);
         expect(mesh).toBeTruthy();
-        const w = writeStl([{ mesh: mesh!, matrix: similarity(c.place).toArray() }], { units: 'in' });
+        const w = writeStl([{ model: modelOf(mesh!), matrix: similarity(c.place).toArray() }], { units: 'in' });
         const tris = trianglesOf(w.bytes);
         expect(fileFolds(tris)).toBe(true);
         const r = await readStl(w.bytes, { units: 'in', fit: false });

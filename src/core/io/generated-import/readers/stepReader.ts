@@ -48,6 +48,8 @@ import { StepBrep } from './stepBrep';
 import { pointsDiagonal, StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
+import { sampledFallback } from '../sampledFallback';
+import { stepFaceSources } from './stepFaceSources';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -256,12 +258,16 @@ function uncertaintyOf(file: StepFile, ctx: StepEntity): number {
  * A B-rep body's shells, each read by its own {@link StepBrep} (a solid's
  * outer shell and voids by one), `lenient` as that takes it.
  */
-function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, lenient: boolean): { shells: ImportShell[]; readers: StepBrep[] } {
+function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, lenient: boolean, skip?: ReadonlySet<number>): { shells: ImportShell[]; readers: StepBrep[] } {
+    const read = (reader: StepBrep, fv: StepValue, flip?: boolean): void => {
+        const id = refId(fv);
+        if (!(skip && id !== null && skip.has(id))) reader.face(fv, flip);
+    };
     if (e.type === 'SHELL_BASED_SURFACE_MODEL') {
         const readers = listOf(e.args[1]).map((sh) => {
             const reader = new StepBrep(g, tol, radians, lenient), faces = listOf(g.entity(sh, 'shell').args[1]);
             reader.hairs = hairVertices(g, faces);
-            for (const fv of faces) reader.face(fv);
+            for (const fv of faces) read(reader, fv);
             return reader;
         });
         return { shells: readers.map((r) => r.shell()), readers };
@@ -273,9 +279,107 @@ function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, 
         let flip = false;
         if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
         // A void's shell given turned over (as ISO 10303-42 has it, facing into the void): each face read turned.
-        for (const fv of listOf(shell.args[1])) reader.face(fv, flip);
+        for (const fv of listOf(shell.args[1])) read(reader, fv, flip);
     }
     return { shells: [reader.shell()], readers: [reader] };
+}
+
+/** Up to this share of a body's faces may be laid as facets to read the rest exactly; past it the whole body is. */
+const MAX_LEFT_OUT_SHARE = 0.5;
+/** Re-reads of a body, each leaving out one more face an error names, before it is laid as facets whole: each re-read costs a whole body's read. */
+const MAX_NAMED_ROUNDS = 8;
+
+/** A body's faces, each with whether its shell is given turned over. */
+function bodyFaces(g: StepGeometry, e: StepEntity): [StepValue, boolean][] {
+    const faces: [StepValue, boolean][] = [];
+    if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const sh of listOf(e.args[1])) for (const fv of listOf(g.entity(sh, 'shell').args[1])) faces.push([fv, false]);
+    else for (const sh of [e.args[1], ...(e.type === 'BREP_WITH_VOIDS' ? listOf(e.args[2]) : [])]) {
+        let shell = g.entity(sh, 'CLOSED_SHELL'), flip = false;
+        if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
+        for (const fv of listOf(shell.args[1])) faces.push([fv, flip]);
+    }
+    return faces;
+}
+
+/**
+ * A body whose strict read stops, read exactly but for the few faces that
+ * stop it: each face is read alone, strictly and held to the body's size;
+ * those that fail alone are left out of a strict read of the body and laid
+ * as their own facets instead (`facesAlone`). The shells come back open
+ * where those faces were, the facets beside them. `undefined` when more
+ * than `MAX_LEFT_OUT_SHARE` of the faces fail, none does, or the body
+ * still does not read without them: the caller lays the whole body as
+ * facets then.
+ */
+function readBrepLeavingOut(g: StepGeometry, e: StepEntity, tol: number, radians: number, lost: { n: number; of: number }, named?: number): { shells: ImportShell[]; readers: StepBrep[]; facets: ImportFace[] } | undefined {
+    const faces = bodyFaces(g, e);
+    const bodySize = bodySizeOf(g, faces, tol, radians);
+    const cap = Math.floor(MAX_LEFT_OUT_SHARE * faces.length);
+    const skip = new Set<number>(), left: [StepValue, boolean][] = [];
+    for (const [fv, flip] of faces) {
+        const id = refId(fv);
+        if (id === null) return undefined;
+        try {
+            const reader = new StepBrep(g, tol, radians, false, bodySize);
+            reader.hairs = hairVertices(g, [fv]);
+            reader.face(fv, flip);
+            reader.shell();
+        } catch {
+            skip.add(id);
+            left.push([fv, flip]);
+            if (skip.size > cap) return undefined;
+        }
+    }
+    // The face the whole body's read stopped at, where that read named one and it reads alone.
+    const first = named === undefined || skip.has(named) ? undefined : faces.find(([fv]) => refId(fv) === named);
+    if (first) { skip.add(named!); left.push(first); }
+    if (!skip.size || skip.size > cap) return undefined;
+    // A face that reads alone may still fail beside the others (its edges split where they meet theirs): the
+    // error names it, and it is left out too, until the rest reads or the share left out passes the cap.
+    const byId = new Map(faces.map(([fv, flip]) => [refId(fv), [fv, flip] as [StepValue, boolean]]));
+    for (let round = 0; ; round++) {
+        try {
+            const got = readBrep(g, e, tol, radians, false, skip);
+            return { ...got, facets: laidAlone(g, left, tol, radians, bodySize, lost) };
+        } catch (err) {
+            const next = err instanceof StepUnsupported ? err.face : undefined;
+            const face = next === undefined ? undefined : byId.get(next);
+            if (!face || skip.has(next!) || skip.size >= cap || round >= MAX_NAMED_ROUNDS) return undefined;
+            skip.add(next!);
+            left.push(face);
+        }
+    }
+}
+
+/** The diagonal of the box of a body's faces' corners. */
+function bodySizeOf(g: StepGeometry, faces: readonly [StepValue, boolean][], tol: number, radians: number): number {
+    const corners: Vec3[] = [];
+    for (const [fv, flip] of faces) {
+        const reader = new StepBrep(g, tol, radians, true);
+        try { reader.face(fv, flip); } catch { /* its corners read before it stopped still count */ }
+        for (const p of reader.vertices) corners.push(p);
+    }
+    return pointsDiagonal(corners);
+}
+
+/** Each face read alone, leniently, as its facets; one that cannot be read even so is counted lost. */
+function laidAlone(g: StepGeometry, faces: readonly [StepValue, boolean][], tol: number, radians: number, bodySize: number, lost: { n: number; of: number }): ImportFace[] {
+    const out: ImportFace[] = [];
+    for (const [fv, flip] of faces) {
+        try {
+            const reader = new StepBrep(g, tol, radians, true, bodySize);
+            reader.hairs = hairVertices(g, [fv]);
+            reader.face(fv, flip);
+            const h = reader.shell();
+            for (const f of sampledFallback(h)) out.push(f);
+            lost.n += unlaid(h);
+            lost.of += h.faces.length;
+        } catch {
+            lost.n++;
+            lost.of++;
+        }
+    }
+    return out;
 }
 
 /**
@@ -312,37 +416,9 @@ function unlaid(h: ImportShell): number {
  * @internal
  */
 export function facesAlone(g: StepGeometry, e: StepEntity, tol: number, radians: number, lost = { n: 0, of: 0 }): ImportFace[] {
-    const faces: [StepValue, boolean][] = [];
-    if (e.type === 'SHELL_BASED_SURFACE_MODEL') for (const sh of listOf(e.args[1])) for (const fv of listOf(g.entity(sh, 'shell').args[1])) faces.push([fv, false]);
-    else for (const sh of [e.args[1], ...(e.type === 'BREP_WITH_VOIDS' ? listOf(e.args[2]) : [])]) {
-        let shell = g.entity(sh, 'CLOSED_SHELL'), flip = false;
-        if (shell.type === 'ORIENTED_CLOSED_SHELL') { flip = !bool(shell.args[3]); shell = g.entity(shell.args[2], 'CLOSED_SHELL'); }
-        for (const fv of listOf(shell.args[1])) faces.push([fv, flip]);
-    }
     // The body's size, from every face's corners: each face alone is judged against the body's tolerances, not its own.
-    const corners: Vec3[] = [];
-    for (const [fv, flip] of faces) {
-        const reader = new StepBrep(g, tol, radians, true);
-        try { reader.face(fv, flip); } catch { /* its corners read before it stopped still count */ }
-        for (const p of reader.vertices) corners.push(p);
-    }
-    const bodySize = pointsDiagonal(corners);
-    const out: ImportFace[] = [];
-    for (const [fv, flip] of faces) {
-        try {
-            const reader = new StepBrep(g, tol, radians, true, bodySize);
-            reader.hairs = hairVertices(g, [fv]);
-            reader.face(fv, flip);
-            const h = reader.shell();
-            for (const f of h.fallback) out.push(f);
-            lost.n += unlaid(h);
-            lost.of += h.faces.length;
-        } catch {
-            lost.n++;
-            lost.of++;
-        }
-    }
-    return out;
+    const faces = bodyFaces(g, e);
+    return laidAlone(g, faces, tol, radians, bodySizeOf(g, faces, tol, radians), lost);
 }
 
 function facetedFaces(g: StepGeometry, shell: StepEntity): ImportFace[] {
@@ -427,6 +503,8 @@ export function readStep(bytes: Uint8Array): StepRead {
     const unit: ImportLengthUnit = named ?? 'm';
     const scale = named ? 1 : meters;
     const g = new StepGeometry(file, scale);
+    // Where the file says a face's surface came from (the kernel's own writer adds it): kept on the built face.
+    g.faceSources = stepFaceSources(file, meters / scale, (u) => metersPer(file, u));
     const tol = uncertainty * scale;
     const stats: Writable<StepStats> = {
         solids: 0, sheets: 0, faces: 0, planarFaces: 0, curvedFaces: 0, ruledFaces: 0, cylinderCone: {}, coneTips: 0, revolvedShells: 0, tessellated: 0, tessellatedStandIns: 0, tessellatedBesideBrep: 0, triangles: 0, refused: {}, why: {}, facetedBodies: {}, facetedWhy: {}, placements: 0, coloredBodies: 0, coloredFaces: 0,
@@ -508,6 +586,7 @@ export function readStep(bytes: Uint8Array): StepRead {
     /** Each shape's bodies read, and its tessellated items, read once every B-rep has been. */
     const read = new Map<number, { shells: ImportShell[]; sheets: ImportShell[]; faces: ImportFace[]; tessellated: StepEntity[] }>();
     const lostOf = new Map<number, number>(); // faces a faceted body's fallback could not lay, by shape
+    const laidFaces = { count: 0, why: new Set<string>() }; // faces laid as facets beside an exact body (readBrepLeavingOut)
     /** B-reps (and their shells) read, and refused: what a tessellated body's link names. */
     const readBodies = new Set<number>(), refusedBodies = new Set<number>();
     /** Surface models read (and their shells): what a layer names when it holds a shape's surfaces apart from its solid. */
@@ -552,11 +631,23 @@ export function readStep(bytes: Uint8Array): StepRead {
                             // A body the caps refuse comes in as its own facets, with the reason, unless the
                             // file's triangles stand in for it. Anything else that stops it (or stops this) refuses it.
                             if (!(err instanceof StepUnsupported) || body.some((b) => linkedFromTessellation.has(b))) throw err;
-                            let fallback: ImportFace[];
+                            // Exact without the few faces that stop it, when that is all: the rest stays exact.
                             const lost = { n: 0, of: 0 };
+                            const kept = readBrepLeavingOut(g, e, shapeTol, radians, lost, err.face);
+                            if (kept) {
+                                if (lost.n) lostOf.set(shape, (lostOf.get(shape) ?? 0) + lost.n);
+                                shells.push(...kept.shells.map(withOwn));
+                                for (const f of kept.facets) faces.push(f);
+                                for (const b of body) readBodies.add(b);
+                                stats.solids++;
+                                laidFaces.count += lost.of - lost.n;
+                                laidFaces.why.add(err.message);
+                                continue;
+                            }
+                            let fallback: ImportFace[];
                             try {
                                 const hs = readBrep(g, e, shapeTol, radians, true).shells;
-                                fallback = hs.flatMap((h) => h.fallback);
+                                fallback = hs.flatMap(sampledFallback);
                                 for (const h of hs) { lost.n += unlaid(h); lost.of += h.faces.length; }
                             } catch { fallback = facesAlone(g, e, shapeTol, radians, lost); }
                             // Most of the body's faces not laid is not the part: refused. A few lost are counted and said.
@@ -733,6 +824,10 @@ export function readStep(bytes: Uint8Array): StepRead {
         const why = Object.values(stats.facetedWhy).join('; ');
         ledger.push({ effect: 'changed', subject: 'faceted bodies', count: facetedCount, reversible: 'from-source',
             detail: sentences(say('ledger.read.step-faceted', { count: facetedCount, why })) });
+    }
+    if (laidFaces.count) {
+        ledger.push({ effect: 'changed', subject: 'faceted faces', count: laidFaces.count, reversible: 'from-source',
+            detail: sentences(say('ledger.read.step-faces-faceted', { count: laidFaces.count, why: [...laidFaces.why].join('; ') })) });
     }
     if (stats.tessellatedBesideBrep) {
         ledger.push({ effect: 'kept', subject: 'tessellated bodies', count: stats.tessellatedBesideBrep, reversible: 'exact',

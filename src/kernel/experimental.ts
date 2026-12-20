@@ -11,7 +11,10 @@
 // entry (`src/kernel/core.ts`) does not.
 export { decomposeNurbsSurfaceToRationalBezierPatches } from '../core/math/NurbsSurfaceMath';
 export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
-export { kernelQuery } from '../core/half-edge/KernelQuery';
+export { Model } from '../core/Model';
+export type { BodyId, EdgeId, FaceId, VertexId } from '../core/half-edge/EntityIdTypes';
+export { loadModel, query, saveModel, tessellate } from '../core/modelApi';
+export { redo, undo } from '../core/commands/ModelHistory';
 export type {
     BodyPointClass,
     BodyRecord,
@@ -27,6 +30,7 @@ export type {
     VertexRecord,
 } from '../core/half-edge/KernelQuery';
 export type { EdgeHit, FaceHit } from '../core/half-edge/KernelQueryPick';
+export type { FaceSource } from '../core/half-edge/FaceSource';
 export type {
     CurveDef,
     EdgeCrossing,
@@ -37,8 +41,8 @@ export type {
     SurfaceDef,
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
-export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION, loadMesh, saveMesh } from '../core/half-edge/MeshDocument';
-export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshLoadResult, MeshTolerances } from '../core/half-edge/MeshDocument';
+export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
+export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshTolerances } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,
@@ -53,7 +57,6 @@ export {
     ToleranceContext,
     checkFlatFold,
     computeEulerPoincareCounts,
-    computeMassProperties,
     computeSignedVolume,
     develop,
     draw,
@@ -63,13 +66,11 @@ export {
     imprint,
     intersect,
     isMeshClosed,
-    kernelTessellation,
     layOutNet,
     loft,
     markCrease,
     merge,
     erase,
-    meshVerbContext,
     move,
     offset,
     paperModel,
@@ -188,36 +189,7 @@ export type { PageFill, PageLine, PagePen, PageText, PaperFlapOptions, PaperLaye
 export type { FlapSide, PaperFlap, PaperFlaps } from '../core/analysis/PaperFlaps';
 export type { FixedPlacement, PageTile, PaperLayout, PaperPage, PaperSpec, PartPlacement } from '../core/analysis/PaperLayout';
 export type { EdgeRef, PaperNumbering, PaperSeam, PreviousNumbering } from '../core/analysis/PaperSeams';
-export { thickenPattern } from '../core/analysis/ThickPattern';
-export type { FoldDeduction, PatternMaterial, ThickPatternResult } from '../core/analysis/ThickPattern';
 // Materials and sheet stock as data, and the checks that read them (ADR-303).
-export {
-    bendRadiusAt,
-    materialFromSheetStock,
-    readMaterialLibrary,
-    sheetStockFromMaterial,
-    strainLimitAt,
-    validateMaterial,
-} from '../core/analysis/Material';
-export type { MaterialSpec, SeamSpec, SeamType, StockForm, StrainLimit } from '../core/analysis/Material';
-export { bendMargin, requiredBendRadius, validateSheetStock } from '../core/analysis/SheetStock';
-export {
-    checkFaceBend,
-    checkFaceTwist,
-    checkMaterialBend,
-    checkMaterialBuild,
-    checkMaterialTwist,
-    checkSheetBuild,
-} from '../core/kernelFaceChecks';
-export type {
-    BendMargin,
-    FaceBendCheck,
-    FaceBendOptions,
-    FaceTwistCheck,
-    SheetBuildCheck,
-    SheetStock,
-} from '../core/analysis/SheetStock';
-export type { BuildClass } from '../core/analysis/Buildability';
 export type {
     PatternEdge,
     PatternIsland,
@@ -228,7 +200,7 @@ export type {
     Point2,
 } from '../core/analysis/Unfolding';
 export type { ViewPens, ViewWobble } from '../core/analysis/ViewStyles';
-export type { MeshHistoryEditGuard, MeshHostContext } from '../core/commands/MeshHistory';
+export type { MeshHistoryEditGuard } from '../core/commands/MeshHistory';
 export type { SheetSide } from '../core/folding/BendAllowance';
 export type { GlobalFlatFold } from '../core/folding/FoldChecks';
 export type { FoldSheetRefusal } from '../core/folding/FoldSheet';
@@ -239,11 +211,11 @@ export type { VisibilityContext } from '../core/half-edge/KernelVisibility';
 export type { MassPropertiesOptions, MassPropertiesRecord, PrincipalMoments, Tensor3 } from '../core/half-edge/MassProperties';
 export type { EulerPoincareCounts } from '../core/half-edge/MeshValidator';
 export type { VerbDefinition, VerbDocument, VerbEntityIds } from '../core/verbs/VerbCore';
-export type { FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
+export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
-export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
-export type { Body, LengthUnit, Refusal } from '../core/kernelShapes';
+export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, REFUSAL_KINDS, refusalKind } from '../core/kernelShapes';
+export type { LengthUnit, PlacedModel, Refusal, RefusalKind } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
 // Host hooks and tolerance settings (docs/kernel/LOADING.md). The
 // per-capability loaders are on `./core` only (`src/kernel/loaders.ts`).

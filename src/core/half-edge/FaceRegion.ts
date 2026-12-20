@@ -39,6 +39,7 @@
  *
  * @module
  */
+import { tallyEngine } from '../arrangement/EngineTally';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -70,6 +71,7 @@ import { outgoingEdgeDirection } from './FanGeometry';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { tracedInRegion, tracedNormal, tracedRing, withRegionTraceMemo, type RingView } from './RegionTraceMemo';
 export { cornersOffPlane, outlineFlatness } from './FaceFlatness';
+export { isClosedBandLoop } from './ClosedBandLoop';
 
 // ---------------------------------------------------------------------------
 // Geometry helpers
@@ -90,19 +92,6 @@ export function flatFaceNormal(mesh: HalfEdgeMesh, face: Face): Vector3 | null {
     const len = n.length();
     if (!(len > 0) || !Number.isFinite(len)) return null;
     return n.divideScalar(len);
-}
-
-/**
- * Whether `face`'s outer loop runs along one of its edges both ways: a
- * closed band (a cylinder's wall) and its seam. Its loop visits each
- * seam end twice, so a copy of it made vertex by vertex (`extrudeFace`)
- * gives each closed rim's copy two vertices at one point (ABC 00067046).
- * @internal
- */
-export function isClosedBandLoop(mesh: HalfEdgeMesh, face: Face): boolean {
-    const loop = mesh.getFaceHalfEdges(face, 'outer');
-    const inLoop = new Set(loop);
-    return loop.some((h) => !!h.twin && h.twin !== h && inLoop.has(h.twin));
 }
 
 // ---------------------------------------------------------------------------
@@ -552,6 +541,7 @@ export function rebuildFaceRegion(
     face: Face,
     opts: { chord?: HalfEdge; wires?: ReadonlySet<HalfEdge>; rewind?: boolean } = {},
 ): RegionRebuild {
+    tallyEngine('face-region');
     const chord = opts.chord ?? null;
     const bound = mesh.loopWalkBound();
     const normal = flatFaceNormal(mesh, face);

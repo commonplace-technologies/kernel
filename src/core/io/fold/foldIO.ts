@@ -6,27 +6,27 @@
  * @internal
  */
 
-import type { IGeometryKernel } from '../../IGeometryKernel';
-import { kernelQuery } from '../../half-edge/KernelQuery';
-import { storedFoldSteps } from '../../folding/FoldSequence';
-import type { FoldSheet } from '../../folding/FoldSheet';
-import { FOLD_REFUSALS, largestPanel } from '../../folding/planFold';
-import { checkFoldSheet } from '../../folding/FoldChecks';
+import type { IGeometryKernel } from '@commonplace-technologies/kernel/step-support';
+import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
+import { storedFoldSteps } from '@commonplace-technologies/kernel/step-support';
+import type { FoldSheet } from '@commonplace-technologies/kernel/step-support';
+import { FOLD_REFUSALS, largestPanel } from '@commonplace-technologies/kernel/step-support';
+import { checkFoldSheet } from '@commonplace-technologies/kernel/step-support';
 import { settleFoldSteps } from './settleFoldSteps';
-import { curvedSheetPattern, foldedCreaseAmong } from '../../verbs/curvedFoldVerb';
-import { buildDefinitions } from '../generated-import/buildFromImportIR';
-import { buildLedger } from '../generated-import/buildLedger';
-import type { ImportIR } from '../generated-import/ImportIR';
-import type { LedgerEntry } from '../generated-import/ledger';
-import { runOracle } from '../generated-import/oracle';
+import { curvedSheetPattern, foldedCreaseAmong } from '@commonplace-technologies/kernel/step-support';
+import { buildDefinitions } from '@commonplace-technologies/kernel/step-support';
+import { buildLedger } from '@commonplace-technologies/kernel/step-support';
+import type { ImportIR } from '@commonplace-technologies/kernel/step-support';
+import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
+import { runOracle } from '@commonplace-technologies/kernel/step-support';
 import { FoldReadError, readFoldFile, sheetToFold, type FoldDocument, type FoldFrame, type FoldUnits } from './FoldFile';
-import type { KernelQuery } from '../../half-edge/KernelQuery';
-import type { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
-import { METERS_PER_UNIT, type Vec3 } from '../generated-import/ImportIR';
-import { FOLD_FILE_PLACE_REL } from '../../math/tolerances/folding';
-import { hypot3 } from '../../math/hypot';
-import { say, sentences } from '../../messages/say';
-import { refusedTerm } from '../generated-import/buildLedger';
+import type { KernelQuery } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
+import { METERS_PER_UNIT, type Vec3 } from '@commonplace-technologies/kernel/step-support';
+import { FOLD_FILE_PLACE_REL } from '@commonplace-technologies/kernel/step-support';
+import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { refusedTerm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * Faces that may fail a per-face check (bent, crossed) before the file is
@@ -175,7 +175,7 @@ export function foldTextFor(
     const { sheet } = read as { sheet: FoldSheet };
     // FOLD's edges are straight: a curved side has no
     // way into the file.
-    if (sheet.panelCurvedEdges.some((e) => e.length > 0)) return { ok: false, message: FOLD_CURVED_SIDE };
+    if (sheet.panelCurvedEdges.some((e) => e.length > 0)) return { ok: false, message: foldCurvedSide() };
     // A crease pattern is the sheet laid flat: a sheet whose faces round a
     // corner do not add to 360° has none (it is not developable).
     const off = checkFoldSheet(sheet).filter((p) => p.check === 'developable');
@@ -296,4 +296,6 @@ function turnedOverMessage(faces: number): string {
  * Why a sheet with a curved side is not written.
  * @internal
  */
-export const FOLD_CURVED_SIDE = sentences(say('writeFold/unwritable#curved-side'));
+export function foldCurvedSide(): string {
+    return sentences(say('writeFold/unwritable#curved-side'));
+}

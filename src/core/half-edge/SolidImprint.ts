@@ -83,7 +83,7 @@ import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
 import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { alongOwnPartnered, pairAcrossTwoBands, seamEndsAt } from './SeamPairing';
+import { alongOwnPartnered, pairAcrossTwoBands, pairSeams, splitAtLonelyChords } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -120,10 +120,11 @@ import { adoptCoincidentOn } from './ImprintOnPairs';
 import { contractCrossedSeams, contractSeamStubs, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
+import { snapCornersBothWays } from './CornerOnFace';
 import { bridgesOnto } from './ImprintEndBridge';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
-import { clearOfEnds, edgeTolerance, vertexTolerance } from './TouchBand';
+import { clearOfEnds, edgeTolerance, vertexBand, vertexTolerance } from './TouchBand';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -249,25 +250,29 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
     for (const h of edgesOf(mesh)) {
         if (!h.twin) continue;
         const tube = tubeOf(h);
+        // ADR-309 D2: an end is on the other solid within its vertex's band as well, as the sew joins it
+        // (a cut ended on a tolerant edge, 1e-5 thick, where the other solid's face stops short of it).
+        const end0 = Math.max(tube, vertexBand(h.twin.vertex)), end1 = Math.max(tube, vertexBand(h.vertex));
         const was = memo?.get(h);
         const same = !!was && was.to === h.vertex && was.from === h.twin.vertex && was.curve === h.curve && was.trim === h.paramTrim
-            && was.tube === tube && was.p1.equals(h.vertex.position) && was.p0.equals(h.twin.vertex.position);
+            && was.tube === tube && was.end0 === end0 && was.end1 === end1 && was.p1.equals(h.vertex.position) && was.p0.equals(h.twin.vertex.position);
         // Unchanged since the first pass, and on the other solid's faces at
         // every sample there: its faces have not changed, so it still is.
         if (same && was.ok && !was.byEdge) { out.push(h); continue; }
         const pts = sampleHalfEdgeUniform(h, SEAM_SAMPLES + 2, mesh);
         // Unchanged and off at a sample there: off unless that sample is now on.
-        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tube) && !on.edge(pts[was.fail], tube)) continue;
+        const tubeAt = (i: number): number => (i === 0 ? end0 : i === pts.length - 1 ? end1 : tube);
+        if (same && !was.ok && was.fail >= 0 && !on.face(pts[was.fail], tubeAt(was.fail)) && !on.edge(pts[was.fail], tubeAt(was.fail))) continue;
         let fail = -1, byEdge = false;
         for (let i = 0; i < pts.length; i++) {
-            if (on.face(pts[i], tube)) continue;
-            if (on.edge(pts[i], tube)) { byEdge = true; continue; }
+            if (on.face(pts[i], tubeAt(i))) continue;
+            if (on.edge(pts[i], tubeAt(i))) { byEdge = true; continue; }
             fail = i;
             break;
         }
         const ok = fail < 0;
         memo?.set(h, {
-            to: h.vertex, from: h.twin.vertex, curve: h.curve, trim: h.paramTrim, tube,
+            to: h.vertex, from: h.twin.vertex, curve: h.curve, trim: h.paramTrim, tube, end0, end1,
             p0: h.twin.vertex.position.clone(), p1: h.vertex.position.clone(), ok, fail, byEdge,
         });
         if (ok) out.push(h);
@@ -283,7 +288,7 @@ function seamEdges(mesh: HalfEdgeMesh, on: OnBoundary, memo?: SeamMemo): HalfEdg
  * part twice, ~30 s, to the same answers).
  */
 type SeamMemo = Map<HalfEdge, {
-    to: Vertex; from: Vertex; curve: HalfEdge['curve']; trim: HalfEdge['paramTrim']; tube: number;
+    to: Vertex; from: Vertex; curve: HalfEdge['curve']; trim: HalfEdge['paramTrim']; tube: number; end0: number; end1: number;
     p0: Vector3; p1: Vector3; ok: boolean; fail: number; byEdge: boolean;
 }>;
 
@@ -422,18 +427,22 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
 
     // 1. Boxes.
     const boxes = new Map<Face, Box3>();
+    const models = new Map<Face, ReturnType<typeof faceModel>>();
     for (const [mesh, f] of [...[...a.faces.values()].map((f) => [a, f] as const), ...[...b.faces.values()].map((f) => [b, f] as const)]) {
         const m = faceModel(f, { faces: mesh.faces });
         if (typeof m === 'string') return refuse('surface-unresolved', `Face ${f.id}: ${m}`);
         boxes.set(f, m.bounds);
+        models.set(f, m);
     }
     const diag = shapeSpan([a, b]);
     const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * diag);
     const contactBand = Math.max(tol, Math.sqrt(2 * tol * diag));
+    // ADR-309 stage 2: a corner of either within the band of a flat face of the other, on it.
+    const corners = snapCornersBothWays(a, b, tol, models);
     // B's walls on A's cylinders within the band, made one surface with them.
-    if (snapCoincidentCylinders(a, b, tol) > 0) {
-        for (const f of b.faces.values()) {
-            const m = faceModel(f, { faces: b.faces });
+    if (snapCoincidentCylinders(a, b, tol) > 0 || corners > 0) {
+        for (const [mesh, f] of [...[...a.faces.values()].map((f) => [a, f] as const), ...[...b.faces.values()].map((f) => [b, f] as const)]) {
+            const m = faceModel(f, { faces: mesh.faces });
             if (typeof m === 'string') return refuse('surface-unresolved', `Face ${f.id}: ${m}`);
             boxes.set(f, m.bounds);
         }
@@ -658,18 +667,13 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     removeEdgeCopies(a, tol); removeEdgeCopies(b, tol);
     if (zipLoopSpikes(a, tol) + zipLoopSpikes(b, tol) > 0 && (memoA.clear(), memoB.clear(), true)) [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; // a cut beside an edge in the band, as one (`ImprintSpikes.ts`)
 
+    // ADR-309 D1: each seam's partner decided once, in no order (`pairSeams`).
     const pair = () => {
         seamA = seamA.filter((h) => a.halfEdges.get(h.id) === h);
         seamB = seamB.filter((h) => b.halfEdges.get(h.id) === h);
-        const partners: SeamPartner[] = [];
-        const usedB = new Set<HalfEdge>(), lonelyA: HalfEdge[] = [];
-        for (const ha of seamA) {
-            let ends: 'straight' | 'crossed' | null = null;
-            const hb = seamB.find((x) => !usedB.has(x) && (ends = seamEndsAt(a, ha, b, x, tol)) !== null);
-            if (!hb || !ends) { lonelyA.push(ha); continue; }
-            usedB.add(hb); partners.push({ a: ha, b: hb, curve: ha.curve, ends });
-        }
-        return { partners, lonelyA, lonelyB: seamB.filter((x) => !usedB.has(x)) };
+        const { pairs, lonelyA, lonelyB } = pairSeams(a, seamA, b, seamB, tol);
+        const partners: SeamPartner[] = pairs.map((x) => ({ a: x.a, b: x.b, curve: x.a.curve, ends: x.ends }));
+        return { partners, lonelyA, lonelyB };
     };
     let { partners, lonelyA, lonelyB } = pair();
     // A seam edge one operand has only a vertex for (two cuts' ends a band
@@ -683,6 +687,11 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     if (contractCrossedSeams(a, b, partners, { a: lonelyA, b: lonelyB }, tol) > 0) ({ partners, lonelyA, lonelyB } = pair());
     // A seam lying across a face of the other with no edge under it (a partial overlap the solve missed): imprinted there.
     if ((lonelyA.length > 0 || lonelyB.length > 0) && imprintSeamsAcrossFaces(a, b, lonelyB, merged, tol) + imprintSeamsAcrossFaces(b, a, lonelyA, merged, tol) > 0) {
+        [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
+        ({ partners, lonelyA, lonelyB } = pair());
+    }
+    // A sliver's end the other operand cut along and this one read as its own boundary: split there (`SeamPairing.ts`).
+    if (lonelyA.length + lonelyB.length > 0 && splitAtLonelyChords(b, lonelyA, tol) + splitAtLonelyChords(a, lonelyB, tol) > 0) {
         [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
         ({ partners, lonelyA, lonelyB } = pair());
     }

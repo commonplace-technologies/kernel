@@ -16,6 +16,7 @@ anything is built.
 interface VerbError<C extends string> {
     code: C;           // a stable tag to branch on
     message: string;   // a sentence to show the user
+    kind: RefusalKind; // which part of the call the reason lies in
     violations?: readonly string[]; // postcondition-refused: the validator rules broken
     cause?: string;    // threw, non-manifold: the internal tag or text, for bug reports
 }
@@ -33,6 +34,24 @@ not name comes back as `threw`, with the kernel's internal tag in `cause`
 (not part of the contract). A code added to or removed from a verb is a
 change to the contract, called out in the release notes.
 
+**`kind`** says which part of the call the reason lies in, read from the
+outside in. Codes are open (a release may add one); kinds are closed, so a
+`switch` on `kind` handles every refusal, including codes it has never
+seen. `refusalKind(code)` gives the kind of any code, and `REFUSAL_KINDS`
+lists them in order.
+
+| `kind` | The reason lies in | Examples | Decided by `canRun` |
+|---|---|---|---|
+| `operands` | the call's shape: a field missing, of the wrong type or outside its range; a context that cannot be changed | `invalid-operands`, `read-only-context` | yes |
+| `reference` | an id that names nothing, or names a thing in the wrong place or role | `unknown-face`, `not-in-operand`, `same-operand` | yes |
+| `geometry` | the shapes the ids name: the call is well formed, and the kernel has no answer it can give | `degenerate-profile`, `unsupported-geometry` | no: only the commit knows |
+| `loading` | a part of the kernel the call needs, which did not load | `load-failed` | no |
+| `internal` | the kernel itself; the call may be fine | `threw`, `postcondition-refused` | no |
+
+A host can use `kind` to place the blame: `operands` and `reference` are
+the host's to fix before it calls again, `geometry` is the person's
+model, and `loading` and `internal` are worth a bug report.
+
 **`message`** is the sentence the user should read, written by the
 kernel: show it as it stands. It can name an id or a distance (written
 with the host's `formatDistance`, when the context has one). A host that
@@ -48,10 +67,10 @@ Every verb may return these:
 |---|---|
 | `invalid-operands` | The operands do not parse: a missing or extra field, a number that is not finite, an amount the verb needs and was not given. |
 | `postcondition-refused` | The step would leave the model invalid (the postcondition gate); `violations` names the rules. |
-| `read-only-context` | The host keeps the mesh this context edits read-only. |
+| `read-only-context` | The host keeps the model this verb edits read-only. |
 | `not-committed` | The history did not keep the step and gave no reason. |
 | `load-failed` | A part of the kernel the verb needs did not load. |
-| `unsupported-geometry` | The context has no mesh to edit. |
+| `unsupported-geometry` | There is no model to edit. |
 | `threw` | The kernel failed in a way no rule of the verb names. `message` says so plainly; `cause` carries the internal tag or text, for bug reports. |
 
 A draw verb that makes edges also returns `non-manifold`: the edge it
@@ -72,7 +91,7 @@ lists them, and `refusalCodes(verb)` returns them at run time.
 ## `canRun`
 
 ```ts
-const asked = await canRun(ctx, 'revolve', {
+const asked = await canRun(model, 'revolve', {
     profile: { kind: 'face', faceId },
     axis: { from: [0, 0, 0], to: [0, 0, 1] },
     // no `degrees` yet: the user has not typed an angle
@@ -80,7 +99,7 @@ const asked = await canRun(ctx, 'revolve', {
 if (!asked.ok) grayOut('Revolve', asked.message); // asked.code: RefusalCode<'revolve'>
 ```
 
-`canRun(ctx, verb, operands)` runs the checks the verb's commit runs
+`canRun(model, verb, operands)` runs the checks the verb's commit runs
 before it builds anything, on the same code, and answers `{ ok: true }`
 or the `code` and `message` the commit would refuse with. Its chunks
 load (the first call, as the first commit would), the ids resolve, and

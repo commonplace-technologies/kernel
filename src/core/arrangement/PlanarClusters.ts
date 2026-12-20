@@ -265,6 +265,28 @@ function faceLiesOnPlane(
 const NORMAL_AGREE = TOLERANCES.coplanarNormalDot;
 
 /**
+ * Do `seed` and `other` lie on one plane, as cluster membership reads it:
+ * every vertex of both faces' loops within `planeTol` of `seed`'s plane
+ * (`faceLiesOnPlane`), and their normals agreeing. The erase's heal asks
+ * this, so an erase heals exactly the faces the arrangement would adopt as
+ * one cluster; a fixed angle alone let faces a few degrees apart merge and
+ * lose their shared corners.
+ * @internal
+ */
+export function facesShareClusterPlane(mesh: HalfEdgeMesh, seed: Face, other: Face, planeTol: number): boolean {
+    const outer = mesh.getFaceVertices(seed, 'outer');
+    const curvedSeed = faceHasCurvedEdge(mesh, seed);
+    if (outer.length < (curvedSeed ? 1 : 3)) return false;
+    const n = curvedSeed ? faceNormal(mesh, seed) : mesh.computePathNormal(outer);
+    if (n.lengthSq() < 0.5) return false;
+    const frame = buildPlaneFrame(n, outer[0].position);
+    if (!faceLiesOnPlane(mesh, seed, frame, planeTol) || !faceLiesOnPlane(mesh, other, frame, planeTol)) return false;
+    const fn = faceHasCurvedEdge(mesh, other) ? faceNormal(mesh, other) : mesh.computePathNormal(mesh.getFaceVertices(other, 'outer'));
+    return fn.lengthSq() >= 0.5 && fn.dot(frame.normal) > NORMAL_AGREE;
+}
+
+
+/**
  * Collect the coplanar face cluster reachable from `seed`.
  *
  * Returns `null` (→ caller falls back to the legacy path) on any

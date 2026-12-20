@@ -3,7 +3,7 @@
  * 0041-00410721 at scale 1 pushes a D-shaped profile whose cap is a ruled
  * face from the D's line to its 130° arc. The pass strip-tessellated it on
  * its rulings, which cross past the quarter turn, so the Union the BSP
- * engine answered (the exact engine refuses `sew:more-than-two-uses`)
+ * engine answered (the exact engine then refused, `sew:more-than-two-uses`)
  * carried a fan of cap triangles lying over one another, and the Subtract
  * after it was refused: its merge made a loop that crosses itself.
  * `isFlatRuledFace` sends such a face to the planar path.

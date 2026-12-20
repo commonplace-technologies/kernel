@@ -12,7 +12,7 @@
 import type { StlBrep } from './stlBrep';
 import { cross, dot, perpendicular, scale, sub, unit, type V3 } from './stlMath';
 import type { FitSurface } from './stlSurface';
-import { stepBool, stepReal, stepString } from '../Part21';
+import { stepBool, stepReal, stepString } from '@commonplace-technologies/kernel/step-support';
 
 /** The STEP name of a length unit (`SI_UNIT` prefix, or a conversion for inches and feet). */
 const UNIT_ENTITY: Record<string, string> = {
