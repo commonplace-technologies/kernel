@@ -1,25 +1,25 @@
 /**
- * The inward push of a curved wall that lies on a right circular cylinder
- * (`Face.recognized`, ADR-134 D5) but is held as a NURBS patch, carved
- * along the wall's own normals.
+ * The push of a curved wall that lies on a right circular cylinder
+ * (`Face.recognized`, ADR-134 D5) but is held as a NURBS patch, along the
+ * wall's own normals.
  *
- * A freeform face is pushed by a rigid shift and carved by the solid its
- * shift sweeps (`freeformSweep`). A wall that wraps past a half turn
- * folds back over itself along any shift square to its axis: some of it
- * faces along the shift and some against, so no sweep of it is a solid
- * (ABC 00066670: a rod's wall of three quarters of a turn, a rational
- * NURBS patch whose top rim runs over the patch beside it). A cylinder
- * held as a `ruled` or `trimmed-rail` face is carved there by its
- * concentric offset (`concentricWallPrism`); a patch on a cylinder is
- * carved here the same way.
+ * A freeform face is pushed by a rigid shift, carved by the solid its
+ * shift sweeps (`freeformSweep`) or moved with walls (`pushPatch`). A wall
+ * that wraps past a half turn folds back over itself along any shift
+ * square to its axis: some of it faces along the shift and some against,
+ * so no sweep of it is a solid (ABC 00066670: a rod's wall of three
+ * quarters of a turn, a rational NURBS patch whose top rim runs over the
+ * patch beside it). A cylinder held as a `ruled` or `trimmed-rail` face is
+ * carved there by its concentric offset (`concentricWallPrism`); a patch
+ * on a cylinder is pushed here the same way, in (carved) and out (joined).
  *
- * The cutter is the region between the wall and its image under the scale
- * across the axis that takes the radius `r` to the pushed radius (`r - d`
- * on a rod, `r + d` in a bore): the scale is affine, so the image of every
- * control point is the image's control point and every curve and surface
- * of the copy is exact (`carryGeometryWithVertices`). Each side wall is
- * the ruled face between an edge and its image, whose rulings are the
- * radial lines the scale moves each point along.
+ * The region is between the wall and its image under the scale across the
+ * axis that takes the radius `r` to the pushed radius: the scale is
+ * affine, so the image of every control point is the image's control
+ * point and every curve and surface of the copy is exact
+ * (`carryGeometryWithVertices`). Each side wall is the ruled face between
+ * an edge and its image, whose rulings are the radial lines the scale
+ * moves each point along.
  * @internal
  */
 import { Matrix4, Vector3 } from '../math/linear';
@@ -97,42 +97,46 @@ function scaleAcross(origin: Vector3, axis: Vector3, s: number): Matrix4 {
 }
 
 /**
- * The solid NURBS-held cylinder wall `face` leaves when pushed into its
- * solid by `depth` (> 0) along its normals: the wall, its image at the
- * pushed radius, and a ruled wall between each edge and its image, as a
- * closed shell of its own, faces outward. `null` when the face is no such
- * wall ({@link patchOnCylinder}), the pushed radius would not stay above
- * zero, or an edge is of a kind the scale does not carry.
+ * The region a NURBS-held cylinder wall `face` sweeps when pushed `push`
+ * along its normals (negative: into its solid, the region the push
+ * leaves; positive: out of it, the region the push takes): between the
+ * wall and its image at the pushed radius, with a ruled wall between each
+ * edge and its image, as a closed shell of its own, faces outward. `null`
+ * when the face is no such wall ({@link patchOnCylinder}), the pushed
+ * radius would not stay above zero, or an edge is of a kind the scale does
+ * not carry.
  * @internal
  */
-export function cylinderWallSweep(host: HalfEdgeMesh, face: Face, depth: number): HalfEdgeMesh | null {
-    if (!(depth > 0)) return null;
+export function cylinderWallSweep(host: HalfEdgeMesh, face: Face, push: number): HalfEdgeMesh | null {
+    if (!(push !== 0) || !Number.isFinite(push)) return null;
     const on = patchOnCylinder(host, face);
     if (!on) return null;
-    const radius = on.outward ? on.cylinder.radius - depth : on.cylinder.radius + depth;
-    if (!(radius > APPROXIMATION_REL * on.cylinder.radius)) return null;
+    const r = on.cylinder.radius;
+    // Pushed out along the outward normals: away from the axis on a rod, toward it in a bore.
+    const radius = on.outward ? r + push : r - push;
+    if (!(radius > APPROXIMATION_REL * r)) return null;
     const sheet = loneFace(host, face);
     const copy = sheet?.faces.get(face.id);
     if (!sheet || !copy) return null;
+    if (sheet.getFaceHalfEdges(copy, 'outer').some((h) => !MAPPED.has(h.curve.type))) return null;
+    const { origin, axis } = on.cylinder;
+    // The face of the region that faces as the wall does (the wall pushed in; its image pushed
+    // out) is built from the sheet where it lies, the far cap from the sheet where the other is.
+    const [nearRadius, farRadius] = push < 0 ? [r, radius] : [radius, r];
+    if (push > 0 && !carried(sheet, scaleAcross(origin, axis, nearRadius / r))) return null;
     const loop = sheet.getFaceHalfEdges(copy, 'outer');
-    if (loop.some((h) => !MAPPED.has(h.curve.type))) return null;
-    // The wall as it is: where the copy is put once the loop is extruded off the image.
     const near = {
         corners: loop.map((h) => h.vertex.position.clone()),
         curves: loop.map((h) => edgeCurveToJSON(h.curve)),
         surface: faceSurfaceFromJSON(faceSurfaceToJSON(copy.surface), new Map()),
     };
-    // The sheet moved to the pushed radius: every curve and the surface by their control points.
-    const map = scaleAcross(on.cylinder.origin, on.cylinder.axis, radius / on.cylinder.radius);
-    const report = carryGeometryWithVertices(sheet, new Set(sheet.vertices.keys()), map);
-    if (report.stretched > 0) return null;
-    for (const v of sheet.vertices.values()) v.position.applyMatrix4(map);
+    if (!carried(sheet, scaleAcross(origin, axis, farRadius / nearRadius))) return null;
     const far = copy.surface;
     // The far cap runs the face's loop backward on the same vertices: each edge's trim, reversed.
     const capTrims = new Map<string, ReturnType<typeof reverseParamTrim>>();
     for (const h of loop) if (h.paramTrim && h.twin) capTrims.set(`${h.vertex.id}>${h.twin.vertex.id}`, reverseParamTrim(h.paramTrim));
     try {
-        const up = copyLoopUp(sheet, copy, depth);
+        const up = copyLoopUp(sheet, copy, Math.abs(push));
         up.tops.forEach((v, i) => v.position.copy(near.corners[i]));
         up.edges.forEach((e, i) => setEdgeCurve(e, edgeCurveFromJSON(near.curves[i])));
         up.top.surface = near.surface;
@@ -153,6 +157,13 @@ export function cylinderWallSweep(host: HalfEdgeMesh, face: Face, depth: number)
     }
     for (const f of sheet.faces.values()) f.recognized = undefined;
     return computeSignedVolume(sheet) > 0 ? sheet : null;
+}
+
+/** Every curve and surface of `sheet` and its vertices taken through `map`; `false` when a curve would not carry. */
+function carried(sheet: HalfEdgeMesh, map: Matrix4): boolean {
+    if (carryGeometryWithVertices(sheet, new Set(sheet.vertices.keys()), map).stretched > 0) return false;
+    for (const v of sheet.vertices.values()) v.position.applyMatrix4(map);
+    return true;
 }
 
 /** Whether the corners `pts` lie within the linear tolerance of their (Newell) plane. */

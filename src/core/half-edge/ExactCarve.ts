@@ -869,7 +869,7 @@ export function carveCurvedFaceExactly(
     const seamed = cone?.kind === 'cone' && cone.slope !== 0
         ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * hypot2(1, cone.slope) / Math.abs(cone.slope)))
         : null;
-    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? cylinderWallSweep(host, face, -sweep) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
+    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (sweep < 0 ? cylinderWallSweep(host, face, sweep) : null) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
     if (!prism) {
         refuse('offset.carve-not-exact', message, `the ${face.surface.kind} wall is not an extrusion square to the push, so its sweep has no exact cutter`);
         return false;

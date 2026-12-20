@@ -14,6 +14,9 @@ import type { EdgeCurveJSON } from './EdgeCurve';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { loadKernel } from '../kernelLoad';
+import { meshVerbContext } from '../commands/MeshHistory';
+import { pushFaceVerb } from '../verbs/offsetVerb';
+import { activeMesh } from '../verbs/VerbCore';
 import { carveCutterExactly, fuseSolidExactly, loadExactCarve } from '../bsp/TrimmedRailDrill';
 import { carveCurvedFaceExactly, refusedFoldedCarve } from './ExactCarve';
 import { freeformSweepFolds } from './FreeformShift';
@@ -119,13 +122,13 @@ describe('cylinderWallSweep', () => {
     it('sweeps the annular sector between the wall and the pushed radius', () => {
         const { mesh, wall } = quarterRod();
         const d = 0.25;
-        const cutter = cylinderWallSweep(mesh, wall, d)!;
+        const cutter = cylinderWallSweep(mesh, wall, -d)!;
         expect(cutter).not.toBeNull();
         expect(validateMesh(cutter)).toEqual([]);
         const sector = (TURN / 2) * (R * R - (R - d) * (R - d)) * H;
         expect(computeSignedVolume(cutter)).toBeCloseTo(sector, 3);
         // Pushed in past its axis, there is no rod left to carve along its normals.
-        expect(cylinderWallSweep(mesh, wall, R)).toBeNull();
+        expect(cylinderWallSweep(mesh, wall, -R)).toBeNull();
     });
 
     it('carves the push exactly: the rod of the smaller radius, the notch walls cut back', () => {
@@ -144,5 +147,19 @@ describe('cylinderWallSweep', () => {
             const rho = Math.hypot(v.position.x, v.position.y);
             expect(rho <= R - d + 1e-9 || rho < 1e-9).toBe(true);
         }
+    });
+
+    it('pushed out through the verb: the region out to the larger radius joined on', async () => {
+        const { mesh, wall } = quarterRod();
+        const before = computeSignedVolume(mesh);
+        const d = 0.25;
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        activeMesh(ctx).fromJSON(mesh.toJSON());
+        const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: d });
+        expect(r.ok).toBe(true);
+        const after = activeMesh(ctx);
+        expect(validateMesh(after)).toEqual([]);
+        const sector = (TURN / 2) * ((R + d) * (R + d) - R * R) * H;
+        expect(computeSignedVolume(after)).toBeCloseTo(before + sector, 3);
     });
 });

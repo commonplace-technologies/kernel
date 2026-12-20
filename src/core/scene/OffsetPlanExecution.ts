@@ -26,6 +26,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { pushCylinderWallPastReach, seamedFace } from '../half-edge/ExactCarve';
 import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
+import { cylinderWallSweep } from '../half-edge/CylinderWallSweep';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
@@ -711,6 +712,12 @@ export function executeOffsetPlan(
             } catch (err) {
                 if (!(err instanceof PatchPushRejection)) throw err;
                 if (opts.startState) restoreStart(mesh, opts.startState);
+                // A patch on a cylinder whose shift folds (a rod's wall past a half turn), pushed out:
+                // the region between it and its image at the larger radius is joined on (ABC 00066670).
+                const again = plan.distance > 0 ? mesh.faces.get(face.id) : undefined;
+                const grown = again ? cylinderWallSweep(mesh, again, plan.distance) : null;
+                const railSweep = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
+                if (grown && fuseSweptFreeform(mesh, grown, railSweep)) return { committed: true, validated: false };
                 refuse(env, 'offset.patch-push-refused', `That curved face cannot be pushed there: ${err.message}`, err.message);
                 return { committed: false, validated: false };
             }
