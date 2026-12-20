@@ -881,11 +881,23 @@ function capOf(
         if (x === undefined || x === cap || blocked(x)) continue;
         let w = -1;
         for (let i = 0; i < 3; i++) if (T[x * 3 + i] !== p && T[x * 3 + i] !== q) w = T[x * 3 + i];
-        if (w < 0 || w === v) continue;
+        if (w < 0 || w === v || samePoint(P, v, w, planeTol)) continue;
         if (byEdge.has(v * n + w) || byEdge.has(w * n + v)) continue;
         return { tri: cap, split: [q, p, w, v, x] };
     }
     return null;
+}
+
+/**
+ * Whether corners `v` and `w` are one point within `tol`: two indices the
+ * soup keeps apart at one place (a corner split between two fans,
+ * `splitVertexFans`). A split at `v` of a triangle whose third corner is
+ * `w` would make a triangle with two corners at one point, whose face then
+ * runs back along itself (validator rule 43; Thingi10K 41713, three needle
+ * triangles left out of the import as a refused piece).
+ */
+function samePoint(P: readonly number[], v: number, w: number, tol: number): boolean {
+    return hypot3(P[w * 3] - P[v * 3], P[w * 3 + 1] - P[v * 3 + 1], P[w * 3 + 2] - P[v * 3 + 2]) <= tol;
 }
 
 /** The corner of triangle `x` that is neither `p` nor `q`. */
@@ -932,7 +944,7 @@ function lensOf(
     if (splits.some(([x]) => x < 0) || splits[0][0] === splits[1][0]) return null;
     for (const [x, p, q, v] of splits) {
         const w = thirdOf(T, x, p, q);
-        if (w < 0 || w === v || byEdge.has(v * n + w) || byEdge.has(w * n + v)) return null;
+        if (w < 0 || w === v || samePoint(P, v, w, planeTol) || byEdge.has(v * n + w) || byEdge.has(w * n + v)) return null;
     }
     return splits;
 }
