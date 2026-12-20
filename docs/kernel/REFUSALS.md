@@ -63,6 +63,12 @@ They also return `edge-unplaceable`: the edge lies where no one face can
 take it, for example along the line where the faces of two overlapping
 solids cross, so it would thread one face's loop through another's.
 
+An id that names something in the model, but not inside the operand it
+must lie in (a fold's ground face that is not one of the folded faces, a
+loft's corner that is not a corner of its profile), is refused
+`not-in-operand`, in every verb that takes such an id; an id the model
+does not have at all is refused `unknown-face`, `unknown-corner` and so on.
+
 Each verb adds its own, from its operand rules (`unknown-face`,
 `not-a-frame`, `axis-pierces-face`, `offset.curved-push-unsupported`, …)
 and from what building it finds (`offset.face-too-far`, `locked`,
@@ -129,7 +135,7 @@ holds this table to the code, so it is the list the kernel returns.
 | `draw.arcCenterRadius` | `zero-chord`, `collinear-points`, `zero-normal`, `zero-radius`, `start-off-plane`, `zero-sweep`, `full-turn`, `host-kind-unsupported`, `non-developable-host`, `development-deferred`, `promote-region-unsupported`, `face-not-in-mesh`, `degenerate-host`, `invalid-radius`, `exits-host-face`, `wraps-band`, `crosses-edge`, `offset-past-focal`, `bump-unsupported`, `decal-too-wide-for-straight-cut`, `through-cut-unsupported`, `past-cut-locus`, `geodesic-unconverged`, `stretch-unsupported`, `non-manifold`, `edge-unplaceable` |
 | `draw.curve` | `zero-chord`, `non-manifold`, `edge-unplaceable` |
 | `draw.cuboid` | `degenerate-base`, `degenerate-height`, `invalid-sweep`, `non-planar-base`, `rim-off-plane`, `non-manifold`, `edge-unplaceable` |
-| `loft` | `unknown-face`, `unknown-edge`, `unknown-corner`, `same-face`, `empty`, `inner-loops`, `non-line-edge`, `too-few-corners`, `chain-unequal-counts`, `chain-curved`, `rail-not-a-wire`, `rail-misses-profile`, `rail-curve-kind`, `rails-share-corner`, `curved-unpaired`, `degenerate-profile`, `uncorrespondable-profiles`, `kernel-rejected` |
+| `loft` | `unknown-face`, `unknown-edge`, `unknown-corner`, `not-in-operand`, `same-face`, `empty`, `inner-loops`, `non-line-edge`, `too-few-corners`, `chain-unequal-counts`, `chain-curved`, `rail-not-a-wire`, `rail-misses-profile`, `rail-curve-kind`, `rails-share-corner`, `curved-unpaired`, `degenerate-profile`, `uncorrespondable-profiles`, `kernel-rejected` |
 | `revolve` | `unknown-face`, `unknown-edge`, `profile-not-a-wire`, `profile-not-open-chain`, `face-has-holes`, `face-too-few-corners`, `face-curved-edges`, `degenerate-axis`, `axis-pierces-face`, `axis-crosses-outline-often`, `profile-shares-edges`, `curve-not-revolvable`, `curve-meets-axis`, `corner-touches-axis`, `curve-evaluator-loading` |
 | `skin` | `unknown-edge`, `same-edge`, `skin-rejected` |
 | `sweep` | `unknown-face`, `unknown-edge`, `path-not-a-wire`, `path-not-open-chain`, `sweep.path-folds-back`, `sweep.curved-profile-path`, `sweep.translation-path`, `sweep.walls-fold-flat` |
@@ -145,11 +151,11 @@ holds this table to the code, so it is the list the kernel returns.
 | `develop` | `degenerate-rail`, `degenerate-ruling`, `degenerate-directrix` |
 | `regrain` | `nothing-to-flip`, `unknown-face`, `no-ruled-quads` |
 | `markCrease` | `not-a-crease`, `nothing-to-mark` |
-| `fold` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `has-holes`, `curved-sides`, `fixed-vertex`, `odd-vertex`, `not-closed` |
+| `fold` | `empty`, `unknown-face`, `not-in-operand`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `has-holes`, `curved-sides`, `fixed-vertex`, `odd-vertex`, `not-closed` |
 | `foldCurvedCrease` | `unknown-crease`, `crease-not-curved`, `not-two-panels`, `not-flat`, `panel-shape`, `sheet-edited`, `fold-out-of-range`, `degenerate`, `crease-not-graph`, `crease-corner`, `too-steep`, `arc-wraps`, `no-fit` |
-| `foldLayers` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `has-holes`, `curved-sides`, `not-folded-flat`, `layers-unknown`, `degenerate-line`, `nothing-to-fold`, `line-crosses-twice`, `layers-joined`, `not-a-reverse`, `not-flat-foldable` |
+| `foldLayers` | `empty`, `unknown-face`, `not-in-operand`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `has-holes`, `curved-sides`, `not-folded-flat`, `layers-unknown`, `degenerate-line`, `nothing-to-fold`, `line-crosses-twice`, `layers-joined`, `not-a-reverse`, `not-flat-foldable` |
 | `layOutNet` | `not-one-net`, `not-flat`, `has-hole`, `curved-edge`, `refused-face`, `hem-mold-line`, `curved-fold`, `corner-relief`, `failed` |
-| `foldUpNet` | `empty`, `unknown-face`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `seam-gap`, `not-closed` |
+| `foldUpNet` | `empty`, `unknown-face`, `not-in-operand`, `not-flat`, `not-connected`, `not-a-disk`, `branching-edge`, `curved-edge`, `corrupt-ring`, `unknown-crease`, `nothing-to-fold`, `locked`, `contact`, `no-rigid-path`, `steps-lost`, `no-such-step`, `plate`, `not-flexible`, `seam-gap`, `not-closed` |
 | `fillet` | `unknown-edge`, `not-a-line`, `same-edge`, `invalid-geometry`, `manifold-edge`, `not-a-solid-edge`, `curved-face`, `flat-edge`, `vertex-blend`, `end-face-not-square`, `radius-too-large`, `invalid-radius`, `shared-edge` |
 | `patch` | `unknown-edge`, `not-a-frame`, `unsupported-side`, `arc-too-wide`, `corners-do-not-meet`, `weight-not-positive`, `not-divisible`, `no-nudge`, `degenerate-patch`, `patch-rejected` |
 <!-- refusal-codes:end -->
