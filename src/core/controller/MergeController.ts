@@ -10,7 +10,7 @@ import { rebuildFaceRegion } from '../half-edge/FaceRegion';
 import { collectVertexFans, edgeOf, edgeStoresRadialRing, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';
 import { ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
-import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
+import { boxCoincidenceTolerance, boxLinearTolerance } from '../math/ScaleRelativeTolerance';
 import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
 
 /**
@@ -379,7 +379,10 @@ export class MergeController {
         // within a fixed angle are not enough, because the corner moves by
         // its distance from the chord, which grows with the edges' length:
         // two edges meeting at 2.5° on a 1000-unit sheet lost a corner
-        // 21.8 units off the line that replaced them.
+        // 21.8 units off the line that replaced them. The band is the
+        // linear tolerance, not the weld: a Boolean's corners come back
+        // through single-precision coordinates and sit up to a few
+        // millionths of the model off their line.
         const chord = new Vector3().subVectors(v_next.position, v_prev.position);
         const toV = new Vector3().subVectors(v.position, v_prev.position);
         const len2 = chord.lengthSq();
@@ -387,7 +390,7 @@ export class MergeController {
         const t = toV.dot(chord) / len2;
         if (t <= 0 || t >= 1) return false;
         const b = this.mesh.vertexBounds();
-        const tol = boxCoincidenceTolerance(b.min, b.max);
+        const tol = boxLinearTolerance(b.min, b.max);
         return toV.addScaledVector(chord, -t).lengthSq() <= tol * tol;
     }
 
