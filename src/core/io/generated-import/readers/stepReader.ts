@@ -344,12 +344,7 @@ function readBrepLeavingOut(g: StepGeometry, e: StepEntity, tol: number, radians
     for (let round = 0; ; round++) {
         try {
             const got = readBrep(g, e, tol, radians, false, skip);
-            // A face left out that cannot be laid even as facets would leave a hole in the exact rest: the body
-            // is laid whole as facets instead, as before, which closes.
-            const mine = { n: 0, of: 0 }, facets = laidAlone(g, left, tol, radians, bodySize, mine);
-            if (mine.n) return undefined;
-            lost.of += mine.of;
-            return { ...got, facets };
+            return { ...got, facets: laidAlone(g, left, tol, radians, bodySize, lost) };
         } catch (err) {
             const next = err instanceof StepUnsupported ? err.face : undefined;
             const face = next === undefined ? undefined : byId.get(next);
