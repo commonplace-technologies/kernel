@@ -29,7 +29,8 @@ import { offsetCircleOrNull } from '../half-edge/OffsetCircleCore';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { ladderInPlaneTol, ladderMinDistance, refuse, run, sayPair, wrapped, type OffsetStepEnv } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
-import { renderSaid, say as raise, sentences } from '../messages/say';
+import { say as raise, sentences } from '../messages/say';
+import { sentencesAtLoad, renderSaidAtLoad } from '../messages/sayAtLoad';
 
 /**
  * The vertex at `p`: an existing one within the weld tolerance, else a
@@ -84,12 +85,12 @@ export function makeMovedCurveEdge(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vec
  * The refusal for an edge operand {@link ladderCopiesCurve} rejects: the toast, and the reason inside a command.
  * @internal
  */
-export const LADDER_CURVE_KIND_MESSAGE = sentences(raise('ladder.curve-kind'));
+export const LADDER_CURVE_KIND_MESSAGE = sentencesAtLoad(raise('ladder.curve-kind'));
 /**
  * The same refusal, as the reason inside a command.
  * @internal
  */
-export const LADDER_CURVE_KIND_REASON = renderSaid(raise('ladder.curve-kind')).message;
+export const LADDER_CURVE_KIND_REASON = renderSaidAtLoad(raise('ladder.curve-kind')).message;
 
 /**
  * The half-edge of `he`'s edge with NO face — the rail a fin is raised

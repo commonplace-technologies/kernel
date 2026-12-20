@@ -77,6 +77,7 @@
 
 // The edit lane (its first-paint rule, Tier 1): registered before any edit here.
 import { say, sentences } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Box3, Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { ruledChainStrips } from '../half-edge/RuledChainStrips';
@@ -693,7 +694,7 @@ function assembleBoolean(
  *
  * @internal
  */
-export const OPEN_RESULT_DETAIL = sentences(say('boolean.open-result'));
+export const OPEN_RESULT_DETAIL = sentencesAtLoad(say('boolean.open-result'));
 
 export { PINCHED_RESULT_DETAIL, TOLERANCE_OVER_CAP_DETAIL } from './ExactBooleanPolicy';
 

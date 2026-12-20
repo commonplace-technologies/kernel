@@ -33,6 +33,6 @@
     "src/core/math/PlaneFaceIntersection.ts": 1153,
     "src/core/math/RuledRuledIntersection.ts": 1146,
     "src/core/spatial/SpatialIndex.ts": 1106,
-    "src/core/tests/fuzz/operations/L3-surfaces.ts": 1068
+    "src/core/tests/fuzz/operations/L3-surfaces.ts": 1067
   }
 }

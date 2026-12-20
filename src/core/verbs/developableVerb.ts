@@ -18,7 +18,8 @@
  * it before the step).
  * @internal
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -206,7 +207,7 @@ export const DEVELOPABLE_BRUSH_NAME = 'Developable Brush';
  * ADR-108 Layer 4 — what to change when the Brush's strip crosses itself.
  * @internal
  */
-export const DEVELOPABLE_BRUSH_SELF_CROSSING_HINT = sentences(say('self-crossing.hint#developableBrush'));
+export const DEVELOPABLE_BRUSH_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#developableBrush'));
 
 /**
  * The Brush's step module, loaded on first use (the chain decomposition

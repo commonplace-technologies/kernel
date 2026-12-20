@@ -42,7 +42,7 @@ export interface RunSummary {
     thickened: boolean;
     /** Whether the window cut committed, and on which Boolean engine. */
     windowCut: boolean;
-    engine: 'exact' | 'bsp' | undefined;
+    engine: 'exact' | 'refitted' | 'bsp' | undefined;
     /** Faces of the thickened panel, and how many of them laid flat exactly. */
     panelFaces: number;
     exactPieces: number;

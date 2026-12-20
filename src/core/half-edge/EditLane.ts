@@ -22,6 +22,7 @@
  */
 import { kernelPart } from '../kernelPart';
 import { loadRadialRing } from './RadialRingCore';
+import { loadEnglishCatalog } from '../messages/say';
 import type * as EditLaneModule from './EditLaneImpl';
 
 /**
@@ -113,8 +114,11 @@ export function editLane(): EditLaneOps {
 // and the lane's `validateMesh` runs them by default (2026-11-25), so a
 // check never meets them unloaded ("not loaded yet" would read as a
 // violation the edit made).
+// The English message catalog loads with it too: everything that can
+// refuse awaits the lane, and the catalog is kept off first paint
+// (`messages/say.ts`).
 const loadKernelOps = kernelPart('edit-lane',
-    () => Promise.all([import('./EditLaneImpl'), loadRadialRing()]).then(([m]) => { registerEditLane(m); }),
+    () => Promise.all([import('./EditLaneImpl'), loadRadialRing(), loadEnglishCatalog()]).then(([m]) => { registerEditLane(m); }),
 );
 
 /**

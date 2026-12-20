@@ -13,7 +13,7 @@ import { halvedSquare, miuraSheet } from '../../folding/FoldSheet.testutil';
 import { planFold } from '../../folding/planFold';
 import { FOLD_UNITLESS_SIDE_MM, FoldReadError, foldToImportIR, sheetToFold, type FoldDocument } from './FoldFile';
 import { buildFold } from './foldIO';
-import { FOLD_CURVED_SIDE, foldTextFor } from './foldIO';
+import { foldCurvedSide, foldTextFor } from './foldIO';
 import { HalfEdgeMesh as Mesh } from '@commonplace-technologies/kernel/step-support';
 import { drawBulgingSheet } from '../../folding/FoldSheet.curved.testutil';
 import { threeFolds } from '../../folding/FoldSequence.testutil';
@@ -267,7 +267,7 @@ describe('FOLD and curved sides', () => {
     it('does not write a sheet with a curved side, and says why', () => {
         const mesh = new Mesh();
         drawBulgingSheet(mesh);
-        expect(foldTextFor(mesh, new Set(), {})).toEqual({ ok: false, message: FOLD_CURVED_SIDE });
+        expect(foldTextFor(mesh, new Set(), {})).toEqual({ ok: false, message: foldCurvedSide() });
     });
 });
 

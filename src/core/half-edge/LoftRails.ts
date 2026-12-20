@@ -9,6 +9,7 @@ import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { loftFaceThroughProfiles, loftFaceToProfile } from './Loft';
 import { applyLoftRailTracks, planLoftRails, scaleTolerance, type RailPiece } from './LoftRailMath';
 import { say, sentences } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
  * Why a set of rails cannot be lofted along (each code's sentence is in
@@ -24,10 +25,10 @@ export type LoftRailRefusalCode = 'rail-misses-profile' | 'rail-curve-kind' | 'r
  * @internal
  */
 export const LOFT_RAIL_REFUSAL: Readonly<Record<LoftRailRefusalCode, string>> = {
-    'rail-misses-profile': sentences(say('rail-misses-profile')),
-    'rail-curve-kind': sentences(say('rail-curve-kind')),
-    'rails-share-corner': sentences(say('rails-share-corner')),
-    'rail-not-a-wire': sentences(say('rail-not-a-wire')),
+    'rail-misses-profile': sentencesAtLoad(say('rail-misses-profile')),
+    'rail-curve-kind': sentencesAtLoad(say('rail-curve-kind')),
+    'rails-share-corner': sentencesAtLoad(say('rails-share-corner')),
+    'rail-not-a-wire': sentencesAtLoad(say('rail-not-a-wire')),
 };
 
 /**

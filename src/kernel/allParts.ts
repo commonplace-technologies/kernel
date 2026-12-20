@@ -51,9 +51,10 @@ import * as m40 from '../core/half-edge/ToleranceOps';
 import * as m41 from '../core/half-edge/ToleranceRule';
 import * as m42 from '../core/math/CurveIntersectionSolver';
 import * as m43 from '../core/math/FaceFaceIntersection';
-import * as m44 from '../core/verbs/developableBrushStep';
-import * as m45 from '../core/verbs/offsetStep';
-import * as m46 from '../core/verbs/uniteMadeShells';
+import * as m44 from '../core/messages/messagesEn';
+import * as m45 from '../core/verbs/developableBrushStep';
+import * as m46 from '../core/verbs/offsetStep';
+import * as m47 from '../core/verbs/uniteMadeShells';
 
 holdKernelParts([
     m0,
@@ -103,4 +104,5 @@ holdKernelParts([
     m44,
     m45,
     m46,
+    m47,
 ]);

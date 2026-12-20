@@ -199,12 +199,16 @@ const SEGMENT_PARAM_SLACK = LINE_CROSSING_PARAM_SLACK;
  */
 const PARALLEL_SINSQ = LINE_PARALLEL_SINSQ;
 
-/** The one refusal this module makes itself; the solver words the rest. */
-const NOT_LOADED: CurveIntersectionResult = {
+/**
+ * The one refusal this module makes itself; the solver words the rest.
+ * Worded when it is made: the message catalog loads with the edit lane,
+ * after this module (`messages/say.ts`).
+ */
+const notLoaded = (): CurveIntersectionResult => ({
     kind: 'unsupported',
     reason: 'evaluator-not-loaded',
     message: sentences(say('evaluator-not-loaded')),
-};
+});
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
@@ -362,7 +366,7 @@ export function intersectCurves(a: CurveRef, b: CurveRef, opts: CurveIntersectio
     const solver = curveIntersectionSolverOrNull();
     if (solver) return solver.solve(a, b, opts);
     // Before the solver loads: the cutter's own tolerance and closed forms.
-    return preloadClosedForm(a, b, opts.tol ?? activeWeldTolerance()) ?? NOT_LOADED;
+    return preloadClosedForm(a, b, opts.tol ?? activeWeldTolerance()) ?? notLoaded();
 }
 
 /**

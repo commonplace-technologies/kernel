@@ -14,7 +14,8 @@
  * @module
  */
 
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { shiftPageCurve } from './PageCurves';
 import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, type SheetSide } from '../folding/BendAllowance';
 import type { Pattern, PatternEdge, PatternIsland, PatternPiece, Point2 } from './Unfolding';
@@ -81,8 +82,8 @@ export type ThickPatternResult =
     };
 
 const MESSAGES = {
-    'hem-mold-line': sentences(say('layOutNet/hem-mold-line')),
-    'curved-fold': sentences(say('layOutNet/curved-fold')),
+    'hem-mold-line': sentencesAtLoad(say('layOutNet/hem-mold-line')),
+    'curved-fold': sentencesAtLoad(say('layOutNet/curved-fold')),
 } as const;
 
 type Refusal = Extract<ThickPatternResult, { ok: false }>;

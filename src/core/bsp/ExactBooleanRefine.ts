@@ -41,7 +41,8 @@
  * @see ADR-118
  * @internal
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
 import { faceSurfaceToJSON } from '../half-edge/FaceSurface';
@@ -84,7 +85,7 @@ export interface RefineJob {
 export const PENDING_RESULT: Extract<BooleanResult, { ok: false }> = Object.freeze({
     ok: false,
     reason: 'unsupported-input',
-    detail: sentences(say('boolean.pending')),
+    detail: sentencesAtLoad(say('boolean.pending')),
 });
 
 interface Recorded {

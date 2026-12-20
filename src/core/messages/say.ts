@@ -6,8 +6,9 @@
  * so code deep in the kernel holds numbers, not text.
  * @internal
  */
+import { kernelPart } from '../kernelPart';
 import { formatMessage, type FormatOptions, type MessageValue } from './MessageFormat';
-import { MESSAGES_EN } from './messagesEn';
+import type { MESSAGES_EN } from './messagesEn';
 
 /**
  * The kind of a value a message reads: `text` (a name or word, written as
@@ -100,9 +101,45 @@ export interface RenderOptions extends FormatOptions {
     readonly catalog?: MessageCatalog;
 }
 
+// The English catalog (about 120 KB) is not imported here: `say` is on a
+// host's first paint (`HalfEdgeMesh` reaches it), the catalog is not. It
+// loads with the edit lane (`EditLane.ts`), which everything that can
+// refuse awaits; the kernel entry registers it statically
+// (`registerEditLane.ts`); and text computed when a module evaluates
+// reads it through `sayAtLoad.ts`, which imports it.
+let english: MessageCatalog | null = null;
+
+/**
+ * Make the English catalog readable by {@link renderSaid}.
+ * @internal
+ */
+export function registerEnglishCatalog(catalog: MessageCatalog): void {
+    english = catalog;
+}
+
+/**
+ * Whether the English catalog has loaded.
+ * @internal
+ */
+export function englishCatalogLoaded(): boolean {
+    return english !== null;
+}
+
+/**
+ * Load and register the English catalog (once; the edit lane loads it).
+ * @internal
+ */
+export const loadEnglishCatalog = kernelPart(
+    'messages-en',
+    () => import('./messagesEn').then((m) => { registerEnglishCatalog(m.MESSAGES_EN); }),
+    englishCatalogLoaded,
+);
+
 function entryFor(said: Said, catalog: MessageCatalog | undefined): MessageEntry | null {
-    const english = MESSAGES_EN as MessageCatalog;
-    return catalog?.[said.key] ?? catalog?.[said.code] ?? english[said.key] ?? english[said.code] ?? null;
+    // Before the catalog has loaded (only text written before the edit
+    // lane, which nothing that refuses does), start its load and read the code.
+    if (english === null) loadEnglishCatalog().catch(() => undefined);
+    return catalog?.[said.key] ?? catalog?.[said.code] ?? english?.[said.key] ?? english?.[said.code] ?? null;
 }
 
 /**

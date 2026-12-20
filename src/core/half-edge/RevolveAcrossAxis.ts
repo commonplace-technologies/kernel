@@ -44,7 +44,8 @@
  * profile cannot be consumed without opening its neighbor).
  * @internal
  */
-import { say, sentences } from '../messages/say';
+import { say } from '../messages/say';
+import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { revolveOpenProfile } from './Revolve';
@@ -64,9 +65,9 @@ export type RevolveAcrossAxisRefusal = 'axis-pierces-face' | 'axis-crosses-outli
  * @internal
  */
 export const REVOLVE_ACROSS_AXIS_MESSAGES: Readonly<Record<RevolveAcrossAxisRefusal, string>> = {
-    'axis-pierces-face': sentences(say('axis-pierces-face')),
-    'axis-crosses-outline-often': sentences(say('axis-crosses-outline-often')),
-    'profile-shares-edges': sentences(say('profile-shares-edges')),
+    'axis-pierces-face': sentencesAtLoad(say('axis-pierces-face')),
+    'axis-crosses-outline-often': sentencesAtLoad(say('axis-crosses-outline-often')),
+    'profile-shares-edges': sentencesAtLoad(say('profile-shares-edges')),
 };
 
 /**
