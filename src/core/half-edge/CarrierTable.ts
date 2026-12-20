@@ -268,3 +268,35 @@ export function releaseGhostCarriers(t: CarrierTable, ids?: Iterable<string>): C
     }
     return released === 0 ? t : new CarrierTable(carriers, t.ofFace, t.ofHalfEdge, t);
 }
+
+/**
+ * The table a copy of part of a mesh carries: the assignments of the faces
+ * and half-edges in `keep`, and the carriers they lie on (with the plane a
+ * kept line lies in). Ghosts stay with the source, and a class whose root
+ * the part leaves behind is not the part's (ADR-310 D6).
+ * @internal
+ */
+export function carriersOfPart(t: CarrierTable, keep: ReadonlySet<string>): CarrierTable {
+    if (t.empty) return t;
+    const ofFace = new Map<string, string>();
+    const ofHalfEdge = new Map<string, string>();
+    const used = new Set<string>();
+    for (const [id, c] of t.ofFace) if (keep.has(id)) { ofFace.set(id, c); used.add(c); }
+    for (const [id, c] of t.ofHalfEdge) {
+        if (!keep.has(id)) continue;
+        ofHalfEdge.set(id, c);
+        used.add(c);
+        const host = t.line(c)?.host;
+        if (host !== undefined) used.add(host);
+    }
+    const carriers = new Map<string, Carrier>();
+    for (const [id, c] of t.carriers) {
+        if (!used.has(id)) continue;
+        if (c.kind === 'plane' && c.alias !== undefined && !used.has(c.alias)) {
+            const { alias: _gone, ...rest } = c;
+            void _gone;
+            carriers.set(id, rest);
+        } else carriers.set(id, c);
+    }
+    return new CarrierTable(carriers, ofFace, ofHalfEdge);
+}

@@ -5,6 +5,8 @@
  * themselves are in `verbs/verbCodes.ts`.
  * @internal
  */
+import { verbHost } from './commands/ModelHistory';
+import type { Model } from './Model';
 import type { FoldParams, FoldUpNetParams, LayOutNetParams, MarkCreaseParams } from './kernelApi';
 import type { FoldCurvedCreaseParams } from './kernelCurvedFold';
 import type { Mutable } from './kernelDryRun';
@@ -338,7 +340,7 @@ export type CanRunResult<C extends string = string> = {
   };
 
 /**
- * Would `verb` accept these operands? Runs the
+ * Would `verb` accept these operands in `model`? Runs the
  * checks the verb's commit runs first, on the same code: its chunks load,
  * the ids resolve, and its operand rules apply (Revolve's profile and
  * axis, Offset's curved-push and frame-inset rules, Loft's profiles and
@@ -356,10 +358,11 @@ export type CanRunResult<C extends string = string> = {
  * @experimental — stable-by target: 2027-Q2
  */
 export async function canRun<V extends KernelVerbName>(
-    ctx: MeshVerbContextImpl,
+    model: Model | MeshVerbContextImpl,
     verb: V,
     operands: CanRunOperands<V>,
 ): Promise<CanRunResult<RefusalCode<V>>> {
+    const ctx = verbHost(model);
     const bad = operandFault(verb, operands, { canRun: true });
     if (bad) return { ok: false, ...refusalFields('invalid-operands' as RefusalCode<V>, operandFaultText(bad, { formatDistance: ctx.formatDistance })) };
     const check = VERB_CHECKS[verb] as (ctx: MeshVerbContextImpl, params: CanRunOperands<V>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>;

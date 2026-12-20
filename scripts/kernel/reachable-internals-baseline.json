@@ -16,8 +16,6 @@
     "src/kernel-mcp/index.ts: Body",
     "src/kernel-mcp/index.ts: Model",
     "src/kernel-mcp/index.ts: RenderBody",
-    "src/kernel-mcp/index.ts: Session",
-    "src/kernel-mcp/index.ts: createServer",
     "src/kernel-mcp/index.ts: renderImage",
     "src/kernel-step/index.ts: StepBody",
     "src/kernel-step/index.ts: StepReadOptions",

@@ -30,7 +30,7 @@ export interface TraceEntry {
 export interface RunSink {
     print?(line: string): void;
     trace?(entry: TraceEntry): void;
-    show?(mesh: kernel.HalfEdgeMesh, label: string): void;
+    show?(model: kernel.Model | kernel.HalfEdgeMesh, label: string): void;
 }
 
 /** A file the page opened for the script (`file`): its name and bytes. */
@@ -58,7 +58,7 @@ export interface RunOutcome {
     /** Every verb call, in order. */
     trace: TraceEntry[];
     /** The meshes it showed, in order, their labels, and where each stands (a column-major 4×4, or none). */
-    shown: kernel.HalfEdgeMesh[];
+    shown: (kernel.Model | kernel.HalfEdgeMesh)[];
     labels: string[];
     matrices: (number[] | undefined)[];
     /** What it drew flat, in order. */
@@ -185,17 +185,17 @@ export function downloadOf(name: unknown, data: unknown): Download {
  * Run `source`. It sees `kernel` (`@commonplace-technologies/kernel`, its
  * verbs traced), `step` (`@commonplace-technologies/kernel-step`),
  * `ifc` (`@commonplace-technologies/kernel-ifc`), `file` (the file the page
- * opened, or null), `show(mesh, label?, matrix?)` to draw a mesh, `print(...values)` to write a
+ * opened, or null), `show(model, label?, matrix?)` to draw a model, `print(...values)` to write a
  * line, `showFlat(x, label?)` to draw a pattern flat and
  * `download(name, data)` to offer a file. `sink` hears each as it happens.
  */
 export async function runScript(source: string, sink: RunSink = {}, file: OpenedFile | null = null): Promise<RunOutcome> {
     const outcome: RunOutcome = { lines: [], trace: [], shown: [], labels: [], matrices: [], flats: [], downloads: [] };
     const show = (mesh: unknown, label?: unknown, matrix?: unknown): void => {
-        if (!(mesh instanceof kernel.HalfEdgeMesh)) throw new Error('show(mesh) takes a HalfEdgeMesh.');
+        if (!(mesh instanceof kernel.Model) && !(mesh instanceof kernel.HalfEdgeMesh)) throw new Error('show(model) takes a Model.');
         const placed = matrix === undefined || matrix === null ? undefined : Array.from(matrix as ArrayLike<number>);
-        if (placed && (placed.length !== 16 || !placed.every(Number.isFinite))) throw new Error('show(mesh, label, matrix): matrix must be 16 numbers, column-major.');
-        const name = typeof label === 'string' && label !== '' ? label : `mesh ${outcome.shown.length + 1}`;
+        if (placed && (placed.length !== 16 || !placed.every(Number.isFinite))) throw new Error('show(model, label, matrix): matrix must be 16 numbers, column-major.');
+        const name = typeof label === 'string' && label !== '' ? label : `model ${outcome.shown.length + 1}`;
         outcome.shown.push(mesh);
         outcome.labels.push(name);
         outcome.matrices.push(placed);
@@ -231,7 +231,7 @@ export async function runScript(source: string, sink: RunSink = {}, file: Opened
 }
 
 /** A mesh in one line: faces by surface kind, area, volume, what the validator says. */
-export function describe(mesh: kernel.HalfEdgeMesh): string {
+export function describe(mesh: kernel.Model | kernel.HalfEdgeMesh): string {
     const q = kernel.kernelQuery(mesh);
     const kinds = new Map<string, number>();
     for (const id of q.faceIds()) {
