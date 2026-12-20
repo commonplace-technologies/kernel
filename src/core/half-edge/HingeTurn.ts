@@ -36,6 +36,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { AxisEnds } from './RevolveOperands';
 import { revolve } from './RevolveCompose';
 import { weldFaces } from './FaceWeld';
+import { arrangementMergeKill } from '../arrangement/ArrangementMerge';
 import { MergeController } from '../controller/MergeController';
 import { scaleFor, relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -466,7 +467,7 @@ export function turnSolidFaceOnEdge(
             if (h.twin) join.add(h.twin.id);
         }
     }
-    new MergeController(mesh).mergeCoplanarFaces(join);
+    new MergeController(mesh).mergeCoplanarFaces(join, undefined, { killEdge: arrangementMergeKill(mesh) });
     return kept.filter((f) => mesh.faces.has(f.id));
 }
 
