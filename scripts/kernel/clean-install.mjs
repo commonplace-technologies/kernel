@@ -196,7 +196,7 @@ console.log('clean-install: Node, STEP read, push, STL write of ' + stlBytes + '
     // 3. The MCP command, from node_modules/.bin, speaks MCP over stdio.
     const command = Object.keys(manifests['kernel-mcp'].bin ?? {})[0] ?? fail('the MCP package names no command');
     await new Promise((done, reject) => {
-        const child = spawn(bin(command), [join(project, 'model.json')], { cwd: project, stdio: ['pipe', 'pipe', 'inherit'] });
+        const child = spawn(bin(command), [join(project, 'scene.json')], { cwd: project, stdio: ['pipe', 'pipe', 'inherit'] });
         const timer = setTimeout(() => { child.kill(); reject(new Error(`clean-install: ${command} did not answer in 60 s`)); }, 60_000);
         const answers = new Map();
         createInterface({ input: child.stdout }).on('line', (line) => {

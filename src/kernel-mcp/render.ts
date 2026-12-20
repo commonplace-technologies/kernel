@@ -1,10 +1,11 @@
 /**
- * A picture of the model for an agent to look at: the bodies' tessellation
+ * A picture of the scene for an agent to look at: the models' tessellation
  * drawn by a small software rasterizer (orthographic, depth-buffered, lit
  * from the viewer) with the edges on top, written as a PNG. No GPU and no
  * dependency beyond Node's zlib, so it runs wherever the server does.
  */
 import { kernelTessellation, type HalfEdgeMesh, type Point3 } from '@commonplace-technologies/kernel';
+import type { Model } from '@commonplace-technologies/kernel/step-support';
 
 /** A point or direction as `[x, y, z]`. */
 export type Vec3 = [number, number, number];
@@ -31,16 +32,27 @@ export const VIEWS = {
 /** The name of one of the named views. */
 export type ViewName = keyof typeof VIEWS;
 
-/** Body fill colors, in order (RGB). */
+/** Model fill colors, in order (RGB). */
 const PALETTE: Vec3[] = [
     [214, 196, 160], [150, 180, 210], [200, 150, 140], [160, 200, 160], [200, 180, 220], [230, 210, 120],
 ];
 
-/** One body to draw. */
-export interface RenderBody {
-    /** The body's name. Bodies are colored in the order given. */
+/** One model to draw. */
+export interface RenderModel {
+    /** The model's name. Models are colored in the order given. */
     readonly name: string;
-    /** The body's geometry. */
+    /** The model. */
+    readonly model: Model;
+}
+
+/**
+ * One model to draw, given by its structure.
+ * @deprecated Give a {@link RenderModel}; this name goes in 0.3.0.
+ */
+export interface RenderBody {
+    /** The model's name. */
+    readonly name: string;
+    /** The model's geometry. */
     readonly mesh: HalfEdgeMesh;
 }
 
@@ -79,8 +91,8 @@ export interface Raster {
     readonly height: number;
 }
 
-/** Render the bodies to an RGB raster, or null when there is nothing to draw. */
-export function renderImage(bodies: readonly RenderBody[], options: RenderOptions): Raster | null {
+/** Render the models to an RGB raster, or null when there is nothing to draw. */
+export function renderImage(models: readonly (RenderModel | RenderBody)[], options: RenderOptions): Raster | null {
     const { right, up, forward } = cameraBasis(options.direction);
     const W = options.size;
     const H = options.size;
@@ -88,8 +100,8 @@ export function renderImage(bodies: readonly RenderBody[], options: RenderOption
     type Tri = { a: Vec3; b: Vec3; c: Vec3; n: Vec3; color: Vec3 };
     const tris: Tri[] = [];
     const lines: Vec3[][] = [];
-    for (const [i, body] of bodies.entries()) {
-        const frame = kernelTessellation(body.mesh).frame({ curvature: false, faceDebug: false });
+    for (const [i, drawn] of models.entries()) {
+        const frame = kernelTessellation('model' in drawn ? drawn.model : drawn.mesh).frame({ curvature: false, faceDebug: false });
         const color = PALETTE[i % PALETTE.length];
         for (const f of frame.faces) {
             const p = f.positions;
