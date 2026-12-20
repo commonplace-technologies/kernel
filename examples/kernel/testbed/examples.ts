@@ -20,14 +20,13 @@ export const EXAMPLES: Example[] = [
         id: 'panel',
         group: 'Paper',
         title: 'A curved panel that lays flat',
-        source: `const { HalfEdgeMesh, develop, kernelQuery, meshVerbContext, offset, unfold } = kernel;
+        source: `const { Model, develop, offset, query, unfold } = kernel;
 
 // A sheet swept from a curved rail along a straight direction: every
 // ruling is straight and parallel, so it bends from flat stock without
 // stretching. A paper surface.
-const panel = new HalfEdgeMesh();
-const ctx = meshVerbContext(panel);
-const made = await develop(ctx, {
+const panel = new Model();
+const made = await develop(panel, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
@@ -35,13 +34,13 @@ if (!made.ok) throw new Error(made.error.message);
 
 // Give it a thickness: the far side is the exact offset of the sheet,
 // itself a paper surface, and the walls between them are ruled.
-await offset(ctx, { mode: 'push', faceIds: [made.value.faceId], distance: 0.05 });
+await offset(panel, { mode: 'push', faceIds: [made.value.faceId], distance: 0.05 });
 
 // Every face of the panel, laid flat for cutting. Exact pieces only: a face
 // that would have to stretch is refused, not approximated.
 const pattern = unfold(panel, undefined, { exactOnly: true, connect: false });
 const pieces = pattern.islands.flatMap((i) => i.pieces);
-print(pieces.filter((p) => p.exact).length + ' of ' + kernelQuery(panel).counts().faceCount + ' faces lay flat exactly'
+print(pieces.filter((p) => p.exact).length + ' of ' + query(panel).counts().faceCount + ' faces lay flat exactly'
     + (pattern.refused.length > 0 ? '; ' + pattern.refused.length + ' refused' : ''));
 show(panel, 'panel');
 showFlat(pattern, 'panel, every face flat');
@@ -51,27 +50,26 @@ showFlat(pattern, 'panel, every face flat');
         id: 'fold',
         group: 'Paper',
         title: 'Crease a sheet and fold it',
-        source: `const { HalfEdgeMesh, checkFlatFold, draw, fold, markCrease, meshVerbContext, unfold } = kernel;
+        source: `const { Model, checkFlatFold, draw, fold, markCrease, query, unfold } = kernel;
 
 // A flat sheet, three panels wide: a rectangle and two lines across it.
-const sheet = new HalfEdgeMesh();
-const ctx = meshVerbContext(sheet);
-await draw.rectangle(ctx, { corners: [[0, 0, 0], [3, 0, 0], [3, 1, 0], [0, 1, 0]] });
-const first = await draw.line(ctx, { points: [[1, 0, 0], [1, 1, 0]] });
-const second = await draw.line(ctx, { points: [[2, 0, 0], [2, 1, 0]] });
+const sheet = new Model();
+await draw.rectangle(sheet, { corners: [[0, 0, 0], [3, 0, 0], [3, 1, 0], [0, 1, 0]] });
+const first = await draw.line(sheet, { points: [[1, 0, 0], [1, 1, 0]] });
+const second = await draw.line(sheet, { points: [[2, 0, 0], [2, 1, 0]] });
 if (!first.ok || !second.ok) throw new Error('the lines did not divide the sheet');
 
 // Mark one line a valley and the other a mountain, each to 90 degrees.
-await markCrease(ctx, { edgeIds: first.value.halfEdgeIds, kind: 'valley', degrees: 90 });
-await markCrease(ctx, { edgeIds: second.value.halfEdgeIds, kind: 'mountain', degrees: 90 });
-const faces = [...sheet.faces.keys()];
+await markCrease(sheet, { edgeIds: first.value.halfEdgeIds, kind: 'valley', degrees: 90 });
+await markCrease(sheet, { edgeIds: second.value.halfEdgeIds, kind: 'mountain', degrees: 90 });
+const faces = query(sheet).faceIds();
 
 // Advice before folding: whether the crease pattern could fold flat.
 const check = checkFlatFold(sheet, faces);
 print(check.ok === false ? 'not one sheet: ' + check.code : 'flat-fold check: ' + check.problems.length + ' problems');
 
 // Fold by the marks: one undo step, the panels rigid, the creases hinges.
-const folded = await fold(ctx, { faceIds: faces, progress: 1 });
+const folded = await fold(sheet, { faceIds: faces, progress: 1 });
 if (!folded.ok) throw new Error(folded.error.message);
 print('fold ' + folded.value.outcome + ':', Object.values(folded.value.angles).map((a) => Math.round(a) + '°').join(', '));
 show(sheet, 'folded sheet');
@@ -84,13 +82,12 @@ showFlat(unfold(sheet), 'the sheet, valley dashed, mountain dash-dot');
         id: 'strip',
         group: 'Paper',
         title: 'A conic strip and its flat shape',
-        source: `const { HalfEdgeMesh, develop, meshVerbContext, unfold } = kernel;
+        source: `const { Model, develop, unfold } = kernel;
 
 // Rulings through one apex: the rail scaled about it gives the other edge.
 // A cone is a paper surface; its flat shape is an annular sector.
-const strip = new HalfEdgeMesh();
-const ctx = meshVerbContext(strip);
-const made = await develop(ctx, {
+const strip = new Model();
+const made = await develop(strip, {
     rail: [[2, 0, 0], [2, 1.2, 0], [1.2, 2, 0], [0, 2, 0]],
     family: { kind: 'conic', apex: [0, 0, 3], scale: 0.6 },
 });
@@ -109,11 +106,10 @@ showFlat(pattern, 'conic strip, rulings in gray');
         id: 'net',
         group: 'Paper',
         title: 'A box as a net, and a paper model to print',
-        source: `const { HalfEdgeMesh, draw, foldUpNet, layOutNet, meshVerbContext, paperModel, paperPageSvg, paperPdf } = kernel;
+        source: `const { Model, draw, foldUpNet, layOutNet, paperModel, paperPageSvg, paperPdf, query, undo } = kernel;
 
-const box = new HalfEdgeMesh();
-const ctx = meshVerbContext(box);
-await draw.cuboid(ctx, {
+const box = new Model();
+await draw.cuboid(box, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] },
     height: 1,
 });
@@ -126,13 +122,13 @@ download('box-page-1.svg', paperPageSvg(model.pages[0]));
 download('box.pdf', paperPdf(model, 'Box'));
 
 // The same box laid out as a net in the model, then folded back up.
-const net = await layOutNet(ctx, { faceIds: [...box.faces.keys()] });
+const net = await layOutNet(box, { faceIds: query(box).faceIds() });
 if (!net.ok) throw new Error(net.error.message);
 print('net: ' + net.value.faceIds.length + ' faces, ' + net.value.creases.length + ' creases');
-const up = await foldUpNet(ctx, { faceIds: net.value.faceIds });
+const up = await foldUpNet(box, { faceIds: net.value.faceIds });
 if (!up.ok) throw new Error(up.error.message);
 print('folded up: ' + (up.value.closed ? 'a closed box again' : 'open'));
-ctx.commandManager.undo();
+undo(box);
 show(box, 'box and its flat net');
 `,
     },
@@ -140,36 +136,35 @@ show(box, 'box and its flat net');
         id: 'opening',
         group: 'Paper',
         title: 'An opening in a curved wall',
-        source: `const { HalfEdgeMesh, draw, kernelQuery, meshVerbContext, subtract, unfold } = kernel;
+        source: `const { Model, draw, query, subtract, unfold } = kernel;
 
 // A quarter of a round wall: a sector raised 3 high, its inner part removed.
-const wall = new HalfEdgeMesh();
-const ctx = meshVerbContext(wall);
-await draw.cuboid(ctx, {
+const wall = new Model();
+await draw.cuboid(wall, {
     base: { kind: 'sector', center: [0, 0, 0], rim: [5, 0, 0], normal: [0, 0, 1], sweepDegrees: 90 },
     height: 3,
 });
-const core = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(core), {
+const core = new Model();
+await draw.cuboid(core, {
     base: { kind: 'sector', center: [0, 0, -1], rim: [4.8, 0, -1], normal: [0, 0, 1], sweepDegrees: 90 },
     height: 5,
 });
-await subtract(ctx, { other: core });
+await subtract(wall, { other: core });
 
 // A window through it, square to the wall at 45 degrees.
-const cutter = new HalfEdgeMesh();
+const cutter = new Model();
 const c = Math.SQRT1_2;
-await draw.cuboid(meshVerbContext(cutter), {
+await draw.cuboid(cutter, {
     base: { kind: 'rectangle', corners: [[3 * c + 0.6 * c, 3 * c - 0.6 * c, 1], [6 * c + 0.6 * c, 6 * c - 0.6 * c, 1],
         [6 * c - 0.6 * c, 6 * c + 0.6 * c, 1], [3 * c - 0.6 * c, 3 * c + 0.6 * c, 1]] },
     height: 1.2,
 });
-const cut = await subtract(ctx, { other: cutter });
+const cut = await subtract(wall, { other: cutter });
 print(cut.ok ? 'opening cut on the ' + cut.value.engine + ' engine' : 'refused: ' + cut.error.code);
 show(wall, 'wall');
 
 // The wall's outer face, flat: a rectangle with the opening in it.
-const q = kernelQuery(wall);
+const q = query(wall);
 const outer = q.pickFace([10 * c, 10 * c, 0.5], [-c, -c, 0]).faceId;
 showFlat(unfold(wall, [outer], { exactOnly: true }), 'outer face of the wall');
 `,
@@ -178,7 +173,7 @@ showFlat(unfold(wall, [outer], { exactOnly: true }), 'outer face of the wall');
         id: 'durer-nets',
         group: 'Showcase',
         title: "Dürer's nets: eight solids, each unfolded",
-        source: `const { HalfEdgeMesh, draw, kernelQuery, meshVerbContext, unfold, validate } = kernel;
+        source: `const { Model, draw, query, unfold, validate } = kernel;
 
 // Dürer's Underweysung der Messung (1525), book IV, is the first printed book
 // to show solids as nets to cut out and fold. Here: the five Platonic
@@ -241,12 +236,11 @@ for (const [name, vertices] of Object.entries(SOLIDS)) {
     const zMin = Math.min(...faces.flat().map((p) => p[2]));
     const xMin = Math.min(...faces.flat().map((p) => p[0]));
     const width = Math.max(...faces.flat().map((p) => p[0])) - xMin;
-    const solid = new HalfEdgeMesh();
-    const ctx = meshVerbContext(solid);
+    const solid = new Model();
     for (const face of faces) {
-        await draw.line(ctx, { points: face.map(([a, b, c]) => [a - xMin + x, b, c - zMin]), closed: true });
+        await draw.line(solid, { points: face.map(([a, b, c]) => [a - xMin + x, b, c - zMin]), closed: true });
     }
-    const made = kernelQuery(solid).counts().faceCount;
+    const made = query(solid).counts().faceCount;
     const net = unfold(solid, undefined, { connect: true });
     print(name + ': ' + made + ' of ' + faces.length + ' faces, net in ' + net.islands.length + ' piece'
         + (net.islands.length === 1 ? '' : 's') + ', closed: ' + validate(solid, { expectClosed: true }).ok);
@@ -260,7 +254,7 @@ for (const [name, vertices] of Object.entries(SOLIDS)) {
         id: 'melencolia',
         group: 'Showcase',
         title: "The Melencolia solid and its net",
-        source: `const { HalfEdgeMesh, draw, kernelQuery, layOutNet, meshVerbContext, validate } = kernel;
+        source: `const { Model, draw, layOutNet, query, validate } = kernel;
 
 // The stone in Dürer's Melencolia I (1514), in one common reconstruction: a
 // rhombohedron of 72° rhombi with its two sharp corners cut off so that
@@ -292,8 +286,7 @@ const base = dot(scale(V[0], t), n);
 /** @type {(p: number[]) => [number, number, number]} */
 const place = (p) => [dot(p, ex) * 1.5, dot(p, ey) * 1.5, (dot(p, n) - base) * 1.5];
 
-const stone = new HalfEdgeMesh();
-const ctx = meshVerbContext(stone);
+const stone = new Model();
 for (const face of faces) {
     // Each loop counter-clockwise seen from outside.
     const pts = face.map(place);
@@ -301,12 +294,12 @@ for (const face of faces) {
     const e1 = sub(pts[1], pts[0]), e2 = sub(pts[2], pts[0]);
     const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     const centroid = [0, 0, 1.5 * (dot(center, n) - base)];
-    await draw.line(ctx, { points: dot(nn, sub(c, centroid)) > 0 ? pts : [...pts].reverse(), closed: true });
+    await draw.line(stone, { points: dot(nn, sub(c, centroid)) > 0 ? pts : [...pts].reverse(), closed: true });
 }
-print('faces:', kernelQuery(stone).counts().faceCount, ', closed:', validate(stone, { expectClosed: true }).ok);
+print('faces:', query(stone).counts().faceCount, ', closed:', validate(stone, { expectClosed: true }).ok);
 
 // Its net, laid out flat in the model beside it.
-const net = await layOutNet(ctx, { faceIds: kernelQuery(stone).faceIds(), at: [4, 0, 0] });
+const net = await layOutNet(stone, { faceIds: query(stone).faceIds(), at: [4, 0, 0] });
 if (net.ok === false) throw new Error(net.error.message);
 print('net:', net.value.faceIds.length, 'faces,', net.value.creases.length, 'creases to fold');
 show(stone, 'Melencolia solid and its net');
@@ -316,7 +309,7 @@ show(stone, 'Melencolia solid and its net');
         id: 'trompe',
         group: 'Showcase',
         title: "A trompe after de l'Orme: the masons' templates",
-        source: `const { HalfEdgeMesh, draw, kernelQuery, meshVerbContext, revolve, unfold } = kernel;
+        source: `const { Model, draw, query, revolve, unfold } = kernel;
 
 // A trompe after Philibert de l'Orme (Le premier tome de l'architecture,
 // 1567): a conical squinch in a right-angled corner. Its soffit is a cone
@@ -344,13 +337,12 @@ function profile(deg, s0, s1) {
     const at = (s, t) => [apex[0] + g[0] * s + r[0] * t, apex[1] + g[1] * s + r[1] * t, apex[2] + g[2] * s + r[2] * t];
     return [at(s0, 0), at(s1, 0), at(s1, T), at(s0, T)];
 }
-// Each stone its own mesh: the stones touch, and each is cut on its own.
+// Each stone its own model: the stones touch, and each is cut on its own.
 const stones = [];
 async function stone(deg, sweep, s0, s1) {
-    const piece = new HalfEdgeMesh();
-    const ctx = meshVerbContext(piece);
-    const outline = await draw.line(ctx, { points: profile(deg, s0, s1), closed: true });
-    const turned = await revolve(ctx, {
+    const piece = new Model();
+    const outline = await draw.line(piece, { points: profile(deg, s0, s1), closed: true });
+    const turned = await revolve(piece, {
         profile: { kind: 'face', faceId: outline.created.faces[0] },
         axis: { from: [0, 0, H], to: [sign * axis[0], sign * axis[1], H] },
         degrees: sweep,
@@ -369,13 +361,13 @@ const onCone = (p) => {
 };
 const templates = { islands: [], refused: [] };
 for (const piece of stones) {
-    const q = kernelQuery(piece);
+    const q = query(piece);
     const soffit = q.faceIds().filter((id) => q.face(id).outline.every((v) => onCone(q.vertex(v).position)));
     templates.islands.push(...unfold(piece, soffit, { exactOnly: true }).islands);
 }
 // One of the corner's two walls (the other, on y = 0, would hide the stones).
-const walls = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(walls), {
+const walls = new Model();
+await draw.cuboid(walls, {
     base: { kind: 'rectangle', corners: [[-0.6, -0.6, 0], [0, -0.6, 0], [0, 4.2, 0], [-0.6, 4.2, 0]] },
     height: H + 2.4,
 });
@@ -390,20 +382,19 @@ showFlat(templates, 'soffit templates');
         id: 'screen',
         group: 'Showcase',
         title: "A folding screen",
-        source: `const { HalfEdgeMesh, draw, fold, kernelQuery, meshVerbContext, unfold } = kernel;
+        source: `const { Model, draw, fold, query, unfold } = kernel;
 
 // A folding screen: one standing sheet, six panels, creased alternately.
-const screen = new HalfEdgeMesh();
-const ctx = meshVerbContext(screen);
-await draw.rectangle(ctx, { corners: [[0, 0, 0], [6, 0, 0], [6, 0, 2.2], [0, 0, 2.2]] });
+const screen = new Model();
+await draw.rectangle(screen, { corners: [[0, 0, 0], [6, 0, 0], [6, 0, 2.2], [0, 0, 2.2]] });
 const creases = [];
 for (let x = 1; x < 6; x++) {
-    const line = await draw.line(ctx, { points: [[x, 0, 0], [x, 0, 2.2]] });
+    const line = await draw.line(screen, { points: [[x, 0, 0], [x, 0, 2.2]] });
     creases.push(line.value.halfEdgeIds[0]);
 }
 // Fold every crease 70°, mountain and valley in turn, the sheet held as one.
 const angles = creases.map((edgeId, i) => ({ edgeId, degrees: i % 2 ? -70 : 70 }));
-const folded = await fold(ctx, { faceIds: [...screen.faces.keys()], angles }, { whole: true });
+const folded = await fold(screen, { faceIds: query(screen).faceIds(), angles }, { whole: true });
 if (folded.ok === false) throw new Error(folded.error.message);
 print('folded:', folded.value.outcome);
 show(screen, 'folding screen');
@@ -414,15 +405,14 @@ showFlat(unfold(screen), 'the sheet it folds from');
         id: 'lamp',
         group: 'Showcase',
         title: "A turned floor lamp",
-        source: `const { HalfEdgeMesh, draw, meshVerbContext, revolve, unfold } = kernel;
+        source: `const { Model, draw, revolve, unfold } = kernel;
 
 // A floor lamp turned from three profiles: base, stem and shade. Each turns
 // into cylinders, cones and rings, and each of those unrolls flat.
 async function turn(points) {
-    const part = new HalfEdgeMesh();
-    const ctx = meshVerbContext(part);
-    const outline = await draw.line(ctx, { points, closed: true });
-    const turned = await revolve(ctx, {
+    const part = new Model();
+    const outline = await draw.line(part, { points, closed: true });
+    const turned = await revolve(part, {
         profile: { kind: 'face', faceId: outline.created.faces[0] },
         axis: { from: [0, 0, 0], to: [0, 0, 1] },
         degrees: 360,
@@ -447,21 +437,20 @@ showFlat(pattern, 'the shade, every face flat');
         id: 'chair',
         group: 'Showcase',
         title: "A chair in one ribbon of board",
-        source: `const { HalfEdgeMesh, develop, meshVerbContext, offset, unfold } = kernel;
+        source: `const { Model, develop, offset, unfold } = kernel;
 
 // A side chair in one ribbon of board, after the corrugated-cardboard
 // chairs of the early 1970s: a sheet swept sideways along an S-shaped rail
 // bends from flat stock, then gets its thickness.
-const chair = new HalfEdgeMesh();
-const ctx = meshVerbContext(chair);
-const made = await develop(ctx, {
+const chair = new Model();
+const made = await develop(chair, {
     rail: [[-0.175, 0, 0], [-0.175, 0.7, 0.2], [-0.175, -0.5, 0.6], [-0.175, -0.1, 0.85]],
     family: { kind: 'cylindrical', offset: [0.35, 0, 0] },
 });
 if (made.ok === false) throw new Error(made.error.message);
 // The ribbon laid flat: a rectangle as long as the rail.
 showFlat(unfold(chair, [made.value.faceId], { exactOnly: true }), 'the ribbon, flat');
-await offset(ctx, { mode: 'push', faceIds: [made.value.faceId], distance: 0.07 });
+await offset(chair, { mode: 'push', faceIds: [made.value.faceId], distance: 0.07 });
 show(chair, 'chair');
 `,
     },
@@ -469,18 +458,17 @@ show(chair, 'chair');
         id: 'canopy',
         group: 'Showcase',
         title: "A canopy blade from a curve's tangents",
-        source: `const { HalfEdgeMesh, develop, draw, meshVerbContext, unfold } = kernel;
+        source: `const { Model, develop, draw, unfold } = kernel;
 
 // A canopy blade over a walk: the tangent developable of a rising curve,
 // the surface its tangent lines sweep. It unrolls flat exactly.
-const canopy = new HalfEdgeMesh();
-const ctx = meshVerbContext(canopy);
-const blade = await develop(ctx, { directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], nearDistance: 0, farDistance: 0.3 });
+const canopy = new Model();
+const blade = await develop(canopy, { directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], nearDistance: 0, farDistance: 0.3 });
 if (blade.ok === false) throw new Error(blade.error.message);
 // Four posts.
-const posts = new HalfEdgeMesh();
+const posts = new Model();
 for (const [x, y, h] of [[3.375, 0.9375, 3.258], [3.375, 5.0625, 4.898], [0, 0, 3], [0, 6, 6]]) {
-    await draw.cuboid(meshVerbContext(posts), {
+    await draw.cuboid(posts, {
         base: { kind: 'sector', center: [x, y, 0], rim: [x + 0.09, y, 0], normal: [0, 0, 1], sweepDegrees: 360 },
         height: h,
     });
@@ -497,38 +485,37 @@ showFlat(pattern, 'the blade, flat, rulings in gray');
         id: 'offset-drag',
         group: 'Modeling',
         title: 'Offset a face, drag a corner, undo',
-        source: `const { HalfEdgeMesh, computeMassProperties, draw, kernelQuery, meshVerbContext, offset, planTransform, transformEntities } = kernel;
+        source: `const { Model, computeMassProperties, draw, offset, planTransform, query, redo, transformEntities, undo } = kernel;
 
-const part = new HalfEdgeMesh();
-const ctx = meshVerbContext(part);
-await draw.cuboid(ctx, {
+const part = new Model();
+await draw.cuboid(part, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]] },
     height: 1,
 });
 
 // Offset the top face up: the face the ray from above meets first.
-const q = kernelQuery(part);
+const q = query(part);
 const top = q.pickFace([1.5, 1, 10], [0, 0, -1]).faceId;
-await offset(ctx, { mode: 'push', faceIds: [top], distance: 1 });
+await offset(part, { mode: 'push', faceIds: [top], distance: 1 });
 print('volume after the offset:', computeMassProperties(part).volume);
 
 // Drag one top corner. Plan first (what a pointer move shows), then commit.
-const corner = kernelQuery(part).vertexIds().find((id) => {
-    const p = kernelQuery(part).vertex(id).position;
+const corner = query(part).vertexIds().find((id) => {
+    const p = query(part).vertex(id).position;
     return p[0] === 3 && p[1] === 2 && p[2] === 2;
 });
 const drag = { entityIds: [corner], matrix: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.5, 0.5, 0.5, 1] } };
 const plan = planTransform(part, drag);
 // The three faces at the corner follow it and become ruled (bend: 'twist').
 print('the plan:', 'preview' in plan ? 'faces bend by ' + plan.bend + ', the preview has '
-    + kernelQuery(plan.preview).counts().faceCount + ' faces' : 'refused, ' + plan.code);
-await transformEntities(ctx, drag);
+    + query(plan.preview).counts().faceCount + ' faces' : 'refused, ' + plan.code);
+await transformEntities(part, drag);
 print('volume after the drag:', computeMassProperties(part).volume.toFixed(4));
 
 // Each verb is one undo step.
-ctx.commandManager.undo();
+undo(part);
 print('volume after undo:', computeMassProperties(part).volume);
-ctx.commandManager.redo();
+redo(part);
 show(part, 'part');
 `,
     },
@@ -537,28 +524,27 @@ show(part, 'part');
         group: 'Modeling',
         title: 'Ask first, or be refused cleanly',
         refusals: ['same-operand'],
-        source: `const { HalfEdgeMesh, canRun, draw, meshVerbContext, refusalCodes, subtract, saveMesh } = kernel;
+        source: `const { Model, canRun, draw, refusalCodes, saveModel, subtract } = kernel;
 
-const part = new HalfEdgeMesh();
-const ctx = meshVerbContext(part);
-await draw.cuboid(ctx, {
+const part = new Model();
+await draw.cuboid(part, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
     height: 1,
 });
 
 // canRun runs a verb's checks without building anything: a host grays
 // out a command with it.
-const asked = await canRun(ctx, 'offset', { mode: 'push', faceIds: ['no-such-face'] });
+const asked = await canRun(part, 'offset', { mode: 'push', faceIds: ['no-such-face'] });
 print('canRun offset on a missing face:', asked.ok === false ? asked.code + ': ' + asked.message : 'yes');
 
 // Every code a verb can refuse with, at run time.
 print('subtract can refuse with:', refusalCodes('subtract').join(', '));
 
 // A refused verb leaves the model, its history and its ids as they were.
-const before = JSON.stringify(saveMesh(part));
-const r = await subtract(ctx, { other: part });
+const before = JSON.stringify(saveModel(part));
+const r = await subtract(part, { other: part });
 print(r.ok ? 'committed' : 'subtract a mesh from itself: ' + r.error.code);
-print('model unchanged:', JSON.stringify(saveMesh(part)) === before);
+print('model unchanged:', JSON.stringify(saveModel(part)) === before);
 show(part, 'part');
 `,
     },
@@ -566,49 +552,48 @@ show(part, 'part');
         id: 'save-load',
         group: 'Modeling',
         title: 'Save a model and load it back',
-        source: `const { HalfEdgeMesh, develop, kernelQuery, loadMesh, meshVerbContext, saveMesh } = kernel;
+        source: `const { Model, develop, loadModel, query, saveModel } = kernel;
 
-const sheet = new HalfEdgeMesh();
-await develop(meshVerbContext(sheet), {
+const sheet = new Model();
+await develop(sheet, {
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
 
 // A saved model is plain JSON: its surfaces exact, its ids kept.
-const doc = saveMesh(sheet);
+const doc = saveModel(sheet);
 const text = JSON.stringify(doc);
 print('saved', text.length, 'characters, format', doc.format, doc.formatVersion);
 download('sheet.json', text);
 
-const loaded = loadMesh(JSON.parse(text));
+const loaded = loadModel(JSON.parse(text));
 if (loaded.ok === false) throw new Error(loaded.error.code + ': ' + loaded.error.message);
-const same = kernelQuery(loaded.mesh).faceIds().every((id) => kernelQuery(sheet).face(id) !== null);
+const same = query(loaded.model).faceIds().every((id) => query(sheet).face(id) !== null);
 print('loaded back; the same face ids:', same);
-show(loaded.mesh, 'loaded sheet');
+show(loaded.model, 'loaded sheet');
 `,
     },
     {
         id: 'step',
         group: 'Interop',
         title: 'Write STEP and read it back, or read your own',
-        source: `const { HalfEdgeMesh, draw, meshVerbContext, subtract } = kernel;
+        source: `const { Model, draw, subtract } = kernel;
 const { readStep, writeStep } = step;
 
 // STEP is for interchange: a catalog part in, a part out to fabrication.
-const part = new HalfEdgeMesh();
-const ctx = meshVerbContext(part);
-await draw.cuboid(ctx, {
+const part = new Model();
+await draw.cuboid(part, {
     base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] },
     height: 2,
 });
-const cutter = new HalfEdgeMesh();
-await draw.cuboid(meshVerbContext(cutter), {
+const cutter = new Model();
+await draw.cuboid(cutter, {
     base: { kind: 'rectangle', corners: [[1, -1, 1], [3, -1, 1], [3, 3, 1], [1, 3, 1]] },
     height: 2,
 });
-await subtract(ctx, { other: cutter });
+await subtract(part, { other: cutter });
 
-const written = writeStep([{ mesh: part }], { name: 'notched block', timestamp: new Date(0) });
+const written = writeStep([{ model: part }], { name: 'notched block', timestamp: new Date(0) });
 print('wrote', written.text.length, 'bytes of STEP:', written.summary.faces);
 download('notched-block.step', written.text);
 
@@ -621,7 +606,7 @@ const byId = new Map(read.bodies.map((b) => [b.id, b]));
 const placed = read.placements.length ? read.placements : read.bodies.map((b) => ({ bodyId: b.id, matrix: undefined }));
 for (const p of placed) {
     const body = byId.get(p.bodyId);
-    if (body) show(body.mesh, body.name || body.id, p.matrix);
+    if (body) show(body.model, body.name || body.id, p.matrix);
 }
 `,
     },
@@ -646,7 +631,7 @@ for (const [why, n] of Object.entries(read.stats.refused)) print('not read:', n,
 
 // Each body in meters, placed where the file puts it.
 for (const element of read.elements) {
-    for (const body of element.bodies) show(body.mesh, element.ifcClass + ' ' + element.name, body.matrix);
+    for (const body of element.bodies) show(body.model, element.ifcClass + ' ' + element.name, body.matrix);
 }
 
 // A wall with a window opening, its window, a round column and a slab with
