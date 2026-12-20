@@ -20,7 +20,7 @@ import { encodePng } from './render';
 import { createServer } from './server';
 import type { Session } from './tools';
 
-const USAGE = 'usage: commonplace-kernel-mcp <scene.json> [--read-only]';
+const USAGE = 'usage: commonplace-kernel-mcp <scene.json> [--read-only] [--id-enums]';
 
 /** A path for an export: inside the scene's folder, never outside it. */
 function outputPath(scenePath: string, asked: string | undefined, suffix: string): string {
@@ -70,7 +70,7 @@ export async function openSession(file: string, editable: boolean): Promise<Sess
 export async function main(argv: readonly string[]): Promise<void> {
     const flags = argv.filter((a) => a.startsWith('--'));
     const files = argv.filter((a) => !a.startsWith('--'));
-    if (files.length !== 1 || flags.some((f) => f !== '--read-only')) {
+    if (files.length !== 1 || flags.some((f) => f !== '--read-only' && f !== '--id-enums')) {
         process.stderr.write(`${USAGE}\n`);
         process.exit(2);
     }
@@ -78,7 +78,7 @@ export async function main(argv: readonly string[]): Promise<void> {
     // than commit a model the validator rejects (on by default).
     await loadKernel();
     const session = await openSession(files[0], !flags.includes('--read-only'));
-    const server = createServer(session);
+    const server = createServer(session, { idEnums: flags.includes('--id-enums') });
     process.stderr.write(`commonplace-kernel-mcp: ${existsSync(session.path) ? 'opened' : 'new scene'} ${session.path}${session.editable ? '' : ' (read-only)'}\n`);
 
     const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -89,6 +89,7 @@ export async function main(argv: readonly string[]): Promise<void> {
         queue = queue.then(async () => {
             const response = await server.handleLine(line);
             if (response) process.stdout.write(`${JSON.stringify(response)}\n`);
+            for (const note of server.takeNotifications()) process.stdout.write(`${JSON.stringify(note)}\n`);
         });
     });
     lines.on('close', () => {

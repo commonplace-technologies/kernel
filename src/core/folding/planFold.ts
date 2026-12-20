@@ -219,7 +219,7 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
     }
     for (const { edgeId } of request.angles ?? []) {
         const canonical = q.edgeIdOf(edgeId);
-        if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', `Edge ${edgeId} is not a crease of this sheet.`);
+        if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', notACrease(edgeId));
     }
     if (flexes(request.allowedStrain) && (request.bend || request.material || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
     let plates: PlateBodies | undefined;
@@ -229,6 +229,11 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
         plates = bodies;
     }
     return { ok: true, sheet, request, ground, plates };
+}
+
+/** The sentence for an `angles` edge that is not a crease of the sheet. */
+function notACrease(edgeId: string): string {
+    return `Edge ${edgeId} is not a crease of this sheet.`;
 }
 
 /**
@@ -246,11 +251,17 @@ export function checkFoldOperands(q: KernelQuery, request: FoldPlanRequest): { o
  * the ground face.
  * @internal
  */
-export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'>): { ok: true } | { ok: false; code: FoldSheetRefusal | 'not-in-operand'; message: string } {
+export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'> & { readonly angles?: readonly { readonly edgeId: string }[] }): { ok: true } | { ok: false; code: FoldSheetRefusal | 'not-in-operand' | 'unknown-crease'; message: string } {
     const read = readFoldSheet(q, request.faceIds);
     if (!read.ok) return { ok: false, code: read.reason, message: FOLD_REFUSALS[read.reason] };
     if (request.groundFaceId !== undefined && !read.sheet.panelIds.includes(request.groundFaceId)) {
         return groundRefusal(q, request.groundFaceId, (code, message) => ({ ok: false as const, code, message }));
+    }
+    for (const { edgeId } of request.angles ?? []) {
+        const canonical = q.edgeIdOf(edgeId);
+        if (canonical === null || read.sheet.creaseByEdge.get(canonical) === undefined) {
+            return { ok: false, code: 'unknown-crease', message: notACrease(edgeId) };
+        }
     }
     return { ok: true };
 }

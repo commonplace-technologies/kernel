@@ -16,6 +16,7 @@ anything is built.
 interface VerbError<C extends string> {
     code: C;           // a stable tag to branch on
     message: string;   // a sentence to show the user
+    kind: RefusalKind; // which part of the call the reason lies in
     violations?: readonly string[]; // postcondition-refused: the validator rules broken
     cause?: string;    // threw, non-manifold: the internal tag or text, for bug reports
 }
@@ -32,6 +33,24 @@ A code is never outside its verb's list. A kernel failure the verb does
 not name comes back as `threw`, with the kernel's internal tag in `cause`
 (not part of the contract). A code added to or removed from a verb is a
 change to the contract, called out in the release notes.
+
+**`kind`** says which part of the call the reason lies in, read from the
+outside in. Codes are open (a release may add one); kinds are closed, so a
+`switch` on `kind` handles every refusal, including codes it has never
+seen. `refusalKind(code)` gives the kind of any code, and `REFUSAL_KINDS`
+lists them in order.
+
+| `kind` | The reason lies in | Examples | Decided by `canRun` |
+|---|---|---|---|
+| `operands` | the call's shape: a field missing, of the wrong type or outside its range; a context that cannot be changed | `invalid-operands`, `read-only-context` | yes |
+| `reference` | an id that names nothing, or names a thing in the wrong place or role | `unknown-face`, `not-in-operand`, `same-operand` | yes |
+| `geometry` | the shapes the ids name: the call is well formed, and the kernel has no answer it can give | `degenerate-profile`, `unsupported-geometry` | no: only the commit knows |
+| `loading` | a part of the kernel the call needs, which did not load | `load-failed` | no |
+| `internal` | the kernel itself; the call may be fine | `threw`, `postcondition-refused` | no |
+
+A host can use `kind` to place the blame: `operands` and `reference` are
+the host's to fix before it calls again, `geometry` is the person's
+model, and `loading` and `internal` are worth a bug report.
 
 **`message`** is the sentence the user should read, written by the
 kernel: show it as it stands. It can name an id or a distance (written

@@ -69,12 +69,13 @@ try {
     if (init.result?.serverInfo?.version !== mcp.version) fail(`serverInfo.version is ${init.result?.serverInfo?.version}, not ${mcp.version}`);
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
     const tools = (await rpc('tools/list')).result.tools.map((t) => t.name);
-    for (const name of ['make_box', 'offset', 'combine', 'view', 'export_scene', 'save']) if (!tools.includes(name)) fail(`no tool ${name}`);
+    for (const name of ['make_box', 'offset', 'subtract', 'view', 'export_scene', 'save']) if (!tools.includes(name)) fail(`no tool ${name}`);
 
     await call('make_box', { corner: [0, 0, 0], size: [2, 2, 1] });
     await call('make_cylinder', { model: 'cutter', center: [1, 1, -1], radius: 0.4, height: 3 });
-    const cut = await call('combine', { op: 'subtract', model: 'main', other: 'cutter' });
-    const volume = cut.structuredContent.model.volume;
+    await call('subtract', { model: 'main', other: 'cutter' });
+    await call('delete_model', { model: 'cutter' });
+    const volume = (await call('measure', { model: 'main' })).structuredContent.volume;
     if (Math.abs(volume - (4 - Math.PI * 0.16)) > 1e-4) fail(`volume ${volume}`);
     const view = await call('view', { size: 160 });
     if (view.content[0].type !== 'image' || view.content[0].mimeType !== 'image/png') fail('view sent no PNG');

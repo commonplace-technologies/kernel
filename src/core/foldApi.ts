@@ -195,7 +195,7 @@ export function writeFold(sheet: Model | HalfEdgeMesh, options: FoldWriteOptions
     const r = foldTextFor(meshOf(sheet), new Set(options.faceIds ?? []), {
         units: options.units ?? 'm', title: options.title, creator: options.creator,
     });
-    if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message }, message: r.message };
+    if (!r.ok) return { ok: false, error: { code: 'unwritable', message: r.message, kind: 'geometry' }, message: r.message };
     const ledger = foldWriteLedger(r.note, options.units ?? 'm');
     return r.note ? { ok: true, text: r.text, ledger, note: r.note } : { ok: true, text: r.text, ledger };
 }

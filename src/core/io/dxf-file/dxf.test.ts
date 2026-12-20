@@ -566,7 +566,7 @@ describe('kernel-dxf: line weights and layers that do not plot', () => {
         expect(back.drawing.layers.find((l) => l.name === 'c')).toEqual({ name: 'c', color: 7, lineType: 'Continuous', plot: false });
         const refused = writeDxf({ ...d, layers: [{ name: 'a', lineWeight: -1 }] });
         expect(refused.ok).toBe(false);
-        if (!refused.ok) expect(refused.error).toEqual({ code: 'unwritable', message: 'The layer a has a line weight of -1; a line weight is millimeters, 0 or more.' });
+        if (!refused.ok) expect(refused.error).toEqual({ code: 'unwritable', message: 'The layer a has a line weight of -1; a line weight is millimeters, 0 or more.', kind: 'geometry' });
     });
 
     it('says in its ledger what moved to a standard weight and what the file could not hold', () => {

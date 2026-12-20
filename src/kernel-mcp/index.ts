@@ -10,8 +10,9 @@
  *     const response = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
  */
 export { createServer, INSTRUCTIONS, SERVER_NAME, SERVER_VERSION } from './server';
+export type { ServerSetup } from './server';
 export { McpServer, PROTOCOL_VERSIONS } from './protocol';
-export type { JsonRpcMessage, JsonRpcResponse, ToolContent, ToolResult } from './protocol';
+export type { IdsNow, JsonRpcMessage, JsonRpcNotification, JsonRpcResponse, ToolContent, ToolResult } from './protocol';
 export { Scene, MODEL_NAME, SCENE_FORMAT, SCENE_FORMAT_VERSION, UNITS, METERS_PER_UNIT } from './scene';
 export type { NamedModel, SceneFile, Units } from './scene';
 export { Model, BODY_NAME, MODEL_FORMAT, MODEL_FORMAT_VERSION } from './scene';

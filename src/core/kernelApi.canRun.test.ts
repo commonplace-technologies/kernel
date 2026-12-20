@@ -92,7 +92,7 @@ describe('canRun', () => {
         expect(asked.ok).toBe(false);
         const committed = await revolve(ctx, { ...across, degrees: 90 });
         const refusal = { code: committed.error?.code, message: committed.error?.message };
-        expect(asked).toEqual({ ok: false, error: refusal, ...refusal });
+        expect(asked).toEqual({ ok: false, error: { ...refusal, kind: 'geometry' }, ...refusal });
         expect(committed.error?.code).toBe('axis-pierces-face');
     });
 
@@ -126,7 +126,7 @@ describe('canRun', () => {
         const mergeAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'merge', { ids }));
         const merged = await merge(ctx, { ids });
         const mergeRefusal = { code: 'nothing-to-merge', message: merged.error?.message };
-        expect(mergeAsked).toEqual({ ok: false, error: mergeRefusal, ...mergeRefusal });
+        expect(mergeAsked).toEqual({ ok: false, error: { ...mergeRefusal, kind: 'geometry' }, ...mergeRefusal });
         // A box's faces are flat, not ruled quads: nothing to flip.
         const flipAsked = await unchanged(mesh, ctx, () => canRun(ctx, 'regrain', { faceIds: ids.slice(0, 1) }));
         const flipped = await regrain(ctx, { faceIds: ids.slice(0, 1) });

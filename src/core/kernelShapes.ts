@@ -108,6 +108,61 @@ export interface Refusal<C extends string = string> {
     readonly code: C;
     /** The reason, in one plain sentence a host may show. */
     readonly message: string;
+    /**
+     * Which part of the call the reason lies in, from the outside in
+     * (see {@link RefusalKind}). Codes are open and grow; kinds are
+     * closed, so a host that switches on `kind` handles every refusal.
+     */
+    readonly kind: RefusalKind;
+}
+
+/**
+ * Which part of a call a {@link Refusal} lies in, from the outside in:
+ * - `operands`: the call's shape (a missing or ill-typed field, a value
+ *   outside its range, a context that cannot be changed). `canRun`
+ *   decides these.
+ * - `reference`: an id that names nothing, or names a thing in the wrong
+ *   place or role (a face that is not in the operand, two operands that
+ *   are one). `canRun` decides these too.
+ * - `geometry`: the call is well formed and its ids resolve, but the
+ *   shapes they name have no answer the kernel can give.
+ * - `loading`: a part of the kernel the call needs did not load.
+ * - `internal`: the kernel failed; the call may be fine.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type RefusalKind = 'operands' | 'reference' | 'geometry' | 'loading' | 'internal';
+
+/**
+ * Every {@link RefusalKind}, in order from the outside in.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export const REFUSAL_KINDS: readonly RefusalKind[] = ['operands', 'reference', 'geometry', 'loading', 'internal'];
+
+const OPERAND_CODES: ReadonlySet<string> = new Set(['invalid-operands', 'invalid-operand', 'read-only-context', 'not-committed', 'unknown-kind']);
+const REFERENCE_CODES: ReadonlySet<string> = new Set(['face-not-in-mesh', 'not-in-operand', 'no-such-step', 'same-operand', 'same-face', 'same-edge']);
+const INTERNAL_CODES: ReadonlySet<string> = new Set(['threw', 'failed', 'postcondition-refused', 'kernel-rejected']);
+const LOADING_CODES: ReadonlySet<string> = new Set(['load-failed', 'not-loaded']);
+
+/**
+ * The {@link RefusalKind} of a refusal code. Every code has one; a code
+ * not named here lies in the geometry.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function refusalKind(code: string): RefusalKind {
+    if (OPERAND_CODES.has(code)) return 'operands';
+    if (REFERENCE_CODES.has(code) || code.startsWith('unknown-')) return 'reference';
+    if (INTERNAL_CODES.has(code)) return 'internal';
+    if (LOADING_CODES.has(code) || code.endsWith('-loading')) return 'loading';
+    return 'geometry';
 }
 
 /**
@@ -117,5 +172,5 @@ export interface Refusal<C extends string = string> {
  * @internal
  */
 export function refusalFields<C extends string>(code: C, message: string): { code: C; message: string; error: Refusal<C> } {
-    return { code, message, error: { code, message } };
+    return { code, message, error: { code, message, kind: refusalKind(code) } };
 }

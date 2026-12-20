@@ -125,12 +125,10 @@ export interface ShellInput {
     tol: number;
     /** How far a vertex may lie from a surface's boundary and still be on it. */
     fitTol: number;
-    /**
-     * A curved edge between flat faces only takes its exact curve (its
-     * `nurbs`) too, as one on a trimmed face does, rather than segments.
-     * The STEP reader asks for it; the `.3dm` import does not (yet).
-     */
+    /** A curved edge between flat faces only takes its exact curve (`nurbs`) too, not segments: the STEP reader asks; `.3dm` does not (yet). */
     exactFlatEdges?: boolean;
+    /** Where the assembly stops at one face, that face's index here: a reader may read the rest without it. */
+    stopped?: { face?: number };
 }
 
 const sub = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -292,6 +290,7 @@ type Use = [number, boolean];
 export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fallback'>; segmentedCurvedEdges: number } | null {
     const { edges, edgeEnds, tol, fitTol } = input;
     const faces = [...input.faces];
+    const stopAt = (fi: number): null => { if (input.stopped) input.stopped.face = fi; return null; };
     const V: Vec3[] = input.vertices.map(v3);
 
     // ── the NURBS faces, oriented and cut where they close on themselves
@@ -377,11 +376,11 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         };
         if (closedU) for (let j = 0; j + 1 < vs.length; j++) {
             const a = grid[1][j] === -1 ? null : grid[1][j], b = grid[1][j + 1] === -1 ? null : grid[1][j + 1];
-            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, us[1], (vs[j] + vs[j + 1]) / 2))) return null;
+            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, us[1], (vs[j] + vs[j + 1]) / 2))) return stopAt(fi);
         }
         if (closedV) for (let i = 0; i + 1 < us.length; i++) {
             const a = grid[i][1] === -1 ? null : grid[i][1], b = grid[i + 1][1] === -1 ? null : grid[i + 1][1];
-            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, (us[i] + us[i + 1]) / 2, vs[1]))) return null;
+            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, (us[i] + us[i + 1]) / 2, vs[1]))) return stopAt(fi);
         }
         // The seam's runs, likewise (its grid points on `u0` or `v0`, the same points as on `u1` or `v1`).
         if (seamU) for (let j = 0; j + 1 < vs.length; j++) {
@@ -768,7 +767,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
     }
     for (const { fi, s, tl } of trimmedLoops) {
         const t = trimmedFace(faces[fi], s, tl, chains, out, fitTol, tol);
-        if (!t) return null;
+        if (!t) return stopAt(fi);
         out.faces.push({ ...t, ...carried(faces[fi]) });
     }
     for (let k = 0; k < pieces.length; k++) {
