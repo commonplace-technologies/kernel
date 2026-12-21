@@ -117,6 +117,24 @@ function convertToTrimmedRail(mesh: HalfEdgeMesh, face: Face): boolean {
 }
 
 /**
+ * `mesh` with each `tangent-developable` face held as the `trimmed-rail`
+ * face it is ({@link developableRailsOf}), as Offset holds it: a copy, or
+ * `mesh` itself when it has none; `null` when one cannot be held so (a
+ * directrix that is not a cubic Bézier, a loop that does not say which way
+ * the face looks). The exact Boolean cuts the copy (ADR-043: the kind may
+ * change on an edit that keeps the surface).
+ * @internal
+ */
+export function tangentDevelopablesByValue(mesh: HalfEdgeMesh): HalfEdgeMesh | null {
+    if (![...mesh.faces.values()].some((f) => f.surface.kind === 'tangent-developable')) return mesh;
+    const copy = mesh.clone();
+    for (const f of copy.faces.values()) {
+        if (f.surface.kind === 'tangent-developable' && !convertToTrimmedRail(copy, f)) return null;
+    }
+    return copy;
+}
+
+/**
  * `fn` with `face` held as the `trimmed-rail` face it is, put back after
  * (a plan's question, asked without changing the mesh); `null` when it is
  * not one.

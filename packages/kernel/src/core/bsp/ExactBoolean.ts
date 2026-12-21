@@ -54,6 +54,7 @@ import { activeWeldTolerance } from '../half-edge/Cutter';
 import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
+import { developableRailsOf, tangentDevelopablesByValue } from '../half-edge/DevelopableSheetOffset';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import {
     classifyImprintedPieces, imprintSolids,
@@ -267,9 +268,9 @@ function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
  *   still on it; `booleanOnShells` splits those off first);
  * - `reverse-unsupported`: a difference whose B holds a wall between two
  *   trims, which `turnInsideOut` refuses (`hasWallBetweenTrims`);
- * - `face-kind-unsupported`: an operand has a `tangent-developable` face,
- *   which the imprint refuses to cut (conservative: one the other operand
- *   does not touch would have passed).
+ * - `face-kind-unsupported`: an operand has a `tangent-developable` face
+ *   that cannot be held as the `trimmed-rail` face it is (a directrix that
+ *   is not a cubic Bézier), which the imprint refuses to cut.
  * @internal
  */
 export function exactBooleanSkipReason(
@@ -280,8 +281,9 @@ export function exactBooleanSkipReason(
     // Each OrNull call starts its own load: ask all three.
     const loaded = [faceIntersectionSolverOrNull(), curveIntersectionSolverOrNull(), developedArcImplOrNull()];
     if (loaded.some((x) => x === null)) return 'not-loaded';
+    // A tangent developable is cut as the `trimmed-rail` face it is (`exactBoolean`).
     for (const m of [a, b]) {
-        for (const f of m.faces.values()) if (f.surface.kind === 'tangent-developable') return 'face-kind-unsupported';
+        for (const f of m.faces.values()) if (f.surface.kind === 'tangent-developable' && developableRailsOf(m, f) === null) return 'face-kind-unsupported';
     }
     if (op === 'difference' && hasWallBetweenTrims(b)) return 'reverse-unsupported';
     return null;
@@ -845,6 +847,9 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
  * @internal
  */
 export function exactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, opts: PrepareExactOptions = {}): ExactBooleanResult {
+    // A `tangent-developable` face is cut as the `trimmed-rail` face it is, on a copy.
+    const ha = tangentDevelopablesByValue(a), hb = tangentDevelopablesByValue(b);
+    if (ha && hb && (ha !== a || hb !== b)) return exactBoolean(ha, hb, op, { ...opts, consume: true });
     // Shells too far apart for any band of the whole to reach across are
     // cut cluster by cluster, each at its own scale (`BooleanGroups.ts`).
     const groups = separateGroups(a, b);

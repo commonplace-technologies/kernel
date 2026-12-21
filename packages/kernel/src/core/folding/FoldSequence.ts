@@ -98,6 +98,19 @@ export function placeStep(sheet: FoldSheet, ground: number, step: FoldStep): Flo
 }
 
 /**
+ * The orders a search may fold the creases of a whole state in
+ * ({@link driveToState}): each crease in `after` only once those it lists
+ * are at their angles (a face folded down onto another is under it); and,
+ * given `random` (a seeded generator, 0 to 1), the creases free to go
+ * tried in a shuffled order rather than the sheet's.
+ * @internal
+ */
+export interface CreaseOrder {
+    readonly after: ReadonlyMap<number, readonly number[]>;
+    readonly random?: () => number;
+}
+
+/**
  * What {@link driveToState} drives: the rigid solver, or the flexible one
  * (`FlexFoldSolver`).
  * @internal
@@ -124,17 +137,21 @@ export interface StateDriver {
  * the creases are folded in an order found by search ({@link foldInTurn});
  * found none, the sheet is left where the first drive stopped. `firstDrive`
  * replaces that first drive (the flexible solver drives every crease at
- * once, along the least strain).
+ * once, along the least strain). With `order` the creases are folded in
+ * turn from the start, in an order it allows ({@link CreaseOrder}); found
+ * none, the sheet is left where it was, `locked`.
  * @internal
  */
-export function driveToState(solver: StateDriver, targets: ReadonlyMap<number, number>, firstDrive: (solver: StateDriver, targets: ReadonlyMap<number, number>) => FoldDriveResult = driveGreedy): FoldDriveResult {
+export function driveToState(solver: StateDriver, targets: ReadonlyMap<number, number>, firstDrive: (solver: StateDriver, targets: ReadonlyMap<number, number>) => FoldDriveResult = driveGreedy, order?: CreaseOrder): FoldDriveResult {
+    // An order asked for is kept: only the search keeps it.
+    if (order) return foldInTurn(solver, targets, order) ?? { outcome: 'locked', steps: 0, residual: solver.residualNorm() };
     const start = solver.mark();
     const first = firstDrive(solver, targets);
     if (first.outcome === 'reached') return first;
     const end = solver.mark();
     start();
     const found = foldInTurn(solver, targets);
-    if (found) return found;
+    if (found) return { outcome: found.outcome, steps: found.steps, residual: found.residual };
     end();
     return first;
 }
@@ -157,12 +174,14 @@ const SEARCH_WORK = 1e5;
  * goes back and tries the next. The order a strip folded into a stack, or
  * a map folded first one way then the other, must be folded in.
  */
-function foldInTurn(solver: StateDriver, targets: ReadonlyMap<number, number>): FoldDriveResult | null {
+function foldInTurn(solver: StateDriver, targets: ReadonlyMap<number, number>, order?: CreaseOrder): FoldDriveResult | null {
     let budget = SEARCH_DRIVES;
     const tried0 = solver.tries;
     let steps = 0;
     const n = solver.creaseCount;
     const failed = new Set<string>();
+    // The states the drives found so far reached, in order.
+    const via: Float64Array[] = [];
     const atTarget = () => {
         const done: number[] = [];
         for (const [c, t] of targets) if (Math.abs(t - solver.angle(c)) <= FOLD_STEP_ANGLE) done.push(c);
@@ -183,7 +202,8 @@ function foldInTurn(solver: StateDriver, targets: ReadonlyMap<number, number>): 
         const key = done.join(',');
         if (failed.has(key)) return false;
         const isDone = new Set(done);
-        const open = [...targets.keys()].filter((c) => !isDone.has(c));
+        const open = [...targets.keys()].filter((c) => !isDone.has(c) && (order?.after.get(c) ?? []).every((d) => isDone.has(d)));
+        if (order?.random) for (let i = open.length - 1; i > 0; i--) { const j = Math.floor(order.random() * (i + 1)); [open[i], open[j]] = [open[j], open[i]]; }
         // A crease another drive from here already brought to its angle gives that drive's state again.
         const covered = new Set<number>();
         for (const c of open) {
@@ -204,7 +224,9 @@ function foldInTurn(solver: StateDriver, targets: ReadonlyMap<number, number>): 
                 if (r.outcome === 'reached' && !shutWrongWay()) {
                     const now = atTarget();
                     for (const d of now) covered.add(d);
+                    via.push(Float64Array.from({ length: n }, (_, k) => solver.angle(k)));
                     if (search()) return true;
+                    via.pop();
                     back();
                     break;
                 }
@@ -218,7 +240,8 @@ function foldInTurn(solver: StateDriver, targets: ReadonlyMap<number, number>): 
     solver.tryLimit = Math.min(limit, tried0 + SEARCH_WORK / Math.max(1, n));
     const ok = search();
     solver.tryLimit = limit;
-    return ok ? { outcome: 'reached', steps, residual: solver.residualNorm() } : null;
+    // The last state is the one reached: not on the way.
+    return ok ? { outcome: 'reached', steps, residual: solver.residualNorm(), via: via.slice(0, -1) } : null;
 }
 
 function driveGreedy(solver: StateDriver, targets: ReadonlyMap<number, number>): FoldDriveResult {
@@ -299,7 +322,10 @@ export function foldStepsOn(q: KernelQuery, sheet: FoldSheet): FoldStep[] | null
  * steps stored before it (`prior`, from {@link foldStepsOn}; `null` when
  * they were lost), then the state the
  * Fold started from when it is not the last step (the sheet was folded
- * some other way, or the record was lost), then the state it ended in.
+ * some other way, or the record was lost), then the states it passed
+ * when its order mattered (`via`: the creases of a whole state folded in
+ * an order asked for, which says how its layers stack), then the state it
+ * ended in.
  * `before` and `after` are each crease's angle in degrees by edge id
  * (`after` names the edges a bend made too); the result is each crease of
  * `after`'s list, degrees, one per step, 0 where a step left it flat.
@@ -310,6 +336,7 @@ export function extendFoldRecord(
     sheet: FoldSheet,
     before: ReadonlyMap<string, number>,
     after: ReadonlyMap<string, number>,
+    via: readonly ReadonlyMap<string, number>[] = [],
 ): Map<string, number[]> {
     const steps: ReadonlyMap<string, number>[] = (prior ?? []).map((step) => {
         const m = new Map<string, number>();
@@ -319,8 +346,7 @@ export function extendFoldRecord(
     const flat = (FOLD_FLAT_ANGLE * 180) / Math.PI;
     const differs = (a: ReadonlyMap<string, number> | undefined, b: ReadonlyMap<string, number>) =>
         [...b].some(([k, d]) => Math.abs(d - (a?.get(k) ?? 0)) > flat) || [...(a ?? [])].some(([k, d]) => !b.has(k) && Math.abs(d) > flat);
-    if (differs(steps.at(-1), before)) steps.push(before);
-    if (differs(steps.at(-1), after)) steps.push(after);
+    for (const s of [before, ...via, after]) if (differs(steps.at(-1), s)) steps.push(s);
     const out = new Map<string, number[]>();
     // A crease folded flat may read a hair past ±180° (the loops closed
     // within tolerance); the record holds fold angles, ±180° at most.
