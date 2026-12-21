@@ -15,7 +15,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
 import { ladderFin } from '../scene/OffsetLadder';
-import fixture from './OffsetLadder.existingFin.fixture.json';
+import { EXISTING_FIN_CASE as fixture } from './OffsetLadder.existingFin.fixture.testutil';
 
 describe('Offset edge rung: a fin that is there already', () => {
     it('takes the slab side as the fin of its top edge offset down by its thickness', () => {
