@@ -222,16 +222,44 @@ export function joinSolidsThePushMet(
     }
     if (joined === 0) return { ...none, declined };
     const rest = split.solids.filter((s) => s !== pushed && (!met.includes(s) || kept.includes(s)));
+    putSolidsBack(mesh, split, rest, solid);
+    return { joined, declined };
+}
+
+/**
+ * Put `solid` in `mesh` in place of every closed shell of `split` (the
+ * mesh's shells) but `rest`, which stay as they are. Open geometry beside
+ * them is carried over: a sheet joined to a shell's edge is joined again
+ * where `solid` keeps that edge (ADR-110 Q6), as a Boolean carries it.
+ * @internal
+ */
+export function putSolidsBack(
+    mesh: HalfEdgeMesh,
+    split: ReturnType<typeof findSolidShells>,
+    rest: readonly Set<string>[],
+    solid: HalfEdgeMesh,
+): void {
     const shells = rest.length > 0 ? meshUnionOfParts(solid, [solidPartOf(mesh, rest)]) : solid;
     if (meshStoresRadialRing(mesh)) {
-        // Sheets joined to a shell's edge are joined again where the
-        // result keeps that edge (ADR-110 Q6), as a Boolean carries them.
-        const ops = requireRadialEdgeOps('joinSolidsThePushMet');
+        const ops = requireRadialEdgeOps('putSolidsBack');
         const parts = ops.splitAttachedSheets(mesh);
         mesh.fromJSON(ops.carryAttachedSheets(shells, [parts]).mesh.toJSON());
-        return { joined, declined };
+        return;
     }
     const sketch = split.hasSketch ? sketchPartOf(mesh, split.solids) : null;
     mesh.fromJSON((sketch ? meshUnionOfParts(shells, [sketch]) : shells).toJSON());
-    return { joined, declined };
+}
+
+/**
+ * The faces of the closed shell holding `faceId` that meet what its push
+ * swept: the box of the face now and `startBox`, its box before. `null`
+ * when no closed shell holds the face.
+ * @internal
+ */
+export function facesThePushSwept(mesh: HalfEdgeMesh, faceId: string, startBox: Box3): Set<string> | null {
+    const own = closedShellFaces(mesh, faceId);
+    if (!own) return null;
+    const box = shellBox(mesh, new Set([faceId])).union(startBox);
+    box.expandByScalar(activeWeldTolerance() * Math.max(1, box.getSize(new Vector3()).length()));
+    return new Set(facesMeetingBox(mesh, box).filter((f) => own.has(f.id)).map((f) => f.id));
 }

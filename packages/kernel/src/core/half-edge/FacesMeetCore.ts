@@ -19,7 +19,7 @@ import { kernelPart } from '../kernelPart';
  */
 export interface FacesMeetImpl {
     /** Rule 45's messages, one per pair of faces that share no edge and pass through each other. */
-    checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number }): string[];
+    checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string> }): string[];
 }
 
 let registered: FacesMeetImpl | null = null;
