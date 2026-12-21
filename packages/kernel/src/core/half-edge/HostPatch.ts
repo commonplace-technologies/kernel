@@ -31,7 +31,7 @@ import { booleanBandFor, withBooleanBand, type BooleanBand } from './BooleanScal
 import { faceSamplingKey, forgetDrawing, keepDrawing, keptDrawing, tapedSampler, type SamplerTape } from './SamplerTape';
 import { sampleCoreFace } from './MeshGLEmit';
 import { samplePlanarCorners } from './FaceSamplers';
-import { routesToStrip } from './RimSamplerFrames';
+import { coreFaceTriangles, faceLoops, isLocalFace } from './CoreFaceTriangles';
 import { JournaledFace, JournaledHalfEdge, JournaledVertex } from './KernelJournal';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { FaceLoopCorruption } from './DegeneracyErrors';
@@ -464,11 +464,7 @@ function drawFromCore(
     let built: RimSampler | null = null;
     const samplerNow = (): RimSampler => (built ??= new RimSampler(mesh, meshRule(deviation)));
     const rimPolylines: HostPatchViewportFill['rimPolylines'] = new Map();
-    const loopsOf = (face: Face): HalfEdge[][] => {
-        const loops = [mesh.getFaceEdges(face, 'outer')];
-        for (let li = 0; li < face.innerLoops.length; li++) loops.push(mesh.getFaceEdges(face, li));
-        return loops;
-    };
+    const loopsOf = (face: Face): HalfEdge[][] => faceLoops(mesh, face);
     const e1 = new Vector3();
     const e2 = new Vector3();
     const n = new Vector3();
@@ -834,34 +830,6 @@ function sameDrawing(face: Face, kept: FaceFill | null, fresh: FaceFill | null):
 }
 
 /**
- * A face drawn as a plane from its boundary alone (`faceRoute`'s planar
- * way): a planar face, or a ruled face that is flat (not a strip, not an
- * Offset bump's wall).
- */
-function isFlatFace(mesh: HalfEdgeMesh, face: Face): boolean {
-    const kind = face.surface.kind;
-    if (kind === 'planar') return true;
-    if (kind !== 'ruled' && kind !== 'developable-bezier') return false;
-    return !isTrimRailWall(face) && !routesToStrip(mesh, face);
-}
-
-/**
- * A face whose drawing reads only its own corners: flat, every edge
- * straight, and every face across its edges flat (no strip or grid
- * splits the rims it shares).
- */
-function isLocalFace(mesh: HalfEdgeMesh, face: Face, loops: readonly (readonly HalfEdge[])[]): boolean {
-    if (!isFlatFace(mesh, face)) return false;
-    for (const loop of loops) {
-        for (const he of loop) {
-            if (he.curve.type !== 'line') return false;
-            for (const x of halfEdgesOfEdge(he)) if (x.face && x.face !== face && !isFlatFace(mesh, x.face)) return false;
-        }
-    }
-    return true;
-}
-
-/**
  * The faces an edit may have changed the drawing of, from what the mesh's
  * change journal says was `written`: each face written and the faces
  * across its edges, the faces on each half-edge written and its twin, and
@@ -918,4 +886,5 @@ export const HOST_PATCH_IMPL: HostPatchImpl = {
     validateHostPatchFaces,
     analyzeEdit: analyzeHostPatchEdit,
     viewportFill,
+    faceTriangles: coreFaceTriangles,
 };

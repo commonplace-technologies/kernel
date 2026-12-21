@@ -20,8 +20,9 @@ import { retagEdgeAsSurfaceTrim } from '../MeshSurfaceTrimEdges';
 // (`HostPatch.viewportFill`) now carries every holed curved rail wall on its
 // trimmed, seam-framed `(u, v)` grid, and the selection / hover highlights
 // read the same fill. `OverlayFaceFill` (the hover flood) is the viewport's
-// fill for a face, so it measures the viewport here without the renderer;
-// `faceFillTriangles` is the earcut fallback drawn until the chunk loads.
+// fill for a face, so it measures the viewport here without the renderer.
+// Since 2026-12-21 `faceFillTriangles`, which every other reader of a
+// face's fill reads, is the tessellation core's fill too.
 describe('regression: the viewport fills a holed curved wall with no patch by flat earcut (erased pane) — CLOSED 2026-09-24', () => {
     beforeAll(async () => { await loadHostPatchImpl(); });
 
@@ -78,12 +79,12 @@ describe('regression: the viewport fills a holed curved wall with no patch by fl
         expect(worstOff(view, band.offSurface)).toBeLessThan(0.01 * R);
     });
 
-    it('control: the earcut fallback (drawn until the lazy chunk lands) still collapses the closed band and chords the open one', () => {
+    it('every reader of a face\'s fill reads the same: the true area, on the wall', () => {
         const wall = cylinderWall('c', R, H);
         const host = erased(wall, 0.3, 0.45, 0.3, 0.7);
-        expect(area(faceFillTriangles(wall.mesh, host)!)).toBeLessThan(0.5 * expected);
+        expect(Math.abs(area(faceFillTriangles(wall.mesh, host)!) - expected)).toBeLessThan(0.02 * expected);
         const band = digonBand(R, H);
         const bandHost = erased(band, 0.3, 0.6, 0.3, 0.7);
-        expect(worstOff(faceFillTriangles(band.mesh, bandHost)!, band.offSurface)).toBeGreaterThan(0.1 * R);
+        expect(worstOff(faceFillTriangles(band.mesh, bandHost)!, band.offSurface)).toBeLessThan(0.01 * R);
     });
 });
