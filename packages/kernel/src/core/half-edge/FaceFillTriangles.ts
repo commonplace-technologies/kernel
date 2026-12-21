@@ -17,7 +17,7 @@
 import type { HalfEdgeMesh, Face } from './HalfEdgeMesh';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
-import { needsGridPatchFill } from './HostPatchCore';
+import { hostPatchImplOrNull, needsGridPatchFill } from './HostPatchCore';
 import { OWN_SIZE_DEVIATION, type ChordDeviation } from './RenderDeviation';
 import { flatFill, orientFillToLoops, surfaceStrip } from './FaceTessellator';
 
@@ -46,7 +46,15 @@ export function faceFillTriangles(
     face: Face,
     deviation: ChordDeviation = OWN_SIZE_DEVIATION,
 ): number[] | null {
-    // The strips and the flat fill are the viewport's own (`FaceTessellator`),
+    // The tessellation core's triangles, once its lazy chunk has loaded:
+    // the ones the viewport draws the face with.
+    const core = hostPatchImplOrNull()?.faceTriangles(mesh, face, deviation);
+    // A holed strip whose holes would not trim keeps the viewport's path.
+    if (core !== undefined && !core?.filled) {
+        if (!core) return null;
+        return core.wound ? core.positions : facingOut(mesh, face, core.positions, deviation);
+    }
+    // Until then, the viewport's earlier path. The strips and the flat fill are the viewport's own (`FaceTessellator`),
     // so a highlight lands on the viewport's triangles; a face with inner
     // loops takes no strip (a holed wall's opening stays open), and a strip
     // that comes back empty gives the flat fill its chance.
