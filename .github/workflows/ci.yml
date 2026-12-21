@@ -113,6 +113,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The pull request's merge commit and its base, for the tests to run.
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -121,8 +124,28 @@ jobs:
       # Four workers: a hosted runner has four cores. It is several times
       # slower than the machine the suite was tuned on, so a test with no
       # timeout of its own gets 30 s, not vitest's 5 s.
-      - run: npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=${{ matrix.shard }}/4
+      # A pull request that changes only packages beside the kernel runs
+      # the test files that change can affect (plan 132 W9,
+      # scripts/kernel/affected-tests.mjs); anything else, the merge queue
+      # and main run every test.
+      - name: Tests to run
+        run: |
+          if [ "$EVENT" = pull_request ]; then node scripts/kernel/affected-tests.mjs HEAD^1 > "$RUNNER_TEMP/tests.txt"; else echo all > "$RUNNER_TEMP/tests.txt"; fi
+          head -40 "$RUNNER_TEMP/tests.txt"
         env:
+          EVENT: ${{ github.event_name }}
+      - name: Tests
+        run: |
+          if [ "$(head -1 "$RUNNER_TEMP/tests.txt")" = all ]; then
+            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4
+          elif [ -s "$RUNNER_TEMP/tests.txt" ]; then
+            mapfile -t files < "$RUNNER_TEMP/tests.txt"
+            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
+          else
+            echo "No test file can be affected by this change."
+          fi
+        env:
+          SHARD: ${{ matrix.shard }}
           NODE_OPTIONS: --max-old-space-size=6144
 
   test-shard-highest:
@@ -136,14 +159,37 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The pull request's merge commit and its base, for the tests to run.
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: node scripts/install-highest-three.mjs
-      - run: npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=${{ matrix.shard }}/4
+      # A pull request that changes only packages beside the kernel runs
+      # the test files that change can affect (plan 132 W9,
+      # scripts/kernel/affected-tests.mjs); anything else, the merge queue
+      # and main run every test.
+      - name: Tests to run
+        run: |
+          if [ "$EVENT" = pull_request ]; then node scripts/kernel/affected-tests.mjs HEAD^1 > "$RUNNER_TEMP/tests.txt"; else echo all > "$RUNNER_TEMP/tests.txt"; fi
+          head -40 "$RUNNER_TEMP/tests.txt"
         env:
+          EVENT: ${{ github.event_name }}
+      - name: Tests
+        run: |
+          if [ "$(head -1 "$RUNNER_TEMP/tests.txt")" = all ]; then
+            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4
+          elif [ -s "$RUNNER_TEMP/tests.txt" ]; then
+            mapfile -t files < "$RUNNER_TEMP/tests.txt"
+            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
+          else
+            echo "No test file can be affected by this change."
+          fi
+        env:
+          SHARD: ${{ matrix.shard }}
           NODE_OPTIONS: --max-old-space-size=6144
 
   # The required check `test`: passes only when every shard passed. It

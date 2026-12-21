@@ -26,6 +26,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { pushCylinderWallPastReach, seamedFace } from '../half-edge/ExactCarve';
 import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
+import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
@@ -180,6 +181,38 @@ function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<strin
         if (f === face || !planar.has(f.id)) continue;
         const m = flatFaceNormal(mesh, f);
         if (m && Math.abs(m.dot(n)) > TOLERANCES.planeResolveAgreement) return true;
+    }
+    return false;
+}
+
+/**
+ * The planes of the flat faces around `face` other than itself (`planar`),
+ * read before a rigid move along `face`'s normal: a wall that leans off
+ * that normal is turned by the move, and may stay flat as it turns, which
+ * `moveBendsNeighbor` does not read. {@link turnedOffPlane} reads it.
+ */
+function planesAround(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): Map<string, { n: Vector3; d: number }> {
+    const planes = new Map<string, { n: Vector3; d: number }>();
+    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) {
+        const n = f === face || !planar.has(f.id) ? null : flatFaceNormal(mesh, f)?.normalize();
+        const at = n ? mesh.getFaceVertices(f, 'outer')[0]?.position : undefined;
+        if (n && at) planes.set(f.id, { n, d: n.dot(at) });
+    }
+    return planes;
+}
+
+/**
+ * Whether a face of `planes` ({@link planesAround}) has a corner off the
+ * plane it held before the move: a wall leaning off the push turned about
+ * its far edge, flat or not. The push holds every face beside it in its
+ * plane (plan 101 Q8); a turned wall moves the solid's outline, and an
+ * inward push beside a wall at 45° gained volume (nightly verb soak,
+ * seed 22).
+ */
+function turnedOffPlane(mesh: HalfEdgeMesh, planes: ReadonlyMap<string, { n: Vector3; d: number }>): boolean {
+    for (const [id, { n, d }] of planes) {
+        const f = mesh.faces.get(id);
+        if (f && mesh.getFaceVertices(f, 'outer').some((v) => Math.abs(n.dot(v.position) - d) > TOLERANCES.facePlanarity)) return true;
     }
     return false;
 }
@@ -466,6 +499,7 @@ export function executeOffsetPlan(
             // face's normal, so it tilts such a wall, within the validator's
             // flatness band, and the kernel's volume and the drawn surface part.
             const tilts = !sheared && leansFromMove(mesh, face, wasPlanar);
+            const held = tilts ? planesAround(mesh, face, wasPlanar) : null;
             const beforeTranslate = sheared || tilts || cornerOnly.length > 0 ? mesh.toJSON() : null;
             const carveInstead = (): FaceOffsetExecution => {
                 mesh.fromJSON(beforeTranslate!);
@@ -494,7 +528,7 @@ export function executeOffsetPlan(
                 return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
             }
             if (!sheared) {
-                const bent = cornerOnlyFaceTilted(mesh, cornerOnly) || (tilts && moveBendsNeighbor(mesh, mesh.getFaceVertices(face, 'outer'), wasPlanar));
+                const bent = cornerOnlyFaceTilted(mesh, cornerOnly) || (tilts && (moveBendsNeighbor(mesh, mesh.getFaceVertices(face, 'outer'), wasPlanar) || turnedOffPlane(mesh, held!)));
                 return bent ? carveInstead() : keptPaper({ committed: true, validated: true });
             }
             {
@@ -681,10 +715,15 @@ export function executeOffsetPlan(
                 // side): the face beside must give way, so the volume the face sweeps is joined to
                 // the solid instead, as the grow fallback joins its prism.
                 const laid = plan.by && opts.startState ? grownFaceLaidOnFace(mesh, before) : null;
-                if (laid) {
+                // Where the moved face or a wall runs through the rest of the solid (a thread's
+                // flank pushed along its axis past the next turn, or out through the part's end
+                // plane: ABC 00067941, 0007-00072291), the shell bounds no one volume; the volume
+                // the face sweeps is joined to the solid instead, as for a laid wall.
+                const crossing = plan.by && opts.startState && !laid ? shiftedFaceCrossing(mesh, before, moved) : null;
+                if (laid || crossing) {
                     const sweep = sweptFreeform(mesh, moved, plan.by!);
                     // As the grow fallback: laid on it only as rule 20 or a curved-rail wall reads it, a declined join keeps the shift.
-                    const shifted = grownFaceLaidOnFace(mesh, before, true) ? null : { json: mesh.toJSON(), top: moved.id };
+                    const shifted = crossing || grownFaceLaidOnFace(mesh, before, true) ? null : { json: mesh.toJSON(), top: moved.id };
                     restoreStart(mesh, opts.startState);
                     const declined: { detail?: string } = {};
                     const railSweep = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
@@ -695,8 +734,8 @@ export function executeOffsetPlan(
                     }
                     refuse(
                         env,
-                        'offset.fuse-not-exact', sentences(say('offset.fuse-not-exact', { beside: 'face' })),
-                        `(${laid}; ${declined.detail ?? 'the exact Boolean has not loaded'})`,
+                        'offset.fuse-not-exact', sentences(say('offset.fuse-not-exact', { beside: crossing ? 'through' : 'face' })),
+                        `(${laid ?? crossing}; ${declined.detail ?? 'the exact Boolean has not loaded'})`,
                     );
                     return { committed: false, validated: false };
                 }

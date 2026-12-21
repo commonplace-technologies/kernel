@@ -16,6 +16,7 @@ import { deviationOf } from './RenderDeviation';
 import { composePolyhedralSyncIfReady } from './LiveComposer';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { computeSignedVolume } from './MeshValidator';
+import { findSolidShells, solidPartOf } from './DisjointShells';
 
 /**
  * The outlines of the islands standing in flat `face`, each densified and
@@ -74,9 +75,26 @@ export function moatAroundIslands(
  * leaves where the whole slab went (Thingi10K 42734, a plate pushed in
  * past its thickness, left faces lying on each other, volume about −1e-5
  * of a 94-unit plate).
+ *
+ * `within`: the ids of the faces of the pushed solid before the push, and
+ * how many solids the model had. Only the shells of `mesh` that keep one of
+ * those faces are read: another solid of the model is not what the push
+ * left (a solid beside the face's plane read as something left behind it,
+ * and a push through a whole prism emptied it where the same push on its
+ * other side was refused). None kept, with a solid fewer than before: the
+ * pushed solid went. None kept otherwise (faces renamed): the whole of
+ * `mesh` is read, as without `within`.
  * @internal
  */
-export function nothingBehind(mesh: HalfEdgeMesh, origin: Vector3, n: Vector3): boolean {
+export function nothingBehind(
+    mesh: HalfEdgeMesh, origin: Vector3, n: Vector3, within?: { faces: ReadonlySet<string>; solids: number },
+): boolean {
+    if (within) {
+        const solids = findSolidShells(mesh).solids;
+        const kept = solids.filter((s) => [...s].some((id) => within.faces.has(id)));
+        if (kept.length === 0 && solids.length < within.solids) return true;
+        if (kept.length > 0) mesh = solidPartOf(mesh, kept);
+    }
     const box = mesh.boundingBox();
     const diagonal = box ? box.max.clone().sub(box.min).length() : 1;
     const tol = APPROXIMATION_REL * diagonal;
