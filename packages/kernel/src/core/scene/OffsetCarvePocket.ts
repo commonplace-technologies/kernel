@@ -15,6 +15,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { cutterSpanInAir, densifiedOuterBoundary, isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { composePolyhedralSyncIfReady, liveComposerReady } from '../half-edge/LiveComposer';
 import { closedShellsBeside, onOpenSheet } from '../half-edge/ShellParts';
+import { findSolidShells } from '../half-edge/DisjointShells';
 import { detectSubRegionDispatch } from '../half-edge/SubRegionDispatch';
 import { wallAboveOutline } from '../half-edge/SubRegionReach';
 import { cutterFrame, healInscribedFace } from '../half-edge/SubRegionExtrude';
@@ -214,6 +215,10 @@ export function carvePocketIntoSolid(
         return true;
     }
 
+    // The faces of the solid pushed: only what is left of it is read for what stands behind the face.
+    const shellsBefore = findSolidShells(host).solids;
+    const faces = shellsBefore.find((s) => s.has(face.id));
+    const pushedSolid = faces ? { faces, solids: shellsBefore.length } : undefined;
     const solid = closedShellsBeside(host, face); // The composer takes closed shells only; open geometry rides beside them (ADR-110 D7).
     let result;
     try {
@@ -224,7 +229,7 @@ export function carvePocketIntoSolid(
             result = composePolyhedralSyncIfReady(solid.shells, sweptMesh, undefined, cutterFrame(start), true);
         }
         const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
-        if (distance < 0 && trial && nothingBehind(trial, corners[0], nn)) { // plan 101 Q8: nothing, or only what stands on the face, left
+        if (distance < 0 && trial && nothingBehind(trial, corners[0], nn, pushedSolid)) { // plan 101 Q8: nothing, or only what stands on the face, left
             if (beforeHeal) host.fromJSON(beforeHeal);
             const said = offsetSaid('offset.face-too-far', { what: plain ? 'through' : 'emptied' }, env.formatDistance);
             refuse(env, 'offset.face-too-far', said.message, said.detail);
@@ -252,7 +257,9 @@ export function carvePocketIntoSolid(
     // Bug-bash — strip the `kind: 'interior'` tag from every face in the composed result.
     for (const f of result.mesh.faces.values()) if (f.kind === 'interior') f.kind = undefined;
 
-    const carved = solid.carry(result.mesh);
+    // Sheets inside the solid are cut by the cutter too, once the drill has loaded (`carveSheetsCutBy`).
+    const drill = solid.split?.sheets ? railSweepOrNull() : null;
+    const carved = drill && solid.split ? drill.carveSheetsCutBy(result.mesh, solid.split, sweptMesh) : solid.carry(result.mesh);
     keepRimIds(carved, rim);
     host.fromJSON(carved.toJSON());
     return true;

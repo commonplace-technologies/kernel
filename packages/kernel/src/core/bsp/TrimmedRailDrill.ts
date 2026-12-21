@@ -26,6 +26,8 @@ import type { CarveRefusal } from '../half-edge/ExactCarve';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
 import { emptyRefitReport } from './RefitReportStart';
+import { carrySheetsOntoResult } from './SheetImprint';
+import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
 import { isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
@@ -88,6 +90,20 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
     }
     mesh.fromJSON(cut.mesh.toJSON());
     return null;
+}
+
+/**
+ * The sheets of a carved host (`split`, its attached sheets: a fin, an
+ * inner wall) carried onto the carve's `result` as a Boolean difference
+ * carries them (`carrySheetsOntoResult`): cut where `cutter` crosses them,
+ * the pieces inside it removed, and joined to the result where an edge of
+ * theirs runs along one of its edges. Carried whole, a sheet the cutter ran
+ * through kept its piece in the hole with its edges open (nightly verb
+ * soak, seed 22).
+ * @internal
+ */
+export function carveSheetsCutBy(result: HalfEdgeMesh, split: AttachedSheetSplit, cutter: HalfEdgeMesh): HalfEdgeMesh {
+    return carrySheetsOntoResult(result, [{ split, cut: { removeInside: [cutter] } }]).mesh;
 }
 
 /**
