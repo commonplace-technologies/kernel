@@ -9,8 +9,6 @@
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-step.tsbuildinfo"
   },
   "include": [
-    "../packages/kernel-step/src/**/*.ts",
-    "../packages/kernel-step/src/stepApi.ts",
-    "../packages/kernel-step/src/index.ts"
+    "../packages/kernel-step/src/**/*.ts"
   ]
 }

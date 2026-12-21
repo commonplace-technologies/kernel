@@ -19,7 +19,7 @@ const nodeMajor = Number(process.versions.node.split('.')[0]);
 export default defineConfig({
     resolve: {
         alias: [
-            { find: '@', replacement: path.resolve(__dirname, './src') },
+            { find: '@', replacement: path.resolve(__dirname, './packages/kernel/src') },
             // The two package names, for the examples, which import them by name.
             { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(__dirname, './packages/kernel/src/kernel/index.ts') },
             { find: /^@commonplace-technologies\/kernel\/core$/, replacement: path.resolve(__dirname, './packages/kernel/src/kernel/core.ts') },
@@ -34,7 +34,7 @@ export default defineConfig({
     test: {
         environment: 'node',
         globals: true,
-        include: ['src/**/*.test.ts'],
+        include: ['packages/*/src/**/*.test.ts', 'tests/**/*.test.ts'],
         // CI shards split by recorded run time, longest files first
         // (config/vitestSequencer.ts).
         sequence: { sequencer: DurationSequencer },

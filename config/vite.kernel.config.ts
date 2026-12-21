@@ -52,7 +52,7 @@ export default defineConfig({
     rollupOptions: {
       external,
       treeshake: { moduleSideEffects: (id: string, isExternal: boolean) => !isExternal && effects.has(id) },
-      output: { preserveModules: true, preserveModulesRoot: 'src', entryFileNames: '[name].js' },
+      output: { preserveModules: true, preserveModulesRoot: 'packages/kernel/src', entryFileNames: '[name].js' },
     },
   },
   worker: { format: 'es', rollupOptions: { external } },

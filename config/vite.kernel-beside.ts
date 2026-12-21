@@ -61,7 +61,7 @@ export function besideConfig(name: string): UserConfig {
       // No source maps: they would ship the sources a second time.
       sourcemap: false,
       lib: {
-        entry: { index: path.resolve(ROOT, `src/kernel-${name}/index.ts`) },
+        entry: { index: path.resolve(ROOT, `packages/kernel-${name}/src/index.ts`) },
         formats: ['es'],
       },
       rollupOptions: {

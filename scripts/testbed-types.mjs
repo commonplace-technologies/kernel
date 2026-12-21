@@ -9,7 +9,7 @@
 // The testbed's Vite config runs it on start and on build.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, normalize, relative } from 'node:path';
+import { dirname, join, normalize, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,12 +27,13 @@ function newest(dir) {
 }
 
 const force = process.argv.includes('--force');
-if (!force && existsSync(OUT) && statSync(OUT).mtimeMs > newest(join(ROOT, 'src'))) process.exit(0);
+if (!force && existsSync(OUT) && statSync(OUT).mtimeMs > Math.max(newest(join(ROOT, 'packages')), newest(join(ROOT, 'tests')))) process.exit(0);
 
 rmSync(TMP, { recursive: true, force: true });
 const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
 for (const config of ['config/tsconfig.kernel.build.json', 'config/tsconfig.kernel-step.build.json', 'config/tsconfig.kernel-ifc.build.json', 'config/tsconfig.kernel-fold.build.json', 'config/tsconfig.kernel-stl.build.json', 'config/tsconfig.kernel-dxf.build.json', 'config/tsconfig.kernel-civil.build.json']) {
-    execFileSync(process.execPath, [tsc, '-p', config, '--outDir', TMP], { cwd: ROOT, stdio: 'inherit' });
+    // One root for every package, so the declarations' relative imports agree; the keys below drop the package folders.
+    execFileSync(process.execPath, [tsc, '-p', config, '--outDir', TMP, '--rootDir', ROOT], { cwd: ROOT, stdio: 'inherit' });
 }
 
 // Follow relative imports from the two entries; keep what they reach.
@@ -44,22 +45,39 @@ const resolve = (from, spec) => {
     }
     return null;
 };
+/** A declaration's key in the testbed: the kernel's from its `src/`, each other package's under `kernel-<name>/`. */
+const keyOf = (path) => relative(TMP, path).split('\\').join('/')
+    .replace(/^packages\/kernel\/src\//, '')
+    .replace(/^packages\/(kernel-[a-z]+)\/src\//, '$1/');
+/** `to`'s key as a relative specifier from `fromKey`'s folder, without `.d.ts`. */
+const specFrom = (fromKey, toKey) => {
+    const r = posix.relative(posix.dirname(fromKey), toKey.replace(/\.d\.ts$/, ''));
+    return r.startsWith('.') ? r : `./${r}`;
+};
 const files = {};
-const todo = [join(TMP, 'kernel/index.d.ts'), join(TMP, 'kernel-step/index.d.ts'), join(TMP, 'kernel-ifc/index.d.ts'), join(TMP, 'kernel-fold/index.d.ts'), join(TMP, 'kernel-stl/index.d.ts'), join(TMP, 'kernel-dxf/index.d.ts'), join(TMP, 'kernel-civil/index.d.ts')];
+const todo = ['kernel', 'kernel-step', 'kernel-ifc', 'kernel-fold', 'kernel-stl', 'kernel-dxf', 'kernel-civil']
+    .map((p) => join(TMP, p === 'kernel' ? 'packages/kernel/src/kernel/index.d.ts' : `packages/${p}/src/index.d.ts`));
 while (todo.length > 0) {
     const path = todo.pop();
-    const key = relative(TMP, path).split('\\').join('/');
+    const key = keyOf(path);
     if (key in files) continue;
     // The packages beside the kernel import its `./step-support` entry by name (plan 132 W6):
     // point those imports at the entry's declarations, as the package build does.
-    let entry = relative(dirname(path), join(TMP, 'kernel/step-support')).split('\\').join('/');
-    if (!entry.startsWith('.')) entry = `./${entry}`;
-    const text = readFileSync(path, 'utf8').replace(/(['"])@commonplace-technologies\/kernel\/step-support\1/g, `$1${entry}$1`);
+    const raw = readFileSync(path, 'utf8');
+    if (raw.includes('@commonplace-technologies/kernel/step-support')) todo.push(join(TMP, 'packages/kernel/src/kernel/step-support.d.ts'));
+    const text = raw
+        .replace(/(['"])@commonplace-technologies\/kernel\/step-support\1/g, `$1${specFrom(key, 'kernel/step-support.d.ts')}$1`)
+        .replace(IMPORT, (whole, spec) => {
+            if (!spec.startsWith('.') || spec.startsWith(specFrom(key, 'kernel/step-support.d.ts'))) return whole;
+            const next = resolve(path, spec);
+            if (!next) return whole;
+            todo.push(next);
+            const target = keyOf(next);
+            // keep a specifier that names the same file from the key's folder (`./linear` for `linear/index`)
+            const same = [`${spec}.d.ts`, `${spec}/index.d.ts`].some((c) => posix.normalize(posix.join(posix.dirname(key), c)) === target);
+            return same ? whole : whole.replace(spec, specFrom(key, target));
+        });
     files[key] = text;
-    for (const match of text.matchAll(IMPORT)) {
-        const next = resolve(path, match[1]);
-        if (next) todo.push(next);
-    }
 }
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify({ files }));

@@ -99,7 +99,7 @@ if (check) {
   const testFiles = new Set(
     existsSync(join(repoRoot, TESTS)) ? readdirSync(join(repoRoot, TESTS)).filter((f) => f.endsWith('.test.ts')) : [],
   );
-  const testRefRe = /src\/core\/half-edge\/limitations\/([A-Za-z0-9._-]+\.test\.ts)/g;
+  const testRefRe = /packages\/kernel\/src\/core\/half-edge\/limitations\/([A-Za-z0-9._-]+\.test\.ts)/g;
   const docRefRe = /docs\/limitations\/(live|retired)\/([A-Za-z0-9._-]+\.md)/g;
   const relDocRefRe = /\]\((?:\.\.\/)*(live|retired)\/([A-Za-z0-9._-]+\.md)\)/g;
 

@@ -266,10 +266,7 @@
     "memberDirs": [
       "packages/kernel-step/src"
     ],
-    "memberFiles": [
-      "packages/kernel-step/src/stepApi.ts",
-      "packages/kernel-step/src/index.ts"
-    ],
+    "memberFiles": [],
     "packages": [
       "earcut"
     ]
@@ -284,12 +281,9 @@
   "ifcPackage": {
     "$comment": "The IFC package: the IFC reader, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry, which carries the Part 21 parser, the STEP B-rep reader and the import builder it shares with the STEP, FOLD and STL packages) and the npm packages listed here. Same closed-world rule; tests/core/kernelPackage.guard.test.ts checks it.",
     "memberDirs": [
-      "packages/kernel-ifc/src",
       "packages/kernel-ifc/src"
     ],
-    "memberFiles": [
-      "packages/kernel-ifc/src/ifcApi.ts"
-    ],
+    "memberFiles": [],
     "packages": [
       "earcut"
     ]
@@ -297,12 +291,9 @@
   "foldPackage": {
     "$comment": "The FOLD package: the FOLD (.fold) reader and writer, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry, which carries the import builder and its checks) and the npm packages listed here. Same closed-world rule; tests/core/kernelPackage.guard.test.ts checks it.",
     "memberDirs": [
-      "packages/kernel-fold/src",
       "packages/kernel-fold/src"
     ],
-    "memberFiles": [
-      "packages/kernel-fold/src/foldApi.ts"
-    ],
+    "memberFiles": [],
     "packages": [
       "earcut"
     ]
@@ -310,15 +301,9 @@
   "stlPackage": {
     "$comment": "The STL package: the STL (.stl) reader that fits exact surfaces to a mesh, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry, which carries the STEP reader, the import builder and its checks) and the npm packages listed here. Same closed-world rule; tests/core/kernelPackage.guard.test.ts checks it.",
     "memberDirs": [
-      "packages/kernel-stl/src",
       "packages/kernel-stl/src"
     ],
-    "memberFiles": [
-      "packages/kernel-stl/src/paperFitApi.ts",
-      "packages/kernel-stl/src/simplifyMeshApi.ts",
-      "packages/kernel-stl/src/stlApi.ts",
-      "packages/kernel-stl/src/surfaceFitApi.ts"
-    ],
+    "memberFiles": [],
     "packages": [
       "earcut"
     ]
@@ -326,12 +311,9 @@
   "dxfPackage": {
     "$comment": "The DXF package: the DXF (.dxf) writer and reader for flat drawings and paper patterns, released beside the kernel. Its members import each other, kernel package members (through the kernel's `./step-support` entry) and the npm packages listed here (none). Same closed-world rule; tests/core/kernelPackage.guard.test.ts checks it.",
     "memberDirs": [
-      "packages/kernel-dxf/src",
       "packages/kernel-dxf/src"
     ],
-    "memberFiles": [
-      "packages/kernel-dxf/src/dxfApi.ts"
-    ],
+    "memberFiles": [],
     "packages": []
   },
   "civilPackage": {

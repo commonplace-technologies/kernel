@@ -1,5 +1,5 @@
 /**
- * The named tolerances of `src/core/io/` (plan 041
+ * The named tolerances of `packages/kernel/src/core/io/` (plan 041
  * P2): import, export and the generated-import readers.
  *
  * Each value equals, to the bit, the literal it replaced. A value marked
