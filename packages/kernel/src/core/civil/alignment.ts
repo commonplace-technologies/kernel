@@ -9,7 +9,9 @@ import { toDegrees } from '../math/Degrees';
 import type { Point3 } from '../half-edge/KernelQuery';
 import { civilRefusal, finite } from './refusal';
 import { say } from '../messages/say';
-import { horizontalSegments, type CantAngles, type HorizontalSegment } from './horizontal';
+import { horizontalSegments, transitionReadAs, type CantAngles, type HorizontalSegment } from './horizontal';
+import type { LedgerEntry } from '../io/generated-import/ledger';
+import { sentences } from '../messages/say';
 import type { PlanePoint, Segment } from './segment';
 import type { Point2 } from '../analysis/Unfolding';
 import { Locator, type Located } from './locate';
@@ -145,6 +147,13 @@ export class Alignment {
     readonly railHeadDistance: number | undefined;
     /** Where consecutive profile or cant segments disagree at a join. Reported, never closed. */
     readonly profileGaps: readonly ProfileGap[];
+    /**
+     * What was read other than as the input names it: a clothoid or cubic
+     * parabola with the same radius at both ends, which no such curve can
+     * hold, is read as a circular arc of that radius (or a straight where
+     * both radii are infinite), one entry a segment.
+     */
+    readonly ledger: readonly LedgerEntry[];
 
     constructor(input: AlignmentInput) {
         if (!Array.isArray(input.horizontal) || input.horizontal.length === 0) throw civilRefusal('bad-input', say('civil.no-horizontal'));
@@ -174,7 +183,15 @@ export class Alignment {
             return (v.right - v.left) / this.railHeadDistance;
         };
         let from = 0;
+        const ledger: LedgerEntry[] = [];
         input.horizontal.forEach((h, i) => {
+            const readAs = transitionReadAs(h);
+            if (readAs) {
+                ledger.push({
+                    stage: 'build', effect: 'assumed', subject: 'segments', count: 1, reversible: 'from-source',
+                    detail: sentences(say('civil.constant-radius', { segment: i, named: h.kind === 'CLOTHOID' ? 'clothoid' : 'cubic parabola', as: readAs === 'CIRCULARARC' ? 'arc' : 'line' })),
+                });
+            }
             const cant = h.kind !== 'VIENNESEBEND' ? undefined
                 : input.vienneseCant ? input.vienneseCant(i)
                 : this.cantPieces.length ? { start: cantSide(from, false), end: cantSide(from + h.length, true) } : undefined;
@@ -184,6 +201,7 @@ export class Alignment {
             }
         });
         if (!this.pieces.length) throw civilRefusal('bad-input', say('civil.zero-length'));
+        this.ledger = ledger;
         this.length = from;
         this.startStation = input.startStation === undefined ? 0 : finite(input.startStation, 'startStation');
         this.equations = [...(input.stationEquations ?? [])].map((e, i) => ({ distanceAlong: finite(e.distanceAlong, `stationEquations[${i}].distanceAlong`), incomingStation: e.incomingStation, station: finite(e.station, `stationEquations[${i}].station`) }));
