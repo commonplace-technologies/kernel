@@ -19,9 +19,9 @@
  * was, for `paperStraighten` to cut straight.
  * @internal
  */
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { projectTo, type Developable } from './paperSurface';
+import { normalAt, projectTo, type Developable } from './paperSurface';
 import { developChart } from './paperDevelop';
 import { topology, vtx, type MeshTopology, type TriMesh } from './paperMesh';
 import type { V3 } from '../stlMath';
@@ -227,14 +227,14 @@ export function crossingSeams(top: MeshTopology, of: Int32Array, count: number, 
                 if (s < SNAP) gb.set(x, 0); else if (s > 1 - SNAP) gb.set(y, 0);
             }
         }
-        const pos = Array.from(m.pos), edgeV = new Map<number, number>();
-        const onEdge = (x: number, y: number, gx: number, gy: number): number => {
+        const pos = Array.from(m.pos), edgeV = new Map<number, number>(), curve = new Map<number, number>();
+        const onEdge = (x: number, y: number, gx: number, gy: number, b: number): number => {
             const key = Math.min(x, y) * nV + Math.max(x, y);
             let v = edgeV.get(key);
             if (v === undefined) {
                 const s = gx / (gx - gy), a = P(x), c = P(y);
                 v = pos.length / 3; pos.push(a[0] + s * (c[0] - a[0]), a[1] + s * (c[1] - a[1]), a[2] + s * (c[2] - a[2]));
-                edgeV.set(key, v);
+                edgeV.set(key, v); curve.set(v, b);
             }
             return v;
         };
@@ -255,10 +255,50 @@ export function crossingSeams(top: MeshTopology, of: Int32Array, count: number, 
                 const x = v[k], y = v[(k + 1) % 3], gx = gv[k], gy = gv[(k + 1) % 3];
                 if (gx >= 0) polyA.push(x);
                 if (gx <= 0) polyB.push(x);
-                if (gx * gy < 0) { const e = onEdge(x, y, gx, gy); polyA.push(e); polyB.push(e); }
+                if (gx * gy < 0) { const e = onEdge(x, y, gx, gy, b); polyA.push(e); polyB.push(e); }
             }
             for (const [poly, c] of [[polyA, A], [polyB, B]] as const) {
                 for (let i = 1; i + 1 < poly.length; i++) { tri.push(poly[0], poly[i], poly[i + 1]); lab.push(c); par.push(t); bandT.push(b); }
+            }
+        }
+        // A corner the crossing went through (snapped onto it), inside the band, is on the curve too.
+        for (const b of liveBands) for (const [v, x] of g.get(b)!) {
+            if (x !== 0 || openV[v] || curve.has(v)) continue;
+            let inBand = true;
+            for (let i = start[v]; i < start[v + 1] && inBand; i++) if (bandOf[Math.floor(around[i] / 3)] !== b) inBand = false;
+            if (inBand) curve.set(v, b);
+        }
+        // The zero set is traced on the mesh's flat triangles, so it wobbles about the true crossing by their
+        // facets. Each corner on it moves onto the curve where the two surfaces meet (Newton's method on the
+        // two signed distances, the least-norm step), unless that is farther than the gap: the seam is then
+        // the surfaces' own smooth curve, and its sides meet on it.
+        const before = new Map<number, V3>();
+        for (const [v, b] of curve) {
+            const sa = surface(bandList[b].A), sb = surface(bandList[b].B);
+            const p0: V3 = [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]];
+            const x = onBoth(sa, sb, p0);
+            if (x && hypot3(x[0] - p0[0], x[1] - p0[1], x[2] - p0[2]) <= gap) { before.set(v, p0); pos[3 * v] = x[0]; pos[3 * v + 1] = x[1]; pos[3 * v + 2] = x[2]; }
+        }
+        // A strip between two crossings near each other can close up where both curves land on one: a
+        // triangle the moves flip or squeeze below a snap of its area puts its corners back, until none does.
+        const at = (v: number, was: boolean): V3 => (was && before.has(v) ? before.get(v)! : [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]]);
+        const normal = (a: V3, b: V3, c: V3): V3 => {
+            const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        };
+        for (let undone = true; undone && before.size > 0;) {
+            undone = false;
+            for (let i = 0; i < tri.length; i += 3) {
+                const v = [tri[i], tri[i + 1], tri[i + 2]];
+                if (!v.some((x) => before.has(x))) continue;
+                const n0 = normal(at(v[0], true), at(v[1], true), at(v[2], true)), n1 = normal(at(v[0], false), at(v[1], false), at(v[2], false));
+                const a0 = hypot3(n0[0], n0[1], n0[2]);
+                if (n0[0] * n1[0] + n0[1] * n1[1] + n0[2] * n1[2] > SNAP * a0 * a0) continue;
+                for (const x of v) {
+                    const p0 = before.get(x);
+                    if (p0) { pos[3 * x] = p0[0]; pos[3 * x + 1] = p0[1]; pos[3 * x + 2] = p0[2]; before.delete(x); }
+                }
+                undone = true;
             }
         }
         const mesh: TriMesh = { pos: Float64Array.from(pos), tri: Uint32Array.from(tri) };
@@ -339,4 +379,28 @@ export function crossingSeams(top: MeshTopology, of: Int32Array, count: number, 
         }
         return { top: t2, of: o2, parent: Int32Array.from(par), bad };
     }
+}
+
+/** Newton steps toward the curve where two surfaces meet. */
+const NEWTON_STEPS = 12;
+
+/**
+ * The point where surfaces `a` and `b` meet nearest `p`: Newton's method on
+ * their two signed distances, each step the least-norm one (along the two
+ * normals), or null where the surfaces are too near parallel there or the
+ * steps do not settle.
+ */
+function onBoth(a: Developable, b: Developable, p: V3): V3 | null {
+    let x: V3 = [p[0], p[1], p[2]];
+    const d = (s: Developable, y: V3, n: V3): number => { const q = projectTo(s, y); return (y[0] - q[0]) * n[0] + (y[1] - q[1]) * n[1] + (y[2] - q[2]) * n[2]; };
+    for (let k = 0; k < NEWTON_STEPS; k++) {
+        const na = normalAt(a, x), nb = normalAt(b, x);
+        const fa = d(a, x, na), fb = d(b, x, nb);
+        const aa = 1, bb = 1, ab = na[0] * nb[0] + na[1] * nb[1] + na[2] * nb[2], det = aa * bb - ab * ab;
+        if (!(det > ANGULAR_RESOLUTION)) return null;
+        const la = (fa * bb - fb * ab) / det, lb = (fb * aa - fa * ab) / det;
+        x = [x[0] - la * na[0] - lb * nb[0], x[1] - la * na[1] - lb * nb[1], x[2] - la * na[2] - lb * nb[2]];
+        if (Math.abs(la) + Math.abs(lb) <= RESOLUTION_REL * (1 + hypot3(x[0], x[1], x[2]))) return x;
+    }
+    return x.every(Number.isFinite) ? x : null;
 }

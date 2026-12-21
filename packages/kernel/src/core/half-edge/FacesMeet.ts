@@ -171,10 +171,11 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
 
 /**
  * Rule 45: every pair of faces of one shell of `mesh` that share no edge
- * and pass through each other, one message each.
+ * and pass through each other, one message each. `faces`: only pairs of
+ * these faces are read (a push reads the faces near what it swept).
  * @internal
  */
-export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number } = {}): string[] {
+export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string> } = {}): string[] {
     const positions = [...mesh.vertices.values()].map((v) => v.position);
     if (positions.length === 0) return [];
     const magnitude = Math.max(...positions.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))));
@@ -184,6 +185,7 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number } = {})
     const corner = Math.max(band, LINEAR_REL * scale);
     const reads: FaceRead[] = [];
     for (const face of mesh.faces.values()) {
+        if (opts.faces && !opts.faces.has(face.id)) continue;
         // A face whose fill or surface cannot be read is left out (a NURBS
         // face of a degree the decomposition refuses throws there).
         let r: FaceRead | null = null;
