@@ -1,6 +1,6 @@
 {
     "$comment": "Refusal and notice sentences written in place, per file, counted by node scripts/kernel/ratchets/message-literals.mjs. They only go down as sentences move into the message catalog. `--check` fails when one rises; `--write` lowers them.",
-    "total": 1069,
+    "total": 1068,
     "files": {
         "packages/kernel-dxf/src/dxfDraw.ts": 1,
         "packages/kernel-dxf/src/dxfRead.ts": 14,
@@ -34,7 +34,7 @@
         "packages/kernel/src/core/arrangement/ArrangementErase.ts": 1,
         "packages/kernel/src/core/arrangement/ArrangementFaceSync.ts": 2,
         "packages/kernel/src/core/arrangement/ArrangementRejection.ts": 10,
-        "packages/kernel/src/core/bsp/ExactBoolean.ts": 17,
+        "packages/kernel/src/core/bsp/ExactBoolean.ts": 16,
         "packages/kernel/src/core/bsp/ExactBooleanWorkerBridge.ts": 3,
         "packages/kernel/src/core/bsp/ExactBooleanWorkerHandler.ts": 1,
         "packages/kernel/src/core/bsp/TrimmedRailRefit.ts": 1,
