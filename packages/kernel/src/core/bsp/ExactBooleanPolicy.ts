@@ -11,7 +11,8 @@
  * @internal
  */
 import type { BooleanResult } from './MeshBoolean';
-import { renderSaid, say } from '../messages/say';
+import { renderSaid, say, sentences } from '../messages/say';
+import type { BooleanOp } from './Recombine';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
@@ -91,4 +92,9 @@ export function exactRefusalSaid(code: string | undefined): Extract<BooleanResul
     if (code === 'imprint:point-touch') return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
     if (code === 'classify:no-interior') return { ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL };
     return null;
+}
+
+/** The `empty-result` detail, said for the operation. */
+export function emptyResultDetail(op: BooleanOp): string {
+    return sentences(say('boolean.empty', { op }));
 }
