@@ -17,6 +17,7 @@ import { verbHost } from './commands/ModelHistory';
 import type { KernelVerbName } from './kernelCanRun';
 import { operandFault, operandFaultText } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
+import { refusalKind } from './kernelShapes';
 
 /**
  * What a public verb takes after its operands. `{ dryRun: true }` runs
@@ -146,7 +147,7 @@ export function publicVerb<P, T, C extends string, O = unknown>(
 function refusedAtBoundary<T, C extends string>(code: string, message: string): VerbResult<T, C> {
     return {
         ok: false,
-        error: { code: code as C, message },
+        error: { code: code as C, message, kind: refusalKind(code) },
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },

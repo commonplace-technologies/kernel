@@ -47,6 +47,7 @@ import { patchFillsFromJSON } from './PatchFillRecord';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { SpatialItem } from '../spatial/SpatialIndex';
 import { adoptLoaded, checkpointFrom } from './JournalCheckpoint';
+import { curveWithGrids } from './CurveGridShare';
 import { rebaseRestorePoint, restoreFromJournal } from './RestoreInPlace';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { parseGlued } from './GluedSeam';
@@ -310,7 +311,8 @@ export function replayIntoMesh(
         const vertex = mesh.vertices.get(r.vertex);
         if (!vertex) throw new Error(`replay: half-edge ${id} names vertex ${r.vertex}, which is not in the mesh`);
         const face = r.face ? mesh.faces.get(r.face) || null : null;
-        const curve = r.curve ? edgeCurveFromJSON(r.curve) : LINE_CURVE;
+        // A record of a save that shares its edges' surfaces names them by place in its `curveGrids`.
+        const curve = r.curve ? edgeCurveFromJSON(curveWithGrids(r.curve, json.curveGrids)) : LINE_CURVE;
         let h = mesh.halfEdges.get(id);
         if (h) {
             if (h.face) staleFaces.add(h.face);

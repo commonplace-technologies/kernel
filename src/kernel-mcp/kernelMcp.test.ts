@@ -4,11 +4,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { draw, kernelQuery, loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { draw, loadKernel, query, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
 import { createServer } from './server';
-import { Model, Scene } from './scene';
+import type { Session } from './tools';
+import { z } from 'zod';
+import { VERB_OPERANDS } from '../core/kernelOperands';
+import { Scene } from './scene';
 import { bezierThrough } from './geometry';
 
 let dir: string;
@@ -65,9 +68,10 @@ describe('kernel MCP server', () => {
 
         const list = await rpc('tools/list');
         const names = list.result.tools.map((t: { name: string }) => t.name);
-        for (const name of ['make_box', 'offset', 'combine', 'view', 'export_scene', 'export_paper_pattern', 'save', 'undo']) {
+        for (const name of ['make_box', 'offset', 'unite', 'subtract', 'intersect', 'view', 'export_scene', 'export_paper_pattern', 'save', 'undo']) {
             expect(names).toContain(name);
         }
+        expect(names).not.toContain('combine');
         for (const tool of list.result.tools) {
             expect(tool.inputSchema.type).toBe('object');
             expect(tool.inputSchema.$schema).toBeUndefined();
@@ -92,7 +96,7 @@ describe('kernel MCP server', () => {
         expect(top.faces).toHaveLength(1);
         expect(top.faces[0].center).toEqual([2, 1.5, 1]);
 
-        const circle = await ok('draw_circle', { center: [1, 1.5, 1], radius: 0.4, onFaceId: top.faces[0].id });
+        const circle = await ok('draw_circle', { center: [1, 1.5, 1], radius: 0.4, hostFaceId: top.faces[0].id });
         const disc = circle.faces.find((f: { area: number }) => Math.abs(f.area - Math.PI * 0.16) < 1e-3);
         expect(disc).toBeDefined();
         await ok('offset', { mode: 'push', faceIds: [disc.id], distance: -1 });
@@ -103,21 +107,44 @@ describe('kernel MCP server', () => {
         expect(m.volume).toBeCloseTo(12 - Math.PI * 0.16, 3);
     });
 
-    it('subtracts a cutter model and undoes and redoes it', async () => {
+    it('subtracts a cutter model, keeps the cutter, and undoes and redoes it', async () => {
         await ok('make_cylinder', { model: 'cutter', center: [3, 1.5, -1], radius: 0.5, height: 3 });
-        const cut = await ok('combine', { op: 'subtract', model: 'main', other: 'cutter' });
-        expect(cut.model.volume).toBeCloseTo(12 - Math.PI * 0.16 - Math.PI * 0.25, 3);
+        const asked = await ok('subtract', { model: 'main', other: 'cutter', dryRun: true });
+        expect(asked.wouldRun).toBe(true);
+        let m = await ok('measure', { model: 'main' });
+        expect(m.volume).toBeCloseTo(12 - Math.PI * 0.16, 3);
+
+        const cut = await ok('subtract', { model: 'main', other: 'cutter' });
+        expect(cut.engine).toBeUndefined();
+        m = await ok('measure', { model: 'main' });
+        expect(m.volume).toBeCloseTo(12 - Math.PI * 0.16 - Math.PI * 0.25, 3);
 
         let summary = await ok('scene_summary');
-        expect(summary.models.map((b: { name: string }) => b.name)).toEqual(['main']);
+        expect(summary.models.map((b: { name: string }) => b.name).sort()).toEqual(['cutter', 'main']);
+        await ok('delete_model', { model: 'cutter' });
 
         await ok('undo');
+        await ok('undo');
         summary = await ok('scene_summary');
-        expect(summary.models.map((b: { name: string }) => b.name).sort()).toEqual(['cutter', 'main']);
+        expect(summary.models.find((b: { name: string }) => b.name === 'main').volume).toBeCloseTo(12 - Math.PI * 0.16, 3);
+        await ok('redo');
+        summary = await ok('scene_summary');
+        expect(summary.models.find((b: { name: string }) => b.name === 'main').volume).toBeCloseTo(12 - Math.PI * 0.41, 3);
         await ok('redo');
         summary = await ok('scene_summary');
         expect(summary.models.map((b: { name: string }) => b.name)).toEqual(['main']);
-        expect(summary.models[0].volume).toBeCloseTo(12 - Math.PI * 0.41, 3);
+    });
+
+    it('passes the kernel\'s refusal whole, with its kind', async () => {
+        const r = await call('subtract', { model: 'main', other: 'main' });
+        expect(r.isError).toBe(true);
+        expect(r.structuredContent).toMatchObject({ code: 'same-operand', kind: 'reference' });
+        const bad = await call('make_box', { corner: [0, 0], size: [1, 1, 1] });
+        expect(bad.structuredContent).toMatchObject({ code: 'invalid-operands', kind: 'operands' });
+        const missing = await call('erase', { model: 'main', entityIds: ['no-such-id'] });
+        expect(missing.isError).toBe(true);
+        expect(typeof missing.structuredContent?.code).toBe('string');
+        expect(typeof missing.structuredContent?.message).toBe('string');
     });
 
     it('reads a cylinder\'s caps and side at their true areas', async () => {
@@ -155,7 +182,7 @@ describe('kernel MCP server', () => {
     it('makes a paper sheet from a rail through given points, and lays one side flat as the blank', async () => {
         const sheet = await ok('develop', {
             model: 'vault',
-            railThrough: [[0, 0, 2], [1, 0, 2.5], [2, 0, 2.5], [3, 0, 2]],
+            rail: { kind: 'through', points: [[0, 0, 2], [1, 0, 2.5], [2, 0, 2.5], [3, 0, 2]] },
             family: { kind: 'cylindrical', offset: [0, 4, 0] },
         });
         const face = sheet.created.faces[0];
@@ -308,25 +335,116 @@ describe('Scene units and saved state', () => {
         expect(scene.units).toBe('m');
     });
 
-    it('still takes the earlier assignments on the earlier name until 0.3.0', () => {
-        const model = new Model();
-        model.units = 'in';
-        model.dirty = true;
-        expect(model.units).toBe('in');
-        expect(model.dirty).toBe(true);
-    });
-
-    it('reads a version 1 file, whose models were named bodies, and the earlier names still work', async () => {
+    it('reads a version 1 file, whose models were named bodies', async () => {
         await loadKernel();
         const scene = new Scene();
-        expect((await draw.line(scene.ensure('wall').ctx, { points: [[0, 0, 0], [1, 0, 0]] })).ok).toBe(true);
+        expect((await draw.line(scene.ensure('wall').model, { points: [[0, 0, 0], [1, 0, 0]] })).ok).toBe(true);
         const written = scene.toFile();
         expect(written.version).toBe(2);
         const v1 = { format: written.format, version: 1, units: 'mm', bodies: written.models };
         const read = Scene.fromFile(v1);
         expect(read.units).toBe('mm');
         expect(read.list().map((m) => m.name)).toEqual(['wall']);
-        expect(kernelQuery(read.get('wall')!.model)!.counts().edgeCount).toBe(1);
-        expect(new Model()).toBeInstanceOf(Scene);
+        expect(query(read.get('wall')!.model).counts().edgeCount).toBe(1);
+    });
+});
+
+describe('kernel MCP server, ids listed as enums (opt-in)', () => {
+    it('lists the ids that exist on every id field, and says the list changed after an edit', async () => {
+        await loadKernel();
+        const scene = new Scene();
+        const session = { scene, path: join(tmpdir(), 'kernel-mcp-ids'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session;
+        const server = createServer(session, { idEnums: true });
+        const send = async (method: string, params?: unknown) => (await server.handle({ jsonrpc: '2.0', id: 1, method, params })) as any;
+        const init = await send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
+        expect(init.result.capabilities.tools.listChanged).toBe(true);
+        const made = await send('tools/call', { name: 'make_box', arguments: { corner: [0, 0, 0], size: [1, 1, 1] } });
+        expect(made.result.isError).toBeUndefined();
+        expect(server.takeNotifications()).toEqual([{ jsonrpc: '2.0', method: 'notifications/tools/list_changed' }]);
+        const tools = (await send('tools/list')).result.tools;
+        const erase = tools.find((t: { name: string }) => t.name === 'erase');
+        const offsetTool = tools.find((t: { name: string }) => t.name === 'offset');
+        const faces = made.result.structuredContent.created.faces;
+        expect(offsetTool.inputSchema.properties.faceIds.items.enum).toEqual(expect.arrayContaining(faces));
+        expect(erase.inputSchema.properties.entityIds.items.enum.length).toBe(6 + 12 + 8);
+        expect(server.takeNotifications()).toEqual([]);
+    });
+
+    it('lists no enums by default', async () => {
+        const scene = new Scene();
+        const server = createServer({ scene, path: join(tmpdir(), 'kernel-mcp-x'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
+        const tools = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })) as any).result.tools;
+        const offsetTool = tools.find((t: { name: string }) => t.name === 'offset');
+        expect(offsetTool.inputSchema.properties.faceIds.items.enum).toBeUndefined();
+    });
+});
+
+/** The tools that are one kernel verb, and the kernel verb each runs. */
+const MIRRORS: Record<string, keyof typeof VERB_OPERANDS> = {
+    draw_line: 'draw.line', draw_rectangle: 'draw.rectangle', draw_circle: 'draw.circle', draw_arc: 'draw.arc',
+    offset: 'offset', revolve: 'revolve', loft: 'loft', sweep: 'sweep', skin: 'skin', develop: 'develop', fillet: 'fillet',
+    patch: 'patch', erase: 'erase', transform_entities: 'transformEntities', mark_crease: 'markCrease', fold: 'fold',
+};
+
+/**
+ * The fields a tool may have that its kernel verb's operands do not:
+ * the scene's (`model`, `other`, `dryRun`), the verb's options, and the
+ * few conveniences the tool builds an operand from. Every other field
+ * has the kernel's name.
+ */
+const OWN_FIELDS: Record<string, readonly string[]> = {
+    '*': ['model', 'dryRun'],
+    draw_circle: ['normal'],
+    sweep: ['orientation'],
+    transform_entities: ['translate', 'rotate', 'scale', 'about', 'bend'],
+    fold: ['followMarks'],
+};
+
+/** Every property name a JSON Schema can have, through unions. */
+function propertyNames(schema: any, out = new Set<string>()): Set<string> {
+    if (!schema || typeof schema !== 'object') return out;
+    for (const key of Object.keys(schema.properties ?? {})) out.add(key);
+    for (const branch of [...(schema.anyOf ?? []), ...(schema.oneOf ?? []), ...(schema.allOf ?? [])]) propertyNames(branch, out);
+    return out;
+}
+
+describe('kernel MCP tools name their fields as the kernel does', () => {
+    it('gives each field of a tool that is one verb the name the verb\'s operand has', async () => {
+        const scene = new Scene();
+        const server = createServer({ scene, path: join(tmpdir(), 'kernel-mcp-p'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
+        const tools = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })) as any).result.tools as { name: string; inputSchema: unknown }[];
+        const strays: string[] = [];
+        for (const [tool, verb] of Object.entries(MIRRORS)) {
+            const listed = tools.find((t) => t.name === tool);
+            expect(listed, tool).toBeDefined();
+            const kernel = propertyNames(z.toJSONSchema(VERB_OPERANDS[verb] as z.ZodType, { io: 'input', unrepresentable: 'any' }));
+            const own = new Set([...OWN_FIELDS['*'], ...(OWN_FIELDS[tool] ?? [])]);
+            for (const field of propertyNames(listed!.inputSchema)) {
+                if (!kernel.has(field) && !own.has(field)) strays.push(`${tool}.${field}`);
+            }
+        }
+        expect(strays).toEqual([]);
+    });
+});
+
+
+describe('kernel MCP tools describe every field', () => {
+    it('gives every field, at any depth, a description', async () => {
+        const server = createServer({ scene: new Scene(), path: join(tmpdir(), 'kernel-mcp-d'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
+        const tools = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })) as any).result.tools as { name: string; inputSchema: unknown }[];
+        const bare: string[] = [];
+        const walk = (schema: any, path: string, inBranch: boolean): void => {
+            if (!schema || typeof schema !== 'object') return;
+            for (const [field, s] of Object.entries<any>(schema.properties ?? {})) {
+                const at = `${path}.${field}`;
+                // A shape's own `kind` is named by its value.
+                if (!s.description && !(inBranch && field === 'kind')) bare.push(at);
+                for (const b of [...(s.anyOf ?? []), ...(s.oneOf ?? [])]) walk(b, at, true);
+                if (s.properties) walk(s, at, false);
+                if (s.items?.properties) walk(s.items, `${at}[]`, false);
+            }
+        };
+        for (const t of tools) walk(t.inputSchema, t.name, false);
+        expect(bare).toEqual([]);
     });
 });

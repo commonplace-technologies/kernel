@@ -299,8 +299,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
             : buildCheckedThreeDm(checkThreeDm(ir, builtTol), { objects: STEP_OBJECTS });
     };
     let checked = await build(compose(new Set()));
-    // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them.
-    const refusedFits = new Set((checked.built ?? []).filter((b) => b.status !== 'built' && owner.has(b.id)).map((b) => owner.get(b.id)!));
+    // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them; so
+    // does one that came in open from a closed piece (a face of its fit the STEP reader could lay as nothing).
+    const refusedFits = new Set((checked.built ?? []).filter((b) => owner.has(b.id) && (b.status !== 'built' || (b.open === true && mesh.closed[owner.get(b.id)!]))).map((b) => owner.get(b.id)!));
     if (refusedFits.size) {
         for (const c of refusedFits) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.checker-refused')) });
         checked = await build(compose(refusedFits));
@@ -313,7 +314,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         if (c !== undefined && b.oracleFacetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-checks')) });
         else if (c !== undefined && b.facetedShells) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.shell-refused')) });
         if (b.status !== 'built' || !b.mesh) continue;
-        bodies.push({ id: b.id, name: b.name, model: modelOf(b.mesh), mesh: b.mesh, open: b.open === true });
+        bodies.push({ id: b.id, name: b.name, model: modelOf(b.mesh), open: b.open === true });
         const isFitted = c !== undefined && !b.oracleFacetedShells && !b.facetedShells;
         report.bodies.push({ bodyId: b.id, fitted: isFitted, tolerance: builtTol * toFile });
         // The faces say where they came from, so a later writer does not call them exact.

@@ -26,7 +26,7 @@ import { say } from '../messages/say';
  */
 export interface CombineParams {
     /** The other solid: a model, or the mesh it hides. It is read, never changed. */
-    readonly other: Model | HalfEdgeMesh;
+    readonly other: Model;
     /**
      * Refuse with `exact-refused` where the exact engine refuses, instead
      * of running the BSP fallback (whose answer is kept only where its
@@ -62,7 +62,7 @@ function noMesh<T>(error: unknown): Promise<VerbResult<T, GeneralRefusalCode>> {
     return Promise.resolve({
         ok: false,
         // `activeMesh` throws only this.
-        error: { code: 'unsupported-geometry', message: (error as Error).message },
+        error: { code: 'unsupported-geometry', message: (error as Error).message, kind: 'geometry' },
         notices: [],
         created: { vertices: [], halfEdges: [], faces: [] },
         removed: { vertices: [], halfEdges: [], faces: [] },

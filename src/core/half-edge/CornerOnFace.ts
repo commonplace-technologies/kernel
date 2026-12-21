@@ -22,6 +22,10 @@
  * edges are not all straight, stays where it is. A corner whose face lies
  * wholly in the band of the other face is left to the coplanar overlap.
  *
+ * Each corner put on a face, and each that lies on one exactly, is entered
+ * in the Boolean's coincidence record (ADR-309 D1), which the classifier
+ * reads instead of asking again (D4).
+ *
  * @module
  */
 import { Vector3 } from '../math/linear';
@@ -31,6 +35,7 @@ import { overlappingBoxPairs } from '../math/BoxPairs';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { largestTolerance, loopTolerance, vertexBand, vertexTolerance } from './TouchBand';
+import type { CoincidenceRecord } from '../bsp/CoincidenceRecord';
 
 /** A face's model: the imprint's, read once per Boolean. */
 type ModelOf = (mesh: HalfEdgeMesh, f: Face) => ReturnType<typeof faceModel>;
@@ -131,10 +136,11 @@ function cornerOf(mesh: HalfEdgeMesh, v: Vertex, into: ReadonlyMap<Vertex, HalfE
 /**
  * Put each corner of `own` that lies within the band of a flat face of
  * `other` (inside it, clear of its edges) exactly on it (see the module
- * doc). Changes `own` in place; returns the corners moved.
+ * doc), and enter it in `record` on that face, as a corner already
+ * exactly on one is. Changes `own` in place; returns the corners moved.
  * @internal
  */
-export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol: number, modelOf: ModelOf = ownModel): number {
+export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol: number, modelOf: ModelOf = ownModel, record?: CoincidenceRecord): number {
     const into = new Map<Vertex, HalfEdge[]>();
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     // The widest vertex band of `own` is at most twice its widest trim tube plus its widest tolerance.
@@ -175,13 +181,14 @@ export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol
     for (const [k, v] of verts.entries()) {
         if (near[k].length === 0) continue;
         let corner: ReturnType<typeof cornerOf> | undefined;
-        let best: { q: Vector3; gap: number } | null = null;
+        let best: { q: Vector3; gap: number; face: Face } | null = null;
         for (const j of near[k]) {
             const ff = flats[j];
             const band = tol + vertexBand(v) + ff.tol;
             const off = ff.n.dot(v.position) - ff.d;
             const gap = Math.abs(off);
-            if (gap === 0 || gap > CUT_REACH * band) continue;
+            // A corner exactly on the face is not moved, only recorded there.
+            if (gap > CUT_REACH * band || (gap === 0 && !record)) continue;
             corner ??= cornerOf(own, v, into, modelOf);
             if (!corner) break;
             // Past the band, only a corner pushed in whose every cut would lie too near it to be kept.
@@ -191,9 +198,11 @@ export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol
             const q = v.position.clone().addScaledVector(ff.n, -off);
             if (!inside(ff, q)) continue;
             if (ff.loops.some((loop) => loop.some((p, i) => toSegment(q, p, loop[(i + 1) % loop.length]) <= band))) continue;
-            if (!best || gap < best.gap) best = { q, gap };
+            if (!best || gap < best.gap) best = { q, gap, face: ff.face };
         }
         if (!best || !corner) continue;
+        record?.placeOnFace(v, best.face);
+        if (best.gap === 0) continue;
         v.position.copy(best.q);
         // Its edges' tolerance may cover the move already; a vertex's own is only ever wider than theirs.
         if (best.gap > vertexTolerance(v)) v.tol = best.gap;
@@ -210,16 +219,16 @@ export function snapCornersOntoFaces(own: HalfEdgeMesh, other: HalfEdgeMesh, tol
 
 /**
  * {@link snapCornersOntoFaces} both ways: `a`'s corners onto `b`'s faces,
- * then `b`'s onto `a`'s. `models` holds each face's model as the caller
- * read it; a face of `a` is read again once its corners moved. Returns
- * the corners moved.
+ * then `b`'s onto `a`'s, each entered in `record`. `models` holds each
+ * face's model as the caller read it; a face of `a` is read again once its
+ * corners moved. Returns the corners moved.
  * @internal
  */
-export function snapCornersBothWays(a: HalfEdgeMesh, b: HalfEdgeMesh, tol: number, models: Map<Face, ReturnType<typeof faceModel>>): number {
+export function snapCornersBothWays(a: HalfEdgeMesh, b: HalfEdgeMesh, tol: number, models: Map<Face, ReturnType<typeof faceModel>>, record?: CoincidenceRecord): number {
     const modelOf: ModelOf = (mesh, f) => models.get(f) ?? faceModel(f, { faces: mesh.faces });
-    const movedA = snapCornersOntoFaces(a, b, tol, modelOf);
+    const movedA = snapCornersOntoFaces(a, b, tol, modelOf, record);
     if (movedA > 0) for (const f of a.faces.values()) models.delete(f);
-    return movedA + snapCornersOntoFaces(b, a, tol, modelOf);
+    return movedA + snapCornersOntoFaces(b, a, tol, modelOf, record);
 }
 
 /** Re-index what the moves touched. */

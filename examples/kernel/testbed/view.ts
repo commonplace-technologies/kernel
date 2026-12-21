@@ -1,6 +1,6 @@
 /**
  * The testbed's viewport: plain three.js drawing exactly what the
- * worker sent (`MeshDrawing`, from `kernelTessellation`), meant to be
+ * worker sent (`MeshDrawing`, from `tessellate`), meant to be
  * read and lifted into an app. Z-up. It draws the house Technical display
  * style (`vendor/design-system/render/displayStyles.ts`): the work on the
  * gray field, faces as paper under the paper light (an even floor and a
@@ -11,7 +11,7 @@
  * axis colors, and a scale bar. The camera follows the house navigation
  * law (`navigation.ts`). Hover is local (a raycast on the triangles, a
  * pixel distance to the edges); a click becomes a ray the worker answers
- * with `kernelQuery.pickEdge` / `pickFace`.
+ * with `query(model).pickEdge` / `pickFace`.
  */
 import {
     AmbientLight, BackSide, Box3, BufferAttribute, BufferGeometry, Camera, Color, DirectionalLight, DoubleSide, Float32BufferAttribute,

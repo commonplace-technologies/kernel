@@ -16,8 +16,8 @@ import {
 import type { ReadProgress as ReadProgressImpl } from '@commonplace-technologies/kernel/step-support';
 import { readOnWorker, serveReadsOn } from '@commonplace-technologies/kernel/step-support';
 import type { WorkerScope } from '@commonplace-technologies/kernel/step-support';
-import { exportPlacements, type StepExportSummary, type StepSchema } from './io/step/StepExporter';
-import type { Body, LengthUnit, PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import { exportPlacements, type StepSchema } from './io/step/StepExporter';
+import type { LengthUnit, PlacedModel } from '@commonplace-technologies/kernel/step-support';
 import { placedMesh } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { stepWriteLedger } from './io/step/stepWriteLedger';
@@ -149,11 +149,6 @@ export interface StepWriteResult {
     readonly text: string;
     /** What went into the file exactly, what changed on the way out, and what was left out. */
     readonly ledger: readonly LedgerEntry[];
-    /**
-     * What was written, and how, in counts.
-     * @deprecated Read `ledger`; this field goes in 0.3.0.
-     */
-    readonly summary: StepExportSummary;
 }
 
 /**
@@ -166,7 +161,7 @@ export interface StepWriteResult {
  * @experimental — stable-by target: 2027-Q2
  */
 export function writeStep(
-    bodies: readonly (PlacedModel | Body)[],
+    bodies: readonly PlacedModel[],
     options: StepWriteOptions = {},
 ): StepWriteResult {
     const placements = bodies.map((b) => ({ mesh: placedMesh(b), world: b.matrix ? new Matrix4().fromArray(b.matrix) : new Matrix4() }));
@@ -178,5 +173,5 @@ export function writeStep(
         units: options.units,
         structure: 'flat',
     });
-    return { ok: true, text, ledger: stepWriteLedger(summary, sourced), summary };
+    return { ok: true, text, ledger: stepWriteLedger(summary, sourced) };
 }

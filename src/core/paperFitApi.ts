@@ -9,7 +9,7 @@ import { simplifyTriMesh, type SimplifyRun } from './io/stl/paper/meshSimplify';
 import { checkSimplifyOptions, type SimplifyMeshOptions } from './simplifyMeshApi';
 import type { Developable } from './io/stl/paper/paperSurface';
 import { cross, len, perpendicular, scale, type V3 } from './io/stl/stlMath';
-import type { HalfEdgeMesh, Model } from '@commonplace-technologies/kernel/step-support';
+import type { Model } from '@commonplace-technologies/kernel/step-support';
 import { modelOf } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { toDegrees, withDeprecatedNames, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
@@ -177,11 +177,6 @@ export type PaperFitResult =
         readonly ok: true;
         /** The sheet. */
         readonly model: Model;
-        /**
-         * The sheet's mesh.
-         * @deprecated Read `model`; this field goes in 0.3.0.
-         */
-        readonly mesh: HalfEdgeMesh;
         /** The pieces, each with its surface and triangles. */
         readonly pieces: readonly PaperFitPiece[];
         /** How many faces the sheet has. */
@@ -241,7 +236,7 @@ export type PaperFitResult =
  * @experimental — stable-by target: 2027-Q2
  */
 export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): PaperFitResult {
-    const refuse = (message: string): PaperFitResult => ({ ok: false, error: { code: 'invalid-mesh', message } });
+    const refuse = (message: string): PaperFitResult => ({ ok: false, error: { code: 'invalid-mesh', message, kind: 'geometry' } });
     if (!(options.gap > 0) || !Number.isFinite(options.gap)) throw new RangeError('paperFit: gap must be a positive number');
     if (options.sharpDegrees !== undefined && options.sharpAngle !== undefined) throw new RangeError('paperFit: give sharpDegrees, not also its earlier name sharpAngle');
     if (options.leaveOff !== undefined && options.leaveOff !== 'narrow' && options.leaveOff !== 'nothing') throw new RangeError("paperFit: leaveOff must be 'narrow' or 'nothing'");
@@ -277,12 +272,12 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
         seamCost,
         leaveOff: options.leaveOff ?? 'narrow',
     });
-    if (!fitted.ok) return { ok: false, error: { code: fitted.code, message: fitted.message } };
+    if (!fitted.ok) return { ok: false, error: { code: fitted.code, message: fitted.message, kind: 'geometry' } };
     const run = simplified ? onInput(fitted, simplified, welded) : fitted;
     // The sheet's faces are fitted, and say within what, so a writer does not call them exact.
     markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
     const fit = {
-        ok: true as const, model: modelOf(run.mesh), mesh: run.mesh, faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
+        ok: true as const, model: modelOf(run.mesh), faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
         ...(run.leftOff ? {
             leftOff: {
                 triangles: run.leftOff.triangles, area: run.leftOff.area, splitsSheet: run.leftOff.splitsSheet,

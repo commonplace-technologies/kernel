@@ -5,12 +5,6 @@
   "exports": [
     {
       "entry": "src/kernel/experimental.ts",
-      "names": ["bendRadiusAt", "materialFromSheetStock", "readMaterialLibrary", "sheetStockFromMaterial", "strainLimitAt", "validateMaterial", "MaterialSpec", "SeamSpec", "SeamType", "StockForm", "StrainLimit", "bendMargin", "requiredBendRadius", "validateSheetStock", "BendMargin", "FaceBendCheck", "FaceBendOptions", "FaceTwistCheck", "SheetBuildCheck", "SheetStock", "BuildClass", "checkFaceBend", "checkFaceTwist", "checkMaterialBend", "checkMaterialBuild", "checkMaterialTwist", "checkSheetBuild", "thickenPattern", "FoldDeduction", "PatternMaterial", "ThickPatternResult"],
-      "use": "Import it from `@commonplace-technologies/kernel/fabrication`, where the material, stock and fabrication checks now live together.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
       "names": ["Box3", "Euler", "Line3", "Matrix3", "Matrix4", "Plane", "Quaternion", "Ray", "Sphere", "Vector2", "Vector3"],
       "use": "Import it from `@commonplace-technologies/kernel/math`. Verbs and reads take plain `[x, y, z]`, `{ x, y, z }` or three.js vectors already."
     },
@@ -18,48 +12,6 @@
       "entry": "src/kernel/experimental.ts",
       "names": ["detectSubRegionDispatch", "SubRegionDispatch", "carveSubRegionThroughHost", "extrudeFaceSubRegionBump", "measureSubRegionWallDepth", "SubRegionWallDepth", "subRegionOffset"],
       "use": "Use the `offset` verb, which pushes, pulls and cuts a region inside a face as one undoable step with refusal codes."
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
-      "names": ["kernelQuery"],
-      "use": "Use `query(model)`, which asks the same questions of a `Model`.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
-      "names": ["kernelTessellation"],
-      "use": "Use `tessellate(model)`, which draws a `Model` the same way.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
-      "names": ["Body"],
-      "use": "Use `PlacedModel`: a `Model` and where it stands. Readers hand over `model` beside `mesh`, and writers and view drawings take either.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
-      "names": ["saveMesh", "loadMesh"],
-      "use": "Use `saveModel(model)` and `loadModel(document)`, which write and read the same documents and give a `Model`.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
-      "names": ["computeMassProperties"],
-      "use": "Ask the query: `query(model).massProperties(options)`.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
-      "names": ["meshUnion", "meshDifference", "meshIntersection"],
-      "use": "Use the verbs `unite`, `subtract` and `intersect`, which take the other `Model` as an operand, commit one undoable step and answer with refusal codes.",
-      "removal": "0.3.0"
-    },
-    {
-      "entry": "src/kernel/experimental.ts",
-      "names": ["meshVerbContext", "MeshHostContext"],
-      "use": "Pass the `Model` itself as the verb's subject (`draw.cuboid(model, …)`), and take changes back with `undo(model)` and `redo(model)`. A host that keeps one history for several models passes it to each: `new Model({ history })`.",
-      "removal": "0.3.0"
     },
     {
       "entry": "src/kernel/experimental.ts",
@@ -102,12 +54,5 @@
       "names": ["KernelBoundingBox", "Vec3Target"],
       "use": "Read the model's bounding box with `kernelQuery(mesh).bounds()`: `{ min, max }` as `[x, y, z]` points, or `null` for an empty model."
     }
-  ],
-  "members": {
-    "HalfEdgeMesh": {
-      "file": "core/half-edge/HalfEdgeMesh.d.ts",
-      "keep": ["constructor", "id", "clone"],
-      "use": "Read the mesh through `kernelQuery(mesh)` and change it through the verbs, which keep the undo history, refusal codes and the check after each edit; save and load it with `saveMesh` and `loadMesh`."
-    }
-  }
+  ]
 }

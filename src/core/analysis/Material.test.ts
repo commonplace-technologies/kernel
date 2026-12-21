@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    bendRadiusAt, materialFromSheetStock, materialRoutes, readMaterialLibrary, strainLimitAt, validateMaterialLibrary, validateMaterial,
+    bendRadiusAt, materialFromSheetStock, materialRoutes, strainLimitAt, validateMaterialLibrary, validateMaterial,
     type MaterialSpec,
 } from './Material';
 import { presetStock } from './Material.presets.testutil';
@@ -157,9 +157,5 @@ describe('validateMaterialLibrary', () => {
     it('takes a bare array, and refuses anything else', () => {
         expect(validateMaterialLibrary([cloth]).materials).toHaveLength(1);
         expect(validateMaterialLibrary({ items: [] }).errors[0].index).toBe(-1);
-    });
-
-    it('is still read under its earlier name', () => {
-        expect(readMaterialLibrary([cloth])).toEqual(validateMaterialLibrary([cloth]));
     });
 });

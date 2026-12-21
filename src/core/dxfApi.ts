@@ -7,7 +7,8 @@
  * and export do not load this file.
  */
 import type { PaperModel } from '@commonplace-technologies/kernel/step-support';
-import type { MeshVerbContext } from '@commonplace-technologies/kernel/step-support';
+import type { MeshVerbContext, Model } from '@commonplace-technologies/kernel/step-support';
+import { verbHost } from '@commonplace-technologies/kernel/step-support';
 import type {
     DxfDrawing as DxfDrawingImpl,
     DxfEntity as DxfEntityImpl,
@@ -118,7 +119,7 @@ export function writeDxf(drawing: DxfDrawing): DxfWriteResult {
         const text = writeDxfText(drawing);
         return { ok: true, text, ledger: dxfWriteLedger(drawing) };
     } catch (e) {
-        if (e instanceof DxfUnwritable) return { ok: false, error: { code: 'unwritable', message: e.message } };
+        if (e instanceof DxfUnwritable) return { ok: false, error: { code: 'unwritable', message: e.message, kind: 'geometry' } };
         throw e;
     }
 }
@@ -195,11 +196,6 @@ export type DxfReadResult =
           readonly version: string;
           /** What the read left out: one entry per type of entity, with how many. */
           readonly ledger: readonly LedgerEntry[];
-          /**
-           * How many entities of each type were left out, by type.
-           * @deprecated Read `ledger`; this field goes in 0.3.0.
-           */
-          readonly skipped: Record<string, number>;
       }
     | {
           ok: false;
@@ -242,10 +238,11 @@ export async function readDxf(file: string | Uint8Array, options: {
     ticker.check();
     ticker.progress('parse', 1, 1);
     if (!r.ok) return { ok: false, ...refusalFields('unreadable', r.message) };
-    const ledger: LedgerEntry[] = Object.entries(r.skipped).map(([what, count]) => ({
+    const { skipped, ...read } = r;
+    const ledger: LedgerEntry[] = Object.entries(skipped).map(([what, count]) => ({
         stage: 'adapter', effect: 'lost', subject: what, count, reversible: 'from-source', detail: sentences(say('ledger.read.not-read')),
     }));
-    return { ...r, ledger };
+    return { ...read, ledger };
 }
 
 /** A file's bytes as text: UTF-8 from AutoCAD 2007 (`AC1021`) on, Windows-1252 before. */
@@ -269,8 +266,8 @@ function decode(bytes: Uint8Array): string {
 export type DxfDrawResult = DxfDrawOutcome;
 
 /**
- * Draw a flat drawing (from `readDxf`) into a kernel model, in the plane
- * `z = 0`, in meters, with the kernel's drawing verbs: lines, polylines
+ * Draw a flat drawing (from `readDxf`) into a kernel model as one step of
+ * its history, in the plane `z = 0`, in meters, with the kernel's drawing verbs: lines, polylines
  * (their bulges as arcs), circles, arcs, whole ellipses, and splines of
  * degree 1 to 3 as cubic Béziers. Ends that meet weld and a closed loop
  * becomes a face, as when drawn by hand. `units` says what a unitless
@@ -280,9 +277,9 @@ export type DxfDrawResult = DxfDrawOutcome;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function drawDxf(ctx: MeshVerbContext, drawing: DxfDrawing, options: {
+export function drawDxf(model: Model | MeshVerbContext, drawing: DxfDrawing, options: {
     /** What a unitless drawing is in. Default millimeters. */
     readonly units?: Exclude<DxfUnits, 'unitless'>;
 } = {}): Promise<DxfDrawResult> {
-    return drawDxfDrawing(ctx, drawing, options);
+    return drawDxfDrawing(verbHost(model), drawing, options);
 }

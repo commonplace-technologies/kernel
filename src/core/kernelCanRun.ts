@@ -76,7 +76,7 @@ import { operandFault, operandFaultText } from './kernelOperands';
 export function invalidOperands<T>(issues: readonly { message: string }[]): Promise<VerbResultImpl<T, GeneralRefusalCode>> {
     const none = () => ({ vertices: [], halfEdges: [], faces: [] });
     const message = issues.map((i) => i.message).join(' ');
-    return Promise.resolve({ ok: false, error: { code: 'invalid-operands', message }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [], bodies: [] } });
+    return Promise.resolve({ ok: false, error: { code: 'invalid-operands', message, kind: 'operands' }, notices: [], created: none(), removed: none(), became: { faces: [], halfEdges: [], bodies: [] } });
 }
 
 /** Each verb's own refusal codes, by the name {@link canRun} takes. */

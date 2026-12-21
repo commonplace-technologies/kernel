@@ -11,6 +11,7 @@ import { sampledFallback } from './sampledFallback';
 import { readStep } from './readers/stepReader';
 import { writeStep } from '../../stepApi';
 import type { ImportShell } from './ImportIR';
+import { modelOf } from '../../Model';
 
 const OCCT = 'test-models/import/step/occt';
 const read = (name: string) => readStep(new Uint8Array(readFileSync(`${OCCT}/${name}.step`)));
@@ -55,7 +56,7 @@ describe('a shell built as its fallback', () => {
         expect(faceted.length).toBeGreaterThan(0);
         // The box's flat sides with straight edges are its own exact faces.
         expect(faces.length - faceted.length).toBeGreaterThanOrEqual(4);
-        const out = writeStep([{ mesh: b.mesh! }]);
+        const out = writeStep([{ model: modelOf(b.mesh!) }]);
         const facets = out.ledger.find((e) => e.subject === 'faces' && e.detail.startsWith('Written as the flat facets'));
         expect(facets?.count).toBe(faceted.length);
         const kept = out.ledger.find((e) => e.subject === 'faces' && e.effect === 'kept');

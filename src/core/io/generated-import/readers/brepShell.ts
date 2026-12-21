@@ -33,6 +33,7 @@ import {
     type ImportBezierN, type ImportNurbsCurve,
 } from '../importNurbs';
 import type { ImportNurbsSurface, ImportShell, ImportShellArc, ImportShellTrim, ImportSurfaceFace, Vec3 } from '../ImportIR';
+import { loopCloses, withoutOwnSeams } from './shellSeams';
 import { chainDeviation, cutChain, toShellTrim, turnShellTrim, type TrimChain } from './rhino3dmTrims';
 import { chooseSeamCut, type SeamCutFace, type SeamDir, type SeamPart } from './rhino3dmSeamCut';
 import { isPoleRow, keepPoles, poleToV, reverseU, sideCollapsedAt } from './brepShellPoles';
@@ -125,12 +126,10 @@ export interface ShellInput {
     tol: number;
     /** How far a vertex may lie from a surface's boundary and still be on it. */
     fitTol: number;
-    /**
-     * A curved edge between flat faces only takes its exact curve (its
-     * `nurbs`) too, as one on a trimmed face does, rather than segments.
-     * The STEP reader asks for it; the `.3dm` import does not (yet).
-     */
+    /** A curved edge between flat faces only takes its exact curve (`nurbs`) too, not segments: the STEP reader asks; `.3dm` does not (yet). */
     exactFlatEdges?: boolean;
+    /** Where the assembly stops at one face, that face's index here: a reader may read the rest without it. */
+    stopped?: { face?: number };
 }
 
 const sub = (a: readonly number[], b: readonly number[]): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -292,6 +291,7 @@ type Use = [number, boolean];
 export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fallback'>; segmentedCurvedEdges: number } | null {
     const { edges, edgeEnds, tol, fitTol } = input;
     const faces = [...input.faces];
+    const stopAt = (fi: number): null => { if (input.stopped) input.stopped.face = fi; return null; };
     const V: Vec3[] = input.vertices.map(v3);
 
     // ── the NURBS faces, oriented and cut where they close on themselves
@@ -377,11 +377,11 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         };
         if (closedU) for (let j = 0; j + 1 < vs.length; j++) {
             const a = grid[1][j] === -1 ? null : grid[1][j], b = grid[1][j + 1] === -1 ? null : grid[1][j + 1];
-            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, us[1], (vs[j] + vs[j + 1]) / 2))) return null;
+            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, us[1], (vs[j] + vs[j + 1]) / 2))) return stopAt(fi);
         }
         if (closedV) for (let i = 0; i + 1 < us.length; i++) {
             const a = grid[i][1] === -1 ? null : grid[i][1], b = grid[i + 1][1] === -1 ? null : grid[i + 1][1];
-            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, (us[i] + us[i + 1]) / 2, vs[1]))) return null;
+            if (a === null || b === null || !addCut(a, b, nurbsSurfacePoint(s, (us[i] + us[i + 1]) / 2, vs[1]))) return stopAt(fi);
         }
         // The seam's runs, likewise (its grid points on `u0` or `v0`, the same points as on `u1` or `v1`).
         if (seamU) for (let j = 0; j + 1 < vs.length; j++) {
@@ -645,13 +645,13 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
             if (r.d <= fitTol) on.push({ w, s: r.s });
         }
         on.sort((a, b) => a.s - b.s);
-        if (on.length < 2) return null;
+        if (on.length < 2) return stopAt(p.face);
         const candidates = [...f.loops.flatMap((l) => l.trims.flatMap((t) => (t.edge >= 0 ? runs.get(t.edge)! : []))), ...cutEdges[p.face]];
         const loop: { use: Use; sa: number; sb: number }[] = [];
         for (let k = 0; k < on.length; k++) {
             const a = on[k], b = on[(k + 1) % on.length];
             const sa = a.s, sb = k + 1 < on.length ? b.s : b.s + 4;
-            if (sb - sa < UNIT_ZERO) return null;
+            if (sb - sa < UNIT_ZERO) return stopAt(p.face);
             const g = candidates.find((x) => {
                 const e = G[x];
                 if (!((e.from === a.w && e.to === b.w) || (e.from === b.w && e.to === a.w))) return false;
@@ -660,7 +660,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
                 const s = r.s < sa - PARAM_RESOLUTION ? r.s + 4 : r.s;
                 return s > sa && s < sb;
             });
-            if (g === undefined) return null;
+            if (g === undefined) return stopAt(p.face);
             loop.push({ use: [g, G[g].from !== a.w], sa, sb });
         }
         pieceLoops.push(loop);
@@ -768,50 +768,18 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
     }
     for (const { fi, s, tl } of trimmedLoops) {
         const t = trimmedFace(faces[fi], s, tl, chains, out, fitTol, tol);
-        if (!t) return null;
+        if (!t || !t.loops.every((l) => loopCloses(out, l))) return stopAt(fi);
         out.faces.push({ ...t, ...carried(faces[fi]) });
     }
     for (let k = 0; k < pieces.length; k++) {
         const p = pieces[k], f = faces[p.face];
         const samples = exactSamples(p, f, tol);
         if (!samples) return null;
-        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [expand(pieceLoops[k].map((x) => x.use))], ...carried(f) });
+        const loop = expand(pieceLoops[k].map((x) => x.use));
+        if (!loopCloses(out, loop)) return stopAt(p.face);
+        out.faces.push({ surface: { nurbs: p.s, samples }, loops: [loop], ...carried(f) });
     }
     return { shell: out, segmentedCurvedEdges };
-}
-
-/**
- * A trimmed face with the seam edges it runs both ways in one loop, on no
- * other face, taken out: each such loop parted in two along its seam, the
- * trims' chains with it; `null` when it has none, or a part would be empty.
- * @internal
- */
-export function withoutOwnSeams(f: ShellFaceInput, edgeUses: Map<number, number>): { face: ShellFaceInput; seams: number[] } | null {
-    const seams: number[] = [];
-    type Loop = { outer: boolean; trims: ShellTrim[]; chains: TrimChain[] };
-    const part = (l: Loop): Loop[] | null => {
-        const t = l.trims;
-        for (let i = 0; i < t.length; i++) {
-            if (t[i].edge < 0 || edgeUses.get(t[i].edge) !== 2) continue;
-            const j = t.findIndex((x, k) => k > i && x.edge === t[i].edge && x.rev !== t[i].rev);
-            if (j < 0) continue;
-            seams.push(t[i].edge);
-            const a = { trims: t.slice(i + 1, j), chains: l.chains.slice(i + 1, j) };
-            const b = { trims: [...t.slice(j + 1), ...t.slice(0, i)], chains: [...l.chains.slice(j + 1), ...l.chains.slice(0, i)] };
-            if (!a.trims.length || !b.trims.length) return null;
-            const pa = part({ outer: false, ...a }), pb = part({ outer: l.outer, ...b });
-            return pa && pb ? [...pb, ...pa] : null;
-        }
-        return [l];
-    };
-    const loops: Loop[] = [];
-    for (let li = 0; li < f.loops.length; li++) {
-        const p = part({ ...f.loops[li], chains: f.trimChains![li] });
-        if (!p) return null;
-        loops.push(...p);
-    }
-    if (!seams.length) return null;
-    return { face: { ...f, loops: loops.map(({ outer, trims }) => ({ outer, trims })), trimChains: loops.map((l) => l.chains) }, seams };
 }
 
 /** Grid the exactness check and the oracle's samples are taken on. */

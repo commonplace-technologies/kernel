@@ -24,7 +24,7 @@ import { checkElements } from './ifcElementChecks';
 import { readIfcFile, type IfcStats } from './ifcReader';
 import type { IfcSelect } from './ifcSelect';
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
-import type { Body, PlacedModel } from '@commonplace-technologies/kernel/step-support';
+import type { PlacedModel } from '@commonplace-technologies/kernel/step-support';
 import { modelOf } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { refusalFields } from '@commonplace-technologies/kernel/step-support';
@@ -50,12 +50,12 @@ export interface IfcReadOptions extends ReadControl {
 }
 
 /**
- * One body of an element: a model in meters (and, until 0.3.0, its mesh), and where it stands (a
+ * One body of an element: a model in meters, and where it stands (a
  * column-major 4×4 matrix, its translation in meters). `open` when it is
  * a sheet that does not close.
  * @internal
  */
-export interface IfcBody extends Body, PlacedModel {
+export interface IfcBody extends PlacedModel {
     /** The body's id. */
     readonly id: string;
     /** True when the body is a sheet that does not close. */
@@ -242,7 +242,7 @@ function handOverBuilt(
             const el = elements[i];
             if (early.has(i) || !el.definitions.every((id) => built.has(id))) continue;
             const bodies = el.definitions.map((id): IfcBody => ({
-                id, model: modelOf(built.get(id)!.mesh!), mesh: built.get(id)!.mesh!, open: built.get(id)!.open === true, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                id, model: modelOf(built.get(id)!.mesh!), open: built.get(id)!.open === true, matrix: placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
             }));
             const e: IfcElement = { globalId: el.globalId, ifcClass: el.ifcClass, name: el.name, entity: el.step, bodies, cuts: { made: 0, refused: 0 }, refused: [...el.refused] };
             early.set(i, e);
@@ -472,9 +472,9 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             const t = perHost.get(id);
             if (t) { tally.made += t.made; tally.refused += t.refused; }
             const matrix = placed.get(id) ?? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-            if (b) bodies.push({ id, model: modelOf(b.mesh), mesh: b.mesh, open: b.open, matrix });
+            if (b) bodies.push({ id, model: modelOf(b.mesh), open: b.open, matrix });
             const w = wires.get(id);
-            if (w) bodies.push({ id: `${id}.wires`, model: modelOf(w.mesh), mesh: w.mesh, open: true, matrix, sources: w.sources });
+            if (w) bodies.push({ id: `${id}.wires`, model: modelOf(w.mesh), open: true, matrix, sources: w.sources });
             if (!b && !w && !sweptRefused.has(id)) refused.push(notBuilt.get(id) ?? 'not built');
             refused.push(...(sweptRefused.get(id) ?? []));
         }

@@ -11,6 +11,9 @@ import { addCuboidShell } from './CuboidBuilder';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { MeshHistory } from '../commands/MeshHistory';
 import { loadReplayStep } from '../commands/MeshCommands';
+import { carrierTableToJSON } from './CarrierTable';
+
+const recordOfFace = (mesh: HalfEdgeMesh, f: Face): unknown => (carrierTableToJSON(mesh.records.carriers).carriers as { id: string }[]).find((r) => r.id === mesh.records.carriers.ofFace.get(f.id));
 
 function field(n: number): { mesh: HalfEdgeMesh; history: MeshHistory } {
     const mesh = new HalfEdgeMesh();
@@ -45,6 +48,20 @@ describe('carriers cost what an edit touches', () => {
         }
         expect(same).toBe(before.carriers.size - 1);
         expect(after.carriers.get(moved)).toEqual(before.carriers.get(moved));
+    });
+
+    it('a one-face edit saves the carrier arrays as the last ones with only its records replaced', () => {
+        const { mesh, history } = field(20);
+        const top = tops(mesh)[5];
+        history.execute(raise(mesh, top, 0.5));
+        const was = carrierTableToJSON(mesh.records.carriers) as Record<string, unknown[]>;
+        history.execute(raise(mesh, top, 0.25));
+        const now = carrierTableToJSON(mesh.records.carriers) as Record<string, unknown[]>;
+        const base = (a: unknown[]) => (a as { [k: symbol]: { changed: number[] } | undefined })[Symbol.for('commonplace.checkpoint.base')];
+        expect(base(now.carriers)?.changed).toHaveLength(1);
+        expect(now.carrierOfFace).toBe(was.carrierOfFace);
+        const changed = now.carriers.filter((r, i) => r !== was.carriers[i]);
+        expect(changed).toEqual([recordOfFace(mesh, top)]);
     });
 
     it('moving the root of a class off its plane leaves the rest of the class held by its next eldest', () => {

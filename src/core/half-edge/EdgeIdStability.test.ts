@@ -2,8 +2,12 @@
 // a handle, D3). The edge is named by its smallest half-edge id, and ids
 // sort by when they were drawn, so a later use never takes the name.
 import { describe, expect, it } from 'vitest';
-import { HalfEdgeMesh, draw, kernelQuery, loadKernel, loadMesh, meshVerbContext, saveMesh } from '../../kernel/index';
+import { draw, loadKernel } from '../../kernel/index';
 import { newEntityId, reserveEntityIds, entityIdTag } from './EntityId';
+import { kernelQuery } from './KernelQuery';
+import { loadMesh, saveMesh } from './MeshDocument';
+import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from './HalfEdgeMesh';
 
 const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 

@@ -8,6 +8,14 @@ import { STEP_SEAM_BISECTIONS, STEP_THETA_BULGE_SAMPLES } from '../../../math/to
 import { StepUnsupported } from './stepGeometry';
 
 const TWO_PI = 2 * Math.PI;
+const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
+
+/**
+ * A trim's sample as these read it: its surface parameters (`θ`
+ * unwrapped) and whether it is at a pole.
+ * @internal
+ */
+export interface ThetaSample { theta: number; m: number; pole: boolean }
 
 /**
  * The least and greatest `θ` of a loop's samples.
@@ -121,4 +129,73 @@ export function seamRuns(
         runs.push({ fa, fb, shift: [wrap[0] === undefined ? 0 : -TWO_PI * turn(0, mid[0]), wrap[1] === undefined ? 0 : -TWO_PI * turn(1, mid[1])] });
     }
     return runs;
+}
+
+/**
+ * How far a loop turns about its surface's axis, as its samples run.
+ * @internal
+ */
+export function loopTurn(l: { samples: ThetaSample[][] }): number {
+    let t = 0;
+    for (const run of l.samples) for (let i = 1; i < run.length; i++) t += wrapPi(run[i].theta - run[i - 1].theta);
+    return t;
+}
+
+/**
+ * Whether a trim runs along a parameter line: `θ` fixed (a ruling, a
+ * meridian) or `m` fixed (a circle of latitude).
+ * @internal
+ */
+export function isoOf(q: ThetaSample[], angTol: number, mTol: number): 'theta' | 'm' | null {
+    const firm = q.filter((x) => !x.pole);
+    if (firm.length && firm.every((x) => Math.abs(x.theta - firm[0].theta) <= angTol)) return 'theta';
+    if (q.every((x) => Math.abs(x.m - q[0].m) <= mTol)) return 'm';
+    return null;
+}
+
+/**
+ * θ unwrapped along a loop: continuous along each trim and from one trim
+ * to the next, except at a pole, where the loop runs along the pole's
+ * line in `(u, v)`: at the face's top (`m` above `mMid`) toward smaller
+ * `θ`, at its bottom toward larger (counter-clockwise), a whole turn when
+ * the trims either side are on one meridian. A pole sample takes its
+ * trim's nearest `θ`.
+ * @internal
+ */
+export function unwrapTheta<L extends { samples: ThetaSample[][] }>(l: L, mMid: number, angTol: number): L {
+    const n = l.samples.length;
+    // Start at a trim whose first sample is not at a pole.
+    const s0 = Math.max(0, l.samples.findIndex((run) => !run[0].pole));
+    const order = Array.from({ length: n }, (_, i) => (s0 + i) % n);
+    let prev: ThetaSample | null = null;
+    for (const k of order) {
+        const run = l.samples[k];
+        // Fill a pole sample's θ from its run.
+        const firm = run.findIndex((q) => !q.pole);
+        if (firm < 0) throw new StepUnsupported('pole', 'a trim along a pole');
+        for (let i = 0; i < run.length; i++) {
+            if (!run[i].pole) continue;
+            let best = firm;
+            for (let j = 0; j < run.length; j++) if (!run[j].pole && Math.abs(j - i) < Math.abs(best - i)) best = j;
+            run[i].theta = run[best].theta;
+        }
+        let ref: number;
+        if (prev === null) {
+            ref = run[firm].theta;
+        } else if (prev.pole && run[0].pole) {
+            const top = prev.m > mMid;
+            let d = wrapPi(run[0].theta - prev.theta);
+            if (top) { if (d > angTol) d -= TWO_PI; if (Math.abs(d) <= angTol) d = -TWO_PI; } else { if (d < -angTol) d += TWO_PI; if (Math.abs(d) <= angTol) d = TWO_PI; }
+            ref = prev.theta + d;
+        } else {
+            ref = prev.theta + wrapPi(run[0].theta - prev.theta);
+        }
+        let cur = ref;
+        for (let i = 0; i < run.length; i++) {
+            cur = i === 0 ? ref : cur + wrapPi(run[i].theta - cur);
+            run[i].theta = cur;
+        }
+        prev = run[run.length - 1];
+    }
+    return l;
 }

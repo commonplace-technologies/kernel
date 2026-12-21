@@ -1,11 +1,13 @@
 import { describe, expect, it, beforeAll } from 'vitest';
-import { kernelQuery, loadKernel, loadMesh, paperModel, saveMesh, unfold, validate } from '../../kernel';
+import { loadKernel, paperModel, unfold, validate } from '../../kernel';
 import { Matrix4, Vector3 } from '../math/linear';
 import { gluedSheetDocument, liftedBendSheet } from './GluedSeam.testutil';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { scaleTolerances } from './EntityTolerance';
 import { splitEdge } from './MeshSplitEdge';
 import { vertexGlueGap } from './GluedSeam';
+import { kernelQuery } from './KernelQuery';
+import { loadMesh, saveMesh } from './MeshDocument';
 
 const load = (doc: object): HalfEdgeMesh => {
     const r = loadMesh(doc as never);

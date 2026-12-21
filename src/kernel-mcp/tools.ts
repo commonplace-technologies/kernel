@@ -10,22 +10,19 @@
  */
 import { z } from 'zod';
 import {
-    computeMassProperties,
     draw,
     develop,
     erase,
     fillet,
     fold,
     intersect,
-    kernelQuery,
-    loadMesh,
     loft,
     markCrease,
     move,
     offset,
     patch,
+    query,
     revolve,
-    saveMesh,
     skin,
     subtract,
     sweep,
@@ -33,14 +30,13 @@ import {
     unite,
     toleranceContext,
     validate,
-    type HalfEdgeMesh,
-    type MeshVerbContext,
+    type Model,
     type VerbResult,
 } from '@commonplace-technologies/kernel';
 import { exportObj, exportPaper, exportStep, exportStl } from './exporters';
 import { bezierThrough, placement, type Mat4 } from './geometry';
 import { modelSummary, boundsOf, facesOf, facesOfRaw, round, roundFace, roundV, type FaceInfo } from './read';
-import { MODEL_NAME, UNITS, adoptMesh, entryOf, type Scene, type SceneEntry, type Units } from './scene';
+import { MODEL_NAME, UNITS, type Scene, type Units } from './scene';
 import { defineTool, errorResult, okResult, type ToolDefinition, type ToolResult } from './protocol';
 import { VIEWS, renderImage, type Raster, type Vec3, type ViewName } from './render';
 
@@ -51,12 +47,7 @@ import { VIEWS, renderImage, type Raster, type Vec3, type ViewName } from './ren
  */
 export interface Session {
     /** The open scene. */
-    readonly scene?: Scene;
-    /**
-     * The open scene, by its earlier name.
-     * @deprecated Give `scene`; this field goes in 0.3.0.
-     */
-    readonly model?: Scene;
+    readonly scene: Scene;
     /** The scene file, as answers name it. Exports go beside it. */
     readonly path: string;
     /** Whether the tools may change the scene. When false, only the tools that read and export are offered. */
@@ -74,17 +65,6 @@ export interface Session {
     encodePng: (raster: Raster) => Promise<Uint8Array>;
 }
 
-/** The session's scene, whichever field the host gave it in. */
-export function sceneOf(session: Session): Scene {
-    const scene = session.scene ?? session.model;
-    if (!scene) throw new Error('The session has no scene.');
-    return scene;
-}
-
-/** The models of a scene as the tools hold them, in the order they were made. */
-function entriesOf(scene: Scene): SceneEntry[] {
-    return scene.list().map((m) => entryOf(scene, m.name)!);
-}
 
 /** Bytes as base64, in any host (`btoa` is in browsers and in Node 16 and later). */
 function base64(bytes: Uint8Array): string {
@@ -107,8 +87,8 @@ const existingModel = z.string().min(1).default('main').describe('The model to w
 // --- running an edit ---------------------------------------------------------
 
 /** The ids an edit made and removed, with edges named once (by their canonical id). */
-function idsOf(mesh: HalfEdgeMesh, r: VerbResult<unknown>): Record<string, unknown> {
-    const q = kernelQuery(mesh)!;
+function idsOf(model: Model, r: VerbResult<unknown>): Record<string, unknown> {
+    const q = query(model);
     const edges = (halfEdges: readonly string[], live: boolean): string[] => {
         const set = new Set<string>();
         for (const h of halfEdges) {
@@ -128,22 +108,68 @@ function idsOf(mesh: HalfEdgeMesh, r: VerbResult<unknown>): Record<string, unkno
     };
 }
 
-function noticesOf(r: VerbResult<unknown>): string[] {
-    return (r.notices ?? []).map((n) => (n as { message?: string }).message ?? String(n)).filter((m) => m.length > 0);
+/** The kernel's notices as it gives them: each with its level, code and sentence. */
+function noticesOf(r: VerbResult<unknown>): { level: string; code: string; message: string }[] {
+    return (r.notices ?? []).map((n) => ({ level: n.level, code: n.code, message: n.message }));
 }
 
+/** The kernel's refusal, passed whole: its code, its sentence and every field it carries. */
 function refusal(label: string, r: VerbResult<unknown>): ToolResult {
-    const reason = (r.error?.message ?? 'no reason given').replace(/[.\s]+$/, '');
-    return errorResult(`${label} refused [${r.error?.code ?? 'refused'}]: ${reason}. The model is unchanged.`, {
-        code: r.error?.code ?? 'refused',
-        message: r.error?.message ?? '',
+    const error = r.error ?? { code: 'threw', message: 'The kernel gave no reason.' };
+    const reason = error.message.replace(/[.\s]+$/, '');
+    const notices = noticesOf(r);
+    return errorResult(`${label} refused [${error.code}]: ${reason}. The model is unchanged.`, {
+        ...error,
+        ...(notices.length > 0 ? { notices } : {}),
     });
+}
+
+/** A refusal the scene makes itself (not the kernel's): its code, its sentence and its kind, as the kernel gives its own. */
+function refuse(code: string, message: string, kind: 'operands' | 'reference' | 'geometry'): ToolResult {
+    return errorResult(message, { code, message, kind });
 }
 
 function needModel(scene: Scene, name: string): ToolResult | null {
     if (scene.has(name)) return null;
     const names = scene.list().map((b) => b.name);
-    return errorResult(`There is no model "${name}". Models: ${names.length > 0 ? names.join(', ') : 'none yet'}.`, { code: 'unknown-model' });
+    return errorResult(`There is no model "${name}". Models: ${names.length > 0 ? names.join(', ') : 'none yet'}.`, {
+        code: 'unknown-model', message: `There is no model "${name}".`, kind: 'reference',
+    });
+}
+
+/** The edit tools that are one kernel verb each, and so take `dryRun`. */
+const DRY_RUN_TOOLS: ReadonlySet<string> = new Set([
+    'make_box', 'make_cylinder', 'draw_line', 'draw_rectangle', 'draw_circle', 'draw_arc', 'draw_curve', 'offset', 'revolve',
+    'loft', 'sweep', 'skin', 'develop', 'fillet', 'patch', 'erase', 'unite', 'subtract', 'intersect', 'transform_entities',
+    'mark_crease', 'fold',
+]);
+
+/** The sessions whose current call is a dry run (calls run one at a time; see {@link withDryRun}). */
+const dryRuns = new WeakSet<Session>();
+
+/**
+ * An edit tool that also takes `dryRun`: given true, the kernel runs the
+ * verb on a copy and answers whether it would run, and the scene does
+ * not change.
+ */
+function withDryRun(session: Session, tool: ToolDefinition): ToolDefinition {
+    const input = (tool.input as z.ZodObject).extend({
+        dryRun: z.boolean().optional().describe('Ask whether the edit would run, without making it: the scene does not change.'),
+    });
+    return {
+        ...tool,
+        input,
+        run: async (given) => {
+            const { dryRun, ...operands } = given as { dryRun?: boolean } & Record<string, unknown>;
+            if (!dryRun) return tool.run(operands);
+            dryRuns.add(session);
+            try {
+                return await tool.run(operands);
+            } finally {
+                dryRuns.delete(session);
+            }
+        },
+    };
 }
 
 /**
@@ -155,43 +181,55 @@ async function runVerb(
     label: string,
     name: string,
     make: boolean,
-    verb: (ctx: MeshVerbContext, mesh: HalfEdgeMesh) => Promise<VerbResult<unknown>>,
-    describe?: (value: unknown, mesh: HalfEdgeMesh) => Record<string, unknown>,
+    verb: (model: Model, dry: { readonly dryRun?: true }) => Promise<VerbResult<unknown>>,
+    describe?: (value: unknown, model: Model) => Record<string, unknown>,
 ): Promise<ToolResult> {
-    const scene = sceneOf(session);
+    const { scene } = session;
     if (!make) {
         const missing = needModel(scene, name);
         if (missing) return missing;
     }
+    const dryRun = dryRuns.has(session);
     const r = await scene.step(label, [name], async () => {
-        scene.ensure(name);
-        const model = entryOf(scene, name)!;
-        const result = await verb(model.ctx, model.mesh);
-        return { changed: result.ok, result };
+        const result = await verb(scene.ensure(name).model, dryRun ? { dryRun: true } : {});
+        return { changed: result.ok && !dryRun, result };
     });
     if (!r.ok) return refusal(label, r);
-    const model = entryOf(scene, name)!;
-    const ids = idsOf(model.mesh, r);
+    if (dryRun) {
+        const notices = noticesOf(r);
+        return okResult(`${label}: would run in model "${name}". Nothing changed.`, {
+            model: name, wouldRun: true, ...(notices.length > 0 ? { notices } : {}),
+        });
+    }
+    const { model } = scene.get(name)!;
+    const ids = idsOf(model, r);
     const createdFaces = (ids.created as { faces: string[] }).faces;
     const notices = noticesOf(r);
     return okResult(`${label}: done in model "${name}".`, {
         model: name,
         ...ids,
-        ...(createdFaces.length > 0 && createdFaces.length <= 24 ? { faces: facesOf(model.mesh, createdFaces) } : {}),
-        ...(describe ? describe(r.value, model.mesh) : r.value !== undefined ? { value: r.value } : {}),
+        ...(createdFaces.length > 0 && createdFaces.length <= 24 ? { faces: facesOf(model, createdFaces) } : {}),
+        ...(describe ? describe(r.value, model) : r.value !== undefined ? { value: r.value } : {}),
+        ...(becameOf(r) ?? {}),
         ...(notices.length > 0 ? { notices } : {}),
     });
 }
 
-const curveInput = {
-    controls: z.tuple([vec3, vec3, vec3, vec3]).optional().describe('Four Bézier control points: start, handle, handle, end.'),
-    through: z.tuple([vec3, vec3, vec3, vec3]).optional().describe('Instead of controls: four points the curve passes through, in order, the first and last its ends.'),
-};
+/** What became of the faces and bodies an edit touched, as the kernel says it, when it says anything. */
+function becameOf(r: VerbResult<unknown>): { became: VerbResult<unknown>['became'] } | null {
+    const b = r.became;
+    return b && (b.faces.length > 0 || b.halfEdges.length > 0 || b.bodies.length > 0) ? { became: b } : null;
+}
 
-function controlsOf(input: { controls?: [Vec3, Vec3, Vec3, Vec3]; through?: [Vec3, Vec3, Vec3, Vec3] }): [Vec3, Vec3, Vec3, Vec3] | null {
-    if (input.controls && !input.through) return input.controls;
-    if (input.through && !input.controls) return bezierThrough(input.through);
-    return null;
+const fourPoints = z.tuple([vec3, vec3, vec3, vec3]);
+/** A cubic Bézier curve, by its control points or by four points it passes through: one field, its kind saying which. */
+const curveOf = (what: string) => z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('controls'), points: fourPoints.describe('Four Bézier control points: start, handle, handle, end.') }),
+    z.object({ kind: z.literal('through'), points: fourPoints.describe('Four points the curve passes through, in order, the first and last its ends.') }),
+]).describe(what);
+
+function controlsOf(curve: { kind: 'controls' | 'through'; points: [Vec3, Vec3, Vec3, Vec3] }): [Vec3, Vec3, Vec3, Vec3] {
+    return curve.kind === 'controls' ? curve.points : bezierThrough(curve.points);
 }
 
 const matrixOf = (elements: Mat4) => ({ elements });
@@ -201,10 +239,39 @@ const rotateParam = z.object({
     degrees: z.number().describe('The angle in degrees, right-handed about the axis.'),
 }).describe('A rotation about `about` (default the origin).');
 
+/**
+ * A Boolean between two models, named by its verb: `model` becomes the
+ * result and `other` is left as it was (it names a model the call reads,
+ * never one it removes; delete_model removes one).
+ */
+function booleanTool(name: 'unite' | 'subtract' | 'intersect', title: string, description: string, destructive: boolean): (session: Session) => ToolDefinition {
+    const verb = name === 'unite' ? unite : name === 'subtract' ? subtract : intersect;
+    return (session) => defineTool({
+        name,
+        title,
+        description,
+        input: z.object({
+            model: existingModel.describe('The model that becomes the result.'),
+            other: z.string().min(1).describe('The other model, left as it was.'),
+        }),
+        destructive,
+        run: async ({ model, other }) => {
+            const { scene } = session;
+            const missing = needModel(scene, model) ?? needModel(scene, other);
+            if (missing) return missing;
+            if (model === other) {
+                const message = `A model cannot be ${name === 'unite' ? 'united with' : name === 'subtract' ? 'subtracted from' : 'intersected with'} itself.`;
+                return errorResult(message, { code: 'same-operand', message, kind: 'reference' });
+            }
+            return runVerb(session, title, model, false, (ctx, dry) => verb(ctx, { other: scene.get(other)!.model }, dry));
+        },
+    });
+}
+
 // --- the tools ---------------------------------------------------------------
 
 export function buildTools(session: Session): ToolDefinition[] {
-    const scene = sceneOf(session);
+    const { scene } = session;
     const reads: ToolDefinition[] = [
         defineTool({
             name: 'scene_summary',
@@ -233,18 +300,18 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: existingModel,
                 facing: vec3.optional().describe('Only flat faces whose outward normal is within `withinDegrees` of this direction.'),
-                withinDegrees: z.number().min(0).max(180).default(10),
+                withinDegrees: z.number().min(0).max(180).default(10).describe('How far, in degrees, a face may turn from `facing` and still be listed. Default 10.'),
                 near: vec3.optional().describe('Sort by the distance of each face center from this point, nearest first.'),
-                limit: z.number().int().min(1).max(500).default(60),
+                limit: z.number().int().min(1).max(500).default(60).describe('The most faces to list. Default 60; `total` in the reply counts them all.'),
             }),
             readOnly: true,
             run: async ({ model, facing, withinDegrees, near, limit }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                let faces = facesOfRaw(entryOf(scene, model)!.mesh);
+                let faces = facesOfRaw(scene.get(model)!.model);
                 if (facing) {
                     const l = Math.hypot(...facing);
-                    if (l === 0) return errorResult('`facing` has no length.', { code: 'invalid-input' });
+                    if (l === 0) return refuse('invalid-operands', '`facing` has no length.', 'operands');
                     // The angle between unit normals, with the kernel's angular tolerance as slack.
                     const limit = (withinDegrees * Math.PI) / 180 + toleranceContext.angular;
                     faces = faces.filter((f) => {
@@ -269,18 +336,18 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: existingModel,
                 faceId: id.optional().describe('Only the edges around this face (its holes too).'),
-                wiresOnly: z.boolean().default(false),
-                limit: z.number().int().min(1).max(500).default(80),
+                wiresOnly: z.boolean().default(false).describe('Only wires: edges with no face on either side. Default false.'),
+                limit: z.number().int().min(1).max(500).default(80).describe('The most edges to list. Default 80; `total` in the reply counts them all.'),
             }),
             readOnly: true,
             run: async ({ model, faceId, wiresOnly, limit }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const q = kernelQuery(entryOf(scene, model)!.mesh)!;
+                const q = query(scene.get(model)!.model);
                 let ids: string[];
                 if (faceId) {
                     const f = q.face(faceId);
-                    if (!f) return errorResult(`No face ${faceId} in model "${model}".`, { code: 'unknown-face' });
+                    if (!f) return refuse('unknown-face', `No face ${faceId} in model "${model}".`, 'reference');
                     ids = [...new Set(f.edgeIds.map((e) => q.edgeIdOf(e) ?? e))];
                 } else {
                     ids = q.edgeIds();
@@ -307,12 +374,12 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model, id: eid }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const q = kernelQuery(entryOf(scene, model)!.mesh)!;
+                const q = query(scene.get(model)!.model);
                 const kind = q.kindOf(eid);
-                if (kind === 'face') return okResult(`Face ${eid}.`, { kind, record: q.face(eid), surface: q.faceSurface(eid), geometry: facesOf(entryOf(scene, model)!.mesh, [eid])[0] });
+                if (kind === 'face') return okResult(`Face ${eid}.`, { kind, record: q.face(eid), surface: q.faceSurface(eid), geometry: facesOf(scene.get(model)!.model, [eid])[0] });
                 if (kind === 'edge') return okResult(`Edge ${eid}.`, { kind, record: q.edge(eid), curve: q.edgeCurve(eid), length: q.edgeLength(eid) });
                 if (kind === 'vertex') return okResult(`Vertex ${eid}.`, { kind, record: q.vertex(eid) });
-                return errorResult(`No entity ${eid} in model "${model}".`, { code: 'unknown-id' });
+                return refuse('unknown-entity', `No entity ${eid} in model "${model}".`, 'reference');
             },
         }),
         defineTool({
@@ -329,10 +396,10 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model, from, direction }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const mesh = entryOf(scene, model)!.mesh;
-                const hit = kernelQuery(mesh)!.pickFace(from, direction);
+                const found = scene.get(model)!.model;
+                const hit = query(found).pickFace(from, direction);
                 if (!hit) return okResult('The ray meets no face.', { hit: null });
-                return okResult(`The ray meets face ${hit.faceId}.`, { hit: { faceId: hit.faceId, point: roundV(hit.point), distance: round(hit.distance) }, face: facesOf(mesh, [hit.faceId])[0] });
+                return okResult(`The ray meets face ${hit.faceId}.`, { hit: { faceId: hit.faceId, point: roundV(hit.point), distance: round(hit.distance) }, face: facesOf(found, [hit.faceId])[0] });
             },
         }),
         defineTool({
@@ -344,9 +411,10 @@ export function buildTools(session: Session): ToolDefinition[] {
             run: async ({ model }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const mesh = entryOf(scene, model)!.mesh;
-                const mass = computeMassProperties(mesh);
-                const check = validate(mesh, { expectClosed: mass.closed });
+                const found = scene.get(model)!.model;
+                const mass = query(found).massProperties();
+                if (!mass) return errorResult('The measuring module is still loading; try again.', { code: 'failed' });
+                const check = validate(found, { expectClosed: mass.closed });
                 return okResult(`Model "${model}": ${mass.closed ? `closed solid, volume ${round(mass.volume)}` : 'open (a sheet or wires)'}, `
                     + `${check.ok ? 'valid' : `${check.problems.length} validator problem(s)`}.`, {
                     closed: mass.closed,
@@ -354,7 +422,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                     area: round(mass.area),
                     centroid: mass.closed ? roundV(mass.centroid) : roundV(mass.areaCentroid),
                     shells: mass.shells.length,
-                    bounds: boundsOf(mesh),
+                    bounds: boundsOf(found),
                     valid: check.ok,
                     problems: check.problems.slice(0, 10).map((p) => p.message),
                     units: scene.units,
@@ -371,11 +439,11 @@ export function buildTools(session: Session): ToolDefinition[] {
                     .describe('iso looks from the front right, above; top looks down; front looks along +Y.'),
                 direction: vec3.optional().describe('Instead of `view`: the direction the camera looks along.'),
                 models: z.array(z.string()).optional().describe('Only these models. Default all.'),
-                size: z.number().int().min(128).max(1600).default(640),
+                size: z.number().int().min(128).max(1600).default(640).describe('The width and height of the picture, in pixels. Default 640.'),
             }),
             readOnly: true,
             run: async ({ view, direction, models, size }) => {
-                const chosen = entriesOf(scene).filter((b) => !models || models.includes(b.name));
+                const chosen = scene.list().filter((b) => !models || models.includes(b.name));
                 const raster = renderImage(chosen, { direction: direction ?? [...VIEWS[view]] as Vec3, size });
                 if (!raster) return okResult('There is nothing to draw yet.');
                 const png = await session.encodePng(raster);
@@ -405,10 +473,10 @@ export function buildTools(session: Session): ToolDefinition[] {
                 corner: point('The corner with the smallest x, y and z'),
                 size: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]).describe('[width along x, depth along y, height along z].'),
             }),
-            run: ({ model, corner: c, size: [w, d, h] }) => runVerb(session, 'Box', model, true, (ctx) => draw.cuboid(ctx, {
+            run: ({ model, corner: c, size: [w, d, h] }) => runVerb(session, 'Box', model, true, (ctx, dry) => draw.cuboid(ctx, {
                 base: { kind: 'rectangle', corners: [c, [c[0] + w, c[1], c[2]], [c[0] + w, c[1] + d, c[2]], [c[0], c[1] + d, c[2]]] },
                 height: h,
-            })),
+            }, dry)),
         }),
         defineTool({
             name: 'make_cylinder',
@@ -417,14 +485,14 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: modelName,
                 center: point('The center of the base'),
-                radius: z.number().positive(),
-                height: z.number().positive(),
+                radius: z.number().positive().describe('The radius, in scene units.'),
+                height: z.number().positive().describe('The height along the axis, in scene units.'),
                 axis: vec3.default([0, 0, 1]).describe('The direction the cylinder rises along. Default up, [0, 0, 1].'),
                 sweepDegrees: z.number().gt(0).max(360).default(360).describe('Less than 360 makes a wedge.'),
             }),
             run: ({ model, center, radius, height, axis, sweepDegrees }) => {
                 const l = Math.hypot(...axis);
-                if (l < 1e-12) return Promise.resolve(errorResult('The axis has no length.', { code: 'invalid-input' }));
+                if (l < 1e-12) return Promise.resolve(errorResult('The axis has no length.', { code: 'invalid-operands', message: 'The axis has no length.', kind: 'operands' }));
                 const n: Vec3 = [axis[0] / l, axis[1] / l, axis[2] / l];
                 const helper: Vec3 = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
                 // A direction square to the axis, for the rim point.
@@ -432,10 +500,10 @@ export function buildTools(session: Session): ToolDefinition[] {
                 const ul = Math.hypot(...u);
                 u = [u[0] / ul, u[1] / ul, u[2] / ul];
                 const rim: Vec3 = [center[0] + radius * u[0], center[1] + radius * u[1], center[2] + radius * u[2]];
-                return runVerb(session, 'Cylinder', model, true, (ctx) => draw.cuboid(ctx, {
+                return runVerb(session, 'Cylinder', model, true, (ctx, dry) => draw.cuboid(ctx, {
                     base: { kind: 'sector', center, rim, normal: n, sweepDegrees },
                     height,
-                }));
+                }, dry));
             },
         }),
         defineTool({
@@ -448,11 +516,11 @@ export function buildTools(session: Session): ToolDefinition[] {
                 model: modelName,
                 points: z.array(vec3).min(2).describe('The points in order, [x, y, z] in scene units.'),
                 closed: z.boolean().default(false).describe('Join the last point back to the first (at least three points).'),
-                onFaceId: id.optional().describe('A curved face to draw on (a cylinder wall, a ruled face); the points must lie on it.'),
+                surfaceHostFaceId: id.optional().describe('A curved face to draw on (a cylinder wall, a ruled face); the points must lie on it.'),
             }),
-            run: ({ model, points, closed, onFaceId }) => runVerb(session, 'Line', model, true, (ctx) => draw.line(ctx, {
-                points, closed, ...(onFaceId ? { surfaceHostFaceId: onFaceId } : {}),
-            }), (value) => ({ vertexIds: (value as { vertexIds?: string[] } | undefined)?.vertexIds })),
+            run: ({ model, points, closed, surfaceHostFaceId }) => runVerb(session, 'Line', model, true, (ctx, dry) => draw.line(ctx, {
+                points, closed, ...(surfaceHostFaceId ? { surfaceHostFaceId } : {}),
+            }, dry), (value) => ({ vertexIds: (value as { vertexIds?: string[] } | undefined)?.vertexIds })),
         }),
         defineTool({
             name: 'draw_rectangle',
@@ -460,41 +528,37 @@ export function buildTools(session: Session): ToolDefinition[] {
             description: 'A rectangular face from its four corners in order (its sides must meet at right angles). Drawn on a '
                 + 'face, it divides that face: then push the new face with offset.',
             input: z.object({ model: modelName, corners: z.tuple([vec3, vec3, vec3, vec3]).describe('The corners in order around it.') }),
-            run: ({ model, corners }) => runVerb(session, 'Rectangle', model, true, (ctx) => draw.rectangle(ctx, { corners })),
+            run: ({ model, corners }) => runVerb(session, 'Rectangle', model, true, (ctx, dry) => draw.rectangle(ctx, { corners }, dry)),
         }),
         defineTool({
             name: 'draw_circle',
             title: 'Draw a circle',
-            description: 'A circular face. With `onFaceId` it is drawn on that face (flat or a curved wall) and divides it, '
+            description: 'A circular face. With `hostFaceId` it is drawn on that face (flat or a curved wall) and divides it, '
                 + 'ready to push into a hole or a boss.',
             input: z.object({
                 model: modelName,
                 center: point('The center'),
-                radius: z.number().positive(),
+                radius: z.number().positive().describe('The radius, in scene units.'),
                 normal: vec3.default([0, 0, 1]).describe("The circle's plane normal. Ignored on a face, which gives the plane."),
-                onFaceId: id.optional().describe('A face to draw on: the center must lie on it.'),
+                hostFaceId: id.optional().describe('A face to draw on: the center must lie on it.'),
             }),
-            run: ({ model, center, radius, normal, onFaceId }) => runVerb(session, 'Circle', model, true, (ctx) => draw.circle(ctx, {
-                center, radius, ...(onFaceId ? { hostFaceId: onFaceId } : { normal }),
-            })),
+            run: ({ model, center, radius, normal, hostFaceId }) => runVerb(session, 'Circle', model, true, (ctx, dry) => draw.circle(ctx, {
+                center, radius, ...(hostFaceId ? { hostFaceId } : { normal }),
+            }, dry)),
         }),
         defineTool({
             name: 'draw_arc',
             title: 'Draw an arc',
             description: 'A circular arc through three points: a wire, for paths, rails and profiles.',
             input: z.object({ model: modelName, start: point('The start'), through: point('A point between the ends'), end: point('The end') }),
-            run: ({ model, start, through, end }) => runVerb(session, 'Arc', model, true, (ctx) => draw.arc(ctx, { start, through, end })),
+            run: ({ model, start, through, end }) => runVerb(session, 'Arc', model, true, (ctx, dry) => draw.arc(ctx, { start, through, end }, dry)),
         }),
         defineTool({
             name: 'draw_curve',
             title: 'Draw a curve',
             description: 'A cubic Bézier curve, from four control points or four points it passes through: a wire, for rails and paths.',
-            input: z.object({ model: modelName, ...curveInput }),
-            run: ({ model, ...input }) => {
-                const controls = controlsOf(input);
-                if (!controls) return Promise.resolve(errorResult('Give controls or through, one of them.', { code: 'invalid-input' }));
-                return runVerb(session, 'Curve', model, true, (ctx) => draw.curve(ctx, { controls }));
-            },
+            input: z.object({ model: modelName, curve: curveOf('The curve.') }),
+            run: ({ model, curve }) => runVerb(session, 'Curve', model, true, (ctx, dry) => draw.curve(ctx, { controls: controlsOf(curve) }, dry)),
         }),
         defineTool({
             name: 'offset',
@@ -506,7 +570,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'sweep loose edges or vertices by a vector into faces or edges.',
             input: z.object({
                 model: existingModel,
-                mode: z.enum(['push', 'move', 'wall', 'inset', 'chain', 'group', 'ladder']).default('push'),
+                mode: z.enum(['push', 'move', 'wall', 'inset', 'chain', 'group', 'ladder']).default('push').describe('Which offset: see the tool description. Default push.'),
                 faceIds: z.array(id).optional().describe('push and inset: exactly one face; move and wall: one or more.'),
                 edgeIds: z.array(id).optional().describe('chain: the chain; group: loose edges; ladder: one edge.'),
                 vertexIds: z.array(id).optional().describe('group: loose vertices; ladder: one vertex.'),
@@ -515,7 +579,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 shear: vec3.optional().describe('push only: also slide the moved face by this vector in its plane, so the walls lean.'),
                 toward: vec3.optional().describe('chain only: a point on the side to offset to.'),
             }),
-            run: ({ model, ...params }) => runVerb(session, `Offset (${params.mode})`, model, false, (ctx) => offset(ctx, params)),
+            run: ({ model, ...params }) => runVerb(session, `Offset (${params.mode})`, model, false, (ctx, dry) => offset(ctx, params, dry)),
         }),
         defineTool({
             name: 'revolve',
@@ -524,17 +588,14 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'base); an open chain of wires makes a shell (a dome). The profile must lie on one side of the axis.',
             input: z.object({
                 model: existingModel,
-                profileFaceId: id.optional().describe('A face to revolve (give this or wireEdgeIds).'),
-                wireEdgeIds: z.array(id).optional().describe('The edges of an open chain of wires to revolve.'),
-                axisFrom: point('A point on the axis'),
-                axisTo: point('A second point on the axis'),
-                degrees: z.number().gt(0).max(360).default(360),
+                profile: z.discriminatedUnion('kind', [
+                    z.object({ kind: z.literal('face'), faceId: id.describe('The face to revolve.') }),
+                    z.object({ kind: z.literal('wire'), edgeIds: z.array(id).min(1).describe('The edges of an open chain of wires.') }),
+                ]).describe('What to revolve: a face, or an open chain of wires.'),
+                axis: z.object({ from: point('A point on the axis'), to: point('A second point on the axis') }).describe('The axis, through two points.'),
+                degrees: z.number().gt(0).max(360).default(360).describe('How far to turn, in degrees, right-handed about the axis from `from` to `to`. Default 360, a closed solid.'),
             }),
-            run: ({ model, profileFaceId, wireEdgeIds, axisFrom, axisTo, degrees }) => {
-                if (!profileFaceId === !wireEdgeIds) return Promise.resolve(errorResult('Give profileFaceId or wireEdgeIds, one of them.', { code: 'invalid-input' }));
-                const profile = profileFaceId ? { kind: 'face' as const, faceId: profileFaceId } : { kind: 'wire' as const, edgeIds: wireEdgeIds! };
-                return runVerb(session, 'Revolve', model, false, (ctx) => revolve(ctx, { profile, axis: { from: axisFrom, to: axisTo }, degrees }));
-            },
+            run: ({ model, profile, axis, degrees }) => runVerb(session, 'Revolve', model, false, (ctx, dry) => revolve(ctx, { profile, axis, degrees }, dry)),
         }),
         defineTool({
             name: 'loft',
@@ -543,13 +604,13 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'The target faces are consumed; the source stays as the bottom.',
             input: z.object({
                 model: existingModel,
-                sourceFaceId: id,
-                targetFaceIds: z.array(id).min(1),
+                sourceFaceId: id.describe('The first profile: a flat face, which stays as the bottom.'),
+                targetFaceIds: z.array(id).min(1).describe('The profiles to loft through, in order: flat faces, consumed by the loft.'),
                 railEdgeIds: z.array(id).optional().describe('Guide rails: loose edges from a source corner to the matching last-target corner.'),
             }),
-            run: ({ model, sourceFaceId, targetFaceIds, railEdgeIds }) => runVerb(session, 'Loft', model, false, (ctx) => loft(ctx, {
+            run: ({ model, sourceFaceId, targetFaceIds, railEdgeIds }) => runVerb(session, 'Loft', model, false, (ctx, dry) => loft(ctx, {
                 sourceFaceId, targetFaceIds, ...(railEdgeIds ? { railEdgeIds } : {}),
-            })),
+            }, dry)),
         }),
         defineTool({
             name: 'sweep',
@@ -558,19 +619,19 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'handrail, a molding, a pipe. The path is consumed.',
             input: z.object({
                 model: existingModel,
-                profileFaceId: id,
+                profileFaceId: id.describe('The profile: a flat face.'),
                 pathEdgeIds: z.array(id).min(1).describe("The path's edges, any order."),
                 orientation: z.enum(['follow', 'keep']).default('follow').describe('follow turns the profile with the path; keep does not.'),
             }),
-            run: ({ model, orientation, ...params }) => runVerb(session, 'Sweep', model, false, (ctx) => sweep(ctx, params, { orientation })),
+            run: ({ model, orientation, ...params }) => runVerb(session, 'Sweep', model, false, (ctx, dry) => sweep(ctx, params, { ...dry, orientation })),
         }),
         defineTool({
             name: 'skin',
             title: 'Skin between two edges',
             description: 'The ruled face between two edges (rails): a paper surface, made of straight lines from one rail to the '
                 + 'other. Two curves drawn with draw_curve make a curved sheet.',
-            input: z.object({ model: existingModel, railA: id.describe('The first edge.'), railB: id.describe('The second edge.') }),
-            run: ({ model, railA, railB }) => runVerb(session, 'Skin', model, false, (ctx) => skin(ctx, { firstRailEdgeId: railA, secondRailEdgeId: railB })),
+            input: z.object({ model: existingModel, firstRailEdgeId: id.describe('The first edge.'), secondRailEdgeId: id.describe('The second edge.') }),
+            run: ({ model, firstRailEdgeId, secondRailEdgeId }) => runVerb(session, 'Skin', model, false, (ctx, dry) => skin(ctx, { firstRailEdgeId, secondRailEdgeId }, dry)),
         }),
         defineTool({
             name: 'develop',
@@ -580,18 +641,13 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'with offset mode wall or push; lay it flat with export_paper_pattern.',
             input: z.object({
                 model: modelName,
-                rail: z.tuple([vec3, vec3, vec3, vec3]).optional().describe("The rail's four Bézier control points."),
-                railThrough: z.tuple([vec3, vec3, vec3, vec3]).optional().describe('Instead of rail: four points the rail passes through, its ends first and last.'),
+                rail: curveOf('The rail.'),
                 family: z.discriminatedUnion('kind', [
                     z.object({ kind: z.literal('cylindrical'), offset: vec3.describe('The ruling vector: the far edge is the rail moved by it.') }),
-                    z.object({ kind: z.literal('conic'), apex: vec3, scale: z.number().describe('Scale about the apex taking the rail to its partner; not 0 or 1.') }),
-                ]),
+                    z.object({ kind: z.literal('conic'), apex: vec3.describe('The point every ruling passes through.'), scale: z.number().describe('Scale about the apex taking the rail to its partner; not 0 or 1.') }),
+                ]).describe('How the rulings run: cylindrical (all parallel) or conic (all through one apex).'),
             }),
-            run: ({ model, rail, railThrough, family }) => {
-                const controls = controlsOf({ controls: rail, through: railThrough });
-                if (!controls) return Promise.resolve(errorResult('Give rail or railThrough, one of them.', { code: 'invalid-input' }));
-                return runVerb(session, 'Develop', model, true, (ctx) => develop(ctx, { rail: controls, family }));
-            },
+            run: ({ model, rail, family }) => runVerb(session, 'Develop', model, true, (ctx, dry) => develop(ctx, { rail: controlsOf(rail), family }, dry)),
         }),
         defineTool({
             name: 'fillet',
@@ -600,61 +656,38 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'lines (firstEdgeId and secondEdgeId), at a radius.',
             input: z.object({
                 model: existingModel,
-                edgeId: id.optional(),
-                firstEdgeId: id.optional(),
-                secondEdgeId: id.optional(),
-                radius: z.number().positive(),
+                edgeId: id.optional().describe('A straight edge between two flat faces of a solid, to round.'),
+                firstEdgeId: id.optional().describe('Instead of edgeId: the first of two straight lines meeting at a corner, to round the corner between them.'),
+                secondEdgeId: id.optional().describe('With firstEdgeId: the second line.'),
+                radius: z.number().positive().describe('The radius of the round, in scene units.'),
             }),
             run: ({ model, edgeId, firstEdgeId, secondEdgeId, radius }) => {
-                if (edgeId) return runVerb(session, 'Fillet', model, false, (ctx) => fillet(ctx, { edgeId, radius }));
-                if (firstEdgeId && secondEdgeId) return runVerb(session, 'Fillet', model, false, (ctx) => fillet(ctx, { firstEdgeId, secondEdgeId, radius }));
-                return Promise.resolve(errorResult('Give edgeId, or firstEdgeId and secondEdgeId.', { code: 'invalid-input' }));
+                if (edgeId) return runVerb(session, 'Fillet', model, false, (ctx, dry) => fillet(ctx, { edgeId, radius }, dry));
+                if (firstEdgeId && secondEdgeId) return runVerb(session, 'Fillet', model, false, (ctx, dry) => fillet(ctx, { firstEdgeId, secondEdgeId, radius }, dry));
+                return Promise.resolve(errorResult('Give edgeId, or firstEdgeId and secondEdgeId.', {
+                    code: 'invalid-operands', message: 'Give edgeId, or firstEdgeId and secondEdgeId.', kind: 'operands',
+                }));
             },
         }),
         defineTool({
             name: 'patch',
             title: 'Fill an opening',
             description: 'Fill a closed loop of edges with a face (e.g. after erasing a face, or across a loop of drawn curves).',
-            input: z.object({ model: existingModel, edgeIds: z.array(id).min(1) }),
-            run: ({ model, edgeIds }) => runVerb(session, 'Patch', model, false, (ctx) => patch(ctx, { edgeIds })),
+            input: z.object({ model: existingModel, edgeIds: z.array(id).min(1).describe('The edges of one closed loop, any order.') }),
+            run: ({ model, edgeIds }) => runVerb(session, 'Patch', model, false, (ctx, dry) => patch(ctx, { edgeIds }, dry)),
         }),
         defineTool({
             name: 'erase',
             title: 'Erase',
             description: 'Erase faces, edges or vertices. Erasing a face of a solid leaves an opening; erasing an edge between '
                 + 'two coplanar faces merges them.',
-            input: z.object({ model: existingModel, ids: z.array(id).min(1) }),
-            run: ({ model, ids }) => runVerb(session, 'Erase', model, false, (ctx) => erase(ctx, { entityIds: ids })),
+            input: z.object({ model: existingModel, entityIds: z.array(id).min(1).describe('The faces, edges and vertices to erase.') }),
+            destructive: true,
+            run: ({ model, entityIds }) => runVerb(session, 'Erase', model, false, (ctx, dry) => erase(ctx, { entityIds }, dry)),
         }),
-        defineTool({
-            name: 'combine',
-            title: 'Boolean',
-            description: 'Unite, subtract or intersect two models: `model` becomes the result and `other` is used up (unless '
-                + 'keepOther). To cut a hole, make the cutter in its own model (e.g. make_cylinder with model "cutter") and subtract it.',
-            input: z.object({
-                op: z.enum(['unite', 'subtract', 'intersect']),
-                model: existingModel.describe('The model that becomes the result.'),
-                other: z.string().min(1).describe('The other model.'),
-                keepOther: z.boolean().default(false),
-            }),
-            run: async ({ op, model, other, keepOther }) => {
-                const missing = needModel(scene, model) ?? needModel(scene, other);
-                if (missing) return missing;
-                if (model === other) return errorResult('A model cannot be combined with itself.', { code: 'same-operand' });
-                const verb = op === 'unite' ? unite : op === 'subtract' ? subtract : intersect;
-                const label = op === 'unite' ? 'Unite' : op === 'subtract' ? 'Subtract' : 'Intersect';
-                const r = await scene.step(label, [model, other], async () => {
-                    const result = await verb(entryOf(scene, model)!.ctx, { other: entryOf(scene, other)!.mesh });
-                    if (result.ok && !keepOther) scene.remove(other);
-                    return { changed: result.ok, result };
-                });
-                if (!r.ok) return refusal(label, r);
-                return okResult(`${label}: done; "${model}" is the result${keepOther ? '' : `, "${other}" is used up`}.`, {
-                    engine: (r.value as { engine?: string } | undefined)?.engine,
-                    model: modelSummary(scene, model),
-                });
-            },
-        }),
+        booleanTool('unite', 'Unite', 'Join `other` into `model`: `model` becomes the union. `other` stays as it was; delete it with delete_model when it is no longer wanted.', false)(session),
+        booleanTool('subtract', 'Subtract', 'Cut `other` out of `model`: `model` becomes what is left. `other` stays as it was. To cut a hole, make the cutter in its own model (e.g. make_cylinder with model "cutter"), subtract it, then delete it with delete_model.', true)(session),
+        booleanTool('intersect', 'Intersect', 'Keep only what `model` and `other` share: `model` becomes the common part. `other` stays as it was.', true)(session),
         defineTool({
             name: 'transform_model',
             title: 'Move, turn or copy a model',
@@ -662,7 +695,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'model and the original stays (for repeating elements: columns, fins, panels).',
             input: z.object({
                 model: existingModel,
-                translate: vec3.optional(),
+                translate: vec3.optional().describe('How far to move, [x, y, z] in scene units, after any rotation.'),
                 rotate: rotateParam.optional(),
                 about: vec3.optional().describe('The point the rotation turns about. Default the origin.'),
                 copyTo: z.string().regex(MODEL_NAME).optional().describe('Make the result a new model with this name.'),
@@ -671,13 +704,14 @@ export function buildTools(session: Session): ToolDefinition[] {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
                 const m = placement({ translate, rotate, about });
-                if (!copyTo) return runVerb(session, 'Move model', model, false, (ctx) => move(ctx, { matrix: matrixOf(m) }));
-                if (scene.has(copyTo)) return errorResult(`There is already a model "${copyTo}".`, { code: 'model-exists' });
-                const copied = loadMesh(saveMesh(entryOf(scene, model)!.mesh), { tolerances: 'keep' });
-                if (!copied.ok) return errorResult(`Could not copy: ${copied.error.message}`, { code: 'failed' });
+                if (!copyTo) return runVerb(session, 'Move model', model, false, (ctx, dry) => move(ctx, { matrix: matrixOf(m) }, dry));
+                if (scene.has(copyTo)) return errorResult(`There is already a model "${copyTo}".`, {
+                    code: 'model-exists', message: `There is already a model "${copyTo}".`, kind: 'reference',
+                });
+                const copied = scene.get(model)!.model.clone();
                 const r = await scene.step('Copy model', [copyTo], async () => {
-                    const made = adoptMesh(scene, copyTo, copied.mesh);
-                    const result = await move(made.ctx, { matrix: matrixOf(m) });
+                    const made = scene.adopt(copyTo, copied);
+                    const result = await move(made.model, { matrix: matrixOf(m) });
                     return { changed: result.ok, result };
                 });
                 if (!r.ok) return refusal('Copy model', r);
@@ -692,17 +726,17 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'or scale it about its center to taper it.',
             input: z.object({
                 model: existingModel,
-                ids: z.array(id).min(1),
-                translate: vec3.optional(),
+                entityIds: z.array(id).min(1).describe('The faces, edges and vertices to move.'),
+                translate: vec3.optional().describe('How far to move, [x, y, z] in scene units, after any rotation and scale.'),
                 rotate: rotateParam.optional(),
-                scale: z.union([z.number().positive(), z.tuple([z.number().positive(), z.number().positive(), z.number().positive()])]).optional(),
+                scale: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]).optional()
+                    .describe('Scale factors along x, y and z, [s, s, s] to scale evenly.'),
                 about: vec3.optional().describe('The point rotation and scale are about. Default the origin.'),
                 bend: z.enum(['twist', 'flat', 'fold']).default('twist').describe('What a flat face that would bend does: twist (ruled), flat (neighbors re-solve), fold (creased).'),
             }),
-            run: ({ model, ids, translate, rotate, scale, about, bend }) => {
-                const s: Vec3 | undefined = scale === undefined ? undefined : typeof scale === 'number' ? [scale, scale, scale] : scale;
-                const m = placement({ translate, rotate, scale: s, about });
-                return runVerb(session, 'Transform', model, false, (ctx) => transformEntities(ctx, { entityIds: ids, matrix: matrixOf(m) }, { bend }));
+            run: ({ model, entityIds, translate, rotate, scale, about, bend }) => {
+                const m = placement({ translate, rotate, scale, about });
+                return runVerb(session, 'Transform', model, false, (ctx, dry) => transformEntities(ctx, { entityIds, matrix: matrixOf(m) }, { ...dry, bend }));
             },
         }),
         defineTool({
@@ -711,11 +745,11 @@ export function buildTools(session: Session): ToolDefinition[] {
             description: 'Mark edges between faces as mountain or valley folds (with an optional fold angle), or clear them (none).',
             input: z.object({
                 model: existingModel,
-                edgeIds: z.array(id).min(1),
-                kind: z.enum(['mountain', 'valley', 'none']),
-                degrees: z.number().optional(),
+                edgeIds: z.array(id).min(1).describe('The edges to mark: each between two faces.'),
+                kind: z.enum(['mountain', 'valley', 'none']).describe('mountain or valley marks a fold; none clears the mark.'),
+                degrees: z.number().optional().describe('The fold angle to mark, in degrees: how far the faces turn from flat.'),
             }),
-            run: ({ model, edgeIds, kind, degrees }) => runVerb(session, 'Mark crease', model, false, (ctx) => markCrease(ctx, { edgeIds, kind, ...(degrees !== undefined ? { degrees } : {}) })),
+            run: ({ model, edgeIds, kind, degrees }) => runVerb(session, 'Mark crease', model, false, (ctx, dry) => markCrease(ctx, { edgeIds, kind, ...(degrees !== undefined ? { degrees } : {}) }, dry)),
         }),
         defineTool({
             name: 'fold',
@@ -726,20 +760,20 @@ export function buildTools(session: Session): ToolDefinition[] {
                 model: existingModel,
                 faceIds: z.array(id).min(1).describe('The faces of the sheet to fold.'),
                 groundFaceId: id.optional().describe('The face that stays put.'),
-                angles: z.array(z.object({ edgeId: id, degrees: z.number() })).optional(),
+                angles: z.array(z.object({ edgeId: id.describe('A crease of the sheet.'), degrees: z.number().describe('Its fold angle, in degrees from flat.') })).optional().describe('The angle to fold each crease to, in degrees from flat. Creases left out stay as they are.'),
                 followMarks: z.boolean().optional().describe('Fold every marked crease to its marked angle.'),
                 progress: z.number().min(0).max(1).optional().describe('How far through the fold, 0 to 1. Default 1.'),
             }),
             // Following the marks needs a progress to fold to: all the way, unless asked otherwise.
-            run: ({ model, followMarks, ...params }) => runVerb(session, 'Fold', model, false, (ctx) => fold(ctx, {
+            run: ({ model, followMarks, ...params }) => runVerb(session, 'Fold', model, false, (ctx, dry) => fold(ctx, {
                 ...params, ...(params.progress === undefined && !params.angles ? { progress: 1 } : {}),
-            }, { followMarks })),
+            }, { ...dry, followMarks })),
         }),
         defineTool({
             name: 'delete_model',
             title: 'Delete a model',
             description: 'Remove a whole model. Undo brings it back.',
-            input: z.object({ model: z.string().min(1) }),
+            input: z.object({ model: z.string().min(1).describe('The model to delete.') }),
             destructive: true,
             run: async ({ model }) => {
                 const missing = needModel(scene, model);
@@ -758,7 +792,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({}),
             run: async () => {
                 const label = scene.undo();
-                return label ? okResult(`Undid ${label}.`, { canUndo: scene.canUndo(), canRedo: scene.canRedo() }) : errorResult('Nothing to undo.', { code: 'nothing-to-undo' });
+                return label ? okResult(`Undid ${label}.`, { canUndo: scene.canUndo(), canRedo: scene.canRedo() }) : refuse('nothing-to-undo', 'Nothing to undo.', 'reference');
             },
         }),
         defineTool({
@@ -768,7 +802,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({}),
             run: async () => {
                 const label = scene.redo();
-                return label ? okResult(`Redid ${label}.`, { canUndo: scene.canUndo(), canRedo: scene.canRedo() }) : errorResult('Nothing to redo.', { code: 'nothing-to-redo' });
+                return label ? okResult(`Redid ${label}.`, { canUndo: scene.canUndo(), canRedo: scene.canRedo() }) : refuse('nothing-to-redo', 'Nothing to redo.', 'reference');
             },
         }),
         defineTool({
@@ -776,7 +810,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             title: 'Set units',
             description: "Say what the scene's numbers mean (millimeters, meters, inches, …). It moves nothing; exports and the "
                 + 'paper pattern read lengths in these units. Default meters.',
-            input: z.object({ units: z.enum(UNITS) }),
+            input: z.object({ units: z.enum(UNITS).describe('The unit one scene unit stands for. Coordinates keep their numbers; exports and the paper pattern read lengths in this unit.') }),
             run: async ({ units }) => {
                 if (scene.units === units) return okResult(`Units are already ${units}.`);
                 await scene.setUnits(units as Units);
@@ -795,12 +829,14 @@ export function buildTools(session: Session): ToolDefinition[] {
         }),
     ];
 
-    return [...reads, ...edits, ...exportsTools];
+    // Every edit that is one kernel verb can be asked first (`dryRun`).
+    const asked = edits.map((t) => (DRY_RUN_TOOLS.has(t.name) ? withDryRun(session, t) : t));
+    return [...reads, ...asked, ...exportsTools];
 }
 
 /** The exports: they read the scene, so a read-only session has them too. */
 function buildExportTools(session: Session): ToolDefinition[] {
-    const scene = sceneOf(session);
+    const { scene } = session;
     return [
         defineTool({
             name: 'export_scene',
@@ -808,19 +844,19 @@ function buildExportTools(session: Session): ToolDefinition[] {
             description: 'Write the scene as STEP (exact surfaces, for CAD and fabrication), STL (for 3D printing) or OBJ (for '
                 + "viewers and rendering). The file goes beside the scene's file unless `path` names one inside its folder.",
             input: z.object({
-                format: z.enum(['step', 'stl', 'obj']),
+                format: z.enum(['step', 'stl', 'obj']).describe('step keeps true curved surfaces; stl and obj are triangles.'),
                 models: z.array(z.string()).optional().describe('Only these models. Default all.'),
                 path: z.string().optional().describe("A file name or path relative to the scene's folder."),
             }),
             readOnly: true,
             run: async ({ format, models, path }) => {
-                const chosen = entriesOf(scene).filter((b) => !models || models.includes(b.name)).filter((b) => kernelQuery(b.mesh).counts().faceCount > 0);
-                if (chosen.length === 0) return errorResult('There are no faces to export.', { code: 'empty' });
+                const chosen = scene.list().filter((b) => !models || models.includes(b.name)).filter((b) => query(b.model).counts().faceCount > 0);
+                if (chosen.length === 0) return refuse('empty', 'There are no faces to export.', 'geometry');
                 if (format === 'step') {
                     const name = session.path.replace(/^.*[\\/]/, '').replace(/\.json$/i, '');
                     const out = exportStep(chosen, scene.units, name);
                     const file = await session.writeExport(path, 'step', out.text);
-                    return okResult(`Wrote ${file}.`, { file, summary: out.summary as Record<string, unknown> });
+                    return okResult(`Wrote ${file}.`, { file, ledger: out.ledger });
                 }
                 const file = await session.writeExport(path, format, format === 'stl' ? exportStl(chosen, scene.units) : exportObj(chosen));
                 return okResult(`Wrote ${file}.`, { file });
@@ -836,16 +872,16 @@ function buildExportTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: existingModel,
                 faceIds: z.array(id).optional().describe('Only these faces. Default every face.'),
-                format: z.enum(['pdf', 'svg']).default('pdf'),
-                paper: z.enum(['A4', 'A3', 'A2', 'A1', 'A0', 'A5', 'Letter', 'Legal', 'Tabloid']).default('A4'),
+                format: z.enum(['pdf', 'svg']).default('pdf').describe('pdf: pages to print; svg: one drawing. Default pdf.'),
+                paper: z.enum(['A4', 'A3', 'A2', 'A1', 'A0', 'A5', 'Letter', 'Legal', 'Tabloid']).default('A4').describe('The sheet size of a PDF page. Default A4.'),
                 ratio: z.number().positive().optional().describe('Model to paper: 1 is full size, 0.02 is 1:50. Default: the largest standard scale that fits.'),
-                path: z.string().optional(),
+                path: z.string().optional().describe("A file name or path relative to the scene's folder."),
             }),
             readOnly: true,
             run: async ({ model, faceIds, format, paper, ratio, path }) => {
                 const missing = needModel(scene, model);
                 if (missing) return missing;
-                const out = await exportPaper(entryOf(scene, model)!, scene.units, { faceIds, format, paper, ratio });
+                const out = await exportPaper(scene.get(model)!, scene.units, { faceIds, format, paper, ratio });
                 const files: string[] = [];
                 if (out.pdf !== undefined) {
                     files.push(await session.writeExport(path, `${model.replace(/\s+/g, '-')}.pattern.pdf`, latin1(out.pdf)));

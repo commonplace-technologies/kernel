@@ -6,7 +6,6 @@
  */
 import type { Model } from './Model';
 import { meshOrNull } from './half-edge/ModelTable';
-import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { PageDrawing as PageDrawingImpl } from './analysis/PaperCraft';
 import { pagesPDF } from './analysis/PaperOutput';
 import {
@@ -84,7 +83,7 @@ export type ViewDrawing = ViewDrawingImpl;
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export function viewDrawing(scene: Model | HalfEdgeMesh | readonly ViewBodyImpl[], options: ViewDrawingOptionsImpl): ViewDrawingImpl {
+export function viewDrawing(scene: Model | readonly ViewBodyImpl[], options: ViewDrawingOptionsImpl): ViewDrawingImpl {
     return viewDrawingImpl(meshOrNull(scene) ?? scene as readonly ViewBodyImpl[], options);
 }
 

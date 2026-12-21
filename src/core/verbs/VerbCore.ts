@@ -22,7 +22,7 @@ import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
 import { addedSince, markPresence, type PresenceMark } from '../half-edge/PresenceMark';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import type { VerbNotice } from './VerbNotice';
-import type { Refusal } from '../kernelShapes';
+import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type RenderOptions, type Said } from '../messages/say';
 import { recordFaceLineage } from '../half-edge/FaceLineage';
 import { becameNothing, geometryWritesOf, readBecame, readBodyLines, type VerbBecame, type VerbOperandIds } from './VerbBecame';
@@ -201,6 +201,10 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     readonly cause?: string;
 }
 
+/** A {@link VerbError} before the runner settles its code and so its kind. */
+/** @internal */
+export type UnkindedError = Omit<VerbError, 'kind'> & { readonly kind?: VerbError['kind'] };
+
 /**
  * Kernel entity ids, by kind.
  *
@@ -329,7 +333,7 @@ function diff(
  * The typed error for an `execute` that did not commit.
  * @internal
  */
-export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opts: RenderOptions = {}): VerbError {
+export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opts: RenderOptions = {}): UnkindedError {
     if (!refusal) return errorOfSaid(say('not-committed', { verb: name }), opts);
     switch (refusal.kind) {
         case 'postcondition':
@@ -342,7 +346,7 @@ export function errorOfRefusal(name: string, refusal: CommandRefusal | null, opt
 }
 
 /** A refusal raised from the catalog, its sentence written as `opts` asks. */
-function errorOfSaid(said: Said, opts: RenderOptions): VerbError {
+function errorOfSaid(said: Said, opts: RenderOptions): UnkindedError {
     return { code: said.code, message: sentences(said, opts) };
 }
 
@@ -351,7 +355,7 @@ function thrownText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-function errorOfThrow(error: unknown, opts: RenderOptions = {}): VerbError {
+function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
     if (error instanceof VerbOperandError) {
         const said = error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
         return error.internal === undefined ? said : { ...said, cause: error.internal };
@@ -385,12 +389,12 @@ const rendering = (ctx: VerbHost): RenderOptions => ({ formatDistance: ctx.forma
  * the verb states itself but does not declare throws, so the list beside
  * the verb cannot fall behind what its tests reach.
  */
-function declared(spec: { name: string; codes?: readonly string[] }, error: VerbError, own: boolean): VerbError {
-    if (!spec.codes || GENERAL.has(error.code) || spec.codes.includes(error.code)) return error;
+function declared(spec: { name: string; codes?: readonly string[] }, error: UnkindedError, own: boolean): VerbError {
+    if (!spec.codes || GENERAL.has(error.code) || spec.codes.includes(error.code)) return { ...error, kind: refusalKind(error.code) };
     if (own && KERNEL_SELF_CHECKS) {
         throw new Error(`${spec.name}: the refusal code '${error.code}' is not among the verb's declared refusals; add it to the verb's list.`);
     }
-    return { ...error, code: 'threw', cause: error.code };
+    return { ...error, code: 'threw', kind: refusalKind('threw'), cause: error.code };
 }
 
 /**
@@ -483,7 +487,7 @@ export async function runVerb<T, C extends string = string, P = undefined>(
 ): Promise<VerbResult<T, C | GeneralRefusalCode>> {
     const notices: VerbNotice[] = [];
     const notify = (n: VerbNotice) => { notices.push(n); };
-    const fail = (error: VerbError, own = false): VerbResult<T, C | GeneralRefusalCode> => ({
+    const fail = (error: UnkindedError, own = false): VerbResult<T, C | GeneralRefusalCode> => ({
         ok: false,
         error: declared(spec, error, own) as VerbError<C | GeneralRefusalCode>,
         notices,
@@ -557,7 +561,7 @@ function runVerbBody<T, C extends string, P>(
     notices: VerbNotice[],
     notify: (n: VerbNotice) => void,
     before: IdsBefore | null,
-    fail: (error: VerbError, own?: boolean) => VerbResult<T, C | GeneralRefusalCode>,
+    fail: (error: UnkindedError, own?: boolean) => VerbResult<T, C | GeneralRefusalCode>,
     step: { delta: MeshDelta | null },
 ): VerbResult<T, C | GeneralRefusalCode> {
     let outcome: ReturnType<VerbBody<T, P>>;

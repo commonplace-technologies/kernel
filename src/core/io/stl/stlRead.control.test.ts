@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { readStlBodies } from './stlRead';
 import { binaryStl, box, cylinder } from './stlShapes.testutil';
+import { meshOf } from '../../half-edge/ModelTable';
 
 describe('readStlBodies with a read control', () => {
     const twoParts = (): Uint8Array => binaryStl([...cylinder(10, 50), ...box([40, 0, 0], [45, 5, 5])]);
@@ -13,7 +14,7 @@ describe('readStlBodies with a read control', () => {
         const handed: string[] = [];
         const read = await readStlBodies(bytes, { onProgress: (p) => { if (p.done === p.total) stages.add(p.stage); }, onBody: (b) => handed.push(b.id) });
         if (!plain.ok || !read.ok) throw new Error('not read');
-        expect(read.bodies.map((b) => b.mesh.faces.size)).toEqual(plain.bodies.map((b) => b.mesh.faces.size));
+        expect(read.bodies.map((b) => meshOf(b.model).faces.size)).toEqual(plain.bodies.map((b) => meshOf(b.model).faces.size));
         expect(read.report.faces).toEqual(plain.report.faces);
         expect(handed).toEqual(read.bodies.map((b) => b.id));
         expect([...stages].sort()).toEqual(['build', 'fit', 'parse']);

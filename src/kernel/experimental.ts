@@ -26,8 +26,7 @@ export type { KernelBoundingBox, Vec3Target } from '../core/IGeometryKernel';
 export { Model } from '../core/Model';
 export type { BodyId, EdgeId, FaceId, VertexId } from '../core/half-edge/EntityIdTypes';
 export { loadModel, query, saveModel, tessellate } from '../core/modelApi';
-export { meshVerbContext, redo, undo } from '../core/commands/ModelHistory';
-export { kernelQuery } from '../core/half-edge/KernelQuery';
+export { redo, undo } from '../core/commands/ModelHistory';
 export type {
     BodyPointClass,
     BodyRecord,
@@ -54,8 +53,8 @@ export type {
     SurfaceDef,
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
-export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION, loadMesh, saveMesh } from '../core/half-edge/MeshDocument';
-export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshLoadResult, MeshTolerances } from '../core/half-edge/MeshDocument';
+export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
+export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshTolerances } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,
@@ -81,7 +80,6 @@ export {
     ToleranceContext,
     checkFlatFold,
     computeEulerPoincareCounts,
-    computeMassProperties,
     computeSignedVolume,
     develop,
     draw,
@@ -91,7 +89,6 @@ export {
     imprint,
     intersect,
     isMeshClosed,
-    kernelTessellation,
     layOutNet,
     loft,
     markCrease,
@@ -117,10 +114,8 @@ export {
     unite,
     validate,
 } from '../core/kernelApi';
-export { meshDifference, meshIntersection, meshUnion } from '../core/kernelBooleans';
 export type {
     BooleanOptions,
-    BooleanResult,
     Command,
     CommandExecutor,
     CommandRefusal,
@@ -222,36 +217,7 @@ export type { PageFill, PageLine, PagePen, PageText, PaperFlapOptions, PaperLaye
 export type { FlapSide, PaperFlap, PaperFlaps } from '../core/analysis/PaperFlaps';
 export type { FixedPlacement, PageTile, PaperLayout, PaperPage, PaperSpec, PartPlacement } from '../core/analysis/PaperLayout';
 export type { EdgeRef, PaperNumbering, PaperSeam, PreviousNumbering } from '../core/analysis/PaperSeams';
-export { thickenPattern } from '../core/analysis/ThickPattern';
-export type { FoldDeduction, PatternMaterial, ThickPatternResult } from '../core/analysis/ThickPattern';
 // Materials and sheet stock as data, and the checks that read them (ADR-303).
-export {
-    bendRadiusAt,
-    materialFromSheetStock,
-    readMaterialLibrary,
-    sheetStockFromMaterial,
-    strainLimitAt,
-    validateMaterial,
-} from '../core/analysis/Material';
-export type { MaterialSpec, SeamSpec, SeamType, StockForm, StrainLimit } from '../core/analysis/Material';
-export { bendMargin, requiredBendRadius, validateSheetStock } from '../core/analysis/SheetStock';
-export {
-    checkFaceBend,
-    checkFaceTwist,
-    checkMaterialBend,
-    checkMaterialBuild,
-    checkMaterialTwist,
-    checkSheetBuild,
-} from '../core/kernelFaceChecks';
-export type {
-    BendMargin,
-    FaceBendCheck,
-    FaceBendOptions,
-    FaceTwistCheck,
-    SheetBuildCheck,
-    SheetStock,
-} from '../core/analysis/SheetStock';
-export type { BuildClass } from '../core/analysis/Buildability';
 export type {
     PatternEdge,
     PatternIsland,
@@ -262,7 +228,7 @@ export type {
     Point2,
 } from '../core/analysis/Unfolding';
 export type { ViewPens, ViewWobble } from '../core/analysis/ViewStyles';
-export type { MeshHistoryEditGuard, MeshHostContext } from '../core/commands/MeshHistory';
+export type { MeshHistoryEditGuard } from '../core/commands/MeshHistory';
 export type { SheetSide } from '../core/folding/BendAllowance';
 export type { GlobalFlatFold } from '../core/folding/FoldChecks';
 export type { FoldSheetRefusal } from '../core/folding/FoldSheet';
@@ -276,8 +242,8 @@ export type { VerbDefinition, VerbDocument, VerbEntityIds } from '../core/verbs/
 export type { BodyBecame, FaceBecame, FaceBecameKind, HalfEdgeBecame, VerbBecame } from '../core/verbs/VerbBecame';
 export type { VerbNotice } from '../core/verbs/VerbNotice';
 export type { NetCrease } from '../core/verbs/netVerb';
-export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT } from '../core/kernelShapes';
-export type { Body, LengthUnit, PlacedModel, Refusal } from '../core/kernelShapes';
+export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, REFUSAL_KINDS, refusalKind } from '../core/kernelShapes';
+export type { LengthUnit, PlacedModel, Refusal, RefusalKind } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
 // Per-capability loaders, host hooks and tolerance settings
 // (docs/kernel/LOADING.md).

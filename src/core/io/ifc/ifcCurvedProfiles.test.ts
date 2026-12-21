@@ -3,6 +3,7 @@ import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /**
  * Profiles bounded by curves that are not circles (ellipses, B-splines,
@@ -50,8 +51,8 @@ async function volumeOf(profile: string, extra = '', direction?: string, operato
     if (!read.ok) throw new Error(read.message);
     expect(read.stats.refused).toEqual({});
     const [b] = read.elements[0].bodies;
-    expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-    return computeMassProperties(b.mesh).volume!;
+    expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+    return computeMassProperties(meshOf(b.model)).volume!;
 }
 
 const near = (got: number, want: number, rel = 1e-10) => expect(Math.abs(got - want) / want).toBeLessThan(rel);

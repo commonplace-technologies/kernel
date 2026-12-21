@@ -40,6 +40,7 @@ import { carryProbe } from '../half-edge/CarryTransform';
 import type { HeldCurve } from '../half-edge/CylinderHold';
 import { developedArcImplOrNull, loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { modelOf, type Model } from '../Model';
 import type { HostedWallOutcome, HostedWallPlan } from '../half-edge/HostedWallCopy';
 import { planarStraightNormal } from '../half-edge/PlaneResolve';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
@@ -50,6 +51,7 @@ import { LINEAR_MAP_REL, SCALE_MIN_FACTOR } from '../math/tolerances/scene';
 import { toleranceContext } from '../ToleranceContext';
 import { bentFaces, loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { invariantRefusal, predictVertexTranslate, refusePlacementTwist } from './predictVertexTranslate';
+import { refusalKind } from '../kernelShapes';
 import { VerbOperandError, activeMesh, runVerb, type GeneralRefusalCode, type MeshVerbContext, type VerbEntityIds, type VerbError, type VerbResult, type VerbRunOptions } from './VerbCore';
 import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
@@ -206,10 +208,10 @@ export interface TransformPlan {
     /**
      * The result to draw while the gesture runs: the commit's, with every
      * weld left open (the edge squeezed to zero length, both corners
-     * kept). A detached mesh: hand it to `kernelTessellation` and
-     * `kernelQuery` as any other.
+     * kept). A detached model: hand it to `tessellate` and `query` as
+     * any other.
      */
-    readonly preview: HalfEdgeMesh;
+    readonly preview: Model;
     /** The readings a host may offer (ADR-100, ADR-124): whether flat faces bend, whether a cylinder could be held, how many crease choices a fold has. */
     readonly readings: {
         /** Whether a flat face bends. */
@@ -497,7 +499,7 @@ function emptyPlan(mesh: HalfEdgeMesh): TransformPlan {
     return {
         ok: true, unchanged: true, positions: new Map(), bend: 'none', welds: [], splits: [], creases: [], reshapedFaceIds: [],
         removed: { vertices: [], halfEdges: [], faces: [] }, createdCounts: { vertices: 0, halfEdges: 0, faces: 0 },
-        preview: copyOf(mesh), readings: planReadings(false, false, 0), note: null,
+        preview: modelOf(copyOf(mesh)), readings: planReadings(false, false, 0), note: null,
     };
 }
 
@@ -528,7 +530,7 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
         reshapedFaceIds: [...(s.topology.chains ?? []).map((c) => c.faceId), ...(s.topology.flattened ?? [])],
         removed,
         createdCounts: created,
-        preview,
+        preview: modelOf(preview),
         readings: planReadings(bends, b.holds === true, b.kind === 'folded' ? b.variants : 0),
         note: bendEditNote(s.topology),
     };
@@ -558,9 +560,10 @@ export function planTransform(mesh: HalfEdgeMesh, params: TransformParams, optio
         const s = solve(mesh, withOptions(params, options));
         return s ? planOf(mesh, s) : emptyPlan(mesh);
     } catch (error) {
-        if (error instanceof VerbOperandError) return { ok: false, code: error.code, message: error.message };
+        if (error instanceof VerbOperandError) return { ok: false, code: error.code, message: error.message, kind: refusalKind(error.code) };
         const reason = (error as { reason?: unknown } | null)?.reason;
-        return { ok: false, code: typeof reason === 'string' ? reason : 'threw', message: error instanceof Error ? error.message : String(error) };
+        const code = typeof reason === 'string' ? reason : 'threw';
+        return { ok: false, code, message: error instanceof Error ? error.message : String(error), kind: refusalKind(code) };
     }
 }
 

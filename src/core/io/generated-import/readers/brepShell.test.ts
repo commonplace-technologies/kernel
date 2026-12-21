@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../ImportIR';
-import { assembleShell, withoutOwnSeams, type ShellEdgeCurve, type ShellTrim } from './brepShell';
+import { assembleShell, type ShellEdgeCurve, type ShellTrim } from './brepShell';
+import { withoutOwnSeams } from './shellSeams';
 
 const line = (a: number[], b: number[]): ShellEdgeCurve => ({
     domain: [0, 1],
