@@ -410,6 +410,29 @@ export class PanelContact {
     }
 
     /**
+     * Whether a pair that {@link begin} did not leave out is through each
+     * other with the sheet's vertices at `positions`, by more than this
+     * check resolves (as {@link penetrates} with `through`). It reads where
+     * the panels stand, not the way there, and moves nothing: {@link step}
+     * still measures from the step last accepted. A whole state asked of
+     * Fold is refused so before any path to it is searched.
+     */
+    throughAt(positions: Float64Array, placement?: PanelPlacement): boolean {
+        const exempt = this.exempt;
+        const left = (k: number) => exempt?.[k] === EXEMPT;
+        const coarse = this.coarseCheck();
+        coarse.place(positions, placement);
+        const self = this.pairs.length / 2;
+        for (const k of coarse.nearPairs(false)) if (!left(k) && coarse.selfCross(k, false)) return true;
+        for (let k = 0; k < this.bodies; k++) {
+            for (let f = 0; f < this.obstacles.length; f++) {
+                if (!left(self + k * this.obstacles.length + f) && coarse.obstacleCross(k, f, false)) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Where {@link step} now measures from; the function returned goes
      * back there (a drive that tried one way and takes another).
      */

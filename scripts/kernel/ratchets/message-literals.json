@@ -1,6 +1,6 @@
 {
     "$comment": "Refusal and notice sentences written in place, per file, counted by node scripts/kernel/ratchets/message-literals.mjs. They only go down as sentences move into the message catalog. `--check` fails when one rises; `--write` lowers them.",
-    "total": 330,
+    "total": 284,
     "files": {
         "packages/kernel/src/core/analysis/PaperOutput.ts": 6,
         "packages/kernel/src/core/arrangement/ArrangementFaceSync.ts": 1,
@@ -10,12 +10,6 @@
         "packages/kernel/src/core/bsp/ExactBooleanWorkerHandler.ts": 1,
         "packages/kernel/src/core/bsp/TrimmedRailRefit.ts": 1,
         "packages/kernel/src/core/bsp/TrimmedRailSweep.ts": 10,
-        "packages/kernel/src/core/civil/alignment.ts": 6,
-        "packages/kernel/src/core/civil/cant.ts": 2,
-        "packages/kernel/src/core/civil/horizontal.ts": 4,
-        "packages/kernel/src/core/civil/parent.ts": 5,
-        "packages/kernel/src/core/civil/refusal.ts": 1,
-        "packages/kernel/src/core/civil/vertical.ts": 3,
         "packages/kernel/src/core/commands/KernelCheckpoint.ts": 2,
         "packages/kernel/src/core/commands/ReplayStep.ts": 2,
         "packages/kernel/src/core/folding/CurvedFold.ts": 12,
@@ -28,10 +22,8 @@
         "packages/kernel/src/core/half-edge/DevelopedDiscBump.ts": 1,
         "packages/kernel/src/core/half-edge/DevelopedDiscThroughCut.ts": 2,
         "packages/kernel/src/core/half-edge/ExactSolidClassify.ts": 6,
-        "packages/kernel/src/core/half-edge/FaceKindEditRequest.ts": 9,
         "packages/kernel/src/core/half-edge/FaceWires.ts": 5,
         "packages/kernel/src/core/half-edge/FilletCorner.ts": 1,
-        "packages/kernel/src/core/half-edge/FreeformShift.ts": 6,
         "packages/kernel/src/core/half-edge/GeodesicCircleTrim.ts": 5,
         "packages/kernel/src/core/half-edge/GrownFaceOverlap.ts": 2,
         "packages/kernel/src/core/half-edge/HingeTurn.ts": 2,
@@ -43,7 +35,6 @@
         "packages/kernel/src/core/half-edge/OffsetWall.ts": 18,
         "packages/kernel/src/core/half-edge/OffsetWallDevelopable.ts": 1,
         "packages/kernel/src/core/half-edge/PanelSplit.ts": 10,
-        "packages/kernel/src/core/half-edge/PatchPush.ts": 8,
         "packages/kernel/src/core/half-edge/PlaneResolve.ts": 12,
         "packages/kernel/src/core/half-edge/PushJoinsSolids.ts": 1,
         "packages/kernel/src/core/half-edge/RadialEdgeOps.ts": 20,
@@ -64,8 +55,6 @@
         "packages/kernel/src/core/math/LangRoschel.ts": 9,
         "packages/kernel/src/core/math/TorsalDevelopment.ts": 6,
         "packages/kernel/src/core/verbs/developableVerb.ts": 1,
-        "packages/kernel/src/core/verbs/fitCoursesVerb.ts": 1,
-        "packages/kernel/src/core/verbs/predictVertexTranslate.ts": 1,
         "packages/kernel/src/core/verbs/transformEntitiesVerb.ts": 1
     }
 }

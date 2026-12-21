@@ -27,7 +27,8 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { RimSampler } from './RimSampler';
 import { meshRule } from './SamplingRule';
 import { OWN_SIZE_DEVIATION, surfaceSize } from './RenderDeviation';
-import { booleanBandFor, withBooleanBand } from './BooleanScale';
+import { booleanBandFor, withBooleanBand, type BooleanBand } from './BooleanScale';
+import { faceSamplingKey, keepDrawing, keptDrawing, tapedSampler, type SamplerTape } from './SamplerTape';
 import { sampleCoreFace } from './MeshGLEmit';
 import {
     type HostPatchImpl,
@@ -276,7 +277,8 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
         filter.add(f.id);
     }
 
-    return withBooleanBand(booleanBandFor([mesh]), () => drawFromCore(mesh, filter, [...patches, ...holedWalls, ...trimmed]));
+    const band = booleanBandFor([mesh]);
+    return withBooleanBand(band, () => drawFromCore(mesh, filter, [...patches, ...holedWalls, ...trimmed], band));
 }
 
 /**
@@ -359,6 +361,12 @@ function ontoRims(tris: readonly number[], isRim: (i: number) => boolean, P: rea
     return out;
 }
 
+/** Each rim's polyline in the last fill drawn. */
+const keptRims = new WeakMap<HalfEdge, Vector3[]>();
+
+/** One face's drawing in a viewport fill. */
+type FaceFill = HostPatchViewportFill['faces'] extends Map<string, infer V> ? V : never;
+
 /**
  * Each face of `filter` drawn from the tessellation core, face by face
  * (`sampleCoreFace`, routed as every emitter routes it), off one rim
@@ -367,7 +375,7 @@ function ontoRims(tris: readonly number[], isRim: (i: number) => boolean, P: rea
  * of a face drawn. A face filled over holes it could not trim is left out
  * (the viewport keeps its own path for it).
  */
-function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid: readonly Face[]): HostPatchViewportFill {
+function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid: readonly Face[], band: BooleanBand): HostPatchViewportFill {
     const sampler = new RimSampler(mesh, meshRule(OWN_SIZE_DEVIATION));
     const faces: HostPatchViewportFill['faces'] = new Map();
     const rimPolylines: HostPatchViewportFill['rimPolylines'] = new Map();
@@ -386,14 +394,13 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
         if (face) modelSize = Math.max(modelSize, surfaceSize(face));
     }
     const quant = 1 / (COMPOSER_WELD_REL * (modelSize > 0 ? Math.min(1, modelSize) : 1));
-    for (const id of filter) {
-        const face = mesh.faces.get(id);
-        if (!face) continue;
+    const build = `${quant},${band.chord},${band.zeroCross}`;
+    // One face drawn off `sampler` (`null`: left to the viewport's own path).
+    const drawOne = (face: Face, sampler: RimSampler): FaceFill | null => {
         const one = sampleCoreFace(mesh, face, sampler);
         // A holed face whose holes would not trim came out FILLED: the
         // viewport keeps its own path for it.
-        if (!one || one.holeFilled) continue;
-        drawnIds.add(id);
+        if (!one || one.holeFilled) return null;
         // The rim samples are the face's points on its rims, exactly as
         // its neighbors have them. A point of the face's own sampler
         // within the weld of a rim sample (a grid node the rim passes
@@ -484,12 +491,37 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
                 out.normals.push(m.x, m.y, m.z);
             }
         }
+        return out;
+    };
+    for (const id of filter) {
+        const face = mesh.faces.get(id);
+        if (!face) continue;
+        // Kept from the last fill while every read the face's sampling
+        // made of the sampler gives the same answer (`SamplerTape`).
+        const key = faceSamplingKey(face, loopsOf(face), build);
+        let out = keptDrawing<FaceFill>(face, key, sampler);
+        if (out === undefined) {
+            const tape: SamplerTape = [];
+            out = drawOne(face, tapedSampler(sampler, tape));
+            keepDrawing(face, key, tape, out);
+        }
+        if (!out) continue;
+        drawnIds.add(id);
         faces.set(id, out);
     }
 
     // Rim overlay: every loop edge of a patch that came off the grid,
     // at the samples its faces were cut along (and its twin's).
-    const polyOf = (pts: readonly Vector3[]): Vector3[] => pts.map((p) => p.clone());
+    // The last fill's polyline for a half-edge while its points are the
+    // same (the frame cache keeps the rim's drawing while it is the same
+    // object).
+    const polyOf = (he: HalfEdge, pts: readonly Vector3[]): Vector3[] => {
+        const last = keptRims.get(he);
+        if (last && last.length === pts.length && last.every((p, i) => p.x === pts[i].x && p.y === pts[i].y && p.z === pts[i].z)) return last;
+        const fresh = pts.map((p) => p.clone());
+        keptRims.set(he, fresh);
+        return fresh;
+    };
     for (const patch of overlaid) {
         if (!drawnIds.has(patch.id)) continue;
         // A patch overlays every loop; an unpatched holed wall its openings.
@@ -502,14 +534,14 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
             for (const he of loop) {
                 const pts = sampler.polylineOf(he);
                 if (pts.length < 2) continue;
-                rimPolylines.set(he.id, polyOf(pts));
+                rimPolylines.set(he.id, polyOf(he, pts));
                 // Every other half of the rim's edge (ADR-110 phase 2): its
                 // own samples when it has as many, else these, read its way.
                 for (const x of halfEdgesOfEdge(he)) {
                     if (x === he) continue;
                     const own = sampler.polylineOf(x);
                     const mine = runsSameWay(x, he) ? pts : [...pts].reverse();
-                    rimPolylines.set(x.id, polyOf(own.length === pts.length ? own : mine));
+                    rimPolylines.set(x.id, polyOf(x, own.length === pts.length ? own : mine));
                 }
             }
         }
@@ -523,7 +555,7 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
             for (const he of loop) {
                 if (he.curve.type === 'line' || rimPolylines.has(he.id)) continue;
                 const pts = sampler.polylineOf(he);
-                if (pts.length >= 2) rimPolylines.set(he.id, polyOf(pts));
+                if (pts.length >= 2) rimPolylines.set(he.id, polyOf(he, pts));
             }
         }
     }

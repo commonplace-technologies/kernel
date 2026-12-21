@@ -37,6 +37,7 @@ import type { TopologyEdit, EditAnalysis } from '../FaceKindInvariantPolicy';
 import { hasRails } from '../FaceSurface';
 import { TOLERANCES } from '../../math/KernelTolerances';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /** Every loop head of `face` (outer, then inner). */
 function loopHeads(face: Face): HalfEdge[] {
@@ -89,8 +90,7 @@ function rejectLift(detail: string, magnitude?: number): EditAnalysis {
             detail,
         }],
         permitted: 'reject',
-        userExplanation:
-            'This would lift a pane off the curved wall it lies on. Redraw the pane instead of moving its corners.',
+        userExplanation: sentences(say('face-kind.pane-lift')),
     };
 }
 

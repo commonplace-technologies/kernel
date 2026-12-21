@@ -194,6 +194,7 @@
     "packages/kernel/src/core/scene/OffsetLadder.ts",
     "packages/kernel/src/core/scene/OffsetPlanExecution.ts",
     "packages/kernel/src/core/scene/OffsetCarvePocket.ts",
+    "packages/kernel/src/core/scene/OffsetWallCutter.ts",
     "packages/kernel/src/core/scene/CornerOnlyNeighbors.ts",
     "packages/kernel/src/core/scene/FineLoopCrossing.ts",
     "packages/kernel/src/core/scene/RuledStanding.ts",

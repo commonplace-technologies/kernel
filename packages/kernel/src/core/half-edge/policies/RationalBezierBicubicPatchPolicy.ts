@@ -75,6 +75,7 @@ import type {
 } from '../FaceKindInvariantPolicy';
 import { isRationalBezierBicubicPatchFace } from '../FaceSurface';
 import { edgeOf } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Build the standard `convert-to-ruled` proposal for an edit the
@@ -85,7 +86,7 @@ import { edgeOf } from '../RadialRingCore';
 function convertToRuledProposal(edit: TopologyEdit): EditProposal {
     return {
         id: 'convert-to-ruled',
-        label: 'Convert face to ruled surface',
+        label: sentences(say('face-kind.choice-ruled')),
         transformedEdit: edit,
     };
 }
@@ -186,10 +187,7 @@ function analyzeTranslateVertex(
                 },
             ],
             permitted: 'reject',
-            userExplanation:
-                'Bicubic patch faces have only 4 corner vertices on the boundary. ' +
-                'This face appears to have a non-conforming boundary; the translate ' +
-                'cannot preserve the patch construction.',
+            userExplanation: sentences(say('face-kind.patch-corners')),
         };
     }
     // Corner translate — permit. The corresponding control of the

@@ -49,6 +49,7 @@ import { TOLERANCES } from '../../math/KernelTolerances';
 import { rulingTwistRatio } from '../../math/RulingTwist';
 import { copyMatchTolerance, scaleFor, magnitudeFor } from '../../math/ScaleRelativeTolerance';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Severity band for the residual magnitude vs the developability
@@ -205,7 +206,7 @@ function translatedControls(
 function acceptAsRuledProposal(edit: TopologyEdit): EditProposal {
     return {
         id: 'accept-as-ruled',
-        label: 'Accept as ruled (drop developability)',
+        label: sentences(say('face-kind.choice-keep-ruled')),
         transformedEdit: edit,
     };
 }
@@ -243,9 +244,7 @@ function analysisFromResidual(
                 },
             ],
             permitted: 'confirm',
-            userExplanation:
-                `This edit produces a developability residual of ${residual.toExponential(3)} (tolerance ${TOLERANCES.developability.toExponential(3)}). ` +
-                'The face stays nominally developable but the geometry drifts from the constraint.',
+            userExplanation: sentences(say('face-kind.drifts')),
         };
     }
     // 'broken'
@@ -262,9 +261,7 @@ function analysisFromResidual(
             },
         ],
         permitted: 'confirm',
-        userExplanation:
-            `Residual: ${residual.toExponential(3)} (tolerance: ${TOLERANCES.developability.toExponential(3)}). ` +
-            'The face will no longer be developable. Accept to re-tag the face as a ruled surface and drop the developability constraint.',
+        userExplanation: sentences(say('face-kind.stops-unrolling')),
         proposals: [acceptAsRuledProposal(edit)],
     };
 }
@@ -308,7 +305,7 @@ function analyzeTranslateVertex(
                 },
             ],
             permitted: 'reject',
-            userExplanation: 'This face has a non-cubic-Bezier rail and is malformed; the edit cannot be analyzed.',
+            userExplanation: sentences(say('face-kind.malformed-rails')),
         };
     }
     const verts = mesh.getFaceVertices(face, 'outer');
@@ -368,7 +365,7 @@ function analyzeTranslateEdge(
                 },
             ],
             permitted: 'reject',
-            userExplanation: 'This face has a non-cubic-Bezier rail and is malformed; the edit cannot be analyzed.',
+            userExplanation: sentences(say('face-kind.malformed-rails')),
         };
     }
     const origin = edge.twin?.vertex.position;
