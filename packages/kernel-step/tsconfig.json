@@ -1,0 +1,15 @@
+// The STEP package as a TypeScript project (config/tsconfig.package.json).
+// Its members are the sources under src/, tests left out; it reaches the
+// kernel by name, through the kernel project's declarations.
+{
+  "extends": "../../config/tsconfig.package.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "../../node_modules/.tmp/packages/kernel-step",
+    "tsBuildInfoFile": "../../node_modules/.tmp/packages/kernel-step.tsbuildinfo"
+  },
+  "files": ["../kernel/src/kernel/host-globals.d.ts"],
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.testutil.ts", "src/**/*.bench.ts", "src/**/tests/**"],
+  "references": [{ "path": "../kernel" }]
+}

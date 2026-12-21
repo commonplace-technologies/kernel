@@ -1,0 +1,15 @@
+// The MCP server package as a TypeScript project (config/tsconfig.package.json).
+// Its command runs under Node, so it reads Node's types; it reaches the
+// kernel, STEP and STL packages by name, through their declarations.
+{
+  "extends": "../../config/tsconfig.package.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "rootDir": "src",
+    "outDir": "../../node_modules/.tmp/packages/kernel-mcp",
+    "tsBuildInfoFile": "../../node_modules/.tmp/packages/kernel-mcp.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "package.json"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.testutil.ts", "src/**/*.bench.ts", "src/**/tests/**"],
+  "references": [{ "path": "../kernel" }, { "path": "../kernel-step" }, { "path": "../kernel-stl" }]
+}

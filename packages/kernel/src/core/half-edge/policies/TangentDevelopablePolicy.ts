@@ -91,7 +91,7 @@ function convertBothHalvesToRuledProposal(
 ): { id: string; label: string; transformedEdit: TopologyEdit } {
     return {
         id: 'convert-both-halves-to-ruled',
-        label: 'Convert both halves to ruled surfaces',
+        label: sentences(say('face-kind.choice-ruled-halves')),
         transformedEdit: edit,
     };
 }
@@ -297,7 +297,7 @@ function analyzeTranslateVertex(
                         severity: 'error',
                         magnitude: minMagAfter,
                         detail:
-                            `Post-edit directrix sample of |c'(t)| drops to ${minMagAfter.toExponential(3)} ` +
+                            /* internal */ `Post-edit directrix sample of |c'(t)| drops to ${minMagAfter.toExponential(3)} ` +
                             `(zero-vector floor ${tangentFloor.toExponential(3)}); the surface would degenerate.`,
                     },
                 ],
@@ -322,7 +322,7 @@ function analyzeTranslateVertex(
             {
                 invariant: 'tangent-developable-construction',
                 severity: 'error',
-                detail: 'Boundary corner is a derived sample S(t_i, s_j); translating it would break the directrix-defines-surface construction.',
+                detail: /* internal */ 'Boundary corner is a derived sample S(t_i, s_j); translating it would break the directrix-defines-surface construction.',
             },
         ],
         permitted: 'reject',
@@ -367,12 +367,12 @@ function analyzeTranslateEdge(face: Face, edge: HalfEdge, edit: TopologyEdit): E
             {
                 invariant: 'tangent-developable-construction',
                 severity: 'error',
-                detail: 'Boundary edge endpoints are derived samples; translating them would break the directrix-defines-surface construction.',
+                detail: /* internal */ 'Boundary edge endpoints are derived samples; translating them would break the directrix-defines-surface construction.',
             },
         ],
         permitted: 'reject',
         userExplanation:
-            'Cannot translate a boundary edge of a tangent-developable face. The boundary is derived from the directrix; edit the directrix instead.',
+            sentences(say('face-kind.curve-edge-move')),
         proposals: [convertToRuledProposal(edit)],
     };
 }
@@ -389,12 +389,12 @@ function analyzeBoundaryReducingEdit(edit: TopologyEdit): EditAnalysis {
             {
                 invariant: 'tangent-developable-construction',
                 severity: 'error',
-                detail: 'Boundary topology change would decouple the half-edge loop from the surface\'s (t, s) rectangle.',
+                detail: /* internal */ 'Boundary topology change would decouple the half-edge loop from the surface\'s (t, s) rectangle.',
             },
         ],
         permitted: 'reject',
         userExplanation:
-            'Cannot delete or collapse a boundary edge of a tangent-developable face. Its edges follow the curve it was made from.',
+            sentences(say('face-kind.curve-edge-delete')),
         proposals: [convertToRuledProposal(edit)],
     };
 }
@@ -431,12 +431,12 @@ export const TANGENT_DEVELOPABLE_POLICY: FaceKindInvariantPolicy = {
                         {
                             invariant: 'tangent-developable-construction',
                             severity: 'error',
-                            detail: 'Splitting a tangent-developable face is not well-defined: the directrix cannot be split unambiguously into matching halves.',
+                            detail: /* internal */ 'Splitting a tangent-developable face is not well-defined: the directrix cannot be split unambiguously into matching halves.',
                         },
                     ],
                     permitted: 'reject',
                     userExplanation:
-                        'Splitting a tangent-developable face is not supported. Convert both halves to ruled surfaces first to perform the split.',
+                        sentences(say('face-kind.cannot-split', { kind: 'term.face-kind-tangent-developable' })),
                     proposals: [convertBothHalvesToRuledProposal(edit)],
                 };
             case 'split-face-by-loop':
@@ -446,12 +446,12 @@ export const TANGENT_DEVELOPABLE_POLICY: FaceKindInvariantPolicy = {
                         {
                             invariant: 'tangent-developable-construction',
                             severity: 'error',
-                            detail: 'Inner-loop trim is not in the v1 admission scope for tangent-developable faces.',
+                            detail: /* internal */ 'Inner-loop trim is not in the v1 admission scope for tangent-developable faces.',
                         },
                     ],
                     permitted: 'reject',
                     userExplanation:
-                        'Adding an inner loop (hole) to a tangent-developable face is not supported in v1. Convert to a ruled surface first.',
+                        sentences(say('face-kind.cannot-hole', { kind: 'term.face-kind-tangent-developable' })),
                     proposals: [convertToRuledProposal(edit)],
                 };
             case 'merge-faces-across-edge':
@@ -461,12 +461,12 @@ export const TANGENT_DEVELOPABLE_POLICY: FaceKindInvariantPolicy = {
                         {
                             invariant: 'tangent-developable-construction',
                             severity: 'error',
-                            detail: 'Merging across a tangent-developable face boundary cannot preserve the directrix-defines-surface construction.',
+                            detail: /* internal */ 'Merging across a tangent-developable face boundary cannot preserve the directrix-defines-surface construction.',
                         },
                     ],
                     permitted: 'reject',
                     userExplanation:
-                        'Cannot merge a tangent-developable face with an adjacent face. The merged region would not be tangent-developable.',
+                        sentences(say('face-kind.cannot-merge', { kind: 'term.face-kind-tangent-developable' })),
                     proposals: [convertToRuledProposal(edit)],
                 };
             case 'delete-edge':

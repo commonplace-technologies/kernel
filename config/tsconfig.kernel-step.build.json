@@ -1,10 +1,12 @@
 // Declarations for the STEP package's library build (plan 132 step 6b;
-// scripts/build-kernel-package.mjs). The members are tsconfig.kernel-step.json's.
+// scripts/build-kernel-package.mjs). The members are packages/kernel-step/tsconfig.json's.
 // The build keeps the STEP members' declarations and points their imports
 // of kernel files at the kernel package.
 {
-  "extends": "./tsconfig.kernel-step.json",
+  "extends": "../packages/kernel-step/tsconfig.json",
   "compilerOptions": {
+    // One program: the kernel files the members import come in by their paths, as the build expects.
+    "composite": false,
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-step.build.tsbuildinfo",
     "noEmit": false,
     "declaration": true,

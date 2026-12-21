@@ -43,11 +43,11 @@ export function entries() {
 }
 
 export function program(files) {
-    const cfg = ts.readConfigFile(join(ROOT, 'config/tsconfig.kernel.json'), ts.sys.readFile);
-    const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, join(ROOT, 'config'));
+    const cfg = ts.readConfigFile(join(ROOT, 'packages/kernel/tsconfig.json'), ts.sys.readFile);
+    const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, join(ROOT, 'packages/kernel'));
     return ts.createProgram({
         rootNames: [...files.map((f) => join(ROOT, f)), join(ROOT, 'packages/kernel/src/kernel/host-globals.d.ts')],
-        options: { ...parsed.options, noEmit: true, types: [] },
+        options: { ...parsed.options, noEmit: true, composite: false, declaration: false, emitDeclarationOnly: false, types: [] },
     });
 }
 

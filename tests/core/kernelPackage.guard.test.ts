@@ -1,136 +1,122 @@
 /**
- * The kernel package is closed (eslint-rules/kernel-package.mjs): the
- * files `kernel-package.json` names import only each other, the npm
- * packages it lists, and nothing from three outside its optional three.js
- * adapter (its math value types are its own, ADR-132 §4). That is
- * what lets the kernel be built and published on its own, ahead of the
- * host.
+ * Each package is closed (scripts/kernel/packages.mjs, plan 132 W8): the
+ * member files under its `src/` import only each other, the npm packages
+ * its committed manifest lists, and nothing from three outside the
+ * kernel's optional three.js adapter (its math value types are its own,
+ * ADR-132 §4). That is what lets each package be built and published on
+ * its own.
  *
  * Fails when:
- * - a member imports a source file that is not a member (move the import
- *   behind a registry, move the dependency into the kernel, or, when it
- *   is pure kernel code, add it to `memberFiles`);
- * - a member imports an npm package not in `packages`, or any `three`
- *   export outside `threeAdapter`;
+ * - a member imports a source file outside its package's `src/` (the
+ *   packages beside the kernel import it by name, through its entries);
+ * - a member imports an npm package its manifest does not list, or any
+ *   `three` export outside the kernel's three.js adapter;
  * - a member other than `hostEnvironment.ts` reads `process` or
  *   `localStorage`;
- * - the manifest names a file or directory that does not exist, or
- *   `config/tsconfig.kernel.json` (the standalone type check) is out of step.
+ * - the manifests disagree with the repository's version or each other,
+ *   or `packages/` holds a folder that is not a package;
+ * - a package's TypeScript project (`packages/<name>/tsconfig.json`) is out of
+ *   step with its folder, or references other than the packages its manifest names.
  */
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+    KERNEL,
+    PACKAGES,
     PACKAGES_BESIDE,
-    config,
+    THREE_ADAPTER,
+    dependenciesOf,
     hostGlobalsOf,
     leaksOf,
+    manifestProblems,
     memberFiles,
     scanHostGlobals,
-    scanKernelPackage,
     scanPackage,
-    scanStepPackage,
     threeNamesOf,
-} from '../../eslint-rules/kernel-package.mjs';
+} from '../../scripts/kernel/packages.mjs';
 import kernelBoundary from '../../eslint-rules/kernel-boundary.json';
 import { kernelPathImports, stepKernelNames } from '../../scripts/kernel/step-support.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-/** A path as the files under config/ write it (`../src/x`), read from the repo root (`src/x`). */
-const fromConfigDir = (p: string) => p.replace(/^\.\.\//, '');
+/** A package's tsconfig.json, its comments dropped. */
+const tsconfigOf = (dir: string) => JSON.parse(readFileSync(join(repoRoot, dir, 'tsconfig.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as {
+    extends: string; compilerOptions: { rootDir: string }; include: string[]; references?: { path: string }[];
+};
 
-describe('kernel package', () => {
+describe('the packages', () => {
     it('keeps every source in a package folder or tests/, none in a top-level src/', () => {
-        // A branch made before the move adds its files under src/; scripts/kernel/workspace-move.mjs places them.
         expect(existsSync(join(repoRoot, 'src'))).toBe(false);
     });
 
-    it('imports nothing outside itself but its listed packages', () => {
-        expect(scanKernelPackage(repoRoot)).toEqual([]);
+    it('are the folders under packages/, each with its manifest, and the root\'s workspaces', () => {
+        const folders = readdirSync(join(repoRoot, 'packages'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `packages/${e.name}`).sort();
+        expect(folders).toEqual(PACKAGES.map((p) => p.dir).sort());
+        const root = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf-8')) as { workspaces: string[]; dependencies?: object };
+        expect(root.workspaces).toEqual(['packages/*']);
+        // What the packages use, their manifests list; the root lists only what builds and tests them.
+        expect(root.dependencies).toBeUndefined();
     });
 
-    it('imports nothing from three outside its optional three.js adapter (ADR-132 §4)', () => {
-        const adapter = new Set(config.threeAdapter.memberFiles);
+    it('agree with the repository\'s version and each other', () => {
+        expect(manifestProblems()).toEqual([]);
+        expect(manifestProblems({ version: '9.9.9' })).toContain(`packages/kernel/package.json is version ${KERNEL.manifest.version}, the repository 9.9.9 (npm run version:set -- 9.9.9)`);
+    });
+
+    it.each(PACKAGES)('the $label package imports only itself and what its manifest lists', (pkg) => {
+        expect(memberFiles(repoRoot, pkg).length).toBeGreaterThan(0);
+        expect(scanPackage(repoRoot, pkg)).toEqual([]);
+        // Nothing ships WebAssembly or native code: manifold-3d stays with a host.
+        expect(dependenciesOf(pkg)).not.toContain('manifold-3d');
+    });
+
+    it('fails a package whose manifest drops a dependency it imports', () => {
+        const { earcut: _, ...rest } = KERNEL.manifest.dependencies ?? {};
+        const without = { ...KERNEL, manifest: { ...KERNEL.manifest, dependencies: rest } };
+        expect(scanPackage(repoRoot, without).filter((l) => l.endsWith(' -> earcut')).length).toBeGreaterThan(0);
+    });
+
+    it('the kernel imports nothing from three outside its optional three.js adapter (ADR-132 §4)', () => {
+        const adapter = new Set(THREE_ADAPTER);
         const bad = memberFiles(repoRoot).filter((f) => !adapter.has(f))
             .flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).map((n) => `${f}: ${n}`));
         expect(bad).toEqual([]);
         for (const f of adapter) expect(memberFiles(repoRoot), f).toContain(f);
         // Its own value types are the boundary's: nothing about them is three's.
         expect(kernelBoundary.forbiddenPackages).toContain('three');
+        expect(KERNEL.manifest.peerDependenciesMeta?.three?.optional).toBe(true);
     });
 
-    it('reads the host\'s globals only through hostEnvironment.ts', () => {
+    it.each(PACKAGES_BESIDE)('the $label package takes nothing from three but the math value types', (pkg) => {
+        const allowed = new Set(kernelBoundary.valueTypes);
+        const bad = memberFiles(repoRoot, pkg).flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8'))
+            .filter((n) => pkg.name === 'step' || !allowed.has(n)).map((n) => `${f}: ${n}`));
+        expect(bad).toEqual([]);
+        expect(dependenciesOf(pkg)).not.toContain('three');
+    });
+
+    it('the kernel reads the host\'s globals only through hostEnvironment.ts', () => {
         expect(scanHostGlobals(repoRoot)).toEqual([]);
         expect(hostGlobalsOf("const v = process.env.X;")).toEqual(['process']);
         expect(hostGlobalsOf("if (typeof localStorage !== 'undefined') {}")).toEqual(['localStorage']);
         expect(hostGlobalsOf("// process.env.X\nconst s = 'localStorage';\nconst o = { process: 1 }; o.process;")).toEqual([]);
     });
 
-    it('names only files and directories that exist', () => {
-        for (const p of [...config.memberDirs, ...config.memberFiles]) {
-            expect(existsSync(join(repoRoot, p)), p).toBe(true);
-        }
-        expect(new Set(config.memberFiles).size).toBe(config.memberFiles.length);
+    it.each(PACKAGES)('the $label package type-checks as a project of its own, referencing the packages it depends on', (pkg) => {
+        const tsconfig = tsconfigOf(pkg.dir);
+        expect(tsconfig.extends).toBe('../../config/tsconfig.package.json');
+        expect(tsconfig.compilerOptions.rootDir).toBe('src');
+        expect(tsconfig.include[0]).toBe('src/**/*.ts');
+        const workspace = new Map(PACKAGES.map((p) => [p.npmName, p.dir]));
+        const expected = dependenciesOf(pkg).filter((d) => workspace.has(d)).map((d) => `../${workspace.get(d)!.split('/')[1]}`).sort();
+        expect((tsconfig.references ?? []).map((r) => r.path).sort()).toEqual(expected);
+        const solution = JSON.parse(readFileSync(join(repoRoot, 'config/tsconfig.packages.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as { references: { path: string }[] };
+        expect(solution.references.map((r) => r.path)).toContain(`../${pkg.dir}`);
     });
 
-    it('config/tsconfig.kernel.json type-checks exactly the members', () => {
-        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        const tsconfig = JSON.parse(text) as { include: string[]; exclude: string[] };
-        expect(tsconfig.include.map(fromConfigDir)).toEqual([
-            ...config.memberDirs.map((d) => `${d}/**/*.ts`),
-            ...config.memberFiles,
-        ]);
-        for (const f of config.excludedFiles ?? []) expect(tsconfig.exclude.map(fromConfigDir)).toContain(f);
-    });
-
-    it('ships no WebAssembly or native code: manifold-3d stays in the host', () => {
-        expect(config.packages).not.toContain('manifold-3d');
-        for (const f of config.excludedFiles ?? []) expect(existsSync(join(repoRoot, f)), f).toBe(true);
-    });
-
-    it('the STEP package imports only itself, the kernel package and its listed packages', () => {
-        const step = config.stepPackage;
-        expect(scanStepPackage(repoRoot)).toEqual([]);
-        for (const p of [...step.memberDirs, ...step.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
-        expect(new Set(step.memberFiles).size).toBe(step.memberFiles.length);
-        // No file is in both packages.
-        expect(memberFiles(repoRoot, step).filter((f) => memberFiles(repoRoot).includes(f))).toEqual([]);
-        expect(step.packages).not.toContain('three');
-        const bad = memberFiles(repoRoot, step).flatMap((f) =>
-            threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).map((n) => `${f}: ${n}`));
-        expect(bad).toEqual([]);
-        const text = readFileSync(join(repoRoot, 'config/tsconfig.kernel-step.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...step.memberDirs.map((d) => `${d}/**/*.ts`),
-            ...step.memberFiles,
-        ]);
-    });
-
-    // Every package beside the kernel but STEP (checked above) is checked the same way.
-    const readers = PACKAGES_BESIDE.filter((p) => p.name !== 'step');
-    it.each(readers)('the $label package imports only itself, the kernel package and its listed packages', ({ name, key }) => {
-        const group = config[key];
-        expect(scanPackage(repoRoot, key)).toEqual([]);
-        for (const p of [...group.memberDirs, ...group.memberFiles]) expect(existsSync(join(repoRoot, p)), p).toBe(true);
-        // No file is in two packages.
-        const own = memberFiles(repoRoot, group);
-        const others = PACKAGES_BESIDE.filter((p) => p.key !== key).map((p) => config[p.key]);
-        expect(own.filter((f) => memberFiles(repoRoot).includes(f) || others.some((o) => memberFiles(repoRoot, o).includes(f)))).toEqual([]);
-        // It takes nothing from three but the math value types.
-        const allowed = new Set(kernelBoundary.valueTypes);
-        const bad = own.flatMap((f) => threeNamesOf(readFileSync(join(repoRoot, f), 'utf-8')).filter((n) => !allowed.has(n)).map((n) => `${f}: ${n}`));
-        expect(bad).toEqual([]);
-        expect(group.packages).not.toContain('manifold-3d');
-        const text = readFileSync(join(repoRoot, `config/tsconfig.kernel-${name}.json`), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
-        expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...group.memberDirs.map((d) => `${d}/**/*.ts`),
-            ...group.memberFiles,
-        ]);
-    });
-
-    it('the civil package lists no npm package: the alignment math needs none', () => {
-        expect(config.civilPackage.packages).toEqual([]);
+    it('the civil package needs nothing but the kernel: the alignment math is its own', () => {
+        expect(dependenciesOf(PACKAGES_BESIDE.find((p) => p.name === 'civil')!)).toEqual([KERNEL.npmName]);
     });
 
     it('has an experimental entry, and its main entry is the lane-free twin plus the lanes', () => {

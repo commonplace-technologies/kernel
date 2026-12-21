@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { PACKAGES_BESIDE, config, isBesideMember, isMember, memberFiles, resolveImport } from '../../eslint-rules/kernel-package.mjs';
+import { PACKAGES_BESIDE, isBesideMember, isMember, memberFiles, resolveImport } from './packages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const STEP_SUPPORT = 'packages/kernel/src/kernel/step-support.ts';
@@ -24,7 +24,7 @@ export const STEP_SUPPORT = 'packages/kernel/src/kernel/step-support.ts';
 export const STEP_SUPPORT_ENTRY = '@commonplace-technologies/kernel/step-support';
 
 /** Every non-test member file of the packages beside the kernel. */
-const besideFiles = (root) => PACKAGES_BESIDE.flatMap((p) => memberFiles(root, config[p.key]));
+const besideFiles = (root) => PACKAGES_BESIDE.flatMap((p) => memberFiles(root, p));
 
 /**
  * The names the packages beside the kernel import from the kernel's
