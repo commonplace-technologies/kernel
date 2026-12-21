@@ -47,7 +47,7 @@ jobs:
       - run: npm run check:docs
       - run: npm run lint
       # The ratchets: no source file passes 1,000 lines (or its listed
-      # size), every export in src/core carries a visibility tag, the
+      # size), every export in the kernel core and the packages beside it carries a visibility tag, the
       # package health numbers and the mesh link writes do not rise.
       - run: npm run check:ratchets
         env:

@@ -8,6 +8,6 @@
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-civil.tsbuildinfo"
   },
   "include": [
-    "../packages/kernel-civil/src/index.ts"
+    "../packages/kernel-civil/src/**/*.ts"
   ]
 }

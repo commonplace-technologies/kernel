@@ -63,7 +63,8 @@ the files you change, for example
   maintainer approves it.
 - **No ground lost.** `npm run check:ratchets` holds four numbers that
   only go down: no source file passes 1,000 lines (the few that already do
-  may shrink, not grow), every export in `src/core` carries `@public`,
+  may shrink, not grow), every export in the kernel's `src/core` and the
+  packages beside it carries `@public`,
   `@experimental` or `@internal`, the package health numbers stay at
   zero, and no code outside `packages/kernel/src/core/half-edge/` writes the mesh's links
   by hand. When a number falls, the script names the `--write` that

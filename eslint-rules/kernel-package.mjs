@@ -53,7 +53,7 @@ export function isMember(file) {
 /**
  * The packages released beside the kernel, in build order. Each is
  * `@commonplace-technologies/kernel-<name>`: its entry is
- * `src/kernel-<name>/index.ts`, its build `dist-kernel-<name>/`
+ * `packages/kernel-<name>/src/index.ts`, its build `dist-kernel-<name>/`
  * (config/vite.kernel-<name>.config.ts, config/tsconfig.kernel-<name>.build.json),
  * and `key` its record in kernel-package.json. Their members import each
  * other and the kernel package's members, never another package's: what
@@ -122,7 +122,7 @@ export function packageOf(spec) {
 export function resolveImport(repoRoot, from, spec) {
     const bare = spec.replace(/\?.*$/, '');
     let base;
-    if (bare.startsWith('@/')) base = `src/${bare.slice(2)}`;
+    if (bare.startsWith('@/')) base = `packages/kernel/src/${bare.slice(2)}`;
     else if (bare.startsWith('.')) base = posix.normalize(posix.join(posix.dirname(from), bare));
     else return { pkg: packageOf(bare) };
     const stem = base.replace(/\.(m?js|tsx?)$/, '');

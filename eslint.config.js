@@ -51,7 +51,7 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
     }],
   },
 }, {
-  files: ['src/core/**/*.ts'],
+  files: ['packages/kernel/src/core/**/*.ts', 'packages/kernel-{step,ifc,fold,stl,dxf,civil}/src/**/*.ts', 'tests/core/**/*.ts'],
   ignores: ['**/*.test.ts', '**/*.testutil.ts', '**/*.bench.ts', '**/tests/**'],
   rules: {
     'no-restricted-syntax': ['error', ...HYPOT],
