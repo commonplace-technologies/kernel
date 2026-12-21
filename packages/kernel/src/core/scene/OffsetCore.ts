@@ -47,6 +47,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { FACE_PROBE_REL } from '../math/tolerances/scene';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import { faceHoleOutlines } from '../half-edge/FrameInsetHoles';
+import { drawClosedFrame, frameInsetCloseAt, frameInsetClosingDistance } from './FrameInsetClose';
 import { type FaceOffsetPolicy, executeOffsetPlan } from './OffsetPlanExecution';
 import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, type OffsetStepEnv } from './OffsetStepEnv';
 import { stateThicknessLoss } from './OffsetFaceSet';
@@ -57,6 +58,7 @@ import { partEmptiedByPush } from './PushToBackFace';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
 
 // The modes split out of this file, re-exported for its callers.
@@ -409,8 +411,15 @@ export function frameInsetStep(
     // An inset keeps the face's holes inside its inner face, clear of the frame.
     const holes = distance > 0 ? faceHoleOutlines(mesh, face) : [];
     const inset = verts.length >= 3 ? computeFrameInsetPositions(positions, normal, distance) : [];
-    if (verts.length >= 3 && frameInsetIsInvalid(positions, inset, normal, holes)) {
-        const safe = maxSafeFrameInset(positions, normal, distance, holes);
+    // At exactly the distance where the inner outline closes, the frame alone.
+    const closing = verts.length >= 3 && holes.length === 0 ? frameInsetClosingDistance(positions, normal, distance) : null;
+    if (closing === null && verts.length >= 3 && frameInsetIsInvalid(positions, inset, normal, holes)) {
+        // The bisection stops where a closing side is a hair long
+        // (`frameInsetIsInvalid`); the closing distance itself builds.
+        const close = holes.length === 0 ? frameInsetCloseAt(positions, normal, distance) : { at: Infinity, rate: 0 };
+        const bisected = maxSafeFrameInset(positions, normal, distance, holes);
+        const hair = 2 * APPROXIMATION_REL * scaleFor(positions) / close.rate;
+        const safe = Number.isFinite(close.at) && close.at - bisected <= hair ? close.at : bisected;
         const verb = distance > 0 ? 'inset' : 'outset';
         const crosses = frameInsetIsInvalid(positions, inset, normal) ? 'crosses' : 'opening';
         const message = safe > offsetMinDistance()
@@ -427,6 +436,18 @@ export function frameInsetStep(
 
     const expectClosed = isMeshClosed(mesh);
     const check = openEditCheck(mesh);
+    if (closing !== null) {
+        const inner = drawClosedFrame(mesh, face, closing);
+        const errors = inner === undefined ? [] : check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
+        if (inner === undefined || errors.length > 0) {
+            if (inner === undefined) check.close();
+            restoreStart(mesh, startState);
+            refuse(env, 'offset.frame-inset-failed', sentences(say('offset.frame-inset-failed')),
+                inner === undefined ? undefined : `(${errors[0]})`);
+            return { applied: false, committed: false };
+        }
+        return commitFrameInset(mesh, startState, env, inner?.id);
+    }
     const result = mesh.offsetFace(face, distance);
     if (!result) {
         check.close();
@@ -445,13 +466,21 @@ export function frameInsetStep(
         return { applied: false, committed: false };
     }
 
+    return commitFrameInset(mesh, startState, env, result.face.id);
+}
+
+/**
+ * Commit the frame inset now in `mesh` as one `StateChangeCommand`;
+ * `faceId` names the face inside the frame, if one is left.
+ */
+function commitFrameInset(mesh: HalfEdgeMesh, startState: unknown, env: OffsetStepEnv, faceId: string | undefined): FrameInsetStepResult {
     env.stampSince?.(startState);
     // Back to the before-state, so the W13 gate judges the inset against
     // it (its baseline is taken as the command starts), as
     // `stateChangeStep` does.
-    const faceId = result.face.id;
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, startState);
     const committed = env.execute(new StateChangeCommand(mesh, startState, after, sentences(say('step.frame-inset'))));
-    return { applied: true, committed, face: mesh.faces.get(faceId) ?? result.face };
+    const face = faceId === undefined ? undefined : mesh.faces.get(faceId);
+    return { applied: true, committed, ...(face ? { face } : {}) };
 }
