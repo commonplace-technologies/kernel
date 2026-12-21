@@ -103,19 +103,19 @@ export function makeSegment(spec: CurveSegmentSpec, radiansPerUnit = 1, index?: 
     // The cosine and sine spirals are scaled by the segment's length, which
     // for them is an arc length either way (their parameter is arc length).
     const rawLength = 'length' in spec.segmentLength ? spec.segmentLength.length : spec.segmentLength.parameter;
-    const parent = makeParent(spec.parentCurve, Math.abs(finite(rawLength, 'SegmentLength', index)), radiansPerUnit);
-    const s0 = arcLength(spec.segmentStart, parent, 'SegmentStart', index);
+    const parent = makeParent(spec.parentCurve, Math.abs(finite(rawLength, 'segmentLength', index)), radiansPerUnit);
+    const s0 = arcLength(spec.segmentStart, parent, 'segmentStart', index);
     let s1: number;
     if ('length' in spec.segmentLength) s1 = s0 + spec.segmentLength.length;
     else {
         // A parameter-value length runs the parameter: the end is at parameter start + length.
         const u0 = 'parameter' in spec.segmentStart ? spec.segmentStart.parameter : parent.parameterAtLength(s0);
-        s1 = parent.lengthAtParameter(u0 + finite(spec.segmentLength.parameter, 'SegmentLength', index));
+        s1 = parent.lengthAtParameter(u0 + finite(spec.segmentLength.parameter, 'segmentLength', index));
     }
     const sense = s1 < s0 ? -1 : 1;
     const length = Math.abs(s1 - s0);
     const flip = sense < 0 ? Math.PI : 0;
-    const turn = finite(spec.placement.direction, 'placement direction', index) - (parent.heading(s0) + flip);
+    const turn = finite(spec.placement.direction, 'placement.direction', index) - (parent.heading(s0) + flip);
     const c = Math.cos(turn), sn = Math.sin(turn);
     const [ox, oy] = spec.placement.location;
     return {

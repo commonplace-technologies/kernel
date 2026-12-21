@@ -24,6 +24,8 @@ import { gridScale, projectToGrid } from '../math/GridSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { setVertexTolerance } from './ToleranceOps';
+import { hasRails } from './FaceSurface';
+import { railEndBand } from './RailPairOfFace';
 import { FLATNESS_CAP_WELDS } from './FaceFlatness';
 
 /**
@@ -113,20 +115,36 @@ export function tolerateCornersOffPatch(f: Face, s: TrimmedPatchFaceSurface): Tr
  * @internal
  */
 export function tolerateCornersOffRails(f: Face, s: TrimmedRailFaceSurface): TrimmedRailFaceSurface {
-    if (f.surface.kind === 'trimmed-rail') return s; // a trimmed rail face already held its corners
-    tolerateCorners(f, railPairScale(s.rails), (p) => projectToRailPair(s.rails, p).dist);
+    const was = f.surface;
+    if (was.kind === 'trimmed-rail') return s; // a trimmed rail face already held its corners
+    // A corner at a rail's end stood off its rails as far as rule 31 lets
+    // the rail's curve end off it (ABC 0007 00077020: a cylinder wall's
+    // arcs 3e-11 off their vertices, a band of 8e-12, more than the
+    // rounding bands below): that band is its allowance too.
+    const ends = new Map<Vertex, number>();
+    if (hasRails(was)) {
+        for (const r of [was.railA, was.railB]) {
+            const b = railEndBand(r);
+            for (const v of [r.vertex, r.twin?.vertex]) if (v) ends.set(v, Math.max(ends.get(v) ?? 0, b));
+        }
+    }
+    tolerateCorners(f, railPairScale(s.rails), (p) => projectToRailPair(s.rails, p).dist, ends);
     return s;
 }
 
-/** Each corner of `f` within {@link CORNER_ROUNDING_BANDS} bands of its surface (at `dist`) takes its standoff as tolerance. */
-function tolerateCorners(f: Face, scale: number, dist: (p: Vector3) => number): void {
+/**
+ * Each corner of `f` within {@link CORNER_ROUNDING_BANDS} bands of its
+ * surface (at `dist`), or within its allowance in `ends`, takes its
+ * standoff as tolerance.
+ */
+function tolerateCorners(f: Face, scale: number, dist: (p: Vector3) => number, ends?: ReadonlyMap<Vertex, number>): void {
     if (!(scale > 0)) return;
     const band = TOLERANCES.railSurfaceIncidenceRel * scale;
     for (const start of [f.outerLoop, ...f.innerLoops]) {
         let h = start;
         for (let n = 0; h && n < CORNER_WALK_BOUND; n++) {
             const v = h.vertex, d = dist(v.position);
-            if (d > band && d <= CORNER_ROUNDING_BANDS * band && d > (v.tol ?? 0)) setVertexTolerance(v, d);
+            if (d > band && d <= Math.max(CORNER_ROUNDING_BANDS * band, ends?.get(v) ?? 0) && d > (v.tol ?? 0)) setVertexTolerance(v, d);
             h = h.next;
             if (h === start) break;
         }

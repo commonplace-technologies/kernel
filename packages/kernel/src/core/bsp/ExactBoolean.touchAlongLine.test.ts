@@ -14,8 +14,8 @@
  *   the longer is split at the shorter's ends so the shared piece is a
  *   seam of both (`SolidImprint.splitAlongSeams`).
  *
- * Union and intersection only: the difference is non-manifold along the
- * line (ADR-034).
+ * The difference touches itself along the line, and is kept so: each
+ * side of the line on its own edge (ADR-034 property 5).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -44,6 +44,9 @@ describe('exact Boolean: a cylinder inside another, touching it along a line', (
     const cases = [
         ['union', big + small - common],
         ['intersection', common],
+        // The large wall and the groove the small one leaves meet along the
+        // line: one solid touching itself there, nothing shared (decided 2026-12-20).
+        ['difference', big - common],
     ] as const;
     for (const [op, want] of cases) {
         it(op, () => {
@@ -58,11 +61,4 @@ describe('exact Boolean: a cylinder inside another, touching it along a line', (
         }, T);
     }
 
-    it('the difference, two faces either side of the line it touches along, is refused', () => {
-        // The large wall and the groove the small one leaves meet along
-        // the line: an edge with four faces (ADR-034).
-        const a = buildMonogonSolid({ center: new Vector3(0, 0, 0), radius: 1, height: 2, seamAxis: new Vector3(1, 0, 0) }).mesh;
-        const b = buildMonogonSolid({ center: new Vector3(0.5, 0, 1), radius: 0.5, height: 2, seamAxis: new Vector3(1, 0, 0) }).mesh;
-        expect(withOperandWeld([a, b], () => exactBoolean(a, b, 'difference')).kind).toBe('refused');
-    }, T);
 });

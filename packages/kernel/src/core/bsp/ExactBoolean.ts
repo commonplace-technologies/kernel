@@ -64,7 +64,7 @@ import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
-import { shellOfVertex, splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
+import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { TRIMMED_RAIL_ON_SURFACE_REL } from '../half-edge/TrimmedRail';
@@ -112,9 +112,7 @@ import { flatFaceIds, flattenWeldedQuads, notFlatFaceIds } from './WeldedFlatPie
  *   of a band on two different curve objects round a closed seam that
  *   are not one circle (`seam-rail-conflict`), or a tolerant seam would
  *   have to grow past the cap to cover the curve it drops
- *   (`tolerance-over-cap`, ADR-126 D6), or the result would be one shell
- *   touching itself where the two solids only touch (`touches-itself`),
- *   or two seams cross at one point where the solids' surfaces touch
+ *   (`tolerance-over-cap`, ADR-126 D6), or two seams cross at one point where the solids' surfaces touch
  *   (`seams-cross`: not a verdict, as the imprint may have split one
  *   vertex in two; the BSP engine is still asked, and its failure is
  *   reported as a result touching itself, `ExactBooleanPolicy`). A
@@ -139,7 +137,7 @@ export type ExactBooleanRefusal =
     | {
         stage: 'sew';
         reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
-            | 'touches-itself' | 'seams-cross';
+            | 'seams-cross';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
     | { stage: 'internal'; reason: 'threw' };
@@ -438,8 +436,9 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // (the solids touch there, as a box's face touches a wedge's corner
     // edge) leaves each solid its own vertices there, two shells that
     // touch, not one shell pinched at a vertex the heal would then take
-    // from one of them (the verb fuzzer, seed 3). `touching` keeps those
-    // pairs, to check that they do part the result's shells.
+    // from one of them (the verb fuzzer, seed 3). Where those pairs lie in
+    // one shell of the result, it is a solid touching itself, kept so,
+    // nothing shared there (decided 2026-12-20; ADR-034 property 5).
     const vmap = new Map<Vertex, Vertex>();
     // ADR-309 D1, D3: every end the sew judges one point, decided once, kept as one class.
     // No pair's band is below the Boolean's own (`seamEndBand` adds each vertex's band to it).
@@ -449,7 +448,6 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         const no = va && vb ? record.join(va, vb, `cut ${c.a}`) : null;
         if (no) return refused(...seamContradiction(no.at, no.u, no.v, no.gap));
     }
-    const touching: Array<[Vertex, Vertex]> = [];
     const joins: Array<{ x: HalfEdge; y: HalfEdge }> = [];
     const seamHalves = new Set<HalfEdge>();
     const seamVertices = new Set<Vertex>();
@@ -495,8 +493,6 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // (a short box against a tall one's edge) joins nothing now:
             // the heal takes it back out where it is collinear.
             for (const v of [a0, a1, b0, b1]) seamVertices.add(v);
-            // In one shell, the two copies are a solid touching itself along the line: refused below.
-            touching.push([b0, straight ? a0 : a1], [b1, straight ? a1 : a0]);
             continue;
         }
         const straight = endsStraight(pr, op, a0, a1, b0, b1);
@@ -504,7 +500,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         seamVertices.add(a0); seamVertices.add(a1);
         for (const h of [...kA, ...kB]) seamHalves.add(h);
         const n = kA.length + kB.length;
-        if (n === 0 || (kA.length === 2 && kB.length === 0) || (kA.length === 0 && kB.length === 2)) { touching.push(...ends); continue; }
+        if (n === 0 || (kA.length === 2 && kB.length === 0) || (kA.length === 0 && kB.length === 2)) continue;
         if (kA.length === 1 && kB.length === 1) {
             for (const [vb, va] of ends) {
                 // Two seams that cross where the surfaces touch (a tube
@@ -665,15 +661,6 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         setOutgoing(originOf(h), h);
     }
     writeRingFromThreading(halves);
-    // Two vertices left apart at a touching seam lie in two shells of the
-    // result: in one shell they would be a solid touching itself.
-    const apart = touching.filter(([vb, va]) => !vmap.has(vb) && out.vertices.get(vb.id) === vb && out.vertices.get(va.id) === va);
-    if (apart.length > 0) {
-        const shell = shellOfVertex(halves);
-        if (apart.some(([vb, va]) => shell.get(vb) === shell.get(va))) {
-            return refused({ stage: 'sew', reason: 'touches-itself' }, 'The result would touch itself at a point or along a line where the solids only touch.');
-        }
-    }
     const sewn = copyOf(out);
     // Pieces sewn to each other across an edge they only touch along: each
     // face paired with its own solid's (`pairUsesBySide`); the heal's

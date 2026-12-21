@@ -25,6 +25,7 @@ import type { SurfaceMoments } from './SurfaceMoments';
 import { type ChordDeviation } from './RenderDeviation';
 import { ownGridParts } from './GridSurfaceTwins';
 import { forgetNurbsPieces } from '../math/NurbsPieceCache';
+import { say, sentences } from '../messages/say';
 
 /**
  * The lazily-loaded implementation.
@@ -116,7 +117,7 @@ export function checkTrimmedPatchFaces(mesh: HalfEdgeMesh, lentVertexTubes?: Rea
 export const TRIMMED_PATCH_POLICY: FaceKindInvariantPolicy = {
     kind: 'trimmed-patch',
     analyzeEdit: (face, edit, mesh) => gridPatchImplOrNull()?.analyzeEdit(face, edit, mesh)
-        ?? { resultKind: 'trimmed-patch', brokenInvariants: [], permitted: 'reject', userExplanation: 'Loading.' },
+        ?? { resultKind: 'trimmed-patch', brokenInvariants: [], permitted: 'reject', userExplanation: sentences(say('face-kind.loading')) },
 };
 
 /**

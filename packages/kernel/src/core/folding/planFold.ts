@@ -364,14 +364,16 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
     const { sheet, request, ground, plates } = read;
     let blocked: ((s: RigidFoldSolver) => boolean) | undefined;
     let blockedMark: (() => () => void) | undefined;
+    let contact: PanelContact | null = null;
     if (request.contact !== 'pass') {
         // Against the sheet itself and the model it can
         // reach, step by step; a pair already through each other is left out.
-        const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
-        if (!contact.trivial) {
-            contact.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
-            blocked = (s) => contact.step(s.positions(), s);
-            blockedMark = () => contact.mark();
+        const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
+        if (!c.trivial) {
+            c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+            blocked = (s) => c.step(s.positions(), s);
+            blockedMark = () => c.mark();
+            contact = c;
         }
     }
     const solver = new RigidFoldSolver(sheet, { ground, blocked, blockedMark });
@@ -381,10 +383,17 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
         // Every edge named is a crease of the sheet (`foldOperands`).
         for (const { edgeId, degrees } of request.angles) targets.set(sheet.creaseByEdge.get(q.edgeIdOf(edgeId)!)!, (degrees * Math.PI) / 180);
         if (request.whole) {
+            const target = new Float64Array(sheet.creases.length);
+            for (const [c, t] of targets) target[c] = t;
+            // A state with paper through paper is reached by no path: say
+            // so before searching for one (the unfolding below starts at the
+            // state, so it would leave that pair out and pass).
+            if (contact && targets.size === sheet.creases.length) {
+                const posed = new RigidFoldSolver(sheet, { ground });
+                if (posed.pose(target) <= FOLD_STEP_ANGLE && contact.throughAt(posed.positions())) return refuse('contact');
+            }
             outcome = driveToState(solver, targets).outcome;
             if (outcome !== 'reached' && targets.size === sheet.creases.length) {
-                const target = new Float64Array(sheet.creases.length);
-                for (const [c, t] of targets) target[c] = t;
                 const contactOf = request.contact === 'pass' ? null : () => new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
                 if (unfoldsFrom(q, sheet, ground, target, contactOf)) {
                     solver.pose(target);
