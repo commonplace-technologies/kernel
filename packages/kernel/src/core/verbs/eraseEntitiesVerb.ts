@@ -29,7 +29,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { ERASE_CODES } from './verbCodes';
 import { operand } from '../deprecatedNames';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 /**
  * The operands of {@link eraseEntities}.
@@ -86,7 +86,7 @@ export function eraseEntities(ctx: MeshVerbContext, params: EraseParams, run?: V
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: 'Erase',
+        name: sentences(say('step.erase')),
         codes: ERASE_CODES,
         mesh,
         check: () => {
@@ -101,7 +101,7 @@ export function eraseEntities(ctx: MeshVerbContext, params: EraseParams, run?: V
             let value: EraseValue | undefined;
             const committed = ctx.commandManager.execute(new SnapshotCommand(m, () => {
                 value = eraseKernelEntities(m, new Set(operand(params, 'entityIds', 'ids')), OPERATORS);
-            }, 'Erase'));
+            }, sentences(say('step.erase'))));
             return { committed, value };
         },
     }, run);

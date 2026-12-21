@@ -899,7 +899,7 @@ function isClosedBand(host: Face): boolean {
  */
 function hostSurfacePoint(host: Face, closed: boolean, u: number, v: number): Vector3 {
     const s = host.surface;
-    if (!hasRails(s)) throw new SurfaceTrimUnresolved('host-has-no-rails', host.id, 'no rails');
+    if (!hasRails(s)) throw new SurfaceTrimUnresolved('host-has-no-rails', host.id, /* internal */ 'no rails');
     const uu = closed ? u - Math.floor(u) : u;
     const a = sampleHalfEdgeAtParameters(s.railA, [uu])[0];
     const b = sampleHalfEdgeAtParameters(s.railB, [1 - uu])[0];

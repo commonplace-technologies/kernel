@@ -677,15 +677,15 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
             for (const h of mesh.halfEdges.values()) {
                 if (!h.twin) continue; // rule 1 reports
                 const r = h.rotationNext;
-                if (!r) { flag(h, 'no successor'); continue; }
-                if (mesh.halfEdges.get(r.id) !== r) { flag(h, `successor ${r.id} is not in the mesh`); continue; }
-                if (!r.twin || r.twin.vertex !== h.twin.vertex) { flag(h, `successor ${r.id} leaves another vertex`); continue; }
+                if (!r) { flag(h, /* internal */ 'no successor'); continue; }
+                if (mesh.halfEdges.get(r.id) !== r) { flag(h, /* internal */ `successor ${r.id} is not in the mesh`); continue; }
+                if (!r.twin || r.twin.vertex !== h.twin.vertex) { flag(h, /* internal */ `successor ${r.id} leaves another vertex`); continue; }
                 ledTo.set(r, (ledTo.get(r) ?? 0) + 1);
             }
             for (const h of mesh.halfEdges.values()) {
                 if (!h.twin) continue;
                 const n = ledTo.get(h) ?? 0;
-                if (n !== 1) flag(h, `the successor of ${n} half-edges`);
+                if (n !== 1) flag(h, /* internal */ `the successor of ${n} half-edges`);
             }
             if (notRing > 0) {
                 errors.push(

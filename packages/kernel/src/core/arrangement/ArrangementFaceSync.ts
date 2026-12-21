@@ -82,6 +82,7 @@
  * into an arrangement), `EntangledSyncPlan.ts`, `LoopFill.ts`, and
  * `ArrangementSync.ts` (the sync core every route shares).
  */
+import { say, sentences } from '../messages/say';
 import { tallyEngine } from './EngineTally';
 import { removeEnclosedFaces } from '../half-edge/EnclosedFace';
 import { newDrawSession, type DrawSession } from './DrawSession';
@@ -271,9 +272,9 @@ export class LegacyDrawRejection extends Error {
     /** What the cutter left: the face whose loop holds another face's half-edge. */
     readonly detail: string;
     constructor(detail: string) {
-        super('The line lies where no one face can take it (along where faces of two overlapping solids cross, for example), so nothing was drawn.');
+        super(sentences(say('edge-unplaceable')));
         this.name = 'LegacyDrawRejection';
-        this.detail = `legacy draw refused: ${detail}`;
+        this.detail = /* internal */ `legacy draw refused: ${detail}`;
     }
 }
 
@@ -314,7 +315,7 @@ function legacyDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSes
     if ([...foreignLoopFaces(mesh)].some((id) => !before.has(id))) {
         // Named as a walk of every face finds it first.
         for (const id of facesWithForeignLoopMemberScan(mesh)) {
-            if (!before.has(id)) throw new LegacyDrawRejection(`face ${id}'s loop holds another face's half-edge`);
+            if (!before.has(id)) throw new LegacyDrawRejection(/* internal */ `face ${id}'s loop holds another face's half-edge`);
         }
     }
     return drawn;

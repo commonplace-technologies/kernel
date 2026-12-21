@@ -576,7 +576,7 @@ export function loftFaceThroughProfiles(
         assertLoftSegmentNonDegenerate(
             prevRing,
             profilePositionsList[s],
-            `loftFaceThroughProfiles segment ${s} (profile ${s}→${s + 1})`,
+            /* internal */ `loftFaceThroughProfiles segment ${s} (profile ${s}→${s + 1})`,
         );
         prevRing = profilePositionsList[s];
     }

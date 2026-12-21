@@ -29,7 +29,7 @@
  *   untouched.
  * @internal
  */
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 import { Matrix3, Matrix4, Vector3 } from '../math/linear';
 import type { ArcRule } from '../commands/CurveReconciler';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -589,7 +589,7 @@ export function transformEntities(
     let vertexIds: string[] = [];
     try { if (mesh) vertexIds = [...vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'))]; } catch { vertexIds = []; }
     return runVerb<TransformValue, TransformRefusalCode, Solve>(ctx, {
-        name: mesh ? nameOf(mesh, params) : 'Move',
+        name: mesh ? nameOf(mesh, params) : sentences(say('step.move')),
         mesh,
         codes: TRANSFORM_REFUSAL_CODES,
         load: [loadDevelopedArcEvaluator, loadPaperCheck],
@@ -643,10 +643,10 @@ function nameOf(mesh: HalfEdgeMesh, params: TransformParams): string {
         const { linear, translation } = checkMatrix(matrix);
         const targets = new Map<string, Vector3>();
         for (const id of vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'))) targets.set(id, mesh.vertices.get(id)!.position.clone().applyMatrix4(matrix));
-        if (translation && movesAsTranslation(mesh, matrix, targets)) return 'Move';
-        return isRotation(linear) ? 'Rotate' : 'Scale';
+        if (translation && movesAsTranslation(mesh, matrix, targets)) return sentences(say('step.move'));
+        return isRotation(linear) ? sentences(say('step.rotate')) : sentences(say('step.scale'));
     } catch {
-        return 'Move';
+        return sentences(say('step.move'));
     }
 }
 

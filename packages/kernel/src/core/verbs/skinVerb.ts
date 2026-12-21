@@ -14,7 +14,7 @@
  * re-exports them.
  * @internal
  */
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -27,12 +27,6 @@ import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
 import { operand } from '../deprecatedNames';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
-
-/**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const SKIN_NAME = 'Skin';
 
 /**
  * ADR-108 Layer 4 — what to change when a skin crosses itself (two of its
@@ -153,7 +147,7 @@ export function skinStep(
             throw error;
         }
         if (!made.face) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'skin-rejected');
-    }, SKIN_NAME);
+    }, sentences(say('step.skin')));
     const committed = commandManager.execute(command);
     // The face only counts if the command that made it stayed (a refused
     // command is rolled back, and the face with it).
@@ -213,7 +207,7 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: SKIN_NAME,
+        name: sentences(say('step.skin')),
         codes: SKIN_CODES,
         mesh,
         // An edge with a face on both sides takes a new use (ADR-110 phase

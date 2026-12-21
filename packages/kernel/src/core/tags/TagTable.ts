@@ -11,6 +11,7 @@
  *
  * @module
  */
+import { say, sentences } from '../messages/say';
 import { internTagSet, type TagSet } from './TagSet';
 
 /**
@@ -88,9 +89,9 @@ function siblingNameTaken(table: TagTable, name: string, parent: string | undefi
 
 function checkName(table: TagTable, name: string, parent: string | undefined, except?: string): string {
     const trimmed = name.trim();
-    if (trimmed.length === 0) throw new TagEditError('A tag needs a name.', 'empty-name');
+    if (trimmed.length === 0) throw new TagEditError(sentences(say('tag.empty-name')), 'empty-name');
     if (siblingNameTaken(table, trimmed, parent, except)) {
-        throw new TagEditError(`There is already a tag named “${trimmed}” here.`, 'name-taken');
+        throw new TagEditError(sentences(say('tag.name-taken', { name: trimmed })), 'name-taken');
     }
     return trimmed;
 }
@@ -102,7 +103,7 @@ function checkName(table: TagTable, name: string, parent: string | undefined, ex
  */
 export function addTag(table: TagTable, tag: Tag): TagTable {
     if (tag.parent !== undefined && !table.has(tag.parent)) {
-        throw new TagEditError('That parent tag does not exist.', 'unknown-parent');
+        throw new TagEditError(sentences(say('tag.unknown-parent')), 'unknown-parent');
     }
     const name = checkName(table, tag.name, tag.parent);
     const out = new Map(table);
@@ -141,12 +142,12 @@ export function updateTag(
     patch: Partial<Pick<Tag, 'name' | 'visible' | 'locked' | 'color' | 'active'>> & { parent?: string | null },
 ): TagTable {
     const old = table.get(id);
-    if (!old) throw new TagEditError('That tag does not exist.', 'unknown-tag');
+    if (!old) throw new TagEditError(sentences(say('tag.unknown-tag')), 'unknown-tag');
     const parent = patch.parent === undefined ? old.parent : patch.parent ?? undefined;
     if (parent !== undefined) {
-        if (!table.has(parent)) throw new TagEditError('That parent tag does not exist.', 'unknown-parent');
+        if (!table.has(parent)) throw new TagEditError(sentences(say('tag.unknown-parent')), 'unknown-parent');
         if (tagSubtree(table, id).has(parent)) {
-            throw new TagEditError('A tag cannot go inside itself.', 'cycle');
+            throw new TagEditError(sentences(say('tag.cycle')), 'cycle');
         }
     }
     const name = patch.name !== undefined || parent !== old.parent
@@ -191,7 +192,7 @@ export function activeTagSet(table: TagTable): TagSet | undefined {
  * @internal
  */
 export function removeTag(table: TagTable, id: string): { table: TagTable; removed: Set<string> } {
-    if (!table.has(id)) throw new TagEditError('That tag does not exist.', 'unknown-tag');
+    if (!table.has(id)) throw new TagEditError(sentences(say('tag.unknown-tag')), 'unknown-tag');
     const removed = tagSubtree(table, id);
     const out = new Map(table);
     for (const r of removed) out.delete(r);

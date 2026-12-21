@@ -49,11 +49,11 @@ import { imprint } from './Imprint';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { WritableRecord } from '../math/Writable';
 
-const refuse = (reason: string) => new DevelopedTrimRejection('through-cut-unsupported', reason);
+const refuse = (reason: string, cause?: string) => new DevelopedTrimRejection('through-cut-unsupported', reason, cause);
 
 function impl() {
     const i = developedArcImplOrNull();
-    if (!i) throw refuse('The curved-wall tools are still loading. Try again in a moment.');
+    if (!i) throw refuse(sentences(say('through-cut-unsupported#curved-wall-tools')));
     return i;
 }
 
@@ -70,7 +70,7 @@ function arrangementOf(mesh: HalfEdgeMesh, p: CirclePiece): Face[] {
                 const g = h.twin?.face;
                 if (!g || g === wall || faces.has(g)) continue;
                 if (g.surface.kind !== 'host-patch' || g.surface.hostFaceId !== wall.id || g.surface.offset !== 0) {
-                    throw refuse('That piece of a circle is joined to other geometry, so it cannot be drilled yet.');
+                    throw refuse(sentences(say('through-cut-unsupported#piece-joined')));
                 }
                 faces.add(g);
                 todo.push(g);
@@ -110,19 +110,19 @@ function healArrangement(mesh: HalfEdgeMesh, wall: Face, faces: readonly Face[])
         const loop = mesh.getFaceHalfEdges(wall, li);
         const n = loop.filter((h) => halfEdges.has(h)).length;
         if (n === 0) continue;
-        if (n !== loop.length) throw refuse('That piece of a circle is joined to other geometry, so it cannot be drilled yet.');
+        if (n !== loop.length) throw refuse(sentences(say('through-cut-unsupported#piece-joined')));
         holes.push(li);
     }
     for (const h of halfEdges) {
-        if (h.face && h.face !== wall && !faces.includes(h.face)) throw refuse('That piece of a circle is joined to other geometry, so it cannot be drilled yet.');
+        if (h.face && h.face !== wall && !faces.includes(h.face)) throw refuse(sentences(say('through-cut-unsupported#piece-joined')));
         if (h.face === wall && !holes.some((li) => mesh.getFaceHalfEdges(wall, li).includes(h))) {
-            throw refuse('That circle reaches the edge of its wall, so a piece of it cannot be drilled yet.');
+            throw refuse(sentences(say('through-cut-unsupported#piece-reaches-edge')));
         }
     }
     const vertices = new Set<Vertex>();
     for (const h of halfEdges) vertices.add(h.vertex);
     for (const h of mesh.halfEdges.values()) {
-        if (!halfEdges.has(h) && vertices.has(h.vertex)) throw refuse('That piece of a circle is joined to other geometry, so it cannot be drilled yet.');
+        if (!halfEdges.has(h) && vertices.has(h.vertex)) throw refuse(sentences(say('through-cut-unsupported#piece-joined')));
     }
     for (const li of holes.sort((a, b) => b - a)) mesh.fillHole(wall, li);
     for (const f of faces) {
@@ -215,11 +215,11 @@ function redraw(mesh: HalfEdgeMesh, oldHost: Face, redo: ReadonlyArray<{ trim: I
             });
             if (!fits) continue;
             const res = imprint(mesh, trims.map((t, k) => ({ curve: t, start: redo[k].start.clone(), end: redo[k].end.clone() })), [f], { decal: true });
-            if (res.faces.some((x) => x.skipped.length > 0)) throw refuse('The circles beside that piece could not be drawn again round the hole.');
+            if (res.faces.some((x) => x.skipped.length > 0)) throw refuse(sentences(say('through-cut-unsupported#piece-neighbors-hole')));
             return;
         }
     }
-    throw refuse('The circles beside that piece could not be drawn again on the drilled wall.');
+    throw refuse(sentences(say('through-cut-unsupported#piece-neighbors-wall')));
 }
 
 /**
@@ -232,11 +232,11 @@ function redraw(mesh: HalfEdgeMesh, oldHost: Face, redo: ReadonlyArray<{ trim: I
  */
 export function throughCutCirclePiece(mesh: HalfEdgeMesh, face: Face, carve: PrismCarve): DiscThroughCutResult {
     const p = circlePieceOf(face, mesh);
-    if (!p) throw refuse('That face is not a piece of a circle drawn on a curved wall.');
-    if (p.offset !== 0) throw refuse('A raised or recessed piece of a circle cannot be drilled yet. Push it back to its wall first.');
-    if (p.holes.length > 0) throw refuse('A piece of a circle with circles drawn inside it cannot be drilled yet.');
+    if (!p) throw refuse(sentences(say('through-cut-unsupported#not-a-piece')));
+    if (p.offset !== 0) throw refuse(sentences(say('through-cut-unsupported#piece-raised')));
+    if (p.holes.length > 0) throw refuse(sentences(say('through-cut-unsupported#piece-holds-circles')));
     const frame = pieceDrillFrame(p);
-    if (!frame) throw refuse('This piece of a circle could not be measured on its wall.');
+    if (!frame) throw refuse(sentences(say('through-cut-unsupported#piece-measured')));
     const { front } = frame;
     let worst = 1;
     for (const [u, v] of frame.uvs) {
@@ -292,7 +292,7 @@ export function throughCutCirclePiece(mesh: HalfEdgeMesh, face: Face, carve: Pri
                 seen.add(h);
                 if (h.twin) seen.add(h.twin);
                 if (!isIntrinsicCircleTrim(h.curve) || (h.curve.offset ?? 0) !== 0) {
-                    throw refuse('That piece of a circle is joined to other geometry, so it cannot be drilled yet.');
+                    throw refuse(sentences(say('through-cut-unsupported#piece-joined')));
                 }
                 redo.push({ trim: JSON.parse(JSON.stringify(h.curve)) as IntrinsicCircleTrim, ...stretchEnds(h, p.host) });
             }
@@ -311,13 +311,13 @@ export function throughCutCirclePiece(mesh: HalfEdgeMesh, face: Face, carve: Pri
         const corners = outline?.corners ?? dense;
         // The prism is swept against its corners' winding; the corners must wind as the outline does.
         const along = newellAlong(dense, front);
-        if (Math.sign(newellAlong(corners, front)) !== Math.sign(along)) throw refuse('That piece of a circle is too thin to drill.');
+        if (Math.sign(newellAlong(corners, front)) !== Math.sign(along)) throw refuse(sentences(say('through-cut-unsupported#piece-too-thin')));
         const signedDepth = along > 0 ? -drill.depth : drill.depth;
         let carved: boolean;
         try {
             carved = carve(mesh, corners, signedDepth, outline?.curves);
         } catch (err) {
-            throw refuse('That piece of a circle could not be drilled through the wall. ' + (err instanceof Error ? err.message : String(err)));
+            throw refuse(sentences(say('through-cut-unsupported#piece-not-drilled')), err instanceof Error ? err.message : String(err));
         }
         if (!carved) {
             restore();
@@ -326,10 +326,10 @@ export function throughCutCirclePiece(mesh: HalfEdgeMesh, face: Face, carve: Pri
         const after = computeEulerPoincareCounts(mesh);
         const tunnel = after.C === counts.C && after.G === counts.G + 1;
         const cavity = after.C === counts.C - 1 && after.G === counts.G;
-        if (!(tunnel || cavity)) throw refuse(`That piece of a circle could not be drilled cleanly (C ${counts.C} → ${after.C}, G ${counts.G} → ${after.G}).`);
+        if (!(tunnel || cavity)) throw refuse(sentences(say('through-cut-unsupported#piece-not-clean')), /* internal */ `C ${counts.C} → ${after.C}, G ${counts.G} → ${after.G}`);
         redraw(mesh, oldHost, redo, 64 * TOLERANCES.railSurfaceIncidenceRel * scale);
         const errors = wasClean ? validateMesh(mesh, '+1', { expectClosed: true }) : [];
-        if (errors.length > 0) throw refuse(`That piece of a circle could not be drilled cleanly (${errors[0]}).`);
+        if (errors.length > 0) throw refuse(sentences(say('through-cut-unsupported#piece-not-clean')), String(errors[0]));
         return { carved: true, axis, ring, corners, curves: outline?.curves, depth: drill.depth };
     } catch (err) {
         restore();

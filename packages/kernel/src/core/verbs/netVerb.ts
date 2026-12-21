@@ -42,7 +42,7 @@ import { FOLD_UP_NET_CODES, LAY_OUT_NET_CODES } from './verbCodes';
 import { reverseFreeSheet } from '../half-edge/MeshReverse';
 import { sheetMaterialFrom, type PlainSheetMaterial } from '../folding/SheetPlate';
 import { hypot2 } from '../math/hypot';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
     try { return activeMesh(ctx); } catch { return undefined; }
@@ -195,7 +195,7 @@ function pageNet(island: PatternIsland): { points: Point2[]; edges: PageEdge[]; 
  */
 export function layOutNet(ctx: MeshVerbContext, params: LayOutNetParams, run?: VerbRunOptions): VerbOutcome<LayOutNetValue, typeof LAY_OUT_NET_CODES> {
     return runVerb(ctx, {
-        name: 'Lay Out Net',
+        name: sentences(say('step.lay-out-net')),
         codes: LAY_OUT_NET_CODES,
         mesh: editedMesh(ctx),
         // The unfold module stays off first paint (its first-paint rule).
@@ -225,7 +225,7 @@ export function layOutNet(ctx: MeshVerbContext, params: LayOutNetParams, run?: V
             return { mesh, material, net, origin, lx, ly };
         },
         body: (_notify, { mesh, material, net, origin, lx, ly }) => {
-            return stateChangeStep(ctx.commandManager, mesh, 'Lay Out Net', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.lay-out-net')), () => {
                 const vertices = net.points.map(([x, y]) => mesh.addVertex(new Vector3(origin.x + x - lx, origin.y + y - ly, origin.z)));
                 drawFilledFromArrangement(mesh, () => net.edges.map((e) => mesh.makeFaceEdge(vertices[e.a], vertices[e.b])), false);
                 const faceOf: Record<string, string> = {};
@@ -414,7 +414,7 @@ function gapRefusal(open: readonly OpenSeam[], q: ReturnType<typeof kernelQuery>
  */
 export function foldUpNet(ctx: MeshVerbContext, params: FoldUpNetParams, run?: VerbRunOptions): VerbOutcome<FoldUpNetValue, typeof FOLD_UP_NET_CODES> {
     return runVerb(ctx, {
-        name: 'Fold Up Net',
+        name: sentences(say('step.fold-up-net')),
         codes: FOLD_UP_NET_CODES,
         mesh: editedMesh(ctx),
         check: () => {
@@ -446,7 +446,7 @@ export function foldUpNet(ctx: MeshVerbContext, params: FoldUpNetParams, run?: V
             const angles: Record<string, number> = {};
             sheet.creases.forEach((c, i) => { angles[c.edgeId] = (solver.angle(i) * 180) / Math.PI; });
             try {
-                return stateChangeStep(ctx.commandManager, mesh, 'Fold Up Net', () => {
+                return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.fold-up-net')), () => {
                     const moved = new Set<string>();
                     sheet.vertexIds.forEach((id, i) => {
                         const v = mesh.vertices.get(id)!;

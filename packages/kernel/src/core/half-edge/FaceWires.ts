@@ -48,7 +48,7 @@ export type FaceWireScan =
 export function collectFaceWires(mesh: HalfEdgeMesh, face: Face): FaceWireScan {
     if (!face.outerLoop) return { kind: 'none' };
     const threaded = traceRegionCycle(mesh, face.outerLoop, face);
-    if (!threaded) return { kind: 'unsupported', reason: 'the face\'s region does not close' };
+    if (!threaded) return { kind: 'unsupported', reason: /* internal */ 'the face\'s region does not close' };
     const simple = new Set(threaded.filter((h) => !isDetachedWire(h)));
     if (threaded.length === simple.size) return { kind: 'none' };
     const loopVertices = new Set<Vertex>(mesh.getFaceVertices(face, 'outer'));
@@ -58,7 +58,7 @@ export function collectFaceWires(mesh: HalfEdgeMesh, face: Face): FaceWireScan {
 
     // Start the walk on a simple edge so every run is contiguous.
     const start = threaded.findIndex((h) => simple.has(h));
-    if (start < 0) return { kind: 'unsupported', reason: 'the outer loop has no boundary edge' };
+    if (start < 0) return { kind: 'unsupported', reason: /* internal */ 'the outer loop has no boundary edge' };
     const ordered = [...threaded.slice(start), ...threaded.slice(0, start)];
     const runs: FaceWireRun[] = [];
     const vertices = new Set<Vertex>();
@@ -70,15 +70,15 @@ export function collectFaceWires(mesh: HalfEdgeMesh, face: Face): FaceWireScan {
         while (i < ordered.length && !simple.has(ordered[i])) run.push(ordered[i++]);
         const onRun = new Set(run);
         if (run[run.length - 1].vertex !== at) {
-            return { kind: 'unsupported', reason: 'a wire does not come back to the corner it leaves' };
+            return { kind: 'unsupported', reason: /* internal */ 'a wire does not come back to the corner it leaves' };
         }
         for (const h of run) {
             if (!h.twin || !onRun.has(h.twin)) {
-                return { kind: 'unsupported', reason: 'a wire is not a tree hanging off one corner' };
+                return { kind: 'unsupported', reason: /* internal */ 'a wire is not a tree hanging off one corner' };
             }
             if (h.vertex !== at) {
                 if (loopVertices.has(h.vertex)) {
-                    return { kind: 'unsupported', reason: 'a wire reaches another vertex of the face\'s loops' };
+                    return { kind: 'unsupported', reason: /* internal */ 'a wire reaches another vertex of the face\'s loops' };
                 }
                 vertices.add(h.vertex);
             }

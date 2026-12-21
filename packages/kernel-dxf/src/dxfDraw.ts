@@ -183,7 +183,7 @@ export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, 
     for (const [i, e] of drawing.entities.entries()) {
         const steps = stepsOf(e);
         if (steps === null) {
-            skip(e.kind === 'ellipse' ? 'elliptic arc' : 'spline (rational or above degree 3)');
+            skip(/* internal */ e.kind === 'ellipse' ? 'elliptic arc' : 'spline (rational or above degree 3)');
             continue;
         }
         if (steps.length === 0) continue;

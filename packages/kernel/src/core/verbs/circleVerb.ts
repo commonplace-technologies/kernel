@@ -40,7 +40,7 @@ import { CIRCLE_CODES, ELLIPSE_CODES } from './verbCodes';
 import { CIRCLE_MIN_RADIUS_LINEAR, VERB_OPERAND_REL, VERB_PARALLEL_SIN, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { toleranceContext } from '../ToleranceContext';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 type CurvedCircleModule = typeof import('../controller/CircleCurvedHost');
 type EllipseDrawModule = typeof import('../half-edge/EllipseDraw');
@@ -106,7 +106,7 @@ export function drawCircleStep(
         } finally {
             preFaceIds.release();
         }
-    }, 'Create circle');
+    }, sentences(say('step.create-circle')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
 }
@@ -136,7 +136,7 @@ export function drawCurvedCircleStep(
         } finally {
             preFaceIds.release();
         }
-    }, 'Create circle');
+    }, sentences(say('step.create-circle')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
 }
@@ -166,7 +166,7 @@ export function drawEllipseStep(
         } finally {
             preFaceIds.release();
         }
-    }, 'Create ellipse');
+    }, sentences(say('step.create-ellipse')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
 }
@@ -292,7 +292,7 @@ function placement(
  */
 export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?: VerbRunOptions): VerbOutcome<DrawCircleValue, typeof CIRCLE_CODES> {
     return runVerb(ctx, {
-        name: 'Create circle',
+        name: sentences(say('step.create-circle')),
         codes: CIRCLE_CODES,
         load: [loadCurvedCircle],
         mesh: editedMesh(ctx),
@@ -379,7 +379,7 @@ export function drawEllipse(ctx: MeshVerbContext, params: DrawEllipseParams, run
     try { plan = planEllipse(activeMesh(ctx), params); } catch (e) { planError = e; }
     const round = plan?.curve.type === 'arc';
     return runVerb(ctx, {
-        name: round ? 'Create circle' : 'Create ellipse',
+        name: round ? sentences(say('step.create-circle')) : sentences(say('step.create-ellipse')),
         codes: ELLIPSE_CODES,
         load: [loadEllipse],
         mesh: editedMesh(ctx),

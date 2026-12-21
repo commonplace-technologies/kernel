@@ -19,7 +19,7 @@ import {
 import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { GRAIN_CODES } from './verbCodes';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 type FlipModule = typeof import('../half-edge/FlipFaceGrain');
 type PropagateModule = typeof import('../half-edge/PropagateGrain');
@@ -71,7 +71,7 @@ export function flipGrain(
     run?: VerbRunOptions,
 ): VerbOutcome<{ readonly kind: 'flip'; flippedFaceCount: number }, typeof GRAIN_CODES> {
     return runVerb(ctx, {
-        name: 'Flip Grain',
+        name: sentences(say('step.flip-grain')),
         codes: GRAIN_CODES,
         load: [loadFlip],
         mesh: editedMesh(ctx),
@@ -84,7 +84,7 @@ export function flipGrain(
         },
         body: (_notify, mesh) => {
             const { flipFaceGrain } = loaded(flipModule);
-            return stateChangeStep(ctx.commandManager, mesh, 'Flip Grain', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.flip-grain')), () => {
                 const result = flipFaceGrain(mesh, new Set(params.faceIds));
                 if (result.flippedFaceCount === 0) throw new VerbOperandError(FLIP_GRAIN_REASON, 'nothing-to-flip');
                 return { kind: 'flip' as const, flippedFaceCount: result.flippedFaceCount };
@@ -140,7 +140,7 @@ export function propagateGrain(
     run?: VerbRunOptions,
 ): VerbOutcome<PropagateGrainValue, typeof GRAIN_CODES> {
     return runVerb(ctx, {
-        name: 'Propagate Grain',
+        name: sentences(say('step.propagate-grain')),
         codes: GRAIN_CODES,
         load: [loadPropagate],
         mesh: editedMesh(ctx),
@@ -153,7 +153,7 @@ export function propagateGrain(
         },
         body: (_notify, mesh) => {
             const { propagateGrain: propagate } = loaded(propagateModule);
-            return stateChangeStep(ctx.commandManager, mesh, 'Propagate Grain', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.propagate-grain')), () => {
                 const result = propagate(mesh, params.faceId);
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(PROPAGATE_GRAIN_NOTHING, 'nothing-to-flip');
                 return {
@@ -247,14 +247,14 @@ export function rationalizeGrain(
     run?: VerbRunOptions,
 ): VerbOutcome<RationalizeGrainValue, typeof GRAIN_CODES> {
     return runVerb(ctx, {
-        name: 'Rationalize Grain',
+        name: sentences(say('step.rationalize-grain')),
         codes: GRAIN_CODES,
         load: [loadRationalize],
         mesh: editedMesh(ctx),
         check: () => activeMesh(ctx),
         body: (notify, mesh) => {
             const { rationalizeGrain: rationalize } = loaded(rationalizeModule);
-            const step = stateChangeStep(ctx.commandManager, mesh, 'Rationalize Grain', () => {
+            const step = stateChangeStep(ctx.commandManager, mesh, sentences(say('step.rationalize-grain')), () => {
                 const result = rationalize(mesh, { pinnedFaceIds: new Set(params.heldFaceIds ?? []) });
                 if (result.faceIds.length === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_REASON, 'no-ruled-quads');
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_NOTHING, 'nothing-to-flip');

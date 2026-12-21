@@ -320,7 +320,7 @@ function sampleResolvedTrim(he: HalfEdge, host: Face | undefined, params: readon
     const origin = (he.twin as HalfEdge).vertex.position;
     const dest = he.vertex.position;
     const selfLoop = he.twin?.vertex === he.vertex;
-    if (!host) throw new SurfaceTrimUnresolved('host-unresolved', trim.hostFaceId, selfLoop ? 'no host' : 'no host bound');
+    if (!host) throw new SurfaceTrimUnresolved('host-unresolved', trim.hostFaceId, /* internal */ selfLoop ? 'no host' : 'no host bound');
     if (!isIntrinsicCircleTrim(trim)) {
         // No producer makes a uv-line / uv-arc self-loop; refuse rather
         // than chord it to a point.
@@ -482,10 +482,10 @@ function resolveSurfaceTrimPolyline(
     // passed, bound or not, so the samplers that take no mesh disagreed
     // with the ones that do about where a window's sill is.)
     const hostFace = resolveTrimHost(trim, mesh, true);
-    if (!hostFace) throw new SurfaceTrimUnresolved('host-unresolved', trim.hostFaceId, selfLoop ? 'no host' : 'no host bound');
+    if (!hostFace) throw new SurfaceTrimUnresolved('host-unresolved', trim.hostFaceId, /* internal */ selfLoop ? 'no host' : 'no host bound');
     const polyline = tessellateSurfaceTrim(trim, hostFace, mesh as HalfEdgeMesh, maxDeviation);
     if (!polyline || polyline.length === 0) {
-        throw new SurfaceTrimUnresolved('host-has-no-rails', trim.hostFaceId, 'no rails');
+        throw new SurfaceTrimUnresolved('host-has-no-rails', trim.hostFaceId, /* internal */ 'no rails');
     }
 
     // Direction: the SurfaceTrim is evaluated in its canonical
@@ -873,7 +873,7 @@ export function sampleHalfEdgeUniform(he: HalfEdge, count: number, mesh?: HalfEd
         }
         // No chord: a trim's host is bound by every op that makes it.
         throw new SurfaceTrimUnresolved(
-            hostFace ? 'host-has-no-rails' : 'host-unresolved', trim.hostFaceId, hostFace ? 'no rails' : 'no host bound',
+            hostFace ? 'host-has-no-rails' : 'host-unresolved', trim.hostFaceId, /* internal */ hostFace ? 'no rails' : 'no host bound',
         );
     }
 
@@ -1070,7 +1070,7 @@ export function sampleHalfEdgeAtParameters(
                 const pts = surfaceTrimPointsOnHost(trim, host, params.map((u) => (forward ? u : 1 - u))) as Vector3[];
                 return params.map((u, i) => (u <= 0 ? origin.clone() : u >= 1 ? dest.clone() : pts[i]));
             }
-            throw new SurfaceTrimUnresolved(host ? 'host-has-no-rails' : 'host-unresolved', trim.hostFaceId, host ? 'no rails' : 'no host bound');
+            throw new SurfaceTrimUnresolved(host ? 'host-has-no-rails' : 'host-unresolved', trim.hostFaceId, /* internal */ host ? 'no rails' : 'no host bound');
         }
     }
 

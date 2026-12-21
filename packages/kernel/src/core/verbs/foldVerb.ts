@@ -32,7 +32,7 @@ import { FOLD_CODES, MARK_CREASE_CODES } from './verbCodes';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
 import { Matrix4 } from '../math/linear';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
     try { return activeMesh(ctx); } catch { return undefined; }
@@ -91,7 +91,7 @@ export function markCrease(
         : params.degrees === undefined ? { kind: params.kind } : { kind: params.kind, angle: params.degrees };
     const same = (a: typeof mark, b: typeof mark) => a?.kind === b?.kind && a?.angle === b?.angle;
     return runVerb(ctx, {
-        name: 'Mark Crease',
+        name: sentences(say('step.mark-crease')),
         codes: MARK_CREASE_CODES,
         mesh: editedMesh(ctx),
         check: () => {
@@ -109,7 +109,7 @@ export function markCrease(
             return { mesh, creases };
         },
         body: (_notify, { mesh, creases }) => {
-            return stateChangeStep(ctx.commandManager, mesh, 'Mark Crease', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.mark-crease')), () => {
                 let marked = 0;
                 const seen = new Set<string>();
                 for (const h of creases) {
@@ -452,7 +452,7 @@ const IDENTITY = new Matrix4();
  */
 export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOptions): VerbOutcome<FoldValue, typeof FOLD_CODES> {
     return runVerb(ctx, {
-        name: params.reshape ? 'Reshape Fold' : 'Fold',
+        name: params.reshape ? sentences(say('step.reshape-fold')) : sentences(say('step.fold')),
         codes: FOLD_CODES,
         mesh: editedMesh(ctx),
         check: () => {
@@ -497,7 +497,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
             const prior = foldStepsOn(kernelQuery(mesh)!, sheet);
             const before = new Map<string, number>();
             for (const c of sheet.creases) if (!c.virtual) before.set(c.edgeId, (c.angle0 * 180) / Math.PI);
-            return stateChangeStep(ctx.commandManager, mesh, 'Fold', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.fold')), () => {
                 // Each diagonal a panel bent along becomes an edge, drawn
                 // while the panel is still flat, before anything moves.
                 for (const { a, b, degrees } of bent) {
@@ -556,7 +556,7 @@ function reshape(ctx: MeshVerbContext, mesh: HalfEdgeMesh, params: FoldParams, o
     const plan = planReshape(kernelQuery(mesh)!, { faceIds: params.faceIds, groundFaceId: params.groundFaceId, vertexId: op.vertexId, to: op.to, flatFoldable: op.flatFoldable, contact: params.contact });
     if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
     const { sheet, positions } = plan;
-    return stateChangeStep(ctx.commandManager, mesh, 'Reshape Fold', () => {
+    return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.reshape-fold')), () => {
         const movedVertexIds: string[] = [];
         sheet.vertexIds.forEach((id, i) => {
             const v = mesh.vertices.get(id)!;

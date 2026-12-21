@@ -34,7 +34,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { CUBOID_CODES } from './verbCodes';
 import { VERB_MIN_EXTENT_LINEAR, VERB_OPERAND_REL, ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -184,7 +184,7 @@ export function addVolumeShell(mesh: HalfEdgeMesh, base: VolumeBase, height: num
  * @internal
  */
 export function solidVolumeName(base: VolumeBase): string {
-    return base.shape === 'rectangle' ? 'Create cuboid' : 'Create cylinder';
+    return base.shape === 'rectangle' ? sentences(say('step.create-cuboid')) : sentences(say('step.create-cylinder'));
 }
 
 /**
@@ -229,7 +229,7 @@ export function cuboid(ctx: MeshVerbContext, params: CuboidParams, run?: VerbRun
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     const extent = volumeOperandExtent(params);
     return runVerb(ctx, {
-        name: 'Cuboid',
+        name: sentences(say('step.cuboid')),
         codes: CUBOID_CODES,
         mesh,
         check: () => toleranceContext.withOperand(extent, () => ({ base: resolveVolumeOperands(params.base, params.height), target: mesh ?? activeMesh(ctx) })),

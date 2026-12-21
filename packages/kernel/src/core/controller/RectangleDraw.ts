@@ -15,6 +15,7 @@
  * `SnapshotCommand` closure.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { markPresence, type PresenceMark } from '../half-edge/PresenceMark';
 import type { Vector3 } from '../math/linear';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -155,5 +156,5 @@ export function rectangleCommand(mesh: HalfEdgeMesh, rect: RectangleCorners, lin
     // The rectangle is the operand (operand-first weld in an empty Context,
     // decision 2026-11-11).
     const extent = operandExtentOf(rect);
-    return new SnapshotCommand(mesh, () => toleranceContext.withOperand(extent, () => drawRectangleEdges(mesh, rect, lineage)), 'Create rectangle');
+    return new SnapshotCommand(mesh, () => toleranceContext.withOperand(extent, () => drawRectangleEdges(mesh, rect, lineage)), sentences(say('step.create-rectangle')));
 }

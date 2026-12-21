@@ -17,7 +17,7 @@ import { plotPointsStep } from '../controller/PointDraw';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { POINT_CODES } from './verbCodes';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -59,7 +59,7 @@ export function plotPoints(ctx: MeshVerbContext, params: PlotPointsParams, run?:
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: 'Point',
+        name: sentences(say('step.point')),
         codes: POINT_CODES,
         mesh,
         check: () => {

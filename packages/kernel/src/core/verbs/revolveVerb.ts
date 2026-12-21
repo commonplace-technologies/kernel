@@ -44,12 +44,6 @@ import { REVOLVE_CODES } from './verbCodes';
 import { say, sentences } from '../messages/say';
 import { loadMadeShellUnion, madeShellUnion } from './madeShellUnion';
 
-/**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const REVOLVE_NAME = 'Revolve';
-
 const point = z.tuple([z.number(), z.number(), z.number()]);
 
 /**
@@ -172,7 +166,7 @@ export function revolvePlannedStep(
             kernelError = err instanceof Error ? err.message : String(err);
             throw err; // let SnapshotCommand roll the mesh back
         }
-    }, REVOLVE_NAME);
+    }, sentences(say('step.revolve')));
     if (!commandManager.execute(command)) return { committed: false, simple: false, error: kernelError };
     return { committed: true, command, simple };
 }
@@ -247,7 +241,7 @@ export function revolveVerb(
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: REVOLVE_NAME,
+        name: sentences(say('step.revolve')),
         codes: REVOLVE_CODES,
         load: [loadDevelopedArcEvaluator, loadPaperCheck, loadMadeShellUnion],
         mesh,

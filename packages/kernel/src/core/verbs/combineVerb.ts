@@ -18,7 +18,7 @@ import { meshOf } from '../half-edge/ModelTable';
 import { bakeRigidTransform, isRigidTransform } from '../scene/bakeRigidTransform';
 import { activeMesh, runMeshVerb, VerbOperandError, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions, type GeneralRefusalCode } from './VerbCore';
 import { COMBINE_CODES, MOVE_CODES } from './verbCodes';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 /**
  * A Boolean edit's operand.
@@ -208,7 +208,7 @@ export function move(ctx: MeshVerbContext, params: { matrix: Matrix4 }, run?: Ve
         return noMesh(error);
     }
     return runMeshVerb(ctx, {
-        name: 'Move',
+        name: sentences(say('step.move')),
         codes: MOVE_CODES,
         mesh,
         check: () => {

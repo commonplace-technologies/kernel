@@ -18,7 +18,7 @@
  * the mesh's size (never less than the file's own float32 rounding).
  * @internal
  */
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
@@ -193,7 +193,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     } catch (e) {
         return { ok: false, ...refusalFields('unreadable', e instanceof Error ? e.message : String(e)), ledger: [] };
     }
-    if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', 'The STL file holds no triangles with area.'), ledger: [] };
+    if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', sentences(say('unreadable#stl-no-area'))), ledger: [] };
     const stepUnit = STEP_UNIT[unit] ?? 'mm';
     const toFile = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit];
 

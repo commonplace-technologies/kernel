@@ -26,7 +26,7 @@ import { kernelPart } from '../kernelPart';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { IMPRINT_CODES } from './verbCodes';
 import { operand } from '../deprecatedNames';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 type ImprintModule = typeof import('../half-edge/SurfaceIntersectionImprint');
 
@@ -106,7 +106,7 @@ export function imprintIntersections(
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: 'Imprint Intersections',
+        name: sentences(say('step.imprint-intersections')),
         codes: IMPRINT_CODES,
         // ADR-108 K7: the cut is the general imprint, which reads K3 (where
         // the faces meet) and K1 (where that curve crosses their edges);
@@ -145,7 +145,7 @@ export function imprintIntersections(
             let result: ImprintIntersectionsResult | null = null;
             const command = new SnapshotCommand(m, () => {
                 try { result = cutFaces(m, a, b); } catch (e) { thrown = e; throw e; }
-            }, 'Imprint Intersections');
+            }, sentences(say('step.imprint-intersections')));
             const report = () => {
                 if (thrown) notify({ level: 'error', code: 'imprint.kernel-rejected', message: String(thrown) });
             };

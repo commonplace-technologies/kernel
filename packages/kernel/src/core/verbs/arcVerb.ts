@@ -34,7 +34,7 @@ import { PARAM_RESOLUTION, RESOLUTION_REL } from '../math/tolerances/basis';
 import { ARC_COLLINEAR_SIN_SQ, VERB_MIN_EXTENT_LINEAR, VERB_ZERO_ANGLE, VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 const vector = z.tuple([z.number(), z.number(), z.number()]);
@@ -56,8 +56,6 @@ export type ArcStepInput =
 export interface ArcStepOptions {
     /** The undo entry's name (`Draw Arc`, `Draw 2-Point Arc`, `Draw Center-Radius Arc`). */
     name: string;
-    /** The tool's name, for a curved-wall fallback notice (`Arc`, `2-Point Arc`). */
-    toolName: string;
     lineage: EntityLineage;
     /** Where a curved-wall fallback is reported. */
     notify: VerbNoticeSink;
@@ -102,7 +100,7 @@ export function drawArcStep(
     // ON the wall (a developed-arc trim, or a geodesic arc on a wall that
     // does not unroll, ADR-108 D7), not straight through it.
     const onWall = input.kind === 'through'
-        ? planArcOnCurvedWall(mesh, input.start, input.through, input.end, opts.toolName, opts.notify)
+        ? planArcOnCurvedWall(mesh, input.start, input.through, input.end, opts.notify)
         : null;
     // The arc is the operand: its ends and its midpoint (operand-first
     // weld in an empty Context, decision 2026-11-11).
@@ -251,7 +249,6 @@ const COLLINEAR_SIN_SQ = ARC_COLLINEAR_SIN_SQ;
 function runArc(
     ctx: MeshVerbContext,
     name: string,
-    toolName: string,
     input: () => ArcStepInput,
     run: VerbRunOptions | undefined,
 ): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
@@ -264,7 +261,7 @@ function runArc(
         check: () => ({ mesh: activeMesh(ctx), what: input() }),
         body: (notify, { mesh, what }) => {
             const lineage = makeTracedLineage(activeAuthoringCamera(ctx.sceneGraph), []);
-            const step = drawArcStep(ctx.commandManager, mesh, what, { name, toolName, lineage, notify });
+            const step = drawArcStep(ctx.commandManager, mesh, what, { name, lineage, notify });
             if (!step) throw new VerbOperandError(say('collinear-points'));
             const value: DrawArcValue = { edgeIds: step.produced.map((h) => h.id), onCurvedWall: step.onCurvedWall };
             return { committed: step.committed, value };
@@ -289,7 +286,7 @@ function throughPoints(s: Vector3, t: Vector3, e: Vector3): ArcStepInput {
  * @internal
  */
 export function drawArc(ctx: MeshVerbContext, params: DrawArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
-    return runArc(ctx, 'Draw Arc', 'Arc', () => throughPoints(vec(params.start), vec(params.through), vec(params.end)), run);
+    return runArc(ctx, sentences(say('step.draw-arc')), () => throughPoints(vec(params.start), vec(params.through), vec(params.end)), run);
 }
 
 /**
@@ -299,7 +296,7 @@ export function drawArc(ctx: MeshVerbContext, params: DrawArcParams, run?: VerbR
  * @internal
  */
 export function drawTwoPointArc(ctx: MeshVerbContext, params: DrawTwoPointArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
-    return runArc(ctx, 'Draw 2-Point Arc', '2-Point Arc', () =>
+    return runArc(ctx, sentences(say('step.draw-two-point-arc')), () =>
         throughPoints(vec(params.start), vec(params.bulge), vec(params.end)), run);
 }
 
@@ -311,8 +308,7 @@ export function drawTwoPointArc(ctx: MeshVerbContext, params: DrawTwoPointArcPar
  * @internal
  */
 export function drawCenterRadiusArc(ctx: MeshVerbContext, params: DrawCenterRadiusArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
-    const toolName = 'Center-Radius Arc';
-    return runArc(ctx, 'Draw Center-Radius Arc', toolName, () => {
+    return runArc(ctx, sentences(say('step.draw-center-radius-arc')), () => {
         const center = vec(params.center);
         const start = vec(params.start);
         const normal = vec(params.normal);

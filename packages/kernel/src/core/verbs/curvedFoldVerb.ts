@@ -19,7 +19,7 @@
  * are refused with a reason; they wait for slice C4 and later.
  * @internal
  */
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { z } from 'zod';
 import { Matrix4, Vector3 } from '../math/linear';
@@ -188,7 +188,7 @@ function readSheet(mesh: HalfEdgeMesh, params: FoldCurvedCreaseParams): Sheet {
     const area = (n: Vector3) => n.length() / 2;
     let ground = area(n1) >= area(n2) ? f1 : f2;
     if (params.groundFaceId !== undefined) {
-        if (params.groundFaceId !== f1.id && params.groundFaceId !== f2.id) throw new Refused('not-two-panels', 'the ground is not beside the crease');
+        if (params.groundFaceId !== f1.id && params.groundFaceId !== f2.id) throw new Refused('not-two-panels', /* internal */ 'the ground is not beside the crease');
         ground = params.groundFaceId === f1.id ? f1 : f2;
     }
     const other = ground === f1 ? f2 : f1;
@@ -214,7 +214,7 @@ function readSheet(mesh: HalfEdgeMesh, params: FoldCurvedCreaseParams): Sheet {
 function quadFrom(mesh: HalfEdgeMesh, face: Face, start: HalfEdge): HalfEdge[] {
     const loop = loopOf(mesh, face);
     const i = loop.indexOf(start);
-    if (loop.length !== 4 || i < 0) throw new Refused('panel-shape', `a side has ${loop.length} edges`);
+    if (loop.length !== 4 || i < 0) throw new Refused('panel-shape', /* internal */ `a side has ${loop.length} edges`);
     return [0, 1, 2, 3].map((k) => loop[(i + k) % 4]);
 }
 
@@ -239,13 +239,13 @@ function readCubicShape(mesh: HalfEdgeMesh, s: Sheet): CubicShape {
     const { frame } = s;
     const g = quadFrom(mesh, s.ground, s.crease);
     const o = quadFrom(mesh, s.other, s.crease.twin!);
-    for (const h of [...g.slice(1), ...o.slice(1)]) if (h.curve.type !== 'line') throw new Refused('panel-shape', 'a curved side');
+    for (const h of [...g.slice(1), ...o.slice(1)]) if (h.curve.type !== 'line') throw new Refused('panel-shape', /* internal */ 'a curved side');
     // Ground: crease A→B, side at B (into the ground), the edge across, side back to A.
     const d2 = lineDir2(frame, g[1]);
     const d: Vec2 = [-d2[0], -d2[1]]; // from the ground into the side that folds
-    for (const h of [g[1], g[3], o[1], o[3]]) if (!parallel(lineDir2(frame, h), d)) throw new Refused('panel-shape', 'the sides are not parallel');
+    for (const h of [g[1], g[3], o[1], o[3]]) if (!parallel(lineDir2(frame, h), d)) throw new Refused('panel-shape', /* internal */ 'the sides are not parallel');
     const across: Vec2 = [d[1], -d[0]];
-    for (const h of [g[2], o[2]]) if (!parallel(lineDir2(frame, h), across)) throw new Refused('panel-shape', 'an edge across is not square to the sides');
+    for (const h of [g[2], o[2]]) if (!parallel(lineDir2(frame, h), across)) throw new Refused('panel-shape', /* internal */ 'an edge across is not square to the sides');
 
     // The crease in the sheet's plane, P0 → P3 as stored.
     const curve = s.crease.curve as BezierCurve;
@@ -342,7 +342,7 @@ function splitBetween(mesh: HalfEdgeMesh, a: Vertex, b: Vertex): void {
             return;
         }
     }
-    throw new Refused('panel-shape', 'a ruling leaves its panel');
+    throw new Refused('panel-shape', /* internal */ 'a ruling leaves its panel');
 }
 
 function setPosition(mesh: HalfEdgeMesh, v: Vertex, p: Vector3): void {
@@ -723,7 +723,7 @@ function recordOf(mesh: HalfEdgeMesh, s: Sheet, degrees: number): Omit<CurvedFol
     const at = (v: Vertex): [number, number] => { const q = to2(frame, v.position); return [q[0], q[1]]; };
     const local = (c: EdgeCurve) => {
         const carried = carryCurve(c, toFrame);
-        if (!carried) throw new Refused('degenerate', 'a curve would not carry into the sheet\'s frame');
+        if (!carried) throw new Refused('degenerate', /* internal */ 'a curve would not carry into the sheet\'s frame');
         return edgeCurveToJSON(carried);
     };
     let plan: CurvedFoldRecord['plan'];
@@ -778,7 +778,7 @@ function replan(record: CurvedFoldRecord): GraphCreaseFold | ArcCreaseFold {
     const plan = p.kind === 'cubic'
         ? planGraphCreaseFold({ crease: [p.crease], foldDegrees: record.degrees, rulingDirection: p.rulingDirection, tolerance: p.tolerance })
         : planArcCreaseFold({ center: p.center, radius: p.radius, startAngle: p.startAngle, sweepAngle: p.sweepAngle, ground: p.ground, foldDegrees: record.degrees });
-    if (!plan.ok) throw new Refused('sheet-edited', 'its stored fold no longer plans');
+    if (!plan.ok) throw new Refused('sheet-edited', /* internal */ 'its stored fold no longer plans');
     return plan;
 }
 
@@ -860,7 +860,7 @@ function unfold(mesh: HalfEdgeMesh, h0: HalfEdge, changing: () => void): HalfEdg
     const after = (h: HalfEdge) => { const loop = loopOf(mesh, h.face!); return loop[(loop.indexOf(h) + 1) % loop.length]; };
     const oStart = after(first.twin!).vertex, oEnd = startOf(last.twin!.prev!);
     const corners = [cs, ce, gEnd, gStart, oEnd, oStart];
-    if (new Set(corners).size !== 6) throw new Refused('sheet-edited', 'its corners are not where the fold left them');
+    if (new Set(corners).size !== 6) throw new Refused('sheet-edited', /* internal */ 'its corners are not where the fold left them');
 
     // Where the sheet is now: the rigid placement of the folded corners.
     const plan = replan(record);
@@ -868,7 +868,7 @@ function unfold(mesh: HalfEdgeMesh, h0: HalfEdge, changing: () => void): HalfEdg
     const place = rigidFrom(folded, corners.map((v) => v.position));
     const scale = Math.max(...record.corners.map((c) => Math.hypot(c[0] - record.corners[0][0], c[1] - record.corners[0][1]))); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     if (!place || folded.some((p, i) => p.clone().applyMatrix4(place).distanceTo(corners[i].position) > APPROXIMATION_REL * scale)) {
-        throw new Refused('sheet-edited', 'the sheet has been changed since it was folded');
+        throw new Refused('sheet-edited', /* internal */ 'the sheet has been changed since it was folded');
     }
     changing();
 
@@ -879,10 +879,10 @@ function unfold(mesh: HalfEdgeMesh, h0: HalfEdge, changing: () => void): HalfEdg
         for (const h of collectVertexRing(v, mesh.halfEdges.size + 1, 'curvedFoldVerb')) {
             if (h.curvedFold) continue;
             added.add(h.vertex);
-            if (!mesh.killEdge(h)) throw new Refused('sheet-edited', 'a ruling would not come out');
+            if (!mesh.killEdge(h)) throw new Refused('sheet-edited', /* internal */ 'a ruling would not come out');
         }
     }
-    for (const v of added) if (!mesh.killVertex(v)) throw new Refused('sheet-edited', 'a corner the fold added would not come out');
+    for (const v of added) if (!mesh.killVertex(v)) throw new Refused('sheet-edited', /* internal */ 'a corner the fold added would not come out');
 
     // Every corner, edge and face as drawn.
     record.corners.forEach((c, i) => setPosition(mesh, corners[i], new Vector3(c[0], c[1], 0).applyMatrix4(place)));
@@ -979,7 +979,7 @@ export function foldCurvedCrease(ctx: MeshVerbContext, params: FoldCurvedCreaseP
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: 'Fold Curved Crease', codes: FOLD_CURVED_CREASE_CODES, mesh,
+        name: sentences(say('step.fold-curved-crease')), codes: FOLD_CURVED_CREASE_CODES, mesh,
         check: () => { // the preview's planner, model unchanged: `canRun` refuses what the commit would
             const m = activeMesh(ctx);
             const flat = params.degrees === 0 && !m.halfEdges.get(params.creaseEdgeId)?.curvedFold;
@@ -988,6 +988,6 @@ export function foldCurvedCrease(ctx: MeshVerbContext, params: FoldCurvedCreaseP
             return m;
         },
         // A refusal puts the mesh back and is no undo step.
-        body: (_notify, m) => stateChangeStep(ctx.commandManager, m, 'Fold Curved Crease', () => applyCurvedFold(m, params)),
+        body: (_notify, m) => stateChangeStep(ctx.commandManager, m, sentences(say('step.fold-curved-crease')), () => applyCurvedFold(m, params)),
     }, run);
 }

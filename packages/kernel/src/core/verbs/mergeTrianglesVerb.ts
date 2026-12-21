@@ -61,7 +61,7 @@ export function mergeTriangles(
     let mesh: ReturnType<typeof activeMesh> | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: 'Merge Triangles',
+        name: sentences(say('step.merge-triangles')),
         codes: MERGE_CODES,
         mesh,
         check: () => {
@@ -70,7 +70,7 @@ export function mergeTriangles(
             return m;
         },
         body: (notify, m) => {
-            const step = stateChangeStep(ctx.commandManager, m, 'Merge Triangles', () => {
+            const step = stateChangeStep(ctx.commandManager, m, sentences(say('step.merge-triangles')), () => {
                 const result = mergeTrianglesKernel(m, new Set(operand(params, 'entityIds', 'ids')));
                 if (result.dissolvedEdgeCount === 0) throw new VerbOperandError(MERGE_TRIANGLES_REASON, 'nothing-to-merge');
                 // Read while the merged faces are still the live mesh's.
@@ -132,11 +132,11 @@ export function mergeTrianglePair(
     let mesh: ReturnType<typeof activeMesh> | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb<MergeTrianglePairValue>(ctx, {
-        name: 'Merge Triangle Pair',
+        name: sentences(say('step.merge-triangle-pair')),
         mesh,
         body: (notify) => {
             const m = activeMesh(ctx);
-            const step = stateChangeStep(ctx.commandManager, m, 'Merge Triangle Pair', () => {
+            const step = stateChangeStep(ctx.commandManager, m, sentences(say('step.merge-triangle-pair')), () => {
                 const result = mergeTrianglePairKernel(m, params.edgeId);
                 if (result === null) throw new VerbOperandError(MERGE_PAIR_REASON, 'not-a-triangle-pair');
                 return {

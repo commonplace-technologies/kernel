@@ -17,7 +17,7 @@
  * is the two together.
  * @internal
  */
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -312,7 +312,7 @@ export function planRevolve(
     options: PlanRevolveOptions = {},
 ): RevolvePlanResult {
     if (isDegenerateAxis(axis)) {
-        return refused('degenerate-axis', 'Revolve: axis edge is degenerate (zero length).');
+        return refused('degenerate-axis', sentences(say('degenerate-axis')));
     }
     const ends: AxisEnds = options.axisEnds ?? {
         vertex: { position: axis.origin.clone().add(axis.direction) },
@@ -386,7 +386,7 @@ export function planRevolve(
     if (profile.kind === 'face' && curves.some((c) => isCubicProfileCurve(c)) && !trimmedRailImplOrNull()) {
         return refused(
             'curve-evaluator-loading',
-            'Revolve: the curve evaluator a Bézier profile edge needs is still loading. Try again in a moment.',
+            sentences(say('curve-evaluator-loading')),
         );
     }
     return {

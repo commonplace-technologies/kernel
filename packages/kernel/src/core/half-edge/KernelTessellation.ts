@@ -549,7 +549,7 @@ class HalfEdgeTessellation implements KernelTessellation {
             // drawn, and the frame goes on (never take the
             // renderer down). `validateMesh` reports the face.
             if (!(e instanceof FaceLoopCorruption)) throw e;
-            this.#mesh.onWarning?.(`tessellation: ${e.message}; the face is not drawn`);
+            this.#mesh.onWarning?.(/* internal */ `tessellation: ${e.message}; the face is not drawn`);
             return null;
         }
         const ctx: FaceColorContext | undefined = sinks.colorContexts[0];

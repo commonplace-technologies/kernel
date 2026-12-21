@@ -112,11 +112,11 @@ export function chainOffsetStep(
             failure.error = err;
             throw err;
         }
-    }), 'Offset edges');
+    }), sentences(raise('step.offset-edges')));
     if (!run(env, command, failure)) {
         if (failure.error !== null) {
             const err = failure.error;
-            say(env, CHAIN_CODE, 'The offset could not be drawn.', err instanceof Error ? err.message : String(err));
+            say(env, CHAIN_CODE, sentences(raise('chain.not-drawn')), err instanceof Error ? err.message : String(err));
         }
         return { committed: false };
     }
@@ -179,11 +179,11 @@ export function chainLiftStep(
             failure.error = err;
             throw err;
         }
-    }), 'Offset edges');
+    }), sentences(raise('step.offset-edges')));
     if (!run(env, command, failure)) {
         if (failure.error !== null) {
             const err = failure.error;
-            say(env, CHAIN_CODE, 'The wall could not be drawn.', err instanceof Error ? err.message : String(err));
+            say(env, CHAIN_CODE, sentences(raise('chain.wall-not-drawn')), err instanceof Error ? err.message : String(err));
         }
         return { committed: false, made: [] };
     }
