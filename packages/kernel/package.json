@@ -45,6 +45,7 @@
     "./src/core/half-edge/CurvedSurfaceBuildersCore.ts",
     "./src/core/half-edge/EditLane.ts",
     "./src/core/half-edge/EntityTolerance.ts",
+    "./src/core/half-edge/FacesMeetCore.ts",
     "./src/core/half-edge/PinchedLoops.ts",
     "./src/core/half-edge/PinchedLoopsCore.ts",
     "./src/core/half-edge/RadialEdgeOps.ts",
