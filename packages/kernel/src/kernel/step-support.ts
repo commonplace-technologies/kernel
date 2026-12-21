@@ -129,7 +129,7 @@ export { drawCurve } from '../core/verbs/curveVerb';
 export { eraseEntities } from '../core/verbs/eraseEntitiesVerb';
 export { drawPolyline } from '../core/verbs/lineVerb';
 export { pathSweep, pathSweepPlaced } from '../core/verbs/pathSweepVerb';
-export { plotPoints } from '../core/verbs/pointVerb';
+export { drawPoints } from '../core/verbs/pointVerb';
 export { revolveVerb } from '../core/verbs/revolveVerb';
 export type { MeshVerbContext } from '../core/verbs/VerbCore';
 export type { ReadWorkerLike, ReadWorkerScope, ReadWorkers, WorkerLike, WorkerScope, Workers } from '../core/workerApi';

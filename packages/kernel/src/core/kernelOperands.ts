@@ -37,7 +37,7 @@ import { foldUpNetParams, layOutNetParams } from './verbs/netVerb';
 import { offsetCheckParams, offsetParams } from './verbs/offsetVerb';
 import { patchFillParams } from './verbs/patchFillVerb';
 import { pathSweepParams } from './verbs/pathSweepVerb';
-import { plotPointsParams } from './verbs/pointVerb';
+import { drawPointsOperands } from './verbs/pointVerb';
 import { drawRectangleParams } from './verbs/rectangleVerb';
 import { revolveParams } from './verbs/revolveVerb';
 import { skinParams } from './verbs/skinVerb';
@@ -91,7 +91,7 @@ const transformEntitiesParams = z.union([
 export const VERB_OPERANDS = {
     'draw.line': drawPolylineParams,
     'draw.rectangle': drawRectangleParams,
-    'draw.points': plotPointsParams,
+    'draw.points': drawPointsOperands,
     'draw.circle': drawCircleParams,
     'draw.ellipse': drawEllipseParams,
     'draw.arc': drawArcParams,

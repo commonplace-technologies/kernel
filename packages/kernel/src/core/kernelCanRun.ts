@@ -44,7 +44,7 @@ import { toMatrix4, type Mat4Like } from './math/Vec3Like';
 import { mergeTriangles } from './verbs/mergeTrianglesVerb';
 import { patchFill, type PatchFillParams } from './verbs/patchFillVerb';
 import { pathSweep } from './verbs/pathSweepVerb';
-import { plotPoints } from './verbs/pointVerb';
+import { drawPoints } from './verbs/pointVerb';
 import { drawRectangle } from './verbs/rectangleVerb';
 import { revolveVerb } from './verbs/revolveVerb';
 import { TRANSFORM_REFUSAL_CODES, transformEntities as transformEntitiesImpl, type TransformParams } from './verbs/transformEntitiesVerb';
@@ -158,7 +158,7 @@ export function refusalCodes<V extends KernelVerbName>(verb: V): readonly Refusa
 const VERB_CHECKS = {
     'draw.line': drawPolyline,
     'draw.rectangle': drawRectangle,
-    'draw.points': plotPoints,
+    'draw.points': drawPoints,
     'draw.circle': drawCircle,
     'draw.ellipse': drawEllipse,
     'draw.arc': drawArc,

@@ -59,7 +59,7 @@ import { toMatrix4 } from './math/Vec3Like';
 import { mergeTriangles } from './verbs/mergeTrianglesVerb';
 import { patchFill } from './verbs/patchFillVerb';
 import { pathSweep } from './verbs/pathSweepVerb';
-import { plotPoints } from './verbs/pointVerb';
+import { drawPoints } from './verbs/pointVerb';
 import { drawRectangle } from './verbs/rectangleVerb';
 import { revolveVerb } from './verbs/revolveVerb';
 import { skin as skinImpl } from './verbs/skinVerb';
@@ -109,7 +109,7 @@ export const draw = {
     /** A rectangle, from four corners or from a corner, two directions and two side lengths; it makes a face. */
     rectangle: namedVerb<DrawRectangleParams, undefined, RefusalCode<'draw.rectangle'>>('draw.rectangle', drawRectangle),
     /** Free points. */
-    points: namedVerb<DrawPointsParams, DrawPointsValue, RefusalCode<'draw.points'>>('draw.points', plotPoints),
+    points: namedVerb<DrawPointsParams, DrawPointsValue, RefusalCode<'draw.points'>>('draw.points', drawPoints),
     /** A circle from its center and radius; it makes a disc, or imprints on the face it is drawn on. */
     circle: namedVerb<DrawCircleParams, DrawCircleValue, RefusalCode<'draw.circle'>>('draw.circle', drawCircle),
     /** An ellipse from its center and two semi-axes; it makes a face, or imprints on the face it is drawn on. */
