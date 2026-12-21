@@ -327,7 +327,66 @@ export function withEllipseLimits(
         const limit: PlaneMoveLimit = { t, reason: 'edge-collapses', faceIds: e.halfEdge.face ? [e.halfEdge.face.id] : [], vertexIds: [e.halfEdge.vertex.id] };
         if (t > 0) { if (!max || t < max.t) max = limit; } else if (!min || t > min.t) min = limit;
     }
+    for (const e of ellipses) {
+        for (const limit of rimsCross(e, ellipses)) {
+            if (limit.t > 0) { if (!max || limit.t < max.t) max = limit; } else if (!min || limit.t > min.t) min = limit;
+        }
+    }
     return { min, max };
+}
+
+/** Points read along a rim to find where it reaches another rim's plane. */
+const RIM_SAMPLES = 256;
+
+/**
+ * Where the rim of `e` first reaches the plane of another elliptic rim of
+ * a face beside it, before and after `t = 0`, as it and that rim move. A
+ * rim's points lie on its wall, and so does the other rim, which is where
+ * that plane cuts the wall: so the two rims, and the caps they bound,
+ * cross there (a cylinder cut slant at both ends, its wall grown until
+ * one cap passes the other, (#859)). A rim crossing that plane already is
+ * left out.
+ */
+function rimsCross(e: PlaneMoveEllipse, planned: readonly PlaneMoveEllipse[]): PlaneMoveLimit[] {
+    const out: PlaneMoveLimit[] = [];
+    const sameEdge = (h: HalfEdge, k: HalfEdge) => h === k || h.twin === k;
+    for (const face of [e.halfEdge.face, e.halfEdge.twin?.face]) {
+        for (const root of face ? [face.outerLoop, ...face.innerLoops] : []) {
+            let h = root;
+            do {
+                if (h && h.curve.type === 'ellipse' && !sameEdge(h, e.halfEdge)) {
+                    const other = planned.find((p) => sameEdge(h!, p.halfEdge));
+                    const limit = rimReachesPlane(e, h.curve, other?.centerRate ?? new Vector3(), h);
+                    if (limit) out.push(...limit);
+                }
+                h = h?.next ?? null;
+            } while (h && h !== root);
+        }
+    }
+    return out;
+}
+
+function rimReachesPlane(e: PlaneMoveEllipse, other: EllipseCurve, otherRate: Vector3, at: HalfEdge): PlaneMoveLimit[] {
+    const n = other.axisU.clone().cross(other.axisV).normalize();
+    // A point of the rim at t: c + t·w + (1 + k·t)(p − c). Its height over
+    // the other plane, which slides at the other rim's rate, is a + b·t.
+    const a: number[] = [], b: number[] = [];
+    for (let i = 0; i <= RIM_SAMPLES; i++) {
+        const p = pointOnEllipse(e.curve, i / RIM_SAMPLES);
+        a.push(p.clone().sub(other.center).dot(n));
+        b.push(e.centerRate.clone().sub(otherRate).addScaledVector(p.clone().sub(e.curve.center), e.scaleRate).dot(n));
+    }
+    const side = Math.sign(a[0]);
+    if (side === 0 || a.some((x) => Math.sign(x) !== side)) return [];
+    let after = Infinity, before = -Infinity;
+    for (let i = 0; i < a.length; i++) {
+        if (b[i] === 0) continue;
+        const t = -a[i] / b[i];
+        if (t > 0) after = Math.min(after, t); else before = Math.max(before, t);
+    }
+    const faceIds = [e.halfEdge.face, e.halfEdge.twin?.face, at.face, at.twin?.face].flatMap((f) => (f ? [f.id] : []));
+    const vertexIds = [e.halfEdge.vertex.id, at.vertex.id];
+    return [after, before].filter((t) => Number.isFinite(t)).map((t) => ({ t, reason: 'walls-meet' as const, faceIds: [...new Set(faceIds)], vertexIds }));
 }
 
 /**
