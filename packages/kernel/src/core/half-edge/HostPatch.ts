@@ -20,7 +20,6 @@ import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails, isRuledChain } from './FaceSurface';
 import { ruledVertexNormal } from './RuledSurface';
 import type { UvPoint } from '../math/RuledStripTrim';
-import { isGridKind } from './GridCarrier';
 import { isSurfaceTrim } from './EdgeCurve';
 import { projectPointToRuledUV } from './PointLocation';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -29,8 +28,13 @@ import { RimSampler } from './RimSampler';
 import { meshRule } from './SamplingRule';
 import { OWN_SIZE_DEVIATION, surfaceSize } from './RenderDeviation';
 import { booleanBandFor, withBooleanBand, type BooleanBand } from './BooleanScale';
-import { faceSamplingKey, keepDrawing, keptDrawing, tapedSampler, type SamplerTape } from './SamplerTape';
+import { faceSamplingKey, forgetDrawing, keepDrawing, keptDrawing, tapedSampler, type SamplerTape } from './SamplerTape';
 import { sampleCoreFace } from './MeshGLEmit';
+import { samplePlanarCorners } from './FaceSamplers';
+import { routesToStrip } from './RimSamplerFrames';
+import { JournaledFace, JournaledHalfEdge, JournaledVertex } from './KernelJournal';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
+import { FaceLoopCorruption } from './DegeneracyErrors';
 import {
     type HostPatchImpl,
     type HostPatchViewportFill,
@@ -202,80 +206,113 @@ export function validateHostPatchFaces(mesh: HalfEdgeMesh): string[] {
 // ---------------------------------------------------------------------------
 
 /**
- * The viewport fill for a mesh {@link meshNeedsGridFill} admits: its
- * host-patch faces and their rail hosts, every holed curved rail wall with
- * no patch (an erased pane), every grid-kind and trimmed face, and, drawn
- * from the same rim samples, every other face but the ruled strips.
+ * The viewport fill (plan 2026-11-24 T5–T8): every face of the mesh drawn
+ * from the tessellation core, off one rim sampler, so two faces put the
+ * same points on the edge they share and the drawing has no T-junction
+ * (the core splits a grid face's rims where its cells cross them, and
+ * samples a patch's rims once for both sides). A ruled strip's fill says
+ * its layout (`ruling`), from which the viewport draws its curvature ramp
+ * and rulings. A face the core filled over holes it could not trim is
+ * left out, and keeps the viewport's own path. `null` for a mesh with no
+ * face.
  *
- * **Not a second emitter.** It runs the composer's own conversion
- * (`halfEdgeToMeshGL`, the tessellation core) over just those faces
- * and de-indexes the result, so the screen draws exactly the triangles the
- * composer / export path emits: the patch on its host's `u`-grid in the
- * host's seam-shifted frame, the host trimmed around it, and the two
- * sharing every rim sample by index. Same density and tolerance as the
- * composer (each curve at its own render deviation, `RenderDeviation.ts`),
- * so nothing needed parameterizing.
- *
- * A face the conversion filled over holes it could not trim is left out,
- * and keeps the viewport's own path.
- *
- * Normals are per-triangle, from the winding (the viewport's ruled strip
- * is flat-shaded per quad the same way), but on a rational patch, which
- * its own strip drew smooth. Every curved edge of a face drawn here is
- * inked along the samples its faces were cut along.
+ * After an edit (`edit`: the journal's writes since the caller's last
+ * fill, and that fill), only the faces the edit reached are drawn again,
+ * and those whose drawing reads the sampler beyond their neighbors.
  */
-function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
-    const filter = new Set<string>();
-    const patches: Face[] = [];
-    const holedWalls: Face[] = [];
-    const trimmed: Face[] = [];
-    for (const f of mesh.faces.values()) {
-        const s = f.surface;
-        // ADR-026 4c-7 — a bump wall is framed on its host's grid too, and
-        // its two rims are overlaid from the shared samples.
-        const wallHost = isTrimRailWall(f) && hasRails(s) && isSurfaceTrim(s.railA.curve)
-            ? s.railA.curve.hostFaceId : null;
-        if (s.kind === 'trimmed-rail') {
-            // ADR-026 §G — drawn on its own surface's grid, every loop
-            // overlaid from the shared rim samples.
-            filter.add(f.id);
-            trimmed.push(f);
-            continue;
-        }
-        if (needsGridPatchFill(f)) {
-            // ADR-108 K4 — a region of a grid surface: on its own cells.
-            filter.add(f.id);
-            continue;
-        }
-        if (s.kind !== 'host-patch' && !wallHost) {
-            // A holed curved wall with no patch in it (an erased pane): the
-            // trimmed grid, not the viewport's flat earcut, which chords the
-            // interior and collapses a closed band.
-            if (isHoledCurvedRailWall(mesh, f)) {
-                filter.add(f.id);
-                holedWalls.push(f);
-            }
-            continue;
-        }
-        patches.push(f);
-        filter.add(f.id);
-        const host = mesh.faces.get(s.kind === 'host-patch' ? s.hostFaceId : wallHost!);
-        if (host && host !== f && hasRails(host.surface)) filter.add(host.id);
+function viewportFill(mesh: HalfEdgeMesh, edit?: FillEdit): HostPatchViewportFill | null {
+    try {
+        return drawMesh(mesh, edit);
+    } catch (e) {
+        // A face whose loop does not close: no fill, and the viewport's
+        // own path draws every other face (never take the renderer down).
+        if (e instanceof FaceLoopCorruption) return null;
+        throw e;
     }
-    // Plan 2026-11-24 T5: every other face is drawn from the same rim
-    // samples, or the edges it shares with the faces above open into
-    // T-junctions (the core splits a grid face's rims where its cells
-    // cross them, and samples a patch's rims once for both sides). A
-    // ruled strip too: its fill says its layout (`ruling`), from which the
-    // viewport draws its curvature ramp and rulings.
-    let gridKind = false;
-    for (const f of mesh.faces.values()) if (isGridKind(f.surface.kind)) { gridKind = true; break; }
-    if (filter.size === 0 && !gridKind) return null;
-    for (const f of mesh.faces.values()) filter.add(f.id);
-
-    const band = booleanBandFor([mesh]);
-    return withBooleanBand(band, () => drawFromCore(mesh, filter, [...patches, ...holedWalls, ...trimmed], band));
 }
+
+function drawMesh(mesh: HalfEdgeMesh, edit?: FillEdit): HostPatchViewportFill | null {
+    const band = booleanBandFor([mesh]);
+    // After an edit, only the faces it reached are read again.
+    const side = edit ? sides.get(edit.last) : undefined;
+    const reach = side && edit ? editReach(mesh, edit.written) : null;
+    if (side && edit && reach) {
+        sides.delete(edit.last);
+        let moved = false;
+        for (const f of reach) {
+            const kind = mesh.faces.get(f.id) === f ? overlayKind(mesh, f) : null;
+            if (kind === (side.kinds.get(f) ?? null)) continue;
+            moved = true;
+            if (kind === null) side.kinds.delete(f);
+            else side.kinds.set(f, kind);
+        }
+        if (moved) side.overlaid = overlaidInOrder(mesh, side.kinds);
+        return withBooleanBand(band, () => drawFromCore(mesh, band, side, edit.last, reach));
+    }
+    if (mesh.faces.size === 0) return null;
+    const kinds = new Map<Face, OverlayKind>();
+    for (const f of mesh.faces.values()) {
+        const kind = overlayKind(mesh, f);
+        if (kind !== null) kinds.set(f, kind);
+    }
+    const fresh: FillSide = {
+        kinds, overlaid: overlaidInOrder(mesh, kinds), sizes: new Map(), modelSize: 0, build: '', reread: new Set(), inked: new Set(),
+    };
+    return withBooleanBand(band, () => drawFromCore(mesh, band, fresh, null, null));
+}
+
+/** What an edit since a caller's last fill wrote, and that fill. */
+interface FillEdit {
+    written: readonly unknown[];
+    last: HostPatchViewportFill;
+}
+
+/** Which rims of a face are overlaid from the shared samples: a patch's, a holed wall's, a trimmed face's. */
+type OverlayKind = 0 | 1 | 2;
+
+function overlayKind(mesh: HalfEdgeMesh, f: Face): OverlayKind | null {
+    const s = f.surface;
+    // ADR-026 §G — a trimmed face is drawn on its own surface's grid,
+    // every loop overlaid from the shared rim samples.
+    if (s.kind === 'trimmed-rail') return 2;
+    if (needsGridPatchFill(f)) return null;
+    // ADR-026 4c-7 — a bump wall is framed on its host's grid too, and
+    // its two rims are overlaid from the shared samples.
+    const wallHost = isTrimRailWall(f) && hasRails(s) && isSurfaceTrim(s.railA.curve);
+    if (s.kind === 'host-patch' || wallHost) return 0;
+    // A holed curved wall with no patch in it (an erased pane): the
+    // trimmed grid, not the viewport's flat earcut, which chords the
+    // interior and collapses a closed band.
+    return isHoledCurvedRailWall(mesh, f) ? 1 : null;
+}
+
+/** The overlaid faces: patches, then holed walls, then trimmed faces, each in the mesh's order. */
+function overlaidInOrder(mesh: HalfEdgeMesh, kinds: ReadonlyMap<Face, OverlayKind>): Face[] {
+    const out: Face[] = [];
+    if (kinds.size === 0) return out;
+    for (const kind of [0, 1, 2] as const) for (const f of mesh.faces.values()) if (kinds.get(f) === kind) out.push(f);
+    return out;
+}
+
+/** What a fill keeps beside its faces for the next fill after an edit. */
+interface FillSide {
+    kinds: Map<Face, OverlayKind>;
+    overlaid: Face[];
+    /** Each face's size, and the largest, which sets the weld. */
+    sizes: Map<Face, number>;
+    modelSize: number;
+    build: string;
+    /**
+     * The faces read again after every edit: their drawing may read the
+     * sampler beyond their neighbors (any but a flat face among flat
+     * faces), kept only while every read gives the same answer.
+     */
+    reread: Set<Face>;
+    /** The faces drawn with a curved edge, inked along their samples. */
+    inked: Set<Face>;
+}
+
+const sides = new WeakMap<HostPatchViewportFill, FillSide>();
 
 /**
  * The point each sample of a rim polyline is drawn at: a run of samples
@@ -392,6 +429,16 @@ function stripLayout(face: Face, sampler: RimSampler, triangles: number): {
     };
 }
 
+/** A flat face's drawing from its corners, with what it was drawn from. */
+const flatKept = new WeakMap<Face, {
+    build: string;
+    surface: object;
+    loops: number;
+    halves: HalfEdge[];
+    at: number[];
+    drawn: FaceFill | null;
+}>();
+
 /** Each rim's polyline in the last fill drawn. */
 const keptRims = new WeakMap<HalfEdge, Vector3[]>();
 
@@ -399,33 +446,65 @@ const keptRims = new WeakMap<HalfEdge, Vector3[]>();
 type FaceFill = HostPatchViewportFill['faces'] extends Map<string, infer V> ? V : never;
 
 /**
- * Each face of `filter` drawn from the tessellation core, face by face
+ * Every face drawn from the tessellation core, face by face
  * (`sampleCoreFace`, routed as every emitter routes it), off one rim
  * sampler, so two faces put the same points on the edge they share; and
- * the rims to ink: every loop of the `overlaid` faces, every curved edge
+ * the rims to ink: every loop of the overlaid faces, every curved edge
  * of a face drawn. A face filled over holes it could not trim is left out
- * (the viewport keeps its own path for it).
+ * (the viewport keeps its own path for it). After an edit (`last`, the
+ * fill before it, and `reach`, the faces it reached), the faces it did not
+ * reach keep their drawings: a flat face among flat faces unread, any
+ * other while its reads of the sampler give the same answers.
  */
-function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid: readonly Face[], band: BooleanBand): HostPatchViewportFill {
-    const sampler = new RimSampler(mesh, meshRule(OWN_SIZE_DEVIATION));
-    const faces: HostPatchViewportFill['faces'] = new Map();
+function drawFromCore(
+    mesh: HalfEdgeMesh, band: BooleanBand, side: FillSide, last: HostPatchViewportFill | null, reach: ReadonlySet<Face> | null,
+): HostPatchViewportFill {
+    // Built when a face needs it: a flat face among flat faces does not.
+    let built: RimSampler | null = null;
+    const samplerNow = (): RimSampler => (built ??= new RimSampler(mesh, meshRule(OWN_SIZE_DEVIATION)));
     const rimPolylines: HostPatchViewportFill['rimPolylines'] = new Map();
     const loopsOf = (face: Face): HalfEdge[][] => {
         const loops = [mesh.getFaceEdges(face, 'outer')];
         for (let li = 0; li < face.innerLoops.length; li++) loops.push(mesh.getFaceEdges(face, li));
         return loops;
     };
-    const drawnIds = new Set<string>();
     const e1 = new Vector3();
     const e2 = new Vector3();
     const n = new Vector3();
-    let modelSize = 0;
-    for (const id of filter) {
-        const face = mesh.faces.get(id);
-        if (face) modelSize = Math.max(modelSize, surfaceSize(face));
+    // The weld is a fraction of the largest face; a face no edit reached
+    // is the size it was.
+    const { sizes } = side;
+    let modelSize = side.modelSize;
+    if (last && reach) {
+        let shrank = false;
+        for (const f of reach) {
+            const was = sizes.get(f);
+            const alive = mesh.faces.get(f.id) === f;
+            const size = alive ? surfaceSize(f) : 0;
+            if (alive) sizes.set(f, size);
+            else sizes.delete(f);
+            if (was === modelSize && size < modelSize) shrank = true;
+            modelSize = Math.max(modelSize, size);
+        }
+        if (shrank) {
+            modelSize = 0;
+            for (const size of sizes.values()) modelSize = Math.max(modelSize, size);
+        }
+    } else {
+        sizes.clear();
+        modelSize = 0;
+        for (const f of mesh.faces.values()) {
+            const size = surfaceSize(f);
+            sizes.set(f, size);
+            modelSize = Math.max(modelSize, size);
+        }
     }
     const quant = 1 / (COMPOSER_WELD_REL * (modelSize > 0 ? Math.min(1, modelSize) : 1));
     const build = `${quant},${band.chord},${band.zeroCross}`;
+    // A new weld or band redraws every face.
+    const whole = !last || !reach || build !== side.build;
+    side.modelSize = modelSize;
+    side.build = build;
     // One face drawn off `sampler` (`null`: left to the viewport's own path).
     const drawOne = (face: Face, sampler: RimSampler): FaceFill | null => {
         const one = sampleCoreFace(mesh, face, sampler);
@@ -533,23 +612,131 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
             }
         }
         if (strip) return { ...out, ruling: { columns: strip.columns, rows: strip.rows } };
+        // A flat face's triangles are wound by its outer loop's normal.
+        if (one.route === 'planar') {
+            out.wound = true;
+            // Curved rails: as many rulings as the rail has samples.
+            const s = face.surface;
+            const along = hasRails(s) && (s.railA.curve.type !== 'line' || s.railB.curve.type !== 'line')
+                ? sampler.polylineOf(s.railA).length - 1 : 0;
+            withFlatGrain(face, out, along);
+        }
         return out;
     };
-    for (const id of filter) {
-        const face = mesh.faces.get(id);
-        if (!face) continue;
-        // Kept from the last fill while every read the face's sampling
-        // made of the sampler gives the same answer (`SamplerTape`).
-        const key = faceSamplingKey(face, loopsOf(face), build);
-        let out = keptDrawing<FaceFill>(face, key, sampler);
-        if (out === undefined) {
-            const tape: SamplerTape = [];
-            out = drawOne(face, tapedSampler(sampler, tape));
-            keepDrawing(face, key, tape, out);
+    // Every face, or after an edit the faces it reached and those read again.
+    const faces: HostPatchViewportFill['faces'] = whole ? new Map() : new Map(last!.faces);
+    const changedFaces = new Set<string>();
+    let todo: Iterable<Face>;
+    if (whole) {
+        side.reread.clear();
+        side.inked.clear();
+        todo = mesh.faces.values();
+    } else {
+        const again = new Set<Face>();
+        for (const f of reach!) {
+            if (mesh.faces.get(f.id) === f) again.add(f);
+            else {
+                if (faces.delete(f.id)) changedFaces.add(f.id);
+                side.reread.delete(f);
+                side.inked.delete(f);
+            }
         }
-        if (!out) continue;
-        drawnIds.add(id);
-        faces.set(id, out);
+        for (const f of side.reread) again.add(f);
+        todo = again;
+    }
+    // A flat face among flat faces is drawn from its corners, as the
+    // sampler would draw it (each edge sampled at its two ends), when no
+    // edge is shorter than the weld and no triangle folds.
+    const drawFlat = (face: Face, loops: readonly (readonly HalfEdge[])[]): FaceFill | null | undefined => {
+        for (const loop of loops) {
+            for (const he of loop) {
+                const from = he.twin?.vertex;
+                if (!from || from.position.distanceTo(he.vertex.position) < weld) return undefined;
+            }
+        }
+        // Kept while the face has the same surface, half-edges and corners
+        // (a mesh the journal cannot follow redraws every face each frame).
+        const at: number[] = [];
+        const halves: HalfEdge[] = [];
+        for (const loop of loops) {
+            for (const he of loop) {
+                halves.push(he);
+                at.push(he.vertex.position.x, he.vertex.position.y, he.vertex.position.z);
+            }
+        }
+        const hit = flatKept.get(face);
+        if (hit && hit.build === build && hit.surface === face.surface && hit.loops === loops.length
+            && hit.halves.length === halves.length && hit.halves.every((h, i) => h === halves[i])
+            && hit.at.every((x, i) => x === at[i])) return hit.drawn;
+        const drawn = drawCorners(face, loops);
+        if (drawn !== undefined) flatKept.set(face, { build, surface: face.surface, loops: loops.length, halves, at, drawn });
+        return drawn;
+    };
+    const drawCorners = (face: Face, loops: readonly (readonly HalfEdge[])[]): FaceFill | null | undefined => {
+        const one = samplePlanarCorners(mesh, face);
+        if (!one) return null;
+        const { positions: P, triangles: T } = one;
+        const out: FaceFill = { positions: [], normals: [], corners: new Map<number, string>(), wound: true };
+        const vertexOf = new Map<Vector3, string>();
+        for (const loop of loops) for (const he of loop) vertexOf.set(he.vertex.position, he.vertex.id);
+        for (let t = 0; t + 2 < T.length; t += 3) {
+            const a = P[T[t]], b = P[T[t + 1]], c = P[T[t + 2]];
+            if (a.equals(b) || b.equals(c) || a.equals(c)) return undefined;
+            e1.subVectors(b, a);
+            e2.subVectors(c, a);
+            n.crossVectors(e1, e2);
+            const len = n.length();
+            const m = len > 0 ? n.divideScalar(len) : n.set(0, 0, 1);
+            for (const p of [a, b, c]) {
+                out.corners!.set(out.positions.length / 3, vertexOf.get(p)!);
+                out.positions.push(p.x, p.y, p.z);
+                out.normals.push(m.x, m.y, m.z);
+            }
+        }
+        return withFlatGrain(face, out);
+    };
+    const weld = 1 / quant;
+    for (const face of todo) {
+        const loops = loopsOf(face);
+        const local = isLocalFace(mesh, face, loops);
+        let out = local ? drawFlat(face, loops) : undefined;
+        if (out !== undefined) {
+            // No read of the sampler made it: the drawing a tape kept, if
+            // any, is not this one.
+            forgetDrawing(face);
+            if (KERNEL_SELF_CHECKS) sameDrawing(face, out, drawOne(face, samplerNow()));
+        } else {
+            // Kept from the last fill while every read the face's sampling
+            // made of the sampler gives the same answer (`SamplerTape`).
+            const key = faceSamplingKey(face, loops, build);
+            const sampler = samplerNow();
+            out = keptDrawing<FaceFill>(face, key, sampler);
+            if (out === undefined) {
+                const tape: SamplerTape = [];
+                out = drawOne(face, tapedSampler(sampler, tape));
+                keepDrawing(face, key, tape, out);
+            }
+        }
+        // A drawing the same as the last fill's is that one (the frame
+        // keeps a face whose drawing is the same object).
+        const was = whole ? undefined : last!.faces.get(face.id);
+        if (out && was && out !== was && sameFill(was, out)) out = was;
+        // A flat face among flat faces reads only its corners: kept until
+        // an edit reaches it.
+        if (out && local) side.reread.delete(face);
+        else side.reread.add(face);
+        if (out && loops.some((loop) => loop.some((he) => he.curve.type !== 'line'))) side.inked.add(face);
+        else side.inked.delete(face);
+        if ((faces.get(face.id) ?? null) !== out) changedFaces.add(face.id);
+        if (out) faces.set(face.id, out);
+        else faces.delete(face.id);
+    }
+    if (KERNEL_SELF_CHECKS && !whole) {
+        // Every face the edit did not reach draws as it did.
+        for (const face of mesh.faces.values()) {
+            if (reach!.has(face) || side.reread.has(face)) continue;
+            sameDrawing(face, faces.get(face.id) ?? null, drawOne(face, samplerNow()));
+        }
     }
 
     // Rim overlay: every loop edge of a patch that came off the grid,
@@ -564,8 +751,8 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
         keptRims.set(he, fresh);
         return fresh;
     };
-    for (const patch of overlaid) {
-        if (!drawnIds.has(patch.id)) continue;
+    for (const patch of side.overlaid) {
+        if (!faces.has(patch.id)) continue;
         // A patch overlays every loop; an unpatched holed wall its openings.
         const loops: HalfEdge[][] = patch.surface.kind === 'host-patch' || patch.surface.kind === 'trimmed-rail'
             || isTrimRailWall(patch)
@@ -574,14 +761,14 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
         for (let li = 0; li < patch.innerLoops.length; li++) loops.push(mesh.getFaceEdges(patch, li));
         for (const loop of loops) {
             for (const he of loop) {
-                const pts = sampler.polylineOf(he);
+                const pts = samplerNow().polylineOf(he);
                 if (pts.length < 2) continue;
                 rimPolylines.set(he.id, polyOf(he, pts));
                 // Every other half of the rim's edge (ADR-110 phase 2): its
                 // own samples when it has as many, else these, read its way.
                 for (const x of halfEdgesOfEdge(he)) {
                     if (x === he) continue;
-                    const own = sampler.polylineOf(x);
+                    const own = samplerNow().polylineOf(x);
                     const mine = runsSameWay(x, he) ? pts : [...pts].reverse();
                     rimPolylines.set(x.id, polyOf(x, own.length === pts.length ? own : mine));
                 }
@@ -591,17 +778,134 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
     // Plan 2026-11-24 T7: every other curved edge of a face drawn here is
     // inked along the samples its faces were cut along, so the line lies
     // on the triangles.
-    for (const id of drawnIds) {
-        const face = mesh.faces.get(id)!;
+    for (const face of side.inked) {
+        if (!faces.has(face.id)) continue;
         for (const loop of loopsOf(face)) {
             for (const he of loop) {
                 if (he.curve.type === 'line' || rimPolylines.has(he.id)) continue;
-                const pts = sampler.polylineOf(he);
+                const pts = samplerNow().polylineOf(he);
                 if (pts.length >= 2) rimPolylines.set(he.id, polyOf(he, pts));
             }
         }
     }
-    return { faces, rimPolylines };
+    const fill: HostPatchViewportFill = { faces, rimPolylines };
+    if (!whole) {
+        const from = last!;
+        const changedRims = new Set<string>();
+        for (const [id, poly] of rimPolylines) if (from.rimPolylines.get(id) !== poly) changedRims.add(id);
+        for (const id of from.rimPolylines.keys()) if (!rimPolylines.has(id)) changedRims.add(id);
+        fill.changed = { from, faces: changedFaces, rims: changedRims };
+    }
+    sides.set(fill, side);
+    return fill;
+}
+
+/**
+ * A flat face with rails (ADR-003: every quad has them; ADR-004: they carry
+ * its grain) drawn as a plane keeps its grain in the curvature view: one
+ * row of `along` cells along its rails (by default its triangles two to a
+ * cell), its curvature zero throughout.
+ */
+function withFlatGrain(face: Face, out: FaceFill, along = 0): FaceFill {
+    if (!hasRails(face.surface) || face.innerLoops.length > 0) return out;
+    out.ruling = { columns: Math.max(1, along || Math.ceil(out.positions.length / 18)), rows: 1 };
+    return out;
+}
+
+/** Whether two drawings of a face are the same, point for point. */
+function sameFill(a: FaceFill, b: FaceFill): boolean {
+    const same = (x: readonly number[], y: readonly number[]): boolean => x.length === y.length && x.every((v, i) => v === y[i]);
+    if (!same(a.positions, b.positions) || !same(a.normals, b.normals) || !!a.wound !== !!b.wound) return false;
+    if (a.ruling?.columns !== b.ruling?.columns || a.ruling?.rows !== b.ruling?.rows) return false;
+    if ((a.corners?.size ?? 0) !== (b.corners?.size ?? 0)) return false;
+    for (const [slot, id] of a.corners ?? []) if (b.corners!.get(slot) !== id) return false;
+    return true;
+}
+
+/** Under self-checks: `kept`, the drawing a face kept, is `fresh`, the one the sampler draws now. */
+function sameDrawing(face: Face, kept: FaceFill | null, fresh: FaceFill | null): void {
+    const same = kept === fresh || (kept !== null && fresh !== null
+        && kept.positions.length === fresh.positions.length
+        && kept.positions.every((x, i) => x === fresh.positions[i])
+        && kept.normals.every((x, i) => x === fresh.normals[i])
+        && [...(fresh.corners ?? [])].every(([slot, id]) => kept.corners?.get(slot) === id));
+    if (!same) throw new Error(`HostPatch.viewportFill: face ${face.id} kept a drawing the sampler does not draw now`);
+}
+
+/**
+ * A face drawn as a plane from its boundary alone (`faceRoute`'s planar
+ * way): a planar face, or a ruled face that is flat (not a strip, not an
+ * Offset bump's wall).
+ */
+function isFlatFace(mesh: HalfEdgeMesh, face: Face): boolean {
+    const kind = face.surface.kind;
+    if (kind === 'planar') return true;
+    if (kind !== 'ruled' && kind !== 'developable-bezier') return false;
+    return !isTrimRailWall(face) && !routesToStrip(mesh, face);
+}
+
+/**
+ * A face whose drawing reads only its own corners: flat, every edge
+ * straight, and every face across its edges flat (no strip or grid
+ * splits the rims it shares).
+ */
+function isLocalFace(mesh: HalfEdgeMesh, face: Face, loops: readonly (readonly HalfEdge[])[]): boolean {
+    if (!isFlatFace(mesh, face)) return false;
+    for (const loop of loops) {
+        for (const he of loop) {
+            if (he.curve.type !== 'line') return false;
+            for (const x of halfEdgesOfEdge(he)) if (x.face && x.face !== face && !isFlatFace(mesh, x.face)) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * The faces an edit may have changed the drawing of, from what the mesh's
+ * change journal says was `written`: each face written and the faces
+ * across its edges, the faces on each half-edge written and its twin, and
+ * the faces around each vertex written. `null` (every face) when a
+ * vertex's ring does not close.
+ */
+function editReach(mesh: HalfEdgeMesh, written: readonly unknown[]): Set<Face> | null {
+    const reach = new Set<Face>();
+    const around = new Set<Face>();
+    const bound = mesh.loopWalkBound();
+    const across = (he: HalfEdge): void => {
+        if (he.face) reach.add(he.face);
+        if (he.twin?.face) reach.add(he.twin.face);
+        if (mesh.halfEdges.get(he.id) !== he) return;
+        for (const x of halfEdgesOfEdge(he)) if (x.face) reach.add(x.face);
+    };
+    for (const e of written) {
+        if (e instanceof JournaledFace) {
+            reach.add(e);
+            if (mesh.faces.get(e.id) !== e) continue;
+            for (const he of mesh.getFaceEdges(e, 'outer')) across(he);
+            for (let li = 0; li < e.innerLoops.length; li++) for (const he of mesh.getFaceEdges(e, li)) across(he);
+        } else if (e instanceof JournaledHalfEdge) {
+            across(e);
+        } else if (e instanceof JournaledVertex) {
+            if (mesh.vertices.get(e.id) !== e || !e.halfEdge) continue;
+            let h: HalfEdge | null = e.halfEdge;
+            for (let k = 0; h && k < bound; k++) {
+                if (h.face) around.add(h.face);
+                if (h.twin?.face) around.add(h.twin.face);
+                h = h.rotationNext;
+                if (h === e.halfEdge) break;
+            }
+            if (h !== e.halfEdge) return null;
+        }
+    }
+    // A face that is not planar and had a corner moved may have turned
+    // flat or twisted, which the faces across its edges read.
+    for (const f of around) {
+        reach.add(f);
+        if (f.surface.kind === 'planar') continue;
+        for (const he of mesh.getFaceEdges(f, 'outer')) across(he);
+        for (let li = 0; li < f.innerLoops.length; li++) for (const he of mesh.getFaceEdges(f, li)) across(he);
+    }
+    return reach;
 }
 
 // ---------------------------------------------------------------------------

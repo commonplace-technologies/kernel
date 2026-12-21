@@ -105,13 +105,10 @@ export function isTrimRailWall(face: Face): boolean {
 }
 
 /**
- * ADR-026 4c-3c — what the on-screen renderer draws from the tessellation
- * core (`halfEdgeToMeshGL`) for a mesh {@link meshNeedsGridFill} admits:
- * every face but the ruled strips, which the viewport draws on its own
- * path for their curvature ramp and ruling overlay and whose rails the
- * core samples the same way, de-indexed into triangles. A face the core
- * filled over holes it could not trim is left out and keeps the
- * viewport's own path.
+ * ADR-026 4c-3c, plan 2026-11-24 T5–T8 — what the on-screen renderer
+ * draws from the tessellation core: every face, de-indexed into
+ * triangles. A face the core filled over holes it could not trim is left
+ * out and keeps the viewport's own path.
  * @internal
  */
 export interface HostPatchViewportFill {
@@ -131,11 +128,19 @@ export interface HostPatchViewportFill {
          * triangles a cell, column by column.
          */
         ruling?: { columns: number; rows: number };
+        /** Wound as the face's loops run already (a flat face's): not turned. */
+        wound?: boolean;
     }>;
     /** Half-edge id → the rim polyline in that half-edge's walk order —
      * the very samples the host and the patch share. Both halves of a rim
      * edge are present. */
     rimPolylines: Map<string, Vector3[]>;
+    /**
+     * Drawn after an edit from the fill `from`: the face and rim ids
+     * whose drawing differs from that fill's (added and removed ones
+     * included); every other drawing is the same object.
+     */
+    changed?: { from: HostPatchViewportFill; faces: ReadonlySet<string>; rims: ReadonlySet<string> };
 }
 
 /**
@@ -148,8 +153,10 @@ export interface HostPatchImpl {
     /** The ADR-043 policy for `host-patch` faces. */
     analyzeEdit(face: Face, edit: TopologyEdit, mesh: HalfEdgeMesh): EditAnalysis;
     /** ADR-026 4c-3c — the viewport fill; `null` when the mesh has no
-     * host-patch face and no holed curved rail wall. */
-    viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null;
+     * host-patch face and no holed curved rail wall. `edit`: what the
+     * mesh's change journal read since `last`, the caller's fill before
+     * (a face no write reaches keeps its drawing). */
+    viewportFill(mesh: HalfEdgeMesh, edit?: { written: readonly unknown[]; last: HostPatchViewportFill }): HostPatchViewportFill | null;
 }
 
 /**
