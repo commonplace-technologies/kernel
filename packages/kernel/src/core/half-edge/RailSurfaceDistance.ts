@@ -9,6 +9,7 @@ import type { GridSurfaceValue } from '../math/GridSurface';
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
 import { railHostOf } from './RailHostView';
 import { RESIDUAL_REL, scaleFor } from '../math/ScaleRelativeTolerance';
+import { isDetachedWire } from './VertexRing';
 
 /** The grid surface of a face, as `gridSurfaceOfFace` reads it, without loading the grid code. */
 function gridOf(s: FaceSurface): GridSurfaceValue | null {
@@ -56,4 +57,35 @@ export function wireMidOffRailSurface(mesh: HalfEdgeMesh, face: Face, w: HalfEdg
         ? w.twin!.vertex.position.clone().add(w.vertex.position).multiplyScalar(0.5)
         : isArc(c) ? pointOnArc(c, 0.5) : isEllipse(c) ? pointOnEllipse(c, 0.5) : null;
     return mid ? distanceToRailSurface(mesh, face, mid) : null;
+}
+
+/**
+ * The most any piece of the wire run from `w` stands off the face's
+ * surface: `w`, then on through each vertex where it meets only one other
+ * wire (a circle drawn in pieces), each piece read at its middle by
+ * {@link wireMidOffRailSurface}. A piece leaving the surface along its
+ * tangent stands off it by the square of its length, so a short first
+ * piece of a circle drawn in a plane touching a wall reads as on it while
+ * the pieces after it leave (hunt bucket 9b341efffb). `null` when `w`
+ * itself cannot be read; a later piece that cannot be read ends the run.
+ * @internal
+ */
+export function wireRunOffRailSurface(mesh: HalfEdgeMesh, face: Face, w: HalfEdge): number | null {
+    let worst = wireMidOffRailSurface(mesh, face, w);
+    if (worst === null) return null;
+    const bound = mesh.loopWalkBound();
+    for (let h = onwardWire(w), i = 0; h && h !== w && i < bound; h = onwardWire(h), i++) {
+        const off = wireMidOffRailSurface(mesh, face, h);
+        if (off === null) break;
+        worst = Math.max(worst, off);
+    }
+    return worst;
+}
+
+/** The wire leaving the vertex `h` arrives at when it meets only `h` there, or `null`. */
+function onwardWire(h: HalfEdge): HalfEdge | null {
+    const back = h.twin;
+    const x = back?.rotationNext;
+    if (!back || !x || x === back || x.rotationNext !== back) return null;
+    return isDetachedWire(x) ? x : null;
 }
