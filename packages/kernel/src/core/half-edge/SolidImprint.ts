@@ -108,7 +108,7 @@ import { crossingRingBands, cutBandChains, joinBandRings } from './BandRingJoin'
 import { dropPiecesAlongBoundary } from './ImprintAlongBoundary';
 import { curvesInCutOrder } from './ImprintOrder';
 import { removeEdgeCopies, removeStubs, zipLoopSpikes } from './ImprintStubs';
-import { takeLineContacts, type LineContact } from './ImprintLineContact';
+import { edgeLineContacts, takeLineContacts, type LineContact } from './ImprintLineContact';
 import { onWithinTolerance, onWithinWeld, regionReadsOn, weldOnTest } from './ImprintOnTolerance';
 import { paddedCurveBox } from './FaceBounds';
 import { PieceReach, reachOf } from './ImprintReach';
@@ -707,13 +707,13 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     }
     // Wires on one operand only, at a point the solids touch: not a cut (`dropTouchWires`).
     if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
-    if (lonelyA.length > 0 || lonelyB.length > 0) {
+    const edgeTouches = edgeLineContacts(a, lonelyA, b, lonelyB, tol); // Edges of one solid the other only touches along (`edgeLineContacts`).
+    if (edgeTouches.length === 0 && (lonelyA.length > 0 || lonelyB.length > 0)) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
         return refuse(seamsOnlyTouch(lonelyA, lonelyB, testB.on, tol, a) || seamsOnlyTouch(lonelyB, lonelyA, testA.on, tol, b) ? 'point-touch' : 'unpartnered', /* internal */ `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);
     }
     // 4e. A line one solid touches the inside of the other's face along, left there as a loose wire: a contact.
-    const lines = takeLineContacts(a, b, partners, tol);
-    if (typeof lines !== 'string') partners = lines.partners;
+    const lines = takeLineContacts(a, b, partners, tol); if (typeof lines !== 'string') partners = lines.partners;
 
     // 5. Both operands still valid closed shells. Without the sign, so
     // rule 10 (the volume's sign, measured on a tessellation for a curved
@@ -743,7 +743,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const live = (m: HalfEdgeMesh, v: Vertex) => m.vertices.get(v.id) === v;
     const cuts = [...cutsA.map(([x, y]) => ({ a: x.id, b: y.id, ok: live(a, x) && live(b, y) })), ...cutsB.map(([x, y]) => ({ a: y.id, b: x.id, ok: live(b, x) && live(a, y) }))]
         .filter((c) => c.ok).map(({ a: va, b: vb }) => ({ a: va, b: vb }));
-    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats, cuts, record };
+    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: [...edgeTouches, ...(typeof lines === 'string' ? [] : lines.contacts)], tol, stats, cuts, record };
 }
 
 // ─── Classification (ADR-118 D2 step 2) ──────────────────────────────

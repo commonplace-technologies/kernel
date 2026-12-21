@@ -27,6 +27,7 @@ import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
 import { wallFollowingCutter } from './OffsetWallCutter';
+import { snapWallsToCutterSides } from './OffsetWallSnap';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
 
@@ -221,7 +222,8 @@ export function carvePocketIntoSolid(
     // The model's other solids: one the carve left as it was is not read for what stands behind the face.
     const shellsBefore = findSolidShells(host).solids;
     const otherSolids = shellsBefore.some((s) => s.has(face.id)) ? shellsBefore.filter((s) => !s.has(face.id)) : undefined;
-    const solid = closedShellsBeside(host, face); // The composer takes closed shells only; open geometry rides beside them (ADR-110 D7).
+    const solidBefore = closedShellsBeside(host, face); // The composer takes closed shells only; open geometry rides beside them (ADR-110 D7).
+    let solid = solidBefore;
     // Composed in the cutter's own frame: its caps and walls, and the host faces they lie in, keep their planes through the composer's
     // float32 rounding wherever the solid sits. Shells that run through each other where it cuts (a soup's parts) are united if that is invalid.
     const carveWith = (cutter: HalfEdgeMesh) => {
@@ -232,17 +234,25 @@ export function carvePocketIntoSolid(
     };
     // The prism whose sides lie in walls leaning under a fold, where there are such walls. Where its carve is refused or
     // comes out invalid, the straight prism, then the cutter whose sides are the walls themselves (a mesh read from
-    // triangles, each wall leaning its own way). None valid: the first cutter's answer stands.
+    // triangles, each wall leaning its own way), then the straight prism with the walls put on its sides
+    // (`snapWallsToCutterSides`: a wall's corners a hair off its plane). None valid: the first cutter's answer stands.
+    const straightPush = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && !plain && distance < 0;
+    let unsnap: (() => void) | null = null;
     const cutters: (() => HalfEdgeMesh | null)[] = [
         () => leaned ?? sweptMesh,
         () => (leaned ? sweptMesh : null),
-        () => flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && !plain && distance < 0
-            ? wallFollowingCutter(host, face, nn, -sweep)
-            : null,
+        () => (straightPush ? wallFollowingCutter(host, face, nn, -sweep) : null),
+        () => {
+            unsnap = straightPush && !leaned ? snapWallsToCutterSides(host, face, nn) : null;
+            if (!unsnap) return null;
+            solid = closedShellsBeside(host, face);
+            return sweptMesh;
+        },
     ];
     let result: ReturnType<typeof carveWith> = null;
     try {
         let first: { result: ReturnType<typeof carveWith> } | { error: unknown } | null = null;
+        let answered: (() => HalfEdgeMesh | null) | null = null;
         for (const make of cutters) {
             const cutter = make();
             if (!cutter) continue;
@@ -254,9 +264,11 @@ export function carvePocketIntoSolid(
                 continue;
             }
             if (!tried?.mesh) { first ??= { result: tried }; break; } // still loading: no other cutter will do better
-            if (validateMesh(tried.mesh, '+1', { expectClosed: true }).length === 0) { first = { result: tried }; break; }
+            if (validateMesh(tried.mesh, '+1', { expectClosed: true }).length === 0) { first = { result: tried }; answered = make; break; }
             first ??= { result: tried };
         }
+        // The walls go back where they were unless the carve on them is the answer.
+        if (unsnap && answered !== cutters[3]) { (unsnap as () => void)(); solid = solidBefore; }
         if (!first) throw new Error('no cutter could be built');
         if ('error' in first) throw first.error;
         result = first.result;
