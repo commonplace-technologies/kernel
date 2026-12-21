@@ -4,6 +4,7 @@
 // is not imprinted, so the two ridges pair as one seam.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
+import { TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
@@ -72,8 +73,9 @@ describe('exact union at a bowed tolerant ridge', () => {
     });
 
     it('past the cap: the sew refuses by name, not an unpartnered imprint', () => {
-        // 1.6e-4 + 0.75 × 1.6e-4 = 2.8e-4, over 1e-4 of the 2.69 diagonal.
-        const { a, b } = operands(1.6e-4, 1.6e-4);
+        // 1.6 + 0.75 × 1.6 = 2.8 caps' worth (of the unit cap), over the cap of the 2.69 diagonal;
+        // the block's own ridge, 1.6 of it, is under the block's (its diagonal is 2.06).
+        const { a, b } = operands(1.6 * TOLERANCE_CAP_REL, 1.6 * TOLERANCE_CAP_REL);
         const r = exactBoolean(a, b, 'union');
         expect(r.kind).toBe('refused');
         if (r.kind === 'refused') expect(r.reason).toBe('tolerance-over-cap');
