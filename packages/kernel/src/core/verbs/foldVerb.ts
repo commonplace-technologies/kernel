@@ -178,9 +178,9 @@ export const foldParams = z.object({
         .optional()
         .describe('Instead of angles: go to this step of the sheet\'s stored fold sequence (0 the sheet laid flat), as a whole state. The stored steps are not changed.'),
     contact: z
-        .enum(['stop', 'pass'])
+        .enum(['stop', 'pass', 'slip'])
         .optional()
-        .describe("Panels that would pass through each other: 'stop' short of them (default; the outcome is then 'contact'), or 'pass' through."),
+        .describe("Panels that would pass through each other: 'stop' short of them (default; the outcome is then 'contact'), 'pass' through, or (with allowedStrain) 'slip' along each other and fold on, stopping only where sliding cannot go on; a fold without allowedStrain reads 'slip' as 'stop'."),
     bend: z
         .boolean()
         .optional()
@@ -310,9 +310,12 @@ export interface FoldHow {
     readonly whole?: boolean | undefined;
     /**
      * Panels that would pass through each other: `'stop'` short of them
-     * (default; the outcome is then `'contact'`), or `'pass'` through.
+     * (default; the outcome is then `'contact'`), `'pass'` through, or
+     * (with `allowedStrain`) `'slip'` along each other and fold on,
+     * frictionless, stopping at `'contact'` only where sliding cannot go
+     * on. A fold without `allowedStrain` reads `'slip'` as `'stop'`.
      */
-    readonly contact?: 'stop' | 'pass' | undefined;
+    readonly contact?: 'stop' | 'pass' | 'slip' | undefined;
     /**
      * Let panels of four corners or more bend along their diagonals; each
      * diagonal that bends becomes an edge (default `false`: every panel rigid).
@@ -556,7 +559,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams & FoldHow, run?: V
  * pattern the sheet no longer has.
  */
 function reshape(ctx: MeshVerbContext, mesh: HalfEdgeMesh, params: FoldParams & FoldHow, op: NonNullable<FoldParams['reshape']>): { committed: boolean; value: FoldValue } {
-    const plan = planReshape(kernelQuery(mesh)!, { faceIds: params.faceIds, groundFaceId: params.groundFaceId, vertexId: op.vertexId, to: op.to, flatFoldable: op.flatFoldable, contact: params.contact });
+    const plan = planReshape(kernelQuery(mesh)!, { faceIds: params.faceIds, groundFaceId: params.groundFaceId, vertexId: op.vertexId, to: op.to, flatFoldable: op.flatFoldable, contact: params.contact === 'slip' ? 'stop' : params.contact });
     if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
     const { sheet, positions } = plan;
     return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.reshape-fold')), () => {

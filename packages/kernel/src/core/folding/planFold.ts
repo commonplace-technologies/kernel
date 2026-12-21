@@ -63,9 +63,12 @@ export interface FoldPlanRequest {
      * Panels that would pass through each other, or through the rest of
      * the model: `stop` short of them (the default), or `pass` through
      * (ADR-123 Q4). Panels, or a panel and a face, already through each
-     * other are not stopped by each other.
+     * other are not stopped by each other. `slip`: with `allowedStrain`,
+     * panels that meet slide over each other, frictionless, and the fold
+     * goes on (`SlipContact`); it stops at contact only where
+     * sliding cannot go on. A rigid fold reads `slip` as `stop`.
      */
-    readonly contact?: 'stop' | 'pass';
+    readonly contact?: 'stop' | 'pass' | 'slip';
     /**
      * ADR-123 phase 3: let panels of four corners or more bend along
      * their diagonals (`BendPanels.bendSheet`). Default false: every panel rigid.
@@ -490,6 +493,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
         const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
         if (!c.trivial) {
             c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+            c.exactSweep = request.contact === 'slip';
             blocked = (x) => c.step(x);
             blockedMark = () => c.mark();
             contact = c;
@@ -506,6 +510,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
             strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
             blocked,
             blockedMark,
+            slip: request.contact === 'slip',
         });
     } catch (e) {
         // The grain lies across the ground panel.

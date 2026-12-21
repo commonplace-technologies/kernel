@@ -91,6 +91,16 @@ export const FOLD_CONTACT_GAP = decades(RESOLUTION_REL, 1); // 1e-8
 export const FOLD_CONTACT_REST = decades(APPROXIMATION_REL, 1); // 1e-5
 
 /**
+ * The clearance panels keep from each other, relative to the sheet's
+ * size, when a flexible fold slips at contact (`SlipContact`): twice
+ * {@link FOLD_CONTACT_REST}, so a corner held at it stands off the
+ * other's plane by more than the contact check's resting band and is
+ * read on its side. Basis: `2 × decades(APPROXIMATION_REL, 1)`.
+ * @internal
+ */
+export const FOLD_SLIP_GAP = 2 * FOLD_CONTACT_REST; // 2e-5
+
+/**
  * A `ruled` panel with a curved side is flat when every point of its
  * boundary lies this close to its outline's plane, relative to its size.
  * Basis: `decades(RESOLUTION_REL, 1)`, the contact

@@ -35,7 +35,7 @@
 import earcut from 'earcut';
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH, FOLD_CONTACT_THROUGH_REST } from '../math/tolerances/folding';
-import { sideOf, sweepSide, triangleNormal } from './ContactSweep';
+import { meetDuring, sideOf, sweepSide, triangleNormal } from './ContactSweep';
 import type { PlateBodies } from './PlateContact';
 import { hypot3 } from '../math/hypot';
 
@@ -579,8 +579,18 @@ export class PanelContact {
         const before = this.resting.size ? this.resting.get(key) ?? 0 : 0;
         const v = sweepSide(a0, a1, b0, b1, this.gap, before, this.rest);
         if (v.resting) this.nextResting.set(key, v.resting);
+        // A triangle that went round the other's edge within the step has not met it.
+        if (v.through && this.exactSweep && !before && !meetDuring(a0, a1, b0, b1, this.gap)) return false;
         return v.through;
     }
+
+    /**
+     * Read a step's sweep exactly ({@link meetDuring}) rather than as
+     * {@link sweepSide}'s conservative verdict: a flexible fold that slips
+     * (`contact: 'slip'`) moves panels past each other's edges, which the
+     * conservative reading takes for through.
+     */
+    exactSweep = false;
 
     /**
      * The self pairs whose boxes may meet (each box with its box at the

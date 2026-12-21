@@ -8,6 +8,7 @@
  */
 import type { FoldSheet } from './FoldSheet';
 import { hypot2, hypot3 } from '../math/hypot';
+import { SparseNormalSolver } from '../solve/SparseNormalSolver';
 
 /**
  * One residual's entries: the vertices it reads (repeats allowed) and, per free entry, its slot, axis and variable.
@@ -496,4 +497,73 @@ export function creaseAngleParts(x: Float64Array, cv: Int32Array, o: number, g: 
     g[0] -= kx; g[1] -= ky; g[2] -= kz;
     g[3] += kx; g[4] += ky; g[5] += kz;
     return [Y, X];
+}
+
+/**
+ * A least-norm projection's rows (one list of vertices each) as the
+ * flexible solver solves them: their pattern, the factor's structure
+ * ({@link SparseNormalSolver}, rows as its rows), and storage for their
+ * values and misses.
+ * @internal
+ */
+export interface Projection {
+    readonly pattern: Pattern;
+    readonly solver: SparseNormalSolver;
+    readonly values: Float64Array;
+    readonly h: Float64Array;
+}
+
+/**
+ * {@link Projection} for `rows` over the free variables `varOf` (`variables` of them).
+ * @internal
+ */
+export function projectionOf(rows: readonly (readonly number[])[], varOf: Int32Array, variables: number): Projection {
+    const pattern = patternOf(rows, varOf);
+    return {
+        pattern,
+        solver: new SparseNormalSolver(rows.length, variables, rowsOf(pattern, rows.length), pattern.variable),
+        values: new Float64Array(pattern.slot.length),
+        h: new Float64Array(rows.length),
+    };
+}
+
+/**
+ * The energy side's residuals (one list of vertices each) as Gauss–Newton steps solve them (variables as the factor's rows).
+ * @internal
+ */
+export function energyOf(rows: readonly (readonly number[])[], varOf: Int32Array, variables: number) {
+    const pattern = patternOf(rows, varOf);
+    const n = rows.length;
+    return {
+        pattern,
+        solver: new SparseNormalSolver(variables, n, pattern.variable, rowsOf(pattern, n)),
+        values: new Float64Array(pattern.slot.length),
+        r: new Float64Array(n),
+        skip: new Uint8Array(n),
+    };
+}
+
+/**
+ * Plane condition `i` of `planeV` (corner, then three anchors, 4 vertex
+ * indices each): the corner's height over the anchors' plane over `norm`
+ * (the anchors' cross product's length at rest times the size it is a
+ * part of: the triple product over it); its gradient into `g` (slots:
+ * corner, a, b, c).
+ * @internal
+ */
+export function planeHeight(x: Float64Array, planeV: Int32Array, i: number, norm: number, g: Float64Array): number {
+    const v = planeV[i * 4] * 3, a = planeV[i * 4 + 1] * 3, b = planeV[i * 4 + 2] * 3, c = planeV[i * 4 + 3] * 3;
+    const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2];
+    const wx = x[c] - x[a], wy = x[c + 1] - x[a + 1], wz = x[c + 2] - x[a + 2];
+    const px = x[v] - x[a], py = x[v + 1] - x[a + 1], pz = x[v + 2] - x[a + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const k = 1 / norm;
+    // ∂/∂v = n; ∂/∂b = w × p; ∂/∂c = p × u; ∂/∂a = −(sum).
+    const bx = wy * pz - wz * py, by = wz * px - wx * pz, bz = wx * py - wy * px;
+    const cx = py * uz - pz * uy, cy = pz * ux - px * uz, cz = px * uy - py * ux;
+    g[0] = nx * k; g[1] = ny * k; g[2] = nz * k;
+    g[3] = -(nx + bx + cx) * k; g[4] = -(ny + by + cy) * k; g[5] = -(nz + bz + cz) * k;
+    g[6] = bx * k; g[7] = by * k; g[8] = bz * k;
+    g[9] = cx * k; g[10] = cy * k; g[11] = cz * k;
+    return (nx * px + ny * py + nz * pz) * k;
 }
