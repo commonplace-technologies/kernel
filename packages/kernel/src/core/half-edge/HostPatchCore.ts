@@ -121,7 +121,17 @@ export interface HostPatchViewportFill {
      * `corners` maps a vertex slot that sits on a model vertex to that
      * vertex's id (the slots a drag moves and soft edges smooth).
      */
-    faces: Map<string, { positions: number[]; normals: number[]; corners?: Map<number, string> }>;
+    faces: Map<string, {
+        positions: number[];
+        normals: number[];
+        corners?: Map<number, string>;
+        /**
+         * A ruled strip's layout, for its curvature ramp and rulings:
+         * `columns` cells along its rails, each cut into `rows`, two
+         * triangles a cell, column by column.
+         */
+        ruling?: { columns: number; rows: number };
+    }>;
     /** Half-edge id → the rim polyline in that half-edge's walk order —
      * the very samples the host and the patch share. Both halves of a rim
      * edge are present. */

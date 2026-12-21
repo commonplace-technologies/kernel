@@ -654,8 +654,9 @@ const ONE_ROW: readonly number[] = [0, 1];
  * agree with `cell`, the normal of a cell the vertex is on. `null` where
  * it degenerates (a ruling of zero length, a rail that stops), so the
  * caller keeps the cell's.
+ * @internal
  */
-function ruledVertexNormal(
+export function ruledVertexNormal(
     a: readonly Vector3[], b: readonly Vector3[], i: number, v: number, cell: Vector3,
 ): Vector3 | null {
     const last = a.length - 1;
