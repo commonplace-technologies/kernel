@@ -208,7 +208,7 @@ export class FlexFoldSolver {
         this.maxStep = options.maxStep ?? DEFAULT_MAX_STEP;
         this.blocked = options.blocked;
         this.blockedMark = options.blockedMark;
-        this.slip = options.slip ? new SlipContact(sheet) : null;
+        this.slip = options.slip ? new SlipContact(sheet, options.slip === true ? undefined : options.slip) : null;
         this.scale = sheet.scale;
         const nv = sheet.vertexIds.length;
         this.x = Float64Array.from(sheet.positions);

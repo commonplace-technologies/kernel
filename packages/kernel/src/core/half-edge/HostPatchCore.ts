@@ -159,6 +159,10 @@ export interface HostPatchImpl {
      * (a face no write reaches keeps its drawing). `deviation`: the chord
      * rule (the core's own by default; a host may ask for a finer one). */
     viewportFill(mesh: HalfEdgeMesh, edit?: { written: readonly unknown[]; last: HostPatchViewportFill }, deviation?: ChordDeviation): HostPatchViewportFill | null;
+    /** One face's triangles from the tessellation core, and whether they
+     * are wound by its loops, or drawn whole over holes it could not trim
+     * (`CoreFaceTriangles`); `null` when it draws nothing for the face. */
+    faceTriangles(mesh: HalfEdgeMesh, face: Face, deviation?: ChordDeviation): { positions: number[]; wound: boolean; filled: boolean } | null;
 }
 
 /**

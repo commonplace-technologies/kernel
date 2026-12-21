@@ -234,8 +234,11 @@ function at(positions: Float64Array, i: number): Vec3 {
     return [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
 }
 
-/** A panel's unit normal from its outline (Newell), counter-clockwise loops pointing out of the front. */
-function newell(positions: Float64Array, loop: readonly number[]): Vec3 {
+/**
+ * A panel's unit normal from its outline (Newell's method), counter-clockwise loops pointing out of the front.
+ * @internal
+ */
+export function newell(positions: Float64Array, loop: readonly number[]): Vec3 {
     const n: Vec3 = [0, 0, 0];
     for (let i = 0; i < loop.length; i++) {
         const p = at(positions, loop[i]);
@@ -247,8 +250,11 @@ function newell(positions: Float64Array, loop: readonly number[]): Vec3 {
     return unit(n);
 }
 
-/** The plate's extent along a panel's normal, from the faces. */
-function extent(side: SheetSide, t: number): [number, number] {
+/**
+ * The plate's extent `[lo, hi]` along a panel's normal ({@link newell}), from the faces.
+ * @internal
+ */
+export function plateExtent(side: SheetSide, t: number): [number, number] {
     if (side === 'front') return [-t, 0];
     if (side === 'back') return [0, t];
     return [-t / 2, t / 2];
@@ -322,7 +328,7 @@ export function sheetPlate(sheet: FoldSheet, positions: Float64Array, material: 
 
     const n = sheet.panelIds.length;
     const normals = sheet.panelVertices.map((loop) => newell(positions, loop));
-    const [lo, hi] = extent(material.side, t);
+    const [lo, hi] = plateExtent(material.side, t);
     const maxFold = ((material.maxFold ?? DEFAULT_MAX_FOLD) * Math.PI) / 180;
 
     // Each panel's crease geometry, and what each crease does.

@@ -30,7 +30,7 @@ export const FOLD_EN = {
     'fold/steps-lost': { message: "This sheet's fold steps were dropped: an edit to its creases means it no longer folds from its sheet." },
     'fold/no-such-step': { message: 'The sheet has no fold step of that number.' },
     'fold/plate': { message: "The sheet's material cannot be made into a plate here." },
-    'fold/not-flexible': { message: 'A sheet folds with flex (allowedStrain) only when its panels are straight-sided, without bend or a material plate.' },
+    'fold/not-flexible': { message: 'A sheet folds with flex (allowedStrain) only when its panels are straight-sided, without bend.' },
     'fold/unknown-face#ground': { message: 'No face in the model has the id given for the ground face.' },
     'fold/not-in-operand#ground': { message: 'The ground face is not one of the faces being folded.', detail: 'Choose one of them to hold still.' },
     // Reshaping a folded sheet (RESHAPE_REFUSALS).
