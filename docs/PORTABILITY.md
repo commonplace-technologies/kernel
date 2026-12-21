@@ -38,9 +38,9 @@ language:
    `atan2`, `asin`, `acos`, `cbrt`, `exp`, `expm1`, `log`, `log1p`,
    `log2`, `log10`, `sinh`, `cosh`, `asinh`; about 1,000 calls in the
    kernel and the packages beside it). ECMAScript leaves their results to
-   each engine, and engines differ in the last bit: on 270,000 arguments
-   the kernel really passes, JavaScriptCore (Safari) and V8 (Chrome)
-   disagreed on 8.9%, and V8 in Node 22 and Node 24 on 0.6%. That reached
+   each engine, and engines differ in the last bit: on 184,616 arguments
+   sampled from the kernel's own tests, JavaScriptCore (Safari) and V8
+   (Chrome) disagreed on 4.8%, and V8 in Node 22 and Node 24 on 0.5%. That reached
    decisions: with every result moved by one unit in the last place,
    between one and four of 1,799 integration and Boolean tests gave
    another answer (Booleans where solids only just touch). The kernel

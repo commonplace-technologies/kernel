@@ -19,7 +19,7 @@ const HYPOT = [hypotCall(2), hypotCall(3)]
 
 // Math.sin, cos, atan2 and the other transcendental functions are rounded
 // however each engine likes: Safari's and Chrome's engines disagree in the
-// last bit on about 9% of the kernel's calls, enough to change a Boolean's
+// last bit on about 5% of the kernel's calls, enough to change a Boolean's
 // answer. The kernel calls its own (packages/kernel/src/core/math/fdlibm.ts),
 // the same to the bit in every engine.
 const LIBM_NAMES = ['sin', 'cos', 'tan', 'atan2', 'atan', 'asin', 'acos', 'cbrt', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'sinh', 'cosh', 'asinh']

@@ -5,11 +5,10 @@
  *
  * ECMAScript leaves `Math.sin`, `Math.cos`, `Math.atan2` and the rest
  * "implementation-approximated": each engine picks its own algorithm, and
- * the results differ in the last bit or two. Measured 2026-12-21 on 270,000
- * arguments the kernel really passes (sampled from its integration and
- * Boolean tests): JavaScriptCore (Safari) and V8 (Chrome) disagreed on 8.9%
- * of them, and V8 in Node 22 and Node 24 disagreed with each other on
- * 1,606. Those last bits reach decisions: with every result moved by one
+ * the results differ in the last bit or two. Measured 2026-12-21 on 184,616
+ * arguments sampled from the kernel's integration and Boolean tests:
+ * JavaScriptCore (Safari) and V8 (Chrome) disagreed on 4.8% of them, and
+ * V8 in Node 22 and Node 24 disagreed with each other on 920. Those last bits reach decisions: with every result moved by one
  * unit in the last place, between one and four of 1,799 tests gave another
  * answer, all of them Booleans where two solids only just touch. The same
  * edit could be answered in one browser and refused in another
