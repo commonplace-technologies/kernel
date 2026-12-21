@@ -127,35 +127,46 @@ export function stickAliases(
     const rank = typeof age === 'function' ? age : (id: string): number => age.get(id) ?? Number.MAX_SAFE_INTEGER;
     const elderFirst = (a: PlaneCarrier, b: PlaneCarrier): boolean => rank(a.id) < rank(b.id) || (rank(a.id) === rank(b.id) && a.id < b.id);
     const order = (a: PlaneCarrier, b: PlaneCarrier): number => (elderFirst(a, b) ? -1 : elderFirst(b, a) ? 1 : 0);
-    const live: PlaneCarrier[] = [];
-    const byId = new Map<string, PlaneCarrier>();
-    for (const c of out.values()) {
-        if (c.kind === 'plane' && !c.ghost && c.into === undefined) { live.push(c); byId.set(c.id, c); }
-    }
-    const classOf = new Map<PlaneCarrier, AliasClass>();
+    const isLive = (c: Carrier | undefined): c is PlaneCarrier => c !== undefined && c.kind === 'plane' && !c.ghost && c.into === undefined;
+    // What the edit touched: the carriers it moved, made or took out of
+    // play, and the classes they were in. Every other class stands as it
+    // was, and is read only if a join reaches it; so an edit costs what it
+    // touched, not every class of the model.
     const unsettled = new Set<PlaneCarrier>();
-    for (const c of live) if (!settled(c)) unsettled.add(c);
-
-    // 1. The classes as they were, less what parted from them.
-    const priorClasses = new Map<string, PlaneCarrier[]>();
-    for (const c of live) {
-        const r = prior(c.id);
-        if (r === undefined) continue;
-        const l = priorClasses.get(r);
-        if (l) l.push(c); else priorClasses.set(r, [c]);
-    }
-    for (const [r, members] of priorClasses) {
-        const was = byId.get(r);
-        // A class none of whose members the edit moved stands as it was:
-        // its spread is read only if a join asks for it.
-        if (was !== undefined && members.every(settled)) {
-            const k: AliasClass = { root: was, members, lo: NaN, hi: NaN };
-            if (members.length > 1) for (const m of members) classOf.set(m, k);
+    const touched = new Set<string>();
+    const visit = new Set<string>();
+    for (const c of out.values()) {
+        if (c.kind !== 'plane') continue;
+        if (c.ghost || c.into !== undefined) {
+            // Gone to a ghost or merged into another: it leaves its class.
+            if (c.alias !== undefined) { visit.add(c.id); touched.add(c.alias); }
             continue;
         }
+        if (settled(c)) continue;
+        unsettled.add(c);
+        visit.add(c.id);
+        const r = prior(c.id);
+        if (r !== undefined) touched.add(r);
+    }
+    const classOf = new Map<PlaneCarrier, AliasClass>();
+
+    // 1. The classes the edit touched as they were, less what parted from them.
+    const priorClasses = new Map<string, PlaneCarrier[]>();
+    if (touched.size > 0) {
+        for (const c of out.values()) {
+            if (!isLive(c)) continue;
+            const r = prior(c.id);
+            if (r === undefined || !touched.has(r)) continue;
+            const l = priorClasses.get(r);
+            if (l) l.push(c); else priorClasses.set(r, [c]);
+        }
+    }
+    for (const [r, members] of priorClasses) {
+        for (const m of members) visit.add(m.id);
         // The root stays while it is live; else the eldest member left takes its place.
         members.sort(order);
-        let root = was ?? members[0];
+        const was = out.get(r);
+        let root = isLive(was) && members.includes(was) ? was : members[0];
         // A root the edit moved off the class's plane leaves it alone: the
         // eldest member still where it was holds the class (else moving the
         // root of a class of thousands would break it into thousands, each
@@ -184,22 +195,37 @@ export function stickAliases(
         const k: AliasClass = { root, members: kept.map((x) => x.m), lo, hi };
         for (const m of k.members) classOf.set(m, k);
     }
-    /** A class's spread, read from its members' offsets the first time a join asks. */
-    const bounds = (k: AliasClass): AliasClass => {
-        if (!Number.isNaN(k.lo)) return k;
-        let lo = 0, hi = 0;
-        for (const m of k.members) {
-            const d = m === k.root ? 0 : offsetFrom(k.root, m, cos) ?? 0;
-            lo = Math.min(lo, d); hi = Math.max(hi, d);
+
+    /** A class the edit did not touch, read whole the first time a join reaches it. */
+    const standing = new Map<string, AliasClass>();
+    const classFor = (c: PlaneCarrier): AliasClass | undefined => {
+        const k = classOf.get(c);
+        if (k !== undefined) return k;
+        const r = prior(c.id);
+        if (r === undefined || touched.has(r)) return undefined;
+        let s = standing.get(r);
+        if (s === undefined) {
+            const members: PlaneCarrier[] = [];
+            for (const o of out.values()) if (isLive(o) && prior(o.id) === r) members.push(o);
+            const root = out.get(r);
+            if (members.length < 2 || !isLive(root)) return undefined;
+            s = { root, members, lo: 0, hi: 0 };
+            for (const m of members) {
+                const d = m === root ? 0 : offsetFrom(root, m, cos) ?? 0;
+                s.lo = Math.min(s.lo, d); s.hi = Math.max(s.hi, d);
+                classOf.set(m, s);
+            }
+            standing.set(r, s);
         }
-        k.lo = lo; k.hi = hi;
-        return k;
+        return s;
     };
 
     // 2. Joins at the weld, eldest first, of the carriers not settled.
     const tried = [...unsettled].sort(order);
+    let live: PlaneCarrier[] | null = null;
     let grid: PlaneGrid | null = null;
     const candidates = (c: PlaneCarrier): PlaneCarrier[] => {
+        if (live === null) { live = []; for (const o of out.values()) if (isLive(o)) live.push(o); }
         let pool: Iterable<PlaneCarrier> = live;
         if (tried.length * live.length > SCAN_PAIRS) {
             if (!grid) {
@@ -209,22 +235,24 @@ export function stickAliases(
             pool = grid.near(c);
         }
         const near: PlaneCarrier[] = [];
-        const kc = classOf.get(c);
         for (const o of pool) {
-            if (o === c || (kc !== undefined && classOf.get(o) === kc)) continue;
+            if (o === c) continue;
             const d = offsetFrom(c, o, cos);
-            if (d !== null && Math.abs(d) <= band) near.push(o);
+            if (d === null || Math.abs(d) > band) continue;
+            const kc = classOf.get(c);
+            if (kc !== undefined && classFor(o) === kc) continue;
+            near.push(o);
         }
         return near.sort(order);
     };
     const single = (c: PlaneCarrier): AliasClass => {
-        let k = classOf.get(c);
+        let k = classFor(c);
         if (!k) { k = { root: c, members: [c], lo: 0, hi: 0 }; classOf.set(c, k); }
         return k;
     };
     for (const c of tried) {
         for (const o of candidates(c)) {
-            const kc = bounds(single(c)), ko = bounds(single(o));
+            const kc = single(c), ko = single(o);
             if (kc === ko) continue;
             const [elder, younger] = elderFirst(kc.root, ko.root) ? [kc, ko] : [ko, kc];
             const shift = offsetFrom(elder.root, younger.root, cos);
@@ -233,17 +261,20 @@ export function stickAliases(
             const lo = Math.min(elder.lo, shift + (w > 0 ? younger.lo : -younger.hi));
             const hi = Math.max(elder.hi, shift + (w > 0 ? younger.hi : -younger.lo));
             if (hi - lo > release) continue;
+            // A carrier alone until now takes its own id as its class's.
+            if (elder.members.length === 1) visit.add(elder.root.id);
             elder.members.push(...younger.members);
             elder.lo = lo;
             elder.hi = hi;
-            for (const m of younger.members) classOf.set(m, elder);
+            for (const m of younger.members) { classOf.set(m, elder); visit.add(m.id); }
         }
     }
 
-    // 3. Write the classes.
-    for (const c of out.values()) {
-        if (c.kind !== 'plane') continue;
-        const k = byId.has(c.id) ? classOf.get(c) : undefined;
+    // 3. Write the classes of what the edit touched.
+    for (const id of visit) {
+        const c = out.get(id);
+        if (c === undefined || c.kind !== 'plane') continue;
+        const k = isLive(c) ? classOf.get(c) : undefined;
         const alias = k && k.members.length > 1 ? k.root.id : undefined;
         if (alias === c.alias) continue;
         const { alias: _old, ...rest } = c;

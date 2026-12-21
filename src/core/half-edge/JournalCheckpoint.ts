@@ -24,6 +24,7 @@
  */
 import { JournaledHalfEdge } from './KernelJournal';
 import { faceToRecord, halfEdgeToRecord, meshRecordsToJSON, vertexToRecord } from './HalfEdgeMeshIO';
+import { overShareLimit, sharesCurveGrids } from './CurveGridShare';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 
 
@@ -396,9 +397,18 @@ const FACES: ToRecord<Face> = faceToRecord;
  * (`insertionSerial`) when the journal was last read and the mesh stood
  * at `prev`; without it, a collection an entry was added to or removed
  * from is walked whole.
+ *
+ * `null` where the mesh's JSON writes its edge curves' surfaces once, in
+ * `curveGrids` (`shareCurveGrids`, a part with large B-spline faces):
+ * which surfaces it shares, and at which places, depends on every edge,
+ * and a record of `prev` names its surface by its place in `prev`'s
+ * table. The caller takes `toJSON` whole instead. Built as it was, the
+ * checkpoint lost the table, and an undo to it read every shared surface
+ * as missing (ABC 00068663, ABC 0007 00070148).
  * @internal
  */
 export function checkpointFrom(mesh: HalfEdgeMesh, prev: unknown, written: readonly unknown[], since?: number): unknown {
+    if (sharesCurveGrids(prev)) return null;
     const before = prev as MeshJSON;
     const dirty = new Set<unknown>();
     for (const e of written) {
@@ -406,12 +416,21 @@ export function checkpointFrom(mesh: HalfEdgeMesh, prev: unknown, written: reado
         // A half-edge's record reads its twin's `next` (the derived ring).
         if (e instanceof JournaledHalfEdge && e.twin) dirty.add(e.twin);
     }
+    const halfEdges = records(mesh.halfEdges, before.halfEdges, dirty, HALF_EDGES, since);
+    // A surface written by value only grows the total where a written
+    // edge carries one; then see whether `toJSON` would share them now.
+    if (written.some(isGridCarrier) && overShareLimit(halfEdges as Record<string, unknown>[])) return null;
     return {
         vertices: records(mesh.vertices, before.vertices, dirty, VERTICES, since),
-        halfEdges: records(mesh.halfEdges, before.halfEdges, dirty, HALF_EDGES, since),
+        halfEdges,
         faces: records(mesh.faces, before.faces, dirty, FACES, since),
         ...meshRecordsToJSON(mesh),
     };
+}
+
+/** Whether `e` is a half-edge whose curve carries a surface by value. */
+function isGridCarrier(e: unknown): boolean {
+    return e instanceof JournaledHalfEdge && e.curve.type === 'patch-intersection' && e.curve.surfaces.some((s) => 'grid' in s);
 }
 
 

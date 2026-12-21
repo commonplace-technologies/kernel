@@ -35,12 +35,12 @@ import { storeFoldSteps } from './storeFoldSteps';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpec } from '../../half-edge/BrepShellBuilder';
 import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
-import { reverseParamTrim, transposeParamTrim, type ParametricTrimCurve } from '../../half-edge/ParametricTrim';
+import { reverseParamTrim, transposeParamTrim } from '../../half-edge/ParametricTrim';
 import type { FaceSurface, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface } from '../../half-edge/FaceSurface';
 import type { RecognizedSurface } from '../../half-edge/RecognizedSurface';
 import type { FaceSource } from '../../half-edge/FaceSource';
 import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceMath';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellBezierRail, type ImportShellTrim, type ImportSurfaceFace, type Vec3 } from './ImportIR';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellBezierRail, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
 import { newellNormal, projectionAxes } from './oracle';
 import { IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
@@ -51,6 +51,7 @@ import { projectToRailPair } from '../../math/RailPairEval';
 import { sampleHalfEdgeUniform } from '../../half-edge/EdgeTessellation';
 import { joinSourcePoints } from './weld';
 import { shellEdgeTolerances, withEdgeTolerances } from './shellEdgeTolerance';
+import { kernelTrim } from './kernelTrim';
 import { twiceStatedFaces } from './twiceStatedFaces';
 import { mendFoldedEdges, unfoldFlatPatches } from './foldedTriangles';
 import { triangulateRings } from './ringTriangulation';
@@ -665,7 +666,7 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
                 const trims = f.trims?.[li];
                 const uses = l.map((x, k): BrepEdgeUse => ({
                     ...(x >= 0 ? { edge: x, reversed: false } : { edge: -x - 1, reversed: true }),
-                    ...(trims ? { paramTrim: kernelTrim(trims[k], scale) } : {}),
+                    ...(trims ? { paramTrim: kernelTrim(trims[k], scale, f.surface?.nurbs) } : {}),
                 }));
                 return flip ? [...uses].reverse().map((u) => ({
                     edge: u.edge, reversed: !u.reversed,
@@ -674,18 +675,6 @@ function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: I
             });
             return { surface, loops, ...(f.ruled ? { ruled: true } : {}), ...(f.tip ? { tip: true } : {}), ...recognized(f) };
         }),
-    };
-}
-
-/** An IR trim as the kernel's (ADR-006 addendum); its tolerance in meters. */
-function kernelTrim(t: ImportShellTrim, scale: number): ParametricTrimCurve {
-    return {
-        type: 'parametric-rational-bezier-cubic',
-        pieces: t.pieces.map(({ controls: [a, b, c, d], weights: [wa, wb, wc, wd] }) => ({
-            controls: [[a[0], a[1]], [b[0], b[1]], [c[0], c[1]], [d[0], d[1]]],
-            weights: [wa, wb, wc, wd],
-        })),
-        tolerance: t.tolerance * scale,
     };
 }
 

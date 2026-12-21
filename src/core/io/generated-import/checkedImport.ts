@@ -6,9 +6,10 @@
  * @internal
  */
 import { buildDefinitions, fallbackLost, type BuiltDefinition } from './buildFromImportIR';
-import type { ImportDefinition, ImportIR, ImportShell } from './ImportIR';
+import type { ImportDefinition, ImportFace, ImportIR, ImportShell, Vec3 } from './ImportIR';
 import type { LedgerEntry } from './ledger';
-import { badLoop, oracleTolerance, runOracle, shellsToFacet, type OracleReport } from './oracle';
+import { badLoop, newellNormal, oracleTolerance, projectionAxes, runOracle, shellsToFacet, type OracleReport } from './oracle';
+import { triangulateRings } from './ringTriangulation';
 import { collapseShortSides } from './readers/shellFacets';
 import { buildLedger } from './buildLedger';
 import { say, sentences } from '../../messages/say';
@@ -84,7 +85,7 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number, extentMe
         const fallback = collapseShortSides(sampledFallback(h), close, 0).filter((f) => ![f.outer, ...(f.holes ?? [])].some((l) => badLoop(l, tol)));
         return { ...h, fallback };
     };
-    const ir: ImportIR = faceted.size
+    const shellsOut: ImportIR = faceted.size
         ? { ...read, definitions: read.definitions.map((d) => {
             if (!d.shells?.some((_, k) => faceted.has(`${d.id}#h${k}`))) return d;
             const keep = d.shells.filter((_, k) => !faceted.has(`${d.id}#h${k}`));
@@ -96,6 +97,7 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number, extentMe
             return { ...d, faces: [...d.faces, ...out.flatMap((h) => h.fallback)], ...(lost ? { fallbackLostFaces: lost } : {}), oracleFacetedShells, ...(keep.length ? { shells: keep } : { shells: undefined }) };
         }) }
         : read;
+    const ir = withFlatFacets(shellsOut, tol);
     const oracle = runOracle(ir, { maxBadFaceFraction, absoluteTolerance, ...(extentMeters ? { extentMeters } : {}) });
     if (!oracle.pass) {
         const checks = oracle.checks.filter((c) => c.status === 'fail').map((c) => `term.import-check-${c.id}`);
@@ -111,6 +113,38 @@ export function checkThreeDm(read: ImportIR, absoluteTolerance: number, extentMe
         })) }
         : ir;
     return { oracle, kept, faceted: faceted.size, absoluteTolerance };
+}
+
+/**
+ * `ir` with each facet of a curved face (`sampled`) that bends off its own plane by more than `tol` (the
+ * oracle's) split into triangles: a curved face laid alone as facets (`stepReader.laidAlone`, ABC 0007 72680)
+ * can come as polygons of a dozen points along the surface, and the oracle's planarity check, judging them as
+ * flat faces, refused the whole model.
+ */
+function withFlatFacets(ir: ImportIR, tol: number): ImportIR {
+    const bends = (f: ImportFace) => {
+        const n = newellNormal(f.outer), nl = hypot3(n[0], n[1], n[2]);
+        if (!(nl > 0)) return false;
+        const c = f.outer[0];
+        return [f.outer, ...(f.holes ?? [])].some((l) => l.some((p) => Math.abs((p[0] - c[0]) * n[0] + (p[1] - c[1]) * n[1] + (p[2] - c[2]) * n[2]) / nl > tol));
+    };
+    const split = (f: ImportFace): ImportFace[] => {
+        const [i, j] = projectionAxes(newellNormal(f.outer));
+        const pts: Vec3[] = [f.outer, ...(f.holes ?? [])].flat();
+        const holeIdx: number[] = [];
+        let at = f.outer.length;
+        for (const h of f.holes ?? []) { holeIdx.push(at); at += h.length; }
+        const tris = triangulateRings(pts.flatMap((p) => [p[i], p[j]]), holeIdx);
+        if (tris.length < 3) return [f];
+        const { outer: _o, holes: _h, ids: _i, plane: _p, ...rest } = f;
+        const out: ImportFace[] = [];
+        for (let t = 0; t < tris.length; t += 3) out.push({ ...rest, outer: [pts[tris[t]], pts[tris[t + 1]], pts[tris[t + 2]]] });
+        return out;
+    };
+    if (!ir.definitions.some((d) => d.faces.some((f) => f.sampled && f.outer.length > 3 && bends(f)))) return ir;
+    return { ...ir, definitions: ir.definitions.map((d) => (d.faces.some((f) => f.sampled && f.outer.length > 3 && bends(f))
+        ? { ...d, faces: d.faces.flatMap((f) => (f.sampled && f.outer.length > 3 && bends(f) ? split(f) : [f])) }
+        : d)) };
 }
 
 /**
