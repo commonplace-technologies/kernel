@@ -57,11 +57,12 @@ export function carveCutterRefitted(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): v
  * the whole of `mesh` (nothing would be left), else the Boolean's refusal
  * or the faces the re-fit could not put back on their surfaces. `null`
  * when carved. The exact engine runs only once {@link loadExactCarve} has
- * resolved.
+ * resolved. A sheet standing on `mesh` is joined to the result no farther
+ * than `sheetJoinWithin` from it (`BooleanOptions.sheetJoinWithin`).
  * @internal
  */
-export function carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): CarveRefusal | null {
-    return booleanExactly(mesh, cutter, meshDifference);
+export function carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh, sheetJoinWithin?: number): CarveRefusal | null {
+    return booleanExactly(mesh, cutter, meshDifference, sheetJoinWithin);
 }
 
 /**
@@ -75,7 +76,7 @@ export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveR
 }
 
 /** `op(mesh, tool)` exact first, the re-fitted BSP after; written into `mesh`, or why not. */
-function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference): CarveRefusal | null {
+function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference, sheetJoinWithin?: number): CarveRefusal | null {
     const report = emptyRefitReport();
     // Past a face that is neither flat nor a rail wall only the exact
     // engine runs: the re-fit takes patch walls too, but on an imported
@@ -83,7 +84,7 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
     const beyondRefit = (m: HalfEdgeMesh): boolean => [...m.faces.values()]
         .some((f) => f.surface.kind !== 'planar' && !isRefittableRailWall(f) && !flatFaceNormal(m, f));
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
-    const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly });
+    const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly, sheetJoinWithin });
     if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
     if (report.stillFacetedCount > 0) {
         return { emptied: false, detail: sentences(say('boolean.still-faceted', { count: report.stillFacetedCount })) };

@@ -67,7 +67,11 @@ export interface CarveRefusal {
  * @internal
  */
 export interface ExactCarver {
-    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): CarveRefusal | null;
+    /**
+     * `cutter` carved out of `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`.
+     * A sheet standing on `mesh` is joined to the result no farther than `sheetJoinWithin` from it.
+     */
+    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh, sheetJoinWithin?: number): CarveRefusal | null;
     /** `tool` (a closed solid) unioned into `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`. */
     fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null;
     /**
@@ -383,10 +387,16 @@ function carveWithPrism(
     // the host, and `face` is then no longer one of its faces (its old loop
     // need not even close).
     const outline = host.getFaceEdges(face, 'outer');
-    let why = drill.carveCutterExactly(host, prism);
+    // A sheet standing on the face's edges (a Skin hung from them) is joined
+    // back only to an edge nearer it than half the push: an edge the push
+    // moved off it is not the one it stood on. Joined within the Boolean's
+    // chord, a push a hair over the weld moved the sheet's corners off its
+    // surface and the push was undone (fuzz hunt bucket 601336d9b9).
+    const joinWithin = Math.abs(distance) / 2;
+    let why = drill.carveCutterExactly(host, prism, joinWithin);
     // A disc's cylinder the exact Boolean cannot sew (ABC 00061495: `sew:seam-rail-conflict`) is cut in thirds instead, as before the cylinder.
     const thirds = why && !why.emptied && outline.length === 1 && islands.length === 0 ? loopPrism(outline, distance) : null;
-    if (thirds) why = drill.carveCutterExactly(host, thirds);
+    if (thirds) why = drill.carveCutterExactly(host, thirds, joinWithin);
     if (why === null) return true;
     if (!strict && !why.emptied) return 'unused';
     if (why.emptied) refuse('offset.face-too-far', ...tooFar('emptied', why.detail));
