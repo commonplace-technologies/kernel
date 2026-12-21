@@ -29,6 +29,7 @@ import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import type { CarverOrLoading } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
 import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
+import { say, sentences } from '../messages/say';
 
 /**
  * The most triangles the faces a push crossed may be read in for the push
@@ -81,10 +82,19 @@ export function pushThroughItself(
         const why = invalidResultRefusal(mesh, input.faceId, crossings);
         return { kind: 'refused', code: why.code, message: why.message, detail: `(${crossings[0]})` };
     };
+    // An outward push whose union with the slab the exact Boolean declines: the refusal
+    // the freeform shift gives for the same decline (ABC 00067941, a thread's flank face
+    // pushed out through the next turn), not an invalid result.
+    const notJoined = (why?: string): ThroughItself => input.distance > 0
+        ? {
+            kind: 'refused', code: 'offset.fuse-not-exact', message: sentences(say('offset.fuse-not-exact', { beside: 'through' })),
+            detail: `(${crossings[0]}${why ? `; ${why}` : ''})`,
+        }
+        : refused();
     // Faces read that finely (a thread's flanks) make a union the exact
     // Boolean works at for many minutes and then declines (#939): declined
     // at once, as it would be.
-    if ([...met.values()].reduce((a, b) => a + b, 0) > REBUILD_MAX_TRIANGLES) return refused();
+    if ([...met.values()].reduce((a, b) => a + b, 0) > REBUILD_MAX_TRIANGLES) return notJoined();
     const drill = carver();
     if (drill === 'loading') return { kind: 'loading' };
     const split = findSolidShells(mesh);
@@ -94,7 +104,8 @@ export function pushThroughItself(
     if (!drill || !shell || !face || !slab) return refused();
     const solid = solidPartOf(mesh, [shell]);
     const refusal = input.distance > 0 ? drill.fuseSolidExactly(solid, slab.mesh) : drill.carveCutterExactly(solid, slab.mesh);
-    if (refusal || meet.checkFacesMeet(solid).length > 0) return refused();
+    if (refusal) return notJoined(refusal.detail);
+    if (meet.checkFacesMeet(solid).length > 0) return refused();
     // The slab's far cap stands for the pushed face: its id and its color.
     const top = solid.faces.get(slab.topId);
     if (top) {
