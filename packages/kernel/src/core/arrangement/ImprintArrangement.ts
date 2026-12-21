@@ -26,14 +26,20 @@ import { storeSelfLoopSense } from '../half-edge/SelfLoopSense';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import type { Pt } from './predicates';
 
-/** One curve to cut into a flat face: a stretch between its ends, or a closed curve (`start` = `end`). @internal */
+/**
+ * One curve to cut into a flat face: a stretch between its ends, or a closed curve (`start` = `end`).
+ * @internal
+ */
 export interface FlatImprintCurve {
     readonly curve: EdgeCurve;
     readonly start: Vector3;
     readonly end: Vector3;
 }
 
-/** What the plane edit made: every edge of the curves, the face's pieces, and the edges left as wires. @internal */
+/**
+ * What the plane edit made: every edge of the curves, the face's pieces, and the edges left as wires.
+ * @internal
+ */
 export interface FlatImprintResult {
     readonly edges: HalfEdge[];
     readonly pieces: Face[];
