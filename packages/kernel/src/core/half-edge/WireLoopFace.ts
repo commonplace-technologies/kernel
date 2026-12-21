@@ -24,7 +24,8 @@ import { Vector3 } from '../math/linear';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
 import { makeQuadRuledSurface } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { threadVertexFromRing } from './VertexRing';
+import { collectVertexRing, isDetachedWire, threadVertexFromRing, writeFanOrder } from './VertexRing';
+import { ccwAngleAbout, isFanCoplanar, outgoingEdgeDirection } from './FanGeometry';
 import { newFace } from './KernelJournal';
 
 /**
@@ -87,6 +88,7 @@ export function faceOnWireHalfEdges(mesh: HalfEdgeMesh, loop: HalfEdge[], site: 
     if (wireLoopEnclosesNoArea(loop)) {
         throw new Error(`${site}: base face was not created (the loop encloses no area)`);
     }
+    turnFreeCornersToFace(mesh, loop, site);
     const face: Face = newFace({
         id: newEntityId(),
         // `detectFace` starts the loop at the closing edge, the last corner
@@ -105,4 +107,42 @@ export function faceOnWireHalfEdges(mesh: HalfEdgeMesh, loop: HalfEdge[], site: 
     for (const v of new Set(corners)) threadVertexFromRing(v, bound, site);
     mesh.indexFace(face);
     return face;
+}
+
+/**
+ * At a corner of `loop` where only wires meet, all in the loop's plane,
+ * the ring is a sort of those wires, either way round. The threading
+ * reads a face's corner as the stretch of the ring from the arriving
+ * edge's twin on to the leaving edge, and a face's ring runs clockwise
+ * about its normal (`writeFanOrder`): a ring that runs the other way
+ * puts the wires OUTSIDE the corner in the face's region (a chord drawn
+ * across a circle beside an arc of it, whose arc then reads as lying in
+ * the face). Such a ring is turned round before the face goes on. A ring
+ * that is not a sort about the plane, or holds an edge out of it, is left
+ * as it is.
+ */
+function turnFreeCornersToFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], site: string): void {
+    const points = loop.map((h) => h.twin!.vertex.position);
+    const normal = new Vector3();
+    for (let i = 0; i < points.length; i++) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        normal.x += (a.y - b.y) * (a.z + b.z);
+        normal.y += (a.z - b.z) * (a.x + b.x);
+        normal.z += (a.x - b.x) * (a.y + b.y);
+    }
+    if (normal.lengthSq() < degenerateLoopAreaFloorSq(points)) return;
+    normal.normalize();
+    const bound = mesh.loopWalkBound();
+    for (const out of loop) {
+        const v = out.twin!.vertex;
+        const ring = collectVertexRing(v, bound, site, out);
+        if (ring.length < 3 || !ring.every(isDetachedWire)) continue;
+        if (!isFanCoplanar(mesh, v, ring, normal)) continue;
+        const dirs = ring.map((h) => outgoingEdgeDirection(mesh, v, h).normalize());
+        let turn = 0;
+        for (let k = 0; k < dirs.length; k++) turn += ccwAngleAbout(dirs[k], dirs[(k + 1) % dirs.length], normal);
+        // Counter-clockwise once round: the sort about the other side.
+        if (Math.round(turn / (2 * Math.PI)) === 1) writeFanOrder(ring, new Set(ring));
+    }
 }

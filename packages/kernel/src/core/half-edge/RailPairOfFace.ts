@@ -26,10 +26,32 @@ import { vertexCheckBand } from './TouchBand';
 /**
  * How far a rail edge's vertices may stand off its curve: the band rule
  * 31 (`MeshValidator.checkCurveEnds`, a curve's ends at its vertices)
- * gives each end, widened by the vertex's band (`TouchBand`).
+ * gives each end, widened by the vertex's band (`TouchBand`). Read over
+ * the box rule 31 reads: an arc's whole circle, a Bézier's controls, not
+ * only the samples of the piece. Read over the samples alone it was
+ * narrower than the rule's, and an imported cylinder wall whose arcs end
+ * 3e-11 off their vertices (valid by rule 31) gave no rail pair: split by
+ * a cut, it was made `planar`, and the cut refused as a flat face that
+ * is not flat (ABC 0007 00077020, a box subtract).
  */
 function endBand(h: HalfEdge, samples: readonly Vector3[]): number {
-    return 2 * curveEndTolerance(samples) + Math.max(vertexCheckBand(h.vertex), h.twin ? vertexCheckBand(h.twin.vertex) : 0);
+    return railEndBand(h, samples) + Math.max(vertexCheckBand(h.vertex), h.twin ? vertexCheckBand(h.twin.vertex) : 0);
+}
+
+/**
+ * The band rule 31 gives a rail edge's curve end at its vertex, beyond
+ * the vertex's own: twice the rounding band of the box the rule reads (its
+ * ends, an arc's whole circle, a Bézier's controls; `samples`, when given,
+ * the points sampled along it).
+ * @internal
+ */
+export function railEndBand(h: HalfEdge, samples: readonly Vector3[] = []): number {
+    const c = h.curve;
+    const box: Vector3[] = [...samples, h.vertex.position];
+    if (h.twin) box.push(h.twin.vertex.position);
+    if (c.type === 'arc') box.push(c.center.clone().addScalar(c.radius), c.center.clone().subScalar(c.radius));
+    else if (c.type === 'bezier-cubic' || c.type === 'rational-bezier-cubic' || c.type === 'bezier-general' || c.type === 'rational-bezier-general') box.push(...c.controls);
+    return 2 * curveEndTolerance(box);
 }
 
 /** Samples per rail when a face's rails are captured by value. */

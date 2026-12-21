@@ -3,7 +3,8 @@
  * records one): states the one-crease-at-a-time drive stops short of,
  * reached by folding the creases in an order found by search, or by
  * unfolding from the state; and a state neither reaches refused
- * (`no-rigid-path`), the sheet left as it was.
+ * (`no-rigid-path`), the sheet left as it was; and a state with paper
+ * through paper refused as contact.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
@@ -108,5 +109,23 @@ describe('Fold to a whole state', () => {
         if (!r.ok) return;
         expect(r.value!.outcome).toBe('reached');
         expect(validateMesh(activeMesh(ctx), undefined, { checkFlatOverlap: true })).toEqual([]);
+    });
+
+    it('refuses a state with paper through paper as contact, at once: a strip rolled past itself', async () => {
+        // Kernel 0.1.4–0.1.6 reached such a state by unfolding from it: the
+        // unfold started with the crossing panels through each other, so it
+        // left that pair out (the Folded Hypars 2 × 2 grid at 130°).
+        const { ctx, mesh } = gridDoc(3, 1);
+        // Both valleys at 170°: the third panel comes back down through the first.
+        const angles = creaseAngles(mesh, () => -170);
+        const r = await fold(ctx, { faceIds: kernelQuery(activeMesh(ctx))!.faceIds(), angles, whole: true });
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.error?.code).toBe('contact');
+        const q = kernelQuery(activeMesh(ctx))!;
+        for (const id of q.vertexIds()) expect(Math.abs(q.position(id)![2])).toBeLessThan(1e-12);
+        // Passing through is still asked for by name.
+        const passed = await fold(ctx, { faceIds: kernelQuery(activeMesh(ctx))!.faceIds(), angles, whole: true, contact: 'pass' });
+        expect(passed.ok && passed.value!.outcome).toBe('reached');
     });
 });
