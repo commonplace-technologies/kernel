@@ -28,15 +28,15 @@ const rel = (f) => posix(relative(ROOT, f));
 
 /** The kernel's own structure: `file#Name` of each type no published name may reach. */
 export const INTERNAL = new Set([
-    'src/core/half-edge/HalfEdgeMesh.ts#HalfEdgeMesh',
-    'src/core/half-edge/HalfEdgeMesh.ts#HalfEdge',
-    'src/core/half-edge/HalfEdgeMesh.ts#Face',
-    'src/core/half-edge/HalfEdgeMesh.ts#Vertex',
+    'packages/kernel/src/core/half-edge/HalfEdgeMesh.ts#HalfEdgeMesh',
+    'packages/kernel/src/core/half-edge/HalfEdgeMesh.ts#HalfEdge',
+    'packages/kernel/src/core/half-edge/HalfEdgeMesh.ts#Face',
+    'packages/kernel/src/core/half-edge/HalfEdgeMesh.ts#Vertex',
 ]);
 
 /** The entries walked: every entry with a tier, and the MCP server's (frozen by name only). */
 function walkedEntries() {
-    return [...entries(), 'src/kernel-mcp/index.ts'];
+    return [...entries(), 'packages/kernel-mcp/src/index.ts'];
 }
 
 const isOurs = (decl) => rel(decl.getSourceFile().fileName).startsWith('src/');

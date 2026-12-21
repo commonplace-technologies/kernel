@@ -5,8 +5,8 @@
  *   node scripts/arrangement/engine-tally.mjs [vitest paths and options…]
  *
  * Runs `vitest run` (the whole suite when no path is given) with
- * `ENGINE_TALLY_OUT` set, so `src/test-setup/engineTally.ts` writes each
- * test file's tallies (`src/core/arrangement/EngineTally.ts`), then prints
+ * `ENGINE_TALLY_OUT` set, so `tests/test-setup/engineTally.ts` writes each
+ * test file's tallies (`packages/kernel/src/core/arrangement/EngineTally.ts`), then prints
  * the totals: how many faces each engine wrote, the share of draws and
  * erases that reached the legacy paths, and how often the coplanar merge
  * and the cluster plane test disagree. `--json <file>` also writes the

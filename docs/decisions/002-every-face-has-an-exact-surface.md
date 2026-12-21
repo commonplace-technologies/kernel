@@ -88,5 +88,5 @@ rails) and developable (ruled surfaces that unroll flat with no stretch).
 
 ## In the code
 
-`src/core/half-edge/FaceSurface.ts`, `src/core/half-edge/FaceKindTier.ts`,
-`src/core/analysis/Developability.ts`, `src/core/analysis/Unfold.ts`.
+`packages/kernel/src/core/half-edge/FaceSurface.ts`, `packages/kernel/src/core/half-edge/FaceKindTier.ts`,
+`packages/kernel/src/core/analysis/Developability.ts`, `packages/kernel/src/core/analysis/Unfold.ts`.

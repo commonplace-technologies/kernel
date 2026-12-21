@@ -65,7 +65,7 @@ this is the corner of the Steinmetz tricylinder. A round meeting a
 curved end face stops at a crease where the two surfaces cross.
 
 Built 2026-12-09 for a straight convex edge between two flat faces
-(`src/core/verbs/filletCrease.ts`): the verb subtracts, by the exact
+(`packages/kernel/src/core/verbs/filletCrease.ts`): the verb subtracts, by the exact
 Boolean, the region between the edge's two tangent planes and its
 cylinder, run on past both ends until it clears the faces there. Equal
 and unequal radii, two or three rounds at a corner, and corners of any
@@ -83,7 +83,7 @@ after two small ones at the same corner).
 
 ## In the code
 
-`src/core/half-edge/SolidEdgeFillet.ts`,
-`src/core/verbs/filletSolidEdgeVerb.ts`,
-`src/core/verbs/filletCrease.ts`,
-`src/core/verbs/filletCornerVerb.ts`.
+`packages/kernel/src/core/half-edge/SolidEdgeFillet.ts`,
+`packages/kernel/src/core/verbs/filletSolidEdgeVerb.ts`,
+`packages/kernel/src/core/verbs/filletCrease.ts`,
+`packages/kernel/src/core/verbs/filletCornerVerb.ts`.

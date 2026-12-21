@@ -96,5 +96,5 @@ edge, share nothing: ADR-034 property 5 covers all three.
 
 ## In the code
 
-`src/core/half-edge/RadialEdgeOps.ts`, `src/core/half-edge/HalfEdgeMesh.ts`
-(`radialNext`), `src/core/half-edge/MeshValidator.ts`.
+`packages/kernel/src/core/half-edge/RadialEdgeOps.ts`, `packages/kernel/src/core/half-edge/HalfEdgeMesh.ts`
+(`radialNext`), `packages/kernel/src/core/half-edge/MeshValidator.ts`.

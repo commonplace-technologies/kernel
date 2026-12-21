@@ -21,8 +21,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
-import { MESSAGES_EN } from '../../src/core/messages/messagesEn';
-import { GENERAL_REFUSALS } from '../../src/core/verbs/VerbCore';
+import { MESSAGES_EN } from '../../packages/kernel/src/core/messages/messagesEn';
+import { GENERAL_REFUSALS } from '../../packages/kernel/src/core/verbs/VerbCore';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 
