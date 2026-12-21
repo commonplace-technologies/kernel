@@ -538,14 +538,14 @@ plainly how slow.
 
 On the public test files the kernel is checked against, run on an
 ordinary four-core computer, a Boolean between two simple solids takes
-well under a tenth of a second, but combining two curved solids, such as
-two crossing cylinders, can take a second or more where a mature kernel
+about a tenth of a second, but combining two curved solids, such as two
+crossing cylinders, can take a second or more where a mature kernel
 answers in milliseconds. A mechanical part read from a file, edited a
-few times and checked takes from a twentieth of a second for a small
-machined block to a minute or two for a large test part with hundreds of
-curved faces. A building model takes from a tenth of a second to ten
-minutes. A few of the hardest files run past the thirty minutes the test
-allows them.
+few times and checked takes under a second when it is a small machined
+block. A typical part from a public collection of real designs takes
+about forty seconds. One such part in ten takes more than eight minutes,
+and about one in thirty runs past the thirty minutes the test allows
+it. A building model takes from a fraction of a second to ten minutes.
 
 Some of the reasons are choices, and some are simply where the work is:
 
