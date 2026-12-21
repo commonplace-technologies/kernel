@@ -1,5 +1,5 @@
 /**
- * Tool soak 2026-12-20 (Modeler nightly, seed 21): a rectangle drawn on
+ * Tool soak 2026-12-20 (nightly tool fuzz, seed 21): a rectangle drawn on
  * the ground across a circle that lies on a box's top and runs off it.
  *
  * The first side is a chord of the circle outside the box: it closes the

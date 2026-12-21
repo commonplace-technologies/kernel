@@ -73,7 +73,7 @@ export const FACE_KINDS_EN = {
         detail: 'Pass twistCurved to let a curved wall twist into a ruled surface.',
     },
 
-    // The face kinds, as the dialog names them. The Modeler's dialog writes "face" after each.
+    // The face kinds, as the dialog names them. A host's dialog writes "face" after each.
     'term.face-kind-planar': { message: 'planar' },
     'term.face-kind-ruled': { message: 'ruled surface' },
     'term.face-kind-ruled-chain': { message: 'ruled surface' },
