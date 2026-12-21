@@ -41,6 +41,11 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const fromConfigDir = (p: string) => p.replace(/^\.\.\//, '');
 
 describe('kernel package', () => {
+    it('keeps every source in a package folder or tests/, none in a top-level src/', () => {
+        // A branch made before the move adds its files under src/; scripts/kernel/workspace-move.mjs places them.
+        expect(existsSync(join(repoRoot, 'src'))).toBe(false);
+    });
+
     it('imports nothing outside itself but its listed packages', () => {
         expect(scanKernelPackage(repoRoot)).toEqual([]);
     });
@@ -119,9 +124,8 @@ describe('kernel package', () => {
         expect(group.packages).not.toContain('manifold-3d');
         const text = readFileSync(join(repoRoot, `config/tsconfig.kernel-${name}.json`), 'utf-8').replace(/^\s*\/\/.*$/gm, '');
         expect((JSON.parse(text) as { include: string[] }).include.map(fromConfigDir)).toEqual([
-            ...group.memberDirs.filter((d) => d !== `src/kernel-${name}`).map((d) => `${d}/**/*.ts`),
+            ...group.memberDirs.map((d) => `${d}/**/*.ts`),
             ...group.memberFiles,
-            `src/kernel-${name}/index.ts`,
         ]);
     });
 
@@ -165,16 +169,16 @@ describe('kernel package', () => {
     });
 
     it('counts static, type-only, dynamic and re-export imports, not comments', () => {
-        const file = 'src/core/half-edge/Example.ts';
+        const file = 'packages/kernel/src/core/half-edge/Example.ts';
         const leaks = (src: string) => leaksOf(repoRoot, file, src);
         // Host modules (which need not exist): each import of one is a leak.
         expect(leaks("import { HostScene } from '../scene/HostScene';")).toEqual([
-            expect.stringMatching(/^src\/core\/half-edge\/Example\.ts -> src\/core\/scene\/HostScene/),
+            expect.stringMatching(/^packages\/kernel\/src\/core\/half-edge\/Example\.ts -> packages\/kernel\/src\/core\/scene\/HostScene/),
         ]);
         expect(leaks("import type { HostCommand } from '@/core/commands/HostCommand';")).toHaveLength(1);
         expect(leaks("const m = await import('../../config/hostProfile');")).toHaveLength(1);
         expect(leaks("export { hostStore } from '../../store/hostStore';")).toHaveLength(1);
-        expect(leaks("import { create } from 'zustand';")).toEqual(['src/core/half-edge/Example.ts -> zustand']);
+        expect(leaks("import { create } from 'zustand';")).toEqual(['packages/kernel/src/core/half-edge/Example.ts -> zustand']);
         expect(leaks("import { HalfEdgeMesh } from './HalfEdgeMesh';")).toEqual([]);
         expect(leaks("import { Vector3 } from 'three';")).toEqual([]);
         expect(leaks("// see import { x } from '../scene/HostScene'\n/* from '../store/x' */")).toEqual([]);

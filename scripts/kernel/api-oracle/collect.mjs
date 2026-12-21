@@ -63,7 +63,7 @@ export function collect(root) {
     const prog = program(root, entries.map((e) => e.file));
     const checker = prog.getTypeChecker();
     const rel = (f) => posix(relative(root, f));
-    const ours = (decl) => decl && rel(decl.getSourceFile().fileName).startsWith('src/') && !decl.getSourceFile().fileName.includes('node_modules');
+    const ours = (decl) => decl && /^(?:packages\/[^/]+\/src|tests)\//.test(rel(decl.getSourceFile().fileName)) && !decl.getSourceFile().fileName.includes('node_modules');
     const resolveAlias = (s) => (s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s);
     const str = (t) => checker.typeToString(t, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope);
 

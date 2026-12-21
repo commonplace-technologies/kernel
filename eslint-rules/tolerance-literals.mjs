@@ -23,14 +23,14 @@
  * rounding, resolution, fit, coarse) and by directory.
  */
 
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ALLOWLIST_URL = new URL('./tolerance-literals.json', import.meta.url);
 /**
  * A host repository's own part of the allowlist (optional, same shape):
- * `excludedDirs` and `files` for its files under {@link SCOPE}, so the
+ * `excludedDirs` and `files` for its files under {@link SCOPES}, so the
  * kernel's allowlist names only the kernel's files.
  */
 const HOST_ALLOWLIST_URL = new URL('./tolerance-literals.host.json', import.meta.url);
@@ -42,13 +42,13 @@ const readJson = (url) => {
     }
 };
 
-/** Where the ratchet looks, relative to the repository root. */
-export const SCOPE = 'src/core';
-/** The allowlist's `excludedDirs`: a host's own folders under {@link SCOPE} that are not geometry. */
+/** Where the ratchet looks, relative to the repository root: the kernel's core, the packages beside it, and the repository's tests. */
+export const SCOPES = ['packages/kernel/src/core', 'packages/kernel-step/src', 'packages/kernel-ifc/src', 'packages/kernel-fold/src', 'packages/kernel-stl/src', 'packages/kernel-dxf/src', 'packages/kernel-civil/src', 'tests/core'];
+/** The allowlist's `excludedDirs`: a host's own folders under {@link SCOPES} that are not geometry. */
 function hostExcludedDirs() {
     return [...(readJson(ALLOWLIST_URL).excludedDirs ?? []), ...(readJson(HOST_ALLOWLIST_URL).excludedDirs ?? [])];
 }
-/** Directories under {@link SCOPE} that are not geometry. */
+/** Directories under {@link SCOPES} that are not geometry. */
 // packages/kernel/src/core/math/linear is three.js r181's math, ported unchanged (ADR-132 §4):
 // its few epsilons are three's own, kept so results match three to the bit.
 export const EXCLUDED_DIRS = ['src/core/schema', 'packages/kernel/src/core/math/linear', ...hostExcludedDirs()];
@@ -81,7 +81,7 @@ export function toleranceLiteralsOf(source) {
 
 /** Is `file` (repository-relative, `/`-separated) in scope? */
 export function isInScope(file) {
-    if (!file.startsWith(`${SCOPE}/`)) return false;
+    if (!SCOPES.some((d) => file.startsWith(`${d}/`))) return false;
     if (!/\.tsx?$/.test(file) || /\.d\.ts$/.test(file)) return false;
     if (/\.test\.tsx?$/.test(file) || /\.testutil\.tsx?$/.test(file)) return false;
     if (file.includes('/tests/fuzz/') || file.includes('/__tests__/')) return false;
@@ -101,7 +101,7 @@ function walk(dir, out) {
 /** Every in-scope file with at least one literal, and its count. */
 export function scanToleranceLiterals(repoRoot) {
     const counts = {};
-    for (const full of walk(join(repoRoot, SCOPE), [])) {
+    for (const full of SCOPES.filter((d) => existsSync(join(repoRoot, d))).flatMap((d) => walk(join(repoRoot, d), []))) {
         const file = relative(repoRoot, full).split(sep).join('/');
         if (!isInScope(file)) continue;
         const n = toleranceLiteralsOf(readFileSync(full, 'utf-8')).length;

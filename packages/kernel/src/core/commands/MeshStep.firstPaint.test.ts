@@ -16,7 +16,7 @@ const repoRoot = fileURLToPath(new URL('../../../../..', import.meta.url));
 function staticImports(file: string): string[] {
     const source = readFileSync(join(repoRoot, file), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     const specs = [...source.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-    return specs.map((s) => resolveImport(repoRoot, file, s).file).filter((f): f is string => typeof f === 'string' && f.startsWith('src/'));
+    return specs.map((s) => resolveImport(repoRoot, file, s).file).filter((f): f is string => typeof f === 'string' && f.startsWith('packages/'));
 }
 
 function staticClosure(entry: string): Set<string> {
