@@ -447,6 +447,74 @@ export function freeformSweep(host: HalfEdgeMesh, face: Face, by: Vector3): Half
 }
 
 /**
+ * Whether `face` is a freeform face a loose sheet push makes a slab of
+ * ({@link freeformSheetSlab}): one {@link isShiftableFreeform} moves, or a
+ * drawn rational bicubic patch (read as the untrimmed patch of itself).
+ * @internal
+ */
+export function isLooseFreeformSheet(face: Face): boolean {
+    return isShiftableFreeform(face) || face.surface.kind === 'rational-bezier-bicubic-patch';
+}
+
+/**
+ * Push a loose freeform sheet `face` (no face across any of its edges)
+ * into a slab: its back is closed by a copy of it facing the other way,
+ * and the side `by` points to (the front, or the back) is shifted by `by`
+ * as {@link shiftFreeformFace} shifts it, a wall along each edge. The
+ * slab's thickness is `by`'s length along `by` (a rigid shift, ruling 16),
+ * not along the face's own normals. Returns the face that stands for
+ * `face` afterwards: the moved front, or `face` itself where the back
+ * moved.
+ * @throws {FreeformShiftRejection} as {@link shiftFreeformFace}; the mesh
+ *   is then as it was.
+ * @internal
+ */
+export function freeformSheetSlab(mesh: HalfEdgeMesh, face: Face, by: Vector3): Face {
+    if (!isLooseFreeformSheet(face)) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+    if (!(by.lengthSq() > 0)) throw new FreeformShiftRejection(say('curved-push.zero-distance'));
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
+    if (mesh.getFaceHalfEdges(face, 'all').length !== loop.length) throw new FreeformShiftRejection(say('curved-push.has-holes'));
+    const open = loop[0]?.twin;
+    if (!open || open.face) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+    const before = mesh.toJSON();
+    try {
+        // A drawn patch is the untrimmed patch of itself: as a trimmed patch it can face either way.
+        if (face.surface.kind === 'rational-bezier-bicubic-patch') face.surface = { kind: 'trimmed-patch', patch: face.surface, reversed: false };
+        // The back runs the face's loop backward on the same corners: each edge's trim, reversed.
+        const backTrims = new Map<string, ReturnType<typeof reverseParamTrim>>();
+        for (const h of loop) if (h.paramTrim && h.twin) backTrims.set(`${h.vertex.id}>${h.twin.vertex.id}`, reverseParamTrim(h.paramTrim));
+        closeBottomFromNullFaceLoop(mesh, open);
+        const back = open.face as Face | null; // the loop closed just above
+        if (!back) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+        back.surface = flippedSurface(faceSurfaceFromJSON(faceSurfaceToJSON(face.surface), new Map()));
+        for (const h of mesh.getFaceHalfEdges(back, 'outer')) h.paramTrim = h.twin ? backTrims.get(`${h.twin.vertex.id}>${h.vertex.id}`) : undefined;
+        // The side `by` points to moves; the other stays where the sheet was.
+        // Each side faces out of the slab as it moves along its own front, so the shell is wound outward.
+        const front = sheetFacing(mesh, face, by) >= 0;
+        const moved = shiftFreeformFace(mesh, front ? face : back, by).face;
+        return front ? moved : face;
+    } catch (err) {
+        mesh.fromJSON(before);
+        throw err;
+    }
+}
+
+/** The area-weighted cosine of `face`'s fill normals with `by` (its facing along `by`). */
+function sheetFacing(mesh: HalfEdgeMesh, face: Face, by: Vector3): number {
+    const fill = faceFillTriangles(mesh, face);
+    if (!fill) return 0;
+    let sum = 0;
+    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    for (let i = 0; i + 8 < fill.length; i += 9) {
+        a.set(fill[i], fill[i + 1], fill[i + 2]);
+        b.set(fill[i + 3], fill[i + 4], fill[i + 5]).sub(a);
+        c.set(fill[i + 6], fill[i + 7], fill[i + 8]).sub(a);
+        sum += b.cross(c).dot(by);
+    }
+    return sum;
+}
+
+/**
  * A copy of `host` holding `face` alone, its edges open; `null` if the face is lost.
  * @internal
  */
