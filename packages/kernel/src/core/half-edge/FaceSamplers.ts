@@ -31,6 +31,7 @@ import { gridTrianglesWithoutRimChords, trianglesWithoutRimChords } from './RimC
 import { booleanChord, planarLoopNormal } from './BooleanScale';
 import { BooleanTessellationRejection } from './TessellationRejection';
 import { lengthParams, railParams, zipRails } from './StripRailZip';
+import { sampleRuledChainFace } from './RuledChainSampling';
 import { OWN_PLANES, SampledFaceBuilder, type SampledFace, type SampledPlanes } from './SampledFace';
 import type { RimSampler } from './RimSampler';
 import { addUnlessSliver, pointOnRuling, resolveRuledStripOrientation, routesToStrip, type Orientation } from './RimSamplerFrames';
@@ -43,6 +44,8 @@ import { hostPatchRoute, sampleBumpWallFace, sampleHostPatchFace, sampleTrimmedR
  *   for a flat face of any kind;
  * - `strip`: a curved `ruled` / `developable-bezier` face
  *   ({@link sampleRuledStripFace}, holed or not);
+ * - `chain`: a twisted `ruled-chain` face, on the columns and rows its
+ *   sampler published ({@link sampleRuledChainFace});
  * - `bump-wall`: the side wall of an Offset bump, on its host's frame;
  * - `trimmed-rail`: a curved `trimmed-rail` region on its rail pair's grid;
  * - `grid-rail`: a grid kind that is a rail pair (a tangent developable
@@ -52,7 +55,7 @@ import { hostPatchRoute, sampleBumpWallFace, sampleHostPatchFace, sampleTrimmedR
  * @internal
  */
 export type FaceRoute =
-    | { readonly kind: 'planar' | 'strip' | 'bump-wall' | 'trimmed-rail' }
+    | { readonly kind: 'planar' | 'strip' | 'chain' | 'bump-wall' | 'trimmed-rail' }
     | { readonly kind: 'grid-rail'; readonly grid: GridSurfaceValue; readonly frame: RailFrame }
     | { readonly kind: 'grid'; readonly grid: GridSurfaceValue }
     | { readonly kind: 'host-patch'; readonly host: HostPatchRoute };
@@ -64,7 +67,7 @@ export type FaceRoute =
  * strips there would multiply the input of a Boolean about 8×.
  *
  * @throws {BooleanTessellationRejection} `ruled-chain-unsupported` for a
- *         twisted n-sided ruled face; a `host-patch` face's refusals
+ *         twisted n-sided ruled face a pass does not draw as a chain; a `host-patch` face's refusals
  *         ({@link hostPatchRoute}).
  * @internal
  */
@@ -93,10 +96,13 @@ export function faceRoute(mesh: HalfEdgeMesh, face: Face, sampler: RimSampler): 
         }
         case 'ruled-chain':
             // ADR-100 amendment — an n-sided ruled face. Flat, it is a
-            // plane; twisted, its chains have no by-value form the re-fit
-            // could put the result back on yet.
-            if (!isEffectivelyPlanar(mesh, face)) throw new BooleanTessellationRejection(face, 'ruled-chain-unsupported');
-            return PLANAR;
+            // plane; twisted, it is drawn on its sampler's columns where
+            // the pass draws chains (a mesh's), and refused where it does
+            // not (the Boolean's: its chains have no by-value form the
+            // re-fit could put the result back on).
+            if (isEffectivelyPlanar(mesh, face)) return PLANAR;
+            if (sampler.chainRowsOf(face)) return { kind: 'chain' };
+            throw new BooleanTessellationRejection(face, 'ruled-chain-unsupported');
         case 'host-patch':
             // ADR-026 4c-4 — triangulated on its host's own `(u, v)` frame,
             // sharing every rim sample with the host's hole.
@@ -134,6 +140,8 @@ export function sampleFace(mesh: HalfEdgeMesh, face: Face, route: FaceRoute, sam
             return samplePlanarFace(mesh, face, sampler);
         case 'strip':
             return sampleRuledStripFace(mesh, face, sampler);
+        case 'chain':
+            return sampleRuledChainFace(mesh, face, (he) => sampler.polylineOf(he), sampler.chainRowsOf(face) ?? [0, 1]);
         case 'bump-wall':
             return sampleBumpWallFace(mesh, face, sampler);
         case 'trimmed-rail':
