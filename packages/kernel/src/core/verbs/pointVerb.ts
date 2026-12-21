@@ -5,7 +5,7 @@
  * (`addVertex(p, { point: true })`), always a fresh vertex even where one
  * already stands (decision 2026-09-18, see the point tool).
  *
- * The undo step is the tool's own `AddVerticesCommand` (`plotPointsStep`,
+ * The undo step is the tool's own `AddVerticesCommand` (`drawPointsStep`,
  * `core/controller/PointDraw.ts`); it names its mesh as the W13 gate's
  * `validationTarget`. The Point tool runs no imprint after it commits, so
  * neither does the verb.
@@ -13,7 +13,7 @@
  */
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
-import { plotPointsStep } from '../controller/PointDraw';
+import { drawPointsStep } from '../controller/PointDraw';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { POINT_CODES } from './verbCodes';
@@ -22,10 +22,10 @@ import { say, sentences } from '../messages/say';
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
 /**
- * The operands of {@link plotPoints}.
+ * The operands of {@link drawPoints}.
  * @internal
  */
-export const plotPointsParams = z.object({
+export const drawPointsOperands = z.object({
     points: z
         .array(vec3.describe("A point as [x, y, z], in the mesh's LOCAL frame."))
         .min(1)
@@ -36,16 +36,16 @@ export const plotPointsParams = z.object({
 });
 
 /**
- * The validated operands of {@link plotPoints}.
+ * The validated operands of {@link drawPoints}.
  * @internal
  */
-export type PlotPointsParams = z.infer<typeof plotPointsParams>;
+export type DrawPointsOperands = z.infer<typeof drawPointsOperands>;
 
 /**
- * What {@link plotPoints} made.
+ * What {@link drawPoints} made.
  * @internal
  */
-export interface PlotPointsOutcome {
+export interface DrawPointsOutcome {
     /** The new point vertices' ids, in the order given. */
     vertexIds: string[];
 }
@@ -55,7 +55,7 @@ export interface PlotPointsOutcome {
  * Refuses a coordinate that is not finite (`invalid-operands`).
  * @internal
  */
-export function plotPoints(ctx: MeshVerbContext, params: PlotPointsParams, run?: VerbRunOptions): VerbOutcome<PlotPointsOutcome, typeof POINT_CODES> {
+export function drawPoints(ctx: MeshVerbContext, params: DrawPointsOperands, run?: VerbRunOptions): VerbOutcome<DrawPointsOutcome, typeof POINT_CODES> {
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
@@ -70,9 +70,9 @@ export function plotPoints(ctx: MeshVerbContext, params: PlotPointsParams, run?:
             return target;
         },
         body: (_notify, target) => {
-            const command = plotPointsStep(ctx.commandManager, target, params.points.map((p) => new Vector3(...p)));
+            const command = drawPointsStep(ctx.commandManager, target, params.points.map((p) => new Vector3(...p)));
             if (!command) return { committed: false };
-            const value: PlotPointsOutcome = { vertexIds: [...command.getCreatedIds()] };
+            const value: DrawPointsOutcome = { vertexIds: [...command.getCreatedIds()] };
             return { committed: true, value };
         },
     }, run);

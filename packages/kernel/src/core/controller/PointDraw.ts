@@ -1,6 +1,6 @@
 /**
  * The Point tool's commit, shared by the point tool and
- * the `plotPoints` verb (`core/verbs/pointVerb.ts`): one
+ * the `drawPoints` verb (`core/verbs/pointVerb.ts`): one
  * {@link AddVerticesCommand} adding each point as a free point mark
  * (`addVertex(p, { point: true })`). Kept out of the verb's module so the
  * tool does not pull the verb's schema into its chunk.
@@ -16,7 +16,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
  * Returns the command when it committed, else `null`.
  * @internal
  */
-export function plotPointsStep(
+export function drawPointsStep(
     commandManager: CommandExecutor,
     mesh: HalfEdgeMesh,
     points: readonly Vector3[],

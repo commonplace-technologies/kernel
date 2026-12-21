@@ -277,23 +277,38 @@ const CROSS_SAMPLES = [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98] as const;
 function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): boolean {
     if (!x.face || !m.face) return false;
     const eps = RADIAL_CROSS_ANGLE;
-    let prev: number | null = null;
-    let lo = Infinity, hi = -Infinity;
-    for (const f of CROSS_SAMPLES) {
+    // The signed angle from `m`'s face to `x`'s about the edge at `f`, in
+    // (−π, π]; `null` where a tangent is missing.
+    const angleAt = (f: number): number | null => {
         const frame = edgeFrameAt(mesh, h, f);
-        if (!frame) return false;
+        if (!frame) return null;
         const tx = memberTangent(mesh, x, h, frame);
         const tm = memberTangent(mesh, m, h, frame);
-        if (!tx || !tm) continue;
-        // The signed angle from `m`'s face to `x`'s about the edge, in
-        // (−π, π], unwrapped against the last reading so a face swinging
+        if (!tx || !tm) return null;
+        return Math.atan2(tm.clone().cross(tx).dot(frame.d), tm.dot(tx));
+    };
+    let prev: number | null = null;
+    let prevF = 0;
+    let lo = Infinity, hi = -Infinity;
+    for (const f of CROSS_SAMPLES) {
+        if (!edgeFrameAt(mesh, h, f)) return false;
+        const raw = angleAt(f);
+        if (raw === null) continue;
+        // A face that folds over along the edge (a skin whose rulings
+        // turn tangent to it there, fuzz hunt 13ba2c012f) leaves it on
+        // the other side past the fold: its angle jumps by about π, at
+        // any spacing of the readings. No order of the ring holds on
+        // both sides of the fold.
+        if (prev !== null && foldsBetween(angleAt, prevF, prev, f, raw)) return true;
+        // Unwrapped against the last reading so a face swinging
         // past the far side of `m` (π away) is not taken for a crossing.
-        let d = Math.atan2(tm.clone().cross(tx).dot(frame.d), tm.dot(tx));
+        let d = raw;
         if (prev !== null) {
             while (d - prev > Math.PI) d -= 2 * Math.PI;
             while (d - prev < -Math.PI) d += 2 * Math.PI;
         }
         prev = d;
+        prevF = f;
         lo = Math.min(lo, d);
         hi = Math.max(hi, d);
     }
@@ -304,6 +319,36 @@ function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfE
         if (lo < c - eps && hi > c + eps) return true;
     }
     return false;
+}
+
+/** The turn from angle `a` to `b`, in (−π, π]. */
+function turnBetween(a: number, b: number): number {
+    let d = (b - a) % (2 * Math.PI);
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d <= -Math.PI) d += 2 * Math.PI;
+    return d;
+}
+
+/** Halvings {@link foldsBetween} reads a jump down to: an interval 2⁻²⁴ of the edge. */
+const FOLD_HALVINGS = 24;
+
+/**
+ * Whether the angle `angleAt` reads jumps by more than a quarter turn
+ * between `f0` (angle `a0`) and `f1` (angle `a1`) however finely it is
+ * read: the interval is halved, keeping the half with the larger turn,
+ * until it is 2⁻²⁴ of the edge. A face turning smoothly about the edge
+ * turns less and less over each half; a fold keeps its jump.
+ */
+function foldsBetween(angleAt: (f: number) => number | null, f0: number, a0: number, f1: number, a1: number): boolean {
+    if (Math.abs(turnBetween(a0, a1)) <= Math.PI / 2) return false;
+    for (let i = 0; i < FOLD_HALVINGS; i++) {
+        const fm = (f0 + f1) / 2;
+        const am = angleAt(fm);
+        if (am === null) return false;
+        if (Math.abs(turnBetween(a0, am)) >= Math.abs(turnBetween(am, a1))) { f1 = fm; a1 = am; } else { f0 = fm; a0 = am; }
+        if (Math.abs(turnBetween(a0, a1)) <= Math.PI / 2) return false;
+    }
+    return true;
 }
 
 /**
