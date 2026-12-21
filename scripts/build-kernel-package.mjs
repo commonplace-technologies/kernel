@@ -108,7 +108,7 @@ const walkFiles = (dir) => readdirSync(dir).flatMap((n) => {
 // plan 132 W5): the manifest names them, so a consumer's bundler keeps them
 // too wherever they are imported.
 const effectFiles = new Set([...effectModules(ROOT)]
-    .map((abs) => relative(join(ROOT, 'src'), abs).split(sep).join('/').replace(/\.tsx?$/, '.js'))
+    .map((abs) => relative(join(ROOT, 'packages/kernel/src'), abs).split(sep).join('/').replace(/\.tsx?$/, '.js'))
     .filter((rel) => existsSync(join(OUT, rel))));
 assertNoEffectOnlyImports(OUT, effectFiles);
 
@@ -221,7 +221,7 @@ console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in
 // here. The import code the readers share (the Part 21
 // parser, the STEP B-rep reader, the import builder and its checks) is kernel
 // members, so it ships once, in the kernel package.
-/** What each package's manifest says of it beyond its name; README.md comes from its `src/kernel-<name>/`. */
+/** What each package's manifest says of it beyond its name; README.md comes from `packages/kernel-<name>/`. */
 const BESIDE_MANIFESTS = {
     step: { description: 'STEP interop for @commonplace-technologies/kernel: place catalog parts in an architectural model, send parts to fabrication.' },
     ifc: { description: 'IFC import for @commonplace-technologies/kernel: bring a building model in as context.' },
@@ -253,9 +253,9 @@ const pruneEmptyDirs = (dir) => {
     for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) pruneEmptyDirs(join(dir, e.name));
     if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
 };
-/** The source file a declaration under `types/` was emitted from, repo-relative. */
+/** The source file a declaration under `types/` was emitted from, repo-relative (the build's rootDir is the repo). */
 const sourceOf = (rel) => {
-    const stem = `src/${rel.replace(/\.d\.ts$/, '')}`;
+    const stem = rel.replace(/\.d\.ts$/, '');
     return [`${stem}.ts`, `${stem}.tsx`].find((f) => existsSync(join(ROOT, f))) ?? `${stem}.ts`;
 };
 const SPEC = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.[^'"\n]*)\2/g;
@@ -282,6 +282,11 @@ for (const { name, key } of PACKAGES_BESIDE) {
         writeFileSync(abs, text);
     }
     pruneEmptyDirs(types);
+    // The package's own declarations, at the top of `types/` as its files are at the top of its `src/`.
+    const ownTypes = join(types, 'packages', `kernel-${name}`, 'src');
+    renameSync(ownTypes, join(out, 'types-own'));
+    rmSync(types, { recursive: true, force: true });
+    renameSync(join(out, 'types-own'), types);
 
     const { description, keywords } = BESIDE_MANIFESTS[name];
     const besideManifest = {
@@ -294,15 +299,15 @@ for (const { name, key } of PACKAGES_BESIDE) {
         ...PUBLISHING,
         type: 'module',
         sideEffects: false,
-        exports: { '.': { types: `./types/kernel-${name}/index.d.ts`, import: './index.js' } },
-        types: `./types/kernel-${name}/index.d.ts`,
+        exports: { '.': { types: './types/index.d.ts', import: './index.js' } },
+        types: './types/index.d.ts',
         // The exact kernel version, not a range: the package imports the kernel's `./step-support` names,
         // which are internal and may change in any release.
         peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(config[key].packages.filter((p) => PEERS.includes(p))) },
         dependencies: pick(config[key].packages.filter((p) => !PEERS.includes(p))),
     };
     writeFileSync(join(out, 'package.json'), `${JSON.stringify(besideManifest, null, 2)}\n`);
-    copyFileSync(join(ROOT, `src/kernel-${name}/README.md`), join(out, 'README.md'));
+    copyFileSync(join(ROOT, `packages/kernel-${name}/README.md`), join(out, 'README.md'));
     copyNotices(out);
     console.log(`build-kernel-package: ${besideManifest.name}@${besideManifest.version} in dist-kernel-${name}/`);
 }
@@ -350,7 +355,7 @@ run(bin('tsc'), ['-p', 'config/tsconfig.kernel-mcp.build.json']);
 {
     // tsc emits the kernel files the server imports too: those ship in the kernel package, which it imports by name.
     const types = join(MCP_OUT, 'types');
-    const own = join(types, 'src', 'kernel-mcp');
+    const own = join(types, 'packages', 'kernel-mcp', 'src');
     for (const abs of walk(types)) if (!abs.startsWith(own + sep)) rmSync(abs);
     renameSync(own, join(MCP_OUT, 'types-mcp'));
     rmSync(types, { recursive: true, force: true });

@@ -3,7 +3,7 @@
  *
  * A handful of quanta of different kinds, as OCCT states `Confusion`,
  * `Angular`, `PConfusion` and `Approximation`. Every other tolerance in
- * `src/core` should be one of these, or a named multiple of one with its
+ * `packages/kernel/src/core` should be one of these, or a named multiple of one with its
  * reason, or say that it is unbased. The ratchet
  * (`eslint-rules/tolerance-literals.mjs`) counts a literal anywhere else.
  *

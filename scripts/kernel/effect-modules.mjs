@@ -12,7 +12,7 @@ const NOT_SOURCE = /\.d\.ts$|\.test\.tsx?$|\.testutil\.ts$/;
 const BARE = /^import\s*(['"])(\.{1,2}\/[^'"]+)\1/gm;
 
 /**
- * Absolute paths of the source files under `root/src` imported bare.
+ * Absolute paths of the source files under `root/packages` and `root/tests` imported bare.
  * @param {string} root the repo root
  * @returns {Set<string>}
  */
@@ -25,7 +25,7 @@ export function effectModules(root) {
             else if (SOURCE.test(n) && !NOT_SOURCE.test(n)) files.push(abs);
         }
     };
-    walk(join(root, 'src'));
+    for (const d of ['packages', 'tests']) walk(join(root, d));
     const out = new Set();
     for (const file of files) {
         for (const m of readFileSync(file, 'utf8').matchAll(BARE)) {
