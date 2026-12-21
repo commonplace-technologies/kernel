@@ -160,6 +160,15 @@ export function forgetKeptDrawings(): void {
 }
 
 /**
+ * Forget the drawing kept for `face` (drawn now without the sampler, from
+ * reads its tape does not hold).
+ * @internal
+ */
+export function forgetDrawing(face: Face): void {
+    kept.delete(face);
+}
+
+/**
  * The drawing kept for `face` (`null` included: a face left out), or
  * `undefined` when its key or any read on its tape differs now.
  * @internal

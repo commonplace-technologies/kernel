@@ -458,3 +458,42 @@ export function greenStrain(x: Float64Array, corner: number, next: number, prev:
     g[0] = -(g[3] + g[6]); g[1] = -(g[4] + g[7]); g[2] = -(g[5] + g[8]);
     return k * (al * uu + be * uw + ga * ww - off);
 }
+
+/**
+ * A crease's fold angle `θ = atan2(y, x)` as its parts, `[y, x]`, with
+ * `x = n₁·n₂` and `y = (n₁ × n₂)·â`: the panels' (unnormalized) normals at
+ * the crease ({@link sideNormal}) and the crease's unit direction, read
+ * from `cv` at `o` (start, end, each side's four corners) in the
+ * positions `x`. With `g`, the gradient of θ into it, in those slots.
+ * @internal
+ */
+export function creaseAngleParts(x: Float64Array, cv: Int32Array, o: number, g: Float64Array | null): [number, number] {
+    const s = cv[o] * 3, t = cv[o + 1] * 3;
+    let ex = x[t] - x[s], ey = x[t + 1] - x[s + 1], ez = x[t + 2] - x[s + 2];
+    const el = hypot3(ex, ey, ez);
+    ex /= el; ey /= el; ez /= el;
+    const n1 = sideNormal(x, cv, o + 2);
+    const n2 = sideNormal(x, cv, o + 6);
+    const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
+    const X = n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2];
+    const Y = mx * ex + my * ey + mz * ez;
+    if (!g) return [Y, X];
+    g.fill(0);
+    const q = X * X + Y * Y;
+    const fx = -Y / q, fy = X / q; // dθ = fx·dX + fy·dY
+    // dX = dn1·n2 + n1·dn2; dY = dn1·(n2 × â) + dn2·(â × n1) + (n1 × n2)·dâ.
+    const n2a = [n2[1] * ez - n2[2] * ey, n2[2] * ex - n2[0] * ez, n2[0] * ey - n2[1] * ex];
+    const an1 = [ey * n1[2] - ez * n1[1], ez * n1[0] - ex * n1[2], ex * n1[1] - ey * n1[0]];
+    const u1 = [fx * n2[0] + fy * n2a[0], fx * n2[1] + fy * n2a[1], fx * n2[2] + fy * n2a[2]];
+    const u2 = [fx * n1[0] + fy * an1[0], fx * n1[1] + fy * an1[1], fx * n1[2] + fy * an1[2]];
+    normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 4], u1, g, [2, 3, 4]);
+    normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 5], u1, g, [2, 3, 5]);
+    normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 8], u2, g, [6, 7, 8]);
+    normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 9], u2, g, [6, 7, 9]);
+    // dâ = (I − â âᵀ) de / |e|.
+    const md = mx * ex + my * ey + mz * ez;
+    const kx = (fy * (mx - md * ex)) / el, ky = (fy * (my - md * ey)) / el, kz = (fy * (mz - md * ez)) / el;
+    g[0] -= kx; g[1] -= ky; g[2] -= kz;
+    g[3] += kx; g[4] += ky; g[5] += kz;
+    return [Y, X];
+}
