@@ -8,10 +8,9 @@
  * along the removed triangle with nothing to join, the mesh was left open,
  * and the push was refused `offset.invalid-result` (nightly verb soak,
  * seed 22). The sheet is now cut by the cutter, as a Boolean difference
- * cuts it. Fixture: the soak's mesh before the push (`{ faceId, distance,
- * mesh }`).
+ * cuts it. Model: the soak's mesh before the push
+ * (`OffsetCore.sheetInside.fixture.testutil.ts`).
  */
-import { readFileSync } from 'node:fs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../commands/MeshPostconditionGate';
@@ -21,9 +20,10 @@ import { loadCommitImprint } from '../half-edge/CommitImprintCore';
 import { loadKernel } from '../kernelLoad';
 import { loadRailSweep } from './railSweepLoader';
 import { pushFaceVerb } from '../verbs/offsetVerb';
+import { SHEET_INSIDE_MODEL } from './OffsetCore.sheetInside.fixture.testutil';
 import { activeMesh } from '../verbs/VerbCore';
 
-const fixture = JSON.parse(readFileSync(new URL('./OffsetCore.sheetInside.fixture.json', import.meta.url), 'utf-8')) as {
+const fixture = SHEET_INSIDE_MODEL as unknown as {
     faceId: string; distance: number; mesh: ReturnType<HalfEdgeMesh['toJSON']>;
 };
 
