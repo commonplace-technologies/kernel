@@ -8,11 +8,6 @@
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-stl.tsbuildinfo"
   },
   "include": [
-    "../packages/kernel-stl/src/**/*.ts",
-    "../packages/kernel-stl/src/paperFitApi.ts",
-    "../packages/kernel-stl/src/simplifyMeshApi.ts",
-    "../packages/kernel-stl/src/stlApi.ts",
-    "../packages/kernel-stl/src/surfaceFitApi.ts",
-    "../packages/kernel-stl/src/index.ts"
+    "../packages/kernel-stl/src/**/*.ts"
   ]
 }
