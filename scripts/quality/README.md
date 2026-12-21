@@ -25,7 +25,7 @@ two sections that need it.
 | File | What it does |
 |---|---|
 | `report.mjs` | Puts the report together for one release against the release before it |
-| `tally.mjs` | Counts a corpus record's steps (held by `src/core/tests/quality/qualityReport.test.ts`) |
+| `tally.mjs` | Counts a corpus record's steps (held by `tests/core/tests/quality/qualityReport.test.ts`) |
 | `measure.mjs` | Times each operation and the peak memory on fixed external models |
 | `usability.ts` | Counts what representative tasks take, and what refusal messages say |
 
@@ -36,7 +36,7 @@ commits after the earlier tag, up to and including the release's own.
 
 ### Generated operations
 
-From the nightly fuzz hunt ([`src/core/tests/fuzz/hunt/`](../../src/core/tests/fuzz/hunt/README.md)):
+From the nightly fuzz hunt ([`tests/core/tests/fuzz/hunt/`](../../tests/core/tests/fuzz/hunt/README.md)):
 every hunt run on a commit in the window, read from the run log issue
 (label `fuzz-hunt-log`), which records each run's seed, generator version,
 and the cases and CPU time of each target. A **case** is one generated

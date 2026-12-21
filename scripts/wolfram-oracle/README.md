@@ -7,9 +7,9 @@ verification tool here, never a dependency of the app or of CI.
 
 | Script | Fixture | Test |
 |---|---|---|
-| `ellipse.wl` | `src/core/math/oracle/ellipse.wolfram.json` | `src/core/math/oracle/EllipseMath.wolfram.test.ts` |
-| `conics.wl` | `src/core/math/oracle/conics.wolfram.json` | `src/core/math/oracle/CurveIntersection.wolfram.test.ts` |
-| `predicates.wl` | `src/core/math/oracle/predicates.wolfram.json` | `src/core/math/oracle/ExactPredicates.wolfram.test.ts` |
+| `ellipse.wl` | `packages/kernel/src/core/math/oracle/ellipse.wolfram.json` | `packages/kernel/src/core/math/oracle/EllipseMath.wolfram.test.ts` |
+| `conics.wl` | `packages/kernel/src/core/math/oracle/conics.wolfram.json` | `packages/kernel/src/core/math/oracle/CurveIntersection.wolfram.test.ts` |
+| `predicates.wl` | `packages/kernel/src/core/math/oracle/predicates.wolfram.json` | `packages/kernel/src/core/math/oracle/ExactPredicates.wolfram.test.ts` |
 
 Rules the scripts keep:
 

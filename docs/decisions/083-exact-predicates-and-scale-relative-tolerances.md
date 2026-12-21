@@ -88,7 +88,7 @@ candidate if any computation ever moves to compiled code
 
 ## In the code
 
-`src/core/math/ExactPredicates.ts`, `src/core/math/ExactArithmetic.ts`,
-`src/core/math/tolerances/basis.ts`, `src/core/ToleranceContext.ts`
-(`linear`, `localLinear`), `src/core/half-edge/BooleanScale.ts`
+`packages/kernel/src/core/math/ExactPredicates.ts`, `packages/kernel/src/core/math/ExactArithmetic.ts`,
+`packages/kernel/src/core/math/tolerances/basis.ts`, `packages/kernel/src/core/ToleranceContext.ts`
+(`linear`, `localLinear`), `packages/kernel/src/core/half-edge/BooleanScale.ts`
 (`withOperandWeld`).

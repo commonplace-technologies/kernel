@@ -48,4 +48,4 @@ see [ADR-002](002-every-face-has-an-exact-surface.md)).
 
 ## In the code
 
-`src/core/half-edge/HalfEdgeMesh.ts`, `src/core/half-edge/MeshValidator.ts`.
+`packages/kernel/src/core/half-edge/HalfEdgeMesh.ts`, `packages/kernel/src/core/half-edge/MeshValidator.ts`.
