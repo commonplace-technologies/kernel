@@ -193,6 +193,8 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     readonly message: string;
     /** The validator rules the gate found broken, for `postcondition-refused`. */
     readonly violations?: readonly string[];
+    /** For Fold's `contact`: the faces that would pass through each other, by id. */
+    readonly touchingFaceIds?: readonly string[];
     /**
      * For `threw`: the tag of what threw inside the kernel, or its internal
      * text when it had no tag. For bug reports; not a refusal code and not
@@ -253,12 +255,15 @@ export class VerbOperandError extends Error {
     readonly said: Said | null;
     /** Internal text behind the refusal, for bug reports; the result carries it as `cause`. */
     readonly internal: string | undefined;
-    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string) {
+    /** For Fold's `contact`: the faces that would pass through each other; the result carries them as `touchingFaceIds`. */
+    readonly touchingFaceIds: readonly string[] | undefined;
+    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string, touchingFaceIds?: readonly string[]) {
         super(isSaid(message) ? sentences(message) : message);
         this.name = 'VerbOperandError';
         this.code = isSaid(message) ? message.code : code;
         this.said = isSaid(message) ? message : null;
         this.internal = internal;
+        this.touchingFaceIds = touchingFaceIds;
     }
 }
 
@@ -358,7 +363,11 @@ function thrownText(error: unknown): string {
 function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
     if (error instanceof VerbOperandError) {
         const said = error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
-        return error.internal === undefined ? said : { ...said, cause: error.internal };
+        return {
+            ...said,
+            ...(error.touchingFaceIds?.length ? { touchingFaceIds: error.touchingFaceIds } : {}),
+            ...(error.internal === undefined ? {} : { cause: error.internal }),
+        };
     }
     // The non-manifold policy's refusal (ADR-034): one public code; the
     // policy's own tag (`manifold-edge`, …) stays in `cause`.
