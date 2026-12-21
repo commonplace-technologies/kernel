@@ -28,6 +28,7 @@
  * Zero imports from the half-edge kernel — the spike is standalone.
  */
 import { orient2d, signedAreaSign, signedArea2, type Pt } from './predicates';
+import { fmix32, hashEdgeBits } from './EdgeBitsHash';
 import { intersectLines, pointLineDistSq, pointSegDistSq, strictlyBetween, withinClosed } from './SegmentMeasure';
 import { LINEAR_REL, WELD_REL, relativeCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import {
@@ -217,6 +218,13 @@ export class Arrangement2D {
     private curveFailure: string | null = null;
 
     private nextVertexId = 1;
+    /**
+     * Kernel issue 897: a vertex's own tolerance where it is wider than the
+     * weld (ADR-126 D8: a vertex welded across a gap keeps the gap). A point
+     * within it welds to that vertex: a curve's end, a crossing.
+     */
+    private readonly reach = new Map<number, number>();
+    private maxReach = 0;
     private nextFragmentId = 1;
     private nextSegmentId = 1;
 
@@ -698,6 +706,18 @@ export class Arrangement2D {
     // Welding + splitting (the only tolerance-bearing zone)
     // ------------------------------------------------------------------
 
+    /**
+     * Kernel issue 897: let a point within `r` of vertex `vid` weld to it,
+     * where `r` is wider than the weld tolerance: the vertex's own
+     * tolerance in the mesh it was adopted from (ADR-126 D8).
+     * @internal
+     */
+    setVertexReach(vid: number, r: number): void {
+        if (!this.vertices.has(vid) || !(r > (this.reach.get(vid) ?? 0))) return;
+        this.reach.set(vid, r);
+        if (r > this.maxReach) this.maxReach = r;
+    }
+
     /** Plan 080 A3: (re)build the index's grids when due. */
     private refreshGrids(): void {
         this.index?.refresh(this.vertices, this.fragments, (f) => (f.curve ? curvedFragmentBox(f.curve) : spanBox(this.vAt(f.a), this.vAt(f.b))),
@@ -728,11 +748,12 @@ export class Arrangement2D {
      */
     private weldPoint(p: Pt, tol: number): AVertex {
         let best: AVertex | null = null;
-        let bestD = tol * tol;
-        const near = expandBox(spanBox(p, p), tol);
+        let bestD = Infinity;
+        const near = expandBox(spanBox(p, p), Math.max(tol, this.maxReach));
         for (const v of this.verticesNear(near)) {
             const d = (v.x - p.x) * (v.x - p.x) + (v.y - p.y) * (v.y - p.y);
-            if (d <= bestD) {
+            const r = Math.max(tol, this.reach.get(v.id) ?? 0);
+            if (d <= r * r && d <= bestD) {
                 bestD = d;
                 best = v;
             }
@@ -745,7 +766,7 @@ export class Arrangement2D {
         this.incidence.set(nv.id, new Set());
 
         // T-junction: the new vertex lands on a fragment interior → split it.
-        for (const f of this.fragmentsNear(near)) {
+        for (const f of this.fragmentsNear(expandBox(spanBox(p, p), tol))) {
             if (!this.fragments.has(f.id)) continue; // replaced by a split this scan
             const va = this.vertices.get(f.a);
             const vb = this.vertices.get(f.b);
@@ -1033,6 +1054,7 @@ export class Arrangement2D {
             if (inc.size === 0) {
                 this.incidence.delete(vid);
                 this.vertices.delete(vid);
+                this.reach.delete(vid);
             }
         }
     }
@@ -1334,57 +1356,6 @@ export class Arrangement2D {
 // ---------------------------------------------------------------------------
 // Geometry helpers (module-private)
 // ---------------------------------------------------------------------------
-
-// Shared scratch for float-bit hashing (single-threaded module scope).
-const _hashF64 = new Float64Array(4);
-const _hashU32 = new Uint32Array(_hashF64.buffer);
-
-/** One murmur3-style mixed absorption step (breaks the 2-adic degeneracy
- * a plain multiplicative hash has on sparse float-exponent bits). */
-function mixWord(h: number, w: number): number {
-    let k = Math.imul(w, 0xcc9e2d51);
-    k = (k << 15) | (k >>> 17);
-    k = Math.imul(k, 0x1b873593);
-    h ^= k;
-    h = (h << 13) | (h >>> 19);
-    return (Math.imul(h, 5) + 0xe6546b64) | 0;
-}
-
-/**
- * Two-lane murmur-style hash of one undirected edge's endpoint float
- * bits (endpoints canonically ordered, so both traversal directions
- * hash identically). Content-hash only — no security property needed;
- * the two independently-seeded lanes + per-cell edge count + area make
- * in-plane collisions vanishingly unlikely. Numeric bit hashing (no
- * strings) keeps `cells()` inside the ADR-080 10k-segment perf budget.
- */
-function hashEdgeBits(a: Pt, b: Pt): readonly [number, number] {
-    const swap = a.x > b.x || (a.x === b.x && a.y > b.y);
-    const p = swap ? b : a;
-    const q = swap ? a : b;
-    _hashF64[0] = p.x;
-    _hashF64[1] = p.y;
-    _hashF64[2] = q.x;
-    _hashF64[3] = q.y;
-    let h1 = 0x811c9dc5 | 0;
-    let h2 = 0x27220a95 | 0;
-    for (let i = 0; i < 8; i++) {
-        const w = _hashU32[i];
-        h1 = mixWord(h1, w);
-        h2 = mixWord(h2, w ^ 0x9e3779b9);
-    }
-    return [fmix32(h1), fmix32(h2)];
-}
-
-/** murmur3 final avalanche. */
-function fmix32(h: number): number {
-    h ^= h >>> 16;
-    h = Math.imul(h, 0x85ebca6b);
-    h ^= h >>> 13;
-    h = Math.imul(h, 0xc2b2ae35);
-    h ^= h >>> 16;
-    return h >>> 0;
-}
 
 interface Box {
     minX: number;
