@@ -5,8 +5,9 @@
 // side of the wedge's top and wall before the fold and on the other side after. It took a use of the arc
 // anyway (the crossing test read only a smooth change of side), so the ring's order held on part of the
 // edge; a later imprint of the skin with the top split the arc there and the gate refused the ring. A
-// face that folds over along the edge it joins is now read as passing through the faces there, and the
-// Skin is refused (`skin-rejected`).
+// face that folds over along the edge it joins is now read as folding over there: the skin is not joined
+// to the arc but keeps its own copy of it, a separate sheet with the self-crossing warning
+// (`verb-soak/skinFoldsOverEdge.test.ts`).
 import { it } from 'vitest';
 import { expectCleanReplay } from '../guard';
 
