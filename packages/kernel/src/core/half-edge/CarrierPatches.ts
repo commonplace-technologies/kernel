@@ -34,6 +34,7 @@ import { projectToRailPair, railPairNormal, railPairPoint, type RailPairValue } 
 import { railPairScale } from '../math/RailPairScale';
 import { railPairSignature } from '../math/RailPairSurface';
 import { hypot2 } from '../math/hypot';
+import { CENTRAL_DIFFERENCE_STEP } from '../math/tolerances/basis';
 
 /** Interior samples per curved edge when a face's points are read. */
 const CURVED_EDGE_SAMPLES = 4;
@@ -47,7 +48,7 @@ const LOOP_WALK_CAP = 1 << 20;
  */
 const FOOT_SQUARE_COS = 0.99;
 /** The step, in the unit domain, of the finite difference that reads a patch's speed. */
-const SPEED_STEP = 1e-4;
+const SPEED_STEP = CENTRAL_DIFFERENCE_STEP;
 
 /**
  * A patch carrier's surface, by value: a rail pair, `S(u, v) = (1 − v)·A(u) + v·B(u)`
