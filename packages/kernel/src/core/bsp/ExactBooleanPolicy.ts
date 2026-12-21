@@ -94,7 +94,10 @@ export function exactRefusalSaid(code: string | undefined): Extract<BooleanResul
     return null;
 }
 
-/** The `empty-result` detail, said for the operation. */
+/**
+ * The `empty-result` detail, said for the operation.
+ * @internal
+ */
 export function emptyResultDetail(op: BooleanOp): string {
     return sentences(say('boolean.empty', { op }));
 }
