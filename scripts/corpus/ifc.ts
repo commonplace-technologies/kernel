@@ -5,9 +5,9 @@
  */
 import type { IfcReadResult } from '@commonplace-technologies/kernel-ifc';
 import type { StepOutcome } from './measure';
-import { computeMassProperties, kernelTessellation } from '../../src/core/kernelApi';
-import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
-import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { computeMassProperties, kernelTessellation } from '../../packages/kernel/src/core/kernelApi';
+import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 
 type Vec = [number, number, number];
 type Box = { min: Vec; max: Vec };
@@ -62,7 +62,7 @@ export function ifcElementsOf(read: Extract<IfcReadResult, { ok: true }>): IfcRe
     }
     const refused = Object.values(read.stats.refused).reduce((a, b) => a + b, 0);
     const cutsRefused = Object.values(read.cuts.refused).reduce((a, b) => a + b, 0);
-    // Breaks of buildingSMART's rules the reader met (src/core/io/ifc/ifcRules.ts), by code.
+    // Breaks of buildingSMART's rules the reader met (packages/kernel-ifc/src/ifcRules.ts), by code.
     const rules = Object.entries(read.stats.rules).map(([code, n]) => `${code}×${n}`).join(' ');
     const summary = `${read.schema}, ${read.elements.filter((x) => x.bodies.length).length} elements, ${refused} body items not read, ${read.cuts.made} cuts made, ${cutsRefused} refused, ${read.cuts.bsp} by the BSP engine${rules ? `; rules broken: ${rules}` : ''}`;
     return { elements, skipped: new Set(Object.keys(read.stats.skipped)), summary };

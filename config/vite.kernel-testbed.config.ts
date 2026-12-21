@@ -63,12 +63,12 @@ export default defineConfig({
   worker: { format: 'es' },
   resolve: {
     alias: [
-      { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(ROOT, 'src/kernel/index.ts') },
-      { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(ROOT, 'src/kernel/math.ts') },
-      { find: /^@commonplace-technologies\/kernel\/fabrication$/, replacement: path.resolve(ROOT, 'src/kernel/fabrication.ts') },
-      { find: /^@commonplace-technologies\/kernel\/step-support$/, replacement: path.resolve(ROOT, 'src/kernel/step-support.ts') },
-      { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(ROOT, 'src/kernel-step/index.ts') },
-      { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(ROOT, 'src/kernel-ifc/index.ts') },
+      { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(ROOT, 'packages/kernel/src/kernel/index.ts') },
+      { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(ROOT, 'packages/kernel/src/kernel/math.ts') },
+      { find: /^@commonplace-technologies\/kernel\/fabrication$/, replacement: path.resolve(ROOT, 'packages/kernel/src/kernel/fabrication.ts') },
+      { find: /^@commonplace-technologies\/kernel\/step-support$/, replacement: path.resolve(ROOT, 'packages/kernel/src/kernel/step-support.ts') },
+      { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(ROOT, 'packages/kernel-step/src/index.ts') },
+      { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(ROOT, 'packages/kernel-ifc/src/index.ts') },
     ],
   },
   build: {

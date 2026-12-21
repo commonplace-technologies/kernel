@@ -8,7 +8,7 @@
 //   node scripts/kernel/api-oracle/ratchet.mjs           # check (CI runs this)
 //   node scripts/kernel/api-oracle/ratchet.mjs --write   # record today's violations
 //
-// The call checks (C14) are not here: src/core/apiOracleCalls.test.ts fails
+// The call checks (C14) are not here: tests/core/apiOracleCalls.test.ts fails
 // on its own when a bad call is not refused.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

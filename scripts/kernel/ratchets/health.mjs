@@ -16,7 +16,7 @@
 //                   counted once per declaration file and name.
 //   domGlobals      references the members' type-check cannot resolve without
 //                   the DOM library: one per file and name. The host globals
-//                   the kernel declares for itself (src/kernel/host-globals.d.ts)
+//                   the kernel declares for itself (packages/kernel/src/kernel/host-globals.d.ts)
 //                   count as resolved.
 //   internalImports names the packages beside the kernel import from its
 //                   `./step-support` entry that the entry does not carry, and
@@ -40,7 +40,7 @@ import { classifyTests } from './held-tests.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 const BASELINE = join(HERE, 'health.json');
-const ENTRIES = ['src/kernel/index.ts', 'src/kernel-step/index.ts'];
+const ENTRIES = ['packages/kernel/src/kernel/index.ts', 'packages/kernel-step/src/index.ts'];
 const args = new Set(process.argv.slice(2));
 
 const kernel = memberFiles(ROOT);

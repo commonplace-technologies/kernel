@@ -71,5 +71,5 @@ reject it. Half-way is the worst of both.
 
 ## In the code
 
-`src/core/half-edge/NonManifoldSanitizer.ts`,
-`src/core/half-edge/MeshValidator.ts`.
+`packages/kernel/src/core/half-edge/NonManifoldSanitizer.ts`,
+`packages/kernel/src/core/half-edge/MeshValidator.ts`.
