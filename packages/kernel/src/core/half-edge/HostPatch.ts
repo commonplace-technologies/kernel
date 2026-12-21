@@ -17,9 +17,10 @@
 import { railHostOf } from './RailHostView';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { hasRails } from './FaceSurface';
+import { hasRails, isRuledChain } from './FaceSurface';
+import { ruledVertexNormal } from './RuledSurface';
+import type { UvPoint } from '../math/RuledStripTrim';
 import { isGridKind } from './GridCarrier';
-import { routesToStrip } from './RimSamplerFrames';
 import { isSurfaceTrim } from './EdgeCurve';
 import { projectPointToRuledUV } from './PointLocation';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -264,18 +265,13 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
     // Plan 2026-11-24 T5: every other face is drawn from the same rim
     // samples, or the edges it shares with the faces above open into
     // T-junctions (the core splits a grid face's rims where its cells
-    // cross them, and samples a patch's rims once for both sides). The
-    // ruled strips stay on the viewport's path, which draws their
-    // curvature ramp and rulings: the core samples a strip's rails as that
-    // path does, unified with the faces across them.
+    // cross them, and samples a patch's rims once for both sides). A
+    // ruled strip too: its fill says its layout (`ruling`), from which the
+    // viewport draws its curvature ramp and rulings.
     let gridKind = false;
     for (const f of mesh.faces.values()) if (isGridKind(f.surface.kind)) { gridKind = true; break; }
     if (filter.size === 0 && !gridKind) return null;
-    for (const f of mesh.faces.values()) {
-        if (filter.has(f.id)) continue;
-        if (f.innerLoops.length === 0 && routesToStrip(mesh, f)) continue;
-        filter.add(f.id);
-    }
+    for (const f of mesh.faces.values()) filter.add(f.id);
 
     const band = booleanBandFor([mesh]);
     return withBooleanBand(band, () => drawFromCore(mesh, filter, [...patches, ...holedWalls, ...trimmed], band));
@@ -359,6 +355,41 @@ function ontoRims(tris: readonly number[], isRim: (i: number) => boolean, P: rea
         }
     }
     return out;
+}
+
+/**
+ * An unholed ruled strip's layout as the core drew it, `triangles`
+ * triangles: its rail samples `a`, `b` (both from the same end), its
+ * `columns` cells along them and `rows` across, and the surface's normal
+ * at a point drawn at `(u, v)` on a column (`null` off one). `null` when
+ * the triangles are not two a cell (a strip whose rail the face across
+ * split between its samples is zipped by `u`).
+ */
+function stripLayout(face: Face, sampler: RimSampler, triangles: number): {
+    columns: number;
+    rows: number;
+    smooth: boolean;
+    normalAt: (uv: UvPoint | null, cell: Vector3) => Vector3 | null;
+} | null {
+    if (!hasRails(face.surface)) return null;
+    const a = sampler.polylineOf(face.surface.railA);
+    const b = sampler.polylineOf(face.surface.railB).slice().reverse();
+    const N = a.length;
+    if (N < 2 || b.length !== N) return null;
+    const rowLines = sampler.rowsOf(face);
+    const rows = rowLines ? rowLines.length - 1 : 1;
+    if (triangles !== 2 * (N - 1) * rows) return null;
+    return {
+        columns: N - 1,
+        rows,
+        smooth: !isRuledChain(face.surface),
+        normalAt: (uv, cell) => {
+            if (!uv) return null;
+            const i = Math.round(uv[0] * (N - 1));
+            if (i / (N - 1) !== uv[0]) return null;
+            return ruledVertexNormal(a, b, i, uv[1], cell);
+        },
+    };
 }
 
 /** Each rim's polyline in the last fill drawn. */
@@ -463,7 +494,13 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
             }
         }
         const own = one.sampled.positions.map(indexOf);
-        const T = ontoRims(one.sampled.triangles.map((i) => own[i]), (i) => rimPoints.has(i), P);
+        const raw = one.sampled.triangles;
+        // An unholed ruled strip keeps every cell (two triangles each,
+        // column by column, as its curvature ramp reads them), its points
+        // all on its rails or its rows; any other face drops a triangle
+        // folded to a segment and puts its outline on its rims.
+        const strip = one.route === 'strip' && face.innerLoops.length === 0 ? stripLayout(face, sampler, raw.length / 3) : null;
+        const T = strip ? raw.map((i) => own[i]) : ontoRims(raw.map((i) => own[i]), (i) => rimPoints.has(i), P);
         // A rational patch is drawn smooth, each point's normal the
         // area-weighted average of the face's triangles there, as its own
         // strip drew it (ADR-028 R4); every other face flat, per triangle.
@@ -478,19 +515,24 @@ function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid:
             const len = n.length();
             normals.push(len > 0 ? n.clone().divideScalar(len) : new Vector3(0, 0, 1));
         }
-        const out = { positions: [] as number[], normals: [] as number[], corners: new Map<number, string>() };
+        const out: FaceFill = { positions: [] as number[], normals: [] as number[], corners: new Map<number, string>() };
         for (let t = 0; t + 2 < T.length; t += 3) {
             for (let k = 0; k < 3; k++) {
                 const p = P[T[t + k]];
                 const corner = vertexAt.get(T[t + k]);
-                if (corner) out.corners.set(out.positions.length / 3, corner);
+                if (corner) out.corners!.set(out.positions.length / 3, corner);
                 out.positions.push(p.x, p.y, p.z);
                 const sum = smooth?.[T[t + k]];
                 const sl = sum ? sum.length() : 0;
-                const m = sum && sl > 0 ? sum.clone().divideScalar(sl) : normals[t / 3];
+                // A strip between two curves carries the surface's own
+                // normal at each point, as the viewport's strip did
+                // (`ruledVertexNormal`); a ruled chain each cell's.
+                const ruled = strip?.smooth ? strip.normalAt(one.sampled.uv[raw[t + k]], normals[t / 3]) : null;
+                const m = ruled ?? (sum && sl > 0 ? sum.clone().divideScalar(sl) : normals[t / 3]);
                 out.normals.push(m.x, m.y, m.z);
             }
         }
+        if (strip) return { ...out, ruling: { columns: strip.columns, rows: strip.rows } };
         return out;
     };
     for (const id of filter) {
