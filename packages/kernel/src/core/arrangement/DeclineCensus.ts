@@ -126,12 +126,14 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
     'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 17, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation)
     'packages/kernel/src/core/arrangement/LoopFill.ts': 22,
-    'packages/kernel/src/core/arrangement/ArrangementErase.ts': 11,
+    // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
+    'packages/kernel/src/core/arrangement/ArrangementErase.ts': 10,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
     'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 46,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
     'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 49,
-    'packages/kernel/src/core/arrangement/ClusterSync.ts': 25,
+    // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
+    'packages/kernel/src/core/arrangement/ClusterSync.ts': 27,
     // `facesShareClusterPlane`'s three (an erase heal's plane test, a pure predicate, not routed).
     'packages/kernel/src/core/arrangement/PlanarClusters.ts': 33,
     'packages/kernel/src/core/arrangement/Arrangement2D.ts': 15,
@@ -147,7 +149,6 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
 export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryArrangementErase', code: 'A2', predicate: 'if (targets.length === 0) return null; // legacy no-ops identically', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryArrangementErase', code: 'A6', predicate: 'if (targets.some(edgeStoresRadialRing)) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryArrangementErase', code: 'A5', predicate: 'if (fid === undefined) return null; // off-plane / unmanaged target → legacy', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryArrangementErase', code: 'E11', predicate: 'if (!result) return null; // a curved structure the mesh cannot carry → legacy', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'B3', predicate: 'if (!curvedArrangementReady()) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'B3', predicate: 'if (p === q || !arcLeavesPlane(he.curve, frame)) return null;', occurrence: 0 },

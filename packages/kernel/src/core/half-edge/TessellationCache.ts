@@ -57,6 +57,8 @@ interface Cached<T> {
     record: T | null;
     /** A plain face's outline corner ids, or `[]` for a plain edge; `null` when not plain. */
     corners: readonly string[] | null;
+    /** A filled face's or rim edge's fill token when it was read (kept while the fill hands back the same). */
+    token?: number;
     /**
      * A plain face's surface record, and a ruled face's rails: a record
      * written in place is not journaled, so the face is kept only while
@@ -83,7 +85,7 @@ interface LastFrame {
     smoothed: Set<number>;
     /** The faces that are not plain (read every frame). */
     irregular: Set<Face>;
-    /** The frame came partly off the composer's grid (its records are not all cached). */
+    /** The frame drew from a fill (a face's or rim's record holds the fill's drawing). */
     filled: boolean;
     /** Built by the first drag frame after it. */
     index: FrameIndex | null;
@@ -91,6 +93,8 @@ interface LastFrame {
 
 interface FrameIndex {
     faceAt: Map<Face, number>;
+    /** Either half-edge's id → its edge's slot. */
+    edgeAt: Map<string, number>;
     facesAtVertex: Map<Vertex, number[]>;
     edgesAtVertex: Map<Vertex, number[]>;
     /** Faces and edges that are not plain: visited every frame. */
@@ -161,7 +165,9 @@ export function incrementalFrame(owner: Owner, source: FrameSource): Tessellatio
     }
     const frame = new Frame(state, source, dirty);
     const last = state.last;
-    if (journaled && dirty && last && !dirty.halfEdgeWritten && !source.fill
+    // A fill's faces and rims are read as written when they changed.
+    const spliceable = source.fill ? last?.filled === true && source.fillChanged !== null : last?.filled === false;
+    if (journaled && dirty && last && spliceable && !dirty.halfEdgeWritten
         && (faces as JournalMap<Face>).shape === last.faceShape
         && (halfEdges as JournalMap<HalfEdge>).shape === last.edgeShape) {
         return frame.drag(last, dirty);
@@ -172,7 +178,7 @@ export function incrementalFrame(owner: Owner, source: FrameSource): Tessellatio
         : last.edgeList;
     // Faces or edges added or removed: the last frame, spliced, when the
     // survivors kept their order (a map keeps insertion order).
-    const out = (journaled && dirty && last && !last.filled && !source.fill ? frame.splice(last, dirty, edgeList) : null)
+    const out = (journaled && dirty && last && spliceable ? frame.splice(last, dirty, edgeList) : null)
         ?? frame.whole(edgeList);
     state.last = journaled ? {
         frame: out.frame,
@@ -251,15 +257,23 @@ class Frame {
      * position, and the rest are read as {@link whole} reads them. A map
      * keeps insertion order, so the survivors are in the same order and
      * what was added comes after them; `null` (read whole) when they are
-     * not. Kept: an edge that is straight, not written and whose ends did
-     * not move; a face that is plain, not written, has no written corner
-     * and no smoothed one, now or in the last frame.
+     * not. Kept: an edge that is straight, not written, whose ends did
+     * not move and whose rim the fill drew as it did; a face that is
+     * plain, not written, has no written corner and no smoothed one, now
+     * or in the last frame, and the fill drew as it did.
      */
     splice(last: LastFrame, dirty: Dirty, edgeList: readonly HalfEdge[]): FrameOut | null {
         const { state, source } = this;
         const mesh = source.mesh;
         // The faces at a written vertex (a plain face reads its corners).
         const touched = new Set<Face>(dirty.faces);
+        const changed = source.fillChanged;
+        if (changed) {
+            for (const id of changed.faces) {
+                const face = mesh.faces.get(id);
+                if (face) touched.add(face);
+            }
+        }
         const bound = mesh.loopWalkBound();
         for (const v of dirty.vertices) {
             if (mesh.vertices.get(v.id) !== v || !v.halfEdge) continue;
@@ -289,7 +303,7 @@ class Frame {
             while (j < lastEdges.length && lastEdges[j] !== edge && !isDrawn(mesh.halfEdges, lastEdges[j])) j++;
             if (j < lastEdges.length && lastEdges[j] === edge) {
                 const record = last.edgeRecords[j++];
-                if (!dirty.halves.has(edge) && edge.curve.type === 'line'
+                if (!dirty.halves.has(edge) && edge.curve.type === 'line' && !changed?.rims.has(edge.id)
                     && !dirty.vertexIds.has(record.startId) && !dirty.vertexIds.has(record.endId)) {
                     edgeRecords[i] = record;
                     edgeFrom[i] = j - 1;
@@ -357,11 +371,11 @@ class Frame {
     ): void {
         edgeList.forEach((edge, i) => {
             const hit = this.state.edges.get(edge.id);
-            if (!hit || hit.record !== edgeRecords[i] || this.edgeDigest(edge) !== hit.digest) stale('edge', edge.id);
+            if (!hit || hit.record !== edgeRecords[i] || this.edgeDigest(edge, this.rimToken(edge.id)) !== hit.digest) stale('edge', edge.id);
         });
         faceList.forEach((face, i) => {
             const hit = this.state.faces.get(face.id);
-            if (!hit || hit.record !== faceRecords[i] || this.faceDigest(face, this.smoothOf(face.id)) !== hit.digest) stale('face', face.id);
+            if (!hit || hit.record !== faceRecords[i] || this.faceDigest(face, this.smoothOf(face.id), this.faceToken(face.id)) !== hit.digest) stale('face', face.id);
         });
     }
 
@@ -381,6 +395,19 @@ class Frame {
         for (const f of dirty.faces) {
             const i = index.faceAt.get(f);
             if (i !== undefined) faceVisit.add(i);
+        }
+        // The faces and rims the fill drew anew.
+        const changed = this.source.fillChanged;
+        if (changed) {
+            for (const id of changed.faces) {
+                const f = this.source.mesh.faces.get(id);
+                const i = f ? index.faceAt.get(f) : undefined;
+                if (i !== undefined) faceVisit.add(i);
+            }
+            for (const id of changed.rims) {
+                const i = index.edgeAt.get(id);
+                if (i !== undefined) edgeVisit.add(i);
+            }
         }
         // The faces smoothed now or in the last frame (a move can turn
         // smoothing on or off at a corner).
@@ -415,19 +442,21 @@ class Frame {
     /** One edge's record; with `trust`, kept on the journal's word when it may be. */
     private edge(edge: HalfEdge, trust: boolean): EdgePolyline {
         const { state, source, dirty } = this;
-        const rim = source.fill?.rimPolylines.has(edge.id) === true;
+        const token = this.rimToken(edge.id);
         const hit = state.edges.get(edge.id);
-        if (trust && dirty && !rim && hit?.record && hit.corners
+        if (trust && dirty && hit?.record && hit.corners && (hit.token ?? null) === token
             && !dirty.halves.has(edge) && !dirty.vertexIds.has(hit.record.startId) && !dirty.vertexIds.has(hit.record.endId)) {
-            if (CHECK_KEPT && this.edgeDigest(edge) !== hit.digest) stale('edge', edge.id);
+            if (CHECK_KEPT && this.edgeDigest(edge, token) !== hit.digest) stale('edge', edge.id);
             return hit.record;
         }
-        const digest = this.edgeDigest(edge, rim ? source.fillToken('rim', edge.id) : null);
+        const digest = this.edgeDigest(edge, token);
         if (digest !== null && hit?.record && hit.digest === digest) return hit.record;
         const record = source.emitEdge(edge);
         this.reemittedEdges.push(edge.id);
         if (digest !== null) {
-            state.edges.set(edge.id, { digest, record, corners: edge.curve.type === 'line' ? EMPTY_IDS : null });
+            const entry: Cached<EdgePolyline> = { digest, record, corners: edge.curve.type === 'line' ? EMPTY_IDS : null };
+            if (token !== null) entry.token = token;
+            state.edges.set(edge.id, entry);
         } else state.edges.delete(edge.id);
         return record;
     }
@@ -435,20 +464,20 @@ class Frame {
     /** One face's record (`null`: no fill); with `trust`, kept on the journal's word when it may be. */
     private face(face: Face, trust: boolean): FaceTriangles | null {
         const { state, source, dirty } = this;
-        const filled = source.fill?.faces.has(face.id) === true;
+        const token = this.faceToken(face.id);
         const hit = state.faces.get(face.id);
         const smoothed = this.smoothOf(face.id);
-        // A smoothed corner reads the faces around it: digested.
-        if (trust && dirty && !filled && hit?.corners && smoothed === undefined
+        // A smoothed corner reads the faces around it: digested. A filled
+        // face's triangles are the fill's: kept while the fill hands back
+        // the same drawing (its token), re-read when it changes.
+        if (trust && dirty && hit?.corners && (hit.token ?? null) === token && smoothed === undefined
             && face.innerLoops.length === 0 && sameSurface(face, hit)
             && !dirty.faces.has(face) && !anyIn(hit.corners, dirty.vertexIds)) {
-            if (CHECK_KEPT && this.faceDigest(face, smoothed) !== hit.digest) stale('face', face.id);
+            if (CHECK_KEPT && this.faceDigest(face, smoothed, token) !== hit.digest) stale('face', face.id);
             this.plain = true;
             return hit.record;
         }
-        // A filled face's triangles are the fill's: kept while the fill hands
-        // back the same drawing (its token), re-read when it changes.
-        const digest = this.faceDigest(face, smoothed, filled ? source.fillToken('face', face.id) : null);
+        const digest = this.faceDigest(face, smoothed, token);
         if (digest !== null && hit && hit.digest === digest) {
             this.plain = hit.corners !== null;
             return hit.record;
@@ -457,6 +486,7 @@ class Frame {
         this.reemittedFaces.push(face.id);
         if (digest !== null) {
             const entry = plainEntry(face, digest, record, source.mesh.loopWalkBound());
+            if (token !== null) entry.token = token;
             state.faces.set(face.id, entry);
             this.plain = entry.corners !== null;
         } else {
@@ -464,6 +494,18 @@ class Frame {
             this.plain = false;
         }
         return record;
+    }
+
+    /** The fill's token for a face's drawing (`null`: the fill has none). */
+    private faceToken(id: string): number | null {
+        const { source } = this;
+        return source.fill?.faces.has(id) === true ? source.fillToken('face', id) : null;
+    }
+
+    /** The fill's token for a rim's polyline (`null`: the fill has none). */
+    private rimToken(id: string): number | null {
+        const { source } = this;
+        return source.fill?.rimPolylines.has(id) === true ? source.fillToken('rim', id) : null;
     }
 
     private edgeDigest(edge: HalfEdge, fillToken: number | null = null): number | null {
@@ -507,7 +549,7 @@ class Frame {
         const { state } = this;
         const bound = this.source.mesh.loopWalkBound();
         const index: FrameIndex = {
-            faceAt: new Map(), facesAtVertex: new Map(), edgesAtVertex: new Map(),
+            faceAt: new Map(), edgeAt: new Map(), facesAtVertex: new Map(), edgesAtVertex: new Map(),
             faceAlways: new Set(), edgeAlways: new Set(),
         };
         const at = (map: Map<Vertex, number[]>, v: Vertex, i: number) => {
@@ -517,6 +559,8 @@ class Frame {
         };
         last.edgeList.forEach((edge, i) => {
             if (!state.edges.get(edge.id)?.corners) index.edgeAlways.add(i);
+            index.edgeAt.set(edge.id, i);
+            if (edge.twin) index.edgeAt.set(edge.twin.id, i);
             at(index.edgesAtVertex, edge.vertex, i);
             if (edge.twin) at(index.edgesAtVertex, edge.twin.vertex, i);
         });
@@ -544,13 +588,13 @@ class Frame {
         last.edgeList.forEach((edge, i) => {
             if (edgeVisit.has(i)) return;
             const hit = this.state.edges.get(edge.id);
-            if (!hit || hit.record !== last.edgeRecords[i] || this.edgeDigest(edge) !== hit.digest) stale('edge', edge.id);
+            if (!hit || hit.record !== last.edgeRecords[i] || this.edgeDigest(edge, this.rimToken(edge.id)) !== hit.digest) stale('edge', edge.id);
         });
         last.faceList.forEach((face, i) => {
             if (faceVisit.has(i)) return;
             const hit = this.state.faces.get(face.id);
             if (!hit || hit.record !== last.faceRecords[i] || !sameSurface(face, hit) || face.innerLoops.length !== 0
-                || this.faceDigest(face, this.smoothOf(face.id)) !== hit.digest) stale('face', face.id);
+                || this.faceDigest(face, this.smoothOf(face.id), this.faceToken(face.id)) !== hit.digest) stale('face', face.id);
         });
     }
 }

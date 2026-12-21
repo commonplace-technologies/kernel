@@ -247,7 +247,26 @@ export function samplePlanarFace(
     face: Face,
     sampler: RimSampler,
 ): SampledFace | null {
-    const outerPoints = denseLoopPolygon(mesh, face, 'outer', sampler);
+    return planarFromLoops(mesh, face, (loop) => denseLoopPolygon(mesh, face, loop, sampler), sampler);
+}
+
+/**
+ * {@link samplePlanarFace} of a flat face whose every edge is straight and
+ * sampled at its two ends (no face across it splits it): its corners, read
+ * off the mesh with no sampler.
+ * @internal
+ */
+export function samplePlanarCorners(mesh: HalfEdgeMesh, face: Face): SampledFace | null {
+    return planarFromLoops(mesh, face, (loop) => mesh.getFaceEdges(face, loop).map((he) => he.vertex.position), null);
+}
+
+function planarFromLoops(
+    mesh: HalfEdgeMesh,
+    face: Face,
+    loopPoints: (loop: 'outer' | number) => Vector3[],
+    sampler: RimSampler | null,
+): SampledFace | null {
+    const outerPoints = loopPoints('outer');
     if (outerPoints.length < 3) return null;
 
     // Compute face normal via Newell's method on the dense outer loop.
@@ -264,7 +283,7 @@ export function samplePlanarFace(
     const indexToPosition: Vector3[] = [...outerPoints];
     const rings: number[][] = [outerPoints.map((_, i) => i)];
     for (let li = 0; li < face.innerLoops.length; li++) {
-        const innerPoints = denseLoopPolygon(mesh, face, li, sampler);
+        const innerPoints = loopPoints(li);
         if (innerPoints.length < 3) continue;
         const ring: number[] = [];
         for (const p3 of innerPoints) {
@@ -281,7 +300,7 @@ export function samplePlanarFace(
     // A flat strip whose boundary crosses itself where no run can go back
     // in is zipped along its rails instead (see {@link zipFlatStripRails}).
     let positions = indexToPosition;
-    if (!usesEveryRingPoint(indices, rings, indexToPosition)) {
+    if (sampler && mayZip(face) && !usesEveryRingPoint(indices, rings, indexToPosition)) {
         const zipped = zipFlatStripRails(mesh, face, sampler);
         if (zipped) ({ positions, triangles: indices } = zipped);
     }
@@ -331,6 +350,11 @@ function usesEveryRingPoint(tris: readonly number[], rings: readonly (readonly n
     const at = (i: number) => `${positions[i].x}|${positions[i].y}|${positions[i].z}`;
     const used = new Set(tris.map(at));
     return rings.every((ring) => ring.every((i) => used.has(at(i))));
+}
+
+/** A face {@link zipFlatStripRails} may zip: an unholed `ruled` or `developable-bezier` face. */
+function mayZip(face: Face): boolean {
+    return face.innerLoops.length === 0 && (isRuledSurface(face.surface) || isDevelopableBezier(face.surface));
 }
 
 /**

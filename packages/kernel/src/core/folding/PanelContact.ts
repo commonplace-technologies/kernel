@@ -421,6 +421,27 @@ export class PanelContact {
         return false;
     }
 
+    /**
+     * Whether no pair that {@link begin} kept in the gesture crosses with
+     * the sheet's vertices at `positions`, read at this check's own
+     * resolution, where the panels stand (not the way there). It moves
+     * nothing: {@link step} still measures from the step last accepted.
+     * A check made at the model's linear tolerance says whether a fold
+     * stopped at contact clears by it (`RigidFoldSolver.backOff`).
+     */
+    clearAt(positions: Float64Array, placement?: PanelPlacement): boolean {
+        const exempt = this.exempt;
+        const self = this.pairs.length / 2;
+        this.place(positions, placement);
+        for (const k of this.nearPairs(false)) if (!exempt?.[k] && this.selfCross(k, false)) return false;
+        for (let k = 0; k < this.bodies; k++) {
+            for (let f = 0; f < this.obstacles.length; f++) {
+                if (!exempt?.[self + k * this.obstacles.length + f] && this.obstacleCross(k, f, false)) return false;
+            }
+        }
+        return true;
+    }
+
     /** {@link step} refused: keep what met. */
     private refused(met: Met): true {
         this.met = met;
