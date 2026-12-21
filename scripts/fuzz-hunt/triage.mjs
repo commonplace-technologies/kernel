@@ -25,10 +25,11 @@
 // wait in summary.md for the next.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const GUARDS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../tests/core/tests/fuzz/hunt/guards');
+const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const GUARDS_DIR = join(ROOT_DIR, 'tests/core/tests/fuzz/hunt/guards');
 
 const SEVERITY_ORDER = ['wrong-result', 'invalid', 'crash', 'refusal'];
 const MARKER = (id) => `<!-- fuzz-hunt-bucket: ${id} -->`;
@@ -347,7 +348,7 @@ function closeFixed(repo, issues, buckets, runUrl, result) {
         const guard = ids.map((id) => join(GUARDS_DIR, `hunt-${id}.test.ts`)).find((f) => existsSync(f));
         if (!guard || /\bit\.fails\(/.test(readFileSync(guard, 'utf-8'))) continue;
         ghJSON(`repos/${repo}/issues/${issue.number}/comments`, 'POST', {
-            body: `Closed by the fuzz hunt: the guard \`${guard.slice(guard.indexOf('src/'))}\` is on the default branch as a passing \`it\`, and ${runUrl || 'this run'} did not hit the bucket. The hunt reopens this issue if the bucket comes back.`,
+            body: `Closed by the fuzz hunt: the guard \`${relative(ROOT_DIR, guard)}\` is on the default branch as a passing \`it\`, and ${runUrl || 'this run'} did not hit the bucket. The hunt reopens this issue if the bucket comes back.`,
         });
         ghJSON(`repos/${repo}/issues/${issue.number}`, 'PATCH', { state: 'closed', state_reason: 'completed' });
         result.closed.push({ url: issue.html_url, number: issue.number });

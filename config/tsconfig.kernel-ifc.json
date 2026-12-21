@@ -8,8 +8,6 @@
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-ifc.tsbuildinfo"
   },
   "include": [
-    "../packages/kernel-ifc/src/**/*.ts",
-    "../packages/kernel-ifc/src/ifcApi.ts",
-    "../packages/kernel-ifc/src/index.ts"
+    "../packages/kernel-ifc/src/**/*.ts"
   ]
 }

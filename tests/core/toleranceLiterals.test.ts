@@ -1,6 +1,6 @@
 /**
  * The tolerance-literal ratchet (ADR-041; `eslint-rules/tolerance-literals.mjs`):
- * per file and shrink-only over this repository's `src/core`, the app's
+ * per file and shrink-only over the kernel's core, the packages beside it and the tests (`SCOPES`), the app's
  * files with the kernel's, and over the tolerance homes. The table itself
  * is pinned in `math/KernelTolerances.test.ts`.
  */
