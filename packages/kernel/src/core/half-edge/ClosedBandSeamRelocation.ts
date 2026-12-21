@@ -85,6 +85,7 @@ import { SEAM_RELOCATION_VERIFY_REL } from '../math/tolerances/halfEdge';
 import { TINY } from '../math/tolerances/basis';
 import { deviationOf, renderDeviationFor, surfaceTrimSize } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { isDetachedWire } from './VertexRing';
 import { copyCurveRecord } from './EdgeCurveCopy';
 import type { WritableRecord } from '../math/Writable';
 
@@ -435,6 +436,30 @@ function coverage(
         paths.push(us);
     }
     return { rings, paths };
+}
+
+/**
+ * The `u` samples of every detached wire lying on `wall` (within the
+ * face-planarity tolerance of its surface along all its length): a cut whose
+ * ends are still free, waiting for the cut that closes it. Passed as
+ * `extraPaths`, they keep the seam from moving under such a wire, where the
+ * piece the wire later bounds would straddle the seam (ABC 00062695).
+ * @internal
+ */
+export function wirePathsOnWall(mesh: HalfEdgeMesh, wall: Face): number[][] {
+    const on = TOLERANCES.facePlanarity;
+    const paths: number[][] = [];
+    for (const he of mesh.halfEdges.values()) {
+        if (!he.twin || he.id > he.twin.id || !isDetachedWire(he)) continue;
+        const us: number[] = [];
+        for (const p of tessellateHalfEdge(he, deviationOf(he), mesh)) {
+            const uv = projectPointToRuledUV(p, wall);
+            if (!uv || !(uv.distSq <= on * on)) { us.length = 0; break; }
+            us.push(uv.u);
+        }
+        if (us.length > 0) paths.push(us);
+    }
+    return paths;
 }
 
 /** A trim's `u` samples from its descriptor (no inversion). */
