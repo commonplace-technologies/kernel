@@ -75,7 +75,7 @@ describe("fold contact: 'slip'", () => {
             const q = kernelQuery(activeMesh(ctx))!;
             const read = readFoldSheet(q, q.faceIds());
             if (!read.ok) throw new Error(read.reason);
-            r = await fold(ctx, { faceIds: q.faceIds(), angles: read.sheet.creases.map((c) => ({ edgeId: c.edgeId, degrees })), whole: true, allowedStrain: 0.03, contact: 'slip' });
+            r = await fold(ctx, { faceIds: q.faceIds(), angles: read.sheet.creases.map((c) => ({ edgeId: c.edgeId, degrees })), allowedStrain: 0.03, contact: 'slip' });
             if (r.value?.outcome !== 'reached') break;
         }
         expect(r?.value?.outcome).toBe('contact');

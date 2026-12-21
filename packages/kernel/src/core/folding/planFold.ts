@@ -455,7 +455,9 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
             if (outcome !== 'reached') return refuse('no-rigid-path');
         } else {
             const prefer = request.followMarks === false ? null : preferenceFromMarks(sheet);
-            outcome = solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined).outcome;
+            const drive = () => solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined);
+        // A whole state that driving every crease at once does not reach is folded in turn, as a rigid one is ({@link driveToState}).
+        outcome = (request.whole ? driveToState(solver, targets, drive) : drive()).outcome;
         }
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
@@ -526,7 +528,9 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
         const targets = new Map<number, number>();
         for (const { edgeId, degrees } of request.angles) targets.set(sheet.creaseByEdge.get(q.edgeIdOf(edgeId)!)!, (degrees * Math.PI) / 180);
         const prefer = request.whole || request.followMarks === false ? null : preferenceFromMarks(sheet);
-        outcome = solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined).outcome;
+        const drive = () => solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined);
+        // A whole state that driving every crease at once does not reach is folded in turn, as a rigid one is ({@link driveToState}).
+        outcome = (request.whole ? driveToState(solver, targets, drive) : drive()).outcome;
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
     }
