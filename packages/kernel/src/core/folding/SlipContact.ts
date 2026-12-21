@@ -34,7 +34,7 @@
  * @module
  */
 import type { FoldSheet } from './FoldSheet';
-import { FOLD_SLIP_GAP } from '../math/tolerances/folding';
+import { FOLD_SLIP_APART, FOLD_SLIP_FACE_MARGIN, FOLD_SLIP_GAP, FOLD_SLIP_PARALLEL, FOLD_SLIP_SIDE_MARGIN } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
 
 /** Corner on face, side on side, corner in a wedge. */
@@ -50,19 +50,19 @@ interface SlipRow {
 }
 
 /** How far outside a triangle (a barycentric weight) a corner still meets it. */
-const FACE_MARGIN = 1e-3;
+const FACE_MARGIN = FOLD_SLIP_FACE_MARGIN;
 /**
  * How far from either end (a part of each side) two sides must cross to
  * meet as sides; nearer an end, the corner there against the other's face
  * holds them, and the sides' common normal is ill-defined.
  */
-const SIDE_MARGIN = 0.02;
+const SIDE_MARGIN = FOLD_SLIP_SIDE_MARGIN;
 /** Sides closer to parallel than this (the sine of the angle between them) have no common normal. */
-const PARALLEL = 1e-9;
+const PARALLEL = FOLD_SLIP_PARALLEL;
 /** A pair standing apart by more than this part of the sheet's size leaves the active set. */
-const APART = 1e-2;
+const APART = FOLD_SLIP_APART;
 /** A pair closer than this part of the gap when the step begins stands on no side yet. */
-const SIDED = 1e-2;
+const SIDED = FOLD_SLIP_APART;
 
 /**
  * The contact conditions of one sheet, and those in the active set.
