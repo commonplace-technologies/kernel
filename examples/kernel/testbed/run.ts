@@ -2,7 +2,7 @@
  * Runs a testbed script: the body of an async function with the two
  * packages and two helpers in scope. No DOM here: the page runs it in a
  * worker (`run.worker.ts`), and the examples are tested in Node
- * (`src/core/integration/kernel-testbed.test.ts`) through the same
+ * (`tests/core/integration/kernel-testbed.test.ts`) through the same
  * function.
  */
 import * as kernel from '@commonplace-technologies/kernel';

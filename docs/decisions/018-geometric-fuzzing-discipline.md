@@ -29,7 +29,7 @@ writes all of those tests by hand.
    known to be hard: coincident faces, slivers, near tangency.
 4. **Reproducers are committed.** Property-based shrinking (`fast-check`)
    reduces a failure to a minimal sequence, which is saved as a fixture
-   under `src/core/tests/fuzz/corpus/` and replayed on every run.
+   under `tests/core/tests/fuzz/corpus/` and replayed on every run.
 5. **Determinism is required.** Every run is seeded. The pull-request gate
    runs a fixed seed budget; flaky fuzzing is worse than none. Long soaks
    run separately, every night, and do not gate merges.
@@ -51,6 +51,6 @@ writes all of those tests by hand.
 
 ## In the code
 
-`src/core/tests/fuzz/` (the sequence fuzzer, `corpus/`, `verb-soak/`,
+`tests/core/tests/fuzz/` (the sequence fuzzer, `corpus/`, `verb-soak/`,
 `fold-soak/`, and `hunt/`); `npm run fuzz`, `npm run fuzz:soak`,
 `npm run fuzz:verbs`, `npm run fuzz:hunt`.

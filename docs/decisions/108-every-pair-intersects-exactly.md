@@ -149,11 +149,11 @@ the same samples of it.
 
 ## In the code
 
-`src/core/math/CurveIntersection.ts`,
-`src/core/math/CurveIntersectionSolver.ts`,
-`src/core/math/CurveSurfaceIntersection.ts`,
-`src/core/math/CurveSurfaceSolve.ts`, `src/core/math/RulingPolynomial.ts`,
-`src/core/math/PlaneFaceIntersection.ts`,
-`src/core/math/RuledRuledIntersection.ts`,
-`src/core/math/FaceFaceIntersection.ts`, `src/core/half-edge/Imprint.ts`,
-`src/core/half-edge/CommitImprint.ts`.
+`packages/kernel/src/core/math/CurveIntersection.ts`,
+`packages/kernel/src/core/math/CurveIntersectionSolver.ts`,
+`packages/kernel/src/core/math/CurveSurfaceIntersection.ts`,
+`packages/kernel/src/core/math/CurveSurfaceSolve.ts`, `packages/kernel/src/core/math/RulingPolynomial.ts`,
+`packages/kernel/src/core/math/PlaneFaceIntersection.ts`,
+`packages/kernel/src/core/math/RuledRuledIntersection.ts`,
+`packages/kernel/src/core/math/FaceFaceIntersection.ts`, `packages/kernel/src/core/half-edge/Imprint.ts`,
+`packages/kernel/src/core/half-edge/CommitImprint.ts`.

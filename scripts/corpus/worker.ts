@@ -26,7 +26,7 @@ import {
 } from '@commonplace-technologies/kernel';
 import { readStep } from '@commonplace-technologies/kernel-step';
 import { readIfc, type IfcReadResult } from '@commonplace-technologies/kernel-ifc';
-import { takeBspEngineTally } from '../../src/core/bsp/MeshBoolean';
+import { takeBspEngineTally } from '../../packages/kernel/src/core/bsp/MeshBoolean';
 import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
 import { replayDeepcad } from './deepcad';
 import { type IfcRead, compareElements, comparePlacement, ifcElementsOf } from './ifc';
@@ -34,10 +34,10 @@ import { type AttributeReference, attributesStep, documentStep } from './ifc-doc
 import { type FoldCase, foldImportStep, foldStatesSteps, foldWriteStep, readFoldCase } from './fold';
 import { type StlCase, readStlCase, stlFitStep, stlRoundTripStep } from './stl';
 import { type DxfCase, type DxfReference, dxfDrawStep, dxfImportStep, dxfWriteStep, readDxfCase } from './dxf';
-import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../src/core/kernelApi';
-import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
-import { meshOf } from '../../src/core/half-edge/ModelTable';
-import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
+import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
+import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
 const manifest = JSON.parse(readFileSync(process.env.CORPUS_MANIFEST!, 'utf8')) as Manifest;

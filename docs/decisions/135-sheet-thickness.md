@@ -70,5 +70,5 @@ through each other, not where two zero-thickness faces would.
 
 ## In the code
 
-`src/core/folding/SheetPlate.ts`, `src/core/folding/BendAllowance.ts`,
-`src/core/folding/PlateContact.ts`, `src/core/verbs/netVerb.ts`.
+`packages/kernel/src/core/folding/SheetPlate.ts`, `packages/kernel/src/core/folding/BendAllowance.ts`,
+`packages/kernel/src/core/folding/PlateContact.ts`, `packages/kernel/src/core/verbs/netVerb.ts`.

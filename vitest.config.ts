@@ -3,7 +3,7 @@ import path from 'node:path';
 import { defineConfig } from 'vitest/config';
 import { DurationSequencer } from './config/vitestSequencer';
 
-// The kernel's self-checks (src/core/hostEnvironment.ts `KERNEL_SELF_CHECKS`):
+// The kernel's self-checks (packages/kernel/src/core/hostEnvironment.ts `KERNEL_SELF_CHECKS`):
 // shadow copies, replay checks, rethrown errors, and the postcondition gate
 // off by default. Only this suite turns them on; an application's own tests
 // get the kernel it ships. `CPT_KERNEL_SELF_CHECK=0 npx vitest run …` runs a
@@ -21,14 +21,14 @@ export default defineConfig({
         alias: [
             { find: '@', replacement: path.resolve(__dirname, './src') },
             // The two package names, for the examples, which import them by name.
-            { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(__dirname, './src/kernel/index.ts') },
-            { find: /^@commonplace-technologies\/kernel\/core$/, replacement: path.resolve(__dirname, './src/kernel/core.ts') },
-            { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(__dirname, './src/kernel/math.ts') },
-            { find: /^@commonplace-technologies\/kernel\/fabrication$/, replacement: path.resolve(__dirname, './src/kernel/fabrication.ts') },
-            { find: /^@commonplace-technologies\/kernel\/step-support$/, replacement: path.resolve(__dirname, './src/kernel/step-support.ts') },
-            { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, './src/kernel-step/index.ts') },
-            { find: /^@commonplace-technologies\/kernel-stl$/, replacement: path.resolve(__dirname, './src/kernel-stl/index.ts') },
-            { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, './src/kernel-ifc/index.ts') },
+            { find: /^@commonplace-technologies\/kernel$/, replacement: path.resolve(__dirname, './packages/kernel/src/kernel/index.ts') },
+            { find: /^@commonplace-technologies\/kernel\/core$/, replacement: path.resolve(__dirname, './packages/kernel/src/kernel/core.ts') },
+            { find: /^@commonplace-technologies\/kernel\/math$/, replacement: path.resolve(__dirname, './packages/kernel/src/kernel/math.ts') },
+            { find: /^@commonplace-technologies\/kernel\/fabrication$/, replacement: path.resolve(__dirname, './packages/kernel/src/kernel/fabrication.ts') },
+            { find: /^@commonplace-technologies\/kernel\/step-support$/, replacement: path.resolve(__dirname, './packages/kernel/src/kernel/step-support.ts') },
+            { find: /^@commonplace-technologies\/kernel-step$/, replacement: path.resolve(__dirname, './packages/kernel-step/src/index.ts') },
+            { find: /^@commonplace-technologies\/kernel-stl$/, replacement: path.resolve(__dirname, './packages/kernel-stl/src/index.ts') },
+            { find: /^@commonplace-technologies\/kernel-ifc$/, replacement: path.resolve(__dirname, './packages/kernel-ifc/src/index.ts') },
         ],
     },
     test: {
@@ -42,16 +42,16 @@ export default defineConfig({
         // Each setup file loads a part of the kernel every test expects
         // loaded, in a fresh module graph per test file.
         setupFiles: [
-            'src/test-setup/radialRing.ts',
-            'src/test-setup/pinchedLoops.ts',
-            'src/test-setup/coincidentFaces.ts',
-            'src/test-setup/toleranceRule.ts',
-            'src/test-setup/editLane.ts',
-            'src/test-setup/checkpointShadow.ts',
-            'src/test-setup/curvedSurfaceBuilders.ts',
-            'src/test-setup/arrangementFill.ts',
+            'tests/test-setup/radialRing.ts',
+            'tests/test-setup/pinchedLoops.ts',
+            'tests/test-setup/coincidentFaces.ts',
+            'tests/test-setup/toleranceRule.ts',
+            'tests/test-setup/editLane.ts',
+            'tests/test-setup/checkpointShadow.ts',
+            'tests/test-setup/curvedSurfaceBuilders.ts',
+            'tests/test-setup/arrangementFill.ts',
             // Plan 080 P0: `scripts/arrangement/engine-tally.mjs`.
-            ...(process.env.ENGINE_TALLY_OUT ? ['src/test-setup/engineTally.ts'] : []),
+            ...(process.env.ENGINE_TALLY_OUT ? ['tests/test-setup/engineTally.ts'] : []),
         ],
     },
 });

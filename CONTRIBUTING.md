@@ -17,7 +17,7 @@ corrections to the guides are all welcome.
   test.
 - **Security problems.** Do not open a public issue. Follow
   [`SECURITY.md`](SECURITY.md).
-- **Changes to the public API** (anything `src/kernel/` exports): open an
+- **Changes to the public API** (anything `packages/kernel/src/kernel/` exports): open an
   issue first. The API is versioned with the package, and a change to it
   needs agreement before code.
 - **Larger changes** (a new verb, a new kind of geometry, a change to how
@@ -51,7 +51,7 @@ npm test                       # the kernel's tests
 
 The full suite takes a few minutes. While you work, run the tests beside
 the files you change, for example
-`npx vitest run src/core/half-edge/HalfEdgeMesh.test.ts`.
+`npx vitest run packages/kernel/src/core/half-edge/HalfEdgeMesh.test.ts`.
 
 ## What a pull request needs
 
@@ -65,12 +65,12 @@ the files you change, for example
   only go down: no source file passes 1,000 lines (the few that already do
   may shrink, not grow), every export in `src/core` carries `@public`,
   `@experimental` or `@internal`, the package health numbers stay at
-  zero, and no code outside `src/core/half-edge/` writes the mesh's links
+  zero, and no code outside `packages/kernel/src/core/half-edge/` writes the mesh's links
   by hand. When a number falls, the script names the `--write` that
   lowers its baseline; commit that with the change.
 - **No new tolerances by hand.** Distances and angles that decide
   whether two things coincide come from the tolerance basis
-  (`src/core/math/tolerances/`), never from a new literal such as `1e-9`.
+  (`packages/kernel/src/core/math/tolerances/`), never from a new literal such as `1e-9`.
 - **Known limitations stay honest.** If your change fixes a known
   limitation, retire its entry; if it finds a new one, add an entry and
   its regression test. [`docs/limitations/README.md`](docs/limitations/README.md)

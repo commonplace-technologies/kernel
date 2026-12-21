@@ -66,9 +66,9 @@ for (const abs of declarations(join(OUT, 'types'))) {
 }
 
 // The points the kernel gives out are its own `Vector3`s at run time
-// (src/core/math/linear, ADR-132 §4); the host reads them as such through
+// (packages/kernel/src/core/math/linear, ADR-132 §4); the host reads them as such through
 // the `Vec3Out` alias, and a consumer of the package reads them as the
-// structural `Vec3Like` a `Vector3` is (plan 132 W3, src/core/math/Vec3Like.ts).
+// structural `Vec3Like` a `Vector3` is (plan 132 W3, packages/kernel/src/core/math/Vec3Like.ts).
 const vec3 = join(OUT, 'types/core/math/Vec3Like.d.ts');
 const vec3Text = readFileSync(vec3, 'utf8');
 const vec3Out = vec3Text.replace(/export type Vec3Out = Vector3;/, 'export type Vec3Out = Vec3Like;');
@@ -186,7 +186,7 @@ const manifest = {
         '.': entry('index'),
         './core': entry('core'),
         // For the STEP package only (plan 132 W5): the kernel names it
-        // imports (src/kernel/step-support.ts). Not a supported surface.
+        // imports (packages/kernel/src/kernel/step-support.ts). Not a supported surface.
         './step-support': entry('step-support'),
         // The vector, matrix and box classes the kernel computes with.
         './math': entry('math'),
@@ -211,7 +211,7 @@ writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n
 for (const [path, target] of Object.entries(manifest.exports)) {
     if (typeof target === 'object' && !existsSync(join(OUT, target.types))) throw new Error(`build-kernel-package: ${path} names ${target.types}, which the declaration rollup did not write`);
 }
-copyFileSync(join(ROOT, 'src/kernel/README.md'), join(OUT, 'README.md'));
+copyFileSync(join(ROOT, 'packages/kernel/README.md'), join(OUT, 'README.md'));
 mkdirSync(join(OUT, 'materials'), { recursive: true });
 for (const name of readdirSync(join(ROOT, 'materials')).filter((n) => n.endsWith('.json')).sort()) {
     copyFileSync(join(ROOT, 'materials', name), join(OUT, 'materials', name));
@@ -318,7 +318,7 @@ for (const { name, key } of PACKAGES_BESIDE) {
 
 // --- The MCP server package ----------------------------------------------------
 // A command an MCP host starts (Claude Code, Claude Desktop, …) so an agent
-// can build a model with the kernel: src/kernel-mcp/. One bundled file that
+// can build a model with the kernel: packages/kernel-mcp/src/. One bundled file that
 // imports the kernel, STEP and STL packages by name, at this exact version, so it
 // runs on the kernel it was tested with and never carries a second copy.
 const MCP_OUT = join(ROOT, 'dist-kernel-mcp');
@@ -327,7 +327,7 @@ export const MCP_PACKAGE_NAME = '@commonplace-technologies/kernel-mcp';
 export const MCP_COMMAND = 'commonplace-kernel-mcp';
 rmSync(MCP_OUT, { recursive: true, force: true });
 run(bin('esbuild'), [
-    'src/kernel-mcp/bin.ts',
+    'packages/kernel-mcp/src/bin.ts',
     '--bundle',
     '--platform=node',
     '--format=esm',
@@ -339,11 +339,11 @@ run(bin('esbuild'), [
     `--external:${STL_PACKAGE_NAME}`,
     '--external:zod',
 ]);
-// The library entry (src/kernel-mcp/index.ts): the same server for a host
+// The library entry (packages/kernel-mcp/src/index.ts): the same server for a host
 // that carries the messages itself, a browser worker among them. It
 // imports no Node module, so it is built for any platform.
 run(bin('esbuild'), [
-    'src/kernel-mcp/index.ts',
+    'packages/kernel-mcp/src/index.ts',
     '--bundle',
     '--platform=neutral',
     '--format=esm',
@@ -389,7 +389,7 @@ const mcpManifest = {
     },
 };
 writeFileSync(join(MCP_OUT, 'package.json'), `${JSON.stringify(mcpManifest, null, 2)}\n`);
-copyFileSync(join(ROOT, 'src/kernel-mcp/README.md'), join(MCP_OUT, 'README.md'));
+copyFileSync(join(ROOT, 'packages/kernel-mcp/README.md'), join(MCP_OUT, 'README.md'));
 copyNotices(MCP_OUT);
 console.log(`build-kernel-package: ${MCP_PACKAGE_NAME}@${mcpManifest.version} in dist-kernel-mcp/`);
 

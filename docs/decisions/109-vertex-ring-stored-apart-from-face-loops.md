@@ -65,4 +65,4 @@ loops.
 
 ## In the code
 
-`src/core/half-edge/VertexRing.ts`, `src/core/half-edge/FaceRegion.ts`.
+`packages/kernel/src/core/half-edge/VertexRing.ts`, `packages/kernel/src/core/half-edge/FaceRegion.ts`.

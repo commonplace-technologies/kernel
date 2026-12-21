@@ -15,7 +15,7 @@ It is a core package, five interop add-ons that read and write other
 formats, an add-on for road and rail alignments, and a server that lets
 an AI agent use them:
 
-- `@commonplace-technologies/kernel` ([`src/kernel/`](src/kernel/README.md)):
+- `@commonplace-technologies/kernel` ([`packages/kernel/src/kernel/`](packages/kernel/README.md)):
   the model, the verbs that edit it, its history, the read side, display
   tessellation, save and load, flat paper patterns, and drawn views of a
   model with hidden lines removed, as SVG or PDF.
@@ -23,20 +23,20 @@ an AI agent use them:
   worker so the page stays live, report their progress, hand over each
   body as it is built, and be canceled.
   - `@commonplace-technologies/kernel-step`
-    ([`src/kernel-step/`](src/kernel-step/README.md)): STEP reading and
+    ([`packages/kernel-step/src/`](packages/kernel-step/README.md)): STEP reading and
     writing. Import places manufactured parts bought from a catalog
     (fixtures, furniture) in a model for context; export sends parts to
     fabrication.
   - `@commonplace-technologies/kernel-ifc`
-    ([`src/kernel-ifc/`](src/kernel-ifc/README.md)): IFC import. Brings a
+    ([`packages/kernel-ifc/src/`](packages/kernel-ifc/README.md)): IFC import. Brings a
     building model from other tools in as context, with its walls, slabs,
     columns and openings as exact solids.
   - `@commonplace-technologies/kernel-fold`
-    ([`src/kernel-fold/`](src/kernel-fold/README.md)): FOLD import and
+    ([`packages/kernel-fold/src/`](packages/kernel-fold/README.md)): FOLD import and
     export, the format origami software uses for crease patterns and
     folded states.
   - `@commonplace-technologies/kernel-stl`
-    ([`src/kernel-stl/`](src/kernel-stl/README.md)): STL import and
+    ([`packages/kernel-stl/src/`](packages/kernel-stl/README.md)): STL import and
     export. Import recovers the planes, cylinders, cones, spheres and tori
     a triangle mesh came from, and keeps the triangles where no surface
     fits. `paperFit` turns a scanned or sculpted mesh into few
@@ -44,25 +44,25 @@ an AI agent use them:
     glued seams, ready to lay flat, and reports how far the result stands
     from the mesh.
   - `@commonplace-technologies/kernel-dxf`
-    ([`src/kernel-dxf/`](src/kernel-dxf/README.md)): DXF import and
+    ([`packages/kernel-dxf/src/`](packages/kernel-dxf/README.md)): DXF import and
     export for flat drawings. A paper pattern or a drawn view goes to a
     laser cutter or CNC router with its true arcs, ellipses and splines;
     a drawing read in becomes faces to push into solids.
 
   Each add-on has a "What to expect" page that says, in plain terms, what
   it reads and writes, what it changes or refuses, and how it is tested:
-  [STEP](src/kernel-step/EXPECTATIONS.md),
-  [IFC](src/kernel-ifc/EXPECTATIONS.md),
-  [FOLD](src/kernel-fold/EXPECTATIONS.md),
-  [STL](src/kernel-stl/EXPECTATIONS.md) and
-  [DXF](src/kernel-dxf/EXPECTATIONS.md).
+  [STEP](packages/kernel-step/EXPECTATIONS.md),
+  [IFC](packages/kernel-ifc/EXPECTATIONS.md),
+  [FOLD](packages/kernel-fold/EXPECTATIONS.md),
+  [STL](packages/kernel-stl/EXPECTATIONS.md) and
+  [DXF](packages/kernel-dxf/EXPECTATIONS.md).
 - `@commonplace-technologies/kernel-civil`
-  ([`src/kernel-civil/`](src/kernel-civil/README.md)): road, rail and
+  ([`packages/kernel-civil/src/`](packages/kernel-civil/README.md)): road, rail and
   path alignments as IFC 4.3 states them (straights, arcs and transition
   curves, the vertical profile and cant), evaluated exactly, so a building
   can be designed against its site.
 - `@commonplace-technologies/kernel-mcp`
-  ([`src/kernel-mcp/`](src/kernel-mcp/README.md)): an MCP server, so an
+  ([`packages/kernel-mcp/src/`](packages/kernel-mcp/README.md)): an MCP server, so an
   agent such as Claude can build a model with the kernel's verbs, look at
   it, check it, and export it as STEP, STL, OBJ or a flat paper pattern.
   It runs from the command line, or as a library inside another host,
@@ -88,7 +88,7 @@ an AI agent use them:
   beside the chat. It runs `kernel-mcp` in your browser; you bring your
   own API key, which stays in your browser and goes only to the model's
   provider.
-- [`src/kernel/README.md`](src/kernel/README.md): what the kernel is and is
+- [`packages/kernel/README.md`](packages/kernel/README.md): what the kernel is and is
   not, and a first edit.
 - [`examples/kernel/`](examples/kernel/README.md): runnable scripts and a
   testbed.

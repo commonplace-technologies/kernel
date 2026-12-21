@@ -72,6 +72,6 @@ writes them into the file's uncertainty.
 
 ## In the code
 
-`src/core/half-edge/EntityTolerance.ts`, `src/core/half-edge/ToleranceOps.ts`,
-`src/core/half-edge/ToleranceTighten.ts`,
-`src/core/half-edge/ToleranceRule.ts`.
+`packages/kernel/src/core/half-edge/EntityTolerance.ts`, `packages/kernel/src/core/half-edge/ToleranceOps.ts`,
+`packages/kernel/src/core/half-edge/ToleranceTighten.ts`,
+`packages/kernel/src/core/half-edge/ToleranceRule.ts`.
