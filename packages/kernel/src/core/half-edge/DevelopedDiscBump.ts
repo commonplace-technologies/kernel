@@ -440,8 +440,8 @@ function pastBase(mesh: HalfEdgeMesh, disc: DevelopedDisc, base: number, o1: num
     const refuse = (reason: string): DiscOffsetPlan => ({ kind: 'reject', code: 'bump-unsupported', reason });
     if (base !== 0 || disc.face.innerLoops.length > 0) {
         return refuse(disc.offset > base
-            ? 'That would push a raised circle through the wall it stands on. Push it back down first, then push it through.'
-            : 'That would push the circle through its own base. Try a smaller distance.');
+            ? sentences(say('bump-unsupported#disc-through-wall'))
+            : sentences(say('bump-unsupported#disc-through-base')));
     }
     const rest = o1 - base;
     if (Math.abs(rest) <= OFFSET_REL * Math.abs(disc.offset - base)) return { kind: 'reoffset' };
@@ -665,7 +665,7 @@ function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: number): 
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
             plan?.kind === 'reject' && plan.code === 'offset-past-focal' ? 'offset-past-focal' : 'bump-unsupported',
-            plan?.kind === 'reject' ? plan.reason : 'That face is not the top of a raised circle.',
+            plan?.kind === 'reject' ? plan.reason : sentences(say('bump-unsupported#not-raised-disc-top')),
         );
     }
     const disc = developedDiscOf(cap, mesh)!;

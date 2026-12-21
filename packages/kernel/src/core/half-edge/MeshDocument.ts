@@ -12,6 +12,7 @@
  * its id.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { EditLaneNotLoaded } from './EditLane';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import type { Model } from '../Model';
@@ -223,20 +224,20 @@ function recordProblem(payload: MeshDocument['mesh']): string | null {
     const ids: Record<keyof typeof tables, Set<unknown>> = { vertex: new Set(), 'half-edge': new Set(), face: new Set() };
     for (const kind of Object.keys(tables) as Array<keyof typeof tables>) {
         for (const r of tables[kind] as unknown[]) {
-            if (!r || typeof r !== 'object') return `A ${kind} record is not an object.`;
+            if (!r || typeof r !== 'object') return sentences(say('unreadable#record-not-object', { kind }));
             const id = (r as { id?: unknown }).id;
-            if (ids[kind].has(id)) return `Two ${kind} records have the id ${JSON.stringify(id)}.`;
+            if (ids[kind].has(id)) return sentences(say('unreadable#duplicate-id', { kind, id: JSON.stringify(id) }));
             ids[kind].add(id);
         }
     }
-    const check = (owner: string, key: string, ref: unknown, kind: keyof typeof tables): string | null =>
-        typeof ref === 'string' && !ids[kind].has(ref) ? `${owner}'s ${key} is ${kind} ${JSON.stringify(ref)}, which the document does not hold.` : null;
+    const check = (owner: readonly [keyof typeof tables, string], key: string, ref: unknown, kind: keyof typeof tables): string | null =>
+        typeof ref === 'string' && !ids[kind].has(ref) ? sentences(say('unreadable#missing-record', { kind: owner[0], owner: owner[1], field: key, ref: JSON.stringify(ref) })) : null;
     for (const v of payload.vertices as Array<Record<string, unknown>>) {
-        const p = check(`Vertex ${String(v.id)}`, 'halfEdge', v.halfEdge, 'half-edge');
+        const p = check(['vertex', String(v.id)], 'halfEdge', v.halfEdge, 'half-edge');
         if (p) return p;
     }
     for (const h of payload.halfEdges as Array<Record<string, unknown>>) {
-        const owner = `Half-edge ${String(h.id)}`;
+        const owner = ['half-edge', String(h.id)] as const;
         const p = check(owner, 'vertex', h.vertex, 'vertex') ?? check(owner, 'face', h.face, 'face')
             ?? check(owner, 'twin', h.twin, 'half-edge') ?? check(owner, 'next', h.next, 'half-edge')
             ?? check(owner, 'prev', h.prev, 'half-edge') ?? check(owner, 'rotationNext', h.rotationNext, 'half-edge')
@@ -244,12 +245,12 @@ function recordProblem(payload: MeshDocument['mesh']): string | null {
         if (p) return p;
     }
     for (const f of payload.faces as Array<Record<string, unknown>>) {
-        const owner = `Face ${String(f.id)}`;
+        const owner = ['face', String(f.id)] as const;
         const p = check(owner, 'outerLoop', f.outerLoop ?? f.halfEdge, 'half-edge');
         if (p) return p;
         if (Array.isArray(f.innerLoops)) {
             for (const inner of f.innerLoops) {
-                const q = check(owner, 'inner loop', inner, 'half-edge');
+                const q = check(owner, 'innerLoops', inner, 'half-edge');
                 if (q) return q;
             }
         }
@@ -285,18 +286,18 @@ export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadR
     let saved: unknown;
     if (doc && typeof doc === 'object' && 'format' in doc) {
         const d = doc as Partial<MeshDocument>;
-        if (d.format !== MESH_DOCUMENT_FORMAT) return refuse('not-a-mesh', `The document's format is ${JSON.stringify(d.format)}, not ${MESH_DOCUMENT_FORMAT}.`);
+        if (d.format !== MESH_DOCUMENT_FORMAT) return refuse('not-a-mesh', sentences(say('not-a-mesh#format', { format: JSON.stringify(d.format) ?? 'undefined', expected: MESH_DOCUMENT_FORMAT })));
         if (typeof d.formatVersion !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.formatVersion)) {
-            return refuse('not-a-mesh', 'The document has no formatVersion (a date, YYYY-MM-DD).');
+            return refuse('not-a-mesh', sentences(say('not-a-mesh#no-version')));
         }
         // ISO dates compare as strings.
         if (d.formatVersion > MESH_FORMAT_VERSION) {
-            return refuse('newer-format', `The document was saved in format ${d.formatVersion}; this kernel reads up to ${MESH_FORMAT_VERSION}.`);
+            return refuse('newer-format', sentences(say('newer-format', { version: d.formatVersion, latest: MESH_FORMAT_VERSION })));
         }
         payload = d.mesh;
         saved = d.tolerances;
     }
-    if (!isPayload(payload)) return refuse('not-a-mesh', 'A mesh needs vertices, halfEdges and faces arrays.');
+    if (!isPayload(payload)) return refuse('not-a-mesh', sentences(say('not-a-mesh#no-arrays')));
     // The records are checked as written, before they are read into a
     // mesh: reading keeps the last of two records with one id and turns a
     // reference to a record that is not there into "none", and nothing
@@ -310,19 +311,19 @@ export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadR
         // Not the document's fault: the host read it before the edit lane
         // loaded (docs/kernel/LOADING.md). Said as itself, not as a bad file.
         if (e instanceof EditLaneNotLoaded) throw e;
-        return refuse('unreadable', `The records do not make a mesh: ${e instanceof Error ? e.message : String(e)}`);
+        return refuse('unreadable', sentences(say('unreadable#records', { why: e instanceof Error ? e.message : String(e) })));
     }
     // Every id a string: a number or object id loads, then defeats every
     // lookup keyed by it (the spatial index loops on one).
     for (const records of [mesh.vertices, mesh.halfEdges, mesh.faces] as const) {
         for (const [id, e] of records as Map<unknown, { id: unknown }>) {
             if (typeof id !== 'string' || id.length === 0 || e.id !== id) {
-                return refuse('unreadable', `An entity's id is ${JSON.stringify(id)}, not a non-empty string.`);
+                return refuse('unreadable', sentences(say('unreadable#bad-id', { id: JSON.stringify(id) ?? String(id) })));
             }
         }
     }
     for (const h of mesh.halfEdges.values()) {
-        if (!h.vertex) return refuse('unreadable', `Half-edge ${h.id} names a vertex the document does not hold.`);
+        if (!h.vertex) return refuse('unreadable', sentences(say('unreadable#no-vertex', { edge: h.id })));
     }
     // Loops are cycles: no two half-edges name the same next, and each
     // face's loops come back to where they start. A file whose loops run
@@ -331,12 +332,12 @@ export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadR
     const named = new Set<HalfEdge>();
     for (const h of mesh.halfEdges.values()) {
         if (!h.next) continue;
-        if (named.has(h.next)) return refuse('unreadable', `Two half-edges are followed by half-edge ${h.next.id}.`);
+        if (named.has(h.next)) return refuse('unreadable', sentences(say('unreadable#shared-next', { edge: h.next.id })));
         named.add(h.next);
     }
     for (const f of mesh.faces.values()) {
         if (typeof f.color !== 'undefined' && typeof f.color !== 'string') {
-            return refuse('unreadable', `Face ${f.id}'s color is not a string.`);
+            return refuse('unreadable', sentences(say('unreadable#color', { face: f.id })));
         }
         for (const start of [f.outerLoop, ...f.innerLoops]) {
             if (!start) continue;
@@ -345,7 +346,7 @@ export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadR
                 h = h.next;
                 if (++n > mesh.halfEdges.size) break;
             } while (h && h !== start);
-            if (h !== start) return refuse('unreadable', `A loop of face ${f.id} does not close.`);
+            if (h !== start) return refuse('unreadable', sentences(say('unreadable#open-loop', { face: f.id })));
         }
     }
     // A coordinate that is not a finite number (JSON's null, or a NaN or
@@ -354,7 +355,7 @@ export function loadMesh(doc: unknown, options: MeshLoadOptions = {}): MeshLoadR
     for (const v of mesh.vertices.values()) {
         const p = v.position;
         if (!(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z))) {
-            return refuse('unreadable', `Vertex ${v.id} is at (${p.x}, ${p.y}, ${p.z}), not a finite point.`);
+            return refuse('unreadable', sentences(say('unreadable#not-finite', { vertex: v.id, x: String(p.x), y: String(p.y), z: String(p.z) })));
         }
     }
     applyTolerances(saved, options.tolerances);

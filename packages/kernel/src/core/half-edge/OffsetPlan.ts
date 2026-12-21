@@ -51,8 +51,8 @@ import { developedArcImplOrNull } from './DevelopedArcCore';
 import { isIntrinsicPatchFace, isTrimRailWall } from './HostPatchCore';
 import { collectVertexRing } from './VertexRing';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from './RadialRingCore';
-import { patchPushLimit, pushablePatchFrame, raiseRefusal } from './PatchPush';
-import { isShiftableFreeform } from './FreeformShift';
+import { patchPushLimit, pushablePatchFrame } from './PatchPush';
+import { isLooseFreeformSheet, isShiftableFreeform } from './FreeformShift';
 import { faceOuterScale } from './PointLocation';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { RAY_ORIGIN_NUDGE_REL } from '../math/tolerances/halfEdge';
@@ -217,8 +217,10 @@ export type OffsetPlan =
      * pulled on its own: it becomes the same piece of the offset surface,
      * with a flat or conical wall along each edge; with `by`, a freeform
      * face shifted by it → executor `pushPatch(mesh, face, distance, by)`.
+     * With `sheet`, a loose freeform face (nothing behind it) pushed into
+     * a slab → executor `freeformSheetSlab(mesh, face, by)`.
      */
-    | { kind: 'patch-push'; distance: number; by?: Vector3 }
+    | { kind: 'patch-push'; distance: number; by?: Vector3; sheet?: true }
     /** The gesture can't proceed; `reason` is toast-ready. */
     | { kind: 'reject'; code: OffsetRejectCode; reason: string };
 
@@ -634,6 +636,8 @@ function spanInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: nu
  * @internal
  */
 export function curvedPushRefusal(mesh: HalfEdgeMesh, face: Face): string | null {
+    // A loose freeform sheet is pushed into a slab (`planOffset`, `freeformSheetSlab`).
+    if (isLooseFreeformSheet(face) && isSketchFace(mesh, face)) return null;
     const s = face.surface;
     if (s.kind === 'trimmed-patch' && !isShiftableFreeform(face)) {
         return 'This trimmed curved face cannot be pushed or pulled in this build.';
@@ -667,7 +671,8 @@ export function curvedPushRefusal(mesh: HalfEdgeMesh, face: Face): string | null
  *     except a flat inward push that reaches the opposing wall →
  *     `through-cut`
  *  2′. a freeform face (ADR-035) pulled out → `patch-push` with `by`, a
- *     shift; a loose one → `reject` (`patch-unsupported`)
+ *     shift; a loose one (checked before 1b′) → `patch-push` with
+ *     `sheet`, a slab either way
  *  3. free 2D sketch (any edge count, incl. monogon arc-disk) → `sketch-cap`
  *  4. outward (distance ≥ 0) on a solid → `grow`
  *  5. inward on a solid:
@@ -769,6 +774,12 @@ export function planOffset(
     // swept Bézier). Pushed on its own its neighbors would
     // have to bend; the whole solid offsets exactly (Offset with every face
     // selected: `planPlaneMove` / `planOffsetWall`).
+    // A loose freeform sheet (nothing behind it) is pushed into a slab, either way: the face and a
+    // copy of it moved straight out along its facing direction, a wall along each edge (owner
+    // decision 2026-12-21: the rigid shift of 2′ on a face with no solid behind it).
+    if (isLooseFreeformSheet(face) && isSketchFace(mesh, face)) {
+        return { kind: 'patch-push', distance, by: offsetFaceNormal(mesh, face).normalize().multiplyScalar(distance), sheet: true };
+    }
     const curvedRefusal = curvedPushRefusal(mesh, face);
     if (curvedRefusal) return { kind: 'reject', code: 'patch-unsupported', reason: curvedRefusal };
     // A cone's tip pushed in is carved under by the solid its shift sweeps; pulled out it is shifted rigidly,
@@ -865,10 +876,8 @@ export function planOffset(
     }
 
     // 2′ — ADR-035: a freeform face is shifted out as it is (FreeformShift); pushed
-    // in it is carved under (step 5), as every curved host is. A loose one is refused.
+    // in it is carved under (step 5), as every curved host is. A loose one is a slab (above 1b′).
     const sketch = isSketchFace(mesh, face);
-    const notRaised = raiseRefusal(face, sketch);
-    if (notRaised) return { kind: 'reject', code: 'patch-unsupported', reason: notRaised };
     if (distance > 0 && isShiftableFreeform(face)) return { kind: 'patch-push', distance, by: offsetFaceNormal(mesh, face).normalize().multiplyScalar(distance) };
 
     // 3 — free 2D sketch (checked BEFORE any vertex-count gate so the

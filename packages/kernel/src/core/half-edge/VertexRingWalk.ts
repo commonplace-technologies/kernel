@@ -45,7 +45,7 @@ export class VertexRingCorruption extends Error {
     readonly reason: VertexRingCorruptionReason;
 
     constructor(site: string, vertexId: string, reason: VertexRingCorruptionReason, detail = '') {
-        super(`${site}: the ring of vertex ${vertexId} is corrupt (${reason})${detail ? `: ${detail}` : ''}`);
+        super(/* internal */ `${site}: the ring of vertex ${vertexId} is corrupt (${reason})${detail ? `: ${detail}` : ''}`);
         this.name = 'VertexRingCorruption';
         this.site = site;
         this.vertexId = vertexId;

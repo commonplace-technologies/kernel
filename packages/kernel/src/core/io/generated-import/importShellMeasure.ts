@@ -113,7 +113,7 @@ export function keptUnlessHollow(b: BuiltDefinition, size: number): BuiltDefinit
     const thick = area > 0 ? (2 * Math.abs(volume)) / area : 0;
     if (thick > IMPORT_THIN_REL * size) return b;
     const { mesh: _, ...rest } = b;
-    return { ...rest, status: 'refused', reason: 'validator', detail: `its faces enclose no volume: ${thick.toExponential(2)} m thick on average, under the linear tolerance of a ${size.toExponential(2)} m model` };
+    return { ...rest, status: 'refused', reason: 'validator', detail: /* internal */ `its faces enclose no volume: ${thick.toExponential(2)} m thick on average, under the linear tolerance of a ${size.toExponential(2)} m model` };
 }
 
 /**

@@ -275,8 +275,8 @@ export function readFoldSheet(q: KernelQuery, faceIds: readonly string[]): FoldS
         sides.push(along ? { a, b: e, panel: b.panel } : { a: e, b: a, panel: b.panel });
     }
     const cycles = boundaryCycles(sides);
-    if (!cycles) return refuse('not-a-disk', 'the sheet touches itself at a corner of its boundary');
-    if (cycles.length === 0) return refuse('not-a-disk', 'a closed shell has no edge to fold from');
+    if (!cycles) return refuse('not-a-disk', /* internal */ 'the sheet touches itself at a corner of its boundary');
+    if (cycles.length === 0) return refuse('not-a-disk', /* internal */ 'a closed shell has no edge to fold from');
     const ringed = panelHoles.reduce((n, h) => n + h.length, 0);
     if (vertexIds.length - edgeIds.size + panelIds.length - ringed !== 2 - cycles.length) return refuse('not-a-disk');
 
@@ -305,7 +305,7 @@ export function readFoldSheet(q: KernelQuery, faceIds: readonly string[]): FoldS
     }
 
     const holeLoops = loopsRoundHoles(cycles, creases, positions);
-    if (!holeLoops) return refuse('not-a-disk', 'a hole\'s panels do not join round it');
+    if (!holeLoops) return refuse('not-a-disk', /* internal */ 'a hole\'s panels do not join round it');
 
     const panelFill = panelCurvedEdges.map((e, p) => (e.length ? q.faceTriangles(panelIds[p]) : null));
     return {

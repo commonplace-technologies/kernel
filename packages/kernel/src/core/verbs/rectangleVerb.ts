@@ -19,7 +19,7 @@ import { activeAuthoringCamera, makeTracedLineage } from '../half-edge/TracedTop
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { RECTANGLE_CODES } from './verbCodes';
 import { VERB_OPERAND_REL } from '../math/tolerances/other';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -123,7 +123,7 @@ function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
  * @internal
  */
 export function drawRectangle(ctx: MeshVerbContext, params: DrawRectangleParams, run?: VerbRunOptions): VerbOutcome<undefined, typeof RECTANGLE_CODES> {
-    const name = 'Create rectangle';
+    const name = sentences(say('step.draw-rectangle'));
     return runVerb(ctx, {
         name,
         codes: RECTANGLE_CODES,

@@ -290,10 +290,10 @@ function orientConsistently(
     }
     let open = 0;
     for (const uses of edgeUses.values()) {
-        if (uses.length > 2) return { reason: 'non-manifold-edge', detail: `an edge is shared by ${uses.length} triangles` };
+        if (uses.length > 2) return { reason: 'non-manifold-edge', detail: /* internal */ `an edge is shared by ${uses.length} triangles` };
         if (uses.length === 1) open++;
     }
-    if (open && !opts.allowOpen) return { reason: 'open-shell', detail: `${open} boundary edges` };
+    if (open && !opts.allowOpen) return { reason: 'open-shell', detail: /* internal */ `${open} boundary edges` };
 
     // Flip parity per source face, solved by BFS over the face adjacency.
     // The faces are numbered densely, in source order: a piece of a large
@@ -311,7 +311,7 @@ function orientConsistently(
         // Consistent neighbors traverse a shared edge in opposite directions.
         const mustFlipRelative = a.forward === b.forward;
         if (fa === fb) {
-            if (mustFlipRelative) return { reason: 'non-orientable', detail: 'a face disagrees with itself across an inner edge' };
+            if (mustFlipRelative) return { reason: 'non-orientable', detail: /* internal */ 'a face disagrees with itself across an inner edge' };
             continue;
         }
         adj[fa].push({ other: fb, same: !mustFlipRelative });
@@ -327,7 +327,7 @@ function orientConsistently(
             for (const { other, same } of adj[f]) {
                 const want = same ? flip[f] : 1 - flip[f];
                 if (flip[other] === -1) { flip[other] = want; queue.push(other); }
-                else if (flip[other] !== want) return { reason: 'non-orientable', detail: 'no consistent winding exists' };
+                else if (flip[other] !== want) return { reason: 'non-orientable', detail: /* internal */ 'no consistent winding exists' };
             }
         }
     }
@@ -560,7 +560,7 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         const base = { id: def.id, name: def.name ?? def.id, sourceFaces: input.faces.length + surfaces.length + shellFaces, validatorErrors: [] as string[], ...(lostFaces ? { lostFaces } : {}), ...(input.oracleFacetedShells ? { oracleFacetedShells: input.oracleFacetedShells } : {}) };
         if (def.faces.length === 0 && surfaces.length === 0 && shells.length === 0) return { ...base, status: 'refused', reason: 'empty' };
         if (surfaces.length && !opts.allowOpen) {
-            return { ...base, status: 'refused', reason: 'open-shell', detail: `${surfaces.length} NURBS faces stand free` };
+            return { ...base, status: 'refused', reason: 'open-shell', detail: /* internal */ `${surfaces.length} NURBS faces stand free` };
         }
         const finish = (b: BuiltDefinition) => withSurfaces(withShells(b, shells, facetedShells), surfaces, scale);
         if (def.faces.length === 0) return finish({ ...base, status: 'built', mesh: new HalfEdgeMesh(), builtFaces: 0, open: false });
@@ -792,7 +792,7 @@ function withSurfaces(b: BuiltDefinition, surfaces: ImportSurfaceFace[], scale: 
     const out: BuiltDefinition = { ...b, nurbsFaces: built, ...(refused ? { refusedSurfaces: refused } : {}) };
     if (!built) {
         if (b.mesh.faces.size) return out;
-        return { ...out, status: 'refused', reason: 'validator', detail: 'the kernel refused every NURBS face', mesh: undefined };
+        return { ...out, status: 'refused', reason: 'validator', detail: /* internal */ 'the kernel refused every NURBS face', mesh: undefined };
     }
     const errors = validateMesh(b.mesh, '+1', { expectClosed: false });
     if (errors.length) {
@@ -869,7 +869,7 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
                 flippedFaces += faces - oriented.flipped;
             } else flippedFaces += oriented.flipped;
             if (openingPinched(p)) {
-                refusedPieces.push({ reason: 'pinched-opening', detail: 'an opening passes through one corner twice', faces });
+                refusedPieces.push({ reason: 'pinched-opening', detail: /* internal */ 'an opening passes through one corner twice', faces });
                 continue;
             }
             open = true;

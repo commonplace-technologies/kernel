@@ -295,7 +295,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
         checks.push({ id: 'schema', status: 'fail', detail: schemaErrors.join('; ') });
         return { pass: false, checks, stats };
     }
-    checks.push({ id: 'schema', status: 'pass', detail: 'IR shape is valid' });
+    checks.push({ id: 'schema', status: 'pass', detail: /* internal */ 'IR shape is valid' });
     const ir = value as ImportIR;
 
     const faces = ir.definitions.flatMap((d) => d.faces);
@@ -309,7 +309,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
     if (shellRefs.length) stats.shells = shellRefs.length;
 
     if (faces.length === 0 && surfaceRefs.length === 0 && shellRefs.length === 0) {
-        checks.push({ id: 'non-empty', status: 'fail', detail: 'no faces decoded' });
+        checks.push({ id: 'non-empty', status: 'fail', detail: /* internal */ 'no faces decoded' });
         return { pass: false, checks, stats };
     }
 
@@ -331,7 +331,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
     const unresolved = ir.notLoaded.filter((n) => n.what.startsWith('unresolved') && n.count > 0);
     checks.push(unresolved.length
         ? { id: 'unresolved', status: 'fail', detail: unresolved.map((n) => `${n.count} ${n.what}`).join(', ') }
-        : { id: 'unresolved', status: 'pass', detail: 'adapter reports nothing it failed to decode' });
+        : { id: 'unresolved', status: 'pass', detail: /* internal */ 'adapter reports nothing it failed to decode' });
 
     // Loops: enough points, no repeated point.
     let badLoops = 0;
@@ -345,8 +345,8 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
         }
     })));
     checks.push(badLoops
-        ? { id: 'loops', status: 'fail', measured: badLoops, limit: 0, detail: `${badLoops} loops have <3 points or repeat a point (e.g. ${badLoopExamples.join('; ')})` }
-        : { id: 'loops', status: 'pass', measured: 0, limit: 0, detail: 'every loop has ≥3 distinct points' });
+        ? { id: 'loops', status: 'fail', measured: badLoops, limit: 0, detail: /* internal */ `${badLoops} loops have <3 points or repeat a point (e.g. ${badLoopExamples.join('; ')})` }
+        : { id: 'loops', status: 'pass', measured: 0, limit: 0, detail: /* internal */ 'every loop has ≥3 distinct points' });
 
     // Planarity against each face's own best plane, and against the stored plane.
     let worstPlanar = 0, worstDeclared = 0, withPlane = 0, agree = 0, disagree = 0;
@@ -397,27 +397,27 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
     }
     checks.push({
         id: 'planar', status: bentFaces === 0 ? 'pass' : 'fail', measured: worstPlanar, limit: tol,
-        detail: `worst vertex distance from its face's own plane: ${worstPlanar.toExponential(2)}${bentFaces ? `; ${bentFaces} faces bend more than ${tol.toExponential(1)}` : ''}`,
+        detail: /* internal */ `worst vertex distance from its face's own plane: ${worstPlanar.toExponential(2)}${bentFaces ? `; ${bentFaces} faces bend more than ${tol.toExponential(1)}` : ''}`,
     });
     if (withPlane > 0) {
         checks.push({
             id: 'declared-plane', status: worstDeclared <= tol ? 'pass' : 'fail', measured: worstDeclared, limit: tol,
-            detail: `worst vertex distance from the plane the file stores, over ${withPlane}/${faces.length} faces: ${worstDeclared.toExponential(2)}`,
+            detail: /* internal */ `worst vertex distance from the plane the file stores, over ${withPlane}/${faces.length} faces: ${worstDeclared.toExponential(2)}`,
         });
         checks.push({
             id: 'orientation', status: agree === 0 || disagree === 0 ? 'pass' : 'fail', measured: Math.min(agree, disagree), limit: 0,
-            detail: `${agree} outer loops wind with the stored normal, ${disagree} against it`,
+            detail: /* internal */ `${agree} outer loops wind with the stored normal, ${disagree} against it`,
         });
     } else {
-        checks.push({ id: 'declared-plane', status: 'info', detail: 'the format stores no plane per face; this check is unavailable' });
+        checks.push({ id: 'declared-plane', status: 'info', detail: /* internal */ 'the format stores no plane per face; this check is unavailable' });
     }
     checks.push({
         id: 'simple-loops', status: crossing === 0 ? 'pass' : 'fail', measured: crossing, limit: 0,
-        detail: `${crossing} loops cross themselves${skipped ? ` (${skipped} too long to test)` : ''}`,
+        detail: /* internal */ `${crossing} loops cross themselves${skipped ? ` (${skipped} too long to test)` : ''}`,
     });
     checks.push({
         id: 'holes-inside', status: holesOutside === 0 ? 'pass' : 'fail', measured: holesOutside, limit: 0,
-        detail: `${holesOutside} holes lie outside their face`,
+        detail: /* internal */ `${holesOutside} holes lie outside their face`,
     });
 
     // Surfaces: well formed, and through the source's own points.
@@ -435,7 +435,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
         }
         checks.push({
             id: 'surfaces', status: malformed + strays === 0 ? 'pass' : 'fail', measured: worstSample, limit: tol,
-            detail: `${surfaceRefs.length} NURBS faces; worst distance from the source's own points on them: ${worstSample.toExponential(2)}`
+            detail: /* internal */ `${surfaceRefs.length} NURBS faces; worst distance from the source's own points on them: ${worstSample.toExponential(2)}`
                 + `${malformed ? `; ${malformed} malformed` : ''}${strays ? `; ${strays} miss their points by more than ${tol.toExponential(1)}` : ''}`,
         });
     }
@@ -446,7 +446,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
         const faceCount = shellRefs.reduce((n, { h }) => n + h.faces.length, 0);
         checks.push({
             id: 'shells', status: failed.length ? 'fail' : 'pass', measured: failed.length, limit: 0,
-            detail: `${shellRefs.length} shells of ${faceCount} faces${failed.length ? `; ${failed.length} are not shells (e.g. ${failed.slice(0, 2).map((x) => `${x.ref}: ${x.why}`).join('; ')})` : ', each an oriented B-rep'}`,
+            detail: /* internal */ `${shellRefs.length} shells of ${faceCount} faces${failed.length ? `; ${failed.length} are not shells (e.g. ${failed.slice(0, 2).map((x) => `${x.ref}: ${x.why}`).join('; ')})` : ', each an oriented B-rep'}`,
         });
     }
 
@@ -455,7 +455,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
     const [minM, maxM] = opts.extentMeters;
     checks.push({
         id: 'extent', status: meters >= minM && meters <= maxM ? 'pass' : 'fail', measured: meters,
-        detail: `bounding diagonal ${meters.toPrecision(4)} m in the stated unit (${ir.units.unit}, ${ir.units.basis})`,
+        detail: /* internal */ `bounding diagonal ${meters.toPrecision(4)} m in the stated unit (${ir.units.unit}, ${ir.units.basis})`,
     });
 
     // Manifoldness per definition: reported, not judged.
@@ -476,7 +476,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
         const facesClosed = d.faces.length === 0 || [...uses.values()].every((u) => u === 2);
         if ((d.faces.length > 0 || (d.shells?.length ?? 0) > 0) && facesClosed && shellsClosed) closed++;
     }
-    checks.push({ id: 'manifold', status: 'info', measured: closed, detail: `${closed}/${ir.definitions.length} definitions are closed 2-manifold shells` });
+    checks.push({ id: 'manifold', status: 'info', measured: closed, detail: /* internal */ `${closed}/${ir.definitions.length} definitions are closed 2-manifold shells` });
 
     const notes = ir.notLoaded.filter((n) => !n.what.startsWith('unresolved'));
     if (notes.length) checks.push({ id: 'left-out', status: 'info', detail: notes.map((n) => `${n.count} ${n.what}`).join(', ') });
@@ -494,7 +494,7 @@ export function runOracle(value: unknown, options: OracleOptions = {}): OracleRe
         }
         checks.push({
             id: 'bad-faces', status: 'info', measured: bad.size, limit: Math.floor(opts.maxBadFaceFraction * allFaces),
-            detail: `${bad.size} of ${allFaces} faces failed a per-face check and are left out`,
+            detail: /* internal */ `${bad.size} of ${allFaces} faces failed a per-face check and are left out`,
         });
         return { pass: checks.every((c) => c.status !== 'fail'), checks, stats, badFaces: bad };
     }

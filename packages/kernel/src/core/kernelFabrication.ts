@@ -12,6 +12,7 @@
  * the public shapes and makes none of the host's choices.
  * @internal
  */
+import { say, sentences } from './messages/say';
 import type { Face, HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { Model } from './Model';
 import { meshOf } from './half-edge/ModelTable';
@@ -376,7 +377,7 @@ const grainOf = (g: GrainPlacement | undefined): GrainRadians | undefined =>
     (g === undefined || g === 'length' || g === 'width' ? g : { angle: g.degrees / DEGREES });
 
 function faceById(mesh: HalfEdgeMesh, faceId: string): Face | Refusal<FabricationRefusalCode> {
-    return mesh.faces.get(faceId) ?? refuse('unknown-face', `No face has the id ${faceId}.`);
+    return mesh.faces.get(faceId) ?? refuse('unknown-face', sentences(say('unknown-face', { face: faceId })));
 }
 
 /** Each piece's seams summarized, naming the piece across each run. */

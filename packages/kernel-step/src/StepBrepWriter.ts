@@ -530,7 +530,7 @@ class BrepWriter {
         const cells = radialEdgeOpsOrNull()?.radialCells(this.mesh) ?? null;
         if (!cells) {
             this.result.faces.skipped += faces.length;
-            bump(this.result.skipped, 'edge with more than two faces whose cells could not be read');
+            bump(this.result.skipped, /* internal */ 'edge with more than two faces whose cells could not be read');
             return this.done();
         }
         const inCell = new Set<Face>();

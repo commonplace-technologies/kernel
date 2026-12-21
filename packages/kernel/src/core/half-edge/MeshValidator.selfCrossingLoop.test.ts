@@ -21,6 +21,7 @@ import { applySolidEdgeFillet, planSolidEdgeFilletFor } from './SolidEdgeFillet'
 import { consistentArcs, reconcileArcs } from '../commands/CurveReconciler';
 import { draw, MeshHistory } from '../../kernel';
 import { meshVerbContext } from '../kernelApi';
+import { normalizeArcBasis } from './ArcBasis';
 
 const FIXTURE = join(__dirname, '..', '..', '..', '..', '..', 'test-models', 'kernel', 'verb-fuzz-tab-wall.json');
 
@@ -183,5 +184,43 @@ describe('validateMesh rule 8g: a single-loop face does not cross itself', () =>
             expect(made.ok).toBe(true);
             expect(selfCrossingOuterLoops(mesh)).toEqual([]);
         }
+    });
+    // (#861): a flat face whose two arcs bulge toward each other until
+    // each passes through the other (RuledExtrude's lens with its arcs
+    // turned inward) crossed itself, and no rule read two curved edges.
+    it('reports two arcs of one face that cross each other', () => {
+        const lens = (inward: boolean): HalfEdgeMesh => {
+            const mesh = new HalfEdgeMesh();
+            const faces = addPolygonPrismShell(mesh, [new Vector3(0, 0, 0), new Vector3(0, 2, 0), new Vector3(4, 2, 0), new Vector3(4, 0, 0)], 1);
+            // The prism's caps are flat `ruled` quads; the face a drawn outline closes is `planar`.
+            for (const f of faces) if (mesh.getFaceVertices(f).every((v) => v.position.z === 0)) f.surface = { kind: 'planar' };
+            const r = Math.sqrt(5);
+            // The arc through (ax, ay) and (bx, by) on the circle about (2, cy), the short way.
+            const bend = (ax: number, ay: number, bx: number, by: number, cy: number): void => {
+                const h = [...mesh.halfEdges.values()].find((e) =>
+                    e.twin!.vertex.position.distanceTo(new Vector3(ax, ay, 0)) < 1e-9 &&
+                    e.vertex.position.distanceTo(new Vector3(bx, by, 0)) < 1e-9)!;
+                const a0 = Math.atan2(ay - cy, ax - 2);
+                let sweep = Math.atan2(by - cy, bx - 2) - a0;
+                if (sweep > Math.PI) sweep -= 2 * Math.PI;
+                if (sweep < -Math.PI) sweep += 2 * Math.PI;
+                const arc = normalizeArcBasis({
+                    type: 'arc', center: new Vector3(2, cy, 0), normal: new Vector3(0, 0, 1),
+                    refAxis: new Vector3(1, 0, 0), radius: r, startAngle: a0, sweepAngle: sweep,
+                });
+                h.curve = arc;
+                h.twin!.curve = arc;
+            };
+            // Inward, the top arc dips to y = 0.764 and the bottom one rises to y = 1.236.
+            bend(0, 2, 4, 2, inward ? 3 : 1);
+            bend(4, 0, 0, 0, inward ? -1 : 1);
+            return mesh;
+        };
+        expect(selfCrossingOuterLoops(lens(false))).toEqual([]);
+        const errors = selfCrossingOuterLoops(lens(true));
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/crosses outer edge/);
+        expect(validateMesh(lens(true)).join('\n')).toMatch(/crosses outer edge/);
+        expect(validateMesh(lens(false)).join('\n')).not.toMatch(/crosses outer edge/);
     });
 });

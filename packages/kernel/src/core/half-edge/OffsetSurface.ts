@@ -169,7 +169,7 @@ export function offsetSurface(
     const faceScale = faceOuterScale(mesh, face);
     if (!(Math.abs(distance) > degenerateDistanceFloor(faceScale))) {
         throw new OffsetSurgeryFallback(
-            `degenerate distance ${distance}`,
+            /* internal */ `degenerate distance ${distance}`,
             'degenerate',
         );
     }
@@ -225,7 +225,7 @@ export function offsetSurface(
             && Math.abs(distance) >= minSafeAbsDistance - planeBand
         ) {
             throw new OffsetSurgeryFallback(
-                `inward distance ${Math.abs(distance).toFixed(6)} reaches ` +
+                /* internal */ `inward distance ${Math.abs(distance).toFixed(6)} reaches ` +
                 `or exceeds the closest opposing vertex's depth ` +
                 `(${minSafeAbsDistance.toFixed(6)}) — through-cut routing not in Phase 2a's scope`,
                 'through-cut',
@@ -259,7 +259,7 @@ export function offsetSurface(
         // pre-call state.
         plan.restore();
         throw new OffsetSurgeryFallback(
-            `post-translation mesh-validity failed (${errors.length} errors): ${errors[0]}`,
+            /* internal */ `post-translation mesh-validity failed (${errors.length} errors): ${errors[0]}`,
             'post-validation',
         );
     }
@@ -342,7 +342,7 @@ export interface FaceTranslation {
 export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTranslation {
     if (face.surface.kind === 'developable-bezier') {
         throw new OffsetSurgeryFallback(
-            'curved-host (developable-bezier) faces require (u, v)-trim work',
+            /* internal */ 'curved-host (developable-bezier) faces require (u, v)-trim work',
             'curved-host',
         );
     }
@@ -353,7 +353,7 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
     const strip = face.surface.kind === 'tangent-developable' ? face.surface : null;
     if (strip && !tangentDevelopableStandsOnWalls(mesh, face, offsetFaceNormal(mesh, face))) {
         throw new OffsetSurgeryFallback(
-            'curved-host (tangent-developable) faces move in place only on straight walls along their normal',
+            /* internal */ 'curved-host (tangent-developable) faces move in place only on straight walls along their normal',
             'curved-host',
         );
     }
@@ -366,7 +366,7 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
         // substrate fallback is the right route. The patch is a doubly-
         // curved face, NOT a candidate for vertex-only translation.
         throw new OffsetSurgeryFallback(
-            'curved-host (rational-bezier-bicubic-patch) faces require (u, v)-trim work',
+            /* internal */ 'curved-host (rational-bezier-bicubic-patch) faces require (u, v)-trim work',
             'curved-host',
         );
     }
@@ -381,7 +381,7 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
         // above; composer-substrate fallback is the right route for
         // doubly-curved hosts.
         throw new OffsetSurgeryFallback(
-            'curved-host (nurbs-surface-bicubic) faces require (u, v)-trim work',
+            /* internal */ 'curved-host (nurbs-surface-bicubic) faces require (u, v)-trim work',
             'curved-host',
         );
     }
@@ -394,7 +394,7 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
     // faces with holes via the swept-prism + Boolean path.
     if (face.innerLoops.length > 0) {
         throw new OffsetSurgeryFallback(
-            `face has ${face.innerLoops.length} inner loop(s); ` +
+            /* internal */ `face has ${face.innerLoops.length} inner loop(s); ` +
             `Phase 2a does not yet handle faces with holes (defer to composer-substrate)`,
             'has-holes',
         );
@@ -408,11 +408,11 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
     // only: a curved wire's positional metadata is not in the translate.
     const wireScan = collectFaceWires(mesh, face);
     if (wireScan.kind === 'unsupported') {
-        throw new OffsetSurgeryFallback(`the face carries wires a translate cannot move: ${wireScan.reason}`, 'face-wires');
+        throw new OffsetSurgeryFallback(/* internal */ `the face carries wires a translate cannot move: ${wireScan.reason}`, 'face-wires');
     }
     const carried = wireScan.kind === 'wires' ? [...wireScan.vertices] : [];
     if (wireScan.kind === 'wires' && wireScan.runs.some(({ run }) => run.some((h) => h.curve.type !== 'line'))) {
-        throw new OffsetSurgeryFallback('the face carries a curved wire, which a translate does not move', 'face-wires');
+        throw new OffsetSurgeryFallback(/* internal */ 'the face carries a curved wire, which a translate does not move', 'face-wires');
     }
 
     // Curved boundary edges. ArcCurve / Bézier variants carry positional
@@ -431,14 +431,14 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
     if (curved && !strip) {
         if (!planarCurvedBoundary(mesh, face)) {
             throw new OffsetSurgeryFallback(
-                `face's curved outer boundary does not lie in one plane (or carries a surface trim); ` +
+                /* internal */ `face's curved outer boundary does not lie in one plane (or carries a surface trim); ` +
                 `a translate cannot offset it. Composer-substrate fallback handles it via tessellation.`,
                 'curved-edges',
             );
         }
     } else if (!curved && verts.length < 3) {
         throw new OffsetSurgeryFallback(
-            `face has only ${verts.length} vertices on its outer loop`,
+            /* internal */ `face has only ${verts.length} vertices on its outer loop`,
             'few-vertices',
         );
     }
@@ -460,7 +460,7 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
     // can be far above 1e-12 on a large face.
     if (!isUnitLengthNormal(normal.lengthSq())) {
         throw new OffsetSurgeryFallback(
-            'face is degenerate (zero-area or collinear corners)',
+            /* internal */ 'face is degenerate (zero-area or collinear corners)',
             'face-degenerate',
         );
     }
@@ -474,7 +474,7 @@ export function planFaceTranslation(mesh: HalfEdgeMesh, face: Face): FaceTransla
     // fallback handles through-cut and other complex cases.
     if (isSubRegionFace(mesh, face)) {
         throw new OffsetSurgeryFallback(
-            `face's outer loop is shared with a coplanar parent face — ` +
+            /* internal */ `face's outer loop is shared with a coplanar parent face — ` +
             `sub-region surgery routes through the sub-region extrude path ` +
             `or the composer fallback`,
             'sub-region',
@@ -539,7 +539,7 @@ function planCurveTranslation(
             if (!c || c.type === 'line') continue;
             if (c.type === 'surface-trim') {
                 throw new OffsetSurgeryFallback(
-                    `face's outer loop has a 'surface-trim' edge; its (u, v) curve belongs to ` +
+                    /* internal */ `face's outer loop has a 'surface-trim' edge; its (u, v) curve belongs to ` +
                     `face ${c.hostFaceId} and cannot be translated`,
                     'curved-edges',
                 );
@@ -548,13 +548,13 @@ function planCurveTranslation(
                 // A row is a curve on its host surface: a rigid
                 // translate leaves it off the face it bounds.
                 throw new OffsetSurgeryFallback(
-                    `face's outer loop has a 'trim-rim' row edge; it lies on its host surface and cannot be translated`,
+                    /* internal */ `face's outer loop has a 'trim-rim' row edge; it lies on its host surface and cannot be translated`,
                     'curved-edges',
                 );
             }
             if (c.type === 'surface-intersection') {
                 throw new OffsetSurgeryFallback(
-                    `face's outer loop has a 'surface-intersection' edge; it is the curve two ` +
+                    /* internal */ `face's outer loop has a 'surface-intersection' edge; it is the curve two ` +
                     `surfaces share and does not survive one of them moving`,
                     'curved-edges',
                 );
@@ -562,7 +562,7 @@ function planCurveTranslation(
             const neighbor = h.face;
             if (neighbor && neighbor !== face && SELF_CONTAINED_SURFACE_KINDS.has(neighbor.surface.kind)) {
                 throw new OffsetSurgeryFallback(
-                    `a curved boundary edge borders a '${neighbor.surface.kind}' face whose ` +
+                    /* internal */ `a curved boundary edge borders a '${neighbor.surface.kind}' face whose ` +
                     `surface stores its own boundary geometry; a translate would strand it`,
                     'curved-edges',
                 );
