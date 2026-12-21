@@ -13,8 +13,11 @@
  *
  * An arc or ellipse is tested against the straight edges as the conic it
  * is (rule 8e's `conicCrossing`), so a re-fit arc that swings through a
- * straight side of its own face is reported; two curved edges, or a
- * curved edge of another kind, are not tested.
+ * straight side of its own face is reported. Two curved edges, of any
+ * kind, are tested against each other on the polylines they are drawn
+ * with (`curvesCross`), so a face whose two arcs bulge through each other
+ * is reported too (#861); a curved edge other than a conic is not tested
+ * against a straight one.
  *
  * `planar` faces only by default: a `ruled` face may cross itself, flat
  * or not (a loft whose corners are paired half a turn round is kept and
@@ -66,7 +69,7 @@ function alongLine(p: Vector3, q: Vector3, a: Vector3, b: Vector3, band: number)
     return off(p) <= band && off(q) <= band;
 }
 
-/** A conic edge as the polyline it is drawn with, or `null` when it cannot be read. */
+/** A curved edge as the polyline it is drawn with, or `null` when it cannot be read. */
 function densified(mesh: HalfEdgeMesh, e: HalfEdge): Vector3[] | null {
     try {
         const pts = tessellateHalfEdge(e, deviationOf(e), mesh);
@@ -99,13 +102,63 @@ function conicMeetsLine(eA: HalfEdge, pa: readonly Vector3[], eB: HalfEdge, pb: 
     return conicCrossing(eA, pa, eB, pb) ?? null;
 }
 
-/** Whether `p` lies within `pad` of the segment from `a` to `b`. */
-function nearSegment(p: Vector3, a: Vector3, b: Vector3, pad: number): boolean {
+/**
+ * Where two curved edges cross, read on the polylines they are drawn
+ * with: a point where a chord of `pa` crosses a chord of `pb` more than
+ * `pad` from every corner of either edge, with `pa` running more than
+ * `depth` (both edges' chord sag and `pad`) from `pb` on each side of it
+ * before it crosses again, reaches a corner it shares with `pb`, or ends.
+ * Chords cut inside a curve by its sag, so two curves that only touch (a
+ * cylinder's rim tangent to the rim of a hole in its cap, at a corner or
+ * not) have chords that cross in a thin sliver beside the touch; at a
+ * crossing (the lens of (#861): two arcs bulging toward each other until
+ * each passes through the other) `pa` swings well past `pb` on both sides.
+ */
+function curvesCross(pa: readonly Vector3[], pb: readonly Vector3[], corners: readonly Vector3[], pad: number, depth: number): Vector3 | null {
+    // Every chord crossing, as (chord of `pa`, fraction along it, point), in order along `pa`.
+    const hits: { x: number; t: number; at: Vector3 }[] = [];
+    for (let x = 0; x + 1 < pa.length; x++) {
+        const len = pa[x].distanceTo(pa[x + 1]);
+        for (let y = 0; y + 1 < pb.length; y++) {
+            const at = getSegmentIntersection(pa[x], pa[x + 1], pb[y], pb[y + 1]);
+            if (at) hits.push({ x, t: len > 0 ? pa[x].distanceTo(at) / len : 0, at });
+        }
+    }
+    if (hits.length === 0) return null;
+    hits.sort((p, q) => p.x - q.x || p.t - q.t);
+    const off = (p: Vector3): number => {
+        let d = Infinity;
+        for (let y = 0; y + 1 < pb.length; y++) d = Math.min(d, distanceToSegment(p, pb[y], pb[y + 1]));
+        return d;
+    };
+    // How far `pa` runs from `pb` at its points after chord `from` up to the end of chord `to`.
+    const swing = (from: number, to: number): number => {
+        let d = 0;
+        for (let k = from + 1; k <= to; k++) d = Math.max(d, off(pa[k]));
+        return d;
+    };
+    for (let k = 0; k < hits.length; k++) {
+        const { x, at } = hits[k];
+        if (corners.some((c) => c.distanceTo(at) <= pad)) continue;
+        const before = swing(k > 0 ? hits[k - 1].x : -1, x);
+        const after = swing(x, k + 1 < hits.length ? hits[k + 1].x : pa.length - 1);
+        if (before > depth && after > depth) return at;
+    }
+    return null;
+}
+
+/** The distance from `p` to the segment from `a` to `b`. */
+function distanceToSegment(p: Vector3, a: Vector3, b: Vector3): number {
     const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
     const apx = p.x - a.x, apy = p.y - a.y, apz = p.z - a.z;
     const len2 = abx * abx + aby * aby + abz * abz;
     const t = len2 > 0 ? Math.min(1, Math.max(0, (apx * abx + apy * aby + apz * abz) / len2)) : 0;
-    return hypot3(apx - t * abx, apy - t * aby, apz - t * abz) <= pad;
+    return hypot3(apx - t * abx, apy - t * aby, apz - t * abz);
+}
+
+/** Whether `p` lies within `pad` of the segment from `a` to `b`. */
+function nearSegment(p: Vector3, a: Vector3, b: Vector3, pad: number): boolean {
+    return distanceToSegment(p, a, b) <= pad;
 }
 
 /**
@@ -136,8 +189,10 @@ export function loopSelfCrossing(
         lo[i][1] > hi[j][1] || lo[j][1] > hi[i][1] ||
         lo[i][2] > hi[j][2] || lo[j][2] > hi[i][2];
     const conic = loop.map((e, i) => !straight[i] && (e.curve.type === 'arc' || e.curve.type === 'ellipse'));
-    // A conic edge's dense polyline and its box (its chord's box need not hold it).
-    const dense = loop.map((e, i) => (conic[i] ? densified(mesh, e) : null));
+    // A curved edge's dense polyline and its box (its chord's box need not hold it). A curved edge
+    // of a kind other than a conic is read only against other curved edges (`curvesCross`).
+    const dense = loop.map((e, i) => (straight[i] ? null : densified(mesh, e)));
+    const curvedOnly = loop.map((_, i) => !straight[i] && !conic[i]);
     for (let i = 0; i < loop.length; i++) {
         const d = dense[i];
         if (!d) continue;
@@ -151,8 +206,14 @@ export function loopSelfCrossing(
         const a0 = loop[i].twin!.vertex, a1 = loop[i].vertex;
         for (let j = i + 1; j < loop.length; j++) {
             if (!straight[j] && !dense[j]) continue;
-            if (!straight[i] && !straight[j]) continue; // two curved edges: not tested
+            if ((curvedOnly[i] && straight[j]) || (curvedOnly[j] && straight[i])) continue;
             const b0 = loop[j].twin!.vertex, b1 = loop[j].vertex;
+            if (!straight[i] && !straight[j]) {
+                const at = apart(i, j) ? null : curvesCross(dense[i]!, dense[j]!, [a0, a1, b0, b1].map((v) => v.position), pad,
+                    pad + deviationOf(loop[i]) + deviationOf(loop[j]));
+                if (at) return { first: loop[i], second: loop[j], at };
+                continue;
+            }
             const shared = a0 === b0 || a0 === b1 ? a0 : a1 === b0 || a1 === b1 ? a1 : null;
             // Two edges from one corner meet there; a straight edge and a conic from one corner meet the
             // conic again where the straight edge cuts its circle a second time (a corner slid round an

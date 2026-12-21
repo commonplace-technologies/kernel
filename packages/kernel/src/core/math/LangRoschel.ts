@@ -170,11 +170,11 @@ export function isLangRoschelDevelopable(
 ): LangRoschelResult {
     const aData = getCubicBezierControlsAndWeights(railA.curve);
     if (!aData) {
-        return { ok: false, reason: 'railA is not a Bezier edge' };
+        return { ok: false, reason: /* internal */ 'railA is not a Bezier edge' };
     }
     const bData = getCubicBezierControlsAndWeights(railB.curve);
     if (!bData) {
-        return { ok: false, reason: 'railB is not a Bezier edge' };
+        return { ok: false, reason: /* internal */ 'railB is not a Bezier edge' };
     }
     const A = aData.controls;
     const B = bData.controls;
@@ -194,13 +194,13 @@ export function isLangRoschelDevelopable(
             if (!(wA[j] > 0)) {
                 return {
                     ok: false,
-                    reason: `railA weight at index ${j} is non-positive (${wA[j]})`,
+                    reason: /* internal */ `railA weight at index ${j} is non-positive (${wA[j]})`,
                 };
             }
             if (!(wB[j] > 0)) {
                 return {
                     ok: false,
-                    reason: `railB weight at index ${j} is non-positive (${wB[j]})`,
+                    reason: /* internal */ `railB weight at index ${j} is non-positive (${wB[j]})`,
                 };
             }
         }
@@ -215,7 +215,7 @@ export function isLangRoschelDevelopable(
                 return {
                     ok: false,
                     reason:
-                        `weight-proportionality violation at j=${j}: ` +
+                        /* internal */ `weight-proportionality violation at j=${j}: ` +
                         `k_${j} = ${kj.toExponential(3)} differs from k_0 = ` +
                         `${kRef.toExponential(3)} by ${dev.toExponential(3)} > ` +
                         `tol ${tolerance.toExponential(3)}`,
@@ -238,7 +238,7 @@ export function isLangRoschelDevelopable(
         if (dMag < LANG_ROSCHEL_MIN_RULING) {
             return {
                 ok: false,
-                reason: `rung ${j} ruling is degenerate (length ${dMag.toExponential(3)})`,
+                reason: /* internal */ `rung ${j} ruling is degenerate (length ${dMag.toExponential(3)})`,
                 rungIndex: j,
                 worstRatio,
                 worstWeightDeviation: anyRational ? worstWeightDeviation : undefined,
@@ -247,7 +247,7 @@ export function isLangRoschelDevelopable(
         if (dp1Mag < LANG_ROSCHEL_MIN_RULING) {
             return {
                 ok: false,
-                reason: `rung ${j + 1} ruling is degenerate (length ${dp1Mag.toExponential(3)})`,
+                reason: /* internal */ `rung ${j + 1} ruling is degenerate (length ${dp1Mag.toExponential(3)})`,
                 rungIndex: j + 1,
                 worstRatio,
                 worstWeightDeviation: anyRational ? worstWeightDeviation : undefined,
@@ -268,7 +268,7 @@ export function isLangRoschelDevelopable(
         if (ratio > tolerance) {
             return {
                 ok: false,
-                reason: `rung ${j} ladder violation: ratio ${ratio.toExponential(3)} > tol ${tolerance.toExponential(3)}`,
+                reason: /* internal */ `rung ${j} ladder violation: ratio ${ratio.toExponential(3)} > tol ${tolerance.toExponential(3)}`,
                 rungIndex: j,
                 worstRatio,
                 worstWeightDeviation: anyRational ? worstWeightDeviation : undefined,
@@ -281,7 +281,7 @@ export function isLangRoschelDevelopable(
     if (!(twist <= tolerance)) {
         return {
             ok: false,
-            reason: `rulings twist: twist ratio ${twist.toExponential(3)} > tol ${tolerance.toExponential(3)}`,
+            reason: /* internal */ `rulings twist: twist ratio ${twist.toExponential(3)} > tol ${tolerance.toExponential(3)}`,
             worstRatio,
             worstTwistRatio: twist,
             worstWeightDeviation: anyRational ? worstWeightDeviation : undefined,

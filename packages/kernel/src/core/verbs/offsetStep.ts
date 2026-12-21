@@ -55,7 +55,7 @@ import type { OffsetParams } from './offsetVerb';
 import type { VerbNoticeSink } from './VerbNotice';
 import { VerbOperandError, activeMesh, definitionToEdit, type MeshVerbContext } from './VerbCore';
 import { hypot2, hypot3 } from '../math/hypot';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 /**
  * What an Offset step did: whether its undo step landed, and the selection
@@ -163,7 +163,7 @@ function verbEnv(ctx: MeshVerbContext, mesh: HalfEdgeMesh, notify: VerbNoticeSin
             const landed = ctx.commandManager.execute(command);
             const impl = commitImprintImplOrNull();
             if (landed && impl && lastStepOf(ctx.commandManager) === command) {
-                runCommitImprint(impl, ctx.commandManager, mesh, command, { name: command.name ?? 'Offset' }, { notify, formatDistance });
+                runCommitImprint(impl, ctx.commandManager, mesh, command, { name: command.name ?? sentences(say('step.offset')) }, { notify, formatDistance });
             }
             return landed;
         },

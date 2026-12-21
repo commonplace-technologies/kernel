@@ -4,6 +4,7 @@
  * `Fold Layers`. A refusal leaves the model unchanged.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import type { Point3 } from '../half-edge/KernelQuery';
 import { z } from 'zod';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -78,7 +79,7 @@ export function foldLayers(ctx: MeshVerbContext, params: FoldLayersParams, run?:
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: 'Fold Layers', codes: FOLD_LAYERS_CODES, mesh,
+        name: sentences(say('step.fold-layers')), codes: FOLD_LAYERS_CODES, mesh,
         // Run on a copy, so `canRun` refuses what the commit would, the model unchanged.
         check: () => {
             const m = activeMesh(ctx);
@@ -87,6 +88,6 @@ export function foldLayers(ctx: MeshVerbContext, params: FoldLayersParams, run?:
             return m;
         },
         // Checked on a copy above: a throw here is a fault, and puts the mesh back.
-        body: (_notify, m) => stateChangeStep(ctx.commandManager, m, 'Fold Layers', () => applyLayerFold(m, params)),
+        body: (_notify, m) => stateChangeStep(ctx.commandManager, m, sentences(say('step.fold-layers')), () => applyLayerFold(m, params)),
     }, run);
 }

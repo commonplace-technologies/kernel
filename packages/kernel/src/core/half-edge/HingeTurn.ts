@@ -256,7 +256,7 @@ function loopCopy(mesh: HalfEdgeMesh, face: Face, loop: HalfEdge): Face {
     const map = mesh.duplicateEntitiesMapped(new Set(ring.map((r) => r.vertex.id)));
     const halves = ring.map((r) => mesh.halfEdges.get(map.halfEdges.get(r.id) ?? ''));
     if (halves.some((c) => !c?.twin) || map.halfEdges.size !== 2 * ring.length) {
-        throw new HingeTurnRejection('another edge runs between two corners of the face, so its outline cannot be copied.');
+        throw new HingeTurnRejection(/* internal */ 'another edge runs between two corners of the face, so its outline cannot be copied.');
     }
     const copied = [...mesh.faces.values()].filter((f) => !before.has(f.id));
     // The copy of the outline runs as the face's loop does; the copy of a
@@ -454,7 +454,7 @@ export function turnSolidFaceOnEdge(
     // Typed, so the caller refuses with the reason (the command rolls
     // the mesh back) rather than failing raw.
     if (report.merges < edges) {
-        throw new HingeTurnRejection(loops > 1
+        throw new HingeTurnRejection(/* internal */ loops > 1
             ? 'the wedge did not join the solid all round the face and its holes.'
             : 'the wedge did not join the solid all round the face.');
     }

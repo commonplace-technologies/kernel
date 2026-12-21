@@ -183,9 +183,9 @@ export function buildBrepShell(mesh: HalfEdgeMesh, spec: BrepShellSpec): BrepShe
     for (let e = 0; e < ne; e++) {
         const { from, to } = spec.edges[e];
         if (!(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to >= 0 && from < nv && to < nv)) {
-            return { reason: 'bad-index', detail: `edge ${e} names a vertex that does not exist` };
+            return { reason: 'bad-index', detail: /* internal */ `edge ${e} names a vertex that does not exist` };
         }
-        if (from === to && !closesOnItself(spec.edges[e].curve)) return { reason: 'degenerate-edge', detail: `edge ${e} runs from a vertex to itself` };
+        if (from === to && !closesOnItself(spec.edges[e].curve)) return { reason: 'degenerate-edge', detail: /* internal */ `edge ${e} runs from a vertex to itself` };
     }
 
     // The face loops, as half-edge indices; each half-edge used at most once.
@@ -195,26 +195,26 @@ export function buildBrepShell(mesh: HalfEdgeMesh, spec: BrepShellSpec): BrepShe
     const loops: number[][][] = [];
     for (let f = 0; f < spec.faces.length; f++) {
         const face = spec.faces[f];
-        if (face.loops.length === 0) return { reason: 'loop-not-closed', detail: `face ${f} has no loop` };
+        if (face.loops.length === 0) return { reason: 'loop-not-closed', detail: /* internal */ `face ${f} has no loop` };
         const fl: number[][] = [];
         for (const loop of face.loops) {
             // One edge only when it closes on itself (a disc's circle).
             const single = loop.length === 1 && Number.isInteger(loop[0].edge) && loop[0].edge >= 0 && loop[0].edge < ne
                 && spec.edges[loop[0].edge].from === spec.edges[loop[0].edge].to;
-            if (loop.length < 2 && !single) return { reason: 'loop-not-closed', detail: `face ${f} has a loop of ${loop.length} edge` };
+            if (loop.length < 2 && !single) return { reason: 'loop-not-closed', detail: /* internal */ `face ${f} has a loop of ${loop.length} edge` };
             const hs: number[] = [];
             for (const u of loop) {
-                if (!(Number.isInteger(u.edge) && u.edge >= 0 && u.edge < ne)) return { reason: 'bad-index', detail: `face ${f} uses an edge that does not exist` };
+                if (!(Number.isInteger(u.edge) && u.edge >= 0 && u.edge < ne)) return { reason: 'bad-index', detail: /* internal */ `face ${f} uses an edge that does not exist` };
                 const h = 2 * u.edge + (u.reversed ? 1 : 0);
-                if (faceOf[h] !== -1) return { reason: 'half-edge-used-twice', detail: `edge ${u.edge} is run the same way twice (faces ${faceOf[h]} and ${f})` };
-                if (u.paramTrim && face.surface.kind !== 'trimmed-patch') return { reason: 'trim-off-trimmed-face', detail: `face ${f} gives a trim curve but is not a trimmed-patch` };
+                if (faceOf[h] !== -1) return { reason: 'half-edge-used-twice', detail: /* internal */ `edge ${u.edge} is run the same way twice (faces ${faceOf[h]} and ${f})` };
+                if (u.paramTrim && face.surface.kind !== 'trimmed-patch') return { reason: 'trim-off-trimmed-face', detail: /* internal */ `face ${f} gives a trim curve but is not a trimmed-patch` };
                 faceOf[h] = f;
                 if (u.paramTrim) trimOf.set(h, u.paramTrim);
                 hs.push(h);
             }
             for (let i = 0; i < hs.length; i++) {
                 const a = hs[i], b = hs[(i + 1) % hs.length];
-                if (dest(a) !== origin(b)) return { reason: 'loop-not-closed', detail: `face ${f}: edge ${a >> 1} does not end where edge ${b >> 1} starts` };
+                if (dest(a) !== origin(b)) return { reason: 'loop-not-closed', detail: /* internal */ `face ${f}: edge ${a >> 1} does not end where edge ${b >> 1} starts` };
                 next[a] = b;
             }
             fl.push(hs);
@@ -224,12 +224,12 @@ export function buildBrepShell(mesh: HalfEdgeMesh, spec: BrepShellSpec): BrepShe
             const curved = l.map((u) => !isStraight(spec.edges[u.edge].curve));
             const quad = face.loops.length === 1 && l.length === 4
                 && ((curved[0] && curved[2] && !curved[1] && !curved[3]) || (curved[1] && curved[3] && !curved[0] && !curved[2]));
-            if (!quad) return { reason: 'not-a-ruled-quad', detail: `face ${f} is to be ruled but its loop is not two rails and two straight edges` };
+            if (!quad) return { reason: 'not-a-ruled-quad', detail: /* internal */ `face ${f} is to be ruled but its loop is not two rails and two straight edges` };
         }
         if (face.tip) {
             const l = face.loops[0];
             const tip = face.loops.length === 1 && l.length === 3 && l.filter((u) => !isStraight(spec.edges[u.edge].curve)).length === 1;
-            if (!tip) return { reason: 'not-a-cone-tip', detail: `face ${f} is to be a cone tip but its loop is not a rim and two straight edges` };
+            if (!tip) return { reason: 'not-a-cone-tip', detail: /* internal */ `face ${f} is to be a cone tip but its loop is not a rim and two straight edges` };
         }
         loops.push(fl);
     }
@@ -238,13 +238,13 @@ export function buildBrepShell(mesh: HalfEdgeMesh, spec: BrepShellSpec): BrepShe
     const freeOut = new Map<number, number[]>();
     for (let h = 0; h < 2 * ne; h++) {
         if (faceOf[h] !== -1) continue;
-        if (faceOf[twin(h)] === -1) return { reason: 'unused-edge', detail: `edge ${h >> 1} has no face on either side` };
+        if (faceOf[twin(h)] === -1) return { reason: 'unused-edge', detail: /* internal */ `edge ${h >> 1} has no face on either side` };
         const v = origin(h);
         const list = freeOut.get(v);
         if (list) list.push(h); else freeOut.set(v, [h]);
     }
     for (const [v, out] of freeOut) {
-        if (out.length > 1) return { reason: 'pinched-opening', detail: `an opening passes through vertex ${v} ${out.length} times` };
+        if (out.length > 1) return { reason: 'pinched-opening', detail: /* internal */ `an opening passes through vertex ${v} ${out.length} times` };
     }
     for (let h = 0; h < 2 * ne; h++) {
         if (faceOf[h] !== -1) continue;
@@ -261,7 +261,7 @@ export function buildBrepShell(mesh: HalfEdgeMesh, spec: BrepShellSpec): BrepShe
     for (const [v, out] of outgoing) {
         let h = out[0], steps = 0;
         do { h = next[twin(h)]; steps++; } while (h !== out[0] && steps <= out.length);
-        if (steps !== out.length) return { reason: 'pinched-vertex', detail: `the faces at vertex ${v} form more than one fan` };
+        if (steps !== out.length) return { reason: 'pinched-vertex', detail: /* internal */ `the faces at vertex ${v} form more than one fan` };
     }
 
     // Build.

@@ -36,6 +36,8 @@ import { CIVIL_EN } from './en/civil';
 import { PUSH_EN } from './en/push';
 import { IFC_WHY_EN } from './en/ifcWhy';
 import { STEP_WHY_EN } from './en/stepWhy';
+import { STEPS_EN } from './en/steps';
+import { CORE_EN } from './en/core';
 
 /**
  * The English catalog.
@@ -61,6 +63,8 @@ export const MESSAGES_EN = {
     ...PUSH_EN,
     ...IFC_WHY_EN,
     ...STEP_WHY_EN,
+    ...STEPS_EN,
+    ...CORE_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
     'unsupported-geometry': {
         message: 'The component being edited holds no mesh, so there is nothing here to change.',

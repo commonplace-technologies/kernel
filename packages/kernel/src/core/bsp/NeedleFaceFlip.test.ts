@@ -4,6 +4,7 @@
  * crossed by the other solid is not cut, and the exact engine refuses
  * (`classify:seams-do-not-divide`). Flipped out against the triangle
  * across its long side (`NeedleFaceFlip.ts`), the cut is made exactly.
+ * A fan of needles is flipped out one needle at a time.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Box3, Vector3 } from '../math/linear';
@@ -69,6 +70,27 @@ function cubeWithNeedle(w: number): HalfEdgeMesh {
     ]);
 }
 
+/**
+ * A cube whose top holds a fan of three needles `w` wide round corner
+ * (1,1): rim points at a quarter, half and three quarters of the diagonal
+ * from (0,0), each `w` off it toward (1,0), every needle's long side
+ * running to (1,1) along the next one's (an STL's slit closed by a fan,
+ * Thingi10K 1505036). Only the outermost needle has a wide triangle
+ * across its long side; the next one has one once that is flipped.
+ */
+function cubeWithNeedleFan(w: number): HalfEdgeMesh {
+    const e = w / Math.SQRT2 / S;
+    const rim = (t: number): P => [t + e, t - e, 1];
+    const unit: P[] = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1], rim(0.25), rim(0.5), rim(0.75)];
+    const points = unit.map((p) => p.map((x) => x * S) as P);
+    return meshOf(points, [
+        [0, 3, 2, 1], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7],
+        [4, 8, 6], [8, 9, 6], [9, 10, 6],
+        [4, 5, 8], [8, 5, 9], [9, 5, 10], [10, 5, 6],
+        [4, 6, 7],
+    ]);
+}
+
 function box(min: P, max: P): HalfEdgeMesh {
     const m = new HalfEdgeMesh();
     addCuboidShell(m, { min: new Vector3(...min).multiplyScalar(S), max: new Vector3(...max).multiplyScalar(S) });
@@ -109,5 +131,37 @@ describe('a needle triangle narrower than the tolerance', () => {
     it('leaves a triangle wider than the tolerance as it is', () => {
         const a = cubeWithNeedle(0.5);
         expect(withOperandWeld([a, cutter()], () => flipNeedleTriangles(a, cutterBox(), toleranceContext.linear))).toBeNull();
+    });
+});
+
+describe('a fan of needles round one corner', () => {
+    const cutter = () => box([0.3, -0.5, 0.5], [0.7, 1.5, 1.5]);
+
+    it('is a valid solid, refused by the exact engine as it stands', () => {
+        const a = cubeWithNeedleFan(1e-5), b = cutter();
+        expect(validateMesh(a, '+1', { expectClosed: true })).toEqual([]);
+        const r = withOperandWeld([a, b], () => exactBoolean(a, b, 'difference'));
+        expect(r.kind === 'refused' && `${r.stage}:${r.reason}`).toBe('classify:seams-do-not-divide');
+    });
+
+    it('is flipped out a needle at a time, from the outside in, no point moved', () => {
+        const a = cubeWithNeedleFan(1e-5);
+        const flipped = withOperandWeld([a, cutter()], () => flipNeedleTriangles(a, cutterBox(), toleranceContext.linear));
+        expect(flipped).not.toBeNull();
+        if (!flipped) return;
+        expect(flipped.faces.size).toBe(a.faces.size);
+        expect([...flipped.vertices.values()].map((v) => v.position.toArray())).toEqual([...a.vertices.values()].map((v) => v.position.toArray()));
+        expect(validateMesh(flipped, '+1', { expectClosed: true })).toEqual([]);
+        // No needle is left: flipping again finds none.
+        expect(withOperandWeld([flipped, cutter()], () => flipNeedleTriangles(flipped, cutterBox(), toleranceContext.linear))).toBeNull();
+    });
+
+    it('is cut exactly once flipped, the cut-away volume taken', () => {
+        const r = meshDifference(cubeWithNeedleFan(1e-5), cutter(), { exactFirst: true });
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.engine?.used).toBe('exact');
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeMassProperties(r.mesh).volume).toBeCloseTo((1 - 0.4 * 0.5) * S ** 3, 3);
     });
 });

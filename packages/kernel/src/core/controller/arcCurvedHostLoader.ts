@@ -47,8 +47,8 @@ export function arcCurvedHostOrNull(): ArcCurvedHostModule | null {
 /**
  * The plan for an arc through three local points when they all lie on one
  * curved wall (see `ArcCurvedHost.planArcOnCurvedWall`); a fallback goes
- * to `notify` as a warning (`arc.curved-wall.<reason>`, the message
- * prefixed with `toolName`) and returns `null` (the 3D arc is drawn).
+ * to `notify` as a warning (`arc.curved-wall.<reason>`) and returns
+ * `null` (the 3D arc is drawn).
  * `null` too when the points are not on a curved wall, or the module has
  * not loaded.
  * @internal
@@ -58,7 +58,6 @@ export function planArcOnCurvedWall(
     start: Vector3,
     through: Vector3,
     end: Vector3,
-    toolName: string,
     notify: VerbNoticeSink,
 ): ArcOnCurvedWall | null {
     const mod = arcCurvedHostOrNull();
@@ -66,7 +65,7 @@ export function planArcOnCurvedWall(
     const plan = mod.planArcOnCurvedWall(mesh, start, through, end);
     if (!plan) return null;
     if (!plan.ok) {
-        notify({ level: 'warning', code: `arc.curved-wall.${plan.reason}`, message: `${toolName}: ${plan.message}` });
+        notify({ level: 'warning', code: `arc.curved-wall.${plan.reason}`, message: plan.message });
         return null;
     }
     return { module: mod, plan };

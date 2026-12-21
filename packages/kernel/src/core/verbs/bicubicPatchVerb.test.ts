@@ -53,7 +53,7 @@ describe('bicubic patch verb', () => {
         expect(isRationalBezierBicubicPatchFace(face.surface)).toBe(true);
         if (isRationalBezierBicubicPatchFace(face.surface)) expect(face.surface.weights[5]).toBe(2);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.recentSteps(10)).toEqual(['Bicubic patch']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Bicubic Patch']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });

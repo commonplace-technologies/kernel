@@ -428,14 +428,14 @@ export function classifyDevelopment(
         const a = railPoint(rails.railA, u);
         const b = railPoint(rails.railB, u);
         if (!isFiniteVec(a) || !isFiniteVec(b)) {
-            return degenerate('degenerate-rail', 'a rail evaluates to a non-finite point');
+            return degenerate('degenerate-rail', /* internal */ 'a rail evaluates to a non-finite point');
         }
         aPts.push(a);
         bPts.push(b);
     }
     const scale = scaleFor([...aPts, ...bPts]);
     if (!(scale > 0) || !Number.isFinite(scale)) {
-        return degenerate('degenerate-rail', 'the rails have no extent');
+        return degenerate('degenerate-rail', /* internal */ 'the rails have no extent');
     }
     const lenTol = rel * scale;
 
@@ -449,7 +449,7 @@ export function classifyDevelopment(
     const ws = us.map((_, i) => new Vector3().subVectors(bPts[i], aPts[i]));
     for (const w of ws) {
         if (w.length() <= lenTol) {
-            return degenerate('degenerate-ruling', 'the rails touch: a ruling has zero length');
+            return degenerate('degenerate-ruling', /* internal */ 'the rails touch: a ruling has zero length');
         }
     }
 
@@ -461,14 +461,14 @@ export function classifyDevelopment(
         const nLen = n.length();
         const oLen = normal.length();
         if (!(nLen > 0) || !(oLen > 0)) {
-            return degenerate('orientation-ambiguous', 'no surface normal at the outward reference');
+            return degenerate('orientation-ambiguous', /* internal */ 'no surface normal at the outward reference');
         }
         const cos = n.dot(normal) / (nLen * oLen);
         // A reference (nearly) tangent to the surface casts no vote.
         if (!(Math.abs(cos) > ORIENTATION_MIN_COS)) {
             return degenerate(
                 'orientation-ambiguous',
-                'the outward reference is not close to the surface normal',
+                /* internal */ 'the outward reference is not close to the surface normal',
             );
         }
         sigma = cos > 0 ? 1 : -1;
@@ -493,7 +493,7 @@ export function classifyDevelopment(
     let residual = 0;
     for (const u of interiorSamples()) {
         const r = torsalResidualAt(rails, u, scale);
-        if (!Number.isFinite(r)) return degenerate('degenerate-rail', 'torsal residual is non-finite');
+        if (!Number.isFinite(r)) return degenerate('degenerate-rail', /* internal */ 'torsal residual is non-finite');
         residual = Math.max(residual, r);
     }
     if (residual <= rel) {
@@ -795,20 +795,20 @@ export function checkDiscAdmissible(
         reason: 'wraps-band',
         detail: sentences(say('wraps-band#circle-too-large')),
     };
-    if (!(vc > 0 && vc < 1)) return exits('The center is not on the face.');
-    if (!dev.closed && !(uc > 0 && uc < 1)) return exits('The center is not on the face.');
+    if (!(vc > 0 && vc < 1)) return exits(sentences(say('exits-host-face#center-face')));
+    if (!dev.closed && !(uc > 0 && uc < 1)) return exits(sentences(say('exits-host-face#center-face')));
 
     if (dev.class === 'cylindrical') {
         const yc = vc * dev.height;
         if (!(yc - radius > margin && yc + radius < dev.height - margin)) {
-            return exits('The circle crosses the edge of the curved face.');
+            return exits(sentences(say('exits-host-face#crosses-edge')));
         }
         if (dev.closed) {
             if (!(2 * radius < (dev.period as number) - margin)) return wraps;
         } else {
             const xc = uc * dev.width;
             if (!(xc - radius > margin && xc + radius < dev.width - margin)) {
-                return exits('The circle crosses the edge of the curved face.');
+                return exits(sentences(say('exits-host-face#crosses-edge')));
             }
         }
         return { ok: true };
@@ -818,7 +818,7 @@ export function checkDiscAdmissible(
     const rhoMin = Math.min(dev.rhoA, dev.rhoB);
     const rhoMax = Math.max(dev.rhoA, dev.rhoB);
     if (!(rhoC - radius > rhoMin + margin && rhoC + radius < rhoMax - margin)) {
-        return exits('The circle crosses the edge of the curved face.');
+        return exits(sentences(say('exits-host-face#crosses-edge')));
     }
     // Work in the un-mirrored wedge [0, |k|]: distances are mirror-invariant.
     const sector = Math.abs(dev.phiRate);
@@ -830,7 +830,7 @@ export function checkDiscAdmissible(
     } else {
         const phiC = uc * sector;
         if (!(distanceToRay(rhoC, phiC, 0) > radius + margin && distanceToRay(rhoC, phiC, sector) > radius + margin)) {
-            return exits('The circle crosses the edge of the curved face.');
+            return exits(sentences(say('exits-host-face#crosses-edge')));
         }
     }
     return { ok: true };

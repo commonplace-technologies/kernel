@@ -340,7 +340,7 @@ export class BrepGeometry {
     surface(face: Face, why: (reason: string) => void): SurfaceGeom | null {
         if (this.surfaces.has(face)) {
             const hit = this.surfaces.get(face)!;
-            if (!hit) why('its surface was not written');
+            if (!hit) why(/* internal */ 'its surface was not written');
             return hit;
         }
         let out = this.computeSurface(face, why);
@@ -630,7 +630,7 @@ export class BrepGeometry {
         const s = face.surface;
         if (this.isFlat(face)) {
             const p = this.plane(face);
-            if (!p) why('degenerate flat face');
+            if (!p) why(/* internal */ 'degenerate flat face');
             return p;
         }
         // The parametric kinds: a mirror turns S_u × S_v against the outside.
@@ -655,7 +655,7 @@ export class BrepGeometry {
                 // degree-1 curves on the union of their breakpoints, so the
                 // surface is degree (1, 1): its bilinear strips.
                 const rails = ruledChainRails(this.mesh, face, s);
-                if (!rails) { why('ruled-chain whose rulings no longer fit its loop'); return null; }
+                if (!rails) { why(/* internal */ 'ruled-chain whose rulings no longer fit its loop'); return null; }
                 const knots = [...new Set([...rails.ta, ...rails.tb])].sort((x, y) => x - y);
                 const line = (pts: Vector3[], t: number[]): Nurbs => ({
                     degree: 1,
@@ -717,7 +717,7 @@ export class BrepGeometry {
             }
             case 'host-patch': {
                 const host = this.mesh.faces.get(s.hostFaceId);
-                if (!host || host === face) { why('host-patch whose host is missing'); return null; }
+                if (!host || host === face) { why(/* internal */ 'host-patch whose host is missing'); return null; }
                 const base = this.surface(host, why);
                 if (!base || s.offset === 0) return base;
                 // S + offset·N, N the unit S_u × S_v of the host's rail pair
@@ -732,7 +732,7 @@ export class BrepGeometry {
                 const lifted = pair ? offsetRailPair(pair, s.offset, TOLERANCES.railSurfaceIncidenceRel * this.extent(host)) : null;
                 if (!lifted) {
                     const chart = this.offsetChart(host, s.offset);
-                    if (!chart) { why('offset patch on a wall the kernel lifts no surface off'); return null; }
+                    if (!chart) { why(/* internal */ 'offset patch on a wall the kernel lifts no surface off'); return null; }
                     // Only the part of the chart the patch covers.
                     const { u0, u1, v0, v1 } = this.patchDomain(face, chart.at, chart.closed);
                     const fit = fitSurface((x, y) => chart.at(u0 + x * (u1 - u0), v0 + y * (v1 - v0)), this.localTolerance);

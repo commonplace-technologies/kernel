@@ -184,7 +184,7 @@ export function developHost(host: Face, access: RailAccess): HostDevelopment {
         return {
             ok: false,
             reason: 'host-kind-unsupported',
-            detail: `host face has surface kind '${host.surface.kind}', which has no rail pair`,
+            detail: /* internal */ `host face has surface kind '${host.surface.kind}', which has no rail pair`,
         };
     }
     const { railA, railB } = host.surface;
@@ -195,7 +195,7 @@ export function developHost(host: Face, access: RailAccess): HostDevelopment {
         if (c.ok) {
             if (a.kind !== 'arc' || b.kind !== 'arc') {
                 // Unreachable: the closed-form recognizers only fire on arcs.
-                return { ok: false, reason: 'development-deferred', detail: 'non-arc rails' };
+                return { ok: false, reason: 'development-deferred', detail: /* internal */ 'non-arc rails' };
             }
             return closedFormHost(c.development, a.arc, b.arc);
         }
@@ -307,11 +307,11 @@ function pointsAreFlat(pts: readonly Vector3[]): boolean {
 
 function torsalHost(host: Face, access: RailAccess): HostDevelopment {
     if (!hasRails(host.surface)) {
-        return { ok: false, reason: 'host-kind-unsupported', detail: 'no rail pair' };
+        return { ok: false, reason: 'host-kind-unsupported', detail: /* internal */ 'no rail pair' };
     }
     const { railA, railB } = host.surface;
     if (!isTorsalRailCurve(railA) || !isTorsalRailCurve(railB)) {
-        return { ok: false, reason: 'development-deferred', detail: 'the host rails are not curves the torsal development reads' };
+        return { ok: false, reason: 'development-deferred', detail: /* internal */ 'the host rails are not curves the torsal development reads' };
     }
     const key = railKey(railA) + '|' + railKey(railB);
     const hit = torsalCache.get(host);
@@ -322,7 +322,7 @@ function torsalHost(host: Face, access: RailAccess): HostDevelopment {
     // developed arc: one representation per circle.
     if (railPairIsFlat(railA, railB, access)) {
         const result: HostDevelopment = {
-            ok: false, reason: 'development-deferred', detail: 'the host is flat: a circle on it is a planar imprint',
+            ok: false, reason: 'development-deferred', detail: /* internal */ 'the host is flat: a circle on it is a planar imprint',
         };
         torsalCache.set(host, { key, result });
         return result;
@@ -379,7 +379,7 @@ export function developRailPairValue(rails: RailPairValue): HostDevelopment {
         const c = classifyDevelopmentCached({ railA: a, railB: b });
         if (c.ok) {
             if (a.kind !== 'arc' || b.kind !== 'arc') {
-                return { ok: false, reason: 'development-deferred', detail: 'non-arc rails' };
+                return { ok: false, reason: 'development-deferred', detail: /* internal */ 'non-arc rails' };
             }
             return closedFormHost(c.development, a.arc, b.arc);
         }
@@ -389,11 +389,11 @@ export function developRailPairValue(rails: RailPairValue): HostDevelopment {
     const torsalKind = (c: RailCurveValue) => c.type === 'arc' || c.type === 'segment' || c.type === 'bezier-cubic'
         || c.type === 'bezier-general' || c.type === 'rational-bezier-cubic' || c.type === 'trim-rim';
     if (!torsalKind(rails.railA) || !torsalKind(rails.railB)) {
-        return { ok: false, reason: 'development-deferred', detail: 'the host rails are not curves the torsal development reads' };
+        return { ok: false, reason: 'development-deferred', detail: /* internal */ 'the host rails are not curves the torsal development reads' };
     }
     const us = Array.from({ length: 17 }, (_, i) => i / 16);
     if (pointsAreFlat([...us.map((u) => railPoint(rails.railA, u)), ...us.map((u) => railPoint(rails.railB, 1 - u))])) {
-        return { ok: false, reason: 'development-deferred', detail: 'the host is flat: a circle on it is a planar imprint' };
+        return { ok: false, reason: 'development-deferred', detail: /* internal */ 'the host is flat: a circle on it is a planar imprint' };
     }
     const closed = railPairIsClosed(rails, TOLERANCES.railSurfaceIncidenceRel * railPairScale(rails));
     return torsalResult(developTorsal(
@@ -522,7 +522,7 @@ export function developedArcPoints(
     if (isGeodesicCircleTrim(trim)) return geodesicCirclePoints(trim, host, access, ts);
     const hd = resolveDevelopment(trim, host, access);
     const dev = hd.development;
-    if (!hasRails(host.surface)) throw new SurfaceTrimUnresolved('host-has-no-rails', trim.hostFaceId, 'no rails');
+    if (!hasRails(host.surface)) throw new SurfaceTrimUnresolved('host-has-no-rails', trim.hostFaceId, /* internal */ 'no rails');
     const uvs: Array<{ u: number; v: number }> = [];
     for (const t of ts) {
         const uv = developedArcUV(dev, trim.uvCurve, t);
@@ -530,7 +530,7 @@ export function developedArcPoints(
             throw new SurfaceTrimUnresolved(
                 'host-not-developable',
                 trim.hostFaceId,
-                `developed-arc sample t=${t} has no pre-image (it reaches the cone's apex)`,
+                /* internal */ `developed-arc sample t=${t} has no pre-image (it reaches the cone's apex)`,
             );
         }
         uvs.push({ u: canonicalU(dev, uv.u), v: uv.v });
@@ -599,7 +599,7 @@ export function developedArcUVSamples(
     for (let i = 0; i < n; i++) {
         const uv = developedArcUV(hd.development, trim.uvCurve, i / (n - 1));
         if (!uv) {
-            throw new SurfaceTrimUnresolved('host-not-developable', trim.hostFaceId, 'a ring sample has no pre-image');
+            throw new SurfaceTrimUnresolved('host-not-developable', trim.hostFaceId, /* internal */ 'a ring sample has no pre-image');
         }
         out.push([uv.u, uv.v]);
     }
@@ -629,7 +629,7 @@ export function developedArcUVAt(
     for (const t of ts) {
         const uv = developedArcUV(hd.development, trim.uvCurve, t);
         if (!uv) {
-            throw new SurfaceTrimUnresolved('host-not-developable', trim.hostFaceId, 'a ring sample has no pre-image');
+            throw new SurfaceTrimUnresolved('host-not-developable', trim.hostFaceId, /* internal */ 'a ring sample has no pre-image');
         }
         out.push([uv.u, uv.v]);
     }
@@ -673,7 +673,7 @@ export function hostSurfaceView(host: Face, access: RailAccess): HostSurfaceView
  */
 export function developSurfaceTrimHost(host: Face): HostDevelopment {
     if (!hasRails(host.surface)) {
-        return { ok: false, reason: 'host-kind-unsupported', detail: `surface kind '${host.surface.kind}' has no rail pair` };
+        return { ok: false, reason: 'host-kind-unsupported', detail: /* internal */ `surface kind '${host.surface.kind}' has no rail pair` };
     }
     return developHost(host, RAIL_ACCESS);
 }

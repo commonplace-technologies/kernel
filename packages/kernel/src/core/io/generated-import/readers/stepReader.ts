@@ -485,7 +485,7 @@ function tessellatedTriangles(g: StepGeometry, e: StepEntity): Vec3[][] {
     if (TESSELLATED_FACES.includes(e.type)) return triangulated(g, e);
     const out: Vec3[][] = [];
     for (const it of listOf(e.args[1])) {
-        const f = g.entity(it, 'tessellated item');
+        const f = g.entity(it, /* internal */ 'tessellated item');
         if (!TESSELLATED_FACES.includes(f.type)) throw new StepUnsupported(f.type, sentences(say('step-why.tessellated-item-not-read')));
         out.push(...triangulated(g, f));
     }

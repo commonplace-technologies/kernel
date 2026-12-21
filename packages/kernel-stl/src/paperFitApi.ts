@@ -10,7 +10,7 @@ import { checkSimplifyOptions, type SimplifyMeshOptions } from './simplifyMeshAp
 import type { Developable } from './paper/paperSurface';
 import { cross, len, perpendicular, scale, type V3 } from './stlMath';
 import type { Model } from '@commonplace-technologies/kernel/step-support';
-import { modelOf } from '@commonplace-technologies/kernel/step-support';
+import { modelOf, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { toDegrees } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
@@ -252,7 +252,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     const index = new Map<string, number>(), at: number[] = [], pos: number[] = [];
     for (let i = 0; i < patch.points.length; i++) {
         const p = patch.points[i];
-        if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return refuse(`Point ${i} is not finite.`);
+        if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return refuse(sentences(say('invalid-mesh#point-not-finite', { index: i })));
         const key = `${p.x},${p.y},${p.z}`;
         let j = index.get(key);
         if (j === undefined) { j = pos.length / 3; index.set(key, j); pos.push(p.x, p.y, p.z); }
@@ -260,11 +260,11 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     }
     const tri: number[] = [];
     for (const t of patch.triangles) {
-        for (const k of t) if (!(Number.isInteger(k) && k >= 0 && k < at.length)) return refuse(`Triangle index ${k} is outside the points.`);
+        for (const k of t) if (!(Number.isInteger(k) && k >= 0 && k < at.length)) return refuse(sentences(say('invalid-mesh#triangle-index', { index: String(k) })));
         tri.push(at[t[0]], at[t[1]], at[t[2]]);
     }
     const seamCost = options.seamCost ? Float64Array.from(options.seamCost) : undefined;
-    if (seamCost && seamCost.length !== tri.length) return refuse(`seamCost has ${seamCost.length} entries; the mesh has ${tri.length} triangle sides.`);
+    if (seamCost && seamCost.length !== tri.length) return refuse(sentences(say('invalid-mesh#seam-cost', { given: seamCost.length, sides: tri.length })));
     const sharpAngle = options.sharpDegrees ?? 30;
     const welded = { pos: Float64Array.from(pos), tri: Uint32Array.from(tri) };
     const simplified = options.simplify ? simplifyTriMesh(welded, { ...options.simplify, sharpAngle }) : null;

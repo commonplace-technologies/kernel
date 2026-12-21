@@ -96,9 +96,10 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
     const f = (r1 === 0 ? 0 : L / r1) - k0L;
     const zero = { kind: 'length' as const, length: 0 };
     // A clothoid or a cubic parabola with one radius at both ends has no
-    // transition to make (the cubic's mapping below would otherwise read a
-    // curve of one radius as a straight leading into it).
-    if ((h.kind === 'CLOTHOID' && f === 0) || (h.kind === 'CUBIC' && r0 === r1 && r0 !== 0)) throw civilRefusal('bad-input', say('civil.constant-radius', { segment: i }), i);
+    // transition to make: it is read as the arc (or straight) it must be,
+    // and the alignment's ledger says so (`transitionReadAs`).
+    const readAs = transitionReadAs(h);
+    if (readAs) return horizontalCurveSegments({ ...h, kind: readAs }, i, cant);
     switch (h.kind) {
         case 'LINE':
             return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'line', point: [0, 0], direction: [1, 0] } }];
@@ -165,6 +166,22 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
         default:
             throw civilRefusal('unknown-kind', say('civil.unknown-kind', { part: 'horizontal', segment: i, kind: (h as { kind: string }).kind }), i);
     }
+}
+
+/**
+ * What a transition with one radius at both ends is read as: a clothoid's
+ * curvature changes linearly with its length and a cubic parabola's with
+ * x, so neither holds one radius over a length. Such a segment is read as
+ * a circular arc of that radius, or a straight where both radii are
+ * infinite; `null` for any other segment.
+ *
+ * @internal
+ */
+export function transitionReadAs(h: HorizontalSegment): 'CIRCULARARC' | 'LINE' | null {
+    if (h.kind !== 'CLOTHOID' && h.kind !== 'CUBIC') return null;
+    const r0 = h.startRadius ?? 0, r1 = h.endRadius ?? 0;
+    if (r0 !== r1) return null;
+    return r0 === 0 ? 'LINE' : 'CIRCULARARC';
 }
 
 /**
