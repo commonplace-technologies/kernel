@@ -64,9 +64,9 @@ export const CIVIL_EN = {
         params: { segment: 'number' },
     },
     'civil.constant-radius': {
-        message: 'Segment {$segment :integer} is a transition, but its radius is the same at both ends.',
-        note: "segment: the segment's index, counted from 0.",
-        params: { segment: 'number' },
+        message: '.input {$as :string} .match $as arc {{Segment {$segment :integer} is a {$named} with the same radius at both ends, so it was read as a circular arc of that radius.}} * {{Segment {$segment :integer} is a {$named} that is straight at both ends, so it was read as a straight line.}}',
+        note: "segment: the segment's index, counted from 0. named: the kind the file names, clothoid or cubic parabola. as: arc or line, what it was read as.",
+        params: { segment: 'number', named: 'text', as: 'text' },
     },
     'civil.arc-no-radius': {
         message: 'Segment {$segment :integer} is a circular arc with no radius.',
