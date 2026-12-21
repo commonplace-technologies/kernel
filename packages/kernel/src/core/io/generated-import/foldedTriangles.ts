@@ -854,9 +854,12 @@ function flipsClean(
 
 /**
  * A cap among the folded pair `t`, `o`: a triangle of the pair whose tip
- * lies on its base edge, within `planeTol` of it and strictly between its
- * ends (a point of a noisy outline the weld left beside the edge it lies
- * on, so the cap stands on the edge inside out). It is mended by removing
+ * lies on its base edge, within `planeTol` of it or within the planarity
+ * angle (`PLANARITY_REL`) of it seen from each end, and strictly between
+ * its ends (a point of a noisy outline the weld left beside the edge it
+ * lies on, so the cap stands on the edge inside out; or a tip a writer
+ * left a few thousandths of a degree off the edge where two walls meet,
+ * Thingi10K 45138). It is mended by removing
  * the cap and splitting the triangle across its base at the tip: the
  * tip's two sides then pair with that triangle's two halves, and the soup
  * stays closed. Returns the cap and the split (`q p w` across the base
@@ -876,7 +879,11 @@ function capOf(
         const len = Math.sqrt(len2);
         if (t * len <= planeTol || (1 - t) * len <= planeTol) continue;
         const dx = wx - t * ex, dy = wy - t * ey, dz = wz - t * ez;
-        if (hypot3(dx, dy, dz) > planeTol) continue;
+        // On the base: within `planeTol` of it, or within the planarity
+        // angle of it seen from either end, so the triangle split at the
+        // tip bends by less than rule 20 reads as flat.
+        const off = hypot3(dx, dy, dz);
+        if (off > planeTol && off > PLANARITY_REL * Math.min(t, 1 - t) * len) continue;
         const x = byEdge.get(q * n + p);
         if (x === undefined || x === cap || blocked(x)) continue;
         let w = -1;
