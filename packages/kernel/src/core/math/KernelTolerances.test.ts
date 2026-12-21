@@ -13,7 +13,7 @@
  *     is looser than signed-volume; min-weight is the loosest "divide-by-
  *     zero" floor below everything else.
  *
- *  3. **Ratchet.** No file under `src/core` may hold more tolerance
+ *  3. **Ratchet.** No file in the ratchet's scope may hold more tolerance
  *     literals than `eslint-rules/tolerance-literals.json` gives it, and
  *     the list shrinks as they go (plan 041 P0).
  *     ADR-041 commits to the kernel migrating *toward* the table over

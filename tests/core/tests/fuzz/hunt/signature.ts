@@ -110,7 +110,7 @@ export function ruleOf(messages: string[]): string | undefined {
 const HARNESS_FILE = /\/tests\/fuzz\/|\/node_modules\/|node:internal|\/vitest\//;
 
 /**
- * The first stack frame in kernel source (`src/core`, test harness left
+ * The first stack frame in kernel source (a package's `src/`, or `src/core/` where a host keeps the kernel; test harness left
  * out), as `function@File.ts`; empty when there is none.
  * @internal
  */
@@ -120,7 +120,7 @@ export function topKernelFrame(stack: string | undefined): string {
         const m = /^\s*at\s+(?:(.+?)\s+\()?(.+?):\d+:\d+\)?\s*$/.exec(line);
         if (!m) continue;
         const file = m[2];
-        if (!/\/src\/core\//.test(file) || HARNESS_FILE.test(file)) continue;
+        if (!/\/packages\/kernel[\w-]*\/src\/|\/src\/core\//.test(file) || HARNESS_FILE.test(file)) continue;
         const base = file.slice(file.lastIndexOf('/') + 1);
         const fn = (m[1] ?? '<anonymous>').replace(/^(?:async\s+|new\s+)/, '').replace(/^Object\./, '');
         return `${fn}@${base}`;

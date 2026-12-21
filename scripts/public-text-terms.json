@@ -86,7 +86,7 @@
     "^lib\\.[\\w.]+\\.d\\.ts$",
     "^(monaco-editor|three)/",
     "\\.host\\.json$",
-    "^src/core/half-edge/Example\\.ts$",
+    "^packages/kernel/src/core/half-edge/Example\\.ts$",
     "^(\\./)?bin\\.js$",
     "^dist-kernel-mcp/",
     "^(model|scene|claude_desktop_config)\\.json$",
@@ -101,6 +101,7 @@
     "^package-lock\\.json$",
     "^scripts/public-text-terms\\.json$",
     "^scripts/check-public-text\\.mjs$",
-    "^test-models/corpus/[^/]+/(manifest|record)\\.json$", "^config/test-durations\\.json$", "^scripts/kernel/clean-install\\.mjs$"
+    "^test-models/corpus/[^/]+/(manifest|record)\\.json$", "^config/test-durations\\.json$", "^scripts/kernel/clean-install\\.mjs$",
+    "^scripts/kernel/workspace-move\\.mjs$"
   ]
 }
