@@ -269,6 +269,8 @@ export interface BooleanOptions {
      * `non-manifold-result`, `tolerance-over-cap`) keeps its own reason.
      */
     readonly exactOnly?: boolean;
+    /** The farthest a sheet edge moves to join a result edge (`CarryOptions.joinWithin`); the chord when unset. */
+    readonly sheetJoinWithin?: number;
 }
 
 /**
@@ -783,7 +785,7 @@ function booleanOnShells(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, option
     const carried: CarriedSheets[] = [];
     if (pa) carried.push({ split: pa, cut: cutBy(bShells) });
     if (pb && op !== 'difference') carried.push({ split: pb, cut: cutBy(aShells) });
-    const { mesh, attached, loose } = carrySheetsOntoResult(r.mesh, carried);
+    const { mesh, attached, loose } = carrySheetsOntoResult(r.mesh, carried, { joinWithin: options?.sheetJoinWithin });
     return r.engine
         ? { ok: true, mesh, sheets: { attached, loose }, engine: r.engine }
         : { ok: true, mesh, sheets: { attached, loose } };
