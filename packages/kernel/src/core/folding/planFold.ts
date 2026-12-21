@@ -488,6 +488,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     let contact: PanelContact | null = null;
     if (request.contact !== 'pass') {
         const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
+        c.exactSweep = request.contact === 'slip';
         if (!c.trivial) {
             c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
             blocked = (x) => { const b = c.step(x); if (b) (globalThis as any).__slipMet = c.touchingFaceIds().map((id) => sheet.panelIds.indexOf(id)); return b; };

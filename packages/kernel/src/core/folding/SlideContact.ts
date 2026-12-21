@@ -38,7 +38,7 @@ export function slipLog(...a: unknown[]): void { if (process.env.SLIDE_DEBUG) ap
  * @internal
  */
 export interface SlideRow {
-    readonly kind: 0 | 1;
+    readonly kind: 0 | 1 | 2;
     readonly v: readonly [number, number, number, number];
     readonly side: number;
     readonly key: number;
@@ -68,6 +68,8 @@ export class SlideContact {
     private readonly edgeNear: Set<number>[];
     private readonly edgePanels: number[][];
     private readonly restPos: ArrayLike<number>;
+    /** Each vertex's neighbors along panel sides. */
+    private readonly sideOf: Set<number>[];
     private readonly loops: number[][];
     /** Each vertex's panels. */
     private own: number[][] = [];
@@ -129,6 +131,8 @@ export class SlideContact {
             }
         });
         this.edges = Int32Array.from(edges);
+        this.sideOf = Array.from({ length: this.nv }, () => new Set<number>());
+        for (let e = 0; e < edges.length; e += 2) { this.sideOf[edges[e]].add(edges[e + 1]); this.sideOf[edges[e + 1]].add(edges[e]); }
     }
 
     /**
@@ -141,7 +145,7 @@ export class SlideContact {
         let added = 0;
         const g = new Float64Array(12);
         const dbg = process.env.SLIDE_DEBUG ? [] as string[] : null;
-        const consider = (kind: 0 | 1, v: [number, number, number, number], key: number, excluded = false) => {
+        const consider = (kind: 0 | 1 | 2, v: [number, number, number, number], key: number, excluded = false) => {
             if (held.has(key)) return;
             if (dbg) {
                 const a0 = distance(kind, v, x0, g), a1 = distance(kind, v, x1, g);
@@ -149,7 +153,7 @@ export class SlideContact {
             }
             if (excluded) return;
             const f0 = distance(kind, v, x0, g);
-            const side = Math.abs(f0.d) > this.gap ? Math.sign(f0.d) : this.sides.get(key) ?? (process.env.SLIP_ORDER ? this.ordered(kind, v, x0) : 0);
+            const side = Math.abs(f0.d) > this.gap / 100 ? Math.sign(f0.d) : this.sides.get(key) ?? (process.env.SLIP_ORDER ? this.ordered(kind, v, x0) : 0);
             if (!side) return;
             const f1 = distance(kind, v, x1, g);
             if (side * f1.d >= this.gap) return;
@@ -172,7 +176,13 @@ export class SlideContact {
             for (let t = 0; t < nt; t++) {
                 const tv = [this.tris[t * 3], this.tris[t * 3 + 1], this.tris[t * 3 + 2]];
                 if (tv.includes(v)) continue;
-                consider(0, [v, tv[0], tv[1], tv[2]], v * nt + t, this.near[v].has(this.triPanel[t]));
+                const excluded = this.near[v].has(this.triPanel[t]);
+                consider(0, [v, tv[0], tv[1], tv[2]], v * nt + t, excluded);
+                // Panels that share a corner turn through each other about it: v against the wedge at a corner it shares a side with.
+                for (let c = 0; c < 3; c++) {
+                    if (!this.sideOf[v].has(tv[c])) continue;
+                    consider(2, [v, tv[c], tv[(c + 1) % 3], tv[(c + 2) % 3]], this.nv * nt + v * nt * 3 + t * 3 + c, excluded);
+                }
             }
         }
         const ne = this.edges.length / 2;
@@ -213,7 +223,7 @@ export class SlideContact {
     }
 
     /** Phase 0 stand-in for a stated over/under: the lower-numbered panel lies in front of the other. */
-    private ordered(kind: 0 | 1, v: readonly number[], x: Float64Array): number {
+    private ordered(kind: 0 | 1 | 2, v: readonly number[], x: Float64Array): number {
         const g = new Float64Array(12);
         if (kind === 0) {
             // Vertex v[0] against a triangle of panel q, whose normal the distance is measured along.
@@ -289,9 +299,9 @@ export class SlideContact {
  * the pair meets (least barycentric weight, or least of the closest
  * points' parameters from either end).
  */
-function distance(kind: 0 | 1, v: readonly number[], x: Float64Array, g: Float64Array): { d: number; inside: number } {
+function distance(kind: 0 | 1 | 2, v: readonly number[], x: Float64Array, g: Float64Array): { d: number; inside: number } {
     g.fill(0);
-    if (kind === 0) {
+    if (kind !== 1) {
         const p = v[0] * 3, a = v[1] * 3, b = v[2] * 3, c = v[3] * 3;
         const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2];
         const wx = x[c] - x[a], wy = x[c + 1] - x[a + 1], wz = x[c + 2] - x[a + 2];
@@ -309,7 +319,8 @@ function distance(kind: 0 | 1, v: readonly number[], x: Float64Array, g: Float64
         const wb = (qu * ww - qw * uw) / det, wc = (qw * uu - qu * uw) / det, wa = 1 - wb - wc;
         const ws = [1, -wa, -wb, -wc];
         for (let s = 0; s < 4; s++) { g[s * 3] = ws[s] * nx; g[s * 3 + 1] = ws[s] * ny; g[s * 3 + 2] = ws[s] * nz; }
-        return { d, inside: Math.min(wa, wb, wc) };
+        // Kind 2: the triangle's first corner is a corner the vertex shares a side with; it meets anywhere in the wedge there.
+        return { d, inside: kind === 2 ? Math.min(wb, wc) : Math.min(wa, wb, wc) };
     }
     const p = v[0] * 3, q = v[1] * 3, r = v[2] * 3, t = v[3] * 3;
     const ux = x[q] - x[p], uy = x[q + 1] - x[p + 1], uz = x[q + 2] - x[p + 2];

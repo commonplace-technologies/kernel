@@ -35,9 +35,10 @@
 import earcut from 'earcut';
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH, FOLD_CONTACT_THROUGH_REST } from '../math/tolerances/folding';
-import { sideOf, sweepSide, triangleNormal } from './ContactSweep';
+import { meetDuring, sideOf, sweepSide, triangleNormal } from './ContactSweep';
 import type { PlateBodies } from './PlateContact';
 import { hypot3 } from '../math/hypot';
+import { slipLog } from './SlideContact';
 
 /**
  * The rest of the model a sheet may meet as it folds: one entry per face,
@@ -579,8 +580,13 @@ export class PanelContact {
         const before = this.resting.size ? this.resting.get(key) ?? 0 : 0;
         const v = sweepSide(a0, a1, b0, b1, this.gap, before, this.rest);
         if (v.resting) this.nextResting.set(key, v.resting);
+        // Sliding: a triangle that went round the other's edge has not met it.
+        if (v.through && this.exactSweep && !before && !meetDuring(a0, a1, b0, b1, this.gap)) return false;
         return v.through;
     }
+
+    /** Read a step's sweep exactly ({@link meetDuring}) rather than conservatively: a fold that slips needs it. */
+    exactSweep = false;
 
     /**
      * The self pairs whose boxes may meet (each box with its box at the
@@ -672,11 +678,12 @@ export class PanelContact {
             const A1 = ta.subarray(i, i + 9);
             for (let j = 0; j < tb.length; j += 9) {
                 const B1 = tb.subarray(j, j + 9);
-                if (trianglesCross(A1, B1, gap, rest, snap)) return true;
+                if (trianglesCross(A1, B1, gap, rest, snap)) { slipLog('PC end', a, b); return true; }
                 if (!swept) continue;
                 const A0 = pa!.subarray(i, i + 9), B0 = pb!.subarray(j, j + 9);
                 const key = this.restKey(k, i / 9, j / 9);
-                if (this.swept(A0, A1, B0, B1, key) || this.swept(B0, B1, A0, A1, key + 1)) return true;
+                if (this.swept(A0, A1, B0, B1, key)) { slipLog('PC sweep', a, 'through', b, 'resting', this.resting.get(key) ?? 0); return true; }
+                if (this.swept(B0, B1, A0, A1, key + 1)) { slipLog('PC sweep', b, 'through', a, 'resting', this.resting.get(key + 1) ?? 0); return true; }
             }
         }
         return false;

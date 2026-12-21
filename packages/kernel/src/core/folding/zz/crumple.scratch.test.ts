@@ -5,6 +5,11 @@ import { Vector3 } from '../../math/linear';
 import { setMeshPostconditionGate } from '../../commands/MeshPostconditionGate';
 import { HalfEdgeMesh } from '../../half-edge/HalfEdgeMesh';
 import { fold } from '../../verbs/foldVerb';
+import { kernelQuery } from '../../half-edge/KernelQuery';
+import { activeMesh } from '../../verbs/VerbCore';
+import { readFoldSheet } from '../FoldSheet';
+import { PanelContact } from '../PanelContact';
+import { validateMesh } from '../../half-edge/MeshValidator';
 import { slipLog } from '../SlideContact';
 import '../../arrangement/ArrangementFaceSync';
 it('crumple', async () => {
@@ -53,7 +58,9 @@ it('crumple', async () => {
         const res = await fold(ctx, { faceIds, angles: anglesIn(d.stages[i]), whole: true, allowedStrain: cap, contact: (process.env.CONTACT ?? 'stop') as any });
         const P = vs.map((v) => [v.position.x, v.position.y, v.position.z]);
         slipLog('stage', i, 'solver rms', r[i].toFixed(3), res.ok ? res.value!.outcome : 'refused ' + res.error!.code + ' ' + ((res.error as any).touchingFaceIds?.length ?? ''), 'kernel rms', rmsOf(P).toFixed(3), 'strain', res.ok ? (res.value as any).strain?.toFixed(4) : '', Date.now() - t0, 'ms');
-        if (res.ok && res.value!.outcome === 'reached') { last = res.value; frames.push(P); } else { if (res.ok) ctx.commandManager.undo(); if (process.env.STOP_AT_FIRST) break; }
+        if (res.ok && res.value!.outcome === 'reached') {
+            const m = activeMesh(ctx); const q = kernelQuery(m)!; const rd: any = readFoldSheet(q, [...m.faces.keys()]);
+            if (rd.ok) { const sh = rd.sheet ?? rd.value ?? rd; const pc = new PanelContact(sh); slipLog('check stage', i, 'penetrates', pc.penetrates(Float64Array.from(sh.positions)), 'through', pc.penetrates(Float64Array.from(sh.positions), undefined, true), 'valid', JSON.stringify(validateMesh(m)).slice(0, 60)); } else slipLog('check read failed', JSON.stringify(rd).slice(0, 100)); last = res.value; frames.push(P); } else { if (res.ok) ctx.commandManager.undo(); if (process.env.STOP_AT_FIRST) break; }
     }
     
     void last; void frames;
