@@ -158,7 +158,7 @@ describe('offsetFace — honest rejection (ADR-078 PR2)', () => {
         // 1.5 exceeds the L's 1-unit arm width — the inset self-overlaps.
         const result = offsetFace(mesh, face, 1.5);
         expect(result).toBeNull();
-        expect(warning.toLowerCase()).toContain('self-intersect');
+        expect(warning.toLowerCase()).toContain('cross itself');
         expect(mesh.faces.size).toBe(before);
     });
 
