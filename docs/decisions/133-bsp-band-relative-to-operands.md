@@ -58,5 +58,5 @@ asked for precision its coordinates do not hold.
 
 ## In the code
 
-- `src/core/bsp/BooleanScale.ts`
-- `src/core/bsp/BspTree.ts`, `src/core/bsp/TessellationGateway.ts`, `src/core/bsp/ResolveTJunctions.ts`, `src/core/bsp/CoplanarResolve.ts`, `src/core/bsp/AssembleBrep.ts`
+- `packages/kernel/src/core/bsp/BooleanScale.ts`
+- `packages/kernel/src/core/bsp/BspTree.ts`, `packages/kernel/src/core/bsp/TessellationGateway.ts`, `packages/kernel/src/core/bsp/ResolveTJunctions.ts`, `packages/kernel/src/core/bsp/CoplanarResolve.ts`, `packages/kernel/src/core/bsp/AssembleBrep.ts`

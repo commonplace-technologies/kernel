@@ -107,9 +107,9 @@ curve as it is.
 
 ## In the code
 
-- `src/core/math/CoonsPatch.ts` (`coonsNet`, `standardForm`, `frameClass`, `widerPair`, `splitCoonsFrame`)
-- `src/core/half-edge/PatchFill.ts` (`fillFrameWithPatch`)
-- `src/core/half-edge/PatchFillRecord.ts`
-- `src/core/half-edge/PatchNudge.ts`
-- `src/core/verbs/patchFillVerb.ts`, `src/core/verbs/bicubicPatchVerb.ts`
+- `packages/kernel/src/core/math/CoonsPatch.ts` (`coonsNet`, `standardForm`, `frameClass`, `widerPair`, `splitCoonsFrame`)
+- `packages/kernel/src/core/half-edge/PatchFill.ts` (`fillFrameWithPatch`)
+- `packages/kernel/src/core/half-edge/PatchFillRecord.ts`
+- `packages/kernel/src/core/half-edge/PatchNudge.ts`
+- `packages/kernel/src/core/verbs/patchFillVerb.ts`, `packages/kernel/src/core/verbs/bicubicPatchVerb.ts`
 - [`docs/kernel/VERBS.md`](../kernel/VERBS.md)

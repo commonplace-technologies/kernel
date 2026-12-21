@@ -1,13 +1,13 @@
 // The civil package type-checked on its own. Its members are `civilPackage`
 // in eslint-rules/kernel-package.json; keep `include` in step with it
-// (src/core/kernelPackage.guard.test.ts checks). The kernel files they
-// import (src/core/civil) are checked with them.
+// (tests/core/kernelPackage.guard.test.ts checks). The kernel files they
+// import (packages/kernel/src/core/civil) are checked with them.
 {
   "extends": "./tsconfig.kernel.json",
   "compilerOptions": {
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-civil.tsbuildinfo"
   },
   "include": [
-    "../src/kernel-civil/index.ts"
+    "../packages/kernel-civil/src/index.ts"
   ]
 }

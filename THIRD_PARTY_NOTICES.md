@@ -8,7 +8,7 @@ come from are in [REFERENCES.md](REFERENCES.md).
 
 - **Robust geometric predicates**, Jonathan Richard Shewchuk,
   `predicates.c` (1996), placed in the public domain by its author.
-  `src/core/math/ExactArithmetic.ts` and `src/core/math/ExactPredicates.ts`
+  `packages/kernel/src/core/math/ExactArithmetic.ts` and `packages/kernel/src/core/math/ExactPredicates.ts`
   are a TypeScript port of its expansion arithmetic and its adaptive
   `orient2d`, `orient3d`, `incircle` and `insphere`, following the paper
   (Shewchuk, *Discrete & Computational Geometry* 18, 1997) and checked
@@ -16,12 +16,12 @@ come from are in [REFERENCES.md](REFERENCES.md).
 
 - **three.js math**, three.js authors, r181 (`src/math/`), under the MIT
   License. The kernel's vectors, matrices, quaternions, Euler angles,
-  boxes, spheres, planes, segments and rays (`src/core/math/linear/`) are
+  boxes, spheres, planes, segments and rays (`packages/kernel/src/core/math/linear/`) are
   a TypeScript port of three.js's math classes, their arithmetic
   unchanged, so the kernel needs no `three` at run time (ADR-132 §4).
-  `src/core/math/PinnedThreeMath.ts` keeps r181's answers for routines
+  `packages/kernel/src/core/math/PinnedThreeMath.ts` keeps r181's answers for routines
   whose results changed in later releases, and
-  `src/core/io/step/cssColor.ts` reads CSS colors as r181's
+  `packages/kernel-step/src/cssColor.ts` reads CSS colors as r181's
   `Color.setStyle` does. Its license:
 
   > The MIT License
@@ -110,7 +110,7 @@ Each package's own license file is in `node_modules/<package>/` after
   under the MIT License (its text beside them, in `LICENSE`).
 - `test-models/cases/` and
   `test-models/kernel/`: made by the kernel's authors.
-- `src/core/math/oracle/*.wolfram.json`: reference numbers (values and
+- `packages/kernel/src/core/math/oracle/*.wolfram.json`: reference numbers (values and
   signs) computed in Wolfram Language by the scripts in
   `scripts/wolfram-oracle/`, from inputs those scripts state. They hold
   numbers only. The predicates fixture is also re-derived without Wolfram

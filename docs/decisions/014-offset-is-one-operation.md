@@ -59,5 +59,5 @@ which ADR-101 settles.
 
 ## In the code
 
-- `src/core/verbs/offsetVerb.ts`, `src/core/half-edge/OffsetPlan.ts`, `src/core/half-edge/OffsetWall.ts`
+- `packages/kernel/src/core/verbs/offsetVerb.ts`, `packages/kernel/src/core/half-edge/OffsetPlan.ts`, `packages/kernel/src/core/half-edge/OffsetWall.ts`
 - [`docs/kernel/VERBS.md`](../kernel/VERBS.md) (Offset)

@@ -40,5 +40,5 @@ paper; the verb says so in a notice (ADR-302).
 
 ## In the code
 
-- `src/core/half-edge/Loft.ts`, `src/core/half-edge/LoftBetweenEdges.ts`, `src/core/half-edge/LoftResample.ts`
-- `src/core/half-edge/LoftRails.ts`, `src/core/half-edge/LoftRailMath.ts`
+- `packages/kernel/src/core/half-edge/Loft.ts`, `packages/kernel/src/core/half-edge/LoftBetweenEdges.ts`, `packages/kernel/src/core/half-edge/LoftResample.ts`
+- `packages/kernel/src/core/half-edge/LoftRails.ts`, `packages/kernel/src/core/half-edge/LoftRailMath.ts`

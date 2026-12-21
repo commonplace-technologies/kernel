@@ -6,5 +6,5 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-docs.tsbuildinfo"
   },
-  "include": ["../src/kernel/index.ts", "../src/kernel-step/index.ts", "../src/kernel-ifc/index.ts", "../src/kernel-fold/index.ts", "../src/kernel-stl/index.ts", "../src/kernel-dxf/index.ts", "../src/kernel-civil/index.ts", "../src/kernel-mcp/index.ts"]
+  "include": ["../packages/kernel/src/kernel/index.ts", "../packages/kernel-step/src/index.ts", "../packages/kernel-ifc/src/index.ts", "../packages/kernel-fold/src/index.ts", "../packages/kernel-stl/src/index.ts", "../packages/kernel-dxf/src/index.ts", "../packages/kernel-civil/src/index.ts", "../packages/kernel-mcp/src/index.ts"]
 }
