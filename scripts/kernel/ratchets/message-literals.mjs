@@ -103,8 +103,7 @@ function scanFile(absPath) {
         const shape = shapeOf(node);
         if (!shape || counted.has(node)) return;
         counted.add(node);
-        const marked = (ts.getLeadingCommentRanges(sourceText, node.getFullStart()) ?? [])
-            .some((r) => /^\/\*\s*internal\s*\*\/$/.test(sourceText.slice(r.pos, r.end)));
+        const marked = /\/\*\s*internal\s*\*\/\s*$/.test(sourceText.slice(node.getFullStart(), node.getStart(sf)));
         const text = node.getText(sf).replace(/\s+/g, ' ');
         if (!isProse(text)) return;
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
