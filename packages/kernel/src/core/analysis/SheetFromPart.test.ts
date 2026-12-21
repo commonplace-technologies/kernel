@@ -1,6 +1,7 @@
 /**
  * The sheet of a part read as one: NIST CTC 03 (a bent bracket) gives a
- * sheet of 8 panels and 7 creases whose plate (ADR-135) is the part;
+ * sheet of 8 panels and 7 creases whose plate (ADR-135) is the part, and
+ * a reading the plate does not match is refused;
  * FTC 09 (a flat plate) gives one panel.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -14,7 +15,6 @@ import { meshOf } from '../half-edge/ModelTable';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet } from '../folding/FoldSheet';
 import { planFold } from '../folding/planFold';
-import { sheetMaterialFrom, sheetPlate } from '../folding/SheetPlate';
 import { readSheet } from './SheetReading';
 import { sheetFromPart } from './SheetFromPart';
 
@@ -39,25 +39,6 @@ async function sheetOf(name: string) {
     return { mesh, reading: reading.sheet, s };
 }
 
-/** Farthest any corner of the sheet's plate lies from a vertex of the part. */
-function plateMiss(part: HalfEdgeMesh, sheetMesh: HalfEdgeMesh, material: Parameters<typeof sheetMaterialFrom>[0]): number {
-    const read = readFoldSheet(kernelQuery(sheetMesh), [...sheetMesh.faces.keys()]);
-    if (!read.ok) throw new Error(read.reason);
-    // Corners only: SheetPlate reads a panel's outline as its corners.
-    const sheet = { ...read.sheet, panelCurvedEdges: read.sheet.panelCurvedEdges.map(() => []) };
-    const plate = sheetPlate(sheet, sheet.positions, sheetMaterialFrom(material));
-    if (!plate.ok) throw new Error(plate.code);
-    const corners = [...part.vertices.values()].map((v) => v.position);
-    let worst = 0;
-    for (const panel of plate.panels) {
-        for (let i = 0; i < panel.outline.length; i += 3) {
-            const [x, y, z] = [panel.outline[i], panel.outline[i + 1], panel.outline[i + 2]];
-            worst = Math.max(worst, Math.min(...corners.map((c) => Math.hypot(c.x - x, c.y - y, c.z - z))));
-        }
-    }
-    return worst;
-}
-
 describe('sheetFromPart', () => {
     it('gives NIST CTC 03 as 8 panels and 7 creases whose plate is the part', async () => {
         const { mesh, reading, s } = await sheetOf('nist_ctc_03_asme1_rc.stp');
@@ -69,7 +50,17 @@ describe('sheetFromPart', () => {
         expect(s.material.thickness).toBe(reading.thickness);
         expect(s.material.radius).toBeCloseTo(0.25 * 0.0254, 5);
         // Within the part's own departure from a constant thickness.
-        expect(plateMiss(mesh, s.mesh, s.material)).toBeLessThan(0.01 * reading.thickness);
+        expect(s.miss).toBeLessThan(0.01 * reading.thickness);
+        expect(mesh.faces.size).toBeGreaterThan(0);
+    }, 120_000);
+
+    it('refuses a sheet whose plate is not the part', async () => {
+        const mesh = await part('nist_ctc_03_asme1_rc.stp');
+        const reading = readSheet(mesh);
+        if (!reading.ok) throw new Error(reading.reason);
+        // Read 10% too thick: the plates stand off the part's other skin.
+        const s = sheetFromPart(mesh, { ...reading.sheet, thickness: 1.1 * reading.sheet.thickness });
+        expect(s.ok ? 'sheet' : s.reason).toBe('plate-not-part');
     }, 120_000);
 
     it('unfolds CTC 03 flat along its marks', async () => {
@@ -109,6 +100,7 @@ describe('sheetFromPart', () => {
         if (!s.ok) return;
         expect(s.mesh.faces.size).toBe(1);
         expect(s.creaseEdgeIds).toHaveLength(0);
-        expect(plateMiss(mesh, s.mesh, s.material)).toBe(0);
+        expect(s.miss).toBe(0);
+        expect(mesh.faces.size).toBeGreaterThan(0);
     }, 120_000);
 });

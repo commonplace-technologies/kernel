@@ -22,8 +22,13 @@
  *   marked mountain or valley with the angle it is folded to (as Lay Out
  *   Net marks a net), so the sheet unfolds flat and folds back to the part.
  *
- * The part's own mesh is not changed. Whether the sheet's plate is the
- * part (the exactness check) is the caller's to ask.
+ * Last, the sheet's plate (`sheetPlate`) is laid over the part: every
+ * corner of every plate must be a corner of the part's flat it stands
+ * for, each plate must lie on the part's side of its face, and each band
+ * must be one of the part's bends (axis, radii, angle), all within the
+ * reading's thickness spread. The largest miss is returned; a sheet
+ * whose plate misses by more is refused (`plate-not-part`), and the part
+ * then stays as the file has it. The part's own mesh is not changed.
  *
  * @module
  */
@@ -32,9 +37,9 @@ import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import { joinSeams } from '../half-edge/JoinSeams';
 import { kernelQuery } from '../half-edge/KernelQuery';
-import { readFoldSheet } from '../folding/FoldSheet';
+import { readFoldSheet, type FoldSheet } from '../folding/FoldSheet';
+import { sheetMaterialFrom, sheetPlate, type PlainSheetMaterial } from '../folding/SheetPlate';
 import { dinKFactor } from '../folding/BendAllowance';
-import type { PlainSheetMaterial } from '../folding/SheetPlate';
 import { Matrix4 } from '../math/linear';
 import { hypot3 } from '../math/hypot';
 import { SHEET_THICKNESS_SPREAD } from '../math/tolerances/sheetReading';
@@ -54,14 +59,23 @@ export type SheetFromPartRefusal =
     /** The bends do not join the flats into one tree. */
     | 'flats-not-joined'
     /** The moved flats' crease edges did not join, or the sheet does not read as a fold sheet. */
-    | 'creases-not-joined';
+    | 'creases-not-joined'
+    /** The sheet's plate is not the part: a corner, a plate's side or a band misses by more than the thickness spread. */
+    | 'plate-not-part';
 
 /**
  * {@link sheetFromPart}'s answer.
  * @internal
  */
 export type SheetFromPartResult =
-    | { readonly ok: true; readonly mesh: HalfEdgeMesh; readonly material: PlainSheetMaterial; readonly creaseEdgeIds: readonly string[] }
+    | {
+        readonly ok: true;
+        readonly mesh: HalfEdgeMesh;
+        readonly material: PlainSheetMaterial;
+        readonly creaseEdgeIds: readonly string[];
+        /** The farthest the sheet's plate lies from the part: a corner, a plate's side, or a band. */
+        readonly miss: number;
+    }
     | { readonly ok: false; readonly reason: SheetFromPartRefusal; readonly faceIds: readonly string[] };
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
@@ -231,7 +245,81 @@ export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading): SheetF
         thickness: t, side: 'front', joint: 'bend', radius,
         ...(own.length ? { creases: own } : {}),
     };
-    return { ok: true, mesh: sheet, material, creaseEdgeIds: read.sheet.creases.map((c) => c.edgeId) };
+    const miss = plateMiss(mesh, reading, read.sheet, material);
+    if (!(miss <= SHEET_THICKNESS_SPREAD * t)) return { ok: false, reason: 'plate-not-part', faceIds: [...flats] };
+    return { ok: true, mesh: sheet, material, creaseEdgeIds: read.sheet.creases.map((c) => c.edgeId), miss };
+}
+
+/**
+ * How far the plate of `sheet` with `material` lies from the part
+ * `mesh` read as `reading`; `Infinity` when it has no plate. A panel's
+ * curved sides are left out of the plate: no curved side meets a crease
+ * here (`curved-side-at-bend`), so they move with the panel and place
+ * nothing; the corners they end at are checked.
+ */
+function plateMiss(mesh: HalfEdgeMesh, reading: SheetReading, sheet: FoldSheet, material: PlainSheetMaterial): number {
+    const t = reading.thickness;
+    const plate = sheetPlate({ ...sheet, panelCurvedEdges: sheet.panelCurvedEdges.map(() => []) }, sheet.positions, sheetMaterialFrom(material));
+    if (!plate.ok) return Infinity;
+    let miss = 0;
+    for (const panel of plate.panels) {
+        // The panel is the part's flat of the same id.
+        const face = mesh.faces.get(sheet.panelIds[panel.panel]);
+        if (!face) return Infinity;
+        const corners = new Set<V>();
+        for (const loop of [face.outerLoop, ...face.innerLoops]) {
+            let h = loop;
+            if (h) do { corners.add(h.vertex.position); h = h.next!; } while (h && h !== loop);
+        }
+        const near = (x: number, y: number, z: number) => {
+            let best = Infinity;
+            for (const c of corners) best = Math.min(best, hypot3(c.x - x, c.y - y, c.z - z));
+            return best;
+        };
+        for (const ring of [panel.outline, ...panel.holes]) {
+            for (let i = 0; i < ring.length; i += 3) miss = Math.max(miss, near(ring[i], ring[i + 1], ring[i + 2]));
+        }
+        // The plate lies behind its face (side 'front'): the part's other skin is at −t along the normal.
+        const n = { x: panel.normal[0], y: panel.normal[1], z: panel.normal[2] };
+        const o = { x: panel.outline[0], y: panel.outline[1], z: panel.outline[2] };
+        let back = Infinity;
+        for (const id of reading.outside) {
+            const f = mesh.faces.get(id);
+            const p = f?.outerLoop?.vertex.position;
+            if (!f || !p || f.recognized) continue;
+            const depth = dot(sub(p, o), n);
+            back = Math.min(back, Math.abs(depth + t) + Math.abs(Math.abs(dot(n, faceNormal(f))) - 1) * t);
+        }
+        miss = Math.max(miss, back);
+    }
+    // Each band is one of the part's bends.
+    for (const band of plate.bands) {
+        const a = { x: band.axis[0], y: band.axis[1], z: band.axis[2] };
+        const o = { x: band.axisPoint[0], y: band.axisPoint[1], z: band.axisPoint[2] };
+        let best = Infinity;
+        for (const b of reading.bends) {
+            const off = hypot3(...xyz(across(sub(o, b.origin), b.axis)));
+            const tilt = (1 - Math.abs(dot(a, b.axis))) * t;
+            best = Math.min(best, Math.max(off, tilt, Math.abs(band.inner - b.radius), Math.abs(band.outer - b.radius - t)));
+        }
+        miss = Math.max(miss, best);
+    }
+    return miss;
+}
+
+/** A flat face's unit normal from its outer loop (Newell's method). */
+function faceNormal(face: { readonly outerLoop: HalfEdge | null }): V {
+    let x = 0, y = 0, z = 0;
+    let h = face.outerLoop;
+    const start = h;
+    if (h) do {
+        const p = h.twin!.vertex.position, q = h.vertex.position;
+        x += (p.y - q.y) * (p.z + q.z);
+        y += (p.z - q.z) * (p.x + q.x);
+        z += (p.x - q.x) * (p.y + q.y);
+        h = h.next;
+    } while (h && h !== start);
+    return unit({ x, y, z });
 }
 
 function at(positions: Float64Array, i: number): V {
