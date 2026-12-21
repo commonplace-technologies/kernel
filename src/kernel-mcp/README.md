@@ -87,6 +87,10 @@ Coordinates are `[x, y, z]` with Z up, in the scene's units: meters unless the
 agent sets others. Exports are written beside the scene file, never outside
 its folder.
 
+Every tool and field, and the server's whole contract, are in
+[MCP_TOOLS.md](https://github.com/commonplace-technologies/kernel/blob/main/docs/kernel/MCP_TOOLS.md) and
+[MCP.md](https://github.com/commonplace-technologies/kernel/blob/main/docs/kernel/MCP.md).
+
 ## From the repository
 
 To try a change before it is released, run the server from a clone:

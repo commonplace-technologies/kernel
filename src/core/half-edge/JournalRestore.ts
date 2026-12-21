@@ -99,7 +99,9 @@ function restore(mesh: HalfEdgeMesh, snapshot: Json): boolean {
     const since = point.serial;
     point.serial = insertionSerial();
     if (read.untracked) return false;
-    const now = checkpointFrom(mesh, snapshot, read.entities, since) as Json;
+    const now = checkpointFrom(mesh, snapshot, read.entities, since) as Json | null;
+    // No checkpoint from the journal (a part that shares its edges' surfaces, `curveGrids`): the caller loads it whole.
+    if (now === null) return false;
     const changes = changesBack(now, snapshot);
     if (changes === null) return false;
     if (Object.keys(changes).length > 0 && !replayIntoMesh(mesh, snapshot, changes)) return false;

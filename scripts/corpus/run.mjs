@@ -14,6 +14,7 @@
 // cores); each case is held to CORPUS_CASE_SECONDS (default 1800: a hosted runner takes up to twice as long as a desktop machine), and a
 // case past it has its process stopped and its steps count as `timeout`.
 // CORPUS_SHARD=<i>/<n> runs every n-th case of each suite from the i-th.
+// CORPUS_SEMI_SPACE_MB sets each worker's young-generation semispace (default 64).
 //
 // A suite's record (test-models/corpus/<suite>/record.json) holds each
 // case's step outcomes on the last run that wrote it. The run fails when a
@@ -37,6 +38,10 @@ const jobs = Math.max(1, Number(env.CORPUS_JOBS) || availableParallelism());
 const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 1800);
 // A case the manifest marks `solo`, or whose process died under it, runs alone, after the rest, in its own process with this much heap.
 const soloHeapMb = Number(env.CORPUS_SOLO_HEAP_MB) || 8192;
+// Each worker's young generation: 64 MB semispaces in place of V8's 16 MB. The exact solves make
+// short-lived numbers by the hundred gigabytes a heavy case, and a small young generation spends a
+// third of such a case collecting them (ABC 00060838: 896 s → 692 s, the same outcomes).
+const youngMb = Number(env.CORPUS_SEMI_SPACE_MB) || 64;
 const only = env.CORPUS_ONLY ? new Set(env.CORPUS_ONLY.split(',').map((s) => s.trim())) : null;
 const named = process.argv.slice(2);
 const suites = named.length ? named : readdirSync(SUITES).filter((d) => existsSync(join(SUITES, d, 'manifest.json'))).sort();
@@ -73,7 +78,7 @@ async function runSuite(suite) {
     const worker = (nodeArgs = []) => new Promise((done) => {
         let current = null;
         let timer = null;
-        const child = spawn(process.execPath, [...nodeArgs, '--import', 'tsx', join(ROOT, 'scripts/corpus/worker.ts')], {
+        const child = spawn(process.execPath, [`--max-semi-space-size=${youngMb}`, ...nodeArgs, '--import', 'tsx', join(ROOT, 'scripts/corpus/worker.ts')], {
             cwd: ROOT,
             env: { ...env, TSX_TSCONFIG_PATH: join(ROOT, 'config/tsconfig.app.json'), CORPUS_SUITE_NAME: suite, CORPUS_MANIFEST: manifestPath, CORPUS_CACHE_DIR: cache },
             stdio: ['pipe', 'pipe', 'inherit'],

@@ -71,12 +71,13 @@ export function exactRefusalAnswer(
     // The first fidelity check a facet-free answer failed, for the refusal's report (`FallbackFidelity.ts`).
     let unfaithful: string | undefined;
     // The BSP engine's answer, run with the curved re-fit: kept only where nothing is left faceted.
-    const run = (bsp: (options: BooleanOptions) => BooleanResult): { r: BooleanResult; facetFree: boolean } => {
+    // `order` is the operands as the BSP engine was given them: its report names them `A` and `B`.
+    const run = (bsp: (options: BooleanOptions) => BooleanResult, order: { A: HalfEdgeMesh; B: HalfEdgeMesh }): { r: BooleanResult; facetFree: boolean } => {
         const report = emptyRefitReport();
         const r = bsp({ ...options, refitCurvedFaces: true, refitReport: report });
         let facetFree = r.ok && report.stillFacetedCount === 0 && (report.chords?.length ?? 0) === 0;
         // Facet-free is not enough: the answer is held to measures read off the exact operands.
-        const off = r.ok && facetFree && !isWholeOperandAnswer(r.mesh) ? fallbackFidelity(op, a, b, r.mesh) : null;
+        const off = r.ok && facetFree && !isWholeOperandAnswer(r.mesh) ? fallbackFidelity(op, a, b, r.mesh, report.refitted, order) : null;
         if (off) { facetFree = false; unfaithful ??= off.code; }
         // A solid at the operands' weld is not enough either: the caller checks it at its own tolerance.
         if (r.ok && facetFree && callerLinear !== null && callerLinear < toleranceContext.linear
@@ -103,7 +104,7 @@ export function exactRefusalAnswer(
         const exact = typeof asked === 'string' ? null : asked;
         if (typeof asked === 'string') swappedCode = asked;
         if (exact || !fallback || bspFailed) return exact;
-        const other = run(swapped.fallback);
+        const other = run(swapped.fallback, { A: b, B: a });
         return other.facetFree ? other.r : null;
     };
     const refused = (bspFailed = false): BooleanResult => {
@@ -127,7 +128,7 @@ export function exactRefusalAnswer(
         return whole.ok || whole.reason === 'empty-result' ? whole : refused();
     }
     tally.fallback[why] = (tally.fallback[why] ?? 0) + 1;
-    const { r, facetFree } = run(fallback);
+    const { r, facetFree } = run(fallback, { A: a, B: b });
     if (!r.ok) return r.reason === 'numerical-failure' ? refused(true) : r;
     return facetFree ? r : refused();
 }
