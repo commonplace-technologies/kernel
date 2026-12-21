@@ -27,6 +27,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { meshUnionOfParts } from '../half-edge/DisjointShells';
 import { shellBoundaryTest, shellClassifier } from '../half-edge/ExactSolidClassify';
 import { emitCoreSoup } from '../half-edge/MeshGLEmit';
+import { OWN_SIZE_DEVIATION } from '../half-edge/RenderDeviation';
 import { computeMassProperties } from '../half-edge/MassProperties';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { toleranceContext } from '../ToleranceContext';
@@ -43,39 +44,51 @@ import { subToleranceEdgeOn } from './OperandRepair';
  */
 const TOUCH_DEPTH_WELDS = 4;
 
-/** Render chords of the surfaces sampled, relative to the render sag. */
-const SAMPLE_DEVIATION = { cap: Infinity, fraction: 0.01 } as const;
-
 /**
- * Points on `mesh`'s surface: its vertices and its render triangles'
- * corners, which lie on the exact faces. (A face's centroid does not: on a
- * curved face it sits off the surface by the face's bulge.)
+ * Points on `mesh`'s surface: its vertices first, then its render
+ * triangles' corners at the render sag (`OWN_SIZE_DEVIATION`), which lie
+ * on the exact faces. (A face's centroid does not: on a curved face it
+ * sits off the surface by the face's bulge.) The vertices come first so
+ * that an overlap read as deep at a corner costs no triangles.
  */
-function surfacePoints(mesh: HalfEdgeMesh): Vector3[] {
-    const out = [...mesh.vertices.values()].map((v) => v.position.clone());
-    const soup = emitCoreSoup(mesh, SAMPLE_DEVIATION);
-    for (let i = 0; i < soup.positions.length; i += 3) out.push(new Vector3(soup.positions[i], soup.positions[i + 1], soup.positions[i + 2]));
-    return out;
+function surfacePoints(mesh: HalfEdgeMesh): { vertices: Vector3[]; corners: () => Vector3[] } {
+    return {
+        vertices: [...mesh.vertices.values()].map((v) => v.position.clone()),
+        corners: () => {
+            const soup = emitCoreSoup(mesh, OWN_SIZE_DEVIATION);
+            const out: Vector3[] = [];
+            for (let i = 0; i < soup.positions.length; i += 3) out.push(new Vector3(soup.positions[i], soup.positions[i + 1], soup.positions[i + 2]));
+            return out;
+        },
+    };
 }
 
+type Reading = 'deep' | { within: boolean } | null;
+
 /**
- * Where `pts` stand against `other`: `'deep'` when one is inside it
- * deeper than `band`, else whether every one is inside it or on its
- * boundary (`within`); `null` when a point cannot be classified.
+ * A reader of where points stand against `other`: `'deep'` when one is
+ * inside it deeper than `band`, else whether every one is inside it or on
+ * its boundary (`within`); `null` when a point cannot be classified.
  */
-function against(pts: readonly Vector3[], other: HalfEdgeMesh, band: number): 'deep' | { within: boolean } | null {
+function against(other: HalfEdgeMesh, band: number): (pts: readonly Vector3[]) => Reading {
     const classify = shellClassifier(other);
     const on = shellBoundaryTest(other, { tol: band });
-    if (typeof on === 'string') return null;
-    let within = true;
-    for (const p of pts) {
-        if (on.on(p)) continue;
-        const c = classify(p);
-        if (c.kind !== 'classified') return null;
-        if (c.side === 'in') return 'deep';
-        within = false;
-    }
-    return { within };
+    return (pts) => {
+        if (typeof on === 'string') return null;
+        let within = true;
+        for (const p of pts) {
+            if (on.on(p)) continue;
+            const c = classify(p);
+            if (c.kind !== 'classified') return null;
+            if (c.side === 'in') return 'deep';
+            within = false;
+        }
+        return { within };
+    };
+}
+
+function shallow(r: Reading): r is { within: boolean } {
+    return r !== null && r !== 'deep';
 }
 
 /**
@@ -91,10 +104,15 @@ export function thinOverlapTouch(
 ): HalfEdgeMesh | 'empty' | null {
     if (!(computeSignedVolume(a) > 0) || !(computeSignedVolume(b) > 0)) return null;
     const band = TOUCH_DEPTH_WELDS * toleranceContext.linear;
-    const aInB = against(surfacePoints(a), b, band);
-    if (aInB === null || aInB === 'deep') return null;
-    const bInA = against(surfacePoints(b), a, band);
-    if (bInA === null || bInA === 'deep') return null;
+    const pa = surfacePoints(a), pb = surfacePoints(b);
+    const inA = against(a, band), inB = against(b, band);
+    const va = inB(pa.vertices), vb = inA(pb.vertices);
+    if (!shallow(va) || !shallow(vb)) return null;
+    const ca = inB(pa.corners());
+    if (!shallow(ca)) return null;
+    const cb = inA(pb.corners());
+    if (!shallow(cb)) return null;
+    const aWithin = va.within && ca.within, bWithin = vb.within && cb.within;
     const common = intersect(a, b);
     if (common === null) return null;
     if (common !== 'empty') {
@@ -102,9 +120,9 @@ export function thinOverlapTouch(
         if (!(computeSignedVolume(common) <= band * Math.min(...areas))) return null;
     }
     if (op === 'intersection') return 'empty';
-    if (op === 'difference') return aInB.within ? 'empty' : copyOf(a);
-    if (bInA.within) return copyOf(a);
-    if (aInB.within) return copyOf(b);
+    if (op === 'difference') return aWithin ? 'empty' : copyOf(a);
+    if (bWithin) return copyOf(a);
+    if (aWithin) return copyOf(b);
     return meshUnionOfParts(copyOf(a), [copyOf(b)]);
 }
 
