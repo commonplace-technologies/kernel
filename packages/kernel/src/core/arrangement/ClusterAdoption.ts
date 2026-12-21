@@ -19,7 +19,9 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { Arrangement2D, interiorPoint, type FragmentRec } from './Arrangement2D';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { curveTo2D, SKETCH_FRAME } from './CurveFrame';
-import { curvedArrangementReady, isClosedCurve } from './Curve2D';
+import { curvedArrangementReady, curvePoint, isClosedCurve } from './Curve2D';
+import type { Pt } from './predicates';
+import { vertexTolerance } from '../half-edge/TouchBand';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { collectVoidRegionWires, collectFaceRegionWires, faceContainsInFrame, planeDistance, projectToPlane, type FaceCluster, type PlaneFrame } from './PlanarClusters';
 import { refuse } from './ArrangementRejection';
@@ -233,6 +235,7 @@ export function adoptSketchPlane(
         if (existingId !== undefined && existingId !== vid) return false;
         vidToVertex.set(vid, v);
         vertexToVid.set(v.id, vid);
+        arr.setVertexReach(vid, vertexTolerance(v)); // its own tolerance (#897)
         return true;
     };
     for (const he of planeEdges) {
@@ -384,7 +387,17 @@ function ingestCurvedEdge(
     const closed = origin === dest;
     if (closed !== isClosedCurve(c2)) return null; // a closed curve between two vertices, or the reverse
     if (closed && c2.kind !== 'arc') return null; // a closed Bézier: the kernel gives its halves no sense
-    const segId = arr.insertCurve(c2);
+    const tol = Math.max(arr.weldTolerance(), planeTol);
+    const o2 = projectToPlane(frame, origin.position);
+    const d2 = projectToPlane(frame, dest.position);
+    // A curve's end (#897) within its vertex's own tolerance
+    // (ADR-126 D8, an arc end welded onto an edge) ends at the vertex.
+    const ends: [Pt, Pt] | undefined = !closed
+        && ptNear2(curvePoint(c2, 0), o2, Math.max(tol, vertexTolerance(origin)))
+        && ptNear2(curvePoint(c2, 1), d2, Math.max(tol, vertexTolerance(dest)))
+        ? [o2, d2]
+        : undefined;
+    const segId = arr.insertCurve(c2, ends);
     if (arr.failure !== null) return null;
     const frags = arr.fragmentsOwnedBy(segId);
     if (frags.length !== 1) return null; // the mesh is not noded at a crossing
@@ -393,9 +406,6 @@ function ingestCurvedEdge(
     const pa = arr.vertexPosition(f.a);
     const pb = arr.vertexPosition(f.b);
     if (!pa || !pb) return refuse('C3');
-    const tol = Math.max(arr.weldTolerance(), planeTol);
-    const o2 = projectToPlane(frame, origin.position);
-    const d2 = projectToPlane(frame, dest.position);
     if (closed) {
         if (f.a !== f.b || !ptNear2(pa, o2, tol)) return null;
         if (!registerVid(f.a, origin)) return null;
@@ -456,6 +466,7 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
         if (existingId !== undefined && existingId !== vid) return false;
         vidToVertex.set(vid, v);
         vertexToVid.set(v.id, vid);
+        arr.setVertexReach(vid, vertexTolerance(v)); // its own tolerance (#897)
         return true;
     };
 

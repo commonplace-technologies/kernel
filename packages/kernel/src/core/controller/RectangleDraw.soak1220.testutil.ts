@@ -1,5 +1,5 @@
 /**
- * Tool soak 2026-12-20 (Modeler nightly, seed 21): the model just before
+ * Tool soak 2026-12-20 (nightly tool fuzz, seed 21): the model just before
  * the Rectangle's last commit, and that rectangle's corners. A box on the
  * ground with a circle drawn on the ground across its top; the rectangle
  * crosses the circle's arc and the box's top edge. A current document:
