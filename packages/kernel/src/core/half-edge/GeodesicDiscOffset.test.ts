@@ -345,12 +345,12 @@ describe('ADR-108 D7 — the focal guard on a wall that curves both ways', () =>
                 expect(Math.abs(limits.toBack - f.k) / f.k).toBeLessThan(1e-9);
                 expect(planOffset(w.mesh, disc, sign * f.k * (1 - 1e-6))).toMatchObject({ kind: 'sub-region-bump' });
                 const refused = planOffset(w.mesh, disc, sign * f.k);
-                expect(refused).toMatchObject({ kind: 'reject', code: 'offset-past-focal' });
+                expect(refused).toMatchObject({ kind: 'reject', code: 'past-center' });
                 const json = JSON.stringify(w.mesh.toJSON());
                 let caught: unknown = null;
                 try { w.mesh.extrudeFace(disc, sign * f.k * 1.01); } catch (e) { caught = e; }
                 expect(caught).toBeInstanceOf(DevelopedTrimRejection);
-                expect((caught as DevelopedTrimRejection).reason).toBe('offset-past-focal');
+                expect((caught as DevelopedTrimRejection).reason).toBe('past-center');
                 expect(JSON.stringify(w.mesh.toJSON())).toBe(json);
                 // Just short of it the bump is clean.
                 bump(w.mesh, disc, sign * f.k * (1 - 1e-6));
@@ -555,7 +555,7 @@ describe('ADR-108 D7 — the straight drill through a geodesic disc', () => {
         const sheet = hyparSheet(FRAMES[0]);
         const { disc: d2 } = imprint(sheet, 0.8);
         expect(impl().bump.throughThreshold(sheet.mesh, d2)).toBeNull();
-        expect(planOffset(sheet.mesh, d2, -3)).toMatchObject({ kind: 'reject', code: 'offset-past-focal' });
+        expect(planOffset(sheet.mesh, d2, -3)).toMatchObject({ kind: 'reject', code: 'past-center' });
     }, 60_000); // two drills through the kernel's Boolean
 
     it('healing a geodesic disc is the exact inverse of the imprint', () => {

@@ -42,7 +42,7 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
     it('REFUSED: past the focal distance (offset-past-focal)', () => {
         const { mesh, wall } = notchedWall();
         const plan = planOffset(mesh, wall, -5.2);
-        expect(plan.kind === 'reject' && plan.code).toBe('offset-past-focal');
+        expect(plan.kind === 'reject' && plan.code).toBe('past-center');
     });
 
     it('REFUSED: a wall carrying a decal, pushed past its outline (boundary-would-change): a sweep would heal the decal away', () => {

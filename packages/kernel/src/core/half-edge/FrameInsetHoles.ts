@@ -6,7 +6,7 @@
  * outline (`insetKeepsHoles`); the holes then trim the inner face.
  * Before, `offsetFace` deleted the face and left its inner loops naming
  * it: every frame inset of a face with a hole was undone by the
- * validator (`offset.invalid-result`).
+ * validator (`cannot-build`).
  */
 import { edgeDrawPolyline } from './CurvedEdgeGeometry';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';

@@ -25,7 +25,7 @@ describe('Offset (push) of a curved face of an open sheet, pushed in', () => {
         const said: OffsetNotice[] = [];
         const env = { notify: (n: OffsetNotice) => { said.push(n); }, formatDistance: String };
         expect(carvePocketIntoSolid(mesh, face, -0.1, new Vector3(), env)).toBe(false);
-        expect(said.map((n) => n.code)).toEqual(['offset.curved-push-unsupported']);
+        expect(said.map((n) => n.code)).toEqual(['curved-pull-unsupported']);
         expect(said[0].message).toMatch(/open surface/);
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     });

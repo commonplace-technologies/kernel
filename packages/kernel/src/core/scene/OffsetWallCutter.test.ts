@@ -8,7 +8,7 @@
  * height of 2.8). A square hole runs through boss and plate, so the top is
  * pushed by the composer. A prism on the top's outline, its sides flat,
  * missed the feet of the walls by more than the weld, and the exact
- * Boolean refused the carve (`offset.composer-failed`). The cutter's sides
+ * Boolean refused the carve (`cannot-build`). The cutter's sides
  * are now the walls themselves down to the plate, and straight down the
  * push below it: the boss goes, and a pocket half its height deep is cut
  * into the plate under its foot.

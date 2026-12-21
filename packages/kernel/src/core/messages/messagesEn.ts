@@ -84,6 +84,17 @@ export const MESSAGES_EN = {
         note: 'The host keeps this mesh read-only. verb: the verb\'s name.',
         params: { verb: 'text' },
     },
+    'loading': {
+        message: 'A part of the kernel this step needs is still loading.',
+        detail: 'Try again in a moment.',
+    },
+    'cannot-build': {
+        message: 'The result could not be built. Nothing was changed.',
+        note: 'The general sentence; a verb that knows what to try says it in its own entry.',
+    },
+    'zero-distance': {
+        message: 'This step needs a distance other than zero.',
+    },
     'threw': {
         message: 'The kernel failed in a way it does not yet explain. Nothing was changed.',
         note: 'An internal failure no refusal names. The internal text goes to bug reports, never to this sentence.',

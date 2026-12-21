@@ -9,7 +9,7 @@
  * bottom are one use of the edge, so they must lie next to each other
  * about it. When a face of the solid lies between them, the slab runs
  * into the solid there (a Skin across the inside of a box), and the ring
- * cannot hold the slab: the push was undone (`offset.invalid-result`).
+ * cannot hold the slab: the push was undone (`cannot-build`).
  * The push then builds the slab from the face detached here, a solid of
  * its own, and joins it to the solid it ran into (`PushJoinsSolids`).
  *

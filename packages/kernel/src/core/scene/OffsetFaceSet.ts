@@ -126,7 +126,7 @@ export function faceSetOffsetStep(
         if (joinLoading) throw new Error('Offset: the Boolean that joins the solids the move met has not loaded.');
     }), moving ? sentences(say('step.offset-faces')) : sentences(say('step.offset-wall')));
     if (!run(env, command, failure)) {
-        if (joinLoading) refuse(env, 'offset.join-loading', sentences(say('offset.join-loading')), /* internal */ '(the Boolean has not loaded)');
+        if (joinLoading) refuse(env, 'loading', sentences(say('loading#join')), /* internal */ '(the Boolean has not loaded)');
         else if (failure.error !== null) refuseSaid(env, FACE_SET_CODE, sayWhy(failure.error, env.formatDistance, null));
         return { committed: false };
     }

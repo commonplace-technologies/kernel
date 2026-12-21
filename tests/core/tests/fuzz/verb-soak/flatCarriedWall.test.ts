@@ -6,7 +6,7 @@
  * `planar`, as the exact carve reads it; a wall swept out of a curve's
  * plane is ruled between the curve and its copy (fuzz hunt bucket
  * d288001ffe, sixth cause). Typed ruled, the flat wall made the inward
- * push's exact carve refuse (`offset.carve-not-exact`).
+ * push's exact carve refuse (`removes-solid`).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../../../../../packages/kernel/src/core/math/linear';

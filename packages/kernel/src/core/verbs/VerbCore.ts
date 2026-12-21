@@ -129,7 +129,10 @@ export function activeMesh(ctx: MeshVerbContext): HalfEdgeMesh {
  * postcondition gate refused (`postcondition-refused`), a Context the
  * host keeps read-only (`read-only-context`), a step the executor did
  * not keep for no stated reason (`not-committed`), a chunk that did not
- * load (`load-failed`), a host with no editable mesh
+ * load (`load-failed`), a part of the kernel the step needs still
+ * loading (`loading`: the same call works in a moment), a result the
+ * step could not build (`cannot-build`: its message says what to try),
+ * a distance of zero where the step needs one (`zero-distance`), a host with no editable mesh
  * (`unsupported-geometry`), and a kernel failure no verb rule names
  * (`threw`). Each public verb adds its own (`verbCodes.ts`).
  * @internal
@@ -140,6 +143,9 @@ export const GENERAL_REFUSALS = [
     'read-only-context',
     'not-committed',
     'load-failed',
+    'loading',
+    'cannot-build',
+    'zero-distance',
     'unsupported-geometry',
     'threw',
 ] as const;
@@ -158,7 +164,7 @@ export type GeneralRefusalCode = (typeof GENERAL_REFUSALS)[number];
  */
 export function refusalsCovering<U extends string>() {
     return <const L extends readonly string[]>(
-        list: L & ([Exclude<U, L[number]>] extends [never] ? unknown : { missing: Exclude<U, L[number]> }),
+        list: L & ([Exclude<U, L[number] | GeneralRefusalCode>] extends [never] ? unknown : { missing: Exclude<U, L[number] | GeneralRefusalCode> }),
     ): L => list;
 }
 

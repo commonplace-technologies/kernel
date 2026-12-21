@@ -83,7 +83,7 @@ export function spanStep(
     const made = { face: null as Face | null };
     const command = new SnapshotCommand(mesh, () => {
         made.face = mesh.makeDevelopableBezierFace(railA, railB);
-        if (!made.face) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'skin-rejected');
+        if (!made.face) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'cannot-build');
     }, sentences(say('step.skin')));
     const committed = commandManager.execute(command);
     const face = committed && made.face && mesh.faces.has(made.face.id) ? made.face : null;

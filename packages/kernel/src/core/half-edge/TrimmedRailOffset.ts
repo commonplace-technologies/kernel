@@ -33,9 +33,9 @@
  * slides along the cutter.
  *
  * **Refused, typed, mesh untouched** (`TrimmedRailOffsetRejection`):
- * `offset-surface-not-a-rail-pair` (an oblique or Bezier-railed wall, a
+ * `surface-cannot-offset` (an oblique or Bezier-railed wall, a
  * twisted quad: the offset rails are not circles or the normal turns
- * along a ruling), `offset-past-focal` (a rail would collapse onto its
+ * along a ruling), `past-center` (a rail would collapse onto its
  * axis), `reaches-far-wall` (the push runs into another face, or the far
  * side of this one), `boundary-unsupported` (a curved edge that is not
  * along a section, a pinched boundary).
@@ -107,8 +107,8 @@ import { say, sentencesAtLoad } from '../messages/sayAtLoad';
 /** Why an offset of a `trimmed-rail` face was refused.
  * @internal */
 export type TrimmedRailOffsetRejectionReason =
-    | 'offset-surface-not-a-rail-pair'
-    | 'offset-past-focal'
+    | 'surface-cannot-offset'
+    | 'past-center'
     | 'reaches-far-wall'
     | 'boundary-would-change'
     | 'boundary-unsupported';
@@ -125,8 +125,8 @@ export class TrimmedRailOffsetRejection extends Error {
 }
 
 const MESSAGES: Record<TrimmedRailOffsetRejectionReason, string> = {
-    'offset-surface-not-a-rail-pair': sentencesAtLoad(say('offset-surface-not-a-rail-pair')),
-    'offset-past-focal': sentencesAtLoad(say('offset-past-focal')),
+    'surface-cannot-offset': sentencesAtLoad(say('surface-cannot-offset')),
+    'past-center': sentencesAtLoad(say('past-center')),
     'reaches-far-wall': sentencesAtLoad(say('reaches-far-wall')),
     'boundary-would-change': sentencesAtLoad(say('boundary-would-change')),
     'boundary-unsupported': sentencesAtLoad(say('boundary-unsupported')),
@@ -299,9 +299,9 @@ function dragLimits(mesh: HalfEdgeMesh, face: Face): TrimmedRailDragLimits {
                 const mid = (lo + hi) / 2;
                 if (ok(sign * mid)) lo = mid; else hi = mid;
             }
-            return { limit: lo, by: 'offset-past-focal' };
+            return { limit: lo, by: 'past-center' };
         })();
-        bisect((d) => !!offsetRailPair(p.rails, d, tol), 'offset-past-focal');
+        bisect((d) => !!offsetRailPair(p.rails, d, tol), 'past-center');
         if (trial) bisect(sound, 'boundary-would-change');
         else if (outlineFixed) { best = 0; by = 'boundary-would-change'; }
         return { limit: best, by, open: focal };
@@ -544,7 +544,7 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     // Offsettable at all? Probe a hair either way.
     const probe = OFFSET_PROBE_REL * scale;
     if (!offsetRailPair(rails, probe, tol) && !offsetRailPair(rails, -probe, tol)) {
-        return reject('offset-surface-not-a-rail-pair');
+        return reject('surface-cannot-offset');
     }
     if (rowsOutlineUncarried(mesh, face, rails, probe, tol)) return sweepOr('boundary-unsupported'); // swept at any distance
     const limits = dragLimits(mesh, face);
@@ -1152,7 +1152,7 @@ function offsetCap(
         }
         if (!offsetRailPair(rails0, distance, tol0)) {
             refuse(offsetRailPair(rails0, probe, tol0) || offsetRailPair(rails0, -probe, tol0)
-                ? 'offset-past-focal' : 'offset-surface-not-a-rail-pair');
+                ? 'past-center' : 'surface-cannot-offset');
         }
         if (rowsOutlineUncarried(mesh, face, rails0, probe, tol0)) refuse('boundary-unsupported');
     }
@@ -1642,7 +1642,7 @@ function offsetCap(
         // not place on it is an outline that would change shape (a plane
         // cut that no longer meets a rim where it did, ADR-106 Q4).
         refuse(rig.tracks.length > 0 || rig.loops.some((l) => l.ellipses.length > 0)
-            ? 'boundary-would-change' : 'offset-past-focal');
+            ? 'boundary-would-change' : 'past-center');
     }
     if (opts.check !== false && !rigIsSound(mesh, face)) {
         mesh.fromJSON(before);

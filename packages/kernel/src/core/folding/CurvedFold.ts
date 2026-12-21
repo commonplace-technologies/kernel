@@ -116,7 +116,7 @@ export interface CurvedFoldArc {
  * @internal
  */
 export type CurvedFoldRefusal =
-    | 'fold-out-of-range' | 'degenerate' | 'crease-not-graph' | 'crease-corner' | 'too-steep' | 'arc-wraps' | 'no-fit';
+    | 'fold-out-of-range' | 'degenerate-face' | 'crease-not-graph' | 'crease-corner' | 'too-steep' | 'arc-wraps' | 'no-fit';
 
 /**
 
@@ -294,19 +294,19 @@ interface CreaseSegment { xs: [number, number, number, number]; ys: [number, num
 export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFold | CurvedFoldRefused {
     const theta = Math.abs((req.foldDegrees * Math.PI) / 180);
     if (!(theta > FOLD_FLAT_ANGLE && theta < Math.PI - FOLD_FLAT_ANGLE)) return { ok: false, reason: 'fold-out-of-range' };
-    if (req.crease.length === 0) return { ok: false, reason: 'degenerate', detail: /* internal */ 'no crease' };
+    if (req.crease.length === 0) return { ok: false, reason: 'degenerate-face', detail: /* internal */ 'no crease' };
     const first = req.crease[0][0], last = req.crease[req.crease.length - 1][3];
     const chord: Vec2 = [last[0] - first[0], last[1] - first[1]];
     const chordLen = hypot2(chord[0], chord[1]);
     let scale = chordLen;
     for (const c of req.crease) for (const p of c) scale = Math.max(scale, hypot2(p[0] - first[0], p[1] - first[1]));
-    if (!(scale > 0)) return { ok: false, reason: 'degenerate', detail: /* internal */ 'the crease has no length' };
+    if (!(scale > 0)) return { ok: false, reason: 'degenerate-face', detail: /* internal */ 'the crease has no length' };
 
     // Corners between pieces: tangents must agree.
     for (let i = 1; i < req.crease.length; i++) {
         const a = req.crease[i - 1], b = req.crease[i];
         if (hypot2(a[3][0] - b[0][0], a[3][1] - b[0][1]) > RESOLUTION_REL * scale) {
-            return { ok: false, reason: 'degenerate', detail: /* internal */ `crease pieces ${i - 1} and ${i} do not meet` };
+            return { ok: false, reason: 'degenerate-face', detail: /* internal */ `crease pieces ${i - 1} and ${i} do not meet` };
         }
         const ta = [a[3][0] - a[2][0], a[3][1] - a[2][1]], tb = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
         const cross = ta[0] * tb[1] - ta[1] * tb[0], dot = ta[0] * tb[0] + ta[1] * tb[1];
@@ -318,10 +318,10 @@ export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFol
     let d: Vec2;
     if (req.rulingDirection) {
         const n = hypot2(req.rulingDirection[0], req.rulingDirection[1]);
-        if (!(n > 0)) return { ok: false, reason: 'degenerate', detail: /* internal */ 'zero ruling direction' };
+        if (!(n > 0)) return { ok: false, reason: 'degenerate-face', detail: /* internal */ 'zero ruling direction' };
         d = [req.rulingDirection[0] / n, req.rulingDirection[1] / n];
     } else {
-        if (!(chordLen > UNIT_ZERO * scale)) return { ok: false, reason: 'degenerate', detail: /* internal */ 'a closed crease has no default ruling direction' };
+        if (!(chordLen > UNIT_ZERO * scale)) return { ok: false, reason: 'degenerate-face', detail: /* internal */ 'a closed crease has no default ruling direction' };
         d = [-chord[1] / chordLen, chord[0] / chordLen];
     }
     const e: Vec2 = [d[1], -d[0]];
@@ -408,7 +408,7 @@ export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFol
             return { ...plan, foldRange: [(fmin * 180) / Math.PI, (fmax * 180) / Math.PI] };
         }
     }
-    return { ok: false, reason: 'degenerate', detail: /* internal */ 'neither sense folds the far side the asked way' };
+    return { ok: false, reason: 'degenerate-face', detail: /* internal */ 'neither sense folds the far side the asked way' };
 }
 
 /** The most pieces a crease piece is fitted with before the fit is refused. */
@@ -585,7 +585,7 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
     const theta = Math.abs((req.foldDegrees * Math.PI) / 180);
     if (!(theta > FOLD_FLAT_ANGLE && theta < Math.PI - FOLD_FLAT_ANGLE)) return { ok: false, reason: 'fold-out-of-range' };
     const rho = req.radius, sweep = req.sweepAngle;
-    if (!(rho > 0) || !(Math.abs(sweep) > ANGULAR_RESOLUTION)) return { ok: false, reason: 'degenerate' };
+    if (!(rho > 0) || !(Math.abs(sweep) > ANGULAR_RESOLUTION)) return { ok: false, reason: 'degenerate-face' };
     const k = Math.cos(theta / 2);
     if (!(Math.abs(sweep) / k < 2 * Math.PI)) {
         return { ok: false, reason: 'arc-wraps', detail: /* internal */ `this arc folds at most ${((2 * Math.acos(Math.abs(sweep) / (2 * Math.PI)) * 180) / Math.PI).toFixed(1)}°` };
@@ -665,5 +665,5 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
             apex: plan.apex,
         };
     }
-    return { ok: false, reason: 'degenerate', detail: /* internal */ 'neither sense folds the far side the asked way' };
+    return { ok: false, reason: 'degenerate-face', detail: /* internal */ 'neither sense folds the far side the asked way' };
 }

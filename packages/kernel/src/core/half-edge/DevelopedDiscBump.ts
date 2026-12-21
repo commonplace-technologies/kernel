@@ -29,7 +29,7 @@
  * `cos α` on a cone), on the side the normal points toward the axis. The
  * guard is the minimum over the disc (attained on the ring, since `ρ` is
  * linear in `v`); a total offset at or past it is refused with
- * `offset-past-focal`.
+ * `past-center`.
  *
  * **A geodesic disc (ADR-108 D7).** A circle on a wall that does not
  * unroll bumps the same way: the top rim is the same `geodesic-circle`
@@ -231,7 +231,7 @@ export function insideRing(ring: ReadonlyArray<[number, number]>, u: number, v: 
 }
 
 /**
- * Throw `offset-past-focal` when a TOTAL normal offset `o` would fold the
+ * Throw `past-center` when a TOTAL normal offset `o` would fold the
  * offset surface over the disc.
  * @internal
  */
@@ -240,8 +240,8 @@ export function assertBelowFocal(host: Face, trim: IntrinsicCircleTrim | FocalLi
     const limit = !fl ? Infinity : o > 0 ? fl.toFront : fl.toBack;
     if (Math.abs(o) >= limit * (1 - OFFSET_REL)) {
         throw new DevelopedTrimRejection(
-            'offset-past-focal',
-            sentences(say('offset-past-focal#deeper-than-curvature', { limit })),
+            'past-center',
+            sentences(say('past-center#deeper-than-curvature', { limit })),
         );
     }
 }
@@ -333,7 +333,7 @@ const WALL_DEPTH_REL_TOL = TOLERANCES.wallDepthBackoffRel;
  *    the far side of the wall — or the host's focal distance, past which
  *    no recess exists — while the probe ray does meet a far wall. Drilled
  *    straight along `−N(c)` by `DevelopedDiscThroughCut`.
- *  - `reject`: `offset-past-focal` (a bump past the focal distance with no
+ *  - `reject`: `past-center` (a bump past the focal distance with no
  *    far wall to drill out of); `reaches-far-wall` (an OUTWARD push
  *    reaching another face — a bump cannot grow into it);
  *    `decal-too-wide-for-straight-cut` (the graph condition fails, so no
@@ -348,7 +348,7 @@ export type DiscOffsetPlan =
     | { kind: 'through-cut'; depth: number }
     | {
         kind: 'reject';
-        code: 'offset-past-focal' | 'reaches-far-wall' | 'bump-unsupported' | 'decal-too-wide-for-straight-cut';
+        code: 'past-center' | 'reaches-far-wall' | 'bump-unsupported' | 'decal-too-wide-for-straight-cut';
         reason: string;
       };
 
@@ -413,7 +413,7 @@ function planDiscOffset(mesh: HalfEdgeMesh, face: Face, distance: number): DiscO
         assertBelowFocal(disc.host, disc.trim, o1);
     } catch (err) {
         if (err instanceof DevelopedTrimRejection) {
-            return { kind: 'reject', code: 'offset-past-focal', reason: err.message };
+            return { kind: 'reject', code: 'past-center', reason: err.message };
         }
         throw err;
     }
@@ -459,7 +459,7 @@ function pastBase(mesh: HalfEdgeMesh, disc: DevelopedDisc, base: number, o1: num
     try {
         assertBelowFocal(disc.host, disc.trim, rest);
     } catch (err) {
-        if (err instanceof DevelopedTrimRejection) return { kind: 'reject', code: 'offset-past-focal', reason: err.message };
+        if (err instanceof DevelopedTrimRejection) return { kind: 'reject', code: 'past-center', reason: err.message };
         throw err;
     }
     return { kind: 'reoffset' };
@@ -519,7 +519,7 @@ function refuseUnsupported(why: 'single-circle' | 'tapered' | 'zero-distance' | 
  *
  * @throws {DevelopedTrimRejection} `bump-unsupported` (not a single
  *   developed disc, a taper, a degenerate distance, or a cap pushed back
- *   into its own stack — that is a re-offset), `offset-past-focal`. The
+ *   into its own stack — that is a re-offset), `past-center`. The
  *   mesh is untouched.
  * @internal
  */
@@ -664,7 +664,7 @@ function reoffsetDevelopedCap(mesh: HalfEdgeMesh, cap: Face, distance: number): 
     const plan = planDiscOffset(mesh, cap, distance);
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
-            plan?.kind === 'reject' && plan.code === 'offset-past-focal' ? 'offset-past-focal' : 'bump-unsupported',
+            plan?.kind === 'reject' && plan.code === 'past-center' ? 'past-center' : 'bump-unsupported',
             plan?.kind === 'reject' ? plan.reason : sentences(say('bump-unsupported#not-raised-disc-top')),
         );
     }

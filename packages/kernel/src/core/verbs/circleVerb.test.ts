@@ -156,13 +156,13 @@ describe('drawEllipse', () => {
         expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Circle']);
     });
 
-    it('on a curved wall: refused `ellipse-on-curved-wall`, nothing changed', async () => {
+    it('on a curved wall: refused `host-kind-unsupported`, nothing changed', async () => {
         const { ctx, mesh } = doc();
         const wall = cylinderWall(mesh);
         const before = json(mesh);
         const r = await drawEllipse(ctx, { center: [2, 0, 2], axis: [0, 1, 0], secondRadius: 0.5, hostFaceId: wall.id });
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('ellipse-on-curved-wall');
+        expect(r.error?.code).toBe('host-kind-unsupported');
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
     });

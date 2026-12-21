@@ -21,10 +21,10 @@
  *   the concentric arc (`Offset edge to face`).
  *
  * Exact for planar, ruled and conic offsets; a single curved face the
- * planner cannot push is refused (`offset.curved-push-unsupported`); a
+ * planner cannot push is refused (`curved-pull-unsupported`); a
  * sub-region pushed through comes out faceted (the composer). A push
  * through a `−1` void's far wall is refused (ADR-014 Q2,
- * `offset.void-through-wall`). Refusals carry the tool's own codes.
+ * `through-void-wall`). Refusals carry the tool's own codes.
  *
  * The step is `offsetStep.ts` over `core/scene/OffsetCore.ts` — the same
  * steps the Offset tool's commits run — loaded on first use so first
@@ -214,17 +214,15 @@ function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
  * Offset in the mesh by `mode` (see {@link offsetParams}), as
  * one undo step, imprinting what it made or moved as the tool does.
  * Refusals: `unknown-face` / `unknown-edge` / `unknown-vertex`,
- * `offset.curved-push-unsupported`, `offset.cannot-slant`,
- * `offset.frame-inset-curved`, `offset.frame-inset-not-flat`,
- * `offset.not-a-chain`, `offset.mixed-selection`, `nothing-to-offset`,
- * `offset-ladder-intersection-edge` / `-monogon` / `-curve-kind`, and the
- * Offset tool's own commit refusals: `offset.rejected` (a zero distance
- * among them), `offset.void-through-wall`, `offset.face-too-far`,
- * `offset.invalid-result`, `offset.fuse-not-exact`, `offset.self-crossing-solid`, `offset.sheet-wall-overlap`, `offset.frame-inset-zero` / `-too-far` /
- * `-failed`, `offset.frame-outset-off-face`, `offset-wall-refused`, `offset-chain-refused`,
- * `offset-group-zero` / `-refused`, `offset-ladder-zero` / `-refused`,
- * and the composer's and curved walls' (`offset.composer-*`,
- * `offset.rail-*`, `offset.sub-region-failed`, …).
+ * `nothing-to-offset`, `mixed-selection`, `not-a-chain`,
+ * `curved-pull-unsupported`, `cannot-slant`, `inset-not-flat`,
+ * `outset-off-face`, `edge-between-curved-faces`,
+ * `surface-cannot-offset`, `past-center`, `too-far`, `meets-wall`,
+ * `removes-solid`, `undercuts`, `through-void-wall`,
+ * `through-unsupported`, `self-crossing-solid`, `degenerate-face`,
+ * `not-in-build`, `reaches-far-wall`, `boundary-would-change`,
+ * `boundary-unsupported`, and the general `zero-distance`, `loading`
+ * and `cannot-build`.
  * @internal
  */
 export function offsetVerb(ctx: MeshVerbContext, params: OffsetParams, run?: VerbRunOptions): VerbOutcome<OffsetOutcome, typeof OFFSET_CODES> {
