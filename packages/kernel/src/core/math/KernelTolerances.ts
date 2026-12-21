@@ -1362,7 +1362,7 @@ export const TOLERANCES = Object.freeze({
     /**
      * ADR-110 phase 3 — `addEdgeUse` joins a use onto an edge when its
      * ends and its curve lie on the edge's within this fraction of the
-     * edge's coordinate scale (`max(1, |p|, length)`).
+     * edge's join scale (`TouchBand.joinScale`: `max(1, length)`).
      *
      * **Empirical range:** dimensionless. A sheet drawn on a box edge has
      * its corners at bitwise-equal positions (the interim build copies

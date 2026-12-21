@@ -58,7 +58,7 @@ import { faceBounds, facesNear, meet, padFor } from './CommitImprintFaceGrid';
 import type { Box3 } from '../math/CurveSurfaceSolve';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { activeWeldTolerance } from './Cutter';
-import { cornersMeet, edgeTube } from './TouchBand';
+import { cornersMeet, edgeTube, joinScale } from './TouchBand';
 import { edgeStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { IntersectAndImprintRejection, imprint, imprintWirePierces, intersectAndImprint, type IntersectAndImprintResult } from './Imprint';
@@ -717,7 +717,7 @@ function planSheetEdgeLandings(
                 if (!g?.twin || g.curve.type !== 'line' || !g.face || !g.twin.face || g.face === g.twin.face) continue;
                 if (g.face === s || g.twin.face === s || g === c || g === c.twin) continue;
                 const a = g.twin.vertex.position, b = g.vertex.position;
-                const band = Math.max(tol, TOLERANCES.radialJoinRel * Math.max(1, a.length(), b.length(), a.distanceTo(b)));
+                const band = Math.max(tol, TOLERANCES.radialJoinRel * joinScale(a.distanceTo(b), a, b));
                 if (segmentDistance(p, a, b) <= band && segmentDistance(q, a, b) <= band) { along = g; break; }
             }
             if (along) {
@@ -777,7 +777,7 @@ function landSheetEdges(
             const g = l.arc;
             if (mesh.halfEdges.get(g.id) !== g || !g.face || !g.twin?.face) continue;
             const ca = c.curve as ArcCurve;
-            const tol = Math.max(activeWeldTolerance(), TOLERANCES.radialJoinRel * Math.max(1, ca.center.length(), ca.radius));
+            const tol = Math.max(activeWeldTolerance(), TOLERANCES.radialJoinRel * joinScale(ca.radius, ca.center));
             if (ops.joinOverlap(mesh, g, c, tol)) joined++;
             continue;
         }
