@@ -40,7 +40,15 @@
  * @module
  */
 
-import { F64, U32, fromWords, hiWord, loWord, withLoWord } from './fdlibmBits';
+import { F64, U32, fromWords, withLoWord } from './fdlibmBits';
+
+// The word readers of `fdlibmBits.ts`, here because every call below makes
+// one: read through another module, they cost as much as the arithmetic
+// wherever the modules are not bundled into one.
+const WORD = new Float64Array(1);
+const WORDS = new Uint32Array(WORD.buffer);
+function hiWord(x: number): number { WORD[0] = x; return WORDS[1] | 0; }
+function loWord(x: number): number { WORD[0] = x; return WORDS[0]; }
 
 export { asinh, cosh, exp, expm1, log, log10, log1p, log2, sinh } from './fdlibmExpLog';
 

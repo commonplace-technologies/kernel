@@ -582,3 +582,38 @@ export function sideCornersOf(loop: readonly number[], flexes: boolean, anchors:
     }
     return [anchors[0], anchors[1], anchors[2], anchors[2]];
 }
+
+/**
+ * Settings for `FlexFoldSolver`.
+ * @internal
+ */
+export interface FlexFoldOptions {
+    /** The ground panel, which never moves. Default 0. */
+    readonly ground?: number;
+    /**
+     * How far a panel that flexes may stretch or squeeze: one fraction
+     * (above 0, below 1) every way, or a material's limits along its grain
+     * and across it ({@link FlexStrainLimits}), read in every direction.
+     */
+    readonly allowedStrain: number | FlexStrainLimits;
+    /**
+     * The grain's direction (model space, 3 numbers), read in the ground
+     * panel's plane and carried across the sheet as it lies flat. Needed
+     * when the limits differ along and across it.
+     */
+    readonly grain?: readonly number[];
+    /**
+     * The strain edge `a`–`b` (vertex indices) already carries as the
+     * sheet is read, from an earlier flexible fold; 0 when it carries
+     * none. Its rest length is its length now over `1 + strain`.
+     */
+    readonly strainOf?: (a: number, b: number) => number;
+    /** The largest change of a driven angle in one step, radians. Default 2°. */
+    readonly maxStep?: number;
+    /** Whether the sheet at `positions` (model units, 3 per vertex) may not be reached (`PanelContact.step`). */
+    readonly blocked?: (positions: Float64Array) => boolean;
+    /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
+    readonly blockedMark?: () => () => void;
+    /** Let panels that meet slip along each other rather than stop there (`SlipContact`); `blocked` still refuses a step through. */
+    readonly slip?: boolean;
+}
