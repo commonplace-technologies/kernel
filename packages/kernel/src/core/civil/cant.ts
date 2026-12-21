@@ -17,7 +17,8 @@
  * The cant angle is asin((right − left)/railHeadDistance): positive raises
  * the right side.
  */
-import { CivilRefusal, finite } from './refusal';
+import { civilRefusal, finite } from './refusal';
+import { say } from '../messages/say';
 
 /**
  * The kinds of cant transition `IfcAlignmentCantSegment` names.
@@ -106,9 +107,9 @@ const opt = (v: number | null | undefined, fallback: number, what: string, i: nu
  */
 export function cantPiece(c: CantSegment, i: number): CantPiece {
     const shape = SHAPES[c.kind];
-    if (!shape) throw new CivilRefusal('unknown-kind', `cant segment kind ${String(c.kind)}`, i);
+    if (!shape) throw civilRefusal('unknown-kind', say('civil.unknown-kind', { part: 'cant', segment: i, kind: String(c.kind) }), i);
     const from = finite(c.startDistAlong, 'startDistAlong', i), L = finite(c.horizontalLength, 'horizontalLength', i);
-    if (!(L >= 0)) throw new CivilRefusal('bad-input', 'a negative horizontal length', i);
+    if (!(L >= 0)) throw civilRefusal('bad-input', say('civil.negative-length#horizontal', { segment: i }), i);
     const l0 = finite(c.startCantLeft, 'startCantLeft', i), r0 = opt(c.startCantRight, l0, 'startCantRight', i);
     const l1 = c.kind === 'CONSTANTCANT' ? l0 : opt(c.endCantLeft, l0, 'endCantLeft', i);
     const r1 = c.kind === 'CONSTANTCANT' ? r0 : opt(c.endCantRight, r0, 'endCantRight', i);

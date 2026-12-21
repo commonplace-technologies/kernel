@@ -413,10 +413,10 @@ function solve(mesh: HalfEdgeMesh, params: TransformParams): Solve | null {
                 after: () => predictVertexTranslate(mesh, gateVerts, delta, options.arcRule),
                 accept: options.twistCurved ? ['ruled-developable'] : undefined,
             });
-            if (outcome) throw invariantRefusal('Transform', outcome);
+            if (outcome) throw invariantRefusal(outcome);
         }
     } else if (!folded && !options.twistCurved) {
-        refusePlacementTwist('Transform', mesh, { vertices, positions, matrix, heldCurves, arcRule: options.arcRule });
+        refusePlacementTwist(mesh, { vertices, positions, matrix, heldCurves, arcRule: options.arcRule });
     }
     return { matrix, delta, vertices, targets, bend, positions, solved, topology, heldCurves, hosted, options };
 }

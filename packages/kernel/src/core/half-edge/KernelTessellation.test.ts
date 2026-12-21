@@ -26,6 +26,7 @@ import { cylinderWall, surfaceAt } from '../bsp/TessellationGateway.hostPatch.te
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
 import { meshOf } from './ModelTable';
+import { forgetKeptDrawings } from './SamplerTape';
 
 beforeAll(async () => {
     await loadTessellationDigest();
@@ -297,7 +298,7 @@ describe('the journal reader (ADR-120 P4)', () => {
 // keeps the core's fill while its journal reads no write, and builds it
 // afresh after one (plan 2026-11-24, slices T5–T8: the fill once ran the
 // core over the whole mesh on every frame). Without the journal it is
-// built every frame, as before.
+// built every frame, keeping each face it would draw the same.
 describe.each([false, true])('the core fill is kept while the mesh is unchanged (journal %s)', (journal) => {
     let was = false;
     beforeAll(() => { was = setKernelJournal(journal); });
@@ -310,13 +311,11 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
         const t = kernelTessellation(mesh)!;
         const first = t.frame(PLAIN);
         expect(first.reemittedFaces.length).toBe(mesh.faces.size);
+        // Without the journal the fill is built again, but every face of it
+        // is kept from the last (`SamplerTape`), so no record changes.
         const second = t.frame(PLAIN);
-        if (journal) {
-            expect(second.reemittedFaces).toEqual([]);
-            second.faces.forEach((f, i) => expect(f).toBe(first.faces[i]));
-        } else {
-            expect(second.reemittedFaces.length).toBe(mesh.faces.size);
-        }
+        expect(second.reemittedFaces).toEqual([]);
+        second.faces.forEach((f, i) => expect(f).toBe(first.faces[i]));
         const he = [...mesh.halfEdges.values()].find((h) => h.face)!;
         const v = he.vertex;
         const faces = new Set([...mesh.halfEdges.values()].filter((h) => h.vertex === v && h.face).map((h) => h.face!.id));
@@ -325,5 +324,28 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
         for (const id of faces) expect(third.reemittedFaces).toContain(id);
         const at = (fr: typeof first, id: string) => Array.from(fr.faces.find((f) => f.face.id === id)!.positions);
         expect([...faces].some((id) => at(third, id).join() !== at(first, id).join())).toBe(true);
+    }, 120_000);
+
+    it('after an edit, redraws only the faces it reached, and draws them as a fresh fill would', async () => {
+        const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ftc_11_asme1_rb.stp')));
+        if (!read.ok) throw new Error(read.message);
+        const mesh = meshOf(read.bodies[0].model);
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        // A color: the one face's record, no other.
+        const painted = [...mesh.faces.values()][0];
+        painted.color = '#c04020';
+        const colored = t.frame(PLAIN);
+        if (journal) expect(colored.reemittedFaces).toEqual([painted.id]);
+        // A moved corner on a curved face: the faces at it and across its
+        // rims, drawn point for point as a fill built from nothing draws them.
+        const he = [...mesh.halfEdges.values()].find((h) => h.face && h.face.surface.kind !== 'planar' && h.curve.type !== 'line')!;
+        he.vertex.position.z += 1e-3;
+        const moved = t.frame(PLAIN);
+        if (journal) expect(moved.reemittedFaces.length).toBeLessThan(mesh.faces.size);
+        forgetKeptDrawings();
+        const fresh = kernelTessellation(mesh)!.frame(PLAIN);
+        const byId = (fr: typeof fresh) => new Map(fr.faces.map((f) => [f.face.id, Array.from(f.positions).join()]));
+        expect(byId(moved)).toEqual(byId(fresh));
     }, 120_000);
 });

@@ -56,6 +56,7 @@ import { pointOnTangentDevelopable } from '../../math/TangentDevelopableMath';
 import { TOLERANCES } from '../../math/KernelTolerances';
 import { copyMatchTolerance, degenerateDistanceFloor, scaleFor, magnitudeFor } from '../../math/ScaleRelativeTolerance';
 import { facesAroundEdge } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Number of `t` samples used to verify `c'(t) ≠ 0` after a directrix
@@ -76,7 +77,7 @@ const DIRECTRIX_SAMPLE_COUNT = 13;
 function convertToRuledProposal(edit: TopologyEdit): { id: string; label: string; transformedEdit: TopologyEdit } {
     return {
         id: 'convert-to-ruled',
-        label: 'Convert face to ruled surface',
+        label: sentences(say('face-kind.choice-ruled')),
         transformedEdit: edit,
     };
 }
@@ -301,8 +302,7 @@ function analyzeTranslateVertex(
                     },
                 ],
                 permitted: 'reject',
-                userExplanation:
-                    'This edit would collapse the directrix tangent to zero in part of its range. The tangent-developable surface would degenerate.',
+                userExplanation: sentences(say('face-kind.curve-stops')),
                 proposals: [convertToRuledProposal(edit)],
             };
         }
@@ -326,8 +326,7 @@ function analyzeTranslateVertex(
             },
         ],
         permitted: 'reject',
-        userExplanation:
-            'This vertex is a corner sample of the tangent-developable surface; moving it is not compatible with the directrix-defines-surface construction.',
+        userExplanation: sentences(say('face-kind.fixed-corner')),
         proposals: [convertToRuledProposal(edit)],
     };
 }

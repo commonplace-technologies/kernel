@@ -39,6 +39,7 @@ import { orient3d } from '../../math/ExactPredicates';
 import { scaleFor, facePlanarityBand } from '../../math/ScaleRelativeTolerance';
 import { selectExactPlaneTriple, selectWellConditionedTriple } from '../../math/NonDegenerateTriple';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Compute the face's plane from its outer-loop corners. Returns null
@@ -146,8 +147,8 @@ function edgeOnFace(face: Face, edge: HalfEdge): boolean {
  */
 function outOfPlaneProposals(edit: TopologyEdit): EditProposal[] {
     return [
-        { id: 'auto-triangulate', label: 'Auto-triangulate to keep planar', transformedEdit: edit },
-        { id: 'convert-to-ruled', label: 'Convert face to ruled surface', transformedEdit: edit },
+        { id: 'auto-triangulate', label: sentences(say('face-kind.choice-triangulate')), transformedEdit: edit },
+        { id: 'convert-to-ruled', label: sentences(say('face-kind.choice-ruled')), transformedEdit: edit },
     ];
 }
 
@@ -209,9 +210,7 @@ function analyzeTranslateVertex(
             },
         ],
         permitted: 'confirm',
-        userExplanation:
-            `This translation will move a corner vertex ${dist.toExponential(3)} units out of the face's plane. ` +
-            'The face will no longer be planar.',
+        userExplanation: sentences(say('face-kind.off-plane', { distance: dist })),
         proposals: outOfPlaneProposals(edit),
     };
 }

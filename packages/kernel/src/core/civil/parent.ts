@@ -18,7 +18,8 @@
  * 1/A0 + s/(A1|A1|) + sin(2π s / L)/A2, with L the length of the curve
  * segment that uses it.
  */
-import { CivilRefusal, finite } from './refusal';
+import { civilRefusal, finite } from './refusal';
+import { say } from '../messages/say';
 import { chord, gaussLegendre } from './quadrature';
 import type { Point2 } from '../analysis/Unfolding';
 import { FLOAT64_EPSILON, UNIT_ZERO } from '../math/tolerances/basis';
@@ -176,7 +177,7 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
         case 'line': {
             const [px, py] = spec.point, [dx, dy] = spec.direction;
             const m = Math.sqrt(dx * dx + dy * dy);
-            if (!(m > 0)) throw new CivilRefusal('bad-input', 'a line with no direction');
+            if (!(m > 0)) throw civilRefusal('bad-input', say('civil.line-no-direction'));
             const ux = dx / m, uy = dy / m, h = Math.atan2(uy, ux);
             return {
                 kind: 'line',
@@ -189,8 +190,8 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             };
         }
         case 'circle': {
-            const r = finite(spec.radius, 'circle radius');
-            if (!(r > 0)) throw new CivilRefusal('bad-input', 'a circle radius that is not positive');
+            const r = finite(spec.radius, 'radius');
+            if (!(r > 0)) throw civilRefusal('bad-input', say('civil.circle-radius'));
             return placed('circle', spec.position, {
                 heading: (s) => s / r + Math.PI / 2,
                 curvature: () => 1 / r,
@@ -200,10 +201,10 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             });
         }
         case 'clothoid':
-            return makeParent({ kind: 'polynomialSpiral', position: spec.position, terms: [null, finite(spec.clothoidConstant, 'clothoid constant')] }, segmentLength);
+            return makeParent({ kind: 'polynomialSpiral', position: spec.position, terms: [null, finite(spec.clothoidConstant, 'clothoidConstant')] }, segmentLength);
         case 'polynomialSpiral': {
             // κ = Σ c_i s^i with c_i = sign(A_i)/|A_i|^(i+1); θ = Σ c_i s^(i+1)/(i+1).
-            const c = spec.terms.map((a, i) => term(a === null || a === undefined ? a : finite(a, `spiral term A${i}`), i + 1));
+            const c = spec.terms.map((a, i) => term(a === null || a === undefined ? a : finite(a, `terms[${i}]`), i + 1));
             const kind = spec.kind;
             const spiral = placed(kind, spec.position, {
                 heading: (s) => { let t = 0; for (let i = c.length - 1; i >= 0; i--) t = t * s + c[i] / (i + 1); return t * s; },
@@ -214,10 +215,10 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             return spiral;
         }
         case 'cosineSpiral': {
-            const L = finite(segmentLength, 'segment length');
-            const a1 = finite(spec.cosineTerm, 'cosine term');
+            const L = finite(segmentLength, 'segmentLength');
+            const a1 = finite(spec.cosineTerm, 'cosineTerm');
             const c0 = term(spec.constantTerm, 1), c1 = a1 ? 1 / a1 : 0;
-            if (!(L > 0)) throw new CivilRefusal('bad-input', 'a cosine spiral on a segment of no length');
+            if (!(L > 0)) throw civilRefusal('bad-input', say('civil.spiral-no-length', { spiral: 'cosine' }));
             return placed('cosineSpiral', spec.position, {
                 heading: (s) => c0 * s + c1 * (L / Math.PI) * Math.sin((Math.PI * s) / L),
                 curvature: (s) => c0 + c1 * Math.cos((Math.PI * s) / L),
@@ -226,10 +227,10 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             });
         }
         case 'sineSpiral': {
-            const L = finite(segmentLength, 'segment length');
-            const a2 = finite(spec.sineTerm, 'sine term');
+            const L = finite(segmentLength, 'segmentLength');
+            const a2 = finite(spec.sineTerm, 'sineTerm');
             const c0 = term(spec.constantTerm, 1), c1 = term(spec.linearTerm, 2), c2 = a2 ? 1 / a2 : 0;
-            if (!(L > 0)) throw new CivilRefusal('bad-input', 'a sine spiral on a segment of no length');
+            if (!(L > 0)) throw civilRefusal('bad-input', say('civil.spiral-no-length', { spiral: 'sine' }));
             const w = (2 * Math.PI) / L;
             return placed('sineSpiral', spec.position, {
                 heading: (s) => c0 * s + (c1 * s * s) / 2 + (c2 / w) * (1 - Math.cos(w * s)),
@@ -241,7 +242,7 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
         case 'polynomialCurve':
             return polynomialCurve(spec);
         default:
-            throw new CivilRefusal('unknown-kind', `parent curve kind ${(spec as { kind: string }).kind}`);
+            throw civilRefusal('unknown-kind', say('civil.unknown-kind#parent-curve', { kind: (spec as { kind: string }).kind }));
     }
 }
 
@@ -262,8 +263,8 @@ function poly(a: readonly number[], u: number): [number, number, number] {
  * Newton–Raphson iteration on s(u) − s.
  */
 function polynomialCurve(spec: Extract<ParentSpec, { kind: 'polynomialCurve' }>): Parent {
-    const cx = spec.coefficientsX.map((v, i) => finite(v, `CoefficientsX[${i}]`));
-    const cy = spec.coefficientsY.map((v, i) => finite(v, `CoefficientsY[${i}]`));
+    const cx = spec.coefficientsX.map((v, i) => finite(v, `coefficientsX[${i}]`));
+    const cy = spec.coefficientsY.map((v, i) => finite(v, `coefficientsY[${i}]`));
     const speed = (u: number) => { const x = poly(cx, u)[1], y = poly(cy, u)[1]; return Math.sqrt(x * x + y * y); };
     const degree = Math.max(cx.length, cy.length);
     // Pieces short enough for the quadrature to be exact for these low degrees: the speed is the root of a polynomial.

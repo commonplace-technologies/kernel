@@ -30,6 +30,7 @@ import { developedArcImplOrNull, loadDevelopedArcEvaluator } from './DevelopedAr
 import { hasRails } from './FaceSurface';
 import { editLane } from './EditLane';
 import { isGridKind } from './GridCarrier';
+import { say, sentences } from '../messages/say';
 
 /**
  * ADR-026 4c-7 — is `face` a developed-circle disc: a `host-patch` whose
@@ -232,5 +233,5 @@ export function checkHostPatchFaces(mesh: HalfEdgeMesh): string[] {
 export const HOST_PATCH_POLICY: FaceKindInvariantPolicy = {
     kind: 'host-patch',
     analyzeEdit: (face, edit, mesh) => hostPatchImplOrNull()?.analyzeEdit(face, edit, mesh)
-        ?? { resultKind: 'host-patch', brokenInvariants: [], permitted: 'reject', userExplanation: 'Loading.' },
+        ?? { resultKind: 'host-patch', brokenInvariants: [], permitted: 'reject', userExplanation: sentences(say('face-kind.loading')) },
 };
