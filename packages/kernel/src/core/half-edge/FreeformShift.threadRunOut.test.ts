@@ -5,7 +5,7 @@
  * slivers along the rim where ABC 0007-00072291's thread run-out meets its
  * end plane, and whole strips on a patch winding many thread turns (ABC
  * 00067941, 00069097). Read off the fill alone, those faces were refused
- * `offset.patch-push-refused` though their exact surface faces along the
+ * `cannot-build` though their exact surface faces along the
  * push everywhere. A fill triangle facing against the
  * push is now asked of the surface under it.
  *

@@ -75,7 +75,7 @@ type Unvaried<K extends string> = K extends `${infer C}#${string}` ? C : K;
 type CodeOf<K extends string> = Unvaried<K extends `${string}/${infer C}` ? C : K>;
 
 /**
- * Raise `key` with its values: `say('offset.face-too-far', { limit })`.
+ * Raise `key` with its values: `say('offset/too-far', { limit })`.
  * The key is a code, `verb/code` for one verb's own sentence (the code
  * is then the part after the slash), or `code#variant` for one of a code's
  * sentences that no value chooses between (the code is the part before

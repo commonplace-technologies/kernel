@@ -53,7 +53,7 @@ export const EDIT_EN = {
     'layOutNet/not-flat': {
         message: 'One of these faces is curved. Lay Out Net lays out flat faces.',
     },
-    'layOutNet/has-hole': {
+    'layOutNet/has-holes': {
         message: 'One of these faces has a hole. Lay Out Net lays out faces without holes.',
     },
     'layOutNet/curved-edge': {
@@ -74,7 +74,7 @@ export const EDIT_EN = {
         message: 'At this thickness, two folds that meet at a corner no longer meet on the net: a bent part needs a relief cut there.',
         detail: 'Lay out faces whose folds do not share a corner.',
     },
-    'layOutNet/failed': {
+    'layOutNet/cannot-build': {
         message: 'The net could not be drawn as faces.',
     },
     'seam-gap': {
@@ -159,13 +159,13 @@ export const EDIT_EN = {
     'imprint/same-face': {
         message: 'Imprint needs two different faces.',
     },
-    'imprint/kernel-rejected': {
+    'imprint/cannot-build': {
         message: 'These two faces could not be cut.',
     },
     'degenerate-patch': {
         message: 'The four corner controls are at one point, so the patch has no area.',
     },
-    'patch-rejected': {
+    'cannot-build#patch': {
         message: 'A patch cannot be made from these controls and weights.',
     },
     'same-operand': {

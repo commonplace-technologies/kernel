@@ -82,9 +82,9 @@ export const WALLS_EN = {
     'wraps-band#circle-runs-all': { message: 'The circle runs all the way around the wall.', detail: 'Make it smaller.' },
     'curve-meets-axis#revolve-curved-edge': { message: 'A curved edge of the profile meets the axis between its ends, so what it sweeps would pass through itself.', detail: 'Pick an axis beside the curve.' },
     'not-loaded#face-face-solver': { message: 'The exact geometry is still loading.', detail: 'Try again in a moment.' },
-    'offset-past-focal#further-than-curve': { message: 'That is farther than the curve of this wall allows.', detail: 'Try a smaller distance.' },
+    'past-center#further-than-curve': { message: 'That is farther than the curve of this wall allows.', detail: 'Try a smaller distance.' },
     'through-cut-unsupported#curved-wall-tools': { message: 'The curved-wall tools are still loading.', detail: 'Try again in a moment.' },
-    'sweep.curved-profile-path#profile-swept-where': { message: 'A profile swept where it stands needs a path the exact sweep carries: lines and arcs, a sharp corner only between lines.' },
+    'path-curve-kind#profile-swept-where': { message: 'A profile swept where it stands needs a path the exact sweep carries: lines and arcs, a sharp corner only between lines.' },
     'wraps-band#circle-too-large': { message: 'The circle is too large: it would overlap itself around the curved face.' },
     'not-developable#arc-fallback': { message: 'This wall cannot be unrolled, so the arc was drawn straight through it.', detail: 'Draw it with lines on the wall instead.' },
     'leaves-wall#arc-fallback': { message: 'This arc runs off the curved wall, or could not cut the wall where it reaches its edge; it was drawn straight through it.', detail: 'Keep it on the wall.' },
@@ -107,7 +107,7 @@ export const WALLS_EN = {
         note: 'why: which part of drawing the circle failed.',
         params: { why: 'text' },
     },
-    'offset-past-focal#deeper-than-curvature': {
+    'past-center#deeper-than-curvature': {
         message: "That push is deeper than the wall's curvature allows ({$limit :distance} here): the surface would turn inside out.",
         detail: 'Try a smaller distance.',
         params: { limit: 'distance' },
@@ -128,17 +128,17 @@ export const WALLS_EN = {
     },
     'through-cut-unsupported#not-drilled': { message: 'That circle could not be drilled through the wall.' },
     'through-cut-unsupported#not-clean': { message: 'That circle could not be drilled cleanly.' },
-    'sweep.path-folds-back': {
+    'path-folds-back': {
         message: 'The sweep path turns straight back on itself at corner {$corner :integer}, so the sweep would lie on itself there.',
         note: 'corner: counted from 1 along the path.',
         params: { corner: 'number' },
     },
-    'sweep.curved-profile-path#why': {
+    'path-curve-kind#why': {
         message: '.input {$why :string} .match $why steps {{Sweeping a profile with curved edges in a set number of steps along the path is not supported: that takes straight-edged profiles only.}} * {{Sweeping a profile with curved edges along this path is not supported: the path has a sharp corner where it meets an arc, or closes with the profile turned.}}',
         note: 'why: steps (a number of steps was given) or corner.',
         params: { why: 'text' },
     },
-    'sweep.walls-fold-flat': {
+    'walls-fold-flat': {
         message: 'A stretch of the sweep path is exactly as long as the profile reaches around a corner at one of its ends, so two of the swept walls would lie flat against each other or one would shrink to nothing.',
         detail: 'Make that stretch a little longer or shorter.',
     },
@@ -150,7 +150,7 @@ export const WALLS_EN = {
         message: 'The path turns tighter than the profile is wide, so the sweep runs through itself, and its overlapping parts could not be joined into one solid exactly.',
         detail: 'Use a path whose turns are wider than the profile, or a smaller profile.',
     },
-    'sweep.translation-path': {
+    'translation-path': {
         message: "A sweep that keeps the profile's orientation needs a path of lines, arcs, ellipses or cubic Béziers that crosses the profile's plane one way all along it; this path runs along the profile or turns back through it.",
     },
     'decal.torsal-deferred': { message: 'This curved face bends without stretching, but it is not a right circular cylinder or cone, and circles on it are not supported.' },

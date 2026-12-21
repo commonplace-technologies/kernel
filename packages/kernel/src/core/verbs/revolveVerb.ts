@@ -199,7 +199,7 @@ function profileOf(mesh: HalfEdgeMesh, params: RevolveParams['profile']): Revolv
         if (!face) throw new VerbOperandError(say('unknown-face', { face: params.faceId }));
         const rejection = revolveProfileRejection(mesh, face);
         if (rejection) {
-            throw new VerbOperandError(say(rejection, { face: params.faceId }));
+            throw new VerbOperandError(say(`revolve/${rejection}`, { face: params.faceId }));
         }
         return { kind: 'face', face };
     }
@@ -224,8 +224,8 @@ function profileOf(mesh: HalfEdgeMesh, params: RevolveParams['profile']): Revolv
  * and imprint what it made as the tool does. `created.faces` is what the
  * revolve made (what the app leaves selected). Refusals: `unknown-face`,
  * `unknown-edge`, `profile-not-a-wire`, `profile-not-open-chain`, the
- * profile predicate's (`face-has-holes`, `face-too-few-corners`,
- * `face-curved-edges`), and the kernel's own (`RevolveRefusalReason`:
+ * profile predicate's (`has-holes`, `too-few-corners`,
+ * `curved-edge`), and the kernel's own (`RevolveRefusalReason`:
  * `degenerate-axis`, `axis-pierces-face`, `curve-meets-axis`, …).
  *
  * The developed-arc chunk (the cone tip and the curved patches) is loaded

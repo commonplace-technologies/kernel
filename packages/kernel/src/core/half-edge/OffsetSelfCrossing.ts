@@ -28,10 +28,10 @@ export function invalidResultRefusal(mesh: HalfEdgeMesh, faceId: string, errors:
         const tris = flatShellTriangles(part);
         if (overlapsItself(part) || (tris && surfaceCrossesItself(tris, toleranceContext.linear))) {
             return {
-                code: 'offset.self-crossing-solid',
-                message: sentences(say('offset.self-crossing-solid')),
+                code: 'self-crossing-solid',
+                message: sentences(say('self-crossing-solid')),
             };
         }
     }
-    return { code: 'offset.invalid-result', message: sentences(say('offset.invalid-result')) };
+    return { code: 'cannot-build', message: sentences(say('cannot-build#invalid-result')) };
 }

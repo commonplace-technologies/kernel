@@ -34,6 +34,7 @@ import { HalfEdgeMesh, type Face, type Vertex } from '../../half-edge/HalfEdgeMe
 import { storeFoldSteps } from './storeFoldSteps';
 import { validateMesh } from '../../half-edge/MeshValidator';
 import { attemptShell, emptyFacePairs, withoutFaces } from './emptyFacePairs';
+import { splitPinchedCorners } from '../../half-edge/BrepPinchedCorner';
 import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpec } from '../../half-edge/BrepShellBuilder';
 import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
 import { reverseParamTrim, transposeParamTrim } from '../../half-edge/ParametricTrim';
@@ -98,7 +99,7 @@ export interface BuiltDefinition {
     cutEdges?: number;
     /** Faces of a shell left out in pairs that lay on each other and bounded only each other (`emptyFacePairs`). */
     emptyFaces?: number;
-    /** `allowOpen`: corners where parts touched and were given a vertex each. */
+    /** Corners where parts touched, or a shell's faces met in more than one fan (`splitPinchedCorners`), each given a vertex. */
     splitCorners?: number;
     /** `allowOpen`: source faces left out as a second statement of a region (`twiceStatedFaces.ts`): read once, not refused. */
     twiceStated?: number;
@@ -568,10 +569,8 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         if (surfaces.length && !opts.allowOpen) {
             return { ...base, status: 'refused', reason: 'open-shell', detail: /* internal */ `${surfaces.length} NURBS faces stand free` };
         }
-        const finish = (b: BuiltDefinition) => {
-            const done = withSurfaces(withShells(b, shells, facetedShells), surfaces, scale);
-            return nothing && done.status === 'built' ? { ...done, emptyFaces: (done.emptyFaces ?? 0) + nothing } : done;
-        };
+        const finish = (b: BuiltDefinition, done = withSurfaces(withShells(b, shells, facetedShells), surfaces, scale)) =>
+            (nothing && done.status === 'built' ? { ...done, emptyFaces: (done.emptyFaces ?? 0) + nothing } : done);
         if (def.faces.length === 0) return finish({ ...base, status: 'built', mesh: new HalfEdgeMesh(), builtFaces: 0, open: false });
         const soup = toSoup(def, scale, weldTol);
         if ('fail' in soup) return { ...base, status: 'refused', reason: 'triangulation-failed', detail: soup.fail };
@@ -701,7 +700,7 @@ function kernelNurbs(n: ImportSurfaceFace['nurbs'], scale: number): NurbsSurface
  * spec that builds, `nothing` for a shell whose faces all lie on each
  * other in pairs (`emptyFacePairs`), or null.
  */
-function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs: number; emptyFaces?: number } | { nothing: number } | null {
+function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs: number; split?: number; emptyFaces?: number } | { nothing: number } | null {
     const held = (f: ImportShell['faces'][number]) => !f.surface // bicubic, or (ADR-127) above 3 in a direction and trimmed
         || (f.surface.nurbs.degreeU === 3 && f.surface.nurbs.degreeV === 3)
         || (!!f.trims && f.surface.nurbs.degreeU <= MAX_IMPORT_DEGREE && f.surface.nurbs.degreeV <= MAX_IMPORT_DEGREE && (f.surface.nurbs.degreeU > 3 || f.surface.nurbs.degreeV > 3));
@@ -715,7 +714,9 @@ function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs
     for (let t = h.faces.some((f) => f.rails && exact(f)) ? 0 : 1; t < tries.length; t++) {
         const useRails = tries[t];
         for (const flip of [false, true]) {
-            let spec = withEdgeTolerances(shellSpec(h, scale, flip, useRails), h, scale, flip); // ADR-126 H0/H3
+            // ADR-126 H0/H3; a corner that faces meet at in more than one fan parted, a corner each (`splitPinchedCorners`).
+            const parted = splitPinchedCorners(withEdgeTolerances(shellSpec(h, scale, flip, useRails), h, scale, flip));
+            let spec = parted.spec;
             // Rule 24 on: a face left `planar` off flat (a cone tip whose surface could not be read, NIST STC 07 e3) is refused, so the shell falls back to its facets.
             let a = attemptShell(spec);
             // Two faces lying on each other that bound only each other (`emptyFacePairs`) are left out, and the rest built again;
@@ -730,7 +731,7 @@ function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs
             const off = kept.filter((f, i) => f.rails && useRails(f) && !edgesOnRails(mesh, r.faces[i]));
             if (off.length) { for (const f of off) loose.add(f); tries.splice(t + 1, 0, useRails); break; }
             const nurbs = kept.filter((f) => f.surface && !(f.rails && useRails(f))).length;
-            return { spec, nurbs, ...(empty?.size ? { emptyFaces: empty.size } : {}) };
+            return { spec, nurbs, ...(parted.split ? { split: parted.split } : {}), ...(empty?.size ? { emptyFaces: empty.size } : {}) };
         }
     }
     return null;
@@ -745,7 +746,7 @@ function edgesOnRails(mesh: HalfEdgeMesh, face: Face): boolean {
 }
 
 /** A shell that built on its own: from its faces, or as a revolved solid. */
-type TriedShell = { spec: BrepShellSpec; nurbs: number; emptyFaces?: number } | { revolved: RevolvedShellSpec; reverse: boolean; nurbs: 0 };
+type TriedShell = { spec: BrepShellSpec; nurbs: number; split?: number; emptyFaces?: number } | { revolved: RevolvedShellSpec; reverse: boolean; nurbs: 0 };
 
 /** A whole sphere or torus (ADR-131 D4) in meters, tried as the kernel's revolved solid. */
 function trialRevolution(r: NonNullable<ImportShell['revolution']>, scale: number): TriedShell | null {
@@ -777,8 +778,8 @@ function withShells(b: BuiltDefinition, shells: TriedShell[], facetedShells: num
         ...b, ...note, shells: shells.length, shellNurbsFaces, ...(revolvedShells ? { revolvedShells } : {}), nurbsFaces: (b.nurbsFaces ?? 0) + shellNurbsFaces,
         builtFaces: b.mesh.faces.size, open,
     };
-    const emptyFaces = shells.reduce((n, s) => n + ('emptyFaces' in s ? s.emptyFaces ?? 0 : 0), 0);
-    if (emptyFaces) out.emptyFaces = emptyFaces;
+    // The corners a shell's fans were given apart are said as the soup's are; the faces left out as empty pairs, as a count.
+    for (const s of shells) if (!('revolved' in s)) { if (s.split) out.splitCorners = (out.splitCorners ?? 0) + s.split; if (s.emptyFaces) out.emptyFaces = (out.emptyFaces ?? 0) + s.emptyFaces; }
     const errors = validateImportShells(b.mesh, !open);
     if (errors.length) {
         return { ...out, status: 'refused', reason: 'validator', detail: errors[0], validatorErrors: errors.slice(0, 20), mesh: undefined };

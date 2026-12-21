@@ -141,7 +141,7 @@ describe('frame inset to the closing distance', () => {
         const before = json(d.mesh);
         const r = await inset(d, top, 1.2);
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('offset.frame-inset-too-far');
+        expect(r.error?.code).toBe('too-far');
         expect(r.error?.message).toContain('about 1.');
         expect(r.error?.message).not.toContain('0.99');
         expect(json(d.mesh)).toBe(before);
@@ -152,6 +152,6 @@ describe('frame inset to the closing distance', () => {
         const top = box(d, 1, 1);
         const r = await inset(d, top, 0.7);
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('offset.frame-inset-too-far');
+        expect(r.error?.code).toBe('too-far');
     });
 });

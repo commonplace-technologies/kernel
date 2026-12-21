@@ -126,7 +126,7 @@ export const BOOLEANS_EN = {
     'boolean.pending': { message: 'The exact Boolean has not answered yet.' },
     'curved-wall.loading': { message: 'The curved-wall tools are still loading.', detail: 'Try again in a moment.' },
     // A push that would lay a wall on its neighbor (GrownFaceOverlap).
-    'offset.sheet-wall-overlap': {
+    'meets-wall#open-surface': {
         message: 'Pushing this face of an open surface would lay a wall on the surface beside it, which is not supported.',
         detail: 'Try a shorter distance.',
     },
