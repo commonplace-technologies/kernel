@@ -383,8 +383,8 @@ function withReseat(ic: ImprintCurve, mesh?: HalfEdgeMesh): ImprintCurve {
         };
     }
     // A curve two surfaces share (read only when closed: a loop of a
-    // figure of eight round a cylinder, OCCT ZE8): its chart started again.
-    if (mesh && !ic.reseat && c.type === 'surface-intersection') {
+    // figure of eight round a cylinder, OCCT ZE8; a patch's, fuzz hunt fb9ff3ce53): its chart started again.
+    if (mesh && !ic.reseat && (c.type === 'surface-intersection' || c.type === 'patch-intersection')) {
         return { ...ic, reseat: (t) => reseatSurfaceIntersection(ic, t, mesh) };
     }
     if (ic.reseat || (c.type !== 'arc' && c.type !== 'ellipse')) return ic;
