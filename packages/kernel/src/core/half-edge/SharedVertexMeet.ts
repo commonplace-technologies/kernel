@@ -86,6 +86,15 @@ function leaving(h: HalfEdge, mesh: HalfEdgeMesh): Vector3 | null {
     return d.length() > 0 ? d.normalize() : null;
 }
 
+/** The direction back along `h` from its end (its reversed tangent there, read off a short sample). */
+function arrivingBack(h: HalfEdge, mesh: HalfEdgeMesh): Vector3 | null {
+    const end = h.vertex.position;
+    const p = h.curve.type === 'line' ? h.twin?.vertex.position : sampleHalfEdgeUniform(h, 9, mesh)[7];
+    if (!p) return null;
+    const d = p.clone().sub(end);
+    return d.length() > 0 ? d.normalize() : null;
+}
+
 /**
  * The face's wedges at `v`, each as its two bounding directions: the loop
  * edge leaving `v`, then the one arriving there, read back from `v`. The
@@ -96,9 +105,9 @@ function leaving(h: HalfEdge, mesh: HalfEdgeMesh): Vector3 | null {
 function wedgesAt(mesh: HalfEdgeMesh, f: Face, v: Vertex): Array<[Vector3, Vector3]> {
     const out: Array<[Vector3, Vector3]> = [];
     for (const h of loopEdges(mesh, f)) {
-        if (h.twin?.vertex !== v || !h.prev?.twin) continue;
+        if (h.twin?.vertex !== v || !h.prev) continue;
         const from = leaving(h, mesh);
-        const back = leaving(h.prev.twin, mesh);
+        const back = arrivingBack(h.prev, mesh);
         if (from && back) out.push([from, back]);
     }
     return out;
