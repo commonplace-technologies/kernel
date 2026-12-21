@@ -124,6 +124,19 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
             killed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
             return killed;
         }
+        // A selection that mixes the two: the merges first, each through
+        // the arrangement, then the rest, which merges nothing. Removing
+        // them together from the plane gives the same faces.
+        const parts = splitByMerge(mesh, ids);
+        if (parts) {
+            const merged = eraseEdgeSet(mesh, parts.merge, keepUnhealed);
+            const rest = eraseEdgeSet(mesh, new Set([...parts.kill].filter((id) => mesh.halfEdges.has(id))), keepUnhealed);
+            return {
+                edgesErased: merged.edgesErased + rest.edgesErased,
+                facesMerged: merged.facesMerged + rest.facesMerged,
+                facesDeleted: merged.facesDeleted + rest.facesDeleted,
+            };
+        }
         tallyEngine('erase:legacy');
         if (engineTallyOn()) tallyEngine(`erase:legacy:${legacyEraseKinds(mesh, ids)}`);
         return legacyEraseEdges(mesh, ids, keepUnhealed);
@@ -131,6 +144,25 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
     tallyEngine('erase:routed');
     routed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
     return routed;
+}
+
+/**
+ * `ids` split into the edges that need a merge (two faces on one plane,
+ * or one face on both sides) and those that merge nothing, when it holds
+ * both; `null` otherwise, or when an edge is neither (more than two uses,
+ * no twin).
+ */
+function splitByMerge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): { merge: Set<string>; kill: Set<string> } | null {
+    const merge = new Set<string>();
+    const kill = new Set<string>();
+    for (const id of ids) {
+        const he = mesh.halfEdges.get(id);
+        if (!he) continue;
+        if (!he.twin || edgeStoresRadialRing(he)) return null;
+        const a = he.face, b = he.twin.face;
+        (a && b && (a === b || facesAreCoplanarFlat(mesh, a, b)) ? merge : kill).add(id);
+    }
+    return merge.size > 0 && kill.size > 0 ? { merge, kill } : null;
 }
 
 /**
