@@ -14,6 +14,7 @@ import { fallbackFidelity } from './FallbackFidelity';
 import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
 import { digonHost, localBox } from './TrimmedRailRefit.testutil';
 import sliver from './FallbackFidelity.sliver.fixture.json';
+import { emptyRefitReport } from './RefitReportStart';
 
 const refuse = { on: false };
 vi.mock('./ExactBoolean', async (importOriginal) => {
@@ -84,6 +85,49 @@ describe('the fallback answer on the engine report', () => {
         if (!r.ok) return;
         expect(r.engine?.used).toBe('refitted');
         expect(fallbackFidelity('difference', a, b, r.mesh)).toBeNull();
+    });
+});
+
+describe('a re-fitted face against the operand face it came from', () => {
+    const copy = (m: HalfEdgeMesh): HalfEdgeMesh => { const c = new HalfEdgeMesh(); c.fromJSON(m.toJSON()); return c; };
+    const answer = () => {
+        const host = digonHost(5, 8);
+        const a = host.mesh, b = localBox(host, new Vector3(3, -2, -1), new Vector3(7, 2, 9));
+        refuse.on = true;
+        const report = emptyRefitReport();
+        const r = meshDifference(a, b, { exactFirst: true, refitReport: report });
+        refuse.on = false;
+        if (!r.ok) throw new Error(r.detail);
+        expect(report.refitted.length).toBeGreaterThan(0);
+        return { a, b, mesh: r.mesh, refitted: report.refitted };
+    };
+
+    it('passes a face on its own source surface', () => {
+        const { a, b, mesh, refitted } = answer();
+        expect(fallbackFidelity('difference', a, b, mesh, refitted)).toBeNull();
+    });
+
+    it('refuses a face whose source surface lies elsewhere (a cylinder of another axis)', () => {
+        const { a, b, mesh, refitted } = answer();
+        // The same faces, ids and kinds, the cylinder moved 0.01 sideways: the re-fitted wall is off it.
+        const moved = copy(a);
+        bakeRigidTransform(moved, new Matrix4().makeTranslation(0.01, 0, 0));
+        expect(fallbackFidelity('difference', a, b, mesh, refitted, { A: moved, B: b })?.code).toBe('fidelity:surface-parameters');
+    });
+
+    it('refuses a face re-fitted as a kind its source does not re-fit as', () => {
+        const { a, b, mesh, refitted } = answer();
+        const other = copy(a);
+        const [{ source }] = refitted;
+        const from = other.faces.get(source.slice(source.indexOf('|') + 1))!;
+        // A grid surface's face where the source is a rail pair's.
+        from.surface = { ...from.surface, kind: 'trimmed-patch' } as unknown as typeof from.surface;
+        expect(fallbackFidelity('difference', a, b, mesh, refitted, { A: other, B: b })?.code).toBe('fidelity:surface-kind');
+    });
+
+    it('refuses a face whose source the answer does not name', () => {
+        const { a, b, mesh, refitted } = answer();
+        expect(fallbackFidelity('difference', a, b, mesh, refitted.map((x) => ({ ...x, source: 'A|no-such-face' })))?.code).toBe('fidelity:source-unknown');
     });
 });
 
