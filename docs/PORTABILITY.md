@@ -33,9 +33,9 @@ language:
    compensated summation, the root scaled back), equal to V8's
    `Math.hypot` to the bit (`hypot.test.ts`), in any engine and in a
    port. A lint rule refuses `Math.hypot` of two or three numbers in
-   `src/core`.
+   the kernel and the packages beside it.
 2. **The transcendental functions** (`Math.sin`, `cos`, `atan2`, `acos`,
-   `asin`, `tan`, `cbrt`, `pow`; about 600 calls in `src/core`). Their
+   `asin`, `tan`, `cbrt`, `pow`; about 600 calls in the kernel's `src/core`). Their
    results are approximations each engine chooses, and they can differ in
    the last bit between engines, and between versions of one engine. A
    port that must reproduce the kernel's results bit for bit, rather than

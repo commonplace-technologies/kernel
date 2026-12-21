@@ -33,7 +33,7 @@
  * comment, which overstated the reach:
  *
  *  - **JSON import does NOT run through the sanitizer.** No module
- *    under `src/core/io/` references it; `fromJSON` reconstructs
+ *    under `packages/kernel/src/core/io/` references it; `fromJSON` reconstructs
  *    whatever topology the payload describes. Import-time manifold
  *    admission is unbuilt, not merely undocumented.
  *  - **The `generic-shell-attach` arm is never constructed.** It is

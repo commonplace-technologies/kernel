@@ -127,7 +127,7 @@ describe('the English catalog stays off first paint', () => {
     const staticImports = (file: string): string[] => {
         const source = readFileSync(join(repoRoot, file), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
         const specs = [...source.matchAll(/^\s*(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1]);
-        return specs.map((s) => resolveImport(repoRoot, file, s).file).filter((f): f is string => typeof f === 'string' && f.startsWith('src/'));
+        return specs.map((s) => resolveImport(repoRoot, file, s).file).filter((f): f is string => typeof f === 'string' && f.startsWith('packages/'));
     };
 
     it('HalfEdgeMesh does not import the catalog, however indirectly', () => {
@@ -159,18 +159,18 @@ describe('text written when a module evaluates', () => {
         const ts = await import('typescript');
         const { readdirSync } = await import('node:fs');
         const repoRoot = fileURLToPath(new URL('../../../../..', import.meta.url));
-        const files = (readdirSync(join(repoRoot, 'src'), { recursive: true }) as string[])
+        const files = (readdirSync(join(repoRoot, 'packages'), { recursive: true }) as string[])
             .map((f) => f.split('\\').join('/'))
-            .filter((f) => f.endsWith('.ts') && !/\.(test|testutil|bench)\.ts$/.test(f) && !f.includes('/tests/'));
+            .filter((f) => f.endsWith('.ts') && !/\.(test|testutil|bench)\.ts$/.test(f) && !f.includes('/tests/') && !f.includes('node_modules/'));
         const found: string[] = [];
         for (const f of files) {
-            const text = readFileSync(join(repoRoot, 'src', f), 'utf-8');
+            const text = readFileSync(join(repoRoot, 'packages', f), 'utf-8');
             if (!/\b(sentences|renderSaid)\(/.test(text)) continue;
             const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true);
             const visit = (node: import('typescript').Node, inFunction: boolean): void => {
                 const inside = inFunction || ts.isFunctionLike(node);
                 if (!inside && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && /^(sentences|renderSaid)$/.test(node.expression.text)) {
-                    found.push(`src/${f}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
+                    found.push(`packages/${f}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
                 }
                 ts.forEachChild(node, (child) => visit(child, inside));
             };

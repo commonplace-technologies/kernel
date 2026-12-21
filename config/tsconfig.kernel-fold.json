@@ -8,8 +8,6 @@
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-fold.tsbuildinfo"
   },
   "include": [
-    "../packages/kernel-fold/src/**/*.ts",
-    "../packages/kernel-fold/src/foldApi.ts",
-    "../packages/kernel-fold/src/index.ts"
+    "../packages/kernel-fold/src/**/*.ts"
   ]
 }

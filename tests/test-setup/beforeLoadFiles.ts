@@ -3,7 +3,7 @@
  * arrives. `arrangementFill.ts` does not load the arrangement for them
  * (it loads those chunks with it), and `vitest.config.ts` runs them in
  * the isolated project: in a shared worker an earlier file has already
- * loaded the chunk. Paths are relative to `src/`.
+ * loaded the chunk. Paths are relative to the kernel's `src/`.
  */
 export const BEFORE_LOAD_TEST_FILES: readonly string[] = [
     'core/half-edge/CurvedEdgeOps.lazy.test.ts',

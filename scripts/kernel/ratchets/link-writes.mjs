@@ -83,7 +83,7 @@ export function linkWrites() {
     const writes = [];
     for (const sf of p.getSourceFiles()) {
         const file = rel(sf.fileName);
-        if (!file.startsWith('src/') || isTestFile(file)) continue;
+        if (!/^(?:packages\/[^/]+\/src|tests)\//.test(file) || isTestFile(file)) continue;
         const visit = (node) => {
             if (ts.isBinaryExpression(node) && ASSIGN.has(node.operatorToken.kind)) {
                 // `a.b = c.d = x` assigns both: walk the chain of left sides.
