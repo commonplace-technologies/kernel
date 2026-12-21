@@ -10,7 +10,17 @@
  * plane, or, for other circles, valid floor pieces of the wrong area. The
  * foot is still split, and the arc now passes it, as a straight line
  * drawn across the foot does: the floor is divided as it would be
- * without the wall.
+ * without the wall. The disc outside the floor then had no face: the
+ * plane's arrangement refused the arc running through a point of the
+ * foot, and where the foot ran on across the part outside the floor, no
+ * ring order at the floor's edge could thread the floor, that part and
+ * the wall. A fill now leaves those foot edges out of its arrangement,
+ * and parts the wall from the floor's edge at the point where it only
+ * touches it (`FootOnEdge.ts`; ADR-034 property 5). The ground's
+ * faces are then the floor alone's, except that where the wall, apart
+ * now, lies across a new piece of the floor from edge to edge, the
+ * commit's imprint draws its foot there as a line (two copies, as for any
+ * sheet crossing a face), dividing that piece in two.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -22,10 +32,6 @@ import { commitCircle } from './DrawCommit';
 import { commitAndCheck, loadSoakFindChecks } from './soakFindChecks.testutil';
 import { FLOOR_ALONE, WALL_ON_FLOOR } from './DrawCommit.circleAcrossWallFoot.testutil';
 
-/** The floor rectangle's area, before the circle. */
-function floorArea(): number {
-    return groundAreas(fixture(FLOOR_ALONE))[0];
-}
 
 /** Center x, center y, radius: the soak's circle, then others across the foot. */
 const CIRCLES: ReadonlyArray<[number, number, number]> = [
@@ -45,6 +51,20 @@ function groundAreas(mesh: HalfEdgeMesh): number[] {
         return n !== null && Math.abs(n.z) > 0.99 && mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z) < 1e-9);
     };
     return [...mesh.faces.values()].filter(onGround).map((f) => computeFaceSurfaceArea(mesh, f)).sort((a, b) => a - b);
+}
+
+/** Whether `pieces` fall into groups whose areas sum to `wholes`, one group each. */
+function groupInto(pieces: readonly number[], wholes: readonly number[]): boolean {
+    if (wholes.length === 0) return pieces.length === 0;
+    const [w, ...rest] = wholes;
+    const n = pieces.length;
+    for (let mask = 1; mask < 1 << n; mask++) {
+        let sum = 0;
+        for (let i = 0; i < n; i++) if (mask & (1 << i)) sum += pieces[i];
+        if (Math.abs(sum - w) > 1e-6 * Math.max(1, w)) continue;
+        if (groupInto(pieces.filter((_, i) => !(mask & (1 << i))), rest)) return true;
+    }
+    return false;
 }
 
 function fixture(json: unknown): HalfEdgeMesh {
@@ -72,21 +92,14 @@ beforeAll(loadSoakFindChecks, 60_000);
 
 describe('a circle drawn across the foot of a wall standing on a floor', () => {
     for (const circle of CIRCLES) {
-        it(`center (${circle[0]}, ${circle[1]}), radius ${circle[2]}: valid, and the floor divided as without the wall`, () => {
+        it(`center (${circle[0]}, ${circle[1]}), radius ${circle[2]}: valid, and the ground covered as without the wall`, () => {
             const withWall = draw(WALL_ON_FLOOR, circle);
             const alone = groundAreas(draw(FLOOR_ALONE, circle));
             const got = groundAreas(withWall);
-            // Every piece is one the floor alone has.
-            const left = [...alone];
-            for (const a of got) {
-                const i = left.findIndex((b) => Math.abs(a - b) <= 1e-6 * Math.max(1, b));
-                expect(i, `a ground face of area ${a} that the floor alone does not have (${alone.join(', ')})`).toBeGreaterThanOrEqual(0);
-                left.splice(i, 1);
-            }
-            // The floor's own pieces are all there.
-            const floor = floorArea();
-            const inside = got.filter((a) => a < floor - 1e-6);
-            expect(inside.reduce((s, a) => s + a, 0)).toBeCloseTo(floor, 6);
+            // The pieces are the floor alone's, the disc outside the floor
+            // included; one may be divided along the foot.
+            expect(got.length).toBeGreaterThanOrEqual(alone.length);
+            expect(groupInto(got, alone), `${got.join(', ')} as ${alone.join(', ')}`).toBe(true);
             // The wall keeps its area.
             expect(wallArea(withWall)).toBeCloseTo(wallArea(fixture(WALL_ON_FLOOR)), 6);
         }, 60_000);
