@@ -7,6 +7,7 @@
  * as they were and the volume counted the overlap twice.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../commands/MeshPostconditionGate';
@@ -57,4 +58,58 @@ describe.each(FRAMES)('a revolve across its axis — $name', (f: Frame) => {
         expect(madeShellsOverlap(mesh, new Set(mesh.faces.keys()))).toEqual([]);
         expect(computeSignedVolume(mesh) / f.s ** 3).toBeCloseTo(unionVolume((degrees * Math.PI) / 180), 6);
     });
+});
+
+/**
+ * An L (x ∈ [0, 3] for z ∈ [0, 1], x ∈ [0, 1] up to z = 3, in the plane
+ * y = 0) turned about its inner edge x = 1, z ∈ [1, 3], whose line also
+ * crosses the bottom arm at (1, 0, 0). The outline meets the axis along
+ * that edge and at that one point: two places, one piece on each side.
+ * The left piece sweeps a cylinder of radius 1 and height 3, the right
+ * one of radius 2 and height 1; past half a turn they share radius 1 over
+ * the height 1.
+ */
+describe.each(FRAMES)('an L turned about its own inner edge — $name', (f: Frame) => {
+    const lVolume = (theta: number) => (3 * theta) / 2 + (4 * theta) / 2 - Math.max(0, theta - Math.PI);
+    it.each([
+        { degrees: 90, shells: 2 },
+        { degrees: 360, shells: 1 },
+    ])('$degrees°: built, $shells closed shell(s), the union\'s volume', async ({ degrees, shells }) => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        const mesh = activeMesh(ctx);
+        const corners = [[0, 0, 0], [3, 0, 0], [3, 0, 1], [1, 0, 1], [1, 0, 3], [0, 0, 3]] as const;
+        const vs = corners.map(([x, y, z]) => mesh.addVertex(P(f, x, y, z)));
+        for (let i = 0; i < vs.length; i++) mesh.makeFaceEdge(vs[i], vs[(i + 1) % vs.length], i < vs.length - 1);
+        const profile = [...mesh.faces.values()].at(-1)!;
+        const r = await revolveVerb(ctx, {
+            profile: { kind: 'face', faceId: profile.id },
+            axis: { from: P(f, 1, 0, 1).toArray() as [number, number, number], to: P(f, 1, 0, 3).toArray() as [number, number, number] },
+            degrees,
+        });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(findSolidShells(mesh).solids.length).toBe(shells);
+        expect(computeSignedVolume(mesh) / f.s ** 3).toBeCloseTo(lVolume((degrees * Math.PI) / 180), 6);
+    });
+});
+
+it('a tool-fuzz profile on the ground turned about its own edge, whose line crosses it once more: built', async () => {
+    const ctx = meshVerbContext(new HalfEdgeMesh());
+    const mesh = activeMesh(ctx);
+    const corners = [
+        [-5.500000000000001, -2.5, 0], [4.000000000000001, -1, 0], [3.8326129851051194, 0.060117761000914816, 0],
+        [-2.472834185995638, 0.414416642872435, 0], [-5.097472924187727, 0, 0], [-4.902472348731297, 0.710725781597779, 0],
+        [-5.980090866728799, 0.540575489282384, 0],
+    ] as const;
+    const vs = corners.map(([x, y, z]) => mesh.addVertex(new Vector3(x, y, z)));
+    for (let i = 0; i < vs.length; i++) mesh.makeFaceEdge(vs[i], vs[(i + 1) % vs.length], i < vs.length - 1);
+    const profile = [...mesh.faces.values()].at(-1)!;
+    const r = await revolveVerb(ctx, {
+        profile: { kind: 'face', faceId: profile.id },
+        axis: { from: [-5.097472924187727, 0, 0], to: [-4.902472348731297, 0.710725781597779, 0] },
+        degrees: 90,
+    });
+    expect(r.error).toBeUndefined();
+    expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+    expect(findSolidShells(mesh).solids.length).toBe(2);
 });
