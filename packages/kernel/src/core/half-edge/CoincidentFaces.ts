@@ -10,8 +10,10 @@
  * coincident face pair and two coincident vertex pairs, and it validated.
  *
  * Two statements, read per connected component (vertices joined by
- * edges), because two shells placed on each other are valid and separate
- * (ADR-034 row 4; the live compositor shows them as one):
+ * edges that bound a face), because two shells placed on each other are
+ * valid and separate (ADR-034 row 4; the live compositor shows them as
+ * one). A wire does not join them: a line drawn from one such shell to
+ * the other leaves two shells, each a surface on its own.
  *
  * - **36a, a closed curve split at a doubled vertex.** A curved edge
  *   whose two ends are two vertices at one point. A closed curve is a
@@ -144,14 +146,15 @@ export function checkCoincidentFaces(mesh: HalfEdgeMesh, opts?: { flatOverlap?: 
     const tolerant = meshHasTolerance(mesh);
     const vtol = tolerant ? verts.map((v) => vertexTolerance(v)) : null;
 
-    // Components (vertices joined by edges).
+    // Components (vertices joined by edges with a face on a side; a wire
+    // joins no shells).
     const comp = makeUnion(verts.length);
     const errors: string[] = [];
     for (const [id, h] of mesh.halfEdges) {
         if (!h.twin) continue;
         const a = index.get(h.twin.vertex), b = index.get(h.vertex);
         if (a === undefined || b === undefined) continue;
-        comp.join(a, b);
+        if (h.face || h.twin.face) comp.join(a, b);
         // 36a: a curved edge between two vertices at one point, that leaves
         // them (its midpoint is not at that point), is a closed curve split
         // at a doubled vertex; a closed curve is a self-loop. A curved edge
