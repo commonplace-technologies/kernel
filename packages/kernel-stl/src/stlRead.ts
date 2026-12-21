@@ -18,7 +18,7 @@
  * the mesh's size (never less than the file's own float32 rounding).
  * @internal
  */
-import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator, say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
 import { ReadTicker, type ReadControl } from '@commonplace-technologies/kernel/step-support';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportLengthUnit, type ImportShell } from '@commonplace-technologies/kernel/step-support';
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
