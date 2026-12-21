@@ -33,7 +33,7 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { pointInLoop2D, type Point2D } from '../half-edge/PointInLoop2D';
 import { Arrangement2D, type ArrangementStructure, type CellDiff, type DartRec } from './Arrangement2D';
-import { joinedFace, noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
+import { joinedFace, keptFaces, noteArrangementLineage, splitSourceFace } from './SplitSourceFace';
 import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
@@ -72,6 +72,10 @@ export interface Adoption {
      * {@link planEntangledSyncOn}.
      */
     voidForeignCells?: boolean;
+    /** Which unmapped mesh vertex a new arrangement vertex may take (default any; the imprint: faceless only, plan 080 P5). */
+    adoptVertex?: (v: Vertex) => boolean;
+    /** A divided face stays with its largest piece, as the imprint keeps it (plan 080 P5); default: the cell diff's survivor. */
+    keepLargestPiece?: boolean;
     /**
      * The plane's frame: a cluster's, or a sketch plane other than z = 0
      * (ADR-080 Phase 3, {@link tryWirePlaneDraw}). `null` ⇒ the z=0
@@ -513,7 +517,7 @@ function reconcile(
         if (!p) continue;
         const pos = ctx.frame ? planePointToWorld(ctx.frame, p) : new Vector3(p.x, p.y, 0);
         const existing = mesh.findVertexAt(pos, weldTol);
-        const v = existing && !vertexToVid.has(existing.id) ? existing : mesh.addVertex(pos);
+        const v = existing && !vertexToVid.has(existing.id) && (ctx.adoptVertex?.(existing) ?? true) ? existing : mesh.addVertex(pos);
         vidToVertex.set(vid, v);
         vertexToVid.set(v.id, vid);
     }
@@ -640,11 +644,7 @@ function reconcile(
         setHalfEdgeFace([he, he.twin!].filter((h) => !ctx.foreignHalfIds.has(h.id)), null);
     }
 
-    const survivedFace = new Map<string, Face>();
-    for (const s of diff.survived) {
-        const face = ctx.cellFace.get(s.before.id);
-        if (face) survivedFace.set(s.after.id, face);
-    }
+    const survivedFace = keptFaces(ctx.beforeStructure, ctx.cellFace, after, diff, ctx.keepLargestPiece ? plan.voidAfter : null);
 
     const assignments: Array<{ rec: (typeof after.cells)[number]; face: Face; isNew: boolean }> = [];
     const keptFaceIds = new Set<string>();
@@ -996,3 +996,4 @@ export function faceContainsXY(mesh: HalfEdgeMesh, face: Face, p: Pt): boolean {
     }
     return true;
 }
+

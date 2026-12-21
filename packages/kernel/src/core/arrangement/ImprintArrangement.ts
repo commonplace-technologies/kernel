@@ -1,0 +1,165 @@
+/**
+ * Plan 080 P5: the imprint of a flat face through its plane's
+ * arrangement, called by the imprint (`half-edge/Imprint.ts`) for each
+ * flat face it has planned; `null` leaves the mesh as it was and the
+ * imprint cuts stretch by stretch. Every curve the imprint
+ * planned on the face goes into the face's cluster arrangement in one
+ * mutation, so curves that cross each other are cut where they cross;
+ * the face's pieces derive from the cells (`runSync`), with the cluster
+ * gates every other flat edit has (`validateClusterSync`). Ends on the
+ * face's loops are vertices of the mesh before this runs (the imprint
+ * makes them), so no edge the face shares with another is split here.
+ * @internal
+ */
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import type { Vector3 } from '../math/linear';
+import type { EdgeCurve } from '../half-edge/EdgeCurve';
+import { adoptFaceCluster } from './ClusterAdoption';
+import { validateClusterSync } from './ClusterSync';
+import { curvedStructureOk, planeTolerance, runSync } from './ArrangementSync';
+import { collectCluster, planeDistance, projectToPlane } from './PlanarClusters';
+import { curveTo2D } from './CurveFrame';
+import { isClosedCurve, type Curve2D } from './Curve2D';
+import { tallyEngine } from './EngineTally';
+import { ArrangementRejection } from './ArrangementRejection';
+import { storeSelfLoopSense } from '../half-edge/SelfLoopSense';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
+import type { Pt } from './predicates';
+
+/** One curve to cut into a flat face: a stretch between its ends, or a closed curve (`start` = `end`). @internal */
+export interface FlatImprintCurve {
+    readonly curve: EdgeCurve;
+    readonly start: Vector3;
+    readonly end: Vector3;
+}
+
+/** What the plane edit made: every edge of the curves, the face's pieces, and the edges left as wires. @internal */
+export interface FlatImprintResult {
+    readonly edges: HalfEdge[];
+    readonly pieces: Face[];
+    readonly wires: HalfEdge[];
+}
+
+type Insert = { kind: 'segment'; a: Pt; b: Pt } | { kind: 'curve'; c: Curve2D; ends?: [Pt, Pt] };
+
+let routed = true;
+
+/**
+ * @internal
+ * Tests only: `false` sends flat faces back to the per-stretch cut, to
+ * build the defects it left (a wire copy beside an edge) for the repairs
+ * that still read them. Returns the previous setting.
+ */
+export function setFlatImprintRoute(on: boolean): boolean {
+    const was = routed;
+    routed = on;
+    return was;
+}
+
+/** @internal */
+export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly FlatImprintCurve[]): FlatImprintResult | null {
+    if (!routed) return null;
+    if (curves.length === 0) return null;
+    const pts = curves.flatMap((c) => [c.start, c.end]);
+    const planeTol = planeTolerance(mesh, pts);
+    if (!(planeTol > 0)) return null;
+    const cluster = collectCluster(mesh, face, planeTol);
+    const normal = flatFaceNormal(mesh, face);
+    if (!cluster || !cluster.faceIds.has(face.id) || !normal) return null;
+    // An edge where three or more faces meet (a fin on a wall, ADR-110)
+    // stores a radial ring the plane's reconcile does not keep.
+    for (const id of cluster.faceIds) {
+        const f = mesh.faces.get(id);
+        if (f && mesh.getFaceHalfEdges(f).some((h) => h.radialNext || h.twin?.radialNext)) return null;
+    }
+    for (const p of pts) if (Math.abs(planeDistance(cluster.frame, p)) > planeTol) return null;
+    const inserts: Insert[] = [];
+    for (const c of curves) {
+        const a = projectToPlane(cluster.frame, c.start);
+        const b = projectToPlane(cluster.frame, c.end);
+        if (c.curve.type === 'line') {
+            inserts.push({ kind: 'segment', a, b });
+            continue;
+        }
+        if (c.curve.type !== 'arc' && c.curve.type !== 'bezier-cubic') return null; // ellipses: P6
+        const c2 = curveTo2D(c.curve, c.start, c.end, cluster.frame, planeTol);
+        if (!c2) return null;
+        inserts.push(isClosedCurve(c2) ? { kind: 'curve', c: c2 } : { kind: 'curve', c: c2, ends: [a, b] });
+    }
+    const ctx = adoptFaceCluster(mesh, cluster);
+    if (!ctx) return null;
+    ctx.adoptVertex = faceless;
+    ctx.keepLargestPiece = true;
+    const segIds: number[] = [];
+    const result = runSync(
+        mesh,
+        ctx,
+        'arrangementFaceSync/imprint-flat',
+        (arr) => {
+            for (const ins of inserts) segIds.push(ins.kind === 'segment' ? arr.insertSegment(ins.a, ins.b) : arr.insertCurve(ins.c, ins.ends));
+        },
+        // A plane the arrangement refuses (before the mesh is touched) is
+        // left to the per-stretch cut, which may still make it.
+        (after, d) => {
+            try {
+                return curvedStructureOk(ctx.arr, after) ? validateClusterSync(ctx, after, d) : null;
+            } catch (e) {
+                if (e instanceof ArrangementRejection) return null;
+                throw e;
+            }
+        },
+    );
+    if (!result) {
+        tallyEngine('imprint:declined');
+        return null;
+    }
+    tallyEngine('imprint:arrangement');
+    const edges: HalfEdge[] = [];
+    const seen = new Set<string>();
+    for (const [k, id] of segIds.entries()) {
+        const frags = inserts[k].kind === 'segment' ? ctx.arr.fragmentsOwnedBy(id).map((f) => f.id) : ctx.arr.curveChain(id).map((s) => s.frag);
+        for (const fid of frags) {
+            const he = ctx.fragToHe.get(fid);
+            if (!he || seen.has(he.id) || !mesh.halfEdges.has(he.id)) continue;
+            seen.add(he.id);
+            if (he.twin) seen.add(he.twin.id);
+            edges.push(he);
+        }
+    }
+    // A whole circle is one edge from a vertex back to itself; its halves
+    // store which way each walks it (rule 41): the disc's half runs
+    // counterclockwise about the face's normal, and the curve runs
+    // counterclockwise about its own normal when its sweep is positive.
+    for (const he of edges) {
+        const c = he.curve;
+        if (c.type !== 'arc' || !he.twin || he.twin.vertex !== he.vertex) continue;
+        const disc = he.face && he.face.outerLoop && mesh.getFaceHalfEdges(he.face).length === 1 && he.face.innerLoops.every((l) => l !== he) ? he : he.twin;
+        const ccw = (c.normal.dot(normal) > 0) === (c.sweepAngle > 0);
+        storeSelfLoopSense(ccw ? disc : disc.twin!, ccw ? disc.twin! : disc);
+    }
+    const pieces: Face[] = [];
+    const keep = (f: Face | null | undefined): void => {
+        if (f && mesh.faces.get(f.id) === f && !pieces.includes(f)) pieces.push(f);
+    };
+    keep(face);
+    for (const he of edges) {
+        keep(he.face);
+        keep(he.twin?.face);
+    }
+    const wires = edges.filter((he) => !he.face && !he.twin?.face);
+    return { edges, pieces, wires };
+}
+
+/** A vertex no face uses: the only kind a free end of a curve is welded to. */
+function faceless(v: Vertex): boolean {
+    const start = v.halfEdge;
+    if (!start) return true;
+    let h: HalfEdge | null = start;
+    for (let n = 0; h && n < 1024; n++) {
+        if (h.face || h.twin?.face) return false;
+        h = h.rotationNext ?? null;
+        if (h === start) return true;
+    }
+    return false;
+}
+
