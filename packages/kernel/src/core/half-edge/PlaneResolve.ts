@@ -703,15 +703,15 @@ export function planPlaneMove(
     for (const [faceId, rate] of rates) {
         const face = mesh.faces.get(faceId);
         if (!face) {
-            throw new PlaneResolveRejection('unknown-face', `face '${faceId}' is not in the mesh.`, [faceId]);
+            throw new PlaneResolveRejection('unknown-face', /* internal */ `face '${faceId}' is not in the mesh.`, [faceId]);
         }
         if (!Number.isFinite(rate)) {
-            throw new PlaneResolveRejection('nothing-to-move', `the rate for face '${faceId}' is not finite.`, [faceId]);
+            throw new PlaneResolveRejection('nothing-to-move', /* internal */ `the rate for face '${faceId}' is not finite.`, [faceId]);
         }
         if (rate !== 0) moved.push(face);
     }
     if (moved.length === 0) {
-        throw new PlaneResolveRejection('nothing-to-move', 'no face is asked to move.');
+        throw new PlaneResolveRejection('nothing-to-move', /* internal */ 'no face is asked to move.');
     }
 
     // What each face asks of its vertices, resolved once per face.
@@ -722,7 +722,7 @@ export function planPlaneMove(
         if (!frame || frame.kind === 'prism') {
             throw new PlaneResolveRejection(
                 'unsupported-face',
-                frame ? 'an elliptic wall\'s offset is not an elliptic wall, so it cannot be moved exactly.'
+                /* internal */ frame ? 'an elliptic wall\'s offset is not an elliptic wall, so it cannot be moved exactly.'
                     : 'a face to move is neither flat nor a right cylinder, cone, sphere or torus.',
                 [face.id],
             );
@@ -764,7 +764,7 @@ export function planPlaneMove(
             if (!asked) {
                 throw new PlaneResolveRejection(
                     'curved-neighbor',
-                    'a face beside the move is neither flat nor a right cylinder, cone, sphere or torus, so it cannot hold its shape.',
+                    /* internal */ 'a face beside the move is neither flat nor a right cylinder, cone, sphere or torus, so it cannot hold its shape.',
                     [face.id],
                     [v.id],
                 );
@@ -793,7 +793,7 @@ export function planPlaneMove(
             // asks for anything else would bend it.
             throw new PlaneResolveRejection(
                 'curved-neighbor',
-                'a curved face at a corner cannot follow this move and keep its shape.',
+                /* internal */ 'a curved face at a corner cannot follow this move and keep its shape.',
                 [...around].map((f) => f.id),
                 [v.id],
             );
@@ -919,7 +919,7 @@ export function planArcs(
                 if (splitting.has(he.twin.vertex) || splitting.has(he.vertex) || (a && a.lengthSq() > 0) || (b && b.lengthSq() > 0)) {
                     throw new PlaneResolveRejection(
                         'curved-neighbor',
-                        'a curved edge on a flat face beside the move would have to change shape.',
+                        /* internal */ 'a curved edge on a flat face beside the move would have to change shape.',
                         [face.id],
                         [he.twin.vertex.id, he.vertex.id],
                     );
@@ -938,7 +938,7 @@ export function planArcs(
             if (!moved) {
                 throw new PlaneResolveRejection(
                     'curved-neighbor',
-                    'an arc edge would stop being an arc under this move.',
+                    /* internal */ 'an arc edge would stop being an arc under this move.',
                     [face.id],
                     [from.id, to.id],
                 );
@@ -1042,7 +1042,7 @@ export function applyPlaneMove(plan: PlaneMovePlan, t: number): void {
     if (plan.splits.length > 0 && t !== 0) {
         throw new PlaneResolveRejection(
             'needs-new-edge',
-            'this move splits a corner, which changes the topology; commit it instead of applying it.',
+            /* internal */ 'this move splits a corner, which changes the topology; commit it instead of applying it.',
             [],
             plan.splits.map((sp) => sp.vertex.id),
         );
@@ -1165,7 +1165,7 @@ export function reindexPlaneMove(mesh: HalfEdgeMesh, plan: PlaneMovePlan, added:
  */
 export function offsetFaceSet(mesh: HalfEdgeMesh, faces: readonly Face[], distance: number): PlaneMovePlan {
     if (!Number.isFinite(distance) || distance === 0) {
-        throw new PlaneResolveRejection('nothing-to-move', `the offset distance ${distance} moves nothing.`);
+        throw new PlaneResolveRejection('nothing-to-move', /* internal */ `the offset distance ${distance} moves nothing.`);
     }
     const rates = new Map<string, number>();
     for (const face of faces) rates.set(face.id, 1);
@@ -1178,7 +1178,7 @@ export function offsetFaceSet(mesh: HalfEdgeMesh, faces: readonly Face[], distan
             applyPlaneMove(plan, 0);
             throw new PlaneResolveRejection(
                 'invalid-result',
-                `the offset mesh is not valid: ${errors[0]}`,
+                /* internal */ `the offset mesh is not valid: ${errors[0]}`,
                 faces.map((f) => f.id),
             );
         }
@@ -1199,7 +1199,7 @@ export function offsetFaceSet(mesh: HalfEdgeMesh, faces: readonly Face[], distan
             mesh.fromJSON(before);
             throw new PlaneResolveRejection(
                 'invalid-result',
-                `the offset mesh is not valid: ${errors[0]}`,
+                /* internal */ `the offset mesh is not valid: ${errors[0]}`,
                 faces.map((f) => f.id),
             );
         }

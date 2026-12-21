@@ -131,7 +131,7 @@ function evaluate(c: RailTrimRim, t: number): Vector3 {
     if (uv.type === 'developed-arc') {
         const hd = developmentOf(host);
         const at = developedArcUV(hd.development, uv, t);
-        if (!at) throw new SurfaceTrimUnresolved('host-not-developable', '', 'a rim sample has no pre-image');
+        if (!at) throw new SurfaceTrimUnresolved('host-not-developable', '', /* internal */ 'a rim sample has no pre-image');
         u = canonicalU(hd.development, at.u);
         v = at.v;
         normalAt = hd.frontNormal;

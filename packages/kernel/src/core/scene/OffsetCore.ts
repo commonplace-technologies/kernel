@@ -322,7 +322,7 @@ export function faceOffsetStep(
     // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads.
     if (through.kind === 'loading' || (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
         restoreStart(mesh, input.startState);
-        refuse(env, 'offset.join-loading', sentences(say('offset.rail-sweep-loading')), '(the Boolean has not loaded)');
+        refuse(env, 'offset.join-loading', sentences(say('offset.rail-sweep-loading')), /* internal */ '(the Boolean has not loaded)');
         return { ...applied, applied: false, committed: false };
     }
     env.stampSince?.(input.startState);
@@ -452,7 +452,7 @@ export function frameInsetStep(
     if (!result) {
         check.close();
         restoreStart(mesh, startState);
-        refuse(env, 'offset.frame-inset-failed', sentences(say('offset.frame-inset-failed')), `(offsetFace returned null for distance ${distance})`);
+        refuse(env, 'offset.frame-inset-failed', sentences(say('offset.frame-inset-failed')), /* internal */ `(offsetFace returned null for distance ${distance})`);
         return { applied: false, committed: false };
     }
     const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
@@ -480,7 +480,7 @@ function commitFrameInset(mesh: HalfEdgeMesh, startState: unknown, env: OffsetSt
     // `stateChangeStep` does.
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, startState);
-    const committed = env.execute(new StateChangeCommand(mesh, startState, after, 'Frame Inset'));
+    const committed = env.execute(new StateChangeCommand(mesh, startState, after, sentences(say('step.frame-inset'))));
     const face = faceId === undefined ? undefined : mesh.faces.get(faceId);
     return { applied: true, committed, ...(face ? { face } : {}) };
 }

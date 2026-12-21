@@ -97,7 +97,7 @@ export function reverseFaceWinding(mesh: HalfEdgeMesh, face: Face): void {
             h = h.next!;
             if (++steps > maxSteps) {
                 mesh.warnStepCapExceeded(
-                    `reverseFaceWinding: face ${face.id} precondition ` +
+                    /* internal */ `reverseFaceWinding: face ${face.id} precondition ` +
                     'outer loop', maxSteps);
                 return;
             }
@@ -248,7 +248,7 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
                 h = h.next!;
                 if (++steps > maxSteps) {
                     mesh.warnStepCapExceeded(
-                        `reverseFaceWinding: face ${f.id} component ` +
+                        /* internal */ `reverseFaceWinding: face ${f.id} component ` +
                         'BFS loop', maxSteps);
                     capExceeded = true;
                     return;
@@ -277,7 +277,7 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
                 h = h.next!;
                 if (++steps > maxSteps) {
                     mesh.warnStepCapExceeded(
-                        `reverseFaceWinding: face ${f.id} outer-loop ` +
+                        /* internal */ `reverseFaceWinding: face ${f.id} outer-loop ` +
                         'collection', maxSteps);
                     return;
                 }
@@ -294,7 +294,7 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
                 h = h.next!;
                 if (++steps > maxSteps) {
                     mesh.warnStepCapExceeded(
-                        `reverseFaceWinding: face ${f.id} inner-loop ` +
+                        /* internal */ `reverseFaceWinding: face ${f.id} inner-loop ` +
                         'collection', maxSteps);
                     return;
                 }

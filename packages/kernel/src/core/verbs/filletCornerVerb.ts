@@ -28,13 +28,7 @@ import {
 import { filletSolidEdgeStep } from './filletSolidEdgeVerb';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { FILLET_CODES } from './verbCodes';
-import { say } from '../messages/say';
-
-/**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const FILLET_CORNER_NAME = 'Fillet';
+import { say, sentences } from '../messages/say';
 
 const point = (what: string) => z
     .object({
@@ -67,11 +61,11 @@ export const filletCornerParams = z.object({
         .finite()
         .describe('The fillet radius, in model units. Its tangent points must fall on both edges.'),
     firstSide: point(
-        'Optional: a point on the first line on the side of the corner the fillet keeps. '
+        /* internal */ 'Optional: a point on the first line on the side of the corner the fillet keeps. '
         + 'Default: the end of the first edge farther from the second line.',
     ).optional(),
     secondSide: point(
-        'Optional: a point on the second line on the side of the corner the fillet keeps. '
+        /* internal */ 'Optional: a point on the second line on the side of the corner the fillet keeps. '
         + 'Default: the end of the second edge farther from the first line.',
     ).optional(),
 });
@@ -126,7 +120,7 @@ export function filletCornerStep(
     const made = { arcIds: [] as string[] };
     const command = new SnapshotCommand(mesh, () => {
         made.arcIds = applyFilletCorner(mesh, firstEdgeId, secondEdgeId, geometry)?.madeArcIds ?? [];
-    }, FILLET_CORNER_NAME);
+    }, sentences(say('step.fillet')));
     if (!commandManager.execute(command)) return { committed: false, arcIds: [] };
     return { committed: true, arcIds: made.arcIds.filter((id) => mesh.halfEdges.has(id)), command };
 }
@@ -150,7 +144,7 @@ export function filletCornerVerb(
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: FILLET_CORNER_NAME,
+        name: sentences(say('step.fillet')),
         codes: FILLET_CODES,
         mesh,
         imprint: { kind: 'drawn' },

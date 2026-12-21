@@ -533,7 +533,7 @@ function makeFreeformEdge(
         const runs = (a: Vector3, b: Vector3): boolean =>
             a.distanceTo(v1.position) <= band0 && b.distanceTo(v2.position) <= band0;
         if (!runs(c0, cn) && !runs(cn, c0)) {
-            refuse('the curve does not run between the two points it was given; its ends must be those points.');
+            refuse(/* internal */ 'the curve does not run between the two points it was given; its ends must be those points.');
         }
         detach = true;
         const probe = { id: 'probe', vertex: v2, twin: null, next: null, prev: null, face: null, curve } as unknown as HalfEdge;

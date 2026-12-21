@@ -183,14 +183,14 @@ export function relocateClosedBandSeam(
         du = wrapU(opts.to);
         if (du === 0) return { status: 'not-needed' };
         if ([...cover.rings, ...cover.paths].some((seq, i) => coversRuling(seq, du, i < cover.rings.length))) {
-            return refuse('no-clear-seam', 'something drawn on this wall crosses the ruling the seam must move to');
+            return refuse('no-clear-seam', /* internal */ 'something drawn on this wall crosses the ruling the seam must move to');
         }
     } else {
         for (const p of opts.extraPaths ?? []) cover.paths.push([...p]);
         const seam = resolvePillarSeam(cover.rings, cover.paths, PILLAR_CELLS);
         if (!seam.blockedAtSeam && !opts.force) return { status: 'not-needed' };
         if (seam.best === null) {
-            return refuse('no-clear-seam', 'the drawings on this wall leave no ruling clear of them');
+            return refuse('no-clear-seam', /* internal */ 'the drawings on this wall leave no ruling clear of them');
         }
         if (seam.best === 0) return { status: 'not-needed' };
         du = seam.best / PILLAR_CELLS;
@@ -251,7 +251,7 @@ export function relocateClosedBandSeam(
     for (let i = 0; i < surfaceAfter.length; i++) {
         if (!(surfaceAfter[i].distanceTo(surfaceBefore[i]) <= tol)) {
             rollback();
-            return refuse('unresolved', 'the re-parameterized wall did not reproduce the surface');
+            return refuse('unresolved', /* internal */ 'the re-parameterized wall did not reproduce the surface');
         }
     }
     for (const [trim, he] of hosted) {
@@ -259,7 +259,7 @@ export function relocateClosedBandSeam(
         const after = tessellateHalfEdge(he, deviationOf(he), mesh);
         if (after.length !== before.length || after.some((p, i) => !(p.distanceTo(before[i]) <= tol))) {
             rollback();
-            return refuse('unresolved', 'a trim on the wall did not evaluate to the same points after the move');
+            return refuse('unresolved', /* internal */ 'a trim on the wall did not evaluate to the same points after the move');
         }
     }
     return { status: 'relocated', deltaU: du, trims: hosted.size, restore: rollback };

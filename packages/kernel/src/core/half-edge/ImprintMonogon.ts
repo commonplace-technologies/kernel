@@ -141,13 +141,13 @@ export function imprintMonogon(
     ) {
         throw new ImprintMonogonRejection(
             'curve-unsupported',
-            'the planar imprint takes a full-circle ArcCurve (|sweep| = 2π, radius > 0)',
+            /* internal */ 'the planar imprint takes a full-circle ArcCurve (|sweep| = 2π, radius > 0)',
         );
     }
     if (discSurface.kind !== 'planar') {
         throw new ImprintMonogonRejection(
             'disc-surface-unsupported',
-            `disc surface '${discSurface.kind}' (the planar imprint takes 'planar')`,
+            /* internal */ `disc surface '${discSurface.kind}' (the planar imprint takes 'planar')`,
         );
     }
 
@@ -158,7 +158,7 @@ export function imprintMonogon(
     const band = planarityBand(scale, getPlanarityRel());
     const weld = relativeCoincidenceTolerance(scale);
     if (!mesh.isFaceOuterLoopPlanar(face, band)) {
-        throw new ImprintMonogonRejection('host-not-planar', `face ${face.id} has no single plane`);
+        throw new ImprintMonogonRejection('host-not-planar', /* internal */ `face ${face.id} has no single plane`);
     }
     // The normal of the densified boundary, never of the corners alone:
     // an arc in the outline can bulge the region the other way, so the
@@ -167,7 +167,7 @@ export function imprintMonogon(
     // like the outline.
     const hostN = newellNormal(outerRing).normalize();
     if (hostN.lengthSq() < 0.5) {
-        throw new ImprintMonogonRejection('host-not-planar', `face ${face.id} has a degenerate boundary`);
+        throw new ImprintMonogonRejection('host-not-planar', /* internal */ `face ${face.id} has a degenerate boundary`);
     }
     const hostPoint = outerRing[0];
 
@@ -195,7 +195,7 @@ export function imprintMonogon(
     if (start.distanceTo(vertexPos) > weld) {
         throw new ImprintMonogonRejection(
             'vertex-off-curve',
-            `vertexPos is ${start.distanceTo(vertexPos).toExponential(2)} from the curve's t = 0 point`,
+            /* internal */ `vertexPos is ${start.distanceTo(vertexPos).toExponential(2)} from the curve's t = 0 point`,
         );
     }
 
@@ -209,7 +209,7 @@ export function imprintMonogon(
         if (Math.abs(off) > band) {
             throw new ImprintMonogonRejection(
                 'curve-off-host-plane',
-                `the circle leaves the plane of face ${face.id} by ${Math.abs(off).toExponential(2)}`,
+                /* internal */ `the circle leaves the plane of face ${face.id} by ${Math.abs(off).toExponential(2)}`,
             );
         }
     }
@@ -217,7 +217,7 @@ export function imprintMonogon(
         if (pointInFaceTrimmedTriState(mesh, p, face) !== 'inside') {
             throw new ImprintMonogonRejection(
                 'ring-exits-face',
-                `circle leaves face ${face.id} near (${p.x.toFixed(4)}, ${p.y.toFixed(4)}, ${p.z.toFixed(4)})`,
+                /* internal */ `circle leaves face ${face.id} near (${p.x.toFixed(4)}, ${p.y.toFixed(4)}, ${p.z.toFixed(4)})`,
             );
         }
     }
@@ -233,7 +233,7 @@ export function imprintMonogon(
             if (distanceToSegment(arc.center, a, b) < touch) {
                 throw new ImprintMonogonRejection(
                     'ring-meets-boundary',
-                    `an edge of face ${face.id} touches, crosses or lies inside the circle`,
+                    /* internal */ `an edge of face ${face.id} touches, crosses or lies inside the circle`,
                 );
             }
         }

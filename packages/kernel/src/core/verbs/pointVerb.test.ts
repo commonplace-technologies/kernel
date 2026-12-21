@@ -14,7 +14,7 @@ import {
 } from '../commands/MeshPostconditionGate';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { validateMesh } from '../half-edge/MeshValidator';
-import { plotPoints } from './pointVerb';
+import { drawPoints } from './pointVerb';
 import { activeMesh } from './VerbCore';
 
 function doc(): { ctx: MeshHostContext; mesh: HalfEdgeMesh } {
@@ -32,13 +32,13 @@ beforeEach(() => {
 });
 afterEach(() => { _resetMeshPostconditionGate(); });
 
-describe('plotPoints', () => {
+describe('drawPoints', () => {
     it('plots free point marks, one on a box corner, as one undo step', async () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
         const vertexCount = mesh.vertices.size;
         const depth = ctx.commandManager.undoCount();
-        const r = await plotPoints(ctx, { points: [[3, 4, 5], [0, 0, 0]] });
+        const r = await drawPoints(ctx, { points: [[3, 4, 5], [0, 0, 0]] });
         expect(r.ok).toBe(true);
         expect(r.value?.vertexIds).toHaveLength(2);
         expect([...r.created.vertices].sort()).toEqual([...(r.value?.vertexIds ?? [])].sort());
@@ -60,7 +60,7 @@ describe('plotPoints', () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
         const depth = ctx.commandManager.undoCount();
-        const r = await plotPoints(ctx, { points: [[0, Number.NaN, 0]] });
+        const r = await drawPoints(ctx, { points: [[0, Number.NaN, 0]] });
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('invalid-operands');
         expect(json(mesh)).toBe(before);

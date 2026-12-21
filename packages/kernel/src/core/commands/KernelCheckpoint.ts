@@ -188,7 +188,7 @@ export function compareShadowCheckpoints(command: object, name: string, action: 
                 comparisons++;
                 const restored = shadow.restore(from, record, direction);
                 if (!commandPasses().jsonEqual(restored, to)) {
-                    report({ shadow: shadow.name, command: name, action, direction, message: 'restored state differs from the snapshot' });
+                    report({ shadow: shadow.name, command: name, action, direction, message: /* internal */ 'restored state differs from the snapshot' });
                 }
             }
         } catch (e) {

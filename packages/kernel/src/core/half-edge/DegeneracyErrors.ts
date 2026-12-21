@@ -36,7 +36,7 @@ export class FaceLoopCorruption extends Error {
 
     constructor(site: string, faceId: string | null, reason: FaceLoopCorruptionReason, detail = '') {
         super(
-            `${site}: the loop of face ${faceId ?? '(unknown)'} is broken (${reason})${detail ? `: ${detail}` : ''}`,
+            /* internal */ `${site}: the loop of face ${faceId ?? '(unknown)'} is broken (${reason})${detail ? `: ${detail}` : ''}`,
         );
         this.name = 'FaceLoopCorruption';
         this.site = site;
@@ -100,7 +100,7 @@ export function walkLoopOrNull<H extends { id: string; next: H | null; face?: { 
  */
 export class SingularRationalEvaluation extends Error {
     constructor(site: string, detail: string) {
-        super(`${site}: the weight sum vanishes (${detail}); a rational curve needs positive weights`);
+        super(/* internal */ `${site}: the weight sum vanishes (${detail}); a rational curve needs positive weights`);
         this.name = 'SingularRationalEvaluation';
     }
 }
@@ -115,7 +115,7 @@ export class SingularRationalEvaluation extends Error {
  */
 export class DegenerateArcBasis extends Error {
     constructor(detail: string) {
-        super(`normalizeArcBasis: the arc's frame is degenerate (${detail}) and cannot be repaired`);
+        super(/* internal */ `normalizeArcBasis: the arc's frame is degenerate (${detail}) and cannot be repaired`);
         this.name = 'DegenerateArcBasis';
     }
 }
@@ -149,7 +149,7 @@ export function chordHasNoBearing(
  */
 export class ZeroLengthEdge extends Error {
     constructor(site: string, vertexId: string) {
-        super(`${site}: a straight edge from vertex ${vertexId} to its own position has no length and no direction`);
+        super(/* internal */ `${site}: a straight edge from vertex ${vertexId} to its own position has no length and no direction`);
         this.name = 'ZeroLengthEdge';
     }
 }
@@ -177,7 +177,7 @@ export function refuseZeroLengthEdge(
  */
 export class DegenerateBspPlane extends Error {
     constructor(site: string) {
-        super(`${site}: the plane's normal has zero length`);
+        super(/* internal */ `${site}: the plane's normal has zero length`);
         this.name = 'DegenerateBspPlane';
     }
 }
@@ -194,7 +194,7 @@ export class DegenerateFaceNormal extends Error {
     readonly faceId: string;
 
     constructor(site: string, faceId: string) {
-        super(`${site}: face ${faceId} has no plane (its corners are collinear or coincident)`);
+        super(/* internal */ `${site}: face ${faceId} has no plane (its corners are collinear or coincident)`);
         this.name = 'DegenerateFaceNormal';
         this.faceId = faceId;
     }
