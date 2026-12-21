@@ -26,9 +26,9 @@ import { DIRECTION_IN_PLANE_DOT, REVOLVE_EXTENT_FLOOR, REVOLVE_PLANE_REL } from 
  * @internal
  */
 export type RevolveProfileRejection =
-    | 'face-has-holes'
-    | 'face-too-few-corners'
-    | 'face-curved-edges';
+    | 'has-holes'
+    | 'too-few-corners'
+    | 'curved-edge';
 
 /**
  * The closed-profile predicate (see {@link RevolveProfileRejection}).
@@ -39,14 +39,14 @@ export function revolveProfileRejection(
     mesh: HalfEdgeMesh,
     face: Face,
 ): RevolveProfileRejection | null {
-    if (face.innerLoops.length > 0) return 'face-has-holes';
+    if (face.innerLoops.length > 0) return 'has-holes';
     const outer = mesh.getFaceHalfEdges(face, 'outer');
     // ADR-028 R4 slices 3 and 4: arcs, ellipses and cubic Béziers revolve
     // exact, and are cut into pieces first, so a face of one or two of
     // them (a drawn circle, a Bézier closed by a line) has its three
     // corners by then. Any other curve is refused.
-    if (outer.some((he) => he.curve.type !== 'line' && !isProfileCurve(he.curve))) return 'face-curved-edges';
-    if (outer.length < 3 && !outer.some((he) => isProfileCurve(he.curve))) return 'face-too-few-corners';
+    if (outer.some((he) => he.curve.type !== 'line' && !isProfileCurve(he.curve))) return 'curved-edge';
+    if (outer.length < 3 && !outer.some((he) => isProfileCurve(he.curve))) return 'too-few-corners';
     return null;
 }
 

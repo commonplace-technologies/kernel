@@ -185,7 +185,7 @@ describe('ADR-026 §G slice 2 — Offset on a trimmed-rail face', () => {
             const { mesh, wall } = slabbed(host);
             const json = JSON.stringify(mesh.toJSON());
             const plan = planOffset(mesh, wall, -5.2);
-            expect(plan.kind === 'reject' && plan.code).toBe('offset-past-focal');
+            expect(plan.kind === 'reject' && plan.code).toBe('past-center');
             expect(() => offsetOp().offset(mesh, wall, -5.2)).toThrow(TrimmedRailOffsetRejection);
             expect(JSON.stringify(mesh.toJSON())).toBe(json);
             const limits = offsetOp().dragLimits(mesh, wall);
@@ -193,7 +193,7 @@ describe('ADR-026 §G slice 2 — Offset on a trimmed-rail face', () => {
             // a band that thin no longer validates).
             expect(limits.toBack).toBeGreaterThan(4.98);
             expect(limits.toBack).toBeLessThanOrEqual(5);
-            expect(limits.backBy).toBe('offset-past-focal');
+            expect(limits.backBy).toBe('past-center');
             expect(limits.toFront).toBeGreaterThan(50);
         }, T);
 

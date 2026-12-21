@@ -30,7 +30,6 @@
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { facePlane } from '../half-edge/SolidEdgeFillet';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
-import { computeFaceSurfaceArea } from '../half-edge/FaceArea';
 import { SHEET_FEATURE_DEPTH, SHEET_PARALLEL, SHEET_THICKNESS_SPREAD, SHEET_THIN_REL } from '../math/tolerances/sheetReading';
 import { hypot3 } from '../math/hypot';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
@@ -154,21 +153,55 @@ function railCylinder(face: Face, tol: number): Cylinder | null {
     return { o: first.center, a: first.normal, r: first.radius };
 }
 
-function faceInfo(mesh: HalfEdgeMesh, face: Face, tol: number): FaceInfo {
+/** A plane face's area from its points (vertices and samples along its edges), by the shoelace formula about its normal. */
+function planeArea(face: Face, n: V): number {
     let area = 0;
-    try { area = computeFaceSurfaceArea(mesh, face); } catch { area = 0; }
+    for (const loop of [face.outerLoop, ...face.innerLoops]) {
+        const pts: V[] = [];
+        let h = loop;
+        if (h) do {
+            const a = h.twin?.vertex.position;
+            if (a) pts.push(a);
+            if (a && h.curve.type !== 'line') pts.push(...sampleHalfEdgeAtParameters(h, [0.25, 0.5, 0.75]));
+            h = h.next!;
+        } while (h && h !== loop);
+        let c = { x: 0, y: 0, z: 0 };
+        for (let i = 0; i < pts.length; i++) {
+            const p = pts[i], q = pts[(i + 1) % pts.length];
+            c = { x: c.x + p.y * q.z - p.z * q.y, y: c.y + p.z * q.x - p.x * q.z, z: c.z + p.x * q.y - p.y * q.x };
+        }
+        area += dot(c, n) / 2;
+    }
+    return Math.abs(area);
+}
+
+/** A cylinder face's area from its points: length along the axis times the arc its points span. */
+function cylinderArea(face: Face, c: Cylinder): number {
+    const pts = pointsOf(face);
+    let lo = Infinity, hi = -Infinity, chord = 0;
+    const across = pts.map((p) => { const d = sub(p, c.o); const s = dot(d, c.a); lo = Math.min(lo, s); hi = Math.max(hi, s); return sub(d, { x: c.a.x * s, y: c.a.y * s, z: c.a.z * s }); });
+    for (const a of across) for (const b of across) { const d = sub(a, b); chord = Math.max(chord, hypot3(d.x, d.y, d.z)); }
+    return (hi - lo) * 2 * c.r * Math.asin(Math.min(1, chord / (2 * c.r)));
+}
+
+function faceInfo(mesh: HalfEdgeMesh, face: Face, tol: number): FaceInfo {
+    // Area weighs a skin's vote for the thickness; read from the face's
+    // points, which is enough to weigh and costs no tessellation.
     const claim = face.recognized;
     const cone = claim?.type === 'cone';
     if (face.surface.kind === 'planar' || face.surface.kind === 'ruled') {
         const plane = facePlane(mesh, face);
-        if (plane) return { face, area, plane: { n: plane.normal, p: plane.point }, cone };
+        if (plane) return { face, area: planeArea(face, plane.normal), plane: { n: plane.normal, p: plane.point }, cone };
     }
-    if (claim?.type === 'cylinder') return { face, area, cylinder: { o: claim.origin, a: claim.axis, r: claim.radius }, cone };
+    if (claim?.type === 'cylinder') {
+        const cylinder = { o: claim.origin, a: claim.axis, r: claim.radius };
+        return { face, area: cylinderArea(face, cylinder), cylinder, cone };
+    }
     if (face.surface.kind === 'ruled' || face.surface.kind === 'trimmed-rail') {
         const cylinder = railCylinder(face, tol);
-        if (cylinder) return { face, area, cylinder, cone };
+        if (cylinder) return { face, area: cylinderArea(face, cylinder), cylinder, cone };
     }
-    return { face, area, cone };
+    return { face, area: 0, cone };
 }
 
 /** Depth of a point behind a facing-out plane. */
@@ -220,11 +253,15 @@ export function readSheet(mesh: HalfEdgeMesh): SheetReadingResult {
         }
     }
     if (!candidates.length) return { ok: false, reason: 'no-facing-skins', faceIds: [] };
-    // The thickness most skin area agrees on, to within the spread.
-    let thickness = 0, best = -1;
+    // The thickness most skin area agrees on, to within the spread: a
+    // window sliding over the candidates sorted by thickness (its ends
+    // grow with it), the area summed across it.
+    candidates.sort((a, b) => a.t - b.t);
+    let thickness = 0, best = -1, w = 0, from = 0, to = 0;
     for (const c of candidates) {
-        let w = 0;
-        for (const d of candidates) if (Math.abs(d.t - c.t) <= SHEET_THICKNESS_SPREAD * c.t) w += d.weight;
+        const reach = SHEET_THICKNESS_SPREAD * c.t;
+        while (to < candidates.length && candidates[to].t <= c.t + reach) w += candidates[to++].weight;
+        while (candidates[from].t < c.t - reach) w -= candidates[from++].weight;
         if (w > best) { best = w; thickness = c.t; }
     }
     if (thickness > SHEET_THIN_REL * size) return { ok: false, reason: 'too-thick', faceIds: [] };

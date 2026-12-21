@@ -182,7 +182,7 @@ export type BooleanResult =
               // The Boolean judged two vertices one point and also apart, an answer that would turn with the frame (ADR-309).
               | 'coincidence-contradicts'
               // An operand's surface passes through or folds onto itself: it bounds no one volume (`OperandRepair.ts`).
-              | 'invalid-operand'
+              | 'invalid-solid'
               // An operand is a solid turned inside out: its faces face in, so it bounds a negative volume.
               | 'inverted-operand'
               // The exact engine refused (with `exactOnly`, or where the BSP fallback's answer was faceted). The engine's own code is on `engine`.

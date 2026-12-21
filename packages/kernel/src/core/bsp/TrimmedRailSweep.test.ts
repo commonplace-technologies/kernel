@@ -418,7 +418,7 @@ describe('ADR-026 §G slice 4 — what a sweep does not take', () => {
     it('past the focal distance (the wall would pass through its axis)', () => {
         const f = notched(monogonHost('cylinder', { radius: 5, height: 8 }), CYL);
         const plan = planOffset(f.mesh, f.wall, -5.2);
-        expect(plan.kind === 'reject' && plan.code).toBe('offset-past-focal');
+        expect(plan.kind === 'reject' && plan.code).toBe('past-center');
         expect(sweepTrimmedRailFace(f.mesh, f.wall, -5.2).ok).toBe(false);
     }, T);
 

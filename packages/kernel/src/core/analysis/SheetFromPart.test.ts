@@ -17,11 +17,13 @@ import { readFoldSheet } from '../folding/FoldSheet';
 import { planFold } from '../folding/planFold';
 import { sheetMaterialFrom } from '../folding/SheetPlate';
 import { readSheet } from './SheetReading';
-import { sheetFromPart } from './SheetFromPart';
+import { placeFeatures, sheetFromPart } from './SheetFromPart';
+import { loadUnfolding } from './UnfoldingCore';
+import { unfoldFaces } from './Unfolding';
 
 const NIST = 'test-models/cases/files/public/nist';
 
-beforeAll(async () => { await Promise.all([loadDevelopedArcEvaluator(), loadKernel()]); }, 60_000);
+beforeAll(async () => { await Promise.all([loadDevelopedArcEvaluator(), loadKernel(), loadUnfolding()]); }, 60_000);
 
 async function part(name: string): Promise<HalfEdgeMesh> {
     const r = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/${name}`)));
@@ -53,6 +55,13 @@ describe('sheetFromPart', () => {
         // Within the part's own departure from a constant thickness.
         expect(s.miss).toBeLessThan(0.01 * reading.thickness);
         expect(mesh.faces.size).toBeGreaterThan(0);
+        // Its engraved logo, a third of the way into the plate, on one panel.
+        const engraved = s.features.filter((f) => f.kind === 'engraving');
+        expect(engraved).toHaveLength(reading.engraved.length);
+        for (const f of engraved) {
+            expect(f.depth).toBeGreaterThan(0.2 * reading.thickness);
+            expect(f.depth).toBeLessThan(0.5 * reading.thickness);
+        }
     }, 120_000);
 
     it('refuses a sheet whose plate is not the part', async () => {
@@ -101,6 +110,79 @@ describe('sheetFromPart', () => {
         expect(s.mesh.faces.size).toBe(1);
         expect(s.creaseEdgeIds).toHaveLength(0);
         expect(s.miss).toBe(0);
+        // Its 8 countersinks, all from one side, and its engraving.
+        const sinks = s.features.filter((f) => f.kind === 'countersink');
+        expect(sinks).toHaveLength(8);
+        expect(new Set(sinks.map((f) => f.side)).size).toBe(1);
+        for (const f of sinks) if (f.kind === 'countersink') {
+            expect(f.angle).toBeGreaterThan((60 * Math.PI) / 180);
+            expect(f.angle).toBeLessThan((120 * Math.PI) / 180);
+        }
+        expect(s.features.filter((f) => f.kind === 'engraving')).toHaveLength(2);
         expect(mesh.faces.size).toBeGreaterThan(0);
     }, 120_000);
+});
+
+describe('placeFeatures', () => {
+    /** Whether `p` is inside the polygon `ring` (even–odd). */
+    const inside = (ring: readonly (readonly [number, number])[], p: readonly [number, number]) => {
+        let c = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const [ax, ay] = ring[i], [bx, by] = ring[j];
+            if ((ay > p[1]) !== (by > p[1]) && p[0] < ((bx - ax) * (p[1] - ay)) / (by - ay) + ax) c = !c;
+        }
+        return c;
+    };
+
+    it('lays FTC 09\u2019s countersinks on its holes, and its engraving inside the plate', async () => {
+        const { s } = await sheetOf('nist_ftc_09_asme1_rd.stp');
+        if (!s.ok) return;
+        const pattern = unfoldFaces(s.mesh, [...s.mesh.faces.keys()]);
+        const placed = placeFeatures(s.mesh, pattern, s.features);
+        expect(placed).toHaveLength(s.features.length);
+        const piece = pattern.islands[0].pieces[0];
+        // Each countersink is centered on a hole of the piece.
+        const holes = piece.loops.slice(1).map((l) => {
+            const c = l.reduce((a, p) => [a[0] + p[0] / l.length, a[1] + p[1] / l.length], [0, 0]);
+            return c;
+        });
+        for (const f of placed) if (f.kind === 'countersink') {
+            const gap = Math.min(...holes.map((c) => Math.hypot(c[0] - f.center[0], c[1] - f.center[1])));
+            expect(gap).toBeLessThan(0.01 * f.diameter);
+        }
+        for (const f of placed) if (f.kind === 'engraving') {
+            for (const p of f.outline) expect(inside(piece.loops[0], p)).toBe(true);
+        }
+    }, 120_000);
+
+    it('lays CTC 03\u2019s engraving inside its piece of the flat pattern', async () => {
+        const { s } = await sheetOf('nist_ctc_03_asme1_rc.stp');
+        if (!s.ok) return;
+        const pattern = unfoldFaces(s.mesh, [...s.mesh.faces.keys()]);
+        const placed = placeFeatures(s.mesh, pattern, s.features);
+        expect(placed.length).toBe(s.features.length);
+        const loops = new Map(pattern.islands.flatMap((i) => i.pieces.map((p) => [p.faceId, p.loops[0]] as const)));
+        for (const f of placed) if (f.kind === 'engraving') for (const p of f.outline) expect(inside(loops.get(f.faceId)!, p)).toBe(true);
+    }, 120_000);
+});
+
+describe('readStepBodies reads sheet-metal parts as sheets', () => {
+    it('gives CTC 03 its sheet and says so in the ledger; FTC 07 none', async () => {
+        const bytes = new Uint8Array(readFileSync(`${NIST}/nist_ctc_03_asme1_rc.stp`));
+        const r = await readStepBodies(bytes);
+        if (!r.ok) throw new Error('read');
+        const withSheet = r.bodies.filter((b) => b.sheet);
+        expect(withSheet).toHaveLength(1);
+        const sheet = withSheet[0].sheet!;
+        expect(meshOf(sheet.model).faces.size).toBe(8);
+        expect(sheet.material.side).toBe('front');
+        expect(sheet.deviation).toBeLessThan(0.01 * sheet.material.thickness);
+        expect(r.ledger.some((e) => e.subject === 'sheets' && /read as a sheet/.test(e.detail))).toBe(true);
+
+        const off = await readStepBodies(bytes, { sheets: false });
+        expect(off.ok && off.bodies.some((b) => b.sheet)).toBe(false);
+
+        const machined = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/nist_ftc_07_asme1_rd.stp`)));
+        expect(machined.ok && machined.bodies.some((b) => b.sheet)).toBe(false);
+    }, 180_000);
 });

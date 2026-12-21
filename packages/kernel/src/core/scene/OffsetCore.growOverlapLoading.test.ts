@@ -1,6 +1,6 @@
 /**
  * The push's grow fallback, before its exact fuse has loaded, says so
- * (`offset.rail-sweep-loading`) and leaves the solid as it was. It used to
+ * (`loading`) and leaves the solid as it was. It used to
  * decline the fuse silently and fall to the "lay a wall on the wall beside
  * it" refusal, a different answer than the loaded fuse gives (hands-on
  * test F1, NIST CTC 01 through the Offset tool, 2026-11-22).
@@ -70,7 +70,7 @@ describe('Offset push grow fallback before the exact fuse has loaded', () => {
         } catch (e) {
             code = e instanceof VerbOperandError ? e.code : String(e);
         } finally { gate.unloaded = false; }
-        expect(code).toBe('offset.rail-sweep-loading');
+        expect(code).toBe('loading');
         expect(mesh.faces.size).toBe(faces);
         expect(computeSignedVolume(mesh)).toBeCloseTo(volume, 9);
     }, 60_000);

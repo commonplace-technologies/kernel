@@ -74,7 +74,7 @@ export function sweepDirection(points: readonly Vector3[]): Vector3 {
  * half turn (DeepCAD 0095-00959441's three-quarter rounds) faces both
  * ways; its sweep passes through itself, the cutter crosses itself, and
  * the carve came out with a face's hole wound like its outline
- * (`offset.invalid-result`). A triangle counts as facing a way when its
+ * (`cannot-build`). A triangle counts as facing a way when its
  * normal leans that way by more than the angular resolution.
  * @internal
  */

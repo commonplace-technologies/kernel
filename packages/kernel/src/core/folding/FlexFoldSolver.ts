@@ -51,7 +51,7 @@ import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { DriveTrail } from './DriveSteps';
 import { SlipContact } from './SlipContact';
-import { anchorsOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexStrainLimits } from './FlexFoldParts';
+import { anchorsOf, sideCornersOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexStrainLimits } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
@@ -221,6 +221,9 @@ export class FlexFoldSolver {
     private readonly cap: Uint8Array;
     private readonly role: Uint8Array;
     private readonly target: Float64Array;
+    /** Steps tried, and the most a drive may try ({@link RigidFoldSolver.tries}): a search's bound on its cost. */
+    tries = 0;
+    tryLimit = Infinity;
     /** In a progress drive, the progress the step must reach; NaN otherwise. */
     private goal = NaN;
 
@@ -443,13 +446,7 @@ export class FlexFoldSolver {
 
     /** The four corners panel `p`'s normal at its side `a` → `b` is read from (`sideNormal`): a flexing quad's side and other corners, else its anchors, the third twice. */
     private sideCorners(p: number, a: number, b: number): [number, number, number, number] {
-        const loop = this.sheet.panelVertices[p];
-        if (this.flexPanel[p] && loop.length === 4) {
-            const i = loop.indexOf(a);
-            if (i >= 0 && loop[(i + 1) % 4] === b) return [a, b, loop[(i + 2) % 4], loop[(i + 3) % 4]];
-        }
-        const [x, y, z] = this.anchors[p];
-        return [x, y, z, z];
+        return sideCornersOf(this.sheet.panelVertices[p], this.flexPanel[p] === 1, this.anchors[p], a, b);
     }
 
     /** Not kept: a flexible fold's panels are straight-sided and placed by their corners. */
@@ -564,6 +561,7 @@ export class FlexFoldSolver {
         this.trail.reset();
         this.slipMet = [];
         for (let guard = 0; guard < 100000; guard++) {
+            if (++this.tries > this.tryLimit) return this.result('locked', steps);
             const left = remaining();
             if (left === null) return this.result('reached', steps);
             aim(step, left);
@@ -620,16 +618,18 @@ export class FlexFoldSolver {
         return false;
     }
 
-    /** The sheet as it stands (and where contact measures from); the function returned goes back there. */
-    private keep(): () => void {
-        const x = Float64Array.from(this.x), cur = Float64Array.from(this.cur);
+    /** The sheet as it stands (and where contact measures from): the function returned goes back there; `elsewhere`, to a search's other path (slipping pairs let go). */
+    private keep(elsewhere = false): () => void {
+        const x = Float64Array.from(this.x), cur = Float64Array.from(this.cur), delta = Float64Array.from(this.delta);
         const contact = this.blockedMark?.();
-        return () => { this.x.set(x); this.cur.set(cur); contact?.(); };
+        return () => { this.x.set(x); this.cur.set(cur); this.delta.set(delta); contact?.(); if (elsewhere) this.slip?.clear(); };
     }
+
+    /** {@link keep} for a search ({@link RigidFoldSolver.mark}). */ mark(): () => void { return this.keep(true); }
 
     private result(outcome: FoldDriveResult['outcome'], steps: number): FoldDriveResult {
         this.sheet.creases.forEach((c, i) => { this.delta[i] = this.cur[i] - c.angle0; });
-        return { outcome, steps, residual: this.hardResidual() };
+        return { outcome, steps, residual: this.residualNorm() };
     }
 
     /** Whether any crease is held shut at ±180°. */
@@ -951,7 +951,7 @@ export class FlexFoldSolver {
     }
 
     /** The largest miss of any hard condition, for the drive's result. */
-    private hardResidual(): number {
+    residualNorm(): number {
         const g = new Float64Array(CS * 3);
         let worst = 0;
         for (let i = 0; i < this.rest.length; i++) if (!this.flexible[i]) worst = Math.max(worst, Math.abs(this.barStrain(i, g)));

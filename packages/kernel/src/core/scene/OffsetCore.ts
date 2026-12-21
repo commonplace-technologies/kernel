@@ -195,7 +195,7 @@ export interface FaceOffsetInput extends FaceOffsetPolicy {
  * SINGLE `planOffset` classifier what to do (the same classifier the
  * preview reads, so preview and commit cannot diverge), run the matching
  * executor, and check the result: an invalid one is rolled back and
- * refused (`offset.invalid-result`).
+ * refused (`cannot-build`).
  *
  * The Euler–Poincaré invariant (`expectClosed`) is asserted only when the
  * OPERAND was a closed solid, keyed on the input so a wrongly opened shell
@@ -215,11 +215,11 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
     // pushed by less than a weld became a closed "box" whose cap lay on
     // its base, every side face a sliver the weld would collapse.
     if (!(Math.abs(input.distance) > offsetMinDistance()) || !Number.isFinite(input.distance)) {
-        // `offset.rejected`, the code a zero distance has always had (the
+        // `zero-distance`, the code a zero distance has always had (the
         // verb catalog names it so).
         refuse(
             env,
-            'offset.rejected', sentences(say('offset.rejected#zero')),
+            'zero-distance', sentences(say('zero-distance#offset')),
             `(distance ${input.distance})`,
         );
         return { applied: false, executed: false };
@@ -235,7 +235,7 @@ export function applyFaceOffset(mesh: HalfEdgeMesh, input: FaceOffsetInput, env:
         // A neighbor with no area (a self-crossing sweep leaves one) has no side for the push to meet: refuse.
         if (!(err instanceof DegenerateFaceNormal)) throw err;
         restoreStart(mesh, input.startState);
-        refuse(env, 'offset.degenerate-face', sentences(say('offset.degenerate-face#neighbor')), `(${err.message})`);
+        refuse(env, 'degenerate-face', sentences(say('degenerate-face#neighbor')), `(${err.message})`);
         return { applied: false, executed: false };
     }
     if (!result.committed) { check.close(); return { applied: false, executed: false }; }
@@ -322,7 +322,7 @@ export function faceOffsetStep(
     // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads.
     if (through.kind === 'loading' || (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
         restoreStart(mesh, input.startState);
-        refuse(env, 'offset.join-loading', sentences(say('offset.rail-sweep-loading')), /* internal */ '(the Boolean has not loaded)');
+        refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
         return { ...applied, applied: false, committed: false };
     }
     env.stampSince?.(input.startState);
@@ -337,7 +337,7 @@ export function faceOffsetStep(
 /**
  * ADR-028 R4 slice 6 — why a single face cannot be pushed or pulled at all
  * (a swept-curve piece, a trimmed patch, a cone's tip), or `null`: said
- * before the gesture starts, as `offset.curved-push-unsupported`.
+ * before the gesture starts, as `curved-pull-unsupported`.
  * @internal
  */
 export function faceOffsetRefusal(mesh: HalfEdgeMesh, face: Face): string | null {
@@ -375,10 +375,10 @@ export interface FrameInsetStepResult {
  * Frame-inset the outer loop of `faceId` by `distance` (positive inward)
  * from `startState`, as ONE `StateChangeCommand` — or refuse visibly and
  * run nothing. Refusals (the mesh left at `startState`):
- * `offset.frame-inset-failed` (the face is gone, or `offsetFace`
- * declined), `offset.frame-inset-zero`, `offset.frame-inset-too-far`
+ * `unknown-face` (the face is gone, or `offsetFace`
+ * declined), `zero-distance`, `too-far`
  * (judged by the kernel's own `frameInsetIsInvalid`, naming the
- * `maxSafeFrameInset` that works), `offset.invalid-result` (the
+ * `maxSafeFrameInset` that works), `cannot-build` (the
  * `validateMesh` postcondition, `expectClosed` when the operand was a
  * closed solid).
  * @internal
@@ -392,7 +392,7 @@ export function frameInsetStep(
     restoreStart(mesh, startState);
     const face = input.faceId ? mesh.faces.get(input.faceId) : undefined;
     if (!face) {
-        refuse(env, 'offset.frame-inset-failed', sentences(say('offset.frame-inset-failed#gone')));
+        refuse(env, 'unknown-face', sentences(say('unknown-face#inset-gone')));
         return { applied: false, committed: false };
     }
     const verts = mesh.getFaceVertices(face);
@@ -401,11 +401,11 @@ export function frameInsetStep(
     const fmt = env.formatDistance;
 
     if (Math.abs(distance) <= offsetMinDistance() || !Number.isFinite(distance)) {
-        refuse(env, 'offset.frame-inset-zero', sentences(say('offset.frame-inset-zero')), `(distance ${distance})`);
+        refuse(env, 'zero-distance', sentences(say('zero-distance#frame-inset')), `(distance ${distance})`);
         return { applied: false, committed: false };
     }
     if (distance < 0 && outsetLeavesSurface(mesh, face, normal)) {
-        refuse(env, 'offset.frame-outset-off-face', sentences(say('offset.frame-outset-off-face')), `(distance ${distance})`);
+        refuse(env, 'outset-off-face', sentences(say('outset-off-face')), `(distance ${distance})`);
         return { applied: false, committed: false };
     }
     // An inset keeps the face's holes inside its inner face, clear of the frame.
@@ -423,14 +423,14 @@ export function frameInsetStep(
         const verb = distance > 0 ? 'inset' : 'outset';
         const crosses = frameInsetIsInvalid(positions, inset, normal) ? 'crosses' : 'opening';
         const message = safe > offsetMinDistance()
-            ? sentences(say('offset.frame-inset-too-far', { case: `${verb}-${crosses}`, distance: Math.abs(distance), safe }), { formatDistance: fmt })
-            : sentences(say('offset.frame-inset-too-far#none', { verb }));
-        refuse(env, 'offset.frame-inset-too-far', message, `(requested ${distance}, safe ${safe})`);
+            ? sentences(say('too-far#frame', { case: `${verb}-${crosses}`, distance: Math.abs(distance), safe }), { formatDistance: fmt })
+            : sentences(say('too-far#frame-none', { verb }));
+        refuse(env, 'too-far', message, `(requested ${distance}, safe ${safe})`);
         return { applied: false, committed: false };
     }
     if (distance < 0 && verts.length >= 3
         && !outsetFrameSide(mesh, verts, mesh.getFaceEdges(face), computeFrameInsetPositions(positions, normal, distance), normal)) {
-        refuse(env, 'offset.frame-outset-off-face', sentences(say('offset.frame-outset-off-face#blocked')), `(distance ${distance})`);
+        refuse(env, 'outset-off-face', sentences(say('outset-off-face#blocked')), `(distance ${distance})`);
         return { applied: false, committed: false };
     }
 
@@ -442,7 +442,7 @@ export function frameInsetStep(
         if (inner === undefined || errors.length > 0) {
             if (inner === undefined) check.close();
             restoreStart(mesh, startState);
-            refuse(env, 'offset.frame-inset-failed', sentences(say('offset.frame-inset-failed')),
+            refuse(env, 'unknown-face', sentences(say('unknown-face#inset-failed')),
                 inner === undefined ? undefined : `(${errors[0]})`);
             return { applied: false, committed: false };
         }
@@ -452,7 +452,7 @@ export function frameInsetStep(
     if (!result) {
         check.close();
         restoreStart(mesh, startState);
-        refuse(env, 'offset.frame-inset-failed', sentences(say('offset.frame-inset-failed')), /* internal */ `(offsetFace returned null for distance ${distance})`);
+        refuse(env, 'unknown-face', sentences(say('unknown-face#inset-failed')), /* internal */ `(offsetFace returned null for distance ${distance})`);
         return { applied: false, committed: false };
     }
     const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
@@ -460,7 +460,7 @@ export function frameInsetStep(
         restoreStart(mesh, startState);
         refuse(
             env,
-            'offset.invalid-result', sentences(say('offset.invalid-result#frame')),
+            'cannot-build', sentences(say('cannot-build#frame')),
             `(${errors[0]})`,
         );
         return { applied: false, committed: false };

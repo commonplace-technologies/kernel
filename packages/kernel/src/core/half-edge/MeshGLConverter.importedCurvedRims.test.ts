@@ -4,7 +4,7 @@
  * once and its reverse once. Before the rim crossings were minted on the
  * shared chord (`splitGridRim`) and T-junctions healed, NIST CTC 01 had
  * 212 such edges, FTC 06 8, FTC 07 1,914 and FTC 10 496, and manifold
- * refused them (Offset push `offset.composer-failed`). CTC 02 kept 29 after
+ * refused them (Offset push `cannot-build`). CTC 02 kept 29 after
  * that: fins the heal put back, rim crossings the solve could not find
  * minted on the surface, and a rim along one parameter line placed a hair
  * off it. A surface model beside a solid (CTC 02's datum sheet) is open

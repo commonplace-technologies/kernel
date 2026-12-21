@@ -126,7 +126,7 @@ panel above and every face of the result still lays flat exactly
 |---|---|
 | Model | `Model`, named by ids: `FaceId`, `EdgeId`, `VertexId`, `BodyId` |
 | Shapes | `draw.line`, `draw.arc`, `draw.rectangle`, `draw.cuboid` and the rest of `draw` |
-| Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `foldLayers`, `checkFlatFold`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSvg`, `paperPdf` |
+| Paper | `develop`, `regrain`, `markCrease`, `fold`, `foldCurvedCrease`, `foldLayers`, `checkFlatFold`, `foldMechanism`, `unfold`, `layOutNet`, `foldUpNet`, `paperModel`, `paperPageSvg`, `paperPdf` |
 | Materials | `validateMaterialLibrary`, `validateMaterial`, `materialFromSheetStock`, `sheetStockFromMaterial`, `checkMaterialBuild`, `checkMaterialBend`, `checkMaterialTwist` |
 | Drawings | `viewDrawing` (a model drawn from a direction, hidden lines removed), `viewStyles`, `paperPagesPdf` |
 | Verbs on existing geometry | `loft`, `revolve`, `skin`, `sweep`, `imprint`, `merge`, `fillet`, `patch`, `offset`, `move`, `erase` |

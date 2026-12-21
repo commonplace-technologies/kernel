@@ -6,7 +6,7 @@
  * commits, as it did before only the pushed solid was read for that. A
  * solid the carve leaves as it was is still not read: the box beside the
  * plate, which the cut never reaches, does not keep a push that empties the
- * plate from being refused `offset.face-too-far`.
+ * plate from being refused `too-far`.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -55,6 +55,6 @@ describe('Offset (push) — through a plate, other solids in the model', () => {
     it('a box the cut never reaches does not count: the push is refused', async () => {
         const { ctx, top } = plateWith((mesh) => { box(mesh, [20, 0, -5], [21, 10, 5]); });
         const r = await pushFaceVerb(ctx, { faceId: top, distance: -3 });
-        expect(r.ok ? 'ok' : r.error.code).toBe('offset.face-too-far');
+        expect(r.ok ? 'ok' : r.error.code).toBe('too-far');
     }, 60_000);
 });

@@ -345,7 +345,7 @@ export function executeOffsetPlan(
     const sheared = shear.lengthSq() > 0;
     switch (plan.kind) {
         case 'reject':
-            refuse(env, 'offset.rejected', plan.reason);
+            refuse(env, 'zero-distance', plan.reason);
             return { committed: false, validated: false };
 
         case 'sketch-cap': {
@@ -404,7 +404,7 @@ export function executeOffsetPlan(
                 // A closed band the slide declined: an extrude doubles its rims (isClosedBandLoop).
                 if (isClosedBandLoop(mesh, target) && !flatFaceNormal(mesh, target)) {
                     if (joined) mesh.fromJSON(joined);
-                    refuse(env, 'offset.curved-push-unsupported', sentences(say('offset.curved-push-unsupported#ends-not-square')));
+                    refuse(env, 'curved-pull-unsupported', sentences(say('curved-pull-unsupported#ends-not-square')));
                     return { committed: false, validated: false };
                 }
                 const made: { topFace?: Face } = {}, before = new Set(mesh.faces.keys());
@@ -429,7 +429,7 @@ export function executeOffsetPlan(
                     if (grown && (!opts.startState || sheared || RAIL_SWEEP_HELD || railSweepOrNull() === null)) return keepGrown();
                     // The exact fuse not loaded yet: say so, never a different refusal than the loaded fuse gives (hands-on test F1, NIST CTC 01).
                     if (opts.startState && !sheared && !RAIL_SWEEP_HELD && railSweepOrNull() === null) {
-                        refuse(env, 'offset.rail-sweep-loading', sentences(say('offset.rail-sweep-loading')), /* internal */ 'the exact fuse has not loaded');
+                        refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ 'the exact fuse has not loaded');
                         return { committed: false, validated: false };
                     }
                     const railSweep = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
@@ -441,7 +441,7 @@ export function executeOffsetPlan(
                     if (declined.detail !== undefined) {
                         refuse(
                             env,
-                            'offset.fuse-not-exact', sentences(say('offset.fuse-not-exact', { beside: 'wall' })),
+                            'meets-wall', sentences(say('meets-wall#fuse', { beside: 'wall' })),
                             `(${laid}; ${declined.detail})`,
                         );
                     }
@@ -483,7 +483,7 @@ export function executeOffsetPlan(
                 // paper, and the push is refused.
                 if (!standing!.offPaper() && checkZeroLengthLines(mesh).length === 0) return { committed: true, validated: false, top: null };
                 mesh.fromJSON(beforeStanding);
-                refuse(env, 'offset.carve-not-exact', sentences(say('offset.carve-not-exact')), /* internal */ `(distance ${plan.distance}: a flat face beside it would be left bent out of its plane)`);
+                refuse(env, 'removes-solid', sentences(say('removes-solid')), /* internal */ `(distance ${plan.distance}: a flat face beside it would be left bent out of its plane)`);
                 return { committed: false, validated: false };
             };
             if (canMoveFaceInPlace(face) && isStraightPush(shear, plan.distance)) {
@@ -558,7 +558,7 @@ export function executeOffsetPlan(
                 if (slid === 'done' || (slid === 'refused' && !pulledTip)) return { committed: slid === 'done', validated: false };
             }
             if (pulledTip && !seamedFace(mesh, face)) {
-                refuse(env, 'offset.curved-push-unsupported', sentences(say('offset.curved-push-unsupported#cone-tip')));
+                refuse(env, 'curved-pull-unsupported', sentences(say('curved-pull-unsupported#cone-tip')));
                 return { committed: false, validated: false };
             }
             // Curved / holed / exotic inward — composer pocket, either
@@ -576,7 +576,7 @@ export function executeOffsetPlan(
             } catch (err) {
                 if (opts.startState) restoreStart(mesh, opts.startState);
                 refuse(env, 
-                    'offset.sub-region-failed', sentences(say('offset.sub-region-failed', { what: 'circle' })),
+                    'cannot-build', sentences(say('cannot-build#sub-region', { what: 'circle' })),
                     err instanceof Error ? err.message : String(err),
                 );
                 return { committed: false, validated: false };
@@ -588,7 +588,7 @@ export function executeOffsetPlan(
             // Q2: a `−1` void refuses an offset through its far wall.
             if (opts.operandSign() === '-1') {
                 refuse(env, 
-                    'offset.void-through-wall', sentences(say('offset.void-through-wall', { through: 'opposite' })),
+                    'through-void-wall', sentences(say('through-void-wall', { through: 'opposite' })),
                     /* internal */ 'A void\'s walls follow its authored size.',
                 );
                 return { committed: false, validated: false };
@@ -600,7 +600,7 @@ export function executeOffsetPlan(
                 // short of the whole slab is refused.
                 if (removeSlabPushedThrough(mesh, face)) return { committed: true, validated: false, top: null };
                 refuse(env, 
-                    'offset.strip-through-unsupported', sentences(say('offset.strip-through-unsupported')),
+                    'through-unsupported', sentences(say('through-unsupported')),
                     /* internal */ '(a Tangent Developable top is carved only as a whole slab)',
                 );
                 return { committed: false, validated: false };
@@ -613,7 +613,7 @@ export function executeOffsetPlan(
             // for the planar through-cut: a `−1` void refuses it.
             if (opts.operandSign() === '-1') {
                 refuse(env, 
-                    'offset.void-through-wall', sentences(say('offset.void-through-wall', { through: 'opposite' })),
+                    'through-void-wall', sentences(say('through-void-wall', { through: 'opposite' })),
                     /* internal */ 'A void\'s walls follow its authored size.',
                 );
                 return { committed: false, validated: false };
@@ -629,12 +629,12 @@ export function executeOffsetPlan(
                     && mesh.faces.get(face.surface.hostFaceId)?.surface.kind === 'trimmed-rail';
                 if (onTrimmedRail || (!RAIL_SWEEP_HELD && onCurvedRailWall(mesh, face))) {
                     if (RAIL_SWEEP_HELD) {
-                        refuse(env, 'offset.rail-drill-unavailable', sentences(say('offset.rail-drill-unavailable', { wall: 'trimmed' })), /* internal */ 'the Boolean drill is held out of this build');
+                        refuse(env, 'not-in-build', sentences(say('not-in-build#drill', { wall: 'trimmed' })), /* internal */ 'the Boolean drill is held out of this build');
                         return { committed: false, validated: false };
                     }
                     const drill = railSweepOrNull();
                     if (!drill) {
-                        refuse(env, 'offset.rail-sweep-loading', sentences(say('offset.rail-sweep-loading')), /* internal */ 'the BSP chunk has not landed');
+                        refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ 'the BSP chunk has not landed');
                         return { committed: false, validated: false };
                     }
                     drill.drillDiscOnTrimmedRail(mesh, face);
@@ -643,7 +643,7 @@ export function executeOffsetPlan(
                 const { carved } = carveDevelopedDiscThroughHost(mesh, face);
                 if (!carved) {
                     refuse(env, 
-                        'offset.composer-loading', sentences(say('offset.composer-loading')),
+                        'loading', sentences(say('loading#composer')),
                         /* internal */ '(polyhedral bridge not ready)',
                     );
                     return { committed: false, validated: false };
@@ -652,10 +652,10 @@ export function executeOffsetPlan(
             } catch (err) {
                 if (opts.startState) restoreStart(mesh, opts.startState);
                 refuse(env, 
-                    'offset.through-cut-failed',
+                    'cannot-build',
                     err instanceof Error && err.name === 'DevelopedTrimRejection'
                         ? err.message
-                        : sentences(say('offset.through-cut-failed')),
+                        : sentences(say('cannot-build#through-cut')),
                     err instanceof Error ? err.message : String(err),
                 );
                 return { committed: false, validated: false };
@@ -694,10 +694,10 @@ export function executeOffsetPlan(
                     return { committed: true, validated: false, top: null };
                 }
                 refuse(env, 
-                    'offset.rail-offset-failed',
+                    'cannot-build',
                     err instanceof Error && err.name === 'TrimmedRailOffsetRejection'
                         ? err.message
-                        : sentences(say('offset.rail-offset-failed')),
+                        : sentences(say('cannot-build#rail-offset')),
                     err instanceof Error ? err.message : String(err),
                 );
                 return { committed: false, validated: false };
@@ -712,7 +712,7 @@ export function executeOffsetPlan(
                     return { committed: true, validated: false, top: freeformSheetSlab(mesh, face, plan.by) };
                 } catch (err) {
                     if (!(err instanceof FreeformShiftRejection)) throw err;
-                    refuseSaid(env, 'offset.patch-push-refused', { message: sentences(say('offset.patch-push-refused')), detail: sentences(err.said) });
+                    refuseSaid(env, 'cannot-build', { message: sentences(say('cannot-build#patch-push')), detail: sentences(err.said) });
                     return { committed: false, validated: false };
                 }
             }
@@ -746,7 +746,7 @@ export function executeOffsetPlan(
                     }
                     refuse(
                         env,
-                        'offset.fuse-not-exact', sentences(say('offset.fuse-not-exact', { beside: crossing ? 'through' : 'face' })),
+                        'meets-wall', sentences(say('meets-wall#fuse', { beside: crossing ? 'through' : 'face' })),
                         `(${laid ?? crossing}; ${declined.detail ?? 'the exact Boolean has not loaded'})`,
                     );
                     return { committed: false, validated: false };
@@ -761,7 +761,7 @@ export function executeOffsetPlan(
                 const grown = again ? cylinderWallSweep(mesh, again, plan.distance) : null;
                 const railSweep = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
                 if (grown && fuseSweptFreeform(mesh, grown, railSweep)) return { committed: true, validated: false };
-                refuseSaid(env, 'offset.patch-push-refused', { message: sentences(say('offset.patch-push-refused')), detail: sentences(err.said) });
+                refuseSaid(env, 'cannot-build', { message: sentences(say('cannot-build#patch-push')), detail: sentences(err.said) });
                 return { committed: false, validated: false };
             }
         }
@@ -774,15 +774,15 @@ export function executeOffsetPlan(
             if (opts.operandSign() === '-1') {
                 refuse(
                     env,
-                    'offset.void-through-wall',
-                    sentences(say('offset.void-through-wall', { through: 'outline' })),
+                    'through-void-wall',
+                    sentences(say('through-void-wall', { through: 'outline' })),
                     /* internal */ 'A void\'s walls follow its authored size.',
                 );
                 return { committed: false, validated: false };
             }
             if (RAIL_SWEEP_HELD) {
                 refuse(env, 
-                    'offset.rail-sweep-unavailable', sentences(say('offset.rail-sweep-unavailable')),
+                    'not-in-build', sentences(say('not-in-build#rail-sweep')),
                     /* internal */ 'the Boolean sweep is held out of this build',
                 );
                 return { committed: false, validated: false };
@@ -790,8 +790,8 @@ export function executeOffsetPlan(
             const sweep = railSweepOrNull();
             if (!sweep) {
                 refuse(env, 
-                    'offset.rail-sweep-loading',
-                    sentences(say('offset.rail-sweep-loading')),
+                    'loading',
+                    sentences(say('loading#rail-sweep')),
                     /* internal */ 'the BSP chunk has not landed',
                 );
                 return { committed: false, validated: false };
@@ -800,7 +800,7 @@ export function executeOffsetPlan(
             if (!result.ok) {
                 if (opts.startState) restoreStart(mesh, opts.startState);
                 refuse(env, 
-                    'offset.rail-sweep-failed', sentences(say('offset.rail-sweep-failed')),
+                    'cannot-build', sentences(say('cannot-build#rail-sweep')),
                     `${result.reason}: ${result.detail}`,
                 );
                 return { committed: false, validated: false };
@@ -819,7 +819,7 @@ export function executeOffsetPlan(
             } catch (err) {
                 if (opts.startState) restoreStart(mesh, opts.startState);
                 refuse(env, 
-                    'offset.sub-region-failed', sentences(say('offset.sub-region-failed', { what: 'inset' })),
+                    'cannot-build', sentences(say('cannot-build#sub-region', { what: 'inset' })),
                     err instanceof Error ? err.message : String(err),
                 );
                 return { committed: false, validated: false };
@@ -831,7 +831,7 @@ export function executeOffsetPlan(
 /** Past its slide's reach a cylinder wall is cut or fused by its offset ring (`pushCylinderWallPastReach`), as a flat face is carved or grown; else `said`. */
 function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: OffsetSaid, env: OffsetNoticeEnv): 'done' | 'refused' {
     const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
-    if (pushed === 'unused') refuseSaid(env, 'offset.face-too-far', said);
+    if (pushed === 'unused') refuseSaid(env, 'too-far', said);
     return pushed === true ? 'done' : 'refused';
 }
 
