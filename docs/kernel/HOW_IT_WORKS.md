@@ -123,6 +123,11 @@ In everyday terms, a tool built on the kernel can:
   stretch a skin between outlines, or drag a profile along a path.
 - **Combine and cut solids**: join two solids, subtract one from another
   (a window opening through a wall), or keep only where they overlap.
+  The answer is always worked out on the true surfaces: a cut through a
+  curved wall is never answered with a faceted approximation, and if the
+  exact result cannot be found the kernel refuses instead. Two solids
+  that only touch, at a point, along a line or along an edge, stay two
+  solids.
 - **Move, rotate and scale** corners, edges and faces, and **erase**
   them.
 - **Measure** areas, volumes and centers of mass, computed on the true
@@ -469,6 +474,18 @@ the kernel can rely on:
 - **Names stick.** Each face, edge and corner has a name that survives
   saving and reopening, so a tool can remember "this face" across
   sessions.
+- **It says what became of things.** After a cut, a join, a push or a
+  fold, the kernel reports what happened to every face the edit touched:
+  kept, split into pieces, merged with a neighbor, made new or removed.
+  A tool can carry a face's color, label or schedule entry along with it.
+- **You can ask first.** A tool can ask whether an edit would work, and
+  see what it would make, before making it, and nothing changes while it
+  asks.
+- **No wrong answers.** Where the kernel cannot give the right result, it
+  refuses rather than give an approximate one. Every refusal it still
+  gives is tracked in the open, marked as not built yet, as a case with
+  no valid answer, as too close to call, or as bad input, so the ones
+  that can be built get built.
 - **Curves are curves.** Curved faces and edges are stored exactly;
   triangles are only for drawing.
 - **Flat means flat.** A pattern marked exact is exact; anything
@@ -486,6 +503,29 @@ collections of CAD test files, from many sources, are read and combined
 every night to check the results hold up on real-world geometry. Each
 file's results are recorded in the repository, and a night that does
 worse than the record fails.
+
+## How a program talks to it
+
+The kernel's programming interface is written to be read as plain
+sentences. Every instruction has the same parts in the same order: in
+this model, do this, to these things, in this way. "In this model,
+subtract the tower, exactly." The things are named by their names (the
+names that stick, above), and the way is a short list of settings, each
+with a stated default, so a call that leaves one out still means one
+thing.
+
+Every instruction gets one of two answers. Either it was done, with the
+names of what it made and what became of what it touched, or it was
+refused, with a short code a program can act on and a sentence a person
+can read. The sentences are kept apart from the program, in one place,
+so they can be reworded or translated without changing anything else.
+
+An instruction is plain data: names, numbers, points and settings. The
+kernel is never handed a piece of program to run. That is a deliberate
+limit. It means the kernel can always answer whether an instruction will
+work, and the open-ended part of any design, the loops, the choices and
+the rules of a particular project, stays in the tool built on top. The
+kernel offers the choices; the tool, and the person using it, make them.
 
 ## Speed
 
@@ -521,10 +561,10 @@ Some of the reasons are choices, and some are simply where the work is:
   kernels are native code, decades old, tuned by large teams and able to
   use every core of a machine. This kernel runs anywhere a web page
   runs, and pays for that portability in speed.
-- **It has not been tuned much.** The effort so far has gone into
-  making results right and refusals honest. Profiling has found and
-  fixed the worst cases one by one, but there has been no systematic
-  pass on speed.
+- **It has been tuned only lately.** The effort first went into making
+  results right and refusals honest. A systematic pass on speed began in
+  December, ranking the slowest steps and fixing them one by one, and it
+  is far from done.
 
 Speed is the most likely thing to improve. The usual remedies are known:
 moving the hottest arithmetic to compiled code, running independent
@@ -545,8 +585,9 @@ the promise.
   for.
 - **Not a repair tool.** A model that isn't a clean solid or sheet is
   refused with a reason, not quietly patched.
-- **Not finished.** Version 0.1 is experimental, and names and details
-  will change.
+- **Not finished.** The 0.1 versions are experimental. Version 0.2
+  settles the names of the programming interface, and details may still
+  change before 1.0.
 
 ### About other file formats
 
