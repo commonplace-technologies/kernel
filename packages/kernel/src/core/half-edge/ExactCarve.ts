@@ -22,7 +22,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters, selfLoopArcForward } from './EdgeTessellation';
 import { flatFaceNormal } from './FaceRegion';
 import { addCurvedPolygonPrismShell, closeBottomFromNullFaceLoop, reverseEdgeCurve } from './CuboidBuilder';
@@ -49,7 +49,6 @@ import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
 import { offsetSaid } from './OffsetSaid';
 import { cylinderWallSweep, patchOnCylinder } from './CylinderWallSweep';
-import { edgeTube } from './TouchBand';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -221,11 +220,10 @@ function loopPrism(loop: readonly HalfEdge[], distance: number, shift = new Vect
         const from = he.twin?.vertex.position;
         const to = he.vertex.position;
         if (!from) return null;
-        const tube = edgeTube(he);
-        if (he.curve.type === 'line') { pieces.push({ from: from.clone(), curve: null, tube }); continue; }
+        if (he.curve.type === 'line') { pieces.push({ from: from.clone(), curve: null }); continue; }
         const start = curveStart(he.curve);
         if (!start || from.equals(to)) return null;
-        pieces.push({ from: from.clone(), curve: start.distanceToSquared(from) <= start.distanceToSquared(to) ? edgeCurveToJSON(he.curve) : reverseEdgeCurve(edgeCurveToJSON(he.curve)), tube });
+        pieces.push({ from: from.clone(), curve: start.distanceToSquared(from) <= start.distanceToSquared(to) ? edgeCurveToJSON(he.curve) : reverseEdgeCurve(edgeCurveToJSON(he.curve)) });
     }
     if (pieces.length < 3) pieces = pieces.flatMap(halved);
     if (pieces.length < 3) return null;
@@ -245,47 +243,7 @@ function loopPrism(loop: readonly HalfEdge[], distance: number, shift = new Vect
     } catch {
         return null;
     }
-    lendRimTolerances(prism, pieces, shift);
     return prism;
-}
-
-/**
- * The prism's copies of a tolerant outline edge, on both caps, made as
- * tolerant as that edge (ADR-126 D2: the edge's tolerance, or its widest
- * trim tube). The cutter's rim is the host's rim, and its floor that rim
- * moved: where the host's edge holds its curves only within its tube
- * (an imported part whose flat face's rim stands 2.5e-7 off its plane,
- * ABC 00066670), the imprint drops a cut running inside that tube on the
- * host and kept it on an exact cutter, leaving it without a partner
- * (`imprint:unpartnered`), and the floor's corners, standing as far off
- * the host's walls, were held to the walls' exact band. Each prism
- * corner is matched to its piece by position: a cap corner is the
- * piece's start (moved by `shift`), a floor corner the far end of the
- * wall from one.
- */
-function lendRimTolerances(prism: HalfEdgeMesh, pieces: readonly OutlinePiece[], shift: Vector3): void {
-    if (!pieces.some((p) => p.tube > 0)) return;
-    const index = new Map<Vertex, number>();
-    for (const v of prism.vertices.values()) {
-        const k = pieces.findIndex((p) => p.from.clone().add(shift).equals(v.position));
-        if (k >= 0) index.set(v, k);
-    }
-    // A floor corner: across the wall edge from a cap corner.
-    for (const h of prism.halfEdges.values()) {
-        const from = h.twin?.vertex;
-        if (!from || h.curve.type !== 'line' || index.has(h.vertex) || !index.has(from)) continue;
-        index.set(h.vertex, index.get(from)!);
-    }
-    const n = pieces.length;
-    for (const h of prism.halfEdges.values()) {
-        const from = h.twin?.vertex;
-        const i = from ? index.get(from) : undefined, j = index.get(h.vertex);
-        if (i === undefined || j === undefined || i === j) continue;
-        // The outline's edge between corners i and i + 1, whichever way the cap walks it.
-        const k = (i + 1) % n === j ? i : (j + 1) % n === i ? j : -1;
-        if (k < 0 || !(pieces[k].tube > 0)) continue;
-        h.tol = Math.max(h.tol ?? 0, pieces[k].tube);
-    }
 }
 
 /** How many times {@link loopPrism} halves every piece of an outline whose corners wind against it. */
@@ -295,8 +253,6 @@ const CORNER_HALVINGS = 3;
 interface OutlinePiece {
     from: Vector3;
     curve: EdgeCurveJSON | null;
-    /** The tube of the outline edge it is (part of): its tolerance or widest trim tube, 0 for an exact edge (`edgeTube`). */
-    tube: number;
 }
 
 /** `piece` cut at its middle when it is an arc, an ellipse or a Bézier kind (de Casteljau, the same curve); else itself. */
@@ -304,14 +260,14 @@ function halved(piece: OutlinePiece): OutlinePiece[] {
     const c = piece.curve;
     if (c?.type === 'bezier-cubic' || c?.type === 'rational-bezier-cubic' || c?.type === 'bezier-general' || c?.type === 'rational-bezier-general') {
         const [first, second] = splitBezierKindAt(edgeCurveFromJSON(c) as BezierKind, 0.5);
-        return [{ from: piece.from, curve: edgeCurveToJSON(first), tube: piece.tube }, { from: second.controls[0].clone(), curve: edgeCurveToJSON(second), tube: piece.tube }];
+        return [{ from: piece.from, curve: edgeCurveToJSON(first) }, { from: second.controls[0].clone(), curve: edgeCurveToJSON(second) }];
     }
     if (c?.type !== 'arc' && c?.type !== 'ellipse') return [piece];
     const half = c.sweepAngle / 2;
     const first = { ...c, sweepAngle: half } as EdgeCurveJSON;
     const second = { ...c, startAngle: c.startAngle + half, sweepAngle: half } as EdgeCurveJSON;
     const mid = curveStart(edgeCurveFromJSON(second));
-    return mid ? [{ from: piece.from, curve: first, tube: piece.tube }, { from: mid, curve: second, tube: piece.tube }] : [piece];
+    return mid ? [{ from: piece.from, curve: first }, { from: mid, curve: second }] : [piece];
 }
 
 /**
@@ -348,7 +304,7 @@ function discPieces(he: HalfEdge): OutlinePiece[] | null {
     return THIRDS.map((t, k) => {
         // The third walked from corner k, in the arc's own parameter: reversed when `he` walks it backward.
         const json = edgeCurveToJSON({ ...c, startAngle: c.startAngle + (forward ? t : 1 - t - 1 / THIRDS.length) * c.sweepAngle, sweepAngle: third });
-        return { from: corners[k], curve: forward ? json : reverseEdgeCurve(json), tube: edgeTube(he) };
+        return { from: corners[k], curve: forward ? json : reverseEdgeCurve(json) };
     });
 }
 
