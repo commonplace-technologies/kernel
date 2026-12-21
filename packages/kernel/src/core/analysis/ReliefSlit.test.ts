@@ -85,13 +85,13 @@ describe('reliefSlit', () => {
     it('says why there is no slit', () => {
         expect(reliefSlit(hypar(0.3), sheet(whole * 2))).toMatchObject({ code: 'within-limits', message: expect.stringMatching(/needs no slit/) });
         expect(reliefSlit(hypar(0.3), sheet(whole / 1.2), { at: 1.5 })).toMatchObject({ code: 'slit-off-piece', message: expect.stringMatching(/inside the piece/) });
-        expect(reliefSlit(hypar(0.3), sheet(whole / 1.2), { span: [0.5, 0.2] })).toMatchObject({ code: 'span-out-of-range', message: expect.stringMatching(/span/) });
+        expect(reliefSlit(hypar(0.3), sheet(whole / 1.2), { span: [0.5, 0.2] })).toMatchObject({ code: 'span-out-of-range', message: expect.stringMatching(/cover part of the face/) });
         // A flat triangle has no rulings to slit along.
         const mesh = new HalfEdgeMesh();
         const v1 = mesh.addVertex(new Vector3(0, 0, 0));
         const { vertex: v2 } = mesh.makeEdgeVertex(v1, new Vector3(1, 0, 0));
         const { vertex: v3 } = mesh.makeEdgeVertex(v2, new Vector3(0, 1, 0));
         mesh.makeFaceEdge(v3, v1);
-        expect(reliefSlit([...mesh.faces.values()][0], sheet(0.001))).toMatchObject({ code: 'not-ruled-or-patch', message: expect.stringMatching(/no rulings/) });
+        expect(reliefSlit([...mesh.faces.values()][0], sheet(0.001))).toMatchObject({ code: 'not-ruled-or-patch', message: expect.stringMatching(/no straight lines or curves/) });
     }, 30_000);
 });

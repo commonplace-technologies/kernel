@@ -113,7 +113,7 @@ describe('faceCutReport refusals', () => {
         const { vertex: v3 } = mesh.makeEdgeVertex(v2, new Vector3(0, 1, 0));
         mesh.makeFaceEdge(v3, v1);
         const face = [...mesh.faces.values()][0];
-        expect(faceCutReport(mesh, face, ply, { markSpacing: 0.1 })).toMatchObject({ code: 'not-ruled-or-patch', message: expect.stringMatching(/neither ruled nor a patch/) });
+        expect(faceCutReport(mesh, face, ply, { markSpacing: 0.1 })).toMatchObject({ code: 'not-ruled-or-patch', message: expect.stringMatching(/not a ruled surface or a patch/) });
     });
 
     it('a seam the material lacks', () => {
