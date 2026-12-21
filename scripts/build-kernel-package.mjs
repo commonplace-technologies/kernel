@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { KERNEL, MCP, PACKAGES_BESIDE, isMember, isPackageMember, manifestProblems } from './kernel/packages.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 import { deprecateDeclarations } from './kernel/deprecate-declarations.mjs';
+import { rollupDeclarations } from './kernel/rollup-declarations.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'dist-kernel');
@@ -86,6 +87,11 @@ writeFileSync(mesh, meshOut);
 // `@deprecated` with their replacements in the shipped declarations.
 const deprecated = deprecateDeclarations(join(OUT, 'types'));
 console.log(`build-kernel-package: ${deprecated.names} names marked deprecated, ${deprecated.members} mesh members left out of the types`);
+// One declaration file per entry, the declarations entries share in shared
+// chunks (scripts/kernel/rollup-declarations.mjs). The entries are the
+// manifest's below, `./step-support` included: the sibling packages' declarations import it.
+const rolled = await rollupDeclarations(join(OUT, 'types'), ['index', 'core', 'step-support', 'math', 'fabrication', 'three']);
+console.log(`build-kernel-package: declarations rolled up into ${rolled.entries} entry files and ${rolled.chunks} shared chunks`);
 
 /**
  * Fail when a built file imports one of the package's own files only for
@@ -141,6 +147,9 @@ if (JSON.stringify(KERNEL.manifest.sideEffects) !== JSON.stringify(sources)) {
 }
 const manifest = { ...KERNEL.manifest, sideEffects: [...effectFiles].sort().map((rel) => `./${rel}`) };
 writeManifest({ manifest }, OUT);
+for (const [path, target] of Object.entries(manifest.exports)) {
+    if (typeof target === 'object' && !existsSync(join(OUT, target.types))) throw new Error(`build-kernel-package: ${path} names ${target.types}, which the declaration rollup did not write`);
+}
 copyFileSync(join(ROOT, 'packages/kernel/README.md'), join(OUT, 'README.md'));
 mkdirSync(join(OUT, 'materials'), { recursive: true });
 for (const name of readdirSync(join(ROOT, 'materials')).filter((n) => n.endsWith('.json')).sort()) {

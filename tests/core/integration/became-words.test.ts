@@ -1,6 +1,7 @@
 /**
- * Two of `became`'s words: `reshaped`, the line of a face or half-edge an
- * edit moved or reshaped under its own id, and `fromOther`, the sources of
+ * Two of `became`'s readings: `kept` for a face or half-edge an edit moved
+ * or reshaped under its own id (one result with a cut face: same id, new
+ * shape), and `fromOther`, the sources of
  * a Boolean's line that were the other solid's (kernel issue
  * https://github.com/commonplace-technologies/kernel/issues/655).
  */
@@ -50,18 +51,18 @@ function planeOf(m: HalfEdgeMesh, id: string): string | null {
 
 const byKind = (lines: readonly FaceBecame[], kind: FaceBecame['kind']) => lines.filter((l) => l.kind === kind).map((l) => l.face).sort();
 
-describe('reshaped: an edit that moves or reshapes a face under its own id says so', () => {
+describe('kept: an edit that moves or reshapes a face under its own id says so', () => {
     it('lifting the top of a box reshapes the top and the four sides, not the bottom', async () => {
         const m = await box([0, 0, 0], [4, 3, 2]);
         const top = faceAt(m, 'z', 2), bottom = faceAt(m, 'z', 0);
         const sides = [faceAt(m, 'x', 0), faceAt(m, 'x', 4), faceAt(m, 'y', 0), faceAt(m, 'y', 3)];
         const r = await transformEntities(meshVerbContext(m), { entityIds: [top], matrix: new Matrix4().makeTranslation(0, 0, 1) });
         expect(r.ok).toBe(true);
-        expect(byKind(r.became.faces, 'reshaped')).toEqual([top, ...sides].sort());
+        expect(byKind(r.became.faces, 'kept')).toEqual([top, ...sides].sort());
         expect(r.became.faces.map((l) => l.face)).not.toContain(bottom);
         for (const l of r.became.faces) expect(l.from).toEqual([l.face]);
         // The four upright edges and the top's edges, each half: 8 edges, 16 halves.
-        expect(r.became.halfEdges.filter((l) => l.kind === 'reshaped')).toHaveLength(16);
+        expect(r.became.halfEdges.filter((l) => l.kind === 'kept')).toHaveLength(16);
         expect(r.became.faces.every((l) => l.fromOther === undefined)).toBe(true);
     });
 
@@ -69,7 +70,7 @@ describe('reshaped: an edit that moves or reshapes a face under its own id says 
         const m = await box([0, 0, 0], [4, 3, 2]);
         const r = await move(meshVerbContext(m), { matrix: new Matrix4().makeTranslation(5, 0, 0) });
         expect(r.ok).toBe(true);
-        expect(byKind(r.became.faces, 'reshaped')).toEqual([...m.faces.keys()].sort());
+        expect(byKind(r.became.faces, 'kept')).toEqual([...m.faces.keys()].sort());
     });
 
     it('pushing a side out reshapes it and its four neighbors', async () => {
@@ -77,14 +78,13 @@ describe('reshaped: an edit that moves or reshapes a face under its own id says 
         const side = faceAt(m, 'x', 4);
         const r = await offset(meshVerbContext(m), { mode: 'push', faceIds: [side], distance: 1 });
         expect(r.ok).toBe(true);
-        expect(byKind(r.became.faces, 'reshaped')).toEqual([side, faceAt(m, 'y', 0), faceAt(m, 'y', 3), faceAt(m, 'z', 0), faceAt(m, 'z', 2)].sort());
+        expect(byKind(r.became.faces, 'kept')).toEqual([side, faceAt(m, 'y', 0), faceAt(m, 'y', 3), faceAt(m, 'z', 0), faceAt(m, 'z', 2)].sort());
     });
 
-    it('a line drawn across a face cuts it and reshapes nothing', async () => {
+    it('a line drawn across a face cuts it and moves nothing', async () => {
         const m = await box([0, 0, 0], [4, 3, 2]);
         const r = await draw.line(meshVerbContext(m), { points: [[2, 0, 2], [2, 3, 2]] });
         expect(r.ok).toBe(true);
-        expect(byKind(r.became.faces, 'reshaped')).toEqual([]);
         expect(r.became.faces.map((l) => l.kind).sort()).toEqual(['kept', 'split']);
     });
 });

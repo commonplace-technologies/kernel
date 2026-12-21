@@ -101,6 +101,7 @@ import {
     saveModel, loadModel, undo, redo,
 } from '${manifest.name}';
 import { Matrix4 } from '${manifest.name}/math';
+import { Model as CoreModel } from '${manifest.name}/core';
 import { checkMaterialBuild, sheetStockFromMaterial, validateMaterialLibrary } from '${manifest.name}/fabrication';
 import plywood from '${manifest.name}/materials/plywood.json' with { type: 'json' };
 import { readStep, writeStep } from '${stepManifest.name}';
@@ -127,6 +128,10 @@ check(undo(model) && faces() === 0, 'undo left faces');
 check(redo(model) && faces() === 6, 'redo did not bring the box back');
 const refused = await draw.cuboid(model, { base: { kind: 'rectangle', corners: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, height: 1 });
 check(!refused.ok && typeof refused.error?.code === 'string' && faces() === 6, 'a degenerate box was not refused with a code');
+
+// A model made from one entry is the model another entry asks for: the
+// declarations the entries share are one declaration (scripts/kernel/rollup-declarations.mjs).
+check(typeof validate(new CoreModel()).ok === 'boolean', 'validate did not read a model made from ./core');
 
 // Query.
 const report = validate(model, { expectClosed: true });

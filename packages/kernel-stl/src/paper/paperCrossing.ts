@@ -261,9 +261,10 @@ export function crossingSeams(top: MeshTopology, of: Int32Array, count: number, 
                 for (let i = 1; i + 1 < poly.length; i++) { tri.push(poly[0], poly[i], poly[i + 1]); lab.push(c); par.push(t); bandT.push(b); }
             }
         }
-        // A corner the crossing went through (snapped onto it), inside the band, is on the curve too.
+        // A corner the crossing went through (snapped onto it), inside the band, is on the curve too; one on
+        // the mesh's open border as well, or the seam's last side, left on the facets, kinks where it ends.
         for (const b of liveBands) for (const [v, x] of g.get(b)!) {
-            if (x !== 0 || openV[v] || curve.has(v)) continue;
+            if (x !== 0 || curve.has(v)) continue;
             let inBand = true;
             for (let i = start[v]; i < start[v + 1] && inBand; i++) if (bandOf[Math.floor(around[i] / 3)] !== b) inBand = false;
             if (inBand) curve.set(v, b);

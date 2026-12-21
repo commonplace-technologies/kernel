@@ -129,8 +129,21 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
         // them together from the plane gives the same faces.
         const parts = splitByMerge(mesh, ids);
         if (parts) {
-            const merged = eraseEdgeSet(mesh, parts.merge, keepUnhealed);
-            const rest = eraseEdgeSet(mesh, new Set([...parts.kill].filter((id) => mesh.halfEdges.has(id))), keepUnhealed);
+            // The per-op postcondition runs once the whole set is erased,
+            // as `legacyEraseEdges` runs it: the merges alone can leave a
+            // face that the rest's erase puts right (a line taken in
+            // pieces, 3D corpus seed 63971448 (#919)).
+            const hook = HalfEdgeMesh.debugEdgeConstructionValidator;
+            HalfEdgeMesh.debugEdgeConstructionValidator = null;
+            let merged: EraseEdgesResult;
+            let rest: EraseEdgesResult;
+            try {
+                merged = eraseEdgeSet(mesh, parts.merge, keepUnhealed);
+                rest = eraseEdgeSet(mesh, new Set([...parts.kill].filter((id) => mesh.halfEdges.has(id))), keepUnhealed);
+            } finally {
+                HalfEdgeMesh.debugEdgeConstructionValidator = hook;
+            }
+            hook?.(mesh, 'eraseEdges');
             return {
                 edgesErased: merged.edgesErased + rest.edgesErased,
                 facesMerged: merged.facesMerged + rest.facesMerged,

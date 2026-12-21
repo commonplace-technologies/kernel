@@ -17,6 +17,7 @@ import type { Face, Vertex } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loft, loftParams, type LoftParams } from './loftVerb';
 import { activeMesh } from './VerbCore';
+import { canRun } from '../kernelCanRun';
 
 function doc(): { ctx: MeshHostContext; mesh: HalfEdgeMesh } {
     const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
@@ -227,11 +228,25 @@ describe('loft verb', () => {
             return { sourceFaceId: a.face.id, targetFaceIds: [b.face.id], railEdgeIds: [stray.edge.id] };
         }, 'rail-misses-profile'));
 
-        it('unknown-corner', () => refuses((mesh) => {
+        it('not-in-operand: a corner of the source given as the target\'s', () => refuses((mesh) => {
             const a = polygon(mesh, 4, 0, 0, 0, 1);
             const b = polygon(mesh, 4, 0, 0, 5, 1);
             return { sourceFaceId: a.face.id, targetFaceIds: [b.face.id], targetCornerId: a.corners[0].id };
+        }, 'not-in-operand'));
+
+        it('unknown-corner', () => refuses((mesh) => {
+            const a = polygon(mesh, 4, 0, 0, 0, 1);
+            const b = polygon(mesh, 4, 0, 0, 5, 1);
+            return { sourceFaceId: a.face.id, targetFaceIds: [b.face.id], targetCornerId: 'no-such-vertex' };
         }, 'unknown-corner'));
+
+        it('canRun refuses a corner outside its profile as the loft does: not-in-operand', async () => {
+            const { ctx, mesh } = doc();
+            const a = polygon(mesh, 4, 0, 0, 0, 1);
+            const b = polygon(mesh, 4, 0, 0, 5, 1);
+            const asked = await canRun(ctx, 'loft', { sourceFaceId: a.face.id, targetFaceIds: [b.face.id], targetCornerId: a.corners[0].id });
+            expect(asked.ok ? 'ok' : asked.error.code).toBe('not-in-operand');
+        });
 
         it('uncorrespondable-profiles: a source corner spacing the target cannot resolve', async () => {
             const r = await refuses((mesh) => {
