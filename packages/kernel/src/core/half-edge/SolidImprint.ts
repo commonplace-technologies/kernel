@@ -548,7 +548,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                     // both faces only along boundary both hold: nothing to cut.
                     if (!ic && !split?.every((l) => l) && (fc.tangent || !fc.certified)
                         && meetsBothOnlyOnLoops((t) => fc.point(t), [{ mesh: a, face: fa }, { mesh: b, face: fb }], tol, CONTACT_RUN_SAMPLES)) continue;
-                    if (!ic && !split?.every((l) => l)) return refuse('surface-kind-unsupported', `Faces ${fa.id} × ${fb.id}: a curve has no exact form to imprint.`);
+                    if (!ic && !split?.every((l) => l)) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id}: a curve has no exact form to imprint.`);
                     const loops = ic ? splitSelfTouching(ic, a, tol) ?? [ic] : split as ImprintCurve[];
                     const pair = [{ mesh: a, face: fa }, { mesh: b, face: fb }];
                     // Each stretch split where it touches a corner of either face (`ImprintTouchSplit`).
@@ -559,7 +559,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 }
                 if (r.overlap || inBand) {
                     const la = loopCurves(a, fa), lb = loopCurves(b, fb);
-                    if (!la || !lb) return refuse('surface-kind-unsupported', `Faces ${fa.id} × ${fb.id} overlap, and a loop holds a surface trim.`);
+                    if (!la || !lb) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id} overlap, and a loop holds a surface trim.`);
                     stats.overlaps++;
                     for (const [m, onX, f, l] of [[a, onA, fa, lb], [b, onB, fb, la]] as const) {
                         const cs = overlapLoopOn(m, f, l, inFaces);
@@ -709,7 +709,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
     if (lonelyA.length > 0 || lonelyB.length > 0) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
-        return refuse(seamsOnlyTouch(lonelyA, lonelyB, testB.on, tol, a) || seamsOnlyTouch(lonelyB, lonelyA, testA.on, tol, b) ? 'point-touch' : 'unpartnered', `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);
+        return refuse(seamsOnlyTouch(lonelyA, lonelyB, testB.on, tol, a) || seamsOnlyTouch(lonelyB, lonelyA, testA.on, tol, b) ? 'point-touch' : 'unpartnered', /* internal */ `Seam edges with no partner: A ${lonelyA.length} [${lonelyA.slice(0, 4).map(at).join('; ')}], B ${lonelyB.length} [${lonelyB.slice(0, 4).map(at).join('; ')}].`);
     }
     // 4e. A line one solid touches the inside of the other's face along, left there as a loose wire: a contact.
     const lines = takeLineContacts(a, b, partners, tol);

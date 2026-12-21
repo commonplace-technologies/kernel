@@ -86,6 +86,18 @@ function shapeOf(node) {
 /** Two words or more: a sentence or a piece of one, not a code. */
 const isProse = (text) => /[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(text);
 
+/**
+ * Whether the text `node` writes holds prose: its own words, not the code
+ * around them (`e instanceof Error ? e.message : String(e)` writes none).
+ */
+function writesProse(node) {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return isProse(node.text);
+    if (ts.isTemplateExpression(node)) return isProse([node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join(' '));
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) return writesProse(unwrap(node.left)) || writesProse(unwrap(node.right));
+    if (ts.isConditionalExpression(node)) return writesProse(unwrap(node.whenTrue)) || writesProse(unwrap(node.whenFalse));
+    return false;
+}
+
 function unwrap(node) {
     let n = node;
     while (ts.isAsExpression(n) || ts.isParenthesizedExpression(n) || (ts.isSatisfiesExpression && ts.isSatisfiesExpression(n))) n = n.expression;
@@ -105,7 +117,7 @@ function scanFile(absPath) {
         counted.add(node);
         const marked = /\/\*\s*internal\s*\*\/\s*$/.test(sourceText.slice(node.getFullStart(), node.getStart(sf)));
         const text = node.getText(sf).replace(/\s+/g, ' ');
-        if (!isProse(text)) return;
+        if (!writesProse(node)) return;
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
         (marked ? internal : found).push({ line, shape, text: text.length > 120 ? `${text.slice(0, 117)}...` : text });
     };

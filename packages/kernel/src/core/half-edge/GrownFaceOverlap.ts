@@ -165,7 +165,7 @@ export function fuseGrownPrismExactly(
     if (!face || !drill || drill === 'loading') return false;
     try {
         const prism = grownPrism(mesh, face, distance, drill) ?? swept ?? null;
-        const refusal = prism ? drill.fuseSolidExactly(mesh, prism) : { emptied: false, detail: `no exact prism grows on the ${face.surface.kind} face` };
+        const refusal = prism ? drill.fuseSolidExactly(mesh, prism) : { emptied: false, detail: /* internal */ `no exact prism grows on the ${face.surface.kind} face` };
         if (refusal && declined) declined.detail = refusal.detail;
         return refusal === null;
     } catch (e) {
@@ -203,7 +203,7 @@ export function fuseSweptFreeform(
     const drill = carver();
     if (!drill || drill === 'loading') return false;
     try {
-        const refusal = sweep ? drill.fuseSolidExactly(mesh, sweep) : { emptied: false, detail: 'no exact solid sweeps the face' };
+        const refusal = sweep ? drill.fuseSolidExactly(mesh, sweep) : { emptied: false, detail: /* internal */ 'no exact solid sweeps the face' };
         if (refusal && declined) declined.detail = refusal.detail;
         return refusal === null;
     } catch (e) {

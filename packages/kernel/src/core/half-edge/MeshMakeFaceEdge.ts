@@ -211,7 +211,7 @@ export function makeFaceEdge(
             throw new NonManifoldRejection({
                 ok: false,
                 tag: 'unspecified-non-manifold',
-                reason: `makeFaceEdge: the chord from vertex ${v1.id} to vertex ${v2.id} leaves face ` +
+                reason: /* internal */ `makeFaceEdge: the chord from vertex ${v1.id} to vertex ${v2.id} leaves face ` +
                     `${splitHost.id}, ${slit ? 'which the two share only through a line threaded into it' : 'crossing its edge'}.`,
                 userMessage: `This line would run off the face it starts in, ${slit ? 'along a line already drawn into that face' : 'across its edge'}, and the model can't place it there. ` +
                     `${slit ? 'Draw it from a corner of the face, or erase the line it starts on' : 'Draw it inside the face'}. Tag: unspecified-non-manifold`,
@@ -260,7 +260,7 @@ export function makeFaceEdge(
             throw new NonManifoldRejection({
                 ok: false,
                 tag: 'manifold-vertex-fan',
-                reason: `makeFaceEdge: vertex ${v.id} ends a line drawn across an opening of face ` +
+                reason: /* internal */ `makeFaceEdge: vertex ${v.id} ends a line drawn across an opening of face ` +
                     `${divided.id}; a new edge there to something already drawn, lying in a face, ` +
                     `cannot be placed: the fan sort cannot tell the face's two corners at it apart.`,
                 userMessage: `This line starts at a corner where a line across an opening ends and runs ` +
@@ -332,7 +332,7 @@ class ForeignVertex extends Error {
     readonly vertexId: string;
 
     constructor(site: string, vertexId: string) {
-        super(`${site}: vertex ${vertexId} is not this mesh's own (a handle kept from before an undo or a load?)`);
+        super(/* internal */ `${site}: vertex ${vertexId} is not this mesh's own (a handle kept from before an undo or a load?)`);
         this.name = 'ForeignVertex';
         this.vertexId = vertexId;
     }

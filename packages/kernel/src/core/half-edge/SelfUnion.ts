@@ -488,7 +488,7 @@ function unionOf(
     shellIds: ReadonlySet<string>, flatSeeds: ReadonlySet<Face>,
 ): HalfEdgeMesh | SelfUnionResult {
     const shell = copyPartOrClone(mesh, shellIds);
-    if (!closed(shell)) return refuse('not-closed', 'The faces given are not one closed shell.');
+    if (!closed(shell)) return refuse('not-closed', /* internal */ 'The faces given are not one closed shell.');
     let diag = 0;
     {
         const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
@@ -528,9 +528,9 @@ function unionOf(
             const read: Array<{ cell: PlaneCell; verdict: 'drop' | 'keep' | 'turn'; at: Vector3 }> = [];
             for (const cell of cells) {
                 const samples = cellSamples(g, cell, tol);
-                if (samples.length === 0) return refuse('unclassified', 'A region of a plane the shell overlaps in has no area to read.');
+                if (samples.length === 0) return refuse('unclassified', /* internal */ 'A region of a plane the shell overlaps in has no area to read.');
                 const verdict = classify(shellTris, samples, diag);
-                if (!verdict) return refuse('unclassified', 'A region of a plane the shell overlaps in lies partly inside and partly outside.');
+                if (!verdict) return refuse('unclassified', /* internal */ 'A region of a plane the shell overlaps in lies partly inside and partly outside.');
                 read.push({ cell, verdict, at: samples[0].p });
             }
             if (pass === 0) {
@@ -549,7 +549,7 @@ function unionOf(
         faceClosure(mesh, f, ids);
         const sheet = copyPartOrClone(mesh, ids);
         const sf = sheet.faces.get(f.id);
-        if (!sf) return refuse('uncut', `Face ${f.id} could not be copied out.`);
+        if (!sf) return refuse('uncut', /* internal */ `Face ${f.id} could not be copied out.`);
         const curves = curvesOf.get(f) ?? [];
         if (curves.length > 0) {
             // A curve along the face's own outline (the other face crosses
@@ -561,11 +561,11 @@ function unionOf(
         const turn: Face[] = [];
         for (const piece of [...sheet.faces.values()]) {
             const samples = samplesOf(sheet, piece, tris);
-            if (samples.length === 0) return refuse('unclassified', `A piece of face ${f.id} has no area to read.`);
+            if (samples.length === 0) return refuse('unclassified', /* internal */ `A piece of face ${f.id} has no area to read.`);
             // The samples must agree: a piece they split runs through the
             // shell, so a crossing was not cut and the union is unknown.
             const verdict = classify(shellTris, samples, diag);
-            if (!verdict) return refuse('unclassified', `A piece of face ${f.id} lies partly inside and partly outside.`);
+            if (!verdict) return refuse('unclassified', /* internal */ `A piece of face ${f.id} lies partly inside and partly outside.`);
             if (verdict === 'drop') { drop.add(piece.id); continue; }
             if (verdict === 'turn') turn.push(piece);
         }
@@ -581,15 +581,15 @@ function unionOf(
             kept.push(part);
         }
     }
-    if (kept.length === 0) return refuse('nothing-kept', 'No piece of the shell bounds what it encloses.');
+    if (kept.length === 0) return refuse('nothing-kept', /* internal */ 'No piece of the shell bounds what it encloses.');
 
     // 4: one mesh, sewn.
     const out = sew(kept, diag);
     if (typeof out === 'string') return refuse('not-sewn', out);
-    if (!closed(out)) return refuse('not-sewn', 'The kept pieces did not close into a shell.');
+    if (!closed(out)) return refuse('not-sewn', /* internal */ 'The kept pieces did not close into a shell.');
     const errors = validateMesh(out);
-    if (errors.length > 0) return refuse('invalid', `The result is not valid: ${String(errors[0])}`);
-    if (!(computeSignedVolume(out) > 0)) return refuse('invalid', 'The result encloses no volume.');
+    if (errors.length > 0) return refuse('invalid', /* internal */ `The result is not valid: ${String(errors[0])}`);
+    if (!(computeSignedVolume(out) > 0)) return refuse('invalid', /* internal */ 'The result encloses no volume.');
     return out;
 }
 

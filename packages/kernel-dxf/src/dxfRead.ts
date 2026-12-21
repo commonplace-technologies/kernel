@@ -206,8 +206,8 @@ const holdsBadNumber = (e: RawEntity, vertices: readonly RawEntity[] = []): bool
 
 /** One raw entity (with the VERTEX entities after a POLYLINE) placed by `m`, as drawing entities. */
 function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLayer: string, ctx: Context): DxfEntity[] {
-    if (numOf(e, 67) === 1) { skip(ctx, 'paper space'); return []; }
-    if (holdsBadNumber(e, vertices)) { skip(ctx, `${e.type} (a number that is not finite)`); return []; }
+    if (numOf(e, 67) === 1) { skip(ctx, /* internal */ 'paper space'); return []; }
+    if (holdsBadNumber(e, vertices)) { skip(ctx, /* internal */ `${e.type} (a number that is not finite)`); return []; }
     const own = readString(first(e, 8) ?? '0');
     // An entity on layer 0 inside a block takes the layer of the INSERT that places it.
     const layer = own === '0' && ctx.depth > 0 ? parentLayer : own;
@@ -218,14 +218,14 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
             const from = p(10), to = p(11);
             // No length: its ends apart by no more than the rounding of their coordinates.
             const size = Math.max(1, Math.abs(from[0]), Math.abs(from[1]), Math.abs(to[0]), Math.abs(to[1]));
-            if (Math.abs(from[0] - to[0]) <= RESOLUTION_REL * size && Math.abs(from[1] - to[1]) <= RESOLUTION_REL * size) { skip(ctx, 'LINE (no length)'); return []; }
+            if (Math.abs(from[0] - to[0]) <= RESOLUTION_REL * size && Math.abs(from[1] - to[1]) <= RESOLUTION_REL * size) { skip(ctx, /* internal */ 'LINE (no length)'); return []; }
             return [{ kind: 'line', layer, from: apply(m, from), to: apply(m, to) }];
         }
         case 'CIRCLE': case 'ARC': {
             const mo = ocsPlaced();
-            if (!mo) { skip(ctx, `${e.type} (not in the drawing's plane)`); return []; }
+            if (!mo) { skip(ctx, /* internal */ `${e.type} (not in the drawing's plane)`); return []; }
             const r = numOf(e, 40);
-            if (!(r > 0)) { skip(ctx, `${e.type} (no radius)`); return []; }
+            if (!(r > 0)) { skip(ctx, /* internal */ `${e.type} (no radius)`); return []; }
             if (e.type === 'CIRCLE') return placedArc(mo, layer, p(10), r, 0, TURN);
             const s = rad(numOf(e, 50)), t = rad(numOf(e, 51));
             let sweep = ((t - s) % TURN + TURN) % TURN;
@@ -234,7 +234,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
         }
         case 'ELLIPSE': {
             const nz = numOf(e, 230, 1);
-            if (numOf(e, 210) !== 0 || numOf(e, 220) !== 0 || Math.abs(nz) !== 1) { skip(ctx, 'ELLIPSE (not in the drawing\'s plane)'); return []; }
+            if (numOf(e, 210) !== 0 || numOf(e, 220) !== 0 || Math.abs(nz) !== 1) { skip(ctx, /* internal */ 'ELLIPSE (not in the drawing\'s plane)'); return []; }
             const center = p(10), major = p(11), ratio = numOf(e, 40, 1);
             let s = numOf(e, 41, 0), t = numOf(e, 42, TURN);
             const minor: DxfPoint = [-major[1] * ratio, major[0] * ratio];
@@ -257,7 +257,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
             const weights = all(e, 41);
             if (xs.length === 0) {
                 // A spline given by fit points alone: its interpolation is the reader's choice; not read.
-                skip(ctx, 'SPLINE (fit points only)');
+                skip(ctx, /* internal */ 'SPLINE (fit points only)');
                 return [];
             }
             if (xs.length !== ys.length || knots.length !== xs.length + degree + 1) { skip(ctx, 'SPLINE (malformed)'); return []; }
@@ -266,7 +266,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
         }
         case 'LWPOLYLINE': {
             const mo = ocsPlaced();
-            if (!mo) { skip(ctx, 'LWPOLYLINE (not in the drawing\'s plane)'); return []; }
+            if (!mo) { skip(ctx, /* internal */ 'LWPOLYLINE (not in the drawing\'s plane)'); return []; }
             // Each vertex starts at a 10; a 42 after it is its bulge.
             const points: DxfPoint[] = [], bulges: number[] = [];
             for (const g of e.groups) {
@@ -279,15 +279,15 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
         case 'POLYLINE': {
             const flags = numOf(e, 70);
             // 8 a 3D polyline, 16 a polygon mesh, 64 a polyface mesh.
-            if (flags & (8 | 16 | 64)) { skip(ctx, 'POLYLINE (3D or mesh)'); return []; }
+            if (flags & (8 | 16 | 64)) { skip(ctx, /* internal */ 'POLYLINE (3D or mesh)'); return []; }
             const mo = ocsPlaced();
-            if (!mo) { skip(ctx, 'POLYLINE (not in the drawing\'s plane)'); return []; }
+            if (!mo) { skip(ctx, /* internal */ 'POLYLINE (not in the drawing\'s plane)'); return []; }
             const pts = vertices.filter((v) => (numOf(v, 70) & 16) === 0);
             return placedPolyline(mo, layer, pts.map((v) => [numOf(v, 10), numOf(v, 20)]), pts.map((v) => numOf(v, 42)), (flags & 1) === 1);
         }
         case 'TEXT': case 'MTEXT': {
             const mo = e.type === 'TEXT' ? ocsPlaced() : m;
-            if (!mo) { skip(ctx, 'TEXT (not in the drawing\'s plane)'); return []; }
+            if (!mo) { skip(ctx, /* internal */ 'TEXT (not in the drawing\'s plane)'); return []; }
             let body: string;
             let angle: number;
             let at: DxfPoint;
@@ -312,10 +312,10 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
         case 'INSERT': {
             const name = first(e, 2) ?? '';
             const block = ctx.blocks.get(name);
-            if (!block) { skip(ctx, 'INSERT (no such block)'); return []; }
-            if (ctx.depth >= MAX_BLOCK_DEPTH) { skip(ctx, 'INSERT (nested too deep)'); return []; }
+            if (!block) { skip(ctx, /* internal */ 'INSERT (no such block)'); return []; }
+            if (ctx.depth >= MAX_BLOCK_DEPTH) { skip(ctx, /* internal */ 'INSERT (nested too deep)'); return []; }
             const mo = ocsPlaced();
-            if (!mo) { skip(ctx, 'INSERT (not in the drawing\'s plane)'); return []; }
+            if (!mo) { skip(ctx, /* internal */ 'INSERT (not in the drawing\'s plane)'); return []; }
             const sx = numOf(e, 41, 1), sy = numOf(e, 42, 1), rot = rad(numOf(e, 50));
             const cols = Math.max(1, numOf(e, 70, 1)), rows = Math.max(1, numOf(e, 71, 1));
             const dc = numOf(e, 44), dr = numOf(e, 45);

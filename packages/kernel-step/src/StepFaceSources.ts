@@ -87,8 +87,8 @@ export class StepFaceSources {
         const count = (name: string, n: number) => d.add(this.ap214
             ? `VALUE_REPRESENTATION_ITEM(${stepString(name)},COUNT_MEASURE(${stepReal(n)}))`
             : `INTEGER_REPRESENTATION_ITEM(${stepString(name)},${stepReal(n)})`);
-        const counts = [count('face user attributes', texts + lengths), count('text user attributes', texts)];
-        if (lengths) counts.push(count('real user attributes', lengths), count('measure value user attributes', lengths));
+        const counts = [count(/* internal */ 'face user attributes', texts + lengths), count(/* internal */ 'text user attributes', texts)];
+        if (lengths) counts.push(count(/* internal */ 'real user attributes', lengths), count(/* internal */ 'measure value user attributes', lengths));
         const pd = d.add(`PROPERTY_DEFINITION('attribute validation property','',${pds})`);
         d.add(`PROPERTY_DEFINITION_REPRESENTATION(${pd},${d.add(`REPRESENTATION('',${stepList(counts)},${this.ctx})`)})`);
     }

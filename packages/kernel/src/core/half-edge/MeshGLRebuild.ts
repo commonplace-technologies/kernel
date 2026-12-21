@@ -538,7 +538,7 @@ function closeOpenBoundary(mesh: HalfEdgeMesh, halfEdgeByDir: Map<number, HalfEd
         he.twin = out;
         // `out` runs from he's head back to its tail.
         if (outsideFrom.has(he.vertex)) {
-            throw new OpenBoundaryRejection('an opening passes through one vertex more than once');
+            throw new OpenBoundaryRejection(/* internal */ 'an opening passes through one vertex more than once');
         }
         outsideFrom.set(he.vertex, out);
         mesh.halfEdges.set(out.id, out);
@@ -546,7 +546,7 @@ function closeOpenBoundary(mesh: HalfEdgeMesh, halfEdgeByDir: Map<number, HalfEd
     }
     for (const out of created) {
         const next = outsideFrom.get(out.vertex);
-        if (!next) throw new OpenBoundaryRejection('an opening does not close');
+        if (!next) throw new OpenBoundaryRejection(/* internal */ 'an opening does not close');
         out.next = next;
         next.prev = out;
     }

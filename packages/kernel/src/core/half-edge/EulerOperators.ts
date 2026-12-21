@@ -115,7 +115,7 @@ function getVertexDegree(mesh: HalfEdgeMesh, v: Vertex): number {
         for (const fan of collectVertexFans(v, maxSteps, 'getVertexDegree')) degree += fan.length;
     } catch (e) {
         if (!isRingCorruption(e)) throw e;
-        mesh.warnStepCapExceeded(`getVertexDegree: vertex ${v.id} rotation`, maxSteps);
+        mesh.warnStepCapExceeded(/* internal */ `getVertexDegree: vertex ${v.id} rotation`, maxSteps);
         return maxSteps + 1;
     }
     return degree;

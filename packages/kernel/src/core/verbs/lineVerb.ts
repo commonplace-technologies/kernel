@@ -31,7 +31,7 @@ import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbO
 import { LINE_CODES } from './verbCodes';
 import { VERB_ZERO_LENGTH_LINEAR } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 const vec3 = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -97,7 +97,7 @@ function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
  * @internal
  */
 export function drawPolyline(ctx: MeshVerbContext, params: DrawPolylineParams, run?: VerbRunOptions): VerbOutcome<DrawPolylineOutcome, typeof LINE_CODES> {
-    const name = 'Draw Line';
+    const name = sentences(say('step.draw-line'));
     const closed = params.closed ?? false;
     return runVerb(ctx, {
         name,

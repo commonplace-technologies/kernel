@@ -179,7 +179,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     } catch (e) {
         return { ok: false, ...refusalFields('unreadable', e instanceof Error ? e.message : String(e)), ledger: [] };
     }
-    if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', 'The STL file holds no triangles with area.'), ledger: [] };
+    if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', sentences(say('unreadable#stl-no-area'))), ledger: [] };
     const stepUnit = STEP_UNIT[unit] ?? 'mm';
     const toFile = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit];
 

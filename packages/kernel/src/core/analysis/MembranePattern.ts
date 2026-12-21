@@ -210,7 +210,7 @@ function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions,
     for (let k = 0; k < n; k++) {
         const a0 = edges[k], a1 = edges[k + 1];
         const seed = layBand(S, a0, a1, 4);
-        if (!seed) return refuse('cannot-lay-flat', `Face ${face.id}: panel ${k} cannot be laid flat.`);
+        if (!seed) return refuse('cannot-lay-flat', sentences(say('membrane/cannot-lay-flat', { face: face.id, panel: k + 1 })));
         const band = relaxedBand((s, t) => S(a0 + s * (a1 - a0), t), seed.p, seed.q);
         const warpAngle = Math.atan2(band.length.y, band.length.x);
         // Compensate about the panel's center, in the warp's frame.

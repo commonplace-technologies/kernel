@@ -42,16 +42,16 @@ interface RefusalRow {
  * @internal
  */
 export const REFUSALS = {
-    C3: { kind: 'internal', reason: 'an arrangement fragment has no vertex position' },
-    C8: { kind: 'damaged-input', reason: 'an edge in the plane has a face on one side only' },
-    C9: { kind: 'damaged-input', reason: 'a face loop in the plane does not close, or leaves the plane' },
-    C11: { kind: 'damaged-input', reason: "a wire in the face cluster is threaded into a loop outside it" },
-    C12: { kind: 'internal', reason: 'the arrangement has fewer cells than the cluster has faces' },
-    E1: { kind: 'internal', reason: 'a cell the draw made has no interior point' },
-    E3d: { kind: 'internal', reason: 'a boundary edge split by the draw has no consistent lineage' },
-    E6: { kind: 'internal', reason: 'a face cell recruited a half-edge from outside the cluster' },
-    E7: { kind: 'internal', reason: "a boundary edge's halves are threaded inconsistently" },
-    E8: { kind: 'internal', reason: 'a split boundary edge does not have exactly one threaded child' },
+    C3: { kind: 'internal', reason: /* internal */ 'an arrangement fragment has no vertex position' },
+    C8: { kind: 'damaged-input', reason: /* internal */ 'an edge in the plane has a face on one side only' },
+    C9: { kind: 'damaged-input', reason: /* internal */ 'a face loop in the plane does not close, or leaves the plane' },
+    C11: { kind: 'damaged-input', reason: /* internal */ "a wire in the face cluster is threaded into a loop outside it" },
+    C12: { kind: 'internal', reason: /* internal */ 'the arrangement has fewer cells than the cluster has faces' },
+    E1: { kind: 'internal', reason: /* internal */ 'a cell the draw made has no interior point' },
+    E3d: { kind: 'internal', reason: /* internal */ 'a boundary edge split by the draw has no consistent lineage' },
+    E6: { kind: 'internal', reason: /* internal */ 'a face cell recruited a half-edge from outside the cluster' },
+    E7: { kind: 'internal', reason: /* internal */ "a boundary edge's halves are threaded inconsistently" },
+    E8: { kind: 'internal', reason: /* internal */ 'a split boundary edge does not have exactly one threaded child' },
 } as const satisfies Record<string, RefusalRow>;
 
 /**

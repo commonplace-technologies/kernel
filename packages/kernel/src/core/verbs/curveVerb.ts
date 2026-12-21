@@ -26,13 +26,7 @@ import { VERB_MIN_EXTENT_LINEAR } from '../math/tolerances/other';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { CURVE_CODES } from './verbCodes';
-import { say } from '../messages/say';
-
-/**
- * The undo step's name.
- * @internal
- */
-export const CURVE_STEP_NAME = 'Draw Curve';
+import { say, sentences } from '../messages/say';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -69,7 +63,7 @@ export function drawCurveStep(
         } finally {
             preFaceIds.release();
         }
-    }), CURVE_STEP_NAME);
+    }), sentences(say('step.draw-curve')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
 }
@@ -128,7 +122,7 @@ export function drawCurve(ctx: MeshVerbContext, params: DrawCurveParams, run?: V
     let edited: HalfEdgeMesh | undefined;
     try { edited = activeMesh(ctx); } catch { edited = undefined; }
     return runVerb(ctx, {
-        name: CURVE_STEP_NAME,
+        name: sentences(say('step.draw-curve')),
         codes: CURVE_CODES,
         mesh: edited,
         imprint: { kind: 'drawn' },

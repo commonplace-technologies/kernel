@@ -100,16 +100,16 @@ export type AdapterLedgerEntry = Omit<LedgerEntry, 'stage'>;
 
 const ORDER: LedgerEffect[] = ['lost', 'changed', 'assumed', 'gained', 'kept'];
 const HEADINGS: Record<LedgerEffect, string> = {
-    lost: 'Not carried over',
-    changed: 'Changed on the way in',
-    assumed: 'Assumed (check these)',
+    lost: /* internal */ 'Not carried over',
+    changed: /* internal */ 'Changed on the way in',
+    assumed: /* internal */ 'Assumed (check these)',
     gained: 'Gained',
-    kept: 'Kept as it was',
+    kept: /* internal */ 'Kept as it was',
 };
 const REVERSIBLE: Record<Reversibility, string> = {
-    exact: 'undoable here',
-    'from-source': 'recoverable by re-importing the source',
-    none: 'one way',
+    exact: /* internal */ 'undoable here',
+    'from-source': /* internal */ 'recoverable by re-importing the source',
+    none: /* internal */ 'one way',
 };
 
 /**
@@ -182,8 +182,8 @@ export function summarizeLedger(entries: LedgerEntry[]): LedgerSummary {
     const changed = of('changed').filter((e) => e.subject !== 'units').length;
     const assumed = of('assumed').filter((e) => e.subject !== 'units').length;
     const rest = [
-        changed ? plural(changed, 'change on the way in', 'changes on the way in') : '',
-        assumed ? plural(assumed, 'assumption to check', 'assumptions to check') : '',
+        changed ? plural(changed, /* internal */ 'change on the way in', /* internal */ 'changes on the way in') : '',
+        assumed ? plural(assumed, /* internal */ 'assumption to check', /* internal */ 'assumptions to check') : '',
     ].filter(Boolean);
     return {
         lost: lost.length

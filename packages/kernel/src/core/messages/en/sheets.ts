@@ -103,6 +103,11 @@ export const SHEETS_EN = {
         note: 'material: the material id the host gave, as written.',
         params: { material: 'text' },
     },
+    'membrane/cannot-lay-flat': {
+        message: 'Panel {$panel :integer} of face {$face} cannot be laid flat.',
+        note: 'panel: counted from 1 across the face.',
+        params: { face: 'id', panel: 'number' },
+    },
     'membrane/cannot-cover': {
         message: 'Face {$face} cannot be cut into panels the width of the roll: it is not a ruled surface or a patch, or it would need more than {$panels :integer} panels.',
         params: { face: 'id', panels: 'number' },

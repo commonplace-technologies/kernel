@@ -34,8 +34,8 @@ const STYLE: Record<PaperLayer, { width: number; dash: readonly number[]; gray: 
 const LAYERS: readonly PaperLayer[] = ['registration', 'guide', 'score', 'flat', 'fold', 'valley', 'mountain', 'cut', 'hidden', 'ghost', 'silhouette', 'visible'];
 
 const LAYER_LABEL: Record<PaperLayer, string> = {
-    cut: 'Cut', mountain: 'Mountain fold', valley: 'Valley fold', flat: 'Flat fold', fold: 'Fold', score: 'Score', guide: 'Guide', registration: 'Registration marks',
-    visible: 'Visible edges', silhouette: 'Silhouettes', hidden: 'Hidden edges', ghost: 'Muted',
+    cut: 'Cut', mountain: /* internal */ 'Mountain fold', valley: /* internal */ 'Valley fold', flat: /* internal */ 'Flat fold', fold: 'Fold', score: 'Score', guide: 'Guide', registration: /* internal */ 'Registration marks',
+    visible: /* internal */ 'Visible edges', silhouette: 'Silhouettes', hidden: /* internal */ 'Hidden edges', ghost: 'Muted',
 };
 
 /** A number as written: a value that is not finite (a degenerate part) writes as 0, never `NaN` in a coordinate. */

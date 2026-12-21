@@ -169,7 +169,7 @@ export function shellAabb(mesh: HalfEdgeMesh, faceIds: ReadonlySet<string>): AAB
             h = h.next;
             if (++steps > maxSteps) {
                 mesh.warnStepCapExceeded(
-                    `shellAabb: face ${fid} outer loop`, maxSteps);
+                    /* internal */ `shellAabb: face ${fid} outer loop`, maxSteps);
                 min.set(-Infinity, -Infinity, -Infinity);
                 max.set(Infinity, Infinity, Infinity);
                 return { min, max };

@@ -226,7 +226,7 @@ export function planOffsetWall(mesh: HalfEdgeMesh, faces: readonly Face[]): Offs
 
 function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTwist): OffsetWallPlan {
     if (faces.length === 0) {
-        throw new PlaneResolveRejection('nothing-to-move', 'no face is selected.');
+        throw new PlaneResolveRejection('nothing-to-move', /* internal */ 'no face is selected.');
     }
     const selected = new Set<Face>();
     const frameOfFace = faceFrames(mesh);
@@ -235,21 +235,21 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
     const normalOf = planeNormals(frameOf);
     for (const face of faces) {
         if (mesh.faces.get(face.id) !== face) {
-            throw new PlaneResolveRejection('unknown-face', `face '${face.id}' is not in the mesh.`, [face.id]);
+            throw new PlaneResolveRejection('unknown-face', /* internal */ `face '${face.id}' is not in the mesh.`, [face.id]);
         }
         // ADR-107 Q2 (ruled 2026-10-04: refuse, typed) — the curve parallel
         // to an ellipse is not an ellipse, so no wall is built beside one.
         if (mesh.getFaceHalfEdges(face, 'all').some((he) => he.curve.type === 'ellipse')) {
             throw new PlaneResolveRejection(
                 'unsupported-face',
-                'a selected face has an elliptical edge; the curve parallel to an ellipse is not an ellipse.',
+                /* internal */ 'a selected face has an elliptical edge; the curve parallel to an ellipse is not an ellipse.',
                 [face.id],
             );
         }
         if (!frameOf(face)) {
             throw new PlaneResolveRejection(
                 'unsupported-face',
-                'a selected face is neither flat nor a right cylinder, cone, sphere or torus.',
+                /* internal */ 'a selected face is neither flat nor a right cylinder, cone, sphere or torus.',
                 [face.id],
             );
         }
@@ -300,7 +300,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
             if (!beside || (beside.kind !== 'plane' && !curved)) {
                 throw new PlaneResolveRejection(
                     'curved-neighbor',
-                    'a face beside the selection is neither flat nor a right cylinder, cone, sphere or torus, so the wall cannot end flush with it.',
+                    /* internal */ 'a face beside the selection is neither flat nor a right cylinder, cone, sphere or torus, so the wall cannot end flush with it.',
                     [other.id],
                     [v.id],
                 );
@@ -318,14 +318,14 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
             : he.vertex.position.clone().sub(originOf(he).position);
         const normal = nf ? along.cross(nf) : along.set(0, 0, 0);
         if (!(normal.lengthSq() > 0)) {
-            throw new PlaneResolveRejection('unsupported-face', 'a boundary edge has no length.', [face.id], [v.id]);
+            throw new PlaneResolveRejection('unsupported-face', /* internal */ 'a boundary edge has no length.', [face.id], [v.id]);
         }
         return rims.add(he, v, [{ normal: normal.normalize(), rate: 0 }], true);
     };
     for (const face of selected) {
         for (const he of mesh.getFaceHalfEdges(face, 'all')) {
             if (!he.twin) {
-                throw new PlaneResolveRejection('unsupported-face', 'a selected face has an edge with no twin.', [face.id]);
+                throw new PlaneResolveRejection('unsupported-face', /* internal */ 'a selected face has an edge with no twin.', [face.id]);
             }
             const other = he.twin.face;
             // ADR-110 phase 3 — a face standing on an edge of the selection
@@ -337,7 +337,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
                 if (standing) {
                     throw new PlaneResolveRejection(
                         'open-neighbor',
-                        'another face stands on an edge of the selection; select it too, or it would be left on an edge that moves.',
+                        /* internal */ 'another face stands on an edge of the selection; select it too, or it would be left on an edge that moves.',
                         [face.id, standing.id],
                     );
                 }
@@ -346,7 +346,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
             if (other && !shellIsClosed.get(face)) {
                 throw new PlaneResolveRejection(
                     'open-neighbor',
-                    'part of an open surface is selected; select all of it, or its unselected faces would be left attached to the wall.',
+                    /* internal */ 'part of an open surface is selected; select all of it, or its unselected faces would be left attached to the wall.',
                     [face.id, other.id],
                 );
             }
@@ -365,7 +365,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
     rims.snap();
     for (const [v, n] of enters) {
         if (n !== 1 || leaves.get(v) !== 1) {
-            throw new PlaneResolveRejection('pinched-boundary', 'the selection touches itself at a corner; a wall would pinch there.', [], [v.id]);
+            throw new PlaneResolveRejection('pinched-boundary', /* internal */ 'the selection touches itself at a corner; a wall would pinch there.', [], [v.id]);
         }
     }
 
@@ -400,7 +400,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
                         if (!facesAroundEdge(h).some((x) => shellIsClosed.has(x))) {
                             throw new PlaneResolveRejection(
                                 'attached-geometry',
-                                'a loose edge or another object is attached to a corner of the selection.',
+                                /* internal */ 'a loose edge or another object is attached to a corner of the selection.',
                                 [],
                                 [v.id],
                             );
@@ -418,7 +418,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
                 const frame = frameOf(f)!;
                 const asked = twist?.planesAt(f, v) ?? framePlanesAt(frame, v.position, 1);
                 if (!asked) {
-                    throw new PlaneResolveRejection('unsupported-face', 'a selected cone comes to a point.', [f.id], [v.id]);
+                    throw new PlaneResolveRejection('unsupported-face', /* internal */ 'a selected cone comes to a point.', [f.id], [v.id]);
                 }
                 if (frame.kind !== 'plane') { curved = true; curvedFrames.push(frame); } else flat.push(...asked);
                 planes.push(...asked);
@@ -443,7 +443,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
             if (!solved.ok && curved) {
                 throw new PlaneResolveRejection(
                     'curved-neighbor',
-                    'a curved face at a corner of the wall cannot be copied at one distance and keep its shape.',
+                    /* internal */ 'a curved face at a corner of the wall cannot be copied at one distance and keep its shape.',
                     around,
                     [v.id],
                 );
@@ -529,7 +529,7 @@ function planRings(
     const refuse = (he: HalfEdge): never => {
         throw new PlaneResolveRejection(
             'full-circle',
-            'a full circle in this selection cannot be given a wall as it is drawn; draw the circle as two arcs.',
+            /* internal */ 'a full circle in this selection cannot be given a wall as it is drawn; draw the circle as two arcs.',
             he.face ? [he.face.id] : [],
             [he.vertex.id],
         );
@@ -637,13 +637,13 @@ export function offsetWallSegments(mesh: HalfEdgeMesh, plan: OffsetWallPlan, dis
  */
 export function buildOffsetWall(mesh: HalfEdgeMesh, plan: OffsetWallPlan, distance: number): OffsetWallResult {
     if (!Number.isFinite(distance) || distance === 0) {
-        throw new PlaneResolveRejection('nothing-to-move', `a wall of thickness ${distance} is no wall.`);
+        throw new PlaneResolveRejection('nothing-to-move', /* internal */ `a wall of thickness ${distance} is no wall.`);
     }
     const limit = planeMoveLimitAt(plan, distance);
     if (limit) {
         throw new PlaneResolveRejection(
             limit.reason,
-            limit.reason === 'edge-collapses'
+            /* internal */ limit.reason === 'edge-collapses'
                 ? `the wall is too thick: an edge of its far side would shrink to nothing at ${Math.abs(limit.t)}.`
                 : limit.reason === 'walls-meet'
                     ? `the wall is too thick: the far sides of two faces that face each other would meet at ${Math.abs(limit.t)}.`
@@ -705,7 +705,7 @@ export function buildOffsetWall(mesh: HalfEdgeMesh, plan: OffsetWallPlan, distan
         if (!option) {
             throw new PlaneResolveRejection(
                 'needs-new-edge',
-                'more than three faces meet at a corner and its copy has no valid split on this side.',
+                /* internal */ 'more than three faces meet at a corner and its copy has no valid split on this side.',
                 [],
                 [split.vertex.id],
             );
@@ -997,7 +997,7 @@ export function offsetWall(mesh: HalfEdgeMesh, faces: readonly Face[], distance:
         mesh.fromJSON(before);
         throw new PlaneResolveRejection(
             'invalid-result',
-            `the wall is not a valid mesh: ${errors[0]}`,
+            /* internal */ `the wall is not a valid mesh: ${errors[0]}`,
             faces.map((f) => f.id),
         );
     }

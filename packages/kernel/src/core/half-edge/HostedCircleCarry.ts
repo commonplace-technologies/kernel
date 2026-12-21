@@ -39,6 +39,7 @@
  * stretches the wall.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3, type Matrix4 } from '../math/linear';
 import { matrix4Determinant } from '../math/PinnedThreeMath';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
@@ -122,13 +123,13 @@ function holeOf(he: HalfEdge): { face: Face; own: HalfEdge } | null {
 
 function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlySet<string>): DevelopedTrimRejection | null {
     const face = mesh.faces.get(host.hostId);
-    if (!face) return refuse('the wall is not in the model');
+    if (!face) return refuse(/* internal */ 'the wall is not in the model');
     const railFace = railFaceOf(face);
-    if (!railFace) return refuse('the wall no longer has a rail pair');
+    if (!railFace) return refuse(/* internal */ 'the wall no longer has a rail pair');
     let trims = trimsOf(mesh, host.hostId);
     for (const [trim, he] of trims) {
         if (!he.twin || he.twin.vertex !== he.vertex || Math.abs(Math.abs(trim.uvCurve.sweepAngle) - FULL_TURN) > TOLERANCES.developedFullSweep) {
-            return refuse('a circle on it meets another edge');
+            return refuse(/* internal */ 'a circle on it meets another edge');
         }
     }
     const lifted = [...trims.keys()].some((t) => (t.offset ?? 0) !== 0);
@@ -137,7 +138,7 @@ function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlyS
     // A mirror turns the wall's front over, so a lift is negated with it.
     const s = host.similarity;
     if (host.mirror) {
-        if (s === null) return refuse('A circle drawn on a wall cannot be mirrored with a stretch of the wall.');
+        if (s === null) return refuse(sentences(say('stretch-unsupported#mirror')));
         scaleCircles(mesh, s, host.hostId, -1);
     } else if (s !== null && s !== 1) scaleCircles(mesh, s, host.hostId);
     // The trims as they are now: a scale assigns new records.
@@ -148,7 +149,7 @@ function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlyS
     let kind: 'developed-arc' | 'geodesic-circle';
     if (hd.ok) kind = 'developed-arc';
     else if (hd.reason === 'non-developable-host' && !lifted) kind = 'geodesic-circle';
-    else if (hd.reason === 'non-developable-host') return refuse('the wall would no longer unroll under a raised or recessed circle');
+    else if (hd.reason === 'non-developable-host') return refuse(/* internal */ 'the wall would no longer unroll under a raised or recessed circle');
     else return refuse(hd.detail);
     if ([...trims.keys()].some((t) => t.uvCurve.type !== kind)) {
         const rewrite = new CurveRewrite();
@@ -182,7 +183,7 @@ function replaceOne(mesh: HalfEdgeMesh, host: HostedCircleHost, moved: ReadonlyS
     for (const [trim, he] of trims) {
         const offset = trim.offset ?? 0;
         if (offset !== 0) {
-            if (trim.uvCurve.type !== 'developed-arc') return refuse('a raised circle on a wall that does not unroll');
+            if (trim.uvCurve.type !== 'developed-arc') return refuse(/* internal */ 'a raised circle on a wall that does not unroll');
             try {
                 assertBelowFocal(railFace, trim as Parameters<typeof assertBelowFocal>[1], offset);
             } catch (e) {

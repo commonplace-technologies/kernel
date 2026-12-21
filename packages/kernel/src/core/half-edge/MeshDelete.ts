@@ -101,7 +101,7 @@ export function deleteEntitiesFrom(mesh: HalfEdgeMesh, ids: Set<string>): void {
                 h = h.next;
                 if (++steps > maxSteps) {
                     mesh.warnStepCapExceeded(
-                        `deleteEntities: face ${face.id} loop`, maxSteps);
+                        /* internal */ `deleteEntities: face ${face.id} loop`, maxSteps);
                     break;
                 }
             } while (h !== start);
