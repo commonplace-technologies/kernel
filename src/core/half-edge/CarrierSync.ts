@@ -363,7 +363,11 @@ export function syncedCarriers(
             } else {
                 id = newId(first.face.id);
             }
-            out.set(id, planeOf(id, n, d));
+            // A carrier read on the plane it had stays the same object (its
+            // class kept), so the saved table and the alias pass see it unchanged.
+            const same = i === keeper && !stored.ghost && stored.into === undefined && d === stored.offset
+                && n.x === stored.normal[0] && n.y === stored.normal[1] && n.z === stored.normal[2];
+            out.set(id, same ? stored : planeOf(id, n, d));
             placed.add(id);
             for (const m of k.members) ofFace.set(m.face.id, id);
         });

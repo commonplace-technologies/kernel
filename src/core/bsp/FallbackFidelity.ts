@@ -16,12 +16,22 @@
  *    "on the operand each face beside it lies on": a face of the answer
  *    can join coplanar faces of both operands, and a point read inside it
  *    finds only one.)
+ *  - every face the re-fit put back on a curved surface is on the surface
+ *    of the operand face it came from: its kind is one that face's kind
+ *    re-fits as (a rail pair's as a rail pair's, a grid's as a grid's),
+ *    and its surface, read at a 3 × 3 grid over its own domain, lies on
+ *    that face's surface within the weld (`projectToSurface`): a wall put
+ *    back on a cylinder of the wrong radius or axis is off it, even where
+ *    it lies on some other face of either operand.
  *
  * A failure names its stage and reason for the refusal's report.
  * @internal
  */
-import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { FaceSurfaceKind } from '../half-edge/FaceSurface';
 import type { Vector3 } from '../math/linear';
+import { faceModel } from '../math/CurveSurfaceIntersection';
+import { projectToSurface } from '../math/SurfaceProjection';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { interiorSamplePoint, shellBoundaryTest } from '../half-edge/ExactSolidClassify';
 import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
@@ -36,6 +46,37 @@ import { volumeOutOfBounds } from './VolumeBounds';
  * edge say the same).
  */
 const EDGE_SAMPLES = 5;
+
+/** Points read along each parameter of a re-fitted face's surface, its domain's ends included. */
+const SURFACE_SAMPLES = 3;
+
+/**
+ * The kinds of surface carried the same way: a rail pair's (a ruled face
+ * and the faces trimmed from or described on one), or a grid's. A face is
+ * re-fitted as a kind of its source's family; a kind in neither is not
+ * compared by kind, only by its surface.
+ */
+const FAMILY: Partial<Record<FaceSurfaceKind, 'rails' | 'grid'>> = {
+    'ruled': 'rails',
+    'ruled-chain': 'rails',
+    'developable-bezier': 'rails',
+    'tangent-developable': 'rails',
+    'trimmed-rail': 'rails',
+    'rational-bezier-bicubic-patch': 'grid',
+    'nurbs-surface-bicubic': 'grid',
+    'trimmed-patch': 'grid',
+};
+
+/**
+ * A face the re-fit put back on a curved surface, as the refit report
+ * lists it: `source` is `<operand>|<face id>`, the operand `A` or `B` of
+ * the BSP engine's run.
+ * @internal
+ */
+export interface RefittedFace {
+    readonly faceId: string;
+    readonly source: string;
+}
 
 /**
  * The first measure a fallback answer failed: `fidelity:<reason>`, and
@@ -55,6 +96,7 @@ export interface FidelityMiss {
  */
 export function fallbackFidelity(
     op: BooleanOp, a: HalfEdgeMesh, b: HalfEdgeMesh, result: HalfEdgeMesh,
+    refitted: readonly RefittedFace[] = [], sources: { readonly A: HalfEdgeMesh; readonly B: HalfEdgeMesh } = { A: a, B: b },
 ): FidelityMiss | null {
     const volume = volumeOutOfBounds(op, computeSignedVolume(a), computeSignedVolume(b), computeSignedVolume(result));
     if (volume) return { code: 'fidelity:volume' };
@@ -78,6 +120,41 @@ export function fallbackFidelity(
         seen.add(h);
         for (const p of sampleHalfEdgeUniform(h, EDGE_SAMPLES, result).slice(1, -1)) {
             if (!onA(p) && !onB(p)) return { code: 'fidelity:edge-off-surface', id: h.id, at: p.toArray() };
+        }
+    }
+    for (const { faceId, source } of refitted) {
+        const face = result.faces.get(faceId);
+        // A face the re-fit made and a later step merged away is not in the answer.
+        if (!face) continue;
+        const bar = source.indexOf('|');
+        const from = bar < 0 ? undefined : (source.slice(0, bar) === 'A' ? sources.A : source.slice(0, bar) === 'B' ? sources.B : undefined)?.faces.get(source.slice(bar + 1));
+        if (!from) return { code: 'fidelity:source-unknown', id: faceId };
+        const miss = offSourceSurface(result, face, from, sources, weld);
+        if (miss) return miss;
+    }
+    return null;
+}
+
+/**
+ * Why the re-fitted `face` of `result` is not on the surface of the
+ * operand face `from` it came from (kind, then the surface read at a grid
+ * over its own domain), or `null`.
+ */
+function offSourceSurface(
+    result: HalfEdgeMesh, face: Face, from: Face, sources: { readonly A: HalfEdgeMesh; readonly B: HalfEdgeMesh }, weld: number,
+): FidelityMiss | null {
+    const kind = FAMILY[face.surface.kind], was = FAMILY[from.surface.kind];
+    if (kind && was && kind !== was) return { code: 'fidelity:surface-kind', id: face.id };
+    const own = faceModel(face, { faces: result.faces });
+    const host = sources.A.faces.get(from.id) === from ? sources.A : sources.B;
+    const theirs = faceModel(from, { faces: host.faces });
+    if (typeof own === 'string' || !own.surf) return { code: 'fidelity:face-unreadable', id: face.id };
+    if (typeof theirs === 'string' || !theirs.surf) return { code: 'fidelity:operand-unreadable', id: from.id };
+    const s = own.surf, t = theirs.surf;
+    for (let i = 0; i < SURFACE_SAMPLES; i++) {
+        for (let j = 0; j < SURFACE_SAMPLES; j++) {
+            const p = s.point(s.u0 + ((s.u1 - s.u0) * i) / (SURFACE_SAMPLES - 1), s.v0 + ((s.v1 - s.v0) * j) / (SURFACE_SAMPLES - 1));
+            if (!(projectToSurface(t, p).dist <= weld)) return { code: 'fidelity:surface-parameters', id: face.id, at: p.toArray() };
         }
     }
     return null;
