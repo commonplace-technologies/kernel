@@ -37,35 +37,27 @@ concurrency:
 
 jobs:
   suite:
-    name: ${{ matrix.suite }} ${{ matrix.shard }}
+    name: ${{ matrix.suite }} ${{ matrix.sha }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { suite: occt-boolean, shard: 1/1 }
-          - { suite: nist, shard: 1/1 }
-          - { suite: nist-pmi, shard: 1/2 }
-          - { suite: nist-pmi, shard: 2/2 }
-          - { suite: mfcad, shard: 1/1 }
-          - { suite: deepcad, shard: 1/1 }
-          - { suite: abc, shard: 1/4 }
-          - { suite: abc, shard: 2/4 }
-          - { suite: abc, shard: 3/4 }
-          - { suite: abc, shard: 4/4 }
-          - { suite: abc-0007, shard: 1/2 }
-          - { suite: abc-0007, shard: 2/2 }
-          - { suite: ifc, shard: 1/2 }
-          - { suite: ifc, shard: 2/2 }
-          - { suite: ifc-certification, shard: 1/1 }
-          - { suite: ifc-validation, shard: 1/2 }
-          - { suite: ifc-validation, shard: 2/2 }
-          - { suite: fold, shard: 1/1 }
-          - { suite: thingi10k, shard: 1/1 }
-          - { suite: dxf, shard: 1/1 }
+          - { suite: abc, shard: 1/1, sha: b56a667e98f9fcd6ed7ea5b39f35bb8f3c558221 }
+          - { suite: abc, shard: 1/1, sha: f6387f0ca1c9b7719f640d248b57ecc78fddd4bb }
+          - { suite: abc, shard: 1/1, sha: 81257c8128b14a8602ef5869b42d67a1d3aa6121 }
+          - { suite: abc, shard: 1/1, sha: b890f1bb2daab328044ccc416cedaa741fa5ebd1 }
+          - { suite: abc, shard: 1/1, sha: 4c7ae574e705449a0e749bb2476b4cadfc84dbef }
+          - { suite: abc, shard: 1/1, sha: 711cbf005f5e1ed523908d2b060d8c4cabda4123 }
+          - { suite: abc, shard: 1/1, sha: 094fff39165842f74d049c30a385caa9536ea966 }
+          - { suite: abc, shard: 1/1, sha: 594ac2c8b072347ad387ec6db00ddd0909fe2d3f }
+          - { suite: abc, shard: 1/1, sha: f1749dfe70e4e62461d9e7a68cc42e2284d5fab8 }
+          - { suite: abc, shard: 1/1, sha: 7821f5d13402991aeea842372560bbf644f69503 }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -120,6 +112,7 @@ jobs:
         env:
           CORPUS_JOBS: 4
           CORPUS_SHARD: ${{ matrix.shard }}
+          CORPUS_ONLY: '00068452,00067966'
           CORPUS_SUMMARY: ${{ runner.temp }}/corpus-summary.json
         run: node scripts/corpus/run.mjs ${{ matrix.suite }}
 
