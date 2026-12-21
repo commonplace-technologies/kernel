@@ -140,27 +140,31 @@ function curveStart(c: EdgeCurve): Vector3 | null {
 export function flatFacePrism(host: HalfEdgeMesh, face: Face, distance: number): HalfEdgeMesh | null {
     const loop = host.getFaceEdges(face, 'outer');
     const prism = (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
-    if (prism && face.surface.kind === 'planar') capsKeepPlanar(prism, loop);
+    const normal = face.surface.kind === 'planar' ? flatFaceNormal(host, face) : null;
+    if (prism && normal) capsKeepPlanar(prism, normal, distance);
     return prism;
 }
 
 /**
- * The caps of `prism` (the faces of a {@link loopPrism} of `loop` with no
- * wall's edge: every corner on the outline, or every corner off it) made
- * `planar`, as the face whose outline it is. A cap of four edges is
- * otherwise read as a `ruled` quad (`makeQuadRuledSurface`), and a flat
- * face a corner of which sits a millionth off its plane (a corner an
- * earlier Boolean moved onto a touching solid's) is, as a ruled quad,
- * twisted: the carve's floor, the cap the face is pushed to, came out not
- * paper (fuzz-hunt bucket 472692e461, run 81). The face is flat to its own
- * tolerance; so is the cap, which is the face moved.
+ * The caps of `prism` (the faces of a {@link loopPrism} swept `distance`
+ * along `normal` whose corners all lie at one height along it: the face's
+ * own corners or theirs moved) made `planar`, as the face whose outline it
+ * is. A cap of four edges is otherwise read as a `ruled` quad
+ * (`makeQuadRuledSurface`), and a flat face a corner of which sits a
+ * millionth off its plane (a corner an earlier Boolean moved onto a
+ * touching solid's) is, as a ruled quad, twisted: the carve's floor, the
+ * cap the face is pushed to, came out not paper (fuzz-hunt bucket
+ * 472692e461, run 81). The face is flat to its own tolerance; so is the
+ * cap, which is the face moved. Read by height, not by which corners are
+ * the outline's: a disc's cylinder puts its seam on the circle, a hair
+ * from the disc's own corner, so its wall has no outline corner either,
+ * and is curved (ABC 00067752).
  */
-function capsKeepPlanar(prism: HalfEdgeMesh, loop: readonly HalfEdge[]): void {
-    const key = (p: Vector3) => `${p.x},${p.y},${p.z}`;
-    const rim = new Set(loop.map((h) => key(h.vertex.position)));
+function capsKeepPlanar(prism: HalfEdgeMesh, normal: Vector3, distance: number): void {
+    const half = Math.abs(distance) / 2;
     for (const f of prism.faces.values()) {
-        const on = prism.getFaceVertices(f).map((v) => rim.has(key(v.position)));
-        if (on.every((x) => x) || on.every((x) => !x)) f.surface = { kind: 'planar' };
+        const heights = prism.getFaceVertices(f).map((v) => v.position.dot(normal));
+        if (Math.max(...heights) - Math.min(...heights) < half) f.surface = { kind: 'planar' };
     }
 }
 
