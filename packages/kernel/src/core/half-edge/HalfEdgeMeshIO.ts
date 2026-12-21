@@ -232,11 +232,12 @@ export function meshRecordsToJSON(mesh: HalfEdgeMesh) {
     // ADR-091 band 4 — written only when there is one, so a mesh with no
     // revolution saves byte-identical to before (a stale one is not saved).
     const revolutions = mesh.records.revolutions.size > 0 ? editLane().revolutionsToJSON(mesh) : [];
+    const sweeps = mesh.records.sweeps.size > 0 ? editLane().sweepsToJSON(mesh) : [];
     return {
         ...(revolutions.length > 0 ? { revolutions } : {}),
         ...(mesh.records.loftResamples.size > 0 ? { loftResamples: editLane().loftResamplesToJSON(mesh) } : {}),
         ...(mesh.records.loftRails.size > 0 ? { loftRails: [...mesh.records.loftRails].map(([id, r]) => ({ id, ...r })) } : {}),
-        ...(mesh.records.sweeps.size > 0 ? { sweeps: editLane().sweepsToJSON(mesh) } : {}),
+        ...(sweeps.length > 0 ? { sweeps } : {}),
         ...(mesh.records.patchFills.size > 0 ? { patchFills: patchFillsToJSON(mesh) } : {}),
         ...carrierTableToJSON(mesh.records.carriers),
     };
