@@ -218,10 +218,9 @@ export function carvePocketIntoSolid(
         return true;
     }
 
-    // The faces of the solid pushed: only what is left of it is read for what stands behind the face.
+    // The model's other solids: one the carve left as it was is not read for what stands behind the face.
     const shellsBefore = findSolidShells(host).solids;
-    const faces = shellsBefore.find((s) => s.has(face.id));
-    const pushedSolid = faces ? { faces, solids: shellsBefore.length } : undefined;
+    const otherSolids = shellsBefore.some((s) => s.has(face.id)) ? shellsBefore.filter((s) => !s.has(face.id)) : undefined;
     const solid = closedShellsBeside(host, face); // The composer takes closed shells only; open geometry rides beside them (ADR-110 D7).
     // Composed in the cutter's own frame: its caps and walls, and the host faces they lie in, keep their planes through the composer's
     // float32 rounding wherever the solid sits. Shells that run through each other where it cuts (a soup's parts) are united if that is invalid.
@@ -262,7 +261,7 @@ export function carvePocketIntoSolid(
         if ('error' in first) throw first.error;
         result = first.result;
         const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
-        if (distance < 0 && trial && nothingBehind(trial, corners[0], nn, pushedSolid)) { // plan 101 Q8: nothing, or only what stands on the face, left
+        if (distance < 0 && trial && nothingBehind(trial, corners[0], nn, otherSolids)) { // plan 101 Q8: nothing, or only what stands on the face, left
             if (beforeHeal) host.fromJSON(beforeHeal);
             const said = offsetSaid('offset.face-too-far', { what: plain ? 'through' : 'emptied' }, env.formatDistance);
             refuse(env, 'offset.face-too-far', said.message, said.detail);
