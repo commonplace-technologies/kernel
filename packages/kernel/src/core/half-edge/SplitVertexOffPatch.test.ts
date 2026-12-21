@@ -9,10 +9,14 @@ import { addCurvedPolygonPrismShell } from './CuboidBuilder';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import type { EdgeCurveJSON } from './EdgeCurve';
 import type { TrimmedRailFaceSurface } from './FaceSurface';
-import { railPairOfFace } from './RailPairOfFace';
+import { railEndBand, railPairOfFace } from './RailPairOfFace';
+import { hasRails } from './FaceSurface';
 import { cloneRailPair, projectToRailPair, railPairScale } from '../math/RailPairSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { tolerateCornersOffRails } from './SplitVertexOffPatch';
+
+/** The rounding bands a corner may stand off its rails by (`CORNER_ROUNDING_BANDS`). */
+const CORNER_BANDS = 2;
 
 /** A round prism of three 120° walls, `k` across; one ruled wall and its trimmed-rail surface. */
 function wall(k: number): { face: Face; s: TrimmedRailFaceSurface; band: number } {
@@ -61,6 +65,33 @@ describe('tolerateCornersOffRails', () => {
         const { face, s, band } = wall(1);
         const v = nudge(face, 1.05 * band);
         face.surface = s;
+        tolerateCornersOffRails(face, s);
+        expect(v.tol).toBeUndefined();
+    });
+});
+
+describe('tolerateCornersOffRails at a rail end', () => {
+    // ABC 0007 00077020: a cylinder wall's arcs end a few 1e-11 off their
+    // vertices, inside rule 31's band (read over the arc's whole circle),
+    // past the rounding bands; such a corner is held, not left off.
+    it('gives a corner at a rail end, off within rule 31 band, its standoff', () => {
+        const { face, s, band } = wall(100);
+        const was = face.surface;
+        if (!hasRails(was)) throw new Error('not a rail face');
+        const allowance = Math.min(railEndBand(was.railA), railEndBand(was.railB));
+        expect(allowance).toBeGreaterThan(1.1 * CORNER_BANDS * band);
+        const v = nudge(face, 0.5 * (allowance + CORNER_BANDS * band));
+        const d = projectToRailPair(s.rails, v.position).dist;
+        expect(d).toBeGreaterThan(CORNER_BANDS * band);
+        tolerateCornersOffRails(face, s);
+        expect(v.tol).toBe(d);
+    });
+
+    it('still leaves a corner further off than that band', () => {
+        const { face, s } = wall(100);
+        const was = face.surface;
+        if (!hasRails(was)) throw new Error('not a rail face');
+        const v = nudge(face, 4 * Math.max(railEndBand(was.railA), railEndBand(was.railB)));
         tolerateCornersOffRails(face, s);
         expect(v.tol).toBeUndefined();
     });
