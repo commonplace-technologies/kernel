@@ -5,7 +5,7 @@ title: "Verbs, by example"
 # Verbs, by example
 
 One short, working snippet for each verb family. Every snippet here runs,
-as `src/core/integration/kernel-verbs-guide.test.ts`. For
+as `tests/core/integration/kernel-verbs-guide.test.ts`. For
 the loop around them (display, picking, undo, saving), read
 [Build your own modeler](BUILD_A_MODELER.md) first. For the paper
 workflow (developable faces, unfolding, creases, folding, printing), read

@@ -1,6 +1,6 @@
 # The nightly fuzz hunt: many seeds on many hosted shards, every failure
 # kept and sorted into root-cause buckets, one GitHub issue per bucket
-# (src/core/tests/fuzz/hunt/README.md).
+# (tests/core/tests/fuzz/hunt/README.md).
 #
 # This is NOT the gate. The gate is fuzz-nightly.yml (one seed, stops at
 # the first failure, files the `fuzz-soak` issue), and its run of green
@@ -99,8 +99,8 @@ jobs:
         run: |
           mkdir -p hunt-out
           # The generators' version, so new buckets per CPU-hour compare like with like.
-          export FUZZ_HUNT_GENERATOR="$(git rev-parse --short HEAD:src/core/tests/fuzz)"
-          npx vitest run src/core/tests/fuzz/hunt/hunt.test.ts 2>&1 | tail -40
+          export FUZZ_HUNT_GENERATOR="$(git rev-parse --short HEAD:tests/core/tests/fuzz)"
+          npx vitest run tests/core/tests/fuzz/hunt/hunt.test.ts 2>&1 | tail -40
       - uses: actions/upload-artifact@v4
         if: always()
         with:

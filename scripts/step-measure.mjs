@@ -3,7 +3,7 @@
  * Measure the kernel's STEP export with a reader it did not write:
  * brep-bench's `mass` (github.com/bmander/brep-bench, `harness/mass`,
  * MIT OR Apache-2.0), fetched at a pinned commit and built with cargo, then
- * `src/core/tests/fuzz/step-round-trip/stepIndependentMeasure.test.ts` run
+ * `tests/core/tests/fuzz/step-round-trip/stepIndependentMeasure.test.ts` run
  * with `STEP_MASS_BIN` pointing at it.
  *
  *   npm run step:measure                       (Rust's cargo on the path)
@@ -40,7 +40,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     }
     if (!existsSync(bin)) run('cargo', ['build', '--release', '--quiet', '--manifest-path', manifest]);
 
-    const test = spawnSync('npx', ['vitest', 'run', 'src/core/tests/fuzz/step-round-trip/stepIndependentMeasure.test.ts'], {
+    const test = spawnSync('npx', ['vitest', 'run', 'tests/core/tests/fuzz/step-round-trip/stepIndependentMeasure.test.ts'], {
         stdio: 'inherit',
         env: { ...process.env, STEP_MASS_BIN: bin },
     });

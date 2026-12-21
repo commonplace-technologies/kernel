@@ -51,4 +51,4 @@ notes. Promotion to `@public` is a deliberate change to the surface file.
 ## In the code
 
 - `scripts/kernel/check-api.mjs`, `scripts/kernel/api-surface.json`
-- `src/api/kernel.ts`, `src/kernel/experimental.ts`, `src/kernel-step/index.ts`
+- `packages/kernel/src/api/kernel.ts`, `packages/kernel/src/kernel/experimental.ts`, `packages/kernel-step/src/index.ts`

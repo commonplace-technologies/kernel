@@ -21,10 +21,10 @@
  */
 import { writeFileSync } from 'node:fs';
 import { Session } from 'node:inspector';
-import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
-import { meshGLToHalfEdge } from '../../src/core/half-edge/MeshGLConverter';
-import { loadExactBooleanEngine, meshDifference } from '../../src/core/bsp/MeshBoolean';
-import { loadKernel } from '../../src/core/kernelLoad';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
+import { meshGLToHalfEdge } from '../../packages/kernel/src/core/half-edge/MeshGLConverter';
+import { loadExactBooleanEngine, meshDifference } from '../../packages/kernel/src/core/bsp/MeshBoolean';
+import { loadKernel } from '../../packages/kernel/src/core/kernelLoad';
 
 type V3 = [number, number, number];
 class Soup {

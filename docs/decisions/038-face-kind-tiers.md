@@ -62,5 +62,5 @@ needs it. Demoting a Tier 1 kind needs its own record.
 
 ## In the code
 
-- `src/core/half-edge/FaceKindTier.ts`
-- `src/core/half-edge/FaceSurface.ts`
+- `packages/kernel/src/core/half-edge/FaceKindTier.ts`
+- `packages/kernel/src/core/half-edge/FaceSurface.ts`

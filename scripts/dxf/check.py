@@ -1,6 +1,6 @@
 """Independent check of the DXF files kernel-dxf writes, with ezdxf.
 
-`src/core/io/dxf-file/dxf.test.ts`, run with DXF_CHECK_DIR set, leaves
+`packages/kernel-dxf/src/dxf.test.ts`, run with DXF_CHECK_DIR set, leaves
 each file it writes (NAME.dxf) beside the drawing it should hold
 (NAME.json). This reads every file with ezdxf (https://ezdxf.mozman.at,
 MIT), a reader that shares no code with the kernel, and checks that:

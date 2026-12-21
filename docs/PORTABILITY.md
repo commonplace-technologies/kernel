@@ -12,12 +12,12 @@ out of TypeScript.
 
 | Seam | Where | What it gives a port |
 |---|---|---|
-| A pure boundary | `src/core/half-edge/KernelHost.ts`, `eslint-rules/kernel-boundary.json` | Kernel code takes and returns plain data. It imports no host, no UI and, from `three`, only math value types (`KERNEL_THREE_VALUE_TYPES`), each of which marshals as an array of numbers. |
-| One writer of topology | `src/core/half-edge/LinkSplice.ts`, `scripts/kernel/ratchets/link-writes.mjs` | Every write to a half-edge's `next`, `prev`, `twin`, `vertex`, `rotationNext`, `radialNext` or `face`, a vertex's `halfEdge` and a face's loops is counted; writes outside the half-edge folder are held at zero. A port that stores links as index arrays changes these primitives, not their callers. |
+| A pure boundary | `packages/kernel/src/core/half-edge/KernelHost.ts`, `eslint-rules/kernel-boundary.json` | Kernel code takes and returns plain data. It imports no host, no UI and, from `three`, only math value types (`KERNEL_THREE_VALUE_TYPES`), each of which marshals as an array of numbers. |
+| One writer of topology | `packages/kernel/src/core/half-edge/LinkSplice.ts`, `scripts/kernel/ratchets/link-writes.mjs` | Every write to a half-edge's `next`, `prev`, `twin`, `vertex`, `rotationNext`, `radialNext` or `face`, a vertex's `halfEdge` and a face's loops is counted; writes outside the half-edge folder are held at zero. A port that stores links as index arrays changes these primitives, not their callers. |
 | A stored vertex ring | `VertexRing.ts` (ADR-109) | Walks around a vertex read one stored link (`ringNext`), not a chain of twins and nexts, so a walk is the same index arithmetic in any layout. |
 | Rare fields apart | `KernelJournal.ts` (`_rare`) | Fields most entities never set live in one side record, not a slot on every entity: the shape a column layout's side tables take. |
 | Results into the caller's buffers | `SurfaceEvalInto.ts`, `basisInto` (`NurbsCore.ts`), `nurbsSurfacePointInto` (`importNurbs.ts`) | The hottest evaluators write into vectors or a `Float64Array` the caller owns. A leaf of that shape moves behind a WebAssembly call with no objects crossing the boundary. |
-| Engine-independent rounding | `src/core/math/hypot.ts` and its lint rule | See below. |
+| Engine-independent rounding | `packages/kernel/src/core/math/hypot.ts` and its lint rule | See below. |
 
 ## Arithmetic a port must reproduce
 

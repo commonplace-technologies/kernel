@@ -1,4 +1,4 @@
-(* ADR-107 ellipse reference values: prints the cases of src/core/math/oracle/ellipse.wolfram.json.
+(* ADR-107 ellipse reference values: prints the cases of packages/kernel/src/core/math/oracle/ellipse.wolfram.json.
    Every input is a dyadic rational (exactly the double the test builds), except the
    full-turn sweep, which is the double 2*Math.PI read exactly. Results to 20 digits. *)
 twoPiD = 2 SetPrecision[N[Pi], Infinity];

@@ -2,14 +2,14 @@
   "$schema": "https://typedoc.org/schema.json",
   "name": "Commonplace kernel API",
   "entryPoints": [
-    "../src/kernel/index.ts",
-    "../src/kernel-step/index.ts",
-    "../src/kernel-ifc/index.ts",
-    "../src/kernel-fold/index.ts",
-    "../src/kernel-stl/index.ts",
-    "../src/kernel-dxf/index.ts",
-    "../src/kernel-civil/index.ts",
-    "../src/kernel-mcp/index.ts"
+    "../packages/kernel/src/kernel/index.ts",
+    "../packages/kernel-step/src/index.ts",
+    "../packages/kernel-ifc/src/index.ts",
+    "../packages/kernel-fold/src/index.ts",
+    "../packages/kernel-stl/src/index.ts",
+    "../packages/kernel-dxf/src/index.ts",
+    "../packages/kernel-civil/src/index.ts",
+    "../packages/kernel-mcp/src/index.ts"
   ],
   "entryPointStrategy": "resolve",
   "tsconfig": "tsconfig.kernel-docs.json",

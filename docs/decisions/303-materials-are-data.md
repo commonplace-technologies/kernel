@@ -60,5 +60,5 @@ around it, belong to the host.
 
 ## In the code
 
-- `src/core/analysis/Material.ts`, `src/core/analysis/MaterialStrain.ts`
+- `packages/kernel/src/core/analysis/Material.ts`, `packages/kernel/src/core/analysis/MaterialStrain.ts`
 - `materials/plywood.json`, `materials/sheet-metal.json`, `materials/fabric.json`, `materials/membrane.json`

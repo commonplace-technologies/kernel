@@ -4,53 +4,53 @@
   "removal": "0.2.0",
   "exports": [
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["Box3", "Euler", "Line3", "Matrix3", "Matrix4", "Plane", "Quaternion", "Ray", "Sphere", "Vector2", "Vector3"],
       "use": "Import it from `@commonplace-technologies/kernel/math`. Verbs and reads take plain `[x, y, z]`, `{ x, y, z }` or three.js vectors already."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["detectSubRegionDispatch", "SubRegionDispatch", "carveSubRegionThroughHost", "extrudeFaceSubRegionBump", "measureSubRegionWallDepth", "SubRegionWallDepth", "subRegionOffset"],
       "use": "Use the `offset` verb, which pushes, pulls and cuts a region inside a face as one undoable step with refusal codes."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["setMeshPostconditionGate"],
       "use": "The check after every edit is on by default; leave it on."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["setMeshPostconditionRefusalHandler", "MeshPostconditionRefusal"],
       "use": "Read the verb's result: a step that would leave the model invalid comes back with `error.code` `postcondition-refused` and the broken rules in `error.violations`."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["setMeshPostconditionSkipHandler", "MeshPostconditionSkip", "MeshPostconditionSkipReason"],
       "use": "Read the verb's notices: a step on a model too large to check carries the warning `postcondition-skipped`."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "on": "main",
       "names": ["EditLaneNotLoaded", "editLaneLoaded", "loadEditLane", "loadMassProperties", "loadUnfolding", "loadReplayStep", "loadRadialRing", "geometryClassLoaded", "loadGeometryClass", "curveEvaluatorLoaded", "curvedOffsetHeld", "curvedOffsetLoaded", "imprintLoaded", "loadCurveEvaluator", "loadCurvedOffset", "loadImprint", "loadSurfaceArea", "loadSweepAlongPath", "surfaceAreaLoaded", "sweepAlongPathLoaded"],
       "use": "The main entry loads every part as it is imported, so it needs no loader. A host that loads parts as it goes imports this from `@commonplace-technologies/kernel/core`."
     },
     {
-      "entry": "src/api/kernel.ts",
+      "entry": "packages/kernel/src/api/kernel.ts",
       "names": ["Face", "HalfEdge", "Vertex", "FaceLoopSelector", "ContainmentResult"],
       "use": "Read faces, edges and vertices through `kernelQuery(mesh)` (records by id, counts, geometry) and change them through the verbs."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["paperPageSVG", "paperPDF", "paperPagesPDF"],
       "use": "Use `paperPageSvg`, `paperPdf` and `paperPagesPdf`: the same writers, with acronyms cased as words."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["faceSurfaceAreaOrNull"],
       "use": "Read a face's area with `kernelQuery(mesh).massProperties({ faceIds: [faceId] })`, measured on its own surface; it is `null` while the measuring module loads, as this was."
     },
     {
-      "entry": "src/kernel/experimental.ts",
+      "entry": "packages/kernel/src/kernel/experimental.ts",
       "names": ["KernelBoundingBox", "Vec3Target"],
       "use": "Read the model's bounding box with `kernelQuery(mesh).bounds()`: `{ min, max }` as `[x, y, z]` points, or `null` for an empty model."
     }
