@@ -185,6 +185,38 @@ function leansFromMove(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<strin
 }
 
 /**
+ * The planes of the flat faces around `face` other than itself (`planar`),
+ * read before a rigid move along `face`'s normal: a wall that leans off
+ * that normal is turned by the move, and may stay flat as it turns, which
+ * `moveBendsNeighbor` does not read. {@link turnedOffPlane} reads it.
+ */
+function planesAround(mesh: HalfEdgeMesh, face: Face, planar: ReadonlySet<string>): Map<string, { n: Vector3; d: number }> {
+    const planes = new Map<string, { n: Vector3; d: number }>();
+    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) {
+        const n = f === face || !planar.has(f.id) ? null : flatFaceNormal(mesh, f)?.normalize();
+        const at = n ? mesh.getFaceVertices(f, 'outer')[0]?.position : undefined;
+        if (n && at) planes.set(f.id, { n, d: n.dot(at) });
+    }
+    return planes;
+}
+
+/**
+ * Whether a face of `planes` ({@link planesAround}) has a corner off the
+ * plane it held before the move: a wall leaning off the push turned about
+ * its far edge, flat or not. The push holds every face beside it in its
+ * plane (plan 101 Q8); a turned wall moves the solid's outline, and an
+ * inward push beside a wall at 45° gained volume (nightly verb soak,
+ * seed 22).
+ */
+function turnedOffPlane(mesh: HalfEdgeMesh, planes: ReadonlyMap<string, { n: Vector3; d: number }>): boolean {
+    for (const [id, { n, d }] of planes) {
+        const f = mesh.faces.get(id);
+        if (f && mesh.getFaceVertices(f, 'outer').some((v) => Math.abs(n.dot(v.position) - d) > TOLERANCES.facePlanarity)) return true;
+    }
+    return false;
+}
+
+/**
  * Is a face offset a straight push: no in-plane part beyond rounding?
  * (A point picked on the face's normal leaves a shear of ~1e-17.)
  * @internal
@@ -467,6 +499,7 @@ export function executeOffsetPlan(
             // face's normal, so it tilts such a wall, within the validator's
             // flatness band, and the kernel's volume and the drawn surface part.
             const tilts = !sheared && leansFromMove(mesh, face, wasPlanar);
+            const held = tilts ? planesAround(mesh, face, wasPlanar) : null;
             const beforeTranslate = sheared || tilts || cornerOnly.length > 0 ? mesh.toJSON() : null;
             const carveInstead = (): FaceOffsetExecution => {
                 mesh.fromJSON(beforeTranslate!);
@@ -495,7 +528,7 @@ export function executeOffsetPlan(
                 return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
             }
             if (!sheared) {
-                const bent = cornerOnlyFaceTilted(mesh, cornerOnly) || (tilts && moveBendsNeighbor(mesh, mesh.getFaceVertices(face, 'outer'), wasPlanar));
+                const bent = cornerOnlyFaceTilted(mesh, cornerOnly) || (tilts && (moveBendsNeighbor(mesh, mesh.getFaceVertices(face, 'outer'), wasPlanar) || turnedOffPlane(mesh, held!)));
                 return bent ? carveInstead() : keptPaper({ committed: true, validated: true });
             }
             {
