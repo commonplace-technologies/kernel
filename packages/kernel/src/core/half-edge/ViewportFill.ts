@@ -266,6 +266,45 @@ export function emitViewportFace(
 }
 
 /**
+ * A ruled strip's curvature ramp (Gaussian curvature `K` at each of its
+ * `N` columns' rulings, `rows` cells a column) and its rulings, for the
+ * color pass and the overlay. `face` has rails.
+ */
+function pushRulings(face: Face, triangleVertexCount: number, N: number, rowCount: number, sinks: ViewportFaceFillSinks): void {
+    if (!hasRails(face.surface)) return;
+    const numQuads = N - 1;
+    const kSamples = ruledFaceGaussianCurvature(face, N);
+    // Pad: kSamples has N-2 interior values; add 0 at endpoints
+    const kFull = [0, ...kSamples, 0];
+
+    // Color metadata: the color helper will emit the
+    // per-vertex curvature ramp from kFull, OR fall
+    // back to flat per-face emission if the user
+    // toggles into face-debug mode without leaving
+    // curvature mode.
+    sinks.colorContexts.push({
+        face,
+        triangleVertexCount,
+        rulingKFull: kFull,
+        rulingNumQuads: numQuads,
+        ...(rowCount > 1 ? { rulingRows: rowCount } : {}),
+    });
+
+    // Extract ruling line segments for overlay rendering.
+    // Each column i connects rail A sample to rail B sample.
+    // A flat face between straight rails is one quad (N = 2); its
+    // grain still draws as many rulings as a strip's least.
+    const { railA, railB } = face.surface;
+    const lines = straightRailsFlat(railA, railB) ? Math.max(N, MIN_RULED_RAIL_SAMPLES) : N;
+    const aSamples = sampleHalfEdgeUniform(railA, lines);
+    const bSamples = sampleHalfEdgeUniform(railB, lines).slice().reverse();
+    for (let i = 0; i < lines; i++) {
+        sinks.rulingPositions.push(aSamples[i].clone());
+        sinks.rulingPositions.push(bSamples[i].clone());
+    }
+}
+
+/**
  * Which kind of fill {@link emitFaceTriangles} emitted: a surface's own
  * grid (`surface`), the tessellation core's, already turned to the face's
  * loops (`core`), the earcut fill of the face's boundary (`flat`), or
@@ -320,7 +359,12 @@ function emitFaceTriangles(
                 }
             }
         }
-        sinks.colorContexts.push({ face, triangleVertexCount: positions.length / 3 });
+        const ruling = gridFill.ruling;
+        if (ruling && isCurvatureOn && !isFaceDebugOn && hasRails(face.surface)) {
+            pushRulings(face, positions.length / 3, ruling.columns + 1, ruling.rows, sinks);
+        } else {
+            sinks.colorContexts.push({ face, triangleVertexCount: positions.length / 3 });
+        }
         return 'core';
     }
 
@@ -343,37 +387,7 @@ function emitFaceTriangles(
             // `rows.length − 1` cells per column, colored as
             // its column.
             const rowCount = strip.rows ? strip.rows.length - 1 : 1;
-            const numQuads = strip.triangleVertexCount / (6 * rowCount);
-            const N = numQuads + 1; // sample count = quads + 1
-            const kSamples = ruledFaceGaussianCurvature(face, N);
-            // Pad: kSamples has N-2 interior values; add 0 at endpoints
-            const kFull = [0, ...kSamples, 0];
-
-            // Color metadata: the color helper will emit the
-            // per-vertex curvature ramp from kFull, OR fall
-            // back to flat per-face emission if the user
-            // toggles into face-debug mode without leaving
-            // curvature mode.
-            sinks.colorContexts.push({
-                face,
-                triangleVertexCount: strip.triangleVertexCount,
-                rulingKFull: kFull,
-                rulingNumQuads: numQuads,
-                ...(rowCount > 1 ? { rulingRows: rowCount } : {}),
-            });
-
-            // Extract ruling line segments for overlay rendering.
-            // Each column i connects rail A sample to rail B sample.
-            // A flat face between straight rails is one quad (N = 2); its
-            // grain still draws as many rulings as a strip's least.
-            const { railA, railB } = face.surface;
-            const lines = straightRailsFlat(railA, railB) ? Math.max(N, MIN_RULED_RAIL_SAMPLES) : N;
-            const aSamples = sampleHalfEdgeUniform(railA, lines);
-            const bSamples = sampleHalfEdgeUniform(railB, lines).slice().reverse();
-            for (let i = 0; i < lines; i++) {
-                sinks.rulingPositions.push(aSamples[i].clone());
-                sinks.rulingPositions.push(bSamples[i].clone());
-            }
+            pushRulings(face, strip.triangleVertexCount, strip.triangleVertexCount / (6 * rowCount) + 1, rowCount, sinks);
         } else {
             // Flat per-face color: metadata only, the color helper does the emission.
             sinks.colorContexts.push({ face, triangleVertexCount: strip.triangleVertexCount });

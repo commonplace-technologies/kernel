@@ -651,11 +651,11 @@ const ONE_ROW: readonly number[] = [0, 1];
  * at sample `i`, ruling parameter `v`: `S_u × S_v`, with `S_u` the rails'
  * central difference (one-sided at open ends, wrapped on closed rails)
  * and `S_v = b − a`, turned to
- * agree with `cell`, the normal of a cell the vertex is on. `null` where
- * it degenerates (a ruling of zero length, a rail that stops), so the
- * caller keeps the cell's.
+ * agree with `cell`, the normal of a cell the vertex is on. `null` where it
+ * degenerates (a ruling of zero length, a rail that stops): the caller keeps the cell's.
+ * @internal
  */
-function ruledVertexNormal(
+export function ruledVertexNormal(
     a: readonly Vector3[], b: readonly Vector3[], i: number, v: number, cell: Vector3,
 ): Vector3 | null {
     const last = a.length - 1;
