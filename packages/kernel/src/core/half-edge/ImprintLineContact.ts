@@ -25,6 +25,9 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { shellBoundaryTest } from './ExactSolidClassify';
 import { frontNormalNear } from './RadialAngles';
 import { TOLERANCES } from '../math/KernelTolerances';
+import type { Vector3 } from '../math/linear';
+import { gridNormal, gridSurfaceEval, isGridSurface } from '../math/GridSurface';
+import { projectNearPole } from './TrimmedPatchProjection';
 
 /**
  * One side of a line contact: an edge of that operand, or the face the line lies inside.
@@ -140,15 +143,54 @@ function hasLooseEnd(w: HalfEdge): boolean {
 function tangentAlong(a: HalfEdgeMesh, ha: HalfEdge, b: HalfEdgeMesh, fb: Face, hb: HalfEdge, tol: number): boolean {
     const facesA = isDetachedWire(ha) ? [faceUnder(a, ha, tol)] : [ha.face, ha.twin?.face ?? null];
     if (facesA.some((f) => !f)) return false;
-    for (const p of sampleHalfEdgeUniform(hb, 4, b).slice(1, -1)) {
-        const nb = frontNormalNear(b, fb, p);
-        if (!nb) return false;
-        for (const f of facesA) {
-            const na = frontNormalNear(a, f!, p);
-            if (!na || 1 - Math.abs(na.dot(nb)) > TOLERANCES.tangentParallelism) return false;
-        }
+    return sampleHalfEdgeUniform(hb, 4, b).slice(1, -1).every((p) => facesTangentAt(a, facesA as Face[], b, fb, p));
+}
+
+/** The normal of `face` at `p`, near it, either way round: a grid patch's own (its outline's Newell normal is not), else `frontNormalNear`. */
+function normalNear(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 | null {
+    if (!isGridSurface(face.surface)) return frontNormalNear(mesh, face, p);
+    const q = projectNearPole(face.surface, p, 0, gridSurfaceEval(face.surface));
+    const n = gridNormal(face.surface, q.u, q.v);
+    return n.lengthSq() > 0 ? n.normalize() : null;
+}
+
+/** Whether each of `facesA` of `a` has its normal at `p` parallel, either way round, to `fb`'s of `b`. */
+function facesTangentAt(a: HalfEdgeMesh, facesA: readonly Face[], b: HalfEdgeMesh, fb: Face, p: Vector3): boolean {
+    const nb = normalNear(b, fb, p);
+    return nb !== null && facesA.every((f) => {
+        const na = normalNear(a, f, p);
+        return na !== null && 1 - Math.abs(na.dot(nb)) <= TOLERANCES.tangentParallelism;
+    });
+}
+
+/**
+ * The line contacts for seams left on one operand only, where each is an
+ * edge of that operand (no wire the imprint cut) lying inside one face of
+ * the other, and both its faces are tangent to that face along it: the
+ * solids touch along the edge and cross nowhere there, so the other
+ * operand has no seam to partner it. A torus wedge revolved about a
+ * cylinder's axis, its profile circle tangent to the wall, touches the
+ * wall along its inner rim (fuzz hunt fb9ff3ce53): the rim's arcs were
+ * seams with no partner, read in one order as a touch at a point and in
+ * the other as a refusal, while other frames read no touch at all. The
+ * touch is kept and not shared (decided 2026-12-19): each contact's other
+ * side is the face the edge lies in. Returns `[]` where any seam is no
+ * such touch.
+ * @internal
+ */
+export function edgeLineContacts(
+    a: HalfEdgeMesh, lonelyA: readonly HalfEdge[], b: HalfEdgeMesh, lonelyB: readonly HalfEdge[], tol: number,
+): LineContact[] {
+    if ((lonelyA.length > 0) === (lonelyB.length > 0)) return [];
+    const [own, lonely, other] = lonelyA.length > 0 ? [a, lonelyA, b] : [b, lonelyB, a];
+    const out: LineContact[] = [];
+    for (const h of lonely) {
+        if (isDetachedWire(h) || !h.face || !h.twin?.face) return [];
+        const face = faceUnder(other, h, tol);
+        if (!face || !sampleHalfEdgeUniform(h, 4, own).slice(1, -1).every((p) => facesTangentAt(own, [h.face!, h.twin!.face!], other, face, p))) return [];
+        out.push(own === a ? { a: { edge: h }, b: { face } } : { a: { face }, b: { edge: h } });
     }
-    return true;
+    return out;
 }
 
 /**
