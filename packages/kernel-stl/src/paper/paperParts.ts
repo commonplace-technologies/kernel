@@ -10,6 +10,8 @@
  * @internal
  */
 import { developableCharts } from './paperCharts';
+import { crossingSeams } from './paperCrossing';
+import { revolutionCharts } from './paperRevolution';
 import { developChart, type FlatPiece } from './paperDevelop';
 import { fitBorders } from './paperBorders';
 import { slitStraight } from './paperSlit';
@@ -29,6 +31,8 @@ import type { MeshTopology, Regions, V2 } from './paperMesh';
  */
 export interface PaperPiece {
     surface: Developable;
+    /** The chart the piece is of (a chart can lie flat in more than one piece). */
+    chart: number;
     gap: number;
     tris: number[];
     loops: number[][];
@@ -42,6 +46,8 @@ export interface PaperPieces {
     /** The mesh the pieces are made of: the input, with triangles split where seams were cut straight or slit. */
     top: MeshTopology;
     pieces: PaperPiece[];
+    /** The charts with a border moved onto the curve where its surfaces cross (`paperCrossing`). */
+    crossed: Set<number>;
     /** Each triangle of `top`'s triangle in the input mesh. */
     parent: Int32Array;
 }
@@ -53,6 +59,10 @@ export interface PaperPieceOptions {
     kinds?: readonly Developable['kind'][];
     /** Per half-edge (three per triangle) of the input mesh, a factor on the cost of a seam there; 1 by default. */
     seamCost?: Float64Array;
+    /** Charts whose borders are not moved onto the surfaces' crossing, only cut straight. */
+    plain?: ReadonlySet<number>;
+    /** Whether borders are moved onto their surfaces' crossings at all. Default true. */
+    crossing?: boolean;
 }
 
 const area2 = (l: V2[]): number => {
@@ -95,22 +105,31 @@ function traceLoops(top: MeshTopology, piece: FlatPiece): { flat: V2[]; verts: n
  * @internal
  */
 export function paperPieces(top0: MeshTopology, sharp: Regions, opts: PaperPieceOptions): PaperPieces {
-    const charts = developableCharts(top0, sharp, { gap: opts.gap, kinds: opts.kinds });
+    // A surface of revolution in one sharp region is laid out in bands about its axis, when they are fewer than grown charts.
+    const grown = developableCharts(top0, sharp, { gap: opts.gap, kinds: opts.kinds });
+    const bands = sharp.count === 1 && !opts.seamCost ? revolutionCharts(top0, opts.gap, opts.kinds ?? ['plane', 'cylinder', 'cone']) : null;
+    const charts = bands && bands.count < grown.count ? bands : grown;
     const region = new Int32Array(charts.count);
     for (let t = 0; t < top0.nT; t++) region[charts.of[t]] = sharp.of[t];
     const surface = (c: number): Developable => charts.fits[c].surface;
     charts.of = fitBorders(top0, charts.of, charts.count, surface, { gap: opts.gap, chartRegion: region, triRegion: sharp.of, seamCost: opts.seamCost });
-    const st = straightenSeams(top0, charts.of, surface, opts.gap, (a, b) => region[a] === region[b]);
+    const plain = opts.plain ?? new Set<number>();
+    const cr = crossingSeams(top0, charts.of, charts.count, surface, opts.gap, (a, b) => opts.crossing !== false && region[a] === region[b] && !plain.has(a) && !plain.has(b));
+    const crossed = new Set<number>();
+    for (const k of cr.pairs) { crossed.add(Math.floor(k / charts.count)); crossed.add(k % charts.count); }
+    // A border moved onto its crossing is a smooth curve already; the rest are cut straight.
+    const onCrossing = (a: number, b: number): boolean => cr.pairs.has(Math.min(a, b) * charts.count + Math.max(a, b));
+    const st = straightenSeams(cr.top, cr.of, surface, opts.gap, (a, b) => region[a] === region[b] && !onCrossing(a, b));
     const sl = slitStraight(st.top, st.of, charts.count, surface);
-    const top = sl.top, of = sl.of, parent = sl.parent.map((t) => st.parent[t]);
+    const top = sl.top, of = sl.of, parent = sl.parent.map((t) => cr.parent[st.parent[t]]);
     const byChart: number[][] = Array.from({ length: charts.count }, () => []);
     for (let t = 0; t < top.nT; t++) byChart[of[t]].push(t);
     const pieces: PaperPiece[] = [];
     for (let c = 0; c < charts.count; c++) for (const piece of developChart(top, byChart[c], surface(c))) {
         const loops = traceLoops(top, piece).sort((a, b) => Math.abs(area2(b.flat)) - Math.abs(area2(a.flat)));
-        pieces.push({ surface: surface(c), gap: charts.fits[c].gap, tris: piece.tris, loops: loops.map((l) => l.verts), flat: loops.map((l) => l.flat), groups: groupLoops(loops.map((l) => l.flat)) });
+        pieces.push({ surface: surface(c), chart: c, gap: charts.fits[c].gap, tris: piece.tris, loops: loops.map((l) => l.verts), flat: loops.map((l) => l.flat), groups: groupLoops(loops.map((l) => l.flat)) });
     }
-    return { top, pieces, parent };
+    return { top, pieces, parent, crossed };
 }
 
 /** Each outline (a loop turning as the first, the largest, does) with the holes it is the smallest outline round. */
