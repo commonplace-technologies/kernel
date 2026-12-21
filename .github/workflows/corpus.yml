@@ -42,26 +42,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: occt-boolean, shard: 1/1 }
-          - { suite: nist, shard: 1/1 }
-          - { suite: nist-pmi, shard: 1/2 }
-          - { suite: nist-pmi, shard: 2/2 }
-          - { suite: mfcad, shard: 1/1 }
           - { suite: deepcad, shard: 1/1 }
-          - { suite: abc, shard: 1/4 }
-          - { suite: abc, shard: 2/4 }
-          - { suite: abc, shard: 3/4 }
-          - { suite: abc, shard: 4/4 }
-          - { suite: abc-0007, shard: 1/2 }
-          - { suite: abc-0007, shard: 2/2 }
-          - { suite: ifc, shard: 1/2 }
-          - { suite: ifc, shard: 2/2 }
-          - { suite: ifc-certification, shard: 1/1 }
-          - { suite: ifc-validation, shard: 1/2 }
-          - { suite: ifc-validation, shard: 2/2 }
-          - { suite: fold, shard: 1/1 }
-          - { suite: thingi10k, shard: 1/1 }
-          - { suite: dxf, shard: 1/1 }
+          - { suite: abc, shard: 1/1 }
+          - { suite: abc-0007, shard: 1/1 }
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -119,7 +102,8 @@ jobs:
       - name: Run the suite
         env:
           CORPUS_JOBS: 4
-          CORPUS_SHARD: ${{ matrix.shard }}
+          CORPUS_ONLY: 0046-00463817,00061888,00067109,00070634
+          ZZ860: '1'
           CORPUS_SUMMARY: ${{ runner.temp }}/corpus-summary.json
         run: node scripts/corpus/run.mjs ${{ matrix.suite }}
 

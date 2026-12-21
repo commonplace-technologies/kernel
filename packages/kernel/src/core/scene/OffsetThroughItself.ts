@@ -62,16 +62,22 @@ export function pushThroughItself(
     if (!meet || !swept) return { kind: 'clear' };
     const crossings = meet.checkFacesMeet(mesh, { faces: swept });
     if (crossings.length === 0) return { kind: 'clear' };
+    const zz = (...a: unknown[]) => { if (globalThis.process?.env?.ZZ860) console.error('ZZ860', ...a); };
+    zz('crossings', crossings.length, crossings.slice(0, 4).join(' ; '));
+    for (const c of crossings.slice(0, 4)) for (const id of c.match(/Faces (\S+) and (\S+):/)!.slice(1)) { const f = mesh.faces.get(id); if (f) zz('face', id, f.surface.kind, mesh.getFaceVertices(f).length, JSON.stringify(mesh.getFaceVertices(f).slice(0, 8).map((v) => v.position.toArray().map((x) => +x.toPrecision(6))))); }
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, input.startState);
     // Faces that crossed before the push: not this push's doing.
     const before = new Set([...swept].filter((id) => mesh.faces.has(id)));
+    zz('before', meet.checkFacesMeet(mesh, { faces: before }).length, 'distance', input.distance, 'face', input.faceId, mesh.faces.get(input.faceId)?.surface.kind);
     if (meet.checkFacesMeet(mesh, { faces: before }).length > 0) {
         restoreStart(mesh, after);
         return { kind: 'clear' };
     }
     const refused = (): ThroughItself => {
         const why = invalidResultRefusal(mesh, input.faceId, crossings);
+        zz('refused', why.code, 'faces', mesh.faces.size);
+        if (mesh.faces.size < 400) { const zlib = globalThis.process.getBuiltinModule('node:zlib'); const b = zlib.gzipSync(JSON.stringify(mesh.toJSON())).toString('base64'); for (let i = 0; i < b.length; i += 20000) zz('dump', i, b.slice(i, i + 20000)); zz('dumpend', input.faceId, input.distance, JSON.stringify(input.shear)); }
         return { kind: 'refused', code: why.code, message: why.message, detail: `(${crossings[0]})` };
     };
     const drill = carver();
@@ -80,10 +86,12 @@ export function pushThroughItself(
     const shell = split.solids.find((s) => s.has(input.faceId));
     const face = mesh.faces.get(input.faceId);
     const slab = face && slabOf(mesh, input, apply);
-    if (!drill || !shell || !face || !slab) return refused();
+    if (!drill || !shell || !face || !slab) { zz('noslab', !!drill, !!shell, !!face, !!slab); return refused(); }
     const solid = solidPartOf(mesh, [shell]);
     const refusal = input.distance > 0 ? drill.fuseSolidExactly(solid, slab.mesh) : drill.carveCutterExactly(solid, slab.mesh);
-    if (refusal || meet.checkFacesMeet(solid).length > 0) return refused();
+    const post = refusal ? [] : meet.checkFacesMeet(solid);
+    zz('slab', slab ? slab.mesh.faces.size : null, 'refusal', JSON.stringify(refusal), 'post', post.length, post.slice(0, 3).join(' ; '));
+    if (refusal || post.length > 0) return refused();
     // The slab's far cap stands for the pushed face: its id and its color.
     const top = solid.faces.get(slab.topId);
     if (top) {
