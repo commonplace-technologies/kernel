@@ -219,12 +219,20 @@ export function frameInsetIsInvalid(
     holes: readonly Vector3[][] = [],
 ): boolean {
     const n = orig.length;
+    // Read against the face's own size: an inset gone to a point or a hair
+    // of a segment has an extent of rounding, and measured by that its
+    // area of rounding passed for an area (fuzz hunt bucket 9a248c5f7f).
+    const extent = scaleFor(orig);
+    const collapsed = APPROXIMATION_REL * extent;
     for (let i = 0; i < n; i++) {
         const od = new Vector3().subVectors(orig[(i + 1) % n], orig[i]);
         const fd = new Vector3().subVectors(inset[(i + 1) % n], inset[i]);
         if (od.dot(fd) < 0) return true;
+        // A side the inset shrinks to nothing: the outline pinches there
+        // (an L-shaped face inset by its arm's half-width), or the whole
+        // face goes to a segment. A side that had no length keeps none.
+        if (fd.length() <= collapsed && od.length() > collapsed) return true;
     }
-    const extent = scaleFor(inset);
     if (newellNormal(inset).length() <= ZERO_AREA_REL * extent * extent) return true;
     return frameInsetSelfIntersects(inset, faceNormal) || !insetKeepsHoles(inset, holes, faceNormal);
 }

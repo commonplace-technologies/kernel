@@ -62,7 +62,7 @@ import { developedArcImplOrNull } from './DevelopedArcCore';
 import { gridPatchImplOrNull } from './TrimmedPatchCore';
 import { railHostOf } from './RailHostView';
 import { collectVertexFans, facesAroundEdge } from './RadialRingCore';
-import { wireMidOffRailSurface } from './RailSurfaceDistance';
+import { wireRunOffRailSurface } from './RailSurfaceDistance';
 import { SLIVER_AREA_REL } from '../math/tolerances/halfEdge';
 import { newFace } from './KernelJournal';
 import { markSplitFrom } from './CreationTags';
@@ -160,15 +160,15 @@ function wireLiesInWedge(mesh: HalfEdgeMesh, w: HalfEdge, s: HalfEdge, ring: Rin
     const tw = outgoingEdgeDirection(mesh, u, w).normalize();
     if (!n) {
         // A face that is not flat. On a curved one, a trim lies in it; a
-        // straight wire or a planar arc only if its middle is on the surface
-        // (a ruling, a section): a chord across a window, or a circle drawn
+        // straight wire or planar arc only if each piece of its run is on the
+        // surface at its middle (a ruling, a section): a chord, or a circle drawn
         // in a plane touching the wall (hunt bucket 9b341efffb), is not
         // (ADR-108 §8). A surface that cannot be read keeps the old answer.
         if (!editLane().isCurvedFaceForFanSort(face)) return true;
         // A corner between two straight sides (a twisted quad, a flat face
         // folded mid-edit) keeps the old answer too.
         if (s.curve.type === 'line' && p.curve.type === 'line') return true;
-        const off = wireMidOffRailSurface(mesh, face, w);
+        const off = wireRunOffRailSurface(mesh, face, w);
         if (off === null) return true;
         return off <= planarityBand(scaleFor([u.position, w.vertex.position]), getPlanarityRel());
     }

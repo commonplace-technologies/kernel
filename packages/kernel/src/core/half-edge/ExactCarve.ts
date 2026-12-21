@@ -67,7 +67,11 @@ export interface CarveRefusal {
  * @internal
  */
 export interface ExactCarver {
-    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): CarveRefusal | null;
+    /**
+     * `cutter` carved out of `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`.
+     * A sheet standing on `mesh` is joined to the result no farther than `sheetJoinWithin` from it.
+     */
+    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh, sheetJoinWithin?: number): CarveRefusal | null;
     /** `tool` (a closed solid) unioned into `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`. */
     fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null;
     /**
@@ -134,7 +138,29 @@ function curveStart(c: EdgeCurve): Vector3 | null {
  */
 export function flatFacePrism(host: HalfEdgeMesh, face: Face, distance: number): HalfEdgeMesh | null {
     const loop = host.getFaceEdges(face, 'outer');
-    return (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    const prism = (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    if (prism && face.surface.kind === 'planar') capsKeepPlanar(prism, loop);
+    return prism;
+}
+
+/**
+ * The caps of `prism` (the faces of a {@link loopPrism} of `loop` with no
+ * wall's edge: every corner on the outline, or every corner off it) made
+ * `planar`, as the face whose outline it is. A cap of four edges is
+ * otherwise read as a `ruled` quad (`makeQuadRuledSurface`), and a flat
+ * face a corner of which sits a millionth off its plane (a corner an
+ * earlier Boolean moved onto a touching solid's) is, as a ruled quad,
+ * twisted: the carve's floor, the cap the face is pushed to, came out not
+ * paper (fuzz-hunt bucket 472692e461, run 81). The face is flat to its own
+ * tolerance; so is the cap, which is the face moved.
+ */
+function capsKeepPlanar(prism: HalfEdgeMesh, loop: readonly HalfEdge[]): void {
+    const key = (p: Vector3) => `${p.x},${p.y},${p.z}`;
+    const rim = new Set(loop.map((h) => key(h.vertex.position)));
+    for (const f of prism.faces.values()) {
+        const on = prism.getFaceVertices(f).map((v) => rim.has(key(v.position)));
+        if (on.every((x) => x) || on.every((x) => !x)) f.surface = { kind: 'planar' };
+    }
 }
 
 /**
@@ -383,10 +409,16 @@ function carveWithPrism(
     // the host, and `face` is then no longer one of its faces (its old loop
     // need not even close).
     const outline = host.getFaceEdges(face, 'outer');
-    let why = drill.carveCutterExactly(host, prism);
+    // A sheet standing on the face's edges (a Skin hung from them) is joined
+    // back only to an edge nearer it than half the push: an edge the push
+    // moved off it is not the one it stood on. Joined within the Boolean's
+    // chord, a push a hair over the weld moved the sheet's corners off its
+    // surface and the push was undone (fuzz hunt bucket 601336d9b9).
+    const joinWithin = Math.abs(distance) / 2;
+    let why = drill.carveCutterExactly(host, prism, joinWithin);
     // A disc's cylinder the exact Boolean cannot sew (ABC 00061495: `sew:seam-rail-conflict`) is cut in thirds instead, as before the cylinder.
     const thirds = why && !why.emptied && outline.length === 1 && islands.length === 0 ? loopPrism(outline, distance) : null;
-    if (thirds) why = drill.carveCutterExactly(host, thirds);
+    if (thirds) why = drill.carveCutterExactly(host, thirds, joinWithin);
     if (why === null) return true;
     if (!strict && !why.emptied) return 'unused';
     if (why.emptied) refuse('offset.face-too-far', ...tooFar('emptied', why.detail));

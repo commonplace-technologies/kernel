@@ -82,6 +82,7 @@ export interface LayerFoldRequest {
  */
 export type LayerFoldRefusal =
     | FoldSheetRefusal
+    | 'not-in-operand'
     | 'has-holes'
     | 'curved-sides'
     | 'not-folded-flat'
@@ -191,7 +192,10 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
-        if (ground < 0) refuse('unknown-face', sentences(say('foldLayers/unknown-face#ground')));
+        if (ground < 0) {
+            if (q.kindOf(request.groundFaceId) === 'face') refuse('not-in-operand', sentences(say('fold/not-in-operand#ground')));
+            refuse('unknown-face', sentences(say('foldLayers/unknown-face#ground')));
+        }
     } else {
         ground = largestPanel(q, sheet);
     }

@@ -352,14 +352,41 @@ function usesEveryRingPoint(tris: readonly number[], rings: readonly (readonly n
     return rings.every((ring) => ring.every((i) => used.has(at(i))));
 }
 
-/** A face {@link zipFlatStripRails} may zip: an unholed `ruled` or `developable-bezier` face. */
+/** A face {@link zipFlatStripRails} may zip: an unholed `ruled`, `developable-bezier` or `planar` face. */
 function mayZip(face: Face): boolean {
-    return face.innerLoops.length === 0 && (isRuledSurface(face.surface) || isDevelopableBezier(face.surface));
+    return face.innerLoops.length === 0
+        && (isRuledSurface(face.surface) || isDevelopableBezier(face.surface) || face.surface.kind === 'planar');
+}
+
+/**
+ * The two rails of a flat strip `face` whose loop is `loop`: a `ruled` or
+ * `developable-bezier` face's own, or, for a `planar` face, the two
+ * opposite edges of a four-edge loop whose other two are single chords
+ * (`polylineOf` gives them two points), when the rails are not. A ruled
+ * sliver a later edit re-reads as `planar` keeps the shape of one: a
+ * pushed wall's old rim and new rim, joined by two short rulings
+ * (fuzz-hunt bucket 6c970ea399, fifth cause). `null` for any other face.
+ */
+function stripRails(face: Face, loop: readonly HalfEdge[], sampler: RimSampler): [HalfEdge, HalfEdge] | null {
+    if (loop.length !== 4) return null;
+    if (isRuledSurface(face.surface) || isDevelopableBezier(face.surface)) {
+        const { railA, railB } = face.surface;
+        if (railA.face !== face || railB.face !== face) return null;
+        return loop.includes(railA) && loop.includes(railB) ? [railA, railB] : null;
+    }
+    if (face.surface.kind !== 'planar') return null;
+    const chord = (he: HalfEdge) => sampler.polylineOf(he).length === 2;
+    for (const k of [0, 1]) {
+        const [a, r1, b, r2] = [loop[k], loop[k + 1], loop[k + 2], loop[(k + 3) % 4]];
+        if (chord(r1) && chord(r2) && !chord(a) && !chord(b)) return [a, b];
+    }
+    return null;
 }
 
 /**
  * A flat unholed strip (a `ruled` or `developable-bezier` face lying in a
- * plane, its two rails joined by straight rulings) triangulated by zipping
+ * plane, or a `planar` face of that shape ({@link stripRails}), its two
+ * rails joined by straight rulings) triangulated by zipping
  * its rails by arc length, every rim point kept: `null` for any other face.
  *
  * The planar ear-clip ({@link samplePlanarFace}) needs a boundary that
@@ -375,14 +402,13 @@ function mayZip(face: Face): boolean {
  * triangles' signed areas sum to the strip's area.
  */
 function zipFlatStripRails(mesh: HalfEdgeMesh, face: Face, sampler: RimSampler): { positions: Vector3[]; triangles: number[] } | null {
-    if (face.innerLoops.length > 0) return null;
-    if (!isRuledSurface(face.surface) && !isDevelopableBezier(face.surface)) return null;
-    const { railA, railB } = face.surface;
-    if (railA.face !== face || railB.face !== face) return null;
+    if (!mayZip(face)) return null;
     // The boundary must be the two rails and two rulings of two points
     // each, or the zip would leave a rim point out.
     const loop = mesh.getFaceEdges(face);
-    if (loop.length !== 4 || !loop.includes(railA) || !loop.includes(railB)) return null;
+    const rails = stripRails(face, loop, sampler);
+    if (!rails) return null;
+    const [railA, railB] = rails;
     if (loop.some((he) => he !== railA && he !== railB && sampler.polylineOf(he).length !== 2)) return null;
     const a = sampler.polylineOf(railA);
     const b = sampler.polylineOf(railB).slice().reverse();

@@ -211,6 +211,19 @@ describe('offsetVerb — face sets', () => {
         });
     });
 
+    it('joins a box the wall runs into, as a push does (fuzz hunt 2af00a2824)', async () => {
+        // Before, the wall's slab and the box were left overlapping in one
+        // mesh: it then bounded the overlap twice, and a later Unite with it seemed to lose volume.
+        const d = doc();
+        addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+        addCuboidShell(d.mesh, { min: new Vector3(0, 0, 2), max: new Vector3(1, 1, 3) });
+        const top = faceAt(d.mesh, 'z', 1);
+        await oneStep(d, 'Offset wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [top.id], distance: 1.5 })), () => {
+            expect(findSolidShells(d.mesh).solids).toHaveLength(1);
+            expect(computeSignedVolume(d.mesh)).toBeCloseTo(2, 9);
+        });
+    });
+
     it('refuses a move past where an edge beside the faces would vanish, naming the limit', async () => {
         const d = doc();
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
