@@ -31,6 +31,12 @@ import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
 import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
 
 /**
+ * The most triangles the faces a push crossed may be read in for the push
+ * to be rebuilt by a Boolean; past it the push is refused (#939).
+ */
+const REBUILD_MAX_TRIANGLES = 20_000;
+
+/**
  * What {@link pushThroughItself} did.
  * @internal
  */
@@ -60,7 +66,8 @@ export function pushThroughItself(
     const meet = facesMeetImplOrNull();
     const swept = meet && facesThePushSwept(mesh, topId, startBox);
     if (!meet || !swept) return { kind: 'clear' };
-    const crossings = meet.checkFacesMeet(mesh, { faces: swept });
+    const met = new Map<string, number>();
+    const crossings = meet.checkFacesMeet(mesh, { faces: swept, met });
     if (crossings.length === 0) return { kind: 'clear' };
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, input.startState);
@@ -74,6 +81,10 @@ export function pushThroughItself(
         const why = invalidResultRefusal(mesh, input.faceId, crossings);
         return { kind: 'refused', code: why.code, message: why.message, detail: `(${crossings[0]})` };
     };
+    // Faces read that finely (a thread's flanks) make a union the exact
+    // Boolean works at for many minutes and then declines (#939): declined
+    // at once, as it would be.
+    if ([...met.values()].reduce((a, b) => a + b, 0) > REBUILD_MAX_TRIANGLES) return refused();
     const drill = carver();
     if (drill === 'loading') return { kind: 'loading' };
     const split = findSolidShells(mesh);
