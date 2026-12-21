@@ -24,11 +24,15 @@ parts out for fabrication.
 ## Decision
 
 1. **The kernel is released as its own package, under Apache-2.0.**
-2. **The package is defined by a list, not a directory.**
-   `eslint-rules/kernel-package.json` names its member files and the npm
-   packages it may use. A member imports only members and those packages,
-   and nothing from `three` outside the optional `./three` adapter entry. A guard test holds this at zero
-   leaks, and CI type-checks the members on their own.
+2. **Each package is a folder with its own manifest.** The kernel's
+   sources are `packages/kernel/src`, and its committed
+   `packages/kernel/package.json` names the npm packages it may use. A
+   member imports only members and those packages, and nothing from
+   `three` outside the optional `./three` adapter entry. A guard test holds
+   this at zero leaks, and CI type-checks the members on their own.
+   (Amended 2026-12-21; the package was a list of member files kept apart
+   from the folders, while the kernel's sources lived inside a host
+   application.)
 3. **No WebAssembly or native code in the package.** A host that wants a
    live mesh composer registers its own.
 4. **The kernel's vectors and matrices are its own.** `packages/kernel/src/core/math/linear`
@@ -58,6 +62,6 @@ parts out for fabrication.
 
 ## In the code
 
-`eslint-rules/kernel-package.json`, `eslint-rules/kernel-package.mjs`,
+`packages/kernel/package.json`, `scripts/kernel/packages.mjs`,
 `packages/kernel/src/core/kernelApi.ts`, `packages/kernel-step/src/stepApi.ts`,
 [`docs/KERNEL_ARCHITECTURE.md`](../KERNEL_ARCHITECTURE.md).

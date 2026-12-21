@@ -1,0 +1,100 @@
+{
+  "name": "@commonplace-technologies/kernel",
+  "version": "0.2.0-pre.0",
+  "description": "A modeling kernel for architecture based on paper surfaces: flat, ruled and developable faces that can be cut from sheet and laid flat exactly.",
+  "keywords": [
+    "architecture",
+    "developable surfaces",
+    "ruled surfaces",
+    "paper surfaces",
+    "unfold",
+    "flat pattern",
+    "geometry kernel"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/commonplace-technologies/kernel.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "**/*.js",
+    "types/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "materials/*.json"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "sideEffects": [
+    "./src/core/arrangement/ArrangementFaceSync.ts",
+    "./src/core/bsp/BooleanComposer.ts",
+    "./src/core/bsp/MeshBoolean.ts",
+    "./src/core/commands/CommandPassLane.ts",
+    "./src/core/commands/registerCommandPasses.ts",
+    "./src/core/half-edge/CoincidentFacesCore.ts",
+    "./src/core/half-edge/CommitImprint.ts",
+    "./src/core/half-edge/CurvedSurfaceBuilders.ts",
+    "./src/core/half-edge/CurvedSurfaceBuildersCore.ts",
+    "./src/core/half-edge/EditLane.ts",
+    "./src/core/half-edge/EntityTolerance.ts",
+    "./src/core/half-edge/PinchedLoops.ts",
+    "./src/core/half-edge/PinchedLoopsCore.ts",
+    "./src/core/half-edge/RadialEdgeOps.ts",
+    "./src/core/half-edge/RadialRing.ts",
+    "./src/core/half-edge/RadialRingCore.ts",
+    "./src/core/half-edge/RevolutionReconcile.ts",
+    "./src/core/half-edge/registerEditLane.ts",
+    "./src/core/kernel.ts",
+    "./src/core/math/FaceFaceIntersection.ts",
+    "./src/core/scene/LiveCurvedRefit.ts",
+    "./src/kernel/allParts.ts"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/kernel/index.d.ts",
+      "import": "./index.js"
+    },
+    "./core": {
+      "types": "./types/kernel/core.d.ts",
+      "import": "./core.js"
+    },
+    "./step-support": {
+      "types": "./types/kernel/step-support.d.ts",
+      "import": "./step-support.js"
+    },
+    "./math": {
+      "types": "./types/kernel/math.d.ts",
+      "import": "./math.js"
+    },
+    "./fabrication": {
+      "types": "./types/kernel/fabrication.d.ts",
+      "import": "./fabrication.js"
+    },
+    "./three": {
+      "types": "./types/kernel/three.d.ts",
+      "import": "./three.js"
+    },
+    "./materials/*.json": "./materials/*.json"
+  },
+  "types": "./types/kernel/index.d.ts",
+  "peerDependencies": {
+    "three": ">=0.181.2 <0.188.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "earcut": "3.0.2",
+    "zod": "^4.6.7"
+  }
+}

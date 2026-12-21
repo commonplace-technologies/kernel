@@ -1,6 +1,5 @@
-// The IFC package type-checked on its own. Its members are `ifcPackage` in
-// eslint-rules/kernel-package.json; keep `include` in step with it
-// (tests/core/kernelPackage.guard.test.ts checks). The kernel files
+// The IFC package type-checked on its own. Its members are its folder's
+// sources, packages/kernel-ifc/src (tests/core/kernelPackage.guard.test.ts checks). The kernel files
 // they import are checked with them.
 {
   "extends": "./tsconfig.kernel.json",

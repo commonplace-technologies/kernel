@@ -1,7 +1,6 @@
 // The STEP package type-checked on its own (plan 132 step 6;
-// eslint-rules/kernel-package.mjs). Its members are `stepPackage` in
-// eslint-rules/kernel-package.json; keep `include` in step with it
-// (tests/core/kernelPackage.guard.test.ts checks). The kernel files they
+// scripts/kernel/packages.mjs). Its members are its folder's
+// sources, packages/kernel-step/src (tests/core/kernelPackage.guard.test.ts checks). The kernel files they
 // import are checked with them.
 {
   "extends": "./tsconfig.kernel.json",

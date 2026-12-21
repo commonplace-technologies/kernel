@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { resolveImport } from '../../../../../eslint-rules/kernel-package.mjs';
+import { resolveImport } from '../../../../../scripts/kernel/packages.mjs';
 import { GENERAL_REFUSALS } from '../verbs/VerbCore';
 import { formatMessage, MessageSyntaxError, messageVariables } from './MessageFormat';
 import { MESSAGES_EN } from './messagesEn';

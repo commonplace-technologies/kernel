@@ -1,6 +1,5 @@
-// The civil package type-checked on its own. Its members are `civilPackage`
-// in eslint-rules/kernel-package.json; keep `include` in step with it
-// (tests/core/kernelPackage.guard.test.ts checks). The kernel files they
+// The civil package type-checked on its own. Its members are its folder's
+// sources, packages/kernel-civil/src (tests/core/kernelPackage.guard.test.ts checks). The kernel files they
 // import (packages/kernel/src/core/civil) are checked with them.
 {
   "extends": "./tsconfig.kernel.json",

@@ -33,7 +33,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { config, isMember, isStepMember, memberFiles, resolveImport } from '../../../eslint-rules/kernel-package.mjs';
+import { besidePackage, isMember, isStepMember, memberFiles, resolveImport } from '../packages.mjs';
 import { kernelPathImports, stepKernelNames, stepSupportExports } from '../step-support.mjs';
 import { classifyTests } from './held-tests.mjs';
 
@@ -44,7 +44,7 @@ const ENTRIES = ['packages/kernel/src/kernel/index.ts', 'packages/kernel-step/sr
 const args = new Set(process.argv.slice(2));
 
 const kernel = memberFiles(ROOT);
-const step = memberFiles(ROOT, config.stepPackage);
+const step = memberFiles(ROOT, besidePackage('step'));
 const members = [...new Set([...kernel, ...step])].sort();
 
 // --- cycles -----------------------------------------------------------------

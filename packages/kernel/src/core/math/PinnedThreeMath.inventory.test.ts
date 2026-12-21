@@ -12,7 +12,7 @@
  * or, for a `Matrix3`, add it here.
  *
  * Counted by a TypeScript AST walk of the kernel packages' source files
- * (`memberFiles` of `eslint-rules/kernel-package.mjs`, tests excluded), not
+ * (`memberFiles` of `scripts/kernel/packages.mjs`, tests excluded), not
  * of all of `src/`: a host that keeps the kernel's files beside its own
  * calls three as it likes. Calls `x.name(…)` of the
  * methods below, in any spelling (`x.name?.(…)`, `x?.name(…)`, `x!.name (…)`). `decompose` counts only with
@@ -22,7 +22,7 @@ import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { config, memberFiles } from '../../../../../eslint-rules/kernel-package.mjs';
+import { besidePackage, memberFiles } from '../../../../../scripts/kernel/packages.mjs';
 
 const ROOT = join(__dirname, '..', '..', '..', '..', '..');
 
@@ -48,7 +48,7 @@ const ALLOWED = new Map<string, [number, string]>([
 
 /** The kernel packages' source files, repo-relative, tests excluded. */
 function sources(): string[] {
-    const files = new Set([...memberFiles(ROOT), ...memberFiles(ROOT, config.stepPackage)]);
+    const files = new Set([...memberFiles(ROOT), ...memberFiles(ROOT, besidePackage('step'))]);
     // packages/kernel/src/core/math/linear is the 0.181.2 classes themselves (ADR-132 §4): its calls are 0.181.2's.
     return [...files].filter((f) => /\.tsx?$/.test(f) && !/\.(test|testutil|bench)\./.test(f) && !f.endsWith('.d.ts')
         && !f.startsWith('packages/kernel/src/core/math/linear/'));

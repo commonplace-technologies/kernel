@@ -7,24 +7,25 @@ the guides in `docs/kernel/`, and why
 the package exists is in [ADR-132](decisions/132-kernel-first-release.md).
 The decisions behind the design are in [`docs/decisions/`](decisions/README.md).
 
-## Eight packages, cut out in place
+## Eight packages, one folder each
 
-The kernel is developed in this repository. A package is not a directory:
-it is a list of member files, `eslint-rules/kernel-package.json`, and a rule
-that a member imports only members and the packages the list names.
+The kernel is developed in this repository. Each package is a folder under
+`packages/`: its sources in `src/`, its manifest `package.json`. A member
+imports only members of its own package and the npm packages its manifest
+names; the packages beside the kernel import it by name.
 
 | Package | Entry | Members | Runs with |
 |---|---|---|---|
-| `@commonplace-technologies/kernel` | `packages/kernel/src/kernel/index.ts` | seven whole directories under `src/core` and about 180 named files | `earcut`, `zod`; its vectors and matrices are its own (`packages/kernel/src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code |
-| `@commonplace-technologies/kernel-step` | `packages/kernel-step/src/index.ts` | `packages/kernel-step/src` and the STEP half of `packages/kernel/src/core/io/generated-import` | the kernel package (peer), `earcut` |
+| `@commonplace-technologies/kernel` | `packages/kernel/src/kernel/index.ts` | `packages/kernel/src` | `earcut`, `zod`; its vectors and matrices are its own (`packages/kernel/src/core/math/linear`, ported from three.js); `three` only as an optional peer for the `./three` adapter entry; no WebAssembly or native code |
+| `@commonplace-technologies/kernel-step` | `packages/kernel-step/src/index.ts` | `packages/kernel-step/src`; the import code it shares with the other readers is the kernel's | the kernel package (peer), `earcut` |
 | `@commonplace-technologies/kernel-ifc` | `packages/kernel-ifc/src/index.ts` | `packages/kernel-ifc/src` | the kernel package (peer), `earcut` |
 | `@commonplace-technologies/kernel-fold` | `packages/kernel-fold/src/index.ts` | `packages/kernel-fold/src` | the kernel package (peer), `earcut` |
 | `@commonplace-technologies/kernel-stl` | `packages/kernel-stl/src/index.ts` | `packages/kernel-stl/src` | the kernel package (peer), `earcut` |
 | `@commonplace-technologies/kernel-dxf` | `packages/kernel-dxf/src/index.ts` | `packages/kernel-dxf/src` | the kernel package (peer) |
 | `@commonplace-technologies/kernel-civil` | `packages/kernel-civil/src/index.ts` | its entry, over `packages/kernel/src/core/civil` in the kernel package | the kernel package (peer) |
-| `@commonplace-technologies/kernel-mcp` | `packages/kernel-mcp/src/index.ts` | `packages/kernel-mcp/src` | the kernel and STEP packages, `zod` |
+| `@commonplace-technologies/kernel-mcp` | `packages/kernel-mcp/src/index.ts` | `packages/kernel-mcp/src` | the kernel, STEP and STL packages, `zod` |
 
-`node eslint-rules/kernel-package.mjs --report` prints the current member
+`node scripts/kernel/packages.mjs --report` prints the current member
 counts and any import that leaves a package. An add-on never bundles a
 kernel file: its build sends each import of one to the kernel package, so a
 body `readStep` or `readIfc` returns is the kernel's own `HalfEdgeMesh`

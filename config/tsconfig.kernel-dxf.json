@@ -1,6 +1,5 @@
-// The DXF package type-checked on its own. Its members are `dxfPackage` in
-// eslint-rules/kernel-package.json; keep `include` in step with it
-// (tests/core/kernelPackage.guard.test.ts checks). The kernel files they
+// The DXF package type-checked on its own. Its members are its folder's
+// sources, packages/kernel-dxf/src (tests/core/kernelPackage.guard.test.ts checks). The kernel files they
 // import are checked with them.
 {
   "extends": "./tsconfig.kernel.json",
