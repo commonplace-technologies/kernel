@@ -204,7 +204,8 @@ function withRecordsOf(kernel: IGeometryKernel, state: CheckpointToken): Checkpo
     if (!(kernel instanceof HalfEdgeMesh) || state === null || typeof state !== 'object') return null;
     const s = state as Record<string, unknown>;
     if (!Array.isArray(s.vertices) || !Array.isArray(s.halfEdges) || !Array.isArray(s.faces)) return null;
-    const next = { vertices: s.vertices, halfEdges: s.halfEdges, faces: s.faces, ...meshRecordsToJSON(kernel) } as CheckpointToken;
+    // A state whose records name their edges' surfaces by place keeps its table (`curveGrids`, ABC 0007 00073794).
+    const next = { vertices: s.vertices, halfEdges: s.halfEdges, faces: s.faces, ...meshRecordsToJSON(kernel), ...(Array.isArray(s.curveGrids) ? { curveGrids: s.curveGrids } : {}) } as CheckpointToken;
     replay?.side.rebase?.(kernel, state, next);
     standsAtNow(kernel, next);
     return next;
