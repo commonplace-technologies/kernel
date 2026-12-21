@@ -71,6 +71,11 @@ export interface FoldDriveResult {
     steps: number;
     /** The largest rotation (radians) any vertex's loop still misses by. */
     residual: number;
+    /**
+     * A fold to a whole state in an order asked for (`FoldSequence.CreaseOrder`):
+     * the states it passed on the way, each crease's angle (radians), in order.
+     */
+    via?: readonly Float64Array[];
 }
 
 /**

@@ -617,3 +617,18 @@ export interface FlexFoldOptions {
     /** Let panels that meet slip along each other rather than stop there (`SlipContact`); `blocked` still refuses a step through. */
     readonly slip?: boolean;
 }
+
+/**
+ * The strain of the bar from vertex `a` to `b` (indices) of rest length
+ * `rest`, its gradient into `g` (slots 0, 1).
+ * @internal
+ */
+export function barStrainOf(x: Float64Array, a: number, b: number, rest: number, g: Float64Array): number {
+    const i = a * 3, j = b * 3;
+    const dx = x[j] - x[i], dy = x[j + 1] - x[i + 1], dz = x[j + 2] - x[i + 2];
+    const l = hypot3(dx, dy, dz);
+    const k = 1 / (l * rest);
+    g[0] = -dx * k; g[1] = -dy * k; g[2] = -dz * k;
+    g[3] = dx * k; g[4] = dy * k; g[5] = dz * k;
+    return l / rest - 1;
+}
