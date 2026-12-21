@@ -56,6 +56,7 @@ import { resortVertexRingByScan } from './VertexFanSort';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { storeMissingSenses } from './SelfLoopSense';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * Serializes the entire mesh topology and geometry to a plain JSON object.
@@ -750,13 +751,13 @@ function mostVerticesInACell(mesh: HalfEdgeMesh, cell: number): number {
 
 /** The largest power of two not over `x` (`x > 0`, finite). */
 function powerOfTwoAtMost(x: number): number {
-    return 2 ** Math.floor(Math.log2(x));
+    return 2 ** Math.floor(libm.log2(x));
 }
 
 /** The smallest power of two not under `x`; 0 for `x <= 0` or not finite. */
 function powerOfTwoAtLeast(x: number): number {
     if (!(x > 0) || !Number.isFinite(x)) return 0;
-    const p = 2 ** Math.ceil(Math.log2(x));
+    const p = 2 ** Math.ceil(libm.log2(x));
     return p < x ? p * 2 : p; // log2 of a non-power can round down
 }
 

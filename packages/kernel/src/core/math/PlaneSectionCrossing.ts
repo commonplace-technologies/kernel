@@ -9,9 +9,10 @@
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import type { Chain } from './PlaneFaceIntersection';
 import { FLOAT64_EPSILON } from './tolerances/basis';
+import * as libm from './fdlibm';
 
 /** Finite-difference step, relative to the domain. */
-const FD_STEP = Math.cbrt(FLOAT64_EPSILON);
+const FD_STEP = libm.cbrt(FLOAT64_EPSILON);
 
 /** How sharply (radians) a marched chain may turn at a node before it is read as two branches meeting there. */
 const CROSSING_TURN = 0.5;

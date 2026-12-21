@@ -27,6 +27,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { intersectPlanarArcs, type PlanarArc } from '../math/CurveIntersectionSolver';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * Crossings (each circle's own `t`, with a tangent flag) and shared
@@ -65,7 +66,7 @@ export function crossDevelopedArcs(
             startAngle: arc.startAngle,
             sweepAngle: arc.sweepAngle,
             // Angles are measured from the developed +∂S/∂u at the center.
-            frame: Math.atan2(du.y, du.x),
+            frame: libm.atan2(du.y, du.x),
         };
     };
     const A = planar(a, 0);
@@ -336,6 +337,6 @@ function ringUV(dev: AnyDevelopment, arc: DevelopedArc, t: number): [number, num
     const f = developedFrameOf(dev, arc.center[0], arc.center[1]);
     if (!f) return null;
     const phi = arc.startAngle + t * arc.sweepAngle + f.frame;
-    const inv = undevelopPoint(dev, { x: f.cx + arc.radius * Math.cos(phi), y: f.cy + arc.radius * Math.sin(phi) }, arc.center[0]);
+    const inv = undevelopPoint(dev, { x: f.cx + arc.radius * libm.cos(phi), y: f.cy + arc.radius * libm.sin(phi) }, arc.center[0]);
     return inv.ok ? [inv.u, inv.v] : null;
 }

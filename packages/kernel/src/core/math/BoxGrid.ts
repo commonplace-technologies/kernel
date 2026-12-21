@@ -7,6 +7,7 @@
  * @internal
  */
 import type { Vector3 } from './linear';
+import * as libm from './fdlibm';
 
 /**
  * A box as `lo` and `hi` corners.
@@ -31,7 +32,7 @@ export function boxGrid(boxes: readonly GridBox[], pad: (i: number) => number): 
         for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], boxes[i].lo[k] - d); hi[k] = Math.max(hi[k], boxes[i].hi[k] + d); }
     }
     if (![...lo, ...hi].every(Number.isFinite)) return () => all;
-    const n = Math.max(1, Math.round(Math.cbrt(boxes.length)));
+    const n = Math.max(1, Math.round(libm.cbrt(boxes.length)));
     const size = [0, 1, 2].map((k) => (hi[k] - lo[k]) / n);
     const at = (x: number, k: number) => size[k] > 0 ? Math.min(n - 1, Math.max(0, Math.floor((x - lo[k]) / size[k]))) : 0;
     const cells: number[][] = Array.from({ length: n * n * n }, () => []);

@@ -23,6 +23,7 @@ import { say } from '../messages/say';
 import { chord, gaussLegendre } from './quadrature';
 import type { Point2 } from '../analysis/Unfolding';
 import { FLOAT64_EPSILON, UNIT_ZERO } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 /**
  * An `IfcAxis2Placement2D`: where the parent's origin is and the angle of its x axis (radians, counterclockwise).
@@ -136,7 +137,7 @@ export interface Parent {
 }
 
 const rotate = (v: Point2, a: number): Point2 => {
-    const c = Math.cos(a), s = Math.sin(a);
+    const c = libm.cos(a), s = libm.sin(a);
     return [v[0] * c - v[1] * s, v[0] * s + v[1] * c];
 };
 
@@ -178,7 +179,7 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             const [px, py] = spec.point, [dx, dy] = spec.direction;
             const m = Math.sqrt(dx * dx + dy * dy);
             if (!(m > 0)) throw civilRefusal('bad-input', say('civil.line-no-direction'));
-            const ux = dx / m, uy = dy / m, h = Math.atan2(uy, ux);
+            const ux = dx / m, uy = dy / m, h = libm.atan2(uy, ux);
             return {
                 kind: 'line',
                 heading: () => h,
@@ -195,7 +196,7 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             return placed('circle', spec.position, {
                 heading: (s) => s / r + Math.PI / 2,
                 curvature: () => 1 / r,
-                point: (s) => [r * Math.cos(s / r), r * Math.sin(s / r)],
+                point: (s) => [r * libm.cos(s / r), r * libm.sin(s / r)],
                 lengthAtParameter: (u) => r * u * radiansPerUnit,
                 parameterAtLength: (s) => s / (r * radiansPerUnit),
             });
@@ -220,8 +221,8 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             const c0 = term(spec.constantTerm, 1), c1 = a1 ? 1 / a1 : 0;
             if (!(L > 0)) throw civilRefusal('bad-input', say('civil.spiral-no-length', { spiral: 'cosine' }));
             return placed('cosineSpiral', spec.position, {
-                heading: (s) => c0 * s + c1 * (L / Math.PI) * Math.sin((Math.PI * s) / L),
-                curvature: (s) => c0 + c1 * Math.cos((Math.PI * s) / L),
+                heading: (s) => c0 * s + c1 * (L / Math.PI) * libm.sin((Math.PI * s) / L),
+                curvature: (s) => c0 + c1 * libm.cos((Math.PI * s) / L),
                 lengthAtParameter: (u) => u,
                 parameterAtLength: (s) => s,
             });
@@ -233,8 +234,8 @@ export function makeParent(spec: ParentSpec, segmentLength: number, radiansPerUn
             if (!(L > 0)) throw civilRefusal('bad-input', say('civil.spiral-no-length', { spiral: 'sine' }));
             const w = (2 * Math.PI) / L;
             return placed('sineSpiral', spec.position, {
-                heading: (s) => c0 * s + (c1 * s * s) / 2 + (c2 / w) * (1 - Math.cos(w * s)),
-                curvature: (s) => c0 + c1 * s + c2 * Math.sin(w * s),
+                heading: (s) => c0 * s + (c1 * s * s) / 2 + (c2 / w) * (1 - libm.cos(w * s)),
+                curvature: (s) => c0 + c1 * s + c2 * libm.sin(w * s),
                 lengthAtParameter: (u) => u,
                 parameterAtLength: (s) => s,
             });
@@ -279,7 +280,7 @@ function polynomialCurve(spec: Extract<ParentSpec, { kind: 'polynomialCurve' }>)
         return u;
     };
     return placed('polynomialCurve', spec.position, {
-        heading: (s) => { const u = paramAt(s); return Math.atan2(poly(cy, u)[1], poly(cx, u)[1]); },
+        heading: (s) => { const u = paramAt(s); return libm.atan2(poly(cy, u)[1], poly(cx, u)[1]); },
         curvature: (s) => {
             const u = paramAt(s);
             const [, x1, x2] = poly(cx, u), [, y1, y2] = poly(cy, u);

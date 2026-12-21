@@ -20,6 +20,7 @@ import { joinScale } from './TouchBand';
 export { joinScale };
 import { RADIAL_CROSS_ANGLE, RADIAL_TANGENT_PROBE_REL, RADIAL_TANGENT_TIE } from '../math/tolerances/halfEdge';
 import { newellVector as newell } from '../math/PlanarPolygon';
+import * as libm from '../math/fdlibm';
 
 /**
  * A point on an edge and the edge's unit tangent there, in `h`'s direction.
@@ -203,7 +204,7 @@ export function memberAngles(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): 
     }
     const u0 = ts[0];
     const w = frame.d.clone().cross(u0);
-    const angles = ts.map((t) => Math.atan2(t.dot(w), t.dot(u0)));
+    const angles = ts.map((t) => libm.atan2(t.dot(w), t.dot(u0)));
     // ADR-110 D2: faces tangent along the edge (a box's side and the wall
     // of a cylinder inscribed in it) leave it at one angle; they are
     // ordered by how each turns away from that tangent a short step either
@@ -214,7 +215,7 @@ export function memberAngles(mesh: HalfEdgeMesh, members: readonly HalfEdge[]): 
     const step = RADIAL_TANGENT_PROBE_REL * frame.length;
     const turnAt = (t: Vector3, i: number, s: number): number => {
         const tq = memberTangent(mesh, members[i], h, frame, frame.p.clone().addScaledVector(t, s));
-        return tq ? Math.atan2(t.clone().cross(tq).dot(frame.d), t.dot(tq)) : 0;
+        return tq ? libm.atan2(t.clone().cross(tq).dot(frame.d), t.dot(tq)) : 0;
     };
     const turn = ts.map((t, i) => {
         const tied = angles.some((a, j) => {
@@ -285,7 +286,7 @@ function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfE
         const tx = memberTangent(mesh, x, h, frame);
         const tm = memberTangent(mesh, m, h, frame);
         if (!tx || !tm) return null;
-        return Math.atan2(tm.clone().cross(tx).dot(frame.d), tm.dot(tx));
+        return libm.atan2(tm.clone().cross(tx).dot(frame.d), tm.dot(tx));
     };
     let prev: number | null = null;
     let prevF = 0;
@@ -378,6 +379,6 @@ export function firstCrossingAlongEdge(
 export function ccw(a: Vector3, b: Vector3, n: Vector3): number {
     const x = a.dot(b);
     const y = n.dot(a.clone().cross(b));
-    const t = Math.atan2(y, x);
+    const t = libm.atan2(y, x);
     return t < 0 ? t + 2 * Math.PI : t;
 }

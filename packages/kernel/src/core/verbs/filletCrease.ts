@@ -36,6 +36,7 @@ import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * A creased round, planned: the solid it leaves.
@@ -113,9 +114,9 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
     if (!convex) {
         return refuse(sentences(say('fillet-edge#inside-corner')));
     }
-    const alpha = Math.acos(Math.max(-1, Math.min(1, u1.dot(u2))));
+    const alpha = libm.acos(Math.max(-1, Math.min(1, u1.dot(u2))));
     if (!(alpha > TOLERANCES.tangentParallelism)) return refuse(sentences(say('fillet-edge#flat')));
-    const setback = radius / Math.tan(alpha / 2);
+    const setback = radius / libm.tan(alpha / 2);
 
     // The radius must leave each face beside the edge some width.
     let room = Infinity;
@@ -125,7 +126,7 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
         room = Math.min(room, far);
     }
     if (!(setback < room * (1 - TOLERANCES.curveSplitParamInset))) {
-        return refuse(sentences(say('fillet-edge#radius-too-large')), room * (1 - TOLERANCES.curveSplitParamInset) * Math.tan(alpha / 2));
+        return refuse(sentences(say('fillet-edge#radius-too-large')), room * (1 - TOLERANCES.curveSplitParamInset) * libm.tan(alpha / 2));
     }
 
     // How far each end's faces reach along the edge past the end.
@@ -144,7 +145,7 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
 
     // The region: the kite prism along the edge, less the cylinder.
     const bis = u1.clone().add(u2).normalize();
-    const axis = A.clone().addScaledVector(bis, radius / Math.sin(alpha / 2));
+    const axis = A.clone().addScaledVector(bis, radius / libm.sin(alpha / 2));
     const at = (p: Vector3) => p.clone().addScaledVector(dir, from);
     let kite = [at(A), at(A.clone().addScaledVector(u1, setback)), at(axis), at(A.clone().addScaledVector(u2, setback))];
     const n = kite[1].clone().sub(kite[0]).cross(kite[3].clone().sub(kite[0]));

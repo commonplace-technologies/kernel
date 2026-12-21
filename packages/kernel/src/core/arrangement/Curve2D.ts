@@ -43,6 +43,7 @@ import { UNIT_ZERO } from '../math/tolerances/basis';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { BEZIER2D_DERIVATIVE_STEP, CURVATURE_END_INSET, CURVE_PROJECT_PARAM_STALL, PARAM_FD_STEP } from '../math/tolerances/other';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * A circular arc: `P(t) = c + r·(cos θ, sin θ)`, `θ = a0 + t·sweep`
@@ -140,7 +141,7 @@ function bezierPoint(c: Bezier2D, t: number): Pt {
 export function curvePoint(c: Curve2D, t: number): Pt {
     if (c.kind === 'arc') {
         const th = c.a0 + t * c.sweep;
-        return { x: c.cx + c.r * Math.cos(th), y: c.cy + c.r * Math.sin(th) };
+        return { x: c.cx + c.r * libm.cos(th), y: c.cy + c.r * libm.sin(th) };
     }
     return bezierPoint(c, t);
 }
@@ -151,8 +152,8 @@ function derivatives(c: Curve2D, t: number): { d1: Pt; d2: Pt } {
         const th = c.a0 + t * c.sweep;
         const s = c.sweep;
         return {
-            d1: { x: -c.r * s * Math.sin(th), y: c.r * s * Math.cos(th) },
-            d2: { x: -c.r * s * s * Math.cos(th), y: -c.r * s * s * Math.sin(th) },
+            d1: { x: -c.r * s * libm.sin(th), y: c.r * s * libm.cos(th) },
+            d2: { x: -c.r * s * s * libm.cos(th), y: -c.r * s * s * libm.sin(th) },
         };
     }
     const h = BEZIER2D_DERIVATIVE_STEP;
@@ -179,7 +180,7 @@ export function dartTangent(c: Curve2D, atStart: boolean): { t: Pt; kappa: numbe
         const sgn = c.sweep >= 0 ? 1 : -1;
         // Forward: the arc's own direction; reverse: the opposite way round.
         const dir = atStart ? sgn : -sgn;
-        return { t: { x: -Math.sin(th) * dir, y: Math.cos(th) * dir }, kappa: dir / c.r };
+        return { t: { x: -libm.sin(th) * dir, y: libm.cos(th) * dir }, kappa: dir / c.r };
     }
     // Bézier: leave toward the first control point distinct from the end
     // (weights scale that derivative; they do not turn it). Curvature from
@@ -312,7 +313,7 @@ function wrap(a: number): number {
  */
 export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
     if (c.kind === 'arc') {
-        const phi = Math.atan2(p.y - c.cy, p.x - c.cx);
+        const phi = libm.atan2(p.y - c.cy, p.x - c.cx);
         const s = c.sweep;
         let t: number;
         if (Math.abs(Math.abs(s) - TWO_PI) <= UNIT_ZERO * TWO_PI) {
@@ -393,7 +394,7 @@ export function curveBBox(c: Curve2D): { minX: number; minY: number; maxX: numbe
         const hi = Math.max(c.a0, c.a0 + c.sweep);
         for (let k = Math.ceil(lo / (Math.PI / 2)); k * (Math.PI / 2) <= hi; k++) {
             const th = k * (Math.PI / 2);
-            pts.push({ x: c.cx + c.r * Math.cos(th), y: c.cy + c.r * Math.sin(th) });
+            pts.push({ x: c.cx + c.r * libm.cos(th), y: c.cy + c.r * libm.sin(th) });
         }
     } else {
         pts.push(...c.ctrl);
@@ -430,7 +431,7 @@ const GL8_W = [
 export function segmentArea2(c: Curve2D): number {
     if (c.kind === 'arc') {
         const d = c.sweep;
-        return c.r * c.r * (d - Math.sin(d));
+        return c.r * c.r * (d - libm.sin(d));
     }
     let s = 0;
     const N = 16;
@@ -499,10 +500,10 @@ export function rayCrossingsX(
         const stops = [...cuts, th1];
         for (let i = 0; i < stops.length; i++) {
             const th = stops[i];
-            const pt = i === stops.length - 1 ? to : { x: curve.cx + curve.r * Math.cos(th), y: curve.cy + curve.r * Math.sin(th) };
+            const pt = i === stops.length - 1 ? to : { x: curve.cx + curve.r * libm.cos(th), y: curve.cy + curve.r * libm.sin(th) };
             if ((prevPt.y > py) !== (pt.y > py)) {
                 const mid = (th0 + th) / 2;
-                const sgn = Math.cos(mid) >= 0 ? 1 : -1;
+                const sgn = libm.cos(mid) >= 0 ? 1 : -1;
                 const dy = py - curve.cy;
                 out.push(curve.cx + sgn * Math.sqrt(Math.max(0, curve.r * curve.r - dy * dy)));
             }

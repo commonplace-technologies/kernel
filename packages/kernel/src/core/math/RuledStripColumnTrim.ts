@@ -35,6 +35,7 @@ import {
     isRepairableSliver,
 } from './RuledStripTrim';
 import { harmonizeGridCounts, planRuledGrid } from './RuledTwistGrid';
+import * as libm from './fdlibm';
 
 /**
  * Triangulate a trimmed `(u, v)` domain — the unit square (or
@@ -449,7 +450,7 @@ function traceLoops(segs: readonly DirectedSeg[]): UvPoint[][] | null {
                 for (const i of options) {
                     const o = segs[i];
                     const dout = [o.q[0] - o.p[0], o.q[1] - o.p[1]];
-                    const turn = Math.atan2(
+                    const turn = libm.atan2(
                         din[0] * dout[1] - din[1] * dout[0],
                         din[0] * dout[0] + din[1] * dout[1],
                     );

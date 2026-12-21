@@ -21,6 +21,7 @@ import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
 import { apexCapPlan, capPlan, railFrame, unwrap, uvCrossings, windingOf } from './paperCap';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 const FORMAT_VERSION = '2026-05-06';
 /** The most a face's rails turn about its axis (nine tenths of a turn); a wider part goes as strips. */
@@ -71,7 +72,7 @@ const project = (p: V3, s: Developable): V3 => {
     // Cone: nearest point on the generator through p's angle.
     const q = sub(p, s.apex), h = dot(q, s.axis), r: V3 = [q[0] - h * s.axis[0], q[1] - h * s.axis[1], q[2] - h * s.axis[2]];
     const l = len(r) || 1;
-    const g: V3 = [0, 1, 2].map((i) => Math.cos(s.halfAngle) * s.axis[i] + (Math.sin(s.halfAngle) * r[i]) / l) as V3;
+    const g: V3 = [0, 1, 2].map((i) => libm.cos(s.halfAngle) * s.axis[i] + (libm.sin(s.halfAngle) * r[i]) / l) as V3;
     const t = Math.max(0, dot(q, g));
     return [0, 1, 2].map((i) => s.apex[i] + t * g[i]) as V3;
 };
@@ -113,18 +114,18 @@ function toPolyline(r: V3, pts: V3[]): number {
 function railPlan(pts: V3[], s: Developable & { kind: 'cylinder' | 'cone' }, k: number, holes: V3[][] = []): { uv: V2[]; holeUv: V2[][]; surface: object; host: object; S: (uv: V2) => V3 } | string {
     const a = s.axis, e1 = unit(cross(a, Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = cross(a, e1);
     const base = s.kind === 'cylinder' ? s.center : s.apex;
-    const sa = s.kind === 'cone' ? Math.sin(s.halfAngle) : 0, ca = s.kind === 'cone' ? Math.cos(s.halfAngle) : 1;
+    const sa = s.kind === 'cone' ? libm.sin(s.halfAngle) : 0, ca = s.kind === 'cone' ? libm.cos(s.halfAngle) : 1;
     let prev = 0;
     const tg = pts.map((p, i): V2 => {
         const q = sub(p, base);
-        let t = Math.atan2(dot(q, e2), dot(q, e1));
+        let t = libm.atan2(dot(q, e2), dot(q, e1));
         if (i > 0) { while (t - prev > Math.PI) t -= 2 * Math.PI; while (prev - t > Math.PI) t += 2 * Math.PI; }
         prev = t;
         return [t, s.kind === 'cylinder' ? dot(q, a) : len(q)];
     });
     // Winding about the axis: a loop that goes round it is a band, not a disc.
     let w = tg[tg.length - 1][0] - tg[0][0];
-    { const t = Math.atan2(dot(sub(pts[0], base), e2), dot(sub(pts[0], base), e1)); let x = t; while (x - tg[tg.length - 1][0] > Math.PI) x -= 2 * Math.PI; while (tg[tg.length - 1][0] - x > Math.PI) x += 2 * Math.PI; w = x - tg[0][0]; }
+    { const t = libm.atan2(dot(sub(pts[0], base), e2), dot(sub(pts[0], base), e1)); let x = t; while (x - tg[tg.length - 1][0] > Math.PI) x -= 2 * Math.PI; while (tg[tg.length - 1][0] - x > Math.PI) x += 2 * Math.PI; w = x - tg[0][0]; }
     if (Math.abs(w) > 1) return 'it wraps round its axis';
     // A hole lies inside the outline: its angles are taken on the branch nearest the outline's middle, then unwrapped along it.
     const mid = (Math.min(...tg.map((x) => x[0])) + Math.max(...tg.map((x) => x[0]))) / 2;
@@ -132,7 +133,7 @@ function railPlan(pts: V3[], s: Developable & { kind: 'cylinder' | 'cone' }, k: 
         let prev = mid;
         return h.map((p): V2 => {
             const q = sub(p, base);
-            let t = Math.atan2(dot(q, e2), dot(q, e1));
+            let t = libm.atan2(dot(q, e2), dot(q, e1));
             while (t - prev > Math.PI) t -= 2 * Math.PI; while (prev - t > Math.PI) t += 2 * Math.PI;
             prev = t;
             return [t, s.kind === 'cylinder' ? dot(q, a) : len(q)];
@@ -151,7 +152,7 @@ function railPlan(pts: V3[], s: Developable & { kind: 'cylinder' | 'cone' }, k: 
     const raw = tg.map(([t, g]): V2 => [(t - (tMin - tPad)) / sweep, (g - g0) / (g1 - g0)]);
     const flip = area(raw) < 0;
     const tStart = flip ? tMax + tPad : tMin - tPad, n: V3 = flip ? [-a[0], -a[1], -a[2]] : a;
-    const ref: V3 = [0, 1, 2].map((i) => Math.cos(tStart) * e1[i] + Math.sin(tStart) * e2[i]) as V3;
+    const ref: V3 = [0, 1, 2].map((i) => libm.cos(tStart) * e1[i] + libm.sin(tStart) * e2[i]) as V3;
     const bi = cross(n, ref);
     const toUv = ([t, g]: V2): V2 => [(flip ? tStart - t : t - tStart) / sweep, (g - g0) / (g1 - g0)];
     const uv = tg.map(toUv), holeUv = holeTg.map((h) => h.map(toUv));
@@ -160,7 +161,7 @@ function railPlan(pts: V3[], s: Developable & { kind: 'cylinder' | 'cone' }, k: 
     const railA = rail(g0), railB = rail(g1);
     const S = ([u, v]: V2): V3 => {
         const th = u * sweep, g = g0 + v * (g1 - g0), c = center(g), r = radius(g);
-        return [0, 1, 2].map((i) => (c[i] + r * (Math.cos(th) * ref[i] + Math.sin(th) * bi[i])) * k) as V3;
+        return [0, 1, 2].map((i) => (c[i] + r * (libm.cos(th) * ref[i] + libm.sin(th) * bi[i])) * k) as V3;
     };
     return { uv, holeUv, surface: { kind: 'trimmed-rail', railA, railB, sourceKind: 'ruled' }, host: { railA, railB }, S };
 }

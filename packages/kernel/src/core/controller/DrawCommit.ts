@@ -19,6 +19,7 @@ import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { CHECK_LOCAL_READS, halfEdgesNearBox, verticesNearBox } from '../half-edge/LocalReach';
 import { sketchDrawCurve } from '../arrangement/ArrangementFaceSync';
 import { toleranceForCrossingOffArc } from '../half-edge/MeshCurvedEdges';
+import * as libm from '../math/fdlibm';
 
 /**
  * Resolve a drawing tool's point (active-Context local frame) to a mesh
@@ -210,8 +211,8 @@ function circleArcs(mesh: HalfEdgeMesh, center: Vector3, radius: number, normal:
     const u = new Vector3().crossVectors(seed, normal).normalize();
     const w = new Vector3().crossVectors(normal, u).normalize();
     const at = (t: number) => center.clone()
-        .addScaledVector(u, radius * Math.cos(t))
-        .addScaledVector(w, radius * Math.sin(t));
+        .addScaledVector(u, radius * libm.cos(t))
+        .addScaledVector(w, radius * libm.sin(t));
     const ARCS = 3;
     const step = (2 * Math.PI) / ARCS;
     const verts = Array.from({ length: ARCS }, (_, i) => resolveDrawVertex(mesh, at(i * step)));

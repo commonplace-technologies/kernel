@@ -17,6 +17,17 @@ const hypotCall = (n) => ({
 })
 const HYPOT = [hypotCall(2), hypotCall(3)]
 
+// Math.sin, cos, atan2 and the other transcendental functions are rounded
+// however each engine likes: Safari's and Chrome's engines disagree in the
+// last bit on about 9% of the kernel's calls, enough to change a Boolean's
+// answer. The kernel calls its own (packages/kernel/src/core/math/fdlibm.ts),
+// the same to the bit in every engine.
+const LIBM_NAMES = ['sin', 'cos', 'tan', 'atan2', 'atan', 'asin', 'acos', 'cbrt', 'exp', 'expm1', 'log', 'log1p', 'log2', 'log10', 'sinh', 'cosh', 'asinh']
+const LIBM = [{
+  selector: `MemberExpression[object.name="Math"][property.name=/^(${LIBM_NAMES.join('|')})$/]`,
+  message: 'Use libm from packages/kernel/src/core/math/fdlibm.ts (the step-support entry\'s `libm` beside the kernel): the engine rounds Math.sin, cos, atan2 and the rest its own way, so another browser can decide differently.',
+}]
+
 export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/testbed/generated', 'vendor']), {
   files: ['**/*.{ts,tsx}'],
   extends: [
@@ -57,6 +68,12 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
     'no-restricted-syntax': ['error', ...HYPOT],
   },
 }, {
+  files: ['packages/kernel/src/**/*.ts', 'packages/kernel-{step,ifc,fold,stl,dxf,civil}/src/**/*.ts'],
+  ignores: ['**/*.test.ts', '**/*.testutil.ts', '**/*.bench.ts', '**/tests/**'],
+  rules: {
+    'no-restricted-syntax': ['error', ...HYPOT, ...LIBM],
+  },
+}, {
   files: [
     'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts',
     'packages/kernel/src/core/arrangement/ArrangementErase.ts',
@@ -71,6 +88,6 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
     'no-restricted-syntax': ['error', {
       selector: 'Program > VariableDeclaration[kind="let"], Program > ExportNamedDeclaration > VariableDeclaration[kind="let"]',
       message: 'No module-scope state in the draw router; pass it in a DrawSession.',
-    }, ...HYPOT],
+    }, ...HYPOT, ...LIBM],
   },
 }])

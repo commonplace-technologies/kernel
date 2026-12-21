@@ -16,6 +16,7 @@ import { projectTo, type Developable } from './paperSurface';
 import { vtx, type MeshTopology } from './paperMesh';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface FlatPiece {
@@ -49,20 +50,20 @@ function developer(s: Developable): { at: (p: V3) => V2; flat: (q: V2) => V2; pe
     if (s.kind === 'cylinder') {
         const r = s.radius;
         return {
-            at: (p) => { const q = sub(p, s.center); return [Math.atan2(dot(q, e2), dot(q, e1)), dot(q, s.axis)]; },
+            at: (p) => { const q = sub(p, s.center); return [libm.atan2(dot(q, e2), dot(q, e1)), dot(q, s.axis)]; },
             flat: ([t, h]) => [r * t, h],
             period: 2 * Math.PI,
         };
     }
-    const sa = Math.sin(s.halfAngle), ca = Math.cos(s.halfAngle);
+    const sa = libm.sin(s.halfAngle), ca = libm.cos(s.halfAngle);
     return {
         at: (p) => {
             const q = sub(p, s.apex), h = dot(q, s.axis);
             const x = dot(q, e1), y = dot(q, e2);
             // Distance from the apex along the generator through p's foot on the cone.
-            return [Math.atan2(y, x), Math.max(0, h * ca + hypot2(x, y) * sa)];
+            return [libm.atan2(y, x), Math.max(0, h * ca + hypot2(x, y) * sa)];
         },
-        flat: ([t, d]) => [d * Math.cos(t * sa), d * Math.sin(t * sa)],
+        flat: ([t, d]) => [d * libm.cos(t * sa), d * libm.sin(t * sa)],
         period: 2 * Math.PI,
     };
 }
@@ -85,7 +86,7 @@ export function wrapSlit(top: MeshTopology, tris: number[], s: Developable): { a
     const u = unroll(top, tris, s);
     if (u.cutAt === undefined) return undefined;
     const e1 = perp(s.axis), e2 = cross(s.axis, e1);
-    const d: V3 = [0, 1, 2].map((k) => Math.cos(u.cutAt!) * e1[k] + Math.sin(u.cutAt!) * e2[k]) as V3;
+    const d: V3 = [0, 1, 2].map((k) => libm.cos(u.cutAt!) * e1[k] + libm.sin(u.cutAt!) * e2[k]) as V3;
     return { angle: u.cutAt, o: s.kind === 'cylinder' ? s.center : s.apex, d, n: cross(s.axis, d) };
 }
 

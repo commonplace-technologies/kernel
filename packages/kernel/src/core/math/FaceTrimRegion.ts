@@ -34,6 +34,7 @@ import { TOLERANCES } from './KernelTolerances';
 import { narrowSignChange } from './SignChangeRoot';
 import { ANGULAR_RESOLUTION, FLOAT64_EPSILON } from './tolerances/basis';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 /**
  * A point of the face's 2D domain.
@@ -109,7 +110,7 @@ function g2(q: Implicit2, x: number, y: number): number {
 
 function arcPoint(p: { c: P2; r: number; a0: number; sweep: number }, s: number): P2 {
     const th = p.a0 + s * p.sweep;
-    return [p.c[0] + p.r * Math.cos(th), p.c[1] + p.r * Math.sin(th)];
+    return [p.c[0] + p.r * libm.cos(th), p.c[1] + p.r * libm.sin(th)];
 }
 
 /**
@@ -203,7 +204,7 @@ function arcRootsInto(p: Extract<Piece2, { kind: 'arc' }>, q: Implicit2): number
     }
     const rho = hypot2(al, be);
     if (!(rho > 0) || Math.abs(ka) > rho) return 0;
-    const phi = Math.atan2(be, al), d = Math.acos(-ka / rho);
+    const phi = libm.atan2(be, al), d = libm.acos(-ka / rho);
     let n = anglesToParamsInto(p.a0, p.sweep, phi + d, 0);
     n = anglesToParamsInto(p.a0, p.sweep, phi - d, n);
     // Insertion sort: a handful of roots.
@@ -302,7 +303,7 @@ function pieceAt(p: Exclude<Piece2, { kind: 'fn' }>, s: number, q: Implicit2): v
         x = p.a[0] + s * (p.b[0] - p.a[0]); y = p.a[1] + s * (p.b[1] - p.a[1]);
     } else if (p.kind === 'arc') {
         const th = p.a0 + s * p.sweep;
-        x = p.c[0] + p.r * Math.cos(th); y = p.c[1] + p.r * Math.sin(th);
+        x = p.c[0] + p.r * libm.cos(th); y = p.c[1] + p.r * libm.sin(th);
     } else {
         const pt = bezPoint(p.h, s);
         x = pt[0]; y = pt[1];
@@ -645,8 +646,8 @@ function pieceBounds(p: Piece2): PieceBounds | null {
         // The circle's own points at the sweep's ends too: a vertex may
         // stand off the circle, and the arc between is read on it.
         for (const th of [p.a0, p.a0 + p.sweep]) {
-            xs.push(p.c[0] + p.r * Math.cos(th));
-            ys.push(p.c[1] + p.r * Math.sin(th));
+            xs.push(p.c[0] + p.r * libm.cos(th));
+            ys.push(p.c[1] + p.r * libm.sin(th));
         }
         for (let k = 0; k < 4; k++) {
             if (!sweepReaches(p.a0, p.sweep, (k * Math.PI) / 2)) continue;
@@ -974,7 +975,7 @@ export function regionCircleCrossings(r: Region, c: P2, radius: number): P2[] {
     for (const loop of [...(r.outer ? [r.outer] : []), ...r.holes]) {
         if (loop.kind === 'disc') {
             const ss = sampledTransitions(
-                (s) => [c[0] + radius * Math.cos(TWO_PI * s), c[1] + radius * Math.sin(TWO_PI * s)],
+                (s) => [c[0] + radius * libm.cos(TWO_PI * s), c[1] + radius * libm.sin(TWO_PI * s)],
                 (pt) => loop.inside(pt[0], pt[1]),
             );
             out.push(...ss);

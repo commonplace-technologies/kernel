@@ -20,6 +20,7 @@ import {
     type RevolutionReconciliation,
     type RevolutionRecord,
 } from './RevolutionRecord';
+import * as libm from '../math/fdlibm';
 
 /**
  * The similarity (rotation, uniform scale, translation) that takes `from`
@@ -168,7 +169,7 @@ function slidStation(
     if (i < 0) return null;
     const u = radial(before.get(rec.rings[j][i])!);
     const v = radial(pos[j][i]);
-    const delta = Math.atan2(a.dot(u.clone().cross(v)), u.dot(v));
+    const delta = libm.atan2(a.dot(u.clone().cross(v)), u.dot(v));
     const m = turn(rec.axis, delta);
     if (rec.rings[j].some((vid, k) => before.get(vid)!.clone().applyMatrix4(m).distanceTo(pos[j][k]) > tol)) return null;
     const angles = j === 0

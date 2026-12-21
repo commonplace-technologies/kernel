@@ -71,7 +71,7 @@ import {
     STEP_UV_GAP_REL, STEP_VERTEX_ON_CURVE_FLOOR, STEP_VERTEX_ON_CURVE_UNCERTAINTIES, STEP_OFF_SURFACE_FIT,
     STEP_FACETED_CAP_REL,
 } from '../../../math/tolerances/io';
-import { say, sentences } from '../../../messages/say';
+import { say, sentences } from '../../../messages/say'; import * as libm from '../../../math/fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 /** How far, as a fraction of its extent, a face's NURBS form reaches past the samples of a trim off the parameter lines. */
@@ -862,7 +862,7 @@ export class StepBrep {
         const traversed = first.rev ? Math.sign(-fa.sweepAngle) : Math.sign(fa.sweepAngle); // about fa.normal, as the point's loop runs it
         const y = vec.cross(fa.normal, fa.refAxis);
         const pt = vec.sub(this.vertices[T], fa.center);
-        const tAt = Math.atan2(vec.dot(pt, y), vec.dot(pt, fa.refAxis));
+        const tAt = libm.atan2(vec.dot(pt, y), vec.dot(pt, fa.refAxis));
         let arc: ImportShellArc = { center: fa.center, normal: fa.normal, refAxis: fa.refAxis, radius: fa.radius, startAngle: tAt, sweepAngle: TWO_PI };
         const pointRev = traversed < 0;
         const frame = { o: arc.center, x: arc.refAxis, y, z: arc.normal };
@@ -923,7 +923,7 @@ export class StepBrep {
         const at = (r: ShellTrim, f: number): Vec3 => {
             const a = this.edges[r.edge].arc!, u = r.rev ? 1 - f : f, th = a.startAngle + u * a.sweepAngle;
             const y = vec.cross(a.normal, a.refAxis);
-            return vec.add(vec.add(a.center, vec.mul(a.refAxis, a.radius * Math.cos(th))), vec.mul(y, (a.minor ?? a.radius) * Math.sin(th)));
+            return vec.add(vec.add(a.center, vec.mul(a.refAxis, a.radius * libm.cos(th))), vec.mul(y, (a.minor ?? a.radius) * libm.sin(th)));
         };
         // A whole ellipse runs whichever way round its faces walk it (the kernel reads that from them, not from the use): either pairing.
         const paired = (back: boolean) => {
@@ -1052,7 +1052,7 @@ export class StepBrep {
             if (s.periodicM) span = up ? ((span % TWO_PI) + TWO_PI) % TWO_PI : -(((-span % TWO_PI) + TWO_PI) % TWO_PI);
             if (!(Math.abs(span) > 0) || (span > 0) !== up) return null;
             const f = s.frame;
-            const radial = vec.add(vec.mul(f.x, Math.cos(theta)), vec.mul(f.y, Math.sin(theta)));
+            const radial = vec.add(vec.mul(f.x, libm.cos(theta)), vec.mul(f.y, libm.sin(theta)));
             const center = vec.add(f.o, vec.mul(radial, s.meridian.rc));
             const normal = vec.cross(radial, f.z);
             const r = s.meridian.a;

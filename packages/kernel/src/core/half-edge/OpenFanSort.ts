@@ -18,6 +18,7 @@ import { editLane } from './EditLane';
 import { compareByAtan2 } from '../math/ExactAngularOrder';
 import type { Face, HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { ccwAngleAbout, computeTangentBasis, isFanCoplanar, labeledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
+import * as libm from '../math/fdlibm';
 
 /**
  * The edge `linkEdgePairAtVertex` is adding at a vertex and the face it
@@ -359,7 +360,7 @@ export function tryOpenBoundaryFanSort(
     const { tangentU, tangentV } = computeTangentBasis(mesh, v, edges);
     const angleOf = (edge: HalfEdge): number => {
         const vec = outgoingEdgeDirection(mesh, v, edge);
-        return Math.atan2(vec.dot(tangentV), vec.dot(tangentU));
+        return libm.atan2(vec.dot(tangentV), vec.dot(tangentU));
     };
     // The orders are exact (`FanAngularOrder.ts`); `angleOf` serves
     // only the banded sector test of a shallow wire below.

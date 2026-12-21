@@ -29,6 +29,7 @@ import { getPlanarityRel } from '../half-edge/useExactTopology';
 import { wallFollowingCutter } from './OffsetWallCutter';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * Translate every vertex in `vertices` by `shear` (ADR-095 amendment 2026-09-26).
@@ -316,7 +317,7 @@ export function leaningWallFarCorners(host: HalfEdgeMesh, face: Face, corners: r
     const edges = host.getFaceEdges(face, 'outer');
     const n = corners.length;
     if (edges.length !== n || n < 3) return null;
-    const fold = Math.sin(getPlanarityRel());
+    const fold = libm.sin(getPlanarityRel());
     const walls: Vector3[] = [];
     let leans = false;
     for (let i = 0; i < n; i++) {

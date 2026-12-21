@@ -52,6 +52,7 @@ export default defineConfig({
             'tests/test-setup/arrangementFill.ts',
             // Plan 080 P0: `scripts/arrangement/engine-tally.mjs`.
             ...(process.env.ENGINE_TALLY_OUT ? ['tests/test-setup/engineTally.ts'] : []),
+            ...(process.env.KERNEL_LIBM_NOISE ? ['tests/test-setup/libmNoise.ts'] : []),
         ],
     },
 });

@@ -87,6 +87,7 @@ import { deviationOf, renderDeviationFor, surfaceTrimSize } from './RenderDeviat
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { copyCurveRecord } from './EdgeCurveCopy';
 import type { WritableRecord } from '../math/Writable';
+import * as libm from '../math/fdlibm';
 
 /**
  * Candidate rulings for the pillar. A power of two, so `Δu = k₀/cells` is
@@ -478,7 +479,7 @@ function angleOnArc(arc: ArcCurve | EllipseCurve, p: Vector3): number {
     if (arc.type === 'ellipse') return pointToEllipseAngle(arc, p);
     const d = p.clone().sub(arc.center);
     const bin = new Vector3().crossVectors(arc.normal, arc.refAxis);
-    return Math.atan2(d.dot(bin), d.dot(arc.refAxis));
+    return libm.atan2(d.dot(bin), d.dot(arc.refAxis));
 }
 
 /** A hosted `(u, v)` curve with `u ← u − Δu`, canonical on the band. */

@@ -37,6 +37,7 @@ import { bandSurfaceMap, layBand } from './StripSplit';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
 import { say, sentences } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * Options of {@link membranePattern}: the caller's choices.
@@ -152,7 +153,7 @@ function fade(x: number): number {
 }
 
 function extent(loop: readonly Vector2[], angle: number): { along: number; across: number } {
-    const c = Math.cos(angle), s = Math.sin(angle);
+    const c = libm.cos(angle), s = libm.sin(angle);
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
     for (const p of loop) {
         const a = p.x * c + p.y * s, b = -p.x * s + p.y * c;
@@ -212,10 +213,10 @@ function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions,
         const seed = layBand(S, a0, a1, 4);
         if (!seed) return refuse('cannot-lay-flat', sentences(say('membrane/cannot-lay-flat', { face: face.id, panel: k + 1 })));
         const band = relaxedBand((s, t) => S(a0 + s * (a1 - a0), t), seed.p, seed.q);
-        const warpAngle = Math.atan2(band.length.y, band.length.x);
+        const warpAngle = libm.atan2(band.length.y, band.length.x);
         // Compensate about the panel's center, in the warp's frame.
         const center = band.flat.reduce((acc, p) => acc.add(p), new Vector2()).divideScalar(band.flat.length);
-        const L = new Vector2(Math.cos(warpAngle), Math.sin(warpAngle));
+        const L = new Vector2(libm.cos(warpAngle), libm.sin(warpAngle));
         const W = new Vector2(-L.y, L.x);
         const flat = band.flat.map((p, v) => {
             const i = v % (band.cols + 1), j = Math.floor(v / (band.cols + 1));

@@ -16,6 +16,7 @@ import { curveTangentLeaving, bentTowardCenter, chartStepLeaving, isFreeformCurv
 import { lineFanNormal } from './DegeneracyErrors';
 import { ANGULAR_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
+import * as libm from '../math/fdlibm';
 
 /**
  * Unit direction in which `edge` leaves vertex `v` — the edge's
@@ -278,7 +279,7 @@ export function wireLiesInFacePlane(_mesh: HalfEdgeMesh, v: Vertex, w: HalfEdge,
 export function ccwAngleAbout(from: Vector3, to: Vector3, n: Vector3): number {
     const u = from.clone().addScaledVector(n, -from.dot(n)).normalize();
     const w = new Vector3().crossVectors(n, u);
-    const a = Math.atan2(to.dot(w), to.dot(u));
+    const a = libm.atan2(to.dot(w), to.dot(u));
     return a < 0 ? a + 2 * Math.PI : a;
 }
 

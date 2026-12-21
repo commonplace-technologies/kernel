@@ -19,6 +19,7 @@
  */
 import { civilRefusal, finite } from './refusal';
 import { say } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * The kinds of cant transition `IfcAlignmentCantSegment` names.
@@ -93,8 +94,8 @@ const SHAPES: Record<CantKind, (t: number) => number> = {
     LINEARTRANSITION: (t) => t,
     HELMERTCURVE: (t) => (t <= 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)),
     BLOSSCURVE: (t) => t * t * (3 - 2 * t),
-    COSINECURVE: (t) => (1 - Math.cos(Math.PI * t)) / 2,
-    SINECURVE: (t) => t - Math.sin(2 * Math.PI * t) / (2 * Math.PI),
+    COSINECURVE: (t) => (1 - libm.cos(Math.PI * t)) / 2,
+    SINECURVE: (t) => t - libm.sin(2 * Math.PI * t) / (2 * Math.PI),
     VIENNESEBEND: (t) => t * t * t * t * (35 + t * (-84 + t * (70 - 20 * t))),
 };
 

@@ -39,6 +39,7 @@ import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, RESOLUTION_REL } from '../ma
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
 import { say, sentences } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * Options of {@link fabricNet}: the caller's choices.
@@ -222,7 +223,7 @@ function cellShear(net: Net, i: number, j: number, di: number, dj: number): numb
     if (!c || !a || !b) return null;
     const u = a.at.clone().sub(c.at), v = b.at.clone().sub(c.at);
     const cos = u.dot(v) / Math.max(u.length() * v.length(), Number.MIN_VALUE);
-    return Math.abs(Math.PI / 2 - Math.acos(Math.max(-1, Math.min(1, cos))));
+    return Math.abs(Math.PI / 2 - libm.acos(Math.max(-1, Math.min(1, cos))));
 }
 
 function inReach(uv: Vector2): boolean {

@@ -53,6 +53,7 @@ import { curvePoint, reverseCurve, type Curve2D } from '../arrangement/Curve2D';
 import { curveTo2D, liftCurve } from '../arrangement/CurveFrame';
 import type { Pt } from '../arrangement/predicates';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * A plane: a point on it, its unit normal, and two unit axes in it (`u × v = normal`).
@@ -244,7 +245,7 @@ function circularThrough(plane: FlatPlane, pts: readonly Vector3[], tol: number)
     for (const p of pts) {
         const q = p.clone().sub(arc.center);
         if (Math.abs(q.length() - arc.radius) > tol) return null;
-        let t = sense * Math.atan2(q.dot(bin), q.dot(arc.refAxis));
+        let t = sense * libm.atan2(q.dot(bin), q.dot(arc.refAxis));
         if (t < -slack) t += 2 * Math.PI;
         if (t < last - slack || t > Math.abs(arc.sweepAngle) + slack) return null;
         last = t;

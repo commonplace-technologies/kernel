@@ -6,6 +6,7 @@
 import type { Matrix3Tuple, SameKind, Vector2Like } from './likeTypes';
 import type { Matrix4 } from './Matrix4';
 import type { Vector3 } from './Vector3';
+import * as libm from '../fdlibm';
 /**
  * Represents a 3x3 matrix.
  *
@@ -343,8 +344,8 @@ export class Matrix3 {
      */
 
     setUvTransform(tx: number, ty: number, sx: number, sy: number, rotation: number, cx: number, cy: number): this {
-        const c = Math.cos(rotation);
-        const s = Math.sin(rotation);
+        const c = libm.cos(rotation);
+        const s = libm.sin(rotation);
         this.set(sx * c, sx * s, -sx * (c * cx + s * cy) + cx + tx, -sy * s, sy * c, -sy * (-s * cx + c * cy) + cy + ty, 0, 0, 1);
         return this;
     }
@@ -423,8 +424,8 @@ export class Matrix3 {
 
     makeRotation(theta: number): this {
         // counterclockwise
-        const c = Math.cos(theta);
-        const s = Math.sin(theta);
+        const c = libm.cos(theta);
+        const s = libm.sin(theta);
         this.set(c, -s, 0, s, c, 0, 0, 0, 1);
         return this;
     }

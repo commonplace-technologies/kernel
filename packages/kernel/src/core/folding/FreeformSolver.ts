@@ -23,6 +23,7 @@ import type { FoldSheet } from './FoldSheet';
 import { newtonStepRows, projectRows, type RowPatternCache, type SparseRow } from '../solve/SparseRows';
 import { FOLD_CLOSURE, FOLD_CONTACT_GAP, FREEFORM_STALL_REL } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * The longest drag step, as a fraction of the sheet's size: short enough
@@ -216,7 +217,7 @@ class Constraints {
             const c = cross(u, w);
             const sinL = hypot3(c[0], c[1], c[2]);
             const cosL = u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
-            const t = Math.atan2(sinL, cosL);
+            const t = libm.atan2(sinL, cosL);
             const sign = s.reflex ? -1 : 1;
             theta.push(s.reflex ? 2 * Math.PI - t : t);
             // dθ/du = −(component of w across u, unit) / |u|, likewise for w.

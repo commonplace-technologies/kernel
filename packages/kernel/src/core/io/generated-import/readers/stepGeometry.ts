@@ -12,6 +12,7 @@ import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { hypot3 } from '../../../math/hypot';
 import type { FaceSource } from '../../../half-edge/FaceSource';
 import { say, sentences } from '../../../messages/say';
+import * as libm from '../../../math/fdlibm';
 
 /**
  * How deep a curve's basis may nest (a `TRIMMED_CURVE` of a `SURFACE_CURVE`
@@ -353,7 +354,7 @@ export function conic(f: Frame, a: number, b: number): ImportNurbsCurve {
  */
 export function conicParam(f: Frame, a: number, b: number, p: Vec3): number {
     const d = vec.sub(p, f.o);
-    let theta = Math.atan2(dot(d, f.y) / b, dot(d, f.x) / a);
+    let theta = libm.atan2(dot(d, f.y) / b, dot(d, f.x) / a);
     if (theta < 0) theta += 2 * Math.PI;
     const q = Math.min(3, Math.floor(theta / (Math.PI / 2)));
     const phi = theta - q * (Math.PI / 2);
@@ -361,7 +362,7 @@ export function conicParam(f: Frame, a: number, b: number, p: Vec3): number {
     const w = Math.SQRT1_2;
     const angle = (t: number) => {
         const b0 = (1 - t) * (1 - t), b1 = 2 * t * (1 - t) * w, b2 = t * t;
-        return Math.atan2((b1 + b2) / (b0 + b1 + b2), (b0 + b1) / (b0 + b1 + b2));
+        return libm.atan2((b1 + b2) / (b0 + b1 + b2), (b0 + b1) / (b0 + b1 + b2));
     };
     let lo = 0, hi = 1;
     for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (angle(m) < phi) lo = m; else hi = m; }

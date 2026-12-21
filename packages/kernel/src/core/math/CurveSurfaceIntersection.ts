@@ -124,7 +124,7 @@ import { TINY } from './tolerances/basis';
 import { BOOLEAN_BAND_COORDINATE_REL } from './tolerances/halfEdge';
 import { renderDeviationFor, surfaceTrimSize } from '../half-edge/RenderDeviation';
 import { isSurfaceBorne } from '../half-edge/CurveCarrier';
-import { gridOfSurface } from '../half-edge/GridCarrier';
+import { gridOfSurface } from '../half-edge/GridCarrier'; import * as libm from './fdlibm';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -391,7 +391,7 @@ function planeLoop(start: HalfEdge, f: PlaneModel): Loop2 | null {
                 const s2 = toFrame(f, start3);
                 pieces.push({
                     kind: 'arc', c: c2, r: c.radius,
-                    a0: Math.atan2(s2[1] - c2[1], s2[0] - c2[0]),
+                    a0: libm.atan2(s2[1] - c2[1], s2[0] - c2[0]),
                     sweep: s * c.sweepAngle * (fwd ? 1 : -1), a, b,
                 });
                 continue;
@@ -531,9 +531,9 @@ function uvLoop(start: HalfEdge, h: UvHost): Loop2 | null {
             const uc = c.uvCurve;
             if (uc.type === 'uv-line') { pieces.push({ kind: 'seg', a, b }); continue; }
             if (uc.type === 'uv-arc') {
-                const sp: P2 = [uc.center[0] + uc.radius * Math.cos(uc.startAngle), uc.center[1] + uc.radius * Math.sin(uc.startAngle)];
+                const sp: P2 = [uc.center[0] + uc.radius * libm.cos(uc.startAngle), uc.center[1] + uc.radius * libm.sin(uc.startAngle)];
                 const e = uc.startAngle + uc.sweepAngle;
-                const ep: P2 = [uc.center[0] + uc.radius * Math.cos(e), uc.center[1] + uc.radius * Math.sin(e)];
+                const ep: P2 = [uc.center[0] + uc.radius * libm.cos(e), uc.center[1] + uc.radius * libm.sin(e)];
                 const dist = (p: P2, q: P2) => Math.hypot(p[0] - q[0], p[1] - q[1]); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
                 const shiftOf = (p: P2) => (h.closed ? Math.round(a[0] - p[0]) : 0);
                 const fwd = dist([sp[0] + shiftOf(sp), sp[1]], a) <= dist([ep[0] + shiftOf(ep), ep[1]], a);
@@ -1035,7 +1035,7 @@ function solveQuadric(pc: PreparedCurve, m: FaceModel, tol: number, scale: numbe
         const A = rails.railA as ArcCurve;
         const bin = new Vector3().crossVectors(A.normal, A.refAxis);
         const rel = P.clone().sub(A.center);
-        const u = arcParamOfAngle(A, Math.atan2(rel.dot(bin), rel.dot(A.refAxis)));
+        const u = arcParamOfAngle(A, libm.atan2(rel.dot(bin), rel.dot(A.refAxis)));
         if (u === null) continue;
         const p = polish(pc, surf, Math.min(1, Math.max(0, root.t)), u, Math.min(1, Math.max(0, v)), tol, scale);
         // The quadric's reading of (u, v) did not land on the rail pair:
@@ -1141,7 +1141,7 @@ function trimOverlap(o: RawOverlap, pc: PreparedCurve, m: FaceModel): Array<{ s0
         const cuts: number[] = [];
         for (const q of pts) {
             const P = f.origin.clone().addScaledVector(f.e1, q[0]).addScaledVector(f.e2, q[1]).sub(arc.center);
-            const t = arcParamOfAngle(arc, Math.atan2(P.dot(bin), P.dot(arc.refAxis)));
+            const t = arcParamOfAngle(arc, libm.atan2(P.dot(bin), P.dot(arc.refAxis)));
             if (t !== null) cuts.push(t);
         }
         return splitStretch(o.s0, o.s1, cuts, inside);

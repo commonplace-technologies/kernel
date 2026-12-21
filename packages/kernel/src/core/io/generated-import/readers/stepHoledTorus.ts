@@ -30,6 +30,7 @@ import { nurbsCurveDomain, nurbsCurvePoint, type ImportNurbsCurve } from '../imp
 import type { ShellEdgeCurve, ShellTrim } from './brepShell';
 import { vec } from './stepGeometry';
 import { conicArc, type RevolvedSurface } from './stepSurface';
+import * as libm from '../../../math/fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
@@ -134,7 +135,7 @@ export function holedTorusCut(s: RevolvedSurface, loops: readonly SampledLoop[],
     }
     const M = (i: number, j: number) => edgeBase + 4 + 2 * (i % 2) + (j % 2);
     for (const i of [0, 1]) for (const j of [0, 1]) {
-        const radial = vec.add(vec.mul(f.x, Math.cos(th[i])), vec.mul(f.y, Math.sin(th[i])));
+        const radial = vec.add(vec.mul(f.x, libm.cos(th[i])), vec.mul(f.y, libm.sin(th[i])));
         edges.push({ curve: arcCurve(vec.add(f.o, vec.mul(radial, md.rc)), radial, f.z, vec.cross(radial, f.z), md.a, mm[j], mm[j + 1] - mm[j]), from: V(i, j), to: V(i, j + 1) });
     }
     const run = (edge: number, rev: boolean): ShellTrim => {
@@ -173,7 +174,7 @@ export function holedSphereCut(s: RevolvedSurface, loops: readonly SampledLoop[]
         const first = p[0], last = p[p.length - 1];
         if (Math.abs(last[0] - first[0]) > Math.PI || Math.abs(last[1] - first[1]) > Math.PI) return null;
         // Clear of the poles, where θ says nothing: a hole round one is a band's end, read as one.
-        if (p.some(([, m]) => !(md.a * Math.cos(m) > 4 * tol))) return null;
+        if (p.some(([, m]) => !(md.a * libm.cos(m) > 4 * tol))) return null;
         let area = 0;
         for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; area += a[0] * b[1] - b[0] * a[1]; }
         if (!(area < 0)) return null;
@@ -186,7 +187,7 @@ export function holedSphereCut(s: RevolvedSurface, loops: readonly SampledLoop[]
     const vertices = [s.point(0, -Math.PI / 2), s.point(0, Math.PI / 2)];
     const south = vertexBase, north = vertexBase + 1;
     const edges: HoledTorusCut['edges'] = th.map((t) => {
-        const radial = vec.add(vec.mul(f.x, Math.cos(t)), vec.mul(f.y, Math.sin(t)));
+        const radial = vec.add(vec.mul(f.x, libm.cos(t)), vec.mul(f.y, libm.sin(t)));
         return { curve: arcCurve(f.o, radial, f.z, vec.cross(radial, f.z), md.a, -Math.PI / 2, Math.PI), from: south, to: north };
     });
     const run = (i: number, rev: boolean): ShellTrim => ({ edge: edgeBase + (i % 2), rev, sv: rev ? north : south, ev: rev ? south : north });

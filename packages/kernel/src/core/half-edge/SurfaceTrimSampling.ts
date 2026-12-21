@@ -8,6 +8,7 @@ import { isIntrinsicCircleUV } from './EdgeCurve';
 import { uvCurveAt } from './CurveCarrier';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { MAX_CURVE_SEGMENTS } from '../math/curveBudget';
+import * as libm from '../math/fdlibm';
 
 /**
  * ADR-026 Phase 3 — default sample count along a `uv-line` SurfaceTrim
@@ -76,7 +77,7 @@ export function surfaceTrimSampleCount(
     // The radius is in the normalized (u, v) square: dimensionless.
     if (r < UNIT_ZERO || sweep < UNIT_ZERO) return SURFACE_TRIM_UV_ARC_MIN_SAMPLES;
     const ratio = Math.min(1, Math.max(0, maxDeviation / r));
-    const anglePerSeg = 2 * Math.acos(1 - ratio);
+    const anglePerSeg = 2 * libm.acos(1 - ratio);
     if (!Number.isFinite(anglePerSeg) || anglePerSeg < PARAM_RESOLUTION) {
         return SURFACE_TRIM_UV_ARC_MIN_SAMPLES;
     }

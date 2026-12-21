@@ -41,7 +41,7 @@ import { editLane } from './EditLane';
 import { isByValueSurfaceBorne, uvCurveAt } from './CurveCarrier';
 import { sampleUVCurve, surfaceTrimSampleCount } from './SurfaceTrimSampling';
 import { boundedSegments } from '../math/curveBudget';
-import { MIN_RULED_RAIL_SAMPLES, straightRailsFlat } from './StraightRails';
+import { MIN_RULED_RAIL_SAMPLES, straightRailsFlat } from './StraightRails'; import * as libm from '../math/fdlibm';
 
 export { sampleUVCurve, surfaceTrimSampleCount };
 
@@ -746,7 +746,7 @@ export function tessellateHalfEdgeCount(
             if (!(maxDeviation > 0)) break;
             segments = maxDeviation >= c.radius
                 ? 1
-                : boundedSegments(Math.ceil(Math.abs(c.sweepAngle) / (2 * Math.acos(1 - maxDeviation / c.radius))));
+                : boundedSegments(Math.ceil(Math.abs(c.sweepAngle) / (2 * libm.acos(1 - maxDeviation / c.radius))));
             break;
         case 'ellipse':
             segments = ellipseSegmentCount(c, maxDeviation);

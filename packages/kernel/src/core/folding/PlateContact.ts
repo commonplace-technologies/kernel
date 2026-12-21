@@ -26,6 +26,7 @@ import { denseSheet } from './DenseSheet';
 import { creaseJoint, sheetPlate, type PlateBand, type PlatePanel, type SheetMaterial, type SheetPlateResult } from './SheetPlate';
 import { hypot3 } from '../math/hypot';
 import { shoelaceAreaUv as polygonArea } from '../math/PlanarPolygon';
+import * as libm from '../math/fdlibm';
 
 /**
  * Chords a band is drawn in for contact. A count, not a tolerance: a 90°
@@ -246,7 +247,7 @@ function slabsOverlap(A: Slab, B: Slab, gap: number, size: number): boolean {
 }
 
 /** Normals within the solver's flat angle of parallel put two plates in one layer. */
-const FLAT_COS = 1 - Math.cos(FOLD_FLAT_ANGLE);
+const FLAT_COS = 1 - libm.cos(FOLD_FLAT_ANGLE);
 
 /** Sutherland–Hodgman: `subject` clipped to the convex, counter-clockwise `clip`. */
 function clipConvex(subject: readonly [number, number][], clip: readonly [number, number][]): [number, number][] {
@@ -342,7 +343,7 @@ function atCrease(positions: Float64Array, crease: { start: number; end: number 
 /** A band's chords into `out`: its inner and outer faces and its two ends. */
 function writeBand(b: PlateBand, out: Float64Array): void {
     const at = (s: number, rho: number, phi: number): Vec3 =>
-        add(add(add(b.axisPoint, b.axis, s), b.inside, -Math.cos(phi) * rho), b.across, Math.sin(phi) * rho);
+        add(add(add(b.axisPoint, b.axis, s), b.inside, -libm.cos(phi) * rho), b.across, libm.sin(phi) * rho);
     let o = 0;
     const put = (p: Vec3, q: Vec3, r: Vec3) => {
         out.set(p, o); out.set(q, o + 3); out.set(r, o + 6);

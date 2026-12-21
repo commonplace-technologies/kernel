@@ -50,6 +50,7 @@ import {
     type GeodesicSurface,
     type RailJet,
 } from '../math/GeodesicCircle';
+import * as libm from '../math/fdlibm';
 
 // ─── Rail jets ──────────────────────────────────────────────────
 
@@ -59,7 +60,7 @@ function arcJet(arc: ArcCurve): RailJet {
     const bin = new Vector3().crossVectors(arc.normal, arc.refAxis);
     return (u, out) => {
         const a = a0 + u * sw;
-        const cs = Math.cos(a), sn = Math.sin(a);
+        const cs = libm.cos(a), sn = libm.sin(a);
         out[0] = c.x + r * (cs * ref.x + sn * bin.x);
         out[1] = c.y + r * (cs * ref.y + sn * bin.y);
         out[2] = c.z + r * (cs * ref.z + sn * bin.z);

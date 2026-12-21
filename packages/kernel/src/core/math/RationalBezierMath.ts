@@ -55,6 +55,7 @@ import type { RationalBezierCubic } from '../half-edge/EdgeCurve';
 import { PARAM_RESOLUTION, UNIT_ZERO } from './tolerances/basis';
 import { VANISHING_FLOOR } from './tolerances/math';
 import { SingularRationalEvaluation } from '../half-edge/DegeneracyErrors';
+import * as libm from './fdlibm';
 
 // ─── Type ───────────────────────────────────────────────────────────
 
@@ -389,7 +390,7 @@ export function makeCircularArcAsRationalBezier(
         );
     }
     const halfSweep = sweepAngle * 0.5;
-    const cosHalf = Math.cos(halfSweep);
+    const cosHalf = libm.cos(halfSweep);
     // Quadratic rational Bezier in XY plane:
     //   P0 = (r, 0, 0)
     //   P1 = intersection of the tangent lines at P0 and P2.
@@ -399,8 +400,8 @@ export function makeCircularArcAsRationalBezier(
     //   P2 = (r·cos(sweep), r·sin(sweep), 0)
     //   weights = (1, cosHalf, 1)
     const P0 = new Vector3(radius, 0, 0);
-    const P1 = new Vector3(radius, radius * Math.tan(halfSweep), 0);
-    const P2 = new Vector3(radius * Math.cos(sweepAngle), radius * Math.sin(sweepAngle), 0);
+    const P1 = new Vector3(radius, radius * libm.tan(halfSweep), 0);
+    const P2 = new Vector3(radius * libm.cos(sweepAngle), radius * libm.sin(sweepAngle), 0);
     const quad: RationalBezierQuadratic = {
         type: 'rational-bezier-quadratic',
         controls: [P0, P1, P2],

@@ -16,6 +16,7 @@ import { mayBeFlat, openPaperSheetFaces, wholeMeshOf } from './ValidatorRuleScop
 import { LINEAR_REL, scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { ZERO_AREA_REL } from './DegeneracyRules';
 import { edgeTolerance, vertexTolerance } from './TouchBand';
+import * as libm from '../math/fdlibm';
 
 /**
  * Rule 20's reports, and the face pairs they name. `skip`: faces another
@@ -98,7 +99,7 @@ export function checkCoplanarFold(
     // The planarity band read as a bend: `rel` radians, so the dot is
     // bounded by its cosine (`-1 + rel` reported dihedrals under ~8.1°
     // as folds, found by a fuzz run; this, under ~0.57°).
-    const ANTIPARALLEL = -Math.cos(getPlanarityRel());
+    const ANTIPARALLEL = -libm.cos(getPlanarityRel());
     // A fold, not a wedge: the angle alone does not tell a face folded on
     // its neighbor from a real wedge thinner than the band (a push through
     // a thin slab of an STL leaves 0.1° wedges whose faces stand 0.017
@@ -144,7 +145,7 @@ export function checkCoplanarFold(
                 `Faces ${fa.id} and ${fb.id}: coplanar across half-edge ${id} but wound ` +
                     `in opposite directions (a zero-dihedral fold — one face covers the ` +
                     `other's side, e.g. the unbounded exterior of an open sheet; ` +
-                    `${(Math.acos(Math.max(-1, Math.min(1, -na.dot(nb)))) * 180 / Math.PI).toPrecision(2)}° from flat)`,
+                    `${(libm.acos(Math.max(-1, Math.min(1, -na.dot(nb)))) * 180 / Math.PI).toPrecision(2)}° from flat)`,
             );
         }
     }
@@ -163,7 +164,7 @@ function addArcCap(h: HalfEdge, out: Vector3): boolean {
     const from = h.twin.vertex.position;
     const forward = pointOnArc(c, 0).distanceToSquared(from) <= pointOnArc(c, 1).distanceToSquared(from);
     const theta = Math.abs(c.sweepAngle);
-    const twice = c.radius * c.radius * (theta - Math.sin(theta));
+    const twice = c.radius * c.radius * (theta - libm.sin(theta));
     const sign = Math.sign(c.sweepAngle) * (forward ? 1 : -1);
     out.addScaledVector(c.normal, (sign * twice) / c.normal.length());
     return true;

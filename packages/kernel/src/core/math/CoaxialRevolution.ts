@@ -26,6 +26,7 @@ import type { RailPairValue } from './RailPairEval';
 import { railPoint } from './RailPairScale';
 import { sphereTorusOf } from './SphereTorusForm';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 type P2 = [number, number];
 
@@ -107,7 +108,7 @@ export function revolutionCoords(m: FaceModel, tol: number): ((P: Vector3) => [n
     return (P) => {
         const w = P.clone().sub(A.center);
         // The angle from the rails' start, taken within half a turn of their middle.
-        const d = Math.atan2(w.dot(bin), w.dot(A.refAxis)) - A.startAngle - A.sweepAngle / 2;
+        const d = libm.atan2(w.dot(bin), w.dot(A.refAxis)) - A.startAngle - A.sweepAngle / 2;
         const u = (d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) / A.sweepAngle + 0.5;
         const a = railPoint(s.railA, u), ab = railPoint(s.railB, u).sub(a);
         const len2 = ab.lengthSq();

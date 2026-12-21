@@ -53,7 +53,7 @@ import { closedFormReadsInto } from './RailPairEvalInto';
 import { decidedBernsteinRoots, evalBernstein } from './BernsteinEval';
 import { netExtents } from './PatchNetExtents';
 import { homDeriv, homPoint, solve3 } from './HomBezierEval';
-import { boxesOverlap as boxesMeet } from './BoxPairs';
+import { boxesOverlap as boxesMeet } from './BoxPairs'; import * as libm from './fdlibm';
 export { netExtents };
 export { evalBernstein };
 
@@ -78,7 +78,7 @@ const MIN_WIDTH = TOLERANCES.curveSurfaceRootWidth;
 /** Degenerate-branch threshold of the closed forms. */
 const DEGENERATE_REL = TOLERANCES.curveSurfaceDegenerateRel;
 /** Central-difference step, relative to the domain: `∛ε`, the textbook optimum. */
-const FD_STEP = Math.cbrt(FLOAT64_EPSILON);
+const FD_STEP = libm.cbrt(FLOAT64_EPSILON);
 /** Interval budget of one root search. */
 const ROOT_BUDGET = 20000;
 /** First Levenberg–Marquardt damping. */
@@ -407,13 +407,13 @@ export function arcCurve(arc: ArcCurve): CurveEval {
     const at = (t: number) => {
         const a = arc.startAngle + t * arc.sweepAngle;
         return arc.center.clone()
-            .addScaledVector(arc.refAxis, arc.radius * Math.cos(a))
-            .addScaledVector(bin, arc.radius * Math.sin(a));
+            .addScaledVector(arc.refAxis, arc.radius * libm.cos(a))
+            .addScaledVector(bin, arc.radius * libm.sin(a));
     };
     const node = (t0: number, t1: number): CurveNode => {
         const a = at(t0), b = at(t1);
         const half = Math.abs((t1 - t0) * arc.sweepAngle) / 2;
-        const sag = arc.radius * (1 - Math.cos(half));
+        const sag = arc.radius * (1 - libm.cos(half));
         return {
             t0, t1, box: padBox(boxOfVectors([a, b]), sag),
             split: () => {
@@ -429,8 +429,8 @@ export function arcCurve(arc: ArcCurve): CurveEval {
         deriv: (t) => {
             const a = arc.startAngle + t * arc.sweepAngle;
             return new Vector3()
-                .addScaledVector(arc.refAxis, -Math.sin(a))
-                .addScaledVector(bin, Math.cos(a))
+                .addScaledVector(arc.refAxis, -libm.sin(a))
+                .addScaledVector(bin, libm.cos(a))
                 .multiplyScalar(arc.radius * arc.sweepAngle);
         },
         nodes: () => Array.from({ length: pieces }, (_, i) => node(i / pieces, (i + 1) / pieces)),
@@ -451,7 +451,7 @@ export function ellipseCurve(e: EllipseCurve): CurveEval {
     const a = ellipseMajorRadius(e);
     const node = (t0: number, t1: number): CurveNode => {
         const half = Math.abs((t1 - t0) * e.sweepAngle) / 2;
-        const sag = a * (1 - Math.cos(half));
+        const sag = a * (1 - libm.cos(half));
         return {
             t0, t1, box: padBox(boxOfVectors([pointOnEllipse(e, t0), pointOnEllipse(e, t1)]), sag),
             split: () => {
@@ -569,7 +569,7 @@ function railBox(c: RailCurveValue, u0: number, u1: number): Box3 {
     if (c.type === 'segment') return boxOfVectors([railPoint(c, u0), railPoint(c, u1)]);
     if (c.type === 'arc') {
         const half = Math.abs((u1 - u0) * c.sweepAngle) / 2;
-        const sag = c.radius * (1 - Math.cos(Math.min(half, Math.PI / 2)));
+        const sag = c.radius * (1 - libm.cos(Math.min(half, Math.PI / 2)));
         // Above a half turn the chord box is not enough; take the circle's box.
         if (half > Math.PI / 2) return padBox(boxOfVectors([c.center]), c.radius);
         return padBox(boxOfVectors([railPoint(c, u0), railPoint(c, u1)]), sag);
@@ -581,7 +581,7 @@ function railBox(c: RailCurveValue, u0: number, u1: number): Box3 {
         const a = ellipseMajorRadius(c);
         const half = Math.abs((u1 - u0) * c.sweepAngle) / 2;
         if (half > Math.PI / 2) return padBox(boxOfVectors([c.center]), a);
-        return padBox(boxOfVectors([railPoint(c, u0), railPoint(c, u1)]), a * (1 - Math.cos(half)));
+        return padBox(boxOfVectors([railPoint(c, u0), railPoint(c, u1)]), a * (1 - libm.cos(half)));
     }
     if (c.type === 'trim-rim' || c.type === 'patch-intersection') return sampledRailBox(c, u0, u1);
     return homBox(subBezier(c, u0, u1));
@@ -1062,13 +1062,13 @@ export function arcPlaneRoots(arc: ArcCurve, n: Vector3, d: number, tol: number)
     const rho = Math.hypot(a, b); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
     if (rho <= tol) return { roots: [], overlap: Math.abs(c) <= tol };
     if (Math.abs(c) > rho + tol) return { roots: [], overlap: false };
-    const phi = Math.atan2(b, a);
+    const phi = libm.atan2(b, a);
     const thetas: Array<{ th: number; touch: boolean }> = [];
     if (rho - Math.abs(c) <= tol) {
         // The circle reaches the plane only at its extreme point.
         thetas.push({ th: c < 0 ? phi : phi + Math.PI, touch: true });
     } else {
-        const al = Math.acos(-c / rho);
+        const al = libm.acos(-c / rho);
         thetas.push({ th: phi + al, touch: false }, { th: phi - al, touch: false });
     }
     const roots: CurveRoot[] = [];

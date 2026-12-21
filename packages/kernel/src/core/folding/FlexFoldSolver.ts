@@ -54,7 +54,7 @@ import { SlipContact } from './SlipContact';
 import { anchorsOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexStrainLimits } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
-import { hypot3 } from '../math/hypot';
+import { hypot3 } from '../math/hypot'; import * as libm from '../math/fdlibm';
 
 /**
  * Settings for {@link FlexFoldSolver}.
@@ -328,7 +328,7 @@ export class FlexFoldSolver {
             if (!theta) throw new RangeError('FlexFoldSolver: the grain lies across the ground panel, not along it.');
             for (let k = 0; k < so.length; k++) {
                 const L = layout[sPanel[k]], A = L.get(so[k])!, Bv = L.get(sp[k])!;
-                this.sampPsi[k] = theta[sPanel[k]] - Math.atan2(Bv[1] - A[1], Bv[0] - A[0]);
+                this.sampPsi[k] = theta[sPanel[k]] - libm.atan2(Bv[1] - A[1], Bv[0] - A[0]);
             }
         }
 
@@ -981,7 +981,7 @@ export class FlexFoldSolver {
      */
     private rawAngle(c: number): number {
         const [y, x] = this.angleParts(c, null);
-        return Math.atan2(y, x);
+        return libm.atan2(y, x);
     }
 
     /** The angle's gradient into `g`: {@link CS} slots (start, end, each side's four corners). */

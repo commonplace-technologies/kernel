@@ -1,3 +1,5 @@
+import * as libm from '../math/fdlibm';
+
 /**
  * ADR-135 D2 and D4 — the arithmetic of a bent plate: bend allowance,
  * setback, bend deduction, the DIN 6935 K-factor, the flat length of a
@@ -46,7 +48,7 @@ export function dinKFactor(radius: number, thickness: number): number {
     if (radius <= 0) return K_MAX;
     const ratio = radius / thickness;
     if (ratio >= DIN_RADIUS_RATIO_LIMIT) return K_MAX;
-    const k = 0.5 * (DIN_K_INTERCEPT + DIN_K_SLOPE * Math.log10(ratio));
+    const k = 0.5 * (DIN_K_INTERCEPT + DIN_K_SLOPE * libm.log10(ratio));
     return Math.min(K_MAX, Math.max(0, k));
 }
 
@@ -68,7 +70,7 @@ export function bendAllowance(theta: number, radius: number, thickness: number, 
  */
 export function setback(theta: number, radius: number, depth: number): number {
     const arm = radius + depth;
-    return arm === 0 ? 0 : arm * Math.tan(theta / 2);
+    return arm === 0 ? 0 : arm * libm.tan(theta / 2);
 }
 
 /**
@@ -104,8 +106,8 @@ export function insideDepth(side: SheetSide, thickness: number, foldSign: number
 export function bendOffset(theta: number, radius: number, thickness: number, kFactor: number, depth: number): [number, number] {
     if (theta === 0) return [0, 0];
     const ba = bendAllowance(theta, radius, thickness, kFactor);
-    const c = Math.cos(theta);
-    const s = Math.sin(theta);
+    const c = libm.cos(theta);
+    const s = libm.sin(theta);
     const px = -ba / 2;
     const pz = radius + depth;
     // (I − R)·p − R·(BA, 0), with R taking +x towards +z.

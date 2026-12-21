@@ -31,6 +31,7 @@ import { signedDistance, type FitSurface, type FitSurfaceType } from './stlSurfa
 import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { STL_FIT_ITERATIONS, STL_FIT_PROGRESS, STL_FIT_SAMPLE_POINTS } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
 
@@ -203,7 +204,7 @@ function estimate(type: Exclude<FitSurfaceType, 'plane'>, s: FitSample): FitSurf
             let angle = 0;
             for (const p of s.points) {
                 const q = sub(p, apex);
-                angle += Math.atan2(len(reject(q, axis)), dot(q, axis));
+                angle += libm.atan2(len(reject(q, axis)), dot(q, axis));
             }
             const semiAngle = angle / s.points.length;
             if (!(semiAngle > 0 && semiAngle < Math.PI / 2)) return null;
@@ -303,7 +304,7 @@ export function parameterize(s: FitSurface, levelWith?: readonly V3[]): Paramete
             row: (x, f, p, J, at) => {
                 const c = f as Extract<FitSurface, { type: 'cone' }>;
                 const { q, h, rho, out } = polar(p, c.apex, c.axis);
-                const co = Math.cos(c.semiAngle), si = Math.sin(c.semiAngle);
+                const co = libm.cos(c.semiAngle), si = libm.sin(c.semiAngle);
                 for (let i = 0; i < 3; i++) J[at + i] = -co * out[i] + si * c.axis[i];
                 const [du, dv] = t.slope(x[3], x[4], c.axis);
                 J[at + 3] = -co * h * dot(out, du) - si * dot(q, du);
@@ -361,7 +362,7 @@ export function parameterize(s: FitSurface, levelWith?: readonly V3[]): Paramete
             // there, not about the apex: a slender cone's apex stands far off its points, and a step that turns the
             // axis about the apex throws every point by its whole distance from it, so the fit crawls.
             const t = tilt(s.axis);
-            const ta0 = Math.tan(s.semiAngle);
+            const ta0 = libm.tan(s.semiAngle);
             const height = levelWith.reduce((sum, p) => sum + dot(sub(p, s.apex), s.axis), 0) / levelWith.length;
             const base = add(s.apex, scale(s.axis, height));
             const make = (x: number[]): FitSurface | null => {
@@ -369,7 +370,7 @@ export function parameterize(s: FitSurface, levelWith?: readonly V3[]): Paramete
                 if (!(a > 0 && a < Math.PI / 2) || !(x[2] >= 0)) return null;
                 const axis = t.at(x[3], x[4]);
                 const origin = add(base, add(scale(t.e1, x[0]), scale(t.e2, x[1])));
-                return { type: 'cone', apex: sub(origin, scale(axis, x[2] / Math.tan(a))), axis, semiAngle: a };
+                return { type: 'cone', apex: sub(origin, scale(axis, x[2] / libm.tan(a))), axis, semiAngle: a };
             };
             return {
                 x0: [0, 0, ta0 * height, 0, 0, s.semiAngle],
@@ -378,7 +379,7 @@ export function parameterize(s: FitSurface, levelWith?: readonly V3[]): Paramete
                     const c = f as Extract<FitSurface, { type: 'cone' }>;
                     const origin = add(base, add(scale(t.e1, x[0]), scale(t.e2, x[1])));
                     const { q, h, rho, out } = polar(p, origin, c.axis);
-                    const co = Math.cos(c.semiAngle), si = Math.sin(c.semiAngle), ta = si / co, R = x[2];
+                    const co = libm.cos(c.semiAngle), si = libm.sin(c.semiAngle), ta = si / co, R = x[2];
                     J[at] = (-dot(out, t.e1) + ta * dot(c.axis, t.e1)) * co;
                     J[at + 1] = (-dot(out, t.e2) + ta * dot(c.axis, t.e2)) * co;
                     J[at + 2] = -co;

@@ -30,6 +30,7 @@ import { PAPER_PROBE_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
 import type { Writable } from '../math/Writable';
 import { insideRingUv, shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
+import * as libm from '../math/fdlibm';
 
 /**
  * The layers a page's lines are drawn on: one per action a cutting
@@ -603,7 +604,7 @@ function alongText(
             const dx = (b[0] - a[0]) / l, dy = (b[1] - a[1]) / l;
             const off = size * 0.9 * side;
             const at: PagePoint = [a[0] + (b[0] - a[0]) * t - dy * off, a[1] + (b[1] - a[1]) * t + dx * off];
-            let angle = Math.atan2(dy, dx);
+            let angle = libm.atan2(dy, dx);
             if (angle > Math.PI / 2) angle -= Math.PI;
             if (angle <= -Math.PI / 2) angle += Math.PI;
             return { text, at, size, angle };

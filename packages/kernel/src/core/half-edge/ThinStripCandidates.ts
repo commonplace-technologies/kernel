@@ -10,6 +10,7 @@
  * @internal
  */
 import type { P2, Piece2, Region } from '../math/FaceTrimRegion';
+import * as libm from '../math/fdlibm';
 
 /** Points read off the loops at most; a longer loop is read at even steps. */
 const MAX_POINTS = 48;
@@ -19,7 +20,7 @@ function pieceMiddle(p: Piece2): P2 {
     if (p.kind === 'fn') return p.at(0.5);
     if (p.kind === 'arc') {
         const t = p.a0 + 0.5 * p.sweep;
-        return [p.c[0] + p.r * Math.cos(t), p.c[1] + p.r * Math.sin(t)];
+        return [p.c[0] + p.r * libm.cos(t), p.c[1] + p.r * libm.sin(t)];
     }
     return [0.5 * (p.a[0] + p.b[0]), 0.5 * (p.a[1] + p.b[1])];
 }

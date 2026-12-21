@@ -41,6 +41,7 @@
  */
 
 import { EXACT_RANGE_MAX, EXACT_RANGE_MIN } from './tolerances/math';
+import * as libm from './fdlibm';
 
 export { EXACT_RANGE_MAX, EXACT_RANGE_MIN };
 
@@ -71,7 +72,7 @@ export function allFinite(xs: readonly number[]): boolean {
 
 /** `⌊log₂ a⌋` for a finite `a > 0`, exactly (subnormals included). */
 function exponentOf(a: number): number {
-    let e = Math.floor(Math.log2(a));
+    let e = Math.floor(libm.log2(a));
     // `Math.log2` may round across a power of two; `2 ** e` is exact here.
     if (2 ** e > a) e--;
     else if (2 ** (e + 1) <= a) e++;
@@ -79,8 +80,8 @@ function exponentOf(a: number): number {
 }
 
 /** The binary exponents of the range's ends: `[2^BOTTOM, 2^TOP)` holds every nonzero coordinate after {@link rangeScale}. */
-const TOP = Math.log2(EXACT_RANGE_MAX);
-const BOTTOM = Math.log2(EXACT_RANGE_MIN);
+const TOP = libm.log2(EXACT_RANGE_MAX);
+const BOTTOM = libm.log2(EXACT_RANGE_MIN);
 
 /**
  * The power of two `k` that brings every nonzero coordinate of `xs` into

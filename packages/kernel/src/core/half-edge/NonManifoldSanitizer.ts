@@ -109,6 +109,7 @@ import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, isRingCorrupt
 import { collectVertexRing, isDetachedWire } from './VertexRing';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { outgoingEdgeDirection } from './FanGeometry';
+import * as libm from '../math/fdlibm';
 
 /**
  * Tagged identifier for each sanitizer rejection reason.
@@ -510,7 +511,7 @@ function leavesOnNoFace(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, faces: Set<un
         const a = corners[(i + 1) % corners.length].position.clone().sub(v.position);
         const b = corners[(i - 1 + corners.length) % corners.length].position.clone().sub(v.position);
         const turn = (x: Vector3): number => {
-            const t = Math.atan2(n.dot(a.clone().cross(x)), a.dot(x));
+            const t = libm.atan2(n.dot(a.clone().cross(x)), a.dot(x));
             return t < 0 ? t + 2 * Math.PI : t;
         };
         const at = turn(d);

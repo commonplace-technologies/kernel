@@ -55,6 +55,7 @@ import { RESIDUAL_REL } from './ScaleRelativeTolerance';
 import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { sliceRowEdge } from '../half-edge/RowEdge';
 import type { WritableRecord } from './Writable';
+import * as libm from './fdlibm';
 
 // Evaluation and projection live in `RailPairEval.ts` (eager, see its
 // header); re-exported so this module's callers are unchanged.
@@ -367,7 +368,7 @@ export function fitRailToSamples(
         const binormal = new Vector3().crossVectors(arc.normal, arc.refAxis);
         const angleOf = (p: Vector3): number => {
             const d = new Vector3().subVectors(p, arc.center);
-            return Math.atan2(d.dot(binormal), d.dot(arc.refAxis));
+            return libm.atan2(d.dot(binormal), d.dot(arc.refAxis));
         };
         const start = angleOf(samples[0]);
         const mag = Math.abs(arc.sweepAngle);

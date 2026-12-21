@@ -136,7 +136,7 @@ import {
     type FaceFaceIntersection, type FaceFaceMethod, type FaceFaceOverlap, type FaceIntersectionSolver,
     type FaceFaceCurvesOptions,
 } from './FaceIntersection';
-import { FLOAT64_EPSILON, PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis';
+import { FLOAT64_EPSILON, PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis'; import * as libm from './fdlibm';
 
 // ─── Constants ───────────────────────────────────────────────────────
 
@@ -150,7 +150,7 @@ const SEED_LEVELS = [8, 16, 32, 64];
 /** The largest trace step, as a fraction of the scale. */
 const STEP_FRACTION = 1 / 24;
 /** A trace step may turn the tangent by at most this (radians). */
-const MAX_TURN_COS = Math.cos(0.2);
+const MAX_TURN_COS = libm.cos(0.2);
 /** Steps per traced half-branch. */
 const STEP_BUDGET = 20000;
 /** Samples of a piece for the tangent flag and the clip guard. */

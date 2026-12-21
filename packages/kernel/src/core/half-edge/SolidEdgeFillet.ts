@@ -69,6 +69,7 @@ import { newFace } from './KernelJournal';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { hypot2 } from '../math/hypot';
 import { say, sentences } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * Why a solid-edge fillet was refused. Each is a row of the plan's §8.
@@ -359,7 +360,7 @@ export function readSolidFilletEdge(
     if (into1.clone().cross(into2).length() < TOLERANCES.tangentParallelism) {
         return refuse('flat-edge', sentences(say('fillet-edge#flat')));
     }
-    const alpha = Math.acos(Math.max(-1, Math.min(1, into1.dot(into2))));
+    const alpha = libm.acos(Math.max(-1, Math.min(1, into1.dot(into2))));
     const convex = into1.dot(plane2.normal) < 0;
 
     // The corners. In F1 the edge is entered along `h.prev` (X1 → A) and
@@ -418,7 +419,7 @@ export function readSolidFilletEdge(
             limit = Math.min(limit, far.position.distanceTo(end.corner.position) / slant);
         }
     }
-    const maxRadius = limit * inset * Math.tan(alpha / 2);
+    const maxRadius = limit * inset * libm.tan(alpha / 2);
 
     return {
         ok: true,
@@ -509,7 +510,7 @@ export function planSolidEdgeFillet(
     // the edge: an arc of no size whose ends a later move cannot follow
     // (fuzz hunt 34fae581e3: a radius of 3e-15 left by a first fillet's
     // full width).
-    if (radius / Math.tan(reading.alpha / 2) <= activeWeldTolerance()) {
+    if (radius / libm.tan(reading.alpha / 2) <= activeWeldTolerance()) {
         return refuse('invalid-radius', sentences(say('fillet-edge#radius-too-small')));
     }
     let plan: SolidFilletPlan;
@@ -537,8 +538,8 @@ export function planSolidEdgeFillet(
 /** The fillet's points at radius `r`, unchecked. */
 function geometryAt(reading: SolidEdgeReading, r: number): SolidFilletPlan {
     const { into1, into2, alpha, dir } = reading;
-    const setback = r / Math.tan(alpha / 2);
-    const toAxis = r / Math.sin(alpha / 2);
+    const setback = r / libm.tan(alpha / 2);
+    const toAxis = r / libm.sin(alpha / 2);
     const bisector = into1.clone().add(into2).normalize();
     const tangents = [] as unknown as [[Vector3, Vector3], [Vector3, Vector3]];
     const centers = [] as unknown as [Vector3, Vector3];
@@ -567,7 +568,7 @@ function geometryAt(reading: SolidEdgeReading, r: number): SolidFilletPlan {
         const u1 = c.clone().addScaledVector(into1, setback).sub(center0).divideScalar(r);
         const u2 = c.clone().addScaledVector(into2, setback).sub(center0).divideScalar(r);
         const w = dir.clone().cross(u1);
-        const sweep = Math.atan2(w.dot(u2), u1.dot(u2));
+        const sweep = libm.atan2(w.dot(u2), u1.dot(u2));
         const slide = (v: Vector3) => v.clone().addScaledVector(dir, -n.dot(v) / nd).multiplyScalar(r);
         tangents.push([p1, p2]);
         centers.push(center);
@@ -581,7 +582,7 @@ function sectionArc(center: Vector3, axis: Vector3, r: number, from: Vector3, to
     const refAxis = from.clone().sub(center).normalize();
     const binormal = axis.clone().cross(refAxis);
     const t = to.clone().sub(center);
-    const sweep = Math.atan2(t.dot(binormal), t.dot(refAxis));
+    const sweep = libm.atan2(t.dot(binormal), t.dot(refAxis));
     return normalizeArcBasis({
         type: 'arc',
         center: center.clone(),

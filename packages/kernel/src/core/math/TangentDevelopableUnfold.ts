@@ -84,6 +84,7 @@ import {
     type TangentDevelopableSurface,
 } from './TangentDevelopableMath';
 import { PARAM_RESOLUTION, UNIT_ZERO } from './tolerances/basis';
+import * as libm from './fdlibm';
 
 // ─────────────────────────────────────────────────────────────────────
 // Public types
@@ -232,8 +233,8 @@ export function unfoldTangentDevelopable(
     const K = 2 * Math.max(1, Math.ceil(FINE_STEPS / (2 * N)));
     const { base3D, unitTangents3D, parameterSpeeds, directrix2D, heading } = developDirectrix(surface, N * K);
     const at2D = (k: number, s: number) => new Vector2(
-        directrix2D[k].x + s * parameterSpeeds[k] * Math.cos(heading[k]),
-        directrix2D[k].y + s * parameterSpeeds[k] * Math.sin(heading[k]),
+        directrix2D[k].x + s * parameterSpeeds[k] * libm.cos(heading[k]),
+        directrix2D[k].y + s * parameterSpeeds[k] * libm.sin(heading[k]),
     );
     const at3D = (k: number, s: number) => base3D[k].clone().addScaledVector(unitTangents3D[k], s * parameterSpeeds[k]);
 
@@ -404,7 +405,7 @@ function developDirectrix(surface: TangentDevelopableSurface, M: number): Develo
     const [sMin, sMax] = surface.sRange;
     const sProbe = pickStableProbe(sMin, sMax);
     const sense = sProbe !== null && sProbe < 0 ? 1 : -1;
-    const turned = (from: Vector3, to: Vector3) => sense * Math.atan2(new Vector3().crossVectors(from, to).length(), from.dot(to));
+    const turned = (from: Vector3, to: Vector3) => sense * libm.atan2(new Vector3().crossVectors(from, to).length(), from.dot(to));
     // A step holding an inflection (the turning vector reverses: the
     // surface is singular there) has a kink in `κ`, which quadrature reads
     // poorly; across it the heading gains the angle between the tangents.
@@ -451,7 +452,7 @@ function stepRun(
         const t = t0 + half * (1 + GL_NODES[g]);
         const phi = h0 + gain(t);
         const w = GL_WEIGHTS[g] * half * speedAt(surface, t);
-        dx += w * Math.cos(phi); dy += w * Math.sin(phi);
+        dx += w * libm.cos(phi); dy += w * libm.sin(phi);
     }
     return new Vector2(dx, dy);
 }
@@ -500,7 +501,7 @@ export function tangentDevelopmentMap(surface: TangentDevelopableSurface): Tange
         const run = tc > t0 ? stepRun(surface, (x) => dev.gain(k, x), dev.heading[k], t0, tc) : new Vector2();
         const h = dev.heading[k] + dev.gain(k, tc);
         const r = s * speedAt(surface, tc);
-        return new Vector2(dev.directrix2D[k].x + run.x + r * Math.cos(h), dev.directrix2D[k].y + run.y + r * Math.sin(h));
+        return new Vector2(dev.directrix2D[k].x + run.x + r * libm.cos(h), dev.directrix2D[k].y + run.y + r * libm.sin(h));
     };
     const read = (p: Vector3, t: number) => {
         const { base, direction } = rulingAt(surface, t);

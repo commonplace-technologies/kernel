@@ -10,6 +10,7 @@ import { agrees, finish, rawNodeOn, rawOnSpan, solveHeldBracketed, solveHeldWith
 import { alongSharedRail, onSharedRail, spanAlongSharedRuling } from './RuledSharedRail';
 import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON } from './tolerances/basis';
+import * as libm from './fdlibm';
 
 const PARAM_EPS = TOLERANCES.railSurfaceParam;
 const ON_SURFACE_REL = TOLERANCES.railSurfaceIncidenceRel;
@@ -93,6 +94,28 @@ function followSpan(
 }
 
 /**
+ * How many on-surface bands long a span may be and still be read by
+ * {@link interpolatedOnSpan}.
+ */
+const SHORT_SPAN_BANDS = 16;
+
+/**
+ * The span's node at `lambda` with all four parameters read linearly
+ * between its ends, for a span a few on-surface bands long, where every
+ * solve fails. Such a span sits at a point where the surfaces touch (the
+ * double point of the figure of eight two touching cylinders cut, OCCT
+ * ZE7 and ZE8): the held line meets the curve in a double root, which no
+ * bracket sees change sign, and whether a root is found at all turns on
+ * the last bit of a sine. Over so short a span the curve is its chord to
+ * far below the band, so the interpolated node is on both surfaces; the
+ * caller keeps it only where they agree there.
+ */
+function interpolatedOnSpan(a: RuledIntersectionNode, b: RuledIntersectionNode, lambda: number): RawNode {
+    const mix = (x: number, y: number): number => x + lambda * (y - x);
+    return { u: mix(a.u, b.u), s: mix(a.s, b.s), v: mix(a.v, b.v), t: mix(a.t, b.t), sinSq: 0, side: null };
+}
+
+/**
  * The point of a branch at `lambda ∈ [0, 1]` of the span from `nodes[k]`
  * to `nodes[k + 1]`. It lies on both surfaces to rounding. The answer
  * depends only on the branch and the arguments. Returns `null` when the
@@ -121,7 +144,7 @@ export function evaluateRuledIntersectionSpan(
     // like a root of `lambda` (square root at a fold, cube root at an
     // inflection), so a root farther than that is another branch's.
     const near = lambda <= 0.5 ? a : b;
-    const reachFromEnd = 4 * a.point.distanceTo(b.point) * Math.cbrt(Math.min(lambda, 1 - lambda)) + ON_SURFACE_REL * pair.scale;
+    const reachFromEnd = 4 * a.point.distanceTo(b.point) * libm.cbrt(Math.min(lambda, 1 - lambda)) + ON_SURFACE_REL * pair.scale;
     const onSpan = (n: RawNode): boolean => finish(pair, n).point.distanceTo(near.point) <= reachFromEnd;
     const ok = (n: RawNode | null): n is RawNode =>
         !!n && agrees(pair, n) && !(onSharedRail(pair, n) && !alongSharedRail(pair, a, b)) && onSpan(n);
@@ -129,6 +152,7 @@ export function evaluateRuledIntersectionSpan(
     if (!ok(raw)) raw = rawOnSpan(pair, a, b, hold, lambda);
     if (!ok(raw)) raw = followSpan(pair, a, b, hold, lambda);
     if (!ok(raw)) raw = nearestOnSpan(pair, a, b, hold, lambda, ok);
+    if (!ok(raw) && a.point.distanceTo(b.point) <= SHORT_SPAN_BANDS * ON_SURFACE_REL * pair.scale) raw = interpolatedOnSpan(a, b, lambda);
     if (!ok(raw)) return null;
     const node = finish(pair, raw);
     // A root a hair past a side of a patch (see `rawOnSpan`) is on that side.

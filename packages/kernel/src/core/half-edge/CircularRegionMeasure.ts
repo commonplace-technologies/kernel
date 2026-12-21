@@ -23,6 +23,7 @@ import type { RailPairValue } from '../math/RailPairEval';
 import type { RegionMeasure } from './TrimmedPatchCore';
 import { addMomentVectors, type SurfaceMoments } from './SurfaceMoments';
 import { shoelaceAreaUv as signedArea } from '../math/PlanarPolygon';
+import * as libm from '../math/fdlibm';
 
 type UV = readonly [number, number];
 
@@ -53,7 +54,7 @@ function circularRegionMeasure(
     const dr = m.rB - m.rA, dz = m.zB - m.zA;
     const sample = (u: number, v: number, weight: number): void => {
         const phi = m.a0 + m.w * u;
-        const c = Math.cos(phi), s = Math.sin(phi);
+        const c = libm.cos(phi), s = libm.sin(phi);
         // Radial `ρ̂ = cos φ e + sin φ f`; tangential `τ̂ = −sin φ e + cos φ f`.
         const rx = c * m.ex + s * m.fx, ry = c * m.ey + s * m.fy, rz = c * m.ez + s * m.fz;
         const R = m.rA + v * dr, Z = m.zA + v * dz;

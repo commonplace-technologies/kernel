@@ -46,6 +46,7 @@ import { LOOP_BOX_PAD_REL, FILLET_LINES_MEET_REL, FILLET_MIN_ANGLE, FILLET_MIN_R
 import { drawFilledFromArrangement } from './FaceDetection';
 import { assertFilletEdgePair, relinkVertexRotation } from './VertexFanSort';
 import { rerootLoops, setHalfEdgeFace } from './LinkSplice';
+import * as libm from '../math/fdlibm';
 
 /**
  * The tangent-arc geometry of a corner fillet.
@@ -223,7 +224,7 @@ export function filletCornerGeometry(
     // Corner angle θ between the two legs (as outgoing rays from
     // `corner`). The fillet sits in the 2α = θ wedge.
     const cosTheta = Math.max(-1, Math.min(1, legDir1.dot(legDir2)));
-    const theta = Math.acos(cosTheta);
+    const theta = libm.acos(cosTheta);
     if (theta < FILLET_MIN_ANGLE || Math.abs(Math.PI - theta) < FILLET_MIN_ANGLE) return null;
     const halfAngle = theta / 2;
 
@@ -239,14 +240,14 @@ export function filletCornerGeometry(
         // We invert to get r that matches the cursor.
         const projBis = toCursor.dot(bisector);
         if (projBis > 0) {
-            r = projBis * Math.sin(halfAngle);
+            r = projBis * libm.sin(halfAngle);
         }
     }
     if (!(r >= toleranceContext.linearTimes(FILLET_MIN_RADIUS_LINEAR))) return null;
 
     // Setbacks
-    const setback = r / Math.tan(halfAngle);
-    const centerDist = r / Math.sin(halfAngle);
+    const setback = r / libm.tan(halfAngle);
+    const centerDist = r / libm.sin(halfAngle);
 
     // Are the setbacks actually within the edges?
     const e1Len = a1.distanceTo(a2);
@@ -284,7 +285,7 @@ export function filletCornerGeometry(
 
     // End angle = angle of tangent2 in the arc's local frame.
     const toT2 = new Vector3().subVectors(tangent2, arcCenter);
-    const endAngle = Math.atan2(toT2.dot(binormal), toT2.dot(refAxis));
+    const endAngle = libm.atan2(toT2.dot(binormal), toT2.dot(refAxis));
     // We want the shorter sweep (the concave arc). `endAngle` comes out
     // in (-π, π]; take that as the sweep directly.
     let sweepAngle = endAngle;
@@ -468,7 +469,7 @@ function filletArcThrough(geometry: FilletCornerGeometry, p1: Vector3, p2: Vecto
     const refAxis = toP1.divideScalar(radius);
     const binormal = new Vector3().crossVectors(normal, refAxis);
     const toP2 = new Vector3().subVectors(p2, center);
-    const sweepAngle = Math.atan2(toP2.dot(binormal), toP2.dot(refAxis));
+    const sweepAngle = libm.atan2(toP2.dot(binormal), toP2.dot(refAxis));
     if (Math.abs(sweepAngle) < FILLET_MIN_ANGLE) return null;
     return normalizeArcBasis({ type: 'arc', center, normal, radius, startAngle: 0, sweepAngle, refAxis });
 }

@@ -8,6 +8,7 @@ import type { Matrix4 } from './Matrix4';
 import type { Vector3 } from './Vector3';
 import { clamp } from './scalar';
 import { warn } from './scalar';
+import * as libm from '../fdlibm';
 /**
  * Class for representing a Quaternion. Quaternions are used in three.js to represent rotations.
  *
@@ -105,10 +106,10 @@ export class Quaternion {
             let s = 1 - t;
             if (dot < 0.9995) {
                 // slerp
-                const theta = Math.acos(dot);
-                const sin = Math.sin(theta);
-                s = Math.sin(s * theta) / sin;
-                t = Math.sin(t * theta) / sin;
+                const theta = libm.acos(dot);
+                const sin = libm.sin(theta);
+                s = libm.sin(s * theta) / sin;
+                t = libm.sin(t * theta) / sin;
                 x0 = x0 * s + x1 * t;
                 y0 = y0 * s + y1 * t;
                 z0 = z0 * s + z1 * t;
@@ -282,8 +283,8 @@ export class Quaternion {
         // http://www.mathworks.com/matlabcentral/fileexchange/
         // 	20696-function-to-convert-between-dcm-euler-angles-quaternions-and-euler-vectors/
         //	content/SpinCalc.m
-        const cos = Math.cos;
-        const sin = Math.sin;
+        const cos = libm.cos;
+        const sin = libm.sin;
         const c1 = cos(x / 2);
         const c2 = cos(y / 2);
         const c3 = cos(z / 2);
@@ -345,11 +346,11 @@ export class Quaternion {
 
     setFromAxisAngle(axis: Vector3, angle: number): this {
         // http://www.euclideanspace.com/maths/geometry/rotations/conversions/angleToQuaternion/index.htm
-        const halfAngle = angle / 2, s = Math.sin(halfAngle);
+        const halfAngle = angle / 2, s = libm.sin(halfAngle);
         this._x = axis.x * s;
         this._y = axis.y * s;
         this._z = axis.z * s;
-        this._w = Math.cos(halfAngle);
+        this._w = libm.cos(halfAngle);
         this._onChangeCallback();
         return this;
     }
@@ -443,7 +444,7 @@ export class Quaternion {
      */
 
     angleTo(q: QuaternionLike): number {
-        return 2 * Math.acos(Math.abs(clamp(this.dot(q), -1, 1)));
+        return 2 * libm.acos(Math.abs(clamp(this.dot(q), -1, 1)));
     }
 
     /**
@@ -630,10 +631,10 @@ export class Quaternion {
         let s = 1 - t;
         if (dot < 0.9995) {
             // slerp
-            const theta = Math.acos(dot);
-            const sin = Math.sin(theta);
-            s = Math.sin(s * theta) / sin;
-            t = Math.sin(t * theta) / sin;
+            const theta = libm.acos(dot);
+            const sin = libm.sin(theta);
+            s = libm.sin(s * theta) / sin;
+            t = libm.sin(t * theta) / sin;
             this._x = this._x * s + x * t;
             this._y = this._y * s + y * t;
             this._z = this._z * s + z * t;
@@ -680,7 +681,7 @@ export class Quaternion {
         const x0 = Math.random();
         const r1 = Math.sqrt(1 - x0);
         const r2 = Math.sqrt(x0);
-        return this.set(r1 * Math.sin(theta1), r1 * Math.cos(theta1), r2 * Math.sin(theta2), r2 * Math.cos(theta2));
+        return this.set(r1 * libm.sin(theta1), r1 * libm.cos(theta1), r2 * libm.sin(theta2), r2 * libm.cos(theta2));
     }
 
     /**

@@ -42,6 +42,7 @@ import { CreepWatch, DriveTrail, StepSize } from './DriveSteps';
 import { FOLD_CLOSURE, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * How a drive ended.
@@ -910,7 +911,7 @@ function panelLoopVertices(sheet: FoldSheet, p: number): readonly number[] {
 /** `out` = the rotation by `angle` about the unit vector at `axis[o..o+2]` (Rodrigues), row-major. */
 function rotation(axis: Float64Array, o: number, angle: number, out: Float64Array): void {
     const x = axis[o], y = axis[o + 1], z = axis[o + 2];
-    const c = Math.cos(angle), s = Math.sin(angle), k = 1 - c;
+    const c = libm.cos(angle), s = libm.sin(angle), k = 1 - c;
     out[0] = c + x * x * k; out[1] = x * y * k - z * s; out[2] = x * z * k + y * s;
     out[3] = y * x * k + z * s; out[4] = c + y * y * k; out[5] = y * z * k - x * s;
     out[6] = z * x * k - y * s; out[7] = z * y * k + x * s; out[8] = c + z * z * k;
@@ -935,7 +936,7 @@ function rotationVector(m: Float64Array, out: Float64Array): void {
     const sx = (m[7] - m[5]) / 2, sy = (m[2] - m[6]) / 2, sz = (m[3] - m[1]) / 2;
     const sin = hypot3(sx, sy, sz);
     const cos = Math.max(-1, Math.min(1, (m[0] + m[4] + m[8] - 1) / 2));
-    const theta = Math.atan2(sin, cos);
+    const theta = libm.atan2(sin, cos);
     if (cos > 0 || sin > Math.SQRT1_2) {
         // Away from a half turn: the skew part's direction is the axis.
         const k = sin > 0 ? theta / sin : 1;

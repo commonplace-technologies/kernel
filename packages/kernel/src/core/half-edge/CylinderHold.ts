@@ -34,6 +34,7 @@ import { collectVertexRing } from './VertexRing';
 import { ellipseFromArc, ellipseNormal, normalizeConic } from '../math/EllipseMath';
 import { setEdgeCurve } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
+import * as libm from '../math/fdlibm';
 
 /** Two directions closer than this (`1 − |cos|`) are one direction. */
 const SAME_DIRECTION = TOLERANCES.planeResolveAgreement;
@@ -197,7 +198,7 @@ export function keepsLength(
     const height = (pn: Vector3, pc: number, x: Vector3): number => (pc - pn.dot(x)) / pn.dot(axis);
     const gap = (pn: Vector3, pc: number, x: Vector3): number => height(pn, pc, x) - height(m, cm, x);
     const at = (th: number): Vector3 => rim.center.clone()
-        .addScaledVector(rim.axisU, Math.cos(th)).addScaledVector(rim.axisV, Math.sin(th));
+        .addScaledVector(rim.axisU, libm.cos(th)).addScaledVector(rim.axisV, libm.sin(th));
     const side = Math.sign(gap(n0, c0, at(rim.startAngle)));
     if (side === 0) return false;
     // gap(θ) = a + b cos θ + d sin θ for the new plane.
@@ -205,12 +206,12 @@ export function keepsLength(
     const b = gap(n, c, rim.center.clone().add(rim.axisU)) - a;
     const d = gap(n, c, rim.center.clone().add(rim.axisV)) - a;
     const angles = [rim.startAngle, rim.startAngle + rim.sweepAngle];
-    const low = Math.atan2(d, b) + Math.PI;
+    const low = libm.atan2(d, b) + Math.PI;
     const lo = Math.min(angles[0], angles[1]), hi = Math.max(angles[0], angles[1]);
     for (let k = Math.ceil((lo - low) / (2 * Math.PI)); low + 2 * Math.PI * k <= hi; k++) angles.push(low + 2 * Math.PI * k);
     const span = Math.abs(gap(n0, c0, at(rim.startAngle)));
     for (const th of angles) {
-        if (!(side * (a + b * Math.cos(th) + d * Math.sin(th)) > COLLAPSED_EDGE * Math.max(span, rim.axisU.length()))) return false;
+        if (!(side * (a + b * libm.cos(th) + d * libm.sin(th)) > COLLAPSED_EDGE * Math.max(span, rim.axisU.length()))) return false;
     }
     return true;
 }

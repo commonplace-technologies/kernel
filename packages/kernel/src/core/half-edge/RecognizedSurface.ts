@@ -23,6 +23,7 @@ import { Matrix3, Vector3, type Matrix4 } from '../math/linear';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { ROUNDING_ZERO } from '../math/tolerances/math';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * A right circular cylinder (`semiAngle` 0) or cone, in the mesh's frame.
@@ -68,7 +69,7 @@ export function recognizedDistance(r: RecognizedSurface, p: Vector3): number {
     const z = dx * r.axis.x + dy * r.axis.y + dz * r.axis.z;
     const rho = hypot3(dx - z * r.axis.x, dy - z * r.axis.y, dz - z * r.axis.z);
     if (r.type === 'cylinder') return Math.abs(rho - r.radius);
-    const c = Math.cos(r.semiAngle), s = Math.sin(r.semiAngle);
+    const c = libm.cos(r.semiAngle), s = libm.sin(r.semiAngle);
     return Math.abs((rho - r.radius) * c - z * s);
 }
 
