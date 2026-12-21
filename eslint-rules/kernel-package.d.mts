@@ -1,5 +1,5 @@
 // Types for kernel-package.mjs, imported by
-// src/core/kernelPackage.guard.test.ts and config/vite.kernel-beside.ts.
+// tests/core/kernelPackage.guard.test.ts and config/vite.kernel-beside.ts.
 /** The record of one package in kernel-package.json. */
 export interface PackageRecord { memberDirs: string[]; memberFiles: string[]; packages: string[] }
 /** A package released beside the kernel: `@commonplace-technologies/kernel-<name>`, recorded under `key`. */

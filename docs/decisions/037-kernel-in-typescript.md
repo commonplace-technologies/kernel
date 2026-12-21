@@ -59,6 +59,6 @@ measurements are kept in [`docs/PORTABILITY.md`](../PORTABILITY.md).
 
 ## In the code
 
-`src/core/half-edge/KernelHost.ts` (the boundary),
+`packages/kernel/src/core/half-edge/KernelHost.ts` (the boundary),
 `eslint-rules/kernel-package.json` and `eslint-rules/kernel-boundary.json`
 (what members may import).

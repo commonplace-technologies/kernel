@@ -23,7 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { loadKernel } from '@commonplace-technologies/kernel';
 import { readFold, writeFold } from '@commonplace-technologies/kernel-fold';
 import { FOLD_STATE_REL, stateMiss } from './fold';
-import { meshOf } from '../../src/core/half-edge/ModelTable';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 
 type Graph = Record<string, unknown>;
 interface Ear {

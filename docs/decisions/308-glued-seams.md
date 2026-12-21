@@ -90,6 +90,6 @@ gap on both new edges; a scale multiplies it with the model.
 
 ## In the code
 
-- `src/core/half-edge/GluedSeam.ts`, `src/core/half-edge/GluedSeamRule.ts`
-- `src/core/analysis/GluedRuns.ts`
-- `src/core/analysis/FlatPattern.ts` (hinges), `src/core/analysis/GluedFolds.ts` (glued runs that fold), `src/core/analysis/PaperFlaps.ts` (tabs along a run)
+- `packages/kernel/src/core/half-edge/GluedSeam.ts`, `packages/kernel/src/core/half-edge/GluedSeamRule.ts`
+- `packages/kernel/src/core/analysis/GluedRuns.ts`
+- `packages/kernel/src/core/analysis/FlatPattern.ts` (hinges), `packages/kernel/src/core/analysis/GluedFolds.ts` (glued runs that fold), `packages/kernel/src/core/analysis/PaperFlaps.ts` (tabs along a run)

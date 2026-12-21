@@ -1,7 +1,7 @@
-// Declarations for the MCP package's library entry (src/kernel-mcp/index.ts,
+// Declarations for the MCP package's library entry (packages/kernel-mcp/src/index.ts,
 // scripts/build-kernel-package.mjs). The kernel and STEP packages are
 // imported by name, so their declarations are not part of this package:
-// the build keeps only src/kernel-mcp's.
+// the build keeps only packages/kernel-mcp/src's.
 {
   "extends": "./tsconfig.app.json",
   "compilerOptions": {
@@ -13,5 +13,5 @@
     "rootDir": "../",
     "outDir": "../dist-kernel-mcp/types"
   },
-  "include": ["../src/kernel-mcp/index.ts"]
+  "include": ["../packages/kernel-mcp/src/index.ts"]
 }
