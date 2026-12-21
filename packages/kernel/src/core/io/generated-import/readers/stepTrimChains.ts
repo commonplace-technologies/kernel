@@ -86,6 +86,55 @@ export const wrapInto = (x: number, a: number, b: number): number => a + ((((x -
  * @internal
  */
 export function invertOn(s: ImportNurbsSurface, p: Vec3, guess?: [number, number], closed: readonly [boolean, boolean] = [false, false], cap = Infinity): { uv: [number, number]; d: number } {
+    if (!INVERSIONS) return invertAnew(s, p, guess, closed, cap);
+    const kept = keptFor(INVERSIONS, s);
+    const key = `${p[0]},${p[1]},${p[2]},${guess ? `${guess[0]},${guess[1]}` : ''},${+closed[0]}${+closed[1]},${cap}`;
+    let r = kept.found.get(key);
+    if (!r) kept.found.set(key, (r = invertAnew(kept.surface, p, guess, closed, cap)));
+    return { uv: [r.uv[0], r.uv[1]], d: r.d };
+}
+
+/**
+ * The inversions made while a file is read ({@link withInversions}), by
+ * surface: a body whose strict read stops is read again, a face at a time
+ * and then whole, each time with the same surfaces and edges, and inverting
+ * the same points again was most of a large NURBS part's read (ABC 0007
+ * 75507). A surface is known by its numbers, since each read makes its own
+ * copy; the first copy seen is the one inverted on (its grids are kept,
+ * {@link surfaceGrid}). An inversion depends on nothing else, so a kept one
+ * is the one a new one would give.
+ */
+type KeptInversions = { surface: ImportNurbsSurface; found: Map<string, { uv: [number, number]; d: number }> };
+type InversionStore = { byCopy: WeakMap<ImportNurbsSurface, KeptInversions>; byNumbers: Map<string, KeptInversions> };
+let INVERSIONS: InversionStore | null = null;
+
+function keptFor(store: InversionStore, s: ImportNurbsSurface): KeptInversions {
+    let kept = store.byCopy.get(s);
+    if (kept) return kept;
+    const numbers = [s.degreeU, s.degreeV, s.countU, s.countV, s.knotsU.join(), s.knotsV.join(), s.controls.map((c) => c.join()).join(';'), s.weights.join()].join('|');
+    kept = store.byNumbers.get(numbers);
+    if (!kept) store.byNumbers.set(numbers, (kept = { surface: s, found: new Map() }));
+    store.byCopy.set(s, kept);
+    return kept;
+}
+
+/**
+ * `read` with every {@link invertOn} it makes kept and given again for the
+ * same surface, point and start, until it returns (a file's read).
+ * @internal
+ */
+export function withInversions<T>(read: () => T): T {
+    if (INVERSIONS) return read();
+    INVERSIONS = { byCopy: new WeakMap(), byNumbers: new Map() };
+    try {
+        return read();
+    } finally {
+        INVERSIONS = null;
+    }
+}
+
+/** {@link invertOn}, worked out. */
+function invertAnew(s: ImportNurbsSurface, p: Vec3, guess: [number, number] | undefined, closed: readonly [boolean, boolean], cap: number): { uv: [number, number]; d: number } {
     if (guess) return newtonOn(s, p, guess[0], guess[1], closed);
     const [u0, u1, v0, v1] = nurbsDomain(s);
     let best = fromGrid(s, p, STEP_INVERT_GRID, closed);
