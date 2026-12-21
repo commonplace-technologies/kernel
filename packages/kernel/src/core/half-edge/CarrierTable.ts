@@ -9,12 +9,18 @@
  * names are read against; `CarrierSync.ts` keeps it in step with the
  * model after each edit, and `CarrierNames.ts` reads names off it.
  *
- * Two kinds of carrier:
+ * Four kinds of carrier:
  * - a **plane**, the carrier of one or more flat faces;
  * - a **line**, the carrier of an edge that has the same plane on both
  *   sides (a line drawn across a face) or a face on one side only (the
  *   edge of a sheet). It lies in its host plane, and its sign is the side
- *   of it within that plane.
+ *   of it within that plane;
+ * - a **patch**, the carrier of one or more curved faces: their surface,
+ *   by value (`CarrierPatches.ts`);
+ * - a **trace**, the carrier of an edge with the same patch on both sides
+ *   (a ruling the face was split along) or on one side only: a straight
+ *   line in its host patch's flat parameter domain, whose sign is the
+ *   side of it there.
  *
  * An edge between two faces on different planes needs no line carrier:
  * it is the meet of their two planes.
@@ -28,6 +34,9 @@
  * so the table a step began with is still whole when the step ends.
  * @internal
  */
+
+import { faceSurfaceFromJSON, faceSurfaceToJSON, type FaceSurfaceJSON } from './FaceSurface';
+import type { DomainPoint, PatchSurface } from './CarrierPatches';
 
 /** A point or direction, as saved. */
 type Triple = readonly [number, number, number];
@@ -72,10 +81,41 @@ export interface LineCarrier {
 }
 
 /**
- * A plane or a line carrier.
+ * A patch carrier: a curved surface, by value, oriented by its normal
+ * `S_u × S_v`.
  * @internal
  */
-export type Carrier = PlaneCarrier | LineCarrier;
+export interface PatchCarrier {
+    readonly kind: 'patch';
+    readonly id: string;
+    readonly surface: PatchSurface;
+    /** No face lies on it. */
+    readonly ghost?: true;
+    /** Its faces were merged into a face on this carrier: it reads as that one. */
+    readonly into?: string;
+}
+
+/**
+ * A trace carrier: the straight line through `a` and `b` of the unit
+ * parameter domain of the patch carrier `host`, oriented from `a` to `b`
+ * (its front is its left in the domain).
+ * @internal
+ */
+export interface TraceCarrier {
+    readonly kind: 'trace';
+    readonly id: string;
+    readonly host: string;
+    readonly a: DomainPoint;
+    readonly b: DomainPoint;
+    /** No edge lies on it. */
+    readonly ghost?: true;
+}
+
+/**
+ * A plane, line, patch or trace carrier.
+ * @internal
+ */
+export type Carrier = PlaneCarrier | LineCarrier | PatchCarrier | TraceCarrier;
 
 /**
  * The carriers of one mesh, and which carrier each flat face and each
@@ -85,9 +125,9 @@ export type Carrier = PlaneCarrier | LineCarrier;
 export class CarrierTable {
     /** Every carrier, live and ghost, by id. */
     readonly carriers: ReadonlyMap<string, Carrier>;
-    /** The plane carrier of each flat face, by face id. */
+    /** The plane or patch carrier of each face on one, by face id. */
     readonly ofFace: ReadonlyMap<string, string>;
-    /** The line carrier of each half-edge on one, by half-edge id (both halves of an edge). */
+    /** The line or trace carrier of each half-edge on one, by half-edge id (both halves of an edge). */
     readonly ofHalfEdge: ReadonlyMap<string, string>;
     /**
      * The saved assignment records by id, shared down a chain of tables
@@ -139,6 +179,18 @@ export class CarrierTable {
         const c = this.carriers.get(id);
         return c?.kind === 'line' ? c : undefined;
     }
+
+    /** The patch carrier `id`, or `undefined`. */
+    patch(id: string): PatchCarrier | undefined {
+        const c = this.carriers.get(id);
+        return c?.kind === 'patch' ? c : undefined;
+    }
+
+    /** The trace carrier `id`, or `undefined`. */
+    trace(id: string): TraceCarrier | undefined {
+        const c = this.carriers.get(id);
+        return c?.kind === 'trace' ? c : undefined;
+    }
 }
 
 /**
@@ -166,9 +218,34 @@ export function sameCarrierTable(a: CarrierTable, b: CarrierTable): boolean {
 
 /** One carrier's saved record. */
 function carrierToRecord(c: Carrier): Record<string, unknown> {
-    return c.kind === 'plane'
-        ? { id: c.id, kind: 'plane', normal: [...c.normal], offset: c.offset, ...(c.ghost ? { ghost: true } : {}), ...(c.into ? { into: c.into } : {}), ...(c.flip ? { flip: true } : {}), ...(c.alias ? { alias: c.alias } : {}) }
-        : { id: c.id, kind: 'line', host: c.host, point: [...c.point], direction: [...c.direction], ...(c.ghost ? { ghost: true } : {}) };
+    const ghost = c.ghost ? { ghost: true } : {};
+    switch (c.kind) {
+        case 'plane':
+            return { id: c.id, kind: 'plane', normal: [...c.normal], offset: c.offset, ...ghost, ...(c.into ? { into: c.into } : {}), ...(c.flip ? { flip: true } : {}), ...(c.alias ? { alias: c.alias } : {}) };
+        case 'line':
+            return { id: c.id, kind: 'line', host: c.host, point: [...c.point], direction: [...c.direction], ...ghost };
+        case 'patch':
+            return { id: c.id, kind: 'patch', surface: patchSurfaceToJSON(c.surface), ...ghost, ...(c.into ? { into: c.into } : {}) };
+        case 'trace':
+            return { id: c.id, kind: 'trace', host: c.host, a: [...c.a], b: [...c.b], ...ghost };
+    }
+}
+
+/** A patch's surface as saved: its rails, as a `trimmed-rail` face saves them (`FaceSurface.ts`). */
+function patchSurfaceToJSON(s: PatchSurface): unknown {
+    return faceSurfaceToJSON({ kind: 'trimmed-rail', rails: s.rails, sourceKind: 'ruled' });
+}
+
+/** A patch's surface read back, or `null` when it cannot be read. */
+function patchSurfaceFromJSON(data: unknown): PatchSurface | null {
+    if (!data || typeof data !== 'object') return null;
+    const s = faceSurfaceFromJSON(data as FaceSurfaceJSON, new Map());
+    return s.kind === 'trimmed-rail' ? { kind: 'rails', rails: s.rails } : null;
+}
+
+function pair(v: unknown): DomainPoint | null {
+    if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) return null;
+    return [v[0], v[1]];
 }
 
 /**
@@ -344,6 +421,20 @@ function carrierFromRecord(r: unknown): Carrier | null {
         if (!point || !direction || typeof x.host !== 'string') return null;
         return { kind: 'line', id: x.id, host: x.host, point, direction, ...(x.ghost === true ? { ghost: true as const } : {}) };
     }
+    if (x.kind === 'patch') {
+        const surface = patchSurfaceFromJSON(x.surface);
+        if (!surface) return null;
+        return {
+            kind: 'patch', id: x.id, surface,
+            ...(x.ghost === true ? { ghost: true as const } : {}),
+            ...(typeof x.into === 'string' ? { into: x.into } : {}),
+        };
+    }
+    if (x.kind === 'trace') {
+        const a = pair(x.a), b = pair(x.b);
+        if (!a || !b || typeof x.host !== 'string') return null;
+        return { kind: 'trace', id: x.id, host: x.host, a, b, ...(x.ghost === true ? { ghost: true as const } : {}) };
+    }
     return null;
 }
 
@@ -476,7 +567,7 @@ export function carriersOfPart(t: CarrierTable, keep: ReadonlySet<string>): Carr
         if (!keep.has(id)) continue;
         ofHalfEdge.set(id, c);
         used.add(c);
-        const host = t.line(c)?.host;
+        const host = t.line(c)?.host ?? t.trace(c)?.host;
         if (host !== undefined) used.add(host);
     }
     const carriers = new Map<string, Carrier>();
