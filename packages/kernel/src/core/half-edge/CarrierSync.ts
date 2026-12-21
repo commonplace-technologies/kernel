@@ -25,6 +25,11 @@
  *    (a Boolean's other solid) that left nothing in the result is dropped.
  * 5. **Line carriers** follow the same rules for edges that have one
  *    plane on both sides, or a face on one side only.
+ * 6. **Patch carriers** follow the same rules for curved faces: a face is
+ *    on its patch while its points lie on the patch's surface, and a patch
+ *    rebuilt under its faces (a curved face pushed) moves with them, so a
+ *    name on it follows the faces' lineage (`became`). **Trace carriers**
+ *    follow the line rules for straight cuts in a patch's flat domain.
  *
  * Fresh carrier ids are read off the first face (or edge) on them, so a
  * sync draws no entity ids and the same edit gives the same table.
@@ -34,20 +39,22 @@ import { Vector3 } from '../math/linear';
 import { edgePoints, planeOfPoints } from '../math/FaceLoopPoints';
 import { toleranceContext } from '../ToleranceContext';
 import { getLinearRel } from './useExactTopology';
-import { hypot3 } from '../math/hypot';
+import { hypot2, hypot3 } from '../math/hypot';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceLineageLog } from './FaceLineage';
 import { isFlatFace } from './FlatFace';
 import { FaceLoopCorruption } from './DegeneracyErrors';
 import { VertexRingCorruption } from './VertexRingWalk';
-import { CarrierTable, sameCarrierTable, type Carrier, type LineCarrier, type PlaneCarrier } from './CarrierTable';
+import { CarrierTable, sameCarrierTable, type Carrier, type LineCarrier, type PatchCarrier, type PlaneCarrier, type TraceCarrier } from './CarrierTable';
 import { JournalMap, JournaledFace, JournaledHalfEdge, JournaledVertex, type JournalReader } from './KernelJournal';
 import { ringNext } from './VertexRing';
 import { stickAliases } from './CarrierAliases';
+import {
+    loopHalfEdges, loopPoints, onPatch, patchFoot, patchSpeed, readCurvedFace, samePatchSurface,
+    type CurvedFaceReading, type DomainPoint, type PatchSurface,
+} from './CarrierPatches';
 
-/** Interior samples per curved edge when a face's points are read. */
-const CURVED_EDGE_SAMPLES = 4;
-/** The most half-edges one loop walk reads (a corrupt loop stops here). */
+/** The most half-edges one vertex ring walk reads (a corrupt ring stops here). */
 const LOOP_WALK_CAP = 1 << 20;
 
 /**
@@ -63,23 +70,6 @@ export interface FlatFaceReading {
     readonly points: readonly Vector3[];
     /** The area its outer loop encloses (holes not taken off). */
     readonly area: number;
-}
-
-function loopHalfEdges(start: HalfEdge | null): HalfEdge[] {
-    const out: HalfEdge[] = [];
-    let h = start;
-    for (let i = 0; h && i < LOOP_WALK_CAP; i++) {
-        out.push(h);
-        h = h.next;
-        if (h === start) break;
-    }
-    return out;
-}
-
-function loopPoints(start: HalfEdge | null): Vector3[] {
-    const pts: Vector3[] = [];
-    for (const h of loopHalfEdges(start)) pts.push(...edgePoints(h, h.curve.type === 'line' ? 0 : CURVED_EDGE_SAMPLES));
-    return pts;
 }
 
 /**
@@ -170,6 +160,8 @@ interface SyncMemo {
     fresh: boolean;
     /** Each face's reading, until a write touches it. */
     readonly readings: Map<Face, FlatFaceReading | null>;
+    /** Each curved face's reading, likewise. */
+    readonly curved: Map<Face, CurvedFaceReading | null>;
 }
 
 const memos = new WeakMap<HalfEdgeMesh, SyncMemo>();
@@ -201,20 +193,24 @@ export function watchCarriers(mesh: HalfEdgeMesh): void {
     const reader = mesh.journal.listen();
     // A reader's first read is untracked (it has seen nothing): from here on it sees the step's writes.
     reader.read();
-    memos.set(mesh, { reader, readings: new Map(), fresh: true });
+    memos.set(mesh, { reader, readings: new Map(), curved: new Map(), fresh: true });
 }
 
 /**
  * What changed in `mesh` since its last sync, and its memo of face
  * readings with the changed faces' taken out.
  */
-function readDirt(mesh: HalfEdgeMesh): { dirt: CarrierDirt | null; readings: Map<Face, FlatFaceReading | null> } {
+function readDirt(mesh: HalfEdgeMesh): {
+    dirt: CarrierDirt | null;
+    readings: Map<Face, FlatFaceReading | null>;
+    curved: Map<Face, CurvedFaceReading | null>;
+} {
     if (!(mesh.faces instanceof JournalMap) || !(mesh.halfEdges instanceof JournalMap) || !(mesh.vertices instanceof JournalMap)) {
-        return { dirt: null, readings: new Map() };
+        return { dirt: null, readings: new Map(), curved: new Map() };
     }
     let memo = memos.get(mesh);
     if (!memo) {
-        memo = { reader: mesh.journal.listen(), readings: new Map(), fresh: false };
+        memo = { reader: mesh.journal.listen(), readings: new Map(), curved: new Map(), fresh: false };
         memos.set(mesh, memo);
     }
     const read = memo.reader.read();
@@ -223,7 +219,8 @@ function readDirt(mesh: HalfEdgeMesh): { dirt: CarrierDirt | null; readings: Map
     if (read.untracked || (memo.fresh && read.entities.length > 0)) {
         memo.fresh = false;
         memo.readings.clear();
-        return { dirt: null, readings: memo.readings };
+        memo.curved.clear();
+        return { dirt: null, readings: memo.readings, curved: memo.curved };
     }
     const faces = new Set<Face>(), halfEdges = new Set<HalfEdge>();
     for (const e of read.entities) {
@@ -237,8 +234,11 @@ function readDirt(mesh: HalfEdgeMesh): { dirt: CarrierDirt | null; readings: Map
             if (e.twin?.face) faces.add(e.twin.face);
         } else if (e instanceof JournaledVertex) aroundVertex(e, faces, halfEdges);
     }
-    for (const f of faces) memo.readings.delete(f);
-    return { dirt: { faces, halfEdges }, readings: memo.readings };
+    for (const f of faces) {
+        memo.readings.delete(f);
+        memo.curved.delete(f);
+    }
+    return { dirt: { faces, halfEdges }, readings: memo.readings, curved: memo.curved };
 }
 
 /**
@@ -248,7 +248,8 @@ function readDirt(mesh: HalfEdgeMesh): { dirt: CarrierDirt | null; readings: Map
  * table), and what the step noted (`log`, or `null` when nothing was
  * recorded: then only ids carry carriers). With `dirt`, only carriers
  * with a face or edge the edit touched are read again; the rest are
- * copied from `before`. `readings` memoizes face readings across syncs.
+ * copied from `before`. `readings` and `curvedReadings` memoize face
+ * readings across syncs.
  * @internal
  */
 export function syncedCarriers(
@@ -257,12 +258,14 @@ export function syncedCarriers(
     log: FaceLineageLog | null,
     dirt: CarrierDirt | null = null,
     readings: Map<Face, FlatFaceReading | null> = new Map(),
+    curvedReadings: Map<Face, CurvedFaceReading | null> = new Map(),
 ): CarrierTable {
     const now = mesh.records.carriers;
     // A table the edit replaced (a Boolean's) is new knowledge: read everything.
     if (now !== before) {
         dirt = null;
         readings.clear();
+        curvedReadings.clear();
     }
     const band = carrierBand(mesh);
     const known = (id: string): Carrier | undefined => before.carriers.get(id) ?? now.carriers.get(id);
@@ -282,11 +285,20 @@ export function syncedCarriers(
         }
         return r;
     };
+    const readCurved = (face: Face): CurvedFaceReading | null => {
+        let r = curvedReadings.get(face);
+        if (r === undefined) {
+            r = readCurvedFace(mesh, face);
+            curvedReadings.set(face, r);
+        }
+        return r;
+    };
 
-    // --- Planes -------------------------------------------------------
+    // --- Planes and patches ----------------------------------------------
     const faceCarrier = (id: string): string | undefined => {
         const c = before.ofFace.get(id) ?? now.ofFace.get(id);
-        return c !== undefined && known(c)?.kind === 'plane' ? c : undefined;
+        const k = c !== undefined ? known(c)?.kind : undefined;
+        return k === 'plane' || k === 'patch' ? c : undefined;
     };
     const inherited = (id: string): string | undefined => {
         let at: string | undefined = id;
@@ -329,6 +341,8 @@ export function syncedCarriers(
         toRead = regroup;
     }
     const readFaces: Face[] = [];
+    const patchGroups = new Map<string, CurvedFaceReading[]>();
+    const freshPatches: CurvedFaceReading[] = [];
     for (const face of toRead) {
         readFaces.push(face);
         const c = inherited(face.id);
@@ -336,9 +350,19 @@ export function syncedCarriers(
             ofFace.set(face.id, c);
             continue;
         }
+        ofFace.delete(face.id);
+        const kind = c !== undefined ? known(c)?.kind : undefined;
         const r = read(face);
-        if (!r) { ofFace.delete(face.id); continue; }
-        if (c === undefined) { fresh.push(r); continue; }
+        if (!r) {
+            // Curved: on a patch carrier, or none when its surface is not held by value.
+            const q = readCurved(face);
+            if (!q) continue;
+            if (c === undefined || kind !== 'patch') { freshPatches.push(q); continue; }
+            const g = patchGroups.get(c);
+            if (g) g.push(q); else patchGroups.set(c, [q]);
+            continue;
+        }
+        if (c === undefined || kind !== 'plane') { fresh.push(r); continue; }
         const g = groups.get(c);
         if (g) g.push(r); else groups.set(c, [r]);
     }
@@ -378,12 +402,49 @@ export function syncedCarriers(
         placed.add(id);
         ofFace.set(r.face.id, id);
     }
-    // Ghosts: the model's own plane carriers left with no face.
+    const patchOf = (id: string, surface: PatchSurface): PatchCarrier => ({ kind: 'patch', id, surface });
+    for (const [c, members] of patchGroups) {
+        // The pieces still on the carrier's surface keep it. The others
+        // group by surface: a piece joins the first group it and whose
+        // first piece lie on each other's surface (a surface is read over
+        // its own piece's extent, so either way round).
+        const stored = known(c) as PatchCarrier;
+        const on = (m: CurvedFaceReading, s: PatchSurface): boolean => samePatchSurface(m.surface, s) || onPatch(m.points, s, band);
+        const clusters: Cluster<CurvedFaceReading>[] = [];
+        const home0: Cluster<CurvedFaceReading> = { members: [], weight: 0 };
+        for (const m of members) {
+            const home = on(m, stored.surface) ? home0
+                : clusters.find((k) => on(m, k.members[0].surface) || on(k.members[0], m.surface));
+            if (home) { home.members.push(m); home.weight += m.area; } else clusters.push({ members: [m], weight: m.area });
+        }
+        const kept = home0.members.length > 0;
+        if (kept) clusters.unshift(home0);
+        const keeper = kept ? 0 : clusters.reduce((best, k, i) => (k.weight > clusters[best].weight ? i : best), 0);
+        clusters.forEach((k, i) => {
+            const first = k.members[0];
+            const id = i === keeper ? c : newId(first.face.id);
+            // Faces still on the surface they had keep it (and the carrier
+            // object, when it was live): a piece of a wall that now reads its
+            // own shorter rails is on the wall's surface all the same.
+            const same = i === keeper && kept && !stored.ghost && stored.into === undefined;
+            out.set(id, same ? stored : patchOf(id, i === keeper && kept ? stored.surface : first.surface));
+            placed.add(id);
+            for (const m of k.members) ofFace.set(m.face.id, id);
+        });
+    }
+    for (const r of freshPatches) {
+        const id = newId(r.face.id);
+        out.set(id, patchOf(id, r.surface));
+        placed.add(id);
+        ofFace.set(r.face.id, id);
+    }
+    // Ghosts: the model's own plane and patch carriers left with no face.
+    const isFaceCarrier = (c: Carrier | undefined): c is PlaneCarrier | PatchCarrier => c?.kind === 'plane' || c?.kind === 'patch';
     const lostPlanes = touched
-        ? [...touched].map((c) => before.carriers.get(c)).filter((c): c is Carrier => c?.kind === 'plane' && !placed.has(c.id))
+        ? [...touched].map((c) => before.carriers.get(c)).filter((c): c is Carrier => isFaceCarrier(c) && !placed.has(c.id))
         : [...before.carriers.values(), ...[...now.carriers.values()].filter((c) => !before.carriers.has(c.id))];
     const facesOf = new Map<string, string[]>();
-    if (lostPlanes.some((c) => c.kind === 'plane' && !placed.has(c.id))) {
+    if (lostPlanes.some((c) => isFaceCarrier(c) && !placed.has(c.id))) {
         for (const table of now === before ? [before] : [before, now]) {
             for (const [f, c] of table.ofFace) {
                 if (!isTouched(c)) continue;
@@ -403,18 +464,20 @@ export function syncedCarriers(
         return undefined;
     };
     for (const old of lostPlanes) {
-        if (old.kind !== 'plane' || placed.has(old.id)) continue;
+        if (!isFaceCarrier(old) || placed.has(old.id)) continue;
         const own = before.carriers.has(old.id);
-        let ghost: PlaneCarrier = { ...old, ghost: true };
+        let ghost: PlaneCarrier | PatchCarrier = { ...old, ghost: true };
         if (!old.into && log) {
             // Its faces merged into a face that is still here: it reads as that face's carrier.
             for (const f of facesOf.get(old.id) ?? []) {
                 const s = survivorOf(f);
                 const into = s !== undefined ? ofFace.get(s) : undefined;
-                const target = into !== undefined ? out.get(into) as PlaneCarrier : undefined;
-                if (!target || into === old.id) continue;
-                const flip = target.normal[0] * old.normal[0] + target.normal[1] * old.normal[1] + target.normal[2] * old.normal[2] < 0;
-                ghost = { ...ghost, into: target.id, ...(flip ? { flip: true as const } : {}) };
+                const target = into !== undefined ? out.get(into) : undefined;
+                if (!target || target.kind !== old.kind || into === old.id) continue;
+                if (target.kind === 'plane' && old.kind === 'plane') {
+                    const flip = target.normal[0] * old.normal[0] + target.normal[1] * old.normal[1] + target.normal[2] * old.normal[2] < 0;
+                    ghost = { ...old, ghost: true, into: target.id, ...(flip ? { flip: true as const } : {}) };
+                } else ghost = { ...ghost, into: target.id };
                 break;
             }
         }
@@ -422,7 +485,7 @@ export function syncedCarriers(
         if (own || ghost.into !== undefined) out.set(old.id, ghost); else out.delete(old.id);
     }
 
-    // --- Lines --------------------------------------------------------
+    // --- Lines and traces ---------------------------------------------
     // Edges the edit touched: written ones, and every edge of a face on a
     // carrier it touched (a renamed host renames its lines' host).
     let dirtyEdges: Set<HalfEdge> | null = null;
@@ -436,7 +499,8 @@ export function syncedCarriers(
     }
     const lineCarrier = (id: string): string | undefined => {
         const c = before.ofHalfEdge.get(id) ?? now.ofHalfEdge.get(id);
-        return c !== undefined && known(c)?.kind === 'line' ? c : undefined;
+        const k = c !== undefined ? known(c)?.kind : undefined;
+        return k === 'line' || k === 'trace' ? c : undefined;
     };
     const inheritedLine = (h: HalfEdge): string | undefined => {
         let at: string | undefined = h.id;
@@ -457,23 +521,35 @@ export function syncedCarriers(
         }
         for (const [h, c] of before.ofHalfEdge) if (!mesh.halfEdges.has(h)) touchedLines.add(c);
     }
-    interface EdgeReading { readonly h: HalfEdge; readonly a: Vector3; readonly b: Vector3; readonly host: string }
+    /** A straight edge in a plane carrier, or an edge straight in a patch carrier's domain. */
+    type EdgeReading =
+        | { readonly kind: 'line'; readonly h: HalfEdge; readonly host: string; readonly a: Vector3; readonly b: Vector3; readonly length: number }
+        | { readonly kind: 'trace'; readonly h: HalfEdge; readonly host: string; readonly a: DomainPoint; readonly b: DomainPoint; readonly length: number; readonly band: number };
     const lineGroups = new Map<string, EdgeReading[]>();
     const freshEdges: EdgeReading[] = [];
     const assign = (id: string, h: HalfEdge): void => {
         ofHalfEdge.set(h.id, id);
         if (h.twin) ofHalfEdge.set(h.twin.id, id);
     };
-    const consider = (h: HalfEdge): void => {
-        const t = h.twin;
-        if (h.curve.type !== 'line') return;
+    const readEdge = (h: HalfEdge): EdgeReading | null => {
+        const start = (h.twin?.vertex ?? h.prev?.vertex)?.position;
+        if (!start) return null;
         const host = lineHost(h, ofFace, read, out, band);
-        if (host === undefined) return;
-        const a = (t?.vertex ?? h.prev?.vertex)?.position;
-        if (!a) return;
-        const e: EdgeReading = { h, a, b: h.vertex.position, host };
+        if (host === undefined) return null;
+        const hc = out.get(host);
+        if (hc?.kind === 'plane') {
+            if (h.curve.type !== 'line') return null;
+            return { kind: 'line', h, host, a: start, b: h.vertex.position, length: start.distanceTo(h.vertex.position) };
+        }
+        if (hc?.kind !== 'patch') return null;
+        return traceReading(h, host, hc.surface, start, band);
+    };
+    const consider = (h: HalfEdge): void => {
+        const e = readEdge(h);
+        if (!e) return;
+        const t = h.twin;
         const c = inheritedLine(h) ?? (t ? inheritedLine(t) : undefined);
-        if (c === undefined) { freshEdges.push(e); return; }
+        if (c === undefined || known(c)?.kind !== e.kind) { freshEdges.push(e); return; }
         const g = lineGroups.get(c);
         if (g) g.push(e); else lineGroups.set(c, [e]);
     };
@@ -499,41 +575,53 @@ export function syncedCarriers(
             consider(h);
         }
     }
-    const lineOf = (id: string, e: EdgeReading, dir: Vector3): LineCarrier => ({ kind: 'line', id, host: e.host, point: asTriple(e.a), direction: asTriple(dir) });
+    /** Whether edge `m` lies on the line or trace that `k` reads, or that the carrier `c` holds. */
+    const onEdgeCarrier = (m: EdgeReading, k: EdgeReading | LineCarrier | TraceCarrier): boolean => {
+        if (m.kind === 'line') {
+            if (k.kind === 'line' && 'length' in k) return onLine(m, k.a, direction(k), band);
+            if (k.kind === 'line' && !('length' in k)) return onLine(m, new Vector3(...k.point), new Vector3(...k.direction), band);
+            return false;
+        }
+        if (k.kind !== 'trace') return false;
+        return onTrace(m.a, m.b, k.a, k.b, m.band);
+    };
+    const lineOf = (id: string, e: EdgeReading & { kind: 'line' }, dir: Vector3): LineCarrier => ({ kind: 'line', id, host: e.host, point: asTriple(e.a), direction: asTriple(dir) });
+    const edgeCarrierOf = (id: string, e: EdgeReading, stored: LineCarrier | TraceCarrier | null): LineCarrier | TraceCarrier => {
+        if (e.kind === 'line') {
+            let dir = direction(e);
+            if (stored?.kind === 'line' && dir.dot(new Vector3(...stored.direction)) < 0) dir = dir.negate();
+            return lineOf(id, e, dir);
+        }
+        // A trace keeps the way it ran.
+        let [a, b] = [e.a, e.b];
+        if (stored?.kind === 'trace' && (b[0] - a[0]) * (stored.b[0] - stored.a[0]) + (b[1] - a[1]) * (stored.b[1] - stored.a[1]) < 0) [a, b] = [b, a];
+        return { kind: 'trace', id, host: e.host, a, b };
+    };
     for (const [c, members] of lineGroups) {
         const clusters: Cluster<EdgeReading>[] = [];
         for (const m of members) {
-            const home = clusters.find((k) => onLine(m, k.members[0].a, direction(k.members[0]), band));
-            const len = m.a.distanceTo(m.b);
-            if (home) { home.members.push(m); home.weight += len; } else clusters.push({ members: [m], weight: len });
+            const home = clusters.find((k) => onEdgeCarrier(m, k.members[0]));
+            if (home) { home.members.push(m); home.weight += m.length; } else clusters.push({ members: [m], weight: m.length });
         }
-        const stored = known(c) as LineCarrier;
-        const storedPoint = new Vector3(...stored.point), storedDir = new Vector3(...stored.direction);
-        let keeper = clusters.findIndex((k) => k.members.every((m) => onLine(m, storedPoint, storedDir, band)));
+        const stored = known(c) as LineCarrier | TraceCarrier;
+        let keeper = clusters.findIndex((k) => k.members.every((m) => onEdgeCarrier(m, stored)));
         if (keeper < 0) keeper = clusters.reduce((best, k, i) => (k.weight > clusters[best].weight ? i : best), 0);
         clusters.forEach((k, i) => {
             const first = k.members[0];
-            let dir = direction(first);
-            let id: string;
-            if (i === keeper) {
-                id = c;
-                if (dir.dot(storedDir) < 0) dir = dir.negate();
-            } else {
-                id = newId(edgeIdBase(first.h));
-            }
-            out.set(id, lineOf(id, first, dir));
+            const id = i === keeper ? c : newId(edgeIdBase(first.h));
+            out.set(id, edgeCarrierOf(id, first, i === keeper ? stored : null));
             placed.add(id);
             for (const m of k.members) assign(id, m.h);
         });
     }
     for (const e of freshEdges) {
         const id = newId(edgeIdBase(e.h));
-        out.set(id, lineOf(id, e, direction(e)));
+        out.set(id, edgeCarrierOf(id, e, null));
         placed.add(id);
         assign(id, e.h);
     }
     for (const old of touchedLines ? [...touchedLines].map((c) => before.carriers.get(c)) : before.carriers.values()) {
-        if (!old || old.kind !== 'line' || placed.has(old.id)) continue;
+        if (!old || (old.kind !== 'line' && old.kind !== 'trace') || placed.has(old.id)) continue;
         out.set(old.id, { ...old, ghost: true });
     }
     // ADR-310: the alias classes, joined at the weld and kept to the release band.
@@ -587,15 +675,48 @@ function onLine(e: { readonly a: Vector3; readonly b: Vector3 }, p: Vector3, dir
     return true;
 }
 
+/** Whether both ends `p`, `q` lie within `band` (in the domain) of the domain line through `a` and `b`. */
+function onTrace(p: DomainPoint, q: DomainPoint, a: DomainPoint, b: DomainPoint, band: number): boolean {
+    const du = b[0] - a[0], dv = b[1] - a[1];
+    const len = hypot2(du, dv);
+    if (!(len > 0)) return false;
+    for (const x of [p, q]) if (Math.abs((x[0] - a[0]) * dv - (x[1] - a[1]) * du) / len > band) return false;
+    return true;
+}
+
+/**
+ * An edge on the patch `surface` read as a trace: its ends in the patch's
+ * unit domain, or `null` when the edge is not straight there (its middle
+ * off the domain line through its ends by more than the band) or has no
+ * length in the domain. The band in the domain is the world band over the
+ * surface's speed across the edge.
+ */
+function traceReading(h: HalfEdge, host: string, surface: PatchSurface, start: Vector3, band: number): { kind: 'trace'; h: HalfEdge; host: string; a: DomainPoint; b: DomainPoint; length: number; band: number } | null {
+    const pts = edgePoints(h, 1);
+    const mid = pts.length >= 2 ? pts[1] : start.clone().lerp(h.vertex.position, 0.5);
+    const footMid = patchFoot(surface, mid);
+    if (footMid.point.distanceTo(mid) > band) return null;
+    const a = patchFoot(surface, start).uv, b = patchFoot(surface, h.vertex.position).uv;
+    const du = b[0] - a[0], dv = b[1] - a[1];
+    const len = hypot2(du, dv);
+    if (!(len > 0)) return null;
+    const speed = patchSpeed(surface, a, -dv / len, du / len);
+    if (!(speed > 0)) return null;
+    const domainBand = band / speed;
+    if (!onTrace(footMid.uv, a, a, b, domainBand)) return null;
+    return { kind: 'trace', h, host, a, b, length: start.distanceTo(h.vertex.position), band: domainBand };
+}
+
 /** The base of a fresh line carrier's id: the smaller id of the edge's halves. */
 function edgeIdBase(h: HalfEdge): string {
     return h.twin && h.twin.id < h.id ? h.twin.id : h.id;
 }
 
 /**
- * The plane carrier a straight edge's line carrier lies in, or
- * `undefined` when the edge needs none: it has a flat face on one side
- * only, or flat faces on one plane on both sides.
+ * The carrier an edge's line or trace carrier lies in, or `undefined`
+ * when the edge needs none: the plane or patch of its face when it has a
+ * face on one side only or faces on one carrier on both sides; the plane
+ * of both when the face across it lies in it too.
  */
 function lineHost(
     h: HalfEdge,
@@ -609,7 +730,9 @@ function lineHost(
     if (fa && fb) {
         if (ca === undefined || cb === undefined) return undefined;
         if (ca === cb) return ca;
-        const pa = planes.get(ca) as PlaneCarrier, rb = read(fb);
+        const pa = planes.get(ca);
+        if (pa?.kind !== 'plane') return undefined;
+        const rb = read(fb);
         return rb && onPlane(rb.points, pa.normal, pa.offset, band) ? ca : undefined;
     }
     if (fa && ca !== undefined) return ca;
@@ -624,8 +747,8 @@ function lineHost(
 export function syncCarriers(mesh: HalfEdgeMesh, before: CarrierTable, log: FaceLineageLog | null): boolean {
     let next: CarrierTable;
     try {
-        const { dirt, readings } = readDirt(mesh);
-        next = syncedCarriers(mesh, before, log, dirt, readings);
+        const { dirt, readings, curved } = readDirt(mesh);
+        next = syncedCarriers(mesh, before, log, dirt, readings, curved);
     } catch (e) {
         if (!(e instanceof FaceLoopCorruption || e instanceof VertexRingCorruption)) throw e;
         // A step that broke a face loop or a vertex ring is the gate's

@@ -50,8 +50,8 @@ import { creaseTargetDegrees } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { DriveTrail } from './DriveSteps';
-import { SparseNormalSolver } from '../solve/SparseNormalSolver';
-import { anchorsOf, creaseAngleParts, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
+import { SlipContact } from './SlipContact';
+import { anchorsOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexStrainLimits } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
@@ -87,6 +87,8 @@ export interface FlexFoldOptions {
     readonly blocked?: (positions: Float64Array) => boolean;
     /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
     readonly blockedMark?: () => () => void;
+    /** Let panels that meet slip along each other rather than stop there ({@link SlipContact}); `blocked` still refuses a step through. */
+    readonly slip?: boolean;
 }
 
 const DEFAULT_MAX_STEP = (2 * Math.PI) / 180;
@@ -133,8 +135,13 @@ const PROJECT_START_DAMPING = PARAM_RESOLUTION;
 const PROJECT_TOLERANCE = FOLD_CLOSURE;
 const ENERGY_ITERATIONS = 40;
 const PROJECT_ITERATIONS = 60;
+/** With contact rows held ({@link SlipContact}): the projection's iterations, and its heaviest damping. */
+const SLIP_ITERATIONS = 4 * PROJECT_ITERATIONS;
+const SLIP_DAMPING = 1e4;
 /** A crease may read this far past ±180° and still be shut, not folded through itself. */
 const SHUT_SLACK = UNIT_ZERO;
+/** How many times a step is taken again with the contact pairs it broke held. */
+const SLIP_ROUNDS = 4;
 
 /** The role a crease's angle plays in a step. */
 const Role = { Free: 0, Driven: 1, Shut: 2, Mark: 3, Prefer: 4, Pull: 5 } as const;
@@ -202,8 +209,14 @@ export class FlexFoldSolver {
     /** The marked creases, in order. */
     private readonly marked: Int32Array;
 
-    private readonly gn: { readonly pattern: Pattern; readonly solver: SparseNormalSolver; readonly values: Float64Array; readonly r: Float64Array; readonly skip: Uint8Array };
-    private readonly proj: { readonly pattern: Pattern; readonly solver: SparseNormalSolver; readonly values: Float64Array; readonly h: Float64Array };
+    private readonly gn: ReturnType<typeof energyOf>;
+    /** The projection's rows: the hard conditions, then (slipping) the contact pairs held ({@link SlipContact}). */
+    private proj: Projection;
+    private readonly projBase: { readonly verts: number[][]; readonly proj: Projection };
+    private readonly slip: SlipContact | null;
+    private slipKey = '';
+    /** The panels slipping pairs held where the drive last stopped at them ({@link SlipContact.panels}). */
+    slipMet: number[] = [];
     /** Per step: each sample's caps held (2 per sample: stretch, squeeze), each crease's role and target. */
     private readonly cap: Uint8Array;
     private readonly role: Uint8Array;
@@ -222,6 +235,7 @@ export class FlexFoldSolver {
         this.maxStep = options.maxStep ?? DEFAULT_MAX_STEP;
         this.blocked = options.blocked;
         this.blockedMark = options.blockedMark;
+        this.slip = options.slip ? new SlipContact(sheet) : null;
         this.scale = sheet.scale;
         const nv = sheet.vertexIds.length;
         this.x = Float64Array.from(sheet.positions);
@@ -351,15 +365,7 @@ export class FlexFoldSolver {
         for (let i = 0; i < 2 * ns; i++) residualVerts.push([so[i >> 1], sp[i >> 1], sq[i >> 1]]);
         for (let i = 0; i < np; i++) residualVerts.push([planes[i * 4], planes[i * 4 + 1], planes[i * 4 + 2], planes[i * 4 + 3]]);
         for (let i = 0; i < nc; i++) residualVerts.push([...this.creaseVerts.subarray(i * CS, i * CS + CS)]);
-        const gnPattern = patternOf(residualVerts, this.varOf);
-        const gnCount = residualVerts.length;
-        this.gn = {
-            pattern: gnPattern,
-            solver: new SparseNormalSolver(nvar, gnCount, gnPattern.variable, rowsOf(gnPattern, gnCount)),
-            values: new Float64Array(gnPattern.slot.length),
-            r: new Float64Array(gnCount),
-            skip: new Uint8Array(gnCount),
-        };
+        this.gn = energyOf(residualVerts, this.varOf, nvar);
         // Projection side: bars, caps, planes, creases, then the progress row.
         const projVerts: number[][] = [];
         for (let i = 0; i < nb; i++) projVerts.push([barA[i], barB[i]]);
@@ -371,13 +377,8 @@ export class FlexFoldSolver {
         for (let i = 0; i < nc; i++) if (this.markSign[i]) { marked.push(i); markedVerts.push(...this.creaseVerts.subarray(i * CS, i * CS + CS)); }
         this.marked = Int32Array.from(marked);
         projVerts.push(markedVerts);
-        const projPattern = patternOf(projVerts, this.varOf);
-        this.proj = {
-            pattern: projPattern,
-            solver: new SparseNormalSolver(projVerts.length, nvar, rowsOf(projPattern, projVerts.length), projPattern.variable),
-            values: new Float64Array(projPattern.slot.length),
-            h: new Float64Array(projVerts.length),
-        };
+        this.proj = projectionOf(projVerts, this.varOf, nvar);
+        this.projBase = { verts: projVerts, proj: this.proj };
     }
 
     /** The number of creases. */
@@ -561,14 +562,30 @@ export class FlexFoldSolver {
         let window = 0;
         let touched = false;
         this.trail.reset();
+        this.slipMet = [];
         for (let guard = 0; guard < 100000; guard++) {
             const left = remaining();
             if (left === null) return this.result('reached', steps);
             aim(step, left);
             savedX.set(this.x);
             savedCur.set(this.cur);
-            const ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
-            const contact = ok && this.blocked?.(this.x) === true;
+            let ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
+            let contact = ok && this.blocked?.(this.x) === true;
+            // Slipping: hold the pairs the step broke, and take it again.
+            for (let round = 0; contact && this.slip && round < SLIP_ROUNDS && this.slip.find(savedX, this.x) > 0; round++) {
+                this.x.set(savedX);
+                this.cur.set(savedCur);
+                ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
+                contact = ok && this.blocked?.(this.x) === true;
+            }
+            // Slipping, at the least step: a step that solves only without the pairs held is stopped by them.
+            if (!ok && this.slip?.count && step <= FOLD_MIN_STEP) {
+                const met = this.slip.panels();
+                this.x.set(savedX); this.cur.set(savedCur);
+                this.slip.muted = true;
+                if (this.solveStep()) [contact, this.slipMet] = [true, met];
+                this.slip.muted = false;
+            }
             if (!ok || contact) {
                 this.x.set(savedX);
                 this.cur.set(savedCur);
@@ -578,6 +595,7 @@ export class FlexFoldSolver {
                 return this.result(this.anyShut() ? 'angle-limit' : 'locked', steps);
             }
             steps++;
+            this.slip?.accept(this.x);
             this.trail.push(savedX, savedCur);
             touched = false;
             step = Math.min(this.maxStep, step * 2);
@@ -773,7 +791,14 @@ export class FlexFoldSolver {
      * True when they are met.
      */
     private project(): boolean {
+        const slip = this.slip, slips = slip?.count ?? 0;
+        if (slip && slip.key !== this.slipKey) {
+            this.slipKey = slip.key;
+            this.proj = slips ? projectionOf([...this.projBase.verts, ...slip.rowVertices], this.varOf, this.variables) : this.projBase.proj;
+        }
+        slip?.release();
         const { pattern, solver, values, h } = this.proj;
+        const kSlip = this.projBase.verts.length;
         const nb = this.rest.length, np = this.planeNorm.length, nc = this.cur.length, ns = this.sampO.length;
         const g = new Float64Array(CS * 3);
         const fill = (k: number, value: number, slots: number) => {
@@ -796,7 +821,9 @@ export class FlexFoldSolver {
         let retried = false;
         const bestX = new Float64Array(this.x.length);
         const bestCur = new Float64Array(this.cur.length);
-        for (let it = 0; it <= PROJECT_ITERATIONS; it++) {
+        // Contact rows switch on and off within a projection: let it take longer and damp harder.
+        const iterations = slips ? SLIP_ITERATIONS : PROJECT_ITERATIONS;
+        for (let it = 0; it <= iterations; it++) {
             let worst = 0;
             for (let i = 0; i < nb; i++) {
                 if (this.flexible[i]) { zero(i); continue; }
@@ -839,6 +866,13 @@ export class FlexFoldSolver {
                 }
                 worst = Math.max(worst, Math.abs(h[kp]));
             }
+            for (let i = 0; i < slips; i++) {
+                const r = slip!.row(i, this.x, g);
+                if (!r) { zero(kSlip + i); continue; }
+                h[kSlip + i] = r.miss;
+                for (let e = pattern.start[kSlip + i]; e < pattern.start[kSlip + i + 1]; e++) values[e] = g[pattern.slot[e] * 3 + pattern.axis[e]];
+                if (!r.met) worst = Math.max(worst, Math.abs(r.miss));
+            }
             if (worst <= PROJECT_TOLERANCE) return this.capsHold();
             let ss = 0;
             for (let k = 0; k < h.length; k++) ss += h[k] * h[k];
@@ -846,7 +880,7 @@ export class FlexFoldSolver {
                 retried = false;
             } else if (!(ss < best)) {
                 // The last step made it worse: back, and damp harder.
-                if (best === Infinity || mu > 1) return false;
+                if (best === Infinity || mu > (slips ? SLIP_DAMPING : 1)) return false;
                 this.x.set(bestX);
                 this.cur.set(bestCur);
                 this.cap.set(bestCap);
@@ -860,7 +894,7 @@ export class FlexFoldSolver {
                 bestCap.set(this.cap);
                 mu = Math.max(PROJECT_DAMPING, mu / 10);
             }
-            if (it === PROJECT_ITERATIONS) return false;
+            if (it === iterations) return false;
             const y = solver.solve(values, null, mu, h);
             const d = new Float64Array(this.variables);
             for (let k = 0; k < h.length; k++) {
@@ -936,27 +970,9 @@ export class FlexFoldSolver {
         return l / this.rest[i] - 1;
     }
 
-    /**
-     * Plane condition `i`: the corner's height over the anchors' plane, as
-     * a part of the sheet's size (the triple product over the anchors'
-     * cross product at rest); its gradient into `g` (slots: corner, a, b, c).
-     */
+    /** Plane condition `i` ({@link planeHeight}), its gradient into `g` (slots: corner, a, b, c). */
     private planeValue(i: number, g: Float64Array): number {
-        const x = this.x;
-        const v = this.planeV[i * 4] * 3, a = this.planeV[i * 4 + 1] * 3, b = this.planeV[i * 4 + 2] * 3, c = this.planeV[i * 4 + 3] * 3;
-        const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2];
-        const wx = x[c] - x[a], wy = x[c + 1] - x[a + 1], wz = x[c + 2] - x[a + 2];
-        const px = x[v] - x[a], py = x[v + 1] - x[a + 1], pz = x[v + 2] - x[a + 2];
-        const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
-        const k = 1 / (this.planeNorm[i] * this.scale);
-        // ∂/∂v = n; ∂/∂b = w × p; ∂/∂c = p × u; ∂/∂a = −(sum).
-        const bx = wy * pz - wz * py, by = wz * px - wx * pz, bz = wx * py - wy * px;
-        const cx = py * uz - pz * uy, cy = pz * ux - px * uz, cz = px * uy - py * ux;
-        g[0] = nx * k; g[1] = ny * k; g[2] = nz * k;
-        g[3] = -(nx + bx + cx) * k; g[4] = -(ny + by + cy) * k; g[5] = -(nz + bz + cz) * k;
-        g[6] = bx * k; g[7] = by * k; g[8] = bz * k;
-        g[9] = cx * k; g[10] = cy * k; g[11] = cz * k;
-        return (nx * px + ny * py + nz * pz) * k;
+        return planeHeight(this.x, this.planeV, i, this.planeNorm[i] * this.scale, g);
     }
 
     /**

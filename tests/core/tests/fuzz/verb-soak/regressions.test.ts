@@ -29,9 +29,10 @@ afterAll(() => { _resetMeshPostconditionGate(); });
 describe('verb soak finds, November 2026', () => {
     // 2026-11-25: a 0.5-wide wall face inset by 0.25, half its width,
     // collapsed the inner face to a segment, which the validator's
-    // zero-area rule refused after the inset was built. The inset now
-    // refuses up front as too far (`FrameInsetRobust.test.ts`).
-    it('a frame inset to a face\'s half-width refuses as too far, not as an invalid result', async () => {
+    // zero-area rule refused after the inset was built. It refused up
+    // front as too far, and now builds the frame alone
+    // (`verbs/offsetVerb.frameClose.test.ts`).
+    it('a frame inset to a face\'s half-width builds the frame alone, not an invalid result', async () => {
         const { failure, outcomes } = await runVerbSequence([
             { op: 'box', root: false, at: [5, 6, 2], size: [2, 3, 2], turn: 3, jitter: 4 },
             { op: 'push', face: 140, steps: 1, reach: 2 },
@@ -39,7 +40,7 @@ describe('verb soak finds, November 2026', () => {
             { op: 'offset', mode: 'inset', face: 277, steps: 1, reach: 1 },
         ], OPTS);
         expect(describeFailure(failure)).toBeNull();
-        expect(outcomes.get('offset/too-far')).toBe(1);
+        expect(outcomes.get('offset/ok')).toBe(1);
     }, 120_000);
 
     // Soak run 3, 2026-11-28: a circle swept round a corner sharper than its

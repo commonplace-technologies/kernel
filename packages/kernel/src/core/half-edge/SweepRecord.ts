@@ -203,9 +203,15 @@ export interface SweepRecordJSON {
     runs?: SweepRun[];
 }
 
-/** @internal */
+/**
+ * Saved form of every record. One naming a vertex the mesh no longer has
+ * (its solid deleted since, as a push onto the part's back deletes it) is
+ * left out, as {@link sweepsFromJSON} would skip it: a save loads back
+ * byte for byte.
+ * @internal
+ */
 export function sweepsToJSON(mesh: HalfEdgeMesh): SweepRecordJSON[] {
-    return [...mesh.records.sweeps].map(([id, r]) => ({
+    return [...mesh.records.sweeps].filter(([, r]) => r.rings.every((ring) => ring.every((v) => mesh.vertices.has(v)))).map(([id, r]) => ({
         id,
         placements: r.placements.map((m) => [...m.elements]),
         rings: r.rings.map((ring) => [...ring]),

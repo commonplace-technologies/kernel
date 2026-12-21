@@ -29,7 +29,7 @@ import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
 import { cylinderWallSweep } from '../half-edge/CylinderWallSweep';
 import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
-import { isShiftableFreeform } from '../half-edge/FreeformShift';
+import { FreeformShiftRejection, freeformSheetSlab, isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
@@ -705,6 +705,17 @@ export function executeOffsetPlan(
         }
 
         case 'patch-push': {
+            // A loose freeform sheet pushed into a slab (`freeformSheetSlab`): the mesh is as it
+            // was when the slab is refused.
+            if (plan.sheet && plan.by) {
+                try {
+                    return { committed: true, validated: false, top: freeformSheetSlab(mesh, face, plan.by) };
+                } catch (err) {
+                    if (!(err instanceof FreeformShiftRejection)) throw err;
+                    refuseSaid(env, 'cannot-build', { message: sentences(say('cannot-build#patch-push')), detail: sentences(err.said) });
+                    return { committed: false, validated: false };
+                }
+            }
             // A sphere or torus piece pushed on
             // its own: the same piece of the offset surface, walled.
             try {

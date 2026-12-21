@@ -144,6 +144,7 @@ also changes unit: convert, don't just rename.
 | Where | In 0.1 (radians) | In 0.2 (degrees) |
 |---|---|---|
 | `query` arc and ellipse definitions (`edgeCurve`) | `startAngle`, `sweepAngle` | `startDegrees`, `sweepDegrees` |
+| `query` ellipse definitions (`edgeCurve`) | `phase` | `phaseDegrees` |
 | `query` cone (`faceSurface`) and `fitSurface` | `halfAngle` | `halfAngleDegrees` |
 | A crease mark (`query`) | `angle` | `degrees` |
 | Page curves (paper patterns) | `startAngle`, `sweepAngle` | `startDegrees`, `sweepDegrees` |

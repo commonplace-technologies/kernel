@@ -423,7 +423,7 @@ export type MarkCreaseParams = MarkCreaseParamsImpl;
 export const fold = publicVerb<FoldParamsImpl, FoldValueImpl, RefusalCode<'fold'>, {
     /** With `angles`: whether marked creases choose the branch as the sheet leaves flat (default `true`). */ readonly followMarks?: boolean;
     /** With `angles`: they are a whole state of the sheet, every crease listed reaching its angle (default `false`). */ readonly whole?: boolean;
-    /** Panels that would pass through each other: `'stop'` short of them (default), or `'pass'` through. */ readonly contact?: 'stop' | 'pass';
+    /** Panels that would pass through each other: `'stop'` short of them (default), `'pass'` through, or (with `allowedStrain`) `'slip'` along each other and fold on. */ readonly contact?: 'stop' | 'pass' | 'slip';
     /** Let panels of four corners or more bend along their diagonals (default `false`: every panel rigid). */ readonly bend?: boolean;
     /** How far the sheet may stretch or squeeze as it folds, one fraction or a material's limits (default 0: rigid). */ readonly allowedStrain?: FoldHow['allowedStrain'];
 }>('fold', (ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldValueImpl, RefusalCode<'fold'>>> => {

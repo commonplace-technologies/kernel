@@ -63,9 +63,12 @@ export interface FoldPlanRequest {
      * Panels that would pass through each other, or through the rest of
      * the model: `stop` short of them (the default), or `pass` through
      * (ADR-123 Q4). Panels, or a panel and a face, already through each
-     * other are not stopped by each other.
+     * other are not stopped by each other. `slip`: with `allowedStrain`,
+     * panels that meet slide over each other, frictionless, and the fold
+     * goes on (`SlipContact`); it stops at contact only where
+     * sliding cannot go on. A rigid fold reads `slip` as `stop`.
      */
-    readonly contact?: 'stop' | 'pass';
+    readonly contact?: 'stop' | 'pass' | 'slip';
     /**
      * ADR-123 phase 3: let panels of four corners or more bend along
      * their diagonals (`BendPanels.bendSheet`). Default false: every panel rigid.
@@ -170,12 +173,17 @@ const FOLLOW_MARKS_ALONE = 'Fold needs crease angles or a progress to fold to: f
 const refuse = (code: FoldPlanRefusal, message = FOLD_REFUSALS[code]): FoldPlan => ({ ok: false, code, message });
 
 /** `contact`, or `locked`, as a drive stopped short with no fold to show; the contact refusal names the faces that met. */
-const refuseStopped = (outcome: FoldDriveOutcome, contact: PanelContact | null): FoldPlan =>
-    outcome === 'contact' ? withTouching(refuse('contact'), contact) : refuse('locked');
+const refuseStopped = (outcome: FoldDriveOutcome, contact: PanelContact | null, slipped: readonly string[] = []): FoldPlan =>
+    outcome === 'contact' ? withTouching(refuse('contact'), contact, slipped) : refuse('locked');
 
-/** `plan` with the faces that met at `contact`'s last refused step, when there are any. */
-function withTouching<P extends FoldPlan<unknown>>(plan: P, contact: PanelContact | null): P {
-    const touchingFaceIds = contact?.touchingFaceIds() ?? [];
+/**
+ * `plan` with the faces that met at `contact`'s last refused step, when
+ * there are any; else those of the pairs a slipping fold held where it
+ * stopped (`slipped`).
+ */
+function withTouching<P extends FoldPlan<unknown>>(plan: P, contact: PanelContact | null, slipped: readonly string[] = []): P {
+    const met = contact?.touchingFaceIds() ?? [];
+    const touchingFaceIds = met.length ? met : [...slipped];
     return touchingFaceIds.length ? { ...plan, touchingFaceIds } : plan;
 }
 
@@ -490,6 +498,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
         const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
         if (!c.trivial) {
             c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+            c.exactSweep = request.contact === 'slip';
             blocked = (x) => c.step(x);
             blockedMark = () => c.mark();
             contact = c;
@@ -506,6 +515,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
             strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
             blocked,
             blockedMark,
+            slip: request.contact === 'slip',
         });
     } catch (e) {
         // The grain lies across the ground panel.
@@ -520,6 +530,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
     }
+    const slipMet = () => solver.slipMet.map((p) => sheet.panelIds[p]);
     // As planFold: a stop at contact clears by the linear tolerance.
     if (outcome === 'contact' && contact) {
         const clearance = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), undefined, LINEAR_REL, LINEAR_REL);
@@ -529,13 +540,13 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
         return (outcome === 'reached'
             ? refuse('nothing-to-fold', sentences(say('fold/nothing-to-fold#already')))
-            : refuseStopped(outcome, contact)) as FoldPlan<FlexFoldSolver>;
+            : refuseStopped(outcome, contact, slipMet())) as FoldPlan<FlexFoldSolver>;
     }
     if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
-        return refuseStopped(outcome, contact) as FoldPlan<FlexFoldSolver>;
+        return refuseStopped(outcome, contact, slipMet()) as FoldPlan<FlexFoldSolver>;
     }
     const plan: FoldPlan<FlexFoldSolver> = { ok: true, sheet, solver, ground, outcome };
-    return outcome === 'contact' ? withTouching(plan, contact) : plan;
+    return outcome === 'contact' ? withTouching(plan, contact, slipMet()) : plan;
 }
 
 /**

@@ -17,11 +17,12 @@
  * @internal
  */
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
-import type { SurfaceIntersectionCurve } from './EdgeCurve';
+import type { PatchIntersectionCurve, SurfaceIntersectionCurve } from './EdgeCurve';
 import type { FaceFaceCurve } from '../math/FaceIntersection';
 import type { ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
+import { patchIntersectionImplOrNull } from './PatchIntersectionCore';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { projectToRailPair, railPairNormal, railPairPoint, railPairScale } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -72,21 +73,38 @@ function joinCharts(p: SurfaceIntersectionCurve, q: SurfaceIntersectionCurve): S
 }
 
 /**
- * The closed `surface-intersection` curve `ic` started again at its own
- * parameter `t` (a loop crossing a closed band's seam, cut there): its
- * chart from `t` round to `t`, or `null` when a slice cannot be solved.
+ * The closed `surface-intersection` (or `patch-intersection`) curve `ic`
+ * started again at its own parameter `t` (a loop crossing a closed band's
+ * seam, or a patch's edge, cut there): its chart from `t` round to `t`, or
+ * `null` when a slice cannot be solved.
  * @internal
  */
 export function reseatSurfaceIntersection(ic: ImprintCurve, t: number, mesh: HalfEdgeMesh): ImprintCurve | null {
     const c = ic.curve;
-    const impl = surfaceIntersectionImplOrNull();
     const at = imprintCurvePoint(ic, mesh);
-    if (c.type !== 'surface-intersection' || !impl || !at || !(t > 0 && t < 1)) return null;
+    if (!at || !(t > 0 && t < 1)) return null;
+    if (c.type === 'patch-intersection') return reseatPatchIntersection(c, t, at(t), ic);
+    const impl = surfaceIntersectionImplOrNull();
+    if (c.type !== 'surface-intersection' || !impl) return null;
     const p = at(t);
     const tail = impl.slice(c, t, 1, [p, ic.end]);
     const head = impl.slice(c, 0, t, [ic.start, p]);
     if (!tail || !head) return null;
     return { curve: joinCharts(tail, head), start: p.clone(), end: p.clone() };
+}
+
+/**
+ * {@link reseatSurfaceIntersection} for a closed `patch-intersection` (a
+ * ring on a revolve's patch that crosses the patch's edge): its chart from
+ * `p` round to `p`. The two slices meet at the curve's old start, one node.
+ */
+function reseatPatchIntersection(c: PatchIntersectionCurve, t: number, p: Vector3, ic: ImprintCurve): ImprintCurve | null {
+    const impl = patchIntersectionImplOrNull();
+    if (!impl) return null;
+    const tail = impl.slice(c, t, 1, [p, ic.end]), head = impl.slice(c, 0, t, [ic.start, p]);
+    if (!tail || !head) return null;
+    const curve: PatchIntersectionCurve = { ...tail, nodes: [...tail.nodes, ...head.nodes.slice(1)], points: [...tail.points, ...head.points.slice(1)] };
+    return { curve, start: curve.points[0].clone(), end: curve.points[curve.points.length - 1].clone() };
 }
 
 /** The midpoint of the closest points of the lines through two chords, or `null` for parallel ones. */

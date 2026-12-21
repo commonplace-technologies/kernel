@@ -85,7 +85,7 @@ export { readOnWorker, serveReadsOn } from '../core/io/generated-import/readWork
 export type { ReadShare, ReadSpread } from '../core/io/generated-import/readWorker';
 export { triangulateRings } from '../core/io/generated-import/ringTriangulation';
 export { placementsOf, readStepBodies } from '../core/io/generated-import/stepBodies';
-export type { StepBodiesResult, StepBody, StepBodyPlacement, StepReadControl, StepValidationCheck } from '../core/io/generated-import/stepBodies';
+export type { StepBodiesResult, StepBody, StepBodyPlacement, StepReadControl, StepSheet, StepValidationCheck } from '../core/io/generated-import/stepBodies';
 export { Part21Data, stepBool, stepList, stepReal, stepString } from '../core/io/Part21';
 export { SI_PREFIX, listOf, num, partArgs, readStepFile, refId, str } from '../core/io/StepFile';
 export type { StepEntity, StepFile, StepValue } from '../core/io/StepFile';

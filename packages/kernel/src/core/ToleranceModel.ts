@@ -23,6 +23,7 @@ import * as math from './math/tolerances/math';
 import * as other from './math/tolerances/other';
 import * as scene from './math/tolerances/scene';
 import * as shared from './math/tolerances/shared';
+import * as sheetReading from './math/tolerances/sheetReading';
 
 /** A value as the decimal literal it is written as (`1e-9`, not `0.000000001`). */
 const sci = (x: number): string => x.toExponential();
@@ -100,6 +101,7 @@ const NAMED_MODULES: readonly (readonly [Readonly<Record<string, unknown>>, stri
   [other, 'packages/kernel/src/core/math/tolerances/other.ts'],
   [folding, 'packages/kernel/src/core/math/tolerances/folding.ts'],
   [courses, 'packages/kernel/src/core/math/tolerances/courses.ts'],
+  [sheetReading, 'packages/kernel/src/core/math/tolerances/sheetReading.ts'],
 ];
 
 /**

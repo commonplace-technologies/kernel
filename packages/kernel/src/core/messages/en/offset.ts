@@ -28,7 +28,7 @@ export const OFFSET_EN = {
     'wall.curved#short': { message: 'A curved face cannot follow.' },
     'wall.curved': {
         message: 'Another kind of curved face is selected or touches the selection, or a curved face would have to change shape to keep one thickness.',
-        detail: 'A wall can be made from flat faces, cylinders, cones, spheres and tori, from a whole sheet of twisted faces that faces one way, and from a curved paper sheet, in one piece or several joined smoothly (selected whole, without other faces). A sphere or torus keeps one thickness only where it meets its neighbors smoothly.',
+        detail: 'A wall can be made from flat faces, cylinders, cones, spheres and tori, from a whole sheet of twisted faces that faces one way, and from a curved paper sheet, in one piece or several joined smoothly. A sphere or torus keeps one thickness only where it meets its neighbors smoothly.',
     },
     'wall.full-circle#short': { message: 'A full circle is in the way.' },
     'wall.full-circle': {
@@ -37,6 +37,11 @@ export const OFFSET_EN = {
     },
     'wall.open-neighbor#short': { message: 'Select the whole surface.' },
     'wall.open-neighbor': { message: 'Part of an open surface cannot be given a wall on its own.', detail: 'Select the whole surface.' },
+    'wall.neighbor-overlap#short': { message: 'A face beside it is in the way.' },
+    'wall.neighbor-overlap': {
+        message: 'The wall would run into a face beside the selection, and that face cannot be cut to fit it.',
+        detail: 'Give the wall the other way, or select that face too.',
+    },
     'wall.pinched#short': { message: 'Faces meet only at a corner.' },
     'wall.pinched': {
         message: 'The selected faces touch only at a corner, so a wall would pinch there.',

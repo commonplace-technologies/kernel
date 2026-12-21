@@ -51,9 +51,24 @@ describe('a box side tangent to a cylinder wall, 1.2e-6 inside it', () => {
             const r = withOperandWeld([x, y], () => exactBoolean(x, y, op));
             if (r.kind !== 'exact') throw new Error(`refused at ${r.stage}: ${r.reason} — ${r.message}`);
             expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
-            // The union in the first order keeps the wall's 1.1e-3 strip outside the box side; the kernel's measure
-            // of that sliver face reads the volume 1e-5 low (the triangulated surface encloses the true volume).
             expect(Math.abs(computeMassProperties(r.mesh).volume! - want) / want).toBeLessThan(1e-4);
         }, 60_000);
     }
+
+    // The union in the first order keeps a 1.1e-3 strip of the wall outside the box side, between the box's
+    // corner and the ruling where the side leaves the wall; in the other order there is no strip. That ruling
+    // is an edge the strip shares with the box side, about tangent to the wall along it: read as a chord to
+    // be moved onto both surfaces, its midpoint was solved 3e-4 round the axis, the strip lost a fifth of its
+    // area and the solid read 1e-5 low. A ruling lies on the wall and is read as itself: both orders agree.
+    it('union reads the same volume in either order', () => {
+        const volumes = [false, true].map((swap) => {
+            const [a, b] = operands();
+            const [x, y] = swap ? [b, a] : [a, b];
+            const r = withOperandWeld([x, y], () => exactBoolean(x, y, 'union'));
+            if (r.kind !== 'exact') throw new Error(`refused at ${r.stage}: ${r.reason} — ${r.message}`);
+            return computeMassProperties(r.mesh).volume!;
+        });
+        expect(Math.abs(volumes[0] - volumes[1]) / volumes[1]).toBeLessThan(1e-6);
+        expect(Math.abs(volumes[0] - (half + box - overlap)) / volumes[0]).toBeLessThan(1e-6);
+    }, 60_000);
 });

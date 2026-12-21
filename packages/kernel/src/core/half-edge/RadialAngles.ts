@@ -274,8 +274,8 @@ const CROSS_SAMPLES = [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98] as const;
  *
  * @internal
  */
-function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): boolean {
-    if (!x.face || !m.face) return false;
+function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): 'crosses' | 'folds' | null {
+    if (!x.face || !m.face) return null;
     const eps = RADIAL_CROSS_ANGLE;
     // The signed angle from `m`'s face to `x`'s about the edge at `f`, in
     // (−π, π]; `null` where a tangent is missing.
@@ -291,7 +291,7 @@ function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfE
     let prevF = 0;
     let lo = Infinity, hi = -Infinity;
     for (const f of CROSS_SAMPLES) {
-        if (!edgeFrameAt(mesh, h, f)) return false;
+        if (!edgeFrameAt(mesh, h, f)) return null;
         const raw = angleAt(f);
         if (raw === null) continue;
         // A face that folds over along the edge (a skin whose rulings
@@ -299,7 +299,7 @@ function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfE
         // the other side past the fold: its angle jumps by about π, at
         // any spacing of the readings. No order of the ring holds on
         // both sides of the fold.
-        if (prev !== null && foldsBetween(angleAt, prevF, prev, f, raw)) return true;
+        if (prev !== null && foldsBetween(angleAt, prevF, prev, f, raw)) return 'folds';
         // Unwrapped against the last reading so a face swinging
         // past the far side of `m` (π away) is not taken for a crossing.
         let d = raw;
@@ -312,13 +312,13 @@ function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfE
         lo = Math.min(lo, d);
         hi = Math.max(hi, d);
     }
-    if (!(hi >= lo)) return false;
+    if (!(hi >= lo)) return null;
     // A crossing: the readings straddle a whole turn (0 mod 2π).
     for (let k = Math.ceil((lo - eps) / (2 * Math.PI)); k * 2 * Math.PI <= hi + eps; k++) {
         const c = k * 2 * Math.PI;
-        if (lo < c - eps && hi > c + eps) return true;
+        if (lo < c - eps && hi > c + eps) return 'crosses';
     }
-    return false;
+    return null;
 }
 
 /** The turn from angle `a` to `b`, in (−π, π]. */
@@ -353,14 +353,20 @@ function foldsBetween(angleAt: (f: number) => number | null, f0: number, a0: num
 
 /**
  * The first pair (`x` of `added`, `m` of `ring`) whose faces cross along
- * the edge of `h` ({@link crossesAlongEdge}), or `null`.
+ * the edge of `h` ({@link crossesAlongEdge}), and whether `x` crosses `m`
+ * or folds over along the edge; or `null`.
  *
  * @internal
  */
 export function firstCrossingAlongEdge(
     mesh: HalfEdgeMesh, h: HalfEdge, added: readonly HalfEdge[], ring: readonly HalfEdge[],
-): [HalfEdge, HalfEdge] | null {
-    for (const x of added) for (const m of ring) if (crossesAlongEdge(mesh, h, x, m)) return [x, m];
+): [HalfEdge, HalfEdge, 'crosses' | 'folds'] | null {
+    for (const x of added) {
+        for (const m of ring) {
+            const how = crossesAlongEdge(mesh, h, x, m);
+            if (how) return [x, m, how];
+        }
+    }
     return null;
 }
 

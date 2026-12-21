@@ -69,7 +69,7 @@ import { linkNext } from './LinkSplice';
  * @internal
  */
 export class EdgeUseRejection extends Error {
-    readonly reason: 'not-coincident' | 'curve-differs' | 'no-face' | 'tied-angle' | 'no-angle' | 'overlapping-use' | 'same-edge' | 'crosses-face';
+    readonly reason: 'not-coincident' | 'curve-differs' | 'no-face' | 'tied-angle' | 'no-angle' | 'overlapping-use' | 'same-edge' | 'crosses-face' | 'folds-over';
 
     constructor(reason: EdgeUseRejection['reason'], detail: string) {
         super(`addEdgeUse: ${detail}`);
@@ -606,7 +606,7 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     }
     // That order, read at the midpoint, holds along the edge only if no new face passes through one there.
     const crossing = firstCrossingAlongEdge(mesh, target, added, ring);
-    if (crossing) throw new EdgeUseRejection('crosses-face', /* internal */ `the face of ${crossing[0].id} passes through that of ${crossing[1].id} along the edge`);
+    if (crossing) throw new EdgeUseRejection(crossing[2] === 'folds' ? 'folds-over' : 'crosses-face', /* internal */ `the face of ${crossing[0].id} passes through that of ${crossing[1].id} along the edge`);
     // Each use with two faces must keep them radially next to each other
     // (rule 29). Where a new face lands between the two faces of a use,
     // or the new use's own two faces would lie apart, the faces on the

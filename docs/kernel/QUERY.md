@@ -158,15 +158,15 @@ already turned to the record's direction.
 |---|---|---|
 | `line` | `start`, `end` | `start + t·(end − start)` |
 | `arc` | `center`, `normal`, `radius`, `refAxis`, `startDegrees`, `sweepDegrees` | `center + radius·(cos θ·refAxis + sin θ·(normal × refAxis))`, `θ = startDegrees + t·sweepDegrees` (degrees) |
-| `ellipse` | `center`, `axisU`, `axisV`, `startDegrees`, `sweepDegrees`; `normal`, `major`, `minor`, `phase` | `center + cos θ·axisU + sin θ·axisV`; equally `center + cos(θ − phase)·major + sin(θ − phase)·minor` |
+| `ellipse` | `center`, `axisU`, `axisV`, `startDegrees`, `sweepDegrees`; `normal`, `major`, `minor`, `phaseDegrees` | `center + cos θ·axisU + sin θ·axisV`; equally `center + cos(θ − phaseDegrees)·major + sin(θ − phaseDegrees)·minor` |
 | `bezier` | `controls`, `weights` when rational | The Bézier of degree `controls.length − 1` |
 | `on-surface` | `curve` (the kind) | No closed form: a trim, a surface–surface intersection; use `edgePointAt` |
 
 An ellipse's `axisU` and `axisV` are the conjugate semi-diameters it is
 stored with and need not be perpendicular; `major` and `minor` are its
 principal semi-axes, so its foci are `center ± √(|major|² − |minor|²)·major/|major|`.
-A full circle or ellipse has `|sweepDegrees| = 360`. An ellipse's `phase` is
-still in radians, an open [issue](https://github.com/commonplace-technologies/kernel/issues/721).
+A full circle or ellipse has `|sweepDegrees| = 360`. An ellipse's
+`phaseDegrees`, like its other angles, is in degrees.
 
 `faceSurface` is the untrimmed surface the face lies on. A face that is a
 plane, a right circular cylinder or cone, a sphere or a torus is reported

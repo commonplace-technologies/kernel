@@ -154,11 +154,14 @@ describe('offsetVerb — push', () => {
         await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [top.id], distance: 0 })), 'zero-distance');
     });
 
-    it('refuses a loose trimmed freeform sheet: its shift would be no solid', async () => {
+    it('pushes a loose trimmed freeform sheet into a slab, in one step', async () => {
         const d = doc();
         buildTrimmedBump(d.mesh);
         const patch = [...d.mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-patch')!;
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [patch.id], distance: 0.2 })), 'zero-distance');
+        await oneStep(d, 'Offset', () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [patch.id], distance: 0.2 })), () => {
+            expect(findSolidShells(d.mesh).solids).toHaveLength(1);
+            expect(computeSignedVolume(d.mesh)).toBeGreaterThan(0);
+        });
     });
 
     it('refuses a slant on a face that can only be pushed square (a disc)', async () => {
@@ -194,6 +197,20 @@ describe('offsetVerb — face sets', () => {
         const sheet = [...d.mesh.faces.values()][0];
         await oneStep(d, 'Offset Wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [sheet.id], distance: 0.1 })), () => {
             expect(d.mesh.faces.size).toBe(6);
+            expect(Math.abs(computeSignedVolume(d.mesh))).toBeCloseTo(0.2, 9);
+        });
+    });
+
+    it('gives part of a sheet a wall: a slab, the rest of the sheet joined at its edge (decision 2026-12-21)', async () => {
+        const d = doc();
+        await drawRectangle(d.ctx, { corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] });
+        await drawRectangle(d.ctx, { corners: [[2, 0, 0], [3, 0, 0], [3, 1, 0], [2, 1, 0]] });
+        expect(d.mesh.faces.size).toBe(2);
+        const part = [...d.mesh.faces.values()].find((f) => d.mesh.getFaceVertices(f).every((v) => v.position.x <= 2 + 1e-9))!;
+        const rest = [...d.mesh.faces.values()].find((f) => f !== part)!;
+        await oneStep(d, 'Offset Wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [part.id], distance: 0.1 })), () => {
+            expect(d.mesh.faces.size).toBe(7);
+            expect(d.mesh.faces.has(rest.id)).toBe(true);
             expect(Math.abs(computeSignedVolume(d.mesh))).toBeCloseTo(0.2, 9);
         });
     });

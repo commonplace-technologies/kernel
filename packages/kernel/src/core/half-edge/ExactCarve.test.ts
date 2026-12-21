@@ -328,6 +328,25 @@ function withBlockOn(mesh: HalfEdgeMesh, other: HalfEdgeMesh): HalfEdgeMesh {
 /** Faces not in a plane. */
 const curvedCount = (mesh: HalfEdgeMesh): number => [...mesh.faces.values()].filter((f) => !flatFaceNormal(mesh, f)).length;
 
+describe('ExactCarve — a flat face\'s prism: its caps flat, its walls as swept', () => {
+    it('a disc whose seam sits a hair off its circle keeps a curved wall (ABC 00067752)', () => {
+        // The cylinder puts its seam on the circle, so no corner of it is the disc's own:
+        // read by which corners are the outline's, its wall was a cap and came out `planar`.
+        const mesh = new HalfEdgeMesh();
+        const { face: disc } = mesh.makeCircleEdge(new Vector3(0.1, 0.2, 0), 0.3, new Vector3(0, 0, 1), new Vector3(1, 0, 0));
+        const [seam] = mesh.getFaceVertices(disc, 'outer');
+        seam.position.x += 1e-12;
+        expect(disc.surface.kind).toBe('planar');
+        for (const distance of [0.05, -0.05]) {
+            const prism = flatFacePrism(mesh, disc, distance)!;
+            expect(prism).not.toBeNull();
+            const kinds = [...prism.faces.values()].map((f) => f.surface.kind).sort();
+            expect(kinds.filter((k) => k === 'planar')).toHaveLength(2);
+            expect(kinds).toHaveLength(3);
+        }
+    });
+});
+
 describe('ExactCarve — the sweep of a curved wall that is an extrusion', () => {
     it('a half-circle wall at NIST size: the region is measured to the chords its two rails are cut into', () => {
         // NIST CTC 03 AP242-e2's slot end: a half circle of radius 2.4 mm, extruded 1.9 mm, pushed in
