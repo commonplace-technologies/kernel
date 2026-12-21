@@ -14,6 +14,7 @@ import type { StepEntity } from '../../StepFile';
 import { NURBS_DIFFERENCE_STEP, STEP_INVERT_DIFF_REL, STEP_OFFSET_AIM_REFINES, STEP_OFFSET_REFINES, STEP_OFFSET_SAMPLES_PER_PIECE } from '../../../math/tolerances/io';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { hypot3 } from '../../../math/hypot';
+import { say, sentences } from '../../../messages/say';
 
 /**
  * The unit normal `S_u × S_v` of `s` at `(u, v)`, by differences inside its
@@ -50,7 +51,7 @@ export const MAX_OFFSET_NESTING = 8;
  * @internal
  */
 export function offsetBase(g: StepGeometry, offset: StepEntity, depth: number): StepEntity {
-    if (depth >= MAX_OFFSET_NESTING) throw new StepUnsupported(offset.type, `offsets nested more than ${MAX_OFFSET_NESTING} deep`);
+    if (depth >= MAX_OFFSET_NESTING) throw new StepUnsupported(offset.type, sentences(say('step-why.offsets-nested', { depth: MAX_OFFSET_NESTING })));
     return g.entity(offset.args[1], 'surface');
 }
 
@@ -81,7 +82,7 @@ export const MAX_OFFSET_CONTROLS = 1024;
 export function offsetNurbs(base: ImportNurbsSurface, d: number, tol: number, aim = tol): { surface: ImportNurbsSurface; error: number } {
     // The base's degree is checked before it is fitted: the fit's cost grows with it.
     const deg = Math.max(base.degreeU, base.degreeV);
-    if (deg > MAX_IMPORT_DEGREE) throw new StepUnsupported('OFFSET_SURFACE', `of a surface of degree ${deg}, above the ${MAX_IMPORT_DEGREE} the kernel holds`);
+    if (deg > MAX_IMPORT_DEGREE) throw new StepUnsupported('OFFSET_SURFACE', sentences(say('step-why.surface-degree-above', { degree: deg, max: MAX_IMPORT_DEGREE })));
     const [u0, u1, v0, v1] = nurbsDomain(base);
     const at = (u: number, v: number): Vec3 => vec.add(nurbsSurfacePoint(base, u, v), vec.mul(nurbsUnitNormal(base, u, v), d));
     // The base's breaks and their multiplicity, raised to a cubic's: a knot keeps the base's continuity there.
@@ -109,7 +110,7 @@ export function offsetNurbs(base: ImportNurbsSurface, d: number, tol: number, ai
         // A fit past the budget is not tried: its normal equations are dense, so its cost grows as the cube of
         // its controls. The first is refused; a finer one is not made, and the fit already made stands.
         if (ku.length - 4 > MAX_OFFSET_CONTROLS || kv.length - 4 > MAX_OFFSET_CONTROLS) {
-            if (!surface) throw new StepUnsupported('OFFSET_SURFACE', `a fit of more than ${MAX_OFFSET_CONTROLS} controls a direction`);
+            if (!surface) throw new StepUnsupported('OFFSET_SURFACE', sentences(say('step-why.fit-too-many-controls', { max: MAX_OFFSET_CONTROLS })));
             break;
         }
         const su = samplesOf(u0, u1, bu), sv = samplesOf(v0, v1, bv);
