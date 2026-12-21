@@ -98,7 +98,8 @@ export function pushThroughItself(
  * The slab the push of `input.faceId` sweeps: the face's lone copy (its
  * vertices duplicated, then everything else removed), pushed as `input`
  * says. `null` when the copy holds more than the face (another face or a
- * wire on its corners) or its push is refused.
+ * wire on its corners) or its push is refused (a curved face the push
+ * cannot lay out as a slab on its own: (#915)).
  */
 function slabOf(
     mesh: HalfEdgeMesh,
@@ -114,6 +115,12 @@ function slabOf(
     const copy = copyId ? sheet.faces.get(copyId) : undefined;
     if (!copy || sheet.faces.size !== 1) return null;
     for (const h of sheet.halfEdges.values()) if (h.face !== copy && h.twin?.face !== copy) return null;
+    // The copy is held exact: a read part's edge tolerance is capped by its
+    // body's size (ADR-126 D2), which the lone face's is not, so the copy
+    // would fail rule 35 for what the solid carries. The Boolean reads the
+    // solid's own tolerances where the two meet.
+    for (const h of sheet.halfEdges.values()) h.tol = undefined;
+    for (const v of sheet.vertices.values()) v.tol = undefined;
     const quiet: OffsetNoticeEnv = { notify: () => undefined, warn: () => undefined, formatDistance: String };
     const r = apply(sheet, { ...input, faceId: copyId!, startState: snapshotForRestore(sheet) }, quiet);
     if (!r.applied || !r.executed || !r.top) return null;
