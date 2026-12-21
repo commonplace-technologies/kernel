@@ -25,6 +25,7 @@ import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/I
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
+import { wallFollowingCutter } from './OffsetWallCutter';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
 
@@ -146,6 +147,7 @@ export function carvePocketIntoSolid(
     const exact = exactFlat ? carveFlatFaceExactly(host, face, Math.sign(distance) * sweep, shear.lengthSq() > 0, carver, said) : 'unused';
     if (exact !== 'unused') return exact;
     let [sweptMesh, plain] = [new HalfEdgeMesh(), null as HalfEdgeMesh | null]; // a curved face sweeps as its own surface
+    let leaned: HalfEdgeMesh | null = null; // the prism with its sides in walls that lean under a fold
     try {
         sweptMesh = sweptFaceCutter(host, face, nn, Math.sign(distance) * sweep, span.lift, shear) ?? sweptMesh;
         if (sweptMesh.faces.size === 0) {
@@ -154,7 +156,11 @@ export function carvePocketIntoSolid(
             const far = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && islands.length === 0
                 ? leaningWallFarCorners(host, face, start, nn, Math.sign(distance) * sweep)
                 : null;
-            if (far) moveFarCorners(sweptMesh, start, nn, Math.sign(distance) * sweep, far);
+            if (far) {
+                leaned = new HalfEdgeMesh();
+                leaned.fromJSON(sweptMesh.toJSON());
+                moveFarCorners(leaned, start, nn, Math.sign(distance) * sweep, far);
+            }
         }
         // ADR-095 amendment 2026-09-26 — a slanted carve: the prism's far cap (every vertex off the
         // start plane) moves by the shear, so the cutter is the oblique prism the preview showed.
@@ -212,14 +218,44 @@ export function carvePocketIntoSolid(
     }
 
     const solid = closedShellsBeside(host, face); // The composer takes closed shells only; open geometry rides beside them (ADR-110 D7).
-    let result;
+    // Composed in the cutter's own frame: its caps and walls, and the host faces they lie in, keep their planes through the composer's
+    // float32 rounding wherever the solid sits. Shells that run through each other where it cuts (a soup's parts) are united if that is invalid.
+    const carveWith = (cutter: HalfEdgeMesh) => {
+        const composed = composePolyhedralSyncIfReady(solid.shells, cutter, undefined, cutterFrame(start));
+        return composed?.overlappingShells && validateMesh(composed.mesh, '+1', { expectClosed: true }).length > 0
+            ? composePolyhedralSyncIfReady(solid.shells, cutter, undefined, cutterFrame(start), true)
+            : composed;
+    };
+    // The prism whose sides lie in walls leaning under a fold, where there are such walls. Where its carve is refused or
+    // comes out invalid, the straight prism, then the cutter whose sides are the walls themselves (a mesh read from
+    // triangles, each wall leaning its own way). None valid: the first cutter's answer stands.
+    const cutters: (() => HalfEdgeMesh | null)[] = [
+        () => leaned ?? sweptMesh,
+        () => (leaned ? sweptMesh : null),
+        () => flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && !plain && distance < 0
+            ? wallFollowingCutter(host, face, nn, -sweep)
+            : null,
+    ];
+    let result: ReturnType<typeof carveWith> = null;
     try {
-        // Composed in the cutter's own frame: its caps and walls, and the host faces they lie in, keep their planes through the composer's
-        // float32 rounding wherever the solid sits. Shells that run through each other where it cuts (a soup's parts) are united if that is invalid.
-        result = composePolyhedralSyncIfReady(solid.shells, sweptMesh, undefined, cutterFrame(start));
-        if (result?.overlappingShells && validateMesh(result.mesh, '+1', { expectClosed: true }).length > 0) {
-            result = composePolyhedralSyncIfReady(solid.shells, sweptMesh, undefined, cutterFrame(start), true);
+        let first: { result: ReturnType<typeof carveWith> } | { error: unknown } | null = null;
+        for (const make of cutters) {
+            const cutter = make();
+            if (!cutter) continue;
+            let tried: ReturnType<typeof carveWith>;
+            try {
+                tried = carveWith(cutter);
+            } catch (error) {
+                first ??= { error };
+                continue;
+            }
+            if (!tried?.mesh) { first ??= { result: tried }; break; } // still loading: no other cutter will do better
+            if (validateMesh(tried.mesh, '+1', { expectClosed: true }).length === 0) { first = { result: tried }; break; }
+            first ??= { result: tried };
         }
+        if (!first) throw new Error('no cutter could be built');
+        if ('error' in first) throw first.error;
+        result = first.result;
         const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
         if (distance < 0 && trial && nothingBehind(trial, corners[0], nn)) { // plan 101 Q8: nothing, or only what stands on the face, left
             if (beforeHeal) host.fromJSON(beforeHeal);
