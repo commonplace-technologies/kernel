@@ -48,7 +48,7 @@ export function program(files) {
     const cfg = ts.readConfigFile(join(ROOT, 'config/tsconfig.kernel.json'), ts.sys.readFile);
     const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, join(ROOT, 'config'));
     return ts.createProgram({
-        rootNames: [...files.map((f) => join(ROOT, f)), join(ROOT, 'src/kernel/host-globals.d.ts')],
+        rootNames: [...files.map((f) => join(ROOT, f)), join(ROOT, 'packages/kernel/src/kernel/host-globals.d.ts')],
         options: { ...parsed.options, noEmit: true, types: [] },
     });
 }

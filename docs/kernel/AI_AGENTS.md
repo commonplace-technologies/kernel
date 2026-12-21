@@ -120,5 +120,5 @@ npm ci
 claude mcp add kernel -- npm --prefix "$PWD" run -s mcp -- "$HOME/scene.json"
 ```
 
-The server's source is `src/kernel-mcp/`. It uses only the two public
+The server's source is `packages/kernel-mcp/src/`. It uses only the two public
 packages, so it also shows how to drive the kernel from a program.

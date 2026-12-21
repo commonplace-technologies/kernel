@@ -1,12 +1,12 @@
 # The nightly fuzz soak: the random kernel fuzzer
-# (src/core/tests/fuzz/fuzz.test.ts) at 2,000 sequences a property, on a
+# (tests/core/tests/fuzz/fuzz.test.ts) at 2,000 sequences a property, on a
 # new seed each night (the run number), so successive nights draw
 # sequences the pull request run (50 sequences, one fixed seed) never
 # does. Each property stops at its first failure, and the log prints the
 # minimized sequence as a corpus entry ready to commit
-# (src/core/tests/fuzz/corpus/README.md). The same run reads each clean
+# (tests/core/tests/fuzz/corpus/README.md). The same run reads each clean
 # sequence again on a copy moved by a seeded rigid motion
-# (src/core/tests/fuzz/fuzzFrame.test.ts): the validator, the face
+# (tests/core/tests/fuzz/fuzzFrame.test.ts): the validator, the face
 # kinds, the areas and the volume must agree in both frames.
 #
 # A second job, report-only for now, runs the verb fuzzer's frame checks

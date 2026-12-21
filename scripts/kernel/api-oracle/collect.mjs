@@ -28,7 +28,7 @@ function pathsOf(root) {
 }
 
 function program(root, files) {
-    const globals = join(root, 'src/kernel/host-globals.d.ts');
+    const globals = join(root, 'packages/kernel/src/kernel/host-globals.d.ts');
     return ts.createProgram({
         rootNames: [...files.map((f) => join(root, f)), ...(existsSync(globals) ? [globals] : [])],
         options: {

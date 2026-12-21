@@ -3,9 +3,9 @@
  *
  * A tolerance written as a literal at its call site (`1e-9`, `64 *
  * Number.EPSILON`, `2 ** -30`) is a decision the tolerance model does not
- * state. The model's homes are `src/core/math/KernelTolerances.ts`,
- * `src/core/math/ScaleRelativeTolerance.ts`, `src/core/ToleranceContext.ts`,
- * `src/core/ToleranceModel.ts` and `src/core/math/tolerances/`;
+ * state. The model's homes are `packages/kernel/src/core/math/KernelTolerances.ts`,
+ * `packages/kernel/src/core/math/ScaleRelativeTolerance.ts`, `packages/kernel/src/core/ToleranceContext.ts`,
+ * `packages/kernel/src/core/ToleranceModel.ts` and `packages/kernel/src/core/math/tolerances/`;
  * `describeToleranceModel()` lists them. Every other file in scope is
  * counted, per file, and the contract is SHRINK-ONLY:
  *
@@ -14,7 +14,7 @@
  *   hold none.
  * - A file whose count dropped must be written down too, so a gain cannot
  *   be spent again: `node eslint-rules/tolerance-literals.mjs --write`.
- * - `src/core/toleranceLiterals.test.ts` checks both.
+ * - `tests/core/toleranceLiterals.test.ts` checks both.
  *
  * Counted: non-comment code in non-test `.ts` / `.tsx` files under
  * `src/core`, except a host's snapping and schema code (scoring thresholds, not
@@ -49,18 +49,18 @@ function hostExcludedDirs() {
     return [...(readJson(ALLOWLIST_URL).excludedDirs ?? []), ...(readJson(HOST_ALLOWLIST_URL).excludedDirs ?? [])];
 }
 /** Directories under {@link SCOPE} that are not geometry. */
-// src/core/math/linear is three.js r181's math, ported unchanged (ADR-132 §4):
+// packages/kernel/src/core/math/linear is three.js r181's math, ported unchanged (ADR-132 §4):
 // its few epsilons are three's own, kept so results match three to the bit.
-export const EXCLUDED_DIRS = ['src/core/schema', 'src/core/math/linear', ...hostExcludedDirs()];
+export const EXCLUDED_DIRS = ['src/core/schema', 'packages/kernel/src/core/math/linear', ...hostExcludedDirs()];
 /** The tolerance model's own homes: where a tolerance value belongs. */
 export const HOMES = [
-    'src/core/math/KernelTolerances.ts',
-    'src/core/math/ScaleRelativeTolerance.ts',
-    'src/core/ToleranceContext.ts',
-    'src/core/ToleranceModel.ts',
+    'packages/kernel/src/core/math/KernelTolerances.ts',
+    'packages/kernel/src/core/math/ScaleRelativeTolerance.ts',
+    'packages/kernel/src/core/ToleranceContext.ts',
+    'packages/kernel/src/core/ToleranceModel.ts',
 ];
 /** A directory of homes: the basis and each area's named tolerances. */
-export const HOME_DIR = 'src/core/math/tolerances';
+export const HOME_DIR = 'packages/kernel/src/core/math/tolerances';
 
 const LITERAL = /\b\d+(?:\.\d+)?e-\d+\b|\bNumber\.EPSILON\b|\*\*\s*-\s*\d+/g;
 
@@ -178,7 +178,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
         const ownDirs = readJson(ALLOWLIST_URL).excludedDirs ?? [];
         const doc = {
-            $comment: 'The tolerance-literal ratchet (eslint-rules/tolerance-literals.mjs says what it is for). SHRINK-ONLY: each file may hold at most its count of tolerance literals; a file not listed may hold none. Regenerate after removing literals: node eslint-rules/tolerance-literals.mjs --write. Never raise a count to admit a new literal: name it in src/core/math/tolerances/ (a basis quantum, or a constant whose JSDoc states its basis) or in TOLERANCES instead. `homes` counts, the same way and shrink-only, the values in the tolerance homes not stated against the basis (literals outside basis.ts): state a new value as decades(QUANTUM, k) or a product of basis names. A host repository lists its own files in tolerance-literals.host.json.',
+            $comment: 'The tolerance-literal ratchet (eslint-rules/tolerance-literals.mjs says what it is for). SHRINK-ONLY: each file may hold at most its count of tolerance literals; a file not listed may hold none. Regenerate after removing literals: node eslint-rules/tolerance-literals.mjs --write. Never raise a count to admit a new literal: name it in packages/kernel/src/core/math/tolerances/ (a basis quantum, or a constant whose JSDoc states its basis) or in TOLERANCES instead. `homes` counts, the same way and shrink-only, the values in the tolerance homes not stated against the basis (literals outside basis.ts): state a new value as decades(QUANTUM, k) or a product of basis names. A host repository lists its own files in tolerance-literals.host.json.',
             ...(ownDirs.length > 0 ? { excludedDirs: ownDirs } : {}),
             total: sum(own),
             files: own,

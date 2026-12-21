@@ -65,5 +65,5 @@ host's own document, keyed by the kernel's ids.
 
 ## In the code
 
-- `src/core/half-edge/MeshDocument.ts`, `src/core/half-edge/HalfEdgeMeshIO.ts`
+- `packages/kernel/src/core/half-edge/MeshDocument.ts`, `packages/kernel/src/core/half-edge/HalfEdgeMeshIO.ts`
 - [`docs/kernel/SAVE_AND_LOAD.md`](../kernel/SAVE_AND_LOAD.md)

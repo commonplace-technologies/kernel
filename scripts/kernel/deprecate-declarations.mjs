@@ -22,10 +22,10 @@ const DEPRECATIONS = join(ROOT, 'scripts/kernel/deprecations.json');
 
 /** Where an entry's names are declared in the built types, and the module an alias imports them from. */
 function targetOf(group) {
-    if (group.entry === 'src/kernel/experimental.ts') {
+    if (group.entry === 'packages/kernel/src/kernel/experimental.ts') {
         return group.on === 'main' ? { file: 'kernel/index.d.ts', reexported: false } : { file: 'kernel/experimental.d.ts', reexported: true };
     }
-    if (group.entry === 'src/api/kernel.ts') return { file: 'api/kernel.d.ts', reexported: true };
+    if (group.entry === 'packages/kernel/src/api/kernel.ts') return { file: 'api/kernel.d.ts', reexported: true };
     throw new Error(`deprecate-declarations: no built entry for ${group.entry}`);
 }
 

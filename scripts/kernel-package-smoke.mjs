@@ -307,7 +307,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
         .filter((d) => d !== manifest.name && !optional.has(d));
     // Rollup's default chunking, no vendor chunk: the consumer awaits
     // `loadKernel()` at its top level. The main entry holds every part
-    // statically (src/kernel/allParts.ts), so no chunk the await loads
+    // statically (packages/kernel/src/kernel/allParts.ts), so no chunk the await loads
     // imports back from the chunk still waiting.
     writeFileSync(join(project, 'vite.config.mjs'), `export default {
     logLevel: 'error',
@@ -329,7 +329,7 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
 
     // Tree-shaking (plan 132 W5): an app that imports one function from
     // `./core` keeps that function's imports, not the kernel. The main entry
-    // holds every part statically (src/kernel/allParts.ts), so from it an app
+    // holds every part statically (packages/kernel/src/kernel/allParts.ts), so from it an app
     // loads the whole kernel up front, by design. Measured as what the bundle loads before anything is awaited (its
     // entry chunk and the chunks those import statically) against the whole
     // bundle, the lazily loaded parts included.

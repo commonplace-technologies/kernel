@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The fix handoff for fuzz hunt buckets (plan item 7;
-// src/core/tests/fuzz/hunt/README.md, "Fix handoff").
+// tests/core/tests/fuzz/hunt/README.md, "Fix handoff").
 //
 //   node scripts/fuzz-hunt/handoff.mjs [--repo owner/name] [--severity crash,invalid,wrong-result] [--mark <issue>...]
 //
@@ -43,11 +43,11 @@ export function brief(issue, severity, bucket) {
         `Issue: ${issue.html_url}. It holds the shrunk case, the messages, the top kernel frame, the bucket's history and a ready guard test.`,
         `Deliver, in one kernel PR (up to 4 open PRs per subsystem; no stacked PRs):`,
         `1. A root-cause line in the PR and on the issue: what in the kernel is wrong, not what the fuzzer did.`,
-        `2. The guard from the issue committed as src/core/tests/fuzz/hunt/guards/hunt-${bucket}.test.ts with it.fails flipped to it, passing.`,
+        `2. The guard from the issue committed as tests/core/tests/fuzz/hunt/guards/hunt-${bucket}.test.ts with it.fails flipped to it, passing.`,
         `3. A hunt rerun on the branch showing the bucket is gone: Actions > Fuzz hunt > Run workflow on the branch, file_issues off, targets as the issue lists; or locally FUZZ_HUNT_TARGETS=<target> FUZZ_HUNT_MINUTES=10 npm run fuzz:hunt. Paste the summary table.`,
         `4. npm run fuzz:soak green against a same-main baseline (the gate must not lose ground).`,
         `A clean typed refusal is an acceptable fix only where a ruling already makes it the answer; say which. Do not close the issue by hand: once the flipped guard is on main, the next hunt run closes it, and reopens it if the bucket comes back.`,
-        `Messages: a new refusal or notice sentence goes in src/core/messages/messagesEn.ts, keyed by its code, and is raised with say('<code>', {...}). A message, detail or reason string literal in place fails check:ratchets (message-literals.mjs); a PR that removes such literals runs that script with --write.`,
+        `Messages: a new refusal or notice sentence goes in packages/kernel/src/core/messages/messagesEn.ts, keyed by its code, and is raised with say('<code>', {...}). A message, detail or reason string literal in place fails check:ratchets (message-literals.mjs); a PR that removes such literals runs that script with --write.`,
         `Merging: a non-controversial PR (bug fix, guard or test, CI, internal refactor) goes into the merge queue once it is green. Public prose or docs, user-visible behavior that needs the owner's call, public API changes and releases wait for the owner.`,
     ].join('\n');
 }

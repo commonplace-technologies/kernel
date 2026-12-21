@@ -5,10 +5,10 @@
  */
 import { readStl, writeStl, type StlReadResult } from '@commonplace-technologies/kernel-stl';
 import type { StepOutcome } from './measure';
-import { computeMassProperties } from '../../src/core/kernelApi';
-import { meshOf } from '../../src/core/half-edge/ModelTable';
-import { modelOf } from '../../src/core/Model';
-import { type HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
+import { computeMassProperties } from '../../packages/kernel/src/core/kernelApi';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
+import { modelOf } from '../../packages/kernel/src/core/Model';
+import { type HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 type Read = Extract<StlReadResult, { ok: true }>;
 

@@ -68,7 +68,7 @@ for the kernel's own surfaces.
 
 ## In the code
 
-`src/core/half-edge/DevelopedArcCore.ts`, `src/core/math/GeodesicCircle.ts`,
-`src/core/half-edge/GeodesicCircleTrim.ts`,
-`src/core/half-edge/GeodesicArcCrossing.ts`,
-`src/core/analysis/FaceDevelopment.ts`.
+`packages/kernel/src/core/half-edge/DevelopedArcCore.ts`, `packages/kernel/src/core/math/GeodesicCircle.ts`,
+`packages/kernel/src/core/half-edge/GeodesicCircleTrim.ts`,
+`packages/kernel/src/core/half-edge/GeodesicArcCrossing.ts`,
+`packages/kernel/src/core/analysis/FaceDevelopment.ts`.

@@ -7,8 +7,8 @@
 import { transformEntities, draw, erase, fillet, intersect, loft, offset, revolve, subtract, sweep, unite, type MeshVerbContext } from '@commonplace-technologies/kernel';
 import { Matrix4 } from '@commonplace-technologies/kernel/math';
 import { ok } from './refuse';
-import { computeMassProperties, meshVerbContext } from '../../src/core/kernelApi';
-import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
+import { computeMassProperties, meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 export type P3 = [number, number, number];
 

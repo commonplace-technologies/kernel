@@ -34,14 +34,14 @@ import {
     unite,
     validate,
 } from '@commonplace-technologies/kernel';
-import { setMeshPostconditionGate } from '../../src/core/commands/MeshPostconditionGate';
+import { setMeshPostconditionGate } from '../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { readStep } from '@commonplace-technologies/kernel-step';
 import type { Entry, Manifest } from './measure';
 import { replayDeepcad } from './deepcad';
-import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../src/core/kernelApi';
-import { kernelQuery } from '../../src/core/half-edge/KernelQuery';
-import { meshOf } from '../../src/core/half-edge/ModelTable';
-import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
+import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
+import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
+import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
+import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 const env = process.env;
 const ROOT = resolve(import.meta.dirname, '../..');
