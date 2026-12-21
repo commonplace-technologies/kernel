@@ -201,6 +201,20 @@ describe('offsetVerb — face sets', () => {
         });
     });
 
+    it('gives part of a sheet a wall: a slab, the rest of the sheet joined at its edge (decision 2026-12-21)', async () => {
+        const d = doc();
+        await drawRectangle(d.ctx, { corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] });
+        await drawRectangle(d.ctx, { corners: [[2, 0, 0], [3, 0, 0], [3, 1, 0], [2, 1, 0]] });
+        expect(d.mesh.faces.size).toBe(2);
+        const part = [...d.mesh.faces.values()].find((f) => d.mesh.getFaceVertices(f).every((v) => v.position.x <= 2 + 1e-9))!;
+        const rest = [...d.mesh.faces.values()].find((f) => f !== part)!;
+        await oneStep(d, 'Offset Wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [part.id], distance: 0.1 })), () => {
+            expect(d.mesh.faces.size).toBe(7);
+            expect(d.mesh.faces.has(rest.id)).toBe(true);
+            expect(Math.abs(computeSignedVolume(d.mesh))).toBeCloseTo(0.2, 9);
+        });
+    });
+
     it('joins a box the moved face runs into, as a push does (fuzz hunt ed0be730ed)', async () => {
         // Before, the two boxes were left overlapping in one mesh: it then
         // bounded the overlap twice, and a later Subtract lost volume.
