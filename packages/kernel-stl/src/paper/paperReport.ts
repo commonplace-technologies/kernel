@@ -43,8 +43,13 @@ export interface PieceDistances { fromMesh: number; fromSheet: number }
  */
 export interface SheetDistances extends PieceDistances { outline: number; seam: number; margin: number }
 
-/** How many cells a measure may split, per cell it starts with, and at least. */
-const SPLITS_PER_CELL = 64;
+/**
+ * How many cells a measure may split, per cell it starts with, and at least.
+ * 128 since the sheet is measured as the tessellation core draws it: its
+ * trimmed-rail diagonals run otherwise than the earlier fill's, and at 64
+ * a wide cone piece's bound settled at 4.6 times its measure's margin.
+ */
+const SPLITS_PER_CELL = 128;
 const MIN_SPLITS = 20_000;
 
 const corners = (m: MeshTopology['mesh'], t: number, out: number[]): void => {
