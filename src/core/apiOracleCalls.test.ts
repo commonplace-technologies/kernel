@@ -16,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import * as kernel from '../kernel/experimental';
+import { meshOf } from './half-edge/ModelTable';
 import { VERB_OPERANDS } from './kernelOperands';
 import type { KernelVerbName } from './kernelCanRun';
 import './arrangement/ArrangementFaceSync';
@@ -128,8 +129,8 @@ describe('API oracle: every verb refuses ill-formed operands with invalid-operan
                 for (const via of ['verb', 'canRun'] as const) {
                     // canRun lets a host leave out the verb's amount (docs/kernel/REFUSALS.md, `canRun`).
                     if (via === 'canRun' && CAN_RUN_AMOUNT[verb] && m.name === `${CAN_RUN_AMOUNT[verb]} left out`) continue;
-                    const mesh = new HalfEdgeMesh();
-                    const ctx = kernel.meshVerbContext(mesh);
+                    const ctx = new kernel.Model();
+                    const mesh = meshOf(ctx);
                     let got: string;
                     try {
                         const r = via === 'verb' ? await verbOf(verb)(ctx, m.operands) : await kernel.canRun(ctx, verb, m.operands as never);

@@ -4,6 +4,7 @@ import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
 import { apply } from './ifcModel';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** An entity reference, `#n`. */
 const ref = (n: number): string => `#${n}`;
@@ -95,9 +96,9 @@ async function readOne(bytes: Uint8Array) {
     expect(read.stats.refused).toEqual({});
     expect(read.stats.advancedBreps).toBe(1);
     const [b] = read.elements[0].bodies;
-    expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-    const points = [...b.mesh.vertices.values()].map((v) => apply(b.matrix, [v.position.x, v.position.y, v.position.z]));
-    return { volume: computeMassProperties(b.mesh).volume!, points };
+    expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+    const points = [...meshOf(b.model).vertices.values()].map((v) => apply(b.matrix, [v.position.x, v.position.y, v.position.z]));
+    return { volume: computeMassProperties(meshOf(b.model)).volume!, points };
 }
 
 const closeTo = (v: number, want: number) => expect(Math.abs(v - want)).toBeLessThan(1e-9 * want);

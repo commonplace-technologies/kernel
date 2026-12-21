@@ -20,9 +20,20 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh, draw, erase, kernelQuery, loadKernel, loadMesh, meshVerbContext, move, offset, saveMesh, subtract,
-    transformEntities, unite, type FaceBecame,
+    draw,
+    erase,
+    loadKernel,
+    move,
+    offset,
+    subtract,
+    transformEntities,
+    unite,
+    type FaceBecame,
 } from '../../kernel/index';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { loadMesh, saveMesh } from '../half-edge/MeshDocument';
+import { meshVerbContext } from '../kernelApi';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 type P = [number, number, number];
 

@@ -19,7 +19,8 @@ import { selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { validateMesh } from './MeshValidator';
 import { applySolidEdgeFillet, planSolidEdgeFilletFor } from './SolidEdgeFillet';
 import { consistentArcs, reconcileArcs } from '../commands/CurveReconciler';
-import { draw, meshVerbContext, MeshHistory } from '../../kernel';
+import { draw, MeshHistory } from '../../kernel';
+import { meshVerbContext } from '../kernelApi';
 
 const FIXTURE = join(__dirname, '..', '..', '..', 'test-models', 'kernel', 'verb-fuzz-tab-wall.json');
 

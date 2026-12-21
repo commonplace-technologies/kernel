@@ -24,6 +24,7 @@ import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import './CurvedSurfaceBuilders';
 import { loadKernel } from '../kernelLoad';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
+import { meshOf } from './ModelTable';
 
 const NIST = 'test-models/cases/files/public/nist';
 
@@ -58,12 +59,16 @@ function openPoints(mesh: HalfEdgeMesh): number {
 }
 
 describe('the viewport draws imported solids closed', () => {
-    for (const part of ['nist_ctc_01_asme1_rd', 'nist_ctc_03_asme1_rc', 'nist_ftc_09_asme1_rd', 'nist_ftc_11_asme1_rb']) {
+    for (const part of ['nist_ctc_01_asme1_rd', 'nist_ctc_03_asme1_rc', 'nist_ftc_09_asme1_rd', 'nist_ftc_11_asme1_rb',
+        // A trimmed fillet's cell line crosses its rim a hair from a vertex:
+        // the face's outline point there must land on the rim.
+        'nist_ftc_10_asme1_rb']) {
         it(part, async () => {
             const r = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/${part}.stp`)));
             if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
             let solids = 0;
-            for (const { mesh } of r.bodies) {
+            for (const { model } of r.bodies) {
+                const mesh = meshOf(model);
                 if ([...mesh.halfEdges.values()].some((h) => !h.face || !h.twin?.face)) continue;
                 solids++;
                 expect(openPoints(mesh)).toBe(0);

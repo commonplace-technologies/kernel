@@ -21,6 +21,7 @@ import './CurvedSurfaceBuilders';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { tessellateFaceBoundaryAllLoops } from './EdgeTessellation';
 import { emitViewportFaceFill, resolveHostPatchViewportFill, type FaceColorContext } from './ViewportFill';
+import { meshOf } from './ModelTable';
 
 /** The corpus files kept in the repository (`test-models/cases/files`). */
 const REPO_FILES = 'test-models/cases/files';
@@ -81,7 +82,7 @@ beforeAll(async () => {
     const file = 'public/nist/nist_ctc_05_asme1_rd.stp';
     const r = await readStepBodies(new Uint8Array(readFileSync(`${REPO_FILES}/${file}`)));
     if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
-    const meshes = r.bodies.map((b) => b.mesh);
+    const meshes = r.bodies.map((b) => meshOf(b.model));
     holedFlat = meshes.flatMap((mesh) => [...mesh.faces.values()]
         .filter((face) => face.surface.kind === 'planar' && face.innerLoops.length > 0)
         .map((face) => ({ mesh, face })));

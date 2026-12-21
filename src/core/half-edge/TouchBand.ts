@@ -244,3 +244,14 @@ export function clearOfEnds(h: HalfEdge, p: { distanceTo(q: Vertex['position']):
     const o = h.twin?.vertex;
     return !!o && p.distanceTo(o.position) > band + vertexBand(o) && p.distanceTo(h.vertex.position) > band + vertexBand(h.vertex);
 }
+
+/**
+ * ADR-309 D2: whether corners `a` and `b` are one point: within `band`
+ * plus each one's own band, the same anywhere in space (a band that grows
+ * with the distance from the origin joins corners far out that it keeps
+ * apart near it).
+ * @internal
+ */
+export function cornersMeet(a: Vertex, b: Vertex, band: number): boolean {
+    return a === b || a.position.distanceTo(b.position) <= band + vertexBand(a) + vertexBand(b);
+}

@@ -30,10 +30,13 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { homedir, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HalfEdgeMesh, computeMassProperties, loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
 import { writeStep } from '@commonplace-technologies/kernel-step';
 import { BREP_BENCH_COMMIT } from '../step-measure.mjs';
 import { Refused } from './refuse';
+import { computeMassProperties } from '../../src/core/kernelApi';
+import { modelOf } from '../../src/core/Model';
+import { HalfEdgeMesh } from '../../src/core/half-edge/HalfEdgeMesh';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CACHE = process.env.STEP_MEASURE_CACHE ?? join(homedir(), '.cache', 'kernel-step-measure');
@@ -124,7 +127,7 @@ async function runCase(id: string, dir: string): Promise<Result> {
     }
     let text: string;
     try {
-        text = writeStep([{ mesh }], { name: id, units: 'm', timestamp: new Date(0) }).text;
+        text = writeStep([{ model: modelOf(mesh) }], { name: id, units: 'm', timestamp: new Date(0) }).text;
     } catch (e) {
         return { outcome: 'refused', reason: `STEP writer: ${(e as Error).message}`, seconds: (performance.now() - t0) / 1000 };
     }

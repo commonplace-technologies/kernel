@@ -19,6 +19,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import * as kernel from '../kernel/experimental';
 import { VERB_OPERANDS } from './kernelOperands';
+import { meshVerbContext } from './kernelApi';
 import type { KernelVerbName } from './kernelCanRun';
 import './arrangement/ArrangementFaceSync';
 
@@ -87,7 +88,7 @@ function arb(schema: unknown, pool: Pool, key = '', depth = 0): fc.Arbitrary<unk
 async function fixture(): Promise<HalfEdgeMesh> {
     await kernel.loadKernel();
     const mesh = new HalfEdgeMesh();
-    const ctx = kernel.meshVerbContext(mesh);
+    const ctx = meshVerbContext(mesh);
     const ok = (r: { ok: boolean; error?: unknown }) => expect(r.ok, JSON.stringify(r.error)).toBe(true);
     ok(await kernel.draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 1 }));
     ok(await kernel.draw.line(ctx, { points: [[4, 0, 0], [6, 0, 0], [6, 0, 1], [4, 0, 1]], closed: true }));
@@ -126,12 +127,12 @@ describe('canRun decides everything below geometry (style guide V13)', async () 
             await fc.assert(
                 fc.asyncProperty(arb(schema, pool), async (operands) => {
                     const mesh = base.clone();
-                    const ctx = kernel.meshVerbContext(mesh);
+                    const ctx = meshVerbContext(mesh);
                     const asked = await kernel.canRun(ctx, verb, operands as never);
                     if (!asked.ok) return true;
                     const amount = ASKED_WITHOUT[verb];
                     if (amount && (operands as Record<string, unknown>)[amount] === undefined) return true;
-                    const done = await verbOf(verb)(kernel.meshVerbContext(mesh), operands);
+                    const done = await verbOf(verb)(meshVerbContext(mesh), operands);
                     if (done.ok || !done.error) return true;
                     if (decidedByCanRun(done.error.code)) {
                         throw new Error(`canRun said yes, then ${verb} refused ${done.error.code}: ${done.error.message}`);

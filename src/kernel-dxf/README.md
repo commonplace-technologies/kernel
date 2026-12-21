@@ -21,17 +21,17 @@ CNC routers, plotters and almost every CAD program read it.
   push into a solid.
 
 ```ts
-import { loadKernel, meshVerbContext, paperModel } from '@commonplace-technologies/kernel';
+import { Model, loadKernel, paperModel } from '@commonplace-technologies/kernel';
 import { paperPageDxf, writeDxf, readDxf, drawDxf, PAGE_DXF_TEXT_BY_KIND } from '@commonplace-technologies/kernel-dxf';
 
 await loadKernel(); // once, before the first call
 
 // Export: each page of a paper model, in millimeters.
-const model = paperModel(mesh);
-const written = writeDxf(paperPageDxf(model.pages[0]));
+const paper = paperModel(model);
+const written = writeDxf(paperPageDxf(paper.pages[0]));
 if (written.ok) save(written.text); // written.ledger says what moved on the way out, such as a line weight
 // Seam numbers on a layer of their own; guides left out; cuts at a hairline.
-const toCutter = writeDxf(paperPageDxf(model.pages[0], {
+const toCutter = writeDxf(paperPageDxf(paper.pages[0], {
   layers: {
     ...PAGE_DXF_TEXT_BY_KIND,
     line: (l) => (l.layer === 'guide' ? null : l.layer === 'cut' ? { name: 'cut', color: 1, lineWeight: 0 } : l.layer),
@@ -41,8 +41,9 @@ const toCutter = writeDxf(paperPageDxf(model.pages[0], {
 // Import: read a file, then draw it into a model.
 const read = await readDxf(fileText); // the file's text, or its bytes as a Uint8Array
 if (!read.ok) throw new Error(read.message);
-const drawn = await drawDxf(meshVerbContext(mesh), read.drawing);
-// drawn.notDrawn counts what could not be drawn exactly; read.skipped what was not read.
+const plan = new Model();
+const drawn = await drawDxf(plan, read.drawing); // one step of plan's history
+// drawn.notDrawn counts what could not be drawn exactly; read.ledger what was not read.
 ```
 
 - `writeDxf` writes AutoCAD 2000 DXF (`AC1015`), in the drawing's unit:

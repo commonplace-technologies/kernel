@@ -34,14 +34,12 @@ describe('readOnWorker: a read run on a worker', () => {
             onBody: (b: StepBody) => handed.push(b),
         });
         if (!plain.ok || !read.ok) throw new Error('not read');
-        expect(read.bodies.map((b) => [b.id, b.mesh.faces.size, b.mesh.vertices.size, b.open])).toEqual(plain.bodies.map((b) => [b.id, b.mesh.faces.size, b.mesh.vertices.size, b.open]));
+        expect(read.bodies.map((b) => [b.id, meshOf(b.model).faces.size, meshOf(b.model).vertices.size, b.open])).toEqual(plain.bodies.map((b) => [b.id, meshOf(b.model).faces.size, meshOf(b.model).vertices.size, b.open]));
         expect(read.placements).toEqual(plain.placements);
         expect(read.ledger).toEqual(plain.ledger);
-        expect(read.bodies.every((b) => b.mesh instanceof HalfEdgeMesh)).toBe(true);
-        for (const b of read.bodies) expect(handed.find((h) => h.id === b.id)?.mesh).toBe(b.mesh);
+        expect(read.bodies.every((b) => meshOf(b.model) instanceof HalfEdgeMesh)).toBe(true);
+        for (const b of read.bodies) expect(meshOf(handed.find((h) => h.id === b.id)!.model)).toBe(meshOf(b.model));
         // A model crosses as its mesh and is that mesh's handle on this side.
-        for (const b of read.bodies) expect(meshOf(b.model)).toBe(b.mesh);
-        for (const h of handed) expect(meshOf(h.model)).toBe(h.mesh);
         expect(progress.some((p) => p.stage === 'build' && p.done === p.total)).toBe(true);
         expect(terminated()).toBe(true);
     });

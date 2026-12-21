@@ -3,7 +3,7 @@
  * tessellation and ids, copied into arrays the worker can transfer. No
  * DOM: the run worker calls it, and Node tests it.
  */
-import { kernelQuery, kernelTessellation, type HalfEdgeMesh, type Model } from '@commonplace-technologies/kernel';
+import { query, tessellate, type Model } from '@commonplace-technologies/kernel';
 import { EDGE_KINDS, type MeshDrawing } from './protocol';
 import { describe } from './run';
 
@@ -24,8 +24,8 @@ function place(xyz: Float32Array, m: readonly number[], w: 0 | 1): void {
  * arrays the page can own; placed by `matrix` (column-major 4×4, a
  * rotation, translation and uniform scale) when one is given.
  */
-export function drawing(mesh: Model | HalfEdgeMesh, label: string, matrix?: readonly number[]): MeshDrawing {
-    const frame = kernelTessellation(mesh).frame({ curvature: false, faceDebug: false });
+export function drawing(model: Model, label: string, matrix?: readonly number[]): MeshDrawing {
+    const frame = tessellate(model).frame({ curvature: false, faceDebug: false });
     let floats = 0;
     for (const face of frame.faces) floats += face.positions.length;
     const positions = new Float32Array(floats);
@@ -52,7 +52,7 @@ export function drawing(mesh: Model | HalfEdgeMesh, label: string, matrix?: read
         at += edge.points.length;
     });
     edgeStarts[frame.edges.length] = at / 3;
-    const q = kernelQuery(mesh);
+    const q = query(model);
     const vertexIds = q.vertexIds();
     const vertexPositions = new Float32Array(vertexIds.length * 3);
     vertexIds.forEach((id, i) => vertexPositions.set(q.position(id) ?? [0, 0, 0], i * 3));
@@ -63,7 +63,7 @@ export function drawing(mesh: Model | HalfEdgeMesh, label: string, matrix?: read
         place(vertexPositions, matrix, 1);
     }
     return {
-        label, summary: describe(mesh), positions, normals,
+        label, summary: describe(model), positions, normals,
         faceIds: frame.faces.map((f) => f.face.id), faceStarts,
         edgeIds: frame.edges.map((e) => e.id), edgeKinds, edgeStarts, edgePoints,
         vertexIds, vertexPositions,

@@ -21,6 +21,7 @@ import { meshVerbContext } from '../commands/MeshHistory';
 import { draw, erase } from '../kernelApi';
 import { pieceCutFrom } from '../half-edge/FaceLineage';
 import { kernelQuery } from '../half-edge/KernelQuery';
+import { meshOf } from '../half-edge/ModelTable';
 
 const BOX_ROUND_HOLE = 'test-models/cases/files/step/2026-11-10-box-round-hole.step';
 
@@ -30,7 +31,7 @@ const kept = (ledger: readonly LedgerEntry[]) => facesOf(ledger).filter((e) => e
 async function stepBodies(text: string) {
     const r = await readStep(new TextEncoder().encode(text));
     if (!r.ok) throw new Error(r.error.message);
-    return r.bodies.map((b) => ({ mesh: b.mesh }));
+    return r.bodies.map((b) => ({ model: b.model, mesh: meshOf(b.model) }));
 }
 
 async function stlBodies(bytes: Uint8Array) {
@@ -51,27 +52,25 @@ describe('face sources across conversions', () => {
         const stl = writeStl(await stepBodies(first.text));
         const fitted = await stlBodies(stl.bytes);
         expect(fitted.report.bodies.every((b) => b.fitted)).toBe(true);
-        for (const b of fitted.bodies) for (const f of b.mesh.faces.values()) expect(f.source?.kind).toBe('fitted');
+        for (const b of fitted.bodies) for (const f of meshOf(b.model).faces.values()) expect(f.source?.kind).toBe('fitted');
 
-        const last = writeStep(fitted.bodies.map((b) => ({ mesh: b.mesh })));
+        const last = writeStep(fitted.bodies.map((b) => ({ model: b.model })));
         expect(kept(last.ledger)).toBe(0);
         const fit = facesOf(last.ledger).find((e) => e.effect === 'changed' && e.detail.includes('triangle mesh'));
-        expect(fit?.count).toBe(fitted.bodies.reduce((n, b) => n + b.mesh.faces.size, 0));
+        expect(fit?.count).toBe(fitted.bodies.reduce((n, b) => n + meshOf(b.model).faces.size, 0));
         expect(fit?.reversible).toBe('none');
         // The gap is the fit's, in the ledger's words.
         expect(fit?.detail).toMatch(/^Written on surfaces fitted to a triangle mesh before this write, within [\d.e-]+ of it/);
-        // The deprecated summary still counts them as written on exact surfaces, as before.
-        expect(last.summary.faces.exact).toBe(fit?.count);
         // Their edges follow them: none is said to be on its exact curve either.
         const edges = last.ledger.filter((e) => e.subject === 'edges');
         expect(edges.filter((e) => e.effect === 'kept')).toEqual([]);
-        expect(edges.find((e) => e.effect === 'changed')?.count).toBe(last.summary.edges.exact);
+        expect(edges.find((e) => e.effect === 'changed')?.count).toBeGreaterThan(0);
     });
 
     it('the STEP file carries where each face came from, and a read of it gets it back', async () => {
         const fitted = await stlBodies(writeStl(await stepBodies(readFileSync(BOX_ROUND_HOLE, 'utf8'))).bytes);
-        const meshes = fitted.bodies.map((b) => ({ mesh: b.mesh }));
-        const gap = Math.max(...fitted.bodies.flatMap((b) => [...b.mesh.faces.values()].map((f) => f.source?.gap ?? 0)));
+        const meshes = fitted.bodies.map((b) => ({ model: b.model, mesh: meshOf(b.model) }));
+        const gap = Math.max(...fitted.bodies.flatMap((b) => [...meshOf(b.model).faces.values()].map((f) => f.source?.gap ?? 0)));
         for (const units of ['m', 'mm', 'in'] as const) {
             const out = writeStep(meshes, { units });
             // One `source` per face, by the CAx-IF practice: a text attribute and, the gap being known, a length.
@@ -94,7 +93,7 @@ describe('face sources across conversions', () => {
     it('a mesh\'s facets keep their source through a STEP file, and a drawn model writes none', async () => {
         const r = await readStl(binaryStl(cylinder(10, 50)), { fit: false });
         if (!r.ok) throw new Error(r.error.message);
-        const out = writeStep(r.bodies.map((b) => ({ mesh: b.mesh })), { schema: 'ap214' });
+        const out = writeStep(r.bodies.map((b) => ({ model: b.model })), { schema: 'ap214' });
         expect(out.text).not.toContain("'source gap'");
         expect(out.text).toContain("VALUE_REPRESENTATION_ITEM('face user attributes',COUNT_MEASURE(");
         const back = await stepBodies(out.text);
@@ -109,10 +108,10 @@ describe('face sources across conversions', () => {
     it('an STL read as its triangles is written to STEP as a mesh\'s facets', async () => {
         const r = await readStl(binaryStl(cylinder(10, 50)), { fit: false });
         if (!r.ok) throw new Error(r.error.message);
-        const out = writeStep(r.bodies.map((b) => ({ mesh: b.mesh })));
+        const out = writeStep(r.bodies.map((b) => ({ model: b.model })));
         expect(kept(out.ledger)).toBe(0);
         const facets = facesOf(out.ledger).find((e) => e.detail.startsWith('Written as the flat facets of a triangle mesh'));
-        expect(facets?.count).toBe(r.bodies[0].mesh.faces.size);
+        expect(facets?.count).toBe(meshOf(r.bodies[0].model).faces.size);
     });
 
     it('a paper fit\'s sheet carries its largest distance', () => {
@@ -121,17 +120,17 @@ describe('face sources across conversions', () => {
         const triangles = tris.map((_, i) => [3 * i, 3 * i + 1, 3 * i + 2] as const);
         const fit = paperFit({ points, triangles }, { gap: 0.0005 });
         if (!fit.ok) throw new Error(fit.error.message);
-        for (const f of fit.mesh.faces.values()) expect(f.source).toEqual({ kind: 'fitted', gap: fit.largestDistance });
+        for (const f of meshOf(fit.model).faces.values()) expect(f.source).toEqual({ kind: 'fitted', gap: fit.largestDistance });
         // A host reads it as `face.source`: the face's source is fitted, within the gap.
-        const q = kernelQuery(fit.mesh);
+        const q = kernelQuery(meshOf(fit.model));
         for (const id of q.faceIds()) expect(q.face(id)?.source).toEqual({ kind: 'fitted', gap: fit.largestDistance });
-        const out = writeStep([{ mesh: fit.mesh }]);
+        const out = writeStep([{ model: fit.model }]);
         expect(kept(out.ledger)).toBe(0);
     });
 
     it('the record survives save and load, a clone, a cut piece and a scale', async () => {
         const { bodies } = await stlBodies(binaryStl(cylinder(10, 50)));
-        const mesh = bodies[0].mesh;
+        const mesh = meshOf(bodies[0].model);
         const face = [...mesh.faces.values()][0];
         const source = face.source!;
         expect(source.kind).toBe('fitted');

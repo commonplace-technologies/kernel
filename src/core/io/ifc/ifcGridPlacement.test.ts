@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import '../../kernel';
 import { kernelQuery } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** An entity reference, `#n`. */
 const ref = (n: number): string => `#${n}`;
@@ -66,7 +67,7 @@ async function box(bytes: Uint8Array): Promise<{ mid: number[]; size: number[] }
     const [e] = read.elements;
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const b of e.bodies) {
-        const q = kernelQuery(b.mesh);
+        const q = kernelQuery(meshOf(b.model));
         const m = b.matrix;
         for (const id of q.vertexIds()) {
             const [x, y, z] = q.position(id)!;

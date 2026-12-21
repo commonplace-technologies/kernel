@@ -4,14 +4,14 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { draw, kernelQuery, loadKernel, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
+import { draw, loadKernel, query, setMeshPostconditionGate } from '@commonplace-technologies/kernel';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
 import { createServer } from './server';
 import type { Session } from './tools';
 import { z } from 'zod';
 import { VERB_OPERANDS } from '../core/kernelOperands';
-import { Model, Scene } from './scene';
+import { Scene } from './scene';
 import { bezierThrough } from './geometry';
 
 let dir: string;
@@ -335,26 +335,17 @@ describe('Scene units and saved state', () => {
         expect(scene.units).toBe('m');
     });
 
-    it('still takes the earlier assignments on the earlier name until 0.3.0', () => {
-        const model = new Model();
-        model.units = 'in';
-        model.dirty = true;
-        expect(model.units).toBe('in');
-        expect(model.dirty).toBe(true);
-    });
-
-    it('reads a version 1 file, whose models were named bodies, and the earlier names still work', async () => {
+    it('reads a version 1 file, whose models were named bodies', async () => {
         await loadKernel();
         const scene = new Scene();
-        expect((await draw.line(scene.ensure('wall').ctx, { points: [[0, 0, 0], [1, 0, 0]] })).ok).toBe(true);
+        expect((await draw.line(scene.ensure('wall').model, { points: [[0, 0, 0], [1, 0, 0]] })).ok).toBe(true);
         const written = scene.toFile();
         expect(written.version).toBe(2);
         const v1 = { format: written.format, version: 1, units: 'mm', bodies: written.models };
         const read = Scene.fromFile(v1);
         expect(read.units).toBe('mm');
         expect(read.list().map((m) => m.name)).toEqual(['wall']);
-        expect(kernelQuery(read.get('wall')!.model)!.counts().edgeCount).toBe(1);
-        expect(new Model()).toBeInstanceOf(Scene);
+        expect(query(read.get('wall')!.model).counts().edgeCount).toBe(1);
     });
 });
 
@@ -436,3 +427,24 @@ describe('kernel MCP tools name their fields as the kernel does', () => {
     });
 });
 
+
+describe('kernel MCP tools describe every field', () => {
+    it('gives every field, at any depth, a description', async () => {
+        const server = createServer({ scene: new Scene(), path: join(tmpdir(), 'kernel-mcp-d'), editable: true, save: async () => {}, writeExport: async () => '', encodePng: async () => new Uint8Array() } as Session);
+        const tools = ((await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })) as any).result.tools as { name: string; inputSchema: unknown }[];
+        const bare: string[] = [];
+        const walk = (schema: any, path: string, inBranch: boolean): void => {
+            if (!schema || typeof schema !== 'object') return;
+            for (const [field, s] of Object.entries<any>(schema.properties ?? {})) {
+                const at = `${path}.${field}`;
+                // A shape's own `kind` is named by its value.
+                if (!s.description && !(inBranch && field === 'kind')) bare.push(at);
+                for (const b of [...(s.anyOf ?? []), ...(s.oneOf ?? [])]) walk(b, at, true);
+                if (s.properties) walk(s, at, false);
+                if (s.items?.properties) walk(s.items, `${at}[]`, false);
+            }
+        };
+        for (const t of tools) walk(t.inputSchema, t.name, false);
+        expect(bare).toEqual([]);
+    });
+});

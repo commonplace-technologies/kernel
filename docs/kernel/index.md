@@ -53,6 +53,8 @@ experimental: names and signatures can change between releases.
 |---|---|
 | [How the kernel works, in plain language](HOW_IT_WORKS.md) | What the kernel is, paper surfaces, what it promises and what it is not, with no code. For readers who will not program against it. |
 | [Build models with an AI agent](AI_AGENTS.md) | Let an agent such as Claude build, check and export a model from a description, through the kernel's MCP server. No code. |
+| [The MCP server, in detail](MCP.md) | The server's contract: protocol, scene and history, replies, refusals, ids as enums, exports, and embedding it in a host. |
+| [MCP server: every tool](MCP_TOOLS.md) | Every tool, resource and prompt, with every field: type, default and meaning. Written from the server. |
 | [Build your own modeler](BUILD_A_MODELER.md) | The loop a modeler runs: load, draw, display, pick, edit, undo, save. Start here. |
 | [Verbs, by example](VERBS.md) | One working snippet per verb family: drawing, pushing a face, the offset modes, revolve, loft, sweep, skin, fillet, erase and patch, the Booleans. |
 | [Paper surfaces](PAPER.md) | Developable faces made exactly, laid flat with nothing approximated, thickened and cut; creases, folding, nets, and paper models to print. |
@@ -61,7 +63,7 @@ experimental: names and signatures can change between releases.
 | [Dry runs](DRY_RUN.md) | `{ dryRun: true }` on every verb: the commit's answer and the frame of the model it would leave, with nothing kept. The preview path. |
 | [Move, rotate and scale](TRANSFORM.md) | `planTransform` and `transformEntities`: transforming corners, edges and faces with a live preview, which ids survive a weld or a split, and the refusal codes. |
 | [Erase](ERASE.md) | `erase`: deleting vertices, edges and faces, what each kind of id takes with it, and which ids survive. |
-| [Moving from 0.1 to 0.2](MIGRATING_0.2.md) | Every name 0.2.0 removes or renames with what to use instead, the mesh as a handle read through `kernelQuery`, and a small 0.1 host ported. |
+| [Moving from 0.1 to 0.2](MIGRATING_0.2.md) | Every name 0.2.0 removes or renames with what to use instead, the `Model` that replaces the mesh, and a small 0.1 host ported. |
 | [Save and load](SAVE_AND_LOAD.md) | `saveModel` / `loadModel`, the format version, and what stays stable across a save. |
 | [Loading, host hooks and tolerances](LOADING.md) | The lane-free `./core` entry, loading each capability when it is first needed, the refusal and fallback hooks, and the tolerances a host reads and tunes. |
 | [Security](SECURITY.md) | How to report a vulnerability, what the kernel does with untrusted input, and which versions are supported. |

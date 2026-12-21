@@ -8,11 +8,12 @@
  * it with the large box where its grown side meets the large box's side.
  */
 import { describe, expect, it } from 'vitest';
-import { draw, meshVerbContext, MeshHistory, offset, unite } from '../../kernel';
+import { draw, MeshHistory, offset, unite } from '../../kernel';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
 import { kernelQuery } from '../half-edge/KernelQuery';
+import { meshVerbContext } from '../kernelApi';
 
 async function box(mesh: HalfEdgeMesh, history: MeshHistory, lo: [number, number, number], hi: [number, number, number]): Promise<void> {
     const made = await draw.cuboid(meshVerbContext(mesh, history), {

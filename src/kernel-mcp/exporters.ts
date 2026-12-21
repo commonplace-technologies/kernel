@@ -4,26 +4,15 @@
  * paper pattern (every face laid flat with numbered seams, as PDF or SVG).
  */
 import {
-    kernelQuery,
-    loadMesh,
-    meshVerbContext,
     paperModel,
     paperPageSvg,
     paperPdf,
-    saveMesh,
+    query,
     transformEntities,
-    type HalfEdgeMesh,
 } from '@commonplace-technologies/kernel';
 import { writeStep } from '@commonplace-technologies/kernel-step';
 import { writeStl } from '@commonplace-technologies/kernel-stl';
-import type { Model } from '@commonplace-technologies/kernel/step-support';
-import { METERS_PER_UNIT, type Units } from './scene';
-
-export interface ExportModel {
-    name: string;
-    model: Model;
-    mesh: HalfEdgeMesh;
-}
+import { METERS_PER_UNIT, type NamedModel, type Units } from './scene';
 
 interface Triangles {
     name: string;
@@ -31,8 +20,8 @@ interface Triangles {
 }
 
 /** Every face's fill triangles, in double precision (the display frame is single precision). */
-function triangles(model: ExportModel): Triangles {
-    const q = kernelQuery(model.mesh)!;
+function triangles(model: NamedModel): Triangles {
+    const q = query(model.model);
     const positions: number[] = [];
     for (const id of q.faceIds()) {
         const p = q.faceTriangles(id);
@@ -42,12 +31,12 @@ function triangles(model: ExportModel): Triangles {
 }
 
 /** STEP: the models as one part, in the scene's units, faces exact where the kernel holds them exactly. */
-export function exportStep(models: readonly ExportModel[], units: Units, name: string): { text: string; summary: unknown } {
+export function exportStep(models: readonly NamedModel[], units: Units, name: string): { text: string; ledger: ReturnType<typeof writeStep>['ledger'] } {
     const s = METERS_PER_UNIT[units];
     // writeStep reads each model in meters: scale the scene's numbers to meters, and write the file in its units.
     const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
     const result = writeStep(models.map((m) => ({ model: m.model, matrix })), { name, units });
-    return { text: result.text, summary: result.summary };
+    return { text: result.text, ledger: result.ledger };
 }
 
 /**
@@ -55,7 +44,7 @@ export function exportStep(models: readonly ExportModel[], units: Units, name: s
  * (`writeStl`), every face over one shared sampling of its edges, so curved
  * faces meet without cracks.
  */
-export function exportStl(models: readonly ExportModel[], units: Units): Uint8Array {
+export function exportStl(models: readonly NamedModel[], units: Units): Uint8Array {
     const s = METERS_PER_UNIT[units];
     // writeStl reads each model in meters: scale the scene's numbers to meters, and write the file in its units.
     const matrix = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1];
@@ -63,7 +52,7 @@ export function exportStl(models: readonly ExportModel[], units: Units): Uint8Ar
 }
 
 /** Wavefront OBJ: one object per model, its triangles welded by position. */
-export function exportObj(models: readonly ExportModel[]): string {
+export function exportObj(models: readonly NamedModel[]): string {
     const lines = ['# Commonplace kernel OBJ'];
     let base = 1;
     for (const b of models) {
@@ -122,26 +111,24 @@ export interface PaperExport {
  * standard scale at which every part fits a page.
  */
 export async function exportPaper(
-    model: ExportModel,
+    model: NamedModel,
     units: Units,
     options: { faceIds?: readonly string[]; format: 'pdf' | 'svg'; paper: PaperSize; ratio?: number },
 ): Promise<PaperExport> {
     // The pattern reads lengths as meters. In other units, lay out a copy
     // scaled to meters, so the fitted scale is a standard one at real size.
     const perUnit = METERS_PER_UNIT[units];
-    let mesh = model.mesh;
+    let sheet = model.model;
     if (perUnit !== 1) {
-        const copied = loadMesh(saveMesh(model.mesh), { tolerances: 'keep' });
-        if (!copied.ok) throw new Error(`Could not copy "${model.name}" for the pattern: ${copied.error.message}`);
-        mesh = copied.mesh;
-        const ids = kernelQuery(mesh)!.faceIds();
-        const scaled = await transformEntities(meshVerbContext(mesh), {
+        sheet = sheet.clone();
+        const ids = query(sheet).faceIds();
+        const scaled = await transformEntities(sheet, {
             entityIds: [...ids],
             matrix: { elements: [perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, perUnit, 0, 0, 0, 0, 1] },
         });
         if (!scaled.ok) throw new Error(`Could not scale "${model.name}" to meters for the pattern: ${scaled.error?.message ?? scaled.error?.code ?? 'refused'}.`);
     }
-    const paper = paperModel(mesh, options.faceIds && options.faceIds.length > 0 ? [...options.faceIds] : undefined, {
+    const paper = paperModel(sheet, options.faceIds && options.faceIds.length > 0 ? [...options.faceIds] : undefined, {
         paper: { size: options.paper },
         scale: options.ratio ?? 'fit',
     });

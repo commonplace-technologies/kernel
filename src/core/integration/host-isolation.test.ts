@@ -19,10 +19,28 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-    HalfEdgeMesh, checkFlatFold, erase, fillet, subtract, unite, computeEulerPoincareCounts, computeMassProperties, computeSignedVolume, develop, draw,
-    isMeshClosed, kernelQuery, kernelTessellation, loadKernel, loadMesh, meshVerbContext, offset, paperModel, saveMesh,
-    unfold, validate, viewDrawing, type KernelQuery,
+    checkFlatFold,
+    erase,
+    fillet,
+    subtract,
+    unite,
+    computeEulerPoincareCounts,
+    computeSignedVolume,
+    develop,
+    draw,
+    isMeshClosed,
+    loadKernel,
+    offset,
+    paperModel,
+    unfold,
+    validate,
+    viewDrawing,
+    type KernelQuery,
 } from '../../kernel/index';
+import { computeMassProperties, kernelTessellation, meshVerbContext } from '../kernelApi';
+import { kernelQuery } from '../half-edge/KernelQuery';
+import { loadMesh, saveMesh } from '../half-edge/MeshDocument';
+import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 
 
 /** What a write to one place in a result did. */

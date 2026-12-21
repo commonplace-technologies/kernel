@@ -13,6 +13,7 @@ import { computeEulerPoincareCounts } from '../../../half-edge/MeshValidator';
 import { computeMassProperties } from '../../../half-edge/MassProperties';
 import { StepTestFile } from './stepReader.testFile.testutil';
 import { splitRingTrims } from './stepRingSplit';
+import { meshOf } from '../../../half-edge/ModelTable';
 
 const R = 10;
 /** The angle the file's seams and every circle's vertex are at. */
@@ -54,7 +55,7 @@ describe('a band whose circles cannot move, its meridian through a hole', () => 
         expect(r.ok).toBe(true);
         const bodies = r.ok ? r.bodies : [];
         expect(bodies).toHaveLength(1);
-        const mesh = bodies[0].mesh;
+        const mesh = meshOf(bodies[0].model);
         expect(bodies[0].open).toBe(false);
         expect(computeEulerPoincareCounts(mesh)).toMatchObject({ C: 1, G: 0 });
         // Read in meters.

@@ -3,6 +3,7 @@ import '../../kernel';
 import { computeMassProperties } from '../../half-edge/MassProperties';
 import { validateMesh } from '@commonplace-technologies/kernel/step-support';
 import { readIfcBodies } from './ifcBodies';
+import { meshOf } from '../../half-edge/ModelTable';
 
 /** A line break between entities in the files written below. */
 const NL = '\n';
@@ -48,8 +49,8 @@ async function solid(bytes: Uint8Array) {
     expect(el.refused).toEqual([]);
     expect(el.bodies).toHaveLength(1);
     const [b] = el.bodies;
-    expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-    return { volume: computeMassProperties(b.mesh).volume!, mesh: b.mesh, matrix: b.matrix };
+    expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+    return { volume: computeMassProperties(meshOf(b.model)).volume!, mesh: meshOf(b.model), matrix: b.matrix };
 }
 
 /** A stirrup leg: up 2, a quarter bend of radius 1 about +y, along 2 (the bend's center at (1, 0, 2)). */
@@ -87,11 +88,11 @@ describe('readIfcBodies: swept disks, exact', () => {
         if (!read.ok) throw new Error(read.message);
         expect(read.stats.refused).toEqual({});
         const [b] = read.elements[0].bodies;
-        expect(validateMesh(b.mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(Math.abs(computeMassProperties(b.mesh).volume! / (2 * Math.PI * 0.01 * bentLength) - 1)).toBeLessThan(1e-9);
-        expect([...b.mesh.faces.values()].filter((f) => f.surface.kind === 'planar')).toHaveLength(4);
+        expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
+        expect(Math.abs(computeMassProperties(meshOf(b.model)).volume! / (2 * Math.PI * 0.01 * bentLength) - 1)).toBeLessThan(1e-9);
+        expect([...meshOf(b.model).faces.values()].filter((f) => f.surface.kind === 'planar')).toHaveLength(4);
         // The copy's far end: (3, 0, 3) turned to (0, 3, 3), then moved to (10, 3, 3).
-        const far = [...b.mesh.vertices.values()].map((v) => v.position).filter((p) => Math.abs(p.x - 10) < 0.2 && Math.abs(p.y - 3) < 1e-9);
+        const far = [...meshOf(b.model).vertices.values()].map((v) => v.position).filter((p) => Math.abs(p.x - 10) < 0.2 && Math.abs(p.y - 3) < 1e-9);
         expect(far.length).toBeGreaterThan(0);
         for (const p of far) expect(Math.hypot(p.x - 10, p.z - 3)).toBeCloseTo(0.1, 9);
     });

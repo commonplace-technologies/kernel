@@ -14,10 +14,16 @@
  *   distance to the nearest vertex judged apart from it, so the class
  *   reaches past a vertex it does not hold.
  *
+ * Stage 2 adds which vertex lies on which face of the other operand
+ * (vertex–face), decided once by the imprint (`CornerOnFace.ts`) and read
+ * by the classifier (D4): a vertex's answer to "on the other solid's
+ * boundary?" is the record's where it holds one, and is otherwise asked
+ * once and kept, so every piece at the vertex reads the same answer.
+ *
  * The record is per Boolean and is not saved.
  * @internal
  */
-import type { Vertex } from '../half-edge/HalfEdgeMesh';
+import type { Face, Vertex } from '../half-edge/HalfEdgeMesh';
 
 /** An axis-aligned box round a class's points, kept as it grows. */
 interface ClassBox { lo: [number, number, number]; hi: [number, number, number] }
@@ -64,6 +70,10 @@ export class CoincidenceRecord {
 
     private readonly band: (u: Vertex, v: Vertex) => number;
     private readonly least: number;
+    /** ADR-309 stage 2: the face of the other operand each vertex was judged to lie on. */
+    private readonly faceOf = new Map<Vertex, Face>();
+    /** Each vertex's answer to "on the other operand's boundary?", once given. */
+    private readonly onBoundary = new Map<Vertex, boolean>();
 
     /**
      * @param band the distance within which two vertices may be one point (ADR-309 D2).
@@ -119,6 +129,33 @@ export class CoincidenceRecord {
         this.box.delete(rs);
         this.where.set(rb, at);
         return null;
+    }
+
+    /**
+     * Record that `v` was judged to lie on `face`, a face of the other
+     * operand (ADR-309 stage 2, vertex–face). The first decision stands:
+     * a vertex judged on one face is not judged again on another.
+     */
+    placeOnFace(v: Vertex, face: Face): void {
+        if (this.faceOf.has(v)) return;
+        this.faceOf.set(v, face);
+        this.onBoundary.set(v, true);
+    }
+
+    /** The face of the other operand `v` was judged to lie on, if any. */
+    faceUnder(v: Vertex): Face | undefined {
+        return this.faceOf.get(v);
+    }
+
+    /**
+     * Whether `v` lies on the other operand's boundary (ADR-309 D4): `true`
+     * where the record holds it on a face of it; otherwise `decide`'s
+     * answer, asked once and kept, so later steps read the same answer.
+     */
+    isOnBoundary(v: Vertex, decide: () => boolean): boolean {
+        let on = this.onBoundary.get(v);
+        if (on === undefined) { on = decide(); this.onBoundary.set(v, on); }
+        return on;
     }
 
     /** The classes of more than one vertex. */
