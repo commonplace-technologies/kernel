@@ -1,5 +1,5 @@
 /**
- * Kernel issue 897: a circle on the ground whose arc division points fall
+ * A circle (#897) on the ground whose arc division points fall
  * 1.2e-4 from the floor's far edge. The arc's division point is welded
  * onto the crossing, and that vertex keeps the gap as its own tolerance
  * (ADR-126 D8). The plane's arrangement welded only within its own

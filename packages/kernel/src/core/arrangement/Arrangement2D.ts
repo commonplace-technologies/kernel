@@ -219,7 +219,7 @@ export class Arrangement2D {
 
     private nextVertexId = 1;
     /**
-     * Kernel issue 897: a vertex's own tolerance where it is wider than the
+     * A vertex's own tolerance (#897) where it is wider than the
      * weld (ADR-126 D8: a vertex welded across a gap keeps the gap). A point
      * within it welds to that vertex: a curve's end, a crossing.
      */
@@ -707,7 +707,7 @@ export class Arrangement2D {
     // ------------------------------------------------------------------
 
     /**
-     * Kernel issue 897: let a point within `r` of vertex `vid` weld to it,
+     * Let a point within `r` of vertex `vid` weld to it,
      * where `r` is wider than the weld tolerance: the vertex's own
      * tolerance in the mesh it was adopted from (ADR-126 D8).
      * @internal

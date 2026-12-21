@@ -223,7 +223,7 @@ export function adoptSketchPlane(
         if (existingId !== undefined && existingId !== vid) return false;
         vidToVertex.set(vid, v);
         vertexToVid.set(v.id, vid);
-        arr.setVertexReach(vid, vertexTolerance(v)); // kernel issue 897
+        arr.setVertexReach(vid, vertexTolerance(v)); // its own tolerance (#897)
         return true;
     };
     for (const he of planeEdges) {
@@ -378,7 +378,7 @@ function ingestCurvedEdge(
     const tol = Math.max(arr.weldTolerance(), planeTol);
     const o2 = projectToPlane(frame, origin.position);
     const d2 = projectToPlane(frame, dest.position);
-    // Kernel issue 897: a curve's end within its vertex's own tolerance
+    // A curve's end (#897) within its vertex's own tolerance
     // (ADR-126 D8, an arc end welded onto an edge) ends at the vertex.
     const ends: [Pt, Pt] | undefined = !closed
         && ptNear2(curvePoint(c2, 0), o2, Math.max(tol, vertexTolerance(origin)))
@@ -454,7 +454,7 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
         if (existingId !== undefined && existingId !== vid) return false;
         vidToVertex.set(vid, v);
         vertexToVid.set(v.id, vid);
-        arr.setVertexReach(vid, vertexTolerance(v)); // kernel issue 897
+        arr.setVertexReach(vid, vertexTolerance(v)); // its own tolerance (#897)
         return true;
     };
 
