@@ -22,7 +22,19 @@ const OVERLAP_PROBES = 7;
 const PARTING_BISECTIONS = 128;
 
 /**
- * The parameter of `E` nearest `p`: a scan, then golden-section refinement of the best brackets.
+ * The parameter of `E` nearest `p`: a scan, then golden-section search of
+ * the best brackets.
+ *
+ * A curve may stand still over a parameter span: a curve two surfaces
+ * share stays at a point through the span its trace gives a crossing of
+ * either surface's seam. Two scan samples on such a stretch read the same
+ * distance, and so do two golden-section probes on it, so the search
+ * would walk onto the stretch whichever side the nearest point is on (two
+ * crossing cylinders, the cut along the edge an earlier subtract left:
+ * the stretch the cut shares with the edge read as parting short of its
+ * end, every frame but a few). Where a sample's neighbor reads the same,
+ * the bracket is the half away from it, and a tie inside a bracket moves
+ * away from the stretch.
  * @internal
  */
 export function projectOnto(E: CurvePoints, p: Vector3): { t: number; dist: number } {
@@ -34,16 +46,21 @@ export function projectOnto(E: CurvePoints, p: Vector3): { t: number; dist: numb
     }
     minima.sort((x, y) => d[x] - d[y]);
     let best = { t: 0, dist: Infinity };
+    const g = (Math.sqrt(5) - 1) / 2;
     for (const i of minima.slice(0, 3)) {
-        let lo = Math.max(0, (i - 1) / PROJECT_SCAN);
-        let hi = Math.min(1, (i + 1) / PROJECT_SCAN);
-        const g = (Math.sqrt(5) - 1) / 2;
+        // A neighbor at the same distance: the curve stands still toward it.
+        const stillBelow = i > 0 && d[i - 1] === d[i];
+        const stillAbove = i < PROJECT_SCAN && d[i + 1] === d[i];
+        let lo = Math.max(0, (stillBelow ? i : i - 1) / PROJECT_SCAN);
+        let hi = Math.min(1, (stillAbove ? i : i + 1) / PROJECT_SCAN);
+        // On a tie, away from the stretch the curve stands still on (toward `lo` where it is at `hi`).
+        const tieTowardLo = stillAbove && !stillBelow;
         let c = hi - g * (hi - lo);
         let e = lo + g * (hi - lo);
         let fc = E.at(c).distanceToSquared(p);
         let fe = E.at(e).distanceToSquared(p);
         for (let k = 0; k < 80 && hi - lo > ROUNDING_ZERO; k++) {
-            if (fc < fe) {
+            if (fc < fe || (fc === fe && tieTowardLo)) {
                 hi = e; e = c; fe = fc; c = hi - g * (hi - lo); fc = E.at(c).distanceToSquared(p);
             } else {
                 lo = c; c = e; fc = fe; e = lo + g * (hi - lo); fe = E.at(e).distanceToSquared(p);
@@ -165,37 +182,137 @@ export function findOverlaps(A: CurvePoints, B: CurvePoints, tol: number, partin
 }
 
 /**
- * A run of roots read as one touch spans at most this many tolerances:
- * where two curves touch, they stay within the tolerance over a stretch
- * of a few tolerances (the square root of twice the tolerance times the
- * curvature radius, at this kernel's tolerances and sizes); a longer run
- * is a shared stretch or crossings of their own.
+ * A run of roots read as one touch at once spans at most this many
+ * tolerances; a longer run, or a pair, is one touch only where the curves are seen to
+ * part on both sides of it ({@link partsAround}).
  */
 const CONTACT_RUN_TOLS = 8;
 
 /**
- * Three or more roots in a row, each joined to the next by a stretch
- * where the curves stay within `tol`, and spanning at most
- * {@link CONTACT_RUN_TOLS} tolerances, as one tangent contact at the
- * middle one. Where two curves touch, seeds along the few tolerances
- * where they stay within `tol` refine to roots of their own, more than
- * `tol` apart, and how many there are depends on the resolution and on
- * rounding: the count never settled where the touch is exact (a plane
- * cutting a cylinder along a curve tangent to one of the plane face's
- * edges) and did where a rigid move had rounded it apart. Two roots are
- * joined when the curves meet within `tol` halfway between them, in both
- * parameters. Two roots alone stay two: a pair of near-tangent crossings
- * reads the same way.
+ * How far two curves that touch stay within `tol` of each other, at most:
+ * the square root of twice the tolerance times a curvature radius, the
+ * pair's `extent` the largest.
  * @internal
  */
-export function mergeContactRuns(atA: (t: number) => Vector3, atB: (t: number) => Vector3, roots: CurveCrossing[], tol: number): CurveCrossing[] {
+export function touchReach(tol: number, extent: number): number {
+    return Math.sqrt(2 * tol * extent);
+}
+
+/** Steps between two touches at which the curves must lie within the tolerance for the touches to be one. */
+const ONE_TOUCH_PROBES = 8;
+
+/**
+ * Two touches are one contact: at most `reach` apart, and the curves
+ * within `tol` all the way between them. The roots a touch gives move
+ * along the stretch the curves stay within `tol` over from one resolution
+ * of the solve to the next.
+ * @internal
+ */
+export function oneTouch(A: CurvePoints, B: CurvePoints, c: CurveCrossing, d: CurveCrossing, tol: number, reach: number): boolean {
+    if (c.point.distanceTo(d.point) > reach) return false;
+    for (let k = 1; k < ONE_TOUCH_PROBES; k++) {
+        const f = k / ONE_TOUCH_PROBES;
+        if (A.at(c.tA + (d.tA - c.tA) * f).distanceTo(B.at(c.tB + (d.tB - c.tB) * f)) > tol) return false;
+    }
+    return true;
+}
+
+/**
+ * Two resolutions of the curve solve agree: the same number of crossings,
+ * pairwise within `tol` (two touches: or `together`, {@link oneTouch}),
+ * with the same flags.
+ * @internal
+ */
+export function sameCrossings(
+    p: readonly CurveCrossing[], q: readonly CurveCrossing[], tol: number, together: (c: CurveCrossing, d: CurveCrossing) => boolean,
+): boolean {
+    if (p.length !== q.length) return false;
+    return p.every((c) => q.some((d) => d.tangent === c.tangent && (d.point.distanceTo(c.point) <= tol || (c.tangent && together(c, d)))));
+}
+
+/** Doublings of the step out from a run's middle before {@link partsAround} gives up. */
+const PART_DOUBLINGS = 24;
+
+/**
+ * Whether `A` leaves `B` on both sides of `A`'s parameter `s`, within
+ * twice `reach` (a length, the half width of the widest touch) of
+ * `A.at(s)`: the step out doubles from `step` (in `A`'s parameter, about
+ * `span` long) until `A` lies more than `tol` off `B`.
+ */
+function partsAround(A: CurvePoints, B: CurvePoints, s: number, step: number, span: number, reach: number, tol: number): boolean {
+    for (const dir of [-1, 1]) {
+        let parted = false;
+        for (let k = 0, h = step, len = span; k < PART_DOUBLINGS && len <= 2 * reach; k++, h *= 2, len *= 2) {
+            const t = s + dir * h;
+            if (t < 0 || t > 1) break;
+            if (projectOnto(B, A.at(t)).dist > tol) { parted = true; break; }
+        }
+        if (!parted) return false;
+    }
+    return true;
+}
+
+/**
+ * Every root of a run tangent, and each next one apart from the last
+ * along both curves: neither curve stands still between them. A curve two
+ * surfaces share stands still through the span its trace gives a seam
+ * crossing, and a root at each end of that span is one point read twice
+ * with a vertex between, not a touch.
+ */
+function apartAlong(atA: (t: number) => Vector3, atB: (t: number) => Vector3, run: readonly CurveCrossing[], tol: number): boolean {
+    if (!run.every((r) => r.tangent)) return false;
+    for (let k = 0; k + 1 < run.length; k++) {
+        const [p, q] = [run[k], run[k + 1]];
+        for (const [at, t0, t1] of [[atA, p.tA, q.tA], [atB, p.tB, q.tB]] as const) {
+            const m = at((t0 + t1) / 2);
+            if (m.distanceTo(at(t0)) <= tol / 2 || m.distanceTo(at(t1)) <= tol / 2) return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Roots in a row, each joined to the next by a stretch where the curves
+ * stay within `tol`, as one tangent contact at the root the curves meet
+ * closest at: three or more spanning at most {@link CONTACT_RUN_TOLS}
+ * tolerances; or, given the curves and a `reach`, two or more, every root
+ * tangent and neither curve standing still between two ({@link apartAlong}),
+ * where the curves part on both sides within `reach`.
+ *
+ * Where two curves touch, seeds along the stretch where they stay within
+ * `tol` refine to roots of their own, more than `tol` apart, and how many
+ * there are depends on the resolution and on rounding: the count never
+ * settled where the touch is exact (a plane cutting a cylinder along a
+ * curve tangent to one of the plane face's edges; a curve on a loft
+ * touching the loft's rim circle, the two within the tolerance over a
+ * stretch about the square root of twice the tolerance times the
+ * curvature radius, there 11 tolerances) and did where a rigid move had
+ * rounded it apart. Two roots are joined when the curves meet within
+ * `tol` halfway between them, in both parameters. Two tangent roots that
+ * close, the curves within the tolerance all the way between and parting
+ * on both sides, are one touch at the tolerance's resolution, and read so
+ * in every frame; without the curves a pair stays two. A run the curves do
+ * not part from on both sides is a shared stretch, and stays as it is.
+ * @internal
+ */
+export function mergeContactRuns(
+    atA: (t: number) => Vector3, atB: (t: number) => Vector3, roots: CurveCrossing[], tol: number,
+    curves?: { A: CurvePoints; B: CurvePoints; reach: number },
+): CurveCrossing[] {
     const joined = (p: CurveCrossing, q: CurveCrossing): boolean =>
         atA((p.tA + q.tA) / 2).distanceTo(atB((p.tB + q.tB) / 2)) <= tol;
     const out: CurveCrossing[] = [];
     for (let i = 0; i < roots.length;) {
         let j = i;
         while (j + 1 < roots.length && joined(roots[j], roots[j + 1])) j++;
-        if (j - i >= 2 && roots[j].point.distanceTo(roots[i].point) <= CONTACT_RUN_TOLS * tol) out.push({ ...roots[(i + j) >> 1], tangent: true });
+        const span = roots[j].point.distanceTo(roots[i].point);
+        // The run's point: the root the curves meet closest at, the middle one on a tie.
+        let mid = roots[(i + j) >> 1];
+        for (let k = i; k <= j; k++) if (roots[k].gap < mid.gap) mid = roots[k];
+        const touch = (j - i >= 2 && span <= CONTACT_RUN_TOLS * tol)
+            || (j - i >= 1 && curves !== undefined && span <= curves.reach && apartAlong(atA, atB, roots.slice(i, j + 1), tol)
+                && partsAround(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION), Math.max(span, tol), curves.reach, tol));
+        if (touch) out.push({ ...mid, tangent: true });
         else for (let k = i; k <= j; k++) out.push(roots[k]);
         i = j + 1;
     }
