@@ -26,7 +26,7 @@ if (jsonAt >= 0) {
     args.splice(jsonAt, 2);
 }
 const out = mkdtempSync(join(tmpdir(), 'engine-tally-'));
-const run = spawnSync('npx', ['vitest', 'run', ...(args.length ? args : ['src'])], {
+const run = spawnSync('npx', ['vitest', 'run', ...(args.length ? args : ['packages', 'tests'])], {
     stdio: ['ignore', 'inherit', 'inherit'],
     env: { ...process.env, ENGINE_TALLY_OUT: out },
 });

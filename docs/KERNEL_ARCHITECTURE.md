@@ -30,9 +30,10 @@ kernel file: its build sends each import of one to the kernel package, so a
 body `readStep` or `readIfc` returns is the kernel's own `HalfEdgeMesh`
 class.
 
-The names the packages export are declared in one file each under
-`src/core` (`kernelApi.ts`, `stepApi.ts`, `ifcApi.ts`, `foldApi.ts`,
-`stlApi.ts`, `dxfApi.ts`, and the rest). Everything else in a member file
+The names the packages export are declared in one file each: the
+kernel's under `packages/kernel/src/core` (`kernelApi.ts` and the rest),
+each other package's in its own `src` (`stepApi.ts`, `ifcApi.ts`,
+`foldApi.ts`, `stlApi.ts`, `dxfApi.ts`). Everything else in a member file
 is internal, whatever it exports.
 
 ## What is in the kernel package
