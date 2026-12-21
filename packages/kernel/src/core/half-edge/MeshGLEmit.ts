@@ -114,7 +114,8 @@ function emit(mesh: HalfEdgeMesh, deviation: ChordDeviation, faceFilter?: Readon
  * One face sampled by the tessellation core, routed as every emitter
  * routes it: by its own route, a holed strip whose holes will not trim
  * filled (`holeFilled`), anything else that refuses flat over its
- * boundary. `curved` when it came off a curved route. `null` when nothing
+ * boundary. `curved` when it came off a curved route, `route` the route
+ * it came off (`null`: flat over its boundary). `null` when nothing
  * samples it.
  * @internal
  */
@@ -122,7 +123,7 @@ export function sampleCoreFace(
     mesh: HalfEdgeMesh,
     face: Face,
     sampler: RimSampler,
-): { sampled: SampledFace; curved: boolean; holeFilled: boolean } | null {
+): { sampled: SampledFace; curved: boolean; holeFilled: boolean; route: FaceRoute['kind'] | null } | null {
     let route: FaceRoute | null = null;
     let sampled: SampledFace | null = null;
     let holeFilled = false;
@@ -145,5 +146,5 @@ export function sampleCoreFace(
         route = null;
     }
     if (!sampled) return null;
-    return { sampled, curved: !!route && route.kind !== 'planar', holeFilled };
+    return { sampled, curved: !!route && route.kind !== 'planar', holeFilled, route: route?.kind ?? null };
 }

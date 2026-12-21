@@ -9,7 +9,7 @@
  */
 import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { IfcModel, IfcUnsupported, isFalse, listOf, num, refId, type Mat4 } from './ifcModel';
-import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { crossesItself, profilesOverlap } from './ifcLoopCrossing';
 import { bezMapped, bezReversed, bezSweptArea, bsplineNearest, bsplineSpans, conicSpans, type Bez2 } from './ifcSpline';
@@ -134,8 +134,8 @@ function runCloses(run: Loop2): boolean {
  */
 function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop2 {
     const n = run.length - 1;
-    if (n < 1) throw new IfcUnsupported(what, 'a curve of no length');
-    if (run.some((s) => s.bez)) throw new IfcUnsupported(what, 'a curve offset that is curved other than as a circle\'s arc');
+    if (n < 1) throw new IfcUnsupported(what, sentences(say('ifc-why.curve-no-length')));
+    if (run.some((s) => s.bez)) throw new IfcUnsupported(what, sentences(say('ifc-why.curve-offset-curved-other-than')));
     const closed = runCloses(run);
     const end = (i: number): P2 => run[i + 1].p;
     /** Unit tangents where piece i starts and ends. */
@@ -152,7 +152,7 @@ function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop
         }
         // The left of a counter-clockwise arc is toward its center.
         const r = s.arc.r - Math.sign(s.arc.sweep) * dist;
-        if (!(r > RESOLUTION_REL * s.arc.r)) throw new IfcUnsupported(what, 'an arc that bends tighter than the offset');
+        if (!(r > RESOLUTION_REL * s.arc.r)) throw new IfcUnsupported(what, sentences(say('ifc-why.arc-bends-tighter-than-offset')));
         const at = (ang: number): P2 => [s.arc!.c[0] + r * Math.cos(ang), s.arc!.c[1] + r * Math.sin(ang)];
         return { a: at(s.arc.a0), b: at(s.arc.a0 + s.arc.sweep), arc: { ...s.arc, r } };
     });
@@ -161,9 +161,9 @@ function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop
         const u = tan(i, true), v = tan(j, false);
         const cross = u[0] * v[1] - u[1] * v[0];
         if (Math.abs(cross) <= RESOLUTION_REL && u[0] * v[0] + u[1] * v[1] > 0) { parts[j].a = parts[i].b; continue; }
-        if (!miter) throw new IfcUnsupported(what, 'an offset of a curve with a corner (the standard asks for a tangent at every point)');
-        if (run[i].arc || run[j].arc) throw new IfcUnsupported(what, 'a corner beside an arc');
-        if (u[0] * v[0] + u[1] * v[1] < -1 + RESOLUTION_REL) throw new IfcUnsupported(what, 'a curve that turns straight back');
+        if (!miter) throw new IfcUnsupported(what, sentences(say('ifc-why.offset-curve-corner-standard-asks')));
+        if (run[i].arc || run[j].arc) throw new IfcUnsupported(what, sentences(say('ifc-why.corner-beside-arc')));
+        if (u[0] * v[0] + u[1] * v[1] < -1 + RESOLUTION_REL) throw new IfcUnsupported(what, sentences(say('ifc-why.curve-turns-straight-back')));
         // The two offset lines meet: a + s·u = b + w·v.
         const a = parts[i].a, b = parts[j].a;
         const along = ((b[0] - a[0]) * v[1] - (b[1] - a[1]) * v[0]) / cross;
@@ -182,7 +182,7 @@ function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop
  * @internal
  */
 function centerLine(run: Loop2, t: number, what: string): Profile2 {
-    if (!(t > 0)) throw new IfcUnsupported(what, 'a center line with no thickness');
+    if (!(t > 0)) throw new IfcUnsupported(what, sentences(say('ifc-why.center-line-no-thickness')));
     const left = offsetRun(run, t / 2, what, true), right = offsetRun(run, -t / 2, what, true);
     const ccw = (l: Loop2) => (loopArea(l) < 0 ? reverseLoop(l) : l);
     if (runCloses(run)) {
@@ -268,7 +268,7 @@ export class IfcProfiles {
     /** A length attribute in the IR's units. */
     private length(v: StepValue | undefined, what: string): number {
         const x = num(v);
-        if (x === null || !Number.isFinite(x)) throw new IfcUnsupported(what, 'a length that is not a number');
+        if (x === null || !Number.isFinite(x)) throw new IfcUnsupported(what, sentences(say('ifc-why.length-not-number')));
         return x * this.g.scale;
     }
 
@@ -276,29 +276,29 @@ export class IfcProfiles {
     private optLength(v: StepValue | undefined, what: string): number {
         if (num(v) === null) return 0;
         const x = this.length(v, what);
-        if (x < 0) throw new IfcUnsupported(what, 'a negative radius');
+        if (x < 0) throw new IfcUnsupported(what, sentences(say('ifc-why.negative-radius')));
         return x;
     }
 
     /** A flange slope in radians (0 when absent); refused at a right angle or more. */
     private slope(v: StepValue | undefined, what: string): number {
         const x = (num(v) ?? 0) * this.g.radians;
-        if (!(Math.abs(x) < Math.PI / 2)) throw new IfcUnsupported(what, 'a flange slope of a right angle or more');
+        if (!(Math.abs(x) < Math.PI / 2)) throw new IfcUnsupported(what, sentences(say('ifc-why.flange-slope-right-angle-more')));
         return x;
     }
 
     /** An `IfcProfileDef` as its loops, outer counter-clockwise and holes clockwise. */
     profile(e: StepEntity, depth = 0): Profile2 {
-        if (depth > 8) throw new IfcUnsupported(e.type, 'profiles nested more than 8 deep');
+        if (depth > 8) throw new IfcUnsupported(e.type, sentences(say('ifc-why.profiles-nested-more-than-8')));
         const raw = this.rawProfile(e, depth);
         if ((e.type === 'IFCARBITRARYCLOSEDPROFILEDEF' || e.type === 'IFCARBITRARYPROFILEDEFWITHVOIDS') && [raw.outer, ...raw.holes].some((l) => crossesItself(l, this.eps))) {
             this.g.rules.note('SWE001');
-            throw new IfcUnsupported(e.type, 'a boundary that crosses itself (SWE001)');
+            throw new IfcUnsupported(e.type, sentences(say('ifc-why.boundary-crosses-itself-swe001')));
         }
         const outer = tidy(raw.outer, this.eps);
-        if (!outer.length) throw new IfcUnsupported(e.type, 'a profile of no area');
+        if (!outer.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.profile-no-area')));
         const area = loopArea(outer);
-        if (Math.abs(area) <= this.eps * this.eps) throw new IfcUnsupported(e.type, 'a profile of no area');
+        if (Math.abs(area) <= this.eps * this.eps) throw new IfcUnsupported(e.type, sentences(say('ifc-why.profile-no-area')));
         const holes = raw.holes.map((h) => tidy(h, this.eps)).filter((h) => h.length && Math.abs(loopArea(h)) > this.eps * this.eps);
         return {
             outer: area > 0 ? outer : reverseLoop(outer),
@@ -315,12 +315,12 @@ export class IfcProfiles {
      */
     pieces(e: StepEntity, depth = 0): Profile2[] {
         if (e.type !== 'IFCCOMPOSITEPROFILEDEF') return [this.profile(e, depth)];
-        if (depth > 8) throw new IfcUnsupported(e.type, 'profiles nested more than 8 deep');
+        if (depth > 8) throw new IfcUnsupported(e.type, sentences(say('ifc-why.profiles-nested-more-than-8')));
         const out = listOf(e.args[2]).flatMap((p) => this.pieces(this.g.entity(p, e.type), depth + 1));
-        if (!out.length) throw new IfcUnsupported(e.type, 'a composite profile of no profiles');
+        if (!out.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.composite-profile-no-profiles')));
         for (let i = 0; i < out.length; i++) {
             for (let j = i + 1; j < out.length; j++) {
-                if (profilesOverlap(out[i], out[j], this.eps)) throw new IfcUnsupported(e.type, 'profiles that overlap');
+                if (profilesOverlap(out[i], out[j], this.eps)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.profiles-overlap')));
             }
         }
         return out;
@@ -354,7 +354,7 @@ export class IfcProfiles {
                 // (ProfileType, ProfileName, Position, XDim, YDim, WallThickness, InnerFilletRadius, OuterFilletRadius)
                 const x = this.length(a[3], e.type) / 2, y = this.length(a[4], e.type) / 2, t = this.length(a[5], e.type);
                 const ri = num(a[6]) !== null ? this.length(a[6], e.type) : 0, ro = num(a[7]) !== null ? this.length(a[7], e.type) : 0;
-                if (!(t > 0 && t < Math.min(x, y))) throw new IfcUnsupported(e.type, 'a wall as thick as the section');
+                if (!(t > 0 && t < Math.min(x, y))) throw new IfcUnsupported(e.type, sentences(say('ifc-why.wall-thick-section')));
                 const m = this.g.axis2(a[2]);
                 return { outer: placeLoop(roundedRect(x, y, ro, e.type), m), holes: [placeLoop(roundedRect(x - t, y - t, ri, e.type), m)] };
             }
@@ -366,13 +366,13 @@ export class IfcProfiles {
             case 'IFCELLIPSEPROFILEDEF': {
                 // (ProfileType, ProfileName, Position, SemiAxis1, SemiAxis2)
                 const ea = this.length(a[3], e.type), eb = this.length(a[4], e.type);
-                if (!(ea > 0 && eb > 0)) throw new IfcUnsupported(e.type, 'a semi-axis of no length');
+                if (!(ea > 0 && eb > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.semi-axis-no-length')));
                 return { outer: placeLoop(bezPieces(conicSpans([0, 0], ea, eb, 0, 0, TWO_PI)), this.g.axis2(a[2])), holes: [] };
             }
             case 'IFCCIRCLEHOLLOWPROFILEDEF': {
                 // (ProfileType, ProfileName, Position, Radius, WallThickness)
                 const r = this.length(a[3], e.type), t = this.length(a[4], e.type);
-                if (!(t > 0 && t < r)) throw new IfcUnsupported(e.type, 'a wall as thick as the section');
+                if (!(t > 0 && t < r)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.wall-thick-section')));
                 const m = this.g.axis2(a[2]);
                 return { outer: placeLoop(circle([0, 0], r), m), holes: [placeLoop(circle([0, 0], r - t), m)] };
             }
@@ -384,7 +384,7 @@ export class IfcProfiles {
                 // reads it (the standard does not say where the thickness is measured).
                 const k = Math.tan(this.slope(a[9], e.type));
                 const tw = tf + (b - w) * k;
-                if (!(w > 0 && w < b && tf > 0 && 2 * tw < 2 * h)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                if (!(w > 0 && w < b && tf > 0 && 2 * tw < 2 * h)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 return { outer: placeLoop(rounded([
                     [-b, -h, 0], [b, -h, 0], [b, -h + tf, re], [w, -h + tw, r], [w, h - tw, r], [b, h - tf, re],
                     [b, h, 0], [-b, h, 0], [-b, h - tf, re], [-w, h - tw, r], [-w, -h + tw, r], [-b, -h + tf, re],
@@ -403,7 +403,7 @@ export class IfcProfiles {
                 // Each sloped flange read as an I section's is (FlangeThickness at its tips, thickening toward the web).
                 const kb = ifc4 ? Math.tan(this.slope(a[12], e.type)) : 0, kt = ifc4 ? Math.tan(this.slope(a[14], e.type)) : 0;
                 const twb = tfb + (bb - w) * kb, twt = tft + (bt - w) * kt;
-                if (!(w > 0 && w < bb && w < bt && tfb > 0 && tft > 0 && twb + twt < 2 * h)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                if (!(w > 0 && w < bb && w < bt && tfb > 0 && tft > 0 && twb + twt < 2 * h)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 return { outer: placeLoop(rounded([
                     [-bb, -h, 0], [bb, -h, 0], [bb, -h + tfb, reb], [w, -h + twb, rb], [w, h - twt, rt], [bt, h - tft, ret],
                     [bt, h, 0], [-bt, h, 0], [-bt, h - tft, ret], [-w, h - twt, rt], [-w, -h + twb, rb], [-bb, -h + tfb, reb],
@@ -420,7 +420,7 @@ export class IfcProfiles {
                 const x = wd / 2, y = d / 2;
                 // The inner faces y = -y + t - k·u and u = -x + t - k·v meet at the inner corner (u, v).
                 const u = (-x + t - k * (-y + t)) / (1 - k * k), v = -y + t - k * u;
-                if (!(t > 0 && t < d && t < wd && t - k * x > 0 && t - k * y > 0 && u < x && v < y)) throw new IfcUnsupported(e.type, 'a leg as thick as the section');
+                if (!(t > 0 && t < d && t < wd && t - k * x > 0 && t - k * y > 0 && u < x && v < y)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.leg-thick-section')));
                 return { outer: placeLoop(rounded([
                     [-x, -y, 0], [x, -y, 0], [x, -y + t - k * x, re], [u, v, r], [-x + t - k * y, y, re], [-x, y, 0],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
@@ -437,7 +437,7 @@ export class IfcProfiles {
                 const under = (u: number) => y - tf - (b / 2 - u) * kf;
                 // The web's face u = w + v·kw meets the flange's underside v = y - tf - (b/2 - u)·kf at (cu, cv).
                 const cv = (y - tf - (b / 2 - w) * kf) / (1 - kw * kf), cu = half(cv);
-                if (!(w > 0 && half(-y) > 0 && cu < b && tf > 0 && under(b) < y && cv > -y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                if (!(w > 0 && half(-y) > 0 && cu < b && tf > 0 && under(b) < y && cv > -y)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 return { outer: placeLoop(rounded([
                     [-half(-y), -y, rw], [half(-y), -y, rw], [cu, cv, r], [b, under(b), re], [b, y, 0], [-b, y, 0], [-b, under(b), re], [-cu, cv, r],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
@@ -450,7 +450,7 @@ export class IfcProfiles {
                 // from the web's back (the standard's figure), thickening toward the web.
                 const k = Math.tan(this.slope(a[9], e.type));
                 const inner = (u: number) => tf - u * k;
-                if (!(tw > 0 && tw < 2 * x && tf > 0 && inner(x) > 0 && inner(-x + tw) < y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                if (!(tw > 0 && tw < 2 * x && tf > 0 && inner(x) > 0 && inner(-x + tw) < y)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 return { outer: placeLoop(rounded([
                     [-x, -y, 0], [x, -y, 0], [x, -y + inner(x), re], [-x + tw, -y + inner(-x + tw), r], [-x + tw, y - inner(-x + tw), r], [x, y - inner(x), re], [x, y, 0], [-x, y, 0],
                 ], e.type), this.g.axis2(a[2])), holes: [] };
@@ -459,8 +459,8 @@ export class IfcProfiles {
                 // (ProfileType, ProfileName, Position, Depth, Width, WallThickness, Girth, InternalFilletRadius); IFC2X3 adds the centroid
                 const y = this.length(a[3], e.type) / 2, x = this.length(a[4], e.type) / 2, t = this.length(a[5], e.type), g = this.length(a[6], e.type);
                 const ri = this.optLength(a[7], e.type), ro = ri > 0 ? ri + t : 0;
-                if (!(t > 0 && t < x && t < y)) throw new IfcUnsupported(e.type, 'a wall as thick as the section');
-                if (!(g > t && g < y)) throw new IfcUnsupported(e.type, 'a lip that does not fit the section');
+                if (!(t > 0 && t < x && t < y)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.wall-thick-section')));
+                if (!(g > t && g < y)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.lip-does-not-fit-section')));
                 return { outer: placeLoop(rounded([
                     [-x, -y, ro], [x, -y, ro], [x, -y + g, 0], [x - t, -y + g, 0], [x - t, -y + t, ri], [-x + t, -y + t, ri],
                     [-x + t, y - t, ri], [x - t, y - t, ri], [x - t, y - g, 0], [x, y - g, 0], [x, y, ro], [-x, y, ro],
@@ -470,7 +470,7 @@ export class IfcProfiles {
                 // (ProfileType, ProfileName, Position, Depth, FlangeWidth, WebThickness, FlangeThickness, FilletRadius, EdgeRadius)
                 const y = this.length(a[3], e.type) / 2, bf = this.length(a[4], e.type), w = this.length(a[5], e.type) / 2, tf = this.length(a[6], e.type);
                 const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
-                if (!(w > 0 && 2 * w < bf && tf > 0 && tf < y)) throw new IfcUnsupported(e.type, 'a web or flange that does not fit the section');
+                if (!(w > 0 && 2 * w < bf && tf > 0 && tf < y)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 const x = bf;
                 return { outer: placeLoop(rounded([
                     [-w, -y, 0], [x, -y, 0], [x, -y + tf, re], [w, -y + tf, r], [w, y, 0], [-x, y, 0], [-x, y - tf, re], [-w, y - tf, r],
@@ -479,7 +479,7 @@ export class IfcProfiles {
             case 'IFCTRAPEZIUMPROFILEDEF': {
                 // (ProfileType, ProfileName, Position, BottomXDim, TopXDim, YDim, TopXOffset)
                 const bx = this.length(a[3], e.type), tx = this.length(a[4], e.type), y = this.length(a[5], e.type) / 2, off = this.length(a[6], e.type);
-                if (!(bx > 0 && tx > 0 && y > 0)) throw new IfcUnsupported(e.type, 'a size of no length');
+                if (!(bx > 0 && tx > 0 && y > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.size-no-length')));
                 const x0 = -bx / 2;
                 return { outer: placeLoop([{ p: [x0, -y] }, { p: [x0 + bx, -y] }, { p: [x0 + off + tx, y] }, { p: [x0 + off, y] }], this.g.axis2(a[2])), holes: [] };
             }
@@ -498,7 +498,7 @@ export class IfcProfiles {
                 return { outer: placeLoop(parent.outer, m), holes: parent.holes.map((h) => placeLoop(h, m)) };
             }
             default:
-                throw new IfcUnsupported(e.type, 'this profile kind is not read yet');
+                throw new IfcUnsupported(e.type, sentences(say('ifc-why.profile-kind-not-read')));
         }
     }
 
@@ -511,14 +511,14 @@ export class IfcProfiles {
     private operator2d(v: StepValue | undefined): Mat4 {
         const e = this.g.entity(v, 'IFCCARTESIANTRANSFORMATIONOPERATOR2D');
         const uneven = e.type === 'IFCCARTESIANTRANSFORMATIONOPERATOR2DNONUNIFORM';
-        if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR2D' && !uneven) throw new IfcUnsupported(e.type, 'this profile operator kind is not read yet');
+        if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR2D' && !uneven) throw new IfcUnsupported(e.type, sentences(say('ifc-why.profile-operator-kind-not-read')));
         // (Axis1, Axis2, LocalOrigin, Scale[, Scale2])
         const s = num(e.args[3]) ?? 1;
         const s2 = uneven ? num(e.args[4]) ?? s : s;
-        if (!(s > 0) || !(s2 > 0)) throw new IfcUnsupported(e.type, 'a scale that is not positive');
+        if (!(s > 0) || !(s2 > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.scale-not-positive')));
         const x0 = this.g.maybe(e.args[0]) ? this.g.direction(e.args[0]) : [1, 0, 0];
         const l = hypot2(x0[0], x0[1]);
-        if (!(l > 0)) throw new IfcUnsupported(e.type, 'an axis of no length');
+        if (!(l > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.axis-no-length-2')));
         const x = [x0[0] / l, x0[1] / l];
         let y = [-x[1], x[0]];
         if (this.g.maybe(e.args[1])) {
@@ -532,7 +532,7 @@ export class IfcProfiles {
     /** A closed bounded curve as a loop. */
     closedCurve(e: StepEntity): Loop2 {
         const loop = this.curve(e, 0);
-        if (!loop.length) throw new IfcUnsupported(e.type, 'an empty curve');
+        if (!loop.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.empty-curve')));
         // A curve written closed ends where it starts: the last point is dropped by `tidy`.
         return loop;
     }
@@ -543,7 +543,7 @@ export class IfcProfiles {
      * point repeats its first, and `tidy` drops it).
      */
     private curve(e: StepEntity, depth: number): Loop2 {
-        if (depth > 8) throw new IfcUnsupported(e.type, 'curves nested more than 8 deep');
+        if (depth > 8) throw new IfcUnsupported(e.type, sentences(say('ifc-why.curves-nested-more-than-8')));
         switch (e.type) {
             case 'IFCPOLYLINE': {
                 const refs = listOf(e.args[0]);
@@ -567,7 +567,7 @@ export class IfcProfiles {
                 for (const sv of listOf(e.args[0])) {
                     const s = this.g.entity(sv, e.type);
                     // A segment given its own parameter length is the same piece of curve.
-                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
+                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, sentences(say('ifc-why.composite-curve-segment-kind')));
                     let piece = this.openCurve(this.g.entity(s.args[2], s.type), depth + 1);
                     if (isFalse(s.args[1])) piece = reverseOpen(piece);
                     out.push(...piece.slice(0, -1));
@@ -594,7 +594,7 @@ export class IfcProfiles {
             case 'IFCOFFSETCURVE2D':
                 return this.offsetCurve(e, depth);
             default:
-                throw new IfcUnsupported(e.type, 'this curve kind is not read yet');
+                throw new IfcUnsupported(e.type, sentences(say('ifc-why.curve-kind-not-read-3')));
         }
     }
 
@@ -615,7 +615,7 @@ export class IfcProfiles {
         }
         if (SPLINES.has(e.type)) return this.curve(e, depth);
         if (e.type === 'IFCOFFSETCURVE2D') return this.offsetCurve(e, depth);
-        throw new IfcUnsupported(e.type, 'this curve kind is not read yet in a composite curve');
+        throw new IfcUnsupported(e.type, sentences(say('ifc-why.curve-kind-not-read-4')));
     }
 
     /**
@@ -626,11 +626,11 @@ export class IfcProfiles {
      * closed curve, written with its last point repeating its first.
      */
     private offsetCurve(e: StepEntity, depth: number): Loop2 {
-        if (depth > 8) throw new IfcUnsupported(e.type, 'curves nested more than 8 deep');
+        if (depth > 8) throw new IfcUnsupported(e.type, sentences(say('ifc-why.curves-nested-more-than-8')));
         const basis = this.g.entity(e.args[0], e.type);
         const whole = basis.type === 'IFCCIRCLE' || basis.type === 'IFCELLIPSE';
         const run = whole ? this.curve(basis, depth + 1).slice() : this.openCurve(basis, depth + 1);
-        if (!run.length) throw new IfcUnsupported(e.type, 'an empty basis curve');
+        if (!run.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.empty-basis-curve')));
         // A whole circle is read without its closing point: close it.
         if (whole) run.push({ p: run[0].p });
         return offsetRun(run, this.length(e.args[1], e.type), e.type, false);
@@ -654,7 +654,7 @@ export class IfcProfiles {
                 if (pt && (preferPoint || !par)) return angleAt(c, this.p2(pt));
                 if (par) { const t = num(par)! * this.g.radians; return mirrored ? turn - t : turn + t; }
                 if (pt) return angleAt(c, this.p2(pt));
-                throw new IfcUnsupported(e.type, 'a trim with neither a point nor a parameter');
+                throw new IfcUnsupported(e.type, sentences(say('ifc-why.trim-neither-point-nor-parameter')));
             };
             const a0 = trimAngle(e.args[1]), a1 = trimAngle(e.args[2]);
             // The circle's own sense, as seen in the profile's plane.
@@ -667,7 +667,7 @@ export class IfcProfiles {
         if (basis.type === 'IFCLINE') {
             const items1 = listOf(e.args[1]).find((x) => x.k === 'ref');
             const items2 = listOf(e.args[2]).find((x) => x.k === 'ref');
-            if (!items1 || !items2) throw new IfcUnsupported(e.type, 'a line trimmed by parameter');
+            if (!items1 || !items2) throw new IfcUnsupported(e.type, sentences(say('ifc-why.line-trimmed-parameter')));
             const a = this.p2(items1), b = this.p2(items2);
             return sense ? [{ p: a }, { p: b }] : [{ p: b }, { p: a }];
         }
@@ -675,7 +675,7 @@ export class IfcProfiles {
             const items = listOf(trim);
             const pt = items.find((x) => x.k === 'ref');
             const par = items.find((x) => x.k === 'typed' && x.type === 'IFCPARAMETERVALUE');
-            if (!pt && !par) throw new IfcUnsupported(e.type, 'a trim with neither a point nor a parameter');
+            if (!pt && !par) throw new IfcUnsupported(e.type, sentences(say('ifc-why.trim-neither-point-nor-parameter')));
             return { pt, par: par ? num(par) : null, usePoint: !!pt && (preferPoint || !par) };
         };
         if (basis.type === 'IFCELLIPSE') {
@@ -705,18 +705,18 @@ export class IfcProfiles {
             };
             const u0 = param(e.args[1]), u1 = param(e.args[2]);
             // Against the curve's sense the trim runs from the larger parameter down; past the curve's end it would wrap.
-            if (sense ? !(u1 > u0) : !(u0 > u1)) throw new IfcUnsupported(e.type, 'a trim that runs past the end of its curve');
+            if (sense ? !(u1 > u0) : !(u0 > u1)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.trim-runs-past-end-curve')));
             const spans = sp.spans(u0, u1);
-            if (!spans.length) throw new IfcUnsupported(e.type, 'a trim of no length');
+            if (!spans.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.trim-no-length')));
             return withEnd(spans);
         }
-        throw new IfcUnsupported(basis.type, 'a trimmed curve on this basis is not read yet');
+        throw new IfcUnsupported(basis.type, sentences(say('ifc-why.trimmed-curve-basis-not-read')));
     }
 
     /** An `IfcEllipse(Position, SemiAxis1, SemiAxis2)`'s semi-axes. */
     private semiAxes(e: StepEntity): [number, number] {
         const ea = this.length(e.args[1], e.type), eb = this.length(e.args[2], e.type);
-        if (!(ea > 0 && eb > 0)) throw new IfcUnsupported(e.type, 'a semi-axis of no length');
+        if (!(ea > 0 && eb > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.semi-axis-no-length')));
         return [ea, eb];
     }
 
@@ -734,12 +734,12 @@ export class IfcProfiles {
         const a = e.args;
         const p = num(a[0]);
         const pts = listOf(a[1]).map((v) => this.p2(v));
-        if (p === null || !(p >= 1) || pts.length < p + 1) throw new IfcUnsupported(e.type, 'a degree that does not fit its controls');
+        if (p === null || !(p >= 1) || pts.length < p + 1) throw new IfcUnsupported(e.type, sentences(say('ifc-why.degree-does-not-fit-controls')));
         let knots: number[];
         let weights: number[] | null = null;
         if (e.type === 'IFCBEZIERCURVE' || e.type === 'IFCRATIONALBEZIERCURVE') {
             const segs = (pts.length - 1) / p;
-            if (!Number.isInteger(segs)) throw new IfcUnsupported(e.type, 'controls that are not whole spans');
+            if (!Number.isInteger(segs)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.controls-not-whole-spans')));
             knots = [...Array(p + 1).fill(0)];
             for (let k = 1; k < segs; k++) knots.push(...Array(p).fill(k));
             knots.push(...Array(p + 1).fill(segs));
@@ -749,8 +749,8 @@ export class IfcProfiles {
             knots = vals.flatMap((v, i) => Array(mult[i]).fill(v));
             if (e.type === 'IFCRATIONALBSPLINECURVEWITHKNOTS') weights = listOf(a[8]).map((w) => num(w) ?? NaN);
         }
-        if (knots.length !== pts.length + p + 1 || knots.some((k, i) => !Number.isFinite(k) || (i > 0 && k < knots[i - 1]))) throw new IfcUnsupported(e.type, 'knots that do not fit its controls');
-        if (weights && (weights.length !== pts.length || weights.some((w) => !(w > 0)))) throw new IfcUnsupported(e.type, 'weights that are not all positive');
+        if (knots.length !== pts.length + p + 1 || knots.some((k, i) => !Number.isFinite(k) || (i > 0 && k < knots[i - 1]))) throw new IfcUnsupported(e.type, sentences(say('ifc-why.knots-do-not-fit-controls')));
+        if (weights && (weights.length !== pts.length || weights.some((w) => !(w > 0)))) throw new IfcUnsupported(e.type, sentences(say('ifc-why.weights-not-all-positive')));
         return {
             spans: (from, to) => bsplineSpans(p, pts, weights, knots, from, to),
             nearest: (q) => bsplineNearest(p, pts, weights, knots, q),
@@ -760,12 +760,12 @@ export class IfcProfiles {
     /** `IfcIndexedPolyCurve(Points, Segments, SelfIntersect)`: lines and three-point arcs over a point list. */
     private indexedPolyCurve(e: StepEntity): Loop2 {
         const list = this.g.entity(e.args[0], e.type);
-        if (list.type !== 'IFCCARTESIANPOINTLIST2D') throw new IfcUnsupported(list.type, 'an indexed curve not in 2D');
+        if (list.type !== 'IFCCARTESIANPOINTLIST2D') throw new IfcUnsupported(list.type, sentences(say('ifc-why.indexed-curve-not-2d')));
         const pts: P2[] = listOf(list.args[0]).map((v) => { const c = this.g.nums(v, list.type); return [c[0] * this.g.scale, c[1] * this.g.scale]; });
         const at = (i: StepValue): P2 => {
             const k = num(i);
             const p = k !== null ? pts[k - 1] : undefined;
-            if (!p) throw new IfcUnsupported(e.type, 'an index past the point list');
+            if (!p) throw new IfcUnsupported(e.type, sentences(say('ifc-why.index-past-point-list')));
             return p;
         };
         const segs = listOf(e.args[1]);
@@ -773,7 +773,7 @@ export class IfcProfiles {
         const out: Loop2 = [];
         let last: P2 | null = null;
         for (const s of segs) {
-            if (s.k !== 'typed') throw new IfcUnsupported(e.type, 'a segment that is not a line or an arc index');
+            if (s.k !== 'typed') throw new IfcUnsupported(e.type, sentences(say('ifc-why.segment-not-line-arc-index')));
             const idx = listOf(s.args[0]);
             if (s.type === 'IFCLINEINDEX') {
                 for (let k = 0; k + 1 < idx.length; k++) {
@@ -790,7 +790,7 @@ export class IfcProfiles {
                 out.push(arc ? { p: a, arc } : { p: a });
                 last = c;
             } else {
-                throw new IfcUnsupported(s.type, 'a segment kind not read yet');
+                throw new IfcUnsupported(s.type, sentences(say('ifc-why.segment-kind-not-read')));
             }
         }
         if (last) out.push({ p: last });
@@ -815,15 +815,15 @@ function reverseOpen(piece: Loop2): Loop2 {
 
 /** A whole circle as one piece. */
 function circle(c: P2, r: number): Loop2 {
-    if (!(r > 0)) throw new IfcUnsupported('IFCCIRCLEPROFILEDEF', 'a radius of no length');
+    if (!(r > 0)) throw new IfcUnsupported('IFCCIRCLEPROFILEDEF', sentences(say('ifc-why.radius-no-length')));
     return [{ p: [c[0] + r, c[1]], arc: { c, r, a0: 0, sweep: TWO_PI } }];
 }
 
 /** A rectangle of half sizes `x`, `y` about the origin, its corners rounded by `r` (0: square). */
 function roundedRect(x: number, y: number, r: number, what: string): Loop2 {
-    if (!(x > 0 && y > 0)) throw new IfcUnsupported(what, 'a size of no length');
+    if (!(x > 0 && y > 0)) throw new IfcUnsupported(what, sentences(say('ifc-why.size-no-length')));
     if (!(r > 0)) return [{ p: [-x, -y] }, { p: [x, -y] }, { p: [x, y] }, { p: [-x, y] }];
-    if (r > Math.min(x, y) + UNIT_ZERO) throw new IfcUnsupported(what, 'a rounding larger than the section');
+    if (r > Math.min(x, y) + UNIT_ZERO) throw new IfcUnsupported(what, sentences(say('ifc-why.rounding-larger-than-section')));
     const q = Math.PI / 2;
     const corner = (cx: number, cy: number, a0: number): Seg2 => ({ p: [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], arc: { c: [cx, cy], r, a0, sweep: q } });
     return [
@@ -850,11 +850,11 @@ function rounded(corners: [number, number, number][], what: string): Loop2 {
         const [vx, vy, r] = corners[i];
         const [px, py] = corners[(i + n - 1) % n], [nx, ny] = corners[(i + 1) % n];
         const lu = hypot2(px - vx, py - vy), lw = hypot2(nx - vx, ny - vy);
-        if (!(lu > 0 && lw > 0)) throw new IfcUnsupported(what, 'a side of no length');
+        if (!(lu > 0 && lw > 0)) throw new IfcUnsupported(what, sentences(say('ifc-why.side-no-length')));
         if (!(r > 0)) { cut.push(0); pieces.push({ t1: [vx, vy], t2: [vx, vy] }); continue; }
         const u: P2 = [(px - vx) / lu, (py - vy) / lu], w: P2 = [(nx - vx) / lw, (ny - vy) / lw];
         const theta = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1])));
-        if (!(theta > UNIT_ZERO && Math.PI - theta > UNIT_ZERO)) throw new IfcUnsupported(what, 'a rounded corner that is not a corner');
+        if (!(theta > UNIT_ZERO && Math.PI - theta > UNIT_ZERO)) throw new IfcUnsupported(what, sentences(say('ifc-why.rounded-corner-not-corner')));
         const d = r / Math.tan(theta / 2);
         const bl = hypot2(u[0] + w[0], u[1] + w[1]);
         const h = r / Math.sin(theta / 2);
@@ -868,7 +868,7 @@ function rounded(corners: [number, number, number][], what: string): Loop2 {
     for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         const side = hypot2(corners[j][0] - corners[i][0], corners[j][1] - corners[i][1]);
-        if (cut[i] + cut[j] > side * (1 + UNIT_ZERO)) throw new IfcUnsupported(what, 'roundings larger than the side between them');
+        if (cut[i] + cut[j] > side * (1 + UNIT_ZERO)) throw new IfcUnsupported(what, sentences(say('ifc-why.roundings-larger-than-side-between')));
     }
     for (const pc of pieces) {
         if (pc.arc) {
