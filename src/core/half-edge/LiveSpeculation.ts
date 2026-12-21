@@ -121,7 +121,13 @@ function onCopy<T>(mesh: HalfEdgeMesh, ends: readonly Vertex[], attempt: Attempt
 function rollback(mesh: HalfEdgeMesh, snapshot: Json, reader: JournalReader, since: number): void {
     const read = reader.read();
     if (!read.untracked) {
-        const now = checkpointFrom(mesh, snapshot, read.entities, since) as Json;
+        const now = checkpointFrom(mesh, snapshot, read.entities, since) as Json | null;
+        // A part whose JSON shares its edges' surfaces (`curveGrids`) has
+        // no checkpoint from the journal: it is loaded whole.
+        if (now === null) {
+            mesh.fromJSON(snapshot);
+            return;
+        }
         const changes = changesBack(now, snapshot);
         if (changes !== null) {
             try {

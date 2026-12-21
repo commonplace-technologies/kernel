@@ -10,6 +10,7 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { CoincidenceRecord } from '../bsp/CoincidenceRecord';
 import { shellBoundaryTest, type SolidClassification } from './ExactSolidClassify';
 import { newellNormal } from './ShortCurvedLoop';
 import { onSense, type Classify } from './SolidImprintSense';
@@ -64,30 +65,32 @@ export function onWithinWeld(
 ): number {
     const weld = classify.weld;
     if (!weld || !(weld.tol > 0) || !weld.on(other, s.point)) return 0;
-    for (const v of own.getFaceVertices(face, 'all')) if (!weld.on(other, v.position)) return 0;
+    // ADR-309 D4: a corner's answer is the coincidence record's, decided once for every piece at it.
+    for (const v of own.getFaceVertices(face, 'all')) if (!(weld.vertex ? weld.vertex(other, v) : weld.on(other, v.position))) return 0;
     return onSense(own, other, face, s.point, s.at, Math.max(s.clearance, 4 * weld.tol), classify) ? weld.tol : 0;
 }
 
 /**
  * The on test at the imprint's weld `tol` against either operand, each
  * operand read once (`Classify.weld`). A shell that cannot be read is
- * never on.
+ * never on. With the Boolean's coincidence `record`, a vertex is read
+ * through it (ADR-309 D4): on where the imprint judged it on a face of
+ * the other, else tested once and the answer kept.
  * @internal
  */
-export function weldOnTest(tol: number): NonNullable<Classify['weld']> {
+export function weldOnTest(tol: number, record?: CoincidenceRecord): NonNullable<Classify['weld']> {
     const held = new Map<HalfEdgeMesh, ((p: Vector3) => boolean) | null>();
-    return {
-        tol,
-        on: (mesh, p) => {
-            let t = held.get(mesh);
-            if (t === undefined) {
-                const b = shellBoundaryTest(mesh, { tol }, true);
-                t = typeof b === 'string' ? null : (q: Vector3) => b.on(q);
-                held.set(mesh, t);
-            }
-            return t ? t(p) : false;
-        },
+    const on = (mesh: HalfEdgeMesh, p: Vector3): boolean => {
+        let t = held.get(mesh);
+        if (t === undefined) {
+            const b = shellBoundaryTest(mesh, { tol }, true);
+            t = typeof b === 'string' ? null : (q: Vector3) => b.on(q);
+            held.set(mesh, t);
+        }
+        return t ? t(p) : false;
     };
+    // A vertex is only ever asked against the other operand, so the record's answer is the vertex's own.
+    return record ? { tol, on, vertex: (mesh, v) => record.isOnBoundary(v, () => on(mesh, v.position)) } : { tol, on };
 }
 
 /**

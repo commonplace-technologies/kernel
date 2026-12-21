@@ -121,6 +121,7 @@ import { contractCrossedSeams, contractSeamStubs, dropTouchWires, seamsOnlyTouch
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { snapCornersBothWays } from './CornerOnFace';
+import { CoincidenceRecord } from '../bsp/CoincidenceRecord';
 import { bridgesOnto } from './ImprintEndBridge';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
@@ -207,6 +208,7 @@ export type SolidImprintResult =
         lineContacts: LineContact[];
         /** ADR-309 D1: vertex ids the imprint's edge cuts made one point, one of A's and one of B's. */
         cuts: Array<{ a: string; b: string }>;
+        /** ADR-309 stage 2: each operand's vertices decided on a face of the other, read by the classifier (D4). */ record: CoincidenceRecord;
         tol: number;
         stats: SolidImprintStats;
     }
@@ -400,12 +402,9 @@ function intoSplitVertex(mesh: HalfEdgeMesh, v: Vertex, h: HalfEdge, twinBefore:
     return into.sort((x, y) => old(x) - old(y));
 }
 
-/** Does the edge of `hb` (in `mb`) join the same two points as `ha` (in `ma`), along the same curve? */
 // ─── Tangent contact along an edge (`TangentContact.ts`) ─────────────
 
-export {
-    contactNearSurfaceEdges, isPointContact, tangentContactAlongEdges, type LoopBoxes, type SolidImprintFace,
-} from './TangentContact';
+export { contactNearSurfaceEdges, isPointContact, tangentContactAlongEdges, type LoopBoxes, type SolidImprintFace } from './TangentContact';
 
 // ─── The imprint ─────────────────────────────────────────────────────
 
@@ -438,7 +437,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * diag);
     const contactBand = Math.max(tol, Math.sqrt(2 * tol * diag));
     // ADR-309 stage 2: a corner of either within the band of a flat face of the other, on it.
-    const corners = snapCornersBothWays(a, b, tol, models);
+    const record = new CoincidenceRecord(() => tol, tol);
+    const corners = snapCornersBothWays(a, b, tol, models, record);
     // B's walls on A's cylinders within the band, made one surface with them.
     if (snapCoincidentCylinders(a, b, tol) > 0 || corners > 0) {
         for (const [mesh, f] of [...[...a.faces.values()].map((f) => [a, f] as const), ...[...b.faces.values()].map((f) => [b, f] as const)]) {
@@ -743,7 +743,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const live = (m: HalfEdgeMesh, v: Vertex) => m.vertices.get(v.id) === v;
     const cuts = [...cutsA.map(([x, y]) => ({ a: x.id, b: y.id, ok: live(a, x) && live(b, y) })), ...cutsB.map(([x, y]) => ({ a: y.id, b: x.id, ok: live(b, x) && live(a, y) }))]
         .filter((c) => c.ok).map(({ a: va, b: vb }) => ({ a: va, b: vb }));
-    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats, cuts };
+    return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: typeof lines === 'string' ? [] : lines.contacts, tol, stats, cuts, record };
 }
 
 // ─── Classification (ADR-118 D2 step 2) ──────────────────────────────
@@ -990,7 +990,7 @@ export function classifyImprintedPieces(r: Extract<SolidImprintResult, { kind: '
         if (!c) { c = shellClassifier(mesh, { scaleCap }, true); held.set(mesh, c); }
         return c(p);
     };
-    classify.weld = weldOnTest(r.tol);
+    classify.weld = weldOnTest(r.tol, r.record);
     const ca = classifySide(r.a, r.b, isSeam, classify);
     if (!Array.isArray(ca)) return ca;
     const cb = classifySide(r.b, r.a, isSeam, classify);
