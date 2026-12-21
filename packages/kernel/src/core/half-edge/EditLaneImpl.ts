@@ -29,7 +29,7 @@ export { curvedFaceNormalAt, curvedFanOrder, isCurvedFaceForFanSort } from './Cu
 export { captureLoftRails, captureLoftResamples, loftRailsFromJSON, loftResamplesFromJSON, loftResamplesToJSON, reconcileLoftRails, reconcileLoftResamples } from './LoftResample';
 export { captureRevolutions, reconcileRevolutions, revolutionsFromJSON, revolutionsToJSON } from './RevolutionRecord';
 export { reconcileRuledChain, surfaceAfterSplit } from './RuledChain';
-export { isEffectivelyPlanar, meshAwaitsTwistGrid, raycastFace, tessellateNurbsSurfaceBicubicFace, tessellateRationalBezierBicubicPatchFace, tessellateRuledFace, tessellateTangentDevelopableFace } from './RuledSurface';
+export { isEffectivelyPlanar, meshAwaitsTwistGrid, raycastFace, tessellateRuledFace } from './RuledSurface';
 export { captureSweeps, reconcileSweeps, sweepsFromJSON, sweepsToJSON } from './SweepRecord';
 export { pointOnBezierGeneral, pointOnRationalBezierGeneral, tessellateBezierGeneral, tessellateRationalBezierGeneral } from '../math/BezierGeneralMath';
 export { bezierBoundingBox, pointOnBezier, tessellateBezierAdaptive } from '../math/BezierMath';

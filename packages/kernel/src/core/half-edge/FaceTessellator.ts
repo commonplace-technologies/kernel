@@ -1,20 +1,13 @@
 /**
- * FaceTessellator — the face tessellation core (plan 2026-11-24 T1): the per-kind dispatch a face's fill goes through, written once.
+ * FaceTessellator — the flat fill a face is drawn with while the
+ * tessellation core's lazy chunk loads, or where the core draws nothing
+ * for it (`ViewportFill`, `FaceFillTriangles`); every other face is drawn
+ * by the core (`HostPatch.viewportFill`, `CoreFaceTriangles`).
  *
- * - {@link surfaceStrip}: a face that is its surface's own grid (a ruled
- *   strip, a tangent developable, a rational Bézier or NURBS patch), when
- *   it has no inner loops and the kind's strip tessellator accepts it. A
- *   flat ruled face whose strip folds (a concave quad) is left to the
- *   flat fill.
  * - {@link flatFill}: earcut over the face's dense boundary, all loops,
  *   wound to the face's normal.
- *
- * The viewport's fill (`ViewportFill.emitViewportFace`) and the
- * surface-following triangulation (`FaceFillTriangles.faceFillTriangles`)
- * both emit from these, each keeping its own reading of an empty strip
- * and its own grid fill for `host-patch` / `trimmed-*` faces (the
- * viewport's from the mesh's composer grid, the other per face). The BSP
- * and MeshGL emitters move here in T2 and T3.
+ * - {@link orientFillToLoops}: a curved fill turned to wind as the face's
+ *   loops run.
  * @internal
  */
 import { Vector3 } from '../math/linear';
@@ -24,52 +17,9 @@ import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isConic } from './EdgeCurve';
 import { conicFrameOf } from '../math/EllipseMath';
 import { tessellateFaceBoundaryAllLoops } from './EdgeTessellation';
-import { hasRails, isRuledChain, isTangentDevelopable, isRationalBezierBicubicPatchFace, isNurbsSurfaceBicubicFace } from './FaceSurface';
 import { edgeDeviation, type ChordDeviation } from './RenderDeviation';
 import { loopChordCaps } from './LoopChordClearance';
-import type { RuledStripGeometry } from './RuledSurface';
-import { editLane } from './EditLane';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './FaceDetection';
-
-/**
- * A face drawn on its surface's own grid: `ruled` for a rail pair or an
- * n-sided ruled chain (the strip the curvature ramp and the ruling overlay
- * read), `grid` for the other kinds.
- * @internal
- */
-export interface SurfaceStrip {
-    kind: 'ruled' | 'grid';
-    strip: RuledStripGeometry;
-}
-
-/**
- * {@link SurfaceStrip} of `face`, or `null` when it has inner loops (the
- * strips sample the whole parameter domain and never read them: ADR-006
- * H5), is not a strip kind, its tessellator refused, or it is a flat
- * ruled face whose strip folds. A strip may be empty.
- * @internal
- */
-export function surfaceStrip(mesh: HalfEdgeMesh, face: Face, deviation: ChordDeviation): SurfaceStrip | null {
-    if (face.innerLoops.length > 0) return null;
-    const s = face.surface;
-    // ADR-031 F5c-kernel: walks the substrate's `(t, s)`; the directrix is on the descriptor, not a boundary edge.
-    if (isTangentDevelopable(s)) return grid(editLane().tessellateTangentDevelopableFace(face));
-    // ADR-009 F5a Phase 3d-kernel: tensor-product de Casteljau over a `(u, v)` grid.
-    if (isRationalBezierBicubicPatchFace(s)) return grid(editLane().tessellateRationalBezierBicubicPatchFace(face));
-    // ADR-035 Phase 1: the decomposed rational bicubic patches (cached on the descriptor), each on its grid.
-    if (isNurbsSurfaceBicubicFace(s)) return grid(editLane().tessellateNurbsSurfaceBicubicFace(face));
-    // ADR-002: a strip between the two rails; ADR-100 amendment: an n-sided `ruled-chain` face is the same strip.
-    if (hasRails(s) || isRuledChain(s)) {
-        const strip = editLane().tessellateRuledFace(face, deviation);
-        // A flat face whose strip folds over (a concave quad: its rulings cross) is filled flat.
-        return strip && !flatStripFolds(mesh, face, strip.positions) ? { kind: 'ruled', strip } : null;
-    }
-    return null;
-}
-
-function grid(strip: RuledStripGeometry | null): SurfaceStrip | null {
-    return strip ? { kind: 'grid', strip } : null;
-}
 
 /**
  * The flat fill of `face`: earcut over its dense boundary (`points`, outer
@@ -192,36 +142,6 @@ function flatFillNormal(mesh: HalfEdgeMesh, face: Face, outerPts: readonly Vecto
         normal.negate();
     }
     return normal;
-}
-
-/**
- * Whether `positions`, the ruled strip of `face`, folds over a face that is
- * flat. The strip pairs the rails' samples by parameter; on a concave quad
- * the rulings cross, and the strip's triangles turn their backs where they
- * do and cover ground outside the face: the person sees a band of
- * alternating back faces along an edge. A flat face is filled flat
- * instead. (A face that is not flat is the ruled surface itself, folds
- * included, and is drawn as it is.)
- * @internal
- */
-function flatStripFolds(mesh: HalfEdgeMesh, face: Face, positions: readonly number[]): boolean {
-    let ahead = 0, back = 0;
-    let normal: Vector3 | null = null;
-    for (let i = 0; i + 8 < positions.length; i += 9) {
-        const ux = positions[i + 3] - positions[i], uy = positions[i + 4] - positions[i + 1], uz = positions[i + 5] - positions[i + 2];
-        const vx = positions[i + 6] - positions[i], vy = positions[i + 7] - positions[i + 1], vz = positions[i + 8] - positions[i + 2];
-        const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
-        if (!normal) {
-            if (!editLane().isEffectivelyPlanar(mesh, face)) return false;
-            normal = mesh.computePathNormal(mesh.getFaceVertices(face));
-            if (normal.lengthSq() === 0) return false;
-        }
-        const d = cx * normal.x + cy * normal.y + cz * normal.z;
-        if (d > 0) ahead += d;
-        else back -= d;
-    }
-    // Both ways, each by more than a sliver of the whole.
-    return Math.min(ahead, back) > TOLERANCES.flatStripFoldRel * (ahead + back);
 }
 
 /**

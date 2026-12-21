@@ -28,7 +28,7 @@ import type { BezierCurve, RationalBezierCubic } from './EdgeCurve';
 import type { NurbsCurveCubic } from '../math/NurbsMath';
 import { validateMesh } from './MeshValidator';
 import { pointOnTangentDevelopable } from '../math/TangentDevelopableMath';
-import { tessellateTangentDevelopableFace } from './RuledSurface';
+import { coreFill, distanceToFill } from './CoreFill.testutil';
 import { computeIsometryScore } from '../analysis/GaussianCurvature';
 import { unfoldFace } from '../analysis/Unfold';
 import { rewriteFaceSurface } from './EdgeCurveCopy';
@@ -167,10 +167,8 @@ describe('makeTangentDevelopableFace — rational-Bezier directrix (§8)', () =>
         expect(face).not.toBeNull();
         if (!face || !isTangentDevelopable(face.surface)) throw new Error('type narrow');
 
-        // The tessellation routes through `tessellateTangentDevelopable`,
-        // which evaluates the surface point-by-point through the math
-        // substrate. Probe a handful of analytic points and verify the
-        // strip's positions array contains points that match.
+        // The tessellation core draws the face on its surface (every point
+        // on it), and near each of a handful of analytic points.
         const mathSurface = {
             type: 'tangent-developable' as const,
             directrix,
@@ -181,24 +179,14 @@ describe('makeTangentDevelopableFace — rational-Bezier directrix (§8)', () =>
             [1, sRange[1]],
             [0.5, 0.5 * (sRange[0] + sRange[1])],
         ];
-        const strip = tessellateTangentDevelopableFace(face!);
-        expect(strip).not.toBeNull();
+        const strip = coreFill(mesh, face!);
+        expect(strip.offSurface).toBeLessThan(1e-9);
 
-        // For each analytic sample, find a triangle vertex that matches
-        // within tolerance.
+        // Each analytic sample lies on the drawn triangles, within the
+        // drawing's own deviation.
         for (const [t, s] of samplePoints) {
             const expected = pointOnTangentDevelopable(mathSurface, t, s);
-            let foundClose = false;
-            for (let i = 0; i < strip!.positions.length; i += 3) {
-                const dx = strip!.positions[i] - expected.x;
-                const dy = strip!.positions[i + 1] - expected.y;
-                const dz = strip!.positions[i + 2] - expected.z;
-                if (Math.hypot(dx, dy, dz) < 0.02) {
-                    foundClose = true;
-                    break;
-                }
-            }
-            expect(foundClose).toBe(true);
+            expect(distanceToFill(strip.positions, expected)).toBeLessThan(0.02);
         }
     });
 
