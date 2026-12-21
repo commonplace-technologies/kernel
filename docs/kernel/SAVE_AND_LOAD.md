@@ -47,6 +47,16 @@ faces with their outline and holes, and the exact curve and surface
 records (arcs, Béziers, rails, developable and NURBS surfaces). Positions
 are Z up and unitless; the host says what a unit is.
 
+A model whose edges between curved faces would write the same large
+surfaces over and over (a part read from STEP with big B-spline faces:
+each such edge carries both of its faces' surfaces) adds one key to
+`mesh`: `curveGrids`, each of those surfaces once, and each edge's curve
+names its surfaces by place in it (`{ "gridRef": 0 }`) instead of
+writing them out. A save uses it only where writing the surfaces out
+would pass four million numbers, so every model that saved before saves
+as it did. A kernel older than the key does not read those edges'
+surfaces; no such model could be saved before it.
+
 ## Versions
 
 `formatVersion` versions the mesh records. A host application stores
