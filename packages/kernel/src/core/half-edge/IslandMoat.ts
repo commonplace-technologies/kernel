@@ -76,24 +76,26 @@ export function moatAroundIslands(
  * past its thickness, left faces lying on each other, volume about −1e-5
  * of a 94-unit plate).
  *
- * `within`: the ids of the faces of the pushed solid before the push, and
- * how many solids the model had. Only the shells of `mesh` that keep one of
- * those faces are read: another solid of the model is not what the push
+ * `within`: the model's other solids before the push, each as its face
+ * ids. A shell of `mesh` that is one of them as it was, every face kept and
+ * none added, is not read: a solid the push did not touch is not what it
  * left (a solid beside the face's plane read as something left behind it,
  * and a push through a whole prism emptied it where the same push on its
- * other side was refused). None kept, with a solid fewer than before: the
- * pushed solid went. None kept otherwise (faces renamed): the whole of
- * `mesh` is read, as without `within`.
+ * other side was refused). A shell the carve changed is read, a solid
+ * overlapping the pushed one included (a soup's parts, which the composer
+ * may unite and rename). No shell read: the pushed solid went.
  * @internal
  */
 export function nothingBehind(
-    mesh: HalfEdgeMesh, origin: Vector3, n: Vector3, within?: { faces: ReadonlySet<string>; solids: number },
+    mesh: HalfEdgeMesh, origin: Vector3, n: Vector3,
+    within?: readonly ReadonlySet<string>[],
 ): boolean {
     if (within) {
         const solids = findSolidShells(mesh).solids;
-        const kept = solids.filter((s) => [...s].some((id) => within.faces.has(id)));
-        if (kept.length === 0 && solids.length < within.solids) return true;
-        if (kept.length > 0) mesh = solidPartOf(mesh, kept);
+        const untouched = (s: ReadonlySet<string>) => within.some((o) => o.size === s.size && [...s].every((id) => o.has(id)));
+        const read = solids.filter((s) => !untouched(s));
+        if (read.length === 0) return true;
+        if (read.length < solids.length) mesh = solidPartOf(mesh, read);
     }
     const box = mesh.boundingBox();
     const diagonal = box ? box.max.clone().sub(box.min).length() : 1;
