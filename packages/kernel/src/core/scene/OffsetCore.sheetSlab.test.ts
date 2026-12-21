@@ -4,7 +4,7 @@
  * model such as ABC 00067440) makes a slab. The sheet and a copy of it
  * moved straight out along its facing direction bound it, with a ruled
  * wall along each edge: the rigid shift a freeform face on a solid gets
- * (ruling 16), on a face with no solid behind it (owner decision
+ * (decision 2026-11-18), on a face with no solid behind it (decision
  * 2026-12-21). Pulled out, the face moves and its back stays; pushed in,
  * the back moves and the face stays. A sheet that turns back over itself
  * along the push is refused, the mesh as it was.

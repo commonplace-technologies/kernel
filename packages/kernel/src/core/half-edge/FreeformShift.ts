@@ -461,7 +461,7 @@ export function isLooseFreeformSheet(face: Face): boolean {
  * into a slab: its back is closed by a copy of it facing the other way,
  * and the side `by` points to (the front, or the back) is shifted by `by`
  * as {@link shiftFreeformFace} shifts it, a wall along each edge. The
- * slab's thickness is `by`'s length along `by` (a rigid shift, ruling 16),
+ * slab's thickness is `by`'s length along `by` (a rigid shift, decision 2026-11-18),
  * not along the face's own normals. Returns the face that stands for
  * `face` afterwards: the moved front, or `face` itself where the back
  * moved.
