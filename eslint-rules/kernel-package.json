@@ -243,6 +243,8 @@
     "src/core/io/generated-import/readers/stepFlatLoops.ts",
     "src/core/io/generated-import/readers/stepHoledTorus.ts",
     "src/core/io/generated-import/readers/stepThetaSpan.ts",
+    "src/core/io/generated-import/kernelTrim.ts",
+    "src/core/io/generated-import/readers/shellSeams.ts",
     "src/core/io/generated-import/readers/stepOffsetSurface.ts",
     "src/core/io/generated-import/readers/stepGeometry.ts",
     "src/core/io/generated-import/readers/stepReader.ts",

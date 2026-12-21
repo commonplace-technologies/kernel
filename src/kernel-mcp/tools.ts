@@ -300,9 +300,9 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: existingModel,
                 facing: vec3.optional().describe('Only flat faces whose outward normal is within `withinDegrees` of this direction.'),
-                withinDegrees: z.number().min(0).max(180).default(10),
+                withinDegrees: z.number().min(0).max(180).default(10).describe('How far, in degrees, a face may turn from `facing` and still be listed. Default 10.'),
                 near: vec3.optional().describe('Sort by the distance of each face center from this point, nearest first.'),
-                limit: z.number().int().min(1).max(500).default(60),
+                limit: z.number().int().min(1).max(500).default(60).describe('The most faces to list. Default 60; `total` in the reply counts them all.'),
             }),
             readOnly: true,
             run: async ({ model, facing, withinDegrees, near, limit }) => {
@@ -336,8 +336,8 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: existingModel,
                 faceId: id.optional().describe('Only the edges around this face (its holes too).'),
-                wiresOnly: z.boolean().default(false),
-                limit: z.number().int().min(1).max(500).default(80),
+                wiresOnly: z.boolean().default(false).describe('Only wires: edges with no face on either side. Default false.'),
+                limit: z.number().int().min(1).max(500).default(80).describe('The most edges to list. Default 80; `total` in the reply counts them all.'),
             }),
             readOnly: true,
             run: async ({ model, faceId, wiresOnly, limit }) => {
@@ -439,7 +439,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                     .describe('iso looks from the front right, above; top looks down; front looks along +Y.'),
                 direction: vec3.optional().describe('Instead of `view`: the direction the camera looks along.'),
                 models: z.array(z.string()).optional().describe('Only these models. Default all.'),
-                size: z.number().int().min(128).max(1600).default(640),
+                size: z.number().int().min(128).max(1600).default(640).describe('The width and height of the picture, in pixels. Default 640.'),
             }),
             readOnly: true,
             run: async ({ view, direction, models, size }) => {
@@ -485,8 +485,8 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: modelName,
                 center: point('The center of the base'),
-                radius: z.number().positive(),
-                height: z.number().positive(),
+                radius: z.number().positive().describe('The radius, in scene units.'),
+                height: z.number().positive().describe('The height along the axis, in scene units.'),
                 axis: vec3.default([0, 0, 1]).describe('The direction the cylinder rises along. Default up, [0, 0, 1].'),
                 sweepDegrees: z.number().gt(0).max(360).default(360).describe('Less than 360 makes a wedge.'),
             }),
@@ -538,7 +538,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: modelName,
                 center: point('The center'),
-                radius: z.number().positive(),
+                radius: z.number().positive().describe('The radius, in scene units.'),
                 normal: vec3.default([0, 0, 1]).describe("The circle's plane normal. Ignored on a face, which gives the plane."),
                 hostFaceId: id.optional().describe('A face to draw on: the center must lie on it.'),
             }),
@@ -570,7 +570,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'sweep loose edges or vertices by a vector into faces or edges.',
             input: z.object({
                 model: existingModel,
-                mode: z.enum(['push', 'move', 'wall', 'inset', 'chain', 'group', 'ladder']).default('push'),
+                mode: z.enum(['push', 'move', 'wall', 'inset', 'chain', 'group', 'ladder']).default('push').describe('Which offset: see the tool description. Default push.'),
                 faceIds: z.array(id).optional().describe('push and inset: exactly one face; move and wall: one or more.'),
                 edgeIds: z.array(id).optional().describe('chain: the chain; group: loose edges; ladder: one edge.'),
                 vertexIds: z.array(id).optional().describe('group: loose vertices; ladder: one vertex.'),
@@ -593,7 +593,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                     z.object({ kind: z.literal('wire'), edgeIds: z.array(id).min(1).describe('The edges of an open chain of wires.') }),
                 ]).describe('What to revolve: a face, or an open chain of wires.'),
                 axis: z.object({ from: point('A point on the axis'), to: point('A second point on the axis') }).describe('The axis, through two points.'),
-                degrees: z.number().gt(0).max(360).default(360),
+                degrees: z.number().gt(0).max(360).default(360).describe('How far to turn, in degrees, right-handed about the axis from `from` to `to`. Default 360, a closed solid.'),
             }),
             run: ({ model, profile, axis, degrees }) => runVerb(session, 'Revolve', model, false, (ctx, dry) => revolve(ctx, { profile, axis, degrees }, dry)),
         }),
@@ -604,8 +604,8 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'The target faces are consumed; the source stays as the bottom.',
             input: z.object({
                 model: existingModel,
-                sourceFaceId: id,
-                targetFaceIds: z.array(id).min(1),
+                sourceFaceId: id.describe('The first profile: a flat face, which stays as the bottom.'),
+                targetFaceIds: z.array(id).min(1).describe('The profiles to loft through, in order: flat faces, consumed by the loft.'),
                 railEdgeIds: z.array(id).optional().describe('Guide rails: loose edges from a source corner to the matching last-target corner.'),
             }),
             run: ({ model, sourceFaceId, targetFaceIds, railEdgeIds }) => runVerb(session, 'Loft', model, false, (ctx, dry) => loft(ctx, {
@@ -619,7 +619,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'handrail, a molding, a pipe. The path is consumed.',
             input: z.object({
                 model: existingModel,
-                profileFaceId: id,
+                profileFaceId: id.describe('The profile: a flat face.'),
                 pathEdgeIds: z.array(id).min(1).describe("The path's edges, any order."),
                 orientation: z.enum(['follow', 'keep']).default('follow').describe('follow turns the profile with the path; keep does not.'),
             }),
@@ -644,8 +644,8 @@ export function buildTools(session: Session): ToolDefinition[] {
                 rail: curveOf('The rail.'),
                 family: z.discriminatedUnion('kind', [
                     z.object({ kind: z.literal('cylindrical'), offset: vec3.describe('The ruling vector: the far edge is the rail moved by it.') }),
-                    z.object({ kind: z.literal('conic'), apex: vec3, scale: z.number().describe('Scale about the apex taking the rail to its partner; not 0 or 1.') }),
-                ]),
+                    z.object({ kind: z.literal('conic'), apex: vec3.describe('The point every ruling passes through.'), scale: z.number().describe('Scale about the apex taking the rail to its partner; not 0 or 1.') }),
+                ]).describe('How the rulings run: cylindrical (all parallel) or conic (all through one apex).'),
             }),
             run: ({ model, rail, family }) => runVerb(session, 'Develop', model, true, (ctx, dry) => develop(ctx, { rail: controlsOf(rail), family }, dry)),
         }),
@@ -656,10 +656,10 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'lines (firstEdgeId and secondEdgeId), at a radius.',
             input: z.object({
                 model: existingModel,
-                edgeId: id.optional(),
-                firstEdgeId: id.optional(),
-                secondEdgeId: id.optional(),
-                radius: z.number().positive(),
+                edgeId: id.optional().describe('A straight edge between two flat faces of a solid, to round.'),
+                firstEdgeId: id.optional().describe('Instead of edgeId: the first of two straight lines meeting at a corner, to round the corner between them.'),
+                secondEdgeId: id.optional().describe('With firstEdgeId: the second line.'),
+                radius: z.number().positive().describe('The radius of the round, in scene units.'),
             }),
             run: ({ model, edgeId, firstEdgeId, secondEdgeId, radius }) => {
                 if (edgeId) return runVerb(session, 'Fillet', model, false, (ctx, dry) => fillet(ctx, { edgeId, radius }, dry));
@@ -673,7 +673,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             name: 'patch',
             title: 'Fill an opening',
             description: 'Fill a closed loop of edges with a face (e.g. after erasing a face, or across a loop of drawn curves).',
-            input: z.object({ model: existingModel, edgeIds: z.array(id).min(1) }),
+            input: z.object({ model: existingModel, edgeIds: z.array(id).min(1).describe('The edges of one closed loop, any order.') }),
             run: ({ model, edgeIds }) => runVerb(session, 'Patch', model, false, (ctx, dry) => patch(ctx, { edgeIds }, dry)),
         }),
         defineTool({
@@ -681,7 +681,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             title: 'Erase',
             description: 'Erase faces, edges or vertices. Erasing a face of a solid leaves an opening; erasing an edge between '
                 + 'two coplanar faces merges them.',
-            input: z.object({ model: existingModel, entityIds: z.array(id).min(1) }),
+            input: z.object({ model: existingModel, entityIds: z.array(id).min(1).describe('The faces, edges and vertices to erase.') }),
             destructive: true,
             run: ({ model, entityIds }) => runVerb(session, 'Erase', model, false, (ctx, dry) => erase(ctx, { entityIds }, dry)),
         }),
@@ -695,7 +695,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'model and the original stays (for repeating elements: columns, fins, panels).',
             input: z.object({
                 model: existingModel,
-                translate: vec3.optional(),
+                translate: vec3.optional().describe('How far to move, [x, y, z] in scene units, after any rotation.'),
                 rotate: rotateParam.optional(),
                 about: vec3.optional().describe('The point the rotation turns about. Default the origin.'),
                 copyTo: z.string().regex(MODEL_NAME).optional().describe('Make the result a new model with this name.'),
@@ -726,8 +726,8 @@ export function buildTools(session: Session): ToolDefinition[] {
                 + 'or scale it about its center to taper it.',
             input: z.object({
                 model: existingModel,
-                entityIds: z.array(id).min(1),
-                translate: vec3.optional(),
+                entityIds: z.array(id).min(1).describe('The faces, edges and vertices to move.'),
+                translate: vec3.optional().describe('How far to move, [x, y, z] in scene units, after any rotation and scale.'),
                 rotate: rotateParam.optional(),
                 scale: z.tuple([z.number().positive(), z.number().positive(), z.number().positive()]).optional()
                     .describe('Scale factors along x, y and z, [s, s, s] to scale evenly.'),
@@ -745,9 +745,9 @@ export function buildTools(session: Session): ToolDefinition[] {
             description: 'Mark edges between faces as mountain or valley folds (with an optional fold angle), or clear them (none).',
             input: z.object({
                 model: existingModel,
-                edgeIds: z.array(id).min(1),
-                kind: z.enum(['mountain', 'valley', 'none']),
-                degrees: z.number().optional(),
+                edgeIds: z.array(id).min(1).describe('The edges to mark: each between two faces.'),
+                kind: z.enum(['mountain', 'valley', 'none']).describe('mountain or valley marks a fold; none clears the mark.'),
+                degrees: z.number().optional().describe('The fold angle to mark, in degrees: how far the faces turn from flat.'),
             }),
             run: ({ model, edgeIds, kind, degrees }) => runVerb(session, 'Mark crease', model, false, (ctx, dry) => markCrease(ctx, { edgeIds, kind, ...(degrees !== undefined ? { degrees } : {}) }, dry)),
         }),
@@ -760,7 +760,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                 model: existingModel,
                 faceIds: z.array(id).min(1).describe('The faces of the sheet to fold.'),
                 groundFaceId: id.optional().describe('The face that stays put.'),
-                angles: z.array(z.object({ edgeId: id, degrees: z.number() })).optional(),
+                angles: z.array(z.object({ edgeId: id.describe('A crease of the sheet.'), degrees: z.number().describe('Its fold angle, in degrees from flat.') })).optional().describe('The angle to fold each crease to, in degrees from flat. Creases left out stay as they are.'),
                 followMarks: z.boolean().optional().describe('Fold every marked crease to its marked angle.'),
                 progress: z.number().min(0).max(1).optional().describe('How far through the fold, 0 to 1. Default 1.'),
             }),
@@ -773,7 +773,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             name: 'delete_model',
             title: 'Delete a model',
             description: 'Remove a whole model. Undo brings it back.',
-            input: z.object({ model: z.string().min(1) }),
+            input: z.object({ model: z.string().min(1).describe('The model to delete.') }),
             destructive: true,
             run: async ({ model }) => {
                 const missing = needModel(scene, model);
@@ -810,7 +810,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             title: 'Set units',
             description: "Say what the scene's numbers mean (millimeters, meters, inches, …). It moves nothing; exports and the "
                 + 'paper pattern read lengths in these units. Default meters.',
-            input: z.object({ units: z.enum(UNITS) }),
+            input: z.object({ units: z.enum(UNITS).describe('The unit one scene unit stands for. Coordinates keep their numbers; exports and the paper pattern read lengths in this unit.') }),
             run: async ({ units }) => {
                 if (scene.units === units) return okResult(`Units are already ${units}.`);
                 await scene.setUnits(units as Units);
@@ -844,7 +844,7 @@ function buildExportTools(session: Session): ToolDefinition[] {
             description: 'Write the scene as STEP (exact surfaces, for CAD and fabrication), STL (for 3D printing) or OBJ (for '
                 + "viewers and rendering). The file goes beside the scene's file unless `path` names one inside its folder.",
             input: z.object({
-                format: z.enum(['step', 'stl', 'obj']),
+                format: z.enum(['step', 'stl', 'obj']).describe('step keeps true curved surfaces; stl and obj are triangles.'),
                 models: z.array(z.string()).optional().describe('Only these models. Default all.'),
                 path: z.string().optional().describe("A file name or path relative to the scene's folder."),
             }),
@@ -872,10 +872,10 @@ function buildExportTools(session: Session): ToolDefinition[] {
             input: z.object({
                 model: existingModel,
                 faceIds: z.array(id).optional().describe('Only these faces. Default every face.'),
-                format: z.enum(['pdf', 'svg']).default('pdf'),
-                paper: z.enum(['A4', 'A3', 'A2', 'A1', 'A0', 'A5', 'Letter', 'Legal', 'Tabloid']).default('A4'),
+                format: z.enum(['pdf', 'svg']).default('pdf').describe('pdf: pages to print; svg: one drawing. Default pdf.'),
+                paper: z.enum(['A4', 'A3', 'A2', 'A1', 'A0', 'A5', 'Letter', 'Legal', 'Tabloid']).default('A4').describe('The sheet size of a PDF page. Default A4.'),
                 ratio: z.number().positive().optional().describe('Model to paper: 1 is full size, 0.02 is 1:50. Default: the largest standard scale that fits.'),
-                path: z.string().optional(),
+                path: z.string().optional().describe("A file name or path relative to the scene's folder."),
             }),
             readOnly: true,
             run: async ({ model, faceIds, format, paper, ratio, path }) => {

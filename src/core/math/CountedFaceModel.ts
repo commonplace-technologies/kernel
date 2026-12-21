@@ -50,6 +50,8 @@ export function countedFaceModel(m: FaceModel): FaceModel {
             ...s,
             point: (u, v) => { running.n++; return s.point(u, v); },
             partials: (u, v) => { running.n++; return s.partials(u, v); },
+            pointInto: s.pointInto && ((u, v, o) => { running.n++; return s.pointInto!(u, v, o); }),
+            partialsInto: s.partialsInto && ((u, v, su, sv) => { running.n++; s.partialsInto!(u, v, su, sv); }),
         }
         : null;
     const r = m.rails;

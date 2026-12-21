@@ -650,7 +650,7 @@ export function railPairSurface(rails: RailPairValue, closedU: boolean): Surface
     return {
         u0: 0, u1: 1, v0: 0, v1: 1, closedU, point,
         partials: (u, v) => railPairPartials(rails, u, v),
-        ...closedFormReadsInto(rails), // a cylinder or cone's rails read with no allocation (`RailPairEvalInto`)
+        ...closedFormReadsInto(rails), // closed-form or rational Bézier rails read with no allocation (`RailPairEvalInto`)
         nodes: () => Array.from({ length: pieces }, (_, i) => railPairNodes(rb, i / pieces, (i + 1) / pieces, 0, 1)),
         // Two straight rails span a bilinear patch, every point of which is a convex blend of the corners: their box is the samples' box.
         scale: rails.railA.type === 'segment' && rails.railB.type === 'segment'

@@ -98,6 +98,15 @@ export type { RationalBezierCubic };
  * @internal
  */
 export function pointOnRationalBezier(curve: RationalBezierCubic, t: number): Vector3 {
+    return pointOnRationalBezierInto(curve, t, new Vector3());
+}
+
+/**
+ * {@link pointOnRationalBezier} written into `out` (and returned): the
+ * same arithmetic, no new vector.
+ * @internal
+ */
+export function pointOnRationalBezierInto(curve: RationalBezierCubic, t: number, out: Vector3): Vector3 {
     // Indexed, not destructured: array destructuring walks an iterator
     // and allocates its result objects on every call.
     const c = curve.controls, w = curve.weights;
@@ -124,7 +133,7 @@ export function pointOnRationalBezier(curve: RationalBezierCubic, t: number): Ve
         // legal point.
         throw new SingularRationalEvaluation('pointOnRationalBezier', `t = ${t}`);
     }
-    return new Vector3(x0 / ww0, y0 / ww0, z0 / ww0);
+    return out.set(x0 / ww0, y0 / ww0, z0 / ww0);
 }
 
 /**

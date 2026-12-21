@@ -58,6 +58,7 @@ import { faceBounds, facesNear, meet, padFor } from './CommitImprintFaceGrid';
 import type { Box3 } from '../math/CurveSurfaceSolve';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { activeWeldTolerance } from './Cutter';
+import { cornersMeet, edgeTube } from './TouchBand';
 import { edgeStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { IntersectAndImprintRejection, imprint, imprintWirePierces, intersectAndImprint, type IntersectAndImprintResult } from './Imprint';
@@ -825,7 +826,7 @@ function joinFacesLyingOnSolidFaces(
     const ops = radialEdgeOpsOrNull();
     if (!ops) return { removed, ids: done };
     const tol = activeWeldTolerance();
-    const near = (a: Vertex, b: Vertex): boolean => a === b || a.position.distanceTo(b.position) <= tol * Math.max(1, a.position.length());
+    const near = (a: Vertex, b: Vertex): boolean => cornersMeet(a, b, tol);
     let candidates: ((loop: readonly HalfEdge[]) => Face[]) | null = null;
     const shells = shellLabels(mesh);
     let coincident: Set<string> | null = null;
@@ -858,7 +859,7 @@ function joinFacesLyingOnSolidFaces(
             if (!closed(o)) {
                 const mid = (h: HalfEdge) => sampleHalfEdgeUniform(h, 3, mesh)[1];
                 const flatCopy = !!flatFaceNormal(mesh, p) && !!flatFaceNormal(mesh, o);
-                if (!(flatCopy ? pairs.every(({ h, g }) => { const a = mid(h), b = mid(g); return !!a && !!b && a.distanceTo(b) <= tol * Math.max(1, a.length()); })
+                if (!(flatCopy ? pairs.every(({ h, g }) => { const a = mid(h), b = mid(g); return !!a && !!b && a.distanceTo(b) <= tol + edgeTube(h) + edgeTube(g); })
                     : (coincident ??= coincidentPairKeys(mesh)).has(pairKey(p, o)))) continue;
                 if (!shells.sameShell(p, o)) continue;
             }
@@ -951,8 +952,7 @@ function joinCrossings(mesh: HalfEdgeMesh, res: IntersectAndImprintResult): void
     weldCrossingWires(mesh, res.cut[0].edges, res.cut[1].edges);
     const ops = radialEdgeOpsOrNull();
     if (!ops) return;
-    const tol = activeWeldTolerance();
-    const near = (a: Vertex, b: Vertex): boolean => a === b || a.position.distanceTo(b.position) <= tol * Math.max(1, a.position.length());
+    const near = (a: Vertex, b: Vertex): boolean => cornersMeet(a, b, activeWeldTolerance());
     const faced = (h: HalfEdge): boolean => mesh.halfEdges.get(h.id) === h && !!h.face && !!h.twin?.face;
     const [first, second] = res.cut;
     for (const h of second.edges) {
