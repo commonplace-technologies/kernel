@@ -45,6 +45,8 @@ export const SHEETS_EN = {
 
     // Fold, planned before it changes the model.
     'fold/nothing-to-fold#already': { message: 'The sheet is already folded this way.' },
+    'fold/nothing-to-fold#layers': { message: 'Layers choose which faces end on top in a whole state: give whole: true with the angles, or a step.' },
+    'fold/not-in-operand#layers': { message: 'Every face named in layers is one of the folded faces.' },
     'fold/not-flexible#no-strain': { message: 'A fold that lets the panels flex needs an allowed strain above zero.' },
     'fold/not-flexible#no-grain': { message: 'Strain limits that differ along and across the grain need the direction of the grain.' },
 

@@ -171,6 +171,15 @@ export const foldParams = z.object({
         .boolean()
         .optional()
         .describe('With angles: they are a whole state of the sheet, a step of a fold sequence; every crease listed reaches its angle (default false: the rest move as the mechanism makes them). Marks are not followed. A state Fold finds no way to with stiff panels is refused (no-rigid-path), not left partway.'),
+    layers: z
+        .union([z.literal('random'), z.array(z.object({ over: z.string().min(1).describe('A face of the sheet that ends above under.'), under: z.string().min(1).describe('A face of the sheet that ends below over.') }))])
+        .optional()
+        .describe("With whole: which faces end on top where the state stacks panels: pairs { over, under }, or 'random', an order drawn from seed. The creases are folded in turn so that each over ends above its under; a state no such order reaches is refused, never reached the other way up."),
+    seed: z
+        .number()
+        .int()
+        .optional()
+        .describe("With layers 'random': the seed its order is drawn from (default 0); the same seed gives the same layers."),
     step: z
         .number()
         .int()
@@ -308,6 +317,21 @@ export interface FoldHow {
      * (`no-rigid-path`), not left partway.
      */
     readonly whole?: boolean | undefined;
+    /**
+     * With `whole`: which faces end on top where the state stacks panels,
+     * as pairs (`over` ends above `under`), or `'random'`, an order drawn
+     * from `seed`. The creases are folded in turn so that each `over` ends
+     * above its `under`; a state no such order reaches is refused, never
+     * reached the other way up.
+     */
+    readonly layers?: 'random' | readonly {
+        /** A face of the sheet that ends above `under`. */
+        readonly over: string;
+        /** A face of the sheet that ends below `over`. */
+        readonly under: string;
+    }[] | undefined;
+    /** With `layers: 'random'`: the seed its order is drawn from (default 0); the same seed gives the same layers. */
+    readonly seed?: number | undefined;
     /**
      * Panels that would pass through each other: `'stop'` short of them
      * (default; the outcome is then `'contact'`), `'pass'` through, or
@@ -484,7 +508,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams & FoldHow, run?: V
             const request = material ? { ...rest, material: sheetMaterialFrom(material, (id) => q.edgeIdOf(id)) } : rest;
             const plan = flexes(params.allowedStrain) ? planFlexFold(q, request) : planFold(q, request);
             if (!plan.ok) throw new VerbOperandError(plan.message, plan.code, undefined, plan.touchingFaceIds);
-            const { sheet, solver, outcome, touchingFaceIds } = plan;
+            const { sheet, solver, outcome, touchingFaceIds, via } = plan;
             const positions = solver.positions();
             const angles: Record<string, number> = {};
             const bent: { a: string; b: string; degrees: number }[] = [];
@@ -538,7 +562,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams & FoldHow, run?: V
                 });
                 reindexMovedVertices(mesh, new Set(movedVertexIds));
                 // Each crease keeps its angle at every step.
-                if (params.step === undefined) for (const [edgeId, list] of extendFoldRecord(prior, sheet, before, new Map(Object.entries(angles)))) {
+                if (params.step === undefined) for (const [edgeId, list] of extendFoldRecord(prior, sheet, before, new Map(Object.entries(angles)), viaDegrees(sheet, via))) {
                     const h = mesh.halfEdges.get(edgeId);
                     if (!h?.twin) continue;
                     h.foldSteps = list;
@@ -583,5 +607,14 @@ function reshape(ctx: MeshVerbContext, mesh: HalfEdgeMesh, params: FoldParams & 
         if (after.ok) for (const c of after.sheet.creases) if (!c.virtual) angles[c.edgeId] = (c.angle0 * 180) / Math.PI;
         const outcome: FoldValue['outcome'] = plan.outcome === 'stopped' ? 'locked' : plan.outcome;
         return { outcome, angles, movedVertexIds, bentEdgeIds: [], ...sheetVerdict(sheet, mesh) };
+    });
+}
+
+/** The states a fold passed (`FoldPlan.via`, radians by crease) as degrees by edge id, for its record. */
+function viaDegrees(sheet: FoldSheet, via: readonly Float64Array[] | undefined): Map<string, number>[] {
+    return (via ?? []).map((a) => {
+        const m = new Map<string, number>();
+        sheet.creases.forEach((c, i) => { if (!c.virtual) m.set(c.edgeId, (a[i] * 180) / Math.PI); });
+        return m;
     });
 }
