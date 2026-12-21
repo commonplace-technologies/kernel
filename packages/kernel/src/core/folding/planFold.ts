@@ -103,7 +103,19 @@ export function flexes(allowedStrain: number | FlexStrainLimits | undefined): bo
  * Why a fold cannot be planned: the sheet's reason, or one of the operands'.
  * @internal
  */
-export type FoldPlanRefusal = FoldSheetRefusal | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'no-rigid-path' | 'steps-lost' | 'no-such-step' | 'plate' | 'not-flexible';
+export type FoldPlanRefusal = FoldSheetRefusal | 'not-in-operand' | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'no-rigid-path' | 'steps-lost' | 'no-such-step' | 'plate' | 'not-flexible';
+
+/**
+ * A ground face that is not one of the folded faces: `not-in-operand`
+ * when the model has the face (it lies outside the sheet being folded),
+ * `unknown-face` when it has none by that id.
+ * @internal
+ */
+export function groundRefusal<R>(q: KernelQuery, groundFaceId: string, no: (code: 'unknown-face' | 'not-in-operand', message: string) => R): R {
+    return q.kindOf(groundFaceId) === 'face'
+        ? no('not-in-operand', sentences(say('fold/not-in-operand#ground')))
+        : no('unknown-face', sentences(say('fold/unknown-face#ground')));
+}
 
 /**
  * A planned fold, or why there is none.
@@ -134,6 +146,7 @@ export type FoldPlan<Solver = RigidFoldSolver> =
 export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
     empty: sentencesAtLoad(say('fold/empty')),
     'unknown-face': sentencesAtLoad(say('fold/unknown-face')),
+    'not-in-operand': sentencesAtLoad(say('fold/not-in-operand#ground')),
     'not-flat': sentencesAtLoad(say('fold/not-flat')),
     'not-connected': sentencesAtLoad(say('fold/not-connected')),
     'not-a-disk': sentencesAtLoad(say('fold/not-a-disk')),
@@ -219,7 +232,7 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
-        if (ground < 0) return no('unknown-face', sentences(say('fold/unknown-face#ground')));
+        if (ground < 0) return groundRefusal(q, request.groundFaceId, no);
     } else {
         ground = largestPanel(q, sheet);
     }
@@ -257,11 +270,11 @@ export function checkFoldOperands(q: KernelQuery, request: FoldPlanRequest): { o
  * the ground face.
  * @internal
  */
-export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'> & { readonly angles?: readonly { readonly edgeId: string }[] }): { ok: true } | { ok: false; code: FoldSheetRefusal | 'unknown-face' | 'unknown-crease'; message: string } {
+export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'> & { readonly angles?: readonly { readonly edgeId: string }[] }): { ok: true } | { ok: false; code: FoldSheetRefusal | 'not-in-operand' | 'unknown-crease'; message: string } {
     const read = readFoldSheet(q, request.faceIds);
     if (!read.ok) return { ok: false, code: read.reason, message: FOLD_REFUSALS[read.reason] };
     if (request.groundFaceId !== undefined && !read.sheet.panelIds.includes(request.groundFaceId)) {
-        return { ok: false, code: 'unknown-face', message: sentences(say('fold/unknown-face#ground')) };
+        return groundRefusal(q, request.groundFaceId, (code, message) => ({ ok: false as const, code, message }));
     }
     for (const { edgeId } of request.angles ?? []) {
         const canonical = q.edgeIdOf(edgeId);
@@ -571,7 +584,7 @@ export interface ReshapePlanRequest {
  * Why a reshape cannot be planned.
  * @internal
  */
-export type ReshapePlanRefusal = FoldSheetRefusal | FreeformRefusal | 'nothing-to-fold';
+export type ReshapePlanRefusal = FoldSheetRefusal | FreeformRefusal | 'not-in-operand' | 'nothing-to-fold';
 
 /**
  * A planned reshape, or why there is none.
@@ -614,7 +627,7 @@ export function planReshape(q: KernelQuery, request: ReshapePlanRequest): Reshap
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
-        if (ground < 0) return no('unknown-face', sentences(say('fold/unknown-face#ground')));
+        if (ground < 0) return groundRefusal(q, request.groundFaceId, no);
     } else {
         ground = largestPanel(q, sheet);
     }

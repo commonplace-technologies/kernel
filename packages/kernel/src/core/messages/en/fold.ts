@@ -31,7 +31,8 @@ export const FOLD_EN = {
     'fold/no-such-step': { message: 'The sheet has no fold step of that number.' },
     'fold/plate': { message: "The sheet's material cannot be made into a plate here." },
     'fold/not-flexible': { message: 'A sheet folds with flex (allowedStrain) only when its panels are straight-sided, without bend or a material plate.' },
-    'fold/unknown-face#ground': { message: "The ground face is not one of the sheet's faces." },
+    'fold/unknown-face#ground': { message: 'No face in the model has the id given for the ground face.' },
+    'fold/not-in-operand#ground': { message: 'The ground face is not one of the faces being folded.', detail: 'Choose one of them to hold still.' },
     // Reshaping a folded sheet (RESHAPE_REFUSALS).
     'has-holes': { message: 'A folded sheet with a hole cannot be reshaped.' },
     'curved-sides': { message: 'A folded sheet with a curved side cannot be reshaped.' },
