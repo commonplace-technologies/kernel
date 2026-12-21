@@ -66,6 +66,7 @@ import { isNurbsSurfaceBicubicFace } from '../FaceSurface';
 import type { NurbsSurfaceBicubicFaceSurface } from '../FaceSurface';
 import { copyMatchTolerance, scaleFor, magnitudeFor } from '../../math/ScaleRelativeTolerance';
 import { edgeOf } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Build the standard `convert-to-ruled` proposal for an edit the
@@ -76,7 +77,7 @@ import { edgeOf } from '../RadialRingCore';
 function convertToRuledProposal(edit: TopologyEdit): EditProposal {
     return {
         id: 'convert-to-ruled',
-        label: 'Convert face to ruled surface',
+        label: sentences(say('face-kind.choice-ruled')),
         transformedEdit: edit,
     };
 }

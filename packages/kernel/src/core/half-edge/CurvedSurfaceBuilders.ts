@@ -40,15 +40,14 @@ import { poleFaceSurface } from './RevolvePoleFaces';
 import { registerCurvedSurfaceBuilders } from './CurvedSurfaceBuildersCore';
 import { attachWire, removeFromRing, writeRingAroundFaces, writeRingFromThreading } from './VertexRing';
 import { joinBoundaryAt } from './BoundaryJoin';
-import { OUTSET_BLOCKED, outsetFrameSide } from './FrameOutset';
+import { outsetFrameSide } from './FrameOutset';
 import { linkNext, rerootLoops, setHalfEdgeFace, setOutgoing, threadLoops } from './LinkSplice';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { isIntrinsicPatchFace } from './HostPatchCore';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
-import type { ArcCurve, BezierCurve, EdgeCurve, EllipseCurve, RationalBezierCubic, RationalBezierGeneralEdgeCurve } from './EdgeCurve';
 import { ellipseNormal } from '../math/EllipseMath';
-import { LINE_CURVE, isArc, isBezier } from './EdgeCurve';
+import { LINE_CURVE, isArc, isBezier, type ArcCurve, type BezierCurve, type EdgeCurve, type EllipseCurve, type RationalBezierCubic, type RationalBezierGeneralEdgeCurve } from './EdgeCurve';
 import { isBezierKind, type BezierKindCurve } from './CurvedEdgeGeometry';
 import type { NurbsCurveCubic } from '../math/NurbsMath';
 import { decomposeNurbsToRationalBeziers } from '../math/NurbsMath';
@@ -89,6 +88,7 @@ import { selfLoopArcForward } from './EdgeTessellation';
 import { loopExtrudeNormal } from './CurvedLoopVectorArea';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import type { WritableRecord } from '../math/Writable';
+import { say, sentences } from '../messages/say';
 
 // ─── ADR-031 F5c §8 — rational + NURBS directrix admission ─────────
 //
@@ -3865,7 +3865,7 @@ function outsetFrame(
     const n = origVertices.length;
     const side = outsetFrameSide(mesh, origVertices, origEdges, offsetPositions, faceNormal);
     if (!side) {
-        if (mesh.onWarning) mesh.onWarning(OUTSET_BLOCKED);
+        if (mesh.onWarning) mesh.onWarning(sentences(say('offset.frame-outset-off-face#blocked')));
         return null;
     }
     const { far, around } = side;

@@ -38,14 +38,18 @@ import { SHIFT_FOLD_AREA_REL, SHIFT_WALL_PLANE_ANGLE, TOLERANCE_CAP_REL } from '
 import './CurvedSurfaceBuilders';
 import { isNurbsGridKind } from './GridCarrier';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { say, sentences, type Said } from '../messages/say';
 
 /**
- * A refused shift: why, in a sentence.
+ * A refused shift: why, as a catalog sentence.
  * @internal
  */
 export class FreeformShiftRejection extends Error {
-    constructor(message: string) {
-        super(message);
+    /** The sentence, to render again or pass on. */
+    readonly said: Said;
+    constructor(said: Said) {
+        super(sentences(said));
+        this.said = said;
         this.name = 'FreeformShiftRejection';
     }
 }
@@ -211,17 +215,17 @@ export function beginFreeformShift(
     dir: Vector3,
     seed: number,
 ): { face: Face; walls: readonly Face[]; corners: readonly Vertex[]; set(distance: number): void } {
-    if (!sweepable(face)) throw new FreeformShiftRejection('the face is not a freeform face.');
-    if (!(Math.abs(seed) > 0) || !(dir.lengthSq() > 0)) throw new FreeformShiftRejection('the distance is zero.');
+    if (!sweepable(face)) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+    if (!(Math.abs(seed) > 0) || !(dir.lengthSq() > 0)) throw new FreeformShiftRejection(say('curved-push.zero-distance'));
     dir = shiftDirection(mesh, face, dir);
-    if (foldsAlong(mesh, face, dir)) throw new FreeformShiftRejection('the face folds back over itself along the push.');
+    if (foldsAlong(mesh, face, dir)) throw new FreeformShiftRejection(say('curved-push.folds-back'));
     const ruled = face.surface.kind === 'ruled';
     const loop = mesh.getFaceHalfEdges(face, 'outer');
-    if (mesh.getFaceHalfEdges(face, 'all').length !== loop.length) throw new FreeformShiftRejection('the face has holes.');
+    if (mesh.getFaceHalfEdges(face, 'all').length !== loop.length) throw new FreeformShiftRejection(say('curved-push.has-holes'));
     const curves = loop.map((h) => edgeCurveToJSON(h.curve));
-    if (curves.some((c) => !translatedCurve(c, dir))) throw new FreeformShiftRejection('an edge of the face cannot be moved with it.');
+    if (curves.some((c) => !translatedCurve(c, dir))) throw new FreeformShiftRejection(say('curved-push.edge-cannot-move'));
     const source = faceSurfaceFromJSON(faceSurfaceToJSON(face.surface), new Map());
-    if (!ruled && !translatedSurface(source, dir)) throw new FreeformShiftRejection('the surface of the face cannot be moved.');
+    if (!ruled && !translatedSurface(source, dir)) throw new FreeformShiftRejection(say('curved-push.surface-cannot-move'));
     const base = loop.map((h) => h.vertex.position.clone());
     const { top, tops, edges, walls } = copyLoopUp(mesh, face, seed);
     // The source's corners stay where they were, now between a wall and the

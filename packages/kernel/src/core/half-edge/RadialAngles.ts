@@ -16,6 +16,8 @@ import { hasRails } from './FaceSurface';
 import { normalAt } from './RuledSurface';
 import { projectToRailPair, railPairNormal } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { joinScale } from './TouchBand';
+export { joinScale };
 import { RADIAL_CROSS_ANGLE, RADIAL_TANGENT_PROBE_REL, RADIAL_TANGENT_TIE } from '../math/tolerances/halfEdge';
 import { newellVector as newell } from '../math/PlanarPolygon';
 
@@ -27,7 +29,7 @@ import { newellVector as newell } from '../math/PlanarPolygon';
 export interface EdgeFrame {
     p: Vector3;
     d: Vector3;
-    /** Coordinate scale of the edge (`max(1, |p|, length)`). */
+    /** The edge's join scale ({@link joinScale} of its length and `p`). */
     scale: number;
     /** The edge's length. */
     length: number;
@@ -67,7 +69,7 @@ function edgeFrameAt(mesh: HalfEdgeMesh, h: HalfEdge, fraction: number): EdgeFra
             const t = Math.min(1, Math.max(0, (half - acc) / seg[i]));
             const p = pts[i].clone().lerp(pts[i + 1], t);
             const d = pts[i + 1].clone().sub(pts[i]).normalize();
-            return { p, d, scale: Math.max(1, p.length(), total), length: total };
+            return { p, d, scale: joinScale(total, p), length: total };
         }
         acc += seg[i];
     }
