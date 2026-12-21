@@ -215,6 +215,8 @@ export class FlexFoldSolver {
     private readonly projBase: { readonly verts: number[][]; readonly proj: Projection };
     private readonly slip: SlipContact | null;
     private slipKey = '';
+    /** The panels slipping pairs held where the drive last stopped at them ({@link SlipContact.panels}). */
+    slipMet: number[] = [];
     /** Per step: each sample's caps held (2 per sample: stretch, squeeze), each crease's role and target. */
     private readonly cap: Uint8Array;
     private readonly role: Uint8Array;
@@ -560,6 +562,7 @@ export class FlexFoldSolver {
         let window = 0;
         let touched = false;
         this.trail.reset();
+        this.slipMet = [];
         for (let guard = 0; guard < 100000; guard++) {
             const left = remaining();
             if (left === null) return this.result('reached', steps);
@@ -574,6 +577,14 @@ export class FlexFoldSolver {
                 this.cur.set(savedCur);
                 ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
                 contact = ok && this.blocked?.(this.x) === true;
+            }
+            // Slipping, at the least step: a step that solves only without the pairs held is stopped by them.
+            if (!ok && this.slip?.count && step <= FOLD_MIN_STEP) {
+                const met = this.slip.panels();
+                this.x.set(savedX); this.cur.set(savedCur);
+                this.slip.muted = true;
+                if (this.solveStep()) [contact, this.slipMet] = [true, met];
+                this.slip.muted = false;
             }
             if (!ok || contact) {
                 this.x.set(savedX);
