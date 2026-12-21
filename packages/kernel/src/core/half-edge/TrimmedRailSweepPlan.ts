@@ -45,6 +45,7 @@ import { railPairOfFace } from './RailPairOfFace';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isEffectivelyPlanar } from './RuledSurface';
+import { isFlatRuledFace } from './FlatRailPair';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import {
     type RailPairValue,
@@ -62,11 +63,13 @@ import { deviationOf } from './RenderDeviation';
 export interface Plane { normal: Vector3; point: Vector3 }
 
 /** The plane of a flat face (from its dense boundary), or `null` when the
- * face is not flat.
+ * face is not flat. A `ruled` face is flat when its rails are straight and
+ * its corners in a plane, or when its curved rails lie in one plane (a
+ * revolve's cap: a ruled face between two arcs of its profile's ends).
  * @internal */
 export function flatPlane(mesh: HalfEdgeMesh, f: Face): Plane | null {
     const k = f.surface.kind;
-    if (k !== 'planar' && !(k === 'ruled' && isEffectivelyPlanar(mesh, f))) return null;
+    if (k !== 'planar' && !(k === 'ruled' && (isEffectivelyPlanar(mesh, f) || isFlatRuledFace(mesh, f)))) return null;
     const ring: Vector3[] = [];
     for (const h of mesh.getFaceHalfEdges(f, 'outer')) {
         const s = tessellateHalfEdge(h, deviationOf(h), mesh);

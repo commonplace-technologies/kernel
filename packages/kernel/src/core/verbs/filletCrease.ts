@@ -35,6 +35,7 @@ import { facePlane, type SolidFilletRefusal } from '../half-edge/SolidEdgeFillet
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
+import { say, sentences } from '../messages/say';
 
 /**
  * A creased round, planned: the solid it leaves.
@@ -97,23 +98,23 @@ const exactly = { exactFirst: true, exactOnly: true } as const;
  */
 export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: number): CreaseFilletPlan | SolidFilletRefusal {
     const f1 = edge.face, f2 = edge.twin?.face;
-    if (!f1 || !f2 || edge.curve.type !== 'line') return refuse('Fillet rounds a straight edge between two faces.');
+    if (!f1 || !f2 || edge.curve.type !== 'line') return refuse(sentences(say('fillet-edge#not-straight')));
     const p1 = facePlane(mesh, f1), p2 = facePlane(mesh, f2);
-    if (!p1 || !p2) return refuse('Fillet rounds an edge between two flat faces; a face beside this edge is curved.');
+    if (!p1 || !p2) return refuse(sentences(say('fillet-edge#curved-face')));
     const A = edge.twin!.vertex.position.clone();
     const B = edge.vertex.position.clone();
     const len = A.distanceTo(B);
-    if (!(len > 0)) return refuse('Fillet cannot round an edge of no length.');
+    if (!(len > 0)) return refuse(sentences(say('fillet-edge#no-length')));
     const dir = B.clone().sub(A).divideScalar(len);
     // In-face directions away from the edge, as SolidEdgeFillet reads them.
     const u1 = p1.normal.clone().cross(dir).normalize();
     const u2 = p2.normal.clone().cross(dir.clone().negate()).normalize();
     const convex = u1.dot(p2.normal) < 0;
     if (!convex) {
-        return refuse('Fillet does not yet round an inside edge where it meets another round or more than two edges at its corner.');
+        return refuse(sentences(say('fillet-edge#inside-corner')));
     }
     const alpha = Math.acos(Math.max(-1, Math.min(1, u1.dot(u2))));
-    if (!(alpha > TOLERANCES.tangentParallelism)) return refuse('The two faces at this edge are in one plane, so there is no edge to round.');
+    if (!(alpha > TOLERANCES.tangentParallelism)) return refuse(sentences(say('fillet-edge#flat')));
     const setback = radius / Math.tan(alpha / 2);
 
     // The radius must leave each face beside the edge some width.
@@ -124,7 +125,7 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
         room = Math.min(room, far);
     }
     if (!(setback < room * (1 - TOLERANCES.curveSplitParamInset))) {
-        return refuse('This radius would run past a face beside the edge.', room * (1 - TOLERANCES.curveSplitParamInset) * Math.tan(alpha / 2));
+        return refuse(sentences(say('fillet-edge#radius-too-large')), room * (1 - TOLERANCES.curveSplitParamInset) * Math.tan(alpha / 2));
     }
 
     // How far each end's faces reach along the edge past the end.
@@ -166,7 +167,7 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
     // What the round takes away must stay within the corner's own faces.
     const taken = meshIntersection(mesh, cutter.mesh, exactly);
     if (!taken.ok) {
-        if (taken.reason === 'empty-result' || taken.reason === 'disjoint') return refuse('This round would cut nothing.');
+        if (taken.reason === 'empty-result' || taken.reason === 'disjoint') return refuse(sentences(say('fillet-edge#cuts-nothing')));
         return notExact(taken);
     }
     // Numerical slack only: the taken part is bounded by the end faces in
@@ -175,7 +176,7 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
     for (const p of meshPoints(taken.mesh)) {
         const t = p.clone().sub(A).dot(dir);
         if (t < -(reachA + slack) || t > len + reachB + slack) {
-            return refuse('Rounding this edge would cut into the solid past its corner, where the solid goes on along the edge. Fillet rounds an edge only where the solid ends at its corner.');
+            return refuse(sentences(say('fillet-edge#solid-goes-on')));
         }
     }
     const result = meshDifference(mesh, cutter.mesh, exactly);
@@ -184,8 +185,5 @@ export function planCreaseFillet(mesh: HalfEdgeMesh, edge: HalfEdge, radius: num
 }
 
 function notExact(r: Extract<BooleanResult, { ok: false }>): SolidFilletRefusal {
-    return refuse(
-        'Fillet could not cut this round exactly where it meets the rounds at its corner' +
-        (r.reason === 'non-manifold-result' ? ' (the result would touch itself at a point).' : '. Rounding the edges at this corner in another order may work.'),
-    );
+    return refuse(sentences(say(r.reason === 'non-manifold-result' ? 'fillet-edge#not-exact-touch' : 'fillet-edge#not-exact')));
 }

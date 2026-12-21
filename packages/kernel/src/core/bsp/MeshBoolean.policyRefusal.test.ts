@@ -62,7 +62,6 @@ describe('an exact policy refusal stands', () => {
 
     it('which refusals are verdicts', () => {
         expect(exactPolicyRefusal('validate:pinched')?.reason).toBe('non-manifold-result');
-        expect(exactPolicyRefusal('sew:touches-itself')?.reason).toBe('non-manifold-result');
         expect(exactPolicyRefusal('imprint:tolerance-over-cap')?.reason).toBe('tolerance-over-cap');
         expect(exactPolicyRefusal('sew:tolerance-over-cap')?.reason).toBe('tolerance-over-cap');
         // The engine's own failures are not verdicts (`exactRefusalSaid` says them).

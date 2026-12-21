@@ -7,7 +7,7 @@
  * IFC4X3 schemas alike unless a comment says otherwise.
  * @internal
  */
-import { listOf, num, partArgs, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '@commonplace-technologies/kernel/step-support';
+import { listOf, num, partArgs, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { RESOLUTION_REL, TINY } from '@commonplace-technologies/kernel/step-support';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { CONVERSION_UNITS, IfcRuleLog } from './ifcRules';
@@ -59,7 +59,7 @@ export function invertAffine(m: Mat4): Mat4 {
     const [a, b, c, d, e, f, g, h, i] = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
     const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
     const det = a * A + b * B + c * C;
-    if (!Number.isFinite(det) || Math.abs(det) < TINY) throw new IfcUnsupported('IFCCARTESIANTRANSFORMATIONOPERATOR', 'a placement that cannot be inverted');
+    if (!Number.isFinite(det) || Math.abs(det) < TINY) throw new IfcUnsupported('IFCCARTESIANTRANSFORMATIONOPERATOR', sentences(say('ifc-why.placement-cannot-inverted')));
     const inv = [
         A / det, -(b * i - c * h) / det, (b * f - c * e) / det,
         B / det, (a * i - c * g) / det, -(a * f - c * d) / det,
@@ -99,7 +99,7 @@ export const len = (a: readonly number[]): number => hypot3(a[0], a[1], a[2]);
 /** @internal */
 export function unit(a: readonly number[], what = 'IFCDIRECTION'): V3 {
     const l = len(a);
-    if (!(l > 0) || !Number.isFinite(l)) throw new IfcUnsupported(what, 'a direction of no length');
+    if (!(l > 0) || !Number.isFinite(l)) throw new IfcUnsupported(what, sentences(say('ifc-why.direction-no-length')));
     return [a[0] / l, a[1] / l, a[2] / l];
 }
 
@@ -135,7 +135,7 @@ export class IfcModel {
     entity(v: StepValue | undefined, what: string): StepEntity {
         const id = refId(v);
         const e = id !== null ? this.file.get(id) : undefined;
-        if (!e) throw new IfcUnsupported(what, 'a missing reference');
+        if (!e) throw new IfcUnsupported(what, sentences(say('ifc-why.missing-reference')));
         return e;
     }
 
@@ -148,7 +148,7 @@ export class IfcModel {
     /** A list of numbers (`(1.,2.,3.)`). */
     nums(v: StepValue | undefined, what: string): number[] {
         const out = listOf(v).map((x) => num(x));
-        if (out.some((x) => x === null || !Number.isFinite(x))) throw new IfcUnsupported(what, 'a coordinate that is not a number');
+        if (out.some((x) => x === null || !Number.isFinite(x))) throw new IfcUnsupported(what, sentences(say('ifc-why.coordinate-not-number')));
         return out as number[];
     }
 
@@ -159,7 +159,7 @@ export class IfcModel {
         const known = id !== null ? this.points.get(id) : undefined;
         if (known) return [known[0], known[1], known[2]];
         const e = this.entity(v, 'IFCCARTESIANPOINT');
-        if (e.type !== 'IFCCARTESIANPOINT') throw new IfcUnsupported(e.type, 'expected a point');
+        if (e.type !== 'IFCCARTESIANPOINT') throw new IfcUnsupported(e.type, sentences(say('ifc-why.expected-point')));
         const c = this.nums(e.args[0], e.type);
         const p: V3 = [(c[0] ?? 0) * this.scale, (c[1] ?? 0) * this.scale, (c[2] ?? 0) * this.scale];
         this.points.set(e.id, p);
@@ -190,7 +190,7 @@ export class IfcModel {
     /** An `IfcDirection` as it is written (not made unit), 2D or 3D. */
     direction(v: StepValue | undefined): V3 {
         const e = this.entity(v, 'IFCDIRECTION');
-        if (e.type !== 'IFCDIRECTION') throw new IfcUnsupported(e.type, 'expected a direction');
+        if (e.type !== 'IFCDIRECTION') throw new IfcUnsupported(e.type, sentences(say('ifc-why.expected-direction')));
         const c = this.nums(e.args[0], e.type);
         return [c[0] ?? 0, c[1] ?? 0, c[2] ?? 0];
     }
@@ -209,7 +209,7 @@ export class IfcModel {
             const x = unit([xr[0], xr[1], 0], e.type);
             return [x[0], x[1], 0, 0, -x[1], x[0], 0, 0, 0, 0, 1, 0, o[0], o[1], 0, 1];
         }
-        if (e.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(e.type, 'expected an axis placement');
+        if (e.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(e.type, sentences(say('ifc-why.expected-axis-placement')));
         const o = this.point(e.args[0]);
         const z = this.maybe(e.args[1]) ? unit(this.direction(e.args[1]), e.type) : [0, 0, 1] as V3;
         let xr: number[] = this.maybe(e.args[2]) ? this.direction(e.args[2]) : [1, 0, 0];
@@ -232,12 +232,12 @@ export class IfcModel {
         if (!e) return [...IDENTITY];
         const known = this.placements.get(e.id);
         if (known) return known;
-        if (depth > 64) throw new IfcUnsupported(e.type, 'placements nested more than 64 deep');
+        if (depth > 64) throw new IfcUnsupported(e.type, sentences(say('ifc-why.placements-nested-more-than-64')));
         let m: Mat4;
         if (e.type === 'IFCLOCALPLACEMENT') m = mul(this.placement(e.args[0], depth + 1), this.axis2(e.args[1]));
         else if (e.type === 'IFCGRIDPLACEMENT' && this.grids) m = this.grids(e, (p) => this.placement(p, depth + 1));
         else if (e.type === 'IFCLINEARPLACEMENT' && this.linear) m = this.linear(e, (p) => this.placement(p, depth + 1));
-        else throw new IfcUnsupported(e.type, 'this placement kind is not read yet');
+        else throw new IfcUnsupported(e.type, sentences(say('ifc-why.placement-kind-not-read')));
         this.placements.set(e.id, m);
         return m;
     }
@@ -250,7 +250,7 @@ export class IfcModel {
     operator3d(v: StepValue | undefined): Mat4 {
         const e = this.entity(v, 'IFCCARTESIANTRANSFORMATIONOPERATOR3D');
         if (e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR3D' && e.type !== 'IFCCARTESIANTRANSFORMATIONOPERATOR3DNONUNIFORM') {
-            throw new IfcUnsupported(e.type, 'expected a 3D transformation operator');
+            throw new IfcUnsupported(e.type, sentences(say('ifc-why.expected-3d-transformation-operator')));
         }
         const [a1, a2, origin, sc, a3, sc2, sc3] = e.args;
         const z = this.maybe(a3) ? unit(this.direction(a3), e.type) : [0, 0, 1] as V3;

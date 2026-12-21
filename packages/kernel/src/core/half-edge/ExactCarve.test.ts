@@ -391,7 +391,7 @@ describe('ExactCarve — a cylinder wall past a half turn pushed in (a slot\'s o
     it('a boss: the cutter is the ring between the wall and the circle `d` smaller', () => {
         const host = threeQuarterBoss();
         expect(validateMesh(host, '+1', { expectClosed: true })).toEqual([]);
-        expect(host.getBoundingBox()!.min.z).toBeCloseTo(-PH, 12);
+        expect(host.boundingBox()!.min.z).toBeCloseTo(-PH, 12);
         const arc = host.getFaceEdges(roundWall(host), 'outer').find((h) => h.curve.type === 'arc')!.curve;
         expect(arc.type === 'arc' && Math.abs(arc.sweepAngle)).toBeCloseTo(1.5 * Math.PI, 9);
         expect(Math.abs(computeSignedVolume(host) / (0.75 * Math.PI * PR * PR * PH) - 1)).toBeLessThan(1e-3);
@@ -403,7 +403,7 @@ describe('ExactCarve — a cylinder wall past a half turn pushed in (a slot\'s o
         expect(prism).not.toBeNull();
         expect(validateMesh(prism!, '+1', { expectClosed: true })).toEqual([]);
         expect(Math.abs(computeSignedVolume(prism!) / shell(PR - d) - 1)).toBeLessThan(1e-6);
-        const box = prism!.getBoundingBox()!;
+        const box = prism!.boundingBox()!;
         expect(box.min.z).toBeCloseTo(-PH, 12);
         expect(box.max.z).toBeCloseTo(0, 12);
         // Pushed out (a grow, not a carve), or past its axis: no cutter.

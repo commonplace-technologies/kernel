@@ -41,6 +41,10 @@ export const SOLIDS_EN = {
         message: 'Each profile can be named only once. Pick a different face for each.',
     },
     'unknown-corner': {
+        message: 'No vertex has the id {$vertex}.',
+        params: { vertex: 'id' },
+    },
+    'loft/not-in-operand#corner': {
         message: 'Vertex {$vertex} is not a corner of face {$face}.',
         params: { vertex: 'id', face: 'id' },
     },

@@ -374,7 +374,7 @@ describe('extrudeFace — Level 1 ruled surface support (ADR-002)', () => {
 
         const arcTop: ArcCurve = normalizeArcBasis({
             type: 'arc',
-            center: new Vector3(2, 3, 0),
+            center: new Vector3(2, 1, 0),
             normal: new Vector3(0, 0, 1),
             // Angles below are read in the world xy frame, so the arc's
             // own frame is that one (with `-x` here its ends were not its
@@ -386,10 +386,11 @@ describe('extrudeFace — Level 1 ruled surface support (ADR-002)', () => {
         });
         // Recompute startAngle/sweep from the actual endpoint geometry.
         // v2 = (0,2,0) and v3 will be (4,2,0); both lie on a circle of
-        // radius sqrt(5) centered at (2,3,0). The arc passes through
-        // (2, 3 - sqrt(5), 0), bulging in −Y. Use atan2 to get angles:
-        const startA = Math.atan2(2 - 3, 0 - 2); // v2 relative to center
-        const endA = Math.atan2(2 - 3, 4 - 2);   // v3 relative to center
+        // radius sqrt(5) centered at (2,1,0). The arc passes through
+        // (2, 1 + sqrt(5), 0), bulging in +Y, away from the quad: bulging
+        // in, the two arcs crossed (#861). Use atan2 to get angles:
+        const startA = Math.atan2(2 - 1, 0 - 2); // v2 relative to center
+        const endA = Math.atan2(2 - 1, 4 - 2);   // v3 relative to center
         arcTop.startAngle = startA;
         arcTop.sweepAngle = endA - startA;       // short arc
 
@@ -410,18 +411,18 @@ describe('extrudeFace — Level 1 ruled surface support (ADR-002)', () => {
 
         const { vertex: v4 } = mesh.makeEdgeVertex(v3, new Vector3(4, 0, 0));
 
-        // Bottom arc: from v4 (4,0,0) to v1 (0,0,0), bulging in −Y.
-        // Circle of radius sqrt(5) centered at (2,-1,0); arc passes
-        // through (2, -1 + sqrt(5), 0) but we want it to bulge AWAY
-        // from the quad (so the face stays simple). Center at (2,-1,0):
+        // Bottom arc: from v4 (4,0,0) to v1 (0,0,0), bulging in −Y, away
+        // from the quad (so the face stays simple). Circle of radius
+        // sqrt(5) centered at (2,1,0); the arc passes through
+        // (2, 1 - sqrt(5), 0):
         const arcBot: ArcCurve = normalizeArcBasis({
             type: 'arc',
-            center: new Vector3(2, -1, 0),
+            center: new Vector3(2, 1, 0),
             normal: new Vector3(0, 0, 1),
             refAxis: new Vector3(1, 0, 0),
             radius: Math.sqrt(5),
-            startAngle: Math.atan2(0 - (-1), 4 - 2),
-            sweepAngle: Math.atan2(0 - (-1), 0 - 2) - Math.atan2(0 - (-1), 4 - 2),
+            startAngle: Math.atan2(0 - 1, 4 - 2),
+            sweepAngle: Math.atan2(0 - 1, 0 - 2) - Math.atan2(0 - 1, 4 - 2),
         });
 
         mesh.makeArcEdge(v4, v1, arcBot, false, true);

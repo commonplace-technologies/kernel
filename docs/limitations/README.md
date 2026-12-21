@@ -37,7 +37,7 @@ The index's status line is the first sentence after the entry's bold lead-in for
 
 `git mv live/<slug>.md retired/<slug>.md`, remove its line from "What does not work yet", record the date and the closing test in the file, and update the regression file's `// Regression for docs/limitations/…` header to `retired/`. `node scripts/limitations-index.mjs --check` reports any doc or header still pointing at `live/`.
 
-A retired entry's regression that needs host-application code (the live composer, the scene graph, the app's undo history, an importer) moves beside that code in the host app, named after the file it tests (`<File>.<slug>.test.ts`). That keeps the kernel package's tests free of host-application code. Its header and every doc that names it then give the new path. A live entry's regression stays in `packages/kernel/src/core/half-edge/limitations/`.
+A retired entry's regression that needs host-application code (the live composer, the scene graph, the host application's undo history, an importer) moves beside that code in the host app, named after the file it tests (`<File>.<slug>.test.ts`). That keeps the kernel package's tests free of host-application code. Its header and every doc that names it then give the new path. A live entry's regression stays in `packages/kernel/src/core/half-edge/limitations/`.
 
 ## Checks (`node scripts/limitations-index.mjs --check`)
 

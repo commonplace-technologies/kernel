@@ -60,7 +60,7 @@ import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRin
 import { cutHoledTorus } from './stepHoledTorus';
 import { area2, flatOuterLoop } from './stepFlatLoops';
 import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
-import { netSize, offsetBase, offsetNurbs } from './stepOffsetSurface';
+import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, straight, trimSteps, wrapInto } from './stepTrimChains';
 import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
@@ -71,6 +71,7 @@ import {
     STEP_UV_GAP_REL, STEP_VERTEX_ON_CURVE_FLOOR, STEP_VERTEX_ON_CURVE_UNCERTAINTIES, STEP_OFF_SURFACE_FIT,
     STEP_FACETED_CAP_REL,
 } from '../../../math/tolerances/io';
+import { say, sentences } from '../../../messages/say';
 
 const TWO_PI = 2 * Math.PI;
 /** How far, as a fraction of its extent, a face's NURBS form reaches past the samples of a trim off the parameter lines. */
@@ -88,7 +89,7 @@ const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
  */
 function bicubic(s: ImportNurbsSurface, poleTol: number): ImportNurbsSurface {
     const out = toClampedBicubic(s);
-    if (!out) throw new StepUnsupported('surface', 'not a bicubic-able NURBS form');
+    if (!out) throw new StepUnsupported('surface', sentences(say('step-why.not-bicubic-able-nurbs')));
     for (const j of [0, out.countV - 1]) {
         const c = out.controls[j];
         let one = true;
@@ -197,7 +198,7 @@ export class StepBrep {
         const hit = id !== null ? this.vertexOf.get(id) : undefined;
         if (hit !== undefined) return hit;
         const e = this.g.entity(v, 'VERTEX_POINT');
-        if (e.type !== 'VERTEX_POINT') throw new StepUnsupported(e.type, 'expected a VERTEX_POINT');
+        if (e.type !== 'VERTEX_POINT') throw new StepUnsupported(e.type, sentences(say('step-why.expected-vertex-point')));
         const k = this.vertices.push(this.g.point(e.args[1])) - 1;
         this.vertexOf.set(e.id, k);
         return k;
@@ -226,14 +227,14 @@ export class StepBrep {
 
     private checkOnCurve(): void {
         const allowed = Math.max(this.tol * STEP_VERTEX_ON_CURVE_UNCERTAINTIES, STEP_VERTEX_ON_CURVE_FLOOR, TOLERANCE_CAP_REL * this.size());
-        if (this.onTol > (this.lenient ? Math.max(allowed, STEP_FACETED_CAP_REL * this.size()) : allowed)) throw new StepUnsupported(this.onWorst, `a vertex ${this.onTol.toExponential(2)} off its edge's curve`);
+        if (this.onTol > (this.lenient ? Math.max(allowed, STEP_FACETED_CAP_REL * this.size()) : allowed)) throw new StepUnsupported(this.onWorst, sentences(say('step-why.vertex-off-curve', { distance: this.onTol })));
     }
 
     /** An `EDGE_CURVE` as an edge from its start vertex to its end. */
     private edge(e: StepEntity): number {
         const hit = this.edgeOf.get(e.id);
         if (hit !== undefined) return hit;
-        if (e.type !== 'EDGE_CURVE') throw new StepUnsupported(e.type, 'expected an EDGE_CURVE');
+        if (e.type !== 'EDGE_CURVE') throw new StepUnsupported(e.type, sentences(say('step-why.expected-edge-curve')));
         this.edgeOn = 0;
         const a = this.vertex(e.args[1]), b = this.vertex(e.args[2]);
         const pa = this.vertices[a], pb = this.vertices[b];
@@ -241,7 +242,7 @@ export class StepBrep {
         const basis = this.basisCurve(e.args[3]);
         let curve: ShellEdgeCurve;
         if (basis.type === 'LINE' || (basis.type === 'POLYLINE' && listOf(basis.args[1]).length === 2)) {
-            if (a === b) throw new StepUnsupported(basis.type, 'a straight edge that closes on itself');
+            if (a === b) throw new StepUnsupported(basis.type, sentences(say('step-why.straight-edge-closes-itself')));
             if (basis.type === 'LINE') {
                 // The vertices on the line.
                 const o = this.g.point(basis.args[1]);
@@ -259,8 +260,8 @@ export class StepBrep {
             if (run?.arc) curve.arc = a === b && !sameSense ? turnedOver(run.arc) : run.arc;
         } else {
             const { nurbs: c, type } = this.g.curve({ k: 'ref', id: basis.id });
-            if (!c) throw new StepUnsupported(type, 'curve type not read');
-            if (c.degree > MAX_IMPORT_DEGREE) throw new StepUnsupported(type, `of degree ${c.degree}, above the ${MAX_IMPORT_DEGREE} the kernel holds`);
+            if (!c) throw new StepUnsupported(type, sentences(say('step-why.curve-type-not-read')));
+            if (c.degree > MAX_IMPORT_DEGREE) throw new StepUnsupported(type, sentences(say('step-why.degree-above', { degree: c.degree, max: MAX_IMPORT_DEGREE })));
             const [c0, c1] = nurbsCurveDomain(c);
             if (!(c1 > c0) && a !== b) {
                 // A curve of no domain (all its knots one, ABC 00066680): a point, and the edge a straight hair to it.
@@ -301,17 +302,17 @@ export class StepBrep {
             if (Math.abs(ta - d1) < UNIT_ZERO * period) ta = d0;
             if (tb <= ta + UNIT_ZERO * period) tb += period;
         } else if (tb <= ta) {
-            throw new StepUnsupported(type, 'an edge running against its open curve');
+            throw new StepUnsupported(type, sentences(say('step-why.edge-running-against-open-curve')));
         }
         const runs: [number, number][] = tb > d1 + UNIT_ZERO * period ? [[ta, d1], [d0, tb - period]] : [[ta, Math.min(tb, d1)]];
         const pieces: ImportBezierN[] = [];
         for (const [s, t] of runs) {
             if (t - s <= UNIT_ZERO * period) continue;
             const z = nurbsCurvePieces(c, s, t);
-            if (!z) throw new StepUnsupported(type, 'not a valid NURBS curve');
+            if (!z) throw new StepUnsupported(type, sentences(say('step-why.not-valid-nurbs-curve')));
             pieces.push(...z);
         }
-        if (!pieces.length) throw new StepUnsupported(type, 'an edge of no length');
+        if (!pieces.length) throw new StepUnsupported(type, sentences(say('step-why.edge-no-length')));
         const joined = joinPieces(pieces);
         return sameSense ? joined : reverseCurve(joined);
     }
@@ -319,11 +320,11 @@ export class StepBrep {
     /** A bound's loop as trims, in the loop's own running direction (the bound's orientation applied). */
     private loop(bound: StepEntity): ShellTrim[] {
         const loopEntity = this.g.entity(bound.args[1], 'loop');
-        if (loopEntity.type !== 'EDGE_LOOP') throw new StepUnsupported(loopEntity.type, 'loop type not read');
+        if (loopEntity.type !== 'EDGE_LOOP') throw new StepUnsupported(loopEntity.type, sentences(say('step-why.loop-type-not-read')));
         const trims: ShellTrim[] = [];
         for (const oe of listOf(loopEntity.args[1])) {
             const o = this.g.entity(oe, 'ORIENTED_EDGE');
-            if (o.type !== 'ORIENTED_EDGE') throw new StepUnsupported(o.type, 'expected an ORIENTED_EDGE');
+            if (o.type !== 'ORIENTED_EDGE') throw new StepUnsupported(o.type, sentences(say('step-why.expected-oriented-edge')));
             const ec = this.g.entity(o.args[3], 'EDGE_CURVE'), [ha, hb] = [refId(ec.args[1]) ?? -1, refId(ec.args[2]) ?? -1].map((x) => this.hairs.get(x) ?? x);
             if (ha === hb && refId(ec.args[1]) !== refId(ec.args[2])) continue; // a hair edge: its vertices are one
             const edge = this.edge(ec);
@@ -347,10 +348,10 @@ export class StepBrep {
             const baseEntity = offsetBase(this.g, e, depth);
             const spline = this.g.splineSurface(baseEntity);
             const base: { raw: ImportNurbsSurface; form?: FormMap } | null = this.sweptSurface(baseEntity, bounds, depth + 1) ?? (spline ? { raw: spline } : null);
-            if (!base) throw new StepUnsupported(e.type, `of a ${baseEntity.parts ? 'B_SPLINE_SURFACE' : baseEntity.type}`);
+            if (!base) throw new StepUnsupported(e.type, sentences(say('step-why.of-a', { entity: baseEntity.parts ? 'B_SPLINE_SURFACE' : baseEntity.type })));
             const tol = STEP_OFFSET_FIT_REL * netSize(base.raw), aim = baseEntity.type === 'SURFACE_OF_LINEAR_EXTRUSION' ? STEP_OFFSET_AIM_REL * netSize(base.raw) : tol;
-            const { surface, error } = offsetNurbs(base.raw, this.g.num(e.args[2]) * this.g.scale, tol, aim);
-            if (!(error <= tol)) throw new StepUnsupported(e.type, `not fitted within ${tol.toExponential(2)} (${error.toExponential(2)})`);
+            const { surface, error } = keptOffsetNurbs(this.g, e.id, base.raw, this.g.num(e.args[2]) * this.g.scale, tol, aim);
+            if (!(error <= tol)) throw new StepUnsupported(e.type, sentences(say('step-why.not-fitted', { tolerance: tol, error })));
             return { raw: surface, form: base.form };
         }
         if (e.type !== 'SURFACE_OF_LINEAR_EXTRUSION' && e.type !== 'SURFACE_OF_REVOLUTION') return null;
@@ -358,15 +359,15 @@ export class StepBrep {
         // A circle or ellipse is held as its rational quadratic, four quarters from its x axis; its parameter in the
         // face's curves is the (eccentric) angle, mapped onto the quarters' (as a revolution's angle is).
         const conic = type === 'CIRCLE' || type === 'ELLIPSE';
-        if (!c || (type !== 'B_SPLINE_CURVE' && type !== 'POLYLINE' && !(conic && e.type === 'SURFACE_OF_LINEAR_EXTRUSION'))) throw new StepUnsupported(e.type, `of a ${type}`);
-        if (c.degree > MAX_IMPORT_DEGREE) throw new StepUnsupported(e.type, `of a curve of degree ${c.degree}, above the ${MAX_IMPORT_DEGREE} the kernel holds`);
+        if (!c || (type !== 'B_SPLINE_CURVE' && type !== 'POLYLINE' && !(conic && e.type === 'SURFACE_OF_LINEAR_EXTRUSION'))) throw new StepUnsupported(e.type, sentences(say('step-why.of-a', { entity: type })));
+        if (c.degree > MAX_IMPORT_DEGREE) throw new StepUnsupported(e.type, sentences(say('step-why.curve-degree-above', { degree: c.degree, max: MAX_IMPORT_DEGREE })));
         const n = c.controls.length;
         if (e.type === 'SURFACE_OF_LINEAR_EXTRUSION') {
             // σ(u, v) = C(u) + v·V.
             const vect = this.g.entity(e.args[2], 'VECTOR');
             const V = vec.mul(this.g.direction(vect.args[1]), this.g.num(vect.args[2]) * this.g.scale);
             const vv = vec.dot(V, V);
-            if (!(vv > 0)) throw new StepUnsupported(e.type, 'of no direction');
+            if (!(vv > 0)) throw new StepUnsupported(e.type, sentences(say('step-why.no-direction')));
             const along = (p: Vec3) => vec.dot(p, V) / vv;
             const pts = bounds.flatMap((b) => this.loopPoints(this.loop(b))).map(along);
             const cs = c.controls.map(along);
@@ -446,11 +447,11 @@ export class StepBrep {
             flip = turned !== !bool(f.args[3]);
             f = this.g.entity(f.args[2], 'face');
         }
-        if (f.type !== 'FACE_SURFACE' && f.type !== 'ADVANCED_FACE') throw new StepUnsupported(f.type, 'face type not read');
+        if (f.type !== 'FACE_SURFACE' && f.type !== 'ADVANCED_FACE') throw new StepUnsupported(f.type, sentences(say('step-why.face-type-not-read')));
         const sense = bool(f.args[3]) !== flip;
         const surface = this.g.entity(f.args[2], 'surface');
         const bounds = listOf(f.args[1]).map((b) => this.g.entity(b, 'bound'));
-        if (bounds.length === 0) throw new StepUnsupported(f.type, 'a face with no loop');
+        if (bounds.length === 0) throw new StepUnsupported(f.type, sentences(say('step-why.face-no-loop')));
         let vertexLoops = bounds.filter((b) => this.g.entity(b.args[1], 'loop').type === 'VERTEX_LOOP');
         let revolved = surface.type === 'PLANE' ? null : revolvedSurface(this.g, surface, this.radiansPer);
         // A B-spline surface (S3), bare or as a RECTANGULAR_TRIMMED_SURFACE of one (the face's loops bound it).
@@ -477,7 +478,7 @@ export class StepBrep {
                 this.curvedFaces++;
                 return;
             }
-            throw new StepUnsupported('VERTEX_LOOP', `on a ${raw ? splineType : surface.type}`);
+            throw new StepUnsupported('VERTEX_LOOP', sentences(say('step-why.vertex-loop-on', { entity: raw ? splineType : surface.type })));
         }
         // Loops as the face runs them (counter-clockwise about its normal), outer marked where the file marks it.
         const loops = bounds.filter((b) => !vertexLoops.includes(b)).map((b) => ({ outer: b.type === 'FACE_OUTER_BOUND', trims: this.loop(b) }))
@@ -504,7 +505,7 @@ export class StepBrep {
             // the seam, and the point left out. The rim must stay within a quarter turn of it.
             const around = !cap && apex !== null && revolved.type === 'SPHERICAL_SURFACE' ? sphereAroundPoint(revolved, this.vertices[apex], loops[0].trims.flatMap((t) => this.samples(t, revolved!)).map((q) => q.p), this.measuredTol()) : null;
             if (around) { revolved = around; vertexLoops = []; }
-            else if (!cap && apexLoop) throw new StepUnsupported('VERTEX_LOOP', `on a ${revolved.type}, not at its apex or pole`);
+            else if (!cap && apexLoop) throw new StepUnsupported('VERTEX_LOOP', sentences(say('step-why.vertex-loop-not-apex', { entity: revolved.type })));
         }
         // A flat one is a plane: the face is flat, as a PLANE's is.
         const flat = raw ? flatNormal(raw, this.poleTol()) : null;
@@ -709,7 +710,7 @@ export class StepBrep {
             for (const l of face.loops) for (const run of l.samples) for (const q of run) {
                 const { rho } = s.local(q.p), z = vec.dot(vec.sub(q.p, s.frame.o), s.frame.z);
                 const d = md.kind === 'line' ? Math.abs(rho - md.r0 - md.slope * z) / Math.hypot(1, md.slope) : Math.abs(Math.hypot(rho - md.rc, z) - md.a); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
-                if (d > cap) throw new StepUnsupported(s.type, `an edge ${d.toExponential(2)} off its face's surface`);
+                if (d > cap) throw new StepUnsupported(s.type, sentences(say('step-why.edge-off-surface', { distance: d })));
                 this.offTol = Math.max(this.offTol, d);
             }
         }
@@ -782,7 +783,7 @@ export class StepBrep {
             tol: this.shellTol(), fitTol, exactFlatEdges: true, stopped,
         });
         if (!assembled) {
-            const err = new StepUnsupported('shell', 'its faces did not assemble into one shell');
+            const err = new StepUnsupported('shell', sentences(say('step-why.faces-not-one-shell')));
             if (stopped.face !== undefined) err.face = this.refAt.get(stopped.face);
             throw err;
         }
@@ -1227,14 +1228,14 @@ export class StepBrep {
         const wrapped = Math.max(tHi - tLo, bHi - bLo) > TWO_PI + angTol;
         const closedU = wrapped || tHi - tLo >= TWO_PI - angTol || bHi - bLo >= TWO_PI - angTol;
         if (closedU) [tLo, tHi] = [Math.min(tLo, bLo), Math.min(tLo, bLo) + TWO_PI];
-        if (!(tHi - tLo > angTol)) throw new StepUnsupported(s.type, 'a face of no width');
+        if (!(tHi - tLo > angTol)) throw new StepUnsupported(s.type, sentences(say('step-why.face-no-width')));
         // The meridian's extent: a sphere's to its poles exactly, a torus's tube all the way round when it closes.
         if (s.meridian.kind === 'circle' && s.meridian.rc === 0) { mHi = mHi > Math.PI / 2 - mTol ? Math.PI / 2 : mHi; mLo = mLo < -Math.PI / 2 + mTol ? -Math.PI / 2 : mLo; }
         const closedV = s.periodicM && mHi - mLo >= TWO_PI - mTol;
         // A face round the tube whose loops are not tube circles at the seam's `m`: its trims cut where they cross it ({@link fitTrim}).
         const wrappedM = closedV && mHi - mLo > TWO_PI + mTol, wrap: [number | undefined, number | undefined] = [wrapped ? tLo : undefined, wrappedM ? mLo : undefined];
         if (closedV) mHi = mLo + TWO_PI;
-        if (!(mHi - mLo > mTol)) throw new StepUnsupported(s.type, 'a face of no height');
+        if (!(mHi - mLo > mTol)) throw new StepUnsupported(s.type, sentences(say('step-why.face-no-height')));
         // A trim off the parameter lines can bulge past its samples: the form then reaches a little beyond the face.
         if (offIso) {
             if (!closedU) {
@@ -1317,8 +1318,8 @@ export class StepBrep {
     private splineInput(face: SplineFace, fitTol: number): Partial<ShellFaceInput> {
         const type = face.type;
         const nurbs = toClampedExact(face.raw);
-        if (Math.max(face.raw.degreeU, face.raw.degreeV) > MAX_IMPORT_DEGREE) throw new StepUnsupported(type, `of degree ${Math.max(face.raw.degreeU, face.raw.degreeV)}, above the ${MAX_IMPORT_DEGREE} the kernel holds`);
-        if (!nurbs || nurbsSurfaceProblem(nurbs)) throw new StepUnsupported(type, 'a NURBS form that is not valid');
+        if (Math.max(face.raw.degreeU, face.raw.degreeV) > MAX_IMPORT_DEGREE) throw new StepUnsupported(type, sentences(say('step-why.degree-above', { degree: Math.max(face.raw.degreeU, face.raw.degreeV), max: MAX_IMPORT_DEGREE })));
+        if (!nurbs || nurbsSurfaceProblem(nurbs)) throw new StepUnsupported(type, sentences(say('step-why.nurbs-form-not-valid')));
         const [u0, u1, v0, v1] = nurbsDomain(nurbs);
         const gapU = STEP_UV_GAP_REL * (u1 - u0), gapV = STEP_UV_GAP_REL * (v1 - v0);
         const near = this.closureTol(nurbs, fitTol);
@@ -1328,12 +1329,12 @@ export class StepBrep {
         const closedU = all(cv, (j) => dist(ctl(0, j), ctl(cu - 1, j)) <= near);
         const closedV = all(cu, (i) => dist(ctl(i, 0), ctl(i, cv - 1)) <= near);
         // A side that is one point: on a v-side (j fixed) the kernel holds it as a pole, its row one point exactly.
-        if ([0, cu - 1].some((i) => all(cv, (j) => dist(ctl(i, j), ctl(i, 0)) <= near))) throw new StepUnsupported(type, 'a pole on a u-side');
+        if ([0, cu - 1].some((i) => all(cv, (j) => dist(ctl(i, j), ctl(i, 0)) <= near))) throw new StepUnsupported(type, sentences(say('step-why.pole-u-side')));
         const poleV: boolean[] = [0, cv - 1].map((j) => all(cu, (i) => dist(ctl(i, j), ctl(0, j)) <= near));
         [0, cv - 1].forEach((j, k) => { if (poleV[k]) for (let i = 1; i < cu; i++) nurbs.controls[i * cv + j] = ctl(0, j); });
         const at = (u: number, v: number) => nurbsSurfacePoint(nurbs, u, v);
         if (face.whole) {
-            if (!closedU || !poleV[0] || !poleV[1]) throw new StepUnsupported('VERTEX_LOOP', `on a ${type} that is not closed round with a pole at each end`);
+            if (!closedU || !poleV[0] || !poleV[1]) throw new StepUnsupported('VERTEX_LOOP', sentences(say('step-why.vertex-loop-not-closed', { entity: type })));
             // A seam along u0, from the pole at v0 to the one at v1: the net's first column.
             const col = Array.from({ length: cv }, (_, j) => ctl(0, j));
             const seam = this.curveOf({ degree: nurbs.degreeV, knots: [...nurbs.knotsV], controls: col, weights: col.map((_, j) => nurbs.weights[j]) });
@@ -1411,7 +1412,7 @@ export class StepBrep {
                     trims.push({ edge: -1, rev: false, sv: t.ev, ev: t.ev });
                     cs.push([straight(end, next)]);
                 } else if (dist(at(end[0], end[1]), at(next[0], next[1])) > fitTol) {
-                    throw new StepUnsupported(type, 'trims that do not meet in (u, v)');
+                    throw new StepUnsupported(type, sentences(say('step-why.trims-not-meet')));
                 }
             }
             outLoops.push({ outer: l.outer, trims });
@@ -1623,7 +1624,7 @@ export class StepBrep {
             const p = edgeAt(i / n), prev = w[i - 1];
             let r = invertOn(nurbs, p, prev && inDomain(prev, true), [closedU, closedV]);
             if (r.d > fitTol && i > 0) r = invertOn(nurbs, p, undefined, [closedU, closedV]);
-            if (r.d > this.capTol()) throw new StepUnsupported(type, `an edge ${r.d.toExponential(2)} off its face's surface`);
+            if (r.d > this.capTol()) throw new StepUnsupported(type, sentences(say('step-why.edge-off-surface', { distance: r.d })));
             w.push(prev ? nearest(r.uv, prev) : r.uv);
         } return w; };
         // Dense (a helix winds many turns); on a surface with a pole plain first, dense only where that misses turns (ABC 00062345).
@@ -1656,7 +1657,7 @@ export class StepBrep {
             };
             // Fitted to the edge's projection onto the surface: the edge itself may lie off it, within the fit tolerance.
             const out = fitUvChain(uvAt, (f) => { const q = uvAt(f); return nurbsSurfacePoint(nurbs, q[0], q[1]); }, nurbs, breaks, fitTol, this.fitAim());
-            if (!out) throw new StepUnsupported(type, `a trim that does not fit within ${fitTol.toExponential(2)}`);
+            if (!out) throw new StepUnsupported(type, sentences(say('step-why.trim-not-fit', { tolerance: fitTol })));
             return out;
         });
     }
@@ -1673,7 +1674,7 @@ export class StepBrep {
         walk: readonly [number, number][], breaks: readonly number[], edgeAt: (f: number) => Vec3,
         nurbs: ImportNurbsSurface, closedU: boolean, closedV: boolean, type: string, fitTol: number,
     ): TrimChain {
-        if (closedU === closedV) throw new StepUnsupported(type, 'a trim across the seam of a closed surface with no pcurve');
+        if (closedU === closedV) throw new StepUnsupported(type, sentences(say('step-why.trim-across-seam-closed-surface')));
         const [u0, u1, v0, v1] = nurbsDomain(nurbs);
         const k = closedU ? 0 : 1, lo = closedU ? u0 : v0, per = closedU ? u1 - u0 : v1 - v0;
         const n = walk.length - 1;
@@ -1692,7 +1693,7 @@ export class StepBrep {
         for (let i = 0; i < n; i++) {
             const ca = cell(walk[i][k]), cb = cell(walk[i + 1][k]);
             if (ca === cb) continue;
-            if (Math.abs(ca - cb) !== 1) throw new StepUnsupported(type, 'a trim across the seam of a closed surface with no pcurve');
+            if (Math.abs(ca - cb) !== 1) throw new StepUnsupported(type, sentences(say('step-why.trim-across-seam-closed-surface')));
             const seam = lo + per * Math.max(ca, cb), rising = cb > ca;
             let a = i / n, b = (i + 1) / n;
             for (let it = 0; it < STEP_SEAM_BISECTIONS; it++) {
@@ -1714,7 +1715,7 @@ export class StepBrep {
             };
             const inner = breaks.filter((x) => x > fa && x < fb).map((x) => (x - fa) / (fb - fa));
             const part = fitUvChain(at, (g) => { const q = at(g); return nurbsSurfacePoint(nurbs, q[0], q[1]); }, nurbs, [0, ...inner, 1], fitTol, this.fitAim());
-            if (!part) throw new StepUnsupported(type, `a trim that does not fit within ${fitTol.toExponential(2)}`);
+            if (!part) throw new StepUnsupported(type, sentences(say('step-why.trim-not-fit', { tolerance: fitTol })));
             chain.push(...part);
         }
         return chain;
@@ -1758,14 +1759,13 @@ export class StepBrep {
             };
             const inner = breaks.filter((x) => x > fa && x < fb).map((x) => (x - fa) / (fb - fa));
             const out = fitUvChain(uvAt, onSurface, nurbs, [0, ...inner, 1], fitTol, this.fitAim());
-            if (off > this.capTol()) throw new StepUnsupported(s.type, `an edge ${off.toExponential(2)} off its face's surface`);
-            if (!out) throw new StepUnsupported(s.type, `a trim that does not fit within ${fitTol.toExponential(2)}`);
+            if (off > this.capTol()) throw new StepUnsupported(s.type, sentences(say('step-why.edge-off-surface', { distance: off })));
+            if (!out) throw new StepUnsupported(s.type, sentences(say('step-why.trim-not-fit', { tolerance: fitTol })));
             chain.push(...out);
         }
         return chain;
     }
 }
-
 
 function maxRho(face: CurvedFace): number {
     let r = 0;

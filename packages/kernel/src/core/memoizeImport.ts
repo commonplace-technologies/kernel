@@ -6,7 +6,7 @@
  *
  * It lives here, outside `platform/`, because the kernel's lazy loaders
  * use it too, and the kernel package does not reach the app's platform
- * layer or its demo-build flag (`eslint-rules/kernel-package.mjs`).
+ * layer or its demo-build flag (`scripts/kernel/packages.mjs`).
  */
 /** @internal */
 export function memoizeImport<T>(load: () => Promise<T>): () => Promise<T> {

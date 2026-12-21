@@ -75,7 +75,7 @@ describe('axisStrainUse', () => {
         // A pre-tensioned membrane: sheared, but no direction in compression.
         const membrane = sheet(0.04, 0.04, { stretch: { along: { tension: 0.04, compression: 0 }, across: { tension: 0.04, compression: 0 } } });
         expect(axisStrainUse({ along: 0.02, across: 0.02, shear: 0.002 }, membrane).worst).toBeLessThan(1);
-        const cloth = sheet(0.001, 0.001, { bias: { maxShear: 0.004 } });
+        const cloth = sheet(0.001, 0.001, { bias: { maxShearDegrees: 0.004 * 180 / Math.PI } });
         expect(axisStrainUse(pureShear, cloth).shear).toBeCloseTo(0.5, 12);
     });
 

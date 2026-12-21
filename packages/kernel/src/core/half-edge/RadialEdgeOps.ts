@@ -48,7 +48,7 @@ import { pointOnArc } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
-import { ccw, edgeFrame, firstCrossingAlongEdge, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
+import { ccw, edgeFrame, firstCrossingAlongEdge, joinScale, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
 import { joinLineCopies } from './SlitCopies';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
@@ -58,6 +58,7 @@ import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
 import { outgoingEdgeDirection } from './FanGeometry';
 import { linkEdgePairAtVertex, resortFan, resortVertexRingByScan } from './VertexFanSort';
+import { rejoinWireEnds } from './CarriedWireEnds';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkNext } from './LinkSplice';
 
@@ -552,7 +553,7 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     const A = tt.vertex, B = target.vertex;
     const U0 = ut.vertex, U1 = use.vertex; // use runs U0 → U1
     const frame = edgeFrame(mesh, target);
-    const scale = frame?.scale ?? Math.max(1, A.position.length());
+    const scale = frame?.scale ?? joinScale(0, A.position);
     const tol = TOLERANCES.radialJoinRel * scale;
     const selfLoop = A === B;
     if (selfLoop !== (U0 === U1)) throw new EdgeUseRejection('not-coincident', 'one is a self-loop and the other is not');
@@ -1810,12 +1811,11 @@ export function splitAttachedSheets(mesh: HalfEdgeMesh): AttachedSheetSplit {
 }
 
 /**
- * ADR-110 Q6 — carry the open geometry of the operands onto a Boolean's
- * result: each part is added as it is (ids kept), and each sheet edge
- * that was a use of a shell's edge is joined again ({@link addEdgeUse})
- * where the result has an edge between the same two points (its curve
- * coinciding). A sheet edge with no such edge (the Boolean cut it away,
- * or split it) stays a free edge of its sheet. Never refuses.
+ * ADR-110 Q6 — carry the open geometry of the operands onto a Boolean's result:
+ * each part is added as it is (ids kept), each sheet edge that was a use of a
+ * shell's edge is joined again ({@link addEdgeUse}) where the result has an edge
+ * between the same two points (its curve coinciding), and each wire from a shell's
+ * corner goes back to it ({@link rejoinWireEnds}). A sheet edge with no such edge (cut or split) stays free. Never refuses.
  *
  * @internal
  */
@@ -1826,7 +1826,7 @@ export function carryAttachedSheets(
     const sheets = parts.map((p) => p.sheets).filter((m): m is HalfEdgeMesh => !!m);
     if (sheets.length === 0) return { mesh: result, attached: 0, loose: 0 };
     const resultHalves = [...result.halfEdges.keys()];
-    const mesh = meshUnionOfParts(result, sheets);
+    const renamed = new Map<string, string>(), mesh = meshUnionOfParts(result, sheets, renamed);
     const targets = resultHalves.map((id) => mesh.halfEdges.get(id)).filter((h): h is HalfEdge => !!h && !!h.twin);
     let attached = 0, loose = 0;
     for (const part of parts) {
@@ -1855,7 +1855,7 @@ export function carryAttachedSheets(
             }
         }
     }
-    return { mesh, attached, loose };
+    return { mesh: rejoinWireEnds(mesh, renamed), attached, loose };
 }
 
 // ---------------------------------------------------------------------------
@@ -2103,7 +2103,7 @@ export function joinRecordedUse(mesh: HalfEdgeMesh, c: HalfEdge): boolean {
     if (s.face === c.face || s.face === c.twin.face || s.twin.face === c.face || s.twin.face === c.twin.face) return false;
     const A = s.twin.vertex, B = s.vertex;
     const p = c.twin.vertex.position.clone(), q = c.vertex.position.clone();
-    const scale = Math.max(1, A.position.length(), B.position.length(), A.position.distanceTo(B.position));
+    const scale = joinScale(A.position.distanceTo(B.position), A.position, B.position);
     const tol = TOLERANCES.radialJoinRel * scale;
     const len = A.position.distanceTo(B.position);
     const tp = along(A.position, B.position, p, tol);

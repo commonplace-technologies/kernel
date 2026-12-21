@@ -2,7 +2,7 @@
  * A part whose JSON writes its edges' surfaces once (`curveGrids`, a part
  * with large B-spline faces) and the paths that build or replay a mesh's
  * JSON from the change journal. A checkpoint patched from such a JSON kept
- * its records' `gridRef`s and lost the table, so the Modeler's checkpoint
+ * its records' `gridRef`s and lost the table, so a host's checkpoint
  * shadow read "curveGrids differs", and an undo or a speculative edit's
  * rollback read every shared surface as missing (ABC 00068663, ABC 0007
  * 00070148), and the restore that read the checkpoint without looking
@@ -18,6 +18,7 @@ import { insertionSerial } from './KernelJournal';
 import { markRestorePoint, restoreFromSnapshot } from './RestoreInPlace';
 import './JournalRestore';
 import type { PatchIntersectionCurve } from './EdgeCurve';
+import { SnapshotCommand } from '../commands/MeshCommands';
 
 type Json = Record<string, unknown> & { halfEdges: { id: string }[] };
 
@@ -117,4 +118,19 @@ describe('the journal on a part that shares its edges\' surfaces (curveGrids)', 
         expect(() => restoreFromSnapshot(mesh, snapshot)).not.toThrow();
         expect(mesh.toJSON()).toEqual(snapshot);
     });
+
+    it('keeps the table when a step reads its records into its after-state again, so an undo back to it reads the same surfaces', () => {
+        // A push's records read again after it (the carrier pass) dropped
+        // `curveGrids`; the imprint that followed was refused and put back
+        // to that state, and every shared surface read as missing (ABC 0007 00073794).
+        const mesh = wire(80, 1000);
+        const step = new SnapshotCommand(mesh, () => { [...mesh.vertices.values()][3].position.z += 0.25; }, 'Move');
+        step.execute();
+        const after = gridsOf(mesh);
+        expect(step.refreshRecords()).toBe(true);
+        const later = new SnapshotCommand(mesh, () => { [...mesh.vertices.values()][5].position.z += 0.25; }, 'Later');
+        later.execute();
+        later.undo();
+        expect(gridsOf(mesh)).toBe(after);
+    }, 20_000);
 });

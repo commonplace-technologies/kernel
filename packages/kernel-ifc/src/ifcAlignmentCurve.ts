@@ -21,7 +21,7 @@
  * segment's (or the curve's end point's) in step with it.
  * @internal
  */
-import { CivilRefusal } from '@commonplace-technologies/kernel/step-support';
+import { CivilRefusal, headingRadians, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { makeSegment, type Measure, type Segment } from '@commonplace-technologies/kernel/step-support';
 import { makeParent, type ParentSpec, type Placement2 } from '@commonplace-technologies/kernel/step-support';
 import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
@@ -121,19 +121,19 @@ export class IfcAlignmentCurves {
             case 'IFCGRADIENTCURVE': {
                 // (Segments, SelfIntersect, BaseCurve, EndPoint)
                 const base = this.curve(this.g.entity(e.args[2], e.type));
-                if (base.graded) throw new IfcUnsupported(e.type, 'a gradient curve over a graded curve');
+                if (base.graded) throw new IfcUnsupported(e.type, sentences(say('ifc-why.gradient-curve-over-graded-curve')));
                 return withProfile(e.type, base, this.gradient(e), null);
             }
             case 'IFCSEGMENTEDREFERENCECURVE': {
                 // (Segments, SelfIntersect, BaseCurve, EndPoint)
                 const base = this.g.entity(e.args[2], e.type);
-                if (base.type !== 'IFCGRADIENTCURVE') throw new IfcUnsupported(e.type, 'a segmented reference curve not over a gradient curve');
+                if (base.type !== 'IFCGRADIENTCURVE') throw new IfcUnsupported(e.type, sentences(say('ifc-why.segmented-reference-curve-not-over')));
                 const plan = this.curve(this.g.entity(base.args[2], base.type));
                 return withProfile(e.type, plan, this.gradient(base), this.cant(e));
             }
             default:
                 if (this.other && !(e.type === 'IFCCOMPOSITECURVE')) return pathCurve(e.type, this.other(e));
-                throw new IfcUnsupported(e.type, 'this curve kind is not read yet as an alignment curve');
+                throw new IfcUnsupported(e.type, sentences(say('ifc-why.curve-kind-not-read')));
         }
     }
 
@@ -143,14 +143,14 @@ export class IfcAlignmentCurves {
         let from = 0, prevTransition = '';
         for (const v of listOf(e.args[0])) {
             const s = this.g.entity(v, e.type);
-            if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, 'expected a curve segment');
+            if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, sentences(say('ifc-why.expected-curve-segment')));
             const before = out.length ? { segment: out[out.length - 1].segment, transition: prevTransition } : undefined;
             const segment = this.segment(s, before);
             prevTransition = s.args[0]?.k === 'enum' ? s.args[0].v : '';
             out.push({ from, length: segment.length, segment });
             from += segment.length;
         }
-        if (!out.length) throw new IfcUnsupported(e.type, 'an alignment curve with no segments');
+        if (!out.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.alignment-curve-no-segments')));
         return out;
     }
 
@@ -159,28 +159,28 @@ export class IfcAlignmentCurves {
         const out: ProfilePiece[] = [];
         for (const v of listOf(e.args[0])) {
             const s = this.g.entity(v, e.type);
-            if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, 'expected a curve segment');
+            if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, sentences(say('ifc-why.expected-curve-segment')));
             const seg = this.segment(s);
             const a = seg.at(0), b = seg.at(seg.length);
-            if (!forwardThroughout(seg)) throw new IfcUnsupported(e.type, 'a gradient segment that runs backward or straight up');
+            if (!forwardThroughout(seg)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.gradient-segment-runs-backward-straight')));
             const u0 = a.point[0], span = b.point[0] - u0;
             out.push({
                 from: u0, span,
                 at: (u) => {
                     // The length along the segment at which it reaches distance `u`: Newton–Raphson iteration (x′ = cos heading > 0).
-                    let d = Math.min(Math.max(0, (u - u0) / Math.cos(a.heading)), seg.length);
+                    let d = Math.min(Math.max(0, (u - u0) / Math.cos(headingRadians(a))), seg.length);
                     for (let i = 0; i < 50; i++) {
                         const w = seg.at(d);
-                        const step = (w.point[0] - u) / Math.cos(w.heading);
+                        const step = (w.point[0] - u) / Math.cos(headingRadians(w));
                         d -= step;
                         if (Math.abs(step) <= RESOLUTION_REL * Math.max(1, Math.abs(d))) break;
                     }
                     const w = seg.at(d);
-                    return { z: w.point[1], slope: Math.tan(w.heading), roll: 0 };
+                    return { z: w.point[1], slope: Math.tan(headingRadians(w)), roll: 0 };
                 },
             });
         }
-        if (!out.length) throw new IfcUnsupported(e.type, 'a gradient curve with no segments');
+        if (!out.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.gradient-curve-no-segments')));
         return out;
     }
 
@@ -192,7 +192,7 @@ export class IfcAlignmentCurves {
     private cant(e: StepEntity): ProfilePiece[] {
         const segs = listOf(e.args[0]).map((v) => this.g.entity(v, e.type));
         const placements = segs.map((s) => {
-            if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, 'expected a curve segment');
+            if (s.type !== 'IFCCURVESEGMENT') throw new IfcUnsupported(s.type, sentences(say('ifc-why.expected-curve-segment')));
             return this.cantPlacement(this.g.entity(s.args[1], s.type));
         });
         const endPoint = this.g.maybe(e.args[3]);
@@ -220,7 +220,7 @@ export class IfcAlignmentCurves {
                 },
             });
         });
-        if (!out.length) throw new IfcUnsupported(e.type, 'a segmented reference curve with no segments');
+        if (!out.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.segmented-reference-curve-no-segments')));
         return out;
     }
 
@@ -229,7 +229,7 @@ export class IfcAlignmentCurves {
         const o = this.g.point(pl.args[0]);
         // Placed in 2D: its location only, level (a 2D placement carries no roll).
         if (pl.type === 'IFCAXIS2PLACEMENT2D') return { x: o[0], y: o[1], roll: 0 };
-        if (pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, 'expected an axis placement');
+        if (pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, sentences(say('ifc-why.expected-axis-placement')));
         const axis = this.g.maybe(pl.args[1]) ? unit(this.g.direction(pl.args[1]), pl.type) : [0, 0, 1];
         // IfcOpenShell: the cross slope angle from the horizontal to the left is atan2(Axis.z, Axis.y), π/2 when level.
         return { x: o[0], y: o[1], roll: Math.atan2(axis[2], axis[1]) - Math.PI / 2 };
@@ -249,9 +249,9 @@ export class IfcAlignmentCurves {
         const pl = g.entity(e.args[1], e.type);
         const o = g.point(pl.args[0]);
         const k = pl.type === 'IFCAXIS2PLACEMENT3D' ? 2 : 1;
-        if (pl.type !== 'IFCAXIS2PLACEMENT2D' && pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, 'expected an axis placement');
+        if (pl.type !== 'IFCAXIS2PLACEMENT2D' && pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, sentences(say('ifc-why.expected-axis-placement')));
         const x = g.maybe(pl.args[k]) ? g.direction(pl.args[k]) : [1, 0, 0];
-        if (!(hypot2(x[0], x[1]) > RESOLUTION_REL)) throw new IfcUnsupported(pl.type, 'a segment direction with no length in the plane');
+        if (!(hypot2(x[0], x[1]) > RESOLUTION_REL)) throw new IfcUnsupported(pl.type, sentences(say('ifc-why.segment-direction-no-length-plane')));
         const placement: Placement2 = { location: [o[0], o[1]], direction: Math.atan2(x[1], x[0]) };
         const segmentLength = this.measure(e.args[3], spec, e.type);
         const segmentStart = num(e.args[2]) === null && before?.transition === 'CONTSAMEGRADIENTSAMECURVATURE' ? this.startFrom(before.segment, spec, segmentLength, e.type) : this.measure(e.args[2], spec, e.type);
@@ -261,7 +261,7 @@ export class IfcAlignmentCurves {
     /** The start on `spec` where its curvature along the segment's run is the curvature `before` ends with. */
     private startFrom(before: Segment, spec: ParentSpec, segmentLength: Measure, what: string): Measure {
         const raw = 'length' in segmentLength ? segmentLength.length : segmentLength.parameter;
-        if (!('length' in segmentLength) || !(Math.abs(raw) > 0)) throw new IfcUnsupported(what, 'a segment without a start, of a length given as a parameter value');
+        if (!('length' in segmentLength) || !(Math.abs(raw) > 0)) throw new IfcUnsupported(what, sentences(say('ifc-why.segment-without-start-length-given')));
         const parent = makeParent(spec, Math.abs(raw), this.g.radians);
         const sense = raw < 0 ? -1 : 1;
         const want = before.at(before.length).curvature;
@@ -279,7 +279,7 @@ export class IfcAlignmentCurves {
                 if (Math.abs(step) <= RESOLUTION_REL * Math.max(scale, Math.abs(s))) break;
             }
             // Matched within the resolution: the turn the miss would make over the segment's length.
-            if (!(Math.abs(sense * parent.curvature(s) - want) * scale <= RESOLUTION_REL * Math.max(1, Math.abs(want) * scale))) throw new IfcUnsupported(what, 'a segment without a start, whose curvature never meets the segment before it');
+            if (!(Math.abs(sense * parent.curvature(s) - want) * scale <= RESOLUTION_REL * Math.max(1, Math.abs(want) * scale))) throw new IfcUnsupported(what, sentences(say('ifc-why.segment-without-start-whose-curvature')));
         }
         this.inferredStarts++;
         return { kind: 'length', length: s };
@@ -288,7 +288,7 @@ export class IfcAlignmentCurves {
     /** A segment's start or length: a length (in the IR's units) or a parameter value (a spiral's is its arc length, so scaled too). */
     private measure(v: StepValue | undefined, spec: ParentSpec, what: string): Measure {
         const x = num(v);
-        if (x === null) throw new IfcUnsupported(what, 'a segment without a start or length');
+        if (x === null) throw new IfcUnsupported(what, sentences(say('ifc-why.segment-without-start-length')));
         if (v?.k === 'typed' && v.type === 'IFCPARAMETERVALUE') {
             const arcParam = spec.kind !== 'line' && spec.kind !== 'circle' && spec.kind !== 'polynomialCurve';
             return { kind: 'parameter', parameter: arcParam ? x * this.g.scale : x };
@@ -304,7 +304,7 @@ export class IfcAlignmentCurves {
             if (!pos) return undefined;
             if (pos.type === 'IFCAXIS2PLACEMENT3D') {
                 const z = g.maybe(pos.args[1]) ? unit(g.direction(pos.args[1]), pos.type) : [0, 0, 1];
-                if (Math.abs(z[2] - 1) > RESOLUTION_REL) throw new IfcUnsupported(pos.type, 'a parent curve placed out of its plane');
+                if (Math.abs(z[2] - 1) > RESOLUTION_REL) throw new IfcUnsupported(pos.type, sentences(say('ifc-why.parent-curve-placed-out-plane')));
             }
             const o = g.point(pos.args[0]);
             const xr = g.maybe(pos.args[pos.type === 'IFCAXIS2PLACEMENT3D' ? 2 : 1]) ? g.direction(pos.args[pos.type === 'IFCAXIS2PLACEMENT3D' ? 2 : 1]) : [1, 0, 0];
@@ -341,12 +341,12 @@ export class IfcAlignmentCurves {
                 return { kind: 'sineSpiral', position: position(a[0]), sineTerm: (num(a[1]) ?? NaN) * sc, linearTerm: len(a[2]), constantTerm: len(a[3]) };
             case 'IFCPOLYNOMIALCURVE': {
                 // (Position, CoefficientsX, CoefficientsY, CoefficientsZ)
-                if (listOf(a[3]).some((v) => (num(v) ?? 0) !== 0)) throw new IfcUnsupported(e.type, 'a polynomial curve out of its plane');
+                if (listOf(a[3]).some((v) => (num(v) ?? 0) !== 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.polynomial-curve-out-plane')));
                 const cs = (v: StepValue | undefined) => listOf(v).map((x) => (num(x) ?? NaN) * sc);
                 return { kind: 'polynomialCurve', position: position(a[0]), coefficientsX: cs(a[1]), coefficientsY: cs(a[2]) };
             }
             default:
-                throw new IfcUnsupported(e.type, 'this curve kind is not read yet as the parent of a curve segment');
+                throw new IfcUnsupported(e.type, sentences(say('ifc-why.curve-kind-not-read-2')));
         }
     }
 }
@@ -367,7 +367,7 @@ function flatCurve(what: string, plan: PlanPiece[]): AlignmentCurve {
         frame: (u, after) => {
             const piece = pieceAt(plan, (p) => p.length, u, after);
             const q = piece.segment.at(Math.min(Math.max(0, u - piece.from), piece.length));
-            const c = Math.cos(q.heading), s = Math.sin(q.heading);
+            const c = Math.cos(headingRadians(q)), s = Math.sin(headingRadians(q));
             return { p: [q.point[0], q.point[1], 0], t: [c, s, 0], left: [-s, c, 0], up: [0, 0, 1] };
         },
     };
@@ -384,7 +384,7 @@ function withProfile(what: string, plan: AlignmentCurve, profile: ProfilePiece[]
     const [p0, p1] = covers(profile);
     const [c0, c1] = cant ? covers(cant) : [-Infinity, Infinity];
     const start = Math.max(plan.start, p0, c0), end = Math.min(plan.end, p1, c1);
-    if (!(end > start)) throw new IfcUnsupported(what, 'a profile or cant that does not overlap its plan');
+    if (!(end > start)) throw new IfcUnsupported(what, sentences(say('ifc-why.profile-cant-does-not-overlap')));
     const breaks = [...new Set([...plan.breaks, ...profile.map((p) => p.from), ...(cant ?? []).map((p) => p.from), start, end])].filter((b) => b >= start && b <= end).sort((a, b) => a - b);
     return {
         what, plan: plan.plan, graded: true, start, end, breaks,
@@ -413,7 +413,7 @@ const pieceLength = (p: PathPiece3): number => (p.arc ? Math.abs(p.arc.sweep) * 
  * @internal
  */
 function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
-    if (path.some((p) => p.bezier)) throw new IfcUnsupported(what, 'a curve of Bézier pieces as a directrix');
+    if (path.some((p) => p.bezier)) throw new IfcUnsupported(what, sentences(say('ifc-why.curve-b-zier-pieces-directrix')));
     const pieces: { from: number; length: number; p: PathPiece3 }[] = [];
     let from = 0;
     for (const p of path) {
@@ -422,7 +422,7 @@ function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
         pieces.push({ from, length: l, p });
         from += l;
     }
-    if (!pieces.length) throw new IfcUnsupported(what, 'a curve of no length');
+    if (!pieces.length) throw new IfcUnsupported(what, sentences(say('ifc-why.curve-no-length')));
     const graded = path.some((p) => [p.from, p.to, ...(p.arc ? [p.arc.center] : [])].some((q) => q[2] !== path[0].from[2])) || path.some((p) => p.arc && Math.abs(Math.abs(p.arc.normal[2]) - 1) > RESOLUTION_REL);
     return {
         what, plan: [], graded, start: 0, end: from, path,
@@ -444,7 +444,7 @@ function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
                 at = [p.from[0] + t[0] * s, p.from[1] + t[1] * s, p.from[2] + t[2] * s];
             }
             const h = hypot2(t[0], t[1]);
-            if (!(h > RESOLUTION_REL)) throw new IfcUnsupported(what, 'a curve that runs straight up');
+            if (!(h > RESOLUTION_REL)) throw new IfcUnsupported(what, sentences(say('ifc-why.curve-runs-straight-up')));
             const left: V3 = [-t[1] / h, t[0] / h, 0];
             return { p: at, t, left, up: cross(t, left) };
         },
@@ -464,13 +464,13 @@ function forwardThroughout(seg: Segment): boolean {
         if (!ok(h0) || !ok(h1)) return false;
         if (Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) <= Math.PI / 8) return true;
         if (--budget < 0) return false;
-        const m = (s0 + s1) / 2, hm = seg.at(m).heading;
+        const m = (s0 + s1) / 2, hm = headingRadians(seg.at(m));
         return check(s0, h0, m, hm) && check(m, hm, s1, h1);
     };
     const n = 16;
-    let prev = seg.at(0).heading;
+    let prev = headingRadians(seg.at(0));
     for (let i = 1; i <= n; i++) {
-        const s = (seg.length * i) / n, h = seg.at(s).heading;
+        const s = (seg.length * i) / n, h = headingRadians(seg.at(s));
         if (!check((seg.length * (i - 1)) / n, prev, s, h)) return false;
         prev = h;
     }

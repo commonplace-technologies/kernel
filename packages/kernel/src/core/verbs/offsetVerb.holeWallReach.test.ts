@@ -164,11 +164,11 @@ describe('a round boss pulled out past a wall beside it', () => {
     it('grows into the wall and joins it, exactly', async () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
-        await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]] }, height: 1 });
+        await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]] }, height: 1 });
         const fin = new HalfEdgeMesh();
-        await draw.cuboid(meshVerbContext(fin), { base: { shape: 'rectangle', corners: [[7, 0, 1], [8, 0, 1], [8, 10, 1], [7, 10, 1]] }, height: 3 });
+        await draw.cuboid(meshVerbContext(fin), { base: { kind: 'rectangle', corners: [[7, 0, 1], [8, 0, 1], [8, 10, 1], [7, 10, 1]] }, height: 3 });
         const post = new HalfEdgeMesh();
-        await draw.cuboid(meshVerbContext(post), { base: { shape: 'sector', center: [5, 5, 1], rim: [6, 5, 1], normal: [0, 0, 1], sweep: 2 * Math.PI }, height: 3 });
+        await draw.cuboid(meshVerbContext(post), { base: { kind: 'sector', center: [5, 5, 1], rim: [6, 5, 1], normal: [0, 0, 1], sweepDegrees: 360 }, height: 3 });
         expect((await unite(ctx, { other: fin })).ok).toBe(true);
         expect((await unite(ctx, { other: post })).ok).toBe(true);
         const wall = [...mesh.faces.values()].find((f) => mesh.getFaceHalfEdges(f).some((h) => h.twin?.face === f))!;

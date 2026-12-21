@@ -7,11 +7,11 @@
  * case, seed 1.
  *
  * - A cylinder inside another touching it along a line (`bfuse_complex`
- *   J1): the difference touches itself along the line (ADR-034), and is
- *   refused. The join after the sew finds the touching edges' ends by
- *   exact position; at the origin the two imprints of one end were 1e-15
- *   apart (a wall read at a half turn), so the difference was answered as
- *   two coincident edges and refused only once moved.
+ *   J1): the difference touches itself along the line, and is built so,
+ *   nothing shared there (decided 2026-12-20). The join after the sew
+ *   finds the touching edges' ends by exact position; at the origin the
+ *   two imprints of one end were 1e-15 apart (a wall read at a half turn),
+ *   so the difference was answered one way here and another once moved.
  * - A cylinder inside another, their axes square, touching its wall at
  *   one point (`bopcommon_simple` ZE7, turned only): they meet in a figure
  *   of eight, split at its double point. The two passes' nearest points
@@ -90,7 +90,7 @@ const MOTION = {
  */
 async function operands(name: string, m: Matrix4 | null): Promise<[HalfEdgeMesh, HalfEdgeMesh]> {
     const read = await readStepBodies(new Uint8Array(readFileSync(join(__dirname, `ExactBoolean.rigidMotion.${name}.step`))));
-    if (!read.ok) throw new Error(`the file did not read: ${read.code}`);
+    if (!read.ok) throw new Error(`the file did not read: ${read.error.code}`);
     const solids = read.bodies.filter((b) => !b.open).map((b) => meshOf(b.model));
     if (solids.length !== 2) throw new Error(`${solids.length} solids`);
     if (m) for (const s of solids) bakeRigidTransform(s, m);
@@ -111,10 +111,12 @@ const frames = [['at the origin', false], ['turned and moved off it', true]] as 
 
 describe('exact Boolean in any frame: a cylinder inside another, touching it along a line (OCCT bfuse_complex J1)', () => {
     for (const [label, moved] of frames) {
-        it(`${label}: the difference touches itself along the line and is refused`, async () => {
+        // One solid touching itself along the line, nothing shared there (decided 2026-12-20): the large one less the small.
+        it(`${label}: the difference is one solid touching itself along the line`, async () => {
             const [a, b] = await operands('j1', moved ? MOTION.J1 : null);
-            const res = withOperandWeld([a, b], () => exactBoolean(a, b, 'difference'));
-            expect(res.kind === 'refused' ? `${res.stage}:${res.reason}` : res.kind).toBe('sew:touches-itself');
+            // Large: r 10 about z, z ∈ [0, 20]. Small: r 5 about x = 5, z ∈ [10, 30].
+            const want = Math.PI * (100 * 20 - 25 * 10);
+            expect(Math.abs(volumeOf(a, b, 'difference') - want) / want).toBeLessThan(1e-9);
         }, T);
     }
 });

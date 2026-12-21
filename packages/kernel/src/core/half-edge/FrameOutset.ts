@@ -8,13 +8,6 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { faceRegionWires, flatFaceNormal } from './FaceRegion';
 
 /**
- * The refusal shown for `outset-off-face`.
- * @internal
- */
-export const OUTSET_OFF_FACE = 'Frame outset grows a face only across a larger flat face around it: '
-    + 'here the ring would stick out past the edge of the solid as a sheet of no thickness. Push or pull the face instead.';
-
-/**
  * Would an outset of `face` (unit `normal`) leave the surface it lies on?
  * Yes when a face across an edge of its outline does not continue its
  * plane (a solid's side): the ring would be a flange of no thickness
@@ -29,14 +22,6 @@ export function outsetLeavesSurface(mesh: HalfEdgeMesh, face: Face, normal: Vect
         return mesh.computePathNormal(mesh.getFaceVertices(beside)).dot(normal) < 1 - TOLERANCES.sheetParallel;
     });
 }
-
-/**
- * The refusal shown where {@link outsetFrameSide} finds no one place for
- * the ring.
- * @internal
- */
-export const OUTSET_BLOCKED = 'Frame outset builds its ring inside one flat face around the face, or in open space: '
-    + 'here the face is bordered by several faces, or the ring would cross an edge. Push or pull the face instead.';
 
 /**
  * Where a frame outset's ring goes: the far side of the face's outline,

@@ -1,6 +1,7 @@
 /**
- * The size of each step a rigid fold's drive tries, and the watch that
- * stops a drive creeping against a lock (`RigidFoldSolver.drive`).
+ * The size of each step a rigid fold's drive tries, the watch that
+ * stops a drive creeping against a lock (`RigidFoldSolver.drive`), and
+ * the trail a drive stopped at contact backs off along.
  *
  * @module
  */
@@ -16,6 +17,8 @@ const MIN_STEP = FOLD_MIN_STEP;
 const CREEP_WINDOW = 256;
 /** {@link StepSize}: steps taken after a contact before its ceiling lifts by a doubling. */
 const CONTACT_CEILING_LIFT = 4;
+/** {@link DriveTrail}: the accepted steps a drive keeps to back off along. */
+const TRAIL_STEPS = 256;
 
 /**
  * The size of a drive's next step: halved when a step is refused, doubled
@@ -93,5 +96,48 @@ export class CreepWatch {
         this.start.set(delta);
         this.count = 0;
         return moved < this.bar;
+    }
+}
+
+/**
+ * Where a drive stood before each of its last accepted steps
+ * ({@link TRAIL_STEPS} of them), oldest first: the states a drive stopped
+ * at contact backs off along, until the panels clear by the model's
+ * linear tolerance (the contact check itself reads them as meeting only
+ * past `FOLD_CONTACT_REST`).
+ * @internal
+ */
+export class DriveTrail {
+    private states: Float64Array[][] = [];
+
+    /** A drive begins: nothing behind it. */
+    reset(): void {
+        this.states = [];
+    }
+
+    /** The drive took a step from the state `parts` hold (copied). */
+    push(...parts: Float64Array[]): void {
+        this.states.push(parts.map((a) => Float64Array.from(a)));
+        if (this.states.length > TRAIL_STEPS) this.states.shift();
+    }
+
+    /**
+     * Back off from where the drive stopped until `clear` holds: each
+     * state on the trail in turn, newest first, written into `parts`
+     * (the arrays the state was pushed from), then `placed()`. Returns the
+     * clear state found and the one after it that was not (the stop when it
+     * is the newest), for a caller that refines between them; `null` when
+     * no state on the trail is clear (`parts` then hold the oldest tried).
+     */
+    backOff(parts: Float64Array[], placed: () => void, clear: () => boolean): { clear: Float64Array[]; next: Float64Array[] } | null {
+        let next: Float64Array[] = parts.map((a) => Float64Array.from(a));
+        for (let k = this.states.length - 1; k >= 0; k--) {
+            const state = this.states[k];
+            state.forEach((a, i) => parts[i].set(a));
+            placed();
+            if (clear()) return { clear: state, next };
+            next = state;
+        }
+        return null;
     }
 }

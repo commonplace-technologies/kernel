@@ -49,7 +49,7 @@ describe('filletCorner verb', () => {
         const { ctx, mesh } = doc();
         const { a, b } = quad(mesh);
         const before = json(mesh);
-        const r = await filletCornerVerb(ctx, filletCornerParams.parse({
+        const r = await filletCornerVerb(ctx, filletCornerParams.parse({ kind: 'corner',
             firstEdgeId: twin ? a.twin!.id : a.id,
             secondEdgeId: twin ? b.twin!.id : b.id,
             radius: 0.5,
@@ -68,7 +68,7 @@ describe('filletCorner verb', () => {
         expect(near(mesh, new Vector3(0, 0.5, 0))).toBe(true);
         expect(mesh.faces.size).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -78,7 +78,7 @@ describe('filletCorner verb', () => {
         const { ctx, mesh } = doc();
         const a = mesh.makeFaceEdge(mesh.addVertex(new Vector3(-1, 0, 0)), mesh.addVertex(new Vector3(2, 0, 0)));
         const b = mesh.makeFaceEdge(mesh.addVertex(new Vector3(0, -1, 0)), mesh.addVertex(new Vector3(0, 2, 0)));
-        const r = await filletCornerVerb(ctx, {
+        const r = await filletCornerVerb(ctx, { kind: 'corner',
             firstEdgeId: a.id, secondEdgeId: b.id, radius: 0.5,
             firstSide: { x: -1, y: 0, z: 0 }, secondSide: { x: 0, y: -1, z: 0 },
         });
@@ -87,7 +87,7 @@ describe('filletCorner verb', () => {
         if (arc.type !== 'arc') throw new Error('not an arc');
         expect(arc.center.distanceTo(new Vector3(-0.5, -0.5, 0))).toBeLessThan(1e-6);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     it('on two edges of a solid\'s face rounds the solid edge at the corner, as the tool does', async () => {
@@ -98,11 +98,11 @@ describe('filletCorner verb', () => {
         const c = at(0, 0, 4);
         const a = mesh.findHalfEdge(c, at(2, 0, 4)) ?? mesh.findHalfEdge(at(2, 0, 4), c);
         const b = mesh.findHalfEdge(c, at(0, 3, 4)) ?? mesh.findHalfEdge(at(0, 3, 4), c);
-        const r = await filletCornerVerb(ctx, { firstEdgeId: a!.id, secondEdgeId: b!.id, radius: 0.5 });
+        const r = await filletCornerVerb(ctx, { kind: 'corner', firstEdgeId: a!.id, secondEdgeId: b!.id, radius: 0.5 });
         expect(r.ok).toBe(true);
         expect(mesh.faces.get(r.value!.faceId!)?.surface.kind).toBe('ruled');
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     describe('typed refusals leave the mesh and the undo stack alone', () => {
@@ -113,7 +113,7 @@ describe('filletCorner verb', () => {
             const { ctx, mesh } = doc();
             const params = make(mesh);
             const before = json(mesh);
-            const r = await filletCornerVerb(ctx, params);
+            const r = await filletCornerVerb(ctx, { kind: 'corner', ...params });
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe(code);
             expect(json(mesh)).toBe(before);

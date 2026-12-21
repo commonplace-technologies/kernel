@@ -124,7 +124,7 @@ async function profileSolid(sk: Sketch, loops: Loop[], up: number, down: number,
     };
     const faces = q.faceIds().map((id) => ({ id, r: reach(id) })).sort((a, b) => b.r - a.r);
     if (!faces.length) throw new ReplayError('profile: no face');
-    if (faces.length > 1) await must('erase', erase(ctx, { ids: faces.slice(1).map((f) => f.id) }));
+    if (faces.length > 1) await must('erase', erase(ctx, { entityIds: faces.slice(1).map((f) => f.id) }));
     const profile = faces[0].id;
     const normal = q.face(profile)?.normal;
     if (!normal) throw new ReplayError('profile: no normal');

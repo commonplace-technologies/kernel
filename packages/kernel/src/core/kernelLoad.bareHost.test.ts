@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { memberFiles, stripComments } from '../../../../eslint-rules/kernel-package.mjs';
+import { memberFiles, stripComments } from '../../../../scripts/kernel/packages.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
 

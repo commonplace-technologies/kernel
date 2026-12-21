@@ -9,6 +9,7 @@ import './half-edge/CurvedSurfaceBuildersCore';
 import './half-edge/EntityTolerance';
 import './half-edge/PinchedLoopsCore';
 import './half-edge/CoincidentFacesCore';
+import './half-edge/FacesMeetCore';
 import './half-edge/RadialRingCore';
 
 // The arrangement's face sync registers itself as it loads; nothing in

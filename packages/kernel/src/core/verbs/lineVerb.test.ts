@@ -60,7 +60,7 @@ describe('drawPolyline', () => {
         const ops = new Set([...mesh.halfEdges.values()].map((he) => he.lineage?.operationId));
         expect(ops.size).toBe(3);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -76,7 +76,7 @@ describe('drawPolyline', () => {
         expect(mesh.vertices.size).toBe(vertices);
         expect(mesh.faces.size).toBe(faces + 1);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -99,7 +99,7 @@ describe('drawPolyline', () => {
         for (const he of trims) {
             if (isSurfaceTrim(he.curve)) expect(he.curve.hostFaceId).toBe(side.id);
         }
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -111,7 +111,7 @@ describe('drawPolyline', () => {
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('zero-length-segment');
         expect(json(mesh)).toBe(before);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
     });
 
     it('refuses a closed polyline of two points, and a host that is missing or not ruled', async () => {
@@ -131,7 +131,7 @@ describe('drawPolyline', () => {
         const planar = await drawPolyline(ctx, { points: [[0, 0, 1], [0.5, 0.25, 1]], surfaceHostFaceId: flat });
         expect(planar.error?.code).toBe('not-a-ruled-host');
         expect(json(mesh)).toBe(before);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
     });
 
     // DeepCAD corpus (2026-11-11): a free end within a fixed 0.1 of an edge

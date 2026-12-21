@@ -9,7 +9,7 @@ import { loadMesh, saveMesh } from './MeshDocument';
 import { meshVerbContext } from '../kernelApi';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 
-const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
+const base = { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 
 /** The id of the edge from `a` to `b`, by position. */
 function edgeBetween(mesh: HalfEdgeMesh, a: readonly number[], b: readonly number[]): string {

@@ -21,6 +21,7 @@ import { readModelObstacles } from './ModelObstacles';
 import { bendSheet } from './BendPanels';
 import { driveToState, foldStepsOn } from './FoldSequence';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { LINEAR_REL } from '../math/ScaleRelativeTolerance';
 import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
 import { FlexFoldSolver } from './FlexFoldSolver';
@@ -102,7 +103,19 @@ export function flexes(allowedStrain: number | FlexStrainLimits | undefined): bo
  * Why a fold cannot be planned: the sheet's reason, or one of the operands'.
  * @internal
  */
-export type FoldPlanRefusal = FoldSheetRefusal | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'no-rigid-path' | 'steps-lost' | 'no-such-step' | 'plate' | 'not-flexible';
+export type FoldPlanRefusal = FoldSheetRefusal | 'not-in-operand' | 'unknown-crease' | 'nothing-to-fold' | 'locked' | 'contact' | 'no-rigid-path' | 'steps-lost' | 'no-such-step' | 'plate' | 'not-flexible';
+
+/**
+ * A ground face that is not one of the folded faces: `not-in-operand`
+ * when the model has the face (it lies outside the sheet being folded),
+ * `unknown-face` when it has none by that id.
+ * @internal
+ */
+export function groundRefusal<R>(q: KernelQuery, groundFaceId: string, no: (code: 'unknown-face' | 'not-in-operand', message: string) => R): R {
+    return q.kindOf(groundFaceId) === 'face'
+        ? no('not-in-operand', sentences(say('fold/not-in-operand#ground')))
+        : no('unknown-face', sentences(say('fold/unknown-face#ground')));
+}
 
 /**
  * A planned fold, or why there is none.
@@ -115,8 +128,16 @@ export type FoldPlan<Solver = RigidFoldSolver> =
         readonly solver: Solver;
         readonly ground: number;
         readonly outcome: FoldDriveOutcome;
+        /** With outcome `contact`: the faces that met where the fold stopped ({@link PanelContact.touchingFaceIds}). */
+        readonly touchingFaceIds?: readonly string[];
     }
-    | { readonly ok: false; readonly code: FoldPlanRefusal; readonly message: string };
+    | {
+        readonly ok: false;
+        readonly code: FoldPlanRefusal;
+        readonly message: string;
+        /** With `contact`: the faces that would pass through each other. */
+        readonly touchingFaceIds?: readonly string[];
+    };
 
 /**
  * The sentence each refusal is given in.
@@ -125,6 +146,7 @@ export type FoldPlan<Solver = RigidFoldSolver> =
 export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
     empty: sentencesAtLoad(say('fold/empty')),
     'unknown-face': sentencesAtLoad(say('fold/unknown-face')),
+    'not-in-operand': sentencesAtLoad(say('fold/not-in-operand#ground')),
     'not-flat': sentencesAtLoad(say('fold/not-flat')),
     'not-connected': sentencesAtLoad(say('fold/not-connected')),
     'not-a-disk': sentencesAtLoad(say('fold/not-a-disk')),
@@ -146,6 +168,16 @@ export const FOLD_REFUSALS: Readonly<Record<FoldPlanRefusal, string>> = {
 const FOLLOW_MARKS_ALONE = 'Fold needs crease angles or a progress to fold to: followMarks only chooses which way the marked creases go when angles drive the sheet. To fold every marked crease to its mark, give progress: 1.';
 
 const refuse = (code: FoldPlanRefusal, message = FOLD_REFUSALS[code]): FoldPlan => ({ ok: false, code, message });
+
+/** `contact`, or `locked`, as a drive stopped short with no fold to show; the contact refusal names the faces that met. */
+const refuseStopped = (outcome: FoldDriveOutcome, contact: PanelContact | null): FoldPlan =>
+    outcome === 'contact' ? withTouching(refuse('contact'), contact) : refuse('locked');
+
+/** `plan` with the faces that met at `contact`'s last refused step, when there are any. */
+function withTouching<P extends FoldPlan<unknown>>(plan: P, contact: PanelContact | null): P {
+    const touchingFaceIds = contact?.touchingFaceIds() ?? [];
+    return touchingFaceIds.length ? { ...plan, touchingFaceIds } : plan;
+}
 
 /**
  * `sheet` with each shut crease's fold angle on the side its stored
@@ -200,7 +232,7 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
-        if (ground < 0) return no('unknown-face', sentences(say('fold/unknown-face#ground')));
+        if (ground < 0) return groundRefusal(q, request.groundFaceId, no);
     } else {
         ground = largestPanel(q, sheet);
     }
@@ -238,11 +270,11 @@ export function checkFoldOperands(q: KernelQuery, request: FoldPlanRequest): { o
  * the ground face.
  * @internal
  */
-export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'> & { readonly angles?: readonly { readonly edgeId: string }[] }): { ok: true } | { ok: false; code: FoldSheetRefusal | 'unknown-face' | 'unknown-crease'; message: string } {
+export function checkReshapeOperands(q: KernelQuery, request: Pick<ReshapePlanRequest, 'faceIds' | 'groundFaceId'> & { readonly angles?: readonly { readonly edgeId: string }[] }): { ok: true } | { ok: false; code: FoldSheetRefusal | 'not-in-operand' | 'unknown-crease'; message: string } {
     const read = readFoldSheet(q, request.faceIds);
     if (!read.ok) return { ok: false, code: read.reason, message: FOLD_REFUSALS[read.reason] };
     if (request.groundFaceId !== undefined && !read.sheet.panelIds.includes(request.groundFaceId)) {
-        return { ok: false, code: 'unknown-face', message: sentences(say('fold/unknown-face#ground')) };
+        return groundRefusal(q, request.groundFaceId, (code, message) => ({ ok: false as const, code, message }));
     }
     for (const { edgeId } of request.angles ?? []) {
         const canonical = q.edgeIdOf(edgeId);
@@ -272,7 +304,7 @@ export function largestPanel(q: KernelQuery, sheet: FoldSheet): number {
  * shut, the shut ones signed by its stored steps or marks), for the
  * contact check to know which of two panels lying on one another is on
  * top (`PanelContact.begin`); undefined when it is not flat, has no
- * order, or has more panels than {@link LAYER_CHECK_MAX_PANELS}. The
+ * order, or has more panels than `LAYER_CHECK_MAX_PANELS`. The
  * order is read from the sheet posed exactly flat: folded, its layers
  * lie on one another only to the solver's closure.
  */
@@ -293,7 +325,7 @@ function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLa
  * The layer order of `sheet` posed at `angles` (one per crease, each flat
  * or shut, the shut ones signed), as {@link flatLayers} reads it;
  * undefined when the angles are not such a state, it has no order, or it
- * has more panels than {@link LAYER_CHECK_MAX_PANELS}.
+ * has more panels than `LAYER_CHECK_MAX_PANELS`.
  */
 function layersAt(q: KernelQuery, sheet: FoldSheet, ground: number, angles: Float64Array): ContactLayers | undefined {
     if (sheet.panelIds.length > LAYER_CHECK_MAX_PANELS) return undefined;
@@ -364,27 +396,45 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
     const { sheet, request, ground, plates } = read;
     let blocked: ((s: RigidFoldSolver) => boolean) | undefined;
     let blockedMark: (() => () => void) | undefined;
+    let contact: PanelContact | null = null;
     if (request.contact !== 'pass') {
         // Against the sheet itself and the model it can
         // reach, step by step; a pair already through each other is left out.
-        const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
-        if (!contact.trivial) {
-            contact.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
-            blocked = (s) => contact.step(s.positions(), s);
-            blockedMark = () => contact.mark();
+        const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
+        if (!c.trivial) {
+            c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+            blocked = (s) => c.step(s.positions(), s);
+            blockedMark = () => c.mark();
+            contact = c;
         }
     }
     const solver = new RigidFoldSolver(sheet, { ground, blocked, blockedMark });
+    // A fold stopped at contact may leave panels crossing as deep as the
+    // contact check's resolution (`FOLD_CONTACT_REST`), which the
+    // rest of the kernel reads as crossing: back it off until they clear
+    // by the linear tolerance.
+    const backOff = (): void => {
+        const clearance = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates, LINEAR_REL, LINEAR_REL);
+        clearance.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+        solver.backOff(() => clearance.clearAt(solver.positions(), solver));
+    };
     let outcome: FoldDriveOutcome;
     if (request.angles) {
         const targets = new Map<number, number>();
         // Every edge named is a crease of the sheet (`foldOperands`).
         for (const { edgeId, degrees } of request.angles) targets.set(sheet.creaseByEdge.get(q.edgeIdOf(edgeId)!)!, (degrees * Math.PI) / 180);
         if (request.whole) {
+            const target = new Float64Array(sheet.creases.length);
+            for (const [c, t] of targets) target[c] = t;
+            // A state with paper through paper is reached by no path: say
+            // so before searching for one (the unfolding below starts at the
+            // state, so it would leave that pair out and pass).
+            if (contact && targets.size === sheet.creases.length) {
+                const posed = new RigidFoldSolver(sheet, { ground });
+                if (posed.pose(target) <= FOLD_STEP_ANGLE && contact.throughAt(posed.positions())) return withTouching(refuse('contact'), contact);
+            }
             outcome = driveToState(solver, targets).outcome;
             if (outcome !== 'reached' && targets.size === sheet.creases.length) {
-                const target = new Float64Array(sheet.creases.length);
-                for (const [c, t] of targets) target[c] = t;
                 const contactOf = request.contact === 'pass' ? null : () => new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
                 if (unfoldsFrom(q, sheet, ground, target, contactOf)) {
                     solver.pose(target);
@@ -402,16 +452,18 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
     }
+    if (outcome === 'contact' && contact) backOff();
     if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
         return outcome === 'reached'
-            ? refuse('nothing-to-fold', 'The sheet is already folded so.')
-            : refuse(outcome === 'contact' ? 'contact' : 'locked');
+            ? refuse('nothing-to-fold', sentences(say('fold/nothing-to-fold#already')))
+            : refuseStopped(outcome, contact);
     }
     // Stopped short having only crept (a closed vertex at flat): no fold.
     if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
-        return refuse(outcome === 'contact' ? 'contact' : 'locked');
+        return refuseStopped(outcome, contact);
     }
-    return { ok: true, sheet, solver, ground, outcome };
+    const plan: FoldPlan = { ok: true, sheet, solver, ground, outcome };
+    return outcome === 'contact' ? withTouching(plan, contact) : plan;
 }
 
 /**
@@ -426,19 +478,21 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     const read = foldOperands(q, given);
     if (!read.ok) return read;
     const { sheet, request, ground } = read;
-    if (!flexes(request.allowedStrain)) return refuse('not-flexible', 'A fold with flex needs an allowedStrain above 0.') as FoldPlan<FlexFoldSolver>;
+    if (!flexes(request.allowedStrain)) return refuse('not-flexible', sentences(say('fold/not-flexible#no-strain'))) as FoldPlan<FlexFoldSolver>;
     const limits = readFlexLimits(request.allowedStrain!);
     if (typeof limits === 'string') return refuse('not-flexible', limits) as FoldPlan<FlexFoldSolver>;
     const round = limits.ta === limits.tc && limits.ca === limits.cc;
-    if (!round && !request.grain) return refuse('not-flexible', 'Strain limits that differ along and across the grain need the grain.') as FoldPlan<FlexFoldSolver>;
+    if (!round && !request.grain) return refuse('not-flexible', sentences(say('fold/not-flexible#no-grain'))) as FoldPlan<FlexFoldSolver>;
     let blocked: ((x: Float64Array) => boolean) | undefined;
     let blockedMark: (() => () => void) | undefined;
+    let contact: PanelContact | null = null;
     if (request.contact !== 'pass') {
-        const contact = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
-        if (!contact.trivial) {
-            contact.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
-            blocked = (x) => contact.step(x);
-            blockedMark = () => contact.mark();
+        const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
+        if (!c.trivial) {
+            c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+            blocked = (x) => c.step(x);
+            blockedMark = () => c.mark();
+            contact = c;
         }
     }
     const strains = sheetEdgeStrains(q, sheet);
@@ -466,15 +520,22 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
     }
+    // As planFold: a stop at contact clears by the linear tolerance.
+    if (outcome === 'contact' && contact) {
+        const clearance = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), undefined, LINEAR_REL, LINEAR_REL);
+        clearance.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+        solver.backOff(() => clearance.clearAt(solver.positions()));
+    }
     if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
         return (outcome === 'reached'
-            ? refuse('nothing-to-fold', 'The sheet is already folded so.')
-            : refuse(outcome === 'contact' ? 'contact' : 'locked')) as FoldPlan<FlexFoldSolver>;
+            ? refuse('nothing-to-fold', sentences(say('fold/nothing-to-fold#already')))
+            : refuseStopped(outcome, contact)) as FoldPlan<FlexFoldSolver>;
     }
     if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
-        return refuse(outcome === 'contact' ? 'contact' : 'locked') as FoldPlan<FlexFoldSolver>;
+        return refuseStopped(outcome, contact) as FoldPlan<FlexFoldSolver>;
     }
-    return { ok: true, sheet, solver, ground, outcome };
+    const plan: FoldPlan<FlexFoldSolver> = { ok: true, sheet, solver, ground, outcome };
+    return outcome === 'contact' ? withTouching(plan, contact) : plan;
 }
 
 /**
@@ -523,7 +584,7 @@ export interface ReshapePlanRequest {
  * Why a reshape cannot be planned.
  * @internal
  */
-export type ReshapePlanRefusal = FoldSheetRefusal | FreeformRefusal | 'nothing-to-fold';
+export type ReshapePlanRefusal = FoldSheetRefusal | FreeformRefusal | 'not-in-operand' | 'nothing-to-fold';
 
 /**
  * A planned reshape, or why there is none.
@@ -566,7 +627,7 @@ export function planReshape(q: KernelQuery, request: ReshapePlanRequest): Reshap
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
-        if (ground < 0) return no('unknown-face', sentences(say('fold/unknown-face#ground')));
+        if (ground < 0) return groundRefusal(q, request.groundFaceId, no);
     } else {
         ground = largestPanel(q, sheet);
     }

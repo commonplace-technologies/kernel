@@ -78,8 +78,8 @@ it('(a) the read-back sheet: no pair is through by more than the check resolves,
         return cs[k % cs.length].edgeId;
     };
     const faceIds = () => [...mesh.faces.keys()];
-    expect((await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: crease(24), degrees: 14 }], followMarks: false, contact: 'stop', bend: false })).ok).toBe(true);
-    const r = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: crease(28), degrees: -66 }], followMarks: false, contact: 'stop', bend: true });
+    expect((await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: crease(24), degrees: 14 }] }, { followMarks: false, contact: 'stop', bend: false })).ok).toBe(true);
+    const r = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: crease(28), degrees: -66 }] }, { followMarks: false, contact: 'stop', bend: true });
     expect(r.ok && r.value!.outcome).toBe('contact');
     const after = sheet();
     const contact = new PanelContact(after);

@@ -17,7 +17,7 @@ beforeAll(async () => {
 async function box(model: Model, min: [number, number, number], max: [number, number, number]): Promise<void> {
     const [x0, y0, z0] = min, [x1, y1, z1] = max;
     const r = await draw.cuboid(model, {
-        base: { shape: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] },
+        base: { kind: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] },
         height: z1 - z0,
     });
     expect(r.ok).toBe(true);

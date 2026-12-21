@@ -8,7 +8,7 @@ import { meshOf } from '../half-edge/ModelTable';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { meshVerbContext } from '../kernelApi';
 
-const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
+const base = { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 const faces = (model: Model): number => kernelQuery(model).counts().faceCount;
 
 describe('a model\'s history', () => {

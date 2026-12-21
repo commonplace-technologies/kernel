@@ -44,7 +44,7 @@ beforeAll(async () => {
 async function box(min: P, max: P, mesh = new HalfEdgeMesh()) {
     const ctx = meshVerbContext(mesh);
     const [x0, y0, z0] = min, [x1, y1, z1] = max;
-    const r = await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 });
+    const r = await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 });
     expect(r.ok).toBe(true);
     return { mesh, ctx };
 }

@@ -2,10 +2,3 @@
 // interface. Re-exports only @public names; check:api keeps it in step
 // with the tags.
 export type { IGeometryKernel } from '../core/IGeometryKernel';
-export type {
-    ContainmentResult,
-    Face,
-    FaceLoopSelector,
-    HalfEdge,
-    Vertex,
-} from '../core/half-edge/HalfEdgeMesh';

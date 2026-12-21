@@ -130,6 +130,8 @@ export async function prepareOffset(ctx: MeshVerbContext, params: OffsetParams):
         if (params.faceIds.some((id) => DEVELOPABLE_KINDS.has(mesh.faces.get(id)?.surface.kind ?? ''))) {
             await loadDevelopedArcEvaluator().catch(() => undefined);
         }
+        // The exact fuse that joins a wall to a solid it runs into (`joinSolidsTheWallMet`).
+        if (!RAIL_SWEEP_HELD) await loadRailSweep().catch(() => undefined);
         return;
     }
     const face = mesh.faces.get(params.faceIds[0] ?? '');

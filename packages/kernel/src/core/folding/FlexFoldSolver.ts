@@ -49,8 +49,9 @@
 import { creaseTargetDegrees } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
+import { DriveTrail } from './DriveSteps';
 import { SparseNormalSolver } from '../solve/SparseNormalSolver';
-import { anchorsOf, cross3, directionalMiss, directionalUse, dist, loopVertices, normalGradient, panelGrainAngles, greenStrain, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, sideNormal, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
+import { anchorsOf, creaseAngleParts, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
@@ -157,6 +158,8 @@ export class FlexFoldSolver {
     private readonly maxStep: number;
     private readonly blocked?: (positions: Float64Array) => boolean;
     private readonly blockedMark?: () => () => void;
+    /** Where the sheet stood before the latest drive's last accepted steps ({@link backOff}). */
+    private readonly trail = new DriveTrail();
     /** Positions now, model units, 3 per vertex. */
     private readonly x: Float64Array;
     private readonly scale: number;
@@ -188,7 +191,7 @@ export class FlexFoldSolver {
     private readonly sampQ: Int32Array;
     private readonly sampB: Float64Array;
     private readonly sampPanel: Int32Array;
-    /** Each crease's {@link CS} vertices: start, end, then each side's four corners ({@link sideNormal}), out panel first. */
+    /** Each crease's {@link CS} vertices: start, end, then each side's four corners (`sideNormal`), out panel first. */
     private readonly creaseVerts: Int32Array;
     /** Each crease's angle now, unwrapped from read time. */
     private readonly cur: Float64Array;
@@ -437,7 +440,7 @@ export class FlexFoldSolver {
         return out;
     }
 
-    /** The four corners panel `p`'s normal at its side `a` → `b` is read from ({@link sideNormal}): a flexing quad's side and other corners, else its anchors, the third twice. */
+    /** The four corners panel `p`'s normal at its side `a` → `b` is read from (`sideNormal`): a flexing quad's side and other corners, else its anchors, the third twice. */
     private sideCorners(p: number, a: number, b: number): [number, number, number, number] {
         const loop = this.sheet.panelVertices[p];
         if (this.flexPanel[p] && loop.length === 4) {
@@ -557,6 +560,7 @@ export class FlexFoldSolver {
         const start = Float64Array.from(this.cur);
         let window = 0;
         let touched = false;
+        this.trail.reset();
         for (let guard = 0; guard < 100000; guard++) {
             const left = remaining();
             if (left === null) return this.result('reached', steps);
@@ -574,6 +578,7 @@ export class FlexFoldSolver {
                 return this.result(this.anyShut() ? 'angle-limit' : 'locked', steps);
             }
             steps++;
+            this.trail.push(savedX, savedCur);
             touched = false;
             step = Math.min(this.maxStep, step * 2);
             // A drive creeping against a lock: in 256 steps no crease turned further than the drift bar.
@@ -586,6 +591,15 @@ export class FlexFoldSolver {
             }
         }
         return this.result('locked', steps);
+    }
+
+    /** Back a stop at contact off along the drive's last accepted steps, each a solved state, until `clear` holds ({@link DriveTrail.backOff}); whether it does. */
+    backOff(clear: () => boolean): boolean {
+        const back = this.keep();
+        if (clear() || this.trail.backOff([this.x, this.cur], () => this.result('contact', 0), clear)) return true;
+        back();
+        this.result('contact', 0);
+        return false;
     }
 
     /** The sheet as it stands (and where contact measures from); the function returned goes back there. */
@@ -961,38 +975,10 @@ export class FlexFoldSolver {
 
     /**
      * `θ = atan2(y, x)` with `x = n₁·n₂`, `y = (n₁ × n₂)·â`: the panels'
-     * (unnormalized) normals at the crease ({@link sideNormal}), `â` the crease's unit
+     * (unnormalized) normals at the crease (`sideNormal`), `â` the crease's unit
      * direction. With `g`, the gradient of θ.
      */
     private angleParts(c: number, g: Float64Array | null): [number, number] {
-        const x = this.x, cv = this.creaseVerts, o = c * CS;
-        const s = cv[o] * 3, t = cv[o + 1] * 3;
-        let ex = x[t] - x[s], ey = x[t + 1] - x[s + 1], ez = x[t + 2] - x[s + 2];
-        const el = hypot3(ex, ey, ez);
-        ex /= el; ey /= el; ez /= el;
-        const n1 = sideNormal(x, cv, o + 2);
-        const n2 = sideNormal(x, cv, o + 6);
-        const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
-        const X = n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2];
-        const Y = mx * ex + my * ey + mz * ez;
-        if (!g) return [Y, X];
-        g.fill(0);
-        const q = X * X + Y * Y;
-        const fx = -Y / q, fy = X / q; // dθ = fx·dX + fy·dY
-        // dX = dn1·n2 + n1·dn2; dY = dn1·(n2 × â) + dn2·(â × n1) + (n1 × n2)·dâ.
-        const n2a = [n2[1] * ez - n2[2] * ey, n2[2] * ex - n2[0] * ez, n2[0] * ey - n2[1] * ex];
-        const an1 = [ey * n1[2] - ez * n1[1], ez * n1[0] - ex * n1[2], ex * n1[1] - ey * n1[0]];
-        const u1 = [fx * n2[0] + fy * n2a[0], fx * n2[1] + fy * n2a[1], fx * n2[2] + fy * n2a[2]];
-        const u2 = [fx * n1[0] + fy * an1[0], fx * n1[1] + fy * an1[1], fx * n1[2] + fy * an1[2]];
-        normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 4], u1, g, [2, 3, 4]);
-        normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 5], u1, g, [2, 3, 5]);
-        normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 8], u2, g, [6, 7, 8]);
-        normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 9], u2, g, [6, 7, 9]);
-        // dâ = (I − â âᵀ) de / |e|.
-        const md = mx * ex + my * ey + mz * ez;
-        const kx = (fy * (mx - md * ex)) / el, ky = (fy * (my - md * ey)) / el, kz = (fy * (mz - md * ez)) / el;
-        g[0] -= kx; g[1] -= ky; g[2] -= kz;
-        g[3] += kx; g[4] += ky; g[5] += kz;
-        return [Y, X];
+        return creaseAngleParts(this.x, this.creaseVerts, c * CS, g);
     }
 }

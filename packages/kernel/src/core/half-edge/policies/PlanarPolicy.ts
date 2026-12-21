@@ -39,6 +39,7 @@ import { orient3d } from '../../math/ExactPredicates';
 import { scaleFor, facePlanarityBand } from '../../math/ScaleRelativeTolerance';
 import { selectExactPlaneTriple, selectWellConditionedTriple } from '../../math/NonDegenerateTriple';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Compute the face's plane from its outer-loop corners. Returns null
@@ -146,8 +147,8 @@ function edgeOnFace(face: Face, edge: HalfEdge): boolean {
  */
 function outOfPlaneProposals(edit: TopologyEdit): EditProposal[] {
     return [
-        { id: 'auto-triangulate', label: 'Auto-triangulate to keep planar', transformedEdit: edit },
-        { id: 'convert-to-ruled', label: 'Convert face to ruled surface', transformedEdit: edit },
+        { id: 'auto-triangulate', label: sentences(say('face-kind.choice-triangulate')), transformedEdit: edit },
+        { id: 'convert-to-ruled', label: sentences(say('face-kind.choice-ruled')), transformedEdit: edit },
     ];
 }
 
@@ -205,13 +206,11 @@ function analyzeTranslateVertex(
                 invariant: 'planarity',
                 severity: 'warning',
                 magnitude: dist,
-                detail: `Vertex would sit ${dist.toExponential(3)} world units off the face's plane (tolerance ${TOLERANCES.facePlanarity.toExponential(3)}).`,
+                detail: /* internal */ `Vertex would sit ${dist.toExponential(3)} world units off the face's plane (tolerance ${TOLERANCES.facePlanarity.toExponential(3)}).`,
             },
         ],
         permitted: 'confirm',
-        userExplanation:
-            `This translation will move a corner vertex ${dist.toExponential(3)} units out of the face's plane. ` +
-            'The face will no longer be planar.',
+        userExplanation: sentences(say('face-kind.off-plane', { distance: dist })),
         proposals: outOfPlaneProposals(edit),
     };
 }
@@ -282,12 +281,12 @@ function analyzeTranslateEdge(
                 invariant: 'planarity',
                 severity: 'warning',
                 magnitude: worst,
-                detail: `Worst endpoint sits ${worst.toExponential(3)} units off plane (tolerance ${TOLERANCES.facePlanarity.toExponential(3)}).`,
+                detail: /* internal */ `Worst endpoint sits ${worst.toExponential(3)} units off plane (tolerance ${TOLERANCES.facePlanarity.toExponential(3)}).`,
             },
         ],
         permitted: 'confirm',
         userExplanation:
-            `This translation will move at least one endpoint ${worst.toExponential(3)} units out of the face's plane.`,
+            sentences(say('face-kind.edge-off-plane', { distance: worst })),
         proposals: outOfPlaneProposals(edit),
     };
 }
@@ -315,12 +314,12 @@ function analyzeMergeAcrossEdge(
             resultKind: 'planar',
             brokenInvariants: [],
             permitted: 'reject',
-            userExplanation: 'Merge edge is not on this face.',
+            userExplanation: sentences(say('face-kind.merge-wrong-edge')),
         };
     }
     // ADR-110 Q3 — an edge another face stands on holds it.
     if (edgeStoresRadialRing(edge)) {
-        return { resultKind: 'planar', brokenInvariants: [], permitted: 'reject', userExplanation: 'Another face stands on this edge; the faces either side are not merged while it is there.' };
+        return { resultKind: 'planar', brokenInvariants: [], permitted: 'reject', userExplanation: sentences(say('face-kind.merge-held')) };
     }
     const other = edge.face === face ? edge.twin?.face : edge.face;
     if (!other || other === face) {
@@ -328,7 +327,7 @@ function analyzeMergeAcrossEdge(
             resultKind: 'planar',
             brokenInvariants: [],
             permitted: 'reject',
-            userExplanation: 'Merge edge has no opposite face (boundary edge).',
+            userExplanation: sentences(say('face-kind.merge-no-neighbor')),
         };
     }
     const planeA = facePlane(face, mesh);
@@ -338,9 +337,9 @@ function analyzeMergeAcrossEdge(
             resultKind: 'planar',
             brokenInvariants: [],
             permitted: 'confirm',
-            userExplanation: 'One face is degenerate; merge could produce a malformed face.',
+            userExplanation: sentences(say('face-kind.merge-degenerate')),
             proposals: [
-                { id: 'keep-separate', label: 'Keep separate', transformedEdit: edit },
+                { id: 'keep-separate', label: sentences(say('face-kind.choice-keep-separate')), transformedEdit: edit },
             ],
         };
     }
@@ -376,16 +375,16 @@ function analyzeMergeAcrossEdge(
                 severity: 'warning',
                 magnitude: Math.max(parallelMagnitude, anchorDist),
                 detail:
-                    `Adjacent face's plane offset by ${parallelMagnitude.toExponential(3)} ` +
+                    /* internal */ `Adjacent face's plane offset by ${parallelMagnitude.toExponential(3)} ` +
                     `(parallel residual) / ${anchorDist.toExponential(3)} (anchor distance).`,
             },
         ],
         permitted: 'confirm',
         userExplanation:
-            'The two faces are not coplanar; merging would produce a non-planar face.',
+            sentences(say('face-kind.merge-not-coplanar')),
         proposals: [
-            { id: 'keep-separate', label: 'Keep separate', transformedEdit: edit },
-            { id: 'merge-as-ruled', label: 'Merge as ruled surface', transformedEdit: edit },
+            { id: 'keep-separate', label: sentences(say('face-kind.choice-keep-separate')), transformedEdit: edit },
+            { id: 'merge-as-ruled', label: sentences(say('face-kind.choice-merge-ruled')), transformedEdit: edit },
         ],
     };
 }
@@ -433,12 +432,12 @@ function analyzeSplitFaceByEdge(face: Face, fromV: Vertex, toV: Vertex, mesh: Ha
                 invariant: 'planarity',
                 severity: 'warning',
                 magnitude: worst,
-                detail: `Split endpoint sits ${worst.toExponential(3)} units off the face's plane.`,
+                detail: /* internal */ `Split endpoint sits ${worst.toExponential(3)} units off the face's plane.`,
             },
         ],
         permitted: 'confirm',
         userExplanation:
-            'One of the split endpoints does not lie on the face plane; the resulting halves would not be planar.',
+            sentences(say('face-kind.split-off-plane')),
     };
 }
 

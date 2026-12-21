@@ -15,7 +15,16 @@
 //   - an argument to `new VerbOperandError(…)` or to a `…Rejection` or
 //     `…Refusal` constructor, or
 //   - what a function that builds sentences returns (`…Sentence`,
-//     `…Message`, `sayWhy`, `describe…`, `…Said`).
+//     `…Message`, `sayWhy`, `describe…`, `…Said`), or
+//   - an argument to any other call or `new`, such as a `refuse(…)` helper
+//     or a reader's `new IfcUnsupported(entity, why)`, unless the callee is
+//     one of INTERNAL_CALLEES below (errors for programmers, logs, schema
+//     descriptions, and string and collection methods).
+//
+// Internal text, which a person never reads (a check's measurements, a
+// reason that only reaches a log or a result's `cause`), stays in English
+// in place: mark it with a `/* internal */` comment just before the
+// literal. Marked literals are not counted; `--internal` lists them.
 //
 // Its shape is `static` (one fixed sentence), `template` (values inserted),
 // `concat` (glued with `+`) or `conditional` (chosen by `?:`). Errors thrown
@@ -41,6 +50,12 @@ const SCOPES = ['packages', 'tests'];
 const LEFT_OUT_DIRS = new Set(['tests', 'test-setup', 'kernel-mcp', 'node_modules', 'assets', 'messages']);
 const PROPERTIES = new Set(['message', 'detail', 'reason', 'why']);
 const SENTENCE_FUNCTION = /[Ss]entence|[Mm]essage|^sayWhy$|^describe|Said$/;
+// Callees whose text arguments are not read by a person: errors thrown for
+// programmers (their sentence reaches a person only through a catalog
+// refusal, with this text as `cause`), logs, zod `describe` (the schema and
+// MCP tool descriptions, which stay in English), and string and collection
+// methods (their arguments are data, not sentences).
+const INTERNAL_CALLEES = /^(Error|TypeError|RangeError|\w*Corruption|\w*Mismatch|\w*Debug|debug|log|info|warn|error|trace|describe|push|unshift|add|set|get|has|delete|includes|startsWith|endsWith|indexOf|lastIndexOf|split|join|replace|replaceAll|match|matchAll|test|padStart|padEnd|concat|slice|localeCompare|RegExp)$/;
 const args = new Set(process.argv.slice(2));
 
 const rel = (f) => relative(ROOT, f).split(sep).join('/');
@@ -82,13 +97,17 @@ function scanFile(absPath) {
     const sourceText = readFileSync(absPath, 'utf8');
     const sf = ts.createSourceFile(absPath, sourceText, ts.ScriptTarget.Latest, true);
     const found = [];
+    const internal = [];
+    const counted = new Set();
     const add = (node) => {
         const shape = shapeOf(node);
-        if (!shape) return;
+        if (!shape || counted.has(node)) return;
+        counted.add(node);
+        const marked = /\/\*\s*internal\s*\*\/\s*$/.test(sourceText.slice(node.getFullStart(), node.getStart(sf)));
         const text = node.getText(sf).replace(/\s+/g, ' ');
         if (!isProse(text)) return;
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
-        found.push({ line, shape, text: text.length > 120 ? `${text.slice(0, 117)}...` : text });
+        (marked ? internal : found).push({ line, shape, text: text.length > 120 ? `${text.slice(0, 117)}...` : text });
     };
     const visit = (node) => {
         if (ts.isVariableDeclaration(node) && node.initializer) {
@@ -105,6 +124,10 @@ function scanFile(absPath) {
             const callee = node.expression.getText(sf);
             if (callee === 'VerbOperandError' || /(Rejection|Refusal)$/.test(callee)) for (const a of node.arguments) add(a);
         }
+        if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments?.length) {
+            const callee = node.expression.getText(sf).replace(/\s+/g, '').replace(/^.*\./, '');
+            if (!INTERNAL_CALLEES.test(callee)) for (const a of node.arguments) add(unwrap(a));
+        }
         if (ts.isReturnStatement(node) && node.expression) {
             let fn = node.parent;
             while (fn && !ts.isFunctionLike(fn)) fn = fn.parent;
@@ -114,22 +137,38 @@ function scanFile(absPath) {
         ts.forEachChild(node, visit);
     };
     visit(sf);
-    return found;
+    return { found, internal };
 }
 
 /** Every file's message literals, keyed by repository path. */
 export function messageLiterals() {
+    return scanAll().byFile;
+}
+
+/** Every file's message literals, and its literals marked internal. */
+function scanAll() {
     const byFile = {};
+    const internalByFile = {};
     for (const abs of SCOPES.flatMap((d) => collectFiles(join(ROOT, d))).sort()) {
-        const found = scanFile(abs);
+        const { found, internal } = scanFile(abs);
         if (found.length) byFile[rel(abs)] = found;
+        if (internal.length) internalByFile[rel(abs)] = internal;
     }
-    return byFile;
+    return { byFile, internalByFile };
 }
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-    const byFile = messageLiterals();
+    const { byFile, internalByFile } = scanAll();
+    if (args.has('--internal')) {
+        const n = Object.values(internalByFile).reduce((s, l) => s + l.length, 0);
+        console.log(`internal text: ${n} literals marked /* internal */ in ${Object.keys(internalByFile).length} files`);
+        for (const [f, list] of Object.entries(internalByFile)) {
+            console.log(`  ${f}`);
+            for (const l of list) console.log(`         ${l.line} ${l.text}`);
+        }
+        process.exit(0);
+    }
     const counts = Object.fromEntries(Object.entries(byFile).map(([f, list]) => [f, list.length]));
     const total = Object.values(counts).reduce((s, n) => s + n, 0);
     if (args.has('--write')) {

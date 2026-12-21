@@ -35,7 +35,7 @@ async function box(min: P, max: P): Promise<HalfEdgeMesh> {
     const m = new HalfEdgeMesh();
     const [x0, y0, z0] = min, [x1, y1, z1] = max;
     const r = await draw.cuboid(meshVerbContext(m), {
-        base: { shape: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] },
+        base: { kind: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] },
         height: z1 - z0,
     });
     expect(r.ok).toBe(true);

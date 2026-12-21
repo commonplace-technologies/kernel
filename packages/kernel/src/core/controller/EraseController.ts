@@ -49,24 +49,22 @@
  * leaving the bounded face ALIVE with a broken `.next` loop and a
  * dangling rail descriptor (the identical earlier corruption shape).
  */
-import { tallyEngine } from '../arrangement/EngineTally';
-import { detachWire, isDetachedWire, removeFromRing } from '../half-edge/VertexRing';
+import { engineTallyOn, tallyEngine } from '../arrangement/EngineTally';
+import { isDetachedWire, removeFromRing } from '../half-edge/VertexRing';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { MergeController } from './MergeController';
+import { eraseWithoutMerge } from './BoundaryErase';
+import { cleanupOrphanVertex, detachFreed, detachFreeWires, faceLoopHalves, facesAreCoplanarFlat, planarFacesAt, refreshFlatSurface, storedRingsOf } from './EraseSurgery';
 import { deletePair, demoteFaceToWires, unthreadWirePair } from '../half-edge/WireSurgery';
-import { TOLERANCES } from '../math/KernelTolerances';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
-import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { tryArrangementErase } from '../arrangement/ArrangementFaceSync';
 import { facesShareClusterPlane } from '../arrangement/PlanarClusters';
 import { planeTolerance } from '../arrangement/ArrangementSync';
 import { bridgedHoleLoops, unbridgeLoops } from '../half-edge/HoleBridge';
-import { flatFaceNormal, rebuildFaceRegion } from '../half-edge/FaceRegion';
+import { rebuildFaceRegion } from '../half-edge/FaceRegion';
 import { releaseOrphanedSurfaceTrims } from '../half-edge/OrphanedSurfaceTrims';
-import { captureStoredRing, edgeStoresRadialRing, halfEdgesOfEdge, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
-import { ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
+import { edgeStoresRadialRing, halfEdgesOfEdge, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
 
 /** @internal */
@@ -116,12 +114,91 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
     // legacy path runs unchanged — when any target is off-plane/curved,
     // or the plane fails the purity gate (solids, entangled 3D geometry).
     const routed = tryArrangementErase(mesh, ids, keepUnhealed);
-    tallyEngine(routed ? 'erase:routed' : 'erase:legacy');
-    if (routed) {
-        routed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
-        return routed;
+    if (!routed) {
+        // Plan 080 P4: an erase that merges nothing (free wires, edges
+        // between faces on planes of their own) kills, and needs no
+        // per-edge classification.
+        const killed = eraseWithoutMerge(mesh, ids, keepUnhealed);
+        if (killed) {
+            tallyEngine(killed.facesDeleted > 0 ? 'erase:kill' : 'erase:wire');
+            killed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
+            return killed;
+        }
+        // A selection that mixes the two: the merges first, each through
+        // the arrangement, then the rest, which merges nothing. Removing
+        // them together from the plane gives the same faces.
+        const parts = splitByMerge(mesh, ids);
+        if (parts) {
+            // The per-op postcondition runs once the whole set is erased,
+            // as `legacyEraseEdges` runs it: the merges alone can leave a
+            // face that the rest's erase puts right (a line taken in
+            // pieces, 3D corpus seed 63971448 (#919)).
+            const hook = HalfEdgeMesh.debugEdgeConstructionValidator;
+            HalfEdgeMesh.debugEdgeConstructionValidator = null;
+            let merged: EraseEdgesResult;
+            let rest: EraseEdgesResult;
+            try {
+                merged = eraseEdgeSet(mesh, parts.merge, keepUnhealed);
+                rest = eraseEdgeSet(mesh, new Set([...parts.kill].filter((id) => mesh.halfEdges.has(id))), keepUnhealed);
+            } finally {
+                HalfEdgeMesh.debugEdgeConstructionValidator = hook;
+            }
+            hook?.(mesh, 'eraseEdges');
+            return {
+                edgesErased: merged.edgesErased + rest.edgesErased,
+                facesMerged: merged.facesMerged + rest.facesMerged,
+                facesDeleted: merged.facesDeleted + rest.facesDeleted,
+            };
+        }
+        tallyEngine('erase:legacy');
+        if (engineTallyOn()) tallyEngine(`erase:legacy:${legacyEraseKinds(mesh, ids)}`);
+        return legacyEraseEdges(mesh, ids, keepUnhealed);
     }
-    return legacyEraseEdges(mesh, ids, keepUnhealed);
+    tallyEngine('erase:routed');
+    routed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
+    return routed;
+}
+
+/**
+ * `ids` split into the edges that need a merge (two faces on one plane,
+ * or one face on both sides) and those that merge nothing, when it holds
+ * both; `null` otherwise, or when an edge is neither (more than two uses,
+ * no twin).
+ */
+function splitByMerge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): { merge: Set<string>; kill: Set<string> } | null {
+    const merge = new Set<string>();
+    const kill = new Set<string>();
+    for (const id of ids) {
+        const he = mesh.halfEdges.get(id);
+        if (!he) continue;
+        if (!he.twin || edgeStoresRadialRing(he)) return null;
+        const a = he.face, b = he.twin.face;
+        (a && b && (a === b || facesAreCoplanarFlat(mesh, a, b)) ? merge : kill).add(id);
+    }
+    return merge.size > 0 && kill.size > 0 ? { merge, kill } : null;
+}
+
+/**
+ * The kinds of edge `ids` names, for the engine tally of an erase that
+ * reached {@link legacyEraseEdges} (plan 080 P4 retires it kind by kind).
+ */
+function legacyEraseKinds(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): string {
+    const kinds = new Set<string>();
+    const tol = planeTolerance(mesh, []);
+    const flat = (f: Face) => f.surface.kind === 'planar' || isEffectivelyPlanar(mesh, f);
+    for (const id of ids) {
+        const he = mesh.halfEdges.get(id);
+        if (!he) continue;
+        const a = he.face, b = he.twin?.face ?? null;
+        if (edgeStoresRadialRing(he)) kinds.add('radial');
+        else if (he.curve.type !== 'line') kinds.add('curved');
+        else if (!a && !b) kinds.add('wire');
+        else if (!a || !b) kinds.add('open');
+        else if (a === b) kinds.add('same-face');
+        else if (!flat(a) || !flat(b)) kinds.add('nonflat-face');
+        else kinds.add(facesShareClusterPlane(mesh, a, b, tol) ? 'coplanar' : 'angled');
+    }
+    return [...kinds].sort().join('+') || 'none';
 }
 
 /**
@@ -169,22 +246,6 @@ function legacyEraseEdgesUnhooked(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, 
     // on the wall goes with it, as `deleteEntities` does.
     result.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
     return result;
-}
-
-/**
- * ADR-109 phase 4 — an erase leaves wires with no face on either side
- * (the edges of a face that died, a wire tree cut loose from a face's
- * boundary). A free wire is detached: in both vertex rings, in no
- * `.next` chain, as a drawn one is. Done once the whole set is erased,
- * so each `eraseOne` reads the threading it always read. O(H).
- */
-function detachFreeWires(mesh: HalfEdgeMesh): void {
-    const bound = mesh.loopWalkBound();
-    for (const h of [...mesh.halfEdges.values()]) {
-        if (h.face === null && h.twin && h.twin.face === null && !isDetachedWire(h)) {
-            detachWire(h, bound, 'eraseEdges');
-        }
-    }
 }
 
 /**
@@ -461,110 +522,3 @@ function eraseOne(
     for (const f of healed) refreshFlatSurface(mesh, f);
 }
 
-/** Every half-edge on `face`'s loops, outer and inner. */
-function faceLoopHalves(mesh: HalfEdgeMesh, face: Face): HalfEdge[] {
-    return [mesh.getFaceHalfEdges(face, 'outer'), ...face.innerLoops.map((_, i) => mesh.getFaceHalfEdges(face, i))].flat();
-}
-
-/**
- * Detach each of `halves` still in the mesh that has no face on either
- * side, stores no radial ring (`settleRadialRings` decides those) and is
- * still threaded.
- */
-function detachFreed(mesh: HalfEdgeMesh, halves: readonly HalfEdge[]): void {
-    const bound = mesh.loopWalkBound();
-    for (const h of halves) {
-        if (mesh.halfEdges.get(h.id) !== h || !h.twin || h.face || h.twin.face) continue;
-        if (edgeStoresRadialRing(h) || isDetachedWire(h)) continue;
-        detachWire(h, bound, 'eraseEdges');
-    }
-}
-
-/** The `planar`-kind faces with a corner at `v`. */
-function planarFacesAt(mesh: HalfEdgeMesh, v: Vertex): Face[] {
-    const faces = new Set<Face>();
-    for (const he of mesh.halfEdges.values()) {
-        if (he.vertex === v && he.face && he.face.surface.kind === 'planar') faces.add(he.face);
-    }
-    return [...faces];
-}
-
-/**
- * Merge eligibility: both faces flat (planar kind, or effectively-planar
- * ruled per ADR-002/003) with well-defined unit Newell normals that
- * agree, and both on one plane as the arrangement's cluster reads it
- * (`facesShareClusterPlane`: every loop vertex within the scale-relative
- * plane tolerance). Normals agreeing within a fixed angle are not enough:
- * two faces meeting at 2.5° along a shared edge passed that test, merged,
- * and the heal dropped the corners on the edge, moving them off the face
- * by their distance from its plane.
- */
-function facesAreCoplanarFlat(mesh: HalfEdgeMesh, a: Face, b: Face): boolean {
-    const nA = flatNormal(mesh, a);
-    const nB = flatNormal(mesh, b);
-    if (!nA || !nB) return false;
-    if (nA.dot(nB) <= TOLERANCES.coplanarNormalDot) return false;
-    const planeTol = planeTolerance(mesh, []);
-    return planeTol > 0 && facesShareClusterPlane(mesh, a, b, planeTol);
-}
-
-/**
- * The unit normal of a flat face, or `null` when it is not flat or has
- * none. Three or more corners: their Newell normal. Fewer (a half-disk,
- * a monogon disk): the corners say nothing, so the plane comes from the
- * boundary curves themselves (`flatFaceNormal`, which densifies arcs and
- * checks the loop lies in one plane).
- */
-function flatNormal(mesh: HalfEdgeMesh, f: Face): Vector3 | null {
-    if (f.surface.kind === 'ruled' && !isEffectivelyPlanar(mesh, f)) return null;
-    if (f.surface.kind !== 'planar' && f.surface.kind !== 'ruled') return null;
-    const corners = mesh.getFaceVertices(f, 'outer');
-    if (corners.length < 3) return flatFaceNormal(mesh, f);
-    const n = mesh.computePathNormal(corners);
-    return n.lengthSq() < ZERO_NORMAL_LENGTH_SQ ? null : n;
-}
-
-/**
- * Re-derive the surface descriptor of a flat face whose boundary just
- * changed. Only planar/ruled kinds are touched — the merge path never
- * reaches Bezier/NURBS kinds. `makeQuadRuledSurface` returns
- * `{kind:'planar'}` for anything but a rulable 4-edge loop, so this both
- * clears dangling rails (killed edge was a rail) and restores ADR-003
- * quad-ruled descriptors when a heal brings the loop back to 4 edges.
- */
-function refreshFlatSurface(mesh: HalfEdgeMesh, face: Face): void {
-    if (!mesh.faces.has(face.id)) return;
-    if (face.surface.kind !== 'planar' && face.surface.kind !== 'ruled') return;
-    face.surface = makeQuadRuledSurface(mesh.getFaceEdges(face, 'outer'));
-}
-
-/**
- * ADR-110 phase 4 — the stored radial rings of the edges on `face`'s
- * loops, as they stand (`captureStoredRing`), for `settleRadialRings`
- * once the face is gone.
- */
-function storedRingsOf(mesh: HalfEdgeMesh, face: Face): Array<{ members: HalfEdge[]; ends: Vertex[] }> {
-    const out: Array<{ members: HalfEdge[]; ends: Vertex[] }> = [];
-    const seen = new Set<HalfEdge>();
-    const loops = [mesh.getFaceHalfEdges(face, 'outer'), ...face.innerLoops.map((_, i) => mesh.getFaceHalfEdges(face, i))];
-    for (const loop of loops) {
-        for (const h of loop) {
-            if (seen.has(h) || !edgeStoresRadialRing(h)) continue;
-            const rec = captureStoredRing(h);
-            if (!rec) continue;
-            for (const m of rec.members) { seen.add(m); if (m.twin) seen.add(m.twin); }
-            out.push(rec);
-        }
-    }
-    return out;
-}
-
-/** Delete a vertex stranded at degree 0 by the erase (naked endpoints are erased). */
-function cleanupOrphanVertex(mesh: HalfEdgeMesh, v: Vertex): void {
-    if (!mesh.vertices.has(v.id)) return;
-    if (v.halfEdge !== null) return; // rescue found a survivor → still in use
-    // `rescueVertexPointer` scanned for outgoing halves; in a twinned
-    // graph no outgoing means no incident edges at all.
-    mesh.spatialIndex.remove(v.id);
-    mesh.vertices.delete(v.id);
-}

@@ -11,6 +11,7 @@ import type { ImportNurbsCurve } from '../importNurbs';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { hypot3 } from '../../../math/hypot';
 import type { FaceSource } from '../../../half-edge/FaceSource';
+import { say, sentences } from '../../../messages/say';
 
 /**
  * How deep a curve's basis may nest (a `TRIMMED_CURVE` of a `SURFACE_CURVE`
@@ -71,10 +72,10 @@ type KnotKind = 'UNIFORM' | 'QUASI_UNIFORM' | 'BEZIER';
  */
 export function knotlessKnots(kind: KnotKind, degree: number, count: number): number[] {
     const d = degree, n = count;
-    if (!(Number.isInteger(d) && d >= 1 && Number.isInteger(n) && n > d)) throw new StepUnsupported(`${kind}_B_SPLINE`, `${n} points of degree ${d}`);
+    if (!(Number.isInteger(d) && d >= 1 && Number.isInteger(n) && n > d)) throw new StepUnsupported(`${kind}_B_SPLINE`, sentences(say('step-why.points-of-degree', { points: n, degree: d })));
     if (kind === 'UNIFORM') return Array.from({ length: n + d + 1 }, (_, i) => i - d);
     if (kind === 'QUASI_UNIFORM') return [...Array(d).fill(0) as number[], ...Array.from({ length: n - d + 1 }, (_, i) => i), ...Array(d).fill(n - d) as number[]];
-    if ((n - 1) % d !== 0) throw new StepUnsupported('BEZIER_B_SPLINE', `${n} points do not make whole segments of degree ${d}`);
+    if ((n - 1) % d !== 0) throw new StepUnsupported('BEZIER_B_SPLINE', sentences(say('step-why.bezier-whole-segments', { points: n, degree: d })));
     const segments = (n - 1) / d;
     return Array.from({ length: segments + 1 }, (_, i) => Array(i === 0 || i === segments ? d + 1 : d).fill(i) as number[]).flat();
 }
@@ -92,15 +93,15 @@ export function knotlessKnots(kind: KnotKind, degree: number, count: number): nu
  */
 export function expandKnots(entity: string, mults: readonly number[], values: readonly number[], count: number, degree: number): number[] {
     if (!(Number.isInteger(degree) && degree >= 1 && Number.isInteger(count) && count > degree)) {
-        throw new StepUnsupported(entity, `${count} control points of degree ${degree}`);
+        throw new StepUnsupported(entity, sentences(say('step-why.control-points-of-degree', { count, degree })));
     }
-    if (mults.length !== values.length) throw new StepUnsupported(entity, `${mults.length} multiplicities for ${values.length} knots`);
+    if (mults.length !== values.length) throw new StepUnsupported(entity, sentences(say('step-why.multiplicities-for-knots', { multiplicities: mults.length, knots: values.length })));
     let total = 0;
     for (const m of mults) {
-        if (!(Number.isInteger(m) && m >= 1)) throw new StepUnsupported(entity, `a knot multiplicity of ${m}`);
+        if (!(Number.isInteger(m) && m >= 1)) throw new StepUnsupported(entity, sentences(say('step-why.knot-multiplicity', { multiplicity: m })));
         total += m;
     }
-    if (total !== count + degree + 1) throw new StepUnsupported(entity, `${total} knots for ${count} control points of degree ${degree}`);
+    if (total !== count + degree + 1) throw new StepUnsupported(entity, sentences(say('step-why.knots-for-control-points', { knots: total, count, degree })));
     const knots: number[] = [];
     for (let i = 0; i < mults.length; i++) for (let j = 0; j < mults[i]; j++) knots.push(values[i]);
     return knots;
@@ -134,27 +135,27 @@ export class StepGeometry {
     }
 
     entity(v: StepValue | undefined, what: string): StepEntity {
-        if (!v || v.k !== 'ref') throw new StepUnsupported(what, 'not a reference');
+        if (!v || v.k !== 'ref') throw new StepUnsupported(what, sentences(say('step-why.not-reference')));
         const e = this.file.get(v.id);
-        if (!e) throw new StepUnsupported(what, `#${v.id} is missing`);
+        if (!e) throw new StepUnsupported(what, sentences(say('step-why.missing-reference', { id: String(v.id) })));
         return e;
     }
 
     num(v: StepValue | undefined): number {
         if (v?.k === 'num') return v.v;
         if (v?.k === 'typed' && v.args[0]?.k === 'num') return v.args[0].v; // LENGTH_MEASURE(1.) and the like
-        throw new StepUnsupported('number', 'not a number');
+        throw new StepUnsupported('number', sentences(say('step-why.not-number')));
     }
 
     nums(v: StepValue | undefined): number[] {
-        if (v?.k !== 'list') throw new StepUnsupported('list', 'not a list');
+        if (v?.k !== 'list') throw new StepUnsupported('list', sentences(say('step-why.not-list')));
         return v.items.map((x) => this.num(x));
     }
 
     /** A `CARTESIAN_POINT`, scaled. */
     point(v: StepValue | undefined): Vec3 {
         const e = this.entity(v, 'CARTESIAN_POINT');
-        if (e.type !== 'CARTESIAN_POINT') throw new StepUnsupported(e.type, 'expected a CARTESIAN_POINT');
+        if (e.type !== 'CARTESIAN_POINT') throw new StepUnsupported(e.type, sentences(say('step-why.expected-cartesian-point')));
         const c = this.nums(e.args[1]);
         return [(c[0] ?? 0) * this.scale, (c[1] ?? 0) * this.scale, (c[2] ?? 0) * this.scale];
     }
@@ -162,7 +163,7 @@ export class StepGeometry {
     /** A `CARTESIAN_POINT` of a parameter space (a pcurve's): its coordinates as given, not scaled, `z` 0. */
     parameterPoint(v: StepValue | undefined): Vec3 {
         const e = this.entity(v, 'CARTESIAN_POINT');
-        if (e.type !== 'CARTESIAN_POINT') throw new StepUnsupported(e.type, 'expected a CARTESIAN_POINT');
+        if (e.type !== 'CARTESIAN_POINT') throw new StepUnsupported(e.type, sentences(say('step-why.expected-cartesian-point')));
         const c = this.nums(e.args[1]);
         return [c[0] ?? 0, c[1] ?? 0, 0];
     }
@@ -170,7 +171,7 @@ export class StepGeometry {
     /** A `DIRECTION`, normalized. */
     direction(v: StepValue | undefined): Vec3 {
         const e = this.entity(v, 'DIRECTION');
-        if (e.type !== 'DIRECTION') throw new StepUnsupported(e.type, 'expected a DIRECTION');
+        if (e.type !== 'DIRECTION') throw new StepUnsupported(e.type, sentences(say('step-why.expected-direction')));
         const c = this.nums(e.args[1]);
         return unit([c[0] ?? 0, c[1] ?? 0, c[2] ?? 0]);
     }
@@ -181,7 +182,7 @@ export class StepGeometry {
      */
     frame(v: StepValue | undefined): Frame {
         const e = this.entity(v, 'AXIS2_PLACEMENT_3D');
-        if (e.type !== 'AXIS2_PLACEMENT_3D') throw new StepUnsupported(e.type, 'expected an AXIS2_PLACEMENT_3D');
+        if (e.type !== 'AXIS2_PLACEMENT_3D') throw new StepUnsupported(e.type, sentences(say('step-why.expected-axis2-placement-3d')));
         const o = this.point(e.args[1]);
         const z = e.args[2]?.k === 'ref' ? this.direction(e.args[2]) : [0, 0, 1] as Vec3;
         let x: Vec3 = e.args[3]?.k === 'ref' ? this.direction(e.args[3]) : Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
@@ -197,7 +198,7 @@ export class StepGeometry {
     curve(v: StepValue | undefined, depth = 0): { nurbs: ImportNurbsCurve | null; type: string } {
         const e = this.entity(v, 'curve');
         // A trimmed or surface curve names its basis; a file whose bases run in a cycle (or nest past any writer's) is refused.
-        if (depth > MAX_CURVE_NESTING) throw new StepUnsupported(e.type, `curves nested more than ${MAX_CURVE_NESTING} deep`);
+        if (depth > MAX_CURVE_NESTING) throw new StepUnsupported(e.type, sentences(say('step-why.curves-nested', { depth: MAX_CURVE_NESTING })));
         const t = e.parts ? (e.parts.some((p) => SPLINE_CURVES.includes(p.type)) ? 'B_SPLINE_CURVE' : e.type) : e.type;
         switch (t) {
             case 'LINE': return { nurbs: null, type: t };
@@ -225,7 +226,7 @@ export class StepGeometry {
             case 'INTERSECTION_CURVE':
                 return this.curve(e.args[1], depth + 1);
             default:
-                throw new StepUnsupported(e.type, 'curve type not read');
+                throw new StepUnsupported(e.type, sentences(say('step-why.curve-type-not-read')));
         }
     }
 
@@ -273,7 +274,7 @@ export class StepGeometry {
         const rowsOf = (v: StepValue | undefined) => (v?.k === 'list' ? v.items : []);
         const grid = rowsOf(base[o + 2]).map((row) => rowsOf(row).map((p) => this.point(p)));
         const countU = grid.length, countV = grid[0]?.length ?? 0;
-        if (!countU || !countV || grid.some((r) => r.length !== countV)) throw new StepUnsupported('B_SPLINE_SURFACE', 'a control net that is not a grid');
+        if (!countU || !countV || grid.some((r) => r.length !== countV)) throw new StepUnsupported('B_SPLINE_SURFACE', sentences(say('step-why.control-net-not-grid')));
         const expand = (mults: StepValue | undefined, values: StepValue | undefined, count: number, degree: number) =>
             expandKnots('B_SPLINE_SURFACE', this.nums(mults), this.nums(values), count, degree);
         let knotsU: number[], knotsV: number[];
@@ -286,16 +287,16 @@ export class StepGeometry {
             knotsU = knotlessKnots(knotless, degreeU, countU);
             knotsV = knotlessKnots(knotless, degreeV, countV);
         } else {
-            throw new StepUnsupported('B_SPLINE_SURFACE', 'no knots');
+            throw new StepUnsupported('B_SPLINE_SURFACE', sentences(say('step-why.no-knots')));
         }
         const rational = partArgs(e, 'RATIONAL_B_SPLINE_SURFACE');
         const w = rational ? rowsOf(rational[0]).map((r) => this.nums(r)) : null;
         if (knotsU.length !== countU + degreeU + 1 || knotsV.length !== countV + degreeV + 1) {
-            throw new StepUnsupported('B_SPLINE_SURFACE', 'knots that do not fit its control net');
+            throw new StepUnsupported('B_SPLINE_SURFACE', sentences(say('step-why.knots-not-fit-net')));
         }
         const controls: Vec3[] = [], weights: number[] = [];
         for (let i = 0; i < countU; i++) for (let j = 0; j < countV; j++) { controls.push(grid[i][j]); weights.push(w ? w[i]?.[j] ?? NaN : 1); }
-        if (!weights.every((x) => x > 0)) throw new StepUnsupported('RATIONAL_B_SPLINE_SURFACE', 'a weight that is not positive');
+        if (!weights.every((x) => x > 0)) throw new StepUnsupported('RATIONAL_B_SPLINE_SURFACE', sentences(say('step-why.weight-not-positive')));
         return { degreeU, degreeV, countU, countV, controls, weights, knotsU, knotsV };
     }
 
@@ -307,7 +308,7 @@ export class StepGeometry {
      */
     private bspline(e: StepEntity, pointOf: (v: StepValue) => Vec3 = (v) => this.point(v)): ImportNurbsCurve {
         const base = partArgs(e, 'B_SPLINE_CURVE') ?? (!e.parts && SPLINE_CURVES.includes(e.type) ? e.args : undefined);
-        if (!base) throw new StepUnsupported(e.type, 'no B_SPLINE_CURVE part');
+        if (!base) throw new StepUnsupported(e.type, sentences(say('step-why.no-b-spline-curve-part')));
         // Simple form: B_SPLINE_CURVE_WITH_KNOTS(name, degree, points, form, closed, self_int, mults, knots, spec).
         // Complex form: B_SPLINE_CURVE(degree, points, form, closed, self_int) + B_SPLINE_CURVE_WITH_KNOTS(mults, knots, spec).
         const simple = !e.parts;
@@ -323,11 +324,11 @@ export class StepGeometry {
         } else if (knotless) {
             knots = knotlessKnots(knotless, degree, pts.length);
         } else {
-            throw new StepUnsupported(e.type, 'no knots');
+            throw new StepUnsupported(e.type, sentences(say('step-why.no-knots')));
         }
         const rational = partArgs(e, 'RATIONAL_B_SPLINE_CURVE');
         const weights = rational ? this.nums(rational[0]) : pts.map(() => 1);
-        if (knots.length !== pts.length + degree + 1) throw new StepUnsupported('B_SPLINE_CURVE', `${knots.length} knots for ${pts.length} points of degree ${degree}`);
+        if (knots.length !== pts.length + degree + 1) throw new StepUnsupported('B_SPLINE_CURVE', sentences(say('step-why.knots-for-points', { knots: knots.length, points: pts.length, degree })));
         return { degree, knots, controls: pts, weights };
     }
 }

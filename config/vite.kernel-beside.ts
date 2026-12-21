@@ -2,19 +2,18 @@
 // FOLD, STL, DXF, civil): each `config/vite.kernel-<name>.config.ts` is one
 // call of `besideConfig`, and `npm run build:kernel`
 // (scripts/build-kernel-package.mjs) runs them in the order of
-// `PACKAGES_BESIDE` (eslint-rules/kernel-package.mjs), after the kernel's.
+// `PACKAGES_BESIDE` (scripts/kernel/packages.mjs), after the kernel's.
 //
 // A kernel package member is never bundled: the package imports the kernel
 // by name, from its `./step-support` entry (plan 132 W5, W6), which stays
 // external, so a consumer runs one kernel (a mesh a reader package reads is the kernel
 // package's `HalfEdgeMesh`), and the import code the readers share (the
 // Part 21 parser, the STEP B-rep reader, the import builder and its checks)
-// ships once, as kernel members. The npm packages a package lists
-// (eslint-rules/kernel-package.json `<name>Package.packages`) stay external.
-import { readFileSync } from 'node:fs';
+// ships once, as kernel members. The npm packages a package's manifest
+// lists (packages/kernel-<name>/package.json) stay external.
 import path from 'node:path';
 import { defineConfig, type Plugin, type UserConfig } from 'vite';
-import { besidePackage, isMember, isPackageMember } from '../eslint-rules/kernel-package.mjs';
+import { besidePackage, dependenciesOf, isMember, isPackageMember } from '../scripts/kernel/packages.mjs';
 
 /** The repo root: this file sits in config/. */
 const ROOT = path.resolve(__dirname, '..');
@@ -25,9 +24,9 @@ const KERNEL = '@commonplace-technologies/kernel';
  * @param name its name in `PACKAGES_BESIDE`: `step`, `ifc`, `fold`, `stl`, `dxf` or `civil`
  */
 export function besideConfig(name: string): UserConfig {
-  const { key } = besidePackage(name);
-  const manifest = JSON.parse(readFileSync(path.resolve(ROOT, 'eslint-rules/kernel-package.json'), 'utf8')) as Record<string, { packages: string[] }>;
-  const external = (id: string) => id.startsWith(`${KERNEL}/`) || manifest[key].packages.some((p) => id === p || id.startsWith(`${p}/`));
+  const pkg = besidePackage(name);
+  const packages = dependenciesOf(pkg);
+  const external = (id: string) => id.startsWith(`${KERNEL}/`) || packages.some((p) => id === p || id.startsWith(`${p}/`));
 
   /**
    * Fails the build on an import of a kernel file by its path: the packages
@@ -42,7 +41,7 @@ export function besideConfig(name: string): UserConfig {
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
       if (!resolved) return null;
       const file = path.relative(ROOT, resolved.id.replace(/\?.*$/, '')).split(path.sep).join('/');
-      if (isMember(file) && !isPackageMember(key, file)) {
+      if (isMember(file) && !isPackageMember(pkg, file)) {
         this.error(`${path.relative(ROOT, importer)} imports the kernel file ${file} by its path; import it from ${KERNEL}/step-support`);
       }
       return null;

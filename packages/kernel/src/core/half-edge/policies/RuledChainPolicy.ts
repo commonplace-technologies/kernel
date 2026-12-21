@@ -27,13 +27,13 @@ export const RULED_CHAIN_POLICY: FaceKindInvariantPolicy = {
             case 'translate-edge':
             case 'translate-face':
             case 'rotate-face':
-                return permit('The ruled surface is read off the face\'s own straight edges, so it follows them.');
+                return permit(/* internal */ 'The ruled surface is read off the face\'s own straight edges, so it follows them.');
             case 'split-face-by-edge':
             case 'split-face-by-loop':
             case 'merge-faces-across-edge':
             case 'delete-edge':
             case 'collapse-edge':
-                return permit('Each face the edit leaves is ruled again on its own edges, or flat where it lies in a plane.');
+                return permit(/* internal */ 'Each face the edit leaves is ruled again on its own edges, or flat where it lies in a plane.');
         }
     },
 };

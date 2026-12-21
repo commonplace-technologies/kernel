@@ -2,8 +2,12 @@
 // verbs' own (packages/kernel/src/core/kernelApi.types.test.ts): a type-only test, which
 // a vitest run does not check, so `npm run check:kernel-package` compiles it.
 {
-  "extends": "./tsconfig.kernel.json",
+  "extends": "../packages/kernel/tsconfig.json",
   "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true,
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.kernel-api-types.tsbuildinfo"
   },
   "include": [],

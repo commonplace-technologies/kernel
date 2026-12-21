@@ -168,13 +168,13 @@ export function cutterFrame(corners: ReadonlyArray<Vector3>): Matrix4 | undefine
  *        step has been used to inscribe a loop, the caller should
  *        either pass a pre-authoring snapshot or accept that the
  *        composer will reject the holed input.
- * @param corners - The window outline. See "Geometric direction
+ * @param cornersIn - The window outline. See "Geometric direction
  *        convention" above for winding requirements.
  * @param depth - Signed through-cut depth along the corners' Newell
  *        normal. The sign chooses inward vs. outward sweep; the
  *        magnitude is the depth.
  * @param composeIn - `'cutter-frame'` (the default) composes in the frame
- *        the prism is square to ({@link cutterFrame}), which is what keeps
+ *        the prism is square to (`cutterFrame`), which is what keeps
  *        a cutter whose caps or walls lie in the host's own faces exact
  *        off-axis. `'model-frame'` is for a cutter already in general
  *        position (the disc drill starts clear of its wall and ends past
@@ -788,16 +788,16 @@ function outwardNewellNormal(corners: ReadonlyArray<Vector3>): Vector3 | null {
  *   is direction-aware, so a deep outward push past the far wall's
  *   distance still bumps.
  * - **Inward offset (`distance < 0`)**:
- *     - `|distance| < wallDepth · (1 − {@link WALL_DEPTH_REL_TOL})` →
+ *     - `|distance| < wallDepth · (1 − `WALL_DEPTH_REL_TOL`)` →
  *       **bump** (a recess that does not reach the far wall — exact,
  *       curvature-following).
- *     - `|distance| >= wallDepth · (1 − {@link WALL_DEPTH_REL_TOL})` →
+ *     - `|distance| >= wallDepth · (1 − `WALL_DEPTH_REL_TOL`)` →
  *       **through-cut** (the window punches through; the back wall gains
  *       an inner loop per ADR-006, so the host's hole count `H`
  *       increments).
  *
  * The boundary `|distance| == wallDepth` resolves to the **through-cut**
- * (see {@link WALL_DEPTH_REL_TOL}) — the safe side, since a bump exactly
+ * (see `WALL_DEPTH_REL_TOL`) — the safe side, since a bump exactly
  * to the far wall would leave a degenerate zero-thickness sliver.
  *
  * ## Sign convention
@@ -811,7 +811,7 @@ function outwardNewellNormal(corners: ReadonlyArray<Vector3>): Vector3 | null {
  *
  * ## Through-cut substrate note
  *
- * The window is healed out of its wall first ({@link healInscribedFace})
+ * The window is healed out of its wall first (`healInscribedFace`)
  * and the cutter's two caps are placed in open air
  * (`OffsetPlan.cutterSpanInAir`): it starts a margin above the window
  * and, when the push ends on the far wall, runs a margin past it. A cap

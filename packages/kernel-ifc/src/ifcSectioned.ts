@@ -30,7 +30,7 @@ import type { AlignmentFrame, IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { apply, cross, dot, IfcUnsupported, isFalse, listOf, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, P2 } from './ifcProfile';
 import { sideSurface } from './ifcSolids';
-import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 
 /** One section: its distance along, its basis in the directrix's frame, its offset, its loops' points. */
@@ -62,23 +62,23 @@ export function sectionedShells(g: IfcModel, profiles: IfcProfiles, curves: IfcA
     const upright = !isFalse(e.args[3]);
     const positions = listOf(e.args[pi]).map((v) => g.entity(v, e.type));
     const shapes = listOf(e.args[si]).map((v) => g.entity(v, e.type));
-    if (positions.length !== shapes.length) throw new IfcUnsupported(e.type, 'as many sections as positions');
-    if (positions.length < 2) throw new IfcUnsupported(e.type, 'fewer than two sections');
+    if (positions.length !== shapes.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.many-sections-positions')));
+    if (positions.length < 2) throw new IfcUnsupported(e.type, sentences(say('ifc-why.fewer-than-two-sections')));
     const sections = positions.map((p, i) => section(g, profiles, p, shapes[i], solid, e.type)).sort((a, b) => a.u - b.u);
     const slack = RESOLUTION_REL * Math.max(1, Math.abs(curve.end));
-    for (let i = 1; i < sections.length; i++) if (!(sections[i].u - sections[i - 1].u > slack)) throw new IfcUnsupported(e.type, 'two sections at one distance along');
+    for (let i = 1; i < sections.length; i++) if (!(sections[i].u - sections[i - 1].u > slack)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.two-sections-distance-along')));
     const first = sections[0], last = sections[sections.length - 1];
     // Past an end by no more than the file's precision is at that end, as for a linear placement.
     const reach = Math.max(slack, g.eps);
-    if (first.u < curve.start - reach || last.u > curve.end + reach) throw new IfcUnsupported(e.type, 'a section past the end of its directrix');
+    if (first.u < curve.start - reach || last.u > curve.end + reach) throw new IfcUnsupported(e.type, sentences(say('ifc-why.section-past-end-directrix')));
     const shape = first.loops.map((l) => l.length);
-    if (sections.some((s) => s.loops.length !== shape.length || s.loops.some((l, k) => l.length !== shape[k]))) throw new IfcUnsupported(e.type, 'sections whose profiles do not match point for point');
+    if (sections.some((s) => s.loops.length !== shape.length || s.loops.some((l, k) => l.length !== shape[k]))) throw new IfcUnsupported(e.type, sentences(say('ifc-why.sections-whose-profiles-do-not')));
 
     const frame = (u: number, after?: boolean): AlignmentFrame => {
         const f = curve.frame(Math.min(Math.max(u, curve.start), curve.end), after);
         if (!upright) return f;
         const h = hypot2(f.t[0], f.t[1]);
-        if (!(h > RESOLUTION_REL)) throw new IfcUnsupported(e.type, 'a directrix that runs straight up');
+        if (!(h > RESOLUTION_REL)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.directrix-runs-straight-up')));
         const t: V3 = [f.t[0] / h, f.t[1] / h, 0];
         return { p: f.p, t, left: [-t[1], t[0], 0], up: [0, 0, 1] };
     };
@@ -145,8 +145,8 @@ export function railShells(rail: (k: number, i: number, u: number, after?: boole
             fit(mid, b, depth + 1);
             return;
         }
-        if (miss > tolerance) throw new IfcUnsupported(what, 'a rail no cubic span follows within the file\'s precision');
-        if (spans.length >= MAX_SPANS) throw new IfcUnsupported(what, `a solid whose edges take more than ${MAX_SPANS} cubic spans to follow`);
+        if (miss > tolerance) throw new IfcUnsupported(what, sentences(say('ifc-why.rail-no-cubic-span-follows')));
+        if (spans.length >= MAX_SPANS) throw new IfcUnsupported(what, sentences(say('ifc-why.too-many-spans', { count: MAX_SPANS })));
         spans.push({ a, b, cubics });
         fitted += rails.length;
     };
@@ -167,23 +167,23 @@ export function railShells(rail: (k: number, i: number, u: number, after?: boole
 
 /** A section: its position and its profile's points. */
 function section(g: IfcModel, profiles: IfcProfiles, pos: StepEntity, shape: StepEntity, solid: boolean, what: string): Section {
-    if (pos.type !== 'IFCAXIS2PLACEMENTLINEAR') throw new IfcUnsupported(pos.type, 'a section placed other than along its directrix');
+    if (pos.type !== 'IFCAXIS2PLACEMENTLINEAR') throw new IfcUnsupported(pos.type, sentences(say('ifc-why.section-placed-other-than-along')));
     // (Location, Axis, RefDirection): Location an IfcPointByDistanceExpression(DistanceAlong, OffsetLateral, OffsetVertical, OffsetLongitudinal, BasisCurve).
     const loc = g.entity(pos.args[0], pos.type);
-    if (loc.type !== 'IFCPOINTBYDISTANCEEXPRESSION') throw new IfcUnsupported(loc.type, 'a section placed other than by distance along');
+    if (loc.type !== 'IFCPOINTBYDISTANCEEXPRESSION') throw new IfcUnsupported(loc.type, sentences(say('ifc-why.section-placed-other-than-distance')));
     const along = loc.args[0];
-    if (along?.k === 'typed' && along.type === 'IFCPARAMETERVALUE' && num(along) !== 0) throw new IfcUnsupported(loc.type, 'a distance along given as a parameter value');
+    if (along?.k === 'typed' && along.type === 'IFCPARAMETERVALUE' && num(along) !== 0) throw new IfcUnsupported(loc.type, sentences(say('ifc-why.distance-along-given-parameter-value')));
     const u = (num(along) ?? NaN) * g.scale;
-    if (!Number.isFinite(u)) throw new IfcUnsupported(loc.type, 'a distance along that is not a number');
+    if (!Number.isFinite(u)) throw new IfcUnsupported(loc.type, sentences(say('ifc-why.distance-along-not-number')));
     const off = (k: number) => (num(loc.args[k]) ?? 0) * g.scale;
     const axis = g.maybe(pos.args[1]) ? unit(g.direction(pos.args[1]), pos.type) : ([0, 0, 1] as V3);
     const normal = g.maybe(pos.args[2]) ? unit(g.direction(pos.args[2]), pos.type) : ([1, 0, 0] as V3);
     const x = cross(axis, normal);
-    if (!(hypot3(x[0], x[1], x[2]) > RESOLUTION_REL)) throw new IfcUnsupported(pos.type, 'an axis along its reference direction');
+    if (!(hypot3(x[0], x[1], x[2]) > RESOLUTION_REL)) throw new IfcUnsupported(pos.type, sentences(say('ifc-why.axis-along-reference-direction')));
     const xu = unit(x, pos.type);
     const y = cross(normal, xu);
     // The section's plane must face along the directrix, or its faces would turn inside out.
-    if (!(dot(normal, [1, 0, 0]) > RESOLUTION_REL)) throw new IfcUnsupported(pos.type, 'a section that does not face along its directrix');
+    if (!(dot(normal, [1, 0, 0]) > RESOLUTION_REL)) throw new IfcUnsupported(pos.type, sentences(say('ifc-why.section-does-not-face-along')));
     return { u, x: xu, y, off: [off(3), off(1), off(2)], loops: sectionLoops(g, profiles, shape, solid, what) };
 }
 
@@ -192,7 +192,7 @@ function sectionLoops(g: IfcModel, profiles: IfcProfiles, shape: StepEntity, sol
     if (solid) {
         const p = profiles.profile(shape);
         const loops = [p.outer, ...p.holes];
-        if (loops.some((l) => l.some((s) => s.arc || s.bez))) throw new IfcUnsupported(shape.type, 'a curved section edge in a sectioned solid');
+        if (loops.some((l) => l.some((s) => s.arc || s.bez))) throw new IfcUnsupported(shape.type, sentences(say('ifc-why.curved-section-edge-sectioned-solid')));
         return loops.map((l) => l.map((s) => s.p));
     }
     switch (shape.type) {
@@ -201,12 +201,12 @@ function sectionLoops(g: IfcModel, profiles: IfcProfiles, shape: StepEntity, sol
             const level = shape.args[2]?.k === 'enum' && shape.args[2].v === 'T';
             const widths = listOf(shape.args[3]).map((v) => (num(v) ?? NaN) * g.scale);
             const slopes = listOf(shape.args[4]).map((v) => (num(v) ?? NaN) * g.radians);
-            if (widths.length !== slopes.length || !widths.length) throw new IfcUnsupported(shape.type, 'as many widths as slopes');
+            if (widths.length !== slopes.length || !widths.length) throw new IfcUnsupported(shape.type, sentences(say('ifc-why.many-widths-slopes')));
             const start = g.maybe(shape.args[6]) ? g.point(shape.args[6]) : [0, 0, 0];
             const out: P2[] = [[start[0], start[1]]];
             widths.forEach((w, i) => {
                 const s = slopes[i];
-                if (!Number.isFinite(w) || !Number.isFinite(s) || !(Math.abs(s) < Math.PI / 2 || !level)) throw new IfcUnsupported(shape.type, 'a width or slope that is not a number');
+                if (!Number.isFinite(w) || !Number.isFinite(s) || !(Math.abs(s) < Math.PI / 2 || !level)) throw new IfcUnsupported(shape.type, sentences(say('ifc-why.width-slope-not-number')));
                 const [px, py] = out[out.length - 1];
                 out.push(level ? [px + w, py + w * Math.tan(s)] : [px + w * Math.cos(s), py + w * Math.sin(s)]);
             });
@@ -215,11 +215,11 @@ function sectionLoops(g: IfcModel, profiles: IfcProfiles, shape: StepEntity, sol
         case 'IFCARBITRARYOPENPROFILEDEF': {
             // (ProfileType, ProfileName, Curve)
             const run = profiles.openCurve(g.entity(shape.args[2], shape.type), 0);
-            if (run.some((s) => s.arc || s.bez)) throw new IfcUnsupported(shape.type, 'a curved section edge in a sectioned surface');
+            if (run.some((s) => s.arc || s.bez)) throw new IfcUnsupported(shape.type, sentences(say('ifc-why.curved-section-edge-sectioned-surface')));
             return [run.map((s) => s.p)];
         }
         default:
-            throw new IfcUnsupported(shape.type, `this profile kind is not read yet as a section of ${what === 'IFCSECTIONEDSURFACE' ? 'a surface' : 'a solid'}`);
+            throw new IfcUnsupported(shape.type, sentences(say('ifc-why.section-profile-kind', { of: what === 'IFCSECTIONEDSURFACE' ? 'surface' : 'solid' })));
     }
 }
 
@@ -258,7 +258,7 @@ function buildShell(spans: { a: number; b: number; cubics: Cubic[] }[], shape: n
         shape.forEach((n, k) => {
             for (let i = 0; i < pieces[k]; i++) {
                 const a = vertex(j, railOf(k, i)), b = vertex(j, railOf(k, (i + 1) % n));
-                if (hypot3(vertices[a][0] - vertices[b][0], vertices[a][1] - vertices[b][1], vertices[a][2] - vertices[b][2]) === 0) throw new IfcUnsupported(what, 'a section with two points at one place');
+                if (hypot3(vertices[a][0] - vertices[b][0], vertices[a][1] - vertices[b][1], vertices[a][2] - vertices[b][2]) === 0) throw new IfcUnsupported(what, sentences(say('ifc-why.section-two-points-place')));
                 edges.push({ from: a, to: b });
             }
         });

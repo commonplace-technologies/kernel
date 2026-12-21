@@ -106,7 +106,7 @@ export const CUBOID_CODES = ['degenerate-base', 'degenerate-height', 'invalid-sw
  * @internal
  */
 export const LOFT_CODES = refusalsCovering<LoftProfileRejection | LoftRailRefusalCode>()([
-    'unknown-face', 'unknown-edge', 'unknown-corner', 'same-face', 'empty',
+    'unknown-face', 'unknown-edge', 'unknown-corner', 'not-in-operand', 'same-face', 'empty',
     'inner-loops', 'non-line-edge', 'too-few-corners', 'chain-unequal-counts', 'chain-curved',
     'rail-not-a-wire', 'rail-misses-profile', 'rail-curve-kind', 'rails-share-corner',
     'curved-unpaired', 'degenerate-profile', 'uncorrespondable-profiles',
@@ -212,7 +212,7 @@ export const MARK_CREASE_CODES = ['not-a-crease', 'nothing-to-mark'] as const;
  * @internal
  */
 export const FOLD_CODES = refusalsCovering<FoldPlanRefusal | ReshapePlanRefusal>()([
-    'empty', 'unknown-face', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
+    'empty', 'unknown-face', 'not-in-operand', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
     'unknown-crease', 'nothing-to-fold', 'locked', 'contact', 'no-rigid-path', 'steps-lost', 'no-such-step', 'plate', 'not-flexible',
     'has-holes', 'curved-sides', 'fixed-vertex', 'odd-vertex', 'not-closed',
 ] as const);
@@ -222,7 +222,7 @@ export const FOLD_CODES = refusalsCovering<FoldPlanRefusal | ReshapePlanRefusal>
  * @internal
  */
 export const FOLD_LAYERS_CODES = refusalsCovering<LayerFoldRefusal>()([
-    'empty', 'unknown-face', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
+    'empty', 'unknown-face', 'not-in-operand', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
     'has-holes', 'curved-sides', 'not-folded-flat', 'layers-unknown', 'degenerate-line', 'nothing-to-fold',
     'line-crosses-twice', 'layers-joined', 'not-a-reverse', 'not-flat-foldable',
 ] as const);
@@ -249,7 +249,7 @@ export const LAY_OUT_NET_CODES = [
  * @internal
  */
 export const FOLD_UP_NET_CODES = refusalsCovering<FoldPlanRefusal>()([
-    'empty', 'unknown-face', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
+    'empty', 'unknown-face', 'not-in-operand', 'not-flat', 'not-connected', 'not-a-disk', 'branching-edge', 'curved-edge', 'corrupt-ring',
     'unknown-crease', 'nothing-to-fold', 'locked', 'contact', 'no-rigid-path', 'steps-lost', 'no-such-step', 'plate', 'not-flexible',
     'seam-gap', 'not-closed',
 ] as const);

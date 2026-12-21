@@ -35,9 +35,9 @@ async function stoppedEdgeOn(): Promise<FoldSheet> {
         return r.sheet;
     };
     const faceIds = () => [...mesh.faces.keys()];
-    const first = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: sheet().creases[5].edgeId, degrees: -86 }], followMarks: false, contact: 'stop', bend: false });
+    const first = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: sheet().creases[5].edgeId, degrees: -86 }] }, { followMarks: false, contact: 'stop', bend: false });
     expect(first.ok).toBe(true);
-    const second = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: sheet().creases[0].edgeId, degrees: 160 }], followMarks: false, contact: 'stop', bend: true });
+    const second = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: sheet().creases[0].edgeId, degrees: 160 }] }, { followMarks: false, contact: 'stop', bend: true });
     expect(second.ok && (second.value as { outcome: string }).outcome).toBe('contact');
     return sheet();
 }

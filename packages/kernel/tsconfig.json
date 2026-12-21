@@ -1,0 +1,15 @@
+// The kernel package as a TypeScript project (config/tsconfig.package.json).
+// Its members are the sources under src/, tests left out
+// (tests/core/kernelPackage.guard.test.ts checks).
+{
+  "extends": "../../config/tsconfig.package.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "../../node_modules/.tmp/packages/kernel",
+    "tsBuildInfoFile": "../../node_modules/.tmp/packages/kernel.tsbuildinfo"
+  },
+  // The host globals the kernel uses beyond ES2022 (plan 132 W4).
+  "files": ["src/kernel/host-globals.d.ts"],
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.testutil.ts", "src/**/*.bench.ts", "src/**/tests/**"]
+}

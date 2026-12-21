@@ -17,7 +17,7 @@
  */
 import { Vector2 } from '../math/linear';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { strainLimitAt, type MaterialSpec, type SeamType } from './Material';
+import { strainLimitAtRadians, type MaterialSpec, type SeamType } from './Material';
 import {
     goreMaterialStrain, stripSplitMaterialStrain,
     type AxisStrain, type GrainPlacement, type MaterialStrainUse, type PieceMaterialStrain,
@@ -27,6 +27,7 @@ import { checkMaterialBend, DEFAULT_TWIST_FLOOR, type FaceBendCheck } from './Sh
 import { goreSplit, splitToTolerance, type FlatStrain, type FlatTolerance, type StripPlan } from './StripSplit';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
+import { say, sentences } from '../messages/say';
 
 /**
  * Options of {@link faceCutReport}: the caller's choices.
@@ -197,7 +198,7 @@ export function neighbors(keys: readonly string[], seams: readonly PieceSeams[])
 export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: MaterialSpec, options: CutReportOptions): CutReport | FabricationRefusal {
     const seamOptions = seamOptionsFor(material, options.markSpacing, options.seamType);
     if (isRefusal(seamOptions)) return seamOptions;
-    const limit = strainLimitAt(material, null);
+    const limit = strainLimitAtRadians(material, null);
     const allowed = Math.min(limit.tension, limit.compression);
     const tolerance: FlatTolerance = {
         mode: 'strain', value: allowed > 0 ? allowed : DEFAULT_TWIST_FLOOR,
@@ -212,7 +213,7 @@ export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: Material
     const split = splitToTolerance(face, tolerance);
     if (split) {
         const strain = stripSplitMaterialStrain(face, split, material, grain);
-        if (!strain) return refuse('cannot-lay-flat', `Face ${face.id}: its strips cannot be laid on the surface.`);
+        if (!strain) return refuse('cannot-lay-flat', sentences(say('cut-report/cannot-lay-flat#strips', { face: face.id })));
         const cut = options.cutFolds ?? true;
         seams = stripSplitSeams(face, split, seamOptions, cut);
         raw = cut
@@ -223,16 +224,16 @@ export function faceCutReport(mesh: HalfEdgeMesh, face: Face, material: Material
         plannerOk = split.withinTolerance;
     } else {
         const gores = goreSplit(face, tolerance);
-        if (!gores) return refuse('not-ruled-or-patch', `Face ${face.id} is neither ruled nor a patch: it has no strips or gores to cut.`);
+        if (!gores) return refuse('not-ruled-or-patch', sentences(say('cut-report/not-ruled-or-patch', { face: face.id })));
         const strain = goreMaterialStrain(face, gores, material, grain);
-        if (!strain) return refuse('cannot-lay-flat', `Face ${face.id}: its gores cannot be laid on the surface.`);
+        if (!strain) return refuse('cannot-lay-flat', sentences(say('cut-report/cannot-lay-flat#gores', { face: face.id })));
         seams = goreSeams(face.id, gores.gores, seamOptions);
         raw = gores.gores.map((g, k) => ({ kind: 'gore' as const, outline: g.loop, folds: [], planner: g.strain, strain: [strain[k]] }));
         route = 'gores';
         ruling = gores.ruling;
         plannerOk = gores.withinTolerance;
     }
-    if (!seams || seams.length !== raw.length) return refuse('cannot-lay-flat', `Face ${face.id}: its seams cannot be matched to its pieces.`);
+    if (!seams || seams.length !== raw.length) return refuse('cannot-lay-flat', sentences(say('cut-report/cannot-lay-flat#seams', { face: face.id })));
     const keys = raw.map((_, i) => `${face.id}:${i}`);
     const across = neighbors(keys, seams);
     const pieces: CutPiece[] = raw.map((r, i) => {

@@ -30,10 +30,6 @@ export interface KernelBoundingBox {
     center<T extends Vec3Target>(target: T): T;
     /** Write the box's size along x, y and z into `target`, and return it. */
     size<T extends Vec3Target>(target: T): T;
-    /** The earlier name of `center`, kept until 0.2.0. @deprecated Use `center`. */
-    getCenter<T extends Vec3Target>(target: T): T;
-    /** The earlier name of `size`, kept until 0.2.0. @deprecated Use `size`. */
-    getSize<T extends Vec3Target>(target: T): T;
 }
 
 /**
@@ -94,8 +90,6 @@ export interface IGeometryKernel {
      */
     boundingBox(): KernelBoundingBox | null;
 
-    /** The earlier name of `boundingBox`, kept until 0.2.0. @deprecated Use `boundingBox`. */
-    getBoundingBox(): KernelBoundingBox | null;
 
     /**
      * Deletes a set of entities (vertices, edges, and/or faces) by their IDs.
@@ -111,7 +105,7 @@ export interface IGeometryKernel {
      * Serializes the entire kernel state to a plain JSON-compatible object.
      *
      * The format is kernel-specific but must round-trip through
-     * {@link fromJSON}. Used by {@link SnapshotCommand} for undo/redo.
+     * {@link fromJSON}. Used by `SnapshotCommand` for undo/redo.
      *
      * @returns A JSON-serializable representation of all geometry and topology.
      */

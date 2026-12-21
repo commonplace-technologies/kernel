@@ -38,7 +38,7 @@ import { creaseTargetDegrees, type CreaseMark } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldRingEntry, type FoldSheet } from './FoldSheet';
 import { SparseNormalSolver } from '../solve/SparseNormalSolver';
 import { denseRank } from '../solve/DenseRank';
-import { CreepWatch, StepSize } from './DriveSteps';
+import { CreepWatch, DriveTrail, StepSize } from './DriveSteps';
 import { FOLD_CLOSURE, FOLD_MIN_STEP, FOLD_OVERSHOOT } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
@@ -57,7 +57,7 @@ export type FoldDriveOutcome =
     | 'locked'
     /** A crease would fold through itself (past ±180°). */
     | 'angle-limit'
-    /** Two panels would pass through each other ({@link FoldSolverOptions.blocked}). */
+    /** Two panels would pass through each other (`FoldSolverOptions.blocked`). */
     | 'contact';
 
 /**
@@ -105,6 +105,9 @@ const EPSILON = UNIT_ZERO;
  * folded in quarters).
  */
 const SHUT_SLACK = UNIT_ZERO;
+/** Halvings of the step that clears in {@link RigidFoldSolver.backOff}: to 2⁻³⁰ of the step. */
+const BACK_OFF_HALVINGS = 30;
+
 /**
  * Rigid folding of one sheet.
  * @internal
@@ -118,6 +121,8 @@ export class RigidFoldSolver {
     private readonly tolerance: number;
     private readonly blocked?: (solver: RigidFoldSolver) => boolean;
     private readonly blockedMark?: () => () => void;
+    /** Where the sheet stood before each of the latest drive's last accepted steps ({@link backOff}). */
+    private readonly trail = new DriveTrail();
     /** Rest crease directions, start to end, 3 per crease. */
     private readonly axis: Float64Array;
     /** Panels in tree order from the ground, the crease each was reached by, and its sign. */
@@ -269,6 +274,7 @@ export class RigidFoldSolver {
         let steps = 0;
         const saved = new Float64Array(n);
         const move = new Float64Array(n);
+        this.trail.reset();
         const creep = new CreepWatch(this.delta, this.maxStep);
         const shut = this.shutCreases();
         const past = new Uint8Array(n);
@@ -319,10 +325,44 @@ export class RigidFoldSolver {
                 return stopped('contact');
             }
             steps++;
+            this.trail.push(saved);
             if (creep.stalled(this.delta)) return { outcome: 'locked', steps, residual: this.residualNorm() };
             size.accepted();
         }
         return { outcome: 'locked', steps, residual: this.residualNorm() };
+    }
+
+    /**
+     * Back the sheet off from where a drive stopped at contact until
+     * `clear` holds: along the drive's last accepted steps in turn
+     * ({@link DriveTrail.backOff}), then, within the step that clears, by
+     * bisection of the angles between its ends (each try closed, the
+     * creases shut held shut), to the last try that is clear. Returns
+     * whether the sheet is clear; when no state on the trail is, it stays
+     * where the drive stopped.
+     */
+    backOff(clear: () => boolean): boolean {
+        if (clear()) return true;
+        const stop = Float64Array.from(this.delta);
+        const found = this.trail.backOff([this.delta], () => this.update(), clear);
+        if (!found) {
+            this.delta.set(stop);
+            this.update();
+            return false;
+        }
+        const shut = this.shutCreases();
+        const lo = Float64Array.from(found.clear[0]);
+        const hi = Float64Array.from(found.next[0]);
+        for (let i = 0; i < BACK_OFF_HALVINGS; i++) {
+            for (let c = 0; c < lo.length; c++) this.delta[c] = (lo[c] + hi[c]) / 2;
+            this.update();
+            if (!this.close(shut)) break;
+            if (clear()) lo.set(this.delta);
+            else hi.set(this.delta);
+        }
+        this.delta.set(lo);
+        this.update();
+        return true;
     }
 
     /**
@@ -371,6 +411,7 @@ export class RigidFoldSolver {
         let steps = 0;
         const creep = new CreepWatch(this.delta, this.maxStep);
         const shut = this.shutCreases();
+        this.trail.reset();
         for (let guard = 0; guard < 100000; guard++) {
             const progress = this.markProgress();
             if (progress === null) return { outcome: 'reached', steps, residual: this.residualNorm() };
@@ -414,6 +455,7 @@ export class RigidFoldSolver {
                 return { outcome: limit ? 'angle-limit' : contact ? 'contact' : 'locked', steps, residual: this.residualNorm() };
             }
             steps++;
+            this.trail.push(saved);
             if (creep.stalled(this.delta)) return { outcome: 'locked', steps, residual: this.residualNorm() };
             size.accepted();
         }

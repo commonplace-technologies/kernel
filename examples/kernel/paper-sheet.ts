@@ -77,6 +77,7 @@ export async function run(): Promise<RunSummary> {
     //    flat stock without stretching: a paper surface.
     const model = new Model();
     const made = await develop(model, {
+        kind: 'rail',
         rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
         family: { kind: 'cylindrical', offset: [0, 0, 2] },
     });

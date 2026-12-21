@@ -5,15 +5,14 @@
  * placement's location and its tangent there (in the running sense) on
  * the placement's direction.
  */
-import { toDegrees, withEarlierValues } from '../deprecatedNames';
+import { toDegrees } from '../math/Degrees';
 import { finite } from './refusal';
 import { makeParent, type Parent, type ParentSpec, type Placement2 } from './parent';
 import type { Point2 } from '../analysis/Unfolding';
 
 /**
  * A length or a parameter value, as `IfcCurveMeasureSelect` allows; `kind`
- * says which. A measure the kernel gives out always has `kind`; one passed
- * in may leave it out until 0.2.0, which requires it.
+ * says which.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -22,13 +21,13 @@ import type { Point2 } from '../analysis/Unfolding';
 export type Measure =
     | {
         /** Which measure this is. */
-        readonly kind?: 'length';
+        readonly kind: 'length';
         /** An arc length, in meters. */
         readonly length: number;
     }
     | {
         /** Which measure this is. */
-        readonly kind?: 'parameter';
+        readonly kind: 'parameter';
         /** A parameter value, as IFC defines the parameter for the parent curve's kind. */
         readonly parameter: number;
     };
@@ -63,11 +62,15 @@ export interface PlanePoint {
     readonly point: Point2;
     /** The direction the curve runs there, in degrees counterclockwise from +x. */
     readonly headingDegrees: number;
-    /** The earlier name of `headingDegrees`, in radians, kept until 0.2.0. @deprecated Use `headingDegrees`. */
-    readonly heading: number;
     /** The signed curvature there, in 1/meters, positive turning left. */
     readonly curvature: number;
 }
+
+/**
+ * A plane point's heading in radians.
+ * @internal
+ */
+export const headingRadians = (p: PlanePoint): number => p.headingDegrees / 180 * Math.PI;
 
 /**
  * A segment ready to evaluate at a distance `d` from its start, 0 ≤ d ≤ length.
@@ -103,19 +106,19 @@ export function makeSegment(spec: CurveSegmentSpec, radiansPerUnit = 1, index?: 
     // The cosine and sine spirals are scaled by the segment's length, which
     // for them is an arc length either way (their parameter is arc length).
     const rawLength = 'length' in spec.segmentLength ? spec.segmentLength.length : spec.segmentLength.parameter;
-    const parent = makeParent(spec.parentCurve, Math.abs(finite(rawLength, 'SegmentLength', index)), radiansPerUnit);
-    const s0 = arcLength(spec.segmentStart, parent, 'SegmentStart', index);
+    const parent = makeParent(spec.parentCurve, Math.abs(finite(rawLength, 'segmentLength', index)), radiansPerUnit);
+    const s0 = arcLength(spec.segmentStart, parent, 'segmentStart', index);
     let s1: number;
     if ('length' in spec.segmentLength) s1 = s0 + spec.segmentLength.length;
     else {
         // A parameter-value length runs the parameter: the end is at parameter start + length.
         const u0 = 'parameter' in spec.segmentStart ? spec.segmentStart.parameter : parent.parameterAtLength(s0);
-        s1 = parent.lengthAtParameter(u0 + finite(spec.segmentLength.parameter, 'SegmentLength', index));
+        s1 = parent.lengthAtParameter(u0 + finite(spec.segmentLength.parameter, 'segmentLength', index));
     }
     const sense = s1 < s0 ? -1 : 1;
     const length = Math.abs(s1 - s0);
     const flip = sense < 0 ? Math.PI : 0;
-    const turn = finite(spec.placement.direction, 'placement direction', index) - (parent.heading(s0) + flip);
+    const turn = finite(spec.placement.direction, 'placement.direction', index) - (parent.heading(s0) + flip);
     const c = Math.cos(turn), sn = Math.sin(turn);
     const [ox, oy] = spec.placement.location;
     return {
@@ -125,11 +128,11 @@ export function makeSegment(spec: CurveSegmentSpec, radiansPerUnit = 1, index?: 
             const s = s0 + sense * d;
             const [dx, dy] = parent.span(s0, s);
             const heading = parent.heading(s) + flip + turn;
-            return withEarlierValues({
+            return {
                 point: [ox + dx * c - dy * sn, oy + dx * sn + dy * c] as const,
                 headingDegrees: toDegrees(heading),
                 curvature: sense * parent.curvature(s),
-            }, { heading });
+            };
         },
     };
 }

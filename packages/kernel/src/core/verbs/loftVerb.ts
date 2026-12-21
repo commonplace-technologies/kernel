@@ -430,7 +430,7 @@ export type LoftParams = z.infer<typeof loftParams>;
  * that are not paper (profiles turned against each other twist them) as
  * a `loft.not-developable` warning.
  *
- * Refusals: `unknown-face`, `unknown-edge`, `unknown-corner`,
+ * Refusals: `unknown-face`, `unknown-edge`, `unknown-corner`, `not-in-operand`,
  * `same-face` (a profile named twice), the profile predicate's
  * `inner-loops` / `non-line-edge` / `too-few-corners`,
  * `chain-unequal-counts`, `chain-curved`, `curved-unpaired`, the rail
@@ -481,7 +481,11 @@ export function loft(ctx: MeshVerbContext, params: LoftParams, run?: VerbRunOpti
             const corner = (face: Face, id: string | undefined, fallback: Vector3): Vector3 => {
                 if (id === undefined) return fallback;
                 const v = m.getFaceVertices(face).find((x) => x.id === id);
-                if (!v) throw new VerbOperandError(say('unknown-corner', { vertex: id, face: face.id }));
+                if (!v) {
+                    throw new VerbOperandError(m.vertices.has(id)
+                        ? say('loft/not-in-operand#corner', { vertex: id, face: face.id })
+                        : say('unknown-corner', { vertex: id }));
+                }
                 return v.position.clone();
             };
             const sourceAnchor = corner(source, params.sourceCornerId, m.getFaceVertices(source)[0].position.clone());

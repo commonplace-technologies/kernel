@@ -187,7 +187,7 @@ describe('readIfcBodies on generated files: volumes known by formula', () => {
 
     it.each(cases.map((c) => [c.seed, c.what, c] as const))('case %i: %s', async (_seed, _what, c) => {
         const read = await readIfcBodies(c.bytes);
-        if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
+        if (!read.ok) throw new Error(`${read.error.code}: ${read.error.message}`);
         expect(read.stats.refused).toEqual({});
         expect(read.cuts.refused).toEqual({});
         expect(read.elements).toHaveLength(1);

@@ -52,7 +52,7 @@ describe('filletSolidEdge verb', () => {
         const before = json(mesh);
         const edge = topEdge(mesh);
         const edgeId = twin ? edge.twin!.id : edge.id;
-        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ edgeId, radius: 0.5 }));
+        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ kind: 'edge', edgeId, radius: 0.5 }));
         expect(r.ok).toBe(true);
         const faceId = r.value!.faceId;
         const face = mesh.faces.get(faceId);
@@ -64,7 +64,7 @@ describe('filletSolidEdge verb', () => {
         const arcs = [...mesh.halfEdges.values()].filter((h) => h.face === face && h.curve.type === 'arc');
         expect(arcs.length).toBe(2);
         expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -78,7 +78,7 @@ describe('filletSolidEdge verb', () => {
             const { ctx, mesh } = doc();
             const params = make(mesh);
             const before = json(mesh);
-            const r = await filletSolidEdgeVerb(ctx, params);
+            const r = await filletSolidEdgeVerb(ctx, { kind: 'edge', ...params });
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe(code);
             expect(json(mesh)).toBe(before);
@@ -100,8 +100,8 @@ describe('filletSolidEdge verb', () => {
     });
 
     it('malformed parameters fail the schema', () => {
-        expect(filletSolidEdgeParams.safeParse({ edgeId: 'e', radius: 0 }).success).toBe(false);
-        expect(filletSolidEdgeParams.safeParse({ edgeId: 'e', radius: -1 }).success).toBe(false);
+        expect(filletSolidEdgeParams.safeParse({ kind: 'edge', edgeId: 'e', radius: 0 }).success).toBe(false);
+        expect(filletSolidEdgeParams.safeParse({ kind: 'edge', edgeId: 'e', radius: -1 }).success).toBe(false);
         expect(filletSolidEdgeParams.safeParse({ radius: 1 }).success).toBe(false);
     });
 });
