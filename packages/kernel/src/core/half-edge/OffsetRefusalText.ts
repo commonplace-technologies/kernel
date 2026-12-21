@@ -38,6 +38,8 @@ export function wallRefusal(
             return pair('wall.full-circle', null, format);
         case 'open-neighbor':
             return pair('wall.open-neighbor', null, format);
+        case 'neighbor-overlap':
+            return pair('wall.neighbor-overlap', null, format);
         case 'pinched-boundary':
             return pair('wall.pinched', null, format);
         case 'attached-geometry':
