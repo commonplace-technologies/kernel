@@ -1,9 +1,11 @@
 /**
  * Small numeric helpers of the face × face solver
- * (`FaceFaceIntersection.ts`): a dense linear solve, and the sign changes
- * of a function along a track.
+ * (`FaceFaceIntersection.ts`): a dense linear solve, the sign changes of
+ * a function along a track, and the Levenberg–Marquardt step's normal
+ * equations solved in scratch.
  * @internal
  */
+import { Vector3 } from './linear';
 
 /**
  * `M·x = r` by Gaussian elimination with partial pivoting; `null` when singular.
@@ -22,11 +24,25 @@ export function solveLinear(M: number[][], r: number[]): number[] | null {
         for (let j = 0; j < n; j++) a[i * w + j] = row[j];
         a[i * w + n] = r[i];
     }
+    const x = new Array<number>(n).fill(0);
+    return solveAugmentedInto(n, x) ? x : null;
+}
+
+/**
+ * The augmented system in the scratch block's first `n` rows of `n + 1`
+ * numbers solved into `x` (`false` when singular or not finite):
+ * {@link solveLinear}'s elimination and back substitution, the same steps
+ * in the same order. A caller that fills the block itself solves with no
+ * array at all.
+ * @internal
+ */
+export function solveAugmentedInto(n: number, x: { [i: number]: number }): boolean {
+    const w = n + 1, a = AUG;
     for (let c = 0; c < n; c++) {
         let p = c;
         for (let i = c + 1; i < n; i++) if (Math.abs(a[i * w + c]) > Math.abs(a[p * w + c])) p = i;
         const pivot = a[p * w + c];
-        if (!(Math.abs(pivot) > 0) || !Number.isFinite(pivot)) return null;
+        if (!(Math.abs(pivot) > 0) || !Number.isFinite(pivot)) return false;
         if (p !== c) {
             for (let j = 0; j <= n; j++) {
                 const t = a[c * w + j];
@@ -39,14 +55,13 @@ export function solveLinear(M: number[][], r: number[]): number[] | null {
             for (let j = c; j <= n; j++) a[i * w + j] -= f * a[c * w + j];
         }
     }
-    const x = new Array<number>(n).fill(0);
     for (let i = n - 1; i >= 0; i--) {
         let s = a[i * w + n];
         for (let j = i + 1; j < n; j++) s -= a[i * w + j] * x[j];
         x[i] = s / a[i * w + i];
     }
-    for (let i = 0; i < n; i++) if (!Number.isFinite(x[i])) return null;
-    return x;
+    for (let i = 0; i < n; i++) if (!Number.isFinite(x[i])) return false;
+    return true;
 }
 
 /** The largest system {@link solveLinear} solves in its scratch block. */
@@ -176,4 +191,85 @@ export function signChanges(
         prev = cur;
     }
     return narrowedOnly(prev);
+}
+
+/**
+ * The Levenberg–Marquardt step's Jacobian and normal matrix for the face ×
+ * face march (`FaceFaceIntersection.ts` `lmSolve`): `J` (3 × 4, row-major)
+ * has the columns `S_u, S_v, −S_s, −S_t`, a held coordinate's column zero,
+ * and `JJ = J·Jᵀ` (3 × 3), each sum taken from 0 in column order.
+ * @internal
+ */
+export function lmNormals(su: V3, sv: V3, ss: V3, st: V3, held: readonly boolean[], J: Float64Array, JJ: Float64Array): void {
+    for (let r = 0; r < 3; r++) {
+        const c = r === 0 ? 'x' : r === 1 ? 'y' : 'z';
+        J[r * 4] = held[0] ? 0 : su[c];
+        J[r * 4 + 1] = held[1] ? 0 : sv[c];
+        J[r * 4 + 2] = held[2] ? 0 : -ss[c];
+        J[r * 4 + 3] = held[3] ? 0 : -st[c];
+    }
+    for (let r = 0; r < 3; r++) {
+        for (let s = 0; s < 3; s++) {
+            let acc = 0;
+            for (let k = 0; k < 4; k++) acc = acc + J[r * 4 + k] * J[s * 4 + k];
+            JJ[r * 3 + s] = acc;
+        }
+    }
+}
+
+/**
+ * The damped step `dx = Jᵀ·y`, `(JJ + μ·I)·y = F`, into `dx`; `false`
+ * where the system is singular. The same steps as `solveLinear` on the
+ * damped rows.
+ * @internal
+ */
+export function lmDirectionInto(J: Float64Array, JJ: Float64Array, mu: number, f0: number, f1: number, f2: number, y: Float64Array, dx: Float64Array): boolean {
+    const a = AUG;
+    for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 3; j++) a[i * 4 + j] = JJ[i * 3 + j] + (i === j ? mu : 0);
+        a[i * 4 + 3] = i === 0 ? f0 : i === 1 ? f1 : f2;
+    }
+    if (!solveAugmentedInto(3, y)) return false;
+    for (let c = 0; c < 4; c++) dx[c] = J[c] * y[0] + J[4 + c] * y[1] + J[8 + c] * y[2];
+    return true;
+}
+
+/**
+ * Both surfaces' points and partials at one point of the march (`S_A`, `S_B`, `S_u`, `S_v`, `S_s`, `S_t`).
+ * @internal
+ */
+export interface LmEv { PA: Vector3; PB: Vector3; su: Vector3; sv: Vector3; ss: Vector3; st: Vector3 }
+
+/**
+ * A fresh {@link LmEv}.
+ * @internal
+ */
+export const evInto = (): LmEv => ({ PA: new Vector3(), PB: new Vector3(), su: new Vector3(), sv: new Vector3(), ss: new Vector3(), st: new Vector3() });
+
+/**
+ * What one Levenberg–Marquardt solve reads into: two readings, `J`, `JJ`, `y` and `dx`.
+ * @internal
+ */
+export interface LmScratch { evs: LmEv[]; J: Float64Array; JJ: Float64Array; y: Float64Array; dx: Float64Array }
+
+let lmFree: LmScratch | null = null;
+
+/**
+ * Scratch for one solve: the kept one when free, else a new one (a solve
+ * nested inside a surface read while the kept one is out). Give it back
+ * with {@link lmScratchGive}.
+ * @internal
+ */
+export function lmScratchTake(): LmScratch {
+    const sc = lmFree ?? { evs: [evInto(), evInto()], J: new Float64Array(12), JJ: new Float64Array(9), y: new Float64Array(3), dx: new Float64Array(4) };
+    lmFree = null;
+    return sc;
+}
+
+/**
+ * Keep `sc` for the next solve.
+ * @internal
+ */
+export function lmScratchGive(sc: LmScratch): void {
+    lmFree = sc;
 }

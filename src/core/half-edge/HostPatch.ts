@@ -24,7 +24,11 @@ import { isSurfaceTrim } from './EdgeCurve';
 import { projectPointToRuledUV } from './PointLocation';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
-import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
+import { RimSampler } from './RimSampler';
+import { meshRule } from './SamplingRule';
+import { OWN_SIZE_DEVIATION, surfaceSize } from './RenderDeviation';
+import { booleanBandFor, withBooleanBand } from './BooleanScale';
+import { sampleCoreFace } from './MeshGLEmit';
 import {
     type HostPatchImpl,
     type HostPatchViewportFill,
@@ -32,7 +36,7 @@ import {
     isTrimRailWall, needsGridPatchFill } from './HostPatchCore';
 import { analyzeHostPatchEdit } from './policies/HostPatchPolicy';
 import { halfEdgesOfEdge, runsSameWay } from './RadialRingCore';
-import { HOST_PATCH_LINE_REL } from '../math/tolerances/halfEdge';
+import { COMPOSER_WELD_REL, HOST_PATCH_LINE_REL } from '../math/tolerances/halfEdge';
 import { surfaceTrimRulingTolerance } from './MeshSurfaceTrimEdges';
 
 // ─── Validator rule 18 ───────────────────────────────────────────
@@ -272,99 +276,222 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
         filter.add(f.id);
     }
 
-    const ids = new Map<string, number>();
-    const byIndex: string[] = [''];
-    for (const id of filter) {
-        ids.set(id, byIndex.length);
-        byIndex.push(id);
-    }
-    const report: MeshGLGridReport = { gridFaceIds: new Set(), holeFilledFaceIds: new Set() };
-    const soup = halfEdgeToMeshGL(mesh, 0, filter, ids, report);
-    const P = report.positions;
-    const faceOf = soup.faceID;
-    const faces: HostPatchViewportFill['faces'] = new Map();
-    const rimPolylines: HostPatchViewportFill['rimPolylines'] = new Map();
-    if (!P || !faceOf) return { faces, rimPolylines };
-    const samples = report.edgeSampleIndices;
+    return withBooleanBand(booleanBandFor([mesh]), () => drawFromCore(mesh, filter, [...patches, ...holedWalls, ...trimmed]));
+}
 
-    // The position index each model vertex took: a half-edge's samples run
-    // from its origin to the vertex it points at.
-    const vertexAt = new Map<number, string>();
-    if (samples) {
-        for (const id of filter) {
-            const face = mesh.faces.get(id);
-            if (!face) continue;
-            for (const loop of ['outer', ...face.innerLoops.map((_, i) => i)] as Array<'outer' | number>) {
-                for (const he of mesh.getFaceEdges(face, loop)) {
-                    const idx = samples.get(he.id);
-                    if (idx && idx.length > 0) vertexAt.set(idx[idx.length - 1], he.vertex.id);
+/**
+ * The point each sample of a rim polyline is drawn at: a run of samples
+ * closer than `weld` one to the next is one point (a face's sampler may
+ * drop one of them as a sliver, its neighbor keep it), the run's end
+ * when it reaches one (a model vertex stays put), else its least point
+ * by coordinates, so the face on either side of the rim, reading it
+ * either way, picks the same.
+ */
+function rimRepresentatives(poly: readonly Vector3[], weld: number): Vector3[] {
+    const reps = poly.slice();
+    const less = (a: Vector3, b: Vector3): boolean => a.x !== b.x ? a.x < b.x : a.y !== b.y ? a.y < b.y : a.z < b.z;
+    let start = 0;
+    for (let k = 1; k <= poly.length; k++) {
+        if (k < poly.length && poly[k].distanceTo(poly[k - 1]) < weld) continue;
+        if (k - start > 1) {
+            const last = poly.length - 1;
+            let rep: Vector3;
+            if (start === 0 && k - 1 === last) rep = less(poly[0], poly[last]) ? poly[0] : poly[last];
+            else if (start === 0) rep = poly[0];
+            else if (k - 1 === last) rep = poly[last];
+            else {
+                rep = poly[start];
+                for (let j = start + 1; j < k; j++) if (less(poly[j], rep)) rep = poly[j];
+            }
+            for (let j = start; j < k; j++) reps[j] = rep;
+        }
+        start = k;
+    }
+    return reps;
+}
+
+/**
+ * A face's triangles (indices into `P`) with its outline on its rims: an
+ * outline point that is not a rim sample (a cell line the face's sampler
+ * crossed a hair from a vertex, where the rim split mints no point, NIST
+ * FTC 10) is moved to the nearer rim sample beside it on the outline, so
+ * the face across, which has only the rim samples, meets it edge for
+ * edge. Triangles folded to a segment are dropped.
+ */
+function ontoRims(tris: readonly number[], isRim: (i: number) => boolean, P: readonly Vector3[]): number[] {
+    const out: number[] = [];
+    const keep = (a: number, b: number, c: number) => {
+        if (a !== b && b !== c && a !== c) out.push(a, b, c);
+    };
+    for (let t = 0; t + 2 < tris.length; t += 3) keep(tris[t], tris[t + 1], tris[t + 2]);
+    // Every point on a rim (a flat face, most strips): nothing to move.
+    if (out.every(isRim)) return out;
+    for (let pass = 0; pass < 4; pass++) {
+        const used = new Set<string>();
+        for (let t = 0; t < out.length; t += 3) for (let k = 0; k < 3; k++) used.add(`${out[t + k]}>${out[t + (k + 1) % 3]}`);
+        // The outline: edges whose reverse no triangle uses.
+        const along = new Map<number, number[]>();
+        for (let t = 0; t < out.length; t += 3) {
+            for (let k = 0; k < 3; k++) {
+                const a = out[t + k], b = out[t + (k + 1) % 3];
+                if (used.has(`${b}>${a}`)) continue;
+                for (const [x, y] of [[a, b], [b, a]]) {
+                    const list = along.get(x);
+                    if (list) list.push(y);
+                    else along.set(x, [y]);
                 }
             }
         }
+        const moved = new Map<number, number>();
+        for (const [x, beside] of along) {
+            if (isRim(x)) continue;
+            let best = -1;
+            for (const y of beside) if (isRim(y) && (best < 0 || P[y].distanceTo(P[x]) < P[best].distanceTo(P[x]))) best = y;
+            if (best >= 0) moved.set(x, best);
+        }
+        if (moved.size === 0) break;
+        const before = out.splice(0);
+        for (let t = 0; t + 2 < before.length; t += 3) {
+            const m = (i: number) => moved.get(i) ?? i;
+            keep(m(before[t]), m(before[t + 1]), m(before[t + 2]));
+        }
     }
+    return out;
+}
 
-    const tri = soup.triVerts;
-    const n = new Vector3();
+/**
+ * Each face of `filter` drawn from the tessellation core, face by face
+ * (`sampleCoreFace`, routed as every emitter routes it), off one rim
+ * sampler, so two faces put the same points on the edge they share; and
+ * the rims to ink: every loop of the `overlaid` faces, every curved edge
+ * of a face drawn. A face filled over holes it could not trim is left out
+ * (the viewport keeps its own path for it).
+ */
+function drawFromCore(mesh: HalfEdgeMesh, filter: ReadonlySet<string>, overlaid: readonly Face[]): HostPatchViewportFill {
+    const sampler = new RimSampler(mesh, meshRule(OWN_SIZE_DEVIATION));
+    const faces: HostPatchViewportFill['faces'] = new Map();
+    const rimPolylines: HostPatchViewportFill['rimPolylines'] = new Map();
+    const loopsOf = (face: Face): HalfEdge[][] => {
+        const loops = [mesh.getFaceEdges(face, 'outer')];
+        for (let li = 0; li < face.innerLoops.length; li++) loops.push(mesh.getFaceEdges(face, li));
+        return loops;
+    };
+    const drawnIds = new Set<string>();
     const e1 = new Vector3();
     const e2 = new Vector3();
-    // A rational patch is drawn smooth, each point's normal the average of
-    // the face's triangles there, as its own strip drew it (ADR-028 R4);
-    // every other face flat, per triangle.
-    const smoothSums = new Map<string, Map<number, Vector3>>();
-    const triangleNormal = (a: number, b: number, c: number): Vector3 => {
-        e1.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
-        e2.set(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]);
-        return n.crossVectors(e1, e2);
-    };
-    const drawn = (id: string | undefined): id is string => !!id && !report.holeFilledFaceIds!.has(id);
-    for (let t = 0; t < faceOf.length; t++) {
-        const id = byIndex[faceOf[t]];
-        if (!drawn(id) || mesh.faces.get(id)?.surface.kind !== 'rational-bezier-bicubic-patch') continue;
-        let sums = smoothSums.get(id);
-        if (!sums) smoothSums.set(id, sums = new Map());
-        // Area-weighted: the cross product's length is twice the area.
-        const w = triangleNormal(3 * tri[3 * t], 3 * tri[3 * t + 1], 3 * tri[3 * t + 2]);
-        for (let k = 0; k < 3; k++) {
-            const v = tri[3 * t + k];
-            const sum = sums.get(v);
-            if (sum) sum.add(w);
-            else sums.set(v, w.clone());
-        }
+    const n = new Vector3();
+    let modelSize = 0;
+    for (const id of filter) {
+        const face = mesh.faces.get(id);
+        if (face) modelSize = Math.max(modelSize, surfaceSize(face));
     }
-    for (let t = 0; t < faceOf.length; t++) {
-        const id = byIndex[faceOf[t]];
+    const quant = 1 / (COMPOSER_WELD_REL * (modelSize > 0 ? Math.min(1, modelSize) : 1));
+    for (const id of filter) {
+        const face = mesh.faces.get(id);
+        if (!face) continue;
+        const one = sampleCoreFace(mesh, face, sampler);
         // A holed face whose holes would not trim came out FILLED: the
         // viewport keeps its own path for it.
-        if (!drawn(id)) continue;
-        let out = faces.get(id);
-        if (!out) {
-            out = { positions: [], normals: [], corners: new Map() };
-            faces.set(id, out);
+        if (!one || one.holeFilled) continue;
+        drawnIds.add(id);
+        // The rim samples are the face's points on its rims, exactly as
+        // its neighbors have them. A point of the face's own sampler
+        // within the weld of a rim sample (a grid node the rim passes
+        // through) is that sample, as the core's whole-mesh weld makes it
+        // (`COMPOSER_WELD_REL` of the model's size).
+        const P: Vector3[] = [];
+        const exact = new Map<string, number>();
+        const rimCells = new Map<string, number[]>();
+        const cellOf = (p: Vector3): [number, number, number] => [Math.round(p.x * quant), Math.round(p.y * quant), Math.round(p.z * quant)];
+        const exactIndex = (p: Vector3): [number, boolean] => {
+            const key = `${p.x},${p.y},${p.z}`;
+            const i = exact.get(key);
+            if (i !== undefined) return [i, false];
+            exact.set(key, P.length);
+            P.push(p);
+            return [P.length - 1, true];
+        };
+        const rimIndex = (p: Vector3): number => {
+            const [i, added] = exactIndex(p);
+            if (added) {
+                const key = cellOf(p).join('|');
+                const list = rimCells.get(key);
+                if (list) list.push(i);
+                else rimCells.set(key, [i]);
+            }
+            return i;
+        };
+        const weld = 1 / quant;
+        const indexOf = (p: Vector3): number => {
+            const known = exact.get(`${p.x},${p.y},${p.z}`);
+            if (known !== undefined) return known;
+            const [cx, cy, cz] = cellOf(p);
+            let best = -1;
+            let bestD = weld;
+            for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+                for (const i of rimCells.get(`${cx + dx}|${cy + dy}|${cz + dz}`) ?? []) {
+                    const d = P[i].distanceTo(p);
+                    if (d <= bestD) {
+                        bestD = d;
+                        best = i;
+                    }
+                }
+            }
+            return best >= 0 ? best : exactIndex(p)[0];
+        };
+        // The slots on a model vertex: a rim's samples run from its
+        // origin to the vertex it points at.
+        const vertexAt = new Map<number, string>();
+        const rimPoints = new Set<number>();
+        for (const loop of loopsOf(face)) {
+            for (const he of loop) {
+                const poly = sampler.polylineOf(he);
+                const reps = rimRepresentatives(poly, weld);
+                for (let k = 0; k < poly.length; k++) {
+                    const i = rimIndex(reps[k]);
+                    rimPoints.add(i);
+                    exact.set(`${poly[k].x},${poly[k].y},${poly[k].z}`, i);
+                }
+                if (poly.length > 0) vertexAt.set(rimIndex(reps[poly.length - 1]), he.vertex.id);
+            }
         }
-        triangleNormal(3 * tri[3 * t], 3 * tri[3 * t + 1], 3 * tri[3 * t + 2]);
-        const len = n.length();
-        if (len > 0) n.divideScalar(len);
-        else n.set(0, 0, 1);
-        const sums = smoothSums.get(id);
-        for (let k = 0; k < 3; k++) {
-            const v = tri[3 * t + k];
-            const p = 3 * v;
-            const corner = vertexAt.get(v);
-            if (corner) out.corners!.set(out.positions.length / 3, corner);
-            out.positions.push(P[p], P[p + 1], P[p + 2]);
-            const sum = sums?.get(v);
-            const sl = sum ? sum.length() : 0;
-            if (sum && sl > 0) out.normals.push(sum.x / sl, sum.y / sl, sum.z / sl);
-            else out.normals.push(n.x, n.y, n.z);
+        const own = one.sampled.positions.map(indexOf);
+        const T = ontoRims(one.sampled.triangles.map((i) => own[i]), (i) => rimPoints.has(i), P);
+        // A rational patch is drawn smooth, each point's normal the
+        // area-weighted average of the face's triangles there, as its own
+        // strip drew it (ADR-028 R4); every other face flat, per triangle.
+        const smooth = face.surface.kind === 'rational-bezier-bicubic-patch' ? P.map(() => new Vector3()) : null;
+        const normals: Vector3[] = [];
+        for (let t = 0; t + 2 < T.length; t += 3) {
+            const a = P[T[t]], b = P[T[t + 1]], c = P[T[t + 2]];
+            e1.subVectors(b, a);
+            e2.subVectors(c, a);
+            n.crossVectors(e1, e2);
+            if (smooth) for (let k = 0; k < 3; k++) smooth[T[t + k]].add(n);
+            const len = n.length();
+            normals.push(len > 0 ? n.clone().divideScalar(len) : new Vector3(0, 0, 1));
         }
+        const out = { positions: [] as number[], normals: [] as number[], corners: new Map<number, string>() };
+        for (let t = 0; t + 2 < T.length; t += 3) {
+            for (let k = 0; k < 3; k++) {
+                const p = P[T[t + k]];
+                const corner = vertexAt.get(T[t + k]);
+                if (corner) out.corners.set(out.positions.length / 3, corner);
+                out.positions.push(p.x, p.y, p.z);
+                const sum = smooth?.[T[t + k]];
+                const sl = sum ? sum.length() : 0;
+                const m = sum && sl > 0 ? sum.clone().divideScalar(sl) : normals[t / 3];
+                out.normals.push(m.x, m.y, m.z);
+            }
+        }
+        faces.set(id, out);
     }
 
-    // Rim overlay: every loop edge of a patch that came off the grid, at
-    // the samples the conversion published for it (and its twin).
-    const polyOf = (idx: readonly number[]): Vector3[] =>
-        idx.map((i) => new Vector3(P[3 * i], P[3 * i + 1], P[3 * i + 2]));
-    for (const patch of [...patches, ...holedWalls, ...trimmed]) {
-        if (!samples || !report.gridFaceIds.has(patch.id) || report.holeFilledFaceIds!.has(patch.id)) continue;
+    // Rim overlay: every loop edge of a patch that came off the grid,
+    // at the samples its faces were cut along (and its twin's).
+    const polyOf = (pts: readonly Vector3[]): Vector3[] => pts.map((p) => p.clone());
+    for (const patch of overlaid) {
+        if (!drawnIds.has(patch.id)) continue;
         // A patch overlays every loop; an unpatched holed wall its openings.
         const loops: HalfEdge[][] = patch.surface.kind === 'host-patch' || patch.surface.kind === 'trimmed-rail'
             || isTrimRailWall(patch)
@@ -373,16 +500,16 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
         for (let li = 0; li < patch.innerLoops.length; li++) loops.push(mesh.getFaceEdges(patch, li));
         for (const loop of loops) {
             for (const he of loop) {
-                const idx = samples.get(he.id);
-                if (!idx || idx.length < 2) continue;
-                rimPolylines.set(he.id, polyOf(idx));
+                const pts = sampler.polylineOf(he);
+                if (pts.length < 2) continue;
+                rimPolylines.set(he.id, polyOf(pts));
                 // Every other half of the rim's edge (ADR-110 phase 2): its
                 // own samples when it has as many, else these, read its way.
                 for (const x of halfEdgesOfEdge(he)) {
                     if (x === he) continue;
-                    const tIdx = samples.get(x.id);
-                    const mine = runsSameWay(x, he) ? idx : [...idx].reverse();
-                    rimPolylines.set(x.id, polyOf(tIdx && tIdx.length === idx.length ? tIdx : mine));
+                    const own = sampler.polylineOf(x);
+                    const mine = runsSameWay(x, he) ? pts : [...pts].reverse();
+                    rimPolylines.set(x.id, polyOf(own.length === pts.length ? own : mine));
                 }
             }
         }
@@ -390,16 +517,13 @@ function viewportFill(mesh: HalfEdgeMesh): HostPatchViewportFill | null {
     // Plan 2026-11-24 T7: every other curved edge of a face drawn here is
     // inked along the samples its faces were cut along, so the line lies
     // on the triangles.
-    if (samples) {
-        for (const id of faces.keys()) {
-            const face = mesh.faces.get(id);
-            if (!face) continue;
-            for (const loop of ['outer', ...face.innerLoops.map((_, i) => i)] as Array<'outer' | number>) {
-                for (const he of mesh.getFaceEdges(face, loop)) {
-                    if (he.curve.type === 'line' || rimPolylines.has(he.id)) continue;
-                    const idx = samples.get(he.id);
-                    if (idx && idx.length >= 2) rimPolylines.set(he.id, polyOf(idx));
-                }
+    for (const id of drawnIds) {
+        const face = mesh.faces.get(id)!;
+        for (const loop of loopsOf(face)) {
+            for (const he of loop) {
+                if (he.curve.type === 'line' || rimPolylines.has(he.id)) continue;
+                const pts = sampler.polylineOf(he);
+                if (pts.length >= 2) rimPolylines.set(he.id, polyOf(pts));
             }
         }
     }
