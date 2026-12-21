@@ -43,6 +43,10 @@ export const BOOLEANS_EN = {
     },
     'no-intersection': { message: 'The two faces do not cross.' },
     'faces-overlap': { message: 'The two faces lie on each other and their outlines already match (or one of them is a decal or a window pane), so there is nothing to divide.' },
+    'faces-overlap#one-shell': {
+        message: 'The two faces lie on each other and bound one solid, so dividing them would leave two faces of that solid in one place.',
+        detail: 'Move one of the faces off the other, or erase the part of the solid that lies on itself.',
+    },
     'surface-kind-unsupported': {
         message: 'The curve where these faces meet could not be followed exactly on both surfaces, so it cannot be kept as an edge.',
         detail: 'Cut them by a flat or ruled face instead.',
