@@ -422,7 +422,7 @@ class Frame {
             if (CHECK_KEPT && this.edgeDigest(edge) !== hit.digest) stale('edge', edge.id);
             return hit.record;
         }
-        const digest = this.edgeDigest(edge, rim ? source.fillGeneration : null);
+        const digest = this.edgeDigest(edge, rim ? source.fillToken('rim', edge.id) : null);
         if (digest !== null && hit?.record && hit.digest === digest) return hit.record;
         const record = source.emitEdge(edge);
         this.reemittedEdges.push(edge.id);
@@ -446,9 +446,9 @@ class Frame {
             this.plain = true;
             return hit.record;
         }
-        // A filled face's triangles are the fill's: kept while the fill is
-        // the same one (its generation), re-read when it is rebuilt.
-        const digest = this.faceDigest(face, smoothed, filled ? source.fillGeneration : null);
+        // A filled face's triangles are the fill's: kept while the fill hands
+        // back the same drawing (its token), re-read when it changes.
+        const digest = this.faceDigest(face, smoothed, filled ? source.fillToken('face', face.id) : null);
         if (digest !== null && hit && hit.digest === digest) {
             this.plain = hit.corners !== null;
             return hit.record;
@@ -466,18 +466,18 @@ class Frame {
         return record;
     }
 
-    private edgeDigest(edge: HalfEdge, fillGeneration: number | null = null): number | null {
+    private edgeDigest(edge: HalfEdge, fillToken: number | null = null): number | null {
         this.d.begin().edge(edge);
-        if (fillGeneration !== null) this.d.push(fillGeneration);
+        if (fillToken !== null) this.d.push(fillToken);
         this.d.push(edge.isSoft === true);
         this.d.push(edge.crease?.kind ?? 0);
         return this.d.result();
     }
 
-    private faceDigest(face: Face, corners: Array<string | number> | undefined, fillGeneration: number | null = null): number | null {
+    private faceDigest(face: Face, corners: Array<string | number> | undefined, fillToken: number | null = null): number | null {
         const d = this.d;
         d.begin().faceModel(face, this.faceMap);
-        if (fillGeneration !== null) d.push(fillGeneration);
+        if (fillToken !== null) d.push(fillToken);
         d.push(face.color);
         d.push(face.kind);
         d.push(corners?.length ?? 0);
