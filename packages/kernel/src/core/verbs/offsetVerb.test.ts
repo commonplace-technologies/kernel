@@ -154,11 +154,14 @@ describe('offsetVerb — push', () => {
         await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [top.id], distance: 0 })), 'offset.rejected');
     });
 
-    it('refuses a loose trimmed freeform sheet: its shift would be no solid', async () => {
+    it('pushes a loose trimmed freeform sheet into a slab, in one step', async () => {
         const d = doc();
         buildTrimmedBump(d.mesh);
         const patch = [...d.mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-patch')!;
-        await refused(d, () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [patch.id], distance: 0.2 })), 'offset.rejected');
+        await oneStep(d, 'Offset', () => offsetVerb(d.ctx, params({ mode: 'push', faceIds: [patch.id], distance: 0.2 })), () => {
+            expect(findSolidShells(d.mesh).solids).toHaveLength(1);
+            expect(computeSignedVolume(d.mesh)).toBeGreaterThan(0);
+        });
     });
 
     it('refuses a slant on a face that can only be pushed square (a disc)', async () => {

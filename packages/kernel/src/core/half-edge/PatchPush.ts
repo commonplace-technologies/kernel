@@ -20,7 +20,7 @@ import { makeQuadRuledSurface } from './FaceSurface';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
 import { faceFrame, frameNormalAt, patchFacesLoop, reversePatchU, tubeSurfaceAt, type FaceFrame } from './PlaneResolveFrames';
 import { setEdgeCurve } from './RadialRingCore';
-import { FreeformShiftRejection, isShiftableFreeform, shiftFreeformFace } from './FreeformShift';
+import { FreeformShiftRejection, shiftFreeformFace } from './FreeformShift';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
@@ -304,20 +304,4 @@ function wallRunsIntoNeighbor(mesh: HalfEdgeMesh, frame: TubeFrame, h: HalfEdge,
     // the left of that walk, seen from its front.
     const inside = m.clone().cross(along.negate());
     return inside.dot(wall) > 0;
-}
-
-/**
- * Why `face` cannot be pushed or pulled by the grow route or a shift, or
- * `null`: a loose freeform face (a sheet: its shift would be no solid).
- * On a solid a freeform face is shifted out ({@link pushPatch} with `by`)
- * and carved under pushed in. An edge that holds its
- * surfaces by value (an intersection chart, a trim rim: `isCarriedCurve`)
- * is carried, translated with its surfaces (`PatchIntersectionCarry`).
- * @internal
- */
-export function raiseRefusal(face: Face, sketch: boolean): string | null {
-    if (sketch && isShiftableFreeform(face)) {
-        return 'A loose freeform curved face cannot be pushed or pulled. Give it a solid behind it first.';
-    }
-    return null;
 }

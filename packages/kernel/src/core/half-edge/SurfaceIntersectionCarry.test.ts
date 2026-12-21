@@ -19,7 +19,6 @@ import { validateMesh } from './MeshValidator';
 import { computeMassProperties } from './MassProperties';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { computeFaceSurfaceArea } from './FaceArea';
-import { raiseRefusal } from './PatchPush';
 import { extrudeFaceNormal } from './CurvedSurfaceBuilders';
 import { carriedCopy } from './PatchIntersectionCarry';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
@@ -64,7 +63,6 @@ describe('Pull a flat face bounded by a surface-intersection edge', () => {
             mesh.fromJSON(json as Parameters<HalfEdgeMesh['fromJSON']>[0]);
             const jamb = mesh.faces.get(id)!;
             const d = 0.2;
-            expect(raiseRefusal(jamb, false)).toBeNull();
             const area = computeFaceSurfaceArea(mesh, jamb);
             const n = extrudeFaceNormal(mesh, jamb);
             const before = computeMassProperties(mesh).volume ?? NaN;
