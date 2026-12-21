@@ -52,7 +52,7 @@ import { isBezierKind, type BezierKindCurve } from './CurvedEdgeGeometry';
 import type { NurbsCurveCubic } from '../math/NurbsMath';
 import { decomposeNurbsToRationalBeziers } from '../math/NurbsMath';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
-import { surfaceNormalTangentDevelopable } from '../math/TangentDevelopableMath';
+import { rulingsCross, surfaceNormalTangentDevelopable } from '../math/TangentDevelopableMath';
 import { tangentDevelopableBoundaryPieces } from '../math/TangentDevelopableBoundary';
 import type { DevelopableBezierSurface, FaceSurface, RuledFaceSurface, TangentDevelopableFaceSurface } from './FaceSurface';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
@@ -2480,7 +2480,7 @@ export function makeTangentDevelopableFace(
     const sMin = sRange[0];
     const sMax = sRange[1];
     if (!Number.isFinite(sMin) || !Number.isFinite(sMax)) return null;
-    if (!(sMin < sMax)) return null;
+    if (!(sMin < sMax) || rulingsCross({ type: 'tangent-developable', directrix, sRange })) return null;
 
     // Dispatch on directrix type.
     if ('type' in directrix && directrix.type === 'bezier-cubic') {

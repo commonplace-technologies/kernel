@@ -241,7 +241,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
     /** Where an item a mapped item holds is reported when refused: the element being read (an opening's, nowhere). */
     let mappedRefused: string[] = [];
     const readItem = (item: StepEntity, m: Mat4, part: Part, clipped: { part: Part; cutters: Part[] }[], depth = 0): void => {
-        if (depth > MAX_ITEM_DEPTH) throw new IfcUnsupported(item.type, `items nested more than ${MAX_ITEM_DEPTH} deep`);
+        if (depth > MAX_ITEM_DEPTH) throw new IfcUnsupported(item.type, sentences(say('ifc-why.items-nested-too-deep', { depth: MAX_ITEM_DEPTH })));
         const a = item.args;
         switch (item.type) {
             case 'IFCEXTRUDEDAREASOLID': {
@@ -251,7 +251,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 const at = mul(m, g.axis2(a[1]));
                 const d = unit(g.direction(a[2]), item.type);
                 const depthLen = (num(a[3]) ?? NaN) * scale;
-                if (!(depthLen > 0)) throw new IfcUnsupported(item.type, 'a depth that is not positive');
+                if (!(depthLen > 0)) throw new IfcUnsupported(item.type, sentences(say('ifc-why.depth-not-positive')));
                 for (const profile of pieces) part.shells.push(extrusionShell(profile, [d[0] * depthLen, d[1] * depthLen, d[2] * depthLen], at));
                 stats.extrusions++;
                 if (pieces.some((profile) => [profile.outer, ...profile.holes].some((l) => l.some((s) => s.arc)))) stats.extrusionArcs++;
@@ -261,11 +261,11 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 // (SweptArea, Position, ExtrudedDirection, Depth, EndSweptArea): the sides run from the start profile to the end one.
                 const pieces = profiles.pieces(g.entity(a[0], item.type));
                 const ends = profiles.pieces(g.entity(a[4], item.type));
-                if (ends.length !== pieces.length) throw new IfcUnsupported(item.type, 'an end profile that is not the start profile scaled');
+                if (ends.length !== pieces.length) throw new IfcUnsupported(item.type, sentences(say('ifc-why.end-profile-not-start-profile')));
                 const at = mul(m, g.axis2(a[1]));
                 const d = unit(g.direction(a[2]), item.type);
                 const depthLen = (num(a[3]) ?? NaN) * scale;
-                if (!(depthLen > 0)) throw new IfcUnsupported(item.type, 'a depth that is not positive');
+                if (!(depthLen > 0)) throw new IfcUnsupported(item.type, sentences(say('ifc-why.depth-not-positive')));
                 pieces.forEach((profile, i) => part.shells.push(extrusionShell(profile, [d[0] * depthLen, d[1] * depthLen, d[2] * depthLen], at, ends[i])));
                 stats.extrusions++;
                 return;
@@ -357,17 +357,17 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
             case 'IFCBOOLEANRESULT': {
                 // (Operator, FirstOperand, SecondOperand)
                 const op = a[0]?.k === 'enum' ? a[0].v : '';
-                if (op !== 'DIFFERENCE' && op !== 'UNION' && op !== 'INTERSECTION') throw new IfcUnsupported(item.type, `a ${op.toLowerCase() || 'missing'} operator`);
-                if (op !== 'DIFFERENCE' && item.type === 'IFCBOOLEANCLIPPINGRESULT') throw new IfcUnsupported(item.type, 'a clipping that is not a difference');
+                if (op !== 'DIFFERENCE' && op !== 'UNION' && op !== 'INTERSECTION') throw new IfcUnsupported(item.type, sentences(say('ifc-why.boolean-operator', { op: op || 'missing' })));
+                if (op !== 'DIFFERENCE' && item.type === 'IFCBOOLEANCLIPPINGRESULT') throw new IfcUnsupported(item.type, sentences(say('ifc-why.clipping-not-difference')));
                 const first = emptyPart();
                 const inner: { part: Part; cutters: Part[] }[] = [];
                 readItem(g.entity(a[1], item.type), m, first, inner, depth + 1);
                 // A difference of a difference: the cuts are made one after the other, on the innermost body.
                 const empty = !holds(first);
-                if (inner.length > 1 || (inner.length && !empty)) throw new IfcUnsupported(item.type, 'a Boolean whose first operand holds several bodies');
+                if (inner.length > 1 || (inner.length && !empty)) throw new IfcUnsupported(item.type, sentences(say('ifc-why.boolean-whose-first-operand-holds')));
                 const base = inner.length ? inner[0] : { part: first, cutters: [] as Part[] };
                 const second = g.entity(a[2], item.type);
-                if (op !== 'DIFFERENCE' && /HALFSPACE/.test(second.type)) throw new IfcUnsupported(second.type, `a half-space in a ${op.toLowerCase()}`);
+                if (op !== 'DIFFERENCE' && /HALFSPACE/.test(second.type)) throw new IfcUnsupported(second.type, sentences(say('ifc-why.half-space-in', { op })));
                 const cutter = op === 'DIFFERENCE' ? readCutter(second, m, base.part, depth + 1) : { ...readCutter(second, m, base.part, depth + 1), op: op === 'UNION' ? 'union' as const : 'intersection' as const };
                 clipped.push({ part: base.part, cutters: [...base.cutters, cutter] });
                 stats.clippings++;
@@ -404,7 +404,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                     return;
                 }
                 for (const profile of profiles.pieces(g.entity(a[0], item.type))) {
-                    if (hasBez([profile.outer, ...profile.holes])) throw new IfcUnsupported(item.type, 'a profile curved other than as a circle\'s arc, swept');
+                    if (hasBez([profile.outer, ...profile.holes])) throw new IfcUnsupported(item.type, sentences(say('ifc-why.profile-curved-other-than-circle-2')));
                     part.sweeps.push(directrices.areaSweep(item, profile, m, loopPieces));
                 }
                 stats.areaSweeps++;
@@ -426,7 +426,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                     stats.csgPrimitives++;
                     return;
                 }
-                throw new IfcUnsupported(item.type, 'this body kind is not read yet');
+                throw new IfcUnsupported(item.type, sentences(say('ifc-why.body-kind-not-read')));
         }
     };
 
@@ -440,7 +440,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
         readItem(e, m, out, nested, depth);
         // An operand that is itself a Boolean: its own result is made first, then used.
         if (!nested.length) return out;
-        if (nested.length > 1 || holds(out)) throw new IfcUnsupported(e.type, 'a Boolean operand that holds several bodies');
+        if (nested.length > 1 || holds(out)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.boolean-operand-holds-several-bodies')));
         return { ...nested[0].part, inner: nested[0].cutters };
     };
 
@@ -530,9 +530,9 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
         // Listed without a body only when it has a shape of its own, as any product: one whose axis its layouts hold is listed with that axis or not at all.
         const without = (why: string) => { if (!isProduct(el)) return; info.refused.push(why); elements.push(info); stats.elementsWithoutBody++; };
         const axis = alignmentAxis(g, el, nested);
-        if (!axis) { without('no Axis curve'); return; }
+        if (!axis) { without(sentences(say('ifc-why.no-axis-curve'))); return; }
         // An alignment of no length (segments that only close its layouts) has no axis to draw: listed without a body, not refused.
-        if (alignmentOfNoLength(g, axis)) { without('an alignment of no length'); return; }
+        if (alignmentOfNoLength(g, axis)) { without(sentences(say('ifc-why.alignment-no-length'))); return; }
         try {
             const world = g.placement(el.args[5]);
             const { set, fitted } = alignmentWire(alignmentCurves, axis, eps);
@@ -552,7 +552,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
         if (!all.some(isProduct)) continue;
         if (SKIPPED.has(type)) { stats.skipped[ifcClassName(type)] = all.length; continue; }
         for (const el of all) {
-            if (elements.length >= MAX_ELEMENTS) throw new IfcUnsupported(type, `more than ${MAX_ELEMENTS} elements`);
+            if (elements.length >= MAX_ELEMENTS) throw new IfcUnsupported(type, sentences(say('ifc-why.too-many-elements', { count: MAX_ELEMENTS })));
             if (!isProduct(el)) continue;
             const guid = str(el.args[0]);
             const name = str(el.args[2]);
@@ -577,7 +577,7 @@ export function readIfcFile(file: StepFile, select?: IfcSelect): IfcRead {
                 try { readItem(it, IDENTITY, plain, clipped); } catch (e) { info.refused.push(refuse(e, ifcClassName(it.type))); }
             }
             const parts = [...(holds(plain) ? [{ part: plain, cutters: [] as Part[] }] : []), ...clipped];
-            if (!parts.length) { without(info.refused.length ? null : 'its body items hold no geometry'); continue; }
+            if (!parts.length) { without(info.refused.length ? null : sentences(say('ifc-why.items-no-geometry'))); continue; }
             if (selection?.boxed) {
                 const box = worldBox(parts.map((p) => p.part), world, irMeters);
                 if (!selection.meets(box?.lo ?? null, box?.hi ?? null)) { stats.unselected++; continue; }
@@ -733,14 +733,14 @@ function extentOf(part: Part): { lo: V3; hi: V3 } | null {
  */
 function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
     const plane = g.entity(e.args[0], e.type);
-    if (plane.type !== 'IFCPLANE') throw new IfcUnsupported(plane.type, 'a half-space not bounded by a plane');
+    if (plane.type !== 'IFCPLANE') throw new IfcUnsupported(plane.type, sentences(say('ifc-why.half-space-not-bounded-plane')));
     const pm = mul(m, g.axis2(plane.args[0]));
     const o = apply(pm, [0, 0, 0]);
     let n = unit([pm[8], pm[9], pm[10]]);
     // The material lies against the normal when the flag is true: point n into the material.
     if (!isFalse(e.args[1])) n = [-n[0], -n[1], -n[2]];
     const ext = extentOf(cut);
-    if (!ext) throw new IfcUnsupported(e.type, 'a clipping of nothing');
+    if (!ext) throw new IfcUnsupported(e.type, sentences(say('ifc-why.clipping-nothing')));
     const size = hypot3(ext.hi[0] - ext.lo[0], ext.hi[1] - ext.lo[1], ext.hi[2] - ext.lo[2]);
     const mid: V3 = [(ext.lo[0] + ext.hi[0]) / 2, (ext.lo[1] + ext.hi[1]) / 2, (ext.lo[2] + ext.hi[2]) / 2];
     const big = 2 * size + 2 * hypot3(mid[0] - o[0], mid[1] - o[1], mid[2] - o[2]);
@@ -749,12 +749,12 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
         const bm = mul(m, g.axis2(e.args[2]));
         const axis = unit([bm[8], bm[9], bm[10]]);
         const along = axis[0] * n[0] + axis[1] * n[1] + axis[2] * n[2];
-        if (Math.abs(along) < RESOLUTION_REL) throw new IfcUnsupported(e.type, 'a boundary prism lying in its plane');
+        if (Math.abs(along) < RESOLUTION_REL) throw new IfcUnsupported(e.type, sentences(say('ifc-why.boundary-prism-lying-plane')));
         const curve = g.entity(e.args[3], e.type);
-        if (curve.type !== 'IFCPOLYLINE') throw new IfcUnsupported(curve.type, 'a half-space boundary that is not a polyline');
+        if (curve.type !== 'IFCPOLYLINE') throw new IfcUnsupported(curve.type, sentences(say('ifc-why.half-space-boundary-not-polyline')));
         let ring = listOf(curve.args[0]).map((p) => g.point(p));
         if (ring.length > 1 && hypot2(ring[0][0] - ring.at(-1)![0], ring[0][1] - ring.at(-1)![1]) < UNIT_ZERO) ring = ring.slice(0, -1);
-        if (ring.length < 3) throw new IfcUnsupported(e.type, 'a boundary of fewer than three points');
+        if (ring.length < 3) throw new IfcUnsupported(e.type, sentences(say('ifc-why.boundary-fewer-than-three-points')));
         let area = 0;
         for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length]; area += p[0] * q[1] - q[0] * p[1]; }
         if (area < 0) ring = ring.reverse();
@@ -774,7 +774,7 @@ function halfSpaceCutter(g: IfcModel, e: StepEntity, m: Mat4, cut: Part): Part {
         return { shells: [], faces: outward(faces), sweeps: [] };
     }
     // A boxed half-space's Enclosure only bounds where it is evaluated (the standard): the solid is the half-space.
-    if (e.type !== 'IFCHALFSPACESOLID' && e.type !== 'IFCBOXEDHALFSPACE') throw new IfcUnsupported(e.type, 'this half-space kind is not read yet');
+    if (e.type !== 'IFCHALFSPACESOLID' && e.type !== 'IFCBOXEDHALFSPACE') throw new IfcUnsupported(e.type, sentences(say('ifc-why.half-space-kind-not-read')));
     // A cube `big` on a side: one face on the plane, centered on the foot of the part's middle, reaching into the material.
     const foot: V3 = (() => { const d = (mid[0] - o[0]) * n[0] + (mid[1] - o[1]) * n[1] + (mid[2] - o[2]) * n[2]; return [mid[0] - d * n[0], mid[1] - d * n[1], mid[2] - d * n[2]]; })();
     const a = unit(Math.abs(n[0]) < 0.9 ? [0, -n[2], n[1]] : [-n[2], 0, n[0]]);

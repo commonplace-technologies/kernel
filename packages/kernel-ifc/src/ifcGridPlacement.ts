@@ -14,7 +14,7 @@
  * @internal
  */
 import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { IfcUnsupported, isFalse, listOf, mul, num, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, Loop2, P2 } from './ifcProfile';
@@ -25,7 +25,7 @@ type AxisPiece = { a: P2; b: P2; arc?: { c: P2; r: number; a0: number; sweep: nu
 /** The pieces of an open curve (`IfcProfiles.openCurve`'s form: its last element the end point alone). */
 function piecesOf(loop: Loop2): AxisPiece[] {
     const out: AxisPiece[] = [];
-    if (loop.some((s) => s.bez)) throw new IfcUnsupported('IFCGRIDAXIS', 'an axis curved other than as a circle\'s arc');
+    if (loop.some((s) => s.bez)) throw new IfcUnsupported('IFCGRIDAXIS', sentences(say('ifc-why.axis-curved-other-than-circle')));
     for (let k = 0; k + 1 < loop.length; k++) out.push({ a: loop[k].p, b: loop[k + 1].p, ...(loop[k].arc ? { arc: loop[k].arc } : {}) });
     return out;
 }
@@ -36,7 +36,7 @@ function offset(pieces: AxisPiece[], d: number): AxisPiece[] {
     return pieces.map((p) => {
         if (p.arc) {
             const r = p.arc.sweep > 0 ? p.arc.r - d : p.arc.r + d;
-            if (!(r > 0)) throw new IfcUnsupported('IfcVirtualGridIntersection', 'an offset past the center of an arc axis');
+            if (!(r > 0)) throw new IfcUnsupported('IfcVirtualGridIntersection', sentences(say('ifc-why.offset-past-center-arc-axis')));
             const at = (t: number): P2 => [p.arc!.c[0] + r * Math.cos(t), p.arc!.c[1] + r * Math.sin(t)];
             return { a: at(p.arc.a0), b: at(p.arc.a0 + p.arc.sweep), arc: { ...p.arc, r } };
         }
@@ -127,18 +127,18 @@ export class IfcGrids {
             }
         }
         const grid = this.gridOf.get(id);
-        if (!grid) throw new IfcUnsupported('IfcGridAxis', 'an axis that is in no grid');
+        if (!grid) throw new IfcUnsupported('IfcGridAxis', sentences(say('ifc-why.axis-no-grid')));
         return grid;
     }
 
     /** An `IfcGridAxis(AxisTag, AxisCurve, SameSense)` as its pieces, run as its sense says, in the grid's coordinates. */
     private axis(v: StepValue | undefined): { id: number; pieces: AxisPiece[] } {
         const e = this.g.entity(v, 'IFCGRIDAXIS');
-        if (e.type !== 'IFCGRIDAXIS') throw new IfcUnsupported(e.type, 'expected a grid axis');
+        if (e.type !== 'IFCGRIDAXIS') throw new IfcUnsupported(e.type, sentences(say('ifc-why.expected-grid-axis')));
         const known = this.axes.get(e.id);
         if (known) return { id: e.id, pieces: known };
         let pieces = piecesOf(this.profiles.openCurve(this.g.entity(e.args[1], e.type), 0));
-        if (!pieces.length) throw new IfcUnsupported(e.type, 'an axis curve with no length');
+        if (!pieces.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.axis-curve-no-length')));
         if (isFalse(e.args[2])) {
             pieces = pieces.reverse().map((p) => ({ a: p.b, b: p.a, ...(p.arc ? { arc: { ...p.arc, a0: p.arc.a0 + p.arc.sweep, sweep: -p.arc.sweep } } : {}) }));
         }
@@ -149,20 +149,20 @@ export class IfcGrids {
     /** An `IfcVirtualGridIntersection`'s point in its grid's coordinates, and that grid. */
     private intersection(v: StepValue | undefined): { at: V3; grid: StepEntity } {
         const e = this.g.entity(v, 'IFCVIRTUALGRIDINTERSECTION');
-        if (e.type !== 'IFCVIRTUALGRIDINTERSECTION') throw new IfcUnsupported(e.type, 'expected a virtual grid intersection');
+        if (e.type !== 'IFCVIRTUALGRIDINTERSECTION') throw new IfcUnsupported(e.type, sentences(say('ifc-why.expected-virtual-grid-intersection')));
         const [av, bv] = listOf(e.args[0]);
         const offsets = listOf(e.args[1]).map((x) => (num(x) ?? 0) * this.g.scale);
         const a = this.axis(av), b = this.axis(bv);
         const grid = this.grid(a.id);
-        if (this.grid(b.id) !== grid) throw new IfcUnsupported(e.type, 'two axes of different grids');
+        if (this.grid(b.id) !== grid) throw new IfcUnsupported(e.type, sentences(say('ifc-why.two-axes-different-grids')));
         const pa = offset(a.pieces, offsets[0] ?? 0), pb = offset(b.pieces, offsets[1] ?? 0);
         // Within the pieces first; two single straight axes that meet past their drawn ends still meet.
         let found: P2[] = [];
         for (const p of pa) for (const q of pb) found.push(...crossings(p, q, this.eps, false));
         if (!found.length && pa.length === 1 && pb.length === 1 && !pa[0].arc && !pb[0].arc) found = crossings(pa[0], pb[0], this.eps, true);
         const distinct = found.filter((x, k) => found.findIndex((y) => hypot2(x[0] - y[0], x[1] - y[1]) <= this.eps) === k);
-        if (!distinct.length) throw new IfcUnsupported(e.type, 'two axes that do not cross');
-        if (distinct.length > 1) throw new IfcUnsupported(e.type, 'two axes that cross more than once');
+        if (!distinct.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.two-axes-do-not-cross')));
+        if (distinct.length > 1) throw new IfcUnsupported(e.type, sentences(say('ifc-why.two-axes-cross-more-than')));
         return { at: [distinct[0][0], distinct[0][1], offsets[2] ?? 0], grid };
     }
 
@@ -181,10 +181,10 @@ export class IfcGrids {
             const d = this.g.direction(e.args[1]);
             x = [d[0], d[1]];
         } else if (ref) {
-            throw new IfcUnsupported(ref.type, 'a grid placement direction of this kind');
+            throw new IfcUnsupported(ref.type, sentences(say('ifc-why.grid-placement-direction-kind')));
         }
         const l = hypot2(x[0], x[1]);
-        if (!(l > RESOLUTION_REL)) throw new IfcUnsupported(e.type, 'a reference direction with no length in the grid\'s plane');
+        if (!(l > RESOLUTION_REL)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.reference-direction-no-length-grid')));
         const u: P2 = [x[0] / l, x[1] / l];
         const local: Mat4 = [u[0], u[1], 0, 0, -u[1], u[0], 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 1];
         // IfcGrid(GlobalId, OwnerHistory, Name, Description, ObjectType, ObjectPlacement, …)

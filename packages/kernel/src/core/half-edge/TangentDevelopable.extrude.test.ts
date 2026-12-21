@@ -51,17 +51,18 @@ function makeCurvingDirectrix(): BezierCurve {
 }
 
 /**
- * A directrix with strong "S-curve" controls — sharp bends in both
- * directions. Used by the "non-uniform directrix" test to verify the
- * centroid normal is computed correctly even for high-curvature shapes.
+ * A directrix with a sharp bend. Used by the "non-uniform directrix" test
+ * to verify the centroid normal is computed correctly even for
+ * high-curvature shapes. It bends one way only: a flat directrix with an
+ * inflection gives a face that folds over itself there (#861).
  */
-function makeSCurveDirectrix(): BezierCurve {
+function makeBentDirectrix(): BezierCurve {
     return {
         type: 'bezier-cubic',
         controls: [
             new Vector3(0, 0, 0),
             new Vector3(1, 2, 0),
-            new Vector3(2, -2, 0),
+            new Vector3(2, 2, 0),
             new Vector3(3, 0, 0),
         ],
     };
@@ -96,9 +97,9 @@ function makeNurbsDirectrix(): NurbsCurveCubic {
         controls: [
             new Vector3(0, 0, 0),
             new Vector3(1, 0.5, 0),
-            new Vector3(2, 0.5, 0),
-            new Vector3(3, 0, 0),
-            new Vector3(4, 0.5, 0),
+            new Vector3(2, 0.7, 0),
+            new Vector3(3, 0.5, 0),
+            new Vector3(4, 0, 0),
         ],
         weights: [1, 1, 1, 1, 1],
         knots: [0, 0, 0, 0, 0.5, 1, 1, 1, 1],
@@ -303,13 +304,12 @@ describe('extrudeFace on tangent-developable (tapered rejection)', () => {
 });
 
 describe('extrudeFace on tangent-developable (non-uniform directrix)', () => {
-    it('S-curve directrix produces correct centroid normal direction', () => {
-        // The S-curve directrix has c''(0.5) directed along Y (sharp
-        // bend at the center). Its centroid normal should be roughly
+    it('a sharply bending directrix produces correct centroid normal direction', () => {
+        // The directrix bends sharply at its center. Its centroid normal should be roughly
         // along the Z axis (perpendicular to the XY plane the directrix
         // lies in).
         const mesh = new HalfEdgeMesh();
-        const directrix = makeSCurveDirectrix();
+        const directrix = makeBentDirectrix();
         const face = mesh.makeTangentDevelopableFace(directrix, [0.1, 0.4]);
         expect(face).not.toBeNull();
 
@@ -325,7 +325,7 @@ describe('extrudeFace on tangent-developable (non-uniform directrix)', () => {
             throw new Error('expected bezier-cubic directrix on top face');
         }
         const offset = topDir.controls[0].clone().sub(directrix.controls[0]);
-        // S-curve directrix lies in the XY plane; the centroid normal
+        // The directrix lies in the XY plane; the centroid normal
         // is `c'(0.5) × c''(0.5) / |…|`. With c'(0.5) tangent to the S
         // curve (mostly along X with some Y) and c''(0.5) along Y, the
         // cross product is essentially along Z. So the offset should
@@ -357,9 +357,9 @@ describe('extrudeFace on tangent-developable (mesh validity)', () => {
         expect(errors).toEqual([]);
     });
 
-    it('validateMesh returns no errors with an S-curve directrix', () => {
+    it('validateMesh returns no errors with a sharply bending directrix', () => {
         const mesh = new HalfEdgeMesh();
-        const face = mesh.makeTangentDevelopableFace(makeSCurveDirectrix(), [0.05, 0.3]);
+        const face = mesh.makeTangentDevelopableFace(makeBentDirectrix(), [0.05, 0.3]);
         expect(face).not.toBeNull();
         mesh.extrudeFace(face!, 0.4);
 
@@ -542,5 +542,13 @@ describe('extrudeFace on tangent-developable (return contract)', () => {
             }
             expect(connected).toBe(true);
         }
+    });
+});
+
+describe('a tangent developable that folds over itself is refused (#861)', () => {
+    it('refuses a flat directrix with an inflection, whose rulings cross; builds the same directrix bent one way', () => {
+        const s: BezierCurve = { type: 'bezier-cubic', controls: [new Vector3(0, 0, 0), new Vector3(1, 2, 0), new Vector3(2, -2, 0), new Vector3(3, 0, 0)] };
+        expect(new HalfEdgeMesh().makeTangentDevelopableFace(s, [0.1, 0.4])).toBeNull();
+        expect(new HalfEdgeMesh().makeTangentDevelopableFace(makeBentDirectrix(), [0.1, 0.4])).not.toBeNull();
     });
 });

@@ -27,6 +27,7 @@ import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { pushCylinderWallPastReach, seamedFace } from '../half-edge/ExactCarve';
 import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
 import { cylinderWallSweep } from '../half-edge/CylinderWallSweep';
+import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
@@ -715,10 +716,15 @@ export function executeOffsetPlan(
                 // side): the face beside must give way, so the volume the face sweeps is joined to
                 // the solid instead, as the grow fallback joins its prism.
                 const laid = plan.by && opts.startState ? grownFaceLaidOnFace(mesh, before) : null;
-                if (laid) {
+                // Where the moved face or a wall runs through the rest of the solid (a thread's
+                // flank pushed along its axis past the next turn, or out through the part's end
+                // plane: ABC 00067941, 0007-00072291), the shell bounds no one volume; the volume
+                // the face sweeps is joined to the solid instead, as for a laid wall.
+                const crossing = plan.by && opts.startState && !laid ? shiftedFaceCrossing(mesh, before, moved) : null;
+                if (laid || crossing) {
                     const sweep = sweptFreeform(mesh, moved, plan.by!);
                     // As the grow fallback: laid on it only as rule 20 or a curved-rail wall reads it, a declined join keeps the shift.
-                    const shifted = grownFaceLaidOnFace(mesh, before, true) ? null : { json: mesh.toJSON(), top: moved.id };
+                    const shifted = crossing || grownFaceLaidOnFace(mesh, before, true) ? null : { json: mesh.toJSON(), top: moved.id };
                     restoreStart(mesh, opts.startState);
                     const declined: { detail?: string } = {};
                     const railSweep = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
@@ -729,8 +735,8 @@ export function executeOffsetPlan(
                     }
                     refuse(
                         env,
-                        'offset.fuse-not-exact', sentences(say('offset.fuse-not-exact', { beside: 'face' })),
-                        `(${laid}; ${declined.detail ?? 'the exact Boolean has not loaded'})`,
+                        'offset.fuse-not-exact', sentences(say('offset.fuse-not-exact', { beside: crossing ? 'through' : 'face' })),
+                        `(${laid ?? crossing}; ${declined.detail ?? 'the exact Boolean has not loaded'})`,
                     );
                     return { committed: false, validated: false };
                 }

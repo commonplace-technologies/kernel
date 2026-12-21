@@ -18,7 +18,7 @@ import { loadRadialRing } from '../RadialRingCore';
 // faces that share a vertex (ADR-108 D8; plan 110 §4.3 "Not covered"),
 // so the two passed through each other. Two flat faces that share one
 // vertex and each reach across the other's plane are now solved
-// (`CommitImprint.crossesPastSharedVertex`).
+// (`SharedVertexMeet.crossesPastSharedVertex`).
 describe('a fin crossing a face it shares a corner with is not cut there', () => {
     const P = (x: number, y: number, z: number) => new Vector3(x, y, z);
     const line = (m: HalfEdgeMesh, a: Vector3, b: Vector3) => {

@@ -35,9 +35,9 @@ export const PUSH_EN = {
         detail: 'Try a larger distance.',
     },
     'offset.fuse-not-exact': {
-        message: '.input {$beside :string} .match $beside wall {{That push would lay a wall on the wall beside it, and the two cannot be joined exactly on this part.}} * {{That push would lay a wall on the face beside it, and the two cannot be joined exactly on this part.}}',
+        message: '.input {$beside :string} .match $beside wall {{That push would lay a wall on the wall beside it, and the two cannot be joined exactly on this part.}} through {{That push would carry the face through the part, and the two cannot be joined exactly on this part.}} * {{That push would lay a wall on the face beside it, and the two cannot be joined exactly on this part.}}',
         detail: 'Try a shorter distance.',
-        note: 'beside: wall, or face.',
+        note: 'beside: wall, through (the face would pass through the part), or face.',
         params: { beside: 'text' },
     },
     'offset.sub-region-failed': {

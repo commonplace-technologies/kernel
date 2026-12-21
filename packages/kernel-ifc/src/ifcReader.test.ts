@@ -296,7 +296,7 @@ ${quarter(150, 1000, 0)}
 #110=IFCSECTIONEDSPINE($,(),());`));
         if (!read.ok) throw new Error(read.message);
         expectNoBodies(read.elements);
-        expect(read.stats.refused).toEqual({ 'IfcSectionedSpine: this body kind is not read yet': 1 });
+        expect(read.stats.refused).toEqual({ 'IfcSectionedSpine: this body kind is not read': 1 });
     });
 
     it('cuts an opening in an element through the parts it aggregates, as in an elemented wall', async () => {

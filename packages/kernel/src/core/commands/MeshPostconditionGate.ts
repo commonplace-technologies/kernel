@@ -93,7 +93,7 @@
  *    does not. On the fixture above the latch engages around ~48k
  *    vertices (50k measures 111 ms median / 186 ms p95); on slower
  *    hardware it engages sooner, which is exactly the point.
- *  - {@link POSTCONDITION_MAX_VERTICES} — a hard backstop, raised from
+ *  - `POSTCONDITION_MAX_VERTICES` — a hard backstop, raised from
  *    25k to 100k on the measurements above, so between 25k and the
  *    budget latch the guarantee is now KEPT (at ~30–110 ms per gesture
  *    commit) instead of shed.
@@ -361,7 +361,7 @@ export interface MeshPostconditionSkip {
     reason: MeshPostconditionSkipReason;
     /** Vertex count when the shed engaged. */
     vertexCount: number;
-    /** {@link POSTCONDITION_MAX_VERTICES} at the time. */
+    /** `POSTCONDITION_MAX_VERTICES` at the time. */
     maxVertices: number;
     /** Budget the check blew, in ms. */
     budgetMs: number;

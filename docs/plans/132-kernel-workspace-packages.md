@@ -1,13 +1,14 @@
 # Plan 132 (sub-plan): one folder per package
 
 **Status:** Planned 2026-12-19. W0–W5 built 2026-11-25 to 2026-11-28.
+W6 built 2026-12-19, W7 built 2026-12-20; W8 and W9 to come.
 Decided 2026-12-19: W6–W9 are built now, in the quiet week of 21 December,
 because one folder per package is the layout contributors expect from a
 multi-package repository. The triggers under [When to build](#when-to-build)
 are kept as the reasons the list model would otherwise have held.
 **Decision record:** [ADR-132](../decisions/132-kernel-first-release.md).
-W7 amends its decision 2 ("the package is defined by a list, not a
-directory").
+W8 amends its decision 2 ("the package is defined by a list, not a
+directory"), when the list goes.
 **Replaces:** the sub-plan of the same number written while the kernel's
 sources lived inside a host application. Its W6 (the move) is rewritten
 below as W6–W9. Its W7 (the published repository becomes a path-filtered
@@ -15,10 +16,9 @@ export) is retired: this repository is now where the kernel is written.
 
 ## Where the packages stand
 
-Eight packages are built from this repository. Seven are defined by
-`eslint-rules/kernel-package.json`, which names member folders and 230 member
-files one by one; the MCP server is built from its own folder by its own
-configuration. Measured on main on 19 December 2026:
+Eight packages are built from this repository. Seven are defined by a
+list of member folders and 230 member files named one by one; the MCP
+server is built from its own folder by its own configuration. Measured on main on 19 December 2026:
 
 | Package | Source files | Lines |
 |---|---|---|
@@ -113,11 +113,14 @@ tests/             fuzz, corpus runs, cross-package scenarios and the Vitest
   `package.json` (name, version, `exports`, dependencies, `"sideEffects"`),
   a `tsconfig.json` with `composite` and project references, and `src/`.
   `tsc -b` type-checks the packages in dependency (topological) order.
-- **The inner tree is kept.** The kernel's `core/half-edge/` stays
-  `core/half-edge/`, under `packages/kernel/src/`. No import between two files of one
-  package changes; only imports that cross a package line change, and they
-  change to the package's name. Flattening the inner tree is a separate,
-  later choice and not part of this plan.
+- **The kernel's inner tree is kept; the other packages are flat.** The
+  kernel's `core/half-edge/` stays `core/half-edge/`, under
+  `packages/kernel/src/`. A package beside the kernel had its files in
+  several folders (a reader's folder, an API file, an entry folder); each
+  now has them together at the top of its `src/`, with its README at the
+  top of its folder. Imports that cross a package line go by the
+  package's name. Flattening the kernel's tree is a separate, later choice
+  and not part of this plan.
 - **Packages meet only by name.** A package beside the kernel imports
   `@commonplace-technologies/kernel/step-support` and the kernel's public
   entries, nothing else. TypeScript refuses an import of a file outside a
@@ -130,8 +133,11 @@ tests/             fuzz, corpus runs, cross-package scenarios and the Vitest
   `@commonplace-technologies/kernel-tests`, which is never published; it is
   listed here for review like any other name.
 - **The same packages ship.** The move changes where sources live, not what
-  is built. Every slice is gated on the built packages being byte-identical
-  before and after, except paths inside source maps.
+  is built. Every slice is gated on the built packages being identical
+  before and after, except paths quoted in comments. One location changed
+  with W7: a package beside the kernel keeps its declarations at the top
+  of its `types/`, as the MCP package already did; its `exports` still
+  name one entry.
 
 ## Slices
 
@@ -146,8 +152,8 @@ Each slice is one pull request, flat on `main`, behavior-preserving.
 | W4 | **No DOM.** The kernel type-checks with `lib: ["ES2022"]` and the globals it declares in `packages/kernel/src/kernel/host-globals.d.ts`. | Done: 0 DOM globals |
 | W5 | **No deep imports.** The packages beside the kernel import it through the generated `./step-support` entry; one file per source module; `"sideEffects"` lists the modules imported for what they register. | Done: 0 internal imports |
 | W6 | **Imports by name, in place.** Before any file moves, the packages beside the kernel import kernel names from `@commonplace-technologies/kernel/step-support`, which Vitest, the type-checks, the testbed and the API oracle resolve to the source entry as they already do for the other package names. The library build's rewrite plugin becomes a check that fails on a kernel file imported by path, and the guard fails the same way. Declarations still point tsc's spelled-out inferred types (`import("../core/…")`) at the entry. Built 2026-12-19 ([kernel pull 692](https://github.com/commonplace-technologies/kernel/pull/692)): 432 imports rewritten in 112 files. 109 imports in 42 test files keep their paths, because they use kernel names the entry does not carry; W7 places those tests. | Built packages identical (2,131 files); `check:kernel-package`, `check:api`, full suite, package smoke |
-| W7 | **The move.** One mechanical pull request, made by a move script kept in `scripts/` and re-runnable on any branch. It holds the table from today's folders and listed files to package folders and runs `git mv`; adds the root `workspaces`; writes each package's `package.json` (from what the build derives today), `tsconfig.json` and Vitest project; and rewrites path strings in scripts, configurations, CI workflows, `config/test-durations.json`, and Markdown (686 path references in 203 files). The public-text check refuses a reference to a file that does not exist, so a path the script misses fails CI instead of shipping. Landed on a day announced ahead; each open pull request is rebased by running the script on its branch. About 2 thread-days, most of it checking. | Built packages identical; full suite; every ratchet; package smoke bundled by Vite, by esbuild and unbundled; API surface unchanged; API reference site builds |
-| W8 | **Retire the list.** Each package's dependencies replace the list's `packages`; project references replace the per-package pairs of type-check configurations (15 files in `config/`); the guard shrinks to "every bare import is a dependency of its package"; the health ratchet reads package folders. `eslint-rules/kernel-package.json` and its reader go. About 1 thread-day. | Removing a dependency from a package's manifest fails the check; a relative import across packages fails `tsc -b` |
+| W7 | **The move.** One mechanical pull request, made by a move script that also ran on any branch made before the move (W8 removes it with the list it read). It holds the table from the old folders and listed files to package folders, runs `git mv`, and rewrites every path that names a moved file: relative imports, paths built from a file's own folder, repository-rooted paths in scripts, configurations, CI workflows and `config/test-durations.json`, and Markdown links. Paths that named a folder the move splits were edited by hand. A guard refuses a file under a top-level `src/`. Built 2026-12-20 ([kernel pull 848](https://github.com/commonplace-technologies/kernel/pull/848)): 3,003 files moved, paths rewritten in 525. Open pull requests were carried across by merge commits on their branches. Each package's `package.json`, `tsconfig.json` and the root `workspaces` moved to W8, where the list they replace goes. | Built packages identical but for paths in comments and the add-on packages' declaration locations; full suite; every ratchet; package smoke bundled by Vite, by esbuild and unbundled; API surface unchanged |
+| W8 | **Retire the list.** Each package folder gets its committed `package.json` (name, version, `exports`, dependencies, `"sideEffects"`) and a `tsconfig.json` with `composite` and project references, and the root `package.json` lists the `workspaces`. Each package's dependencies replace the list's `packages`; project references replace the per-package pairs of type-check configurations in `config/`; the guard shrinks to "every bare import is a dependency of its package"; the health ratchet reads package folders. The list and its reader go, and ADR-132's decision 2 is amended. About 1.5 thread-days. | Removing a dependency from a package's manifest fails the check; a relative import across packages fails `tsc -b` |
 | W9 | **Tests per package.** CI runs the tests of the packages a change touches and of the packages that depend on them, plus the tests workspace. A change to the kernel still runs everything. About half a thread-day. | A change to the DXF package alone runs its tests and the tests workspace, not the full suite |
 
 Dependencies: W6 before W7 (moving files that still import across packages
@@ -163,13 +169,15 @@ Total: about 4 to 5 thread-days, plus the host's half day below.
 
 A host application can take this repository as a pinned copy of its files
 at the same paths, with its own code importing some kernel files directly.
-W7 changes every path. The host's sync then maps each
-`packages/<name>/src/` back to the path it had before, with one prefix per
-package, so the host's own imports do not change; it resolves
-`@commonplace-technologies/kernel/step-support` to the mirrored entry as it
-resolves the other package names. Until that map lands, the host stays
-pinned to the commit before W7, so nothing breaks while it waits. About half
-a thread-day, on the host's side.
+W7 changes every path. A map of folder prefixes alone is not enough: the
+mirrored scripts and configurations name the new paths in their text. The
+host's sync either takes the new layout as it is, or maps each file back
+to the path it had before and rewrites the paths in its text with the move
+script's table read backward, so the host's own imports do not change.
+Either way it resolves `@commonplace-technologies/kernel/step-support` to
+the mirrored entry as it resolves the other package names. Until then the
+host stays pinned to the commit before W7, so nothing breaks while it
+waits. About a thread-day, on the host's side.
 
 Taking installed packages instead of a mirror is the host's own work, and
 it is possible only once the host imports nothing but public entries. It is
@@ -193,8 +201,8 @@ not part of this plan.
 - **Test timing is keyed by path.** The CI sequencer splits shards by the
   recorded time of each test file; W7 rewrites the keys, or the first runs
   after the move split badly.
-- **The decision record changes.** W7 amends ADR-132 decision 2, which is
-  public text and is reviewed with the move.
+- **The decision record changes.** W8 amends ADR-132 decision 2, which is
+  public text and is reviewed with that change.
 
 ## Not in this plan
 
