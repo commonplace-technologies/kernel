@@ -239,7 +239,7 @@ function analysisFromResidual(
                     severity: 'warning',
                     magnitude: residual,
                     detail:
-                        `Developability residual ${residual.toExponential(3)} drifts above tolerance ` +
+                        /* internal */ `Developability residual ${residual.toExponential(3)} drifts above tolerance ` +
                         `${TOLERANCES.developability.toExponential(3)} but stays within 10× the budget.`,
                 },
             ],
@@ -256,7 +256,7 @@ function analysisFromResidual(
                 severity: 'warning',
                 magnitude: residual,
                 detail:
-                    `Developability residual ${residual.toExponential(3)} exceeds 10× the tolerance ` +
+                    /* internal */ `Developability residual ${residual.toExponential(3)} exceeds 10× the tolerance ` +
                     `(${(10 * TOLERANCES.developability).toExponential(3)}); the patch is no longer developable.`,
             },
         ],
@@ -301,7 +301,7 @@ function analyzeTranslateVertex(
                 {
                     invariant: 'rail-bezier-degree-cubic',
                     severity: 'error',
-                    detail: 'One or both rails are not cubic Beziers; the developable-bezier invariant is already broken.',
+                    detail: /* internal */ 'One or both rails are not cubic Beziers; the developable-bezier invariant is already broken.',
                 },
             ],
             permitted: 'reject',
@@ -361,7 +361,7 @@ function analyzeTranslateEdge(
                 {
                     invariant: 'rail-bezier-degree-cubic',
                     severity: 'error',
-                    detail: 'One or both rails are not cubic Beziers; the developable-bezier invariant is already broken.',
+                    detail: /* internal */ 'One or both rails are not cubic Beziers; the developable-bezier invariant is already broken.',
                 },
             ],
             permitted: 'reject',
@@ -427,11 +427,11 @@ function analyzeSplitFaceByEdge(face: Face, edit: TopologyEdit): EditAnalysis {
                 {
                     invariant: 'rail-bezier-degree-cubic',
                     severity: 'error',
-                    detail: 'One or both rails are not cubic Beziers.',
+                    detail: /* internal */ 'One or both rails are not cubic Beziers.',
                 },
             ],
             permitted: 'reject',
-            userExplanation: 'This face has a non-cubic-Bezier rail and cannot be analyzed.',
+            userExplanation: sentences(say('face-kind.malformed-rails#split')),
         };
     }
     const geomResidual = ladderResidual(aData.controls, bData.controls, aData.weights, bData.weights);
@@ -456,13 +456,13 @@ function analyzeSplitFaceByEdge(face: Face, edit: TopologyEdit): EditAnalysis {
                 severity: 'warning',
                 magnitude: residual,
                 detail:
-                    `Pre-split Lang–Röschel residual is ${residual.toExponential(3)} ` +
+                    /* internal */ `Pre-split Lang–Röschel residual is ${residual.toExponential(3)} ` +
                     `(tolerance ${TOLERANCES.developability.toExponential(3)}); both halves inherit the violation.`,
             },
         ],
         permitted: 'confirm',
         userExplanation:
-            'This face is already off the developability budget; splitting will inherit the violation on both halves.',
+            sentences(say('face-kind.split-keeps-drift')),
         proposals: [acceptAsRuledProposal(edit)],
     };
 }
@@ -491,7 +491,7 @@ function analyzeMergeAcrossEdge(face: Face, edge: HalfEdge, edit: TopologyEdit):
     }
     // ADR-110 Q3 — an edge another face stands on holds it.
     if (edgeStoresRadialRing(edge)) {
-        return { resultKind: 'developable-bezier', brokenInvariants: [], permitted: 'reject', userExplanation: 'Another face stands on this edge; the faces either side are not merged while it is there.' };
+        return { resultKind: 'developable-bezier', brokenInvariants: [], permitted: 'reject', userExplanation: sentences(say('face-kind.merge-held')) };
     }
     const other = edge.face === face ? edge.twin?.face : edge.face;
     if (!other || other === face) {
@@ -499,7 +499,7 @@ function analyzeMergeAcrossEdge(face: Face, edge: HalfEdge, edit: TopologyEdit):
             resultKind: 'developable-bezier',
             brokenInvariants: [],
             permitted: 'reject',
-            userExplanation: 'Merge edge has no opposite face (boundary edge).',
+            userExplanation: sentences(say('face-kind.merge-no-neighbor')),
         };
     }
     const otherKind = other.surface.kind;
@@ -510,11 +510,11 @@ function analyzeMergeAcrossEdge(face: Face, edge: HalfEdge, edit: TopologyEdit):
                 {
                     invariant: 'lang-roschel-developable',
                     severity: 'error',
-                    detail: `Adjacent face has surface kind '${otherKind}'; merge cannot preserve developability.`,
+                    detail: /* internal */ `Adjacent face has surface kind '${otherKind}'; merge cannot preserve developability.`,
                 },
             ],
             permitted: 'reject',
-            userExplanation: `Cannot merge a developable-bezier face with a '${otherKind}' face.`,
+            userExplanation: sentences(say('face-kind.merge-other-kind')),
         };
     }
     // Permit; the post-merge residual is a Phase B concern. Surface a
@@ -542,13 +542,13 @@ function analyzeMergeAcrossEdge(face: Face, edge: HalfEdge, edit: TopologyEdit):
                     severity: 'warning',
                     magnitude: residual,
                     detail:
-                        `This face's Lang–Röschel residual is ${residual.toExponential(3)} ` +
+                        /* internal */ `This face's Lang–Röschel residual is ${residual.toExponential(3)} ` +
                         `(tolerance ${TOLERANCES.developability.toExponential(3)}); merging may amplify the violation.`,
                 },
             ],
             permitted: 'confirm',
             userExplanation:
-                'This face already deviates from the developability budget; the merged face will inherit and likely amplify the residual.',
+                sentences(say('face-kind.merge-drifts')),
             proposals: [acceptAsRuledProposal(edit)],
         };
     }
@@ -609,12 +609,12 @@ export const DEVELOPABLE_BEZIER_POLICY: FaceKindInvariantPolicy = {
                                 {
                                     invariant: 'bilinear-ruled',
                                     severity: 'error',
-                                    detail: 'Deleting a rail edge breaks the (1, 3)-bilinear-blend construction.',
+                                    detail: /* internal */ 'Deleting a rail edge breaks the (1, 3)-bilinear-blend construction.',
                                 },
                             ],
                             permitted: 'reject',
                             userExplanation:
-                                'Cannot delete a rail edge of a developable surface: the surface is built between its two rails.',
+                                sentences(say('face-kind.rail-delete')),
                         };
                     }
                 }
@@ -635,12 +635,12 @@ export const DEVELOPABLE_BEZIER_POLICY: FaceKindInvariantPolicy = {
                                 {
                                     invariant: 'bilinear-ruled',
                                     severity: 'error',
-                                    detail: 'Collapsing a rail edge produces a degenerate Lang–Röschel ladder.',
+                                    detail: /* internal */ 'Collapsing a rail edge produces a degenerate Lang–Röschel ladder.',
                                 },
                             ],
                             permitted: 'reject',
                             userExplanation:
-                                'Cannot collapse a rail edge of a developable surface: the rail would shrink to a point.',
+                                sentences(say('face-kind.rail-collapse')),
                         };
                     }
                 }

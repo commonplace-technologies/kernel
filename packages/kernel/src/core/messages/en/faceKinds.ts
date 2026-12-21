@@ -62,10 +62,79 @@ export const FACE_KINDS_EN = {
     },
     'face-kind.loading': { message: 'The checks for curved faces are still loading. Try again in a moment.' },
 
+    // Why a face objects to an edit that is not a move: a split, a merge,
+    // a hole, or deleting an edge.
+    'face-kind.edge-off-plane': {
+        message: "This move takes an end of the edge {$distance :distance} out of the face's plane, so the face is no longer flat.",
+        params: { distance: 'distance' },
+    },
+    'face-kind.split-off-plane': { message: "An end of the new edge is off the face's plane, so the two halves would not be flat." },
+    'face-kind.split-sliver': { message: 'Both ends of this split are on the same curve the surface is built between, so one piece would be a sliver that is not a ruled surface.' },
+    'face-kind.split-needs-rulings': { message: 'This split runs from one of the curves the surface is built between to another edge, so each half needs new straight lines across it to stay a ruled surface.' },
+    'face-kind.split-keeps-drift': { message: 'This surface already does not quite unroll flat, and both halves of the split would keep that.' },
+    'face-kind.split-chord': { message: 'Both halves stay on the curved surface, and the new edge is a straight line across it.' },
+    'face-kind.malformed-rails#split': { message: "This surface's edges are not the curves it is built between, so the split cannot be checked." },
+    'face-kind.pane-split': { message: 'To split a pane, the new edge must follow the curved wall.' },
+    'face-kind.cannot-split': {
+        message: 'A {$kind :term} cannot be split.',
+        detail: 'Convert it to a ruled surface first.',
+        note: 'kind: a term.face-kind-* phrase.',
+        params: { kind: 'term' },
+    },
+    'face-kind.cannot-hole': {
+        message: 'A hole cannot be cut in a {$kind :term}.',
+        detail: 'Convert it to a ruled surface first.',
+        note: 'kind: a term.face-kind-* phrase.',
+        params: { kind: 'term' },
+    },
+    'face-kind.merge-held': { message: 'Another face stands on this edge, so the faces on either side are not merged while it is there.' },
+    'face-kind.merge-no-neighbor': { message: 'This edge has a face on one side only, so there is nothing to merge with.' },
+    'face-kind.merge-wrong-edge': { message: 'This edge is not on the face, so the faces cannot be merged across it.' },
+    'face-kind.merge-degenerate': { message: 'One of these faces has no area, so merging them could make a broken face.' },
+    'face-kind.merge-not-coplanar': { message: 'The two faces are not in one plane, so merging them would make a face that is not flat.' },
+    'face-kind.merge-across-rail': { message: 'A ruled surface cannot be merged across one of the two curves it is built between.' },
+    'face-kind.merge-loses-ruled': { message: 'Merging this ruled surface with a face of another kind would not leave a ruled surface.' },
+    'face-kind.merge-odd-edge': { message: 'Merging across this edge would not leave a ruled surface.' },
+    'face-kind.merge-other-kind': { message: 'A developable surface cannot be merged with a face of another kind.' },
+    'face-kind.merge-drifts': { message: 'This surface already does not quite unroll flat, and the merged face would likely drift further.' },
+    'face-kind.pane-merge': { message: 'A pane can only be merged with its own wall or with another pane on the same wall.' },
+    'face-kind.cannot-merge': {
+        message: 'A {$kind :term} cannot be merged with the face next to it.',
+        note: 'kind: a term.face-kind-* phrase.',
+        params: { kind: 'term' },
+    },
+    'face-kind.rail-delete': { message: 'This edge is one of the two curves the surface is built between, so it cannot be deleted.' },
+    'face-kind.rail-collapse': { message: 'This edge is one of the two curves the surface is built between, so it cannot be shrunk to a point.' },
+    'face-kind.control-edge-move': {
+        message: 'The edges of a {$kind :term} follow its control points, so an edge cannot be moved on its own.',
+        detail: 'Move its corners one at a time instead.',
+        note: 'kind: a term.face-kind-* phrase.',
+        params: { kind: 'term' },
+    },
+    'face-kind.control-edge-delete': {
+        message: 'The edges of a {$kind :term} follow its control points, so an edge cannot be deleted.',
+        note: 'kind: a term.face-kind-* phrase.',
+        params: { kind: 'term' },
+    },
+    'face-kind.control-edge-collapse': {
+        message: 'The edges of a {$kind :term} follow its control points, so an edge cannot be shrunk to a point.',
+        note: 'kind: a term.face-kind-* phrase.',
+        params: { kind: 'term' },
+    },
+    'face-kind.curve-edge-move': {
+        message: 'The edges of a tangent-developable surface follow the curve it is made from, so an edge cannot be moved on its own.',
+        detail: 'Move that curve instead.',
+    },
+    'face-kind.curve-edge-delete': { message: 'The edges of a tangent-developable surface follow the curve it is made from, so an edge cannot be deleted or shrunk to a point.' },
+
     // The choices the dialog offers.
     'face-kind.choice-triangulate': { message: 'Split into flat triangles' },
     'face-kind.choice-ruled': { message: 'Convert to a ruled surface' },
     'face-kind.choice-keep-ruled': { message: 'Keep it as a ruled surface' },
+    'face-kind.choice-keep-separate': { message: 'Keep the faces separate' },
+    'face-kind.choice-merge-ruled': { message: 'Merge them as a ruled surface' },
+    'face-kind.choice-new-rulings': { message: 'Split it and refit both halves' },
+    'face-kind.choice-ruled-halves': { message: 'Convert both halves to ruled surfaces' },
 
     // A transform verb, which has no dialog to ask with.
     'face-kind-invariant': {
