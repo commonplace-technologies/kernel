@@ -15,6 +15,7 @@ import { meshOf } from '../half-edge/ModelTable';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet } from '../folding/FoldSheet';
 import { planFold } from '../folding/planFold';
+import { sheetMaterialFrom } from '../folding/SheetPlate';
 import { readSheet } from './SheetReading';
 import { sheetFromPart } from './SheetFromPart';
 
@@ -63,16 +64,15 @@ describe('sheetFromPart', () => {
         expect(s.ok ? 'sheet' : s.reason).toBe('plate-not-part');
     }, 120_000);
 
-    it('unfolds CTC 03 flat along its marks', async () => {
+    it('unfolds CTC 03 flat along its marks, its plates clear of each other', async () => {
         const { s } = await sheetOf('nist_ctc_03_asme1_rc.stp');
         if (!s.ok) return;
         const q = kernelQuery(s.mesh);
         const read = readFoldSheet(q, q.faceIds());
         if (!read.ok) throw new Error(read.reason);
         expect(read.sheet.creases.every((c) => c.mark && Math.abs((c.mark.angle ?? NaN) - Math.abs(c.angle0 * 180 / Math.PI)) < 1e-9)).toBe(true);
-        // Contact by the zero-thickness panels: SheetPlate does not yet
-        // plate a panel with a curved side (CTC 03's holes).
-        const flat = planFold(q, { faceIds: q.faceIds(), progress: 0 });
+        // Contact by the plates, their holes and curved sides as samples (DenseSheet).
+        const flat = planFold(q, { faceIds: q.faceIds(), progress: 0, material: sheetMaterialFrom(s.material) });
         expect(flat.ok ? flat.outcome : `${flat.code}: ${flat.message}`).toBe('reached');
         if (!flat.ok) return;
         // Every panel in one plane.

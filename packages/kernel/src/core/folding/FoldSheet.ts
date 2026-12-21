@@ -107,6 +107,17 @@ export interface FoldHoleLoop {
 }
 
 /**
+ * One ring of a panel with a curved side, at rest: its points, 3 numbers
+ * each, and for each point the sheet vertex it is (−1 for a point
+ * sampled along a curved side).
+ * @internal
+ */
+export interface PanelRing {
+    readonly points: Float64Array;
+    readonly vertex: Int32Array;
+}
+
+/**
  * A sheet, ready for the solver.
  * @internal
  */
@@ -130,6 +141,13 @@ export interface FoldSheet {
      * alone do not give its shape. Null for a straight-sided panel.
      */
     readonly panelFill: readonly (Float64Array | null)[];
+    /**
+     * A panel with a curved side as its outline and holes with each
+     * curved side sampled (`KernelQuery.edgePolyline`) at rest, for its
+     * plate (`DenseSheet.ts`): outline first, then each hole. Null for a
+     * straight-sided panel; absent from sheets made with no curved sides.
+     */
+    readonly panelRings?: readonly (readonly PanelRing[] | null)[];
     /** Each panel's unit normal at read time, 3 per panel. */
     readonly panelNormals: Float64Array;
     readonly creases: readonly FoldCrease[];
@@ -308,6 +326,7 @@ export function readFoldSheet(q: KernelQuery, faceIds: readonly string[]): FoldS
     if (!holeLoops) return refuse('not-a-disk', /* internal */ 'a hole\'s panels do not join round it');
 
     const panelFill = panelCurvedEdges.map((e, p) => (e.length ? q.faceTriangles(panelIds[p]) : null));
+    const panelRings = panelCurvedEdges.map((e, p) => (e.length ? ringsOf(q, panelIds[p], e, positions, at) : null));
     return {
         ok: true,
         sheet: {
@@ -318,6 +337,7 @@ export function readFoldSheet(q: KernelQuery, faceIds: readonly string[]): FoldS
             panelHoles,
             panelCurvedEdges,
             panelFill,
+            panelRings,
             panelNormals,
             creases,
             creaseByEdge,
@@ -359,6 +379,39 @@ function boundaryCycles(sides: readonly BoundarySide[]): BoundarySide[][] | null
         cycles.push(cycle);
     }
     return cycles;
+}
+
+/**
+ * Panel `faceId`'s outline and holes with each of its `curved` sides
+ * sampled at rest. A side is the edge between a loop's two vertices (one
+ * vertex, for a closed curve), each edge used once.
+ */
+function ringsOf(q: KernelQuery, faceId: string, curved: readonly string[], positions: Float64Array, at: (id: string) => number): PanelRing[] {
+    const face = q.face(faceId)!;
+    const unused = new Set(curved);
+    return [face.outline, ...face.holes].map((loop) => {
+        const pts: number[] = [];
+        const vertex: number[] = [];
+        loop.forEach((a, k) => {
+            const b = loop[(k + 1) % loop.length];
+            const i = at(a);
+            pts.push(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]);
+            vertex.push(i);
+            for (const id of unused) {
+                const e = q.edge(id);
+                if (!e) continue;
+                const forward = e.start === a && e.end === b;
+                if (!forward && !(e.start === b && e.end === a)) continue;
+                const line = q.edgePolyline(id);
+                if (!line) continue;
+                unused.delete(id);
+                const inner = line.slice(1, -1);
+                for (const p of forward ? inner : inner.reverse()) { pts.push(p[0], p[1], p[2]); vertex.push(-1); }
+                break;
+            }
+        });
+        return { points: Float64Array.from(pts), vertex: Int32Array.from(vertex) };
+    });
 }
 
 /**
