@@ -26,6 +26,9 @@ import type { RailPairValue } from '../math/RailPairEval';
 import { gridCellCounts, gridScale, type GridSurfaceValue } from '../math/GridSurface';
 import { gridLinesFor, gridSurfaceOfFace, renderGridLines, type GridExtraLines } from './TrimmedPatch';
 import { uvBentPolyline } from './TrimmedPatchUvChords';
+import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
+import { patchIntersectionImplOrNull } from './PatchIntersectionCore';
+import { developedArcImplOrNull } from './DevelopedArcCore';
 import { uLinesFromWall } from './FixedSideCover';
 import {
     GRID_BOOLEAN_DEVIATION_REL,
@@ -137,6 +140,38 @@ function cornerTwistColumns(railA: HalfEdge, railB: HalfEdge, chord: number): nu
 /** The most columns a rail frame takes under {@link meshRule}: the viewport's. */
 const MESH_MAX_COLUMNS = 4096;
 
+const uvBentCounts = new WeakMap<HalfEdge, { key: string; count: number }>();
+const objectIds = new WeakMap<object, number>();
+let nextObjectId = 1;
+function objectId(o: object | null | undefined): number {
+    if (!o) return 0;
+    let id = objectIds.get(o);
+    if (id === undefined) objectIds.set(o, (id = nextObjectId++));
+    return id;
+}
+
+/**
+ * The count of {@link uvBentPolyline}, kept per half-edge while what it
+ * reads is the same: the curve and the grids (by identity: neither is
+ * changed in place), the edge's two ends, the deviation, and which lazy
+ * evaluators have loaded. It projects every sample onto each grid by
+ * Newton–Raphson refinement, most of a curved part's sampler build once
+ * the rim splits are kept (NIST CTC 02: 120 of 200 ms), and an edit
+ * leaves most edges as they were. A surface trim reads its host face
+ * through the mesh, so it is not kept.
+ */
+function uvBentCount(mesh: HalfEdgeMesh, grids: readonly (GridSurfaceValue | null)[], he: HalfEdge, d: number): number {
+    if (he.curve.type === 'surface-trim' || !he.twin) return uvBentPolyline(mesh, grids, he, d).length;
+    const a = he.twin.vertex.position, b = he.vertex.position;
+    const loaded = [surfaceIntersectionImplOrNull(), patchIntersectionImplOrNull(), developedArcImplOrNull()].map((x) => (x ? 1 : 0)).join('');
+    const key = [d, objectId(he.curve), ...grids.map(objectId), a.x, a.y, a.z, b.x, b.y, b.z, loaded].join(',');
+    const hit = uvBentCounts.get(he);
+    if (hit && hit.key === key) return hit.count;
+    const count = uvBentPolyline(mesh, grids, he, d).length;
+    uvBentCounts.set(he, { key, count });
+    return count;
+}
+
 /**
  * The MeshGL emitter's rule at `deviation` (see the module header).
  * @internal
@@ -167,7 +202,7 @@ export function meshRule(deviation: ChordDeviation): SamplingRule {
             // An edge of a grid face is cut for the `(u, v)` chords its
             // faces' grids read, not only its sag in space (`TrimmedPatchUvChords`).
             const grids = [he.face, he.twin?.face].map((f) => (f ? gridSurfaceOfFace(f) : null));
-            return grids.some((g) => g) ? uvBentPolyline(mesh, grids, he, d).length : tessellateHalfEdgeCount(he, d, mesh);
+            return grids.some((g) => g) ? uvBentCount(mesh, grids, he, d) : tessellateHalfEdgeCount(he, d, mesh);
         },
         minColumns: MIN_TESSELLATION_DENSITY,
         maxColumns: MESH_MAX_COLUMNS,
