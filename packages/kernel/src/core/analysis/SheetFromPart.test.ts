@@ -104,3 +104,24 @@ describe('sheetFromPart', () => {
         expect(mesh.faces.size).toBeGreaterThan(0);
     }, 120_000);
 });
+
+describe('readStepBodies reads sheet-metal parts as sheets', () => {
+    it('gives CTC 03 its sheet and says so in the ledger; FTC 07 none', async () => {
+        const bytes = new Uint8Array(readFileSync(`${NIST}/nist_ctc_03_asme1_rc.stp`));
+        const r = await readStepBodies(bytes);
+        if (!r.ok) throw new Error('read');
+        const withSheet = r.bodies.filter((b) => b.sheet);
+        expect(withSheet).toHaveLength(1);
+        const sheet = withSheet[0].sheet!;
+        expect(meshOf(sheet.model).faces.size).toBe(8);
+        expect(sheet.material.side).toBe('front');
+        expect(sheet.deviation).toBeLessThan(0.01 * sheet.material.thickness);
+        expect(r.ledger.some((e) => e.subject === 'sheets' && /read as a sheet/.test(e.detail))).toBe(true);
+
+        const off = await readStepBodies(bytes, { sheets: false });
+        expect(off.ok && off.bodies.some((b) => b.sheet)).toBe(false);
+
+        const machined = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/nist_ftc_07_asme1_rd.stp`)));
+        expect(machined.ok && machined.bodies.some((b) => b.sheet)).toBe(false);
+    }, 180_000);
+});
