@@ -6,7 +6,7 @@
  * the kernel's own path sweep, so a bar's bends stay exact.
  * @internal
  */
-import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, refId, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { Loop2, Profile2 } from './ifcProfile';
@@ -129,8 +129,8 @@ export class IfcDirectrix {
         const a = e.args;
         const radius = (num(a[1]) ?? NaN) * this.g.scale;
         const inner = (num(a[2]) ?? 0) * this.g.scale;
-        if (!(radius > 0)) throw new IfcUnsupported(e.type, 'a radius that is not positive');
-        if (!(inner >= 0 && inner < radius - this.eps)) throw new IfcUnsupported(e.type, 'an inner radius not inside the radius');
+        if (!(radius > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.radius-not-positive')));
+        if (!(inner >= 0 && inner < radius - this.eps)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.inner-radius-not-inside-radius')));
         const directrix = this.g.entity(a[0], e.type);
         let path: PathPiece3[];
         if (e.type === 'IFCSWEPTDISKSOLIDPOLYGONAL') {
@@ -145,12 +145,12 @@ export class IfcDirectrix {
         // A closed directrix makes a ring: built as two open halves joined (`ifcSweptDiskBuild.ts`).
         if (dist(path[0].from, path[path.length - 1].to) <= this.eps) path[path.length - 1] = { ...path[path.length - 1], to: path[0].from };
         // A bend tighter than the disk would sweep it through itself (the informal proposition of IfcSweptDiskSolid).
-        if (path.some((p) => p.arc && dist(p.from, p.arc.center) <= radius + this.eps)) throw new IfcUnsupported(e.type, 'a bend tighter than the disk');
+        if (path.some((p) => p.arc && dist(p.from, p.arc.center) <= radius + this.eps)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.bend-tighter-than-disk')));
         // Moved into the part's frame: a uniform scale scales the radii; a mirror turns each arc the other way about its moved normal.
         const s = len(applyDir(m, [1, 0, 0]));
         const sy = len(applyDir(m, [0, 1, 0])), sz = len(applyDir(m, [0, 0, 1]));
         if (Math.abs(sy - s) > RESOLUTION_REL * s || Math.abs(sz - s) > RESOLUTION_REL * s || Math.abs(Math.abs(det3(m)) - s * s * s) > RESOLUTION_REL * s * s * s) {
-            throw new IfcUnsupported(e.type, 'a swept disk under a nonuniform map');
+            throw new IfcUnsupported(e.type, sentences(say('ifc-why.swept-disk-under-nonuniform-map')));
         }
         const flip = det3(m) < 0 ? -1 : 1;
         const moved = path.map((p): PathPiece3 => ({
@@ -177,7 +177,7 @@ export class IfcDirectrix {
                 out.wires.push({ entity, path: moved(path, m, member.type) });
             } catch (err) { refused(err, e.type); }
         }
-        if (!out.wires.length && !out.points.length) throw new IfcUnsupported(e.type, 'no member read');
+        if (!out.wires.length && !out.points.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.no-member-read')));
         return out;
     }
 
@@ -210,12 +210,12 @@ export class IfcDirectrix {
         let xAt: (t: V3) => V3 | null;
         if (e.type === 'IFCSURFACECURVESWEPTAREASOLID') {
             const surface = this.g.entity(a[5], e.type);
-            if (surface.type !== 'IFCPLANE') throw new IfcUnsupported(e.type, 'a reference surface that is not a plane');
+            if (surface.type !== 'IFCPLANE') throw new IfcUnsupported(e.type, sentences(say('ifc-why.reference-surface-not-plane')));
             const pm = this.g.axis2(surface.args[0]);
             const n: V3 = [pm[8], pm[9], pm[10]], o: V3 = [pm[12], pm[13], pm[14]];
             // Informal proposition: the directrix lies on the reference surface.
             const off = path.some((p) => [p.from, p.to, ...(p.arc ? [p.arc.center] : [])].some((q) => Math.abs(dot(sub(q, o), n)) > this.eps));
-            if (off) throw new IfcUnsupported(e.type, 'a directrix off its reference surface');
+            if (off) throw new IfcUnsupported(e.type, sentences(say('ifc-why.directrix-off-reference-surface')));
             xAt = () => n;
         } else {
             const f = this.g.direction(a[5]);
@@ -224,10 +224,10 @@ export class IfcDirectrix {
         // Carried without rolling: along an arc turned about its normal, at a corner by the least turn.
         const t0 = endTangents(path[0])[0];
         let x = xAt(t0);
-        if (!x) throw new IfcUnsupported(e.type, 'a fixed reference along the directrix');
+        if (!x) throw new IfcUnsupported(e.type, sentences(say('ifc-why.fixed-reference-along-directrix')));
         const x0 = x;
         let prev = t0;
-        const drift = () => new IfcUnsupported(e.type, 'a profile that would roll against the directrix');
+        const drift = () => new IfcUnsupported(e.type, sentences(say('ifc-why.profile-would-roll-against-directrix')));
         for (const p of path) {
             const [ts, te] = endTangents(p);
             const axis = cross(prev, ts);
@@ -247,7 +247,7 @@ export class IfcDirectrix {
             ...(p.arc ? { arc: { center: apply(placed, p.arc.center), normal: scaled(unit(applyDir(placed, p.arc.normal)), det3(placed) < 0 ? -1 : 1), sweep: p.arc.sweep } } : {}),
         }));
         const s = len(applyDir(placed, [1, 0, 0]));
-        if ([[0, 1, 0], [0, 0, 1]].some((d) => Math.abs(len(applyDir(placed, d)) - s) > RESOLUTION_REL * s)) throw new IfcUnsupported(e.type, 'a sweep under a nonuniform map');
+        if ([[0, 1, 0], [0, 0, 1]].some((d) => Math.abs(len(applyDir(placed, d)) - s) > RESOLUTION_REL * s)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.sweep-under-nonuniform-map')));
         return { what, area: { outer: pieces(profile.outer, frame), holes: profile.holes.map((h) => pieces(h, frame)) }, path: moved(path) };
     }
 
@@ -258,12 +258,12 @@ export class IfcDirectrix {
      */
     private wholeCurve(e: StepEntity, directrix: StepEntity, path: PathPiece3[]): void {
         const start = num(e.args[3]), end = num(e.args[4]);
-        if (start !== null && Math.abs(start) > PARAM_RESOLUTION) throw new IfcUnsupported(e.type, 'a directrix trimmed by StartParam is not read yet');
+        if (start !== null && Math.abs(start) > PARAM_RESOLUTION) throw new IfcUnsupported(e.type, sentences(say('ifc-why.directrix-trimmed-startparam-not-read')));
         if (end === null) return;
         // An IfcPolyline's parameter runs 1 along each of its pieces.
         if (directrix.type === 'IFCPOLYLINE' && Math.abs(end - (listOf(directrix.args[0]).length - 1)) <= PARAM_RESOLUTION * Math.max(1, end)) return;
         if (e.type !== 'IFCSWEPTDISKSOLIDPOLYGONAL' && path.length === 1 && !path[0].arc && Math.abs(end * this.g.scale - dist(path[0].from, path[0].to)) <= this.eps) return;
-        throw new IfcUnsupported(e.type, 'a directrix trimmed by EndParam is not read yet');
+        throw new IfcUnsupported(e.type, sentences(say('ifc-why.directrix-trimmed-endparam-not-read')));
     }
 
     /**
@@ -279,22 +279,22 @@ export class IfcDirectrix {
         const total = path.reduce((s, p) => s + (p.span ?? NaN), 0);
         const along = (p: PathPiece3) => (p.arc ? p.arc.sweep * dist(p.from, p.arc.center) : dist(p.from, p.to)) / this.g.scale;
         const length = path.reduce((s, p) => s + along(p), 0);
-        if (start < -PARAM_RESOLUTION) throw new IfcUnsupported(e.type, 'a StartParam before the start of its directrix');
+        if (start < -PARAM_RESOLUTION) throw new IfcUnsupported(e.type, sentences(say('ifc-why.startparam-before-start-directrix')));
         const hi = end ?? (Number.isFinite(total) ? total : length);
-        if (!(hi > start)) throw new IfcUnsupported(e.type, 'a StartParam not before its EndParam');
+        if (!(hi > start)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.startparam-not-before-endparam')));
         const whole = start <= PARAM_RESOLUTION;
         if (Number.isFinite(total) && (hi < total || near(hi, total))) return whole && near(hi, total) ? path : cutAlong(path, start, Math.min(hi, total), (p) => p.span!);
         if (hi < length || near(hi, length)) return whole && near(hi, length) ? path : cutAlong(path, start, Math.min(hi, length), along);
         if (whole) return path;
-        throw new IfcUnsupported(e.type, 'a directrix trimmed by StartParam with an EndParam past its end');
+        throw new IfcUnsupported(e.type, sentences(say('ifc-why.directrix-trimmed-startparam-endparam-past')));
     }
 
     /** Pieces shorter than the precision dropped; refused where one piece does not start where the last ended. */
     private joined(path: PathPiece3[], what: string): PathPiece3[] {
         const out = path.filter((p) => p.arc ? p.arc.sweep > ANGULAR_RESOLUTION && dist(p.from, p.arc.center) > this.eps : dist(p.from, p.to) > this.eps);
-        if (!out.length) throw new IfcUnsupported(what, 'a directrix of no length');
+        if (!out.length) throw new IfcUnsupported(what, sentences(say('ifc-why.directrix-no-length')));
         for (let k = 1; k < out.length; k++) {
-            if (dist(out[k - 1].to, out[k].from) > this.eps) throw new IfcUnsupported(what, 'a directrix whose pieces do not meet');
+            if (dist(out[k - 1].to, out[k].from) > this.eps) throw new IfcUnsupported(what, sentences(say('ifc-why.directrix-whose-pieces-do-not')));
             out[k] = { ...out[k], from: out[k - 1].to };
         }
         return out;
@@ -305,10 +305,10 @@ export class IfcDirectrix {
         if (e.type === 'IFCPOLYLINE') return listOf(e.args[0]).map((p) => this.g.point(p));
         if (e.type === 'IFCINDEXEDPOLYCURVE') {
             const pieces = this.indexed(e);
-            if (pieces.some((p) => p.arc)) throw new IfcUnsupported(e.type, 'arcs in the directrix of a polygonal swept disk');
+            if (pieces.some((p) => p.arc)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.arcs-directrix-polygonal-swept-disk')));
             return pieces.length ? [pieces[0].from, ...pieces.map((p) => p.to)] : [];
         }
-        throw new IfcUnsupported(e.type, 'a polygonal directrix of this kind');
+        throw new IfcUnsupported(e.type, sentences(say('ifc-why.polygonal-directrix-kind')));
     }
 
     /**
@@ -322,7 +322,7 @@ export class IfcDirectrix {
 
     /** A curve as its pieces, end to end. */
     private curve(e: StepEntity, depth: number): PathPiece3[] {
-        if (depth > 8) throw new IfcUnsupported(e.type, 'curves nested more than 8 deep');
+        if (depth > 8) throw new IfcUnsupported(e.type, sentences(say('ifc-why.curves-nested-more-than-8')));
         switch (e.type) {
             case 'IFCPOLYLINE': {
                 // Its parameter runs 1 along each piece.
@@ -339,7 +339,7 @@ export class IfcDirectrix {
                 for (const sv of listOf(e.args[0])) {
                     const s = this.g.entity(sv, e.type);
                     // A segment given its own parameter length is the same piece of curve.
-                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, 'a composite curve segment of this kind');
+                    if (s.type !== 'IFCCOMPOSITECURVESEGMENT' && s.type !== 'IFCREPARAMETRISEDCOMPOSITECURVESEGMENT') throw new IfcUnsupported(s.type, sentences(say('ifc-why.composite-curve-segment-kind')));
                     const piece = this.curve(this.g.entity(s.args[2], s.type), depth + 1);
                     out.push(...(isFalse(s.args[1]) ? reversed(piece) : piece));
                 }
@@ -351,13 +351,13 @@ export class IfcDirectrix {
                 // (Position, Radius): the whole circle, from its x axis round, a ring's directrix.
                 const m = this.g.axis2(e.args[0]);
                 const r = (num(e.args[1]) ?? NaN) * this.g.scale;
-                if (!(r > 0)) throw new IfcUnsupported(e.type, 'a radius that is not positive');
+                if (!(r > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.radius-not-positive')));
                 const c: V3 = [m[12], m[13], m[14]];
                 const from = onCircle(c, r, [m[0], m[1], m[2]], [m[4], m[5], m[6]], 0);
                 return [{ from, to: from, arc: { center: c, normal: [m[8], m[9], m[10]], sweep: TWO_PI }, span: TWO_PI / this.g.radians }];
             }
             default:
-                throw new IfcUnsupported(e.type, 'this directrix kind is not read yet');
+                throw new IfcUnsupported(e.type, sentences(say('ifc-why.directrix-kind-not-read')));
         }
     }
 
@@ -377,7 +377,7 @@ export class IfcDirectrix {
             // (Pnt, Dir: IfcVector(Orientation, Magnitude))
             const at = (t: { pt?: StepValue; par: number | null }): V3 => {
                 if (t.pt && (preferPoint || t.par === null)) return this.g.point(t.pt);
-                if (t.par === null) throw new IfcUnsupported(e.type, 'a trim with neither a point nor a parameter');
+                if (t.par === null) throw new IfcUnsupported(e.type, sentences(say('ifc-why.trim-neither-point-nor-parameter')));
                 const o = this.g.point(basis.args[0]);
                 const vec = this.g.entity(basis.args[1], basis.type);
                 const d = unit(this.g.direction(vec.args[0]));
@@ -394,12 +394,12 @@ export class IfcDirectrix {
             // (Position, Radius)
             const m = this.g.axis2(basis.args[0]);
             const r = (num(basis.args[1]) ?? NaN) * this.g.scale;
-            if (!(r > 0)) throw new IfcUnsupported(basis.type, 'a radius that is not positive');
+            if (!(r > 0)) throw new IfcUnsupported(basis.type, sentences(say('ifc-why.radius-not-positive')));
             const c: V3 = [m[12], m[13], m[14]];
             const x: V3 = [m[0], m[1], m[2]], y: V3 = [m[4], m[5], m[6]], z: V3 = [m[8], m[9], m[10]];
             const angle = (t: { pt?: StepValue; par: number | null }): number => {
                 if (t.pt && (preferPoint || t.par === null)) { const v = sub(this.g.point(t.pt), c); return Math.atan2(dot(v, y), dot(v, x)); }
-                if (t.par === null) throw new IfcUnsupported(e.type, 'a trim with neither a point nor a parameter');
+                if (t.par === null) throw new IfcUnsupported(e.type, sentences(say('ifc-why.trim-neither-point-nor-parameter')));
                 return t.par * this.g.radians;
             };
             const a0 = angle(t1), a1 = angle(t2);
@@ -410,18 +410,18 @@ export class IfcDirectrix {
             // Its parameter is the angle, in the file's angle unit.
             return { from, to, arc: { center: c, normal: sense ? z : scaled(z, -1), sweep }, span: sweep / this.g.radians };
         }
-        throw new IfcUnsupported(basis.type, 'a trimmed curve on this basis is not read yet');
+        throw new IfcUnsupported(basis.type, sentences(say('ifc-why.trimmed-curve-basis-not-read')));
     }
 
     /** `IfcIndexedPolyCurve(Points, Segments, SelfIntersect)` over a 2D or 3D point list. */
     private indexed(e: StepEntity): PathPiece3[] {
         const list = this.g.entity(e.args[0], e.type);
-        if (list.type !== 'IFCCARTESIANPOINTLIST3D' && list.type !== 'IFCCARTESIANPOINTLIST2D') throw new IfcUnsupported(list.type, 'a point list of this kind');
+        if (list.type !== 'IFCCARTESIANPOINTLIST3D' && list.type !== 'IFCCARTESIANPOINTLIST2D') throw new IfcUnsupported(list.type, sentences(say('ifc-why.point-list-kind')));
         const pts: V3[] = listOf(list.args[0]).map((v) => { const c = this.g.nums(v, list.type); return [(c[0] ?? 0) * this.g.scale, (c[1] ?? 0) * this.g.scale, (c[2] ?? 0) * this.g.scale]; });
         const at = (i: StepValue): V3 => {
             const k = num(i);
             const p = k !== null ? pts[k - 1] : undefined;
-            if (!p) throw new IfcUnsupported(e.type, 'an index past the point list');
+            if (!p) throw new IfcUnsupported(e.type, sentences(say('ifc-why.index-past-point-list')));
             return p;
         };
         const segs = listOf(e.args[1]);
@@ -429,7 +429,7 @@ export class IfcDirectrix {
         if (!segs.length) return pts.slice(1).map((p, k) => ({ from: pts[k], to: p, span: 1 }));
         const out: PathPiece3[] = [];
         for (const s of segs) {
-            if (s.k !== 'typed') throw new IfcUnsupported(e.type, 'a segment that is not a line or an arc index');
+            if (s.k !== 'typed') throw new IfcUnsupported(e.type, sentences(say('ifc-why.segment-not-line-arc-index')));
             const idx = listOf(s.args[0]);
             if (s.type === 'IFCLINEINDEX') {
                 for (let k = 0; k + 1 < idx.length; k++) out.push({ from: at(idx[k]), to: at(idx[k + 1]), span: 1 });
@@ -439,7 +439,7 @@ export class IfcDirectrix {
                 if (!arc) this.g.rules.note('GEM113');
                 out.push(arc ? { from: a, to: c, arc, span: 1 } : { from: a, to: c, span: 1 });
             } else {
-                throw new IfcUnsupported(s.type, 'a segment kind not read yet');
+                throw new IfcUnsupported(s.type, sentences(say('ifc-why.segment-kind-not-read')));
             }
         }
         return out;
@@ -476,7 +476,7 @@ function moved(path: readonly PathPiece3[], m: Mat4, what: string): PathPiece3[]
     if (path.some((p) => p.arc)) {
         const s = len(applyDir(m, [1, 0, 0])), sy = len(applyDir(m, [0, 1, 0])), sz = len(applyDir(m, [0, 0, 1]));
         if (Math.abs(sy - s) > RESOLUTION_REL * s || Math.abs(sz - s) > RESOLUTION_REL * s || Math.abs(Math.abs(det3(m)) - s * s * s) > RESOLUTION_REL * s * s * s) {
-            throw new IfcUnsupported(what, 'an arc under a nonuniform map');
+            throw new IfcUnsupported(what, sentences(say('ifc-why.arc-under-nonuniform-map')));
         }
     }
     return path.map((p): PathPiece3 => ({
@@ -498,7 +498,7 @@ function reversed(path: PathPiece3[]): PathPiece3[] {
  */
 function filleted(points: V3[], fillet: number, what: string, eps: number): PathPiece3[] {
     let pts = points.filter((p, k) => k === 0 || dist(p, points[k - 1]) > eps);
-    if (pts.length < 2) throw new IfcUnsupported(what, 'a directrix of no length');
+    if (pts.length < 2) throw new IfcUnsupported(what, sentences(say('ifc-why.directrix-no-length')));
     // A closed one has a corner where it closes too: it is run from the middle of its first side round to there, so
     // that corner is rounded as the others are.
     if (pts.length > 3 && dist(pts[0], pts[pts.length - 1]) <= eps) {
@@ -513,7 +513,7 @@ function filleted(points: V3[], fillet: number, what: string, eps: number): Path
         const n = cross(d1, d2);
         const turn = Math.atan2(len(n), dot(d1, d2));
         if (turn < ANGULAR_RESOLUTION) { corners.push(null); continue; }
-        if (Math.PI - turn < ANGULAR_RESOLUTION) throw new IfcUnsupported(what, 'a directrix that doubles back on itself');
+        if (Math.PI - turn < ANGULAR_RESOLUTION) throw new IfcUnsupported(what, sentences(say('ifc-why.directrix-doubles-back-itself')));
         const t = fillet * Math.tan(turn / 2);
         const normal = unit(n);
         const start = sub(pts[k], scaled(d1, t));
@@ -525,7 +525,7 @@ function filleted(points: V3[], fillet: number, what: string, eps: number): Path
     for (let k = 1; k < pts.length; k++) {
         const c = corners[k], before = corners[k - 1];
         const room = dist(pts[k - 1], pts[k]) - (before?.t ?? 0) - (c?.t ?? 0);
-        if (room < -eps) throw new IfcUnsupported(what, 'a fillet radius too large for the directrix');
+        if (room < -eps) throw new IfcUnsupported(what, sentences(say('ifc-why.fillet-radius-too-large-directrix')));
         const to = c ? c.start : pts[k];
         if (room > eps) out.push({ from, to });
         if (c) { out.push({ from: to, to: c.end, arc: c.arc }); from = c.end; }

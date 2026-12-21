@@ -15,7 +15,7 @@
  * @internal
  */
 import type { ImportShell } from '@commonplace-technologies/kernel/step-support';
-import { StepUnsupported } from '@commonplace-technologies/kernel/step-support';
+import { StepUnsupported, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { readBrepShells } from '@commonplace-technologies/kernel/step-support';
 import type { StepEntity, StepFile, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { ifcClassName } from './ifcClasses';
@@ -141,7 +141,7 @@ class IfcAsStep implements StepFile {
         // name the pcurve master often write it in other units than the surface's parameters.)
         if ((e.type === 'IFCSURFACECURVE' || e.type === 'IFCSEAMCURVE' || e.type === 'IFCINTERSECTIONCURVE') && a[2]?.k === 'enum' && a[2].v.startsWith('PCURVE')) {
             const curve = a[0]?.k === 'ref' ? this.get(a[0].id) : undefined;
-            if (!curve) throw new IfcUnsupported(e.type, 'a surface curve with no 3D curve');
+            if (!curve) throw new IfcUnsupported(e.type, sentences(say('ifc-why.surface-curve-no-3d-curve')));
             return { ...curve, id: e.id };
         }
         if (e.type === 'IFCRATIONALBSPLINECURVEWITHKNOTS') {
@@ -174,13 +174,13 @@ class IfcAsStep implements StepFile {
      */
     private polycurve(e: StepEntity): StepEntity {
         const list = this.ifc.get(e.args[0]?.k === 'ref' ? e.args[0].id : -1);
-        if (!list || (list.type !== 'IFCCARTESIANPOINTLIST3D' && list.type !== 'IFCCARTESIANPOINTLIST2D')) throw new IfcUnsupported(e.type, 'a point list of this kind');
+        if (!list || (list.type !== 'IFCCARTESIANPOINTLIST3D' && list.type !== 'IFCCARTESIANPOINTLIST2D')) throw new IfcUnsupported(e.type, sentences(say('ifc-why.point-list-kind')));
         const pts = (list.args[0]?.k === 'list' ? list.args[0].items : []).map((row) => { const c = numbers(row); return [c[0], c[1], c[2] ?? 0] as V3; });
-        const at = (i: number): V3 => { const p = pts[i - 1]; if (!p) throw new IfcUnsupported(e.type, 'an index past the point list'); return p; };
+        const at = (i: number): V3 => { const p = pts[i - 1]; if (!p) throw new IfcUnsupported(e.type, sentences(say('ifc-why.index-past-point-list'))); return p; };
         const segments = e.args[1]?.k === 'list' ? e.args[1].items : [];
         const runs: { kind: 'line' | 'arc'; idx: number[] }[] = segments.length
             ? segments.map((s) => {
-                if (s.k !== 'typed' || (s.type !== 'IFCLINEINDEX' && s.type !== 'IFCARCINDEX')) throw new IfcUnsupported(e.type, 'a segment of this kind');
+                if (s.k !== 'typed' || (s.type !== 'IFCLINEINDEX' && s.type !== 'IFCARCINDEX')) throw new IfcUnsupported(e.type, sentences(say('ifc-why.segment-kind')));
                 return { kind: s.type === 'IFCARCINDEX' ? 'arc' as const : 'line' as const, idx: numbers(s.args[0]) };
             })
             : [{ kind: 'line', idx: pts.map((_, i) => i + 1) }];
@@ -198,7 +198,7 @@ class IfcAsStep implements StepFile {
                 }
                 continue;
             }
-            if (run.idx.length !== 3) throw new IfcUnsupported(e.type, 'an arc not through three points');
+            if (run.idx.length !== 3) throw new IfcUnsupported(e.type, sentences(say('ifc-why.arc-not-through-three-points')));
             const [p, mid, q] = run.idx.map(at);
             const arc = arcThrough3(p, mid, q);
             if (!arc) { piece(p, mid, 1, q); continue; }
@@ -210,7 +210,7 @@ class IfcAsStep implements StepFile {
             for (let j = 0; j < n; j++) piece(on(2 * j * h, r), on((2 * j + 1) * h, r / Math.cos(h)), Math.cos(h), j + 1 === n ? q : on(2 * (j + 1) * h, r));
         }
         const spans = (controls.length - 1) / 2;
-        if (!(spans >= 1)) throw new IfcUnsupported(e.type, 'a curve of no length');
+        if (!(spans >= 1)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.curve-no-length')));
         const mults = [3, ...Array.from({ length: spans - 1 }, () => 2), 3];
         const knots = Array.from({ length: spans + 1 }, (_, i) => i);
         const flat = list.type === 'IFCCARTESIANPOINTLIST2D';
@@ -261,11 +261,11 @@ export function holdsAdvancedFaces(file: StepFile, e: StepEntity): boolean {
  */
 export function readAdvancedBrep(file: StepFile, e: StepEntity, m: Mat4, scale: number, radians: number, tol: number): ImportShell[] {
     const s = similarityScale(m);
-    if (s === null || !(s > 0)) throw new IfcUnsupported(e.type, 'an advanced B-rep under a nonuniform map');
-    if (det3(m) < 0) throw new IfcUnsupported(e.type, 'a mirrored advanced B-rep is not read yet');
+    if (s === null || !(s > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.advanced-b-rep-under-nonuniform')));
+    if (det3(m) < 0) throw new IfcUnsupported(e.type, sentences(say('ifc-why.mirrored-advanced-b-rep-not')));
     const view = new IfcAsStep(file, m, scale, s);
     const brep = view.get(e.id);
-    if (!brep) throw new IfcUnsupported(e.type, 'missing');
+    if (!brep) throw new IfcUnsupported(e.type, sentences(say('ifc-why.missing')));
     try {
         return readBrepShells(view, brep, scale, tol, radians);
     } catch (err) {

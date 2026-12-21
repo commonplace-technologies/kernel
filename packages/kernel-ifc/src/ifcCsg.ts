@@ -9,7 +9,7 @@
  * @internal
  */
 import type { ImportFace, ImportShell, Vec3 } from '@commonplace-technologies/kernel/step-support';
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { segEnd, type Loop2, type Profile2 } from './ifcProfile';
 import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
 import { apply, applyDir, det3, IfcUnsupported, mul, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
@@ -43,7 +43,7 @@ export interface IfcTurned {
  * @internal
  */
 export function loopPieces(loop: Loop2, m: Mat4): PathPiece3[] {
-    if (loop.some((s) => s.bez)) throw new IfcUnsupported('IFCREVOLVEDAREASOLID', 'a profile curved other than as a circle\'s arc, turned');
+    if (loop.some((s) => s.bez)) throw new IfcUnsupported('IFCREVOLVEDAREASOLID', sentences(say('ifc-why.profile-curved-other-than-circle')));
     const flip = det3(m) < 0 ? -1 : 1;
     const z = unit(applyDir(m, [0, 0, 1]));
     return loop.map((seg, i) => {
@@ -77,8 +77,8 @@ export function reachesAxis(loops: readonly Loop2[], origin: V3, axis: V3): bool
  */
 export function revolvedTurn(profile: Profile2, origin: V3, axis: V3, angle: number, m: Mat4): IfcTurned {
     const what = 'IfcRevolvedAreaSolid';
-    if (similarityScale(m) === null) throw new IfcUnsupported(what, 'a revolution under an uneven scale is not read yet');
-    if (!(angle > 0) || angle > 2 * Math.PI * (1 + RESOLUTION_REL)) throw new IfcUnsupported(what, 'an angle that is not a part of one turn');
+    if (similarityScale(m) === null) throw new IfcUnsupported(what, sentences(say('ifc-why.revolution-under-uneven-scale-not')));
+    if (!(angle > 0) || angle > 2 * Math.PI * (1 + RESOLUTION_REL)) throw new IfcUnsupported(what, sentences(say('ifc-why.angle-not-part-turn')));
     const from = apply(m, [origin[0], origin[1], 0]);
     const to = apply(m, [origin[0] + axis[0], origin[1] + axis[1], 0]);
     // A mirror turns a right-handed turn into a left-handed one about the moved axis: the same turn about its opposite.
@@ -106,7 +106,7 @@ export function readCsgPrimitive(g: IfcModel, e: StepEntity, m: Mat4, part: CsgP
     /** A positive length of the primitive, in the IR's units. */
     const length = (i: number, what: string): number => {
         const v = (num(a[i]) ?? NaN) * g.scale;
-        if (!(v > 0)) throw new IfcUnsupported(e.type, `a ${what} that is not positive`);
+        if (!(v > 0)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.not-positive', { size: what })));
         return v;
     };
     switch (e.type) {
@@ -151,11 +151,11 @@ export function readCsgPrimitive(g: IfcModel, e: StepEntity, m: Mat4, part: CsgP
             return;
         }
         default:
-            throw new IfcUnsupported(e.type, 'this primitive is not read yet');
+            throw new IfcUnsupported(e.type, sentences(say('ifc-why.primitive-not-read')));
     }
 }
 
 /** Refuses a map that does not keep shapes (a rotation, a uniform scale and a mirror keep them). */
 function similar(m: Mat4, what: string): void {
-    if (similarityScale(m) === null) throw new IfcUnsupported(what, 'a primitive under a nonuniform map');
+    if (similarityScale(m) === null) throw new IfcUnsupported(what, sentences(say('ifc-why.primitive-under-nonuniform-map')));
 }

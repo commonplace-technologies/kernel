@@ -747,6 +747,18 @@ export const SHIFT_WALL_PLANE_ANGLE = decades(ANGULAR_RESOLUTION, 3); // 1e-3
 export const SHIFT_FOLD_AREA_REL = decades(APPROXIMATION_REL, 3); // 1e-3
 
 /**
+ * How far inside each, as a share of its length and in barycentric terms,
+ * an edge of a fill triangle of a face a shift made must pass through a
+ * fill triangle of a face it kept to be read as running through it
+ * (`ShiftedFaceCrossing.shiftedFaceCrossing`). Two faces' fills along an
+ * edge they share differ by their chords; the margin keeps a wall's fill
+ * meeting its neighbor's along that edge from reading as a crossing.
+ * Dimensionless. Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const SHIFT_CROSSING_MARGIN = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
  * ADR-110 D2 — two faces tangent along an edge (a box's side and the wall
  * of a cylinder inscribed in it) leave it at one angle; each is read
  * again this fraction of the edge's length either side of the edge,

@@ -272,7 +272,7 @@ export function largestPanel(q: KernelQuery, sheet: FoldSheet): number {
  * shut, the shut ones signed by its stored steps or marks), for the
  * contact check to know which of two panels lying on one another is on
  * top (`PanelContact.begin`); undefined when it is not flat, has no
- * order, or has more panels than {@link LAYER_CHECK_MAX_PANELS}. The
+ * order, or has more panels than `LAYER_CHECK_MAX_PANELS`. The
  * order is read from the sheet posed exactly flat: folded, its layers
  * lie on one another only to the solver's closure.
  */
@@ -293,7 +293,7 @@ function flatLayers(q: KernelQuery, sheet: FoldSheet, ground: number): ContactLa
  * The layer order of `sheet` posed at `angles` (one per crease, each flat
  * or shut, the shut ones signed), as {@link flatLayers} reads it;
  * undefined when the angles are not such a state, it has no order, or it
- * has more panels than {@link LAYER_CHECK_MAX_PANELS}.
+ * has more panels than `LAYER_CHECK_MAX_PANELS`.
  */
 function layersAt(q: KernelQuery, sheet: FoldSheet, ground: number, angles: Float64Array): ContactLayers | undefined {
     if (sheet.panelIds.length > LAYER_CHECK_MAX_PANELS) return undefined;

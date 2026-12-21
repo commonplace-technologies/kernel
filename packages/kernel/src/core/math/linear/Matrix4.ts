@@ -46,7 +46,8 @@ export class Matrix4 {
      * in row-major order. If no arguments are provided, the constructor
      * initializes the matrix as an identity matrix.
      *
-     * @param n11..n44 - The matrix elements, in row-major order.
+     * The sixteen arguments, `n11` to `n44`, are the matrix elements in
+     * row-major order.
      */
     constructor(n11?: number, n12?: number, n13?: number, n14?: number, n21?: number, n22?: number, n23?: number, n24?: number, n31?: number, n32?: number, n33?: number, n34?: number, n41?: number, n42?: number, n43?: number, n44?: number) {
         /**
@@ -76,7 +77,9 @@ export class Matrix4 {
      * Sets the elements of the matrix.The arguments are supposed to be
      * in row-major order.
      *
-     * @param n11..n44 - The matrix elements, in row-major order.
+     * The sixteen arguments, `n11` to `n44`, are the matrix elements in
+     * row-major order.
+     *
      * @return A reference to this matrix.
      */
     set(n11: number, n12: number, n13: number, n14: number, n21: number, n22: number, n23: number, n24: number, n31: number, n32: number, n33: number, n34: number, n41: number, n42: number, n43: number, n44: number): this {
@@ -532,12 +535,11 @@ export class Matrix4 {
      * Sets the position component for this matrix from the given vector,
      * without affecting the rest of the matrix.
      *
-     * @param x - The x component of the vector or alternatively the vector object.
-     * @param y - The y component of the vector.
-     * @param z - The z component of the vector.
+     * @param v - The position.
      * @return A reference to this matrix.
      */
     setPosition(v: Vector3Like): this;
+    /** Sets the position component from its `x`, `y` and `z`, as above. */
     setPosition(x: number, y: number, z: number): this;
     setPosition(x: number | Vector3Like, y?: number, z?: number): this {
         const te = this.elements;
@@ -623,12 +625,11 @@ export class Matrix4 {
     /**
      * Sets this matrix as a translation transform from the given vector.
      *
-     * @param x - The amount to translate in the X axis or alternatively a translation vector.
-     * @param y - The amount to translate in the Y axis.
-     * @param z - The amount to translate in the z axis.
+     * @param v - The translation vector.
      * @return A reference to this matrix.
      */
     makeTranslation(v: Vector3Like): this;
+    /** Sets this matrix as a translation by `x`, `y` and `z`, as above. */
     makeTranslation(x: number, y: number, z: number): this;
     makeTranslation(x: number | Vector3Like, y?: number, z?: number): this {
         if (typeof x !== 'number') {
@@ -944,14 +945,12 @@ export class Matrix4 {
         return this;
     }
     /**
-     * Writes the elements of this matrix to the given array. If no array is provided,
-     * the method returns a new instance.
+     * Writes the elements of this matrix to a new array.
      *
-     * @param [array=[]] - The target array holding the matrix elements in column-major order.
-     * @param [offset=0] - Index of the first element in the array.
      * @return The matrix elements in column-major order.
      */
     toArray(): Matrix4Tuple;
+    /** Writes the elements, column-major, into `array` from `offset` (0 by default), and returns it. */
     toArray<TArray extends ArrayLike<number>>(array: TArray, offset?: number): TArray;
     toArray(array: {
         [index: number]: number;

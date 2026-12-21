@@ -45,7 +45,8 @@ const n = (k) => totals[k] ?? 0;
 const pct = (a, b) => (b > 0 ? `${((100 * a) / b).toFixed(1)}%` : '–');
 const rows = (pairs) => pairs.map(([k, v]) => `| ${k} | ${v} |`).join('\n');
 const draws = n('draw:routed') + n('draw:legacy');
-const erases = n('erase:routed') + n('erase:legacy');
+const erases = n('erase:routed') + n('erase:wire') + n('erase:kill') + n('erase:legacy');
+const legacyErase = Object.entries(totals).filter(([k]) => k.startsWith('erase:legacy:'));
 const plane = Object.entries(totals).filter(([k]) => k.startsWith('plane:'));
 const facets = Object.entries(totals).filter(([k]) => k.startsWith('plane-facets:'));
 const judged = plane.reduce((s, [, v]) => s + v, 0);
@@ -68,6 +69,8 @@ ${rows([
 | Path | Count | Share |
 |---|---|---|
 | draws that reached \`legacyDraw\` | ${n('draw:legacy')} of ${draws} | ${pct(n('draw:legacy'), draws)} |
+| erases taken as free wires | ${n('erase:wire')} of ${erases} | ${pct(n('erase:wire'), erases)} |
+| erases that killed faces and merged none | ${n('erase:kill')} of ${erases} | ${pct(n('erase:kill'), erases)} |
 | erases that reached \`legacyEraseEdges\` | ${n('erase:legacy')} of ${erases} | ${pct(n('erase:legacy'), erases)} |
 | face pairs a merge after an edit and the cluster plane test judge differently | ${disagree} of ${judged} | ${pct(disagree, judged)} |
 
@@ -75,6 +78,10 @@ ${rows([
 |---|---|
 ${rows(plane.sort())}
 ${rows(facets.sort())}
+
+| Erases that reached \`legacyEraseEdges\`, by the edges asked for | Erases |
+|---|---|
+${rows(legacyErase.sort((a, b) => b[1] - a[1]))}
 `);
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ totals, files }, null, 2));
 if (run.status !== 0) console.log(`(vitest exited ${run.status}: some tests failed; the counts above include them.)`);

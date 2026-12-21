@@ -57,7 +57,7 @@ export type FoldDriveOutcome =
     | 'locked'
     /** A crease would fold through itself (past ±180°). */
     | 'angle-limit'
-    /** Two panels would pass through each other ({@link FoldSolverOptions.blocked}). */
+    /** Two panels would pass through each other (`FoldSolverOptions.blocked`). */
     | 'contact';
 
 /**

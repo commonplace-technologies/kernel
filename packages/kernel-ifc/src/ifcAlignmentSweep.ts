@@ -27,7 +27,7 @@ import { IfcAlignmentCurves, type AlignmentFrame } from './ifcAlignmentCurve';
 import { apply, cross, det3, dot, IfcUnsupported, listOf, mul, num, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, P2 } from './ifcProfile';
 import { railShells } from './ifcSectioned';
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 
 /**
@@ -60,10 +60,10 @@ export function alignmentSweepShells(g: IfcModel, profiles: IfcProfiles, curves:
         return x === null ? fallback : x * g.scale;
     };
     let start = param(a[3], curve.start), end = param(a[4], curve.end);
-    if (start < curve.start - slack || end > curve.end + slack) throw new IfcUnsupported(e.type, 'a StartParam or EndParam past the end of its directrix');
+    if (start < curve.start - slack || end > curve.end + slack) throw new IfcUnsupported(e.type, sentences(say('ifc-why.startparam-endparam-past-end-directrix')));
     start = Math.max(start, curve.start);
     end = Math.min(end, curve.end);
-    if (!(end - start > slack)) throw new IfcUnsupported(e.type, 'a StartParam not before its EndParam');
+    if (!(end - start > slack)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.startparam-not-before-endparam')));
 
     const fixed = unit(g.direction(a[5]), e.type);
     // A directrix-derived reference also turns with the directrix's tangent plane: by its cant's roll since its start.
@@ -74,7 +74,7 @@ export function alignmentSweepShells(g: IfcModel, profiles: IfcProfiles, curves:
         const f: AlignmentFrame = curve.frame(u, after);
         const along = dot(fixed, f.t);
         const square: V3 = [fixed[0] - along * f.t[0], fixed[1] - along * f.t[1], fixed[2] - along * f.t[2]];
-        if (!(hypot3(square[0], square[1], square[2]) > RESOLUTION_REL)) throw new IfcUnsupported(e.type, 'a fixed reference along the directrix');
+        if (!(hypot3(square[0], square[1], square[2]) > RESOLUTION_REL)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.fixed-reference-along-directrix')));
         let x = unit(square, e.type);
         if (derived) {
             const r = rollOf(f) - roll0, w = cross(f.t, x), c = Math.cos(r), s = Math.sin(r);
@@ -92,7 +92,7 @@ export function alignmentSweepShells(g: IfcModel, profiles: IfcProfiles, curves:
     const stops = [near(start), ...curve.breaks.filter((b) => b > start + slack && b < end - slack), near(end)];
     for (const profile of profiles.pieces(g.entity(a[0], e.type))) {
         const loops = [profile.outer, ...profile.holes];
-        if (loops.some((l) => l.some((s) => s.arc || s.bez))) throw new IfcUnsupported(e.type, 'a curved profile edge swept along an alignment curve');
+        if (loops.some((l) => l.some((s) => s.arc || s.bez))) throw new IfcUnsupported(e.type, sentences(say('ifc-why.curved-profile-edge-swept-along')));
         const points: P2[][] = loops.map((l) => (mirrored ? [...l].reverse() : l).map((s) => s.p));
         const rail = (k: number, i: number, u: number, after?: boolean): V3 => {
             const [px, py] = points[k][i];

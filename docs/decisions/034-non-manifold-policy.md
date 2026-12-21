@@ -58,7 +58,11 @@ reject it. Half-way is the worst of both.
    The same holds along an edge: two pieces that touch only along an
    edge come back as separate solids, each with its own copy of the edge
    (decided 2026-12-19; until then the edge was shared,
-   [ADR-110](110-more-than-two-faces-on-an-edge.md) D7).
+   [ADR-110](110-more-than-two-faces-on-an-edge.md) D7). One solid that
+   touches itself along a line (a cylinder inside another touching its
+   wall, less the inner one) is kept as one solid, each side of the line
+   on its own edge, nothing shared (decided 2026-12-20; until then it
+   was refused).
 
 ## Consequences
 
@@ -67,7 +71,8 @@ reject it. Half-way is the worst of both.
 - Each refusal is a testable statement with a code a program can read
   ([`docs/kernel/REFUSALS.md`](../kernel/REFUSALS.md)).
 - Two shells touching at a single point, or only along an edge, are not
-  joined there: each keeps its own vertices and edge.
+  joined there: each keeps its own vertices and edge. Nor is one shell
+  touching itself along a line.
 
 ## In the code
 

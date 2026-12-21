@@ -68,6 +68,7 @@ import { pointOnRationalBezier } from './RationalBezierMath';
 import { decomposeNurbsToRationalBeziers, type NurbsCurveCubic } from './NurbsMath';
 import { UNIT_ZERO } from './tolerances/basis';
 import { VANISHING_FLOOR } from './tolerances/math';
+import { LINEAR_REL } from './ScaleRelativeTolerance';
 
 // ─── Type ───────────────────────────────────────────────────────────
 
@@ -767,4 +768,54 @@ export function surfaceNormalTangentDevelopable(
         return n.divideScalar(len2);
     }
     return n.divideScalar(len);
+}
+
+/** Rulings read along the directrix to find two that cross. */
+const CROSS_RULINGS = 64;
+
+/**
+ * Whether two rulings of `surface`, over its `sRange`, cross: the face
+ * folds over itself there (a flat directrix that turns past a half turn,
+ * its end rulings crossing, (#861)). Rulings next to each other are not
+ * read against each other: they meet at the edge of regression, which a
+ * range clear of zero leaves out. A directrix that cannot be read counts
+ * as crossing none (the builder refuses it on its own).
+ * @internal
+ */
+export function rulingsCross(surface: TangentDevelopableSurface): boolean {
+    const [s0, s1] = surface.sRange;
+    const ends: Array<[Vector3, Vector3]> = [];
+    try {
+        for (let i = 0; i <= CROSS_RULINGS; i++) {
+            const c = directrixPoint(surface.directrix, i / CROSS_RULINGS);
+            const d = directrixTangentUnnormalized(surface.directrix, i / CROSS_RULINGS);
+            ends.push([c.clone().addScaledVector(d, s0), c.addScaledVector(d, s1)]);
+        }
+    } catch {
+        return false;
+    }
+    const lo = new Vector3(Infinity, Infinity, Infinity), hi = new Vector3(-Infinity, -Infinity, -Infinity);
+    for (const [p, q] of ends) for (const x of [p, q]) { lo.min(x); hi.max(x); }
+    const near = LINEAR_REL * hi.distanceTo(lo);
+    for (let i = 0; i < ends.length; i++) {
+        for (let j = i + 2; j < ends.length; j++) {
+            if (segmentGap(ends[i][0], ends[i][1], ends[j][0], ends[j][1]) <= near) return true;
+        }
+    }
+    return false;
+}
+
+/** The distance between segments `pq` and `uv`. */
+function segmentGap(p: Vector3, q: Vector3, u: Vector3, v: Vector3): number {
+    const d1 = q.clone().sub(p), d2 = v.clone().sub(u), r = p.clone().sub(u);
+    const a = d1.dot(d1), e = d2.dot(d2), f = d2.dot(r), c = d1.dot(r), b = d1.dot(d2);
+    const clamp = (x: number) => Math.min(1, Math.max(0, x));
+    const det = a * e - b * b;
+    let s = det > 0 ? clamp((b * f - c * e) / det) : 0;
+    let t = e > 0 ? (b * s + f) / e : 0;
+    if (t < 0 || t > 1) {
+        t = clamp(t);
+        s = a > 0 ? clamp((b * t - c) / a) : 0;
+    }
+    return p.clone().addScaledVector(d1, s).distanceTo(u.clone().addScaledVector(d2, t));
 }
