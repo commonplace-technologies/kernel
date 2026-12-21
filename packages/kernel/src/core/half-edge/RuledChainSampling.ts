@@ -87,7 +87,10 @@ function mergedU(values: readonly number[]): number[] {
     return out;
 }
 
-/** What the rim sampler is asked for and told while it publishes a chain face. */
+/**
+ * What the rim sampler is asked for and told while it publishes a chain face.
+ * @internal
+ */
 export interface ChainRimAccess {
     /** The edge's points as they stand (origin to destination). */
     polylineOf(he: HalfEdge): readonly Vector3[];
