@@ -62,22 +62,16 @@ export function pushThroughItself(
     if (!meet || !swept) return { kind: 'clear' };
     const crossings = meet.checkFacesMeet(mesh, { faces: swept });
     if (crossings.length === 0) return { kind: 'clear' };
-    const zz = (...a: unknown[]) => { if (globalThis.process?.env?.ZZ860) console.error('ZZ860', ...a); };
-    zz('crossings', crossings.length, crossings.slice(0, 4).join(' ; '));
-    for (const c of crossings.slice(0, 4)) for (const id of c.match(/Faces (\S+) and (\S+):/)!.slice(1)) { const f = mesh.faces.get(id); if (f) zz('face', id, f.surface.kind, mesh.getFaceVertices(f).length, JSON.stringify(mesh.getFaceVertices(f).slice(0, 8).map((v) => v.position.toArray().map((x) => +x.toPrecision(6))))); }
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, input.startState);
     // Faces that crossed before the push: not this push's doing.
     const before = new Set([...swept].filter((id) => mesh.faces.has(id)));
-    zz('before', meet.checkFacesMeet(mesh, { faces: before }).length, 'distance', input.distance, 'face', input.faceId, mesh.faces.get(input.faceId)?.surface.kind);
     if (meet.checkFacesMeet(mesh, { faces: before }).length > 0) {
         restoreStart(mesh, after);
         return { kind: 'clear' };
     }
     const refused = (): ThroughItself => {
         const why = invalidResultRefusal(mesh, input.faceId, crossings);
-        zz('refused', why.code, 'faces', mesh.faces.size);
-        if (mesh.faces.size < 400) { const zlib = globalThis.process.getBuiltinModule('node:zlib'); const b = zlib.gzipSync(JSON.stringify(mesh.toJSON())).toString('base64'); for (let i = 0; i < b.length; i += 20000) zz('dump', i, b.slice(i, i + 20000)); zz('dumpend', input.faceId, input.distance, JSON.stringify(input.shear)); }
         return { kind: 'refused', code: why.code, message: why.message, detail: `(${crossings[0]})` };
     };
     const drill = carver();
@@ -86,12 +80,10 @@ export function pushThroughItself(
     const shell = split.solids.find((s) => s.has(input.faceId));
     const face = mesh.faces.get(input.faceId);
     const slab = face && slabOf(mesh, input, apply);
-    if (!drill || !shell || !face || !slab) { zz('noslab', !!drill, !!shell, !!face, !!slab); return refused(); }
+    if (!drill || !shell || !face || !slab) return refused();
     const solid = solidPartOf(mesh, [shell]);
     const refusal = input.distance > 0 ? drill.fuseSolidExactly(solid, slab.mesh) : drill.carveCutterExactly(solid, slab.mesh);
-    const post = refusal ? [] : meet.checkFacesMeet(solid);
-    zz('slab', slab ? slab.mesh.faces.size : null, 'refusal', JSON.stringify(refusal), 'post', post.length, post.slice(0, 3).join(' ; '));
-    if (refusal || post.length > 0) return refused();
+    if (refusal || meet.checkFacesMeet(solid).length > 0) return refused();
     // The slab's far cap stands for the pushed face: its id and its color.
     const top = solid.faces.get(slab.topId);
     if (top) {
@@ -106,7 +98,8 @@ export function pushThroughItself(
  * The slab the push of `input.faceId` sweeps: the face's lone copy (its
  * vertices duplicated, then everything else removed), pushed as `input`
  * says. `null` when the copy holds more than the face (another face or a
- * wire on its corners) or its push is refused.
+ * wire on its corners) or its push is refused (a curved face the push
+ * cannot lay out as a slab on its own: (#915)).
  */
 function slabOf(
     mesh: HalfEdgeMesh,
@@ -122,6 +115,12 @@ function slabOf(
     const copy = copyId ? sheet.faces.get(copyId) : undefined;
     if (!copy || sheet.faces.size !== 1) return null;
     for (const h of sheet.halfEdges.values()) if (h.face !== copy && h.twin?.face !== copy) return null;
+    // The copy is held exact: a read part's edge tolerance is capped by its
+    // body's size (ADR-126 D2), which the lone face's is not, so the copy
+    // would fail rule 35 for what the solid carries. The Boolean reads the
+    // solid's own tolerances where the two meet.
+    for (const h of sheet.halfEdges.values()) h.tol = undefined;
+    for (const v of sheet.vertices.values()) v.tol = undefined;
     const quiet: OffsetNoticeEnv = { notify: () => undefined, warn: () => undefined, formatDistance: String };
     const r = apply(sheet, { ...input, faceId: copyId!, startState: snapshotForRestore(sheet) }, quiet);
     if (!r.applied || !r.executed || !r.top) return null;
