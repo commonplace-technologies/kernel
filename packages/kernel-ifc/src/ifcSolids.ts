@@ -12,7 +12,7 @@ import { apply, applyDir, cross, det3, dot, IfcModel, IfcUnsupported, isFalse, l
 import { arcsAsSpans, segEnd, type Loop2, type Profile2 } from './ifcProfile';
 import { crossesItself, touchesItself } from './ifcLoopCrossing';
 import { bezElevated, bezSamples } from './ifcSpline';
-import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { triangulateRings } from '@commonplace-technologies/kernel/step-support';
 
@@ -51,7 +51,7 @@ function samplePiece(loop: Loop2, i: number): [number, number][] {
  * flat or the ruled face between two parallel arcs (part of a cone).
  */
 function taperedEnds(loops: Loop2[], ends: Loop2[], what: string): Loop2[] {
-    const differ = () => new IfcUnsupported(what, 'an end profile that is not the start profile scaled');
+    const differ = () => new IfcUnsupported(what, sentences(say('ifc-why.end-profile-not-start-profile')));
     if (ends.length !== loops.length) throw differ();
     return loops.map((loop, k) => {
         const top = ends[k];
@@ -94,7 +94,7 @@ export function extrusionShell(profile: Profile2, v: V3, m: Mat4, end?: Profile2
     // Under an uneven scale a circle's arc is an ellipse's: its rational quadratic spans, mapped, are exactly that.
     const even = (l: Loop2) => (s === null ? arcsAsSpans(l) : l);
     const loops = [profile.outer, ...profile.holes].map(even);
-    if (!(Math.abs(v[2]) > 0)) throw new IfcUnsupported(what, 'an extrusion lying in its profile\'s plane');
+    if (!(Math.abs(v[2]) > 0)) throw new IfcUnsupported(what, sentences(say('ifc-why.extrusion-lying-profile-s-plane')));
     // The top ring: the profile moved by `v`, or the end profile moved by `v` (a taper), piece for piece.
     const ends = end ? taperedEnds(loops, [end.outer, ...end.holes].map(even), what) : loops;
     const mirror = det3(m) < 0;
@@ -257,7 +257,7 @@ export class IfcFacets {
     }
 
     private count(n: number, what: string) {
-        if ((this.points += n) > MAX_ITEM_POINTS) throw new IfcUnsupported(what, `more than ${MAX_ITEM_POINTS} points in one element`);
+        if ((this.points += n) > MAX_ITEM_POINTS) throw new IfcUnsupported(what, sentences(say('ifc-why.too-many-points', { count: MAX_ITEM_POINTS })));
     }
 
     /** A list of `IfcFace`s (`IfcConnectedFaceSet.CfsFaces`) as polygons. */
@@ -269,7 +269,7 @@ export class IfcFacets {
                 // IfcFace(Bounds); IfcFaceBound(Bound, Orientation); IfcPolyLoop(Polygon)
                 const bound = this.g.entity(b, 'IFCFACEBOUND');
                 const loop = this.g.entity(bound.args[0], 'IFCPOLYLOOP');
-                if (loop.type !== 'IFCPOLYLOOP') throw new IfcUnsupported(loop.type, 'a faceted face needs polygon loops');
+                if (loop.type !== 'IFCPOLYLOOP') throw new IfcUnsupported(loop.type, sentences(say('ifc-why.faceted-face-needs-polygon-loops')));
                 const refs = listOf(loop.args[0]);
                 // GEM111: no point within the precision of the one before it (the first after the last included).
                 const raw = refs.map((p) => this.g.point(p));
@@ -295,7 +295,7 @@ export class IfcFacets {
             // BRP001: a face whose boundary crosses itself bounds no one area; one that only touches itself does, and is read.
             const selfMeet = crossingFace(face, this.g.eps * scaleOf(m));
             if (selfMeet) this.g.rules.note('BRP001');
-            if (selfMeet === 'crosses') throw new IfcUnsupported(read.type, 'a face boundary that crosses itself (BRP001)');
+            if (selfMeet === 'crosses') throw new IfcUnsupported(read.type, sentences(say('ifc-why.face-boundary-crosses-itself-brp001')));
             // BRP003: a face not flat within the precision is not one plane; its own points, as triangles, are.
             const normal = bentNormal(face, this.g.eps * scaleOf(m));
             if (normal) {
@@ -390,7 +390,7 @@ export class IfcFacets {
     /** An `IfcClosedShell` or `IfcOpenShell`. */
     shell(v: StepValue | undefined, m: Mat4): ImportFace[] {
         const sh = this.g.entity(v, 'IFCCLOSEDSHELL');
-        if (sh.type !== 'IFCCLOSEDSHELL' && sh.type !== 'IFCOPENSHELL' && sh.type !== 'IFCCONNECTEDFACESET') throw new IfcUnsupported(sh.type, 'expected a shell');
+        if (sh.type !== 'IFCCLOSEDSHELL' && sh.type !== 'IFCOPENSHELL' && sh.type !== 'IFCCONNECTEDFACESET') throw new IfcUnsupported(sh.type, sentences(say('ifc-why.expected-shell')));
         return this.faceList(sh.args[0], m);
     }
 
@@ -426,7 +426,7 @@ export class IfcFacets {
             if (!a || !b || !c) { out.push(null); missing++; continue; }
             out.push({ outer: mirror ? [a, c, b] : [a, b, c] });
         }
-        if (tris.length && missing === tris.length) throw new IfcUnsupported(e.type, 'an index past the point list');
+        if (tris.length && missing === tris.length) throw new IfcUnsupported(e.type, sentences(say('ifc-why.index-past-point-list')));
         return { faces: out, missing };
     }
 
@@ -469,7 +469,7 @@ export class IfcFacets {
             const k = num(x);
             const i = k === null ? undefined : pn.length ? pn[k - 1] : k;
             const p = i === undefined ? undefined : pts[i - 1];
-            if (!p) throw new IfcUnsupported(e.type, 'an index past the point list');
+            if (!p) throw new IfcUnsupported(e.type, sentences(say('ifc-why.index-past-point-list')));
             return p;
         };
         const mirror = det3(m) < 0;
@@ -485,7 +485,7 @@ export class IfcFacets {
             // TAS001: a polygon whose boundary crosses itself bounds no one area; one that only touches itself does, and is read.
             const selfMeet = crossingFace(face, this.g.eps * scaleOf(m));
             if (selfMeet) this.g.rules.note('TAS001');
-            if (selfMeet === 'crosses') throw new IfcUnsupported(e.type, 'a face boundary that crosses itself (TAS001)');
+            if (selfMeet === 'crosses') throw new IfcUnsupported(e.type, sentences(say('ifc-why.face-boundary-crosses-itself-tas001')));
             // A polygon not flat within the precision is not one plane; its own points, as triangles, are (as BRP003 for faceted faces).
             const normal = bentNormal(face, this.g.eps * scaleOf(m));
             if (normal) {
@@ -498,7 +498,7 @@ export class IfcFacets {
 
     private pointList(v: StepValue | undefined, m: Mat4): Vec3[] {
         const list = this.g.entity(v, 'IFCCARTESIANPOINTLIST3D');
-        if (list.type !== 'IFCCARTESIANPOINTLIST3D') throw new IfcUnsupported(list.type, 'expected a 3D point list');
+        if (list.type !== 'IFCCARTESIANPOINTLIST3D') throw new IfcUnsupported(list.type, sentences(say('ifc-why.expected-3d-point-list')));
         const rows = listOf(list.args[0]);
         this.count(rows.length, list.type);
         const k = this.g.scale;
@@ -550,19 +550,19 @@ export function outward(faces: ImportFace[]): ImportFace[] {
 export function revolutionShell(profile: Profile2, origin: V3, axis: V3, angle: number, m: Mat4): ImportShell {
     const what = 'IFCREVOLVEDAREASOLID';
     const loops = [profile.outer, ...profile.holes];
-    if (loops.some((l) => l.some((s) => s.arc))) throw new IfcUnsupported(what, 'a revolved arc (a torus) is not read yet');
-    if (!(angle > 0) || angle > 2 * Math.PI * (1 + RESOLUTION_REL)) throw new IfcUnsupported(what, 'an angle that is not a part of one turn');
+    if (loops.some((l) => l.some((s) => s.arc))) throw new IfcUnsupported(what, sentences(say('ifc-why.revolved-arc-torus-not-read')));
+    if (!(angle > 0) || angle > 2 * Math.PI * (1 + RESOLUTION_REL)) throw new IfcUnsupported(what, sentences(say('ifc-why.angle-not-part-turn')));
     const whole = Math.abs(angle - 2 * Math.PI) <= 2 * Math.PI * RESOLUTION_REL;
     const s = similarityScale(m);
-    if (s === null) throw new IfcUnsupported(what, 'a revolution under an uneven scale is not read yet');
-    if (Math.abs(axis[2]) > UNIT_ZERO) throw new IfcUnsupported(what, "an axis out of the profile's plane");
+    if (s === null) throw new IfcUnsupported(what, sentences(say('ifc-why.revolution-under-uneven-scale-not')));
+    if (Math.abs(axis[2]) > UNIT_ZERO) throw new IfcUnsupported(what, sentences(say('ifc-why.axis-out-of-plane')));
     const d = unit([axis[0], axis[1], 0]);
     // The side of the axis each point lies on: + to its left in the profile's plane (where the turn sweeps toward +z).
     const side = (p: readonly number[]) => d[0] * (p[1] - origin[1]) - d[1] * (p[0] - origin[0]);
     const sides = loops.flat().map((seg) => side(seg.p));
     const reach = Math.max(...sides.map(Math.abs));
     if (!(reach > 0) || sides.some((x) => Math.abs(x) <= RESOLUTION_REL * reach) || (sides.some((x) => x > 0) && sides.some((x) => x < 0))) {
-        throw new IfcUnsupported(what, 'a profile that reaches the axis is not read yet');
+        throw new IfcUnsupported(what, sentences(say('ifc-why.profile-reaches-axis-not-read')));
     }
     const left = sides[0] > 0;
     const mirror = det3(m) < 0;
