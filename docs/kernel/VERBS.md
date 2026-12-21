@@ -61,8 +61,7 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
   `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
-  base). The earlier radian names (`sweep`, `startAngle`, …) are read
-  until 0.2.0.
+  base).
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
   sentence in `error.message`, and the model unchanged
@@ -199,13 +198,13 @@ const cube = await draw.cuboid(model, {
 });
 // Round one edge of a solid: the edge nearest a ray.
 const edge = q.pickEdge([1, 15, 1], [0, 1, 0], 0.01)!.edgeId;
-await fillet(model, { edgeId: edge, radius: 0.2 });
+await fillet(model, { kind: 'edge', edgeId: edge, radius: 0.2 });
 
 // Erase a face, then fill the opening it left.
 const roof = q.pickFace([1, 21, 10], [0, 0, -1])!.faceId;
 const frame = q.face(roof)!.edgeIds;
 await erase(model, { entityIds: [roof] });
-await patch(model, { edgeIds: frame });
+await patch(model, { kind: 'frame', edgeIds: frame });
 ```
 
 `fillet` with `firstEdgeId`, `secondEdgeId` and `radius` rounds the corner

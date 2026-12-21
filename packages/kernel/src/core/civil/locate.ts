@@ -10,6 +10,7 @@
  * Segments are skipped by a bound: every point of a segment of length L
  * lies within L/2 of its middle point.
  */
+import { headingRadians } from './segment';
 import type { Segment } from './segment';
 import type { Point2 } from '../analysis/Unfolding';
 import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
@@ -40,7 +41,7 @@ const SAMPLE_TURN = 0.05;
 
 function g(seg: Segment, s: number, x: Point2): { g: number; dg: number; across: number; foot: Point2 } {
     const q = seg.at(s);
-    const c = Math.cos(q.heading), sn = Math.sin(q.heading);
+    const c = Math.cos(headingRadians(q)), sn = Math.sin(headingRadians(q));
     const dx = q.point[0] - x[0], dy = q.point[1] - x[1];
     const along = dx * c + dy * sn;
     const across = -dx * sn + dy * c; // (P − X)·N
@@ -61,14 +62,14 @@ export class Locator {
         this.total = total;
         this.runs = runs.filter((r) => r.segment.length > 0).map(({ from, segment }) => {
             const L = segment.length;
-            let turn = 0, prev = segment.at(0).heading;
-            for (let i = 1; i <= 16; i++) { const h = segment.at((L * i) / 16).heading; turn += Math.abs(h - prev); prev = h; }
+            let turn = 0, prev = headingRadians(segment.at(0));
+            for (let i = 1; i <= 16; i++) { const h = headingRadians(segment.at((L * i) / 16)); turn += Math.abs(h - prev); prev = h; }
             return { from, segment, mid: segment.at(L / 2).point, half: L / 2, samples: Math.max(8, Math.ceil(turn / SAMPLE_TURN)) };
         });
         this.joins = [];
         for (let k = 1; k < this.runs.length; k++) {
             const a = this.runs[k - 1].segment.at(this.runs[k - 1].segment.length), b = this.runs[k].segment.at(0);
-            this.joins.push({ d: this.runs[k].from, p: a.point, inHeading: a.heading, outHeading: b.heading });
+            this.joins.push({ d: this.runs[k].from, p: a.point, inHeading: headingRadians(a), outHeading: headingRadians(b) });
         }
     }
 

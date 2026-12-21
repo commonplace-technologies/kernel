@@ -118,13 +118,13 @@ beforeAll(async () => {
     const ctx = meshVerbContext(mesh);
     // A box with a round boss pushed up from its top: flat faces, a
     // cylinder wall, arcs and a closed solid.
-    expect((await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] }, height: 2 })).ok).toBe(true);
+    expect((await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] }, height: 2 })).ok).toBe(true);
     const disc = await draw.circle(ctx, { center: [2, 1.5, 2], radius: 0.75, normal: [0, 0, 1] });
     expect(disc.ok).toBe(true);
     const discFace = disc.created.faces.find((id) => kernelQuery(mesh).face(id)?.area !== null && (kernelQuery(mesh).face(id)?.area ?? 0) < 2)!;
     expect((await offset(ctx, { mode: 'push', faceIds: [discFace], distance: 1 })).ok).toBe(true);
     // A developable sheet off to one side, and a free Bézier curve.
-    expect((await develop(ctx, { rail: [[10, 0, 0], [11, 1, 0], [12, 1, 0], [13, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } })).ok).toBe(true);
+    expect((await develop(ctx, { kind: 'rail', rail: [[10, 0, 0], [11, 1, 0], [12, 1, 0], [13, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } })).ok).toBe(true);
     expect((await draw.curve(ctx, { controls: [[0, 6, 0], [1, 7, 0], [2, 5, 0], [3, 6, 0]] })).ok).toBe(true);
     q = kernelQuery(mesh);
     saved = JSON.stringify(saveMesh(mesh));
@@ -249,9 +249,9 @@ describe('a host cannot change the model through a verb result', () => {
     async function scene() {
         const m = new HalfEdgeMesh();
         const ctx = meshVerbContext(m);
-        expect((await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] }, height: 2 })).ok).toBe(true);
+        expect((await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] }, height: 2 })).ok).toBe(true);
         const other = new HalfEdgeMesh();
-        expect((await draw.cuboid(meshVerbContext(other), { base: { shape: 'rectangle', corners: [[1, 1, 1], [3, 1, 1], [3, 2, 1], [1, 2, 1]] }, height: 3 })).ok).toBe(true);
+        expect((await draw.cuboid(meshVerbContext(other), { base: { kind: 'rectangle', corners: [[1, 1, 1], [3, 1, 1], [3, 2, 1], [1, 2, 1]] }, height: 3 })).ok).toBe(true);
         return { m, ctx, other };
     }
     const topOf = (m: HalfEdgeMesh) => kernelQuery(m).faceIds().find((id) => kernelQuery(m).face(id)!.outline.every((v) => kernelQuery(m).position(v)![2] === 2))!;
@@ -263,8 +263,8 @@ describe('a host cannot change the model through a verb result', () => {
         { name: 'offset', run: ({ m, ctx }) => offset(ctx, { mode: 'push', faceIds: [topOf(m)], distance: 1 }) },
         { name: 'unite', run: ({ ctx, other }) => unite(ctx, { other }) },
         { name: 'subtract', run: ({ ctx, other }) => subtract(ctx, { other }) },
-        { name: 'fillet', run: ({ m, ctx }) => fillet(ctx, { edgeId: kernelQuery(m).face(topOf(m))!.edgeIds[0], radius: 0.25 }) },
-        { name: 'develop', run: ({ ctx }) => develop(ctx, { rail: [[10, 0, 0], [11, 1, 0], [12, 1, 0], [13, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } }) },
+        { name: 'fillet', run: ({ m, ctx }) => fillet(ctx, { kind: 'edge', edgeId: kernelQuery(m).face(topOf(m))!.edgeIds[0], radius: 0.25 }) },
+        { name: 'develop', run: ({ ctx }) => develop(ctx, { kind: 'rail', rail: [[10, 0, 0], [11, 1, 0], [12, 1, 0], [13, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } }) },
         { name: 'erase', run: async ({ m, ctx }) => {
             const line = await draw.line(ctx, { points: [[2, 0, 2], [2, 3, 2]] });
             expect(line.ok).toBe(true);

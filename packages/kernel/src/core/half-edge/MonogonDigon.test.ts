@@ -125,7 +125,7 @@ describe('makeCircleEdge (monogon)', () => {
     it('reports a non-zero bounding box for a circle', () => {
         const mesh = new HalfEdgeMesh();
         mesh.makeCircleEdge(new Vector3(0, 0, 0), 3, new Vector3(0, 0, 1));
-        const bbox = mesh.getBoundingBox();
+        const bbox = mesh.boundingBox();
         expect(bbox).not.toBeNull();
         expect(bbox!.min.x).toBeCloseTo(-3, 5);
         expect(bbox!.max.x).toBeCloseTo(3, 5);

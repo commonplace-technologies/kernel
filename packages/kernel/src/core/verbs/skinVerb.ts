@@ -24,7 +24,6 @@ import { edgeOf, loadRadialRing, radialEdgeOpsOrNull } from '../half-edge/Radial
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { SKIN_CODES } from './verbCodes';
 import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
-import { operand } from '../deprecatedNames';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
 
@@ -184,13 +183,7 @@ export const skinParams = (() => {
             'A half-edge id (either half) of a different edge: the second rail, turned to run against '
             + 'the first so the rulings do not cross.',
         );
-    return z.union([
-        z.object({ firstRailEdgeId: first, secondRailEdgeId: second }),
-        z.object({
-            railAId: first.describe('The earlier name of firstRailEdgeId, read until 0.2.0.'),
-            railBId: second.describe('The earlier name of secondRailEdgeId, read until 0.2.0.'),
-        }),
-    ]);
+    return z.object({ firstRailEdgeId: first, secondRailEdgeId: second });
 })();
 
 /**
@@ -228,8 +221,8 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
                 if (!side) throw new VerbOperandError(say('unknown-edge', { edge: id }));
                 return side;
             };
-            const railA = rail(operand(params, 'firstRailEdgeId', 'railAId'));
-            const railB = rail(operand(params, 'secondRailEdgeId', 'railBId'));
+            const railA = rail(params.firstRailEdgeId);
+            const railB = rail(params.secondRailEdgeId);
             if (edgeOf(railA) === edgeOf(railB)) {
                 throw new VerbOperandError(say('skin/same-edge'));
             }

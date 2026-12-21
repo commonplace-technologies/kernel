@@ -30,7 +30,7 @@ import { UNIT_ZERO } from '../math/tolerances/basis';
 import { partDeviation, partSize, withChordRel } from './PatternBudget';
 import type { FlatPiece } from './FlatPattern';
 import type { Point2 } from './Unfolding';
-import { toDegrees, withEarlierValues } from '../deprecatedNames';
+import { toDegrees } from '../math/Degrees';
 
 /**
  * The old name of {@link Point2} here.
@@ -81,16 +81,6 @@ export type PageCurve =
         readonly startDegrees: number;
         /** The angle the arc turns through, signed, in degrees. */
         readonly sweepDegrees: number;
-        /**
-         * The earlier name of `startDegrees`, in radians, kept until 0.2.0.
-         * @deprecated Use `startDegrees`.
-         */
-        readonly startAngle: number;
-        /**
-         * The earlier name of `sweepDegrees`, in radians, kept until 0.2.0.
-         * @deprecated Use `sweepDegrees`.
-         */
-        readonly sweepAngle: number;
     }
     /** `center + cos θ · axisU + sin θ · axisV` for `θ` from `startDegrees` through `sweepDegrees` (conjugate semi-diameters). */
     | {
@@ -106,16 +96,6 @@ export type PageCurve =
         readonly startDegrees: number;
         /** The angle the arc turns through, signed, in degrees. */
         readonly sweepDegrees: number;
-        /**
-         * The earlier name of `startDegrees`, in radians, kept until 0.2.0.
-         * @deprecated Use `startDegrees`.
-         */
-        readonly startAngle: number;
-        /**
-         * The earlier name of `sweepDegrees`, in radians, kept until 0.2.0.
-         * @deprecated Use `sweepDegrees`.
-         */
-        readonly sweepAngle: number;
     }
     /** Joined end to end. */
     | {
@@ -133,10 +113,7 @@ type PageEllipse = Extract<PageCurve, { kind: 'ellipse' }>;
  * @internal
  */
 export function pageArc(center: Point2, radius: number, start: number, sweep: number): PageArc {
-    return withEarlierValues(
-        { kind: 'arc' as const, center, radius, startDegrees: toDegrees(start), sweepDegrees: toDegrees(sweep) },
-        { startAngle: start, sweepAngle: sweep },
-    );
+    return { kind: 'arc', center, radius, startDegrees: toDegrees(start), sweepDegrees: toDegrees(sweep) };
 }
 
 /**
@@ -144,10 +121,7 @@ export function pageArc(center: Point2, radius: number, start: number, sweep: nu
  * @internal
  */
 export function pageEllipse(center: Point2, axisU: Point2, axisV: Point2, start: number, sweep: number): PageEllipse {
-    return withEarlierValues(
-        { kind: 'ellipse' as const, center, axisU, axisV, startDegrees: toDegrees(start), sweepDegrees: toDegrees(sweep) },
-        { startAngle: start, sweepAngle: sweep },
-    );
+    return { kind: 'ellipse', center, axisU, axisV, startDegrees: toDegrees(start), sweepDegrees: toDegrees(sweep) };
 }
 
 /**

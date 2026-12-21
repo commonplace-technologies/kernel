@@ -142,8 +142,6 @@ export interface TrimmedRailRefitReport {
      * polyhedral result reports too.
      */
     readonly stillFacetedCount: number;
-    /** The earlier name of `curvedFacetCount`, kept until 0.2.0. @deprecated Use `curvedFacetCount`. */ readonly curvedFacets: number;
-    /** The earlier name of `stillFacetedCount`, kept until 0.2.0. @deprecated Use `stillFacetedCount`. */ readonly leftFaceted: number;
     /**
      * Runs of a re-fitted face's boundary that stayed a chain of chords
      * although the face across is flat (ADR-106 Q4: the plane's section

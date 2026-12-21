@@ -81,7 +81,7 @@ beforeAll(async () => {
     await Promise.all([loadDevelopedArcEvaluator(), loadHostPatchImpl()]);
     const file = 'public/nist/nist_ctc_05_asme1_rd.stp';
     const r = await readStepBodies(new Uint8Array(readFileSync(`${REPO_FILES}/${file}`)));
-    if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+    if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
     const meshes = r.bodies.map((b) => meshOf(b.model));
     holedFlat = meshes.flatMap((mesh) => [...mesh.faces.values()]
         .filter((face) => face.surface.kind === 'planar' && face.innerLoops.length > 0)

@@ -12,7 +12,7 @@ import { cross, len, perpendicular, scale, type V3 } from './stlMath';
 import type { Model } from '@commonplace-technologies/kernel/step-support';
 import { modelOf } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
-import { toDegrees, withDeprecatedNames, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
+import { toDegrees } from '@commonplace-technologies/kernel/step-support';
 import type { FittedSurface, SurfaceFitPatch } from './surfaceFitApi';
 import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
 import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
@@ -45,8 +45,6 @@ export interface PaperFitOptions {
     readonly kinds?: readonly ('plane' | 'cylinder' | 'cone')[];
     /** The angle between two triangles' normals, in degrees, past which an edge is always a seam. Default 30. */
     readonly sharpDegrees?: number;
-    /** The earlier name of `sharpDegrees` (also degrees), read until 0.2.0. @deprecated Use `sharpDegrees`. */
-    readonly sharpAngle?: number;
     /** A factor on the cost of a seam along each triangle side, three per triangle; 1 where left out. */
     readonly seamCost?: ArrayLike<number>;
     /** Which pieces are left off the sheet: `'narrow'`, those narrower than the gap (the default), or `'nothing'`. */
@@ -181,8 +179,6 @@ export type PaperFitResult =
         readonly pieces: readonly PaperFitPiece[];
         /** How many faces the sheet has. */
         readonly faceCount: number;
-        /** The earlier name of `faceCount`, kept until 0.2.0. @deprecated Use `faceCount`. */
-        readonly faces: number;
         /** The larger of `distances.fromMesh` and `distances.fromSheet`. */
         readonly largestDistance: number;
         /** How far the sheet stands from the mesh, its outline from the mesh's, and a seam's sides apart. */
@@ -245,7 +241,7 @@ export type PaperFitResult =
 export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): PaperFitResult {
     const refuse = (message: string): PaperFitResult => ({ ok: false, error: { code: 'invalid-mesh', message, kind: 'geometry' } });
     if (!(options.gap > 0) || !Number.isFinite(options.gap)) throw new RangeError('paperFit: gap must be a positive number');
-    if (options.sharpDegrees !== undefined && options.sharpAngle !== undefined) throw new RangeError('paperFit: give sharpDegrees, not also its earlier name sharpAngle');
+    if ('sharpAngle' in options) throw new RangeError('paperFit: sharpAngle is now sharpDegrees');
     if (options.leaveOff !== undefined && options.leaveOff !== 'narrow' && options.leaveOff !== 'nothing') throw new RangeError("paperFit: leaveOff must be 'narrow' or 'nothing'");
     if (options.simplify) {
         checkSimplifyOptions(options.simplify, 'paperFit: simplify');
@@ -269,7 +265,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     }
     const seamCost = options.seamCost ? Float64Array.from(options.seamCost) : undefined;
     if (seamCost && seamCost.length !== tri.length) return refuse(`seamCost has ${seamCost.length} entries; the mesh has ${tri.length} triangle sides.`);
-    const sharpAngle = options.sharpDegrees ?? options.sharpAngle ?? 30;
+    const sharpAngle = options.sharpDegrees ?? 30;
     const welded = { pos: Float64Array.from(pos), tri: Uint32Array.from(tri) };
     const simplified = options.simplify ? simplifyTriMesh(welded, { ...options.simplify, sharpAngle }) : null;
     const fitted = runPaperFit(simplified?.mesh ?? welded, {
@@ -283,7 +279,7 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
     const run = simplified ? onInput(fitted, simplified, welded) : fitted;
     // The sheet's faces are fitted, and say within what, so a writer does not call them exact.
     markFaceSources(run.mesh, { kind: 'fitted', gap: run.largestDistance });
-    const fit = {
+    return {
         ok: true as const, model: modelOf(run.mesh), faceCount: run.faces, largestDistance: run.largestDistance, distances: run.distances,
         ...(run.leftOff ? {
             leftOff: {
@@ -296,7 +292,6 @@ export function paperFit(patch: SurfaceFitPatch, options: PaperFitOptions): Pape
             ...(p.asTriangles ? { asTriangles: p.asTriangles } : {}),
         })),
     };
-    return withDeprecatedNames(fit, { faces: 'faceCount' });
 }
 
 /**
@@ -340,5 +335,5 @@ function toFitted(s: Developable): PaperFitPiece['surface'] {
         return { kind: 'plane', origin: scale(s.normal, s.d), normal: s.normal, uAxis, vAxis: cross(s.normal, uAxis) };
     }
     if (s.kind === 'cylinder') return { kind: 'cylinder', origin: s.center, axis: s.axis, radius: s.radius };
-    return withEarlierValues({ kind: 'cone' as const, apex: s.apex, axis: s.axis, halfAngleDegrees: toDegrees(s.halfAngle) }, { halfAngle: s.halfAngle });
+    return { kind: 'cone' as const, apex: s.apex, axis: s.axis, halfAngleDegrees: toDegrees(s.halfAngle) };
 }

@@ -10,7 +10,7 @@ import { draw, meshVerbContext } from '../kernelApi';
 import '../arrangement/ArrangementFaceSync';
 
 type P = [number, number, number];
-const BOX = { base: { shape: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [P, P, P, P] }, height: 3 };
+const BOX = { base: { kind: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [P, P, P, P] }, height: 3 };
 
 /**
  * A 2 × 1 × 3 box.

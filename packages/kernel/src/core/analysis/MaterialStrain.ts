@@ -33,10 +33,9 @@
  *
  * Pure: nothing here edits the model, and every symbol is internal.
  */
-import { radiansOperand } from '../deprecatedNames';
 import { Vector2, Vector3 } from '../math/linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
-import { strainLimitAt, type MaterialSpec, type StrainLimit } from './Material';
+import { strainLimitAtRadians, type MaterialSpec, type StrainLimit } from './Material';
 import { patchSurfaceMap, stripSurfaceMap, type GoreSplit, type StretchFlat, type StripSplit } from './StripSplit';
 import { APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 import { flattenArap } from './Arap';
@@ -146,12 +145,12 @@ function fraction(e: number, limit: StrainLimit): number {
  * @internal
  */
 export function axisStrainUse(s: AxisStrain, material: MaterialSpec): MaterialStrainUse {
-    const along = fraction(s.along, strainLimitAt(material, 0));
-    const across = fraction(s.across, strainLimitAt(material, Math.PI / 2));
+    const along = fraction(s.along, strainLimitAtRadians(material, 0));
+    const across = fraction(s.across, strainLimitAtRadians(material, Math.PI / 2));
     let shear: number;
     if (material.bias) {
         const size = Math.abs(s.shear);
-        const lock = radiansOperand(material.bias, 'maxShearDegrees', 'maxShear')!;
+        const lock = material.bias.maxShearDegrees / 180 * Math.PI;
         shear = lock > 0 ? size / lock : (size <= STRAIN_RESOLUTION ? 0 : Infinity);
     } else {
         // Shear shows as stretch off the axes: the principal strains, each
@@ -159,7 +158,7 @@ export function axisStrainUse(s: AxisStrain, material: MaterialSpec): MaterialSt
         // across, so a pre-tensioned membrane's shear is not read as
         // compression of a diagonal).
         shear = 0;
-        for (const p of principalStrains(s)) shear = Math.max(shear, fraction(p.e, strainLimitAt(material, p.angle)));
+        for (const p of principalStrains(s)) shear = Math.max(shear, fraction(p.e, strainLimitAtRadians(material, p.angle)));
         // With limits that differ along and across, the direction that
         // uses most of its limit need not be a principal one (the strain
         // is largest there, the limit perhaps too): search every direction.
@@ -178,7 +177,7 @@ const OFF_AXIS_REFINE = 40;
  * The largest use of its limit the strain `s` makes in any direction of
  * the sheet: the stretch along a direction at `θ` from the main one,
  * `√(c₁₁cos²θ + 2c₁₂ sinθ cosθ + c₂₂sin²θ) − 1`, over the limit
- * `strainLimitAt(material, θ)` for its sign. Both are smooth in `θ` of
+ * `strainLimitAtRadians(material, θ)` for its sign. Both are smooth in `θ` of
  * period π with at most a few turns, so a 2° sweep finds each peak's
  * neighborhood and a golden-section search refines the two best.
  */
@@ -188,7 +187,7 @@ function offAxisUse(s: AxisStrain, material: MaterialSpec): number {
     const fractionAt = (t: number): number => {
         const c = Math.cos(t), sn = Math.sin(t);
         const e = Math.sqrt(Math.max(0, c11 * c * c + 2 * c12 * sn * c + c22 * sn * sn)) - 1;
-        return fraction(e, strainLimitAt(material, t));
+        return fraction(e, strainLimitAtRadians(material, t));
     };
     const h = Math.PI / OFF_AXIS_SAMPLES;
     const samples: number[] = [];

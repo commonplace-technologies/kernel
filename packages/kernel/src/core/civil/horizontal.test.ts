@@ -40,17 +40,16 @@ describe('parent curves', () => {
 
 describe('curve segments', () => {
     it('a circle cut by parameter value (an angle) runs that angle; negative runs clockwise', () => {
-        const seg = makeSegment({ placement: { location: [0, 0], direction: 0 }, segmentStart: { length: 0 }, segmentLength: { parameter: -1 / 3 }, parentCurve: { kind: 'circle', radius: 300 } });
+        const seg = makeSegment({ placement: { location: [0, 0], direction: 0 }, segmentStart: { kind: 'length', length: 0 }, segmentLength: { kind: 'parameter', parameter: -1 / 3 }, parentCurve: { kind: 'circle', radius: 300 } });
         close(seg.length, 100, 1e-12);
         const end = seg.at(100);
         close(end.point[0], 300 * Math.sin(1 / 3), 1e-12);
         close(end.point[1], -300 * (1 - Math.cos(1 / 3)), 1e-12);
-        close(end.heading, -1 / 3, 1e-15);
         close(end.headingDegrees, -60 / Math.PI, 1e-12);
         close(end.curvature, -1 / 300, 1e-15);
     });
     it('a line cut by parameter value counts its vector magnitude', () => {
-        const seg = makeSegment({ placement: { location: [5, 5], direction: Math.PI / 2 }, segmentStart: { parameter: 0 }, segmentLength: { parameter: 4 }, parentCurve: { kind: 'line', point: [0, 0], direction: [2.5, 0] } });
+        const seg = makeSegment({ placement: { location: [5, 5], direction: Math.PI / 2 }, segmentStart: { kind: 'parameter', parameter: 0 }, segmentLength: { kind: 'parameter', parameter: 4 }, parentCurve: { kind: 'line', point: [0, 0], direction: [2.5, 0] } });
         close(seg.length, 10, 1e-15);
         close(seg.at(10).point[1], 15, 1e-12);
     });
@@ -129,7 +128,7 @@ describe('alignments', () => {
             const a = alignmentFromDesign({ horizontal: [{ kind, start: [0, 0], startDirection: 0, startRadius: 0, endRadius: 300, length: 80 }] });
             const end = a.at(80);
             close(end.curvature, 1 / 300, kind === 'CUBIC' ? 1e-4 : 1e-12);
-            const back = alignmentFromDesign({ horizontal: [{ kind, start: end.point, startDirection: end.heading + Math.PI, startRadius: -300, endRadius: 0, length: 80 }] });
+            const back = alignmentFromDesign({ horizontal: [{ kind, start: end.point, startDirection: end.headingDegrees / 180 * Math.PI + Math.PI, startRadius: -300, endRadius: 0, length: 80 }] });
             const p = back.at(80).point;
             close(p[0], 0, kind === 'CUBIC' ? 1e-2 : 1e-9);
             close(p[1], 0, kind === 'CUBIC' ? 1e-2 : 1e-9);

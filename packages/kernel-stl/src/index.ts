@@ -6,7 +6,7 @@
 // equal to the tags.
 export { readStl, serveStlReads, writeStl } from './stlApi';
 // The worker types are written once, beside readStep.
-export type { ReadWorkerLike, ReadWorkers, ReadWorkerScope, WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/step-support';
+export type { WorkerLike, Workers, WorkerScope } from '@commonplace-technologies/kernel/step-support';
 export type { StlFitReport, StlReadOptions, StlReadResult, StlWriteOptions, StlWriteResult } from './stlApi';
 export { fitSurface, largestSurfaceDistance } from './surfaceFitApi';
 export type { FittedSurface, SurfaceFit, SurfaceFitOptions, SurfaceFitPatch } from './surfaceFitApi';

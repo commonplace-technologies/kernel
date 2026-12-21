@@ -26,10 +26,10 @@
  * (`tests/fuzz/format-round-trip`). IFC is read only, so it has none.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { faceSurfaceAreaOrNull } from '../../../packages/kernel/src/core/half-edge/FaceAreaCore';
 import {
     develop,
     draw,
-    faceSurfaceAreaOrNull,
     fillet,
     intersect,
     loadKernel,
@@ -114,7 +114,7 @@ const BUILDS: { name: string; build: (f: Frame) => Promise<HalfEdgeMesh> }[] = [
             const mesh = new HalfEdgeMesh();
             const ctx = meshVerbContext(mesh);
             const c = (p: P) => point(f, p);
-            expect((await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [c([0, 0, 0]), c([4, 0, 0]), c([4, 3, 0]), c([0, 3, 0])] }, height: len(f, 2) })).ok).toBe(true);
+            expect((await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [c([0, 0, 0]), c([4, 0, 0]), c([4, 3, 0]), c([0, 3, 0])] }, height: len(f, 2) })).ok).toBe(true);
             const disc = await draw.circle(ctx, { center: c([2, 1.5, 2]), radius: len(f, 0.75), normal: along(f, [0, 0, 1]) });
             expect(disc.ok).toBe(true);
             const top = faceOn(mesh, c([2, 1.5, 2]), along(f, [0, 0, 1]));
@@ -130,7 +130,7 @@ const BUILDS: { name: string; build: (f: Frame) => Promise<HalfEdgeMesh> }[] = [
             const mesh = new HalfEdgeMesh();
             const ctx = meshVerbContext(mesh);
             const c = (p: P) => point(f, p);
-            expect((await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [c([0, 0, 0]), c([4, 0, 0]), c([4, 3, 0]), c([0, 3, 0])] }, height: len(f, 2) })).ok).toBe(true);
+            expect((await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [c([0, 0, 0]), c([4, 0, 0]), c([4, 3, 0]), c([0, 3, 0])] }, height: len(f, 2) })).ok).toBe(true);
             const r = await draw.rectangle(ctx, { corners: [c([1, 1, 2]), c([3, 1, 2]), c([3, 2, 2]), c([1, 2, 2])] });
             expect(r.ok).toBe(true);
             const pocket = await offset(ctx, { mode: 'push', faceIds: [r.created.faces[0]], distance: len(f, -1) });
@@ -144,7 +144,7 @@ const BUILDS: { name: string; build: (f: Frame) => Promise<HalfEdgeMesh> }[] = [
             const mesh = new HalfEdgeMesh();
             const ctx = meshVerbContext(mesh);
             const c = (p: P) => point(f, p);
-            expect((await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [c([0, 0, 0]), c([4, 0, 0]), c([4, 3, 0]), c([0, 3, 0])] }, height: len(f, 2) })).ok).toBe(true);
+            expect((await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [c([0, 0, 0]), c([4, 0, 0]), c([4, 3, 0]), c([0, 3, 0])] }, height: len(f, 2) })).ok).toBe(true);
             const q = kernelQuery(mesh);
             const [a, b] = [c([4, 3, 0]), c([4, 3, 2])];
             const edge = q.edgeIds().find((id) => {
@@ -153,7 +153,7 @@ const BUILDS: { name: string; build: (f: Frame) => Promise<HalfEdgeMesh> }[] = [
                 const near = (x: P, y: readonly number[]) => Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 1e-9 * f.s;
                 return (near(a, ends[0]) && near(b, ends[1])) || (near(a, ends[1]) && near(b, ends[0]));
             })!;
-            const r = await fillet(ctx, { edgeId: edge, radius: len(f, 0.5) });
+            const r = await fillet(ctx, { kind: 'edge', edgeId: edge, radius: len(f, 0.5) });
             expect(r.ok, r.error?.code).toBe(true);
             return mesh;
         },
@@ -200,7 +200,7 @@ describe('metamorphic: operand order and equivalent constructions', () => {
     async function cuboid(min: P, max: P) {
         const mesh = new HalfEdgeMesh();
         const [x0, y0, z0] = min, [x1, y1, z1] = max;
-        expect((await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 })).ok).toBe(true);
+        expect((await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 })).ok).toBe(true);
         return mesh;
     }
     /** A box and a cylinder crossing its corner. */
@@ -259,7 +259,7 @@ describe('metamorphic: identities', () => {
     it('undo then redo of each construction step gives back the same model', async () => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
-        expect((await draw.cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] }, height: 2 })).ok).toBe(true);
+        expect((await draw.cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] }, height: 2 })).ok).toBe(true);
         const disc = await draw.circle(ctx, { center: [2, 1.5, 2], radius: 0.75, normal: [0, 0, 1] });
         expect(disc.ok).toBe(true);
         const steps = [() => offset(ctx, { mode: 'push', faceIds: [disc.created.faces[0]], distance: 1 })];
@@ -289,7 +289,7 @@ describe('metamorphic: exact development keeps lengths and areas', () => {
             name: 'a cylindrical sheet developed from a rail',
             build: async () => {
                 const mesh = new HalfEdgeMesh();
-                expect((await develop(meshVerbContext(mesh), { rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } })).ok).toBe(true);
+                expect((await develop(meshVerbContext(mesh), { kind: 'rail', rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } })).ok).toBe(true);
                 return mesh;
             },
         },

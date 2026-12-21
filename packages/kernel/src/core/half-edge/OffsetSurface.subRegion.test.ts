@@ -136,7 +136,7 @@ describe('offsetSurface — sub-region detection (Phase 2b)', () => {
         // SHORTEN by 0.3 — should succeed (Phase 2a happy path).
         expect(() => offsetSurface(mesh, top!, -0.3)).not.toThrow();
         // Top sat at z=2 before; now at z=1.7.
-        const bbox = mesh.getBoundingBox()!;
+        const bbox = mesh.boundingBox()!;
         expect(bbox.max.z).toBeCloseTo(1.7, 5);
     });
 });

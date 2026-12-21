@@ -7,7 +7,7 @@ describe('kinds of id', () => {
     it('a face id reads a face; a plain string is taken; an edge id is not a face id', async () => {
         await loadKernel();
         const model = new Model();
-        await draw.cuboid(model, { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
+        await draw.cuboid(model, { base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
         const q = query(model);
         const faceId: FaceId = q.faceIds()[0];
         const edgeId: EdgeId = q.edgeIds()[0];

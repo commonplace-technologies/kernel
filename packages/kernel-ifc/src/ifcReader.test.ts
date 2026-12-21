@@ -54,7 +54,7 @@ const volumeOf = (e: IfcElement) => e.bodies.reduce((v, b) => v + (computeMassPr
 
 async function readOk(bytes: Uint8Array) {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(`${read.code}: ${read.message}`);
+    if (!read.ok) throw new Error(`${read.error.code}: ${read.error.message}`);
     for (const e of read.elements) for (const b of e.bodies) {
         expect(validateMesh(meshOf(b.model), '+1', { expectClosed: !b.open }), `${e.ifcClass} ${e.name}`).toEqual([]);
     }
@@ -91,7 +91,7 @@ describe('readIfcBodies: an IFC file as kernel bodies, element by element', () =
     it('refuses a file that is not ISO 10303-21 as unreadable', async () => {
         const read = await readIfcBodies(new TextEncoder().encode('not an IFC file'));
         expect(read.ok).toBe(false);
-        if (!read.ok) expect(read.code).toBe('unreadable');
+        if (!read.ok) expect(read.error.code).toBe('unreadable');
     });
 
     it('cuts a half-space clipping, and a clipping of a clipping', async () => {
@@ -286,7 +286,7 @@ ${quarter(150, 1000, 0)}
 #120=IFCMAPPEDITEM(#115,#117);`));
         const body = read.elements[0].bodies[0];
         expect(computeMassProperties(meshOf(body.model)).volume).toBeCloseTo(0.15, 9);
-        const box = meshOf(body.model).getBoundingBox()!;
+        const box = meshOf(body.model).boundingBox()!;
         expect(box.min.y).toBeCloseTo(-0.5, 9);
         expect(box.max.y).toBeCloseTo(0, 9);
     });
@@ -294,7 +294,7 @@ ${quarter(150, 1000, 0)}
     it('leaves out a body it does not read, with the entity and the reason', async () => {
         const read = await readIfcBodies(ifc(`${element('IFCMEMBER', ref(110), ',$')}
 #110=IFCSECTIONEDSPINE($,(),());`));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expectNoBodies(read.elements);
         expect(read.stats.refused).toEqual({ 'IfcSectionedSpine: this body kind is not read': 1 });
     });

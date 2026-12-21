@@ -87,7 +87,7 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
     for (const [name, profile, areaMm2] of cases) {
         it(name, async () => {
             const read = await readIfcBodies(extruded(profile));
-            if (!read.ok) throw new Error(read.message);
+            if (!read.ok) throw new Error(read.error.message);
             expect(read.stats.refused).toEqual({});
             const [e] = read.elements;
             const [b] = e.bodies;
@@ -112,7 +112,7 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
     for (const [name, profile, areaMm2] of sloped) {
         it(name, async () => {
             const read = await readIfcBodies(extruded(profile));
-            if (!read.ok) throw new Error(read.message);
+            if (!read.ok) throw new Error(read.error.message);
             expect(read.stats.refused).toEqual({});
             const [b] = read.elements[0].bodies;
             expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
@@ -122,7 +122,7 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
 
     it('a T section with a sloped web too: the web WebThickness thick at mid-depth, thickening toward the flange', async () => {
         const read = await readIfcBodies(extruded('IFCTSHAPEPROFILEDEF(.AREA.,$,#62,300.,200.,12.,20.,$,$,$,0.02,0.1)'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.stats.refused).toEqual({});
         const [b] = read.elements[0].bodies;
         expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
@@ -130,7 +130,7 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
 
     it('a U section with sloped flanges and its roundings: closed, and between the sharp section and the sharp one less its toes', async () => {
         const read = await readIfcBodies(extruded('IFCUSHAPEPROFILEDEF(.AREA.,$,#62,200.,80.,8.5,13.5,13.,6.5,0.08)'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.stats.refused).toEqual({});
         const [b] = read.elements[0].bodies;
         expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
@@ -142,7 +142,7 @@ describe('readIfcBodies: parameterized steel sections, exact', () => {
 
     it('refuses roundings larger than the side between them', async () => {
         const read = await readIfcBodies(extruded('IFCISHAPEPROFILEDEF(.AREA.,$,#62,200.,400.,10.,16.,100.,$,$)'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(Object.keys(read.stats.refused)).toEqual(['IfcIShapeProfileDef: roundings larger than the side between them']);
     });
 });

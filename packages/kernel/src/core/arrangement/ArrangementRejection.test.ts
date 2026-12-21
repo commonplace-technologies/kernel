@@ -49,6 +49,6 @@ describe('ArrangementRejection — the refusal channel', () => {
         expect(refusal?.kind).toBe('threw');
         expect(refusal?.kind === 'threw' ? refusal.error : null).toBeInstanceOf(ArrangementRejection);
         expect(mesh.halfEdges.size).toBe(before);
-        expect(cm.getUndoStackSize()).toBe(0);
+        expect(cm.undoCount()).toBe(0);
     });
 });

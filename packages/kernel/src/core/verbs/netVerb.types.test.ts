@@ -5,7 +5,7 @@
  */
 import { describe, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
-import { foldUpNetParams, layOutNetParams, type FoldUpNetParams, type LayOutNetParams } from './netVerb';
+import { foldUpNetParams, layOutNetParams, type FoldUpNetHow, type FoldUpNetParams, type LayOutNetParams } from './netVerb';
 import type { Mutable } from '../kernelDryRun';
 
 describe('net verb operand types', () => {
@@ -13,8 +13,8 @@ describe('net verb operand types', () => {
         expectTypeOf<Mutable<LayOutNetParams>>().toEqualTypeOf<z.input<typeof layOutNetParams>>();
         expectTypeOf<Mutable<LayOutNetParams>>().toEqualTypeOf<z.output<typeof layOutNetParams>>();
     });
-    it('FoldUpNetParams is the schema\'s input and output', () => {
-        expectTypeOf<Mutable<FoldUpNetParams>>().toEqualTypeOf<z.input<typeof foldUpNetParams>>();
-        expectTypeOf<Mutable<FoldUpNetParams>>().toEqualTypeOf<z.output<typeof foldUpNetParams>>();
+    it('FoldUpNetParams with its how-word is the schema\'s input and output', () => {
+        expectTypeOf<Mutable<FoldUpNetParams & FoldUpNetHow>>().toEqualTypeOf<z.input<typeof foldUpNetParams>>();
+        expectTypeOf<Mutable<FoldUpNetParams & FoldUpNetHow>>().toEqualTypeOf<z.output<typeof foldUpNetParams>>();
     });
 });

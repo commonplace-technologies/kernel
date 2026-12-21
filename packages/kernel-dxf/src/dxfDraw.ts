@@ -10,11 +10,10 @@
  * left out.
  * @internal
  */
-import { radiansOperand } from '@commonplace-technologies/kernel/step-support';
 import type { MeshVerbContext } from '@commonplace-technologies/kernel/step-support';
 import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
 import { drawCircle, drawEllipse } from '@commonplace-technologies/kernel/step-support';
-import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '@commonplace-technologies/kernel/step-support';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
 import { drawCurve } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
@@ -22,7 +21,6 @@ import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { METERS_PER_LENGTH_UNIT } from '@commonplace-technologies/kernel/step-support';
-import { withDeprecatedNames } from '@commonplace-technologies/kernel/step-support';
 
 /** Meters per drawing unit. */
 const METERS_PER: Readonly<Record<Exclude<DxfUnits, 'unitless'>, number>> = METERS_PER_LENGTH_UNIT;
@@ -38,8 +36,6 @@ const TURN = 2 * Math.PI;
 export interface DxfDrawOutcome {
     /** How many entities were drawn. */
     readonly drawnCount: number;
-    /** The earlier name of `drawnCount`, kept until 0.2.0. @deprecated Use `drawnCount`. */
-    readonly drawn: number;
     /** Entities that could not be drawn exactly, counted by type. Text is not drawn either, and is not counted. */
     readonly notDrawn: Record<string, number>;
     /** Entities a drawing verb refused. */
@@ -127,10 +123,10 @@ export function drawableCubics(cubics: readonly (readonly [DxfPoint, DxfPoint, D
 export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, options: { units?: Exclude<DxfUnits, 'unitless'> } = {}): Promise<DxfDrawOutcome> {
     const k = METERS_PER[drawing.units === 'unitless' ? options.units ?? 'mm' : drawing.units];
     const at = (p: DxfPoint): Point3 => [p[0] * k, p[1] * k, 0];
-    const out: Omit<Writable<DxfDrawOutcome>, 'drawn'> = { drawnCount: 0, notDrawn: {}, refusals: [] };
+    const out: Writable<DxfDrawOutcome> = { drawnCount: 0, notDrawn: {}, refusals: [] };
     const skip = (what: string) => { out.notDrawn[what] = (out.notDrawn[what] ?? 0) + 1; };
 
-    const arc = (center: DxfPoint, radius: number, start: number, sweep: number) => drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({
+    const arc = (center: DxfPoint, radius: number, start: number, sweep: number) => drawCenterRadiusArc(ctx, arcInRadians({
         center: at(center), start: at([center[0] + radius * Math.cos(start), center[1] + radius * Math.sin(start)]), sweep,
     }));
     /** The verbs one entity takes. */
@@ -139,7 +135,7 @@ export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, 
             case 'line': return [() => drawPolyline(ctx, { points: [at(e.from), at(e.to)] })];
             case 'circle': return [() => drawCircle(ctx, { center: at(e.center), radius: e.radius * k, normal: [0, 0, 1] })];
             case 'arc': {
-                const a0 = radiansOperand(e, 'startDegrees', 'startAngle')!, a1 = radiansOperand(e, 'endDegrees', 'endAngle')!;
+                const a0 = e.startDegrees / 180 * Math.PI, a1 = e.endDegrees / 180 * Math.PI;
                 let sweep = ((a1 - a0) % TURN + TURN) % TURN;
                 if (sweep === 0) sweep = TURN;
                 if (sweep >= TURN) return [() => drawCircle(ctx, { center: at(e.center), radius: e.radius * k, normal: [0, 0, 1] })];
@@ -194,5 +190,5 @@ export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, 
         }
         if (ok) out.drawnCount++;
     }
-    return withDeprecatedNames(out, { drawn: 'drawnCount' });
+    return out;
 }

@@ -10,7 +10,8 @@
  * ends, is now that segment.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { Matrix4, draw, intersect, loadKernel, revolve, transformEntities, type MeshVerbContext } from '../../kernel';
+import { Matrix4 } from '../../kernel/math';
+import { draw, intersect, loadKernel, revolve, transformEntities, type MeshVerbContext } from '../../kernel';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeMassProperties, meshVerbContext } from '../kernelApi';
 
@@ -28,7 +29,7 @@ function model(): Model {
 /** The ball of radius 10 about the origin: a half circle revolved about z. */
 async function ball(): Promise<Model> {
     const m = model();
-    const arc = await draw.arcCenterRadius(m.ctx, { center: [0, 0, 0], start: [0, 0, -10], sweep: Math.PI, normal: [0, 1, 0] });
+    const arc = await draw.arcCenterRadius(m.ctx, { center: [0, 0, 0], start: [0, 0, -10], sweepDegrees: 180, normal: [0, 1, 0] });
     if (!arc.ok) throw new Error(arc.error?.code);
     const r = await revolve(m.ctx, { profile: { kind: 'wire', edgeIds: arc.value!.edgeIds }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 });
     if (!r.ok) throw new Error(r.error?.code);
@@ -56,7 +57,7 @@ async function sector(): Promise<Model> {
 describe('two ball sectors sharing an apex', () => {
     it('meet exactly, in the volume two independent kernels agree on', async () => {
         const turned = await sector();
-        const t = await transformEntities(turned.ctx, { ids: [...turned.mesh.faces.keys()], matrix: new Matrix4().makeRotationY(Math.PI / 3) });
+        const t = await transformEntities(turned.ctx, { entityIds: [...turned.mesh.faces.keys()], matrix: new Matrix4().makeRotationY(Math.PI / 3) });
         expect(t.ok).toBe(true);
         const s = await sector();
         const r = await intersect(s.ctx, { other: turned.mesh });

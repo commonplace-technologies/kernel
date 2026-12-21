@@ -188,7 +188,7 @@ describe('face sources across conversions', () => {
 
     it('erasing a line between a fitted part of a face and a drawn part keeps the merged face fitted', async () => {
         const m = new HalfEdgeMesh();
-        const made = await draw.cuboid(meshVerbContext(m), { base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]] }, height: 4 });
+        const made = await draw.cuboid(meshVerbContext(m), { base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]] }, height: 4 });
         expect(made.ok).toBe(true);
         const line = await draw.line(meshVerbContext(m), { points: [[2, 0, 4], [2, 4, 4]] });
         expect(line.ok).toBe(true);

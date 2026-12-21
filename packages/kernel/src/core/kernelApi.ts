@@ -10,7 +10,6 @@
  * existing geometry is the bare verb (`loft`, `revolve`, `fillet`,
  * `sweep`). Everything is `@experimental` in 0.1.
  */
-import type { BooleanOptions as BooleanOptionsImpl } from './bsp/MeshBoolean';
 import type { Command as CommandImpl, CommandExecutor as CommandExecutorImpl, CommandRefusal as CommandRefusalImpl } from './commands/Command';
 import { MeshHistory as MeshHistoryImpl } from './commands/MeshHistory';
 export { meshVerbContext } from './commands/ModelHistory';
@@ -48,7 +47,7 @@ import {
     type FoldUpNetParams as FoldUpNetParamsImpl, type FoldUpNetValue as FoldUpNetValueImpl,
     type LayOutNetParams as LayOutNetParamsImpl, type LayOutNetValue as LayOutNetValueImpl,
 } from './verbs/netVerb';
-import { fold as foldImpl, foldParams, markCrease as markCreaseImpl, markCreaseParams, type FoldParams as FoldParamsImpl, type FoldValue as FoldValueImpl, type MarkCreaseParams as MarkCreaseParamsImpl } from './verbs/foldVerb';
+import { fold as foldImpl, foldParams, markCrease as markCreaseImpl, markCreaseParams, type FoldParams as FoldParamsImpl, type FoldValue as FoldValueImpl, type MarkCreaseParams as MarkCreaseParamsImpl, type FoldHow } from './verbs/foldVerb';
 import { flipGrain, propagateGrain, rationalizeGrain } from './verbs/grainVerb';
 import { imprintIntersections } from './verbs/imprintIntersectionsVerb';
 import { drawPolyline } from './verbs/lineVerb';
@@ -426,7 +425,7 @@ export const fold = publicVerb<FoldParamsImpl, FoldValueImpl, RefusalCode<'fold'
     /** With `angles`: they are a whole state of the sheet, every crease listed reaching its angle (default `false`). */ readonly whole?: boolean;
     /** Panels that would pass through each other: `'stop'` short of them (default), or `'pass'` through. */ readonly contact?: 'stop' | 'pass';
     /** Let panels of four corners or more bend along their diagonals (default `false`: every panel rigid). */ readonly bend?: boolean;
-    /** How far the sheet may stretch or squeeze as it folds, one fraction or a material's limits (default 0: rigid). */ readonly allowedStrain?: FoldParamsImpl['allowedStrain'];
+    /** How far the sheet may stretch or squeeze as it folds, one fraction or a material's limits (default 0: rigid). */ readonly allowedStrain?: FoldHow['allowedStrain'];
 }>('fold', (ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldValueImpl, RefusalCode<'fold'>>> => {
     const parsed = foldParams.safeParse(params);
     return parsed.success ? foldImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
@@ -669,23 +668,7 @@ export function paperPdf(model: PaperModelImpl, title?: string): string {
     return pagesPDF(model.pages, title);
 }
 
-/**
- * {@link paperPageSvg}'s earlier name, kept until 0.2.0.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const paperPageSVG = paperPageSvg;
 
-/**
- * {@link paperPdf}'s earlier name, kept until 0.2.0.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export const paperPDF = paperPdf;
 
 /**
  * Round a corner. With `edgeId`, the edge between two flat faces of a solid;
@@ -904,17 +887,6 @@ export function computeMassProperties(model: Model, options?: Parameters<typeof 
  * @experimental — stable-by target: 2027-Q2
  */
 export type MassPropertiesResult = MassPropertiesResultImpl;
-
-// --- Boolean (`meshUnion`, `meshIntersection`, `meshDifference`: `kernelBooleans.ts`) ---
-
-/**
- * Options for a Boolean.
- *
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export type BooleanOptions = BooleanOptionsImpl;
 
 // --- Tessellation ------------------------------------------------------------
 

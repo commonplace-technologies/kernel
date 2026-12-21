@@ -42,7 +42,7 @@ END-ISO-10303-21;
 
 async function solid(bytes: Uint8Array) {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     expect(read.stats.sweptDisks).toBe(1);
     const [el] = read.elements;
@@ -85,7 +85,7 @@ describe('readIfcBodies: swept disks, exact', () => {
 #96=IFCCARTESIANPOINT((10.,0.,0.));
 #97=IFCDIRECTION((0.,0.,1.));`;
         const read = await readIfcBodies(new TextEncoder().encode(new TextDecoder().decode(file(items, 'IFCSWEPTDISKSOLID(#81,0.1,$,$,$)')).replace("(#99));", "(#99,#98));")));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.stats.refused).toEqual({});
         const [b] = read.elements[0].bodies;
         expect(validateMesh(meshOf(b.model), '+1', { expectClosed: true })).toEqual([]);
@@ -225,14 +225,14 @@ describe('readIfcBodies: swept disks, exact', () => {
 
     it('refuses a StartParam not before its EndParam, by name', async () => {
         const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,0.1,$,2.,1.)'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.stats.refused).toEqual({ 'IfcSweptDiskSolid: a StartParam not before its EndParam': 1 });
         expect(read.elements[0].bodies).toEqual([]);
     });
 
     it('refuses a bend tighter than the bar, by name', async () => {
         const read = await readIfcBodies(file(bent, 'IFCSWEPTDISKSOLID(#81,1.5,$,$,$)'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.elements[0].bodies).toEqual([]);
         expect(read.elements[0].refused).toEqual(['IfcSweptDiskSolid: a bend tighter than the disk']);
     });

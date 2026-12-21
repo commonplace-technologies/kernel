@@ -4,7 +4,8 @@
  * distance along, with stationing and the inverse, the station and offset
  * of a point.
  */
-import { toDegrees, withEarlierValues } from '../deprecatedNames';
+import { headingRadians } from './segment';
+import { toDegrees } from '../math/Degrees';
 import type { Point3 } from '../half-edge/KernelQuery';
 import { civilRefusal, finite } from './refusal';
 import { say } from '../messages/say';
@@ -192,7 +193,7 @@ export class Alignment {
             const a = this.pieces[k - 1].segment.at(this.pieces[k - 1].segment.length), b = this.pieces[k].segment.at(0);
             const ex = a.point[0] - b.point[0], ey = a.point[1] - b.point[1];
             const distance = Math.sqrt(ex * ex + ey * ey);
-            const turn = Math.abs(Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading)));
+            const turn = Math.abs(Math.atan2(Math.sin(headingRadians(b) - headingRadians(a)), Math.cos(headingRadians(b) - headingRadians(a))));
             if (distance > JOIN_TOLERANCE || turn > JOIN_TOLERANCE) gaps.push({ after: this.pieces[k - 1].source, distance, turn });
         }
         this.gaps = gaps;
@@ -234,14 +235,19 @@ export class Alignment {
 
     /** The cant `d` along: left and right heights and the angle, asin((right − left)/railHeadDistance), + raising the right. Zero where there is no cant layout or it does not reach. */
     cantAt(d: number): CantPoint {
+        const { left, right, angle } = this.cantRadians(d);
+        return { left, right, degrees: toDegrees(angle) };
+    }
+
+    /** {@link cantAt} with the angle in radians. */
+    private cantRadians(d: number): { left: number; right: number; angle: number } {
         finite(d, 'distanceAlong');
         const p = Alignment.pick(this.cantPieces, d);
-        if (!p || this.railHeadDistance === undefined) return withEarlierValues({ left: 0, right: 0, degrees: 0 }, { angle: 0 });
+        if (!p || this.railHeadDistance === undefined) return { left: 0, right: 0, angle: 0 };
         const v = p.at(Math.min(Math.max(0, d - p.from), p.length));
         const r = (v.right - v.left) / this.railHeadDistance;
         if (Math.abs(r) > 1) throw civilRefusal('bad-input', say('civil.cant-too-large', { distance: d }));
-        const angle = Math.asin(r);
-        return withEarlierValues({ ...v, degrees: toDegrees(angle) }, { angle });
+        return { left: v.left, right: v.right, angle: Math.asin(r) };
     }
 
     /**
@@ -252,13 +258,13 @@ export class Alignment {
     frameAt(d: number): Frame {
         const q = this.at(d);
         const v = this.profile.length ? this.heightAt(d) : { height: 0, grade: 0 };
-        const c = Math.cos(q.heading), s = Math.sin(q.heading);
+        const c = Math.cos(headingRadians(q)), s = Math.sin(headingRadians(q));
         const n = Math.sqrt(1 + v.grade * v.grade);
         const tangent: [number, number, number] = [c / n, s / n, v.grade / n];
         const left0: [number, number, number] = [-s, c, 0];
         // up0 = tangent × left0, square to both, pointing up.
         const up0: [number, number, number] = [tangent[1] * left0[2] - tangent[2] * left0[1], tangent[2] * left0[0] - tangent[0] * left0[2], tangent[0] * left0[1] - tangent[1] * left0[0]];
-        const phi = this.cantAt(d).angle, cp = Math.cos(phi), sp = Math.sin(phi);
+        const phi = this.cantRadians(d).angle, cp = Math.cos(phi), sp = Math.sin(phi);
         // Raising the right side tilts up toward the left: up = up0·cos φ + left0·sin φ.
         const up: [number, number, number] = [0, 1, 2].map((k) => up0[k] * cp + left0[k] * sp) as [number, number, number];
         const left: [number, number, number] = [0, 1, 2].map((k) => left0[k] * cp - up0[k] * sp) as [number, number, number];

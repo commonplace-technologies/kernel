@@ -52,7 +52,7 @@ describe('drawArc (three points)', () => {
         expect(Math.abs(arc.sweepAngle)).toBeCloseTo(Math.PI, 12);
         expect(mesh.vertices.size).toBe(2);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Draw Arc']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Arc']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -96,7 +96,7 @@ describe('drawTwoPointArc', () => {
         expect(arc.radius).toBeCloseTo(1, 12);
         expect(arc.center.distanceTo(new Vector3(1, 0, 0))).toBeLessThan(1e-12);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Draw 2-Point Arc']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw 2-Point Arc']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -119,7 +119,7 @@ describe('drawCenterRadiusArc', () => {
         mesh.makeEdgeVertex(c, new Vector3(2, 0, 0));
         mesh.makeEdgeVertex(c, new Vector3(0, 2, 0));
         const before = json(mesh);
-        const r = await drawCenterRadiusArc(ctx, { center: [0, 0, 0], start: [2, 0, 0], normal: [0, 0, 1], sweep: Math.PI / 2 });
+        const r = await drawCenterRadiusArc(ctx, { center: [0, 0, 0], start: [2, 0, 0], normal: [0, 0, 1], sweepDegrees: 90 });
         expect(r.ok).toBe(true);
         const arc = arcOf(mesh, r.value!.edgeIds[0]);
         expect(arc.radius).toBeCloseTo(2, 12);
@@ -127,7 +127,7 @@ describe('drawCenterRadiusArc', () => {
         expect(mesh.vertices.size).toBe(3);
         expect(mesh.faces.size).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Draw Center-Radius Arc']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Center-Radius Arc']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -136,10 +136,10 @@ describe('drawCenterRadiusArc', () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
         const run = (p: Partial<Parameters<typeof drawCenterRadiusArc>[1]>) =>
-            drawCenterRadiusArc(ctx, { center: [0, 0, 0], start: [1, 0, 0], normal: [0, 0, 1], sweep: 1, ...p });
+            drawCenterRadiusArc(ctx, { center: [0, 0, 0], start: [1, 0, 0], normal: [0, 0, 1], sweepDegrees: 60, ...p });
         expect((await run({ start: [1, 0, 1] })).error?.code).toBe('start-off-plane');
-        expect((await run({ sweep: 0 })).error?.code).toBe('zero-sweep');
-        expect((await run({ sweep: 2 * Math.PI })).error?.code).toBe('full-turn');
+        expect((await run({ sweepDegrees: 0 })).error?.code).toBe('zero-sweep');
+        expect((await run({ sweepDegrees: 360 })).error?.code).toBe('full-turn');
         expect((await run({ start: [0, 0, 0] })).error?.code).toBe('zero-radius');
         expect((await run({ normal: [0, 0, 0] })).error?.code).toBe('zero-normal');
         expect(json(mesh)).toBe(before);
@@ -178,7 +178,7 @@ describe('Center-Radius Arc — the zero radius follows the model\'s weld (plan 
         expect(centerRadiusArc(center, at(3e-9), new Vector3(0, 0, 1), 1)).not.toBeNull();
         expect(centerRadiusArc(center, at(0.5e-9), new Vector3(0, 0, 1), 1)).toBeNull();
         const { ctx } = doc();
-        const r = await drawCenterRadiusArc(ctx, { center: center.toArray(), start: at(0.5e-9).toArray(), normal: [0, 0, 1], sweep: 1 });
+        const r = await drawCenterRadiusArc(ctx, { center: center.toArray(), start: at(0.5e-9).toArray(), normal: [0, 0, 1], sweepDegrees: 60 });
         expect(r.error?.code).toBe('zero-radius');
     });
 });

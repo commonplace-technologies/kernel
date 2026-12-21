@@ -151,7 +151,7 @@ const box = (s: number, min: [number, number, number], max: [number, number, num
 function stepCase(file: string): Make {
     return async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync(join(__dirname, `ExactBoolean.${file}.step`))));
-        if (!read.ok) throw new Error(`the file did not read: ${read.code}`);
+        if (!read.ok) throw new Error(`the file did not read: ${read.error.code}`);
         const solids = read.bodies.filter((x) => !x.open).map((x) => meshOf(x.model));
         if (solids.length !== 2) throw new Error(`${solids.length} solids`);
         return [solids[0], solids[1]];

@@ -96,10 +96,11 @@ try {
 
     const consumer = `
 import {
-    Model, loadKernel, draw, validate, isMeshClosed, toleranceContext, setMeshPostconditionGate,
+    Model, loadKernel, draw, validate, isMeshClosed, toleranceContext,
     subtract, move, develop, offset, decomposeNurbsSurfaceToRationalBezierPatches, query, tessellate,
-    saveModel, loadModel, undo, redo, Matrix4,
+    saveModel, loadModel, undo, redo,
 } from '${manifest.name}';
+import { Matrix4 } from '${manifest.name}/math';
 import { Model as CoreModel } from '${manifest.name}/core';
 import { checkMaterialBuild, sheetStockFromMaterial, validateMaterialLibrary } from '${manifest.name}/fabrication';
 import plywood from '${manifest.name}/materials/plywood.json' with { type: 'json' };
@@ -113,9 +114,8 @@ import { alignmentFromDesign } from '${civilManifest.name}';
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
 await loadKernel();
-setMeshPostconditionGate(true);
 /** @type {(x: number, size: number) => Parameters<typeof draw.cuboid>[1]} */
-const box = (x, size) => ({ base: { shape: 'rectangle', corners: [[x, 0, 0], [x + size, 0, 0], [x + size, size, 0], [x, size, 0]] }, height: size });
+const box = (x, size) => ({ base: { kind: 'rectangle', corners: [[x, 0, 0], [x + size, 0, 0], [x + size, size, 0], [x, size, 0]] }, height: size });
 /** @type {(m: Model) => number} */
 const volume = (m) => query(m).massProperties()?.volume ?? NaN;
 
@@ -126,7 +126,7 @@ const made = await draw.cuboid(model, box(0, 2));
 check(made.ok && faces() === 6, 'draw.cuboid made ' + faces() + ' faces');
 check(undo(model) && faces() === 0, 'undo left faces');
 check(redo(model) && faces() === 6, 'redo did not bring the box back');
-const refused = await draw.cuboid(model, { base: { shape: 'rectangle', corners: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, height: 1 });
+const refused = await draw.cuboid(model, { base: { kind: 'rectangle', corners: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, height: 1 });
 check(!refused.ok && typeof refused.error?.code === 'string' && faces() === 6, 'a degenerate box was not refused with a code');
 
 // A model made from one entry is the model another entry asks for: the
@@ -166,7 +166,7 @@ check(undo(model) && Math.abs(volume(model) - 8) < 1e-9, 'undo did not take the 
 
 // A developable face from a rail, in its own model.
 const sheet = new Model();
-const developed = await develop(sheet, { rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } });
+const developed = await develop(sheet, { kind: 'rail', rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]], family: { kind: 'cylindrical', offset: [0, 0, 2] } });
 check(developed.ok && query(sheet).counts().faceCount === 1 && validate(sheet).ok, 'develop did not make one valid face');
 
 // Materials as data: a starter library the package ships, read and checked
@@ -189,7 +189,7 @@ check(typeof decomposeNurbsSurfaceToRationalBezierPatches === 'function', 'exper
 const file = writeStep([{ model }], { name: 'box', units: 'mm', timestamp: new Date(0) });
 check(file.ok && file.ledger.every((e) => e.stage === 'write' && e.effect === 'kept'), 'writeStep wrote the box inexactly: ' + JSON.stringify(file.ledger));
 const back = await readStep(new TextEncoder().encode(file.text));
-if (!back.ok) throw new Error('readStep refused its own file: ' + back.message);
+if (!back.ok) throw new Error('readStep refused its own file: ' + back.error.message);
 check(back.unit === 'mm' && back.bodies.length === 1, 'readStep read ' + back.bodies.length + ' bodies in ' + back.unit);
 const part = back.bodies[0].model;
 check(part instanceof Model, 'the STEP package runs on a second copy of the kernel');
@@ -199,7 +199,7 @@ check(partTop, 'the part read back has no top face');
 const grown = await offset(part, { mode: 'push', faceIds: [partTop.faceId], distance: 1 });
 check(grown.ok && Math.abs(volume(part) - 12) < 1e-9, 'offset on the part read back left volume ' + volume(part));
 const unread = await readStep(new TextEncoder().encode('not a STEP file'));
-check(!unread.ok && unread.code === 'unreadable', 'a file that is not STEP was not refused as unreadable');
+check(!unread.ok && unread.error.code === 'unreadable', 'a file that is not STEP was not refused as unreadable');
 
 const bounds = query(model).bounds();
 check(bounds !== null && Math.abs(bounds.max[2] - bounds.min[2] - 2) < 1e-9, 'the bounds have the wrong height');
@@ -243,7 +243,7 @@ const square = JSON.stringify({
 const foldRead = await readFold(square);
 check(foldRead.ok && query(foldRead.model).faceIds().length === 2, 'readFold did not read the square as two faces');
 const foldWritten = writeFold(foldRead.model, { units: 'mm' });
-check(foldWritten.ok, 'writeFold refused the square: ' + (foldWritten.ok ? '' : foldWritten.message));
+check(foldWritten.ok, 'writeFold refused the square: ' + (foldWritten.ok ? '' : foldWritten.error.message));
 const foldBack = JSON.parse(foldWritten.text);
 check(foldBack.edges_assignment.filter((/** @type {string} */ a) => a === 'V').length === 1 && foldBack.edges_foldAngle.includes(90), 'the valley crease did not come back');
 check((await readFold(foldWritten.text)).ok, 'readFold refused what writeFold wrote');
@@ -279,7 +279,7 @@ const dxfRead = await readDxf(dxfWritten.text);
 check(dxfRead.ok && dxfRead.version === 'AC1015' && dxfRead.drawing.entities.length === 2, 'readDxf did not read what writeDxf wrote');
 const dxfModel = new Model();
 const dxfDrawn = await drawDxf(dxfModel, dxfRead.drawing);
-check(dxfDrawn.drawn === 2 && query(dxfModel).counts().faceCount === 2, 'drawDxf did not draw the square and its hole');
+check(dxfDrawn.drawnCount === 2 && query(dxfModel).counts().faceCount === 2, 'drawDxf did not draw the square and its hole');
 console.log('kernel-package-smoke: a DXF written, read and drawn through', '${dxfManifest.name}');
 
 // Civil: a straight and a quarter circle of radius 100, its end, a station and a point's offset.
@@ -423,13 +423,14 @@ console.log('kernel-package-smoke: an alignment evaluated and a point located th
     if (existsSync(join(ROOT, 'node_modules/@types/three'))) link('@types/three', join(ROOT, 'node_modules/@types/three'));
     writeFileSync(join(project, 'adapter.mjs'), `
 import * as THREE from 'three';
-import { Model, Vector3, draw, loadKernel, move, tessellate } from '${manifest.name}';
+import { Model, draw, loadKernel, move, tessellate } from '${manifest.name}';
+import { Vector3 } from '${manifest.name}/math';
 import { facesToBufferGeometry, edgesToBufferGeometry, toThreeVector3, toThreeMatrix4 } from '${manifest.name}/three';
 /** @type {(ok: unknown, what: string) => asserts ok} */
 const check = (ok, what) => { if (!ok) throw new Error(what); };
 await loadKernel();
 const model = new Model();
-await draw.cuboid(model, { base: { shape: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
+await draw.cuboid(model, { base: { kind: 'rectangle', corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] }, height: 1 });
 // three's own values go in as they are.
 const moved = await move(model, { matrix: new THREE.Matrix4().makeTranslation(0, 0, 2) });
 check(moved.ok, 'a three.js Matrix4 did not move the box');

@@ -1192,14 +1192,14 @@ describe('HalfEdgeMesh', () => {
 
         it('getBoundingBox on empty mesh returns null', () => {
             const mesh = new HalfEdgeMesh();
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
             expect(bb).toBeNull();
         });
 
         it('getBoundingBox on single vertex returns correct point', () => {
             const mesh = new HalfEdgeMesh();
             mesh.addVertex(new Vector3(3, 4, 5));
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
 
             expect(bb).not.toBeNull();
             expect(bb!.min.x).toBeCloseTo(3);
@@ -1212,7 +1212,7 @@ describe('HalfEdgeMesh', () => {
 
         it('getBoundingBox on quad returns correct min/max', () => {
             const { mesh } = makeQuad(); // vertices at (0,0,0), (1,0,0), (1,1,0), (0,1,0)
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
 
             expect(bb).not.toBeNull();
             expect(bb!.min.x).toBeCloseTo(0);
@@ -1223,22 +1223,22 @@ describe('HalfEdgeMesh', () => {
             expect(bb!.max.z).toBeCloseTo(0);
         });
 
-        it('getBoundingBox getCenter returns midpoint', () => {
+        it('boundingBox center returns midpoint', () => {
             const { mesh } = makeQuad();
-            const bb = mesh.getBoundingBox()!;
+            const bb = mesh.boundingBox()!;
             const center = new Vector3();
-            bb.getCenter(center);
+            bb.center(center);
 
             expect(center.x).toBeCloseTo(0.5);
             expect(center.y).toBeCloseTo(0.5);
             expect(center.z).toBeCloseTo(0);
         });
 
-        it('getBoundingBox getSize returns dimensions', () => {
+        it('boundingBox size returns dimensions', () => {
             const { mesh } = makeQuad();
-            const bb = mesh.getBoundingBox()!;
+            const bb = mesh.boundingBox()!;
             const size = new Vector3();
-            bb.getSize(size);
+            bb.size(size);
 
             expect(size.x).toBeCloseTo(1);
             expect(size.y).toBeCloseTo(1);

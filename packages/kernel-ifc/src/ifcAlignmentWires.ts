@@ -11,6 +11,7 @@
  * @internal
  */
 import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
+import { headingRadians } from '@commonplace-technologies/kernel/step-support';
 import type { AlignmentCurve } from './ifcAlignmentCurve';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { hypot2, hypot3, say, sentences } from '@commonplace-technologies/kernel/step-support';
@@ -85,7 +86,7 @@ function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPi
             if (s.parentKind === 'line') { path.push({ from, to }); continue; }
             if (s.parentKind === 'circle' && a.curvature !== 0) {
                 const r = 1 / a.curvature;
-                const center: V3 = [a.point[0] - Math.sin(a.heading) * r, a.point[1] + Math.cos(a.heading) * r, 0];
+                const center: V3 = [a.point[0] - Math.sin(headingRadians(a)) * r, a.point[1] + Math.cos(headingRadians(a)) * r, 0];
                 path.push({ from, to, arc: { center, normal: [0, 0, Math.sign(r)], sweep: piece.length / Math.abs(r) } });
                 continue;
             }

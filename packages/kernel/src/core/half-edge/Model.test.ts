@@ -18,7 +18,7 @@ import { kernelQuery } from './KernelQuery';
 import { loadMesh, saveMesh } from './MeshDocument';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 
-const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
+const base = { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 
 describe('Model', () => {
     it('is edited, read, measured and saved as the mesh it hides is', async () => {
@@ -45,7 +45,7 @@ describe('Model', () => {
         await draw.cuboid(meshVerbContext(model), { base, height: 2.5 });
         const cutter = new Model();
         await draw.cuboid(meshVerbContext(cutter), {
-            base: { shape: 'rectangle', corners: [[1, 1, 1], [3, 1, 1], [3, 2, 1], [1, 2, 1]] },
+            base: { kind: 'rectangle', corners: [[1, 1, 1], [3, 1, 1], [3, 2, 1], [1, 2, 1]] },
             height: 5,
         });
         const cut = await subtract(meshVerbContext(model), { other: cutter });
@@ -75,7 +75,7 @@ describe('Model', () => {
         expect(copy).toBeInstanceOf(Model);
         expect(kernelQuery(copy).faceIds().sort()).toEqual(kernelQuery(model).faceIds().sort());
         await draw.cuboid(meshVerbContext(copy), {
-            base: { shape: 'rectangle', corners: [[10, 0, 0], [11, 0, 0], [11, 1, 0], [10, 1, 0]] },
+            base: { kind: 'rectangle', corners: [[10, 0, 0], [11, 0, 0], [11, 1, 0], [10, 1, 0]] },
             height: 1,
         });
         expect(kernelQuery(copy).counts().faceCount).toBe(12);

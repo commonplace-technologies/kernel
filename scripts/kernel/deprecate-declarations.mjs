@@ -52,7 +52,7 @@ function exportsOf(typesDir, file) {
 }
 
 /** Re-declare each of `names` as a deprecated alias in the entry declaration `file`. */
-function deprecateExports(typesDir, file, reexported, groups, removal) {
+function deprecateExports(typesDir, file, reexported, groups) {
     const abs = join(typesDir, file);
     const { out: kinds, sf } = exportsOf(typesDir, file);
     let text = readFileSync(abs, 'utf8');
@@ -81,7 +81,7 @@ function deprecateExports(typesDir, file, reexported, groups, removal) {
         const from = moduleOf.get(name);
         if (!kind || !from) throw new Error(`deprecate-declarations: ${file} does not export "${name}"`);
         const alias = `__deprecated_${name}`;
-        const doc = `/** @deprecated ${note(group, group.removal ?? removal)} */`;
+        const doc = `/** @deprecated ${note(group, group.removal)} */`;
         lines.push(`import ${kind.value ? '' : 'type '}{ ${name} as ${alias} } from '${from}';`);
         if (kind.value) lines.push(doc, `export declare const ${name}: typeof ${alias};`);
         if (kind.type) {
@@ -93,42 +93,26 @@ function deprecateExports(typesDir, file, reexported, groups, removal) {
     writeFileSync(abs, `${text.trimEnd()}\n${lines.join('\n')}\n`);
 }
 
-/** Tag every public member of `className` in `file` but those in `keep`. */
-function deprecateMembers(typesDir, file, className, keep, message) {
+/** Drop every public member of `className` in `file` but those in `keep`, with its doc comment. */
+function stripMembers(typesDir, file, className, keep) {
     const abs = join(typesDir, file);
     const text = readFileSync(abs, 'utf8');
     const sf = ts.createSourceFile(abs, text, ts.ScriptTarget.Latest, true);
-    const cls = sf.statements.find((s) => ts.isClassDeclaration(s) && s.name?.text === className);
-    if (!cls) throw new Error(`deprecate-declarations: ${file} declares no class ${className}`);
-    const edits = [];
-    let marked = 0;
+    const cls = sf.statements.find((s) => (ts.isClassDeclaration(s) || ts.isInterfaceDeclaration(s)) && s.name?.text === className);
+    if (!cls) throw new Error(`deprecate-declarations: ${file} declares no class or interface ${className}`);
+    const cuts = [];
     for (const m of cls.members) {
         const mods = ts.getModifiers?.(m) ?? [];
         if (mods.some((x) => x.kind === ts.SyntaxKind.PrivateKeyword || x.kind === ts.SyntaxKind.ProtectedKeyword)) continue;
         const name = ts.isConstructorDeclaration(m) ? 'constructor' : m.name ? m.name.getText(sf) : null;
         if (!name || name.startsWith('#') || keep.includes(name)) continue;
-        const start = m.getStart(sf);
-        const indent = /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', start) + 1, start))[0];
-        const docs = (ts.getLeadingCommentRanges(text, m.pos) ?? []).filter((r) => text.startsWith('/**', r.pos));
-        const last = docs[docs.length - 1];
-        if (!last) {
-            edits.push({ at: start, insert: `/** @deprecated ${message} */\n${indent}` });
-        } else {
-            const close = last.end - 2; // the comment's `*/`
-            if (text.slice(close, last.end) !== '*/') throw new Error(`deprecate-declarations: ${file}: ${name}'s comment does not end in */`);
-            const lineStart = text.lastIndexOf('\n', close) + 1;
-            if (/^\s*$/.test(text.slice(lineStart, close))) {
-                edits.push({ at: lineStart, insert: `${indent} * @deprecated ${message}\n` });
-            } else {
-                edits.push({ at: close, insert: `\n${indent} * @deprecated ${message}\n${indent} ` });
-            }
-        }
-        marked++;
+        // Its leading trivia (the line break before it, its doc comment) and itself.
+        cuts.push({ from: m.getFullStart(), to: m.getEnd() });
     }
     let out = text;
-    for (const e of edits.sort((a, b) => b.at - a.at)) out = out.slice(0, e.at) + e.insert + out.slice(e.at);
+    for (const c of cuts.sort((a, b) => b.from - a.from)) out = out.slice(0, c.from) + out.slice(c.to);
     writeFileSync(abs, out);
-    return marked;
+    return cuts.length;
 }
 
 export function deprecateDeclarations(typesDir) {
@@ -141,13 +125,11 @@ export function deprecateDeclarations(typesDir) {
     }
     let names = 0;
     for (const [file, { reexported, groups }] of byFile) {
-        deprecateExports(typesDir, file, reexported, groups, spec.removal);
+        deprecateExports(typesDir, file, reexported, groups);
         names += groups.reduce((n, g) => n + g.names.length, 0);
     }
     let members = 0;
-    for (const [className, m] of Object.entries(spec.members ?? {})) {
-        members += deprecateMembers(typesDir, m.file, className, m.keep, `${m.use} Leaves the package's published types in ${spec.removal}.`);
-    }
+    for (const [className, m] of Object.entries(spec.stripped ?? {})) members += stripMembers(typesDir, m.file, className, m.keep);
     return { names, members };
 }
 
@@ -155,5 +137,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const dir = process.argv[2];
     if (!dir) throw new Error('usage: deprecate-declarations.mjs <types dir>');
     const { names, members } = deprecateDeclarations(resolve(dir));
-    console.log(`deprecate-declarations: ${names} names and ${members} members marked`);
+    console.log(`deprecate-declarations: ${names} names marked, ${members} members stripped`);
 }

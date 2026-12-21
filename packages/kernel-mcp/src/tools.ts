@@ -647,7 +647,7 @@ export function buildTools(session: Session): ToolDefinition[] {
                     z.object({ kind: z.literal('conic'), apex: vec3.describe('The point every ruling passes through.'), scale: z.number().describe('Scale about the apex taking the rail to its partner; not 0 or 1.') }),
                 ]).describe('How the rulings run: cylindrical (all parallel) or conic (all through one apex).'),
             }),
-            run: ({ model, rail, family }) => runVerb(session, 'Develop', model, true, (ctx, dry) => develop(ctx, { rail: controlsOf(rail), family }, dry)),
+            run: ({ model, rail, family }) => runVerb(session, 'Develop', model, true, (ctx, dry) => develop(ctx, { kind: 'rail', rail: controlsOf(rail), family }, dry)),
         }),
         defineTool({
             name: 'fillet',
@@ -662,8 +662,8 @@ export function buildTools(session: Session): ToolDefinition[] {
                 radius: z.number().positive().describe('The radius of the round, in scene units.'),
             }),
             run: ({ model, edgeId, firstEdgeId, secondEdgeId, radius }) => {
-                if (edgeId) return runVerb(session, 'Fillet', model, false, (ctx, dry) => fillet(ctx, { edgeId, radius }, dry));
-                if (firstEdgeId && secondEdgeId) return runVerb(session, 'Fillet', model, false, (ctx, dry) => fillet(ctx, { firstEdgeId, secondEdgeId, radius }, dry));
+                if (edgeId) return runVerb(session, 'Fillet', model, false, (ctx, dry) => fillet(ctx, { kind: 'edge', edgeId, radius }, dry));
+                if (firstEdgeId && secondEdgeId) return runVerb(session, 'Fillet', model, false, (ctx, dry) => fillet(ctx, { kind: 'corner', firstEdgeId, secondEdgeId, radius }, dry));
                 return Promise.resolve(errorResult('Give edgeId, or firstEdgeId and secondEdgeId.', {
                     code: 'invalid-operands', message: 'Give edgeId, or firstEdgeId and secondEdgeId.', kind: 'operands',
                 }));
@@ -674,7 +674,7 @@ export function buildTools(session: Session): ToolDefinition[] {
             title: 'Fill an opening',
             description: 'Fill a closed loop of edges with a face (e.g. after erasing a face, or across a loop of drawn curves).',
             input: z.object({ model: existingModel, edgeIds: z.array(id).min(1).describe('The edges of one closed loop, any order.') }),
-            run: ({ model, edgeIds }) => runVerb(session, 'Patch', model, false, (ctx, dry) => patch(ctx, { edgeIds }, dry)),
+            run: ({ model, edgeIds }) => runVerb(session, 'Patch', model, false, (ctx, dry) => patch(ctx, { kind: 'frame', edgeIds }, dry)),
         }),
         defineTool({
             name: 'erase',

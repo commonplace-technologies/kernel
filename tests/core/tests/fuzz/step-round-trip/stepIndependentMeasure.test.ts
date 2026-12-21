@@ -145,7 +145,7 @@ describe.skipIf(!MASS)('STEP export measured independently (brep-bench mass)', (
     it.each(panels)('a $name paper panel, pushed and windowed', async ({ rail, family }) => {
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
-        const made = await develop(ctx, { rail, family });
+        const made = await develop(ctx, { kind: 'rail', rail, family });
         expect(made.ok, JSON.stringify(made).slice(0, 300)).toBe(true);
         const faceId = (made as { value?: { faceId: string } }).value!.faceId;
         const pushed = await offset(ctx, { mode: 'push', faceIds: [faceId], distance: 0.05 });
@@ -155,7 +155,7 @@ describe.skipIf(!MASS)('STEP export measured independently (brep-bench mass)', (
         }
         const cutter = new HalfEdgeMesh();
         await draw.cuboid(meshVerbContext(cutter), {
-            base: { shape: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
+            base: { kind: 'rectangle', corners: [[1.2, -1, 0.6], [1.8, -1, 0.6], [1.8, 2, 0.6], [1.2, 2, 0.6]] },
             height: 0.8,
         });
         const cut = await subtract(ctx, { other: cutter });

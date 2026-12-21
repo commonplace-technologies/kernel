@@ -49,7 +49,7 @@ it('a fold that stopped at contact, folded again, stops there: the panel resting
     // held still when this case was found, so the sheet stands where it did.
     const ground = (k: number) => kernelQuery(mesh)!.faceIds()[k];
     // Fold one crease shut, its panels bending (the fuzzer's minimal case).
-    const shut = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: crease(17), degrees: 180 }], followMarks: false, bend: true, groundFaceId: ground(8) });
+    const shut = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: crease(17), degrees: 180 }], groundFaceId: ground(8) }, { followMarks: false, bend: true });
     expect(shut.ok && shut.value!.outcome).toBe('reached');
     const flatContact = new PanelContact(sheet());
     // Then another until a panel comes to rest on one beside it. (Driven
@@ -58,13 +58,13 @@ it('a fold that stopped at contact, folded again, stops there: the panel resting
     // as its stored steps say, and the panel met that layer on the wrong
     // side.)
     const edge = crease(62);
-    const rest = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: edge, degrees: -90 }], followMarks: false, groundFaceId: ground(2) });
+    const rest = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: edge, degrees: -90 }], groundFaceId: ground(2) }, { followMarks: false });
     expect(rest.ok && rest.value!.outcome).toBe('contact');
     // Read back, it is not through itself...
     const resting = sheet();
     expect(new PanelContact(resting).penetrates(resting.positions)).toBe(false);
     // ...so folding on stops there, and nothing passes through.
-    const on = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: edge, degrees: -150 }], followMarks: false, groundFaceId: ground(5) });
+    const on = await fold(ctx, { faceIds: faceIds(), angles: [{ edgeId: edge, degrees: -150 }], groundFaceId: ground(5) }, { followMarks: false });
     if (on.ok) expect(on.value!.outcome).toBe('contact');
     else expect(on.error?.code).toBe('contact');
     const after = sheet();

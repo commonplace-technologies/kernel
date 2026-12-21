@@ -55,7 +55,7 @@ function holedTorus(windows: readonly [number, number, number, number][], mark: 
 
 async function built(bytes: Uint8Array): Promise<HalfEdgeMesh> {
     const r = await readStepBodies(bytes);
-    if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+    if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
     expect(r.stats.refused).toEqual({});
     // No shell came in as flat faces and facets.
     expect(r.ledger.find((e) => e.subject === 'shells' && e.effect === 'changed')).toBeUndefined();

@@ -45,9 +45,9 @@ export function makeTracedLineage(
  */
 export function activeAuthoringCamera(
     // Structural, not the scene graph: the kernel does not import the scene (ADR-037).
-    sceneGraph: { activeCamera?(): { id: string; persistence?: string } | undefined; getActiveCamera?(): { id: string; persistence?: string } | undefined } | null | undefined,
+    sceneGraph: { activeCamera?(): { id: string; persistence?: string } | undefined } | null | undefined,
 ): string {
-    const cam = sceneGraph?.activeCamera ? sceneGraph.activeCamera() : sceneGraph?.getActiveCamera?.();
+    const cam = sceneGraph?.activeCamera?.();
     return cam && cam.persistence === 'saved' ? cam.id : WORLD_AUTHORING_CAMERA;
 }
 

@@ -60,7 +60,7 @@ async function rollStrip(allowedStrain?: number) {
     const read = readFoldSheet(q, q.faceIds());
     if (!read.ok) throw new Error(read.reason);
     const angles = read.sheet.creases.map((c) => ({ edgeId: c.edgeId, degrees: -170 }));
-    const r = await fold(ctx, { faceIds: [...mesh.faces.keys()], angles, ...(allowedStrain ? { allowedStrain } : {}) });
+    const r = await fold(ctx, { faceIds: [...mesh.faces.keys()], angles }, allowedStrain ? { allowedStrain } : undefined);
     return { mesh, r };
 }
 
@@ -78,17 +78,17 @@ it('so does one folded with flex (allowedStrain), backed off along the states it
 
 it('the resting-contact miura stops clear (fold soak, restingContact)', async () => {
     const d = patternDoc({ kind: 'miura', nx: 3, ny: 3, shift: 0.4 });
-    const shut = await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(17), degrees: 180 }], followMarks: false, bend: true, groundFaceId: d.ground(8) });
+    const shut = await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(17), degrees: 180 }], groundFaceId: d.ground(8) }, { followMarks: false, bend: true });
     expect(shut.ok && shut.value!.outcome).toBe('reached');
-    const rest = await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(62), degrees: -90 }], followMarks: false, groundFaceId: d.ground(2) });
+    const rest = await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(62), degrees: -90 }], groundFaceId: d.ground(2) }, { followMarks: false });
     expect(rest.ok && rest.value!.outcome).toBe('contact');
     expect(checkFacesMeet(d.mesh)).toEqual([]);
 });
 
 it('a bent miura fold stopped at contact stops clear (fold soak 28 November, find a)', async () => {
     const d = patternDoc({ kind: 'miura', nx: 4, ny: 3, shift: 0.2 });
-    expect((await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(24), degrees: 14 }], followMarks: false, contact: 'stop', bend: false })).ok).toBe(true);
-    const r = await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(28), degrees: -66 }], followMarks: false, contact: 'stop', bend: true });
+    expect((await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(24), degrees: 14 }] }, { followMarks: false, contact: 'stop', bend: false })).ok).toBe(true);
+    const r = await fold(d.ctx, { faceIds: d.faceIds(), angles: [{ edgeId: d.crease(28), degrees: -66 }] }, { followMarks: false, contact: 'stop', bend: true });
     expect(r.ok && r.value!.outcome).toBe('contact');
     expect(checkFacesMeet(d.mesh)).toEqual([]);
 });

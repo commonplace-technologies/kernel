@@ -102,7 +102,7 @@ describe('MeshPostconditionGate', () => {
 
         // Rolled back byte-identically; never committed.
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
-        expect(cm.getUndoStackSize()).toBe(0);
+        expect(cm.undoCount()).toBe(0);
         expect(validateMesh(mesh)).toEqual([]);
         // The refusal channel fired with attribution.
         expect(refusals).toHaveLength(1);
@@ -119,7 +119,7 @@ describe('MeshPostconditionGate', () => {
             mesh.addVertex(new Vector3(5, 5, 0));
         }, 'Add Vertex'));
 
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
         expect(refusals).toHaveLength(0);
         expect(mesh.vertices.size).toBe(5);
     });
@@ -140,7 +140,7 @@ describe('MeshPostconditionGate', () => {
         // NOT refused — the violations pre-date the gesture (the
         // absolute-check design would have bricked the model here).
         expect(refusals).toHaveLength(0);
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
         expect(mesh.vertices.size).toBe(5);
     });
 
@@ -166,7 +166,7 @@ describe('MeshPostconditionGate', () => {
             expect(baselineErrors.has(v)).toBe(false);
         }
         // The undo stack still holds only the anchor commit.
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
     });
 
     it('out-of-band mutation (in-place load, no command) re-anchors the baseline — no serial false refusals', () => {
@@ -192,7 +192,7 @@ describe('MeshPostconditionGate', () => {
         }, 'Innocent After Load'));
 
         expect(refusals).toHaveLength(0);
-        expect(cm.getUndoStackSize()).toBe(2);
+        expect(cm.undoCount()).toBe(2);
     });
 
     it('undo and redo edges never refuse — they re-anchor the baseline', () => {
@@ -209,7 +209,7 @@ describe('MeshPostconditionGate', () => {
         cm.redo();
         expect(refusals).toHaveLength(0);
         expect(mesh.vertices.size).toBe(5);
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
     });
 
     it('the snapshot cache survives a refusal — the next clean command commits correctly', () => {
@@ -221,7 +221,7 @@ describe('MeshPostconditionGate', () => {
             mesh.addVertex(new Vector3(7, 7, 0));
         }, 'Clean After Refusal'));
 
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
         expect(mesh.vertices.size).toBe(5);
         expect(validateMesh(mesh)).toEqual([]);
 
@@ -239,7 +239,7 @@ describe('MeshPostconditionGate', () => {
         cm.execute(new SnapshotCommand(mesh, () => corruptOneLoopEdge(mesh), 'Corrupting Gesture'));
 
         expect(refusals).toHaveLength(0);
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
         expect(validateMesh(mesh).length).toBeGreaterThan(0);
     });
 
@@ -260,7 +260,7 @@ describe('MeshPostconditionGate', () => {
         cm.execute(new SnapshotCommand(mesh, () => corruptOneLoopEdge(mesh), 'Large-Model Gesture'));
 
         expect(refusals).toHaveLength(0);
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
     });
 
     describe('scoped checks: a mesh too large to check whole stays armed', () => {
@@ -279,7 +279,7 @@ describe('MeshPostconditionGate', () => {
             const before = JSON.stringify(mesh.toJSON());
             cm.execute(new SnapshotCommand(mesh, () => corruptOneLoopEdge(mesh), 'Large-Model Gesture'));
             expect(refusals).toHaveLength(1);
-            expect(cm.getUndoStackSize()).toBe(0);
+            expect(cm.undoCount()).toBe(0);
             expect(JSON.stringify(mesh.toJSON())).toBe(before);
             expect(getMeshPostconditionStatus(mesh)).toEqual({ armed: true, reason: null });
         });
@@ -310,7 +310,7 @@ describe('MeshPostconditionGate', () => {
             const ok = cm.execute(new SnapshotCommand(mesh, () => { h.vertex.position.x += 0.001; }, 'Nudge'));
             expect(ok, JSON.stringify([refusals, JSON.stringify(cm.lastRefusal()), pre, validateMesh(mesh)])).toBe(true);
             expect(refusals).toHaveLength(0);
-            expect(cm.getUndoStackSize()).toBe(1);
+            expect(cm.undoCount()).toBe(1);
     });
     });
 
@@ -496,7 +496,7 @@ describe('MeshPostconditionGate', () => {
             const cm = new MeshHistory();
             delta = POSTCONDITION_BUDGET_MS * BUDGET_HARD_OVERAGE + 1;
             expect(() => cleanGesture(cm, mesh, 1)).not.toThrow();
-            expect(cm.getUndoStackSize()).toBe(1);
+            expect(cm.undoCount()).toBe(1);
         });
 
         it('status reports why the net is off — including the kill switch', () => {

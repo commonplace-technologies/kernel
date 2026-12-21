@@ -599,7 +599,7 @@ describe('EdgeCurve — F5b-kernel admission (BezierGeneral + RationalBezierGene
             const v2 = mesh.addVertex(new Vector3(4, 0, 0));
             const curve = makeBezierGeneralDegree4();
             mesh.makeBezierGeneralEdge(v1, v2, curve);
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
             expect(bb).not.toBeNull();
             expect(bb!.max.y).toBeGreaterThanOrEqual(3 - 1e-12);
             // ymin should pick up the y=-1 control too.
@@ -612,7 +612,7 @@ describe('EdgeCurve — F5b-kernel admission (BezierGeneral + RationalBezierGene
             const v2 = mesh.addVertex(new Vector3(4, 0, 0));
             const curve = makeRationalBezierGeneralDegree4();
             mesh.makeRationalBezierGeneralEdge(v1, v2, curve);
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
             expect(bb).not.toBeNull();
             expect(bb!.max.y).toBeGreaterThanOrEqual(3 - 1e-12);
             expect(bb!.min.y).toBeLessThanOrEqual(-1 + 1e-12);

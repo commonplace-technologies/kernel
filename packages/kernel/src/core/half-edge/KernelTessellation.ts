@@ -61,7 +61,6 @@ import { developedArcImplOrNull } from './DevelopedArcCore';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { OWN_SIZE_DEVIATION, displayDeviationRule, quantizedLinear, type ChordDeviation } from './RenderDeviation';
-import { withDeprecatedNames } from '../deprecatedNames';
 import { forgetKeptDrawings } from './SamplerTape';
 
 /**
@@ -134,8 +133,6 @@ export interface FaceTriangles {
     readonly rulingKFull?: readonly number[];
     /** A ruled strip in curvature mode: its columns. */
     readonly rulingQuadCount?: number;
-    /** The earlier name of `rulingQuadCount`, kept until 0.2.0. @deprecated Use `rulingQuadCount`. */
-    readonly rulingNumQuads?: number;
     /** A ruled strip cut into rows (a face that twists): its rows. */
     readonly rulingRows?: number;
     /** A ruled strip in curvature mode: each ruling as two points, `x, y, z` each. */
@@ -572,7 +569,7 @@ class HalfEdgeTessellation implements KernelTessellation {
             rulings: sinks.rulingPositions.length > 0 ? toF64(sinks.rulingPositions) : null,
         };
         if (ctx.rulingKFull !== undefined) record.rulingKFull = ctx.rulingKFull;
-        if (ctx.rulingNumQuads !== undefined) withDeprecatedNames(Object.assign(record, { rulingQuadCount: ctx.rulingNumQuads }), { rulingNumQuads: 'rulingQuadCount' });
+        if (ctx.rulingNumQuads !== undefined) record.rulingQuadCount = ctx.rulingNumQuads;
         if (ctx.rulingRows !== undefined) record.rulingRows = ctx.rulingRows;
         Object.freeze(attrs);
         Object.freeze(ids);

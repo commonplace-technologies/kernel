@@ -63,12 +63,12 @@ describe('flipGrain', () => {
         const { ctx, mesh, faces } = doc();
         const before = json(mesh);
         const grainBefore = grain(mesh);
-        const r = await flipGrain(ctx, { faceIds: [faces[0].id, faces[2].id] });
+        const r = await flipGrain(ctx, { kind: 'flip', faceIds: [faces[0].id, faces[2].id] });
         expect(r.ok).toBe(true);
         expect(r.value).toEqual({ kind: 'flip', flippedFaceCount: 2 });
         expect(grain(mesh)).not.toBe(grainBefore);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Flip Grain']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Flip Grain']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -77,7 +77,7 @@ describe('flipGrain', () => {
     it('ids that are not ruled quads: refused `nothing-to-flip`, nothing changed', async () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
-        const r = await flipGrain(ctx, { faceIds: ['no-such-face', [...mesh.halfEdges.keys()][0]] });
+        const r = await flipGrain(ctx, { kind: 'flip', faceIds: ['no-such-face', [...mesh.halfEdges.keys()][0]] });
         expect(r.ok).toBe(false);
         expect(r.error).toEqual({ code: 'nothing-to-flip', message: FLIP_GRAIN_REASON, kind: 'geometry' });
         expect(json(mesh)).toBe(before);
@@ -89,12 +89,12 @@ describe('propagateGrain', () => {
     it('turns the quads beside the seed to follow its grain, in one undo step', async () => {
         const { ctx, mesh, faces } = doc();
         const before = json(mesh);
-        const r = await propagateGrain(ctx, { faceId: faces[1].id });
+        const r = await propagateGrain(ctx, { kind: 'propagate', faceId: faces[1].id });
         expect(r.ok).toBe(true);
         expect(new Set(r.value?.flippedFaceIds)).toEqual(new Set([faces[0].id, faces[2].id]));
         expect(new Set(r.value?.propagatedFaceIds)).toEqual(new Set(faces.map((f) => f.id)));
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Propagate Grain']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Propagate Grain']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -102,16 +102,16 @@ describe('propagateGrain', () => {
     it('a seed that is not a face: refused `unknown-face`; run again on an aligned region: `nothing-to-flip`', async () => {
         const { ctx, mesh, faces } = doc();
         const before = json(mesh);
-        const missing = await propagateGrain(ctx, { faceId: 'no-such-face' });
+        const missing = await propagateGrain(ctx, { kind: 'propagate', faceId: 'no-such-face' });
         expect(missing.ok).toBe(false);
         expect(missing.error?.code).toBe('unknown-face');
         expect(json(mesh)).toBe(before);
-        expect((await propagateGrain(ctx, { faceId: faces[1].id })).ok).toBe(true);
+        expect((await propagateGrain(ctx, { kind: 'propagate', faceId: faces[1].id })).ok).toBe(true);
         const aligned = json(mesh);
-        const again = await propagateGrain(ctx, { faceId: faces[1].id });
+        const again = await propagateGrain(ctx, { kind: 'propagate', faceId: faces[1].id });
         expect(again.error?.code).toBe('nothing-to-flip');
         expect(json(mesh)).toBe(aligned);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Propagate Grain']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Propagate Grain']);
     });
 });
 
@@ -119,29 +119,29 @@ describe('rationalizeGrain', () => {
     it('holds the given faces and flips the rest into line, in one undo step', async () => {
         const { ctx, mesh, faces } = doc();
         const before = json(mesh);
-        const r = await rationalizeGrain(ctx, { heldFaceIds: [faces[1].id] });
+        const r = await rationalizeGrain(ctx, { kind: 'all', heldFaceIds: [faces[1].id] });
         expect(r.ok).toBe(true);
         expect(new Set(r.value?.flippedFaceIds)).toEqual(new Set([faces[0].id, faces[2].id]));
         expect(r.value?.heldFaceIds).toEqual([faces[1].id]);
         expect(r.notices).toHaveLength(1);
         expect(r.notices[0].message).toMatch(/^Rationalize Grain: flipped 2 of 3 faces \(1 held\)\. Misalignment across 2 shared edges/);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Rationalize Grain']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Rationalize Grain']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
 
     it('refuses `nothing-to-flip` once the grain flows, and `no-ruled-quads` on a mesh without any', async () => {
         const { ctx, mesh } = doc();
-        expect((await rationalizeGrain(ctx, {})).ok).toBe(true);
+        expect((await rationalizeGrain(ctx, { kind: 'all' })).ok).toBe(true);
         const settled = json(mesh);
-        const again = await rationalizeGrain(ctx, {});
+        const again = await rationalizeGrain(ctx, { kind: 'all' });
         expect(again.error).toEqual({ code: 'nothing-to-flip', message: RATIONALIZE_GRAIN_NOTHING, kind: 'geometry' });
         expect(json(mesh)).toBe(settled);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Rationalize Grain']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Rationalize Grain']);
 
         const empty = meshVerbContext(new HalfEdgeMesh());
-        const none = await rationalizeGrain(empty, {});
+        const none = await rationalizeGrain(empty, { kind: 'all' });
         expect(none.error).toEqual({ code: 'no-ruled-quads', message: RATIONALIZE_GRAIN_REASON, kind: 'geometry' });
         expect(empty.commandManager.canUndo()).toBe(false);
     });

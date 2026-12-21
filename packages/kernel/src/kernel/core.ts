@@ -8,3 +8,4 @@
 // needs it refuses with its `…-not-loaded` code (docs/kernel/LOADING.md).
 export * from '../api/kernel';
 export * from './experimental';
+export * from './loaders';

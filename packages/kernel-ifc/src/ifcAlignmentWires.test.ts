@@ -54,7 +54,7 @@ const segment = (n: number, at: string, dir: string, start: number, length: numb
 
 async function wire(bytes: Uint8Array) {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     expect(read.stats.alignments).toBe(1);
     const el = read.elements.find((e) => e.ifcClass === 'IfcAlignment')!;
