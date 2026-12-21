@@ -20,6 +20,7 @@ import type { SheetMaterial } from './SheetPlate';
 import { readModelObstacles } from './ModelObstacles';
 import { bendSheet } from './BendPanels';
 import { driveToState, foldStepsOn } from './FoldSequence';
+import { creaseOrderOf, type FoldLayerPair } from './StackOrder';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { LINEAR_REL } from '../math/ScaleRelativeTolerance';
 import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
@@ -53,6 +54,17 @@ export interface FoldPlanRequest {
      * makes them.
      */
     readonly whole?: boolean;
+    /**
+     * With a whole state: which faces end on top where it stacks panels,
+     * as pairs (`over` ends above `under`), or `'random'`, an order drawn
+     * from `seed`. The creases are then folded in turn, the one carrying
+     * each `under` before the one carrying its `over` (`StackOrder`);
+     * a state no such order reaches is refused, never reached the other
+     * way up.
+     */
+    readonly layers?: 'random' | readonly FoldLayerPair[];
+    /** With `layers: 'random'`: the seed its order is drawn from (default 0). */
+    readonly seed?: number;
     /**
      * Instead of angles, go to step `step` of the sheet's
      * stored fold sequence (`HalfEdge.foldSteps`; 0 is the sheet laid
@@ -133,6 +145,8 @@ export type FoldPlan<Solver = RigidFoldSolver> =
         readonly outcome: FoldDriveOutcome;
         /** With outcome `contact`: the faces that met where the fold stopped ({@link PanelContact.touchingFaceIds}). */
         readonly touchingFaceIds?: readonly string[];
+        /** With `layers`: the states the fold passed, each crease's angle (radians), to store as steps (`FoldDriveResult.via`). */
+        readonly via?: readonly Float64Array[];
     }
     | {
         readonly ok: false;
@@ -247,6 +261,10 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
     for (const { edgeId } of request.angles ?? []) {
         const canonical = q.edgeIdOf(edgeId);
         if (canonical === null || sheet.creaseByEdge.get(canonical) === undefined) return no('unknown-crease', notACrease(edgeId));
+    }
+    if (request.layers !== undefined) {
+        if (!request.whole) return no('nothing-to-fold', sentences(say('fold/nothing-to-fold#layers')));
+        if (request.layers !== 'random' && request.layers.some(({ over, under }) => !sheet.panelIds.includes(over) || !sheet.panelIds.includes(under))) return no('not-in-operand', sentences(say('fold/not-in-operand#layers')));
     }
     if (flexes(request.allowedStrain) && (request.bend || request.material || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
     let plates: PlateBodies | undefined;
@@ -427,6 +445,7 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
         solver.backOff(() => clearance.clearAt(solver.positions(), solver));
     };
     let outcome: FoldDriveOutcome;
+    let via: readonly Float64Array[] | undefined;
     if (request.angles) {
         const targets = new Map<number, number>();
         // Every edge named is a crease of the sheet (`foldOperands`).
@@ -441,8 +460,12 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
                 const posed = new RigidFoldSolver(sheet, { ground });
                 if (posed.pose(target) <= FOLD_STEP_ANGLE && contact.throughAt(posed.positions())) return withTouching(refuse('contact'), contact);
             }
-            outcome = driveToState(solver, targets).outcome;
-            if (outcome !== 'reached' && targets.size === sheet.creases.length) {
+            const order = request.layers === undefined ? undefined : creaseOrderOf(sheet, request.layers, request.seed);
+            const driven = driveToState(solver, targets, undefined, order);
+            outcome = driven.outcome;
+            via = driven.via;
+            // Unfolding from the state keeps no order: not with layers asked for.
+            if (outcome !== 'reached' && !order && targets.size === sheet.creases.length) {
                 const contactOf = request.contact === 'pass' ? null : () => new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
                 if (unfoldsFrom(q, sheet, ground, target, contactOf)) {
                     solver.pose(target);
@@ -470,7 +493,7 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
     if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
         return refuseStopped(outcome, contact);
     }
-    const plan: FoldPlan = { ok: true, sheet, solver, ground, outcome };
+    const plan: FoldPlan = { ok: true, sheet, solver, ground, outcome, ...(via?.length ? { via } : {}) };
     return outcome === 'contact' ? withTouching(plan, contact) : plan;
 }
 
@@ -522,13 +545,17 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
         return refuse('not-flexible', e instanceof RangeError ? e.message.replace('FlexFoldSolver: ', '') : String(e)) as FoldPlan<FlexFoldSolver>;
     }
     let outcome: FoldDriveOutcome;
+    let via: readonly Float64Array[] | undefined;
     if (request.angles) {
         const targets = new Map<number, number>();
         for (const { edgeId, degrees } of request.angles) targets.set(sheet.creaseByEdge.get(q.edgeIdOf(edgeId)!)!, (degrees * Math.PI) / 180);
         const prefer = request.whole || request.followMarks === false ? null : preferenceFromMarks(sheet);
         const drive = () => solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined);
         // A whole state that driving every crease at once does not reach is folded in turn, as a rigid one is ({@link driveToState}).
-        outcome = (request.whole ? driveToState(solver, targets, drive) : drive()).outcome;
+        const order = request.layers === undefined ? undefined : creaseOrderOf(sheet, request.layers, request.seed);
+        const driven = request.whole ? driveToState(solver, targets, drive, order) : drive();
+        outcome = driven.outcome;
+        via = driven.via;
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
     }
@@ -547,7 +574,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
         return refuseStopped(outcome, contact, slipMet()) as FoldPlan<FlexFoldSolver>;
     }
-    const plan: FoldPlan<FlexFoldSolver> = { ok: true, sheet, solver, ground, outcome };
+    const plan: FoldPlan<FlexFoldSolver> = { ok: true, sheet, solver, ground, outcome, ...(via?.length ? { via } : {}) };
     return outcome === 'contact' ? withTouching(plan, contact, slipMet()) : plan;
 }
 
