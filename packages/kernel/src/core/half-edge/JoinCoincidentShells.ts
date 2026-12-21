@@ -10,6 +10,7 @@ import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { radialEdgeOpsOrNull } from './RadialRingCore';
+import { joinScale } from './TouchBand';
 
 /** Every half-edge leaving `v`, read off the mesh (every fan). */
 function leaving(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
@@ -50,7 +51,7 @@ export function joinCoincidentShells(mesh: HalfEdgeMesh, along: ReadonlyArray<re
     if (along.length === 0) return true;
     const ops = radialEdgeOpsOrNull();
     if (!ops) return false;
-    const scaleOf = (p: Vector3) => Math.max(1, p.length());
+    const scaleOf = (p: Vector3) => joinScale(0, p);
     const onAlong = (p: Vector3): boolean => along.some(([a, b]) => onSegment(a, b, p, TOLERANCES.radialJoinRel * scaleOf(p)));
     for (let guard = 0; guard < 4 * mesh.vertices.size + 4; guard++) {
         const byPoint = new Map<string, Vertex[]>();
@@ -65,7 +66,7 @@ export function joinCoincidentShells(mesh: HalfEdgeMesh, along: ReadonlyArray<re
         if (groups.length === 0) return true;
         let joined = false;
         search: for (const g of groups) {
-            const scale = Math.max(1, g[0].position.length());
+            const scale = joinScale(0, g[0].position);
             for (let i = 0; i < g.length; i++) {
                 for (let j = 0; j < g.length; j++) {
                     if (i === j) continue;
