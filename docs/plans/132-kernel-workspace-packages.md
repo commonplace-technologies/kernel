@@ -48,7 +48,7 @@ of its numbers at zero:
 What the list already gives, and keeps giving without this plan:
 
 - A closed world. A member that imports a non-member, or an npm package its
-  list does not name, fails `src/core/kernelPackage.guard.test.ts`.
+  list does not name, fails `tests/core/kernelPackage.guard.test.ts`.
 - One shipped file per source module, and a `"sideEffects"` list a
   consumer's bundler can trust (W5).
 - Import code that several readers share ships once, in the kernel package
@@ -113,7 +113,7 @@ tests/             fuzz, corpus runs, cross-package scenarios and the Vitest
   `package.json` (name, version, `exports`, dependencies, `"sideEffects"`),
   a `tsconfig.json` with `composite` and project references, and `src/`.
   `tsc -b` type-checks the packages in dependency (topological) order.
-- **The inner tree is kept.** `src/core/half-edge/` becomes
+- **The inner tree is kept.** `packages/kernel/src/core/half-edge/` becomes
   `packages/kernel/src/core/half-edge/`. No import between two files of one
   package changes; only imports that cross a package line change, and they
   change to the package's name. Flattening the inner tree is a separate,
@@ -143,7 +143,7 @@ Each slice is one pull request, flat on `main`, behavior-preserving.
 | W1 | **No import cycles.** Ten cycles broken, each by moving the shared part to a module both sides import. Done 2026-11-27. | Done: 0 cycles |
 | W2 | **Portable tests.** Every test beside a member runs with the members alone. | Done: 0 held tests |
 | W3 | **Structural public types.** `Vec3Like` in public signatures; no `zod` in them. Since then the kernel's vectors are its own and `three` is an optional peer (ADR-132, amended 2026-12-09). | Done: 0 `three`, 0 `zod` |
-| W4 | **No DOM.** The kernel type-checks with `lib: ["ES2022"]` and the globals it declares in `src/kernel/host-globals.d.ts`. | Done: 0 DOM globals |
+| W4 | **No DOM.** The kernel type-checks with `lib: ["ES2022"]` and the globals it declares in `packages/kernel/src/kernel/host-globals.d.ts`. | Done: 0 DOM globals |
 | W5 | **No deep imports.** The packages beside the kernel import it through the generated `./step-support` entry; one file per source module; `"sideEffects"` lists the modules imported for what they register. | Done: 0 internal imports |
 | W6 | **Imports by name, in place.** Before any file moves, the packages beside the kernel import kernel names from `@commonplace-technologies/kernel/step-support`, which Vitest, the type-checks, the testbed and the API oracle resolve to the source entry as they already do for the other package names. The library build's rewrite plugin becomes a check that fails on a kernel file imported by path, and the guard fails the same way. Declarations still point tsc's spelled-out inferred types (`import("../core/…")`) at the entry. Built 2026-12-19 ([kernel pull 692](https://github.com/commonplace-technologies/kernel/pull/692)): 432 imports rewritten in 112 files. 109 imports in 42 test files keep their paths, because they use kernel names the entry does not carry; W7 places those tests. | Built packages identical (2,131 files); `check:kernel-package`, `check:api`, full suite, package smoke |
 | W7 | **The move.** One mechanical pull request, made by a move script kept in `scripts/` and re-runnable on any branch. It holds the table from today's folders and listed files to package folders and runs `git mv`; adds the root `workspaces`; writes each package's `package.json` (from what the build derives today), `tsconfig.json` and Vitest project; and rewrites path strings in scripts, configurations, CI workflows, `config/test-durations.json`, and Markdown (686 path references in 203 files). The public-text check refuses a reference to a file that does not exist, so a path the script misses fails CI instead of shipping. Landed on a day announced ahead; each open pull request is rebased by running the script on its branch. About 2 thread-days, most of it checking. | Built packages identical; full suite; every ratchet; package smoke bundled by Vite, by esbuild and unbundled; API surface unchanged; API reference site builds |

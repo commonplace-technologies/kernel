@@ -97,6 +97,6 @@ and the cap together on every field measured.
 
 ## In the code
 
-- `src/core/spatial/SpatialIndex.ts`, `src/core/half-edge/HalfEdgeMeshIO.ts` (`modelCellSize`)
-- `src/core/memory/CacheBudget.ts`, `src/core/math/FaceModelCache.ts`
-- `src/core/half-edge/EntityId.ts`
+- `packages/kernel/src/core/spatial/SpatialIndex.ts`, `packages/kernel/src/core/half-edge/HalfEdgeMeshIO.ts` (`modelCellSize`)
+- `packages/kernel/src/core/memory/CacheBudget.ts`, `packages/kernel/src/core/math/FaceModelCache.ts`
+- `packages/kernel/src/core/half-edge/EntityId.ts`
