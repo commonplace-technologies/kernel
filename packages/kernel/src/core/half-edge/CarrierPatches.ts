@@ -59,7 +59,10 @@ export interface PatchSurface {
     readonly rails: RailPairValue;
 }
 
-/** A point of a patch's unit domain. */
+/**
+ * A point of a patch's unit domain.
+ * @internal
+ */
 export type DomainPoint = readonly [number, number];
 
 /**
@@ -174,7 +177,10 @@ export function patchSpeed(s: PatchSurface, uv: DomainPoint, nu: number, nv: num
     return p.distanceTo(q) / SPEED_STEP;
 }
 
-/** The half-edges of a loop, in order. @internal */
+/**
+ * The half-edges of a loop, in order.
+ * @internal
+ */
 export function loopHalfEdges(start: HalfEdge | null): HalfEdge[] {
     const out: HalfEdge[] = [];
     let h = start;
@@ -186,7 +192,10 @@ export function loopHalfEdges(start: HalfEdge | null): HalfEdge[] {
     return out;
 }
 
-/** The points of a loop: corners, and samples of curved edges. @internal */
+/**
+ * The points of a loop: corners, and samples of curved edges.
+ * @internal
+ */
 export function loopPoints(start: HalfEdge | null): Vector3[] {
     const pts: Vector3[] = [];
     for (const h of loopHalfEdges(start)) pts.push(...edgePoints(h, h.curve.type === 'line' ? 0 : CURVED_EDGE_SAMPLES));
