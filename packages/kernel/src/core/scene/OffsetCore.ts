@@ -52,6 +52,7 @@ import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, type Off
 import { stateThicknessLoss } from './OffsetFaceSet';
 import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
+import { pushThroughItself } from './OffsetThroughItself';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
@@ -295,8 +296,18 @@ export function faceOffsetStep(
     const applied: FaceOffsetApplied = input.faceId && input.startState
         ? applyFaceOffset(mesh, { ...input, faceId: input.faceId }, env) : { applied: true, executed: false };
     if (!applied.applied) return { ...applied, committed: false };
+    const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
+    // Walls run through the solid's own side: the solid joined with (or cut by) the slab instead (#860).
+    const through = applied.executed && input.faceId && before
+        ? pushThroughItself(mesh, { ...input, faceId: input.faceId }, applied.top?.id ?? input.faceId, before, carver, applyFaceOffset)
+        : { kind: 'clear' as const };
+    if (through.kind === 'refused') {
+        refuse(env, through.code, through.message, through.detail);
+        return { ...applied, applied: false, committed: false };
+    }
+    if (through.kind === 'rebuilt') applied.top = through.top;
     // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads.
-    if (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), before).refused) {
+    if (through.kind === 'loading' || (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
         restoreStart(mesh, input.startState);
         refuse(env, 'offset.join-loading', sentences(say('offset.rail-sweep-loading')), '(the Boolean has not loaded)');
         return { ...applied, applied: false, committed: false };
