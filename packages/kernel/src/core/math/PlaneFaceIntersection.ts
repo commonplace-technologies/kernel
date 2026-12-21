@@ -94,9 +94,10 @@ import { TOLERANCES } from './KernelTolerances';
 import type { RailCurveValue } from './RailPairSurface';
 import {
     CURVE_SURFACE_TANGENT_SIN, arcCurve, arcParamOfAngle, bernsteinCurve, boxDiag, curvePlaneRoots, ellipseCurve,
-    type CurveEval, type QuadricOfRevolution, type SurfaceEval,
+    type Box3, type CurveEval, type QuadricOfRevolution, type SurfaceEval,
 } from './CurveSurfaceSolve';
 import { faceModel, splitStretch, toFrame, type FaceModel } from './CurveSurfaceIntersection';
+import { marchWindow } from './PlaneMarchWindow';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type Region } from './FaceTrimRegion';
 import { projectiveSectionEllipse } from './PlaneRailSection';
@@ -310,6 +311,8 @@ interface Ctx {
     d: number;
     tol: number;
     scale: number;
+    /** The flat face's box, a face × face solve's: only the section within it is wanted ({@link marchWindow}). */
+    within?: Box3;
 }
 
 function sinToNormal(surf: SurfaceEval, n: Vector3, u: number, v: number): number {
@@ -897,17 +900,14 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
 }
 
 function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
-    const surf = m.surf!;
+    const window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1]) : null, surf = window ?? m.surf!;
     const closed = surf.closedU;
     const W = (u: number) => (closed ? surf.u0 + wrap01((u - surf.u0) / (surf.u1 - surf.u0)) * (surf.u1 - surf.u0) : u);
     const f = (u: number, v: number) => cx.n.dot(surf.point(W(u), v)) - cx.d;
-    const grad = (u: number, v: number): [number, number] => {
-        const { su, sv } = surf.partials(W(u), v);
-        return [cx.n.dot(su), cx.n.dot(sv)];
-    };
+    const grad = (u: number, v: number): [number, number] => { const { su, sv } = surf.partials(W(u), v); return [cx.n.dot(su), cx.n.dot(sv)]; };
 
-    // The surface lies in the plane.
-    let flat = true;
+    // The surface lies in the plane (asked of the whole surface only: a window may lie in it where the rest does not).
+    let flat = !window;
     for (let i = 0; i <= 8 && flat; i++) {
         for (let j = 0; j <= 8 && flat; j++) {
             flat = Math.abs(f(surf.u0 + ((surf.u1 - surf.u0) * i) / 8, surf.v0 + ((surf.v1 - surf.v0) * j) / 8)) <= cx.tol;
@@ -964,7 +964,7 @@ function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
             if (crit && Math.abs(f(crit[0], crit[1])) <= cx.tol) curContacts.push(crit);
             continue;
         }
-        crossings ??= keptLoopPlaneCrossings(m, pointOf, cx.n, cx.d, (h, grid) => sampledRoots(h, 0, 1, cx.tol, 16, grid).roots.map((r) => r.t), cx.tol);
+        crossings ??= keptLoopPlaneCrossings(m, pointOf, cx.n, cx.d, (h, grid) => sampledRoots(h, 0, 1, cx.tol, 16, grid).roots.map((r) => r.t), cx.tol, window ?? undefined, m.gridSurf);
         curves.push(...marchRecords(m, cx, c, f, grad, W, certified, crossings));
     }
     for (const [u, v] of curContacts) {
@@ -1125,14 +1125,14 @@ export function intersectPlaneFaceModel(
     plane: PlaneInput,
     model: FaceModel,
     surfaceKind: Face['surface']['kind'],
-    tolIn?: number,
+    tolIn?: number, within?: Box3,
 ): PlaneFaceIntersection {
     const len = plane.normal.length();
     const finite = [plane.point.x, plane.point.y, plane.point.z].every(Number.isFinite);
     if (!(len > 0) || !Number.isFinite(len) || !finite) return { kind: 'refused', reason: 'degenerate-plane', message: sentences(say('degenerate-plane')) };
     const n = plane.normal.clone().divideScalar(len);
     const scale = Math.max(model.surf ? model.surf.scale : boxDiag(model.bounds), TINY);
-    const cx: Ctx = { n, d: n.dot(plane.point), tol: tolIn ?? INCIDENCE_REL * scale, scale };
+    const cx: Ctx = { n, d: n.dot(plane.point), tol: tolIn ?? INCIDENCE_REL * scale, scale, within };
     const res = solvePlaneFace(model, surfaceKind, cx);
     return res.kind === 'intersection' ? { ...res, curves: res.curves.filter((c) => !pointLike(c.point, cx.tol)) } : res;
 }

@@ -69,7 +69,7 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { flatFaceNormal } from './FaceRegion';
 import { faceSize, loopEdges, loopPoints, outlineDistance, segmentDistance } from './FaceOutlineMeasure';
 import { nestSheetGroup } from './SheetGroupNest';
-import { copyCandidates, faceMeasures, metPairs, shellLabels } from './CommitImprintMemo';
+import { copyCandidates, faceMeasures, metPairs, neighborReach, shellLabels } from './CommitImprintMemo';
 import { standsInside } from './StandsInside';
 import { writeRingFromThreading } from './VertexRing';
 import { weldCrossingWires } from './SharedLines';
@@ -459,11 +459,11 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
     // inside a face when it is cut may divide it once later cuts close a
     // ring round it (a sheet through a box).
     const crossings: IntersectAndImprintResult[] = [];
-    const { boxOf, normalOf, changed } = faceMeasures(mesh, faceBounds);
+    const { boxOf, normalOf, changed } = faceMeasures(mesh, faceBounds), reach = neighborReach(mesh, [...subjectFaces], new Set(subject.faceIds ?? []), r.vertices, boxOf);
     for (let guard = 0; queue.length > 0 && guard < 10_000; guard++) {
         const s = queue.shift()!;
         if (mesh.faces.get(s.id) !== s) continue;
-        const sb = boxOf(s);
+        const sb = reach.get(s) ?? boxOf(s);
         if (!sb) continue;
         const sv = vertexIdsOf(mesh, s);
         for (const o of facesNear(mesh, sb) ?? [...mesh.faces.values()]) {
@@ -515,7 +515,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
                 // go in the queue, each to meet the faces it has not met.
                 const divided = sPieces.length > 1;
                 if (divided) {
-                    for (const p of sPieces) { subjectFaces.add(p); queue.push(p); }
+                    for (const p of sPieces) { subjectFaces.add(p); queue.push(p); if (reach.has(s)) reach.set(p, reach.get(s)!); }
                 }
                 for (const n of res.notCut) note(report.notes, n.faceId, n.reason, n.message);
                 if (divided) break;

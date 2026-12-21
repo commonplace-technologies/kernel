@@ -6,7 +6,9 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { Box3 } from '../math/CurveSurfaceSolve';
-import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { loopEdges } from './FaceOutlineMeasure';
+import { paddedCurveBox } from './FaceBounds';
 import { flatFaceNormal } from './FaceRegion';
 
 /**
@@ -125,4 +127,52 @@ export function shellLabels(mesh: HalfEdgeMesh): { sameShell: (a: Face, b: Face)
         return l;
     };
     return { sameShell: (a, b) => of(a) === of(b) };
+}
+
+/**
+ * Where each face the subject took in only by a vertex it moved (a
+ * neighbor, not a face the operation made or moved) can have changed: the
+ * boxes of its edges at those vertices and of the subject's own faces that
+ * meet it there, which span where the edges were and are. Elsewhere it
+ * stands where it stood and has met what it meets already, so the queue
+ * tries it only against the faces near there: a large exact face beside a
+ * pushed facet, touching a thousand facets of its own along its outline
+ * (ABC 00062180), was cut against each of them. A neighbor with an edge
+ * there whose box is not known keeps its whole box (it has no entry).
+ * @internal
+ */
+export function neighborReach(
+    mesh: HalfEdgeMesh, faces: readonly Face[], madeIds: ReadonlySet<string>, movedVertices: ReadonlySet<Vertex>, boxOf: (f: Face) => Box3 | null,
+): Map<Face, Box3> {
+    const out = new Map<Face, Box3>();
+    const moved = new Set([...movedVertices].map((v) => v.id));
+    const loop = (f: Face): readonly HalfEdge[] => loopEdges(mesh, f), edgeBox = (h: HalfEdge) => paddedCurveBox(h, 0);
+    const made = faces.filter((f) => madeIds.has(f.id));
+    const madeAt = new Map<string, Face[]>();
+    for (const f of made) for (const h of loop(f)) if (moved.has(h.vertex.id)) {
+        let at = madeAt.get(h.vertex.id);
+        if (!at) madeAt.set(h.vertex.id, (at = []));
+        if (!at.includes(f)) at.push(f);
+    }
+    next: for (const f of faces) {
+        if (madeIds.has(f.id)) continue;
+        const box: Box3 = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
+        const grow = (lo: ArrayLike<number>, hi: ArrayLike<number>): void => {
+            for (let i = 0; i < 3; i++) { box.lo[i] = Math.min(box.lo[i], lo[i]); box.hi[i] = Math.max(box.hi[i], hi[i]); }
+        };
+        for (const h of loop(f)) {
+            const ends = [h.vertex.id, h.twin?.vertex.id].filter((id): id is string => id !== undefined && moved.has(id));
+            if (ends.length === 0) continue;
+            const b = edgeBox(h);
+            if (!b) continue next;
+            grow(b, b.subarray(3));
+            for (const id of ends) for (const g of madeAt.get(id) ?? []) {
+                const gb = boxOf(g);
+                if (!gb) continue next;
+                grow(gb.lo, gb.hi);
+            }
+        }
+        if (box.lo[0] <= box.hi[0]) out.set(f, box);
+    }
+    return out;
 }
