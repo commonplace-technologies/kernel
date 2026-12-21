@@ -308,6 +308,7 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
     // Wide parts on a cylinder or cone go as strips between straight generators (they join along
     // those as exact lines on the one surface). A strip's cut corner is put into the neighbor's side too.
     let nextId = top.nV;
+    const gapModel = opts.gap / opts.scale;
     // Corners on the sheet's open border (and new corners standing for them, or cut into a side between two):
     // the mesh's open edges, and the sides beside a triangle no part holds (a piece left off the sheet).
     const openAt = new Set<number>(), originOf = new Map<number, number>(), held = new Set(parts.flatMap((p) => p.tris));
@@ -334,21 +335,36 @@ function weldOnce(top: MeshTopology, parts: PaperPiece[], opts: WeldOptions, fac
         if (tMax - tMin <= MAX_RAIL_TURN) continue;
         outlineTurn.set(ki, new Map(loop.map((v, j) => [v, tg[j][0]])));
         const n = Math.ceil((tMax - tMin) / (0.9 * MAX_RAIL_TURN));
-        const cuts = Array.from({ length: n - 1 }, (_, c) => tMin + ((c + 1) * (tMax - tMin)) / n + PAPER_ANGLE_STEP);
-        for (const [L, loop] of loops.entries()) {
-        const tg = L === 0 ? unwrap(loop.map((v) => project(pos.get(v)!, s)), fr) : unwrap(loop.map((v) => project(pos.get(v)!, s)), fr, (tMin + tMax) / 2);
-        for (let j = 0; j < loop.length; j++) {
-            const [t0, g0] = tg[j], [t1, g1] = tg[(j + 1) % loop.length];
-            cuts.forEach((c, line) => {
-                if ((c - t0) * (c - t1) >= 0) return;
-                const frac = (c - t0) / (t1 - t0), g = g0 + frac * (g1 - g0), id = nextId++;
-                pos.set(id, fr.at(c, g));
-                cutLine.set(id, { kept: ki, line, t: c, g });
-                if (openAt.has(loop[j]) && openAt.has(loop[(j + 1) % loop.length])) openAt.add(id);
-                const key = `${loop[j]}>${loop[(j + 1) % loop.length]}`;
-                splits.set(key, [...(splits.get(key) ?? []), { id, frac }]);
-            });
-        }
+        // A neighbor strip about the same axis may already be cut at the same angle: where its cut meets
+        // this one's on the seam between them, the two would be two corners at one point (a side of no
+        // length). This part's cuts then move half a strip round.
+        const cutsAt = (shift: number) => {
+            const cuts = Array.from({ length: n - 1 }, (_, c) => tMin + ((c + 1 + shift) * (tMax - tMin)) / n + PAPER_ANGLE_STEP);
+            const out: { L: number; j: number; line: number; c: number; g: number; frac: number; p: V3 }[] = [];
+            for (const [L, loop] of loops.entries()) {
+                const tg = L === 0 ? unwrap(loop.map((v) => project(pos.get(v)!, s)), fr) : unwrap(loop.map((v) => project(pos.get(v)!, s)), fr, (tMin + tMax) / 2);
+                for (let j = 0; j < loop.length; j++) {
+                    const [t0, g0] = tg[j], [t1, g1] = tg[(j + 1) % loop.length];
+                    cuts.forEach((c, line) => {
+                        if ((c - t0) * (c - t1) >= 0) return;
+                        const frac = (c - t0) / (t1 - t0), g = g0 + frac * (g1 - g0);
+                        out.push({ L, j, line, c, g, frac, p: fr.at(c, g) });
+                    });
+                }
+            }
+            return out;
+        };
+        const others = [...cutLine.entries()].filter(([, x]) => x.kept !== ki).map(([id]) => pos.get(id)!);
+        const meets = (cs: { p: V3 }[]) => cs.some(({ p }) => others.some((q) => dist(p, q) <= gapModel));
+        let placed = cutsAt(0);
+        if (meets(placed)) { const half = cutsAt(0.5); if (!meets(half)) placed = half; }
+        for (const { L, j, line, c, g, frac, p } of placed) {
+            const loop = loops[L], id = nextId++;
+            pos.set(id, p);
+            cutLine.set(id, { kept: ki, line, t: c, g });
+            if (openAt.has(loop[j]) && openAt.has(loop[(j + 1) % loop.length])) openAt.add(id);
+            const key = `${loop[j]}>${loop[(j + 1) % loop.length]}`;
+            splits.set(key, [...(splits.get(key) ?? []), { id, frac }]);
         }
     }
     const withSplits = (loop: number[]): number[] => {

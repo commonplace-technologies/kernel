@@ -2,7 +2,7 @@
  * A part whose JSON writes its edges' surfaces once (`curveGrids`, a part
  * with large B-spline faces) and the paths that build or replay a mesh's
  * JSON from the change journal. A checkpoint patched from such a JSON kept
- * its records' `gridRef`s and lost the table, so the Modeler's checkpoint
+ * its records' `gridRef`s and lost the table, so a host's checkpoint
  * shadow read "curveGrids differs", and an undo or a speculative edit's
  * rollback read every shared surface as missing (ABC 00068663, ABC 0007
  * 00070148), and the restore that read the checkpoint without looking

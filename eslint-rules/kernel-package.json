@@ -193,6 +193,7 @@
     "packages/kernel/src/core/verbs/stateChangeStep.ts",
     "packages/kernel/src/core/scene/OffsetCore.ts",
     "packages/kernel/src/core/scene/OffsetStepEnv.ts",
+    "packages/kernel/src/core/scene/OffsetThroughItself.ts",
     "packages/kernel/src/core/scene/OffsetLadder.ts",
     "packages/kernel/src/core/scene/OffsetPlanExecution.ts",
     "packages/kernel/src/core/scene/OffsetCarvePocket.ts",
