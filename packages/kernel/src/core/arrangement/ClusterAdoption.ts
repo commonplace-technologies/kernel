@@ -26,6 +26,7 @@ import { refuse } from './ArrangementRejection';
 import { dartKey, reverseDartKey } from './DartCycle';
 import { curvedStructureOk, dartHalfEdge, faceContainsXY, planeTolerance, ptNear2, type Adoption } from './ArrangementSync';
 import { edgesForLocalScan, verticesNearDraw, verticesNearDrawRemembered } from './NearDraw';
+import { feetEndingOnEdges } from './FootOnEdge';
 
 /**
  * Whether `curve` is an arc whose plane crosses `frame`'s (it then meets
@@ -174,6 +175,17 @@ export function adoptSketchPlane(
         // A face off the plane with an edge in it: the entangled adoption
         // holds that edge as a constraint (step 2).
         else if (touches && !entangled) return refuse('C9'); // mixed loop — defensive (purity should preclude)
+    }
+
+    // A fill (`emptyCells`) leaves out the foot edges at a point of a foot
+    // that lies on another plane edge, which the arrangement would node
+    // there (`FootOnEdge.ts`): they divide no face of the plane.
+    if (emptyCells && entangled) {
+        const feet = feetEndingOnEdges(planeEdges, planeFaceIds, halvesRead, frame, planeTol, maxSteps);
+        if (feet.size > 0) {
+            for (const he of feet) for (const x of halvesRead(he)) planeEdgeIds.delete(x.id);
+            planeEdges.splice(0, planeEdges.length, ...planeEdges.filter((he) => !feet.has(he)));
+        }
     }
 
     // ADR-080 Phase 3, step 2 — a plane edge a face off the plane has

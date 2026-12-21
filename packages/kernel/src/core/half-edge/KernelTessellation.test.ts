@@ -15,7 +15,7 @@ import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
 import { frameStateOf, kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
 import { setKernelJournal } from './KernelJournal';
-import { collectPointMarkPositions, selectedEdgeSegments } from './ViewportFill';
+import { collectPointMarkPositions, resolveHostPatchViewportFill, selectedEdgeSegments } from './ViewportFill';
 import { buildMonogonSolid, attachDecal } from './DevelopedArcTrim.testutil';
 import { buildWindowedBox } from './InscribedThroughCut.testutil';
 import { FRAMES as PRISM_FRAMES } from './ConcavePrismFixtures.testutil';
@@ -27,6 +27,9 @@ import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
 import { meshOf } from './ModelTable';
 import { forgetKeptDrawings } from './SamplerTape';
+import { hasRails } from './FaceSurface';
+import { surfaceStrip } from './FaceTessellator';
+import { displayDeviationRule, quantizedLinear } from './RenderDeviation';
 
 beforeAll(async () => {
     await loadTessellationDigest();
@@ -349,3 +352,37 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
         expect(byId(moved)).toEqual(byId(fresh));
     }, 120_000);
 });
+
+// Plan 2026-11-24 T5: on a mesh drawn from the tessellation core (an
+// imported part), its ruled strips come from the core too, cell for cell
+// as the viewport's own strip drew them, and keep their curvature ramp.
+describe('ruled strips drawn from the core', () => {
+    it('match the strip the viewport drew, with its curvature layout', async () => {
+        const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ctc_01_asme1_rd.stp')));
+        if (!read.ok) throw new Error(read.message);
+        let strips = 0;
+        for (const { model } of read.bodies) {
+            const mesh = meshOf(model);
+            const fill = resolveHostPatchViewportFill(mesh).fill;
+            const frame = kernelTessellation(mesh)!.frame({ ...PLAIN, curvature: true });
+            for (const rec of frame.faces) {
+                const face = mesh.faces.get(rec.face.id)!;
+                if (face.innerLoops.length > 0 || !hasRails(face.surface)) continue;
+                const own = surfaceStrip(mesh, face, displayDeviationRule(quantizedLinear(undefined)));
+                if (!own || own.kind !== 'ruled') continue;
+                expect(fill?.faces.get(face.id)?.ruling).toBeDefined();
+                strips++;
+                expect(rec.triangleVertexCount).toBe(own.strip.triangleVertexCount);
+                for (let i = 0; i < own.strip.positions.length; i++) {
+                    expect(rec.positions[i]).toBeCloseTo(own.strip.positions[i], 6);
+                    expect(rec.normals[i]).toBeCloseTo(own.strip.normals[i], 6);
+                }
+                const rows = own.strip.rows ? own.strip.rows.length - 1 : 1;
+                expect(rec.rulingKFull).toBeDefined();
+                expect((rec as { rulingQuadCount?: number }).rulingQuadCount).toBe(own.strip.triangleVertexCount / (6 * rows));
+            }
+        }
+        expect(strips).toBeGreaterThan(40);
+    }, 120_000);
+});
+

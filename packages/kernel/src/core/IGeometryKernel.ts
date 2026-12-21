@@ -111,7 +111,7 @@ export interface IGeometryKernel {
      * Serializes the entire kernel state to a plain JSON-compatible object.
      *
      * The format is kernel-specific but must round-trip through
-     * {@link fromJSON}. Used by {@link SnapshotCommand} for undo/redo.
+     * {@link fromJSON}. Used by `SnapshotCommand` for undo/redo.
      *
      * @returns A JSON-serializable representation of all geometry and topology.
      */

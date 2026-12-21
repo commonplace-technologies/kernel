@@ -32,6 +32,7 @@ import { UNIT_ZERO } from '../math/tolerances/basis';
 import { newFace } from '../half-edge/KernelJournal';
 import { dartHalfEdge, planeTolerance } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
+import { separateFeetAtCorners } from './FootOnEdge';
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops } from '../half-edge/LinkSplice';
 import { edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
@@ -326,10 +327,13 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
         surface: quad ? makeQuadRuledSurface(loopFrom(loop, free)) : { kind: 'planar' },
     });
     mesh.faces.set(face.id, face);
+    // (A foot of a face standing on the plane, between two of the loop's
+    // edges at a corner, leaves that corner: `FootOnEdge.ts`.)
+    const rejoinFeet = separateFeetAtCorners(mesh, loop, frame, ctx.planeTol, mesh.loopWalkBound());
     setHalfEdgeFace([...loop, ...holes.flat()], face);
     resortRings(mesh, [...loop, ...holes.flat()]);
     const bound = mesh.loopWalkBound();
-    const all = [...corners, ...holes.flatMap((hl) => hl.map((h) => h.vertex))];
+    const all = [...new Set(loop.map((h) => h.vertex)), ...holes.flatMap((hl) => hl.map((h) => h.vertex))];
     for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
     // (Its host's hole now, before the loops are checked: a hole meeting
     // another of the host's at a corner joins it in one cycle.)
@@ -363,6 +367,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
             clearThreading([h, t]);
         }
         for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
+        rejoinFeet();
         return null;
     }
     mesh.indexFace(face);

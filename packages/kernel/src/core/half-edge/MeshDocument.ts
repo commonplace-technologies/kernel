@@ -52,7 +52,7 @@ export interface MeshDocument {
     /** The version of the format the document was saved in, such as {@link MESH_FORMAT_VERSION}. */
     readonly formatVersion: string;
     /**
-     * The tolerances the model was made under, which {@link loadMesh} puts
+     * The tolerances the model was made under, which `loadMesh` puts
      * back. Absent in a document saved before 2026-12-16, which loads
      * under whatever tolerances are in force, as it always did.
      */
@@ -94,7 +94,7 @@ export interface MeshTolerances {
 }
 
 /**
- * How {@link loadMesh} reads a document.
+ * How `loadMesh` reads a document.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -127,7 +127,7 @@ export type MeshLoadRefusal =
     | 'unreadable';
 
 /**
- * What {@link loadMesh} returns: the mesh, or why not.
+ * What `loadMesh` returns: the mesh, or why not.
  *
  * @since 2026-Q4
  * @stability experimental

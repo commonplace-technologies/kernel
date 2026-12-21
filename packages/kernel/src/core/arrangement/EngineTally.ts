@@ -11,8 +11,13 @@
  *   face along one stretch of a curve (`ImprintStretch.splitStretch`).
  * - `draw:routed` / `draw:legacy`: a straight draw, and whether any piece
  *   of it reached `legacyDraw`.
- * - `erase:routed` / `erase:legacy`: an erase, and whether it reached
- *   `legacyEraseEdges`.
+ * - `erase:routed` / `erase:wire` / `erase:kill` / `erase:legacy`: an
+ *   erase, and whether the arrangement took it, it merged nothing
+ *   (`BoundaryErase`: free wires only, or faces killed), or it reached
+ *   `legacyEraseEdges`. With `erase:legacy`, `erase:legacy:<kinds>`
+ *   names the kinds of edge asked for (`wire`, `open`, `angled`,
+ *   `coplanar`, `same-face`, `curved`, `radial`, `nonflat-face`), joined
+ *   by `+`.
  * - `plane:<merge>-<cluster>`: two flat faces the coplanar merge judged,
  *   with its verdict and the cluster plane test's (`yes` or `no`), so the
  *   two can be compared; `plane-facets:…` for a merge of facets, which
