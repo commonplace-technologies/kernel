@@ -114,7 +114,11 @@ export function faceSetOffsetStep(
                 const starts = faces.map((f) => [f.id, pushStartBox(mesh, f.id)] as const);
                 offsetFaceSet(mesh, faces, distance);
                 joinLoading = joinSolidsTheMoveMet(mesh, starts);
-            } else ({ thickness, endGap } = offsetWall(mesh, faces, distance));
+            } else {
+                const ids = faces.map((f) => f.id);
+                ({ thickness, endGap } = offsetWall(mesh, faces, distance));
+                joinLoading = joinSolidsTheWallMet(mesh, ids);
+            }
         } catch (err) {
             failure.error = err;
             throw err;
@@ -145,6 +149,25 @@ function joinSolidsTheMoveMet(mesh: HalfEdgeMesh, starts: readonly (readonly [st
     const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
     for (const [id, box] of starts) {
         if (box && mesh.faces.has(id) && joinSolidsThePushMet(mesh, id, carver, box).refused) return true;
+    }
+    return false;
+}
+
+/**
+ * A wall that runs into another solid of the same Context joins it, as a
+ * push does (decision 2026-11-25, `PushJoinsSolids`). Before, the wall's
+ * slab and the solid it ran into were left as two shells overlapping in
+ * one mesh (fuzz hunt 2af00a2824: a box's top given a wall up through the
+ * box just above it); the mesh then bounded the overlap twice, and a later
+ * Unite with it seemed to lose volume. Returns whether the join waits on
+ * the Boolean's chunk (the wall is refused).
+ */
+function joinSolidsTheWallMet(mesh: HalfEdgeMesh, ids: readonly string[]): boolean {
+    const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
+    // The wall's whole shell is new (its other faces opened, or a sheet
+    // made a slab), so all of it is what the wall swept: no start box.
+    for (const id of ids) {
+        if (mesh.faces.has(id) && joinSolidsThePushMet(mesh, id, carver).refused) return true;
     }
     return false;
 }
