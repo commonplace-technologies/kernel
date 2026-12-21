@@ -25,6 +25,16 @@ export const IMPORT_EN = {
         note: `${UNIT_NOTE} ${BASIS_NOTE}`,
         params: { unit: 'term', basis: 'text' },
     },
+    'ledger.read.sheet': {
+        message: '.input {$bends :integer} .match $bends 0 {{{$name}: read as a flat sheet {$thickness :distance} thick, as well as a solid. The sheet\'s plate lies within {$deviation :distance} of the solid.}} one {{{$name}: read as a sheet {$thickness :distance} thick with 1 bend, as well as a solid. The sheet\'s plate lies within {$deviation :distance} of the solid.}} * {{{$name}: read as a sheet {$thickness :distance} thick with {$bends :integer} bends, as well as a solid. The sheet\'s plate lies within {$deviation :distance} of the solid.}}',
+        note: 'name: the body\'s name, from the file. A sheet-metal part, read as the sheet it was folded from (ADR-135).',
+        params: { name: 'text', thickness: 'number', bends: 'number', deviation: 'number' },
+    },
+    'ledger.read.nearly-sheet': {
+        message: '{$name}: kept as a solid only. It is {$thickness :distance} thick throughout, but no sheet folds to exactly this shape.',
+        note: 'name: the body\'s name, from the file.',
+        params: { name: 'text', thickness: 'number' },
+    },
     'ledger.read.faces-joined': {
         message: '{$from :integer} faces in the file became {$to :integer} faces: neighbors lying in one plane were joined.',
         params: { from: 'number', to: 'number' },

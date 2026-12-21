@@ -1,7 +1,6 @@
 {
   "$comment": "The kernel packages' public surface: each name an entry exports, with its tier and the file that declares it. Written by `node scripts/kernel/check-api.mjs --write`; `npm run check:api` fails when the entries differ from it, so a change to the API shows here in review.",
   "surface": {
-    "packages/kernel/src/api/kernel.ts IGeometryKernel": "public packages/kernel/src/core/IGeometryKernel.ts",
     "packages/kernel-civil/src/index.ts Alignment": "experimental packages/kernel/src/core/civil/alignment.ts",
     "packages/kernel-civil/src/index.ts AlignmentInput": "experimental packages/kernel/src/core/civil/alignment.ts",
     "packages/kernel-civil/src/index.ts CantAngles": "experimental packages/kernel/src/core/civil/horizontal.ts",
@@ -129,6 +128,7 @@
     "packages/kernel-step/src/index.ts StepExportSummary": "experimental packages/kernel-step/src/StepExporter.ts",
     "packages/kernel-step/src/index.ts StepReadOptions": "experimental packages/kernel-step/src/stepApi.ts",
     "packages/kernel-step/src/index.ts StepReadResult": "experimental packages/kernel-step/src/stepApi.ts",
+    "packages/kernel-step/src/index.ts StepSheet": "experimental packages/kernel-step/src/stepApi.ts",
     "packages/kernel-step/src/index.ts StepStats": "experimental packages/kernel/src/core/io/generated-import/readers/stepReader.ts",
     "packages/kernel-step/src/index.ts StepValidationCheck": "experimental packages/kernel/src/core/io/generated-import/stepBodies.ts",
     "packages/kernel-step/src/index.ts StepWriteOptions": "experimental packages/kernel-step/src/stepApi.ts",
@@ -166,6 +166,7 @@
     "packages/kernel-stl/src/index.ts serveStlReads": "experimental packages/kernel-stl/src/stlApi.ts",
     "packages/kernel-stl/src/index.ts simplifyMesh": "experimental packages/kernel-stl/src/simplifyMeshApi.ts",
     "packages/kernel-stl/src/index.ts writeStl": "experimental packages/kernel-stl/src/stlApi.ts",
+    "packages/kernel/src/api/kernel.ts IGeometryKernel": "public packages/kernel/src/core/IGeometryKernel.ts",
     "packages/kernel/src/kernel/experimental.ts BodyBecame": "experimental packages/kernel/src/core/verbs/VerbBecame.ts",
     "packages/kernel/src/kernel/experimental.ts BodyId": "experimental packages/kernel/src/core/half-edge/EntityIdTypes.ts",
     "packages/kernel/src/kernel/experimental.ts BodyPointClass": "experimental packages/kernel/src/core/half-edge/KernelQuery.ts",

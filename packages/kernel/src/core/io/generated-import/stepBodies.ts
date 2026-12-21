@@ -17,7 +17,11 @@ import { readStep, STEP_OBJECTS, type StepStats, type StepValidation } from './r
 import { hypot3 } from '../../math/hypot';
 import type { LengthUnit } from '../../kernelShapes';
 import type { PlacedModel } from '../../kernelShapes';
-import { modelOf } from '../../Model';
+import { modelOf, type Model } from '../../Model';
+import { readSheet } from '../../analysis/SheetReading';
+import { sheetFromPart } from '../../analysis/SheetFromPart';
+import type { PlainSheetMaterial } from '../../folding/SheetPlate';
+import { say, sentences } from '../../messages/say';
 import type { Refusal } from '../../kernelShapes';
 import { refusalFields } from '../../kernelShapes';
 
@@ -107,6 +111,27 @@ export interface StepBody extends PlacedModel {
     readonly name: string;
     /** True when the body is a sheet that does not close. */
     readonly open: boolean;
+    /**
+     * The body read as a sheet-metal part: the sheet it folds from and its
+     * material, when that sheet's plate is the body (ADR-135). Absent for
+     * every other body, and when `sheets` is false.
+     */
+    readonly sheet?: StepSheet;
+}
+
+/**
+ * A body read as a sheet-metal part: the zero-thickness sheet, folded as
+ * the body is, its creases marked; the material whose plate (thickness,
+ * side, bends) is the body; and how far that plate lies from the body.
+ * @internal
+ */
+export interface StepSheet {
+    /** The sheet, folded as the body is, each crease marked with its fold. */
+    readonly model: Model;
+    /** Its thickness, side, joint, inside bend radius and K-factor. */
+    readonly material: PlainSheetMaterial;
+    /** The farthest the sheet's plate lies from the body, in meters. */
+    readonly deviation: number;
 }
 
 /**
@@ -164,6 +189,8 @@ export type StepBodiesResult =
 export interface StepReadControl extends ReadControl {
     /** Called with each body once it is final, and where it stands, before the read ends. */
     readonly onBody?: (body: StepBody, placements: StepBodyPlacement[]) => void;
+    /** Read each closed body that is a sheet-metal part as a sheet too (`StepBody.sheet`). Default true. */
+    readonly sheets?: boolean;
 }
 
 /**
@@ -187,10 +214,17 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     if (control) await ticker.step('parse', 1, 1);
     const oracle = checkThreeDm(ir, absoluteTolerance);
     const onBody = control?.onBody;
+    const sheetNotes: LedgerEntry[] = [];
+    const read1 = new Map<string, StepBody>();
+    const bodyOf = (b: BuiltDefinition, sheets: boolean, notes: LedgerEntry[]): StepBody => {
+        let body = read1.get(b.id);
+        if (!body) { body = stepBody(b, sheets, notes); read1.set(b.id, body); }
+        return body;
+    };
     const checked = control
         ? await buildCheckedThreeDmStreamed(oracle, ticker, (b) => {
             if (!onBody || !b.mesh || !oracle.kept) return;
-            onBody({ id: b.id, name: b.name, model: modelOf(b.mesh), open: b.open === true }, placementsOf(oracle.kept, b.id));
+            onBody(bodyOf(b, control?.sheets !== false, sheetNotes), placementsOf(oracle.kept, b.id));
         }, { objects: STEP_OBJECTS })
         : buildCheckedThreeDm(oracle, { objects: STEP_OBJECTS });
     if (!checked.kept) {
@@ -198,7 +232,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     }
     const bodies: StepBody[] = [];
     for (const b of checked.built) {
-        if (b.status === 'built' && b.mesh) bodies.push({ id: b.id, name: b.name, model: modelOf(b.mesh), open: b.open === true });
+        if (b.status === 'built' && b.mesh) bodies.push(bodyOf(b, control?.sheets !== false, sheetNotes));
     }
     const built = new Set(bodies.map((b) => b.id));
     const placements = placementsOf(checked.kept, (id) => built.has(id));
@@ -207,8 +241,28 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     if (control) await ticker.step('check', 1, 1);
     return {
         ok: true, bodies, placements, unit: checked.kept.units.unit, uncertainty: absoluteTolerance, stats,
-        validation: checks, ledger: checked.ledger,
+        validation: checks, ledger: [...checked.ledger, ...sheetNotes],
     };
+}
+
+/** A built body, read as a sheet too where it is one; what that reading found goes in `notes`. */
+function stepBody(b: BuiltDefinition, sheets: boolean, notes: LedgerEntry[]): StepBody {
+    const mesh = b.mesh!;
+    const body = { id: b.id, name: b.name, model: modelOf(mesh), open: b.open === true };
+    if (!sheets || body.open) return body;
+    const reading = readSheet(mesh);
+    if (!reading.ok) return body;
+    const thickness = reading.sheet.thickness;
+    const s = sheetFromPart(mesh, reading.sheet);
+    if (!s.ok) {
+        notes.push({ stage: 'build', effect: 'kept', subject: 'bodies', count: 1, reversible: 'exact', detail: sentences(say('ledger.read.nearly-sheet', { name: b.name, thickness })) });
+        return body;
+    }
+    notes.push({
+        stage: 'build', effect: 'gained', subject: 'sheets', count: 1, reversible: 'exact',
+        detail: sentences(say('ledger.read.sheet', { name: b.name, thickness, bends: s.creaseEdgeIds.length, deviation: s.miss })),
+    });
+    return { ...body, sheet: { model: modelOf(s.mesh), material: s.material, deviation: s.miss } };
 }
 
 /**
