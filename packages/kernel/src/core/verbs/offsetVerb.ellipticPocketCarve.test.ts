@@ -7,7 +7,7 @@
  * across the wall (`CurvedEdgeOps.openRimSense`). It used to read circles
  * only; the ellipse fell to the centroid rule, walked the wrong way, the
  * wall's loop wound twice round the band and the push was refused
- * `offset.carve-not-exact` although the exact result exists. Pushed short
+ * `removes-solid` although the exact result exists. Pushed short
  * of the floor, the cutter's floor cuts the wall: that cut is the plane's
  * section of an elliptic cylinder, an ellipse (`PlaneFaceIntersection`
  * `conicCylinderRecord`); it was a marched chart, and its rim refused too.

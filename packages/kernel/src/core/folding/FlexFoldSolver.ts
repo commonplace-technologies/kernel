@@ -51,7 +51,7 @@ import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { DriveTrail } from './DriveSteps';
 import { SlipContact } from './SlipContact';
-import { anchorsOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexStrainLimits } from './FlexFoldParts';
+import { anchorsOf, barStrainOf, sideCornersOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexStrainLimits } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot3 } from '../math/hypot';
@@ -138,10 +138,13 @@ const PROJECT_ITERATIONS = 60;
 /** With contact rows held ({@link SlipContact}): the projection's iterations, and its heaviest damping. */
 const SLIP_ITERATIONS = 4 * PROJECT_ITERATIONS;
 const SLIP_DAMPING = 1e4;
+const SLIP_STALL = PROJECT_ITERATIONS / 2;
 /** A crease may read this far past ±180° and still be shut, not folded through itself. */
 const SHUT_SLACK = UNIT_ZERO;
 /** How many times a step is taken again with the contact pairs it broke held. */
 const SLIP_ROUNDS = 4;
+/** Slipping: a drive whose step stays this many halvings below the largest for this many tries creeps along the pairs held, and stops there as at contact. */
+const SLIP_CREEP_HALVINGS = 8, SLIP_CREEP_TRIES = 16;
 
 /** The role a crease's angle plays in a step. */
 const Role = { Free: 0, Driven: 1, Shut: 2, Mark: 3, Prefer: 4, Pull: 5 } as const;
@@ -221,6 +224,9 @@ export class FlexFoldSolver {
     private readonly cap: Uint8Array;
     private readonly role: Uint8Array;
     private readonly target: Float64Array;
+    /** Steps tried, and the most a drive may try ({@link RigidFoldSolver.tries}): a search's bound on its cost. */
+    tries = 0;
+    tryLimit = Infinity;
     /** In a progress drive, the progress the step must reach; NaN otherwise. */
     private goal = NaN;
 
@@ -443,13 +449,7 @@ export class FlexFoldSolver {
 
     /** The four corners panel `p`'s normal at its side `a` → `b` is read from (`sideNormal`): a flexing quad's side and other corners, else its anchors, the third twice. */
     private sideCorners(p: number, a: number, b: number): [number, number, number, number] {
-        const loop = this.sheet.panelVertices[p];
-        if (this.flexPanel[p] && loop.length === 4) {
-            const i = loop.indexOf(a);
-            if (i >= 0 && loop[(i + 1) % 4] === b) return [a, b, loop[(i + 2) % 4], loop[(i + 3) % 4]];
-        }
-        const [x, y, z] = this.anchors[p];
-        return [x, y, z, z];
+        return sideCornersOf(this.sheet.panelVertices[p], this.flexPanel[p] === 1, this.anchors[p], a, b);
     }
 
     /** Not kept: a flexible fold's panels are straight-sided and placed by their corners. */
@@ -559,11 +559,14 @@ export class FlexFoldSolver {
         const savedX = new Float64Array(this.x.length);
         const savedCur = new Float64Array(this.cur.length);
         const start = Float64Array.from(this.cur);
-        let window = 0;
+        let window = 0, creep = 0;
         let touched = false;
         this.trail.reset();
         this.slipMet = [];
         for (let guard = 0; guard < 100000; guard++) {
+            if (++this.tries > this.tryLimit) return this.result('locked', steps);
+            creep = this.slip?.count && step < this.maxStep / 2 ** SLIP_CREEP_HALVINGS ? creep + 1 : 0;
+            if (creep > SLIP_CREEP_TRIES) { this.slipMet = this.slip!.panels(); return this.result('contact', steps); }
             const left = remaining();
             if (left === null) return this.result('reached', steps);
             aim(step, left);
@@ -620,16 +623,18 @@ export class FlexFoldSolver {
         return false;
     }
 
-    /** The sheet as it stands (and where contact measures from); the function returned goes back there. */
-    private keep(): () => void {
-        const x = Float64Array.from(this.x), cur = Float64Array.from(this.cur);
+    /** The sheet as it stands (and where contact measures from): the function returned goes back there; `elsewhere`, to a search's other path (slipping pairs let go). */
+    private keep(elsewhere = false): () => void {
+        const x = Float64Array.from(this.x), cur = Float64Array.from(this.cur), delta = Float64Array.from(this.delta);
         const contact = this.blockedMark?.();
-        return () => { this.x.set(x); this.cur.set(cur); contact?.(); };
+        return () => { this.x.set(x); this.cur.set(cur); this.delta.set(delta); contact?.(); if (elsewhere) this.slip?.clear(); };
     }
+
+    /** {@link keep} for a search ({@link RigidFoldSolver.mark}). */ mark(): () => void { return this.keep(true); }
 
     private result(outcome: FoldDriveResult['outcome'], steps: number): FoldDriveResult {
         this.sheet.creases.forEach((c, i) => { this.delta[i] = this.cur[i] - c.angle0; });
-        return { outcome, steps, residual: this.hardResidual() };
+        return { outcome, steps, residual: this.residualNorm() };
     }
 
     /** Whether any crease is held shut at ±180°. */
@@ -823,6 +828,8 @@ export class FlexFoldSolver {
         const bestCur = new Float64Array(this.cur.length);
         // Contact rows switch on and off within a projection: let it take longer and damp harder.
         const iterations = slips ? SLIP_ITERATIONS : PROJECT_ITERATIONS;
+        // ... but not once it stalls: a misfit that has not halved in this many iterations will not close.
+        let halved = Infinity, halvedAt = 0;
         for (let it = 0; it <= iterations; it++) {
             let worst = 0;
             for (let i = 0; i < nb; i++) {
@@ -889,12 +896,13 @@ export class FlexFoldSolver {
                 continue;
             } else {
                 best = ss;
+                if (ss < halved / 2) [halved, halvedAt] = [ss, it];
                 bestX.set(this.x);
                 bestCur.set(this.cur);
                 bestCap.set(this.cap);
                 mu = Math.max(PROJECT_DAMPING, mu / 10);
             }
-            if (it === iterations) return false;
+            if (it === iterations || (slips && it - halvedAt > SLIP_STALL)) return false;
             const y = solver.solve(values, null, mu, h);
             const d = new Float64Array(this.variables);
             for (let k = 0; k < h.length; k++) {
@@ -951,7 +959,7 @@ export class FlexFoldSolver {
     }
 
     /** The largest miss of any hard condition, for the drive's result. */
-    private hardResidual(): number {
+    residualNorm(): number {
         const g = new Float64Array(CS * 3);
         let worst = 0;
         for (let i = 0; i < this.rest.length; i++) if (!this.flexible[i]) worst = Math.max(worst, Math.abs(this.barStrain(i, g)));
@@ -961,13 +969,7 @@ export class FlexFoldSolver {
 
     /** Bar `i`'s strain, its gradient into `g` (slots 0, 1). */
     private barStrain(i: number, g: Float64Array): number {
-        const a = this.barA[i] * 3, b = this.barB[i] * 3, x = this.x;
-        const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2];
-        const l = hypot3(dx, dy, dz);
-        const k = 1 / (l * this.rest[i]);
-        g[0] = -dx * k; g[1] = -dy * k; g[2] = -dz * k;
-        g[3] = dx * k; g[4] = dy * k; g[5] = dz * k;
-        return l / this.rest[i] - 1;
+        return barStrainOf(this.x, this.barA[i], this.barB[i], this.rest[i], g);
     }
 
     /** Plane condition `i` ({@link planeHeight}), its gradient into `g` (slots: corner, a, b, c). */
@@ -975,10 +977,7 @@ export class FlexFoldSolver {
         return planeHeight(this.x, this.planeV, i, this.planeNorm[i] * this.scale, g);
     }
 
-    /**
-     * Crease `c`'s fold angle in (−π, π]: the turn of its in panel's
-     * normal from its out panel's about the crease, start to end.
-     */
+    /** Crease `c`'s fold angle in (−π, π]: the turn of its in panel's normal from its out panel's about the crease, start to end. */
     private rawAngle(c: number): number {
         const [y, x] = this.angleParts(c, null);
         return Math.atan2(y, x);

@@ -61,7 +61,7 @@ import {
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
 } from '../half-edge/SolidImprint';
 import { takeTouchingStubs } from '../half-edge/ImprintLineContact';
-import { turnInsideOut } from '../half-edge/MirrorPlacement';
+import { hasWallBetweenTrims, turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
@@ -266,8 +266,8 @@ function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
  * - `empty-operand`: an operand has no faces;
  * - `radial-edges`: an operand stores the radial ring (an attached sheet
  *   still on it; `booleanOnShells` splits those off first);
- * - `reverse-unsupported`: a difference whose B carries a `host-patch`
- *   face or a `surface-trim` edge, which `turnInsideOut` refuses;
+ * - `reverse-unsupported`: a difference whose B holds a wall between two
+ *   trims, which `turnInsideOut` refuses (`hasWallBetweenTrims`);
  * - `face-kind-unsupported`: an operand has a `tangent-developable` face
  *   that cannot be held as the `trimmed-rail` face it is (a directrix that
  *   is not a cubic Bézier), which the imprint refuses to cut.
@@ -285,10 +285,7 @@ export function exactBooleanSkipReason(
     for (const m of [a, b]) {
         for (const f of m.faces.values()) if (f.surface.kind === 'tangent-developable' && developableRailsOf(m, f) === null) return 'face-kind-unsupported';
     }
-    if (op === 'difference') {
-        for (const f of b.faces.values()) if (f.surface.kind === 'host-patch') return 'reverse-unsupported';
-        for (const h of b.halfEdges.values()) if (h.curve.type === 'surface-trim') return 'reverse-unsupported';
-    }
+    if (op === 'difference' && hasWallBetweenTrims(b)) return 'reverse-unsupported';
     return null;
 }
 

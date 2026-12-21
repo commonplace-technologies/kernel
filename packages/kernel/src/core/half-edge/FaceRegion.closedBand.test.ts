@@ -5,7 +5,7 @@
  * elliptical rim, and the pull fell back to `extrudeFace`, which copies
  * the band's loop vertex by vertex: each closed rim's copy got two
  * vertices at one point and the walls swept from the seam's two halves
- * lay on each other (`offset.invalid-result`: "ellipse open edge has
+ * lay on each other (`meets-wall`: "ellipse open edge has
  * sweep 2π"). A closed band the slide declines is now refused as a push
  * the wall does not take (`OffsetCore`'s grow, `isClosedBandLoop`); the
  * corpus record holds the ABC part. Here: what `isClosedBandLoop` reads.

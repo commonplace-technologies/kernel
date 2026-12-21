@@ -43,7 +43,7 @@ export const CORE_EN = {
     'stretch-unsupported#mirror': { message: 'A circle drawn on a wall cannot be mirrored with a stretch of the wall.' },
 
     // Offset: a push that would cut under a face's contents, a line chain.
-    'offset.island-undercut': { message: 'That push would cut under what stands on this face.', detail: 'Push the face around it instead.' },
+    'undercuts': { message: 'That push would cut under what stands on this face.', detail: 'Push the face around it instead.' },
     'chain.not-drawn': { message: 'The offset could not be drawn.' },
     'chain.wall-not-drawn': { message: 'The wall could not be drawn.' },
 

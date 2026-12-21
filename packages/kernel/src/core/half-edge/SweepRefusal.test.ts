@@ -29,7 +29,7 @@ describe('Sweep along path typed refusals', () => {
         const disc = [...mesh.faces.values()][0];
         const before = json();
         const r = refusal(() => sweepProfileAlongPath(mesh, disc, path, 4));
-        expect(r.reason).toBe('sweep.curved-profile-path');
+        expect(r.reason).toBe('path-curve-kind');
         expect(r.message).toMatch(/not supported/);
         expect(json()).toBe(before);
     });
@@ -38,7 +38,7 @@ describe('Sweep along path typed refusals', () => {
         const { mesh, path, json } = discAndPath([new Vector3(0, 0, 2), new Vector3(0, 0, 6), new Vector3(0, 0, 4)]);
         const disc = [...mesh.faces.values()][0];
         const before = json();
-        expect(refusal(() => sweepProfileAlongPath(mesh, disc, path)).reason).toBe('sweep.path-folds-back');
+        expect(refusal(() => sweepProfileAlongPath(mesh, disc, path)).reason).toBe('path-folds-back');
         expect(json()).toBe(before);
     });
 });

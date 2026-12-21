@@ -66,7 +66,7 @@ async function unchanged<T>(mesh: HalfEdgeMesh, ctx: ReturnType<typeof meshVerbC
 describe('refusal codes', () => {
     it('refusalCodes lists a verb\'s own codes, then the general ones, once each', () => {
         const codes = refusalCodes('offset');
-        expect(codes).toContain('offset.curved-push-unsupported');
+        expect(codes).toContain('curved-pull-unsupported');
         expect(codes).toContain('unknown-face');
         expect(codes.slice(-GENERAL_REFUSALS.length)).toEqual([...GENERAL_REFUSALS]);
         expect(new Set(codes).size).toBe(codes.length);

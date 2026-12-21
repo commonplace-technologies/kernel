@@ -471,7 +471,7 @@ describe('ADR-028 R4 slice 6 — what has no exact offset of its kind is refused
         const sphere = revolveOpen(AXIS, ...SPHERE).mesh;
         for (const d of [0.2, -0.2]) expect(planOffset(sphere, patches(sphere)[0], d).kind).toBe('patch-push');
         const deep = planOffset(sphere, patches(sphere)[0], -R);
-        expect(deep.kind === 'reject' && deep.code).toBe('offset-past-focal');
+        expect(deep.kind === 'reject' && deep.code).toBe('past-center');
         // A cone's tip has no offset at its apex: pushed in, the solid its
         // shift sweeps is carved; pulled out, it is shifted rigidly.
         const cone = revolveOpen(AXIS, ...CONE).mesh;

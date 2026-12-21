@@ -19,7 +19,7 @@
  *  - W: the render soup is watertight with consistent winding (the BSP
  *    soup is in `TessellationGateway.discBump.test.ts`).
  *  - The focal guard: `d = R − ε` passes, `d = R` is refused
- *    (`offset-past-focal`, mesh untouched); on the frustum at `ρ/cos α`.
+ *    (`past-center`, mesh untouched); on the frustum at `ρ/cos α`.
  *  - S (seam), stacked bumps and the cap re-offset, undo / redo and save /
  *    load, planning (`planOffset`), the wall-depth probe, picking, the
  *    audited rail consumers (`normalAt`, `projectPointToRuledUV`), the
@@ -281,7 +281,7 @@ describe('ADR-026 4c-7 — the focal guard (offset-past-focal)', () => {
         for (const depth of [R, 1.2 * R]) {
             const w = HOSTS[0].make();
             const { disc: d2 } = imprint(w, [0.3, 0.45], 1.5);
-            refuses(w.mesh, () => bump(w.mesh, d2, -depth), 'offset-past-focal');
+            refuses(w.mesh, () => bump(w.mesh, d2, -depth), 'past-center');
             // The PLAN is a through-cut since 4c-8: no recess exists past
             // the focal distance, and the solid's far side is behind it.
             const plan = planOffset(w.mesh, w.mesh.faces.get(d2.id)!, -depth);
@@ -310,7 +310,7 @@ describe('ADR-026 4c-7 — the focal guard (offset-past-focal)', () => {
         const pass = clone(w.mesh);
         bump(pass, pass.faces.get(disc.id)!, -limit * (1 - 1e-4));
         expect(validateMesh(pass)).toEqual([]);
-        refuses(w.mesh, () => bump(w.mesh, w.mesh.faces.get(disc.id)!, -limit * (1 + 1e-4)), 'offset-past-focal');
+        refuses(w.mesh, () => bump(w.mesh, w.mesh.faces.get(disc.id)!, -limit * (1 + 1e-4)), 'past-center');
     });
 });
 

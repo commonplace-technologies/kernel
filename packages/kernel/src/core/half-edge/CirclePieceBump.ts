@@ -21,7 +21,7 @@
  * walls and a top), so the genus is kept.
  *
  * Refused, typed, the mesh untouched: past the wall's focal distance over
- * the piece (`offset-past-focal`), an outward push into another face
+ * the piece (`past-center`), an outward push into another face
  * (`reaches-far-wall`), an inward push to the far side of the wall (a
  * piece is not drilled), a top pushed back through its base, and a piece
  * one of whose edges is the foot of a raised or recessed circle (its wall
@@ -300,7 +300,7 @@ function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): Disc
     try {
         assertBelowFocal(p.host, focal, o1);
     } catch (err) {
-        if (err instanceof DevelopedTrimRejection) return reject('offset-past-focal', err.message);
+        if (err instanceof DevelopedTrimRejection) return reject('past-center', err.message);
         throw err;
     }
     if (kind === 'bump') {
@@ -367,7 +367,7 @@ function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: number, ou
     const plan = planPieceOffset(mesh, face, distance);
     if (!plan || plan.kind !== 'bump') {
         throw new DevelopedTrimRejection(
-            plan?.kind === 'reject' && plan.code === 'offset-past-focal' ? 'offset-past-focal' : 'bump-unsupported',
+            plan?.kind === 'reject' && plan.code === 'past-center' ? 'past-center' : 'bump-unsupported',
             plan?.kind === 'reject' ? plan.reason : sentences(say('bump-unsupported#not-raisable-piece')),
         );
     }
@@ -487,7 +487,7 @@ function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void
     const plan = planPieceOffset(mesh, cap, distance);
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
-            plan?.kind === 'reject' && plan.code === 'offset-past-focal' ? 'offset-past-focal' : 'bump-unsupported',
+            plan?.kind === 'reject' && plan.code === 'past-center' ? 'past-center' : 'bump-unsupported',
             plan?.kind === 'reject' ? plan.reason : sentences(say('bump-unsupported#not-raised-piece-top')),
         );
     }

@@ -91,7 +91,7 @@ describe('verb soak finds, 2–7 December 2026', () => {
             { op: 'sweep', size: 2, path: [[-2, 0, 1], [0, -1, 0]], circle: false },
         ], OPTS);
         expect(describeFailure(failure)).toBeNull();
-        expect(outcomes.get('sweep/sweep.walls-fold-flat')).toBe(1);
+        expect(outcomes.get('sweep/walls-fold-flat')).toBe(1);
     }, 120_000);
 
     // Seed 7: a push on one strip of a faceted sweep moved the corners of
