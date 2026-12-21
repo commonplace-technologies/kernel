@@ -21,6 +21,7 @@ import { readModelObstacles } from './ModelObstacles';
 import { bendSheet } from './BendPanels';
 import { driveToState, foldStepsOn } from './FoldSequence';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import { LINEAR_REL } from '../math/ScaleRelativeTolerance';
 import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
 import { FlexFoldSolver } from './FlexFoldSolver';
@@ -395,6 +396,15 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
         }
     }
     const solver = new RigidFoldSolver(sheet, { ground, blocked, blockedMark });
+    // A fold stopped at contact may leave panels crossing as deep as the
+    // contact check's resolution (`FOLD_CONTACT_REST`), which the
+    // rest of the kernel reads as crossing: back it off until they clear
+    // by the linear tolerance.
+    const backOff = (): void => {
+        const clearance = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates, LINEAR_REL, LINEAR_REL);
+        clearance.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+        solver.backOff(() => clearance.clearAt(solver.positions(), solver));
+    };
     let outcome: FoldDriveOutcome;
     if (request.angles) {
         const targets = new Map<number, number>();
@@ -429,6 +439,7 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
     }
+    if (outcome === 'contact' && contact) backOff();
     if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
         return outcome === 'reached'
             ? refuse('nothing-to-fold', 'The sheet is already folded so.')
@@ -495,6 +506,12 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
         outcome = solver.drive(targets, prefer?.some((x) => x !== 0) ? prefer : undefined).outcome;
     } else {
         outcome = solver.foldMarks(request.progress!).outcome;
+    }
+    // As planFold: a stop at contact clears by the linear tolerance.
+    if (outcome === 'contact' && contact) {
+        const clearance = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), undefined, LINEAR_REL, LINEAR_REL);
+        clearance.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
+        solver.backOff(() => clearance.clearAt(solver.positions()));
     }
     if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
         return (outcome === 'reached'
