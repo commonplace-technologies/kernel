@@ -2,8 +2,8 @@
 // kernel type-checks with `lib: ["ES2022"]` and no DOM, so every global it
 // touches is declared here, and only the parts it calls. Every host the
 // package targets (a browser page or worker, Node 18+, Deno, Bun) has these.
-// The kernel's type check alone reads this file (config/tsconfig.kernel.json); the
-// app has the DOM library, so config/tsconfig.app.json excludes it.
+// The packages' own type checks alone read this file (packages/<name>/tsconfig.json);
+// the app has the DOM library, so config/tsconfig.app.json excludes it.
 //
 // Optional host features are read through `globalThis` and tested before use;
 // the Web Worker lane of the exact Boolean (`bsp/ExactBooleanWorkerBridge.ts`,

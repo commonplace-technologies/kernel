@@ -1,0 +1,45 @@
+{
+  "name": "@commonplace-technologies/kernel-civil",
+  "version": "0.2.0-pre.0",
+  "description": "Civil design geometry for @commonplace-technologies/kernel: IFC 4.3 alignments (every horizontal kind, profile, cant) evaluated exactly, with stationing and the station and offset of a point.",
+  "keywords": [
+    "IFC 4.3",
+    "alignment",
+    "clothoid",
+    "stationing",
+    "civil"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/commonplace-technologies/kernel.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "**/*.js",
+    "types/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./types/index.d.ts",
+  "peerDependencies": {
+    "@commonplace-technologies/kernel": "0.2.0-pre.0"
+  },
+  "dependencies": {}
+}

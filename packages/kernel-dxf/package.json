@@ -1,0 +1,44 @@
+{
+  "name": "@commonplace-technologies/kernel-dxf",
+  "version": "0.2.0-pre.0",
+  "description": "DXF import and export for @commonplace-technologies/kernel: flat patterns written with true arcs, ellipses and splines, and drawings read back.",
+  "keywords": [
+    "DXF",
+    "laser cutting",
+    "flat pattern",
+    "paper surfaces"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/commonplace-technologies/kernel.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "**/*.js",
+    "types/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./types/index.d.ts",
+  "peerDependencies": {
+    "@commonplace-technologies/kernel": "0.2.0-pre.0"
+  },
+  "dependencies": {}
+}

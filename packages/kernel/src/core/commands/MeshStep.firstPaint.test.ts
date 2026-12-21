@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { resolveImport } from '../../../../../eslint-rules/kernel-package.mjs';
+import { resolveImport } from '../../../../../scripts/kernel/packages.mjs';
 
 const repoRoot = fileURLToPath(new URL('../../../../..', import.meta.url));
 

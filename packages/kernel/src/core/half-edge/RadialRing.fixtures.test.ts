@@ -29,7 +29,8 @@ const ROOTS = ['packages', 'src', 'tests', join('docs', 'contracts')].filter((r)
 
 function documents(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
-        if (name === 'node_modules') continue;
+        // A package's manifest and TypeScript project are configuration, not documents.
+        if (name === 'node_modules' || name === 'package.json' || name === 'tsconfig.json') continue;
         const p = join(dir, name);
         if (statSync(p).isDirectory()) documents(p, out);
         else if (name.endsWith('.json') || name.endsWith('.cpt')) out.push(p);
