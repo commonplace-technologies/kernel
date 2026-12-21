@@ -39,19 +39,8 @@ import { MIN_RULED_RAIL_SAMPLES as MIN_RULED_SUBDIVISIONS, straightRailsFlat } f
 import { closedArcRailsSameSense } from './ClosedRailSense';
 import { pinchedRulingPartial, railDerivativesCancel } from './RuledPinchedRuling';
 import { ruledChainRails, sampleRuledChain } from './RuledChain';
-import {
-    hasRails,
-    isRuledChain,
-    isTangentDevelopable,
-    isRationalBezierBicubicPatchFace,
-    isNurbsSurfaceBicubicFace,
-    faceSurfaceToMathSurface,
-    rationalBezierBicubicPatchFaceToMathPatch,
-    type RationalBezierBicubicPatchFaceSurface,
-} from './FaceSurface';
-import { tessellateTangentDevelopable } from '../math/TangentDevelopableMath';
-import { patchPoleSide, rationalBezierBicubicPartials, tessellateRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
-import { decomposeNurbsSurfaceToRationalBezierPatches } from '../math/NurbsSurfaceMath';
+import { hasRails, isRuledChain } from './FaceSurface';
+import { gridDomain, gridPoint, isGridSurface, type GridSurfaceValue } from '../math/GridSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { arcRaycastDeviation, raycastPlanarTrimmedFace } from './PlanarFaceRaycast';
@@ -64,7 +53,6 @@ import { ruledGridOrNull } from '../math/RuledStripTrim';
 import { RULED_DIFF_STEP, ZERO_ARC_RADIUS_REL } from '../math/tolerances/halfEdge';
 import { OWN_SIZE_DEVIATION, faceDeviation, type ChordDeviation } from './RenderDeviation';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
-import { cachedNurbsPieces, rememberNurbsPieces } from '../math/NurbsPieceCache';
 
 /**
  * Public test: is a `ruled` or `developable-bezier` face **geometrically
@@ -1149,35 +1137,14 @@ export function raycastFace(
         // ADR-108 K4 — a region of a grid surface: the exact pick reads
         // its loops in `(u, v)`; not pickable until it loads.
         return exactPick(face, vertices, ray, out) ?? false;
-    } else if (isTangentDevelopable(face.surface)) {
+    } else if (isGridSurface(face.surface)) {
+        // A tangent developable, a rational bicubic patch or a NURBS
+        // surface (ADR-031 F5c, ADR-009 F5a, ADR-035): the exact pick, or
+        // when it cannot answer, the surface's own grid (untrimmed, the
+        // nearest hit), so hover tracks the bulge, not the corner fan.
         const e = exactPick(face, vertices, ray, out);
         if (e !== null) return e;
-        // ADR-031 F5c-kernel — raycast the actual tangent-developable
-        // surface, not the flat corner-fan, so hover / on-face picking
-        // tracks the bulge.
-        const strip = tessellateTangentDevelopableFace(face);
-        if (strip && strip.positions.length >= 9) return raycastTris(strip.positions);
-    } else if (isRationalBezierBicubicPatchFace(face.surface)) {
-        // ADR-009 F5a Phase 3d-kernel — raycast the bicubic patch's
-        // tessellated surface so hover / on-face picking tracks the
-        // doubly-curved geometry rather than the flat corner-fan.
-        // Exact raycast against the patch (e.g. Bezier clipping) is
-        // future work; tessellation is the same fallback used for
-        // tangent-developable and ruled faces.
-        const e = exactPick(face, vertices, ray, out);
-        if (e !== null) return e;
-        const strip = tessellateRationalBezierBicubicPatchFace(face);
-        if (strip && strip.positions.length >= 9) return raycastTris(strip.positions);
-    } else if (isNurbsSurfaceBicubicFace(face.surface)) {
-        // ADR-035 Phase 1 — raycast the NURBS surface via its decomposed
-        // Bezier-patch tessellation. Same tessellation-fallback pattern
-        // as the bicubic patch case above. Exact NURBS raycast (Bezier
-        // clipping per Sederberg–Nishita on each patch sub-cell, or
-        // adaptive interval subdivision) is a future slice.
-        const e = exactPick(face, vertices, ray, out);
-        if (e !== null) return e;
-        const strip = tessellateNurbsSurfaceBicubicFace(face);
-        if (strip && strip.positions.length >= 9) return raycastTris(strip.positions);
+        return raycastTris(gridPickTriangles(face.surface));
     }
 
     // The planar path: the face's true trimmed region. Definitive whenever
@@ -1275,397 +1242,26 @@ export function getRulingHalfEdges(face: Face): HalfEdge[] {
     return rulings;
 }
 
-/**
- * Default tessellation density along each parameter direction for a
- * tangent-developable face. The math substrate's
- * `tessellateTangentDevelopable` accepts `densityT` and `densityS` and
- * returns a `(densityT + 1) × (densityS + 1)` sample grid. The density
- * is matched to the renderer's typical chord-arc deviation (the same
- * spirit as `MIN_RULED_SUBDIVISIONS`) — 16 across `t` captures the
- * directrix shape, 4 across `s` is sufficient for a ruling strip since
- * the surface is linear in `s`.
- */
-const TANGENT_DEVELOPABLE_DENSITY_T = 16;
-const TANGENT_DEVELOPABLE_DENSITY_S = 4;
+/** Cells a side of the grid a curved grid face is picked on when the exact pick cannot answer. */
+const GRID_PICK_CELLS = 16;
 
-/**
- * ADR-031 F5c-kernel — tessellate a tangent-developable face into a
- * triangulated quad grid.
- *
- * The surface is `S(t, s) = c(t) + s · c'(t)` over `(t, s) ∈ [0, 1]
- * × sRange`. We sample the math substrate's
- * `tessellateTangentDevelopable` on a `(N + 1) × (M + 1)` grid (default
- * 17 × 5 — 16 subdivisions across `t` and 4 across `s`) and emit two
- * triangles per quad cell.
- *
- * Returns `null` if the face is not tangent-developable, or if the
- * sample grid is degenerate.
- *
- * Note: the surface is singular along the edge of regression at
- * `s = 0`. If the face's `sRange` straddles or includes 0, the row at
- * `s = 0` will collapse to the directrix and produce zero-area
- * triangles in that band. The math substrate evaluates this correctly
- * — callers that want a clean strip should choose `sRange` so the
- * patch lies entirely on one side of the directrix (typically
- * `sRange[0] > 0`).
- * @internal
- */
-export function tessellateTangentDevelopableFace(
-    face: Face,
-    densityT: number = TANGENT_DEVELOPABLE_DENSITY_T,
-    densityS: number = TANGENT_DEVELOPABLE_DENSITY_S,
-): RuledStripGeometry | null {
-    if (!isTangentDevelopable(face.surface)) return null;
-
-    let grid: Vector3[];
-    try {
-        grid = tessellateTangentDevelopable(
-            faceSurfaceToMathSurface(face.surface),
-            densityT,
-            densityS,
-        );
-    } catch {
-        return null;
+/** The surface of a grid face over its whole domain, {@link GRID_PICK_CELLS} cells a side, as flat triangles. */
+function gridPickTriangles(g: GridSurfaceValue): number[] {
+    const { u0, u1, v0, v1 } = gridDomain(g);
+    const n = GRID_PICK_CELLS;
+    const row: Vector3[][] = [];
+    for (let i = 0; i <= n; i++) {
+        const r: Vector3[] = [];
+        for (let j = 0; j <= n; j++) r.push(gridPoint(g, u0 + ((u1 - u0) * i) / n, v0 + ((v1 - v0) * j) / n));
+        row.push(r);
     }
-    const cols = densityS + 1;
-    const rows = densityT + 1;
-    if (grid.length !== rows * cols) return null;
-
-    const positions: number[] = [];
-    const normals: number[] = [];
-
-    const tmpEdge1 = new Vector3();
-    const tmpEdge2 = new Vector3();
-    const tmpNormal = new Vector3();
-
-    // Walk the grid in (t, s) row-major order. Each cell (i, j)
-    // covers the quad [a, b, c, d] where:
-    //   a = grid[(i) * cols + j]       (t_i, s_j)
-    //   b = grid[(i + 1) * cols + j]   (t_{i+1}, s_j)
-    //   c = grid[(i + 1) * cols + j+1] (t_{i+1}, s_{j+1})
-    //   d = grid[(i) * cols + j+1]     (t_i, s_{j+1})
-    // Emit two CCW triangles: (a, b, c) + (a, c, d).
-    for (let i = 0; i < rows - 1; i++) {
-        for (let j = 0; j < cols - 1; j++) {
-            const a = grid[i * cols + j];
-            const b = grid[(i + 1) * cols + j];
-            const c = grid[(i + 1) * cols + (j + 1)];
-            const d = grid[i * cols + (j + 1)];
-
-            // Quad normal from (b - a) × (d - a).
-            tmpEdge1.subVectors(b, a);
-            tmpEdge2.subVectors(d, a);
-            tmpNormal.crossVectors(tmpEdge1, tmpEdge2);
-            const len = tmpNormal.length();
-            if (len > NORMAL_DEGENERACY_EPS) tmpNormal.divideScalar(len);
-            else tmpNormal.set(0, 0, 1);
-
-            // Tri 1: a, b, c
-            positions.push(a.x, a.y, a.z);
-            positions.push(b.x, b.y, b.z);
-            positions.push(c.x, c.y, c.z);
-            // Tri 2: a, c, d
-            positions.push(a.x, a.y, a.z);
-            positions.push(c.x, c.y, c.z);
-            positions.push(d.x, d.y, d.z);
-
-            for (let k = 0; k < 6; k++) {
-                normals.push(tmpNormal.x, tmpNormal.y, tmpNormal.z);
-            }
+    const out: number[] = [];
+    const put = (p: Vector3) => out.push(p.x, p.y, p.z);
+    for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+            put(row[i][j]); put(row[i + 1][j]); put(row[i + 1][j + 1]);
+            put(row[i][j]); put(row[i + 1][j + 1]); put(row[i][j + 1]);
         }
     }
-
-    if (positions.length === 0) return null;
-
-    return {
-        positions,
-        normals,
-        triangleVertexCount: positions.length / 3,
-    };
-}
-
-/**
- * Default tessellation density along each parameter direction for a
- * rational bicubic Bezier patch face. The math substrate's
- * `tessellateRationalBezierBicubic` returns a `(density + 1)²` grid of
- * samples in `(u, v)`. The patch is doubly curved in general, so we
- * pick a density similar to the tangent-developable's directrix
- * density — 12 subdivisions on each axis (= 144 quads = 288 triangles)
- * captures moderate curvature without ballooning the GPU buffer.
- *
- * Exact-curvature-driven adaptive tessellation (chord-deviation per
- * `(u, v)` cell with quad-tree refinement) is a future slice; this
- * uniform density matches the renderer's other curved-face baselines.
- */
-const RATIONAL_BEZIER_BICUBIC_DENSITY = 12;
-
-/**
- * ADR-009 F5a Phase 3d-kernel — tessellate a rational bicubic Bezier
- * patch face into a triangulated quad grid.
- *
- * The surface is `S(u, v)` parameterized over `[0, 1]²`. We sample the
- * math substrate's `tessellateRationalBezierBicubic` on a `(N + 1)²`
- * grid and emit two CCW triangles per quad cell, with per-quad flat
- * normals from the cross product of two strip edges. The renderer's
- * shader is two-sided so sign doesn't strictly matter — we compute it
- * consistently so lit previews look correct.
- *
- * Returns `null` if the face is not a rational bicubic Bezier patch,
- * or if the math substrate's tessellator throws (malformed control /
- * weight arrays).
- *
- * Note that **the surface is generally not developable** — Gaussian
- * curvature varies across the patch. The renderer treats the color
- * uniformly per face (or per curvature heatmap value, when wired);
- * the strip is just a triangulation of the analytic surface.
- * @internal
- */
-export function tessellateRationalBezierBicubicPatchFace(
-    face: Face,
-    density: number = RATIONAL_BEZIER_BICUBIC_DENSITY,
-): RuledStripGeometry | null {
-    if (!isRationalBezierBicubicPatchFace(face.surface)) return null;
-
-    let grid: Vector3[];
-    try {
-        grid = tessellateRationalBezierBicubic(
-            rationalBezierBicubicPatchFaceToMathPatch(face.surface),
-            density,
-        );
-    } catch {
-        return null;
-    }
-    const stride = density + 1;
-    if (grid.length !== stride * stride) return null;
-
-    const positions: number[] = [];
-    const normals: number[] = [];
-    // ADR-028 R4 slice 3 — smooth shading: the surface's own unit normal
-    // at every grid point (a sphere drawn with one normal per cell looked
-    // faceted), or `null` where it degenerates and the cell's flat normal
-    // is used instead.
-    const vertexNormals = patchGridNormals(face.surface, density);
-
-    const tmpEdge1 = new Vector3();
-    const tmpEdge2 = new Vector3();
-    const tmpNormal = new Vector3();
-
-    // Walk the grid in (u, v) row-major order (`grid[i*stride + j]`
-    // is the sample at `u = i / density`, `v = j / density`). Each
-    // cell (i, j) covers the quad [a, b, c, d]:
-    //   a = grid[i*stride + j]       (u_i,     v_j)
-    //   b = grid[(i+1)*stride + j]   (u_{i+1}, v_j)
-    //   c = grid[(i+1)*stride + j+1] (u_{i+1}, v_{j+1})
-    //   d = grid[i*stride + j+1]     (u_i,     v_{j+1})
-    // Emit two CCW triangles: (a, b, c) + (a, c, d).
-    for (let i = 0; i < density; i++) {
-        for (let j = 0; j < density; j++) {
-            const a = grid[i * stride + j];
-            const b = grid[(i + 1) * stride + j];
-            const c = grid[(i + 1) * stride + (j + 1)];
-            const d = grid[i * stride + (j + 1)];
-
-            tmpEdge1.subVectors(b, a);
-            tmpEdge2.subVectors(d, a);
-            tmpNormal.crossVectors(tmpEdge1, tmpEdge2);
-            const len = tmpNormal.length();
-            if (len > NORMAL_DEGENERACY_EPS) tmpNormal.divideScalar(len);
-            else tmpNormal.set(0, 0, 1);
-
-            positions.push(a.x, a.y, a.z);
-            positions.push(b.x, b.y, b.z);
-            positions.push(c.x, c.y, c.z);
-            positions.push(a.x, a.y, a.z);
-            positions.push(c.x, c.y, c.z);
-            positions.push(d.x, d.y, d.z);
-
-            const corners = [i * stride + j, (i + 1) * stride + j, (i + 1) * stride + (j + 1), i * stride + j, (i + 1) * stride + (j + 1), i * stride + (j + 1)];
-            for (const k of corners) {
-                const n = vertexNormals?.[k] ?? tmpNormal;
-                normals.push(n.x, n.y, n.z);
-            }
-        }
-    }
-
-    if (positions.length === 0) return null;
-
-    return {
-        positions,
-        normals,
-        triangleVertexCount: positions.length / 3,
-    };
-}
-
-/**
- * The unit front normal `S_u × S_v` at every point of a patch's uniform
- * `(density + 1)²` grid, row-major as `tessellateRationalBezierBicubic`
- * lays it out. A row that is one point (a revolved cap's pole,
- * `patchPoleSide`) has `S_u = 0`: its normal is read off the tangents the
- * meridians arrive with, `S_v(0) × S_v(1)` there, turned to face as the
- * middle of the patch does. Any other point where the normal vanishes
- * is `null`.
- */
-function patchGridNormals(s: RationalBezierBicubicPatchFaceSurface, density: number): (Vector3 | null)[] | null {
-    const patch = rationalBezierBicubicPatchFaceToMathPatch(s);
-    const stride = density + 1;
-    const out: (Vector3 | null)[] = [];
-    const pole = patchPoleSide(s.controls);
-    const mid = (() => {
-        const { su, sv } = rationalBezierBicubicPartials(patch, 0.5, 0.5);
-        return su.cross(sv);
-    })();
-    let poleNormal: Vector3 | null = null;
-    if (pole) {
-        const a = rationalBezierBicubicPartials(patch, 0, pole.v).sv;
-        const b = rationalBezierBicubicPartials(patch, 1, pole.v).sv;
-        const n = a.cross(b);
-        if (n.lengthSq() > 0) poleNormal = (n.dot(mid) < 0 ? n.negate() : n).normalize();
-    }
-    try {
-        for (let i = 0; i <= density; i++) {
-            for (let j = 0; j <= density; j++) {
-                const v = j / density;
-                if (pole && v === pole.v) { out.push(poleNormal); continue; }
-                const { su, sv } = rationalBezierBicubicPartials(patch, i / density, v);
-                const n = su.cross(sv);
-                const len = n.length();
-                out.push(len > 0 ? n.divideScalar(len) : null);
-            }
-        }
-    } catch {
-        return null;
-    }
-    return out.length === stride * stride ? out : null;
-}
-
-/**
- * ADR-035 Phase 1 — default tessellation density per Bezier patch sub-
- * cell when tessellating a NURBS surface face. The math substrate
- * `decomposeNurbsSurfaceToRationalBezierPatches` partitions the surface
- * into a `numPiecesU × numPiecesV` grid of rational bicubic Bezier
- * patches; each patch is then tessellated at this density via
- * `tessellateRationalBezierBicubic`. So the total tessellation grid is
- * `(numPiecesU * density + 1) × (numPiecesV * density + 1)` after
- * de-duplicating shared seams.
- *
- * Picked smaller (per-patch) than the standalone bicubic patch density
- * because each NURBS surface decomposes into multiple patches and the
- * total sample count is multiplicative. 8 subdivisions per patch
- * captures moderate curvature within each patch without exploding the
- * vertex count for surfaces with multiple internal knots.
- */
-const NURBS_SURFACE_BICUBIC_DENSITY_PER_PATCH = 8;
-
-/**
- * ADR-035 Phase 1 — tessellate a NURBS surface face into a triangulated
- * grid by decomposing the surface into rational bicubic Bezier patches
- * (lazy + cached) and tessellating each.
- *
- * **Lazy + cached decomposition.** First call populates
- * `face.surface.cachedPatches` via
- * `decomposeNurbsSurfaceToRationalBezierPatches`; subsequent calls
- * reuse the cached grid. The cache lives for the entire face lifetime
- * in Phase 1 because the surface is immutable after construction. The
- * cache invalidation policy will be revisited when NURBS surface
- * mutation lands.
- *
- * **Per-patch tessellation.** Each cached patch is tessellated at
- * `NURBS_SURFACE_BICUBIC_DENSITY_PER_PATCH` via the math substrate's
- * `tessellateRationalBezierBicubic`. Adjacent patches share seam
- * vertices in 3D (Phase 3d-math guarantees position equality at the
- * shared boundaries); this tessellation emits each patch's triangles
- * independently — adjacent quads in adjacent patches have coincident
- * boundary vertices but the strip is still watertight at render time
- * (per-vertex shading just produces small redundant emissions across
- * the seam). De-duplicating shared seam vertices is a follow-up
- * optimization that doesn't affect correctness.
- *
- * Returns `null` if the face is not a NURBS surface face, if the
- * decomposition throws, or if the math substrate's tessellator throws
- * (which it shouldn't on a builder-validated face — defensive).
- * @internal
- */
-export function tessellateNurbsSurfaceBicubicFace(
-    face: Face,
-    densityPerPatch: number = NURBS_SURFACE_BICUBIC_DENSITY_PER_PATCH,
-): RuledStripGeometry | null {
-    if (!isNurbsSurfaceBicubicFace(face.surface)) return null;
-    const nurbsSurfaceDescriptor = face.surface;
-
-    // Lazy decomposition + cache. The cache is set-once in Phase 1
-    // because the NURBS surface is immutable after construction.
-    let patches = cachedNurbsPieces<typeof nurbsSurfaceDescriptor.cachedPatches>(nurbsSurfaceDescriptor);
-    if (!patches) {
-        try {
-            const decomposed = decomposeNurbsSurfaceToRationalBezierPatches(
-                nurbsSurfaceDescriptor.surface,
-            );
-            patches = decomposed;
-            // Kept beside the descriptor, which is never written once a
-            // face holds it (`cachedNurbsPieces`).
-            rememberNurbsPieces(nurbsSurfaceDescriptor, decomposed);
-        } catch {
-            return null;
-        }
-    }
-
-    const positions: number[] = [];
-    const normals: number[] = [];
-
-    const tmpEdge1 = new Vector3();
-    const tmpEdge2 = new Vector3();
-    const tmpNormal = new Vector3();
-
-    // Walk every patch in the grid. For each patch we sample the math
-    // substrate and emit two triangles per (u, v)-cell, exactly the
-    // same pattern as `tessellateRationalBezierBicubicPatchFace` above.
-    const numPiecesU = patches.length;
-    const numPiecesV = patches[0]?.length ?? 0;
-    for (let pi = 0; pi < numPiecesU; pi++) {
-        for (let pj = 0; pj < numPiecesV; pj++) {
-            const patch = patches[pi][pj];
-            let grid: Vector3[];
-            try {
-                grid = tessellateRationalBezierBicubic(patch, densityPerPatch);
-            } catch {
-                return null;
-            }
-            const stride = densityPerPatch + 1;
-            if (grid.length !== stride * stride) return null;
-            for (let i = 0; i < densityPerPatch; i++) {
-                for (let j = 0; j < densityPerPatch; j++) {
-                    const a = grid[i * stride + j];
-                    const b = grid[(i + 1) * stride + j];
-                    const c = grid[(i + 1) * stride + (j + 1)];
-                    const d = grid[i * stride + (j + 1)];
-
-                    tmpEdge1.subVectors(b, a);
-                    tmpEdge2.subVectors(d, a);
-                    tmpNormal.crossVectors(tmpEdge1, tmpEdge2);
-                    const len = tmpNormal.length();
-                    if (len > NORMAL_DEGENERACY_EPS) tmpNormal.divideScalar(len);
-                    else tmpNormal.set(0, 0, 1);
-
-                    positions.push(a.x, a.y, a.z);
-                    positions.push(b.x, b.y, b.z);
-                    positions.push(c.x, c.y, c.z);
-                    positions.push(a.x, a.y, a.z);
-                    positions.push(c.x, c.y, c.z);
-                    positions.push(d.x, d.y, d.z);
-
-                    for (let k = 0; k < 6; k++) {
-                        normals.push(tmpNormal.x, tmpNormal.y, tmpNormal.z);
-                    }
-                }
-            }
-        }
-    }
-
-    if (positions.length === 0) return null;
-
-    return {
-        positions,
-        normals,
-        triangleVertexCount: positions.length / 3,
-    };
+    return out;
 }

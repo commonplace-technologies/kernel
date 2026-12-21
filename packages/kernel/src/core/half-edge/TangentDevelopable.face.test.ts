@@ -16,7 +16,7 @@ import {
     pointOnTangentDevelopable,
     firstFormTangentDevelopable,
 } from '../math/TangentDevelopableMath';
-import { tessellateTangentDevelopableFace } from './RuledSurface';
+import { coreFill } from './CoreFill.testutil';
 import { computeIsometryScore } from '../analysis/GaussianCurvature';
 import { isDevelopable } from '../analysis/Developability';
 import { unfoldFace } from '../analysis/Unfold';
@@ -192,25 +192,15 @@ describe('makeTangentDevelopableFace (ADR-031 F5c-kernel)', () => {
 });
 
 describe('tangent-developable tessellation', () => {
-    it('produces a non-degenerate triangle grid', () => {
+    it('is drawn by the tessellation core on its surface, every coordinate finite', () => {
         const mesh = new HalfEdgeMesh();
         const face = mesh.makeTangentDevelopableFace(makeHelixDirectrix(), [0.2, 0.8]);
         expect(face).not.toBeNull();
 
-        const strip = tessellateTangentDevelopableFace(face!);
-        expect(strip).not.toBeNull();
-        // Default density 16 × 4 → 16 × 4 = 64 quads = 128 tris = 384 vertex-triples.
-        expect(strip!.triangleVertexCount).toBe(384);
-        // Positions / normals arrays are parallel and well-formed.
-        expect(strip!.positions.length).toBe(384 * 3);
-        expect(strip!.normals.length).toBe(384 * 3);
-        // No NaN/Infinity in the output.
-        for (const v of strip!.positions) {
-            expect(Number.isFinite(v)).toBe(true);
-        }
-        for (const n of strip!.normals) {
-            expect(Number.isFinite(n)).toBe(true);
-        }
+        const fill = coreFill(mesh, face!);
+        expect(fill.positions.length).toBeGreaterThan(9);
+        for (const v of fill.positions) expect(Number.isFinite(v)).toBe(true);
+        expect(fill.offSurface).toBeLessThan(1e-9);
     });
 });
 
