@@ -60,7 +60,7 @@ function count(): Map<string, number> {
         const abs = join(ROOT, rel);
         const text = readFileSync(abs, 'utf8');
         if (![...CHANGED].some((m) => text.includes(m))) continue;
-        const file = rel.replace(/^src\//, '');
+        const file = rel.replace(/^packages\/kernel\/src\//, '');
         const sf = ts.createSourceFile(abs, text, ts.ScriptTarget.Latest, true);
         const visit = (node: ts.Node): void => {
             if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {

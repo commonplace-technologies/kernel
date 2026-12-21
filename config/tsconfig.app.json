@@ -18,7 +18,7 @@
     "baseUrl": "..",
     "paths": {
       "@/*": [
-        "./src/*"
+        "./packages/kernel/src/*"
       ],
       "@commonplace-technologies/kernel": [
         "./packages/kernel/src/kernel/index.ts"
@@ -69,7 +69,8 @@
     "noUncheckedSideEffectImports": true
   },
   "include": [
-    "../src",
+    "../packages/*/src",
+    "../tests",
     "../examples"
   ],
   "exclude": [

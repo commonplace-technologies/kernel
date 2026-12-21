@@ -36,7 +36,7 @@ import ts from 'typescript';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 const BASELINE = join(HERE, 'message-literals.json');
-const SCOPE = 'src';
+const SCOPES = ['packages', 'tests'];
 // `packages/kernel/src/core/messages` is the catalog itself: its sentences are where they belong.
 const LEFT_OUT_DIRS = new Set(['tests', 'test-setup', 'kernel-mcp', 'node_modules', 'assets', 'messages']);
 const PROPERTIES = new Set(['message', 'detail', 'reason', 'why']);
@@ -120,7 +120,7 @@ function scanFile(absPath) {
 /** Every file's message literals, keyed by repository path. */
 export function messageLiterals() {
     const byFile = {};
-    for (const abs of collectFiles(join(ROOT, SCOPE)).sort()) {
+    for (const abs of SCOPES.flatMap((d) => collectFiles(join(ROOT, d))).sort()) {
         const found = scanFile(abs);
         if (found.length) byFile[rel(abs)] = found;
     }

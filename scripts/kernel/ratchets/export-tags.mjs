@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Every top-level `export` declaration in src/core (test files and `.d.ts`
+// Every top-level `export` declaration in the kernel's core, the packages beside it and tests/core (test files and `.d.ts`
 // left out) carries exactly one visibility tag in its leading JSDoc:
 // `@public`, `@experimental` or `@internal`. A `@public` or `@experimental`
 // export also carries `@since` and `@stability`. Read-only.
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const SCOPE_DIRS = ['src/core'];
+const SCOPE_DIRS = ['packages/kernel/src/core', 'packages/kernel-step/src', 'packages/kernel-ifc/src', 'packages/kernel-fold/src', 'packages/kernel-stl/src', 'packages/kernel-dxf/src', 'packages/kernel-civil/src', 'tests/core'];
 
 function collectFiles(dir) {
     const out = [];

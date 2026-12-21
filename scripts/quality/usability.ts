@@ -70,7 +70,7 @@ export function measureProgram(task: string, source: string): Task {
 /** Every representative task: each package README's TypeScript examples, and each program in examples/kernel/. */
 function tasks(): Task[] {
     const out: Task[] = [];
-    const src = join(ROOT, 'src');
+    const src = join(ROOT, 'packages');
     for (const dir of readdirSync(src).filter((d) => d === 'kernel' || d.startsWith('kernel-')).sort()) {
         let readme: string;
         try { readme = readFileSync(join(src, dir, 'README.md'), 'utf8'); } catch { continue; }

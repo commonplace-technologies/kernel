@@ -1,5 +1,5 @@
 /**
- * Named tolerances of `src/core` outside `scene/`, `half-edge/`, `io/` and
+ * Named tolerances of `packages/kernel/src/core` outside `scene/`, `half-edge/`, `io/` and
  * `math/` (verbs, arrangement, render, controller, bsp, analysis and the
  * rest; plan 041 P1–P2): each value is the literal
  * it replaced, to the bit. A value that is a basis quantum in meaning and
