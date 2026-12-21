@@ -58,6 +58,7 @@ import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
 import { outgoingEdgeDirection } from './FanGeometry';
 import { linkEdgePairAtVertex, resortFan, resortVertexRingByScan } from './VertexFanSort';
+import { rejoinWireEnds } from './CarriedWireEnds';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkNext } from './LinkSplice';
 
@@ -1810,12 +1811,11 @@ export function splitAttachedSheets(mesh: HalfEdgeMesh): AttachedSheetSplit {
 }
 
 /**
- * ADR-110 Q6 — carry the open geometry of the operands onto a Boolean's
- * result: each part is added as it is (ids kept), and each sheet edge
- * that was a use of a shell's edge is joined again ({@link addEdgeUse})
- * where the result has an edge between the same two points (its curve
- * coinciding). A sheet edge with no such edge (the Boolean cut it away,
- * or split it) stays a free edge of its sheet. Never refuses.
+ * ADR-110 Q6 — carry the open geometry of the operands onto a Boolean's result:
+ * each part is added as it is (ids kept), each sheet edge that was a use of a
+ * shell's edge is joined again ({@link addEdgeUse}) where the result has an edge
+ * between the same two points (its curve coinciding), and each wire from a shell's
+ * corner goes back to it ({@link rejoinWireEnds}). A sheet edge with no such edge (cut or split) stays free. Never refuses.
  *
  * @internal
  */
@@ -1826,7 +1826,7 @@ export function carryAttachedSheets(
     const sheets = parts.map((p) => p.sheets).filter((m): m is HalfEdgeMesh => !!m);
     if (sheets.length === 0) return { mesh: result, attached: 0, loose: 0 };
     const resultHalves = [...result.halfEdges.keys()];
-    const mesh = meshUnionOfParts(result, sheets);
+    const renamed = new Map<string, string>(), mesh = meshUnionOfParts(result, sheets, renamed);
     const targets = resultHalves.map((id) => mesh.halfEdges.get(id)).filter((h): h is HalfEdge => !!h && !!h.twin);
     let attached = 0, loose = 0;
     for (const part of parts) {
@@ -1855,7 +1855,7 @@ export function carryAttachedSheets(
             }
         }
     }
-    return { mesh, attached, loose };
+    return { mesh: rejoinWireEnds(mesh, renamed), attached, loose };
 }
 
 // ---------------------------------------------------------------------------

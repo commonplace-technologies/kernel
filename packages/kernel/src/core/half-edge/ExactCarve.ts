@@ -134,7 +134,29 @@ function curveStart(c: EdgeCurve): Vector3 | null {
  */
 export function flatFacePrism(host: HalfEdgeMesh, face: Face, distance: number): HalfEdgeMesh | null {
     const loop = host.getFaceEdges(face, 'outer');
-    return (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    const prism = (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    if (prism && face.surface.kind === 'planar') capsKeepPlanar(prism, loop);
+    return prism;
+}
+
+/**
+ * The caps of `prism` (the faces of a {@link loopPrism} of `loop` with no
+ * wall's edge: every corner on the outline, or every corner off it) made
+ * `planar`, as the face whose outline it is. A cap of four edges is
+ * otherwise read as a `ruled` quad (`makeQuadRuledSurface`), and a flat
+ * face a corner of which sits a millionth off its plane (a corner an
+ * earlier Boolean moved onto a touching solid's) is, as a ruled quad,
+ * twisted: the carve's floor, the cap the face is pushed to, came out not
+ * paper (fuzz-hunt bucket 472692e461, run 81). The face is flat to its own
+ * tolerance; so is the cap, which is the face moved.
+ */
+function capsKeepPlanar(prism: HalfEdgeMesh, loop: readonly HalfEdge[]): void {
+    const key = (p: Vector3) => `${p.x},${p.y},${p.z}`;
+    const rim = new Set(loop.map((h) => key(h.vertex.position)));
+    for (const f of prism.faces.values()) {
+        const on = prism.getFaceVertices(f).map((v) => rim.has(key(v.position)));
+        if (on.every((x) => x) || on.every((x) => !x)) f.surface = { kind: 'planar' };
+    }
 }
 
 /**
