@@ -18,7 +18,9 @@
  *   the crease, once each flat is moved by the translation that puts its
  *   line on its neighbor's. Translations are composed from the first flat
  *   along the tree of bends.
- * - The two edges on each crease are joined (`JoinSeams.joinSeams`).
+ * - The two edges on each crease are joined (`JoinSeams.joinSeams`) and
+ *   marked mountain or valley with the angle it is folded to (as Lay Out
+ *   Net marks a net), so the sheet unfolds flat and folds back to the part.
  *
  * The part's own mesh is not changed. Whether the sheet's plate is the
  * part (the exactness check) is the caller's to ask.
@@ -198,6 +200,15 @@ export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading): SheetF
     const read = readFoldSheet(kernelQuery(sheet), [...sheet.faces.keys()]);
     if (joined.joined !== bends.length || !read.ok || read.sheet.creases.length !== bends.length) {
         return { ok: false, reason: 'creases-not-joined', faceIds: [...flats] };
+    }
+
+    // Each crease marked with the fold it has.
+    for (const c of read.sheet.creases) {
+        const h = sheet.halfEdges.get(c.edgeId)!;
+        const degrees = (c.angle0 * 180) / Math.PI;
+        const mark = { kind: degrees >= 0 ? 'mountain' as const : 'valley' as const, angle: Math.min(180, Math.abs(degrees)) };
+        h.crease = { ...mark };
+        h.twin!.crease = { ...mark };
     }
 
     // Each crease's inside radius: the bend whose axis runs nearest it.
