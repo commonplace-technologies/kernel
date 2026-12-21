@@ -31,7 +31,7 @@ describe('KernelQuery', () => {
     it('lists a cube by id: 6 faces, 12 edges, 8 vertices', () => {
         const { mesh, q } = unitCube();
         expect(q.counts()).toEqual({ faceCount: 6, edgeCount: 12, vertexCount: 8 });
-        expect(q.counts().faces).toBe(6);
+        expect(q.counts().faceCount).toBe(6);
         expect(new Set(q.faceIds())).toEqual(new Set(mesh.faces.keys()));
         expect(q.edgeIds()).toHaveLength(12);
         for (const id of q.faceIds()) expect(q.kindOf(id)).toBe('face');
@@ -41,7 +41,7 @@ describe('KernelQuery', () => {
 
     it('bounds a cube as [x, y, z] points, and nothing for an empty model', () => {
         const { mesh, q } = unitCube();
-        const box = mesh.getBoundingBox()!;
+        const box = mesh.boundingBox()!;
         expect(q.bounds()).toEqual({ min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] });
         expect(kernelQuery(new HalfEdgeMesh())!.bounds()).toBeNull();
     });
@@ -51,9 +51,9 @@ describe('KernelQuery', () => {
         const box = mesh.boundingBox()!;
         const at = () => ({ x: 0, y: 0, z: 0, set(x: number, y: number, z: number) { Object.assign(this, { x, y, z }); } });
         const center = box.center(at()), size = box.size(at());
-        expect(box.getCenter(at())).toMatchObject({ x: center.x, y: center.y, z: center.z });
-        expect(box.getSize(at())).toMatchObject({ x: size.x, y: size.y, z: size.z });
-        expect(mesh.getBoundingBox()).toMatchObject({ min: box.min, max: box.max });
+        expect(center).toMatchObject({ x: 0.5, y: 0.5, z: 0.5 });
+        expect(size).toMatchObject({ x: 1, y: 1, z: 1 });
+        expect(mesh.boundingBox()).toMatchObject({ min: box.min, max: box.max });
         expect(new HalfEdgeMesh().boundingBox()).toBeNull();
     });
 
@@ -221,7 +221,7 @@ describe('KernelQuery', () => {
         h.twin!.crease = { kind: 'valley', angle: 90 };
         expect(q.edge(h.id)!.crease).toEqual({ kind: 'valley', degrees: 90 });
         expect(q.edge(h.twin!.id)!.crease).toEqual({ kind: 'valley', degrees: 90 });
-        expect(q.edge(h.id)!.crease!.angle).toBe(90);
+        expect(q.edge(h.id)!.crease!.degrees).toBe(90);
         // Saved and loaded with the edge.
         const copy = new HalfEdgeMesh();
         copy.fromJSON(JSON.parse(JSON.stringify(mesh.toJSON())));

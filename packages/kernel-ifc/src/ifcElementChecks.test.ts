@@ -46,7 +46,7 @@ const bytes = (data: string) => new TextEncoder().encode(HEAD + data + TAIL);
 describe('readIfcBodies with faces that fail the import checks', () => {
     it('splits a polygon that is not flat into triangles, as a faceted face is (BRP003)', async () => {
         const r = await readIfcBodies(bytes(element(50, '1hOSvn6df7F8_7GcBWlRGQ', 100) + cube(100, 0, 0.1)));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements[0].refused).toEqual([]);
         const body = r.elements[0].bodies[0];
         expect(validateMesh(meshOf(body.model), '+1', { expectClosed: true })).toEqual([]);
@@ -57,7 +57,7 @@ describe('readIfcBodies with faces that fail the import checks', () => {
     it('refuses a face set whose face crosses itself (TAS001), and reads the rest of the file', async () => {
         const r = await readIfcBodies(bytes(element(50, '1hOSvn6df7F8_7GcBWlRGQ', 100) + cube(100, 0, 0)
             + element(60, '2hOSvn6df7F8_7GcBWlRGQ', 200) + cube(200, 3, 0, '(5,6,7,8)')));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements.map((e) => e.bodies.length)).toEqual([1, 0]);
         expect(r.elements[1].refused.join(' ')).toContain('TAS001');
     });
@@ -68,7 +68,7 @@ describe('readIfcBodies with faces that fail the import checks', () => {
 #101=IFCCARTESIANPOINTLIST3D(((0.,1.,0.),(0.,0.,0.),(1.,0.,0.),(1.,1.,0.),(0.6,1.,0.),(0.6,0.5,0.),(0.3,0.,0.),(0.3,1.,0.)),$);
 #102=IFCINDEXEDPOLYGONALFACE((1,2,3,4,5,6,7,8));
 `));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements[0].refused).toEqual([]);
         expect(r.elements[0].bodies).toHaveLength(1);
         expect(Object.keys(r.stats.rules)).toContain('TAS001');
@@ -79,7 +79,7 @@ describe('readIfcBodies with faces that fail the import checks', () => {
         const r = await readIfcBodies(bytes(element(50, '1hOSvn6df7F8_7GcBWlRGQ', 100) + cube(100, 0, 0)
             + element(60, '2hOSvn6df7F8_7GcBWlRGQ', 200) + cube(200, 3, 0).replace('#203=IFCINDEXEDPOLYGONALFACE((5,6,8,7));', '#203=IFCINDEXEDPOLYGONALFACEWITHVOIDS((5,6,8,7),((9,11,10)));')
                 .replace(',(4,1.,1)),$);', ',(4,1.,1),(9.,9.,1.),(10.,9.,1.),(9.,10.,1.)),$);')));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements).toHaveLength(2);
         const [good, bad] = r.elements;
         expect(good.bodies).toHaveLength(1);

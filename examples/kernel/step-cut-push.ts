@@ -118,7 +118,7 @@ export async function run(input: string, output?: string): Promise<RunSummary> {
     console.log(`read ${input}`);
     const read = await readStep(new Uint8Array(readFileSync(input)));
     if (!read.ok) {
-        console.log(`read: refused [${read.code}] ${read.message}`);
+        console.log(`read: refused [${read.error.code}] ${read.error.message}`);
         return summary;
     }
     for (const entry of read.ledger) if (entry.effect === 'lost') console.log(`  left out: ${entry.detail}`);

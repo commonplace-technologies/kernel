@@ -6,6 +6,6 @@ import { ok } from '../../refuse';
 export default async function build() {
     return (await sweepAlong(
         circleFace([10, 0, 0], 2, [0, 1, 0]),
-        async (m) => ok('arc', await draw.arcCenterRadius(m.ctx, { center: [0, 0, 0], start: [10, 0, 0], sweep: Math.PI / 2, normal: [0, 0, 1] })),
+        async (m) => ok('arc', await draw.arcCenterRadius(m.ctx, { center: [0, 0, 0], start: [10, 0, 0], sweepDegrees: 90, normal: [0, 0, 1] })),
     )).mesh;
 }

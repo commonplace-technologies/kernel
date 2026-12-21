@@ -102,7 +102,7 @@ describe('W13 flagship: rim-bridge on legacy — a refused gesture until ADR-109
         }, 'Draw Line'));
 
         expect(refusals).toHaveLength(0);
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
         expect(chain).toHaveLength(1);
         expect(isDetachedWire(chain[0])).toBe(true);
@@ -129,7 +129,7 @@ describe('W13 flagship: rim-bridge on legacy — a refused gesture until ADR-109
         // refusal on a validator-clean commit.
         expect(validateMesh(mesh)).toEqual([]);
         expect(refusals).toHaveLength(0);
-        expect(cm.getUndoStackSize()).toBe(1);
+        expect(cm.undoCount()).toBe(1);
         // H 2→1: the bridge (a wire) joins the top hole to the outline;
         // the hole stays an inner loop and H skips it.
         expect(effectiveH(mesh)).toBe(1);

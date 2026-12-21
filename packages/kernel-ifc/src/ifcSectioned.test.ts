@@ -53,7 +53,7 @@ const at = (id: number, c: number, d: number, lat = '$', vert = '$') =>
 
 async function body(bytes: Uint8Array, closed: boolean) {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     expect(read.stats.sectioned).toBe(1);
     const [el] = read.elements;
@@ -65,7 +65,7 @@ async function body(bytes: Uint8Array, closed: boolean) {
 
 async function refusal(bytes: Uint8Array): Promise<string[]> {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     return Object.keys(read.stats.refused);
 }
 

@@ -1,9 +1,9 @@
 {
   "$comment": "Source files over the 1,000-line cap, each with a size it may shrink below but not pass. Shrink-only: see file-size.mjs beside this file.",
   "files": {
-    "packages/kernel/src/core/arrangement/Arrangement2D.ts": 1639,
+    "packages/kernel/src/core/arrangement/Arrangement2D.ts": 1610,
     "packages/kernel/src/core/bsp/CoplanarResolve.ts": 1033,
-    "packages/kernel/src/core/bsp/TrimmedRailRefit.ts": 1740,
+    "packages/kernel/src/core/bsp/TrimmedRailRefit.ts": 1738,
     "packages/kernel/src/core/half-edge/BendResolve.ts": 1030,
     "packages/kernel/src/core/half-edge/CurvedSurfaceBuilders.ts": 3948,
     "packages/kernel/src/core/half-edge/EdgeCurve.ts": 1400,
@@ -11,7 +11,7 @@
     "packages/kernel/src/core/half-edge/FaceDetection.ts": 1395,
     "packages/kernel/src/core/half-edge/FaceRegion.ts": 1004,
     "packages/kernel/src/core/half-edge/FaceSurface.ts": 1123,
-    "packages/kernel/src/core/half-edge/HalfEdgeMesh.ts": 2561,
+    "packages/kernel/src/core/half-edge/HalfEdgeMesh.ts": 2559,
     "packages/kernel/src/core/half-edge/Imprint.ts": 2220,
     "packages/kernel/src/core/half-edge/MeshValidator.ts": 2897,
     "packages/kernel/src/core/half-edge/OffsetWall.ts": 1005,
@@ -31,7 +31,7 @@
     "packages/kernel/src/core/math/KernelTolerances.ts": 1682,
     "packages/kernel/src/core/math/PlaneFaceIntersection.ts": 1153,
     "packages/kernel/src/core/math/RuledRuledIntersection.ts": 1146,
-    "packages/kernel/src/core/spatial/SpatialIndex.ts": 1106,
+    "packages/kernel/src/core/spatial/SpatialIndex.ts": 1105,
     "tests/core/tests/fuzz/operations/L3-surfaces.ts": 1067
   }
 }

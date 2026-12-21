@@ -86,7 +86,7 @@ writeFileSync(mesh, meshOut);
 // The names on their way out (scripts/kernel/deprecations.json), marked
 // `@deprecated` with their replacements in the shipped declarations.
 const deprecated = deprecateDeclarations(join(OUT, 'types'));
-console.log(`build-kernel-package: ${deprecated.names} names and ${deprecated.members} mesh members marked deprecated`);
+console.log(`build-kernel-package: ${deprecated.names} names marked deprecated, ${deprecated.members} mesh members left out of the types`);
 // One declaration file per entry, the declarations entries share in shared
 // chunks (scripts/kernel/rollup-declarations.mjs). The entries are the
 // manifest's below, `./step-support` included: the sibling packages' declarations import it.

@@ -20,8 +20,7 @@ export type DxfPoint = readonly [number, number];
 export type DxfUnits = 'unitless' | LengthUnit;
 
 /**
- * An entity of the drawing. Angles are degrees, counterclockwise from +x
- * (the earlier radian fields are read until 0.2.0).
+ * An entity of the drawing. Angles are degrees, counterclockwise from +x.
  * - `arc`: from `startDegrees` counterclockwise to `endDegrees`.
  * - `ellipse`: `majorAxis` is the vector from the center to the end of
  *   the major axis, `ratio` the minor axis's length over the major's; the
@@ -66,20 +65,11 @@ export type DxfEntity =
         readonly center: DxfPoint;
         /** The radius. */
         readonly radius: number;
-    } & (
-        | {
-            /** Where the arc starts, in degrees counterclockwise from +x. */
-            readonly startDegrees: number;
-            /** Where the arc ends, in degrees counterclockwise from +x. The arc runs counterclockwise from `startDegrees` to here. */
-            readonly endDegrees: number;
-        }
-        | {
-            /** The earlier name of `startDegrees`, in radians, read until 0.2.0. @deprecated Use `startDegrees`. */
-            readonly startAngle: number;
-            /** The earlier name of `endDegrees`, in radians, read until 0.2.0. @deprecated Use `endDegrees`. */
-            readonly endAngle: number;
-        }
-    )
+        /** Where the arc starts, in degrees counterclockwise from +x. */
+        readonly startDegrees: number;
+        /** Where the arc ends, in degrees counterclockwise from +x. The arc runs counterclockwise from `startDegrees` to here. */
+        readonly endDegrees: number;
+    }
     | {
         /** An elliptic arc, or a whole ellipse. */
         readonly kind: 'ellipse';
@@ -133,16 +123,9 @@ export type DxfEntity =
         readonly height: number;
         /** The text. */
         readonly text: string;
-    } & (
-        | {
-            /** How far the text is turned, in degrees counterclockwise from +x. */
-            readonly degrees: number;
-        }
-        | {
-            /** The earlier name of `degrees`, in radians, read until 0.2.0. @deprecated Use `degrees`. */
-            readonly angle: number;
-        }
-    );
+        /** How far the text is turned, in degrees counterclockwise from +x. */
+        readonly degrees: number;
+    };
 /**
  * A layer: its name, its AutoCAD color index (1 red … 7 white/black; 7
  * when left out), the name of its line type (`Continuous`, `DASHED`,

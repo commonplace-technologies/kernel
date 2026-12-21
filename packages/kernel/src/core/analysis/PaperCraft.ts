@@ -15,12 +15,12 @@
  * Headless and pure: it reads the mesh, never changes it.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../deprecatedNames';
+import { toDegrees } from '../math/Degrees';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { foldStyle } from './FlatSheetSVG';
 import { placeFlaps, type FlapSide, type PaperFlaps } from './PaperFlaps';
 import {
-    MM_PER_METER, fitScale, layoutPages, toPage, type FixedPlacement, type PagePoint, type PaperLayout, type PaperSpec, type PartPlacement,
+    MM_PER_METER, fitScale, layoutPages, placementRadians, toPage, type FixedPlacement, type PagePoint, type PaperLayout, type PaperSpec, type PartPlacement,
 } from './PaperLayout';
 import { numberPaperModel, seamKey, type EdgeRef, type PaperNumbering, type PreviousNumbering } from './PaperSeams';
 import { unfoldFaces, type Pattern, type PatternEdge, type PatternPiece, type Point2, type UnfoldOptions } from './Unfolding';
@@ -120,16 +120,14 @@ export interface PageText {
     readonly size: number;
     /** The text's turn, in degrees, counterclockwise. */
     readonly degrees: number;
-    /** The earlier name of `degrees`, in radians, kept until 0.2.0. @deprecated Use `degrees`. */
-    readonly angle: number;
 }
 
 /** A page text as drawn: its turn in radians, before {@link pageText} gives it in degrees. */
-type DrawnText = Omit<PageText, 'degrees' | 'angle'> & { readonly angle: number };
+type DrawnText = Omit<PageText, 'degrees'> & { readonly angle: number };
 
-/** A page text with its turn in degrees, and in radians under `angle` until 0.2.0. */
+/** A page text with its turn in degrees. */
 function pageText({ angle, ...t }: DrawnText): PageText {
-    return withEarlierValues({ ...t, degrees: toDegrees(angle) }, { angle });
+    return { ...t, degrees: toDegrees(angle) };
 }
 
 /**
@@ -422,7 +420,7 @@ function drawPage(
     for (const at of page.parts) {
         const island = pattern.islands[at.part];
         const map = (p: Point2) => toPage(p, at);
-        const onPage: PageSimilarity = { scale: at.mmPerUnit, rotation: at.rotation, offset: at.offset };
+        const onPage: PageSimilarity = { scale: at.mmPerUnit, rotation: placementRadians(at), offset: at.offset };
         const curveOf = (e: PatternEdge): { curve: PageCurve } | Record<string, never> =>
             e.curve && e.curve.shape.kind !== 'line' && e.path.length > 2 ? { curve: transformPageCurve(e.curve.shape, onPage) } : {};
         const drawnFolds = new Set<string>();

@@ -65,7 +65,7 @@ describe('the viewport draws imported solids closed', () => {
         'nist_ftc_10_asme1_rb']) {
         it(part, async () => {
             const r = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/${part}.stp`)));
-            if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+            if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
             let solids = 0;
             for (const { model } of r.bodies) {
                 const mesh = meshOf(model);

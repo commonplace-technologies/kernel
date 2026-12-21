@@ -21,7 +21,7 @@
  * segment's (or the curve's end point's) in step with it.
  * @internal
  */
-import { CivilRefusal, say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { CivilRefusal, headingRadians, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { makeSegment, type Measure, type Segment } from '@commonplace-technologies/kernel/step-support';
 import { makeParent, type ParentSpec, type Placement2 } from '@commonplace-technologies/kernel/step-support';
 import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
@@ -168,15 +168,15 @@ export class IfcAlignmentCurves {
                 from: u0, span,
                 at: (u) => {
                     // The length along the segment at which it reaches distance `u`: Newton–Raphson iteration (x′ = cos heading > 0).
-                    let d = Math.min(Math.max(0, (u - u0) / Math.cos(a.heading)), seg.length);
+                    let d = Math.min(Math.max(0, (u - u0) / Math.cos(headingRadians(a))), seg.length);
                     for (let i = 0; i < 50; i++) {
                         const w = seg.at(d);
-                        const step = (w.point[0] - u) / Math.cos(w.heading);
+                        const step = (w.point[0] - u) / Math.cos(headingRadians(w));
                         d -= step;
                         if (Math.abs(step) <= RESOLUTION_REL * Math.max(1, Math.abs(d))) break;
                     }
                     const w = seg.at(d);
-                    return { z: w.point[1], slope: Math.tan(w.heading), roll: 0 };
+                    return { z: w.point[1], slope: Math.tan(headingRadians(w)), roll: 0 };
                 },
             });
         }
@@ -367,7 +367,7 @@ function flatCurve(what: string, plan: PlanPiece[]): AlignmentCurve {
         frame: (u, after) => {
             const piece = pieceAt(plan, (p) => p.length, u, after);
             const q = piece.segment.at(Math.min(Math.max(0, u - piece.from), piece.length));
-            const c = Math.cos(q.heading), s = Math.sin(q.heading);
+            const c = Math.cos(headingRadians(q)), s = Math.sin(headingRadians(q));
             return { p: [q.point[0], q.point[1], 0], t: [c, s, 0], left: [-s, c, 0], up: [0, 0, 1] };
         },
     };
@@ -464,13 +464,13 @@ function forwardThroughout(seg: Segment): boolean {
         if (!ok(h0) || !ok(h1)) return false;
         if (Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) <= Math.PI / 8) return true;
         if (--budget < 0) return false;
-        const m = (s0 + s1) / 2, hm = seg.at(m).heading;
+        const m = (s0 + s1) / 2, hm = headingRadians(seg.at(m));
         return check(s0, h0, m, hm) && check(m, hm, s1, h1);
     };
     const n = 16;
-    let prev = seg.at(0).heading;
+    let prev = headingRadians(seg.at(0));
     for (let i = 1; i <= n; i++) {
-        const s = (seg.length * i) / n, h = seg.at(s).heading;
+        const s = (seg.length * i) / n, h = headingRadians(seg.at(s));
         if (!check((seg.length * (i - 1)) / n, prev, s, h)) return false;
         prev = h;
     }

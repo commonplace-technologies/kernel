@@ -20,11 +20,11 @@ type P = [number, number, number];
 async function addBox(mesh: HalfEdgeMesh, at: P, size: P): Promise<void> {
     const [x, y, z] = at, [w, d, h] = size;
     const corners: [P, P, P, P] = [[x, y, z], [x + w, y, z], [x + w, y + d, z], [x, y + d, z]];
-    expect((await cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners }, height: h })).ok).toBe(true);
+    expect((await cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners }, height: h })).ok).toBe(true);
 }
 async function addCylinder(mesh: HalfEdgeMesh, center: P, radius: number, height: number): Promise<void> {
     const rim: P = [center[0] + radius, center[1], center[2]];
-    const r = await cuboid(meshVerbContext(mesh), { base: { shape: 'sector', center, rim, normal: [0, 0, 1], sweep: 2 * Math.PI }, height });
+    const r = await cuboid(meshVerbContext(mesh), { base: { kind: 'sector', center, rim, normal: [0, 0, 1], sweepDegrees: 360 }, height });
     expect(r.ok).toBe(true);
 }
 const measures = (m: HalfEdgeMesh): [number, number] => {

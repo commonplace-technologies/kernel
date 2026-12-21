@@ -50,7 +50,7 @@ const point = `#130=IFCCARTESIANPOINT((7.,7.,1.5));
 describe('IfcGeometricSet', () => {
     it('reads curves as detached wires, a closed flat one left unfilled, and points as point marks, each tagged with its entity', async () => {
         const r = await readIfcBodies(file(refs(110, 120, 130), square + arc + point));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         const [el] = r.elements;
         expect(el.refused).toEqual([]);
         expect(el.bodies).toHaveLength(1);
@@ -72,7 +72,7 @@ describe('IfcGeometricSet', () => {
         const plane = `#140=IFCPLANE(#122);
 `;
         const r = await readIfcBodies(file(refs(110, 140), square + arc + plane));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         const [el] = r.elements;
         expect(el.bodies).toHaveLength(1);
         expect(el.refused.join(' ')).toContain('IfcPlane');

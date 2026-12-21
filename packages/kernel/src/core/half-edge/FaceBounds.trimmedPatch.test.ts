@@ -25,7 +25,7 @@ describe('face bounds hold a trimmed patch\'s dome', () => {
     for (const file of ['sphere-nurbs.step', 'revolve-spline.step']) {
         it(file, async () => {
             const r = await readStep(new Uint8Array(readFileSync(join(OCCT, file))));
-            if (!r.ok) throw new Error(r.message);
+            if (!r.ok) throw new Error(r.error.message);
             const misses: string[] = [];
             let patches = 0;
             for (const { model } of r.bodies) {

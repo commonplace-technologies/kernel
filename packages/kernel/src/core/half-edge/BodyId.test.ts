@@ -7,7 +7,7 @@ import { loadMesh, saveMesh } from './MeshDocument';
 import { meshVerbContext } from '../kernelApi';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 
-const rect = (x0: number, x1: number) => ({ shape: 'rectangle', corners: [[x0, 0, 0], [x1, 0, 0], [x1, 3, 0], [x0, 3, 0]] } as const);
+const rect = (x0: number, x1: number) => ({ kind: 'rectangle', corners: [[x0, 0, 0], [x1, 0, 0], [x1, 3, 0], [x0, 3, 0]] } as const);
 
 describe('body ids', () => {
     it('name each body, answer bodyOf, and last through an edit, save and load', async () => {

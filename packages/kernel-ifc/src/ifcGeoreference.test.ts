@@ -24,7 +24,7 @@ describe('IFC georeference: where the model stands, as the file states it', () =
     it('reads the map conversion, its coordinate system, the site and true north', () => {
         const read = readIfcDocument(file(`#30=IFCPROJECTEDCRS('EPSG:25832','UTM in band 32','ETRS89',$,'UTM','UTM32',$);
  #31=IFCMAPCONVERSION(#10,#30,458658.78,5438232.79,113.7,0.270600445976,0.962691746426,$);`));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const g = read.document.georeference();
         expect(g.mapConversion).toMatchObject({ eastings: 458658.78, northings: 5438232.79, orthogonalHeight: 113.7, xAxisAbscissa: 0.270600445976, xAxisOrdinate: 0.962691746426, scale: 1 });
         expect(g.crs).toMatchObject({ name: 'EPSG:25832', geodeticDatum: 'ETRS89', mapProjection: 'UTM', mapZone: 'UTM32', verticalDatum: null });
@@ -37,7 +37,7 @@ describe('IFC georeference: where the model stands, as the file states it', () =
 
     it('says plainly when the file states none', () => {
         const read = readIfcDocument(file(''));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const g = read.document.georeference();
         expect(g.mapConversion).toBeNull();
         expect(g.crs).toBeNull();

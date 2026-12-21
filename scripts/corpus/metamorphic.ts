@@ -30,11 +30,11 @@ import {
     intersect,
     loadKernel,
     move,
-    setMeshPostconditionGate,
     subtract,
     unite,
     validate,
 } from '@commonplace-technologies/kernel';
+import { setMeshPostconditionGate } from '../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { readStep } from '@commonplace-technologies/kernel-step';
 import type { Entry, Manifest } from './measure';
 import { replayDeepcad } from './deepcad';
@@ -147,7 +147,7 @@ async function pairOf(entry: Entry): Promise<[HalfEdgeMesh, HalfEdgeMesh] | stri
         solids = r.solids;
     } else {
         const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
-        if (!read.ok) return `read: ${read.code}`;
+        if (!read.ok) return `read: ${read.error.code}`;
         solids = [];
         for (const body of read.bodies.filter((x) => !x.open)) {
             const placed = read.placements.filter((p) => p.bodyId === body.id);
@@ -172,7 +172,7 @@ async function pairOf(entry: Entry): Promise<[HalfEdgeMesh, HalfEdgeMesh] | stri
     const a = c.clone().addScaledVector(ext, -0.2), b = c.clone().addScaledVector(ext, 0.2);
     const cutter = new HalfEdgeMesh();
     const drawn = await draw.cuboid(meshVerbContext(cutter), {
-        base: { shape: 'rectangle', corners: [[a.x, a.y, a.z], [b.x, a.y, a.z], [b.x, b.y, a.z], [a.x, b.y, a.z]] },
+        base: { kind: 'rectangle', corners: [[a.x, a.y, a.z], [b.x, a.y, a.z], [b.x, b.y, a.z], [a.x, b.y, a.z]] },
         height: b.z - a.z,
     });
     return drawn.ok ? [host, cutter] : `cutter: ${drawn.error?.code}`;

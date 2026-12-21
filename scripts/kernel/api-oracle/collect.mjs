@@ -56,6 +56,9 @@ const docText = (decl) => jsDocOf(decl).filter(ts.isJSDoc).map((d) => (typeof d.
  *   unions    every union of two or more object types a host reaches: { name, members, discriminated }
  */
 export function collect(root) {
+    // Members the published types no longer declare (deprecations.json `stripped`): class → the members it keeps.
+    const depFile = join(root, 'scripts/kernel/deprecations.json');
+    const stripped = new Map(Object.entries(existsSync(depFile) ? JSON.parse(readFileSync(depFile, 'utf8')).stripped ?? {} : {}).map(([c, g]) => [c, new Set(g.keep)]));
     const entries = entriesOf(root);
     const prog = program(root, entries.map((e) => e.file));
     const checker = prog.getTypeChecker();
@@ -170,9 +173,11 @@ export function collect(root) {
         const decl = sym?.declarations?.[0];
         if (decl && !ours(decl)) return;
         const owner = type.aliasSymbol?.name ?? (sym && !['__type', '__object'].includes(sym.name) ? sym.name : `(${via})`);
+        const keep = stripped.get(owner);
         for (const prop of checker.getPropertiesOfType(type)) {
             const d = prop.valueDeclaration ?? prop.declarations?.[0];
             if (!d || !ours(d)) continue;
+            if (keep && !keep.has(prop.name)) continue;
             if (prop.name.startsWith('#') || prop.name.startsWith('_')) continue;
             const mods = ts.canHaveModifiers(d) ? ts.getModifiers(d) ?? [] : [];
             if (mods.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword)) continue;

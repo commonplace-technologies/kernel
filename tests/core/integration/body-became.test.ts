@@ -8,7 +8,7 @@ import { meshOf } from '../../../packages/kernel/src/core/half-edge/ModelTable';
 import { meshVerbContext } from '../../../packages/kernel/src/core/kernelApi';
 import { HalfEdgeMesh } from '../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
-const rect = (x0: number, x1: number, y0 = 0, y1 = 3) => ({ shape: 'rectangle', corners: [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]] } as const);
+const rect = (x0: number, x1: number, y0 = 0, y1 = 3) => ({ kind: 'rectangle', corners: [[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]] } as const);
 const ids = (model: Model) => query(model).bodies().map((b) => b.id).sort();
 
 describe('became.bodies', () => {
@@ -30,7 +30,7 @@ describe('became.bodies', () => {
         expect(second.became.bodies).toEqual([{ body: b, kind: 'made', from: [] }]);
 
         const body = query(model).bodies().find((x) => x.id === b)!;
-        const erased = await erase(model, { ids: [...body.faceIds, ...body.edgeIds] });
+        const erased = await erase(model, { entityIds: [...body.faceIds, ...body.edgeIds] });
         if (!erased.ok) throw new Error(erased.error.message);
         expect(erased.became.bodies).toEqual([{ body: b, kind: 'removed', from: [] }]);
         expect(ids(model)).toEqual([a]);

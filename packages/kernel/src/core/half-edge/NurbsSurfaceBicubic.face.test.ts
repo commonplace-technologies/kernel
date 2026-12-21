@@ -698,7 +698,7 @@ describe('nurbs-surface-bicubic bounding box', () => {
         const face = mesh.makeNurbsSurfaceBicubicFace(surf);
         expect(face).not.toBeNull();
 
-        const bb = mesh.getBoundingBox();
+        const bb = mesh.boundingBox();
         expect(bb).not.toBeNull();
         expect(bb!.max.z).toBeGreaterThanOrEqual(5);
     });

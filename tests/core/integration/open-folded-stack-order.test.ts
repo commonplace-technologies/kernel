@@ -12,7 +12,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { fold, loadKernel, setMeshPostconditionGate, validate } from '../../../packages/kernel/src/kernel/index';
+import { fold, loadKernel, validate } from '../../../packages/kernel/src/kernel/index';
+import { setMeshPostconditionGate } from '../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { foldLayers } from '../../../packages/kernel/src/kernel/experimental';
 import { activeMesh } from '../../../packages/kernel/src/core/verbs/VerbCore';
 import { kernelQuery } from '../../../packages/kernel/src/core/half-edge/KernelQuery';
@@ -50,7 +51,7 @@ describe('opening a stack whose layer order the creases leave open', () => {
         expect(across.size).toBe(3);
         for (const deg of [170, 120, 60]) {
             const angles = Object.entries(line.angles).map(([edgeId, d]) => ({ edgeId, degrees: across.has(edgeId) ? Math.sign(d) * deg : d }));
-            const r = await fold(ctx, { faceIds: faces(), angles, whole: true, contact: 'stop' });
+            const r = await fold(ctx, { faceIds: faces(), angles }, { whole: true, contact: 'stop' });
             expect(r.ok && r.value!.outcome).toBe('reached');
         }
         expect((await validate(activeMesh(ctx))).ok).toBe(true);

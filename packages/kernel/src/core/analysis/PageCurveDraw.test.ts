@@ -185,16 +185,13 @@ describe('page curves drawn', () => {
 });
 
 describe('page arc angles in degrees', () => {
-    it('gives start and sweep in degrees, and the earlier radians under their earlier names', () => {
+    it('gives start and sweep in degrees, and no other angle field', () => {
         const arc = pageArc([0, 0], 1, Math.PI / 2, -Math.PI);
         expect(arc.startDegrees).toBeCloseTo(90, 12);
         expect(arc.sweepDegrees).toBeCloseTo(-180, 12);
-        expect(arc.startAngle).toBe(Math.PI / 2);
-        expect(arc.sweepAngle).toBe(-Math.PI);
         expect(Object.keys(arc)).toEqual(['kind', 'center', 'radius', 'startDegrees', 'sweepDegrees']);
         const e = pageEllipse([0, 0], [2, 0], [0, 1], 0, 2 * Math.PI);
         expect(e.sweepDegrees).toBe(360);
-        expect(e.sweepAngle).toBe(2 * Math.PI);
         expect(JSON.stringify(e)).not.toContain('Angle');
     });
 });

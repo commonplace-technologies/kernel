@@ -12,7 +12,6 @@
  * @internal
  */
 import { DEFAULT_TOLERANCES } from './ToleranceContext';
-import { withDeprecatedNames } from './deprecatedNames';
 import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './half-edge/useExactTopology';
 import { TOLERANCES } from './math/KernelTolerances';
 import { LINEAR_REL, PLANARITY_REL } from './math/ScaleRelativeTolerance';
@@ -35,12 +34,6 @@ export interface KernelToleranceDefaults {
     readonly planarityRatio: number;
     /** Linear resolution ratio: below `resolutionRatio × scale` two lengths are one. */
     readonly resolutionRatio: number;
-    /** The earlier name of `linearRatio`, kept until 0.2.0. @deprecated Use `linearRatio`. */
-    readonly linearRel: number;
-    /** The earlier name of `planarityRatio`, kept until 0.2.0. @deprecated Use `planarityRatio`. */
-    readonly planarityRel: number;
-    /** The earlier name of `resolutionRatio`, kept until 0.2.0. @deprecated Use `resolutionRatio`. */
-    readonly resolutionRel: number;
     /** Resolution of a curve or surface parameter (dimensionless). */
     readonly paramResolution: number;
     /** The floor a divisor is compared with before dividing (arithmetic, not geometry). */
@@ -66,7 +59,7 @@ export interface KernelToleranceDefaults {
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze(withDeprecatedNames({
+export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze({
     linearRatio: LINEAR_REL,
     planarityRatio: PLANARITY_REL,
     resolutionRatio: RESOLUTION_REL,
@@ -78,7 +71,7 @@ export const KERNEL_TOLERANCES: KernelToleranceDefaults = Object.freeze(withDepr
     curveSplitParamInset: TOLERANCES.curveSplitParamInset,
     linearTolerance: DEFAULT_TOLERANCES.linearTolerance,
     angularTolerance: DEFAULT_TOLERANCES.angularTolerance,
-} as KernelToleranceDefaults, { linearRel: 'linearRatio', planarityRel: 'planarityRatio', resolutionRel: 'resolutionRatio' }));
+});
 
 /**
  * The two tolerance multipliers a host may tune at run time (ADR-083).
@@ -96,10 +89,6 @@ export interface ToleranceSettings {
     readonly linearRatio: number;
     /** Face-planarity ratio: a face is flat within `planarityRatio × its extent`. */
     readonly planarityRatio: number;
-    /** The earlier name of `linearRatio`, kept until 0.2.0. @deprecated Use `linearRatio`. */
-    readonly linearRel: number;
-    /** The earlier name of `planarityRatio`, kept until 0.2.0. @deprecated Use `planarityRatio`. */
-    readonly planarityRel: number;
 }
 
 /**
@@ -110,7 +99,7 @@ export interface ToleranceSettings {
  * @experimental — stable-by target: 2027-Q2
  */
 export function toleranceSettings(): ToleranceSettings {
-    return withDeprecatedNames({ linearRatio: getLinearRel(), planarityRatio: getPlanarityRel() } as ToleranceSettings, { linearRel: 'linearRatio', planarityRel: 'planarityRatio' });
+    return { linearRatio: getLinearRel(), planarityRatio: getPlanarityRel() };
 }
 
 /**
@@ -125,7 +114,7 @@ export function toleranceSettings(): ToleranceSettings {
  * @experimental — stable-by target: 2027-Q2
  */
 export function configureTolerances(settings: Partial<ToleranceSettings>): ToleranceSettings {
-    const linear = settings.linearRatio ?? settings.linearRel, planarity = settings.planarityRatio ?? settings.planarityRel;
+    const linear = settings.linearRatio, planarity = settings.planarityRatio;
     if (linear !== undefined) setLinearRel(linear);
     if (planarity !== undefined) setPlanarityRel(planarity);
     return toleranceSettings();

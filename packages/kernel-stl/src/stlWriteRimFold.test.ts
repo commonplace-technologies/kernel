@@ -43,7 +43,7 @@ describe('writeStl: rims of curved faces', () => {
         if (!mesh) throw new Error('the Boolean refused the case');
         const first = writeStl([{ model: modelOf(mesh) }], { units: 'm' });
         const read = await readStl(first.bytes, { units: 'm', fit: false });
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const again = writeStl(read.bodies.map((b) => ({ model: b.model, matrix: read.placements.find((p) => p.bodyId === b.id)?.matrix })), { units: 'm' });
         const before = cornersOf(first.bytes), after = cornersOf(again.bytes);
         expect([...before].filter((c) => !after.has(c))).toEqual([]);

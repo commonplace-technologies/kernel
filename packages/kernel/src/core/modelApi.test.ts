@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, loadModel, query, saveModel, tessellate, undo } from '../kernel/index';
 
-const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
+const base = { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 
 describe('query, tessellate, saveModel and loadModel', () => {
     it('read, draw, save and load a model, ids and history included', async () => {

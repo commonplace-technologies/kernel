@@ -10,7 +10,7 @@ import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
 import { meshDifference, meshUnion } from '@commonplace-technologies/kernel/step-support';
 import { meshUnionOfParts } from '@commonplace-technologies/kernel/step-support';
 import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '@commonplace-technologies/kernel/step-support';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
 import { drawCircle } from '@commonplace-technologies/kernel/step-support';
 import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
 import { cuboid } from '@commonplace-technologies/kernel/step-support';
@@ -45,7 +45,7 @@ function startTangent(p: PathPiece3): V3 {
 async function drawPath(ctx: ReturnType<typeof meshVerbContext>, path: readonly PathPiece3[]): Promise<string | null> {
     for (const p of path) {
         const drawn = p.arc
-            ? await drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({ center: p.arc.center, start: p.from, normal: p.arc.normal, sweep: p.arc.sweep }))
+            ? await drawCenterRadiusArc(ctx, arcInRadians({ center: p.arc.center, start: p.from, normal: p.arc.normal, sweep: p.arc.sweep }))
             : await drawPolyline(ctx, { points: [p.from, p.to] });
         if (!drawn.ok) return drawn.error?.code ?? 'refused';
     }
@@ -126,7 +126,7 @@ async function turnDisk(radius: number, ring: PathPiece3): Promise<HalfEdgeMesh 
         return [at[0] + radius * r[0], at[1] + radius * r[1], at[2] + radius * r[2]];
     };
     for (let k = 0; k < 3; k++) {
-        const drawn = await drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({ center: at, start: corner(k), normal: tangent, sweep: third }));
+        const drawn = await drawCenterRadiusArc(ctx, arcInRadians({ center: at, start: corner(k), normal: tangent, sweep: third }));
         if (!drawn.ok) return `the disk was not drawn (${drawn.error?.code ?? 'refused'})`;
     }
     const faces = [...mesh.faces.keys()];

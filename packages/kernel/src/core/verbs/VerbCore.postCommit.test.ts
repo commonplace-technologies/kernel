@@ -49,7 +49,7 @@ describe('runVerb after the step commits', () => {
         expect(r.error?.code).toBe('load-failed');
         expect(mutate).not.toHaveBeenCalled();
         expect(json(mesh)).toBe(before);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
     });
 
     it('a body that selects an imprint its spec does not declare never loads after the commit', async () => {
@@ -71,7 +71,7 @@ describe('runVerb after the step commits', () => {
         expect(loader.run).not.toHaveBeenCalled();
         expect(r.notices.map((n) => n.code)).toEqual(['imprint.undeclared']);
         expect(mesh.faces.size).toBe(6);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     it('an imprint that throws after the commit comes back as a notice, the step kept', async () => {
@@ -87,7 +87,7 @@ describe('runVerb after the step commits', () => {
         expect(loader.run).toHaveBeenCalledTimes(1);
         expect(r.notices).toEqual([expect.objectContaining({ level: 'error', code: 'imprint.failed' })]);
         expect(r.created.faces).toHaveLength(6);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(mesh.faces.size).toBe(0);
     });

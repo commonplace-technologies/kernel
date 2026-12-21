@@ -47,7 +47,7 @@ describe('drawRectangle', () => {
         expect(face.lineage?.authoringCamera).toBe('world');
         for (const he of mesh.halfEdges.values()) expect(he.lineage?.operationId).toBe(face.lineage?.operationId);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -70,7 +70,7 @@ describe('drawRectangle', () => {
         expect(r.ok).toBe(true);
         expect(mesh.faces.size).toBe(faces + 1);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -82,7 +82,7 @@ describe('drawRectangle', () => {
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('not-a-rectangle');
         expect(json(mesh)).toBe(before);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
     });
 
     it('refuses a side of no length, and a half-given or doubly-given rectangle', async () => {
@@ -97,6 +97,6 @@ describe('drawRectangle', () => {
         const both = await drawRectangle(ctx, { corners: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], width: 1 });
         expect(both.error?.code).toBe('invalid-operands');
         expect(json(mesh)).toBe(before);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
     });
 });

@@ -341,6 +341,16 @@ export const foldUpNetParams = z.object({
 });
 
 /**
+ * The how-word of {@link foldUpNet}, given in its options (the third
+ * argument); the public verb puts it beside the operands.
+ * @internal
+ */
+export interface FoldUpNetHow {
+    /** Panels that would pass through each other on the way: `'stop'` (default; refused as `contact`) or `'pass'` through. */
+    readonly contact?: 'stop' | 'pass' | undefined;
+}
+
+/**
  * {@link foldUpNetParams} as a plain type.
  * @internal
  */
@@ -356,8 +366,6 @@ export interface FoldUpNetParams {
         /** Its fold angle: positive a mountain, negative a valley. */
         readonly degrees: number;
     }[] | undefined;
-    /** Panels that would pass through each other on the way: `'stop'` (default; refused as `contact`) or `'pass'` through. @deprecated Give it in the options, the third argument; read here until 0.2.0. */
-    readonly contact?: 'stop' | 'pass' | undefined;
     /** Refuse a net that folds and joins but leaves edges open. Default `true`. */
     readonly requireClosed?: boolean | undefined;
     /** The net's plate material: its plates stop the fold, and the seams are left to the plate, which is the part. */
@@ -412,7 +420,7 @@ function gapRefusal(open: readonly OpenSeam[], q: ReturnType<typeof kernelQuery>
  * `requireClosed` is false).
  * @internal
  */
-export function foldUpNet(ctx: MeshVerbContext, params: FoldUpNetParams, run?: VerbRunOptions): VerbOutcome<FoldUpNetValue, typeof FOLD_UP_NET_CODES> {
+export function foldUpNet(ctx: MeshVerbContext, params: FoldUpNetParams & FoldUpNetHow, run?: VerbRunOptions): VerbOutcome<FoldUpNetValue, typeof FOLD_UP_NET_CODES> {
     return runVerb(ctx, {
         name: 'Fold Up Net',
         codes: FOLD_UP_NET_CODES,

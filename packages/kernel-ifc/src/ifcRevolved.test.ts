@@ -65,7 +65,7 @@ function pappus(points: [number, number][]): { area: number; x: number } {
 
 async function volumeOf(bytes: Uint8Array) {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     expect(read.stats.revolutions).toBe(1);
     const [b] = read.elements[0].bodies;

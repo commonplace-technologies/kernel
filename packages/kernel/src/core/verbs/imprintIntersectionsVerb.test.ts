@@ -48,7 +48,7 @@ describe('imprintIntersections', () => {
         const a = quad(mesh, [V(-2, -2, 0), V(2, -2, 1.2), V(2, 2, -0.6), V(-2, 2, 1)]);
         const b = quad(mesh, [V(-3, 0.3, -3), V(3, -0.4, -3), V(3, 1.0, 3), V(-3, -0.8, 3)]);
         const before = json(mesh);
-        const r = await imprintIntersections(ctx, { faceA: a.id, faceB: b.id });
+        const r = await imprintIntersections(ctx, { firstFaceId: a.id, secondFaceId: b.id });
         expect(r.ok).toBe(true);
         expect(r.value?.cut).toBe(1);
         expect(r.value?.pieces).toHaveLength(2);
@@ -59,7 +59,7 @@ describe('imprintIntersections', () => {
         expect(r.notices[0].message).toMatch(/^Cut 1 face along the curve they share/);
         expect(validateMesh(mesh)).toEqual([]);
         expect(refusals).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Imprint Intersections']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Imprint Intersections']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -70,7 +70,7 @@ describe('imprintIntersections', () => {
         const a = quad(mesh, [V(0, 0, 0), V(2, 0, 0.4), V(2, 2, 0), V(0, 2, 0.3)]);
         const b = quad(mesh, [V(10, 0, 0), V(12, 0, 0.4), V(12, 2, 0), V(10, 2, 0.3)]);
         const before = json(mesh);
-        const r = await imprintIntersections(ctx, { faceA: a.id, faceB: b.id });
+        const r = await imprintIntersections(ctx, { firstFaceId: a.id, secondFaceId: b.id });
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('no-intersection');
         expect(r.error?.message).toBe('The two faces do not cross.');
@@ -83,8 +83,8 @@ describe('imprintIntersections', () => {
         const { ctx, mesh } = doc();
         const a = quad(mesh, [V(0, 0, 0), V(2, 0, 0), V(2, 2, 0), V(0, 2, 0)]);
         const before = json(mesh);
-        expect((await imprintIntersections(ctx, { faceA: a.id, faceB: 'no-such-face' })).error?.code).toBe('unknown-face');
-        expect((await imprintIntersections(ctx, { faceA: a.id, faceB: a.id })).error?.code).toBe('same-face');
+        expect((await imprintIntersections(ctx, { firstFaceId: a.id, secondFaceId: 'no-such-face' })).error?.code).toBe('unknown-face');
+        expect((await imprintIntersections(ctx, { firstFaceId: a.id, secondFaceId: a.id })).error?.code).toBe('same-face');
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
     });

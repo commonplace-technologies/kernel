@@ -20,7 +20,7 @@ describe('a rebuilt sampler keeps the grid rim splits it can', () => {
     for (const part of ['nist_ctc_01_asme1_rd', 'nist_ftc_11_asme1_rb']) {
         it(part, async () => {
             const r = await readStepBodies(new Uint8Array(readFileSync(`test-models/cases/files/public/nist/${part}.stp`)));
-            if (!r.ok) throw new Error(r.message);
+            if (!r.ok) throw new Error(r.error.message);
             const mesh = meshOf(r.bodies[0].model);
             const a = emitCoreSoup(mesh, OWN_SIZE_DEVIATION);
             const b = emitCoreSoup(mesh, OWN_SIZE_DEVIATION);

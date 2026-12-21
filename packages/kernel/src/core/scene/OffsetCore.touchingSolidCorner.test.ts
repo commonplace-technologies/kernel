@@ -17,7 +17,7 @@ import { meshVerbContext } from '../kernelApi';
 
 async function box(mesh: HalfEdgeMesh, history: MeshHistory, lo: [number, number, number], hi: [number, number, number]): Promise<void> {
     const made = await draw.cuboid(meshVerbContext(mesh, history), {
-        base: { shape: 'rectangle', corners: [[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]]] },
+        base: { kind: 'rectangle', corners: [[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]]] },
         height: hi[2] - lo[2],
     });
     expect(made.ok).toBe(true);
