@@ -43,12 +43,13 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   edge's belongs does not compile. A plain string is taken anywhere, so
   ids a host stored come back as they are.
 - **What became of a face.** `became.faces` has one line for each face
-  the step cut, merged, made or removed: the face's id, how (`kept`,
+  the step cut, merged, made, removed, moved or reshaped: the face's id, how (`kept`,
   `split`, `merged`, `made`, `removed`) and the ids, from before the step,
   it came from in `from`. A line across a box's top gives the top
   `kept` and the new part `split` from the top; erasing the line gives
-  the top `merged` from both. A face the step left alone or only moved
-  has no line. `became.halfEdges` does the same for half-edges: where a
+  the top `merged` from both. A face the step moved or reshaped under
+  its own id is `kept` too: the same face, with a new shape or place.
+  A face the step left alone has no line. `became.halfEdges` does the same for half-edges: where a
   line ends on an edge, that edge's two halves are `kept` and each gains
   a `split` piece. `became.bodies` does the same for bodies, the
   separate solids, sheets and wires in the model: a box drawn into an
