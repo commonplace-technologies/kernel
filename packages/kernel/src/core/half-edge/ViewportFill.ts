@@ -111,11 +111,12 @@ export function collectPointMarkPositions(mesh: HalfEdgeMesh, shown?: (v: Vertex
 export function resolveHostPatchViewportFill(
     mesh: HalfEdgeMesh,
     edit?: { written: readonly unknown[]; last: HostPatchViewportFill },
+    deviation: ChordDeviation = OWN_SIZE_DEVIATION,
 ): { fill: HostPatchViewportFill | null; pending: boolean } {
     if (mesh.faces.size === 0) return { fill: null, pending: false };
     const impl = hostPatchImplOrNull();
     if (!impl) return { fill: null, pending: true };
-    return { fill: impl.viewportFill(mesh, edit), pending: false };
+    return { fill: impl.viewportFill(mesh, edit, deviation), pending: false };
 }
 
 /**

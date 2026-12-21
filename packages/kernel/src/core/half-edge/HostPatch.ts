@@ -26,7 +26,7 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { RimSampler } from './RimSampler';
 import { meshRule } from './SamplingRule';
-import { OWN_SIZE_DEVIATION, surfaceSize } from './RenderDeviation';
+import { OWN_SIZE_DEVIATION, surfaceSize, type ChordDeviation } from './RenderDeviation';
 import { booleanBandFor, withBooleanBand, type BooleanBand } from './BooleanScale';
 import { faceSamplingKey, forgetDrawing, keepDrawing, keptDrawing, tapedSampler, type SamplerTape } from './SamplerTape';
 import { sampleCoreFace } from './MeshGLEmit';
@@ -220,9 +220,9 @@ export function validateHostPatchFaces(mesh: HalfEdgeMesh): string[] {
  * fill, and that fill), only the faces the edit reached are drawn again,
  * and those whose drawing reads the sampler beyond their neighbors.
  */
-function viewportFill(mesh: HalfEdgeMesh, edit?: FillEdit): HostPatchViewportFill | null {
+function viewportFill(mesh: HalfEdgeMesh, edit?: FillEdit, deviation: ChordDeviation = OWN_SIZE_DEVIATION): HostPatchViewportFill | null {
     try {
-        return drawMesh(mesh, edit);
+        return drawMesh(mesh, edit, deviation);
     } catch (e) {
         // A face whose loop does not close: no fill, and the viewport's
         // own path draws every other face (never take the renderer down).
@@ -231,7 +231,7 @@ function viewportFill(mesh: HalfEdgeMesh, edit?: FillEdit): HostPatchViewportFil
     }
 }
 
-function drawMesh(mesh: HalfEdgeMesh, edit?: FillEdit): HostPatchViewportFill | null {
+function drawMesh(mesh: HalfEdgeMesh, edit: FillEdit | undefined, deviation: ChordDeviation): HostPatchViewportFill | null {
     const band = booleanBandFor([mesh]);
     // After an edit, only the faces it reached are read again.
     const side = edit ? sides.get(edit.last) : undefined;
@@ -247,7 +247,7 @@ function drawMesh(mesh: HalfEdgeMesh, edit?: FillEdit): HostPatchViewportFill | 
             else side.kinds.set(f, kind);
         }
         if (moved) side.overlaid = overlaidInOrder(mesh, side.kinds);
-        return withBooleanBand(band, () => drawFromCore(mesh, band, side, edit.last, reach));
+        return withBooleanBand(band, () => drawFromCore(mesh, band, deviation, side, edit.last, reach));
     }
     if (mesh.faces.size === 0) return null;
     const kinds = new Map<Face, OverlayKind>();
@@ -258,7 +258,7 @@ function drawMesh(mesh: HalfEdgeMesh, edit?: FillEdit): HostPatchViewportFill | 
     const fresh: FillSide = {
         kinds, overlaid: overlaidInOrder(mesh, kinds), sizes: new Map(), modelSize: 0, build: '', reread: new Set(), inked: new Set(),
     };
-    return withBooleanBand(band, () => drawFromCore(mesh, band, fresh, null, null));
+    return withBooleanBand(band, () => drawFromCore(mesh, band, deviation, fresh, null, null));
 }
 
 /** What an edit since a caller's last fill wrote, and that fill. */
@@ -457,11 +457,12 @@ type FaceFill = HostPatchViewportFill['faces'] extends Map<string, infer V> ? V 
  * other while its reads of the sampler give the same answers.
  */
 function drawFromCore(
-    mesh: HalfEdgeMesh, band: BooleanBand, side: FillSide, last: HostPatchViewportFill | null, reach: ReadonlySet<Face> | null,
+    mesh: HalfEdgeMesh, band: BooleanBand, deviation: ChordDeviation,
+    side: FillSide, last: HostPatchViewportFill | null, reach: ReadonlySet<Face> | null,
 ): HostPatchViewportFill {
     // Built when a face needs it: a flat face among flat faces does not.
     let built: RimSampler | null = null;
-    const samplerNow = (): RimSampler => (built ??= new RimSampler(mesh, meshRule(OWN_SIZE_DEVIATION)));
+    const samplerNow = (): RimSampler => (built ??= new RimSampler(mesh, meshRule(deviation)));
     const rimPolylines: HostPatchViewportFill['rimPolylines'] = new Map();
     const loopsOf = (face: Face): HalfEdge[][] => {
         const loops = [mesh.getFaceEdges(face, 'outer')];
@@ -500,7 +501,7 @@ function drawFromCore(
         }
     }
     const quant = 1 / (COMPOSER_WELD_REL * (modelSize > 0 ? Math.min(1, modelSize) : 1));
-    const build = `${quant},${band.chord},${band.zeroCross}`;
+    const build = `${quant},${band.chord},${band.zeroCross},${typeof deviation === 'number' ? deviation : `${deviation.cap},${deviation.fraction ?? 1}`}`;
     // A new weld or band redraws every face.
     const whole = !last || !reach || build !== side.build;
     side.modelSize = modelSize;

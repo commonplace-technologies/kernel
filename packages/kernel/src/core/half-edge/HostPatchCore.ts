@@ -25,6 +25,7 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { ChordDeviation } from './RenderDeviation';
 import type { EditAnalysis, FaceKindInvariantPolicy, TopologyEdit } from './FaceKindInvariantPolicy';
 import { developedArcImplOrNull, loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { hasRails } from './FaceSurface';
@@ -155,8 +156,9 @@ export interface HostPatchImpl {
     /** ADR-026 4c-3c — the viewport fill; `null` when the mesh has no
      * host-patch face and no holed curved rail wall. `edit`: what the
      * mesh's change journal read since `last`, the caller's fill before
-     * (a face no write reaches keeps its drawing). */
-    viewportFill(mesh: HalfEdgeMesh, edit?: { written: readonly unknown[]; last: HostPatchViewportFill }): HostPatchViewportFill | null;
+     * (a face no write reaches keeps its drawing). `deviation`: the chord
+     * rule (the core's own by default; a host may ask for a finer one). */
+    viewportFill(mesh: HalfEdgeMesh, edit?: { written: readonly unknown[]; last: HostPatchViewportFill }, deviation?: ChordDeviation): HostPatchViewportFill | null;
 }
 
 /**

@@ -436,7 +436,7 @@ class HalfEdgeTessellation implements KernelTessellation {
     /** The mesh's change journal as the fill last read it. */
     #fillReader?: JournalReader;
     /** The last fill built, kept while the journal reads no write since. */
-    #fillMemo: { fill: HostPatchViewportFill | null; evaluators: string } | null = null;
+    #fillMemo: { fill: HostPatchViewportFill | null; evaluators: string; deviation: ChordDeviation } | null = null;
     /** The lazy evaluators loaded when the last fill was built. */
     #evaluators: string | null = null;
     /** The last frame's chord rule, which the selection highlight reuses. */
@@ -448,14 +448,14 @@ class HalfEdgeTessellation implements KernelTessellation {
         const mesh = this.#mesh;
         if (!cacheImpl) void loadTessellationDigest();
         const before = this.#fill;
-        const fill = this.resolveFill();
+        const deviation = displayDeviationRule(quantizedLinear(options.linear));
+        const fill = this.resolveFill(deviation);
         this.#fill = fill;
         const fillChanged = fill === null ? null
             : fill === before ? NOTHING_CHANGED
                 : fill.changed && fill.changed.from === before ? fill.changed : null;
         const hasSoft = mesh.softHalfEdges().size > 0;
         const smooth = hasSoft ? softEdgeSmoothNormals(mesh) : new Map<string, Vector3>();
-        const deviation = displayDeviationRule(quantizedLinear(options.linear));
         this.#deviation = deviation;
         const fillOpts = { isCurvatureOn: options.curvature, isFaceDebugOn: options.faceDebug, smoothNormalByFaceVertex: smooth, hostPatchFill: fill, deviation };
         const source: FrameSource = {
@@ -486,7 +486,7 @@ class HalfEdgeTessellation implements KernelTessellation {
      * fill waiting on a lazy evaluator is not kept, and a lazy evaluator
      * loaded since forgets every face kept.
      */
-    private resolveFill(): HostPatchViewportFill | null {
+    private resolveFill(deviation: ChordDeviation): HostPatchViewportFill | null {
         const mesh = this.#mesh;
         const read = (this.#fillReader ??= mesh.journal.listen()).read();
         // A lazy evaluator that has loaded since can change what the core samples.
@@ -501,13 +501,14 @@ class HalfEdgeTessellation implements KernelTessellation {
         // where no journal sees.
         const journaled = mesh.faces instanceof JournalMap && mesh.halfEdges instanceof JournalMap && mesh.vertices instanceof JournalMap;
         const memo = this.#fillMemo;
-        if (memo && journaled && memo.evaluators === evaluators && !read.untracked && read.entities.length === 0) return memo.fill;
+        // The same fill for the same chord rule (a host may ask for a finer one).
+        const same = memo !== null && journaled && memo.evaluators === evaluators && memo.deviation === deviation && !read.untracked;
+        if (same && read.entities.length === 0) return memo.fill;
         // After a fill of this tessellation's own, the writes since it: a
         // face they do not reach keeps its drawing unread.
-        const edit = memo?.fill && journaled && memo.evaluators === evaluators && !read.untracked
-            ? { written: read.entities, last: memo.fill } : undefined;
-        const { fill, pending } = resolveHostPatchViewportFill(mesh, edit);
-        this.#fillMemo = pending ? null : { fill, evaluators };
+        const edit = same && memo.fill ? { written: read.entities, last: memo.fill } : undefined;
+        const { fill, pending } = resolveHostPatchViewportFill(mesh, edit, deviation);
+        this.#fillMemo = pending ? null : { fill, evaluators, deviation };
         return fill;
     }
 
