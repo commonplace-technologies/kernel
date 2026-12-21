@@ -682,6 +682,24 @@ export class RigidFoldSolver {
         return cols - denseRank(m, rows, cols);
     }
 
+    /**
+     * The closure rows where the sheet stands: each loop's residual (3
+     * numbers of turn, radians, and round a hole 3 more of placement over
+     * the sheet's size) and, for each crease met going round it, the
+     * derivatives of those rows by that crease's angle (Tachi's `C`).
+     * Copies: the solver keeps its own.
+     */
+    closureRows(): { readonly residual: Float64Array; readonly loops: readonly { readonly entries: readonly FoldRingEntry[]; readonly width: number; readonly offset: number; readonly derivatives: Float64Array }[] } {
+        const residual = this.residual();
+        const loops = this.loops.map((entries, k) => ({
+            entries,
+            width: this.width[k],
+            offset: this.rowOffset[k],
+            derivatives: this.jacobian.slice(this.entryStart[k], this.entryStart[k + 1]),
+        }));
+        return { residual, loops };
+    }
+
     /** The rigid motion of panel `p` since read time, row-major rotation then translation. */
     panelMotion(p: number): Float64Array {
         return this.motion.subarray(p * 12, p * 12 + 12);

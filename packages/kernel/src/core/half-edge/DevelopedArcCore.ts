@@ -96,7 +96,7 @@ export interface HostSurfaceView {
  *   rail); `invalid-radius` / `exits-host-face` / `wraps-band` (4c-1 disc
  *   admissibility, or the center in an opening / outside a patch);
  *   `crosses-edge` (the ring meets an existing boundary — 4c-X).
- * - ADR-026 4c-7, the Offset bump of a disc: `offset-past-focal` (an
+ * - ADR-026 4c-7, the Offset bump of a disc: `past-center` (an
  *   offset reaching the host's focal distance over the disc — the offset
  *   surface would fold); `bump-unsupported` (a disc carrying a nested
  *   decal, a tapered extrude, a cap pushed through its base). Panes never
@@ -130,7 +130,7 @@ export type DevelopedTrimRejectionReason =
     | 'exits-host-face'
     | 'wraps-band'
     | 'crosses-edge'
-    | 'offset-past-focal'
+    | 'past-center'
     | 'bump-unsupported'
     | 'decal-too-wide-for-straight-cut'
     | 'through-cut-unsupported'

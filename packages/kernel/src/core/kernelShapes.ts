@@ -121,10 +121,10 @@ export type RefusalKind = 'operands' | 'reference' | 'geometry' | 'loading' | 'i
  */
 export const REFUSAL_KINDS: readonly RefusalKind[] = ['operands', 'reference', 'geometry', 'loading', 'internal'];
 
-const OPERAND_CODES: ReadonlySet<string> = new Set(['invalid-operands', 'invalid-operand', 'read-only-context', 'not-committed', 'unknown-kind']);
+const OPERAND_CODES: ReadonlySet<string> = new Set(['invalid-operands', 'invalid-solid', 'read-only-context', 'not-committed', 'unknown-kind']);
 const REFERENCE_CODES: ReadonlySet<string> = new Set(['face-not-in-mesh', 'not-in-operand', 'no-such-step', 'same-operand', 'same-face', 'same-edge']);
-const INTERNAL_CODES: ReadonlySet<string> = new Set(['threw', 'failed', 'postcondition-refused', 'kernel-rejected']);
-const LOADING_CODES: ReadonlySet<string> = new Set(['load-failed', 'not-loaded']);
+const INTERNAL_CODES: ReadonlySet<string> = new Set(['threw', 'failed', 'postcondition-refused']);
+const LOADING_CODES: ReadonlySet<string> = new Set(['load-failed', 'not-loaded', 'loading']);
 
 /**
  * The {@link RefusalKind} of a refusal code. Every code has one; a code

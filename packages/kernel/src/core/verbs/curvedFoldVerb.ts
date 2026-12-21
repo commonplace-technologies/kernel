@@ -98,7 +98,7 @@ const MESSAGES: Record<CurvedFoldSheetRefusal, string> = {
     'sheet-edited': sentencesAtLoad(say('sheet-edited')),
     'panel-shape': sentencesAtLoad(say('panel-shape')),
     'fold-out-of-range': sentencesAtLoad(say('fold-out-of-range')),
-    degenerate: sentencesAtLoad(say('foldCurvedCrease/degenerate')),
+    'degenerate-face': sentencesAtLoad(say('foldCurvedCrease/degenerate-face')),
     'crease-not-graph': sentencesAtLoad(say('crease-not-graph')),
     'crease-corner': sentencesAtLoad(say('crease-corner')),
     'too-steep': sentencesAtLoad(say('too-steep')),
@@ -197,7 +197,7 @@ function readSheet(mesh: HalfEdgeMesh, params: FoldCurvedCreaseParams): Sheet {
     let scale = 0;
     const all = [...p1, ...p2];
     for (const p of all) scale = Math.max(scale, p.distanceTo(all[0]));
-    if (!(scale > 0)) throw new Refused('degenerate');
+    if (!(scale > 0)) throw new Refused('degenerate-face');
     const flatTol = RESOLUTION_REL * scale;
     for (const p of all) if (Math.abs(p.clone().sub(all[0]).dot(n)) > flatTol) throw new Refused('not-flat');
     if (newell(ground === f1 ? p2 : p1).normalize().dot(n) < 1 - ANGULAR_RESOLUTION) throw new Refused('not-flat');
@@ -206,7 +206,7 @@ function readSheet(mesh: HalfEdgeMesh, params: FoldCurvedCreaseParams): Sheet {
     const o = crease.twin!.vertex.position.clone();
     const u = crease.vertex.position.clone().sub(o);
     u.addScaledVector(n, -u.dot(n));
-    if (!(u.length() > 0)) throw new Refused('degenerate');
+    if (!(u.length() > 0)) throw new Refused('degenerate-face');
     u.normalize();
     return { crease, ground, other, frame: { o, u, v: new Vector3().crossVectors(n, u), n }, scale };
 }
@@ -724,7 +724,7 @@ function recordOf(mesh: HalfEdgeMesh, s: Sheet, degrees: number): Omit<CurvedFol
     const at = (v: Vertex): [number, number] => { const q = to2(frame, v.position); return [q[0], q[1]]; };
     const local = (c: EdgeCurve) => {
         const carried = carryCurve(c, toFrame);
-        if (!carried) throw new Refused('degenerate', /* internal */ 'a curve would not carry into the sheet\'s frame');
+        if (!carried) throw new Refused('degenerate-face', /* internal */ 'a curve would not carry into the sheet\'s frame');
         return edgeCurveToJSON(carried);
     };
     let plan: CurvedFoldRecord['plan'];

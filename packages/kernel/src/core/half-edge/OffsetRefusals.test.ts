@@ -41,14 +41,14 @@ describe('the refusal of an undone push', () => {
     it('on an open sheet, a result with faces lying on each other is the sheet-wall gap', () => {
         const mesh = tray();
         const floor = [...mesh.faces.values()][0];
-        expect(invalidResultRefusal(mesh, floor.id, [COINCIDENT]).code).toBe('offset.sheet-wall-overlap');
-        expect(invalidResultRefusal(mesh, floor.id, [COINCIDENT, 'Face x: loop does not close']).code).toBe('offset.invalid-result');
+        expect(invalidResultRefusal(mesh, floor.id, [COINCIDENT]).code).toBe('meets-wall');
+        expect(invalidResultRefusal(mesh, floor.id, [COINCIDENT, 'Face x: loop does not close']).code).toBe('cannot-build');
     });
 
     it('on a clean solid it stays an invalid result', () => {
         const mesh = box([0, 0, 0], [1, 1, 1]);
         const face = [...mesh.faces.values()][0];
-        expect(invalidResultRefusal(mesh, face.id, [COINCIDENT]).code).toBe('offset.invalid-result');
+        expect(invalidResultRefusal(mesh, face.id, [COINCIDENT]).code).toBe('cannot-build');
     });
 });
 

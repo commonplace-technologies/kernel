@@ -5,7 +5,7 @@
  * the tube their edges' trims gave them (ADR-041(b)). An imported edge
  * beside the face (a patch-intersection curve, ABC 00062345) ends within
  * that tube of the corner, 2e-10 off against a 5e-11 band, so the pushed
- * part was refused `offset.invalid-result`. Where such a curve ends at a
+ * part was refused `meets-wall`. Where such a curve ends at a
  * corner, the tube is kept as the corner's own tolerance (ADR-126 D8), up
  * to the cap rule 35 sets; elsewhere it is not (a corner with a tolerance
  * of its own must lie within it of each flat face at it, rule 35, which

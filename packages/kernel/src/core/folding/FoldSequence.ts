@@ -98,6 +98,21 @@ export function placeStep(sheet: FoldSheet, ground: number, step: FoldStep): Flo
 }
 
 /**
+ * What {@link driveToState} drives: the rigid solver, or the flexible one
+ * (`FlexFoldSolver`).
+ * @internal
+ */
+export interface StateDriver {
+    readonly creaseCount: number;
+    tries: number;
+    tryLimit: number;
+    angle(c: number): number;
+    drive(targets: ReadonlyMap<number, number>, prefer?: Float64Array): FoldDriveResult;
+    mark(): () => void;
+    residualNorm(): number;
+}
+
+/**
  * Fold from where `solver` is to a whole state: every crease in `targets`
  * (crease → angle, radians) to its angle. Driving them all at once would
  * move each in proportion, which no mechanism of more than one crease
@@ -107,12 +122,14 @@ export function placeStep(sheet: FoldSheet, ground: number, step: FoldStep): Flo
  * the state lies on. Where that stops short (panels meet: a strip folded
  * into a stack; or the creases lock: a map folded the wrong way first),
  * the creases are folded in an order found by search ({@link foldInTurn});
- * found none, the sheet is left where the first drive stopped.
+ * found none, the sheet is left where the first drive stopped. `firstDrive`
+ * replaces that first drive (the flexible solver drives every crease at
+ * once, along the least strain).
  * @internal
  */
-export function driveToState(solver: RigidFoldSolver, targets: ReadonlyMap<number, number>): FoldDriveResult {
+export function driveToState(solver: StateDriver, targets: ReadonlyMap<number, number>, firstDrive: (solver: StateDriver, targets: ReadonlyMap<number, number>) => FoldDriveResult = driveGreedy): FoldDriveResult {
     const start = solver.mark();
-    const first = driveGreedy(solver, targets);
+    const first = firstDrive(solver, targets);
     if (first.outcome === 'reached') return first;
     const end = solver.mark();
     start();
@@ -140,7 +157,7 @@ const SEARCH_WORK = 1e5;
  * goes back and tries the next. The order a strip folded into a stack, or
  * a map folded first one way then the other, must be folded in.
  */
-function foldInTurn(solver: RigidFoldSolver, targets: ReadonlyMap<number, number>): FoldDriveResult | null {
+function foldInTurn(solver: StateDriver, targets: ReadonlyMap<number, number>): FoldDriveResult | null {
     let budget = SEARCH_DRIVES;
     const tried0 = solver.tries;
     let steps = 0;
@@ -204,7 +221,7 @@ function foldInTurn(solver: RigidFoldSolver, targets: ReadonlyMap<number, number
     return ok ? { outcome: 'reached', steps, residual: solver.residualNorm() } : null;
 }
 
-function driveGreedy(solver: RigidFoldSolver, targets: ReadonlyMap<number, number>): FoldDriveResult {
+function driveGreedy(solver: StateDriver, targets: ReadonlyMap<number, number>): FoldDriveResult {
     const held = new Map<number, number>();
     let result: FoldDriveResult = { outcome: 'reached', steps: 0, residual: solver.residualNorm() };
     let steps = 0;

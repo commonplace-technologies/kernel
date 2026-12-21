@@ -87,7 +87,7 @@ export function pushThroughItself(
     // pushed out through the next turn), not an invalid result.
     const notJoined = (why?: string): ThroughItself => input.distance > 0
         ? {
-            kind: 'refused', code: 'offset.fuse-not-exact', message: sentences(say('offset.fuse-not-exact', { beside: 'through' })),
+            kind: 'refused', code: 'meets-wall', message: sentences(say('meets-wall#fuse', { beside: 'through' })),
             detail: `(${crossings[0]}${why ? `; ${why}` : ''})`,
         }
         : refused();

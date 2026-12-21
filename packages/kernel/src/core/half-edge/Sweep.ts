@@ -188,7 +188,7 @@ export interface Frame {
  *    (`SweepTranslation.ts`). Always exact, along lines, arcs, ellipses and
  *    cubic Béziers: a straight profile edge sweeps a general cylinder
  *    (paper). The path must cross the profile's plane one way all along
- *    it, or the sweep is refused (`sweep.translation-path`); `segments` is
+ *    it, or the sweep is refused (`translation-path`); `segments` is
  *    not read.
  * @internal
  */
@@ -225,7 +225,7 @@ export interface SweepOptions {
      * `basis.centroid` on the path's start, its axes `basis.u`, `basis.v`
      * (square to the path there, `u × v` along it) the first station's
      * `right` and `up`, `up` set by `placed.up`, then carried by the least
-     * turn. Exact or refused (`sweep.curved-profile-path`), never faceted.
+     * turn. Exact or refused (`path-curve-kind`), never faceted.
      * An importer whose format fixes where the profile is uses it.
      */
     placed?: SweepPlacement;
@@ -937,7 +937,7 @@ export function sweepProfileAlongPath(
     const placed = typeof options === 'object' ? options.placed : undefined;
     if (placed && typeof options === 'object') {
         const plan = planExactSweep(mesh, profileFace, pathHalfEdges, 'rotation-minimizing', { polygonOnPolyline: true, placed });
-        if (!plan) throw new SweepRefusal('sweep.curved-profile-path', sentences(say('sweep.curved-profile-path#profile-swept-where')));
+        if (!plan) throw new SweepRefusal('path-curve-kind', sentences(say('path-curve-kind#profile-swept-where')));
         if (options.tightPath !== 'keep') assertPathNotTooTightForProfile(pathHalfEdges, profilePerpendicularExtent(mesh.getFaceVertices(profileFace), plan.basis));
         return sweepExact(mesh, profileFace, plan);
     }
@@ -957,8 +957,8 @@ export function sweepProfileAlongPath(
         const plan = planTranslationSweep(mesh, profileFace, pathHalfEdges, profileBasisOf(mesh, profileFace));
         if (!plan) {
             throw new SweepRefusal(
-                'sweep.translation-path',
-                sentences(say('sweep.translation-path')),
+                'translation-path',
+                sentences(say('translation-path')),
             );
         }
         return sweepExact(mesh, profileFace, plan);

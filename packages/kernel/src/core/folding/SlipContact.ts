@@ -223,6 +223,11 @@ export class SlipContact {
         });
     }
 
+    /** Let every pair go (the sheet put back elsewhere). */
+    clear(): void {
+        this.rows = [];
+    }
+
     /** Start a projection: no condition held. */
     release(): void {
         if (this.held.length !== this.rows.length) this.held = new Uint8Array(this.rows.length);

@@ -80,7 +80,7 @@ describe('Offset faces on a ring sector\'s end, past where the inner wall\'s las
         const before = computeSignedVolume(mesh);
         const r = await offsetVerb(ctx, offsetParams.parse({ mode: 'move', faceIds: [end.id], distance: -0.5 }));
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('offset-wall-refused');
+        expect(r.error?.code).toBe('cannot-build');
         expect(r.error?.message).toMatch(/shrink to nothing/);
         const limit = Number(r.error?.message.match(/under ([\d.e-]+)/)?.[1]);
         expect(limit).toBeCloseTo(reach, 6);

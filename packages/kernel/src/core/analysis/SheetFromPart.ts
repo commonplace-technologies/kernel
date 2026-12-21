@@ -41,10 +41,12 @@ import { readFoldSheet, type FoldSheet } from '../folding/FoldSheet';
 import { sheetMaterialFrom, sheetPlate, type PlainSheetMaterial } from '../folding/SheetPlate';
 import { dinKFactor } from '../folding/BendAllowance';
 import { Matrix4 } from '../math/linear';
-import { hypot3 } from '../math/hypot';
+import { hypot2, hypot3 } from '../math/hypot';
 import { SHEET_THICKNESS_SPREAD } from '../math/tolerances/sheetReading';
 import type { SheetReading } from './SheetReading';
 import * as libm from '../math/fdlibm';
+import type { Pattern, Point2 } from './Unfolding';
+import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 
 type V = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -65,6 +67,39 @@ export type SheetFromPartRefusal =
     | 'plate-not-part';
 
 /**
+ * A feature in a sheet's thickness, carried with its panel: placed on the
+ * panel's face in the sheet (`side: 'front'`, where the sheet's faces
+ * are) or on the plate's other skin (`'back'`), in the sheet's own
+ * coordinates as built.
+ * @internal
+ */
+export type SheetFeature =
+    | {
+        /** A cone round a hole (a countersink). */
+        readonly kind: 'countersink';
+        readonly panelId: string;
+        readonly side: 'front' | 'back';
+        /** The center of the cone's wide circle, on the panel's plane. */
+        readonly center: V;
+        /** Unit, from the wide circle into the plate. */
+        readonly axis: V;
+        /** The cone's included angle, radians. */
+        readonly angle: number;
+        /** The wide circle's diameter. */
+        readonly diameter: number;
+    }
+    | {
+        /** A floor part-way into the plate (engraving, a pocket). */
+        readonly kind: 'engraving';
+        readonly panelId: string;
+        readonly side: 'front' | 'back';
+        /** The floor's outline, on the panel's plane. */
+        readonly outline: readonly V[];
+        /** How far the floor lies below the skin it is cut from. */
+        readonly depth: number;
+    };
+
+/**
  * {@link sheetFromPart}'s answer.
  * @internal
  */
@@ -76,6 +111,8 @@ export type SheetFromPartResult =
         readonly creaseEdgeIds: readonly string[];
         /** The farthest the sheet's plate lies from the part: a corner, a plate's side, or a band. */
         readonly miss: number;
+        /** Countersinks and engraving, on their panels. */
+        readonly features: readonly SheetFeature[];
     }
     | { readonly ok: false; readonly reason: SheetFromPartRefusal; readonly faceIds: readonly string[] };
 
@@ -248,7 +285,8 @@ export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading): SheetF
     };
     const miss = plateMiss(mesh, reading, read.sheet, material);
     if (!(miss <= SHEET_THICKNESS_SPREAD * t)) return { ok: false, reason: 'plate-not-part', faceIds: [...flats] };
-    return { ok: true, mesh: sheet, material, creaseEdgeIds: read.sheet.creases.map((c) => c.edgeId), miss };
+    const features = featuresOf(mesh, reading, flats, shift);
+    return { ok: true, mesh: sheet, material, creaseEdgeIds: read.sheet.creases.map((c) => c.edgeId), miss, features };
 }
 
 /**
@@ -321,6 +359,176 @@ function faceNormal(face: { readonly outerLoop: HalfEdge | null }): V {
         h = h.next;
     } while (h && h !== start);
     return unit({ x, y, z });
+}
+
+/**
+ * The countersinks and engraving of the part, each on the flat it lies
+ * under (the flat whose slab holds it and whose outline it is inside),
+ * moved with that flat to the sheet. A feature under no flat is left out.
+ */
+function featuresOf(mesh: HalfEdgeMesh, reading: SheetReading, flats: ReadonlySet<string>, shift: ReadonlyMap<string, V>): SheetFeature[] {
+    const t = reading.thickness;
+    const spread = SHEET_THICKNESS_SPREAD * t;
+    const planes = [...flats].map((id) => {
+        const face = mesh.faces.get(id)!;
+        const n = faceNormal(face);
+        const rings = loopsOf(face);
+        return { id, n, o: rings[0][0], rings };
+    });
+    // The flat a point lies under, and how deep (0 at the sheet's face, t at the other skin).
+    const under = (x: V) => {
+        for (const f of planes) {
+            const depth = -dot(sub(x, f.o), f.n);
+            if (depth < -spread || depth > t + spread) continue;
+            if (insideRings(f.rings, add(x, scale(f.n, depth)), f.n)) return { flat: f, depth };
+        }
+        return null;
+    };
+    const onSheet = (f: { id: string; n: V; o: V }, x: V) => add(sub(x, scale(f.n, dot(sub(x, f.o), f.n))), shift.get(f.id)!);
+    const out: SheetFeature[] = [];
+    for (const id of reading.countersunk) {
+        const face = mesh.faces.get(id);
+        const cone = face?.recognized;
+        if (!face || cone?.type !== 'cone') continue;
+        const circles = halfEdgesOf(face).map((h) => h.curve).filter((c) => c.type === 'arc');
+        if (!circles.length) continue;
+        const wide = circles.reduce((a, b) => (b.radius > a.radius ? b : a));
+        // A point just outside its wide circle, in the plate.
+        const at = under(add(wide.center, scale(wide.refAxis, wide.radius + spread)));
+        if (!at) continue;
+        const side = at.depth <= t / 2 ? 'front' : 'back';
+        const into = side === 'front' ? scale(at.flat.n, -1) : at.flat.n;
+        out.push({
+            kind: 'countersink', panelId: at.flat.id, side,
+            center: onSheet(at.flat, wide.center), axis: into, angle: 2 * cone.semiAngle, diameter: 2 * wide.radius,
+        });
+    }
+    for (const id of reading.engraved) {
+        const face = mesh.faces.get(id);
+        if (!face) continue;
+        const ring = loopsOf(face)[0];
+        // A point inside the floor: its outline's centroid, else a corner.
+        const mid = scale(ring.reduce((a, b) => add(a, b), { x: 0, y: 0, z: 0 }), 1 / ring.length);
+        const at = under(mid) ?? under(ring[0]);
+        if (!at) continue;
+        // The floor faces the skin it was cut from.
+        const side = dot(faceNormal(face), at.flat.n) > 0 ? 'front' : 'back';
+        const depth = side === 'front' ? at.depth : t - at.depth;
+        out.push({ kind: 'engraving', panelId: at.flat.id, side, outline: ring.map((x) => onSheet(at.flat, x)), depth });
+    }
+    return out;
+}
+
+/** Whether `x` (in the rings' plane) is inside the region the closed `rings` bound: crossings of a ray in that plane (even–odd rule). */
+function insideRings(rings: readonly (readonly V[])[], x: V, n: V): boolean {
+    const u = unit(Math.abs(n.x) < 0.9 ? cross(n, { x: 1, y: 0, z: 0 }) : cross(n, { x: 0, y: 1, z: 0 }));
+    const w = cross(n, u);
+    const px = dot(x, u), py = dot(x, w);
+    let inside = false;
+    for (const ring of rings) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+            const ax = dot(ring[i], u), ay = dot(ring[i], w), bx = dot(ring[j], u), by = dot(ring[j], w);
+            if ((ay > py) !== (by > py) && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside;
+        }
+    }
+    return inside;
+}
+
+/** Each loop of a face as points: its vertices, and samples along its curved edges. */
+function loopsOf(face: { readonly outerLoop: HalfEdge | null; readonly innerLoops: readonly HalfEdge[] }): V[][] {
+    return [face.outerLoop, ...face.innerLoops].map((loop) => {
+        const pts: V[] = [];
+        let h = loop;
+        if (h) do {
+            pts.push(h.twin!.vertex.position);
+            if (h.curve.type !== 'line') pts.push(...sampleHalfEdgeAtParameters(h, [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875]));
+            h = h.next!;
+        } while (h && h !== loop);
+        return pts;
+    });
+}
+
+function halfEdgesOf(face: { readonly outerLoop: HalfEdge | null; readonly innerLoops: readonly HalfEdge[] }): HalfEdge[] {
+    const out: HalfEdge[] = [];
+    for (const loop of [face.outerLoop, ...face.innerLoops]) {
+        let h = loop;
+        if (h) do { out.push(h); h = h.next!; } while (h && h !== loop);
+    }
+    return out;
+}
+
+/**
+ * A feature laid on a flat pattern: on the piece of its panel, in the
+ * page's coordinates.
+ * @internal
+ */
+export type PatternFeature =
+    | { readonly kind: 'countersink'; readonly faceId: string; readonly side: 'front' | 'back'; readonly center: Point2; readonly angle: number; readonly diameter: number }
+    | { readonly kind: 'engraving'; readonly faceId: string; readonly side: 'front' | 'back'; readonly outline: readonly Point2[]; readonly depth: number };
+
+/**
+ * `features` of the sheet `mesh` laid on `pattern`, the sheet unfolded
+ * with no material (ADR-135 D2: flat, the sheet is the flat pattern). A
+ * flat piece is the panel moved rigidly to the page, so each feature
+ * goes with the map that takes the piece's corners from the panel to
+ * the page. A feature whose panel has no flat piece is left out.
+ * @internal
+ */
+export function placeFeatures(mesh: HalfEdgeMesh, pattern: Pattern, features: readonly SheetFeature[]): PatternFeature[] {
+    const maps = new Map<string, (x: V) => Point2>();
+    for (const island of pattern.islands) {
+        for (const piece of island.pieces) {
+            if (piece.method !== 'planar' || maps.has(piece.faceId)) continue;
+            // Corners: each edge's first point on the page, and its half-edge's start in the model.
+            const pairs: { a: V; b: Point2 }[] = [];
+            for (const e of piece.edges) {
+                const h = mesh.halfEdges.get(e.halfEdgeId);
+                if (h?.twin && e.path.length) pairs.push({ a: h.twin.vertex.position, b: e.path[0] });
+            }
+            const map = rigidMap(pairs);
+            if (map) maps.set(piece.faceId, map);
+        }
+    }
+    const out: PatternFeature[] = [];
+    for (const f of features) {
+        const map = maps.get(f.panelId);
+        if (!map) continue;
+        if (f.kind === 'countersink') out.push({ kind: 'countersink', faceId: f.panelId, side: f.side, center: map(f.center), angle: f.angle, diameter: f.diameter });
+        else out.push({ kind: 'engraving', faceId: f.panelId, side: f.side, outline: f.outline.map(map), depth: f.depth });
+    }
+    return out;
+}
+
+/**
+ * The map of a plane in space to the page that takes `pairs`' points in
+ * space to theirs on the page: a frame from the first point and the two
+ * others farthest from it and from their line, matched on the page.
+ */
+function rigidMap(pairs: readonly { a: V; b: Point2 }[]): ((x: V) => Point2) | null {
+    if (pairs.length < 3) return null;
+    const p = pairs[0];
+    let q = pairs[1];
+    for (const c of pairs) if (hypot3(...xyz(sub(c.a, p.a))) > hypot3(...xyz(sub(q.a, p.a)))) q = c;
+    const e1 = unit(sub(q.a, p.a));
+    let r = pairs[0], most = 0;
+    for (const c of pairs) {
+        const off = hypot3(...xyz(across(sub(c.a, p.a), e1)));
+        if (off > most) { most = off; r = c; }
+    }
+    if (r === p) return null;
+    const e2 = unit(across(sub(r.a, p.a), e1));
+    // The same frame on the page, its second axis on the side `r` lies.
+    const bx = q.b[0] - p.b[0], by = q.b[1] - p.b[1];
+    const bl = hypot2(bx, by);
+    const f1: Point2 = [bx / bl, by / bl];
+    const rx = r.b[0] - p.b[0], ry = r.b[1] - p.b[1];
+    const turn = f1[0] * ry - f1[1] * rx >= 0 ? 1 : -1;
+    const f2: Point2 = [-f1[1] * turn, f1[0] * turn];
+    return (x) => {
+        const d = sub(x, p.a);
+        const u = dot(d, e1), w = dot(d, e2);
+        return [p.b[0] + u * f1[0] + w * f2[0], p.b[1] + u * f1[1] + w * f2[1]];
+    };
 }
 
 function at(positions: Float64Array, i: number): V {

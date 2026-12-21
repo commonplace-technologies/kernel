@@ -73,7 +73,7 @@ describe('verb fuzzer — revolve-adjacent fixed classes stay fixed', () => {
     // Same soak: a circle revolved touching its axis held a copy of the
     // touching point per station, joined by edges of no length. A push on
     // it welded them to one point the solid touches itself at, and the
-    // Boolean refused (`offset.composer-failed`, three times in 120). The
+    // Boolean refused (`cannot-build`, three times in 120). The
     // revolve now refuses the profile, typed (`corner-touches-axis`).
     it('a circle revolved touching its axis is refused, so no push meets the pinch', async () => {
         const { failure, outcomes } = await runVerbSequence([
@@ -82,7 +82,7 @@ describe('verb fuzzer — revolve-adjacent fixed classes stay fixed', () => {
         ], OPTS);
         expect(failure && describeFailure(failure)).toBeNull();
         expect(outcomes.get('revolve/corner-touches-axis')).toBe(1);
-        expect(outcomes.get('push/offset.composer-failed')).toBeUndefined();
+        expect(outcomes.get('push/cannot-build')).toBeUndefined();
     }, 120_000);
 
     // Soak seed 5, 2026-11-30: the second revolve's rectangle runs off the
