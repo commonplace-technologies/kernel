@@ -14,7 +14,7 @@ import { SnapshotCommand } from '../commands/MeshCommands';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { edgeChainOffsetArcs, edgeChainOffsetCrosses, edgeChainOffsetFeasible, edgeChainOffsetPositions, planEdgeChainOffset, type EdgeChainOffsetPlan } from '../half-edge/EdgeChainOffset';
-import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
+import { sampleHalfEdgeUniform, tessellateHalfEdge } from '../half-edge/EdgeTessellation';
 import { faceHoldingWire, vertexTouchesFace } from '../half-edge/FaceRegion';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { openEditCheck } from '../half-edge/ScopedValidation';
@@ -586,6 +586,38 @@ export function ladderArcStrip(mesh: HalfEdgeMesh, he: HalfEdge, plan: EdgeChain
 }
 
 /**
+ * A face on `rail`'s edge that is the fin it would sweep under `delta`
+ * already: a quad of the edge, the edge moved by `delta` (its ends at the
+ * moved ends, within the weld tolerance; a curve passing through the
+ * moved middle) and two straight rulings between their ends. Tool soak
+ * 2026-12-20, seed 22: the top edge of a slab offset down its side by the
+ * slab's thickness, whose fin is the side; the loft refused a copy lying
+ * on the side's bottom edge.
+ */
+function existingFin(mesh: HalfEdgeMesh, rail: HalfEdge, delta: Vector3): Face | null {
+    const tol = activeWeldTolerance();
+    const { a, b } = edgeEndpoints(rail);
+    const pa = a.position.clone().add(delta);
+    const pb = b.position.clone().add(delta);
+    const near = (q: Vector3, p: Vector3): boolean => q.distanceTo(p) <= tol * Math.max(1, p.length());
+    const mid = (h: HalfEdge): Vector3 => sampleHalfEdgeUniform(h, 3, mesh)[1];
+    for (const f of facesAroundEdge(rail)) {
+        if (f.innerLoops.length > 0) continue;
+        const loop = mesh.getFaceHalfEdges(f, 'outer');
+        const i = loop.findIndex((h) => h === rail || h === rail.twin || (h.vertex === rail.vertex && h.twin?.vertex === rail.twin?.vertex) || (h.vertex === rail.twin?.vertex && h.twin?.vertex === rail.vertex));
+        if (loop.length !== 4 || i < 0) continue;
+        const [r1, copy, r2] = [loop[(i + 1) % 4], loop[(i + 2) % 4], loop[(i + 3) % 4]];
+        if (r1.curve.type !== 'line' || r2.curve.type !== 'line' || !copy.twin) continue;
+        const ends = [copy.twin.vertex.position, copy.vertex.position];
+        if (!((near(ends[0], pa) && near(ends[1], pb)) || (near(ends[0], pb) && near(ends[1], pa)))) continue;
+        if (copy.curve.type !== rail.curve.type) continue;
+        if (rail.curve.type !== 'line' && !near(mid(copy), mid(rail).add(delta))) continue;
+        return f;
+    }
+    return null;
+}
+
+/**
  * The edge rung leaving the plane, and every free edge: the fin —
  * the ruled quad between the edge and its translated copy. Two
  * recipes, by whether the edge already bounds a face:
@@ -641,6 +673,10 @@ export function ladderFin(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vector3): st
     const { a, b } = edgeEndpoints(rail);
     const faceBound = !fullUse && (rail.twin?.face != null || faceHoldingWire(mesh, rail) !== null || vertexTouchesFace(mesh, a) || vertexTouchesFace(mesh, b));
     const delta = offset.clone();
+    // The fin there already (an edge of a box offset down its own wall,
+    // by the wall's height): it is that face, and nothing is drawn.
+    const there = existingFin(mesh, rail, delta);
+    if (there) return there.id;
 
     if (faceBound) {
         const aCopy = vertexAt(mesh, a.position.clone().add(delta));

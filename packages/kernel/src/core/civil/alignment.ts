@@ -7,7 +7,8 @@
 import { headingRadians } from './segment';
 import { toDegrees } from '../math/Degrees';
 import type { Point3 } from '../half-edge/KernelQuery';
-import { CivilRefusal, finite } from './refusal';
+import { civilRefusal, finite } from './refusal';
+import { say } from '../messages/say';
 import { horizontalSegments, type CantAngles, type HorizontalSegment } from './horizontal';
 import type { PlanePoint, Segment } from './segment';
 import type { Point2 } from '../analysis/Unfolding';
@@ -146,13 +147,13 @@ export class Alignment {
     readonly profileGaps: readonly ProfileGap[];
 
     constructor(input: AlignmentInput) {
-        if (!Array.isArray(input.horizontal) || input.horizontal.length === 0) throw new CivilRefusal('bad-input', 'an alignment with no horizontal segments');
+        if (!Array.isArray(input.horizontal) || input.horizontal.length === 0) throw civilRefusal('bad-input', say('civil.no-horizontal'));
         this.pieces = [];
         const pgaps: ProfileGap[] = [];
         this.profile = (input.vertical ?? []).map((v, i) => verticalPiece(v, i)).sort((a, b) => a.from - b.from);
         this.cantPieces = (input.cant?.segments ?? []).map((c, i) => cantPiece(c, i)).sort((a, b) => a.from - b.from);
-        this.railHeadDistance = input.cant ? finite(input.cant.railHeadDistance, 'railHeadDistance') : undefined;
-        if (this.railHeadDistance !== undefined && !(this.railHeadDistance > 0)) throw new CivilRefusal('bad-input', 'a rail head distance that is not positive');
+        this.railHeadDistance = input.cant ? finite(input.cant.railHeadDistance, 'cant.railHeadDistance') : undefined;
+        if (this.railHeadDistance !== undefined && !(this.railHeadDistance > 0)) throw civilRefusal('bad-input', say('civil.rail-head-distance'));
         for (let k = 1; k < this.profile.length; k++) {
             const a = this.profile[k - 1], b = this.profile[k];
             const pa = a.at(a.length), pb = b.at(0);
@@ -182,10 +183,10 @@ export class Alignment {
                 from += segment.length;
             }
         });
-        if (!this.pieces.length) throw new CivilRefusal('bad-input', 'an alignment of zero length');
+        if (!this.pieces.length) throw civilRefusal('bad-input', say('civil.zero-length'));
         this.length = from;
         this.startStation = input.startStation === undefined ? 0 : finite(input.startStation, 'startStation');
-        this.equations = [...(input.stationEquations ?? [])].map((e, i) => ({ distanceAlong: finite(e.distanceAlong, `station equation ${i} distanceAlong`), incomingStation: e.incomingStation, station: finite(e.station, `station equation ${i} station`) }));
+        this.equations = [...(input.stationEquations ?? [])].map((e, i) => ({ distanceAlong: finite(e.distanceAlong, `stationEquations[${i}].distanceAlong`), incomingStation: e.incomingStation, station: finite(e.station, `stationEquations[${i}].station`) }));
         this.equations.sort((a, b) => a.distanceAlong - b.distanceAlong);
         const gaps: Gap[] = [];
         for (let k = 1; k < this.pieces.length; k++) {
@@ -208,7 +209,7 @@ export class Alignment {
     /** The piece `d` along falls in; where two meet, the later one (so a segment's start is its own). */
     private find(d: number): { piece: Piece; s: number } {
         const slack = JOIN_TOLERANCE * Math.max(1, this.length);
-        if (!(d >= -slack && d <= this.length + slack)) throw new CivilRefusal('outside', `distance along ${d} is outside 0..${this.length}`);
+        if (!(d >= -slack && d <= this.length + slack)) throw civilRefusal('outside', say('civil.outside', { distance: d, length: this.length }));
         let lo = 0, hi = this.pieces.length - 1;
         while (lo < hi) {
             const mid = (lo + hi + 1) >> 1;
@@ -220,15 +221,15 @@ export class Alignment {
 
     /** The point, heading and curvature `d` along the horizontal alignment. */
     at(d: number): PlanePoint {
-        const { piece, s } = this.find(finite(d, 'distance along'));
+        const { piece, s } = this.find(finite(d, 'distanceAlong'));
         return piece.segment.at(s);
     }
 
     /** The profile's height, grade and curvature `d` along. */
     heightAt(d: number): ProfilePoint {
-        finite(d, 'distance along');
+        finite(d, 'distanceAlong');
         const p = Alignment.pick(this.profile, d);
-        if (!p) throw new CivilRefusal('outside', this.profile.length ? `distance along ${d} is outside the vertical alignment` : 'no vertical alignment');
+        if (!p) throw civilRefusal('outside', this.profile.length ? say('civil.outside-vertical', { distance: d }) : say('civil.no-vertical'));
         return p.at(Math.min(Math.max(0, d - p.from), p.length));
     }
 
@@ -240,12 +241,12 @@ export class Alignment {
 
     /** {@link cantAt} with the angle in radians. */
     private cantRadians(d: number): { left: number; right: number; angle: number } {
-        finite(d, 'distance along');
+        finite(d, 'distanceAlong');
         const p = Alignment.pick(this.cantPieces, d);
         if (!p || this.railHeadDistance === undefined) return { left: 0, right: 0, angle: 0 };
         const v = p.at(Math.min(Math.max(0, d - p.from), p.length));
         const r = (v.right - v.left) / this.railHeadDistance;
-        if (Math.abs(r) > 1) throw new CivilRefusal('bad-input', `a cant difference larger than the rail head distance at ${d}`);
+        if (Math.abs(r) > 1) throw civilRefusal('bad-input', say('civil.cant-too-large', { distance: d }));
         return { left: v.left, right: v.right, angle: Math.asin(r) };
     }
 
@@ -272,12 +273,12 @@ export class Alignment {
 
     /** Which design segment (by index) `d` along falls in. */
     segmentIndexAt(d: number): number {
-        return this.find(finite(d, 'distance along')).piece.source;
+        return this.find(finite(d, 'distanceAlong')).piece.source;
     }
 
     /** The station `d` along, after any station equations at or before it. */
     stationAt(d: number): number {
-        finite(d, 'distance along');
+        finite(d, 'distanceAlong');
         let base = this.startStation, from = 0;
         for (const e of this.equations) {
             if (e.distanceAlong > d) break;
@@ -324,13 +325,13 @@ export class Alignment {
      * (the point lies past both ends) the nearer end, with `beyond` set.
      */
     locate(point: Point2, within = Infinity): Located[] {
-        const x: Point2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
+        const x: Point2 = [finite(point?.[0], 'point[0]'), finite(point?.[1], 'point[1]')];
         return this.index.all(x, within).map((h) => ({ ...h, station: this.stationAt(h.distanceAlong) }));
     }
 
     /** The nearest foot of a perpendicular from `point` (or the nearer end, with `beyond` set): fast for long alignments. */
     nearest(point: Point2): Located {
-        const x: Point2 = [finite(point?.[0], 'east'), finite(point?.[1], 'north')];
+        const x: Point2 = [finite(point?.[0], 'point[0]'), finite(point?.[1], 'point[1]')];
         const h = this.index.nearest(x);
         return { ...h, station: this.stationAt(h.distanceAlong) };
     }

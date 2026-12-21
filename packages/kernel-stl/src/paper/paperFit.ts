@@ -96,6 +96,25 @@ export function runPaperFit(input: TriMesh, settings: PaperFitSettings): PaperFi
 }
 
 function runAt(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
+    // A piece the kernel will not take as one face, whose borders were moved onto its surfaces' crossings,
+    // is fitted again with its borders where the charts put them (cut straight): those pieces fit as before.
+    let plain = new Set<number>();
+    for (let attempt = 0; ; attempt++) {
+        const r = runPieces(input, settings, plain);
+        if (!('retry' in r) ) return r;
+        if (attempt >= PLAIN_ROUNDS) return runPieces(input, settings, null) as PaperFitRun;
+        plain = new Set([...plain, ...r.retry]);
+    }
+}
+
+/** How many times the fit is run again with more charts' borders left plain. */
+const PLAIN_ROUNDS = 3;
+
+/**
+ * One fit; `plain`, the charts whose borders stay off their surfaces' crossings (all of them when null). It
+ * asks to be run again, naming the charts to add to `plain`, when a piece with a moved border cannot be one face.
+ */
+function runPieces(input: TriMesh, settings: PaperFitSettings, plain: ReadonlySet<number> | null): PaperFitRun | { retry: number[] } {
     const top0 = topology(input);
     if (top0.nT === 0) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.no-triangles')) };
     if (top0.nonManifold.length) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.non-manifold', { edges: top0.nonManifold.length })) };
@@ -103,7 +122,8 @@ function runAt(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
     for (let t = 0; t < top0.nT; t++) total += top0.area[t];
     if (!(total > 0)) return { ok: false, code: 'invalid-mesh', message: sentences(say('paper-fit.no-area')) };
     const sharp = mergeSmall(top0, sharpRegions(top0, settings.sharpAngle), SLIVER_SHARE);
-    const all = paperPieces(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost });
+    const all = paperPieces(top0, sharp, { gap: settings.gap, kinds: settings.kinds, seamCost: settings.seamCost, plain: plain ?? undefined, crossing: plain !== null });
+    const retryFor = (faulted: Iterable<number>): number[] => (plain ? [...new Set([...faulted].map((i) => pieces[i].chart).filter((c) => all.crossed.has(c) && !plain.has(c)))] : []);
     const { top, parent } = all;
     // A piece narrower than the gap is left off: the sheet has an open edge where it was.
     const narrow = settings.leaveOff === 'nothing' ? [] : all.pieces.filter((p) => narrowerThan(p.flat, settings.gap)), pieces = all.pieces.filter((p) => !narrow.includes(p));
@@ -135,6 +155,8 @@ function runAt(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
     };
     for (let round = 0; ; round++) {
         const w = weld(top, pieces, { gap: 2 * settings.gap, scale: 1, thin: settings.gap / 4 }, facets);
+        const again = retryFor([...w.facets.keys()].filter((i) => !facets.has(i)));
+        if (again.length) return { retry: again };
         const read = loadMesh(w.doc);
         if (!read.ok) return { ok: false, code: 'failed', message: sentences(say('paper-fit.no-load', { why: read.error.message })) };
         const problems = validateMesh(read.mesh);
@@ -157,6 +179,8 @@ function runAt(input: TriMesh, settings: PaperFitSettings): PaperFitRun {
                 : {};
             return { ok: true, mesh: read.mesh, faces: w.faces, ...leftOff, pieces: measured.pieces, largestDistance: measured.largestDistance, distances: measured.distances };
         }
+        const badAgain = retryFor(bad);
+        if (badAgain.length) return { retry: badAgain };
         for (const [i, why] of w.facets) facets.set(i, why);
         for (const i of bad) facets.set(i, 'the kernel would not accept it as one face');
     }

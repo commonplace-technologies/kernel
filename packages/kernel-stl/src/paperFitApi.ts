@@ -210,10 +210,17 @@ export type PaperFitResult =
  * by greedy merging of neighbors while their union fits one surface within
  * the gap at its corners (the minimax fit, by the Pólya algorithm), their
  * borders are then shortened over the whole mesh at once by
- * alpha-expansion graph cut (Boykov, Veksler and Zabih, 2001), seams are
- * cut straight through the triangles they cross where both sides stay
- * within the gap, and a chart that wraps round its axis is slit along one
- * straight generator. Each piece is then held to the gap at every point of
+ * alpha-expansion graph cut (Boykov, Veksler and Zabih, 2001). A mesh
+ * turned about an axis (a sphere, a torus, a vase), found by the
+ * line-complex fit of Pottmann and Randrup (1998), is laid out instead as
+ * rings of bands about that axis, each a cone, cylinder or flat annulus,
+ * when they are fewer than the grown charts. Each seam is then moved onto
+ * the curve where its two pieces' surfaces cross (the zero set of the
+ * difference of their signed distances, traced through the triangles by
+ * marching triangles), so its two sides meet; one that cannot be is cut
+ * straight through the triangles it crosses where both sides stay within
+ * the gap. A chart that wraps round its axis is slit along one straight
+ * generator. Each piece is then held to the gap at every point of
  * its triangles, found by branch and bound on a Lipschitz bound
  * (the bound of Piyavskii's method), refit by Remez's first algorithm where it is past,
  * and drawn as its triangles where no surface holds it. Pieces are fitted

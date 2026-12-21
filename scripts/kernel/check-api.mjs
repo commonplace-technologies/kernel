@@ -5,7 +5,7 @@
 //   node scripts/kernel/check-api.mjs --write   # record today's surface in api-surface.json
 //
 // 1. Every top-level export of a member of the two packages
-//    (eslint-rules/kernel-package.json) carries exactly one visibility tag
+//    (packages/kernel/src and the packages beside it) carries exactly one visibility tag
 //    in its leading JSDoc: @public, @experimental or @internal. A @public or
 //    @experimental export also carries @since and @stability.
 // 2. The entries re-export by name, each name from the file that declares
@@ -25,7 +25,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { config, memberFiles } from '../../eslint-rules/kernel-package.mjs';
+import { KERNEL, PACKAGES_BESIDE, memberFiles } from './packages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SURFACE = 'scripts/kernel/api-surface.json';
@@ -75,7 +75,7 @@ const namesOf = (node) => (ts.isVariableStatement(node)
 /** `file#name` → { tiers, since, stability, line } for every top-level export declaration of the members. */
 function scanMembers() {
     const out = new Map();
-    const files = [...new Set([...memberFiles(ROOT), ...memberFiles(ROOT, config.stepPackage), ...memberFiles(ROOT, config.ifcPackage), ...memberFiles(ROOT, config.foldPackage), ...memberFiles(ROOT, config.stlPackage), ...memberFiles(ROOT, config.dxfPackage), ...memberFiles(ROOT, config.civilPackage)])].filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
+    const files = [...new Set([KERNEL, ...PACKAGES_BESIDE].flatMap((p) => memberFiles(ROOT, p)))].filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
     for (const file of files) {
         const text = readFileSync(join(ROOT, file), 'utf8');
         const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);

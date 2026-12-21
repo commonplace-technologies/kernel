@@ -4,19 +4,19 @@
 //
 // Entries are the package's barrel, its lane-free twin `core`, and `step-support`, the kernel names the
 // STEP package imports (plan 132 W5). Every npm package the kernel may
-// import (eslint-rules/kernel-package.json `packages`) stays external:
+// import (its manifest's dependencies, packages/kernel/package.json) stays external:
 // `three` as a peer dependency, the rest as dependencies. No app plugin is
 // loaded: the package must build without the host's bundler set-up.
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 import { effectModules } from '../scripts/kernel/effect-modules.mjs';
+import { KERNEL, dependenciesOf } from '../scripts/kernel/packages.mjs';
 
 /** The repo root: this file sits in config/. */
 const ROOT = path.resolve(__dirname, '..');
 
-const manifest = JSON.parse(readFileSync(path.resolve(ROOT, 'eslint-rules/kernel-package.json'), 'utf8')) as { packages: string[] };
-const external = (id: string) => manifest.packages.some((p) => id === p || id.startsWith(`${p}/`));
+const packages = dependenciesOf(KERNEL);
+const external = (id: string) => packages.some((p) => id === p || id.startsWith(`${p}/`));
 
 // Only the modules imported bare are evaluated for their own sake (plan 132
 // W5, scripts/kernel/effect-modules.mjs); the output is one file per source

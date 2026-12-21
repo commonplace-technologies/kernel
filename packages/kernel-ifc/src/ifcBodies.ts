@@ -415,9 +415,9 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
         if (!c.op) { later.set(c.host, later.get(c.host)! - 1); held.delete(c.host); }
         const dropHeld = () => { if (pending) refuse('non-manifold-result', pending.count); };
         if (!host) return; // the body itself was not built: reported by the build
-        if (!cutter) { dropHeld(); refuse(`the ${c.kind}'s solid was not built`); return; }
-        if (host.open) { dropHeld(); refuse('the body is not closed'); return; }
-        if (cutter.open) { dropHeld(); refuse(`the ${c.kind}'s solid is not closed`); return; }
+        if (!cutter) { dropHeld(); refuse(sentences(say('ifc-why.cutter-not-built', { kind: c.kind }))); return; }
+        if (host.open) { dropHeld(); refuse(sentences(say('ifc-why.body-not-closed'))); return; }
+        if (cutter.open) { dropHeld(); refuse(sentences(say('ifc-why.cutter-not-closed', { kind: c.kind }))); return; }
         const refitReport = emptyRefitReport();
         let operand = cutter.mesh, count = 1;
         if (pending) {
@@ -432,7 +432,7 @@ export async function readIfcBodies(bytes: Uint8Array, options: IfcReadOptions =
             result = (c.op ? null : cutEachShell(host.mesh, operand, refitReport))
                 ?? boolean(host.mesh, operand, { exactFirst: true, refitCurvedFaces: true, refitReport });
         } catch (e) {
-            refuse(`the Boolean failed (${e instanceof Error ? e.message.split('\n')[0] : String(e)})`, count);
+            refuse(sentences(say('ifc-why.boolean-failed', { cause: e instanceof Error ? e.message.split('\n')[0] : String(e) })), count);
             return;
         }
         if (!result.ok) {

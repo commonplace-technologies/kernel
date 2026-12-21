@@ -68,7 +68,9 @@ export function tryArrangementErase(
     const fragIds = new Set<number>();
     for (const he of targets) {
         const fid = ctx.heToFrag.get(he.id);
-        if (fid === undefined) return null; // off-plane / unmanaged target → legacy
+        // Off the sketch plane (or not managed by it): the edge's own
+        // faces may still be one plane's cluster (plan 080 P4).
+        if (fid === undefined) return tryClusterErase(mesh, targets, keepUnhealed);
         fragIds.add(fid);
     }
 

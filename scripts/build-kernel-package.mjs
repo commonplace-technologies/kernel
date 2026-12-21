@@ -12,14 +12,14 @@
 //                                                    (config/vite.kernel-<name>.config.ts), declarations and manifest
 //   dist-kernel-mcp/                                 the MCP server package
 //
-// The manifest is derived, never committed: versions and ranges come from
-// the repo's package.json, the dependency list from the kernel package's
-// own record (eslint-rules/kernel-package.json `packages`). `three` is an
-// optional peer dependency (ADR-132 §4): only the `./three` adapter entry
-// imports it; the rest are dependencies. It is `private`
-// so nothing can publish it by accident: the publish workflow
-// (.github/workflows/publish.yml) drops the flag from the built manifests
-// and is the one place that publishes them.
+// Each manifest is the package's own, committed in its folder
+// (packages/<name>/package.json, plan 132 W8), copied as it is once the
+// checks below pass: every package carries the repository's version, and
+// names the packages beside it at that exact version. `three` is an
+// optional peer dependency of the kernel (ADR-132 §4): only the `./three`
+// adapter entry imports it. Each is `private` so nothing can publish it by
+// accident: the publish workflow (.github/workflows/publish.yml) drops the
+// flag from the built manifests and is the one place that publishes them.
 //
 // The kernel ships one file per source module (plan 132 W5), and its
 // manifest's `"sideEffects"` lists only the files some module imports bare
@@ -35,15 +35,17 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PACKAGES_BESIDE, isMember, isPackageMember } from '../eslint-rules/kernel-package.mjs';
+import { KERNEL, MCP, PACKAGES_BESIDE, isMember, isPackageMember, manifestProblems } from './kernel/packages.mjs';
 import { effectModules } from './kernel/effect-modules.mjs';
 import { deprecateDeclarations } from './kernel/deprecate-declarations.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'dist-kernel');
-/** The working name; plan 132 step 8 settles it. */
-export const KERNEL_PACKAGE_NAME = '@commonplace-technologies/kernel';
-const PEERS = ['three'];
+export const KERNEL_PACKAGE_NAME = KERNEL.npmName;
+
+// The committed manifests agree with the repository and each other before anything is built.
+const problems = manifestProblems();
+if (problems.length > 0) throw new Error(`build-kernel-package: the packages' manifests disagree:\n  ${problems.join('\n  ')}`);
 
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? '--max-old-space-size=8192' } });
 const bin = (name) => join(ROOT, 'node_modules/.bin', name);
@@ -112,29 +114,9 @@ const effectFiles = new Set([...effectModules(ROOT)]
     .filter((rel) => existsSync(join(OUT, rel))));
 assertNoEffectOnlyImports(OUT, effectFiles);
 
-const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const config = JSON.parse(readFileSync(join(ROOT, 'eslint-rules/kernel-package.json'), 'utf8'));
-const { packages } = config;
-const range = (name) => {
-    const r = root.dependencies?.[name] ?? root.devDependencies?.[name];
-    if (!r) throw new Error(`build-kernel-package: ${name} is in kernel-package.json but not in package.json`);
-    return r;
-};
-const pick = (names) => Object.fromEntries(names.sort().map((n) => [n, range(n)]));
-// The kernel's triangulation is pinned by its tests to earcut's output:
-// earcut 3.2 triangulates differently and six of them fail, one leaving a
-// STEP part's shell open (2026-11-30). A consumer
-// installs whatever the range allows, so the range is one version.
-if (!/^\d+\.\d+\.\d+$/.test(range('earcut'))) {
-    throw new Error(`build-kernel-package: earcut is ${range('earcut')} in package.json; pin it to the version the kernel's tests pass on`);
-}
-const entry = (name) => ({ types: `./types/kernel/${name}.d.ts`, import: `./${name}.js` });
+/** Writes a package's manifest into its build. */
+const writeManifest = (pkg, out) => writeFileSync(join(out, 'package.json'), `${JSON.stringify(pkg.manifest, null, 2)}\n`);
 
-/**
- * The kernel's license (ADR-132: Apache-2.0, chosen 2026-11-12), not this
- * repo's own: a host's license may differ.
- */
-export const KERNEL_LICENSE = 'Apache-2.0';
 /**
  * The license text and the third-party notices each package ships: the
  * kernel repository's own files, at its root (a host that
@@ -148,60 +130,17 @@ const noticeSource = (name) => {
 };
 const copyNotices = (out) => { for (const name of SHIPPED_NOTICES) copyFileSync(noticeSource(name), join(out, name)); };
 
-/**
- * What both manifests say about where the package comes from and what it
- * ships: the built files and declarations, the
- * license and notices, for Node 20 or later (`globalThis.crypto`). Both stay
- * `private` until the publish workflow drops the flag; `publishConfig` is what it
- * publishes with.
- */
-const PUBLISHING = {
-    repository: { type: 'git', url: 'git+https://github.com/commonplace-technologies/kernel.git' },
-    engines: { node: '>=20' },
-    files: ['**/*.js', 'types/**/*.d.ts', 'README.md', ...SHIPPED_NOTICES],
-    publishConfig: { access: 'public', provenance: true },
-};
-const manifest = {
-    name: KERNEL_PACKAGE_NAME,
-    version: root.version,
-    description: 'A modeling kernel for architecture based on paper surfaces: flat, ruled and developable faces that can be cut from sheet and laid flat exactly.',
-    keywords: ['architecture', 'developable surfaces', 'ruled surfaces', 'paper surfaces', 'unfold', 'flat pattern', 'geometry kernel'],
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    type: 'module',
-    sideEffects: [...effectFiles].sort().map((rel) => `./${rel}`),
-    exports: {
-        // Every name is experimental in 0.1, so there is no second tier to
-        // split off. `.` registers the lazily loaded lanes as it loads, so a
-        // library user never waits; `./core` carries the same names without
-        // registering them, for a host that loads each capability when it is
-        // first needed (docs/kernel/LOADING.md).
-        '.': entry('index'),
-        './core': entry('core'),
-        // For the STEP package only (plan 132 W5): the kernel names it
-        // imports (packages/kernel/src/kernel/step-support.ts). Not a supported surface.
-        './step-support': entry('step-support'),
-        // The vector, matrix and box classes the kernel computes with.
-        './math': entry('math'),
-        // Cutting a face from a material: cut plans, woven and membrane
-        // patterns, relief slits, and linear and sheet stock.
-        './fabrication': entry('fabrication'),
-        // The optional three.js adapter (ADR-132 §4): converters to three's
-        // classes and tessellation geometry. The one entry that needs `three`.
-        './three': entry('three'),
-        // The starter material libraries, as JSON data (ADR-303): a host
-        // reads one with `validateMaterialLibrary`. No kernel code imports them.
-        './materials/*.json': './materials/*.json',
-    },
-    files: [...PUBLISHING.files, 'materials/*.json'],
-    types: './types/kernel/index.d.ts',
-    peerDependencies: pick(packages.filter((p) => PEERS.includes(p))),
-    // Nothing but `./three` imports it, so an app without three.js installs none.
-    peerDependenciesMeta: Object.fromEntries(packages.filter((p) => PEERS.includes(p)).sort().map((p) => [p, { optional: true }])),
-    dependencies: pick(packages.filter((p) => !PEERS.includes(p))),
-};
-writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+// The kernel's `"sideEffects"` names the source modules imported bare for
+// their effects (scripts/kernel/effect-modules.mjs), so a bundler that reads
+// the sources (this build, the testbed's) keeps them; the built manifest
+// names the files built from them that the output keeps as files. The
+// committed list must be the one derived here, so a new one shows in review.
+const sources = [...effectModules(ROOT)].map((abs) => `./${relative(join(ROOT, KERNEL.dir), abs).split(sep).join('/')}`).sort();
+if (JSON.stringify(KERNEL.manifest.sideEffects) !== JSON.stringify(sources)) {
+    throw new Error(`build-kernel-package: packages/kernel/package.json "sideEffects" should be ${JSON.stringify(sources, null, 2)}`);
+}
+const manifest = { ...KERNEL.manifest, sideEffects: [...effectFiles].sort().map((rel) => `./${rel}`) };
+writeManifest({ manifest }, OUT);
 copyFileSync(join(ROOT, 'packages/kernel/README.md'), join(OUT, 'README.md'));
 mkdirSync(join(OUT, 'materials'), { recursive: true });
 for (const name of readdirSync(join(ROOT, 'materials')).filter((n) => n.endsWith('.json')).sort()) {
@@ -212,7 +151,7 @@ console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in
 
 // --- The packages beside the kernel ----------------------------------------
 // The STEP, IFC, FOLD, STL, DXF and civil packages (PACKAGES_BESIDE,
-// eslint-rules/kernel-package.mjs), built in that order and each the same
+// scripts/kernel/packages.mjs), built in that order and each the same
 // way. None carries a second copy of the kernel: each imports it by name,
 // from the kernel's `./step-support` entry (plan 132 W5, W6), which the
 // library build keeps external (config/vite.kernel-beside.ts). The
@@ -221,32 +160,6 @@ console.log(`build-kernel-package: ${KERNEL_PACKAGE_NAME}@${manifest.version} in
 // here. The import code the readers share (the Part 21
 // parser, the STEP B-rep reader, the import builder and its checks) is kernel
 // members, so it ships once, in the kernel package.
-/** What each package's manifest says of it beyond its name; README.md comes from `packages/kernel-<name>/`. */
-const BESIDE_MANIFESTS = {
-    step: { description: 'STEP interop for @commonplace-technologies/kernel: place catalog parts in an architectural model, send parts to fabrication.' },
-    ifc: { description: 'IFC import for @commonplace-technologies/kernel: bring a building model in as context.' },
-    fold: {
-        description: 'FOLD (.fold) import and export for @commonplace-technologies/kernel: crease patterns and fold sequences in and out.',
-        keywords: ['origami', 'FOLD', 'crease pattern', 'paper surfaces'],
-    },
-    stl: {
-        description: 'STL import and export for @commonplace-technologies/kernel: meshes read into solids with exact planes, cylinders, cones, spheres and tori fitted to their triangles, and bodies written as triangles.',
-        keywords: ['STL', 'mesh', 'surface fitting', 'paper surfaces'],
-    },
-    dxf: {
-        description: 'DXF import and export for @commonplace-technologies/kernel: flat patterns written with true arcs, ellipses and splines, and drawings read back.',
-        keywords: ['DXF', 'laser cutting', 'flat pattern', 'paper surfaces'],
-    },
-    civil: {
-        description: 'Civil design geometry for @commonplace-technologies/kernel: IFC 4.3 alignments (every horizontal kind, profile, cant) evaluated exactly, with stationing and the station and offset of a point.',
-        keywords: ['IFC 4.3', 'alignment', 'clothoid', 'stationing', 'civil'],
-    },
-};
-/** The npm name of the package beside the kernel called `name`; plan 132 step 8 settles the names. */
-const besideName = (name) => `${KERNEL_PACKAGE_NAME}-${name}`;
-export const STEP_PACKAGE_NAME = besideName('step');
-export const STL_PACKAGE_NAME = besideName('stl');
-
 const walk = walkFiles;
 /** Removes the folders under `dir` that the kernel's declarations, removed above, left empty. */
 const pruneEmptyDirs = (dir) => {
@@ -260,13 +173,14 @@ const sourceOf = (rel) => {
 };
 const SPEC = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.[^'"\n]*)\2/g;
 
-for (const { name, key } of PACKAGES_BESIDE) {
+for (const pkg of PACKAGES_BESIDE) {
+    const { name } = pkg;
     const out = join(ROOT, `dist-kernel-${name}`);
     run(bin('vite'), ['build', '-c', `config/vite.kernel-${name}.config.ts`, '--logLevel', 'warn']);
     run(bin('tsc'), ['-p', `config/tsconfig.kernel-${name}.build.json`]);
     assertNoEffectOnlyImports(out);
 
-    const own = (source) => isPackageMember(key, source);
+    const own = (source) => isPackageMember(pkg, source);
     const types = join(out, 'types');
     for (const abs of walk(types)) {
         const rel = relative(types, abs).split(sep).join('/');
@@ -288,28 +202,10 @@ for (const { name, key } of PACKAGES_BESIDE) {
     rmSync(types, { recursive: true, force: true });
     renameSync(join(out, 'types-own'), types);
 
-    const { description, keywords } = BESIDE_MANIFESTS[name];
-    const besideManifest = {
-        name: besideName(name),
-        version: root.version,
-        description,
-        ...(keywords ? { keywords } : {}),
-        private: true,
-        license: KERNEL_LICENSE,
-        ...PUBLISHING,
-        type: 'module',
-        sideEffects: false,
-        exports: { '.': { types: './types/index.d.ts', import: './index.js' } },
-        types: './types/index.d.ts',
-        // The exact kernel version, not a range: the package imports the kernel's `./step-support` names,
-        // which are internal and may change in any release.
-        peerDependencies: { [KERNEL_PACKAGE_NAME]: root.version, ...pick(config[key].packages.filter((p) => PEERS.includes(p))) },
-        dependencies: pick(config[key].packages.filter((p) => !PEERS.includes(p))),
-    };
-    writeFileSync(join(out, 'package.json'), `${JSON.stringify(besideManifest, null, 2)}\n`);
+    writeManifest(pkg, out);
     copyFileSync(join(ROOT, `packages/kernel-${name}/README.md`), join(out, 'README.md'));
     copyNotices(out);
-    console.log(`build-kernel-package: ${besideManifest.name}@${besideManifest.version} in dist-kernel-${name}/`);
+    console.log(`build-kernel-package: ${pkg.npmName}@${pkg.manifest.version} in dist-kernel-${name}/`);
 }
 
 // --- The MCP server package ----------------------------------------------------
@@ -318,9 +214,9 @@ for (const { name, key } of PACKAGES_BESIDE) {
 // imports the kernel, STEP and STL packages by name, at this exact version, so it
 // runs on the kernel it was tested with and never carries a second copy.
 const MCP_OUT = join(ROOT, 'dist-kernel-mcp');
-/** The working name; plan 132 step 8 settles it. */
-export const MCP_PACKAGE_NAME = '@commonplace-technologies/kernel-mcp';
-export const MCP_COMMAND = 'commonplace-kernel-mcp';
+export const MCP_PACKAGE_NAME = MCP.npmName;
+/** What the server imports by name and leaves to the installer: its dependencies. */
+const MCP_EXTERNAL = Object.keys(MCP.manifest.dependencies ?? {}).map((d) => `--external:${d}`);
 rmSync(MCP_OUT, { recursive: true, force: true });
 run(bin('esbuild'), [
     'packages/kernel-mcp/src/bin.ts',
@@ -330,10 +226,7 @@ run(bin('esbuild'), [
     '--target=node20',
     `--outfile=${join(MCP_OUT, 'bin.js')}`,
     '--log-level=warning',
-    `--external:${KERNEL_PACKAGE_NAME}`,
-    `--external:${STEP_PACKAGE_NAME}`,
-    `--external:${STL_PACKAGE_NAME}`,
-    '--external:zod',
+    ...MCP_EXTERNAL,
 ]);
 // The library entry (packages/kernel-mcp/src/index.ts): the same server for a host
 // that carries the messages itself, a browser worker among them. It
@@ -346,10 +239,7 @@ run(bin('esbuild'), [
     '--target=es2022',
     `--outfile=${join(MCP_OUT, 'index.js')}`,
     '--log-level=warning',
-    `--external:${KERNEL_PACKAGE_NAME}`,
-    `--external:${STEP_PACKAGE_NAME}`,
-    `--external:${STL_PACKAGE_NAME}`,
-    '--external:zod',
+    ...MCP_EXTERNAL,
 ]);
 run(bin('tsc'), ['-p', 'config/tsconfig.kernel-mcp.build.json']);
 {
@@ -363,31 +253,10 @@ run(bin('tsc'), ['-p', 'config/tsconfig.kernel-mcp.build.json']);
     const leaked = walk(types).filter((f) => /from ['"]\.\.\//.test(readFileSync(f, 'utf8')));
     if (leaked.length > 0) throw new Error(`build-kernel-package: kernel-mcp declarations reach outside the package: ${leaked.join(', ')}`);
 }
-const mcpManifest = {
-    name: MCP_PACKAGE_NAME,
-    version: root.version,
-    description: 'An MCP server for @commonplace-technologies/kernel: lets an AI agent build, check, view and export architectural models made of paper surfaces.',
-    keywords: ['mcp', 'model context protocol', 'architecture', 'paper surfaces', 'developable surfaces', 'geometry kernel'],
-    private: true,
-    license: KERNEL_LICENSE,
-    ...PUBLISHING,
-    files: ['bin.js', 'index.js', 'types', 'README.md', ...SHIPPED_NOTICES],
-    type: 'module',
-    sideEffects: false,
-    bin: { [MCP_COMMAND]: './bin.js' },
-    exports: { '.': { types: './types/index.d.ts', import: './index.js' } },
-    types: './types/index.d.ts',
-    dependencies: {
-        [KERNEL_PACKAGE_NAME]: root.version,
-        [STEP_PACKAGE_NAME]: root.version,
-        [STL_PACKAGE_NAME]: root.version,
-        ...pick(['zod']),
-    },
-};
-writeFileSync(join(MCP_OUT, 'package.json'), `${JSON.stringify(mcpManifest, null, 2)}\n`);
+writeManifest(MCP, MCP_OUT);
 copyFileSync(join(ROOT, 'packages/kernel-mcp/README.md'), join(MCP_OUT, 'README.md'));
 copyNotices(MCP_OUT);
-console.log(`build-kernel-package: ${MCP_PACKAGE_NAME}@${mcpManifest.version} in dist-kernel-mcp/`);
+console.log(`build-kernel-package: ${MCP_PACKAGE_NAME}@${MCP.manifest.version} in dist-kernel-mcp/`);
 
 // --- Relative imports in the declarations name their files ---------------------
 // The sources import each other without extensions (`moduleResolution:

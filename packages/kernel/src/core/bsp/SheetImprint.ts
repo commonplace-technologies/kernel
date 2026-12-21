@@ -70,6 +70,20 @@ export interface CarriedSheets {
 }
 
 /**
+ * How {@link carrySheetsOntoResult} joins sheets to the result.
+ * @internal
+ */
+export interface CarryOptions {
+    /**
+     * The farthest a sheet edge is moved to join a result edge, under the
+     * Boolean's chord (which stays the limit when this is larger). A push
+     * that carves its solid passes less than its distance: a result edge
+     * the push moved off a sheet's edge is not the edge the sheet stood on.
+     */
+    joinWithin?: number;
+}
+
+/**
  * What {@link carrySheetsOntoResult} did.
  * @internal
  */
@@ -387,7 +401,7 @@ function* seatsFirst(c: HalfEdge, targets: readonly HalfEdge[], atVertex: Readon
  *
  * @internal
  */
-export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly CarriedSheets[]): CarriedSheetReport {
+export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly CarriedSheets[], options: CarryOptions = {}): CarriedSheetReport {
     const withSheets = parts.filter((p) => !!p.split.sheets);
     if (withSheets.length === 0) return { mesh: result, attached: 0, loose: 0, removed: 0 };
     const ops = requireRadialEdgeOps('carrySheetsOntoResult');
@@ -457,7 +471,7 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
             }
         }
         for (const c of freeSidedEdges(mesh, live)) {
-            const tol = TOLERANCES.booleanTessellationChord * scaleOf(c);
+            const tol = Math.min(TOLERANCES.booleanTessellationChord * scaleOf(c), options.joinWithin ?? Infinity);
             if (within(freeBefore, c, tol)) continue;
             for (const t of seatsFirst(c, targets, atVertex)) {
                 // After a stacked face went, its sheet stays off a result edge lying in another face (the result touches itself there).

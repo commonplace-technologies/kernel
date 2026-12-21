@@ -55,6 +55,7 @@ import type { FaceKindInvariantPolicy, TopologyEdit, EditAnalysis, EditProposal 
 import { isRuledSurface } from '../FaceSurface';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
 import { readRuledDevelopability } from '../RuledDevelopability';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Is `vertex` the endpoint of either rail (origin or destination of
@@ -140,14 +141,12 @@ export function analyzeRuledDevelopability(
                 severity: 'warning',
                 magnitude: reading.residual,
                 detail:
-                    `The ${shape} face would twist: torsal residual ${reading.residual.toExponential(3)} ` +
+                    /* internal */ `The ${shape} face would twist: torsal residual ${reading.residual.toExponential(3)} ` +
                     'between a ruling and the rail tangents; the face would no longer unroll flat.',
             },
         ],
         permitted: 'confirm',
-        userExplanation:
-            `This edit twists a ${shape} face so it can no longer be unrolled flat. ` +
-            'Accept to keep it as a twisted ruled surface.',
+        userExplanation: sentences(say('face-kind.twists', { shape })),
     };
 }
 
@@ -260,12 +259,12 @@ function analyzeSplitFaceByEdge(
                 {
                     invariant: 'bilinear-ruled',
                     severity: 'error',
-                    detail: 'Split endpoints both lie on the same rail; resulting halves would not be ruled patches.',
+                    detail: /* internal */ 'Split endpoints both lie on the same rail; resulting halves would not be ruled patches.',
                 },
             ],
             permitted: 'reject',
             userExplanation:
-                'Splitting a ruled face with both endpoints on the same rail produces a degenerate sliver, not a ruled surface.',
+                sentences(say('face-kind.split-sliver')),
         };
     }
 
@@ -274,7 +273,7 @@ function analyzeSplitFaceByEdge(
     // not yet support, OR a hole boundary). Ambiguous — confirm with
     // a "split with new rulings" proposal.
     const proposals: EditProposal[] = [
-        { id: 'split-with-new-rulings', label: 'Split with new rulings (re-fit blend)', transformedEdit: edit },
+        { id: 'split-with-new-rulings', label: sentences(say('face-kind.choice-new-rulings')), transformedEdit: edit },
     ];
     return {
         resultKind: 'ruled',
@@ -282,12 +281,12 @@ function analyzeSplitFaceByEdge(
             {
                 invariant: 'boundary-edge-curve-consistency',
                 severity: 'warning',
-                detail: 'Split endpoint is not on a rail; the bilinear-blend would need to be re-derived.',
+                detail: /* internal */ 'Split endpoint is not on a rail; the bilinear-blend would need to be re-derived.',
             },
         ],
         permitted: 'confirm',
         userExplanation:
-            'This split mixes a rail endpoint and a non-rail boundary vertex. The resulting halves need new rulings to remain ruled patches.',
+            sentences(say('face-kind.split-needs-rulings')),
         proposals,
     };
 }
@@ -315,7 +314,7 @@ function analyzeMergeAcrossEdge(
     }
     // ADR-110 Q3 — an edge another face stands on holds it.
     if (edgeStoresRadialRing(edge)) {
-        return { resultKind: 'ruled', brokenInvariants: [], permitted: 'reject', userExplanation: 'Another face stands on this edge; the faces either side are not merged while it is there.' };
+        return { resultKind: 'ruled', brokenInvariants: [], permitted: 'reject', userExplanation: sentences(say('face-kind.merge-held')) };
     }
     const other = edge.face === face ? edge.twin?.face : edge.face;
     if (!other || other === face) {
@@ -323,7 +322,7 @@ function analyzeMergeAcrossEdge(
             resultKind: 'ruled',
             brokenInvariants: [],
             permitted: 'reject',
-            userExplanation: 'Merge edge has no opposite face (boundary edge).',
+            userExplanation: sentences(say('face-kind.merge-no-neighbor')),
         };
     }
     // Shared edge must be on THIS face — defensive check.
@@ -332,7 +331,7 @@ function analyzeMergeAcrossEdge(
             resultKind: 'ruled',
             brokenInvariants: [],
             permitted: 'reject',
-            userExplanation: 'Merge edge is not on this face.',
+            userExplanation: sentences(say('face-kind.merge-wrong-edge')),
         };
     }
     const sharedIsRail = edgeIsRail(face, edge);
@@ -347,12 +346,12 @@ function analyzeMergeAcrossEdge(
                 {
                     invariant: 'bilinear-ruled',
                     severity: 'error',
-                    detail: 'Shared edge is a rail; merging would consume the rail and break the bilinear-blend convention.',
+                    detail: /* internal */ 'Shared edge is a rail; merging would consume the rail and break the bilinear-blend convention.',
                 },
             ],
             permitted: 'reject',
             userExplanation:
-                'Cannot merge a ruled face across a rail edge. The merged face would lose the (1, 1)-bilinear-blend structure.',
+                sentences(say('face-kind.merge-across-rail')),
         };
     }
 
@@ -367,14 +366,14 @@ function analyzeMergeAcrossEdge(
                 {
                     invariant: 'bilinear-ruled',
                     severity: 'warning',
-                    detail: `Adjacent face has surface kind '${other.surface.kind}', not 'ruled'.`,
+                    detail: /* internal */ `Adjacent face has surface kind '${other.surface.kind}', not 'ruled'.`,
                 },
             ],
             permitted: 'confirm',
             userExplanation:
-                `Merging a ruled face with a '${other.surface.kind}' face cannot preserve the ruled invariant.`,
+                sentences(say('face-kind.merge-loses-ruled')),
             proposals: [
-                { id: 'keep-separate', label: 'Keep separate', transformedEdit: edit },
+                { id: 'keep-separate', label: sentences(say('face-kind.choice-keep-separate')), transformedEdit: edit },
             ],
         };
     }
@@ -403,12 +402,12 @@ function analyzeMergeAcrossEdge(
             {
                 invariant: 'boundary-edge-curve-consistency',
                 severity: 'warning',
-                detail: 'Shared edge is on this face but is neither a rail nor a ruling; topology may be malformed.',
+                detail: /* internal */ 'Shared edge is on this face but is neither a rail nor a ruling; topology may be malformed.',
             },
         ],
         permitted: 'confirm',
         userExplanation:
-            'Merge across an unexpected boundary edge — the ruled invariant cannot be preserved automatically.',
+            sentences(say('face-kind.merge-odd-edge')),
     };
 }
 

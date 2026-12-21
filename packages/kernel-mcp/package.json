@@ -1,0 +1,52 @@
+{
+  "name": "@commonplace-technologies/kernel-mcp",
+  "version": "0.2.0-pre.0",
+  "description": "An MCP server for @commonplace-technologies/kernel: lets an AI agent build, check, view and export architectural models made of paper surfaces.",
+  "keywords": [
+    "mcp",
+    "model context protocol",
+    "architecture",
+    "paper surfaces",
+    "developable surfaces",
+    "geometry kernel"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/commonplace-technologies/kernel.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin.js",
+    "index.js",
+    "types",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "sideEffects": false,
+  "bin": {
+    "commonplace-kernel-mcp": "./bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./types/index.d.ts",
+  "dependencies": {
+    "@commonplace-technologies/kernel": "0.2.0-pre.0",
+    "@commonplace-technologies/kernel-step": "0.2.0-pre.0",
+    "@commonplace-technologies/kernel-stl": "0.2.0-pre.0",
+    "zod": "^4.6.7"
+  }
+}

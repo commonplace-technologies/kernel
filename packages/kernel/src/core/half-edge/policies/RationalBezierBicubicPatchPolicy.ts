@@ -75,6 +75,7 @@ import type {
 } from '../FaceKindInvariantPolicy';
 import { isRationalBezierBicubicPatchFace } from '../FaceSurface';
 import { edgeOf } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Build the standard `convert-to-ruled` proposal for an edit the
@@ -85,7 +86,7 @@ import { edgeOf } from '../RadialRingCore';
 function convertToRuledProposal(edit: TopologyEdit): EditProposal {
     return {
         id: 'convert-to-ruled',
-        label: 'Convert face to ruled surface',
+        label: sentences(say('face-kind.choice-ruled')),
         transformedEdit: edit,
     };
 }
@@ -98,7 +99,7 @@ function convertToRuledProposal(edit: TopologyEdit): EditProposal {
 function keepSeparateProposal(edit: TopologyEdit): EditProposal {
     return {
         id: 'keep-separate',
-        label: 'Keep faces separate',
+        label: sentences(say('face-kind.choice-keep-separate')),
         transformedEdit: edit,
     };
 }
@@ -180,16 +181,13 @@ function analyzeTranslateVertex(
                     invariant: 'bicubic-patch-well-formedness',
                     severity: 'error',
                     detail:
-                        `Bicubic patch face has ${verts.length} boundary vertices ` +
+                        /* internal */ `Bicubic patch face has ${verts.length} boundary vertices ` +
                         '(expected 4 corners). Translating a non-corner boundary vertex ' +
                         'would corrupt the row/column control correspondence.',
                 },
             ],
             permitted: 'reject',
-            userExplanation:
-                'Bicubic patch faces have only 4 corner vertices on the boundary. ' +
-                'This face appears to have a non-conforming boundary; the translate ' +
-                'cannot preserve the patch construction.',
+            userExplanation: sentences(say('face-kind.patch-corners')),
         };
     }
     // Corner translate — permit. The corresponding control of the
@@ -242,13 +240,11 @@ function analyzeTranslateEdge(
                 invariant: 'bicubic-patch-well-formedness',
                 severity: 'error',
                 detail:
-                    'Boundary edges of a bicubic patch are derived from rows / columns of the 4×4 control net; translating an edge would decouple the boundary curves from the controls.',
+                    /* internal */ 'Boundary edges of a bicubic patch are derived from rows / columns of the 4×4 control net; translating an edge would decouple the boundary curves from the controls.',
             },
         ],
         permitted: 'reject',
-        userExplanation:
-            'Cannot translate a boundary edge of a rational bicubic patch face. ' +
-            'The boundary curves are derived from the 4×4 control net; translate the corner controls (corner vertices) individually instead.',
+        userExplanation: sentences(say('face-kind.control-edge-move', { kind: 'term.face-kind-rational-bezier-bicubic-patch' })),
         proposals: [convertToRuledProposal(edit)],
     };
 }
@@ -312,41 +308,41 @@ export const RATIONAL_BEZIER_BICUBIC_PATCH_POLICY: FaceKindInvariantPolicy = {
                 return analyzeTranslateEdge(face, edit.edge, edit);
             case 'translate-face':
                 return rigidTransformPermit(
-                    'Rigid translation moves all 16 controls of the bicubic patch by the same offset; the patch remains well-formed.',
+                    /* internal */ 'Rigid translation moves all 16 controls of the bicubic patch by the same offset; the patch remains well-formed.',
                 );
             case 'rotate-face':
                 return rigidTransformPermit(
-                    'Rigid rotation transforms all 16 controls by an isometry; the patch remains well-formed.',
+                    /* internal */ 'Rigid rotation transforms all 16 controls by an isometry; the patch remains well-formed.',
                 );
             case 'split-face-by-edge':
                 return rejectTopologyEdit(
-                    'Splitting a bicubic patch face is not supported in v1: the resulting halves have no natural bicubic-patch descriptor without surface fitting.',
+                    /* internal */ 'Splitting a bicubic patch face is not supported in v1: the resulting halves have no natural bicubic-patch descriptor without surface fitting.',
                     [convertToRuledProposal(edit)],
-                    'Cannot split a rational bicubic patch face. The halves would not be bicubic patches.',
+                    sentences(say('face-kind.cannot-split', { kind: 'term.face-kind-rational-bezier-bicubic-patch' })),
                 );
             case 'split-face-by-loop':
                 return rejectTopologyEdit(
-                    'Adding an inner loop (hole) to a bicubic patch face is not supported in v1: the trimmed patch has no natural bicubic-patch descriptor.',
+                    /* internal */ 'Adding an inner loop (hole) to a bicubic patch face is not supported in v1: the trimmed patch has no natural bicubic-patch descriptor.',
                     [convertToRuledProposal(edit)],
-                    'Cannot add an inner loop to a rational bicubic patch face. Convert to a ruled surface first to support hole topology.',
+                    sentences(say('face-kind.cannot-hole', { kind: 'term.face-kind-rational-bezier-bicubic-patch' })),
                 );
             case 'merge-faces-across-edge':
                 return rejectTopologyEdit(
-                    'Merging across a bicubic patch boundary is not supported in v1: cross-patch continuity reconciliation is Phase 3 territory.',
+                    /* internal */ 'Merging across a bicubic patch boundary is not supported in v1: cross-patch continuity reconciliation is Phase 3 territory.',
                     [keepSeparateProposal(edit)],
-                    'Cannot merge a rational bicubic patch face with an adjacent face. Cross-patch merge requires continuity analysis that is not implemented in v1.',
+                    sentences(say('face-kind.cannot-merge', { kind: 'term.face-kind-rational-bezier-bicubic-patch' })),
                 );
             case 'delete-edge':
                 return rejectTopologyEdit(
-                    'Deleting a boundary edge would corrupt the bicubic patch\'s 4-edge boundary loop derived from rows / columns of the 4×4 control net.',
+                    /* internal */ 'Deleting a boundary edge would corrupt the bicubic patch\'s 4-edge boundary loop derived from rows / columns of the 4×4 control net.',
                     [convertToRuledProposal(edit)],
-                    'Cannot delete a boundary edge of a rational bicubic patch face. Its edges follow the control points of the surface.',
+                    sentences(say('face-kind.control-edge-delete', { kind: 'term.face-kind-rational-bezier-bicubic-patch' })),
                 );
             case 'collapse-edge':
                 return rejectTopologyEdit(
-                    'Collapsing a boundary edge would corrupt the bicubic patch\'s 4-edge boundary loop derived from rows / columns of the 4×4 control net.',
+                    /* internal */ 'Collapsing a boundary edge would corrupt the bicubic patch\'s 4-edge boundary loop derived from rows / columns of the 4×4 control net.',
                     [convertToRuledProposal(edit)],
-                    'Cannot collapse a boundary edge of a rational bicubic patch face. Its edges follow the control points of the surface.',
+                    sentences(say('face-kind.control-edge-collapse', { kind: 'term.face-kind-rational-bezier-bicubic-patch' })),
                 );
         }
     },

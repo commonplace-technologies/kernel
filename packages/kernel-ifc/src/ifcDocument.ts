@@ -242,7 +242,7 @@ class Values {
 }
 
 /**
- * An {@link IfcDocument} as plain data (see {@link IfcDocument.toParts}).
+ * An {@link IfcDocument} as plain data (see `IfcDocument.toParts`).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -285,7 +285,7 @@ export class IfcDocument {
     /**
      * The document of a parsed file: every instance's values are read now,
      * and the file's text is not kept. Or a document again from its
-     * {@link IfcDocument.toParts} (a read on a worker hands it over so).
+     * `IfcDocument.toParts` (a read on a worker hands it over so).
      */
     constructor(file: StepFile | IfcDocumentParts) {
         this.entities = new Map();

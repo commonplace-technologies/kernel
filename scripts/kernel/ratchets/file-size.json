@@ -1,11 +1,10 @@
 {
   "$comment": "Source files over the 1,000-line cap, each with a size it may shrink below but not pass. Shrink-only: see file-size.mjs beside this file.",
   "files": {
-    "packages/kernel/src/core/arrangement/Arrangement2D.ts": 1639,
+    "packages/kernel/src/core/arrangement/Arrangement2D.ts": 1610,
     "packages/kernel/src/core/bsp/CoplanarResolve.ts": 1033,
     "packages/kernel/src/core/bsp/TrimmedRailRefit.ts": 1738,
     "packages/kernel/src/core/half-edge/BendResolve.ts": 1030,
-    "packages/kernel/src/core/half-edge/CommitImprint.ts": 1034,
     "packages/kernel/src/core/half-edge/CurvedSurfaceBuilders.ts": 3948,
     "packages/kernel/src/core/half-edge/EdgeCurve.ts": 1400,
     "packages/kernel/src/core/half-edge/EdgeTessellation.ts": 1424,

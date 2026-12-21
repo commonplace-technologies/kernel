@@ -18,7 +18,7 @@ const versions = (spec) => {
     return Array.isArray(out) ? out : [out];
 };
 
-const range = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).dependencies.three;
+const range = JSON.parse(readFileSync(join(ROOT, 'packages/kernel/package.json'), 'utf8')).peerDependencies.three;
 const three = versions(`three@${range}`).at(-1);
 const minor = three.split('.').slice(0, 2).join('.');
 const types = versions(`@types/three@~${minor}.0`).at(-1);

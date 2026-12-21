@@ -139,6 +139,7 @@ import { addDetachedWire, splitStretch } from './ImprintStretch';
 import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
 import { say, sentences, sentencesAtLoad } from '../messages/sayAtLoad';
+import { FACES_OVERLAP_ONE_SHELL, inOneClosedShell } from './ImprintOverlapShell';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -2156,10 +2157,9 @@ export function loopCurves(mesh: HalfEdgeMesh, face: Face): ImprintCurve[] | nul
  * an island in the other.
  */
 function imprintOverlap(mesh: HalfEdgeMesh, a: Face, b: Face): IntersectAndImprintResult {
-    const curvesA = loopCurves(mesh, a);
-    const curvesB = loopCurves(mesh, b);
+    if (inOneClosedShell(mesh, a, b)) throw new IntersectAndImprintRejection('faces-overlap', FACES_OVERLAP_ONE_SHELL);
+    const curvesA = loopCurves(mesh, a), curvesB = loopCurves(mesh, b); // both read before either face changes
     if (!curvesA || !curvesB) throw new IntersectAndImprintRejection('faces-overlap');
-    // Both outlines are read before either face changes.
     const intoB = imprint(mesh, curvesA, [b]).faces[0];
     const intoA = imprint(mesh, curvesB, [a]).faces[0];
     const result: IntersectAndImprintResult = { cut: [], notCut: [] };

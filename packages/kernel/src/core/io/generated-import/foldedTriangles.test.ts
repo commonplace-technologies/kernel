@@ -200,3 +200,32 @@ describe('mendFoldedEdges — a cap whose split would meet a corner at its own t
         }
     });
 });
+
+describe('mendFoldedEdges — a cap whose tip is off its base by a few thousandths of a degree', () => {
+    // As the cap above, the tip v 1e-4 below a base of length 1: past the
+    // weld band (1e-7 here), but 2e-4 rad seen from either end, which rule
+    // 20 reads as flat (Thingi10K 45138: a wall's corner 0.0022 off the
+    // edge where it meets the floor, 6.5 along it).
+    const soup = () => ({
+        positions: [0, 0, 0, /**/ 1, 0, 0, /**/ 0.5, -1e-4, 0, /**/ 0.5, -1, 0, /**/ 1, 1, 0, /**/ 0, 1, 0],
+        tris: [1, 0, 3, /**/ 0, 1, 2, /**/ 2, 1, 4, /**/ 0, 2, 5],
+        triFace: [0, 1, 2, 3],
+        triPlane: new Array<number>(16).fill(0),
+    });
+
+    it('removes the cap and splits the triangle across its base at its tip', () => {
+        const s = soup();
+        expect(mendFoldedEdges(s, 1e-7, [0, 1, 2, 3])).toBeGreaterThan(0);
+        // The cap went; the triangle below the base is split at v.
+        expect(s.tris.length / 3).toBe(4);
+        const sides = new Set<string>();
+        for (let t = 0; t < s.tris.length / 3; t++) for (let k = 0; k < 3; k++) sides.add(`${s.tris[t * 3 + k]},${s.tris[t * 3 + ((k + 1) % 3)]}`);
+        for (const e of ['1,2', '2,0']) expect(sides.has(e) && sides.has(e.split(',').reverse().join(','))).toBe(true);
+    });
+
+    it('leaves a cap whose tip is past the planarity angle', () => {
+        const s = soup();
+        s.positions[7] = -0.02; // 0.04 rad seen from either end
+        expect(mendFoldedEdges(s, 1e-7, [0, 1, 2, 3])).toBe(0);
+    });
+});

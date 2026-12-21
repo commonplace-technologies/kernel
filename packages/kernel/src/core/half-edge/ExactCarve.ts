@@ -48,6 +48,7 @@ import { closedBandPastReach } from './ClosedBandPastReach';
 import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
 import { offsetSaid } from './OffsetSaid';
+import { cylinderWallSweep, patchOnCylinder } from './CylinderWallSweep';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -66,7 +67,11 @@ export interface CarveRefusal {
  * @internal
  */
 export interface ExactCarver {
-    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): CarveRefusal | null;
+    /**
+     * `cutter` carved out of `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`.
+     * A sheet standing on `mesh` is joined to the result no farther than `sheetJoinWithin` from it.
+     */
+    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh, sheetJoinWithin?: number): CarveRefusal | null;
     /** `tool` (a closed solid) unioned into `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`. */
     fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null;
     /**
@@ -133,7 +138,29 @@ function curveStart(c: EdgeCurve): Vector3 | null {
  */
 export function flatFacePrism(host: HalfEdgeMesh, face: Face, distance: number): HalfEdgeMesh | null {
     const loop = host.getFaceEdges(face, 'outer');
-    return (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    const prism = (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    if (prism && face.surface.kind === 'planar') capsKeepPlanar(prism, loop);
+    return prism;
+}
+
+/**
+ * The caps of `prism` (the faces of a {@link loopPrism} of `loop` with no
+ * wall's edge: every corner on the outline, or every corner off it) made
+ * `planar`, as the face whose outline it is. A cap of four edges is
+ * otherwise read as a `ruled` quad (`makeQuadRuledSurface`), and a flat
+ * face a corner of which sits a millionth off its plane (a corner an
+ * earlier Boolean moved onto a touching solid's) is, as a ruled quad,
+ * twisted: the carve's floor, the cap the face is pushed to, came out not
+ * paper (fuzz-hunt bucket 472692e461, run 81). The face is flat to its own
+ * tolerance; so is the cap, which is the face moved.
+ */
+function capsKeepPlanar(prism: HalfEdgeMesh, loop: readonly HalfEdge[]): void {
+    const key = (p: Vector3) => `${p.x},${p.y},${p.z}`;
+    const rim = new Set(loop.map((h) => key(h.vertex.position)));
+    for (const f of prism.faces.values()) {
+        const on = prism.getFaceVertices(f).map((v) => rim.has(key(v.position)));
+        if (on.every((x) => x) || on.every((x) => !x)) f.surface = { kind: 'planar' };
+    }
 }
 
 /**
@@ -382,10 +409,16 @@ function carveWithPrism(
     // the host, and `face` is then no longer one of its faces (its old loop
     // need not even close).
     const outline = host.getFaceEdges(face, 'outer');
-    let why = drill.carveCutterExactly(host, prism);
+    // A sheet standing on the face's edges (a Skin hung from them) is joined
+    // back only to an edge nearer it than half the push: an edge the push
+    // moved off it is not the one it stood on. Joined within the Boolean's
+    // chord, a push a hair over the weld moved the sheet's corners off its
+    // surface and the push was undone (fuzz hunt bucket 601336d9b9).
+    const joinWithin = Math.abs(distance) / 2;
+    let why = drill.carveCutterExactly(host, prism, joinWithin);
     // A disc's cylinder the exact Boolean cannot sew (ABC 00061495: `sew:seam-rail-conflict`) is cut in thirds instead, as before the cylinder.
     const thirds = why && !why.emptied && outline.length === 1 && islands.length === 0 ? loopPrism(outline, distance) : null;
-    if (thirds) why = drill.carveCutterExactly(host, thirds);
+    if (thirds) why = drill.carveCutterExactly(host, thirds, joinWithin);
     if (why === null) return true;
     if (!strict && !why.emptied) return 'unused';
     if (why.emptied) refuse('offset.face-too-far', ...tooFar('emptied', why.detail));
@@ -417,8 +450,8 @@ function tooFar(what: 'through' | 'emptied', more?: string): [string, string] {
  * `offset.carve-not-exact` at any distance, after the cutter's span had
  * been measured (ABC 0007 00076995: a thread's patch, whose flanks face
  * both ways along the rod, spent ten minutes there). A cone, a `ruled` or
- * `trimmed-rail` wall and a `planar` face may have another cutter, and are
- * left to it. `false` when not refused.
+ * `trimmed-rail` wall, a patch on a cylinder and a `planar` face may have
+ * another cutter, and are left to it. `false` when not refused.
  * @internal
  */
 export function refusedFoldedCarve(
@@ -432,6 +465,8 @@ export function refusedFoldedCarve(
     const cone = faceFrame(host, face);
     if (cone?.kind === 'cone' && cone.slope !== 0) return false;
     if (!freeformSweepFolds(host, face, nn)) return false;
+    // A patch on a cylinder is carved along its normals (`cylinderWallSweep`), which no fold stops.
+    if (patchOnCylinder(host, face)) return false;
     refuse('offset.carve-not-exact', FACETS, `the ${kind} wall is not an extrusion square to the push, and it folds back over itself along the push, so its sweep has no exact cutter`);
     return true;
 }
@@ -837,7 +872,8 @@ export function pushCylinderWallPastReach(
  * ones). A wall that is an extrusion is carved by the exact Boolean (with
  * the BSP re-fit after it) with {@link extrudedWallPrism}, a freeform or
  * ruled face by its shift's sweep, a cylinder wall whose shift folds (past
- * a half turn) by its offset ({@link concentricWallPrism}), and a `planar`
+ * a half turn) by its offset ({@link concentricWallPrism}, or
+ * `cylinderWallSweep` for one held as a NURBS patch), and a `planar`
  * face its outline does not hold flat (an imported Bézier rim, ABC 0007
  * 00070489) by its prism; any
  * other is refused `offset.carve-not-exact`, as is a carve either Boolean would
@@ -865,7 +901,7 @@ export function carveCurvedFaceExactly(
     const seamed = cone?.kind === 'cone' && cone.slope !== 0
         ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * hypot2(1, cone.slope) / Math.abs(cone.slope)))
         : null;
-    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
+    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (sweep < 0 ? cylinderWallSweep(host, face, sweep) : null) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
     if (!prism) {
         refuse('offset.carve-not-exact', message, `the ${face.surface.kind} wall is not an extrusion square to the push, so its sweep has no exact cutter`);
         return false;

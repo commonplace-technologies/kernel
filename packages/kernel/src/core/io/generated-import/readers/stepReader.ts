@@ -50,6 +50,7 @@ import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
 import { sampledFallback } from '../sampledFallback';
 import { stepFaceSources } from './stepFaceSources';
+import { withInversions } from './stepTrimChains';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -432,9 +433,9 @@ function facetedFaces(g: StepGeometry, shell: StepEntity): ImportFace[] {
         const loops = listOf(f.args[1]).map((b) => {
             const bound = g.entity(b, 'bound');
             const loop = g.entity(bound.args[1], 'POLY_LOOP');
-            if (loop.type !== 'POLY_LOOP') throw new StepUnsupported(loop.type, 'a faceted face needs POLY_LOOPs');
+            if (loop.type !== 'POLY_LOOP') throw new StepUnsupported(loop.type, sentences(say('step-why.faceted-face-needs-poly-loops')));
             const refs = listOf(loop.args[1]);
-            if ((points += refs.length) > MAX_SHELL_POINTS) throw new StepUnsupported('CLOSED_SHELL', `more than ${MAX_SHELL_POINTS} points in one faceted shell`);
+            if ((points += refs.length) > MAX_SHELL_POINTS) throw new StepUnsupported('CLOSED_SHELL', sentences(say('step-why.too-many-shell-points', { max: MAX_SHELL_POINTS })));
             const pts = refs.map((p) => g.point(p));
             return { outer: bound.type === 'FACE_OUTER_BOUND', pts: bool(bound.args[2]) ? pts : pts.reverse() };
         });
@@ -454,7 +455,7 @@ function facetedFaces(g: StepGeometry, shell: StepEntity): ImportFace[] {
  */
 function triangulated(g: StepGeometry, e: StepEntity): Vec3[][] {
     const coords = g.entity(e.args[1], 'COORDINATES_LIST');
-    if (coords.type !== 'COORDINATES_LIST') throw new StepUnsupported(coords.type, 'expected a COORDINATES_LIST');
+    if (coords.type !== 'COORDINATES_LIST') throw new StepUnsupported(coords.type, sentences(say('step-why.expected-coordinates-list')));
     const pts = listOf(coords.args[2]).map((p) => { const c = g.nums(p); return [c[0] * g.scale, c[1] * g.scale, c[2] * g.scale] as Vec3; });
     // A face carries a geometric link before its index; a surface set does not.
     const at = e.type.endsWith('_FACE') ? 5 : 4;
@@ -462,7 +463,7 @@ function triangulated(g: StepGeometry, e: StepEntity): Vec3[][] {
     const point = (k: number): Vec3 => {
         const i = pnindex.length ? pnindex[k - 1] : k;
         const p = pts[i - 1];
-        if (!p) throw new StepUnsupported(e.type, 'an index past its coordinates');
+        if (!p) throw new StepUnsupported(e.type, sentences(say('step-why.index-past-coordinates')));
         return p;
     };
     const tris: [number, number, number][] = [];
@@ -485,7 +486,7 @@ function tessellatedTriangles(g: StepGeometry, e: StepEntity): Vec3[][] {
     const out: Vec3[][] = [];
     for (const it of listOf(e.args[1])) {
         const f = g.entity(it, 'tessellated item');
-        if (!TESSELLATED_FACES.includes(f.type)) throw new StepUnsupported(f.type, 'tessellated item not read');
+        if (!TESSELLATED_FACES.includes(f.type)) throw new StepUnsupported(f.type, sentences(say('step-why.tessellated-item-not-read')));
         out.push(...triangulated(g, f));
     }
     return out;
@@ -496,6 +497,10 @@ function tessellatedTriangles(g: StepGeometry, e: StepEntity): Vec3[][] {
  * @internal
  */
 export function readStep(bytes: Uint8Array): StepRead {
+    return withInversions(() => readStepFrom(bytes));
+}
+
+function readStepFrom(bytes: Uint8Array): StepRead {
     const file = readStepFile(new TextDecoder().decode(bytes));
     const { meters, radians, uncertainty, basis } = unitsOf(file);
     // Keep the file's unit when the IR has it; otherwise write meters.
@@ -754,7 +759,7 @@ export function readStep(bytes: Uint8Array): StepRead {
     let visits = 0;
     const walk = (shape: number, m: number[], out: ImportInstance[], name?: string, depth = 0, withSheets = true): ImportInstance[] => {
         if (depth > 32) return out;
-        if (++visits > MAX_PLACEMENTS) throw new StepUnsupported('NEXT_ASSEMBLY_USAGE_OCCURRENCE', `more than ${MAX_PLACEMENTS} placements`);
+        if (++visits > MAX_PLACEMENTS) throw new StepUnsupported('NEXT_ASSEMBLY_USAGE_OCCURRENCE', sentences(say('step-why.too-many-placements', { max: MAX_PLACEMENTS })));
         for (const def of [defOfShape.get(shape), withSheets ? sheetDefOfShape.get(shape) : undefined]) {
             if (def) out.push({ definition: def, transform: m, ...(name ? { name } : {}) });
         }

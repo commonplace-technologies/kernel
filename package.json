@@ -5,6 +5,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "description": "The Commonplace kernel and its STEP package: sources, tests, build and guides.",
+  "workspaces": [
+    "packages/*"
+  ],
   "engines": {
     "node": ">=20"
   },
@@ -30,10 +33,11 @@
     "fuzz:hunt": "mkdir -p hunt-out && FUZZ_HUNT_OUT=${FUZZ_HUNT_OUT:-hunt-out/shard-0.json} vitest run tests/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out --out hunt-out/triage",
     "fuzz:hunt:selftest": "rm -rf hunt-out/selftest && mkdir -p hunt-out/selftest && FUZZ_HUNT_SELFTEST=1 FUZZ_HUNT_TARGETS=selftest FUZZ_HUNT_MINUTES=0.2 FUZZ_HUNT_OUT=hunt-out/selftest/shard-0.json vitest run tests/core/tests/fuzz/hunt/hunt.test.ts && node scripts/fuzz-hunt/triage.mjs --in hunt-out/selftest --out hunt-out/selftest-triage",
     "build:kernel": "node scripts/build-kernel-package.mjs",
+    "version:set": "node scripts/kernel/set-version.mjs",
     "test:clean-install": "node scripts/kernel/clean-install.mjs",
     "test:kernel-package": "node scripts/kernel-package-smoke.mjs && node scripts/kernel-mcp-smoke.mjs",
     "mcp": "tsx --tsconfig config/tsconfig.app.json packages/kernel-mcp/src/bin.ts",
-    "check:kernel-package": "node eslint-rules/kernel-package.mjs && tsc -p config/tsconfig.kernel.json --noEmit && tsc -p config/tsconfig.kernel-step.json --noEmit && tsc -p config/tsconfig.kernel-ifc.json --noEmit && tsc -p config/tsconfig.kernel-fold.json --noEmit && tsc -p config/tsconfig.kernel-stl.json --noEmit && tsc -p config/tsconfig.kernel-dxf.json --noEmit && tsc -p config/tsconfig.kernel-civil.json --noEmit && tsc -p config/tsconfig.kernel-api-types.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
+    "check:kernel-package": "node scripts/kernel/packages.mjs && tsc -b config/tsconfig.packages.json && tsc -p config/tsconfig.kernel-api-types.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
     "example:kernel": "tsx --tsconfig config/tsconfig.app.json examples/kernel/paper-sheet.ts",
     "example:kernel:step": "tsx --tsconfig config/tsconfig.app.json examples/kernel/step-cut-push.ts",
     "testbed:kernel": "vite -c config/vite.kernel-testbed.config.ts",
@@ -50,11 +54,6 @@
     "bench:draw": "node scripts/perf/draw-scale.mjs",
     "bench:boolean": "node scripts/perf/boolean-scale.mjs"
   },
-  "dependencies": {
-    "earcut": "3.0.2",
-    "three": ">=0.181.2 <0.188.0",
-    "zod": "^4.6.7"
-  },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@types/earcut": "^3.0.0",
@@ -66,6 +65,7 @@
     "globals": "^16.5.0",
     "manifold-3d": "^3.4.1",
     "monaco-editor": "0.58.0",
+    "three": ">=0.181.2 <0.188.0",
     "tsx": "^4.21.0",
     "typedoc": "^0.28.20",
     "typescript": "~5.9.3",

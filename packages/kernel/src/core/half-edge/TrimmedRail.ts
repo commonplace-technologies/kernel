@@ -61,6 +61,7 @@ import { ringIsSimple } from './UvRingSimple';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { chordCheckBand, vertexCheckBand } from './TouchBand';
 import { footOnWalkSide } from './SeamSideFoot';
+import { say, sentences } from '../messages/say';
 
 // ─── Tolerances ──────────────────────────────────────────────────
 
@@ -1251,39 +1252,38 @@ function analyzeEdit(face: Face, edit: TopologyEdit): EditAnalysis {
         resultKind: 'trimmed-rail',
         brokenInvariants: [{ invariant: 'rail-surface-incidence', severity: 'error', detail }],
         permitted: 'reject',
-        userExplanation:
-            'This would pull a curved face off the surface it lies on. Move the whole solid instead.',
+        userExplanation: sentences(say('face-kind.patch-lift')),
     });
     switch (edit.kind) {
         case 'translate-vertex':
             return edit.delta.length() > ZERO && onFace(face, (h) => h.vertex === edit.vertex)
-                ? reject('A boundary vertex would leave the rail-pair surface.')
-                : permit('The vertex stays on the surface.');
+                ? reject(/* internal */ 'A boundary vertex would leave the rail-pair surface.')
+                : permit(/* internal */ 'The vertex stays on the surface.');
         case 'translate-edge':
             return edit.delta.length() > ZERO && onFace(face, (h) => edgeOf(h) === edgeOf(edit.edge))
-                ? reject('A boundary edge would leave the rail-pair surface.')
-                : permit('The edge stays on the surface.');
+                ? reject(/* internal */ 'A boundary edge would leave the rail-pair surface.')
+                : permit(/* internal */ 'The edge stays on the surface.');
         case 'translate-face':
             return edit.delta.length() > ZERO && edit.face === face
-                ? reject('The face would leave the rail-pair surface.')
-                : permit('The face stays on the surface.');
+                ? reject(/* internal */ 'The face would leave the rail-pair surface.')
+                : permit(/* internal */ 'The face stays on the surface.');
         case 'rotate-face':
             return edit.face === face && Math.abs(edit.angle) > ZERO
-                ? reject('The face would leave the rail-pair surface.')
-                : permit('The face stays on the surface.');
+                ? reject(/* internal */ 'The face would leave the rail-pair surface.')
+                : permit(/* internal */ 'The face stays on the surface.');
         case 'collapse-edge':
             return onFace(face, (h) => edgeOf(h) === edgeOf(edit.edge))
-                ? reject('Collapsing a boundary edge moves its vertex off the rail-pair surface.')
-                : permit('The edge is not on this face.');
+                ? reject(/* internal */ 'Collapsing a boundary edge moves its vertex off the rail-pair surface.')
+                : permit(/* internal */ 'The edge is not on this face.');
         case 'split-face-by-edge':
             return {
                 resultKind: 'trimmed-rail',
                 brokenInvariants: [],
                 permitted: 'confirm',
-                userExplanation: 'Both halves stay on the curved surface; the new edge is a chord across it.',
+                userExplanation: sentences(say('face-kind.split-chord')),
             };
         default:
-            return permit('The face stays on its surface.');
+            return permit(/* internal */ 'The face stays on its surface.');
     }
 }
 

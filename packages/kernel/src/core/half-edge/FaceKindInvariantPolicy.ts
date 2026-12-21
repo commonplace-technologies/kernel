@@ -331,7 +331,7 @@ export function analyzeEditOnFace(
 export class EditRejection extends Error {
     readonly analysis: EditAnalysis;
     constructor(analysis: EditAnalysis) {
-        super(`Edit rejected: ${analysis.userExplanation}`);
+        super(/* internal */ `Edit rejected: ${analysis.userExplanation}`);
         // Preserve the error name across the class hierarchy.
         this.name = 'EditRejection';
         this.analysis = analysis;

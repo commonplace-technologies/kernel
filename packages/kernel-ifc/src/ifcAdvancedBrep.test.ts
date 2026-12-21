@@ -136,6 +136,6 @@ describe('readIfcBodies: advanced B-reps, exact', () => {
         const op = 'IFCCARTESIANTRANSFORMATIONOPERATOR3D(#76,#77,#12,$,$);' + NL + '#76=IFCDIRECTION((1.,0.,0.));' + NL + '#77=IFCDIRECTION((0.,-1.,0.))';
         const read = await readIfcBodies(cylinder(CIRCLES, op));
         if (!read.ok) throw new Error(read.error.message);
-        expect(Object.keys(read.stats.refused)).toEqual(['IfcAdvancedBrep: a mirrored advanced B-rep is not read yet']);
+        expect(Object.keys(read.stats.refused)).toEqual(['IfcAdvancedBrep: a mirrored advanced B-rep is not read']);
     });
 });

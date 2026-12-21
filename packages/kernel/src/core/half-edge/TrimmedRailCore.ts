@@ -27,6 +27,7 @@ import type { RailPairValue } from '../math/RailPairSurface';
 import { type ChordDeviation } from './RenderDeviation';
 import type { RegionMeasure } from './TrimmedPatchCore';
 import type { SurfaceMoments } from './SurfaceMoments';
+import { say, sentences } from '../messages/say';
 
 /**
  * The lazily-loaded implementation.
@@ -104,5 +105,5 @@ export function checkTrimmedRailFaces(mesh: HalfEdgeMesh, lentVertexTubes?: Read
 export const TRIMMED_RAIL_POLICY: FaceKindInvariantPolicy = {
     kind: 'trimmed-rail',
     analyzeEdit: (face, edit, mesh) => trimmedRailImplOrNull()?.analyzeEdit(face, edit, mesh)
-        ?? { resultKind: 'trimmed-rail', brokenInvariants: [], permitted: 'reject', userExplanation: 'Loading.' },
+        ?? { resultKind: 'trimmed-rail', brokenInvariants: [], permitted: 'reject', userExplanation: sentences(say('face-kind.loading')) },
 };

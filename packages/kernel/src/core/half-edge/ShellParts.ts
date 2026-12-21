@@ -7,6 +7,7 @@ import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from './
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { meshStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import type { OffsetPlan } from './OffsetPlan';
+import type { AttachedSheetSplit } from './RadialEdgeOps';
 
 /**
  * Faces of the closed shell reachable from `start` by walking twins —
@@ -43,9 +44,11 @@ export function collectShellFaces(start: HalfEdge): Face[] {
  * AP242-e3 does; a sketch) is carried over to the result as it is, as a
  * Boolean carries it (ADR-110 D7). Composed with it, manifold refused the
  * whole host as non-manifold.
+ * `split`: the sheets joined to a shell's edge, when the host stores
+ * radial rings, for a carve that cuts them too (`carveSheetsCutBy`).
  * @internal
  */
-export function closedShellsBeside(host: HalfEdgeMesh, face: Face): { shells: HalfEdgeMesh; carry: (result: HalfEdgeMesh) => HalfEdgeMesh } {
+export function closedShellsBeside(host: HalfEdgeMesh, face: Face): { shells: HalfEdgeMesh; carry: (result: HalfEdgeMesh) => HalfEdgeMesh; split?: AttachedSheetSplit } {
     const unchanged = { shells: host, carry: (result: HalfEdgeMesh) => result };
     const split = findSolidShells(host);
     if (!split.hasSketch || !split.solids.some((s) => s.has(face.id))) return unchanged;
@@ -53,7 +56,7 @@ export function closedShellsBeside(host: HalfEdgeMesh, face: Face): { shells: Ha
         // Sheets joined to a shell's edge are joined again where the result keeps that edge.
         const ops = requireRadialEdgeOps('carvePocketIntoSolid');
         const parts = ops.splitAttachedSheets(host);
-        return { shells: parts.shells, carry: (result) => ops.carryAttachedSheets(result, [parts]).mesh };
+        return { shells: parts.shells, carry: (result) => ops.carryAttachedSheets(result, [parts]).mesh, split: parts };
     }
     const sketch = sketchPartOf(host, split.solids);
     return {

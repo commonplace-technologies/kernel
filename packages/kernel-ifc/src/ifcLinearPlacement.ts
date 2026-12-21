@@ -14,7 +14,7 @@
  * and the pre-release (IFC 4.3 RC) form of the entity.
  */
 import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
-import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
+import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
 import { IfcUnsupported, mul, num, type IfcModel, type Mat4, type V3 } from './ifcModel';
@@ -38,22 +38,22 @@ export class IfcLinearPlacements {
      */
     placement(e: StepEntity, placement: (v: StepValue | undefined) => Mat4): Mat4 {
         const g = this.g;
-        if (e.args.length !== 3) throw new IfcUnsupported(e.type, 'the pre-release form of a linear placement');
+        if (e.args.length !== 3) throw new IfcUnsupported(e.type, sentences(say('ifc-why.pre-release-form-linear-placement')));
         const rel = g.entity(e.args[1], e.type);
-        if (rel.type !== 'IFCAXIS2PLACEMENTLINEAR') throw new IfcUnsupported(rel.type, 'expected a linear axis placement');
+        if (rel.type !== 'IFCAXIS2PLACEMENTLINEAR') throw new IfcUnsupported(rel.type, sentences(say('ifc-why.expected-linear-axis-placement')));
         // IfcAxis2PlacementLinear(Location: IfcPointByDistanceExpression, Axis, RefDirection)
         const loc = g.entity(rel.args[0], rel.type);
-        if (loc.type !== 'IFCPOINTBYDISTANCEEXPRESSION') throw new IfcUnsupported(loc.type, 'expected a point by distance');
+        if (loc.type !== 'IFCPOINTBYDISTANCEEXPRESSION') throw new IfcUnsupported(loc.type, sentences(say('ifc-why.expected-point-distance')));
         // (DistanceAlong, OffsetLateral, OffsetVertical, OffsetLongitudinal, BasisCurve)
         const along = loc.args[0];
-        if (along?.k === 'typed' && along.type === 'IFCPARAMETERVALUE' && num(along) !== 0) throw new IfcUnsupported(loc.type, 'a distance along given as a parameter value');
+        if (along?.k === 'typed' && along.type === 'IFCPARAMETERVALUE' && num(along) !== 0) throw new IfcUnsupported(loc.type, sentences(say('ifc-why.distance-along-given-parameter-value')));
         const u = (num(along) ?? NaN) * g.scale;
-        if (!Number.isFinite(u)) throw new IfcUnsupported(loc.type, 'a distance along that is not a number');
+        if (!Number.isFinite(u)) throw new IfcUnsupported(loc.type, sentences(say('ifc-why.distance-along-not-number')));
         const off = (k: number) => (num(loc.args[k]) ?? 0) * g.scale;
         const curve = this.curves.curve(g.entity(loc.args[4], loc.type));
         // Past an end by no more than the file's precision is at that end: files round the distance and the curve's end apart.
         const slack = Math.max(RESOLUTION_REL * Math.max(1, Math.abs(curve.end)), g.eps);
-        if (u < curve.start - slack || u > curve.end + slack) throw new IfcUnsupported(loc.type, 'a distance along past the end of its curve');
+        if (u < curve.start - slack || u > curve.end + slack) throw new IfcUnsupported(loc.type, sentences(say('ifc-why.distance-along-past-end-curve')));
         // The curve's frame: x along the tangent, y to the left, z up (both turned by any cant).
         const { p, t, left, up } = curve.frame(Math.min(Math.max(u, curve.start), curve.end));
         const y = left;
@@ -69,12 +69,12 @@ export class IfcLinearPlacements {
 /** The rotation whose z is `axis` and whose x is `ref` made square to it. */
 function axes(axis: V3, ref: V3, what: string): Mat4 {
     const zl = hypot3(axis[0], axis[1], axis[2]);
-    if (!(zl > RESOLUTION_REL)) throw new IfcUnsupported(what, 'an axis with no length');
+    if (!(zl > RESOLUTION_REL)) throw new IfcUnsupported(what, sentences(say('ifc-why.axis-no-length')));
     const z: V3 = [axis[0] / zl, axis[1] / zl, axis[2] / zl];
     const d = ref[0] * z[0] + ref[1] * z[1] + ref[2] * z[2];
     const xr: V3 = [ref[0] - d * z[0], ref[1] - d * z[1], ref[2] - d * z[2]];
     const xl = hypot3(xr[0], xr[1], xr[2]);
-    if (!(xl > RESOLUTION_REL)) throw new IfcUnsupported(what, 'an axis and reference direction that are parallel');
+    if (!(xl > RESOLUTION_REL)) throw new IfcUnsupported(what, sentences(say('ifc-why.axis-reference-direction-parallel')));
     const x: V3 = [xr[0] / xl, xr[1] / xl, xr[2] / xl];
     const y: V3 = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
     return [...x, 0, ...y, 0, ...z, 0, 0, 0, 0, 1];

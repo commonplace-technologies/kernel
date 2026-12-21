@@ -229,8 +229,9 @@ export class RimSampler {
      */
     private publishTwistRows(): void {
         for (const face of this.mesh.faces.values()) {
+            if (!hasStripRails(face)) continue;
             const rows = this.rowsOf(face);
-            if (!rows || !hasStripRails(face)) continue;
+            if (!rows) continue;
             const { railA, railB } = face.surface;
             const N = this.stripDensityOf(face);
             const a = this.polylineOf(railA);
@@ -355,7 +356,7 @@ export class RimSampler {
      */
     private splitGridRims(): void {
         for (const face of this.mesh.faces.values()) {
-            const frame = this.gridFrameOf(face);
+            const frame = gridSurfaceOfFace(face) ? this.gridFrameOf(face) : null;
             if (!frame) continue;
             const loops: Array<'outer' | number> = ['outer', ...face.innerLoops.map((_, i) => i)];
             const own = new Map<Vector3, UvPoint>(); this.mintedUVByFace.set(face.id, own);

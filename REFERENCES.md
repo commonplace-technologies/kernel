@@ -60,6 +60,23 @@ test data are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
   Lectures on Classic Mathematics* (American Mathematical Society, 2007),
   Lectures 13 and 15 (paper sheet geometry, and more on paper folding). Curved creases by reflection across a plane
   (`CurvedFold.ts`).
+- Dan Julius, Vladislav Kraevoy and Alla Sheffer, "D-Charts:
+  quasi-developable mesh segmentation", *Computer Graphics Forum*
+  24(3):581–590, 2005 (Eurographics 2005), and Michael Garland, Andrew
+  Willmott and Paul S. Heckbert, "Hierarchical face clustering on
+  polygonal surfaces", *Proceedings of the 2001 Symposium on Interactive
+  3D Graphics*, 49–58. A mesh fitted as paper is split into charts that
+  each lie near one plane, cylinder or cone, a cone found as D-Charts
+  finds it, by the axis its normals all make one angle with
+  (`paperSurface.ts`), and the charts grown by merging the cheapest
+  neighboring pair first (`paperCharts.ts`).
+- Yuri Boykov, Olga Veksler and Ramin Zabih, "Fast approximate energy
+  minimization via graph cuts", *IEEE Transactions on Pattern Analysis
+  and Machine Intelligence* 23(11):1222–1239, 2001, and E. A. Dinic,
+  "Algorithm for solution of a problem of maximum flow in a network with
+  power estimation", *Soviet Mathematics Doklady* 11(5):1277–1280, 1970.
+  Seams between fitted pieces as a Potts labeling, solved by
+  alpha-expansion over Dinic's maximum flow (`paperBorders.ts`).
 
 ## Folding
 
@@ -176,6 +193,11 @@ test data are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Numerical methods and computational geometry
 
+- Georges Pólya, "Sur un algorithme toujours convergent pour obtenir les
+  polynômes de meilleure approximation de Tchebychef pour une fonction
+  continue quelconque", *Comptes rendus de l'Académie des sciences*
+  157:840–843, 1913. The Pólya algorithm: the best fit in the p-th power
+  of the distances tends to the minimax fit as p grows (`stlMinimax.ts`).
 - Jukka Jylänki, "A thousand ways to pack the bin: a practical approach to
   two-dimensional rectangle bin packing" (2010). MaxRects with best
   short-side fit (`PaperLayout.ts`).
