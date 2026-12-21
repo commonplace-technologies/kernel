@@ -261,6 +261,50 @@ export function beginFreeformShift(
     const source = faceSurfaceFromJSON(faceSurfaceToJSON(face.surface), new Map());
     if (!ruled && !translatedSurface(source, dir)) throw new FreeformShiftRejection(say('curved-push.surface-cannot-move'));
     const base = loop.map((h) => h.vertex.position.clone());
+    const { top, tops, edges, walls } = copyLoopUp(mesh, face, seed);
+    // The source's corners stay where they were, now between a wall and the
+    // face beside it. The trim tube each had from the face's edges (ADR-041(b))
+    // goes with the trims to the copy. Where an imported patch-intersection
+    // curve ends at the corner (it ends within that tube, ABC 00062345), the
+    // tube is kept as the corner's own tolerance (ADR-126 D8), up to rule 35's
+    // cap, and only where the corner then lies within it of each flat face at
+    // it, as rule 35 asks of a corner with a tolerance of its own (an imported
+    // corner beside a wall may stand 5e-6 off: ABC 0007-00074482).
+    const tubesBefore = vertexTubes(mesh);
+    for (const wall of walls) for (const h of mesh.getFaceHalfEdges(wall, 'outer')) h.paramTrim = undefined;
+    const tubesAfter = vertexTubes(mesh);
+    const lost = loop.filter((h) => (tubesBefore.get(h.vertex) ?? 0) > Math.max(tubesAfter.get(h.vertex) ?? 0, h.vertex.tol ?? 0) && endsPatchIntersection(mesh, h.vertex));
+    const cap = lost.length > 0 ? capBeside(mesh, tops) : 0;
+    const set = (distance: number): void => {
+        const by = dir.clone().multiplyScalar(distance);
+        tops.forEach((v, i) => v.position.copy(base[i]).add(by));
+        edges.forEach((e, i) => setEdgeCurve(e, edgeCurveFromJSON(translatedCurve(curves[i], by)!)));
+        top.surface = ruled ? makeQuadRuledSurface(mesh.getFaceHalfEdges(top, 'outer')) : translatedSurface(source, by)!;
+        for (const wall of walls) {
+            const hes: HalfEdge[] = mesh.getFaceHalfEdges(wall, 'outer');
+            wall.surface = hes.every((x) => x.curve.type === 'line') ? { kind: 'planar' } : carriedWall(hes) ?? makeQuadRuledSurface(hes);
+        }
+    };
+    set(seed);
+    // Judged with the walls where the shift puts them.
+    for (const h of lost) {
+        const keep = Math.min(tubesBefore.get(h.vertex)!, cap);
+        if (vertexTolerableOnFlatFaces(mesh, h.vertex, keep)) setVertexTolerance(h.vertex, keep);
+    }
+    return { face: top, walls, corners: tops, set };
+}
+
+/**
+ * The topology of a shift of `face` (its outer loop only): a copy of the
+ * loop, the face moved onto it, and a wall per edge, built by
+ * `extrudeFace` `seed` off the face (where the caller then puts it). Each
+ * copy edge carries its source's (u, v) trim and tolerance, each copy
+ * corner its source's; `edges[i]` is the copy of the loop's `i`-th edge,
+ * ending at `tops[i]`.
+ * @internal
+ */
+export function copyLoopUp(mesh: HalfEdgeMesh, face: Face, seed: number): { top: Face; tops: Vertex[]; edges: HalfEdge[]; walls: Face[] } {
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
     // A trimmed patch's edges carry their (u, v) trims, which a translate keeps,
     // and an imported edge or corner its tolerance (ADR-126), which it keeps too.
     const trims = loop.map((h) => h.paramTrim);
@@ -268,7 +312,7 @@ export function beginFreeformShift(
     const cornerTols = loop.map((h) => h.vertex.tol);
 
     // `extrudeFace` builds the topology (a copy of the loop and a wall per
-    // edge); `set` then puts the copy where the shift puts it. It takes no
+    // edge); the caller then puts the copy where it goes. It takes no
     // freeform face as a source, so the face is read as its loop meanwhile.
     const made: { topFace?: Face } = {};
     const was = face.surface;
@@ -311,36 +355,7 @@ export function beginFreeformShift(
     edges.forEach((e, i) => setEdgeTolerance(e, tols[i]));
     tops.forEach((v, i) => setVertexTolerance(v, cornerTols[i]));
     const walls = topLoop.map((h) => h.twin?.face).filter((w): w is Face => !!w && w !== top);
-    // The source's corners stay where they were, now between a wall and the
-    // face beside it. The trim tube each had from the face's edges (ADR-041(b))
-    // goes with the trims to the copy. Where an imported patch-intersection
-    // curve ends at the corner (it ends within that tube, ABC 00062345), the
-    // tube is kept as the corner's own tolerance (ADR-126 D8), up to rule 35's
-    // cap, and only where the corner then lies within it of each flat face at
-    // it, as rule 35 asks of a corner with a tolerance of its own (an imported
-    // corner beside a wall may stand 5e-6 off: ABC 0007-00074482).
-    const tubesBefore = vertexTubes(mesh);
-    for (const wall of walls) for (const h of mesh.getFaceHalfEdges(wall, 'outer')) h.paramTrim = undefined;
-    const tubesAfter = vertexTubes(mesh);
-    const lost = loop.filter((h) => (tubesBefore.get(h.vertex) ?? 0) > Math.max(tubesAfter.get(h.vertex) ?? 0, h.vertex.tol ?? 0) && endsPatchIntersection(mesh, h.vertex));
-    const cap = lost.length > 0 ? capBeside(mesh, tops) : 0;
-    const set = (distance: number): void => {
-        const by = dir.clone().multiplyScalar(distance);
-        tops.forEach((v, i) => v.position.copy(base[i]).add(by));
-        edges.forEach((e, i) => setEdgeCurve(e, edgeCurveFromJSON(translatedCurve(curves[i], by)!)));
-        top.surface = ruled ? makeQuadRuledSurface(mesh.getFaceHalfEdges(top, 'outer')) : translatedSurface(source, by)!;
-        for (const wall of walls) {
-            const hes: HalfEdge[] = mesh.getFaceHalfEdges(wall, 'outer');
-            wall.surface = hes.every((x) => x.curve.type === 'line') ? { kind: 'planar' } : carriedWall(hes) ?? makeQuadRuledSurface(hes);
-        }
-    };
-    set(seed);
-    // Judged with the walls where the shift puts them.
-    for (const h of lost) {
-        const keep = Math.min(tubesBefore.get(h.vertex)!, cap);
-        if (vertexTolerableOnFlatFaces(mesh, h.vertex, keep)) setVertexTolerance(h.vertex, keep);
-    }
-    return { face: top, walls, corners: tops, set };
+    return { top, tops, edges, walls };
 }
 
 /**
@@ -431,8 +446,11 @@ export function freeformSweep(host: HalfEdgeMesh, face: Face, by: Vector3): Half
     return computeSignedVolume(sheet) > 0 ? sheet : null;
 }
 
-/** A copy of `host` holding `face` alone, its edges open; `null` if the face is lost. */
-function loneFace(host: HalfEdgeMesh, face: Face): HalfEdgeMesh | null {
+/**
+ * A copy of `host` holding `face` alone, its edges open; `null` if the face is lost.
+ * @internal
+ */
+export function loneFace(host: HalfEdgeMesh, face: Face): HalfEdgeMesh | null {
     const sheet = new (host.constructor as new () => HalfEdgeMesh)();
     sheet.fromJSON(host.toJSON());
     sheet.deleteEntities(new Set([...sheet.faces.keys()].filter((id) => id !== face.id)));
@@ -451,8 +469,11 @@ function loneFace(host: HalfEdgeMesh, face: Face): HalfEdgeMesh | null {
     return sheet;
 }
 
-/** `surface` facing the other way: a trimmed patch with its side turned. */
-function flippedSurface(surface: FaceSurface): FaceSurface {
+/**
+ * `surface` facing the other way: a trimmed patch with its side turned.
+ * @internal
+ */
+export function flippedSurface(surface: FaceSurface): FaceSurface {
     if (surface.kind === 'trimmed-patch') return { ...surface, reversed: !surface.reversed };
     if (surface.kind === 'nurbs-surface-bicubic') return { kind: 'trimmed-patch', patch: surface, reversed: true };
     // A rail pair's side is read off which rail is first: swapped, it faces the other way.
