@@ -81,6 +81,7 @@ import {
 } from './EdgeCurve';
 import { developedSubArc } from './DevelopedArcSplit';
 import { imprintCurvePoint as pointOf } from './ImprintCurvePoint';
+import { chordIfEdgeOn, footOnRails } from './ImprintHostRead';
 import { reseatSurfaceIntersection } from './SelfTouchSplit';
 import { nearestPointOnEllipse, pointOnEllipse, principalIfSkewed } from '../math/EllipseMath';
 import { conicSpan } from './ConicSpan';
@@ -795,7 +796,8 @@ function planCurve(
     // more than the test's band (NIST CTC 02), and an imported face's corners tilt off its plane (ABC 0007 00077510).
     const pl = host.kind === 'flat' ? host.model?.plane : null;
     const onPlane = (p: Vector3): Vector3 => (pl ? p.clone().addScaledVector(pl.n, pl.d - pl.n.dot(p)) : p);
-    const inside = (p: Vector3): boolean => inFace(pl ? ontoLoopPlane(mesh, face, onPlane(p)) : p) === 'inside';
+    if (pl) ic = chordIfEdgeOn(ic, pl.n, at0, tol);
+    const inside = (p: Vector3): boolean => inFace(pl ? ontoLoopPlane(mesh, face, onPlane(p)) : host.kind === 'rails' ? footOnRails(host.rails!, p) : p) === 'inside';
     const closed = ic.curve.type !== 'line' && ic.start.distanceTo(ic.end) <= tol;
 
     // 2. Crossings.
@@ -878,8 +880,6 @@ function planCurve(
     }
     if (!any) plan.skipped.push('outside-face');
 }
-
-/** An imported edge's tube: the widest trim tolerance of its halves (ADR-041(b)). */
 
 /**
  * An end on the face's loop that is not one of its crossings: a cut there.
