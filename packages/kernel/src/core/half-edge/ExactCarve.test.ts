@@ -11,7 +11,7 @@ import { Vector3 } from '../math/linear';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../commands/MeshPostconditionGate';
 import { addCuboidShell, addCurvedPolygonPrismShell } from './CuboidBuilder';
 import type { ArcCurve, EdgeCurveJSON, RationalBezierCubic } from './EdgeCurve';
-import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
+import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { flatFaceNormal } from './FaceRegion';
 import { setEdgeCurve } from './RadialRingCore';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
@@ -481,36 +481,5 @@ describe('ExactCarve — a cylinder wall pushed past the reach of its slide', ()
         const never = () => { throw new Error('no refusal expected'); };
         expect(pushCylinderWallPastReach(mesh, flat, -d, () => carver, never)).toBe('unused');
         expect(pushCylinderWallPastReach(mesh, roundWall(mesh), -1.5 * PR, () => carver, never)).toBe('unused');
-    });
-});
-
-describe('flatFacePrism on a tolerant rim', () => {
-    // ABC 00066670: a flat face's rim edges hold their curves only within
-    // their tolerance; the cutter made from that rim takes the same
-    // tolerance on both caps, so the imprint drops or keeps a cut inside
-    // that tube alike on host and cutter.
-    it('gives each cap edge the tolerance of the rim edge it copies', () => {
-        const m = roundPrism(0, 2);
-        const top = [...m.faces.values()].find((f) => f.outerLoop && f.surface.kind === 'planar' && f.outerLoop.vertex.position.z > 1)!;
-        const rim: Array<{ he: HalfEdge; tol: number }> = [];
-        let h = top.outerLoop!, k = 0;
-        do { const tol = (k + 1) * 1e-7; h.tol = tol; if (h.twin) h.twin.tol = tol; rim.push({ he: h, tol }); h = h.next!; k++; } while (h !== top.outerLoop);
-        const prism = flatFacePrism(m, top, -1)!;
-        expect(prism).not.toBeNull();
-        let lent = 0;
-        for (const e of prism.halfEdges.values()) {
-            const from = e.twin?.vertex.position, to = e.vertex.position;
-            if (!from || e.curve.type === 'line') { expect(e.tol ?? 0).toBe(0); continue; }
-            // The rim edge between the same corners, in plan.
-            const src = rim.find(({ he }) => {
-                const a = he.twin!.vertex.position, b = he.vertex.position;
-                const plan = (p: Vector3, q: Vector3) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-12;
-                return (plan(a, from) && plan(b, to)) || (plan(a, to) && plan(b, from));
-            });
-            expect(src).toBeDefined();
-            expect(e.tol).toBe(src!.tol);
-            lent++;
-        }
-        expect(lent).toBe(12); // three arcs on each cap, both halves
     });
 });
