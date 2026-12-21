@@ -160,9 +160,8 @@ function wireLiesInWedge(mesh: HalfEdgeMesh, w: HalfEdge, s: HalfEdge, ring: Rin
     const tw = outgoingEdgeDirection(mesh, u, w).normalize();
     if (!n) {
         // A face that is not flat. On a curved one, a trim lies in it; a
-        // straight wire or a planar arc only if it, and each piece after it
-        // through bare wire corners, is on the surface at its middle
-        // (a ruling, a section): a chord across a window, or a circle drawn
+        // straight wire or planar arc only if each piece of its run is on the
+        // surface at its middle (a ruling, a section): a chord, or a circle drawn
         // in a plane touching the wall (hunt bucket 9b341efffb), is not
         // (ADR-108 §8). A surface that cannot be read keeps the old answer.
         if (!editLane().isCurvedFaceForFanSort(face)) return true;
