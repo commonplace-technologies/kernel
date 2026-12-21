@@ -24,8 +24,8 @@ type Rec = Record<string, unknown> & { id: string };
 type Payload = { vertices: unknown[]; halfEdges: Rec[]; faces?: Rec[] };
 
 const REPO = join(__dirname, '..', '..', '..', '..', '..');
-// A root the tree does not have (the kernel repository has no tests/ or docs/contracts/) is skipped.
-const ROOTS = ['src', 'tests', join('docs', 'contracts')].filter((r) => existsSync(join(REPO, r)));
+// A root the tree does not have (the kernel repository has no src/ or docs/contracts/) is skipped.
+const ROOTS = ['packages', 'src', 'tests', join('docs', 'contracts')].filter((r) => existsSync(join(REPO, r)));
 
 function documents(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {

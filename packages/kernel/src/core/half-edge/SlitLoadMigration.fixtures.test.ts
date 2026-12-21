@@ -52,8 +52,8 @@ type Rec = Record<string, unknown> & { id: string };
 type Payload = { vertices: unknown[]; halfEdges: Rec[]; faces?: Rec[] };
 
 const REPO = join(__dirname, '..', '..', '..', '..', '..');
-// A root the tree does not have (the kernel repository has no tests/ or docs/contracts/) is skipped.
-const ROOTS = ['src', 'tests', join('docs', 'contracts')].filter((r) => existsSync(join(REPO, r)));
+// A root the tree does not have (the kernel repository has no src/ or docs/contracts/) is skipped.
+const ROOTS = ['packages', 'src', 'tests', join('docs', 'contracts')].filter((r) => existsSync(join(REPO, r)));
 
 function documents(dir: string, out: string[] = []): string[] {
     for (const name of readdirSync(dir)) {
@@ -129,7 +129,7 @@ const EVERY_OPT_IN = {
  * rules already say (nothing, for every document today).
  */
 const CARRIED_DEFECTS = new Map<string, { why: string; extra: RegExp[] }>([
-    [join('src', 'core', 'half-edge', 'PathYSlitsLoad.fixture.json'), {
+    [join('packages', 'kernel', 'src', 'core', 'half-edge', 'PathYSlitsLoad.fixture.json'), {
         // The original case: face 2d6362e0's boundary (the
         // half-edges naming it whose twins name other faces) runs clockwise
         // round its two neighbors, signed area −2.2775 = −(1.2200 +
@@ -144,7 +144,7 @@ const CARRIED_DEFECTS = new Map<string, { why: string; extra: RegExp[] }>([
             /^Faces (2d6362e0-7da6-4449-b2dd-1eb46c212c47 and 561b35b5|561b35b5-\S+ and 2d6362e0)\S*: coplanar across half-edge \S+ but wound in opposite directions/,
         ],
     }],
-    [join('src', 'core', 'half-edge', 'FrameOutsetFlangeFold.fixture.json'), {
+    [join('packages', 'kernel', 'src', 'core', 'half-edge', 'FrameOutsetFlangeFold.fixture.json'), {
         // The folded flange the old frame outset made (combineVerb.test.ts
         // loads it to show the exact Boolean still refuses it): the bottom
         // face xnk4rqao_17 covers the four flange quads it was pushed out

@@ -113,8 +113,8 @@ tests/             fuzz, corpus runs, cross-package scenarios and the Vitest
   `package.json` (name, version, `exports`, dependencies, `"sideEffects"`),
   a `tsconfig.json` with `composite` and project references, and `src/`.
   `tsc -b` type-checks the packages in dependency (topological) order.
-- **The inner tree is kept.** `packages/kernel/src/core/half-edge/` becomes
-  `packages/kernel/src/core/half-edge/`. No import between two files of one
+- **The inner tree is kept.** The kernel's `core/half-edge/` stays
+  `core/half-edge/`, under `packages/kernel/src/`. No import between two files of one
   package changes; only imports that cross a package line change, and they
   change to the package's name. Flattening the inner tree is a separate,
   later choice and not part of this plan.

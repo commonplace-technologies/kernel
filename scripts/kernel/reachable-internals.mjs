@@ -39,7 +39,7 @@ function walkedEntries() {
     return [...entries(), 'packages/kernel-mcp/src/index.ts'];
 }
 
-const isOurs = (decl) => rel(decl.getSourceFile().fileName).startsWith('src/');
+const isOurs = (decl) => /^(?:packages\/[^/]+\/src|tests)\//.test(rel(decl.getSourceFile().fileName));
 
 function taggedInternal(decl) {
     for (const tag of ts.getJSDocTags(decl)) if (tag.tagName.text === 'internal') return true;
