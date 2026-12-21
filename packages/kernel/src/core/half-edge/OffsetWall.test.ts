@@ -184,11 +184,13 @@ describe.each(FRAMES)('offsetWall — $name', (f) => {
             }
         });
 
-        it('part of an open sheet is refused: open-neighbor', () => {
+        it('part of an open sheet: a slab, the neighbor joined at its edge (OffsetWallPartSheet.test.ts)', () => {
             const m = foldedSheet(f);
-            const pristine = snapshot(m);
-            expect(reasonOf(() => offsetWall(m, [[...m.faces.values()][0]], t))).toBe('open-neighbor');
-            expect(snapshot(m)).toBe(pristine);
+            const [face, other] = [...m.faces.values()];
+            offsetWall(m, [face], t);
+            expect(validateMesh(m)).toEqual([]);
+            expect(computeSignedVolume(m) / f.s ** 3).toBeCloseTo(3 * 2 * 0.2, 7);
+            expect(m.faces.has(other.id)).toBe(true);
         });
     });
 

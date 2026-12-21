@@ -156,16 +156,18 @@ describe.each(SCALES)('Offset wall on a twisted sheet (scale $s)', ({ s, o }) =>
         }
     });
 
-    it('part of a twisted sheet, or a sheet that folds back past square, is still refused and unchanged', async () => {
+    it('part of a twisted sheet takes its shifted slab, the rest joined at its edge (decision 2026-12-21); a sheet that folds back past square is still refused and unchanged', async () => {
         const { ctx, mesh } = doc();
         const vs = sheet(mesh, [[0, 0], [3, 0], [6, 0], [6, 2], [3, 2], [0, 2]], [[1, 4]], s, o);
         lift(mesh, vs[2], 1);
         const faces = [...mesh.faces.values()];
-        const before = json(mesh);
         const twisted = faces.find((f) => mesh.getFaceVertices(f).some((v) => v.id === vs[2].id))!;
+        const flat = faces.find((f) => f !== twisted)!;
         const one = await offsetVerb(ctx, offsetParams.parse({ mode: 'wall', faceIds: [twisted.id], distance: 0.2 * s }));
-        expect(one.ok).toBe(false);
-        expect(json(mesh)).toBe(before);
+        expect(one.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1')).toEqual([]);
+        expect(mesh.faces.has(flat.id) && mesh.faces.has(twisted.id)).toBe(true);
+        expect(Math.abs(computeSignedVolume(mesh))).toBeGreaterThan(0);
 
         // A strip folded back over itself, then twisted: its faces face
         // opposite ways, so no one shift thickens it.

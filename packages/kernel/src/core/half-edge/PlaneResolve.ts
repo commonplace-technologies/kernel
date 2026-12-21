@@ -103,8 +103,8 @@ export type PlaneResolveRejectionReason =
     | 'pinched-boundary'
     /** A loose edge, or a face of something else, is attached to a corner of the selection. */
     | 'attached-geometry'
-    /** Part of an open sheet is selected; its unselected neighbors cannot be left attached to a wall. */
-    | 'open-neighbor'
+    /** A face beside the selection cannot be left on the wall (`open-neighbor`), or cut to fit it (`neighbor-overlap`). */
+    | 'open-neighbor' | 'neighbor-overlap'
     /** Nothing to move: no rates, a rate that is not finite, or all rates zero. */
     | 'nothing-to-move'
     /** A rate names a face that is not in the mesh. */

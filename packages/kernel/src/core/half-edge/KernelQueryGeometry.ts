@@ -47,8 +47,8 @@ const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
  *   with `θ` as for an arc. `axisU` and `axisV` are the conjugate
  *   semi-diameters the curve is stored with (not necessarily
  *   perpendicular); `major` and `minor` are its principal semi-axes
- *   (perpendicular, `|major| ≥ |minor|`), and `phase` is `θ` less the
- *   principal angle: `P = center + cos(θ − phase)·major + sin(θ − phase)·minor`.
+ *   (perpendicular, `|major| ≥ |minor|`), and `phaseDegrees` is `θ` less the
+ *   principal angle, in degrees: `P = center + cos(θ − phaseDegrees)·major + sin(θ − phaseDegrees)·minor`.
  * - `bezier`: a Bézier curve of degree `controls.length − 1` on
  *   `t ∈ [0, 1]`; `weights` (one per control) when it is rational.
  * - `on-surface`: a curve the kernel holds on a surface (a trim, the
@@ -104,8 +104,8 @@ export type CurveDef =
         readonly major: Point3;
         /** The principal semi-minor axis (length = semi-minor radius). */
         readonly minor: Point3;
-        /** `θ` less the principal angle, in radians: how far `axisU` is turned from `major`. */
-        readonly phase: number;
+        /** `θ` less the principal angle, in degrees: how far `axisU` is turned from `major`. */
+        readonly phaseDegrees: number;
     }
     | {
         /** A Bézier curve. */
@@ -409,7 +409,7 @@ function ellipseDef(c: EllipseCurve, forward: boolean): CurveDef {
         normal: tuple(n),
         major: tuple(pf.major),
         minor: tuple(pf.minor),
-        phase: pf.phi,
+        phaseDegrees: toDegrees(pf.phi),
     };
 }
 
