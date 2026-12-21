@@ -214,7 +214,7 @@ export function groupOffsetStep(
             failure.error = err;
             throw err;
         }
-    }), 'Offset selection');
+    }), sentences(raise('step.offset-selection')));
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
@@ -258,7 +258,7 @@ export function ladderVertexStep(
             failure.error = err;
             throw err;
         }
-    }), 'Offset point to edge');
+    }), sentences(raise('step.offset-point-to-edge')));
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
@@ -461,7 +461,7 @@ export function ladderEdgeStep(
             failure.error = err;
             throw err;
         }
-    }), 'Offset edge to face');
+    }), sentences(raise('step.offset-edge-to-face')));
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;
@@ -524,7 +524,7 @@ function ladderCircleStep(
             failure.error = err;
             throw err;
         }
-    }), 'Offset edge to face');
+    }), sentences(raise('step.offset-edge-to-face')));
     const committed = run(env, command, failure);
     if (!committed && failure.error !== null) {
         const err = failure.error;

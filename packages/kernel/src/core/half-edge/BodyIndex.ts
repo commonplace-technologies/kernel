@@ -524,17 +524,17 @@ function smallestHalf(c: Cell, mesh: HalfEdgeMesh, bound: number, degree: Readon
 function checkAgainstBuild(mesh: HalfEdgeMesh, index: Index): void {
     const fresh = buildBodies(mesh);
     const say = (what: string): never => { throw new Error(`BodyIndex: the kept index disagrees with a fresh build: ${what}`); };
-    if (fresh.vertexCell.size !== index.vertexCell.size) say(`${index.vertexCell.size} vertices kept, ${fresh.vertexCell.size} in the mesh`);
+    if (fresh.vertexCell.size !== index.vertexCell.size) say(/* internal */ `${index.vertexCell.size} vertices kept, ${fresh.vertexCell.size} in the mesh`);
     for (const [vid, c] of fresh.vertexCell) {
         const kept = index.vertexCell.get(vid);
-        if (!kept) say(`vertex ${vid} not kept`);
-        else if (kept.id !== c.id) say(`vertex ${vid} kept in body ${kept.id}, found in ${c.id}`);
-        else if (kept.vertices.size !== c.vertices.size) say(`body ${c.id} kept with ${kept.vertices.size} vertices, found with ${c.vertices.size}`);
+        if (!kept) say(/* internal */ `vertex ${vid} not kept`);
+        else if (kept.id !== c.id) say(/* internal */ `vertex ${vid} kept in body ${kept.id}, found in ${c.id}`);
+        else if (kept.vertices.size !== c.vertices.size) say(/* internal */ `body ${c.id} kept with ${kept.vertices.size} vertices, found with ${c.vertices.size}`);
     }
-    if (fresh.faceCell.size !== index.faceCell.size) say(`${index.faceCell.size} faces kept, ${fresh.faceCell.size} in the mesh`);
-    for (const [fid, c] of fresh.faceCell) if (index.faceCell.get(fid)?.id !== c.id) say(`face ${fid} kept in ${index.faceCell.get(fid)?.id}, found in ${c.id}`);
+    if (fresh.faceCell.size !== index.faceCell.size) say(/* internal */ `${index.faceCell.size} faces kept, ${fresh.faceCell.size} in the mesh`);
+    for (const [fid, c] of fresh.faceCell) if (index.faceCell.get(fid)?.id !== c.id) say(/* internal */ `face ${fid} kept in ${index.faceCell.get(fid)?.id}, found in ${c.id}`);
     const degrees = buildDegrees(mesh);
-    if (degrees.origin.size !== index.origin.size) say(`${index.origin.size} half-edge origins kept, ${degrees.origin.size} in the mesh`);
-    for (const [hid, vid] of degrees.origin) if (index.origin.get(hid) !== vid) say(`half-edge ${hid} kept leaving ${index.origin.get(hid)}, found leaving ${vid}`);
-    for (const [vid, n] of degrees.degree) if (index.degree.get(vid) !== n) say(`vertex ${vid} kept with ${index.degree.get(vid) ?? 0} half-edges leaving it, found with ${n}`);
+    if (degrees.origin.size !== index.origin.size) say(/* internal */ `${index.origin.size} half-edge origins kept, ${degrees.origin.size} in the mesh`);
+    for (const [hid, vid] of degrees.origin) if (index.origin.get(hid) !== vid) say(/* internal */ `half-edge ${hid} kept leaving ${index.origin.get(hid)}, found leaving ${vid}`);
+    for (const [vid, n] of degrees.degree) if (index.degree.get(vid) !== n) say(/* internal */ `vertex ${vid} kept with ${index.degree.get(vid) ?? 0} half-edges leaving it, found with ${n}`);
 }

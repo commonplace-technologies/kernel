@@ -178,7 +178,7 @@ describe('offsetVerb — face sets', () => {
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         const top = faceAt(d.mesh, 'z', 1);
         const side = faceAt(d.mesh, 'x', 1);
-        await oneStep(d, 'Offset faces', async () => {
+        await oneStep(d, 'Offset Faces', async () => {
             const r = await offsetVerb(d.ctx, params({ mode: 'move', faceIds: [top.id, side.id], distance: 0.25 }));
             expect(r.value?.ids).toEqual([top.id, side.id]);
             return r;
@@ -192,7 +192,7 @@ describe('offsetVerb — face sets', () => {
         const d = doc();
         await drawRectangle(d.ctx, { corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] });
         const sheet = [...d.mesh.faces.values()][0];
-        await oneStep(d, 'Offset wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [sheet.id], distance: 0.1 })), () => {
+        await oneStep(d, 'Offset Wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [sheet.id], distance: 0.1 })), () => {
             expect(d.mesh.faces.size).toBe(6);
             expect(Math.abs(computeSignedVolume(d.mesh))).toBeCloseTo(0.2, 9);
         });
@@ -205,7 +205,7 @@ describe('offsetVerb — face sets', () => {
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 2), max: new Vector3(1, 1, 3) });
         const top = faceAt(d.mesh, 'z', 1);
-        await oneStep(d, 'Offset faces', () => offsetVerb(d.ctx, params({ mode: 'move', faceIds: [top.id], distance: 1.5 })), () => {
+        await oneStep(d, 'Offset Faces', () => offsetVerb(d.ctx, params({ mode: 'move', faceIds: [top.id], distance: 1.5 })), () => {
             expect(findSolidShells(d.mesh).solids).toHaveLength(1);
             expect(computeSignedVolume(d.mesh)).toBeCloseTo(3, 9);
         });
@@ -218,7 +218,7 @@ describe('offsetVerb — face sets', () => {
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
         addCuboidShell(d.mesh, { min: new Vector3(0, 0, 2), max: new Vector3(1, 1, 3) });
         const top = faceAt(d.mesh, 'z', 1);
-        await oneStep(d, 'Offset wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [top.id], distance: 1.5 })), () => {
+        await oneStep(d, 'Offset Wall', () => offsetVerb(d.ctx, params({ mode: 'wall', faceIds: [top.id], distance: 1.5 })), () => {
             expect(findSolidShells(d.mesh).solids).toHaveLength(1);
             expect(computeSignedVolume(d.mesh)).toBeCloseTo(2, 9);
         });
@@ -248,7 +248,7 @@ describe('offsetVerb — move a revolve\'s end face', () => {
         const far = faceAt(d.mesh, 'x', 0);
         const farCorners = d.mesh.getFaceVertices(far).map((v) => v.position.clone());
         const before = computeSignedVolume(d.mesh);
-        await oneStep(d, 'Offset faces', () => offsetVerb(d.ctx, params({ mode: 'move', faceIds: [end.id], distance: 0.25 })), () => {
+        await oneStep(d, 'Offset Faces', () => offsetVerb(d.ctx, params({ mode: 'move', faceIds: [end.id], distance: 0.25 })), () => {
             expect(computeSignedVolume(d.mesh)).toBeGreaterThan(before);
             d.mesh.getFaceVertices(far).forEach((v, i) => expect(v.position.distanceTo(farCorners[i])).toBe(0));
         });
@@ -332,7 +332,7 @@ describe('offsetVerb — edge chains, groups and rungs', () => {
     it('offsets an open chain of lines (Offset edges): the copy and the band between', async () => {
         const d = doc();
         const edges = freeL(d.mesh);
-        await oneStep(d, 'Offset edges', async () => {
+        await oneStep(d, 'Offset Edges', async () => {
             const r = await offsetVerb(d.ctx, params({ mode: 'chain', edgeIds: edges, distance: 0.5, toward: [1, 1, 0] }));
             expect(r.value?.ids).toEqual(edges);
             return r;
@@ -354,7 +354,7 @@ describe('offsetVerb — edge chains, groups and rungs', () => {
             radius: 2, startAngle: 0, sweepAngle: Math.PI,
         };
         const he = d.mesh.makeArcEdge(a, b, arc);
-        await oneStep(d, 'Offset edges', () => offsetVerb(d.ctx, params({
+        await oneStep(d, 'Offset Edges', () => offsetVerb(d.ctx, params({
             mode: 'chain', edgeIds: [he.id], distance: 0.5, toward: [0, 3, 0],
         })), () => {
             const radii = [...d.mesh.halfEdges.values()]
@@ -383,7 +383,7 @@ describe('offsetVerb — edge chains, groups and rungs', () => {
         const d = doc();
         const p = d.mesh.addVertex(new Vector3(0, 0, 0));
         const q = d.mesh.addVertex(new Vector3(3, 0, 0));
-        await oneStep(d, 'Offset selection', async () => {
+        await oneStep(d, 'Offset Selection', async () => {
             const r = await offsetVerb(d.ctx, params({ mode: 'group', vertexIds: [p.id, q.id], vector: [0, 0, 1] }));
             expect(r.value?.ids).toHaveLength(2);
             return r;
@@ -397,14 +397,14 @@ describe('offsetVerb — edge chains, groups and rungs', () => {
         const d = doc();
         const a = d.mesh.addVertex(new Vector3(0, 0, 0));
         const { edge } = d.mesh.makeEdgeVertex(a, new Vector3(2, 0, 0));
-        await oneStep(d, 'Offset edge to face', async () => {
+        await oneStep(d, 'Offset Edge to Face', async () => {
             const r = await offsetVerb(d.ctx, params({ mode: 'ladder', edgeIds: [edge.id], vector: [0, 0, 1] }));
             expect(r.value?.ids).toHaveLength(1);
             return r;
         }, () => {
             expect(d.mesh.faces.size).toBe(1);
         });
-        await oneStep(d, 'Offset point to edge', () => offsetVerb(d.ctx, params({
+        await oneStep(d, 'Offset Point to Edge', () => offsetVerb(d.ctx, params({
             mode: 'ladder', vertexIds: [a.id], vector: [0, 1, 0],
         })), () => {
             expect(d.mesh.findVertexAt(new Vector3(0, 1, 0))).toBeTruthy();

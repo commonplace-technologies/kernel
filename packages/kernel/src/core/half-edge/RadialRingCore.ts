@@ -61,7 +61,7 @@ export class RadialRingCorruption extends Error {
     readonly halfEdgeId: string;
 
     constructor(site: string, halfEdgeId: string, detail: string) {
-        super(`${site}: the radial ring at half-edge ${halfEdgeId} is corrupt: ${detail}`);
+        super(/* internal */ `${site}: the radial ring at half-edge ${halfEdgeId} is corrupt: ${detail}`);
         this.name = 'RadialRingCorruption';
         this.site = site;
         this.halfEdgeId = halfEdgeId;

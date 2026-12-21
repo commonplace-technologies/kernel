@@ -17,6 +17,7 @@ import { checkpointerFor, type CheckpointToken } from './KernelCheckpoint';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { kernelPart } from '../kernelPart';
 import { differenceFromLoadOf } from '../half-edge/LoadEquivalence';
+import { say, sentences } from '../messages/say';
 import { meshRecordsToJSON, settleAsLoaded } from '../half-edge/HalfEdgeMeshIO';
 
 /** Under vitest, a commit's first run is checked against a load of its after-state. */
@@ -803,7 +804,7 @@ export class ExtrudeStateChangeCommand extends StateChangeCommand {
         beforeState: any,
         afterState: any,
         metadata: OffsetGestureMetadata,
-        name: string = 'Offset',
+        name: string = sentences(say('step.offset')),
     ) {
         super(mesh, beforeState, afterState, name);
         this.metadata = metadata;

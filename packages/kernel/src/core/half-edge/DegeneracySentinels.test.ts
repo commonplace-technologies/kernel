@@ -227,7 +227,7 @@ describe('a face with no plane is refused, never offset by a zero normal', () =>
         mesh.onWarning = (m) => warnings.push(m);
         const sizes = [mesh.vertices.size, mesh.halfEdges.size, mesh.faces.size];
         expect(mesh.offsetFace(face, 0.1)).toBeNull();
-        expect(warnings.some((w) => w.includes('no plane'))).toBe(true);
+        expect(warnings.some((w) => w.includes('flat face with area'))).toBe(true);
         expect([mesh.vertices.size, mesh.halfEdges.size, mesh.faces.size]).toEqual(sizes);
     });
 

@@ -131,17 +131,17 @@ export function sheetReferenceOf(sheet: FoldSheet): SheetReference {
 export function checkSheetIsometry(ref: SheetReference, q: KernelQuery): SheetIsometryVerdict {
     for (let p = 0; p < ref.panelIds.length; p++) {
         const face = q.face(ref.panelIds[p]);
-        if (!face) return { status: 'sheet-changed', detail: `panel ${ref.panelIds[p]} is gone` };
+        if (!face) return { status: 'sheet-changed', detail: /* internal */ `panel ${ref.panelIds[p]} is gone` };
         const loops = [face.outline, ...face.holes];
         const want = ref.panelLoops[p];
         const same = loops.length === want.length
             && loops.every((l, li) => sameCycle(l, want[li].map((i) => ref.vertexIds[i])));
-        if (!same) return { status: 'sheet-changed', detail: `panel ${ref.panelIds[p]} has other corners` };
+        if (!same) return { status: 'sheet-changed', detail: /* internal */ `panel ${ref.panelIds[p]} has other corners` };
     }
     const now: (readonly [number, number, number])[] = [];
     for (const id of ref.vertexIds) {
         const v = q.position(id);
-        if (!v) return { status: 'sheet-changed', detail: `vertex ${id} is gone` };
+        if (!v) return { status: 'sheet-changed', detail: /* internal */ `vertex ${id} is gone` };
         now.push([v[0], v[1], v[2]]);
     }
     const { sides, corners } = measure(ref.panelLoops, (i) => now[i]);

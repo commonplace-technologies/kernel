@@ -15,12 +15,13 @@
  * reaches `BezierMath`, which only the surface tools' chunks load.
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { edgeOf } from '../half-edge/RadialRingCore';
 import { isLangRoschelDevelopable } from '../math/BezierMath';
-import { orientRailB, skinStep, SKIN_NAME, SKIN_REJECTED_MESSAGE, type SkinStepResult } from './skinVerb';
+import { orientRailB, skinStep, SKIN_REJECTED_MESSAGE, type SkinStepResult } from './skinVerb';
 import { VerbOperandError } from './VerbCore';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
@@ -83,7 +84,7 @@ export function spanStep(
     const command = new SnapshotCommand(mesh, () => {
         made.face = mesh.makeDevelopableBezierFace(railA, railB);
         if (!made.face) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'cannot-build');
-    }, SKIN_NAME);
+    }, sentences(say('step.skin')));
     const committed = commandManager.execute(command);
     const face = committed && made.face && mesh.faces.has(made.face.id) ? made.face : null;
     if (!face) {

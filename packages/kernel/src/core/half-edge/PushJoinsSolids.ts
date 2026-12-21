@@ -192,7 +192,7 @@ export function joinSolidsThePushMet(
     const met = split.solids.filter((s) => s !== pushed && [...s].some((id) => near.has(id)));
     if (met.length === 0) return none;
     const drill = carver();
-    if (drill === 'loading') return { ...none, refused: { code: 'loading', detail: 'the Boolean has not loaded' } };
+    if (drill === 'loading') return { ...none, refused: { code: 'loading', detail: /* internal */ 'the Boolean has not loaded' } };
     // A build without the Boolean leaves them apart, as before the ruling.
     if (!drill) return { ...none, declined: met.length };
 

@@ -15,7 +15,7 @@ import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/ker
 import { drawCurve as drawBezier } from '@commonplace-technologies/kernel/step-support';
 import { eraseEntities } from '@commonplace-technologies/kernel/step-support';
 import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
-import { plotPoints } from '@commonplace-technologies/kernel/step-support';
+import { drawPoints } from '@commonplace-technologies/kernel/step-support';
 import { halves } from './ifcSweptDiskBuild';
 import type { V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
@@ -83,7 +83,7 @@ export async function buildCurveSets(sets: readonly CurveSet[], metersPerUnit = 
         }
         if (set.points.length) {
             const mesh = new HalfEdgeMesh();
-            const plotted = await plotPoints(meshVerbContext(mesh), { points: set.points.map((p) => at(p.at)) });
+            const plotted = await drawPoints(meshVerbContext(mesh), { points: set.points.map((p) => at(p.at)) });
             if (!plotted.ok || !plotted.value) { refused.push(`IfcGeometricSet: its points were not plotted (${plotted.error?.code ?? 'refused'})`); continue; }
             plotted.value.vertexIds.forEach((id, i) => { sources[id] = set.points[i].entity; });
             parts.push(mesh);

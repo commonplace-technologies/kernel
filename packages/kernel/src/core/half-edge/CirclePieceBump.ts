@@ -277,8 +277,8 @@ function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): Disc
     if (base !== null && Math.sign(distance) !== Math.sign(p.offset - base)) {
         if (Math.sign(o1 - base) !== Math.sign(p.offset - base) || Math.abs(o1 - base) <= OFFSET_REL * Math.abs(p.offset - base)) {
             return reject('bump-unsupported', p.offset > base
-                ? 'That would push a raised piece of a circle through the wall it stands on. Push it back down first.'
-                : 'That would push the piece of a circle through its own base. Try a smaller distance.');
+                ? sentences(say('bump-unsupported#piece-through-wall'))
+                : sentences(say('bump-unsupported#piece-through-base')));
         }
         kind = 'reoffset';
     }
@@ -292,7 +292,7 @@ function planPieceOffset(mesh: HalfEdgeMesh, face: Face, distance: number): Disc
         if (Number.isFinite(depth) && Math.abs(distance) >= threshold * (1 - WALL_DEPTH_REL_TOL)) {
             const worst = pieceGraphWorst(p);
             if (worst !== null && worst < GRAPH_CONDITION_COS) {
-                return reject('decal-too-wide-for-straight-cut', `That piece of a circle wraps too far round the wall to drill straight through (the wall turns ${graphConditionTurnDegrees(worst).toFixed(0)}° across it; at most 80°).`);
+                return reject('decal-too-wide-for-straight-cut', sentences(say('decal-too-wide-for-straight-cut#piece', { degrees: graphConditionTurnDegrees(worst) })));
             }
             return { kind: 'through-cut', depth: threshold };
         }
@@ -368,7 +368,7 @@ function extrudeCirclePiece(mesh: HalfEdgeMesh, face: Face, distance: number, ou
     if (!plan || plan.kind !== 'bump') {
         throw new DevelopedTrimRejection(
             plan?.kind === 'reject' && plan.code === 'past-center' ? 'past-center' : 'bump-unsupported',
-            plan?.kind === 'reject' ? plan.reason : 'That face is not a piece of a circle that can be raised here.',
+            plan?.kind === 'reject' ? plan.reason : sentences(say('bump-unsupported#not-raisable-piece')),
         );
     }
     const p = circlePieceOf(face, mesh)!;
@@ -488,7 +488,7 @@ function reoffsetPieceCap(mesh: HalfEdgeMesh, cap: Face, distance: number): void
     if (!plan || plan.kind !== 'reoffset') {
         throw new DevelopedTrimRejection(
             plan?.kind === 'reject' && plan.code === 'past-center' ? 'past-center' : 'bump-unsupported',
-            plan?.kind === 'reject' ? plan.reason : 'That face is not the top of a raised piece of a circle.',
+            plan?.kind === 'reject' ? plan.reason : sentences(say('bump-unsupported#not-raised-piece-top')),
         );
     }
     const p = circlePieceOf(cap, mesh)!;

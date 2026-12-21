@@ -135,7 +135,15 @@ function legacyTangentPlaneSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
             && edges.length >= 3
             && !edges.some((e) => e.face !== null || (e.twin !== null && e.twin.face !== null))
         ) {
-            if (isFanCoplanar(mesh, v, edges, normal)) {
+            // Wires drawn into a curved face lie on it: they turn about its
+            // front normal at `v`, in its tangent plane (their chords do
+            // not: three wires meeting at the bottom of a cylinder wall
+            // turned the other way, and once two of them cut the wall the
+            // third was filed in the wrong part, fuzz hunt fb9ff3ce53).
+            const curvedHost = added ? editLane().curvedFaceNormalAt(mesh, added.face, v.position) : null;
+            if (curvedHost) {
+                normal.copy(curvedHost);
+            } else if (isFanCoplanar(mesh, v, edges, normal)) {
                 // Wires drawn into a flat face take the face's sense, so
                 // the ring agrees with the face once a cut divides it
                 // (DeepCAD 0096-00965930: the canonical sense ran against

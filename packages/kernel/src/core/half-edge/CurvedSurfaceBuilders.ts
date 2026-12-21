@@ -3654,9 +3654,7 @@ export function offsetFace(mesh: HalfEdgeMesh, face: Face, distance: number): { 
     for (const he of mesh.getFaceHalfEdges(face, 'outer')) {
         if (he.curve && he.curve.type !== 'line') {
             if (mesh.onWarning) {
-                mesh.onWarning(
-                    'Frame inset needs straight edges — this face has a curved (arc/Bézier) edge.',
-                );
+                mesh.onWarning(sentences(say('frame-inset.curved-edge')));
             }
             return null;
         }
@@ -3666,7 +3664,7 @@ export function offsetFace(mesh: HalfEdgeMesh, face: Face, distance: number): { 
     const origPositions = origVertices.map((v) => v.position);
     // No plane: the inset was the outline itself, and passed.
     if (!isUnitLengthNormal(faceNormal.lengthSq())) {
-        if (mesh.onWarning) mesh.onWarning('Frame inset needs a flat face with area — this face has no plane.');
+        if (mesh.onWarning) mesh.onWarning(sentences(say('frame-inset.no-plane')));
         return null;
     }
 
@@ -3680,12 +3678,9 @@ export function offsetFace(mesh: HalfEdgeMesh, face: Face, distance: number): { 
     if (frameInsetIsInvalid(origPositions, offsetPositions, faceNormal, holes)) {
         if (mesh.onWarning) {
             const safe = maxSafeFrameInset(origPositions, faceNormal, distance, holes);
-            const hint = safe > INSET_HINT_REL * faceScale
-                ? ` Largest safe inset here is about ${safe.toFixed(3)}.`
-                : '';
-            mesh.onWarning(
-                `Offset distance too large — the inset would self-intersect.${hint}`,
-            );
+            mesh.onWarning(safe > INSET_HINT_REL * faceScale
+                ? sentences(say('frame-inset.crosses#safe', { safe }))
+                : sentences(say('frame-inset.crosses')));
         }
         return null;
     }

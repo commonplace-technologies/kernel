@@ -39,9 +39,12 @@
  * Still refused, with a sentence (plan §8): an axis that passes through a
  * face out of the face's plane (every point of the face would sweep
  * through the axis line's neighborhood: there is no solid of revolution
- * to keep), an outline the axis meets more than twice (the halves are not
- * one region each), and a face that shares an edge with another face (the
- * profile cannot be consumed without opening its neighbor).
+ * to keep), an outline the axis meets in more than two places (the halves
+ * are not one region each), and a face that shares an edge with another
+ * face (the profile cannot be consumed without opening its neighbor). A
+ * run of the outline's straight edges lying along the axis is one place
+ * (a face turned about one of its own edges, whose line also crosses the
+ * face: an L turned about its inner corner's edge).
  * @internal
  */
 import { say } from '../messages/say';
@@ -275,6 +278,32 @@ export function profileCurveCrossesAxis(
 }
 
 /**
+ * The places a closed run (`on[i]`: point `i` lies on the axis;
+ * `runCurves[i]`: the curve from point `i` to the next, `null` straight)
+ * meets the axis, in run order: a lone point on it, or a run of straight
+ * segments lying along it, entered at `from` and left at `to` (equal for
+ * a point). `null` when every point is on the axis.
+ */
+function axisMeetings(on: readonly boolean[], runCurves: readonly (ProfileCurve | null)[]): { from: number; to: number }[] | null {
+    const n = on.length;
+    const along = (i: number) => on[i] && on[(i + 1) % n] && !runCurves[i];
+    // Start just after a point that does not reach the next along the axis.
+    let start = -1;
+    for (let i = 0; i < n; i++) if (!along(i)) { start = (i + 1) % n; break; }
+    if (start < 0) return null;
+    const out: { from: number; to: number }[] = [];
+    for (let k = 0; k < n; k++) {
+        const i = (start + k) % n;
+        if (!on[i]) continue;
+        const last = out.at(-1);
+        const prev = (i + n - 1) % n;
+        if (last && k > 0 && last.to === prev && along(prev)) last.to = i;
+        else out.push({ from: i, to: i });
+    }
+    return out;
+}
+
+/**
  * Plan a revolve of a profile its axis crosses (see the module doc), or
  * say why it cannot be. A profile the axis does not cross plans as one
  * piece (a wire) or is not this module's (a face: `revolveProfileFaceted`
@@ -282,7 +311,7 @@ export function profileCurveCrossesAxis(
  * @internal
  */
 export function planRevolveAcrossAxis(
-    mesh: HalfEdgeMesh, profile: RevolveAcrossAxisProfile, axis: Axis,
+    mesh: HalfEdgeMesh, profile: RevolveAcrossAxisProfile, axis: Axis, options: { detached?: boolean } = {},
 ): RevolveAcrossAxisPlanResult {
     const d = axis.direction.clone().normalize();
     const refuse = (reason: RevolveAcrossAxisRefusal): RevolveAcrossAxisPlanResult =>
@@ -340,9 +369,12 @@ export function planRevolveAcrossAxis(
     if (!planeHoldsAxis) return refuse('axis-pierces-face');
 
     const { run, on, runCurves } = cutAtAxis(pts, faceCurves, true, axis, d, tol);
-    const cuts: number[] = [];
-    for (let i = 0; i < run.length; i++) if (on[i]) cuts.push(i);
-    if (cuts.length !== 2) return refuse('axis-crosses-outline-often');
+    // Where the outline meets the axis: a point, or a run of straight
+    // edges lying along it (the profile turned about one of its own
+    // edges, whose line also crosses the face elsewhere). A run is one
+    // meeting: the outline enters it at `from` and leaves at `to`.
+    const meetings = axisMeetings(on, runCurves);
+    if (meetings === null || meetings.length !== 2) return refuse('axis-crosses-outline-often');
     const chainOf = (from: number, to: number): { p: Vector3[]; c: (ProfileCurve | null)[] } => {
         const p: Vector3[] = [];
         const c: (ProfileCurve | null)[] = [];
@@ -353,7 +385,7 @@ export function planRevolveAcrossAxis(
         }
         return { p, c };
     };
-    const sides = [chainOf(cuts[0], cuts[1]), chainOf(cuts[1], cuts[0])];
+    const sides = [chainOf(meetings[0].to, meetings[1].from), chainOf(meetings[1].to, meetings[0].from)];
     const chains = sides.map((x) => x.p);
     // Each side must be a piece of its own: something strictly off the
     // axis (a corner, or a curve between the two cuts).
@@ -361,7 +393,9 @@ export function planRevolveAcrossAxis(
 
     if (face.innerLoops.length > 0) return refuse('profile-shares-edges');
     const edges = mesh.getFaceHalfEdges(face, 'outer');
-    if (edges.some((h) => h.twin?.face)) return refuse('profile-shares-edges');
+    // A piece of an open sheet is detached from it before it is built
+    // (`RevolveSharedProfile.ts`): the plan is made again then.
+    if (!options.detached && edges.some((h) => h.twin?.face)) return refuse('profile-shares-edges');
 
     const consumeIds = [face.id, ...edges.map((h) => h.id)];
     return {

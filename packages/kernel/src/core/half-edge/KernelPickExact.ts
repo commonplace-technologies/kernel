@@ -94,7 +94,7 @@ export function intersectEdgeCurves(a: CurveRef, b: CurveRef, host: KernelPick |
 export function intersectCurveWithFace(input: CurveFaceInput, pick: KernelPick, faceId: string): CurveFaceIntersection {
     const mesh = meshOfPick(pick);
     const face = mesh?.faces.get(faceId);
-    if (!mesh || !face) return { kind: 'refused', reason: 'surface-unresolved', message: `no face ${faceId}` };
+    if (!mesh || !face) return { kind: 'refused', reason: 'surface-unresolved', message: /* internal */ `no face ${faceId}` };
     return intersectCurveFace(input, face, { faces: mesh.faces });
 }
 

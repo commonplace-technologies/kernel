@@ -32,6 +32,7 @@
  * imprinted in the same undo step, as the tool does (ADR-108 D8).
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { z } from 'zod';
 import { loadCommitImprint } from '../half-edge/CommitImprintCore';
 import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -139,12 +140,12 @@ export const offsetCheckParams = z
     .superRefine((p, issue) => {
         const needs = NEEDS[p.mode];
         const say = (message: string, path: string) => issue.addIssue({ code: 'custom', message, path: [path] });
-        if (needs.faces === 'one' && p.faceIds.length !== 1) say(`\`${p.mode}\` takes exactly one face in \`faceIds\`.`, 'faceIds');
-        if (needs.faces === 'some' && p.faceIds.length === 0) say(`\`${p.mode}\` takes one or more faces in \`faceIds\`.`, 'faceIds');
-        if (needs.edges === 'some' && p.edgeIds.length === 0) say('`chain` takes its edges in `edgeIds`.', 'edgeIds');
-        if (p.mode === 'group' && p.edgeIds.length + p.vertexIds.length === 0) say('`group` takes loose edges or loose vertices.', 'edgeIds');
+        if (needs.faces === 'one' && p.faceIds.length !== 1) say(/* internal */ `\`${p.mode}\` takes exactly one face in \`faceIds\`.`, 'faceIds');
+        if (needs.faces === 'some' && p.faceIds.length === 0) say(/* internal */ `\`${p.mode}\` takes one or more faces in \`faceIds\`.`, 'faceIds');
+        if (needs.edges === 'some' && p.edgeIds.length === 0) say(/* internal */ '`chain` takes its edges in `edgeIds`.', 'edgeIds');
+        if (p.mode === 'group' && p.edgeIds.length + p.vertexIds.length === 0) say(/* internal */ '`group` takes loose edges or loose vertices.', 'edgeIds');
         if (p.mode === 'ladder' && p.edgeIds.length + p.vertexIds.length !== 1) {
-            say('`ladder` takes exactly one vertex (`vertexIds`) or one edge (`edgeIds`).', 'edgeIds');
+            say(/* internal */ '`ladder` takes exactly one vertex (`vertexIds`) or one edge (`edgeIds`).', 'edgeIds');
         }
     });
 
@@ -230,7 +231,7 @@ export function offsetVerb(ctx: MeshVerbContext, params: OffsetParams, run?: Ver
         return stepModule;
     };
     return runVerb(ctx, {
-        name: 'Offset',
+        name: sentences(say('step.offset')),
         codes: OFFSET_CODES,
         mesh: editedMesh(ctx),
         load: [() => loadOffsetStep().then((m) => m.prepareOffset(ctx, params)), loadCommitImprint],

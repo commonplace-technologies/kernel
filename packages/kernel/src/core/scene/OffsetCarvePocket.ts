@@ -73,7 +73,7 @@ export function carvePocketIntoSolid(
     // normal and the signed `distance` keeps its meaning.
     const corners: Vector3[] = densifiedOuterBoundary(host, face);
     if (corners.length < 3) {
-        refuse(env, 'degenerate-face', sentences(say('degenerate-face#corners')), `(pocket carve needs ≥ 3 boundary points; got ${corners.length})`);
+        refuse(env, 'degenerate-face', sentences(say('degenerate-face#corners')), /* internal */ `(pocket carve needs ≥ 3 boundary points; got ${corners.length})`);
         return false;
     }
 
@@ -192,7 +192,7 @@ export function carvePocketIntoSolid(
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
                 'not-in-build', sentences(say('not-in-build#drill', { wall: 'curved' })),
-                'the Boolean carve is held out of this build',
+                /* internal */ 'the Boolean carve is held out of this build',
             );
             return false;
         }
@@ -201,7 +201,7 @@ export function carvePocketIntoSolid(
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
                 'loading', sentences(say('loading#rail-sweep')),
-                'the BSP chunk has not landed',
+                /* internal */ 'the BSP chunk has not landed',
             );
             return false;
         }
@@ -279,7 +279,7 @@ export function carvePocketIntoSolid(
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
             'loading', sentences(say('loading#composer')),
-            '(polyhedral bridge not ready)',
+            /* internal */ '(polyhedral bridge not ready)',
         );
         return false;
     }

@@ -49,7 +49,7 @@ export function trimRimEvaluator(): TrimRimEvaluator {
         throw new SurfaceTrimUnresolved(
             'evaluator-not-loaded',
             '',
-            'a by-value trim rail: await loadDevelopedArcEvaluator()',
+            /* internal */ 'a by-value trim rail: await loadDevelopedArcEvaluator()',
         );
     }
     return impl;
@@ -79,7 +79,7 @@ export function trimRimImageOrNull(
  */
 export function patchIntersectionRail(): PatchIntersectionImpl {
     const impl = patchIntersectionImplOrNull();
-    if (!impl) throw new SurfaceTrimUnresolved('evaluator-not-loaded', '', 'a patch-intersection rail: await loadDevelopedArcEvaluator()');
+    if (!impl) throw new SurfaceTrimUnresolved('evaluator-not-loaded', '', /* internal */ 'a patch-intersection rail: await loadDevelopedArcEvaluator()');
     return impl;
 }
 

@@ -482,10 +482,10 @@ function certificateTolerance(s: GeodesicSurface): number {
 export function buildGeodesicRing(s: GeodesicSurface, spec: GeodesicCircleSpec): { ok: true; ring: GeodesicRing } | GeodesicRingFailure {
     const [uc, vc] = spec.center;
     if (![uc, vc, spec.radius, spec.startAngle, spec.sweepAngle].every(Number.isFinite) || !(spec.radius > 0)) {
-        return { ok: false, reason: 'invalid', detail: 'a non-finite or non-positive parameter' };
+        return { ok: false, reason: 'invalid', detail: /* internal */ 'a non-finite or non-positive parameter' };
     }
     const frame = centerFrame(s, uc, vc);
-    if (!frame) return { ok: false, reason: 'degenerate-metric', detail: 'the surface has no tangent plane at the center' };
+    if (!frame) return { ok: false, reason: 'degenerate-metric', detail: /* internal */ 'the surface has no tangent plane at the center' };
     const tol = certificateTolerance(s);
     const ends = (steps: number): Array<[number, number, number]> | null => {
         const out: Array<[number, number, number]> = [];
@@ -505,7 +505,7 @@ export function buildGeodesicRing(s: GeodesicSurface, spec: GeodesicCircleSpec):
     while (n < MAX_STEPS) {
         const fine = ends(2 * n);
         if (!coarse || !fine) {
-            return { ok: false, reason: 'degenerate-metric', detail: 'a geodesic from the center meets a point where the surface has no tangent plane' };
+            return { ok: false, reason: 'degenerate-metric', detail: /* internal */ 'a geodesic from the center meets a point where the surface has no tangent plane' };
         }
         let diff = 0;
         for (let k = 0; k < PROBES; k++) {
@@ -515,7 +515,7 @@ export function buildGeodesicRing(s: GeodesicSurface, spec: GeodesicCircleSpec):
         n *= 2;
         coarse = fine;
     }
-    return { ok: false, reason: 'unconverged', detail: `the geodesics did not settle within ${MAX_STEPS} steps` };
+    return { ok: false, reason: 'unconverged', detail: /* internal */ `the geodesics did not settle within ${MAX_STEPS} steps` };
 }
 
 // ─── Admissibility ──────────────────────────────────────────────
@@ -576,18 +576,18 @@ function checkRing(ring: GeodesicRing, domain: boolean, selfOnly = false): { ok:
     const s = ring.surface;
     const [uc, vc] = ring.spec.center;
     if (domain && (!(vc > 0 && vc < 1) || (!s.closed && !(uc > 0 && uc < 1)))) {
-        return { ok: false, reason: 'exits-host-face', detail: 'the center is not inside the face' };
+        return { ok: false, reason: 'exits-host-face', detail: /* internal */ 'the center is not inside the face' };
     }
     const poly = geodesicRingPolygon(ring);
     if (!poly) {
-        return { ok: false, reason: 'degenerate-metric', detail: 'a geodesic from the center meets a point where the surface has no tangent plane' };
+        return { ok: false, reason: 'degenerate-metric', detail: /* internal */ 'a geodesic from the center meets a point where the surface has no tangent plane' };
     }
     const n = poly.length;
     // Inside the domain.
     let uMin = Infinity, uMax = -Infinity;
     for (const [u, v] of poly) {
         if (domain && (!(v > 0 && v < 1) || (!s.closed && !(u > 0 && u < 1)))) {
-            return { ok: false, reason: 'exits-host-face', detail: 'the circle runs off the face' };
+            return { ok: false, reason: 'exits-host-face', detail: /* internal */ 'the circle runs off the face' };
         }
         uMin = Math.min(uMin, u);
         uMax = Math.max(uMax, u);
@@ -604,7 +604,7 @@ function checkRing(ring: GeodesicRing, domain: boolean, selfOnly = false): { ok:
     }
     const winding = Math.round(turn / (2 * Math.PI));
     if (winding !== Math.sign(ring.spec.sweepAngle)) {
-        return { ok: false, reason: 'past-cut-locus', detail: 'geodesics from the center meet before reaching the radius (the circle folds over)' };
+        return { ok: false, reason: 'past-cut-locus', detail: /* internal */ 'geodesics from the center meet before reaching the radius (the circle folds over)' };
     }
     // Simple, and clear of its own copy one period over. (A ring that
     // meets its copy has geodesics from the center meeting round the back
@@ -616,7 +616,7 @@ function checkRing(ring: GeodesicRing, domain: boolean, selfOnly = false): { ok:
             return {
                 ok: false,
                 reason: 'past-cut-locus',
-                detail: shift === 0
+                detail: /* internal */ shift === 0
                     ? 'geodesics from the center meet before reaching the radius (the circle crosses itself)'
                     : 'geodesics from the center meet round the back of the band before reaching the radius',
             };
@@ -625,7 +625,7 @@ function checkRing(ring: GeodesicRing, domain: boolean, selfOnly = false): { ok:
     // Clear of its copy but still a full period wide (a sheared band): no
     // ruling down the band misses it, so there is nowhere to put a seam.
     if (s.closed && !selfOnly && uMax - uMin >= 1) {
-        return { ok: false, reason: 'wraps-band', detail: 'the circle runs all the way round the band' };
+        return { ok: false, reason: 'wraps-band', detail: /* internal */ 'the circle runs all the way round the band' };
     }
     return { ok: true };
 }
@@ -650,17 +650,17 @@ export function checkGeodesicArc(ring: GeodesicRing, margin = 0): { ok: true } |
     for (let i = 0; i < ARC_CHECK_SAMPLES; i++) ts.push(i / (ARC_CHECK_SAMPLES - 1));
     const uv = ring.uvAt(ts);
     if (!uv) {
-        return { ok: false, reason: 'degenerate-metric', detail: 'a geodesic from the center meets a point where the surface has no tangent plane' };
+        return { ok: false, reason: 'degenerate-metric', detail: /* internal */ 'a geodesic from the center meets a point where the surface has no tangent plane' };
     }
     for (const [u, v] of uv) {
         if (!(v > margin && v < 1 - margin) || (!s.closed && !(u > margin && u < 1 - margin))) {
-            return { ok: false, reason: 'exits-host-face', detail: 'the arc runs off the face' };
+            return { ok: false, reason: 'exits-host-face', detail: /* internal */ 'the arc runs off the face' };
         }
     }
     for (let i = 0; i + 1 < uv.length; i++) {
         for (let j = i + 2; j + 1 < uv.length; j++) {
             if (segmentsCross(uv[i], uv[i + 1], uv[j], uv[j + 1])) {
-                return { ok: false, reason: 'past-cut-locus', detail: 'the arc crosses itself' };
+                return { ok: false, reason: 'past-cut-locus', detail: /* internal */ 'the arc crosses itself' };
             }
         }
     }

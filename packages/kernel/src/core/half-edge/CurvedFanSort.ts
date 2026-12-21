@@ -40,6 +40,7 @@ import { railPairScale } from '../math/RailPairScale';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
+import { incidentFaceCornerArea } from './FanGeometry';
 
 /** A wire standing further off every candidate surface than this (sin 45°) is not placed here. */
 const MAX_OFF_SURFACE = Math.SQRT1_2;
@@ -102,7 +103,7 @@ export function isCurvedFaceForFanSort(face: Face): boolean {
  * The front normal of a curved face's surface at `p` (a point of the
  * face), or null when the surface cannot be evaluated there.
  */
-function curvedFrontNormalAt(ctx: CurvedFanContext, face: Face, p: Vector3, depth = 0): Vector3 | null {
+function curvedFrontNormalAt(ctx: Pick<CurvedFanContext, 'mesh' | 'cornerArea'>, face: Face, p: Vector3, depth = 0): Vector3 | null {
     const { mesh } = ctx;
     const s = face.surface;
     let n: Vector3 | null = null;
@@ -158,6 +159,16 @@ function curvedFrontNormalAt(ctx: CurvedFanContext, face: Face, p: Vector3, dept
     const tol = TOLERANCES.railSurfaceIncidenceRel * Math.max(1, scale);
     if (!(residual <= Math.max(tol, planarityBand(scale, getPlanarityRel())))) return null;
     return n.normalize();
+}
+
+/**
+ * The front normal of the curved face `face` at `p`, a point of it, or
+ * null where its surface cannot be read there. The sense for a fan of
+ * wires drawn into the face, which has no loop of its own at `p` yet.
+ * @internal
+ */
+export function curvedFaceNormalAt(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 | null {
+    return isCurvedFaceForFanSort(face) ? curvedFrontNormalAt({ mesh, cornerArea: (f) => incidentFaceCornerArea(mesh, f) }, face, p) : null;
 }
 
 const TWO_PI = 2 * Math.PI;

@@ -24,12 +24,6 @@ import { faceModel } from '../math/CurveSurfaceIntersection';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbResult } from './VerbCore';
 import { say, sentences } from '../messages/say';
 
-/**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const FIT_COURSES_NAME = 'Fit Courses';
-
 const vec3 = z.tuple([z.number().finite(), z.number().finite(), z.number().finite()]);
 
 /**
@@ -164,7 +158,7 @@ export function fitCoursesInMesh(
             out.courses.push({ faceIds, report: course.report, ...(bends ? { bend: bends[k] } : {}) });
         }
         if (!params.keepSkin) removeSkin(mesh, faces);
-    }, FIT_COURSES_NAME);
+    }, sentences(say('step.fit-courses')));
     return ctx.commandManager.execute(command) ? out : null;
 }
 
@@ -203,7 +197,7 @@ export function fitCoursesVerb(ctx: MeshVerbContext, params: FitCoursesParams): 
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb<FitCoursesOutcome>(ctx, {
-        name: FIT_COURSES_NAME,
+        name: sentences(say('step.fit-courses')),
         mesh,
         body: () => {
             const m = mesh ?? activeMesh(ctx);

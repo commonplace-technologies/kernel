@@ -230,7 +230,7 @@ export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: n
     // facets), and the Booleans are sensitive to near-coincidences it can
     // create with the solid's own edges. A failed attempt is tried again
     // with the skin somewhere else.
-    let last: TrimmedRailSweepResult = { ok: false, reason: 'tool-not-built', detail: 'not attempted' };
+    let last: TrimmedRailSweepResult = { ok: false, reason: 'tool-not-built', detail: /* internal */ 'not attempted' };
     for (const nearScale of NEAR_SKIN_TRIES) {
         last = sweepOnce(mesh, face, distance, nearScale);
         if (last.ok) return last;
@@ -250,10 +250,10 @@ const CURVED_CUT = 'the curved region cut again';
 
 function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: number): TrimmedRailSweepResult {
     const planned = planTrimmedRailSweep(mesh, face, distance, nearScale);
-    if (!planned.ok) return { ok: false, reason: planned.reason, detail: 'no sweep is planned for this face' };
+    if (!planned.ok) return { ok: false, reason: planned.reason, detail: /* internal */ 'no sweep is planned for this face' };
     const plan = planned.plan;
     let tool = buildSweepShell(plan);
-    if (!tool) return { ok: false, reason: 'tool-not-built', detail: 'the shell could not be built' };
+    if (!tool) return { ok: false, reason: 'tool-not-built', detail: /* internal */ 'the shell could not be built' };
     const size = 4 * Math.max(reachOf(mesh, plan.frame.origin), reachOf(tool, plan.frame.origin));
     // One-plane regions first (a cap's plane cuts both skins cleanly and
     // leaves the many-plane cuts a simpler shell).
@@ -265,10 +265,10 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     const curved = plan.regions.filter((r) => r.revolve);
     for (const region of regions) {
         const solid = buildRegionSolid(region, size);
-        if (!solid) return { ok: false, reason: 'tool-not-built', detail: 'a protected region could not be built' };
+        if (!solid) return { ok: false, reason: 'tool-not-built', detail: /* internal */ 'a protected region could not be built' };
         const cut = meshDifference(tool, solid, { refitCurvedFaces: true, exactFirst: true });
         if (!cut.ok) {
-            return { ok: false, reason: 'boolean-failed', detail: `shell minus a protected region: ${cut.detail}` };
+            return { ok: false, reason: 'boolean-failed', detail: /* internal */ `shell minus a protected region: ${cut.detail}` };
         }
         tool = cut.mesh;
     }
@@ -282,7 +282,7 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
     let failed = '';
     for (const region of curved) {
         const solid = buildRegionSolid(region, size);
-        if (!solid) return { ok: false, reason: 'tool-not-built', detail: 'a protected region could not be built' };
+        if (!solid) return { ok: false, reason: 'tool-not-built', detail: /* internal */ 'a protected region could not be built' };
         const cut = meshDifference(swept, solid, { refitCurvedFaces: true, refitReport: report, exactFirst: true });
         if (!cut.ok) { failed = cut.detail; swept = null; break; }
         swept = cut.mesh;
@@ -295,18 +295,18 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
         let shell = buildSweepShell(plan)!;
         for (const region of [...regions, ...curved]) {
             const cut = meshDifference(shell, buildRegionSolid(region, size)!, { refitCurvedFaces: true, exactFirst: true });
-            if (!cut.ok) return { ok: false, reason: 'boolean-failed', detail: `${CURVED_CUT}: ${failed}; from the shell: ${cut.detail}` };
+            if (!cut.ok) return { ok: false, reason: 'boolean-failed', detail: /* internal */ `${CURVED_CUT}: ${failed}; from the shell: ${cut.detail}` };
             shell = cut.mesh;
         }
         const joined = distance > 0
             ? meshUnion(mesh, shell, { refitCurvedFaces: true, refitReport: report, exactFirst: true })
             : meshDifference(mesh, shell, { refitCurvedFaces: true, refitReport: report, exactFirst: true });
-        if (!joined.ok) return { ok: false, reason: 'boolean-failed', detail: `${CURVED_CUT}: ${failed}; joined exactly: ${joined.detail}` };
+        if (!joined.ok) return { ok: false, reason: 'boolean-failed', detail: /* internal */ `${CURVED_CUT}: ${failed}; joined exactly: ${joined.detail}` };
         swept = joined.mesh;
     }
     if (validateMesh(swept, '+1', { expectClosed: true }).length > 0
         || computeEulerPoincareCounts(swept).C !== before.C) {
-        return { ok: false, reason: 'boolean-failed', detail: 'the result is not one clean solid' };
+        return { ok: false, reason: 'boolean-failed', detail: /* internal */ 'the result is not one clean solid' };
     }
     // The faces on the pushed surface: curved, every boundary vertex on the skin.
     const skin = plan.skin(distance);
@@ -334,7 +334,7 @@ function sweepOnce(mesh: HalfEdgeMesh, face: Face, distance: number, nearScale: 
         }
     }
     if (wallFaceIds.length === 0) {
-        return { ok: false, reason: 'wall-gone', detail: 'nothing of the result lies on the offset surface' };
+        return { ok: false, reason: 'wall-gone', detail: /* internal */ 'nothing of the result lies on the offset surface' };
     }
     return { ok: true, mesh: swept, wallFaceIds };
 }

@@ -320,7 +320,7 @@ export function faceOffsetStep(
     // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads.
     if (through.kind === 'loading' || (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
         restoreStart(mesh, input.startState);
-        refuse(env, 'loading', sentences(say('loading#rail-sweep')), '(the Boolean has not loaded)');
+        refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
         return { ...applied, applied: false, committed: false };
     }
     env.stampSince?.(input.startState);
@@ -431,7 +431,7 @@ export function frameInsetStep(
     if (!result) {
         check.close();
         restoreStart(mesh, startState);
-        refuse(env, 'unknown-face', sentences(say('unknown-face#inset-failed')), `(offsetFace returned null for distance ${distance})`);
+        refuse(env, 'unknown-face', sentences(say('unknown-face#inset-failed')), /* internal */ `(offsetFace returned null for distance ${distance})`);
         return { applied: false, committed: false };
     }
     const errors = check.validate('+1', expectClosed ? { expectClosed: true } : undefined);
@@ -452,6 +452,6 @@ export function frameInsetStep(
     const faceId = result.face.id;
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, startState);
-    const committed = env.execute(new StateChangeCommand(mesh, startState, after, 'Frame Inset'));
+    const committed = env.execute(new StateChangeCommand(mesh, startState, after, sentences(say('step.frame-inset'))));
     return { applied: true, committed, face: mesh.faces.get(faceId) ?? result.face };
 }

@@ -429,7 +429,7 @@ export function executeOffsetPlan(
                     if (grown && (!opts.startState || sheared || RAIL_SWEEP_HELD || railSweepOrNull() === null)) return keepGrown();
                     // The exact fuse not loaded yet: say so, never a different refusal than the loaded fuse gives (hands-on test F1, NIST CTC 01).
                     if (opts.startState && !sheared && !RAIL_SWEEP_HELD && railSweepOrNull() === null) {
-                        refuse(env, 'loading', sentences(say('loading#rail-sweep')), 'the exact fuse has not loaded');
+                        refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ 'the exact fuse has not loaded');
                         return { committed: false, validated: false };
                     }
                     const railSweep = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
@@ -483,7 +483,7 @@ export function executeOffsetPlan(
                 // paper, and the push is refused.
                 if (!standing!.offPaper() && checkZeroLengthLines(mesh).length === 0) return { committed: true, validated: false, top: null };
                 mesh.fromJSON(beforeStanding);
-                refuse(env, 'removes-solid', sentences(say('removes-solid')), `(distance ${plan.distance}: a flat face beside it would be left bent out of its plane)`);
+                refuse(env, 'removes-solid', sentences(say('removes-solid')), /* internal */ `(distance ${plan.distance}: a flat face beside it would be left bent out of its plane)`);
                 return { committed: false, validated: false };
             };
             if (canMoveFaceInPlace(face) && isStraightPush(shear, plan.distance)) {
@@ -589,7 +589,7 @@ export function executeOffsetPlan(
             if (opts.operandSign() === '-1') {
                 refuse(env, 
                     'through-void-wall', sentences(say('through-void-wall', { through: 'opposite' })),
-                    'A void\'s walls follow its authored size.',
+                    /* internal */ 'A void\'s walls follow its authored size.',
                 );
                 return { committed: false, validated: false };
             }
@@ -601,7 +601,7 @@ export function executeOffsetPlan(
                 if (removeSlabPushedThrough(mesh, face)) return { committed: true, validated: false, top: null };
                 refuse(env, 
                     'through-unsupported', sentences(say('through-unsupported')),
-                    '(a Tangent Developable top is carved only as a whole slab)',
+                    /* internal */ '(a Tangent Developable top is carved only as a whole slab)',
                 );
                 return { committed: false, validated: false };
             }
@@ -614,7 +614,7 @@ export function executeOffsetPlan(
             if (opts.operandSign() === '-1') {
                 refuse(env, 
                     'through-void-wall', sentences(say('through-void-wall', { through: 'opposite' })),
-                    'A void\'s walls follow its authored size.',
+                    /* internal */ 'A void\'s walls follow its authored size.',
                 );
                 return { committed: false, validated: false };
             }
@@ -629,12 +629,12 @@ export function executeOffsetPlan(
                     && mesh.faces.get(face.surface.hostFaceId)?.surface.kind === 'trimmed-rail';
                 if (onTrimmedRail || (!RAIL_SWEEP_HELD && onCurvedRailWall(mesh, face))) {
                     if (RAIL_SWEEP_HELD) {
-                        refuse(env, 'not-in-build', sentences(say('not-in-build#drill', { wall: 'trimmed' })), 'the Boolean drill is held out of this build');
+                        refuse(env, 'not-in-build', sentences(say('not-in-build#drill', { wall: 'trimmed' })), /* internal */ 'the Boolean drill is held out of this build');
                         return { committed: false, validated: false };
                     }
                     const drill = railSweepOrNull();
                     if (!drill) {
-                        refuse(env, 'loading', sentences(say('loading#rail-sweep')), 'the BSP chunk has not landed');
+                        refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ 'the BSP chunk has not landed');
                         return { committed: false, validated: false };
                     }
                     drill.drillDiscOnTrimmedRail(mesh, face);
@@ -644,7 +644,7 @@ export function executeOffsetPlan(
                 if (!carved) {
                     refuse(env, 
                         'loading', sentences(say('loading#composer')),
-                        '(polyhedral bridge not ready)',
+                        /* internal */ '(polyhedral bridge not ready)',
                     );
                     return { committed: false, validated: false };
                 }
@@ -765,14 +765,14 @@ export function executeOffsetPlan(
                     env,
                     'through-void-wall',
                     sentences(say('through-void-wall', { through: 'outline' })),
-                    'A void\'s walls follow its authored size.',
+                    /* internal */ 'A void\'s walls follow its authored size.',
                 );
                 return { committed: false, validated: false };
             }
             if (RAIL_SWEEP_HELD) {
                 refuse(env, 
                     'not-in-build', sentences(say('not-in-build#rail-sweep')),
-                    'the Boolean sweep is held out of this build',
+                    /* internal */ 'the Boolean sweep is held out of this build',
                 );
                 return { committed: false, validated: false };
             }
@@ -780,8 +780,8 @@ export function executeOffsetPlan(
             if (!sweep) {
                 refuse(env, 
                     'loading',
-                    'That push is still loading. Try the offset again in a moment.',
-                    'the BSP chunk has not landed',
+                    sentences(say('loading#rail-sweep')),
+                    /* internal */ 'the BSP chunk has not landed',
                 );
                 return { committed: false, validated: false };
             }

@@ -88,9 +88,24 @@ function needlesToFlip(mesh: HalfEdgeMesh, near: Box3, width: number): HalfEdge[
  * @internal
  */
 export function flipNeedleTriangles(mesh: HalfEdgeMesh, near: Box3, width: number): HalfEdgeMesh | null {
-    const needles = needlesToFlip(mesh, near, width);
-    if (needles.length === 0) return null;
-    const copy = mesh.clone();
+    let copy: HalfEdgeMesh | null = null;
+    // Passes until no needle is left that a flip can take out: a fan of
+    // needles round one apex (an STL's slit filled by triangles 7e-7 to
+    // 3e-5 wide, Thingi10K 1505036) has a needle across each one's long
+    // side, so only its outermost flips in a pass. Each flip makes two
+    // triangles wider than `width`, so the needles only fall in number.
+    for (;;) {
+        const needles = needlesToFlip(copy ?? mesh, near, width);
+        if (needles.length === 0) return copy;
+        // A pass that will not flip keeps the passes before it.
+        const next = flipAll((copy ?? mesh).clone(), needles);
+        if (!next) return copy;
+        copy = next;
+    }
+}
+
+/** `copy` with each of `needles` (found on the mesh it was cloned from, read by id) flipped; `null` when one will not flip. */
+function flipAll(copy: HalfEdgeMesh, needles: readonly HalfEdge[]): HalfEdgeMesh | null {
     let made = 0;
     for (const n of needles) {
         const long = copy.halfEdges.get(n.id);

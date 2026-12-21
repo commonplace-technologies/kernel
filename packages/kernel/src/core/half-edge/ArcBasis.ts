@@ -86,7 +86,7 @@ export function normalizeArcBasis(arc: ArcCurve): ArcCurve {
     const rLen = r.length();
     if (rLen < ARC_FRAME_ZERO_LENGTH) {
         // refAxis ∥ normal: no replacement direction is implied.
-        throw new DegenerateArcBasis(`refAxis is parallel to normal (|perpendicular part| = ${rLen})`);
+        throw new DegenerateArcBasis(/* internal */ `refAxis is parallel to normal (|perpendicular part| = ${rLen})`);
     }
     r.divideScalar(rLen);
     // Ill-conditioned input (refAxis nearly parallel to normal): one

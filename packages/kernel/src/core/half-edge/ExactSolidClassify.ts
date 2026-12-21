@@ -526,7 +526,7 @@ export function shellClassifier(
     keepUncached = false,
 ): (point: Vector3) => SolidClassification {
     const faces = facesOf(mesh, opts);
-    if (faces.length === 0) return () => ({ kind: 'refused', reason: 'empty-shell', message: 'The shell has no faces.' });
+    if (faces.length === 0) return () => ({ kind: 'refused', reason: 'empty-shell', message: /* internal */ 'The shell has no faces.' });
     const read = readShell(faces, { faces: mesh.faces }, keepUncached);
     if (typeof read === 'string') return () => ({ kind: 'refused', reason: 'face-unresolved', message: read });
     const box = emptyBox();
@@ -550,7 +550,7 @@ export function shellClassifier(
         } catch (e) {
             return { kind: 'refused', reason: 'face-unresolved', message: e instanceof Error ? e.message : String(e) };
         }
-        return { kind: 'refused', reason: 'no-clean-ray', message: `Every one of the ${dirs.length} directions grazed the shell.` };
+        return { kind: 'refused', reason: 'no-clean-ray', message: /* internal */ `Every one of the ${dirs.length} directions grazed the shell.` };
     };
 }
 
@@ -896,7 +896,7 @@ export function interiorSamplePoint(
     if (typeof m === 'string') return { kind: 'refused', reason: 'face-unresolved', message: m };
     const box = searchBox(m);
     if (!box || !(box.x1 > box.x0) || !(box.y1 > box.y0)) {
-        return { kind: 'refused', reason: 'face-unresolved', message: 'The face region has no extent.' };
+        return { kind: 'refused', reason: 'face-unresolved', message: /* internal */ 'The face region has no extent.' };
     }
     const extent = boxDiag(m.bounds);
     const minClearance = opts.minClearance ?? TOLERANCES.solidClassifyRel * extent;
@@ -970,7 +970,7 @@ export function interiorSamplePoint(
             found = attempt(searchRegion(m.region, chords), bezChords);
         }
         if (!found || !(found.c > minClearance)) {
-            return { kind: 'refused', reason: 'no-interior', message: 'No point of the face is clear of its boundary.' };
+            return { kind: 'refused', reason: 'no-interior', message: /* internal */ 'No point of the face is clear of its boundary.' };
         }
         return { kind: 'sample', point: surfacePoint(m, found.w), at: found.w, space: m.space, clearance: found.c };
     } catch (e) {

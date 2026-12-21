@@ -343,7 +343,7 @@ export function requireDevelopedArcImpl(trim: SurfaceTrim): DevelopedArcImpl {
         throw new SurfaceTrimUnresolved(
             'evaluator-not-loaded',
             trim.hostFaceId,
-            'await loadDevelopedArcEvaluator()',
+            /* internal */ 'await loadDevelopedArcEvaluator()',
         );
     }
     return impl;
