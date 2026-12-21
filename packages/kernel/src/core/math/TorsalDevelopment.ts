@@ -269,10 +269,10 @@ export function developTorsal(input: TorsalRails, opts: { closed?: boolean } = {
     const probe: Vector3[] = [];
     for (let i = 0; i <= 16; i++) { probe.push(rails.a(i / 16), rails.b(i / 16)); }
     if (probe.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z))) {
-        return { ok: false, reason: 'degenerate', detail: 'a rail evaluates to a non-finite point' };
+        return { ok: false, reason: 'degenerate', detail: /* internal */ 'a rail evaluates to a non-finite point' };
     }
     const scale = scaleFor(probe);
-    if (!(scale > 0)) return { ok: false, reason: 'degenerate', detail: 'the rails have no extent' };
+    if (!(scale > 0)) return { ok: false, reason: 'degenerate', detail: /* internal */ 'the rails have no extent' };
     rails = sampledRails(input, Math.max(1, magnitudeFor(probe) / scale));
 
     // The tangent plane must exist along rail A: no collapsed ruling, no
@@ -286,7 +286,7 @@ export function developTorsal(input: TorsalRails, opts: { closed?: boolean } = {
         const u = i / 64;
         const l = local(rails, u);
         if (!(l.ell > scale * TORSAL_REL) || !(l.sin > TORSAL_REL)) {
-            return { ok: false, reason: 'degenerate', detail: `no tangent plane at u = ${u}` };
+            return { ok: false, reason: 'degenerate', detail: /* internal */ `no tangent plane at u = ${u}` };
         }
         const w = rails.b(u).sub(rails.a(u));
         const a1 = d1(rails.a, u, rails.h1), b1 = d1(rails.b, u, rails.h1);
@@ -299,10 +299,10 @@ export function developTorsal(input: TorsalRails, opts: { closed?: boolean } = {
         const vol = Math.abs(a1.dot(new Vector3().crossVectors(b1, w)));
         const norm = a1.length() * b1.length() * w.length();
         if (norm > 0 && vol / norm > TORSAL_TEST_REL) {
-            return { ok: false, reason: 'not-torsal', detail: `the surface is not developable near u = ${u} (residual ${vol / norm})` };
+            return { ok: false, reason: 'not-torsal', detail: /* internal */ `the surface is not developable near u = ${u} (residual ${vol / norm})` };
         }
         if (!(n0.dot(n1) > 0)) {
-            return { ok: false, reason: 'rulings-cross', detail: `the rulings meet between the rails near u = ${u}` };
+            return { ok: false, reason: 'rulings-cross', detail: /* internal */ `the rulings meet between the rails near u = ${u}` };
         }
         maxNormalCurvature = Math.max(maxNormalCurvature, normalCurvature(rails, u, 0), normalCurvature(rails, u, 1));
     }
@@ -318,7 +318,7 @@ export function developTorsal(input: TorsalRails, opts: { closed?: boolean } = {
         prev = next;
         if (err <= TORSAL_REL * scale) break;
         if (steps >= MAX_STEPS) {
-            return { ok: false, reason: 'no-convergence', detail: `table did not converge (err ${err})` };
+            return { ok: false, reason: 'no-convergence', detail: /* internal */ `table did not converge (err ${err})` };
         }
     }
 
@@ -732,13 +732,13 @@ export function checkTorsalDiscAdmissible(
         return { ok: false, reason: 'invalid-radius', detail: sentences(say('invalid-radius#radius-positive-length')) };
     }
     const exits = (detail: string) => ({ ok: false as const, reason: 'exits-host-face' as const, detail });
-    if (!Number.isFinite(uc) || !Number.isFinite(vc) || !(vc > 0 && vc < 1)) return exits('The center is not on the face.');
-    if (!dev.closed && !(uc > 0 && uc < 1)) return exits('The center is not on the face.');
+    if (!Number.isFinite(uc) || !Number.isFinite(vc) || !(vc > 0 && vc < 1)) return exits(sentences(say('exits-host-face#center-face')));
+    if (!dev.closed && !(uc > 0 && uc < 1)) return exits(sentences(say('exits-host-face#center-face')));
     const c = developTorsalPoint(dev, uc, vc);
     const [u0, u1] = dev.closed ? [uc - 1, uc + 1] : [0, 1];
     for (const v of [0, 1]) {
         if (!(distanceToDevelopedCurve(dev, c, v, u0, u1) > radius + margin)) {
-            return exits('The circle crosses the edge of the curved face.');
+            return exits(sentences(say('exits-host-face#crosses-edge')));
         }
     }
     if (dev.closed) {
@@ -757,7 +757,7 @@ export function checkTorsalDiscAdmissible(
             const abx = b.x - a.x, aby = b.y - a.y;
             const tt = Math.max(0, Math.min(1, ((c.x - a.x) * abx + (c.y - a.y) * aby) / (abx * abx + aby * aby)));
             const d = hypot2(c.x - a.x - tt * abx, c.y - a.y - tt * aby);
-            if (!(d > radius + margin)) return exits('The circle crosses the edge of the curved face.');
+            if (!(d > radius + margin)) return exits(sentences(say('exits-host-face#crosses-edge')));
         }
     }
     return { ok: true };

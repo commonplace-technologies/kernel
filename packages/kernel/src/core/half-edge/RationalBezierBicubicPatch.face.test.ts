@@ -514,7 +514,7 @@ describe('rational-bezier-bicubic-patch bounding box', () => {
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
 
-        const bb = mesh.getBoundingBox();
+        const bb = mesh.boundingBox();
         expect(bb).not.toBeNull();
         // The bounding box must enclose z = 5.
         expect(bb!.max.z).toBeGreaterThanOrEqual(5);

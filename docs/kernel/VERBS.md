@@ -43,12 +43,13 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   edge's belongs does not compile. A plain string is taken anywhere, so
   ids a host stored come back as they are.
 - **What became of a face.** `became.faces` has one line for each face
-  the step cut, merged, made or removed: the face's id, how (`kept`,
+  the step cut, merged, made, removed, moved or reshaped: the face's id, how (`kept`,
   `split`, `merged`, `made`, `removed`) and the ids, from before the step,
   it came from in `from`. A line across a box's top gives the top
   `kept` and the new part `split` from the top; erasing the line gives
-  the top `merged` from both. A face the step left alone or only moved
-  has no line. `became.halfEdges` does the same for half-edges: where a
+  the top `merged` from both. A face the step moved or reshaped under
+  its own id is `kept` too: the same face, with a new shape or place.
+  A face the step left alone has no line. `became.halfEdges` does the same for half-edges: where a
   line ends on an edge, that edge's two halves are `kept` and each gains
   a `split` piece. `became.bodies` does the same for bodies, the
   separate solids, sheets and wires in the model: a box drawn into an
@@ -60,8 +61,7 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
   `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
-  base). The earlier radian names (`sweep`, `startAngle`, …) are read
-  until 0.2.0.
+  base).
 - **Results.** Every verb resolves to a `VerbResult`: `ok`, `value`,
   `created`, `removed`, `became`, `notices`, or `ok: false` with `error.code` and a
   sentence in `error.message`, and the model unchanged
@@ -198,13 +198,13 @@ const cube = await draw.cuboid(model, {
 });
 // Round one edge of a solid: the edge nearest a ray.
 const edge = q.pickEdge([1, 15, 1], [0, 1, 0], 0.01)!.edgeId;
-await fillet(model, { edgeId: edge, radius: 0.2 });
+await fillet(model, { kind: 'edge', edgeId: edge, radius: 0.2 });
 
 // Erase a face, then fill the opening it left.
 const roof = q.pickFace([1, 21, 10], [0, 0, -1])!.faceId;
 const frame = q.face(roof)!.edgeIds;
 await erase(model, { entityIds: [roof] });
-await patch(model, { edgeIds: frame });
+await patch(model, { kind: 'frame', edgeIds: frame });
 ```
 
 `fillet` with `firstEdgeId`, `secondEdgeId` and `radius` rounds the corner

@@ -13,9 +13,9 @@ import { readStepBodies } from '../io/generated-import/stepBodies';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
-import { frameStateOf, kernelTessellation, loadTessellationDigest, type TessellationOptions } from './KernelTessellation';
+import { frameStateOf, kernelTessellation, loadTessellationDigest, type TessellationFrame, type TessellationOptions } from './KernelTessellation';
 import { setKernelJournal } from './KernelJournal';
-import { collectPointMarkPositions, selectedEdgeSegments } from './ViewportFill';
+import { collectPointMarkPositions, resolveHostPatchViewportFill, selectedEdgeSegments } from './ViewportFill';
 import { buildMonogonSolid, attachDecal } from './DevelopedArcTrim.testutil';
 import { buildWindowedBox } from './InscribedThroughCut.testutil';
 import { FRAMES as PRISM_FRAMES } from './ConcavePrismFixtures.testutil';
@@ -26,6 +26,10 @@ import { cylinderWall, surfaceAt } from '../bsp/TessellationGateway.hostPatch.te
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
 import { meshOf } from './ModelTable';
+import { forgetKeptDrawings } from './SamplerTape';
+import { hasRails } from './FaceSurface';
+import { surfaceStrip } from './FaceTessellator';
+import { displayDeviationRule, quantizedLinear } from './RenderDeviation';
 
 beforeAll(async () => {
     await loadTessellationDigest();
@@ -170,6 +174,30 @@ function incident(mesh: HalfEdgeMesh, vertexId: string): { faces: Set<string>; e
     return { faces, edges };
 }
 
+/**
+ * The faces and edges `after` draws differently from `before`. A moved
+ * corner twists a face; the core samples its rails more densely, and the
+ * faces across them take the same samples (no T-junction), so they are
+ * drawn anew too.
+ */
+function redrawn(before: TessellationFrame, after: TessellationFrame): { faces: Set<string>; edges: Set<string> } {
+    const same = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b.length && Array.from(a).every((x, i) => x === b[i]);
+    const facesBefore = new Map(before.faces.map((f) => [f.face.id, f.positions]));
+    const edgesBefore = new Map(before.edges.map((e) => [e.id, e.points]));
+    const faces = new Set(after.faces.filter((f) => !same(facesBefore.get(f.face.id) ?? [], f.positions)).map((f) => f.face.id));
+    const edges = new Set(after.edges.filter((e) => !same(edgesBefore.get(e.id) ?? [], e.points)).map((e) => e.id));
+    return { faces, edges };
+}
+
+/** The faces across an edge from one of `faces`. */
+function neighbors(mesh: HalfEdgeMesh, faces: ReadonlySet<string>): Set<string> {
+    const out = new Set(faces);
+    for (const id of faces) {
+        for (const he of mesh.getFaceHalfEdges(mesh.faces.get(id)!)) if (he.twin?.face) out.add(he.twin.face.id);
+    }
+    return out;
+}
+
 // Each case runs on a plain mesh (the content digest) and on a journaled
 // one (ADR-120 P4: kept on the journal's word, checked against the digest).
 describe.each([false, true])('an edit re-emits only what it touched (journal %s)', (journal) => {
@@ -189,18 +217,22 @@ describe.each([false, true])('an edit re-emits only what it touched (journal %s)
         second.edges.forEach((e, i) => expect(e).toBe(first.edges[i]));
     });
 
-    it('moving one corner re-emits its three faces and three edges', () => {
+    it('moving one corner re-emits its three faces and three edges, and what the face it twisted redrew', () => {
         const mesh = boxes(3);
         const t = kernelTessellation(mesh)!;
-        t.frame(PLAIN);
+        const before = t.frame(PLAIN);
         const v = [...mesh.vertices.values()][9];
         const { faces, edges } = incident(mesh, v.id);
         expect(faces.size).toBe(3);
         expect(edges.size).toBe(3);
         v.position.z += 0.25;
         const frame = t.frame(PLAIN);
-        expect(new Set(frame.reemittedFaces)).toEqual(faces);
-        expect(new Set(frame.reemittedEdges)).toEqual(edges);
+        const changed = redrawn(before, frame);
+        expect(new Set(frame.reemittedFaces)).toEqual(new Set([...faces, ...changed.faces]));
+        expect(new Set(frame.reemittedEdges)).toEqual(new Set([...edges, ...changed.edges]));
+        // Only the faces at the corner, and across an edge from them.
+        for (const id of frame.reemittedFaces) expect(neighbors(mesh, faces).has(id)).toBe(true);
+        expect(changed.faces.size).toBeGreaterThan(faces.size);
     });
 
     it('a recolored face is the only face re-emitted', () => {
@@ -266,7 +298,7 @@ describe('the journal reader (ADR-120 P4)', () => {
     beforeAll(() => { was = setKernelJournal(true); });
     afterAll(() => { setKernelJournal(was); });
 
-    it('a drag frame is read off the last frame: only the moved corner\'s faces and edges are re-emitted', () => {
+    it('a drag frame is read off the last frame: only the moved corner\'s faces and edges, and what they redrew, are re-emitted', () => {
         const mesh = boxes(40);
         const t = kernelTessellation(mesh)!;
         const first = t.frame(PLAIN);
@@ -275,11 +307,12 @@ describe('the journal reader (ADR-120 P4)', () => {
         const { faces, edges } = incident(mesh, v.id);
         v.position.z += 0.1;
         const frame = t.frame(PLAIN);
-        expect(new Set(frame.reemittedFaces)).toEqual(faces);
-        expect(new Set(frame.reemittedEdges)).toEqual(edges);
+        const changed = redrawn(first, frame);
+        expect(new Set(frame.reemittedFaces)).toEqual(new Set([...faces, ...changed.faces]));
+        expect(new Set(frame.reemittedEdges)).toEqual(new Set([...edges, ...changed.edges]));
         // Read by position: the index of the last frame was built.
         expect((frameStateOf(t) as { last: { index: unknown } }).last.index).not.toBeNull();
-        frame.faces.forEach((f, i) => { if (!faces.has(f.face.id)) expect(f).toBe(first.faces[i]); });
+        frame.faces.forEach((f, i) => { if (!frame.reemittedFaces.includes(f.face.id)) expect(f).toBe(first.faces[i]); });
     });
 
     it('throws when a record changed behind the journal', () => {
@@ -297,7 +330,7 @@ describe('the journal reader (ADR-120 P4)', () => {
 // keeps the core's fill while its journal reads no write, and builds it
 // afresh after one (plan 2026-11-24, slices T5–T8: the fill once ran the
 // core over the whole mesh on every frame). Without the journal it is
-// built every frame, as before.
+// built every frame, keeping each face it would draw the same.
 describe.each([false, true])('the core fill is kept while the mesh is unchanged (journal %s)', (journal) => {
     let was = false;
     beforeAll(() => { was = setKernelJournal(journal); });
@@ -305,18 +338,16 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
 
     it('a second frame keeps every record; a moved corner redraws the faces at it', async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ftc_11_asme1_rb.stp')));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const mesh = meshOf(read.bodies[0].model);
         const t = kernelTessellation(mesh)!;
         const first = t.frame(PLAIN);
         expect(first.reemittedFaces.length).toBe(mesh.faces.size);
+        // Without the journal the fill is built again, but every face of it
+        // is kept from the last (`SamplerTape`), so no record changes.
         const second = t.frame(PLAIN);
-        if (journal) {
-            expect(second.reemittedFaces).toEqual([]);
-            second.faces.forEach((f, i) => expect(f).toBe(first.faces[i]));
-        } else {
-            expect(second.reemittedFaces.length).toBe(mesh.faces.size);
-        }
+        expect(second.reemittedFaces).toEqual([]);
+        second.faces.forEach((f, i) => expect(f).toBe(first.faces[i]));
         const he = [...mesh.halfEdges.values()].find((h) => h.face)!;
         const v = he.vertex;
         const faces = new Set([...mesh.halfEdges.values()].filter((h) => h.vertex === v && h.face).map((h) => h.face!.id));
@@ -326,4 +357,102 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
         const at = (fr: typeof first, id: string) => Array.from(fr.faces.find((f) => f.face.id === id)!.positions);
         expect([...faces].some((id) => at(third, id).join() !== at(first, id).join())).toBe(true);
     }, 120_000);
+
+    it('after an edit, redraws only the faces it reached, and draws them as a fresh fill would', async () => {
+        const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ftc_11_asme1_rb.stp')));
+        if (!read.ok) throw new Error(read.message);
+        const mesh = meshOf(read.bodies[0].model);
+        const t = kernelTessellation(mesh)!;
+        t.frame(PLAIN);
+        // A color: the one face's record, no other.
+        const painted = [...mesh.faces.values()][0];
+        painted.color = '#c04020';
+        const colored = t.frame(PLAIN);
+        if (journal) expect(colored.reemittedFaces).toEqual([painted.id]);
+        // A moved corner on a curved face: the faces at it and across its
+        // rims, drawn point for point as a fill built from nothing draws them.
+        const he = [...mesh.halfEdges.values()].find((h) => h.face && h.face.surface.kind !== 'planar' && h.curve.type !== 'line')!;
+        he.vertex.position.z += 1e-3;
+        const moved = t.frame(PLAIN);
+        if (journal) expect(moved.reemittedFaces.length).toBeLessThan(mesh.faces.size);
+        forgetKeptDrawings();
+        const fresh = kernelTessellation(mesh)!.frame(PLAIN);
+        const byId = (fr: typeof fresh) => new Map(fr.faces.map((f) => [f.face.id, Array.from(f.positions).join()]));
+        expect(byId(moved)).toEqual(byId(fresh));
+    }, 120_000);
 });
+
+// Plan 2026-11-24 T5: on a mesh drawn from the tessellation core (an
+// imported part), its ruled strips come from the core too, cell for cell
+// as the viewport's own strip drew them, and keep their curvature ramp.
+describe('ruled strips drawn from the core', () => {
+    it('match the strip the viewport drew, with its curvature layout', async () => {
+        const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ctc_01_asme1_rd.stp')));
+        if (!read.ok) throw new Error(read.message);
+        let strips = 0;
+        for (const { model } of read.bodies) {
+            const mesh = meshOf(model);
+            const fill = resolveHostPatchViewportFill(mesh).fill;
+            const frame = kernelTessellation(mesh)!.frame({ ...PLAIN, curvature: true });
+            for (const rec of frame.faces) {
+                const face = mesh.faces.get(rec.face.id)!;
+                if (face.innerLoops.length > 0 || !hasRails(face.surface)) continue;
+                const own = surfaceStrip(mesh, face, displayDeviationRule(quantizedLinear(undefined)));
+                if (!own || own.kind !== 'ruled') continue;
+                expect(fill?.faces.get(face.id)?.ruling).toBeDefined();
+                strips++;
+                expect(rec.triangleVertexCount).toBe(own.strip.triangleVertexCount);
+                for (let i = 0; i < own.strip.positions.length; i++) {
+                    expect(rec.positions[i]).toBeCloseTo(own.strip.positions[i], 6);
+                    expect(rec.normals[i]).toBeCloseTo(own.strip.normals[i], 6);
+                }
+                const rows = own.strip.rows ? own.strip.rows.length - 1 : 1;
+                expect(rec.rulingKFull).toBeDefined();
+                expect((rec as { rulingQuadCount?: number }).rulingQuadCount).toBe(own.strip.triangleVertexCount / (6 * rows));
+            }
+        }
+        expect(strips).toBeGreaterThan(40);
+    }, 120_000);
+});
+
+
+// Plan 2026-11-24 T8 (slice 7): every mesh is drawn from the tessellation
+// core, a flat one too. After an edit only the faces it reached are drawn
+// again; every other face keeps its drawing, the same object.
+describe('every mesh drawn from the core', () => {
+    let was = false;
+    beforeAll(() => { was = setKernelJournal(true); });
+    afterAll(() => { setKernelJournal(was); });
+
+    it('a box of flat faces: every face from the core, two triangles each', () => {
+        const mesh = boxes(2);
+        const fill = resolveHostPatchViewportFill(mesh).fill!;
+        expect(fill.faces.size).toBe(12);
+        const frame = kernelTessellation(mesh)!.frame(PLAIN);
+        expect(frame.faces.reduce((n, f) => n + f.triangleVertexCount / 3, 0)).toBe(24);
+    });
+
+    it('a moved corner redraws the faces it reached, as a fresh fill draws them, and keeps the rest', () => {
+        const mesh = boxes(20);
+        const t = kernelTessellation(mesh)!;
+        const first = t.frame(PLAIN);
+        const v = [...mesh.vertices.values()][41];
+        const { faces } = incident(mesh, v.id);
+        v.position.z += 0.25;
+        const moved = t.frame(PLAIN);
+        const reached = neighbors(mesh, faces);
+        for (const id of moved.reemittedFaces) expect(reached.has(id)).toBe(true);
+        moved.faces.forEach((f, i) => { if (!reached.has(f.face.id)) expect(f).toBe(first.faces[i]); });
+        forgetKeptDrawings();
+        const fresh = kernelTessellation(boxesLike(mesh))!.frame(PLAIN);
+        const byId = (fr: TessellationFrame) => new Map(fr.faces.map((f) => [f.face.id, Array.from(f.positions).join()]));
+        expect(byId(moved)).toEqual(byId(fresh));
+    });
+});
+
+/** A copy of `mesh` (same ids), drawn by a tessellation of its own. */
+function boxesLike(mesh: HalfEdgeMesh): HalfEdgeMesh {
+    const copy = new HalfEdgeMesh();
+    copy.fromJSON(mesh.toJSON());
+    return copy;
+}

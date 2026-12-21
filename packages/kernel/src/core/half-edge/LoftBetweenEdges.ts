@@ -167,8 +167,20 @@ export function loftBetweenEdges(mesh: HalfEdgeMesh, railAEdge: HalfEdge, railBE
         if (!copyA || !copyB) { drop(); return null; }
         const face = loftBetweenEdges(mesh, copyA, copyB, true);
         if (!face) { drop(); return null; }
-        if (copyA !== railAEdge) ops.addEdgeUse(mesh, railAEdge, copyA);
-        if (copyB !== railBEdge) ops.addEdgeUse(mesh, railBEdge, copyB);
+        // A skin that folds over along a rail's edge (its rulings turn
+        // tangent to the edge and cross) leaves the edge on the other side
+        // past the fold, where no order of the edge's ring holds. It keeps
+        // its own copy of that edge, lying on it and not joined: a separate
+        // sheet there, as a self-crossing skin is kept (ADR-108 Layer 4).
+        const join = (edge: HalfEdge, copy: HalfEdge): void => {
+            try {
+                ops.addEdgeUse(mesh, edge, copy);
+            } catch (e) {
+                if ((e as { reason?: string }).reason !== 'folds-over') throw e;
+            }
+        };
+        if (copyA !== railAEdge) join(railAEdge, copyA);
+        if (copyB !== railBEdge) join(railBEdge, copyB);
         if (along1 && copyA.next) ops.addEdgeUse(mesh, along1, copyA.next);
         if (along0 && copyB.next) ops.addEdgeUse(mesh, along0, copyB.next);
         // Each use went into its ring by the angle read at its own edge.

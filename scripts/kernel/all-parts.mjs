@@ -14,7 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { isMember, isStepMember, memberFiles, resolveImport } from '../../eslint-rules/kernel-package.mjs';
+import { isMember, isStepMember, memberFiles, resolveImport } from './packages.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const ALL_PARTS = 'packages/kernel/src/kernel/allParts.ts';

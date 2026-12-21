@@ -189,6 +189,12 @@ export function makeArcEdgeWithCrossings(
     for (const hit of intersections) {
         if (hit.vertex === v1 || hit.vertex === v2) continue;
         if (hit.tCutter < TOL_T || hit.tCutter > 1 - TOL_T) continue;
+        // A crossing of the foot of faces standing on the arc's plane (a
+        // wall's base lying on the ground) splits the foot, and the arc
+        // passes it, as a straight draw passes it: chained through it, a
+        // face the arc divides was threaded round the wall (tool soak seed
+        // 23, 2026-12-20).
+        if (onFootOnly(mesh, hit.vertex, arc)) continue;
         const last = chain[chain.length - 1];
         if (last.vertex === hit.vertex) continue;
         const t = arcParameterOfVertex(arc, hit.vertex, hit.tCutter);
@@ -257,6 +263,32 @@ export function makeArcEdgeWithCrossings(
             ?? mesh.makeArcEdge(chain[i - 1].vertex, chain[i].vertex, sub, false, allowDigon);
     }
     return segments;
+}
+
+/**
+ * Whether `v` is a point of the foot of faces standing on `arc`'s plane,
+ * and nothing else: every edge at `v` has a face, none of those faces lies
+ * in the plane, and two of the edges run in it (the foot through `v`). A
+ * crossing there splits the foot and the arc passes it, as a straight
+ * draw passes a crossing on no face its ends share
+ * (`crossingsOnSharedFace`). The faces of the plane the arc divides then
+ * meet only the plane's own edges, and the foot lies on them as it lay on
+ * the face before.
+ */
+function onFootOnly(mesh: HalfEdgeMesh, v: Vertex, arc: ArcCurve): boolean {
+    const ring = collectVertexFans(v, mesh.loopWalkBound(), 'makeArcEdgeWithCrossings/foot').flat();
+    if (ring.length === 0) return false;
+    const n = arc.normal.clone().normalize();
+    const band = planarityBand(scaleFor([arc.center, v.position]), getPlanarityRel());
+    const inPlane = (p: Vector3): boolean => Math.abs(p.clone().sub(arc.center).dot(n)) <= band;
+    let alongFoot = 0;
+    for (const h of ring) {
+        const faces = [h.face, h.twin?.face ?? null].filter((f): f is Face => f !== null);
+        if (faces.length === 0) return false;
+        if (faces.some((f) => mesh.getFaceVertices(f).every((w) => inPlane(w.position)))) return false;
+        if (h.curve.type === 'line' && inPlane(h.vertex.position)) alongFoot++;
+    }
+    return alongFoot >= 2;
 }
 
 /**
@@ -501,7 +533,7 @@ function makeFreeformEdge(
         const runs = (a: Vector3, b: Vector3): boolean =>
             a.distanceTo(v1.position) <= band0 && b.distanceTo(v2.position) <= band0;
         if (!runs(c0, cn) && !runs(cn, c0)) {
-            refuse('the curve does not run between the two points it was given; its ends must be those points.');
+            refuse(/* internal */ 'the curve does not run between the two points it was given; its ends must be those points.');
         }
         detach = true;
         const probe = { id: 'probe', vertex: v2, twin: null, next: null, prev: null, face: null, curve } as unknown as HalfEdge;

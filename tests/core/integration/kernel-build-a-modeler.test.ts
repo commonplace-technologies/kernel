@@ -32,7 +32,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
 
         // 2. Run a verb.
         const box = await draw.cuboid(model, {
-            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
         expect(box.ok).toBe(true);
@@ -96,14 +96,14 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         await loadKernel();
         const model = new Model();
         await draw.cuboid(model, {
-            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
         const q = query(model);
         const hit = q.pickFace([1, 1, 10], [0, 0, -1])!;
         const start = JSON.stringify(saveModel(model));
 
-        const drag = { ids: [hit.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
+        const drag = { entityIds: [hit.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
         const plan = planTransform(model, drag);
         if (!('preview' in plan)) throw new Error(plan.message);
         expect(JSON.stringify(saveModel(model))).toBe(start);
@@ -124,13 +124,13 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
     it('erases what was picked: one undo step, naming what it removed (step 5, ERASE.md)', async () => {
         const model = new Model();
         await draw.cuboid(model, {
-            base: { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
+            base: { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] },
             height: 2.5,
         });
         const hit = query(model).pickFace([1, 1, 10], [0, 0, -1])!;
         const start = JSON.stringify(saveModel(model));
 
-        const erased = await erase(model, { ids: [hit.faceId] });
+        const erased = await erase(model, { entityIds: [hit.faceId] });
         expect(erased.ok).toBe(true);
         expect(erased.removed.faces).toEqual([hit.faceId]);
         expect(query(model).counts().faceCount).toBe(5);

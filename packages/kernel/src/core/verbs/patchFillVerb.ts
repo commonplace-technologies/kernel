@@ -40,7 +40,7 @@ import { say, sentences } from '../messages/say';
  * @internal
  */
 export const patchFillParams = z.object({
-    kind: z.literal('frame').optional().describe('Which form of `patch`: `frame`, fill the opening edges frame. Inferred from the fields when left out; required from 0.2.0.'),
+    kind: z.literal('frame').describe('Which form of `patch`: `frame`, fill the opening edges frame.'),
     edgeIds: z
         .array(z.string().min(1))
         .length(4)
@@ -290,7 +290,7 @@ function patchStep(commandManager: CommandExecutor, mesh: HalfEdgeMesh, start: H
             throw new VerbOperandError(say(r));
         }
         made.value = r;
-    }, 'Patch');
+    }, sentences(say('step.patch')));
     const committed = commandManager.execute(command) && !!made.value && mesh.faces.has(made.value.faceId);
     return committed ? { committed, value: made.value } : { committed: false, refusal: made.refusal ?? 'not-a-frame' };
 }
@@ -427,10 +427,10 @@ export function patchFill(ctx: MeshVerbContext, params: PatchFillParams, run?: V
     try {
         mesh = activeMesh(ctx);
     } catch (error) {
-        return runVerb(ctx, { name: 'Patch', codes: PATCH_CODES, body: (): { committed: boolean; value?: PatchFillValue } => { throw error; } }, run);
+        return runVerb(ctx, { name: sentences(say('step.patch')), codes: PATCH_CODES, body: (): { committed: boolean; value?: PatchFillValue } => { throw error; } }, run);
     }
     return runMeshVerb(ctx, {
-        name: 'Patch',
+        name: sentences(say('step.patch')),
         codes: PATCH_CODES,
         mesh,
         check: () => {

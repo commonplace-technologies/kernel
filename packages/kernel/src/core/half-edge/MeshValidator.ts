@@ -5,9 +5,7 @@ import { isMeshClosed } from './MeshClosure';
 export { isMeshClosed };
 import type { HalfEdgeMesh, HalfEdge, Vertex, Face } from './HalfEdgeMesh';
 import { countConnectedComponents } from './MeshComponents';
-import {
-    isRuledSurface, isDevelopableBezier, isTangentDevelopable, isRationalBezierBicubicPatchFace, isNurbsSurfaceBicubicFace, faceSurfaceToMathSurface, hasRails,
-} from './FaceSurface';
+import { isRuledSurface, isDevelopableBezier, isTangentDevelopable, isRationalBezierBicubicPatchFace, isNurbsSurfaceBicubicFace, faceSurfaceToMathSurface, hasRails } from './FaceSurface';
 import {
     isArc,
     isArcBasisOrthonormal,
@@ -32,9 +30,7 @@ import { checkPatchIntersectionEdges } from './PatchIntersectionCore';
 import { checkSurfaceIntersectionEdges } from './SurfaceIntersectionCore';
 import { checkRowEdges } from './RowEdge';
 import { checkGluedSeams } from './GluedSeamRule';
-import {
-    collectVertexFans, loadRadialRing, meshStoresRadialRing, radialEdgeOpsOrNull, radialRingImplOrNull,
-} from './RadialRingCore';
+import { collectVertexFans, loadRadialRing, meshStoresRadialRing, radialEdgeOpsOrNull, radialRingImplOrNull } from './RadialRingCore';
 import { classifyRuling, RULE7C_PARAMS, rulingLengthTolerance } from '../analysis/RulingClassifier';
 import { Vector3 } from '../math/linear';
 import { getCollinearOverlap, getSegmentIntersection, segmentPairWeld } from '../math/MathUtils';
@@ -62,6 +58,7 @@ import { effectiveHoleCount, meshEffectiveHoleCount } from './FaceRegion';
 import { everyHalfEdgeTwoFaced, firstOpenBoundary } from './ValidatorRuleScope';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
+import { facesMeetImplOrNull } from './FacesMeetCore';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { FACE_PLANARITY, LOOP_BOX_PAD_REL, RULED_SCALE_RATIO_TOLERANCE, ZERO_LENGTH } from '../math/tolerances/halfEdge';
 import { surfaceTrimHostScale } from './MeshSurfaceTrimEdges';
@@ -237,6 +234,7 @@ function vertexRingSound(mesh: HalfEdgeMesh): boolean {
  *   default; pass `false` to skip it. Lazy like rule 32: until it has
  *   loaded it reports nothing.
  * @param opts.checkFlatOverlap - Optional. Rule 36c, OFF by default: see `CoincidentFaces.ts`.
+ * @param opts.checkFacesMeet - Optional. Rule 45, OFF by default: see `FacesMeet.ts` (lazy: await `loadFacesMeet` first).
  * @param opts.inferClosedSolid - Optional, default `true`: a mesh with a
  *   face on both sides of every half-edge is counted as a closed solid by
  *   rule 14 when `expectClosed` is omitted. `false` for a view that is
@@ -268,7 +266,7 @@ export function validateMesh(
         checkVertexFans?: boolean;
         checkPinchedLoops?: boolean;
         checkCoincidentFaces?: boolean;
-        checkFlatOverlap?: boolean;
+        checkFlatOverlap?: boolean; checkFacesMeet?: boolean; // Rules 36c and 45, both opt-in.
         checkFoldedBack?: boolean; // Rule 43 (`FoldedBackLoop.ts`): on unless false, or checkZeroArea is false and this unset.
         inferClosedSolid?: boolean;
         eulerCounts?: (counts: EulerPoincareCounts) => void;
@@ -679,15 +677,15 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
             for (const h of mesh.halfEdges.values()) {
                 if (!h.twin) continue; // rule 1 reports
                 const r = h.rotationNext;
-                if (!r) { flag(h, 'no successor'); continue; }
-                if (mesh.halfEdges.get(r.id) !== r) { flag(h, `successor ${r.id} is not in the mesh`); continue; }
-                if (!r.twin || r.twin.vertex !== h.twin.vertex) { flag(h, `successor ${r.id} leaves another vertex`); continue; }
+                if (!r) { flag(h, /* internal */ 'no successor'); continue; }
+                if (mesh.halfEdges.get(r.id) !== r) { flag(h, /* internal */ `successor ${r.id} is not in the mesh`); continue; }
+                if (!r.twin || r.twin.vertex !== h.twin.vertex) { flag(h, /* internal */ `successor ${r.id} leaves another vertex`); continue; }
                 ledTo.set(r, (ledTo.get(r) ?? 0) + 1);
             }
             for (const h of mesh.halfEdges.values()) {
                 if (!h.twin) continue;
                 const n = ledTo.get(h) ?? 0;
-                if (n !== 1) flag(h, `the successor of ${n} half-edges`);
+                if (n !== 1) flag(h, /* internal */ `the successor of ${n} half-edges`);
             }
             if (notRing > 0) {
                 errors.push(
@@ -2373,6 +2371,8 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
         if (coincident) errors.push(...coincident.checkCoincidentFaces(mesh, { flatOverlap: opts?.checkFlatOverlap ?? false }));
     }
 
+    // 45. Faces that share no edge do not meet (`FacesMeet.ts`; opt-in, lazy).
+    if (opts?.checkFacesMeet) errors.push(...(facesMeetImplOrNull()?.checkFacesMeet(mesh) ?? []));
 }
 
 /**

@@ -30,7 +30,7 @@ describe('flat quad strip', () => {
                 return [p.x, p.y, p.z];
             };
             await draw.cuboid(meshVerbContext(mesh), {
-                base: { shape: 'rectangle', corners: [at(0, 0), at(2, 0), at(2, 1), at(0, 1)] },
+                base: { kind: 'rectangle', corners: [at(0, 0), at(2, 0), at(2, 1), at(0, 1)] },
                 height: 1.5 * f.k,
             });
             const faces = [...mesh.faces.values()];

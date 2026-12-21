@@ -20,6 +20,7 @@ import { StepUnsupported, vec, type Frame, type StepGeometry } from './stepGeome
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { STEP_SPHERE_POLE_NEAR_REL, STEP_TRIM_SAMPLES } from '../../../math/tolerances/io';
 import { hypot2 } from '../../../math/hypot';
+import { say, sentences } from '../../../messages/say';
 
 const QUARTER = Math.PI / 2;
 const TWO_PI = 2 * Math.PI;
@@ -222,7 +223,7 @@ export function revolvedSurface(g: StepGeometry, e: StepEntity, radiansPer: numb
             return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'line', r0: len(2), slope: 0 });
         case 'CONICAL_SURFACE': {
             const angle = g.num(e.args[3]) * radiansPer;
-            if (!(Math.abs(angle) < QUARTER)) throw new StepUnsupported(e.type, `a semi-angle of ${angle} rad`);
+            if (!(Math.abs(angle) < QUARTER)) throw new StepUnsupported(e.type, sentences(say('step-why.semi-angle', { degrees: angle * 180 / Math.PI })));
             return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'line', r0: len(2), slope: Math.tan(angle) });
         }
         case 'SPHERICAL_SURFACE':
@@ -231,7 +232,7 @@ export function revolvedSurface(g: StepGeometry, e: StepEntity, radiansPer: numb
             const R = len(2), r = len(3);
             // A spindle torus (its tube crossing its axis, R < r) is read as any: its faces lie where the tube's
             // circle is on the axis's near side; only one with no ring at all is not a torus.
-            if (!(R > 0)) throw new StepUnsupported(e.type, 'a torus with no ring radius');
+            if (!(R > 0)) throw new StepUnsupported(e.type, sentences(say('step-why.torus-no-ring-radius')));
             return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'circle', rc: R, a: r });
         }
         default:

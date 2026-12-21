@@ -63,7 +63,7 @@ export async function documentStep(bytes: Uint8Array, read: Read): Promise<StepO
     // Nothing missing.
     const inText = numbersInText(new TextDecoder().decode(bytes));
     const missing = [...inText].filter((n) => !doc.entity(n));
-    const extra = doc.size - (inText.size - missing.length);
+    const extra = doc.entityCount - (inText.size - missing.length);
     if (missing.length) problems.push(`${missing.length} entities missing (first #${missing[0]})`);
     if (extra) problems.push(`${extra} entities the text does not number`);
     if (!doc.header.schemas.length) problems.push('no header schema');
@@ -74,15 +74,15 @@ export async function documentStep(bytes: Uint8Array, read: Read): Promise<StepO
     let differ = 0, first = 0, count = 0, failed = '';
     for (let at = 0; at < lines.length && !failed; at += ROUND_TRIP_CHUNK) {
         const again = await readIfcDocument(new TextEncoder().encode(`${head}${lines.slice(at, at + ROUND_TRIP_CHUNK).join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`));
-        if (!again.ok) { failed = again.message; break; }
+        if (!again.ok) { failed = again.error.message; break; }
         if (at === 0 && JSON.stringify(again.document.header.entries) !== JSON.stringify(doc.header.entries)) problems.push('written back, the header differs');
-        count += again.document.size;
+        count += again.document.entityCount;
         for (const id of again.document.ids()) {
             if (JSON.stringify(again.document.entity(id)) !== JSON.stringify(doc.entity(id))) { differ++; first ||= id; }
         }
     }
     if (failed) problems.push(`written back, it does not read: ${failed}`);
-    else if (count !== doc.size) problems.push(`written back, ${count} entities for ${doc.size}`);
+    else if (count !== doc.entityCount) problems.push(`written back, ${count} entities for ${doc.entityCount}`);
     if (differ) problems.push(`written back, ${differ} entities differ (first #${first})`);
     // Every element accounted for.
     const skipped = new Set(Object.keys(read.stats.skipped).map((c) => c.toUpperCase()));
@@ -102,7 +102,7 @@ export async function documentStep(bytes: Uint8Array, read: Read): Promise<StepO
     const bare = read.elements.filter((e) => !e.bodies.length);
     const unexplained = bare.filter((e) => !e.refused.length);
     if (unexplained.length) problems.push(`${unexplained.length} elements with no body and no reason (first #${unexplained[0].entity})`);
-    const detail = `${doc.size} entities, written back alike; ${read.elements.length} elements, ${bare.length} with no body`;
+    const detail = `${doc.entityCount} entities, written back alike; ${read.elements.length} elements, ${bare.length} with no body`;
     return problems.length ? { status: 'wrong', detail: `${problems.join('; ')} (${detail})` } : { status: 'ok', detail };
 }
 

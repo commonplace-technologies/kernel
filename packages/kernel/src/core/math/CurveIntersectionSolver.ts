@@ -59,7 +59,7 @@ import {
 import { PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis';
 import { DISTINCT_ROOT_PARAM, FIRST_FLATNESS_REL, NEWTON_FD_STEP, PARAM_STEP_STALL, ROUNDING_ZERO } from './tolerances/math';
 import { CENTRAL_DIFF_STEP } from './tolerances/shared';
-import { findOverlaps, mergeContactRuns, projectOnto, togetherBeside } from './CurveOverlapSearch';
+import { findOverlaps, mergeContactRuns, oneTouch, projectOnto, sameCrossings, togetherBeside, touchReach } from './CurveOverlapSearch';
 import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
@@ -899,7 +899,7 @@ function isClosedBand(host: Face): boolean {
  */
 function hostSurfacePoint(host: Face, closed: boolean, u: number, v: number): Vector3 {
     const s = host.surface;
-    if (!hasRails(s)) throw new SurfaceTrimUnresolved('host-has-no-rails', host.id, 'no rails');
+    if (!hasRails(s)) throw new SurfaceTrimUnresolved('host-has-no-rails', host.id, /* internal */ 'no rails');
     const uu = closed ? u - Math.floor(u) : u;
     const a = sampleHalfEdgeAtParameters(s.railA, [uu])[0];
     const b = sampleHalfEdgeAtParameters(s.railB, [1 - uu])[0];
@@ -1293,7 +1293,8 @@ function solveAtResolution(
     tol: number,
     overlaps: readonly CurveOverlap[],
     extraSeeds: ReadonlyArray<{ s: number; t: number }>,
-    maxPairs = MAX_PAIRS,
+    maxPairs: number,
+    reach: number,
 ): CurveCrossing[] | null | 'misses' {
     const stack: Array<[Piece, Piece]> = [];
     for (const p of A.pieces()) for (const q of B.pieces()) stack.push([p, q]);
@@ -1342,13 +1343,7 @@ function solveAtResolution(
             gap: r.gap,
         });
     }
-    return mergeContactRuns((t) => A.at(t), (t) => B.at(t), dedupeCrossings(roots, tol), tol);
-}
-
-/** Two resolutions agree: the same number of crossings, pairwise within `tol`, with the same flags. */
-function sameCrossings(p: readonly CurveCrossing[], q: readonly CurveCrossing[], tol: number): boolean {
-    if (p.length !== q.length) return false;
-    return p.every((c) => q.some((d) => d.point.distanceTo(c.point) <= tol && d.tangent === c.tangent));
+    return mergeContactRuns((t) => A.at(t), (t) => B.at(t), dedupeCrossings(roots, tol), tol, { A, B, reach });
 }
 
 /** The pair budget of a first solve beside a contact where the curves lie together. */
@@ -1370,15 +1365,16 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
     if (!boxesMeet(boxA, boxB, tol)) return none;
     const all = unionBox([boxA, boxB]);
     const extent = all.max.clone().sub(all.min).length();
+    const contactReach = touchReach(tol, extent), together = (c: CurveCrossing, d: CurveCrossing) => oneTouch(A, B, c, d, tol, contactReach);
     const settle = (overlaps: CurveOverlap[], contacts: ReadonlyArray<{ s: number; t: number }>, maxPairs = MAX_PAIRS): CurveIntersectionResult | null => {
         let eps = Math.max(FIRST_FLATNESS_REL * extent, tol);
         let previous: CurveCrossing[] | null = null;
         for (let level = 0; level < MAX_LEVELS; level++) {
-            const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts, maxPairs);
+            const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts, maxPairs, contactReach);
             // A curve read off its chords that often has no crossings to settle at a finer resolution.
             if (roots === 'misses') return unsupported('unresolved-topology');
             if (!roots) break;
-            if (previous && sameCrossings(previous, roots, tol)) {
+            if (previous && sameCrossings(previous, roots, tol, together)) {
                 return { kind: 'ok', method: 'subdivision', crossings: roots, overlaps };
             }
             previous = roots;

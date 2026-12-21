@@ -21,7 +21,8 @@
  * shape; a coefficient a_i of t^i becomes the IFC term
  * A_i = L·|a_i|^(−1/(i+1))·sign(a_i).
  */
-import { CivilRefusal, finite } from './refusal';
+import { civilRefusal, finite } from './refusal';
+import { say } from '../messages/say';
 import { makeParent } from './parent';
 import { makeSegment, type CurveSegmentSpec, type Segment } from './segment';
 import type { Point2 } from '../analysis/Unfolding';
@@ -86,23 +87,24 @@ const A = (L: number, a: number, n: number): number | null => (a === 0 ? null : 
  */
 export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: CantAngles): CurveSegmentSpec[] {
     const L = finite(h.length, 'length', i);
-    if (!(L >= 0)) throw new CivilRefusal('bad-input', 'a negative length', i);
+    if (!(L >= 0)) throw civilRefusal('bad-input', say('civil.negative-length', { segment: i }), i);
     const r0 = radius(h.startRadius, 'startRadius', i), r1 = radius(h.endRadius, 'endRadius', i);
     const dir = finite(h.startDirection, 'startDirection', i);
-    const start: Point2 = [finite(h.start?.[0], 'start east', i), finite(h.start?.[1], 'start north', i)];
+    const start: Point2 = [finite(h.start?.[0], 'start[0]', i), finite(h.start?.[1], 'start[1]', i)];
     const placement = { location: start, direction: dir };
     const k0L = r0 === 0 ? 0 : L / r0;
     const f = (r1 === 0 ? 0 : L / r1) - k0L;
     const zero = { kind: 'length' as const, length: 0 };
     // A clothoid or a cubic parabola with one radius at both ends has no
-    // transition to make (the cubic's mapping below would otherwise read a
-    // curve of one radius as a straight leading into it).
-    if ((h.kind === 'CLOTHOID' && f === 0) || (h.kind === 'CUBIC' && r0 === r1 && r0 !== 0)) throw new CivilRefusal('bad-input', 'a transition whose radius does not change', i);
+    // transition to make: it is read as the arc (or straight) it must be,
+    // and the alignment's ledger says so (`transitionReadAs`).
+    const readAs = transitionReadAs(h);
+    if (readAs) return horizontalCurveSegments({ ...h, kind: readAs }, i, cant);
     switch (h.kind) {
         case 'LINE':
             return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'line', point: [0, 0], direction: [1, 0] } }];
         case 'CIRCULARARC':
-            if (r0 === 0) throw new CivilRefusal('bad-input', 'a circular arc with no radius', i);
+            if (r0 === 0) throw civilRefusal('bad-input', say('civil.arc-no-radius', { segment: i }), i);
             return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L * Math.sign(r0) }, parentCurve: { kind: 'circle', radius: Math.abs(r0) } }];
         case 'CLOTHOID': {
             const a = (L / Math.sqrt(Math.abs(f))) * Math.sign(f);
@@ -162,8 +164,24 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
             return [{ placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L }, parentCurve: { kind: 'polynomialSpiral', terms: a.map((ai, n) => A(L, ai, n + 1)) } }];
         }
         default:
-            throw new CivilRefusal('unknown-kind', `horizontal segment kind ${(h as { kind: string }).kind}`, i);
+            throw civilRefusal('unknown-kind', say('civil.unknown-kind', { part: 'horizontal', segment: i, kind: (h as { kind: string }).kind }), i);
     }
+}
+
+/**
+ * What a transition with one radius at both ends is read as: a clothoid's
+ * curvature changes linearly with its length and a cubic parabola's with
+ * x, so neither holds one radius over a length. Such a segment is read as
+ * a circular arc of that radius, or a straight where both radii are
+ * infinite; `null` for any other segment.
+ *
+ * @internal
+ */
+export function transitionReadAs(h: HorizontalSegment): 'CIRCULARARC' | 'LINE' | null {
+    if (h.kind !== 'CLOTHOID' && h.kind !== 'CUBIC') return null;
+    const r0 = h.startRadius ?? 0, r1 = h.endRadius ?? 0;
+    if (r0 !== r1) return null;
+    return r0 === 0 ? 'LINE' : 'CIRCULARARC';
 }
 
 /**

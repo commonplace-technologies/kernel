@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { resolveImport } from '../../../../../eslint-rules/kernel-package.mjs';
+import { resolveImport } from '../../../../../scripts/kernel/packages.mjs';
 import { GENERAL_REFUSALS } from '../verbs/VerbCore';
 import { formatMessage, MessageSyntaxError, messageVariables } from './MessageFormat';
 import { MESSAGES_EN } from './messagesEn';
@@ -130,9 +130,11 @@ describe('the English catalog stays off first paint', () => {
         return specs.map((s) => resolveImport(repoRoot, file, s).file).filter((f): f is string => typeof f === 'string' && f.startsWith('packages/'));
     };
 
-    it('HalfEdgeMesh does not import the catalog, however indirectly', () => {
+    // FaceKindEditRequest: a host's store imports it for the face-kind
+    // dialog's types and labels, so it sits on first paint too.
+    it.each(['HalfEdgeMesh', 'FaceKindEditRequest'])('%s does not import the catalog, however indirectly', (name) => {
         const seen = new Set<string>();
-        const stack = ['packages/kernel/src/core/half-edge/HalfEdgeMesh.ts'];
+        const stack = [`packages/kernel/src/core/half-edge/${name}.ts`];
         while (stack.length > 0) {
             const file = stack.pop()!;
             if (seen.has(file)) continue;

@@ -27,9 +27,17 @@ import { OFFSET_EN } from './en/offset';
 import { MATERIALS_EN } from './en/materials';
 import { BOOLEANS_EN } from './en/booleans';
 import { FOLD_EN } from './en/fold';
+import { SHEETS_EN } from './en/sheets';
 import { COURSES_EN } from './en/courses';
 import { WALLS_EN } from './en/walls';
 import { IMPORT_EN } from './en/import';
+import { FACE_KINDS_EN } from './en/faceKinds';
+import { CIVIL_EN } from './en/civil';
+import { PUSH_EN } from './en/push';
+import { IFC_WHY_EN } from './en/ifcWhy';
+import { STEP_WHY_EN } from './en/stepWhy';
+import { STEPS_EN } from './en/steps';
+import { CORE_EN } from './en/core';
 
 /**
  * The English catalog.
@@ -46,9 +54,17 @@ export const MESSAGES_EN = {
     ...MATERIALS_EN,
     ...BOOLEANS_EN,
     ...FOLD_EN,
+    ...SHEETS_EN,
     ...COURSES_EN,
     ...WALLS_EN,
     ...IMPORT_EN,
+    ...FACE_KINDS_EN,
+    ...CIVIL_EN,
+    ...PUSH_EN,
+    ...IFC_WHY_EN,
+    ...STEP_WHY_EN,
+    ...STEPS_EN,
+    ...CORE_EN,
     // The general refusals (GENERAL_REFUSALS in verbs/VerbCore.ts).
     'unsupported-geometry': {
         message: 'The component being edited holds no mesh, so there is nothing here to change.',
@@ -73,9 +89,9 @@ export const MESSAGES_EN = {
         note: 'An internal failure no refusal names. The internal text goes to bug reports, never to this sentence.',
     },
     // Operand refusals.
-    'given-twice/invalid-operands': {
-        message: '{$verb}: {$word} is given twice, in the operands and in the options; give it in the options.',
-        note: 'A how-word (such as contact or imprint) was given both as an operand and as an option. verb: the verb\'s name; word: the operand name, as written in code.',
+    'in-operands/invalid-operands': {
+        message: '{$verb}: give {$word} in the options, the third argument, not in the operands.',
+        note: 'A how-word (such as contact or imprint) was given as an operand; since 0.2.0 it is an option only. verb: the verb\'s name; word: the option name, as written in code.',
         params: { verb: 'text', word: 'text' },
     },
     // Boolean refusals.

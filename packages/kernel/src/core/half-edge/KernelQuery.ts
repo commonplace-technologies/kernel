@@ -57,7 +57,6 @@ import { faceSurfaceAreaOrNull } from './FaceAreaCore';
 import { degenerateLoopAreaFloorSq, PATH_NORMAL_AREA_CALIBRATION } from './DegenerateLoopFloor';
 import { canonical, pickEdgeNearRay, pickFaceAlongRay, type EdgeHit, type FaceHit } from './KernelQueryPick';
 import type { Writable } from '../math/Writable';
-import { withDeprecatedNames } from '../deprecatedNames';
 
 export type { EdgeHit, FaceHit } from './KernelQueryPick';
 export type {
@@ -175,8 +174,6 @@ export interface EdgeRecord {
         readonly kind: CreaseMark['kind'];
         /** The fold angle the mark asks for, in degrees, 0 (flat) to 180 (folded shut). Absent means 180. */
         readonly degrees?: number;
-        /** The earlier name of `degrees`, kept until 0.2.0. @deprecated Use `degrees`. */
-        readonly angle?: number;
     };
     /** Its fold angle after each step of its sheet's fold sequence, degrees, when it has one. */
     readonly foldSteps?: readonly number[];
@@ -308,7 +305,7 @@ export type FacePointClass = 'inside' | 'outside' | 'unknown';
 export type BodyPointClass = 'in' | 'out' | 'on' | 'unknown';
 
 /**
- * The read side of the kernel. {@link kernelQuery} makes one over a
+ * The read side of the kernel. `kernelQuery` makes one over a
  * kernel instance.
  *
  * Every answer is a copy the caller owns: writing into it changes neither
@@ -330,12 +327,6 @@ export interface KernelQuery {
         readonly edgeCount: number;
         /** How many vertices. */
         readonly vertexCount: number;
-        /** The earlier name of `faceCount`, kept until 0.2.0. @deprecated Use `faceCount`. */
-        readonly faces: number;
-        /** The earlier name of `edgeCount`, kept until 0.2.0. @deprecated Use `edgeCount`. */
-        readonly edges: number;
-        /** The earlier name of `vertexCount`, kept until 0.2.0. @deprecated Use `vertexCount`. */
-        readonly vertices: number;
     };
     /** The model's axis-aligned bounding box, curved edges' bulge included; `null` for a model with no vertices. */
     bounds(): {
@@ -511,8 +502,7 @@ class HalfEdgeQuery implements KernelQuery {
     constructor(mesh: HalfEdgeMesh) { this.#mesh = mesh; }
 
     counts(): ReturnType<KernelQuery['counts']> {
-        const counts = { faceCount: this.#mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.#mesh.vertices.size } as ReturnType<KernelQuery['counts']>;
-        return withDeprecatedNames(counts, { faces: 'faceCount', edges: 'edgeCount', vertices: 'vertexCount' });
+        return { faceCount: this.#mesh.faces.size, edgeCount: this.edgeHalves().length, vertexCount: this.#mesh.vertices.size };
     }
     bounds() {
         const box = meshBoundingBox(this.#mesh);
@@ -994,7 +984,7 @@ export function kernelQuery(geometry: KernelHost | unknown): KernelQuery | null 
     return mesh ? new HalfEdgeQuery(mesh) : null;
 }
 
-/** A crease mark as the query gives it: its angle under `degrees`, and under `angle` until 0.2.0. */
+/** A crease mark as the query gives it, its angle under `degrees`. */
 function creaseOf(mark: CreaseMark): NonNullable<EdgeRecord['crease']> {
-    return withDeprecatedNames(mark.angle === undefined ? { kind: mark.kind } : { kind: mark.kind, degrees: mark.angle }, { angle: 'degrees' });
+    return mark.angle === undefined ? { kind: mark.kind } : { kind: mark.kind, degrees: mark.angle };
 }

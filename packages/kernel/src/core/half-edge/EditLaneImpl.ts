@@ -25,7 +25,7 @@ export { validateMesh } from './MeshValidator';
 // The curved-geometry kinds' math (ruled, Bezier, NURBS, developable
 // faces; revolution, loft and sweep records): no empty document calls it.
 export { carryArc, cloneArc, conicImage } from './ConicCarry';
-export { curvedFanOrder, isCurvedFaceForFanSort } from './CurvedFanSort';
+export { curvedFaceNormalAt, curvedFanOrder, isCurvedFaceForFanSort } from './CurvedFanSort';
 export { captureLoftRails, captureLoftResamples, loftRailsFromJSON, loftResamplesFromJSON, loftResamplesToJSON, reconcileLoftRails, reconcileLoftResamples } from './LoftResample';
 export { captureRevolutions, reconcileRevolutions, revolutionsFromJSON, revolutionsToJSON } from './RevolutionRecord';
 export { reconcileRuledChain, surfaceAfterSplit } from './RuledChain';

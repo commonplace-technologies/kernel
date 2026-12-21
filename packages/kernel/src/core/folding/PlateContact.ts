@@ -22,6 +22,7 @@
 import earcut from 'earcut';
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
+import { denseSheet } from './DenseSheet';
 import { creaseJoint, sheetPlate, type PlateBand, type PlatePanel, type SheetMaterial, type SheetPlateResult } from './SheetPlate';
 import { hypot3 } from '../math/hypot';
 import { shoelaceAreaUv as polygonArea } from '../math/PlanarPolygon';
@@ -40,6 +41,8 @@ export const BAND_SEGMENTS = 12;
  */
 export interface PlateBodies {
     readonly count: number;
+    /** The crease each band is the bend of, by band (body `n + i` is band `i`). */
+    readonly bands: readonly number[];
     /** Body pairs to test, 2 per pair. */
     readonly pairs: Uint32Array;
     /** Whether each pair shares a vertex of the sheet. */
@@ -97,7 +100,12 @@ function meet(a: Vec3, u: Vec3, b: Vec3, v: Vec3): Vec3 | null {
  * The contact bodies of `sheet` with `material`, or the plate's refusal.
  * @internal
  */
-export function plateBodies(sheet: FoldSheet, material: SheetMaterial): PlateBodies | Extract<SheetPlateResult, { ok: false }> {
+export function plateBodies(given: FoldSheet, material: SheetMaterial): PlateBodies | Extract<SheetPlateResult, { ok: false }> {
+    // Curved sides as their samples (`DenseSheet.ts`); without three
+    // vertices off one line a curved panel has no plate here.
+    const dense = denseSheet(given);
+    if (!dense) return sheetPlate(given, given.positions, material) as Extract<SheetPlateResult, { ok: false }>;
+    const sheet = dense.sheet;
     const rest = sheetPlate(sheet, sheet.positions, material);
     if (!rest.ok) return rest;
     const n = sheet.panelIds.length;
@@ -148,7 +156,8 @@ export function plateBodies(sheet: FoldSheet, material: SheetMaterial): PlateBod
     }
 
     let slabs: (Slab | null)[] = sheet.panelIds.map(() => null);
-    const place = (positions: Float64Array, out: Float64Array[]) => {
+    const place = (given: Float64Array, out: Float64Array[]) => {
+        const positions = dense.expand(given);
         const plate = sheetPlate(sheet, positions, material);
         if (!plate.ok) { for (const o of out) o.fill(0); slabs = slabs.map(() => null); return; }
         plate.panels.forEach((pp, p) => writePanel(pp, edgeCrease[p], skin[p], sheet.panelHoles[p].length, out[p]));
@@ -165,7 +174,7 @@ export function plateBodies(sheet: FoldSheet, material: SheetMaterial): PlateBod
         const A = slabs[a], B = slabs[b];
         return !!A && !!B && slabsOverlap(A, B, gap, sheet.scale);
     };
-    return { count, pairs: Uint32Array.from(pairs), cornered: Uint8Array.from(cornered), sizes, place, stacked };
+    return { count, bands: bends, pairs: Uint32Array.from(pairs), cornered: Uint8Array.from(cornered), sizes, place, stacked };
 }
 
 /**

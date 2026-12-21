@@ -87,7 +87,7 @@ export function healSeams(
         }
     }
     const merge = new MergeController(mesh);
-    merge.mergeCoplanarFaces(new Set([...seamHalves].filter((id) => mesh.halfEdges.has(id))), undefined, { sourcePlanes: { byFace, tolerance }, facets: true, ...(survivorRank ? { survivorRank } : {}) });
+    merge.mergeCoplanarFaces(new Set([...seamHalves].filter((id) => mesh.halfEdges.has(id))), undefined, { sourcePlanes: { byFace, tolerance }, facets: true, keepFoldsApart: true, ...(survivorRank ? { survivorRank } : {}) });
     const ends = dropMergedWires(mesh);
     merge.mergeCollinearEdges(new Set([...seamVertices, ...ends].filter((id) => mesh.vertices.has(id))));
     for (const [f, { surface, loop }] of demoted) {

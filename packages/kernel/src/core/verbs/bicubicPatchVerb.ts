@@ -16,7 +16,7 @@ import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { VerbOperandError, activeMesh, runMeshVerb, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { PATCH_CODES } from './verbCodes';
 import { UNIT_ZERO_SQ } from '../math/tolerances/basis';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 
@@ -25,7 +25,7 @@ const point = z.tuple([z.number(), z.number(), z.number()]);
  * @internal
  */
 export const bicubicPatchParams = z.object({
-    kind: z.literal('bicubic').optional().describe('Which form of `patch`: `bicubic`, one patch from its control net. Inferred from the fields when left out; required from 0.2.0.'),
+    kind: z.literal('bicubic').describe('Which form of `patch`: `bicubic`, one patch from its control net.'),
     controls: z
         .array(point)
         .length(16)
@@ -60,11 +60,11 @@ export function bicubicPatch(ctx: MeshVerbContext, params: BicubicPatchParams, r
     try {
         mesh = activeMesh(ctx);
     } catch (error) {
-        return runVerb(ctx, { name: 'Bicubic patch', codes: PATCH_CODES, body: (): { committed: boolean; value?: string } => { throw error; } }, run);
+        return runVerb(ctx, { name: sentences(say('step.bicubic-patch')), codes: PATCH_CODES, body: (): { committed: boolean; value?: string } => { throw error; } }, run);
     }
     const controls = params.controls.map((p) => new Vector3(p[0], p[1], p[2]));
     return runMeshVerb(ctx, {
-        name: 'Bicubic patch',
+        name: sentences(say('step.bicubic-patch')),
         codes: PATCH_CODES,
         mesh,
         check: () => {

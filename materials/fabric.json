@@ -11,7 +11,7 @@
         "along": { "tension": 0.01, "compression": 0.01 },
         "across": { "tension": 0.01, "compression": 0.01 }
       },
-      "bias": { "maxShear": 0.6 },
+      "bias": { "maxShearDegrees": 34.37746770784939 },
       "fiberStrain": 0.001,
       "seams": [
         { "type": "sewn", "allowance": 0.015 }
@@ -29,7 +29,7 @@
         "along": { "tension": 0.005, "compression": 0.005 },
         "across": { "tension": 0.005, "compression": 0.005 }
       },
-      "bias": { "maxShear": 0.5 },
+      "bias": { "maxShearDegrees": 28.64788975654116 },
       "fiberStrain": 0.0005,
       "seams": [
         { "type": "lap", "allowance": 0.025 }

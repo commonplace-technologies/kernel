@@ -38,14 +38,19 @@ import { SHIFT_FOLD_AREA_REL, SHIFT_WALL_PLANE_ANGLE, TOLERANCE_CAP_REL } from '
 import './CurvedSurfaceBuilders';
 import { isNurbsGridKind } from './GridCarrier';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { gridNormal, projectToGrid } from '../math/GridSurface';
+import { say, sentences, type Said } from '../messages/say';
 
 /**
- * A refused shift: why, in a sentence.
+ * A refused shift: why, as a catalog sentence.
  * @internal
  */
 export class FreeformShiftRejection extends Error {
-    constructor(message: string) {
-        super(message);
+    /** The sentence, to render again or pass on. */
+    readonly said: Said;
+    constructor(said: Said) {
+        super(sentences(said));
+        this.said = said;
         this.name = 'FreeformShiftRejection';
     }
 }
@@ -154,22 +159,55 @@ function sweepable(face: Face): boolean {
  * Whether `face` turns back on itself seen along `dir`: some part of it
  * faces along `dir` and some against, so the solid its shift sweeps would
  * overlap itself (a wall past a half turn). Read off the face's fill.
+ * @internal
  */
-function foldsAlong(mesh: HalfEdgeMesh, face: Face, dir: Vector3): boolean {
+export function foldsAlong(mesh: HalfEdgeMesh, face: Face, dir: Vector3): boolean {
     const fill = faceFillTriangles(mesh, face);
     if (!fill) return true;
     // The area facing each way, seen along `dir`: a fill's slivers at a
     // tangent rim may lean either way by a sliver of the area.
+    const facing = surfaceFacing(face, dir);
     let along = 0, against = 0;
-    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), m = new Vector3();
     for (let i = 0; i + 8 < fill.length; i += 9) {
         a.set(fill[i], fill[i + 1], fill[i + 2]);
         b.set(fill[i + 3], fill[i + 4], fill[i + 5]).sub(a);
         c.set(fill[i + 6], fill[i + 7], fill[i + 8]).sub(a);
-        const t = b.cross(c).dot(dir);
+        const n = b.cross(c);
+        let t = n.dot(dir);
+        // A fill triangle facing against is asked of the surface under it:
+        // a trimmed patch's fill turns slivers over where it meets a rim
+        // (ABC 0007-00072291's thread run-out at its end plane) and folds
+        // whole strips on a patch winding many thread turns (ABC 00067941,
+        // 00069097), where the surface itself faces along everywhere.
+        if (t < 0 && facing) {
+            m.set(fill[i] + fill[i + 3] + fill[i + 6], fill[i + 1] + fill[i + 4] + fill[i + 7], fill[i + 2] + fill[i + 5] + fill[i + 8]).divideScalar(3);
+            const cos = facing(m);
+            if (cos !== null) t = n.length() * cos;
+        }
         if (t > 0) along += t; else against -= t;
     }
     return Math.min(along, against) > SHIFT_FOLD_AREA_REL * (along + against);
+}
+
+/**
+ * For a trimmed patch: the cosine between `dir` and the face's front normal
+ * on its exact surface at the foot of a point (`S_u × S_v`, turned over
+ * where the patch is `reversed`); `null` where the surface has no normal.
+ * `null` for any other face, whose fill is read as it is.
+ */
+function surfaceFacing(face: Face, dir: Vector3): ((p: Vector3) => number | null) | null {
+    const s = face.surface;
+    if (s.kind !== 'trimmed-patch') return null;
+    const sign = s.reversed ? -1 : 1;
+    let seed: { u: number; v: number } | undefined;
+    return (p) => {
+        const foot = projectToGrid(s.patch, p, seed);
+        if (!Number.isFinite(foot.u) || !Number.isFinite(foot.v)) return null;
+        seed = { u: foot.u, v: foot.v };
+        const n = gridNormal(s.patch, foot.u, foot.v);
+        return n.lengthSq() > 0 ? sign * n.dot(dir) : null;
+    };
 }
 
 /**
@@ -211,18 +249,62 @@ export function beginFreeformShift(
     dir: Vector3,
     seed: number,
 ): { face: Face; walls: readonly Face[]; corners: readonly Vertex[]; set(distance: number): void } {
-    if (!sweepable(face)) throw new FreeformShiftRejection('the face is not a freeform face.');
-    if (!(Math.abs(seed) > 0) || !(dir.lengthSq() > 0)) throw new FreeformShiftRejection('the distance is zero.');
+    if (!sweepable(face)) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+    if (!(Math.abs(seed) > 0) || !(dir.lengthSq() > 0)) throw new FreeformShiftRejection(say('curved-push.zero-distance'));
     dir = shiftDirection(mesh, face, dir);
-    if (foldsAlong(mesh, face, dir)) throw new FreeformShiftRejection('the face folds back over itself along the push.');
+    if (foldsAlong(mesh, face, dir)) throw new FreeformShiftRejection(say('curved-push.folds-back'));
     const ruled = face.surface.kind === 'ruled';
     const loop = mesh.getFaceHalfEdges(face, 'outer');
-    if (mesh.getFaceHalfEdges(face, 'all').length !== loop.length) throw new FreeformShiftRejection('the face has holes.');
+    if (mesh.getFaceHalfEdges(face, 'all').length !== loop.length) throw new FreeformShiftRejection(say('curved-push.has-holes'));
     const curves = loop.map((h) => edgeCurveToJSON(h.curve));
-    if (curves.some((c) => !translatedCurve(c, dir))) throw new FreeformShiftRejection('an edge of the face cannot be moved with it.');
+    if (curves.some((c) => !translatedCurve(c, dir))) throw new FreeformShiftRejection(say('curved-push.edge-cannot-move'));
     const source = faceSurfaceFromJSON(faceSurfaceToJSON(face.surface), new Map());
-    if (!ruled && !translatedSurface(source, dir)) throw new FreeformShiftRejection('the surface of the face cannot be moved.');
+    if (!ruled && !translatedSurface(source, dir)) throw new FreeformShiftRejection(say('curved-push.surface-cannot-move'));
     const base = loop.map((h) => h.vertex.position.clone());
+    const { top, tops, edges, walls } = copyLoopUp(mesh, face, seed);
+    // The source's corners stay where they were, now between a wall and the
+    // face beside it. The trim tube each had from the face's edges (ADR-041(b))
+    // goes with the trims to the copy. Where an imported patch-intersection
+    // curve ends at the corner (it ends within that tube, ABC 00062345), the
+    // tube is kept as the corner's own tolerance (ADR-126 D8), up to rule 35's
+    // cap, and only where the corner then lies within it of each flat face at
+    // it, as rule 35 asks of a corner with a tolerance of its own (an imported
+    // corner beside a wall may stand 5e-6 off: ABC 0007-00074482).
+    const tubesBefore = vertexTubes(mesh);
+    for (const wall of walls) for (const h of mesh.getFaceHalfEdges(wall, 'outer')) h.paramTrim = undefined;
+    const tubesAfter = vertexTubes(mesh);
+    const lost = loop.filter((h) => (tubesBefore.get(h.vertex) ?? 0) > Math.max(tubesAfter.get(h.vertex) ?? 0, h.vertex.tol ?? 0) && endsPatchIntersection(mesh, h.vertex));
+    const cap = lost.length > 0 ? capBeside(mesh, tops) : 0;
+    const set = (distance: number): void => {
+        const by = dir.clone().multiplyScalar(distance);
+        tops.forEach((v, i) => v.position.copy(base[i]).add(by));
+        edges.forEach((e, i) => setEdgeCurve(e, edgeCurveFromJSON(translatedCurve(curves[i], by)!)));
+        top.surface = ruled ? makeQuadRuledSurface(mesh.getFaceHalfEdges(top, 'outer')) : translatedSurface(source, by)!;
+        for (const wall of walls) {
+            const hes: HalfEdge[] = mesh.getFaceHalfEdges(wall, 'outer');
+            wall.surface = hes.every((x) => x.curve.type === 'line') ? { kind: 'planar' } : carriedWall(hes) ?? makeQuadRuledSurface(hes);
+        }
+    };
+    set(seed);
+    // Judged with the walls where the shift puts them.
+    for (const h of lost) {
+        const keep = Math.min(tubesBefore.get(h.vertex)!, cap);
+        if (vertexTolerableOnFlatFaces(mesh, h.vertex, keep)) setVertexTolerance(h.vertex, keep);
+    }
+    return { face: top, walls, corners: tops, set };
+}
+
+/**
+ * The topology of a shift of `face` (its outer loop only): a copy of the
+ * loop, the face moved onto it, and a wall per edge, built by
+ * `extrudeFace` `seed` off the face (where the caller then puts it). Each
+ * copy edge carries its source's (u, v) trim and tolerance, each copy
+ * corner its source's; `edges[i]` is the copy of the loop's `i`-th edge,
+ * ending at `tops[i]`.
+ * @internal
+ */
+export function copyLoopUp(mesh: HalfEdgeMesh, face: Face, seed: number): { top: Face; tops: Vertex[]; edges: HalfEdge[]; walls: Face[] } {
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
     // A trimmed patch's edges carry their (u, v) trims, which a translate keeps,
     // and an imported edge or corner its tolerance (ADR-126), which it keeps too.
     const trims = loop.map((h) => h.paramTrim);
@@ -230,7 +312,7 @@ export function beginFreeformShift(
     const cornerTols = loop.map((h) => h.vertex.tol);
 
     // `extrudeFace` builds the topology (a copy of the loop and a wall per
-    // edge); `set` then puts the copy where the shift puts it. It takes no
+    // edge); the caller then puts the copy where it goes. It takes no
     // freeform face as a source, so the face is read as its loop meanwhile.
     const made: { topFace?: Face } = {};
     const was = face.surface;
@@ -273,36 +355,7 @@ export function beginFreeformShift(
     edges.forEach((e, i) => setEdgeTolerance(e, tols[i]));
     tops.forEach((v, i) => setVertexTolerance(v, cornerTols[i]));
     const walls = topLoop.map((h) => h.twin?.face).filter((w): w is Face => !!w && w !== top);
-    // The source's corners stay where they were, now between a wall and the
-    // face beside it. The trim tube each had from the face's edges (ADR-041(b))
-    // goes with the trims to the copy. Where an imported patch-intersection
-    // curve ends at the corner (it ends within that tube, ABC 00062345), the
-    // tube is kept as the corner's own tolerance (ADR-126 D8), up to rule 35's
-    // cap, and only where the corner then lies within it of each flat face at
-    // it, as rule 35 asks of a corner with a tolerance of its own (an imported
-    // corner beside a wall may stand 5e-6 off: ABC 0007-00074482).
-    const tubesBefore = vertexTubes(mesh);
-    for (const wall of walls) for (const h of mesh.getFaceHalfEdges(wall, 'outer')) h.paramTrim = undefined;
-    const tubesAfter = vertexTubes(mesh);
-    const lost = loop.filter((h) => (tubesBefore.get(h.vertex) ?? 0) > Math.max(tubesAfter.get(h.vertex) ?? 0, h.vertex.tol ?? 0) && endsPatchIntersection(mesh, h.vertex));
-    const cap = lost.length > 0 ? capBeside(mesh, tops) : 0;
-    const set = (distance: number): void => {
-        const by = dir.clone().multiplyScalar(distance);
-        tops.forEach((v, i) => v.position.copy(base[i]).add(by));
-        edges.forEach((e, i) => setEdgeCurve(e, edgeCurveFromJSON(translatedCurve(curves[i], by)!)));
-        top.surface = ruled ? makeQuadRuledSurface(mesh.getFaceHalfEdges(top, 'outer')) : translatedSurface(source, by)!;
-        for (const wall of walls) {
-            const hes: HalfEdge[] = mesh.getFaceHalfEdges(wall, 'outer');
-            wall.surface = hes.every((x) => x.curve.type === 'line') ? { kind: 'planar' } : carriedWall(hes) ?? makeQuadRuledSurface(hes);
-        }
-    };
-    set(seed);
-    // Judged with the walls where the shift puts them.
-    for (const h of lost) {
-        const keep = Math.min(tubesBefore.get(h.vertex)!, cap);
-        if (vertexTolerableOnFlatFaces(mesh, h.vertex, keep)) setVertexTolerance(h.vertex, keep);
-    }
-    return { face: top, walls, corners: tops, set };
+    return { top, tops, edges, walls };
 }
 
 /**
@@ -393,8 +446,79 @@ export function freeformSweep(host: HalfEdgeMesh, face: Face, by: Vector3): Half
     return computeSignedVolume(sheet) > 0 ? sheet : null;
 }
 
-/** A copy of `host` holding `face` alone, its edges open; `null` if the face is lost. */
-function loneFace(host: HalfEdgeMesh, face: Face): HalfEdgeMesh | null {
+/**
+ * Whether `face` is a freeform face a loose sheet push makes a slab of
+ * ({@link freeformSheetSlab}): one {@link isShiftableFreeform} moves, or a
+ * drawn rational bicubic patch (read as the untrimmed patch of itself).
+ * @internal
+ */
+export function isLooseFreeformSheet(face: Face): boolean {
+    return isShiftableFreeform(face) || face.surface.kind === 'rational-bezier-bicubic-patch';
+}
+
+/**
+ * Push a loose freeform sheet `face` (no face across any of its edges)
+ * into a slab: its back is closed by a copy of it facing the other way,
+ * and the side `by` points to (the front, or the back) is shifted by `by`
+ * as {@link shiftFreeformFace} shifts it, a wall along each edge. The
+ * slab's thickness is `by`'s length along `by` (a rigid shift, decision 2026-11-18),
+ * not along the face's own normals. Returns the face that stands for
+ * `face` afterwards: the moved front, or `face` itself where the back
+ * moved.
+ * @throws {FreeformShiftRejection} as {@link shiftFreeformFace}; the mesh
+ *   is then as it was.
+ * @internal
+ */
+export function freeformSheetSlab(mesh: HalfEdgeMesh, face: Face, by: Vector3): Face {
+    if (!isLooseFreeformSheet(face)) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+    if (!(by.lengthSq() > 0)) throw new FreeformShiftRejection(say('curved-push.zero-distance'));
+    const loop = mesh.getFaceHalfEdges(face, 'outer');
+    if (mesh.getFaceHalfEdges(face, 'all').length !== loop.length) throw new FreeformShiftRejection(say('curved-push.has-holes'));
+    const open = loop[0]?.twin;
+    if (!open || open.face) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+    const before = mesh.toJSON();
+    try {
+        // A drawn patch is the untrimmed patch of itself: as a trimmed patch it can face either way.
+        if (face.surface.kind === 'rational-bezier-bicubic-patch') face.surface = { kind: 'trimmed-patch', patch: face.surface, reversed: false };
+        // The back runs the face's loop backward on the same corners: each edge's trim, reversed.
+        const backTrims = new Map<string, ReturnType<typeof reverseParamTrim>>();
+        for (const h of loop) if (h.paramTrim && h.twin) backTrims.set(`${h.vertex.id}>${h.twin.vertex.id}`, reverseParamTrim(h.paramTrim));
+        closeBottomFromNullFaceLoop(mesh, open);
+        const back = open.face as Face | null; // the loop closed just above
+        if (!back) throw new FreeformShiftRejection(say('curved-push.not-freeform'));
+        back.surface = flippedSurface(faceSurfaceFromJSON(faceSurfaceToJSON(face.surface), new Map()));
+        for (const h of mesh.getFaceHalfEdges(back, 'outer')) h.paramTrim = h.twin ? backTrims.get(`${h.twin.vertex.id}>${h.vertex.id}`) : undefined;
+        // The side `by` points to moves; the other stays where the sheet was.
+        // Each side faces out of the slab as it moves along its own front, so the shell is wound outward.
+        const front = sheetFacing(mesh, face, by) >= 0;
+        const moved = shiftFreeformFace(mesh, front ? face : back, by).face;
+        return front ? moved : face;
+    } catch (err) {
+        mesh.fromJSON(before);
+        throw err;
+    }
+}
+
+/** The area-weighted cosine of `face`'s fill normals with `by` (its facing along `by`). */
+function sheetFacing(mesh: HalfEdgeMesh, face: Face, by: Vector3): number {
+    const fill = faceFillTriangles(mesh, face);
+    if (!fill) return 0;
+    let sum = 0;
+    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    for (let i = 0; i + 8 < fill.length; i += 9) {
+        a.set(fill[i], fill[i + 1], fill[i + 2]);
+        b.set(fill[i + 3], fill[i + 4], fill[i + 5]).sub(a);
+        c.set(fill[i + 6], fill[i + 7], fill[i + 8]).sub(a);
+        sum += b.cross(c).dot(by);
+    }
+    return sum;
+}
+
+/**
+ * A copy of `host` holding `face` alone, its edges open; `null` if the face is lost.
+ * @internal
+ */
+export function loneFace(host: HalfEdgeMesh, face: Face): HalfEdgeMesh | null {
     const sheet = new (host.constructor as new () => HalfEdgeMesh)();
     sheet.fromJSON(host.toJSON());
     sheet.deleteEntities(new Set([...sheet.faces.keys()].filter((id) => id !== face.id)));
@@ -413,8 +537,11 @@ function loneFace(host: HalfEdgeMesh, face: Face): HalfEdgeMesh | null {
     return sheet;
 }
 
-/** `surface` facing the other way: a trimmed patch with its side turned. */
-function flippedSurface(surface: FaceSurface): FaceSurface {
+/**
+ * `surface` facing the other way: a trimmed patch with its side turned.
+ * @internal
+ */
+export function flippedSurface(surface: FaceSurface): FaceSurface {
     if (surface.kind === 'trimmed-patch') return { ...surface, reversed: !surface.reversed };
     if (surface.kind === 'nurbs-surface-bicubic') return { kind: 'trimmed-patch', patch: surface, reversed: true };
     // A rail pair's side is read off which rail is first: swapped, it faces the other way.

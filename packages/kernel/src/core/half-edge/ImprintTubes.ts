@@ -474,7 +474,7 @@ const COVERING_SAMPLES = 257;
  * Straight pieces on a face lying along one line and overlapping are
  * joined first (`ImprintCollinearLines.ts`).
  * Read after pieces along a face's own edges are dropped. Returns how
- * many were dropped.
+ * many were dropped, a piece once for each face it left.
  * @internal
  */
 export function dropCoveredPieces(
@@ -483,15 +483,26 @@ export function dropCoveredPieces(
     // Straight pieces along one line that overlap: one cut (`ImprintCollinearLines.ts`).
     const edges = new Set(overlapEdges);
     joinCollinearLines(lists, tol, edges);
-    // A piece goes only where every face that holds it has its cover: on
-    // the other operand it may be that face's only cut there.
-    const holds = new Map<ImprintCurve, number>(), covered = new Map<ImprintCurve, number>();
+    // A piece goes from each face where it has its cover, and only there:
+    // on the other operand it may be that face's only cut there. (Kept on
+    // every face until all had a cover, a piece along a wall of one operand
+    // that runs along a crease of the other, the edge two of its faces meet,
+    // was laid beside the cover as a second edge on the wall: fuzz hunt
+    // fb9ff3ce53.)
+    const covered = new Map<Face, Set<ImprintCurve>>();
     lists.forEach((m, side) => {
         const mesh = meshes[side];
         for (const [face, list] of m) {
-            for (const x of list) holds.set(x, (holds.get(x) ?? 0) + 1);
             if (list.length < 2) continue;
-            const reaches = withinReachOf(mesh, face);
+            // Over a charted piece, the face is boxed by its curved edges'
+            // samples too: a closed band's corners are the two ends of its
+            // seam, which box a line, and a cover along the wall read as
+            // running past it. A conic piece keeps the corners' box: on a
+            // curved wall it is the plane section the wall takes, which a
+            // cover beside it must not replace (fuzz hunt 2af00a2824).
+            const corners = withinReachOf(mesh, face, false);
+            let sampled: ((p: Vector3) => boolean) | null = null;
+            const reachesFor = (x: ImprintCurve) => (CHARTED.has(x.curve.type) ? (sampled ??= withinReachOf(mesh, face, true)) : corners);
             const lines = new Map<ImprintCurve, Vector3[] | null>();
             const polyline = (ic: ImprintCurve) => {
                 if (!lines.has(ic)) lines.set(ic, imprintCurveSamples(ic, mesh, ic.curve.type === 'line' ? 2 : COVERING_SAMPLES));
@@ -501,6 +512,7 @@ export function dropCoveredPieces(
                 const conic = CONIC.has(x.curve.type);
                 if (x.reseat || (!CHARTED.has(x.curve.type) && !conic)) continue;
                 const chord = x.start.distanceTo(x.end);
+                const reaches = reachesFor(x);
                 for (const y of list) {
                     if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord) continue;
                     // A cover that runs far past the face is not this face's cut: the imprint of a whole edge of the other operand cuts nothing there (ABC 00069438).
@@ -511,36 +523,45 @@ export function dropCoveredPieces(
                     const on = (p: Vector3): boolean => offPolyline(p, py) <= tol || offCurveNear(p, y, py, mesh) <= tol;
                     if (![x.start, x.end].every(on)) continue;
                     const px = imprintCurveSamples(x, mesh, COVER_SAMPLES);
-                    if (px && px.every(on)) { covered.set(x, (covered.get(x) ?? 0) + 1); break; }
+                    if (px && px.every(on)) { covered.set(face, (covered.get(face) ?? new Set()).add(x)); break; }
                 }
             }
         }
     });
-    const gone = new Set([...covered].filter(([x, n]) => n === holds.get(x)).map(([x]) => x));
-    if (gone.size === 0) return 0;
+    let gone = 0;
     for (const m of lists) {
         for (const [f, list] of m) {
-            const kept = list.filter((ic) => !gone.has(ic));
+            const out = covered.get(f);
+            if (!out) continue;
+            const kept = list.filter((ic) => !out.has(ic));
+            gone += list.length - kept.length;
             if (kept.length === 0) m.delete(f); else m.set(f, kept);
         }
     }
-    return gone.size;
+    return gone;
 }
 
 /**
- * Whether a point lies near `face`: within its corners' box grown by half
- * that box's diagonal (room for edges that bow past the corners).
+ * Whether a point lies near `face`: within its corners' box (with
+ * `sampled`, its curved edges' samples too) grown by half that box's
+ * diagonal (room for edges that bow past the corners).
  */
-function withinReachOf(mesh: HalfEdgeMesh, face: Face): (p: Vector3) => boolean {
+function withinReachOf(mesh: HalfEdgeMesh, face: Face, sampled: boolean): (p: Vector3) => boolean {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (const v of mesh.getFaceVertices(face)) {
-        const q = [v.position.x, v.position.y, v.position.z];
+    const points = sampled
+        ? mesh.getFaceHalfEdges(face).flatMap((h) => (h.curve.type === 'line' ? [h.vertex.position] : sampleHalfEdgeUniform(h, REACH_SAMPLES, mesh)))
+        : mesh.getFaceVertices(face).map((v) => v.position);
+    for (const v of points) {
+        const q = [v.x, v.y, v.z];
         for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i]); hi[i] = Math.max(hi[i], q[i]); }
     }
     const pad = 0.5 * hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     if (!Number.isFinite(pad)) return () => true;
     return (p) => [p.x, p.y, p.z].every((c, i) => c >= lo[i] - pad && c <= hi[i] + pad);
 }
+
+/** Samples of a curved edge read for a face's box. */
+const REACH_SAMPLES = 9;
 
 /** Samples of the covering piece between two of its polyline's, read where a point lies off the polyline's chord. */
 const COVER_REFINE_SAMPLES = 65;

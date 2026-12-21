@@ -48,7 +48,7 @@ import { pointOnArc } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
-import { ccw, edgeFrame, firstCrossingAlongEdge, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
+import { ccw, edgeFrame, firstCrossingAlongEdge, joinScale, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
 import { joinLineCopies } from './SlitCopies';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
@@ -58,6 +58,7 @@ import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { halfEdgeToMeshGL, type MeshGLGridReport } from './MeshGLConverter';
 import { outgoingEdgeDirection } from './FanGeometry';
 import { linkEdgePairAtVertex, resortFan, resortVertexRingByScan } from './VertexFanSort';
+import { rejoinWireEnds } from './CarriedWireEnds';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { linkNext } from './LinkSplice';
 
@@ -68,7 +69,7 @@ import { linkNext } from './LinkSplice';
  * @internal
  */
 export class EdgeUseRejection extends Error {
-    readonly reason: 'not-coincident' | 'curve-differs' | 'no-face' | 'tied-angle' | 'no-angle' | 'overlapping-use' | 'same-edge' | 'crosses-face';
+    readonly reason: 'not-coincident' | 'curve-differs' | 'no-face' | 'tied-angle' | 'no-angle' | 'overlapping-use' | 'same-edge' | 'crosses-face' | 'folds-over';
 
     constructor(reason: EdgeUseRejection['reason'], detail: string) {
         super(`addEdgeUse: ${detail}`);
@@ -84,11 +85,11 @@ export class EdgeUseRejection extends Error {
  */
 function insertionIndex(mesh: HalfEdgeMesh, ring: readonly HalfEdge[], x: HalfEdge): number {
     const angles = memberAngles(mesh, [...ring, x]);
-    if (!angles) throw new EdgeUseRejection('no-angle', `the face of half-edge ${x.id} has no direction at the edge`);
+    if (!angles) throw new EdgeUseRejection('no-angle', /* internal */ `the face of half-edge ${x.id} has no direction at the edge`);
     const tie = TOLERANCES.radialAngleTie;
     const ax = angles[ring.length];
     const sense = radialSense(mesh, ring);
-    if (sense === 0) throw new EdgeUseRejection('no-angle', 'the stored ring is not in angular order');
+    if (sense === 0) throw new EdgeUseRejection('no-angle', /* internal */ 'the stored ring is not in angular order');
     const ordered = angles.slice(0, ring.length).map((a, i) => ({ a: sense === 1 || i === 0 ? a : 2 * Math.PI - a, i }));
     // The faces already on the edge must leave it at distinct angles: two
     // that read as one (a coplanar fold the edge already carries) leave
@@ -97,14 +98,14 @@ function insertionIndex(mesh: HalfEdgeMesh, ring: readonly HalfEdge[], x: HalfEd
     for (let i = 1; i < ordered.length; i++) {
         const gap = Math.abs(ordered[i].a - ordered[0].a);
         if (gap <= tie || 2 * Math.PI - gap <= tie) {
-            throw new EdgeUseRejection('no-angle', 'the faces already on the edge leave it at one angle');
+            throw new EdgeUseRejection('no-angle', /* internal */ 'the faces already on the edge leave it at one angle');
         }
     }
     const axs = sense === 1 ? ax : (ax === 0 ? 0 : 2 * Math.PI - ax);
     for (const { a } of ordered) {
         const gap = Math.abs(a - axs);
         if (gap <= tie || 2 * Math.PI - gap <= tie) {
-            throw new EdgeUseRejection('tied-angle', `the face of half-edge ${x.id} leaves the edge at the same angle as another face`);
+            throw new EdgeUseRejection('tied-angle', /* internal */ `the face of half-edge ${x.id} leaves the edge at the same angle as another face`);
         }
     }
     // Members in sense order have increasing `a` (0 first); insert after
@@ -541,35 +542,35 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex): void {
 export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge): HalfEdge {
     const tt = target.twin;
     const ut = use.twin;
-    if (!tt || !ut) throw new EdgeUseRejection('not-coincident', 'a half-edge has no twin');
-    if (!use.face && !ut.face) throw new EdgeUseRejection('no-face', 'the use has no face');
+    if (!tt || !ut) throw new EdgeUseRejection('not-coincident', /* internal */ 'a half-edge has no twin');
+    if (!use.face && !ut.face) throw new EdgeUseRejection('no-face', /* internal */ 'the use has no face');
     const bound = mesh.loopWalkBound();
     const ring = collectRadialRing(target, bound, 'addEdgeUse');
     const allHalves = new Set<HalfEdge>();
     for (const m of ring) { allHalves.add(m); if (m.twin) allHalves.add(m.twin); }
     allHalves.add(target); allHalves.add(tt);
-    if (allHalves.has(use) || allHalves.has(ut)) throw new EdgeUseRejection('same-edge', 'the use is already on the edge');
+    if (allHalves.has(use) || allHalves.has(ut)) throw new EdgeUseRejection('same-edge', /* internal */ 'the use is already on the edge');
     const A = tt.vertex, B = target.vertex;
     const U0 = ut.vertex, U1 = use.vertex; // use runs U0 → U1
     const frame = edgeFrame(mesh, target);
-    const scale = frame?.scale ?? Math.max(1, A.position.length());
+    const scale = frame?.scale ?? joinScale(0, A.position);
     const tol = TOLERANCES.radialJoinRel * scale;
     const selfLoop = A === B;
-    if (selfLoop !== (U0 === U1)) throw new EdgeUseRejection('not-coincident', 'one is a self-loop and the other is not');
+    if (selfLoop !== (U0 === U1)) throw new EdgeUseRejection('not-coincident', /* internal */ 'one is a self-loop and the other is not');
     // `same`: the half of `use` that runs the way `target` does.
     let same: HalfEdge;
     if (selfLoop) {
-        if (U0.position.distanceTo(A.position) > tol) throw new EdgeUseRejection('not-coincident', 'the ends do not coincide');
+        if (U0.position.distanceTo(A.position) > tol) throw new EdgeUseRejection('not-coincident', /* internal */ 'the ends do not coincide');
         same = use; // settled by the curves' own sense below
     } else if (U0.position.distanceTo(A.position) <= tol && U1.position.distanceTo(B.position) <= tol) {
         same = use;
     } else if (U0.position.distanceTo(B.position) <= tol && U1.position.distanceTo(A.position) <= tol) {
         same = ut;
     } else {
-        throw new EdgeUseRejection('not-coincident', 'the ends do not coincide');
+        throw new EdgeUseRejection('not-coincident', /* internal */ 'the ends do not coincide');
     }
     if (!curvesCoincide(mesh, target, same, tol)) {
-        throw new EdgeUseRejection('curve-differs', 'the curves do not coincide');
+        throw new EdgeUseRejection('curve-differs', /* internal */ 'the curves do not coincide');
     }
     // Every use of `use`'s own edge comes along: its ends are merged into
     // the edge's, so each of them is a use of the edge too. Left out of
@@ -577,13 +578,13 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     // and the next walk round the edge never came back to it.
     const incoming = new Set<HalfEdge>([use, ut]);
     if (edgeStoresRadialRing(use)) {
-        if (selfLoop) throw new EdgeUseRejection('overlapping-use', 'the self-loop use has uses of its own');
+        if (selfLoop) throw new EdgeUseRejection('overlapping-use', /* internal */ 'the self-loop use has uses of its own');
         for (const m of collectRadialRing(use, bound, 'addEdgeUse')) {
             incoming.add(m);
             if (m.twin) incoming.add(m.twin);
         }
         for (const x of incoming) {
-            if (allHalves.has(x)) throw new EdgeUseRejection('same-edge', 'the use is already on the edge');
+            if (allHalves.has(x)) throw new EdgeUseRejection('same-edge', /* internal */ 'the use is already on the edge');
         }
     }
 
@@ -601,11 +602,11 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     // What is stored must be what rule 29 accepts: the members in angular
     // order, in one sense or the other.
     if (members.length >= 3 && radialSense(mesh, members) === 0) {
-        throw new EdgeUseRejection('tied-angle', 'the faces on the edge would not be in angular order');
+        throw new EdgeUseRejection('tied-angle', /* internal */ 'the faces on the edge would not be in angular order');
     }
     // That order, read at the midpoint, holds along the edge only if no new face passes through one there.
     const crossing = firstCrossingAlongEdge(mesh, target, added, ring);
-    if (crossing) throw new EdgeUseRejection('crosses-face', `the face of ${crossing[0].id} passes through that of ${crossing[1].id} along the edge`);
+    if (crossing) throw new EdgeUseRejection(crossing[2] === 'folds' ? 'folds-over' : 'crosses-face', /* internal */ `the face of ${crossing[0].id} passes through that of ${crossing[1].id} along the edge`);
     // Each use with two faces must keep them radially next to each other
     // (rule 29). Where a new face lands between the two faces of a use,
     // or the new use's own two faces would lie apart, the faces on the
@@ -636,7 +637,7 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
         if (repair && opensAClosedShell(mesh, use.face && ut.face ? [...ring, use] : ring, repair)) {
             throw new EdgeUseRejection(
                 'overlapping-use',
-                'pairing the faces again would open the closed shell on the edge',
+                /* internal */ 'pairing the faces again would open the closed shell on the edge',
             );
         }
         if (!repair) {
@@ -647,7 +648,7 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
             });
             throw new EdgeUseRejection(
                 'overlapping-use',
-                added.includes(members[i])
+                /* internal */ added.includes(members[i])
                     ? 'the use\'s two faces would not be radially next to each other'
                     : `the faces of the use ${members[i].id} would no longer be radially next to each other`,
             );
@@ -1810,12 +1811,11 @@ export function splitAttachedSheets(mesh: HalfEdgeMesh): AttachedSheetSplit {
 }
 
 /**
- * ADR-110 Q6 — carry the open geometry of the operands onto a Boolean's
- * result: each part is added as it is (ids kept), and each sheet edge
- * that was a use of a shell's edge is joined again ({@link addEdgeUse})
- * where the result has an edge between the same two points (its curve
- * coinciding). A sheet edge with no such edge (the Boolean cut it away,
- * or split it) stays a free edge of its sheet. Never refuses.
+ * ADR-110 Q6 — carry the open geometry of the operands onto a Boolean's result:
+ * each part is added as it is (ids kept), each sheet edge that was a use of a
+ * shell's edge is joined again ({@link addEdgeUse}) where the result has an edge
+ * between the same two points (its curve coinciding), and each wire from a shell's
+ * corner goes back to it ({@link rejoinWireEnds}). A sheet edge with no such edge (cut or split) stays free. Never refuses.
  *
  * @internal
  */
@@ -1826,7 +1826,7 @@ export function carryAttachedSheets(
     const sheets = parts.map((p) => p.sheets).filter((m): m is HalfEdgeMesh => !!m);
     if (sheets.length === 0) return { mesh: result, attached: 0, loose: 0 };
     const resultHalves = [...result.halfEdges.keys()];
-    const mesh = meshUnionOfParts(result, sheets);
+    const renamed = new Map<string, string>(), mesh = meshUnionOfParts(result, sheets, renamed);
     const targets = resultHalves.map((id) => mesh.halfEdges.get(id)).filter((h): h is HalfEdge => !!h && !!h.twin);
     let attached = 0, loose = 0;
     for (const part of parts) {
@@ -1855,7 +1855,7 @@ export function carryAttachedSheets(
             }
         }
     }
-    return { mesh, attached, loose };
+    return { mesh: rejoinWireEnds(mesh, renamed), attached, loose };
 }
 
 // ---------------------------------------------------------------------------
@@ -1938,7 +1938,7 @@ export function joinOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge,
         const tPiece = pairBetween(mesh, tLo, tHi);
         const uPiece = pairBetween(mesh, uLo, uHi, use.face ?? use.twin.face);
         if (!tPiece || !uPiece || !tPiece.face || !tPiece.twin?.face) {
-            throw new EdgeUseRejection('not-coincident', 'no piece of each edge along the stretch');
+            throw new EdgeUseRejection('not-coincident', /* internal */ 'no piece of each edge along the stretch');
         }
         uLo.position.copy(tLo.position);
         uHi.position.copy(tHi.position);
@@ -2037,7 +2037,7 @@ function joinArcOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, tol
         };
         const tPiece = pick(target), uPiece = pick(use);
         if (!tPiece || !uPiece || !tPiece.face || !tPiece.twin?.face || (!uPiece.face && !uPiece.twin?.face)) {
-            throw new EdgeUseRejection('not-coincident', 'no piece of each arc along the stretch');
+            throw new EdgeUseRejection('not-coincident', /* internal */ 'no piece of each arc along the stretch');
         }
         // The use's ends exactly onto the target's.
         const tEnds = [tPiece.twin!.vertex, tPiece.vertex];
@@ -2103,7 +2103,7 @@ export function joinRecordedUse(mesh: HalfEdgeMesh, c: HalfEdge): boolean {
     if (s.face === c.face || s.face === c.twin.face || s.twin.face === c.face || s.twin.face === c.twin.face) return false;
     const A = s.twin.vertex, B = s.vertex;
     const p = c.twin.vertex.position.clone(), q = c.vertex.position.clone();
-    const scale = Math.max(1, A.position.length(), B.position.length(), A.position.distanceTo(B.position));
+    const scale = joinScale(A.position.distanceTo(B.position), A.position, B.position);
     const tol = TOLERANCES.radialJoinRel * scale;
     const len = A.position.distanceTo(B.position);
     const tp = along(A.position, B.position, p, tol);
@@ -2123,7 +2123,7 @@ export function joinRecordedUse(mesh: HalfEdgeMesh, c: HalfEdge): boolean {
         }
         const target = mesh.findHalfEdge(ends.get(tp)!, ends.get(tq)!);
         if (!target || !target.face || !target.twin?.face) {
-            throw new EdgeUseRejection('not-coincident', 'no piece of the edge between the sheet edge\'s ends');
+            throw new EdgeUseRejection('not-coincident', /* internal */ 'no piece of the edge between the sheet edge\'s ends');
         }
         addEdgeUse(mesh, target, c.face ? c : c.twin);
     } catch (e) {

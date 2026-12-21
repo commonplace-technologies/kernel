@@ -91,6 +91,50 @@ export const FOLD_CONTACT_GAP = decades(RESOLUTION_REL, 1); // 1e-8
 export const FOLD_CONTACT_REST = decades(APPROXIMATION_REL, 1); // 1e-5
 
 /**
+ * The clearance panels keep from each other, relative to the sheet's
+ * size, when a flexible fold slips at contact (`SlipContact`): twice
+ * {@link FOLD_CONTACT_REST}, so a corner held at it stands off the
+ * other's plane by more than the contact check's resting band and is
+ * read on its side. Basis: `2 × decades(APPROXIMATION_REL, 1)`.
+ * @internal
+ */
+export const FOLD_SLIP_GAP = 2 * FOLD_CONTACT_REST; // 2e-5
+
+/**
+ * How far outside a triangle, as a barycentric weight, a corner still
+ * meets it when a flexible fold slips (`SlipContact`).
+ * Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const FOLD_SLIP_FACE_MARGIN = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
+ * How far from either end, as a part of each side, two panel sides must
+ * cross to meet as sides when a fold slips; nearer an end, the corner
+ * there against the other's face holds them, and the sides' common
+ * normal is ill-defined. Basis: `2 × decades(APPROXIMATION_REL, 4)`.
+ * @internal
+ */
+export const FOLD_SLIP_SIDE_MARGIN = 2 * decades(APPROXIMATION_REL, 4); // 2e-2
+
+/**
+ * Sides closer to parallel than this (the sine of the angle between
+ * them) have no common normal to slip along. Basis:
+ * `decades(ANGULAR_RESOLUTION, -3)`.
+ * @internal
+ */
+export const FOLD_SLIP_PARALLEL = decades(ANGULAR_RESOLUTION, -3); // 1e-9
+
+/**
+ * A slipping pair standing apart by more than this part of the sheet's
+ * size leaves the active set; and a pair closer than this part of the
+ * gap when a step begins stands on no side yet. Basis:
+ * `decades(APPROXIMATION_REL, 4)`.
+ * @internal
+ */
+export const FOLD_SLIP_APART = decades(APPROXIMATION_REL, 4); // 1e-2
+
+/**
  * A `ruled` panel with a curved side is flat when every point of its
  * boundary lies this close to its outline's plane, relative to its size.
  * Basis: `decades(RESOLUTION_REL, 1)`, the contact

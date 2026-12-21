@@ -120,7 +120,32 @@ export function rimSidesOf(he: HalfEdge): { own: RimSide; other: RimSide } | nul
     if (face.surface.kind !== 'trimmed-rail' && across.surface.kind !== 'trimmed-rail') return null;
     if (face.surface.kind === 'trimmed-rail' && across.surface.kind === 'trimmed-rail' && face.surface.rails === across.surface.rails) return null;
     const own = rimSideOf(face), other = rimSideOf(across);
-    return own && other ? { own, other } : null;
+    if (!own || !other) return null;
+    const q0 = he.twin?.vertex.position, q1 = he.vertex.position;
+    if (q0 && (lineOnRails(face, q0, q1, own) || lineOnRails(across, q0, q1, other))) return null;
+    return { own, other };
+}
+
+/**
+ * Whether the line `q0 q1` lies on `face`'s rail pair (`side`): a ruling
+ * of its surface, not a chord across it. Its midpoint is then no farther
+ * off the surface than its ends are, to resolution; a chord's midpoint
+ * stands off by its sag. Such a line is the curve both faces hold, and
+ * {@link sharedRimPoint} is not asked for it: where the face across is
+ * about tangent to the wall along the ruling (a box side tangent to a
+ * cylinder wall), the two tangent planes meet too obliquely for the solve,
+ * and a millionth off in the flat face's plane moved the ruling's points
+ * hundreds of millionths round the axis, cutting a fifth off a thin
+ * strip of the wall.
+ */
+function lineOnRails(face: Face, q0: Vector3, q1: Vector3, side: RimSide): boolean {
+    if (face.surface.kind !== 'trimmed-rail') return false;
+    const off = (p: Vector3): number => {
+        const f = side.foot(p);
+        return f ? f.at.distanceTo(p) : Infinity;
+    };
+    const mid = q0.clone().add(q1).multiplyScalar(0.5);
+    return off(mid) <= Math.max(off(q0), off(q1)) + RESOLUTION_REL * side.scale;
 }
 
 /** Newton–Raphson steps the solves below take at most. */

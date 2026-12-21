@@ -109,7 +109,7 @@ export function magnitudeFor(points: Iterable<{ x: number; y: number; z?: number
 /**
  * The operand length scale `L` (ADR-083 D2, operand-first): the diameter
  * of `points`, the largest distance between two of them
- * ({@link pointSetDiameter}). It is the same in every frame: the diagonal
+ * (`pointSetDiameter`). It is the same in every frame: the diagonal
  * of the axis-aligned bounding box it replaces grew by up to √2 in the
  * plane and √3 in space as the points turned, so a band scaled by it
  * decided "touching" in one frame and "apart" in another. It equals that
@@ -174,7 +174,7 @@ export const LINEAR_REL = APPROXIMATION_REL; // 1e-6
 /**
  * The auto-scaled user-facing coincidence tolerance for a context, given the
  * context's own extent (its local AABB diagonal — see
- * `IGeometryKernel.getBoundingBox`). `LINEAR_REL · scale`, or `fallback` when
+ * `IGeometryKernel.boundingBox`). `LINEAR_REL · scale`, or `fallback` when
  * the context is empty / degenerate (`scale ≤ 0`) so a fresh or single-vertex
  * context keeps a sane band instead of collapsing to zero.
  * @since 2026-Q4

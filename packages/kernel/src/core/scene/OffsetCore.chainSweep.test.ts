@@ -61,7 +61,7 @@ describe('Sweep, an open chain in its plane', () => {
         expect(step.committed).toBe(true);
         expect(validateMesh(mesh)).toEqual([]);
         expect(mesh.faces.size).toBe(1);
-        expect(e.manager.getUndoStackSize()).toBe(1);
+        expect(e.manager.undoCount()).toBe(1);
     });
 
     it('a symmetric notch fills, and the copy runs straight across it', () => {
@@ -94,7 +94,7 @@ describe('Sweep, an open chain up out of its plane', () => {
         // 6 corners and their 6 copies; 5 edges, 5 copies, 6 verticals.
         expect(mesh.vertices.size).toBe(12);
         for (const [x, y] of SHARP_V) expect(mesh.findVertexAt(new Vector3(x, y, 2.5))).toBeTruthy();
-        expect(e.manager.getUndoStackSize()).toBe(1);
+        expect(e.manager.undoCount()).toBe(1);
     });
 
     it('an arc in the chain sweeps its curved wall', () => {

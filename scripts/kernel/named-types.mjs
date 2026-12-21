@@ -29,6 +29,8 @@ import ts from 'typescript';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = 'scripts/kernel/named-types-baseline.json';
 const posix = (p) => p.split(sep).join('/');
+// Members the published types no longer declare (scripts/kernel/deprecations.json `stripped`): class → the members it keeps.
+const STRIPPED = new Map(Object.entries(JSON.parse(readFileSync(join(ROOT, 'scripts/kernel/deprecations.json'), 'utf8')).stripped ?? {}).map(([c, g]) => [c, new Set(g.keep)]));
 const rel = (f) => posix(relative(ROOT, f));
 
 /**
@@ -43,11 +45,11 @@ export function entries() {
 }
 
 export function program(files) {
-    const cfg = ts.readConfigFile(join(ROOT, 'config/tsconfig.kernel.json'), ts.sys.readFile);
-    const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, join(ROOT, 'config'));
+    const cfg = ts.readConfigFile(join(ROOT, 'packages/kernel/tsconfig.json'), ts.sys.readFile);
+    const parsed = ts.parseJsonConfigFileContent(cfg.config, ts.sys, join(ROOT, 'packages/kernel'));
     return ts.createProgram({
         rootNames: [...files.map((f) => join(ROOT, f)), join(ROOT, 'packages/kernel/src/kernel/host-globals.d.ts')],
-        options: { ...parsed.options, noEmit: true, types: [] },
+        options: { ...parsed.options, noEmit: true, composite: false, declaration: false, emitDeclarationOnly: false, types: [] },
     });
 }
 
@@ -121,9 +123,11 @@ export function namedTypes() {
     };
 
     const walkMembers = (type) => {
+        const keep = STRIPPED.get(type.symbol?.name);
         for (const prop of checker.getPropertiesOfType(type)) {
             const d = prop.valueDeclaration ?? prop.declarations?.[0];
             if (!d) continue;
+            if (keep && !keep.has(prop.name)) continue;
             if (prop.name.startsWith('#') || prop.name.startsWith('__')) continue;
             const mods = ts.canHaveModifiers(d) ? ts.getModifiers(d) ?? [] : [];
             if (mods.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword)) continue;

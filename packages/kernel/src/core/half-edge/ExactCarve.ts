@@ -21,6 +21,7 @@
  * carve that could not be made exactly (DeepCAD 0021, 0051, 0067, 0079).
  * @internal
  */
+import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters, selfLoopArcForward } from './EdgeTessellation';
@@ -48,6 +49,7 @@ import { closedBandPastReach } from './ClosedBandPastReach';
 import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
 import { offsetSaid } from './OffsetSaid';
+import { cylinderWallSweep, patchOnCylinder } from './CylinderWallSweep';
 
 /**
  * Why an exact carve was not made: `emptied` when the cutter holds the
@@ -66,7 +68,11 @@ export interface CarveRefusal {
  * @internal
  */
 export interface ExactCarver {
-    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): CarveRefusal | null;
+    /**
+     * `cutter` carved out of `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`.
+     * A sheet standing on `mesh` is joined to the result no farther than `sheetJoinWithin` from it.
+     */
+    carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh, sheetJoinWithin?: number): CarveRefusal | null;
     /** `tool` (a closed solid) unioned into `mesh` in place, nothing faceted; why not, `mesh` untouched, else `null`. */
     fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveRefusal | null;
     /**
@@ -133,7 +139,33 @@ function curveStart(c: EdgeCurve): Vector3 | null {
  */
 export function flatFacePrism(host: HalfEdgeMesh, face: Face, distance: number): HalfEdgeMesh | null {
     const loop = host.getFaceEdges(face, 'outer');
-    return (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    const prism = (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
+    const normal = face.surface.kind === 'planar' ? flatFaceNormal(host, face) : null;
+    if (prism && normal) capsKeepPlanar(prism, normal, distance);
+    return prism;
+}
+
+/**
+ * The caps of `prism` (the faces of a {@link loopPrism} swept `distance`
+ * along `normal` whose corners all lie at one height along it: the face's
+ * own corners or theirs moved) made `planar`, as the face whose outline it
+ * is. A cap of four edges is otherwise read as a `ruled` quad
+ * (`makeQuadRuledSurface`), and a flat face a corner of which sits a
+ * millionth off its plane (a corner an earlier Boolean moved onto a
+ * touching solid's) is, as a ruled quad, twisted: the carve's floor, the
+ * cap the face is pushed to, came out not paper (fuzz-hunt bucket
+ * 472692e461, run 81). The face is flat to its own tolerance; so is the
+ * cap, which is the face moved. Read by height, not by which corners are
+ * the outline's: a disc's cylinder puts its seam on the circle, a hair
+ * from the disc's own corner, so its wall has no outline corner either,
+ * and is curved (ABC 00067752).
+ */
+function capsKeepPlanar(prism: HalfEdgeMesh, normal: Vector3, distance: number): void {
+    const half = Math.abs(distance) / 2;
+    for (const f of prism.faces.values()) {
+        const heights = prism.getFaceVertices(f).map((v) => v.position.dot(normal));
+        if (Math.max(...heights) - Math.min(...heights) < half) f.surface = { kind: 'planar' };
+    }
 }
 
 /**
@@ -344,9 +376,9 @@ export function carveFlatFaceExactly(
         refuse('offset.carve-not-exact', FACETS, detail);
         return false;
     };
-    if (slanted) return notExact('a slanted carve of a flat face has no exact cutter');
+    if (slanted) return notExact(/* internal */ 'a slanted carve of a flat face has no exact cutter');
     let prism = flatFacePrism(host, face, distance);
-    if (!prism) return notExact(`the outline (${host.getFaceEdges(face, 'outer').map((h) => h.curve.type).join(', ')}) has an edge the prism cannot carry`);
+    if (!prism) return notExact(/* internal */ `the outline (${host.getFaceEdges(face, 'outer').map((h) => h.curve.type).join(', ')}) has an edge the prism cannot carry`);
     const drill = strict ? loadedCarver(carver, refuse) : carver();
     if (!drill || drill === 'loading') return strict ? false : 'unused';
     // The cutter's walls stand on the face's rim: an imported rim edge
@@ -356,7 +388,7 @@ export function carveFlatFaceExactly(
     if (untighten) prism = flatFacePrism(host, face, distance);
     const done = prism ? carveWithPrism(host, face, distance, prism, drill, strict, refuse) : false;
     if (done !== true) untighten?.();
-    if (!prism) return notExact('the outline, made exact, has an edge the prism cannot carry');
+    if (!prism) return notExact(/* internal */ 'the outline, made exact, has an edge the prism cannot carry');
     return done;
 }
 
@@ -375,17 +407,23 @@ function carveWithPrism(
     const undercut = moatAround(host, face, islands, prism, distance, drill);
     if (undercut) {
         if (!strict) return 'unused';
-        refuse('offset.island-undercut', 'That push would cut under what stands on this face. Push the face around it instead.', undercut);
+        refuse('offset.island-undercut', sentences(say('offset.island-undercut')), undercut);
         return false;
     }
     // The outline is read before the carve: a carve that succeeds rewrites
     // the host, and `face` is then no longer one of its faces (its old loop
     // need not even close).
     const outline = host.getFaceEdges(face, 'outer');
-    let why = drill.carveCutterExactly(host, prism);
+    // A sheet standing on the face's edges (a Skin hung from them) is joined
+    // back only to an edge nearer it than half the push: an edge the push
+    // moved off it is not the one it stood on. Joined within the Boolean's
+    // chord, a push a hair over the weld moved the sheet's corners off its
+    // surface and the push was undone (fuzz hunt bucket 601336d9b9).
+    const joinWithin = Math.abs(distance) / 2;
+    let why = drill.carveCutterExactly(host, prism, joinWithin);
     // A disc's cylinder the exact Boolean cannot sew (ABC 00061495: `sew:seam-rail-conflict`) is cut in thirds instead, as before the cylinder.
     const thirds = why && !why.emptied && outline.length === 1 && islands.length === 0 ? loopPrism(outline, distance) : null;
-    if (thirds) why = drill.carveCutterExactly(host, thirds);
+    if (thirds) why = drill.carveCutterExactly(host, thirds, joinWithin);
     if (why === null) return true;
     if (!strict && !why.emptied) return 'unused';
     if (why.emptied) refuse('offset.face-too-far', ...tooFar('emptied', why.detail));
@@ -399,8 +437,8 @@ function carveWithPrism(
  */
 function loadedCarver(carver: () => CarverOrLoading, refuse: (code: string, message: string, detail: string) => void): ExactCarver | null {
     const drill = carver();
-    if (drill === 'loading') refuse('offset.rail-sweep-loading', 'That push is still loading. Try the offset again in a moment.', 'the exact carve has not loaded');
-    else if (!drill) refuse('offset.carve-not-exact', FACETS, 'the exact carve is not loaded in this build');
+    if (drill === 'loading') refuse('offset.rail-sweep-loading', sentences(say('offset.rail-sweep-loading')), /* internal */ 'the exact carve has not loaded');
+    else if (!drill) refuse('offset.carve-not-exact', FACETS, /* internal */ 'the exact carve is not loaded in this build');
     return drill === 'loading' ? null : drill;
 }
 
@@ -417,8 +455,8 @@ function tooFar(what: 'through' | 'emptied', more?: string): [string, string] {
  * `offset.carve-not-exact` at any distance, after the cutter's span had
  * been measured (ABC 0007 00076995: a thread's patch, whose flanks face
  * both ways along the rod, spent ten minutes there). A cone, a `ruled` or
- * `trimmed-rail` wall and a `planar` face may have another cutter, and are
- * left to it. `false` when not refused.
+ * `trimmed-rail` wall, a patch on a cylinder and a `planar` face may have
+ * another cutter, and are left to it. `false` when not refused.
  * @internal
  */
 export function refusedFoldedCarve(
@@ -432,7 +470,9 @@ export function refusedFoldedCarve(
     const cone = faceFrame(host, face);
     if (cone?.kind === 'cone' && cone.slope !== 0) return false;
     if (!freeformSweepFolds(host, face, nn)) return false;
-    refuse('offset.carve-not-exact', FACETS, `the ${kind} wall is not an extrusion square to the push, and it folds back over itself along the push, so its sweep has no exact cutter`);
+    // A patch on a cylinder is carved along its normals (`cylinderWallSweep`), which no fold stops.
+    if (patchOnCylinder(host, face)) return false;
+    refuse('offset.carve-not-exact', FACETS, /* internal */ `the ${kind} wall is not an extrusion square to the push, and it folds back over itself along the push, so its sweep has no exact cutter`);
     return true;
 }
 
@@ -837,7 +877,8 @@ export function pushCylinderWallPastReach(
  * ones). A wall that is an extrusion is carved by the exact Boolean (with
  * the BSP re-fit after it) with {@link extrudedWallPrism}, a freeform or
  * ruled face by its shift's sweep, a cylinder wall whose shift folds (past
- * a half turn) by its offset ({@link concentricWallPrism}), and a `planar`
+ * a half turn) by its offset ({@link concentricWallPrism}, or
+ * `cylinderWallSweep` for one held as a NURBS patch), and a `planar`
  * face its outline does not hold flat (an imported Bézier rim, ABC 0007
  * 00070489) by its prism; any
  * other is refused `offset.carve-not-exact`, as is a carve either Boolean would
@@ -856,7 +897,7 @@ export function carveCurvedFaceExactly(
 ): boolean {
     const message = FACETS;
     if (!plain) {
-        refuse('offset.carve-not-exact', message, 'a slanted or inscribed carve of a curved wall has no exact cutter');
+        refuse('offset.carve-not-exact', message, /* internal */ 'a slanted or inscribed carve of a curved wall has no exact cutter');
         return false;
     }
     // A whole-turn cone face (its tip, or a band of it) sweeps by its own topology (the shift's sweep doubles
@@ -865,9 +906,9 @@ export function carveCurvedFaceExactly(
     const seamed = cone?.kind === 'cone' && cone.slope !== 0
         ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * hypot2(1, cone.slope) / Math.abs(cone.slope)))
         : null;
-    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
+    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (sweep < 0 ? cylinderWallSweep(host, face, sweep) : null) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
     if (!prism) {
-        refuse('offset.carve-not-exact', message, `the ${face.surface.kind} wall is not an extrusion square to the push, so its sweep has no exact cutter`);
+        refuse('offset.carve-not-exact', message, /* internal */ `the ${face.surface.kind} wall is not an extrusion square to the push, so its sweep has no exact cutter`);
         return false;
     }
     const drill = loadedCarver(carver, refuse);

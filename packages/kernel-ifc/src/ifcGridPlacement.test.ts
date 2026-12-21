@@ -62,7 +62,7 @@ const line = (n: number, a: string, b: string) => `#${n}=IFCPOLYLINE((#${n + 1},
 /** The column's box in the world, in meters. */
 async function box(bytes: Uint8Array): Promise<{ mid: number[]; size: number[] }> {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     const [e] = read.elements;
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -150,7 +150,7 @@ describe('IfcGridPlacement', () => {
 
     it('refuses two axes that do not cross', async () => {
         const read = await readIfcBodies(gridFile(STRAIGHT, U, V, '#300=IFCGRIDPLACEMENT(#301,$);\n #301=IFCVIRTUALGRIDINTERSECTION((#70,#71),(0.,0.,0.));'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.elements[0].refused).toEqual(['IfcVirtualGridIntersection: two axes that do not cross']);
     });
 });

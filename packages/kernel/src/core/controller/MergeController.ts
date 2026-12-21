@@ -12,6 +12,7 @@ import { ZERO_NORMAL_LENGTH_SQ } from '../math/tolerances/other';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { boxCoincidenceTolerance, boxLinearTolerance } from '../math/ScaleRelativeTolerance';
 import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
+import { joinFoldsBack } from '../half-edge/FoldedBackLoop';
 
 /**
  * Sag budget for coplanar-face fusion.
@@ -165,6 +166,12 @@ export interface MergeCoplanarOptions {
      * `ArrangementMerge.arrangementMergeKill` (plan 080 P3).
      */
     killEdge?: (h: HalfEdge) => Face | null;
+    /**
+     * Keep apart two faces whose join would run back along itself (rule
+     * 43, `FoldedBackLoop.joinFoldsBack`): the faces either side of a
+     * line where a solid touches itself. The Boolean's seam heal asks it.
+     */
+    keepFoldsApart?: boolean;
 }
 
 // --- Debug logging ---
@@ -508,6 +515,7 @@ export class MergeController {
                 deferred.push(e);
                 continue;
             }
+            if (verdict && options?.keepFoldsApart && joinFoldsBack(this.mesh, faceA, faceB)) continue;
             if (verdict) {
                 // When called from user-transform paths
                 // (a committed Move, etc.), preserve INTENTIONAL coplanar

@@ -14,6 +14,7 @@ import {
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { fold, markCrease } from './foldVerb';
+import { canRun } from '../kernelCanRun';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { FOLD_STEPS_LOST, storedFoldSteps } from '../folding/FoldSequence';
 import { checkFlatFold } from '../folding/FoldChecks';
@@ -313,6 +314,22 @@ describe('the checks alone (canRun) refuse what the commit refuses before it sol
         const again = await markCrease(ctx, { edgeIds: [crease], kind: 'mountain' }, { checkOnly: true });
         expect(again.error?.code).toBe('nothing-to-mark');
         expect((await markCrease(ctx, { edgeIds: [crease], kind: 'valley' }, { checkOnly: true })).ok).toBe(true);
+    });
+
+    it('fold: a ground face in the model but not among the folded faces is not-in-operand, one not in the model unknown-face', async () => {
+        const { ctx, mesh, at } = miuraDoc();
+        const q = kernelQuery(mesh)!;
+        const left = q.faceIds().find((id) => q.face(id)!.outline.includes(at(0, 0).id))!;
+        const faceIds = q.faceIds().filter((id) => id !== left);
+        const crease = edgeBetween(mesh, at(1, 1), at(2, 1));
+        const before = json(mesh);
+        for (const [groundFaceId, code] of [[left, 'not-in-operand'], ['nope', 'unknown-face']] as const) {
+            const params = { faceIds, groundFaceId, angles: [{ edgeId: crease, degrees: 45 }] };
+            expect((await fold(ctx, params, { checkOnly: true })).error?.code, code).toBe(code);
+            expect((await canRun(ctx, 'fold', params)).ok).toBe(false);
+            expect((await fold(ctx, params)).error?.code, code).toBe(code);
+        }
+        expect(json(mesh)).toBe(before);
     });
 });
 

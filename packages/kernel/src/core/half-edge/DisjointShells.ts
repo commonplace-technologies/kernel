@@ -169,7 +169,7 @@ export function shellAabb(mesh: HalfEdgeMesh, faceIds: ReadonlySet<string>): AAB
             h = h.next;
             if (++steps > maxSteps) {
                 mesh.warnStepCapExceeded(
-                    `shellAabb: face ${fid} outer loop`, maxSteps);
+                    /* internal */ `shellAabb: face ${fid} outer loop`, maxSteps);
                 min.set(-Infinity, -Infinity, -Infinity);
                 max.set(Infinity, Infinity, Infinity);
                 return { min, max };
@@ -428,17 +428,18 @@ export function sketchPartOf(mesh: HalfEdgeMesh, solids: readonly Set<string>[])
  * a copy of the other's file, then moved, cut cluster by cluster and
  * joined again here): each id a part holds that an earlier part already
  * holds is drawn afresh in that part, wherever the part names it, so no
- * entity overwrites another.
+ * entity overwrites another. `renamed`, when given, receives each id
+ * drawn afresh (the part's id → its new one).
  * @internal
  */
-export function meshUnionOfParts(base: HalfEdgeMesh, extras: readonly HalfEdgeMesh[]): HalfEdgeMesh {
+export function meshUnionOfParts(base: HalfEdgeMesh, extras: readonly HalfEdgeMesh[], renamed?: Map<string, string>): HalfEdgeMesh {
     if (extras.length === 0) return base;
     const data = withCurveGridsInPlace(meshToJSON(base)); // joined with others' records: each surface its own
     const taken = new Set<string>();
     const own = (d: MeshParts) => [...d.vertices, ...d.halfEdges, ...d.faces].map((e) => e.id);
     for (const id of own(data)) taken.add(id);
     for (const extra of extras) {
-        const part = rekeyTaken(withCurveGridsInPlace(meshToJSON(extra)), taken, own);
+        const part = rekeyTaken(withCurveGridsInPlace(meshToJSON(extra)), taken, own, renamed);
         for (const id of own(part)) taken.add(id);
         // Element by element: a spread push of a large mesh passes the
         // engine's argument limit.
@@ -463,9 +464,10 @@ interface MeshParts {
  * in `taken` drawn afresh, at every place the part names it: an entity's
  * id, a reference to it, a key keyed by it. Unchanged when none is taken.
  */
-function rekeyTaken(part: MeshParts, taken: ReadonlySet<string>, own: (d: MeshParts) => string[]): MeshParts {
+function rekeyTaken(part: MeshParts, taken: ReadonlySet<string>, own: (d: MeshParts) => string[], renamed?: Map<string, string>): MeshParts {
     const fresh = new Map<string, string>();
     for (const id of own(part)) if (taken.has(id) && !fresh.has(id)) fresh.set(id, newEntityId());
+    if (renamed) for (const [from, to] of fresh) renamed.set(from, to);
     if (fresh.size === 0) return part;
     // Copy on change: the JSON may share nested data with the mesh it came from.
     const walk = (v: unknown): unknown => {

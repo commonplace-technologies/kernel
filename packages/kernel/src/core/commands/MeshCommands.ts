@@ -17,6 +17,7 @@ import { checkpointerFor, type CheckpointToken } from './KernelCheckpoint';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { kernelPart } from '../kernelPart';
 import { differenceFromLoadOf } from '../half-edge/LoadEquivalence';
+import { say, sentences } from '../messages/say';
 import { meshRecordsToJSON, settleAsLoaded } from '../half-edge/HalfEdgeMeshIO';
 
 /** Under vitest, a commit's first run is checked against a load of its after-state. */
@@ -204,7 +205,8 @@ function withRecordsOf(kernel: IGeometryKernel, state: CheckpointToken): Checkpo
     if (!(kernel instanceof HalfEdgeMesh) || state === null || typeof state !== 'object') return null;
     const s = state as Record<string, unknown>;
     if (!Array.isArray(s.vertices) || !Array.isArray(s.halfEdges) || !Array.isArray(s.faces)) return null;
-    const next = { vertices: s.vertices, halfEdges: s.halfEdges, faces: s.faces, ...meshRecordsToJSON(kernel) } as CheckpointToken;
+    // A state whose records name their edges' surfaces by place keeps its table (`curveGrids`, ABC 0007 00073794).
+    const next = { vertices: s.vertices, halfEdges: s.halfEdges, faces: s.faces, ...meshRecordsToJSON(kernel), ...(Array.isArray(s.curveGrids) ? { curveGrids: s.curveGrids } : {}) } as CheckpointToken;
     replay?.side.rebase?.(kernel, state, next);
     standsAtNow(kernel, next);
     return next;
@@ -802,7 +804,7 @@ export class ExtrudeStateChangeCommand extends StateChangeCommand {
         beforeState: any,
         afterState: any,
         metadata: OffsetGestureMetadata,
-        name: string = 'Offset',
+        name: string = sentences(say('step.offset')),
     ) {
         super(mesh, beforeState, afterState, name);
         this.metadata = metadata;

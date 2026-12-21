@@ -107,6 +107,6 @@ describe('membranePattern', () => {
         const face = hypar(3, 1);
         const sheet: MaterialSpec = { ...membrane(0.01), stock: { form: 'sheet', length: 2, width: 1 } };
         expect(membranePattern(face, sheet, { markSpacing: 0.5 })).toMatchObject({ code: 'not-on-roll', message: expect.stringMatching(/not cut from a roll/) });
-        expect(membranePattern(face, membrane(0.01, false, 0.08), { markSpacing: 0.5 })).toMatchObject({ code: 'roll-too-narrow', message: expect.stringMatching(/whole roll width/) });
+        expect(membranePattern(face, membrane(0.01, false, 0.08), { markSpacing: 0.5 })).toMatchObject({ code: 'roll-too-narrow', message: expect.stringMatching(/whole width of the roll/) });
     });
 });

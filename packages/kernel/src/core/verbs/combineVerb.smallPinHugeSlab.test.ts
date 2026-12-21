@@ -21,11 +21,11 @@ describe('unite a 1 mm pin with a very large slab', () => {
         await loadKernel();
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
-        expect((await cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [size, 0, 0], [size, size, 0], [0, size, 0]] }, height: 1 })).ok).toBe(true);
+        expect((await cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [size, 0, 0], [size, size, 0], [0, size, 0]] }, height: 1 })).ok).toBe(true);
         const c = size / 2;
         const pin = new HalfEdgeMesh();
         expect((await cuboid(meshVerbContext(pin), {
-            base: { shape: 'sector', center: [c, c, 0.999], rim: [c + 0.0005, c, 0.999], normal: [0, 0, 1], sweep: 2 * Math.PI },
+            base: { kind: 'sector', center: [c, c, 0.999], rim: [c + 0.0005, c, 0.999], normal: [0, 0, 1], sweepDegrees: 360 },
             height: 0.002,
         })).ok).toBe(true);
         const joined = await unite(ctx, { other: pin });

@@ -25,8 +25,7 @@ import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { kernelPart } from '../kernelPart';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { IMPRINT_CODES } from './verbCodes';
-import { operand } from '../deprecatedNames';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 type ImprintModule = typeof import('../half-edge/SurfaceIntersectionImprint');
 
@@ -45,16 +44,10 @@ function imprintModule(): ImprintModule {
  * The operands of {@link imprintIntersections}.
  * @internal
  */
-export const imprintIntersectionsParams = z.union([
-    z.object({
-        firstFaceId: z.string().min(1).describe('One face id of the mesh.'),
-        secondFaceId: z.string().min(1).describe('The other face id of the mesh, distinct from firstFaceId.'),
-    }),
-    z.object({
-        faceA: z.string().min(1).describe('The earlier name of firstFaceId, read until 0.2.0.'),
-        faceB: z.string().min(1).describe('The earlier name of secondFaceId, read until 0.2.0.'),
-    }),
-]);
+export const imprintIntersectionsParams = z.object({
+    firstFaceId: z.string().min(1).describe('One face id of the mesh.'),
+    secondFaceId: z.string().min(1).describe('The other face id of the mesh, distinct from firstFaceId.'),
+});
 
 /** @internal */
 export type ImprintIntersectionsParams = z.infer<typeof imprintIntersectionsParams>;
@@ -106,7 +99,7 @@ export function imprintIntersections(
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: 'Imprint Intersections',
+        name: sentences(say('step.imprint-intersections')),
         codes: IMPRINT_CODES,
         // ADR-108 K7: the cut is the general imprint, which reads K3 (where
         // the faces meet) and K1 (where that curve crosses their edges);
@@ -115,7 +108,7 @@ export function imprintIntersections(
         mesh,
         check: () => {
             const m = activeMesh(ctx);
-            const firstId = operand(params, 'firstFaceId', 'faceA'), secondId = operand(params, 'secondFaceId', 'faceB');
+            const firstId = params.firstFaceId, secondId = params.secondFaceId;
             const a = m.faces.get(firstId);
             const b = m.faces.get(secondId);
             if (!a || !b) {
@@ -145,7 +138,7 @@ export function imprintIntersections(
             let result: ImprintIntersectionsResult | null = null;
             const command = new SnapshotCommand(m, () => {
                 try { result = cutFaces(m, a, b); } catch (e) { thrown = e; throw e; }
-            }, 'Imprint Intersections');
+            }, sentences(say('step.imprint-intersections')));
             const report = () => {
                 if (thrown) notify({ level: 'error', code: 'imprint.kernel-rejected', message: String(thrown) });
             };

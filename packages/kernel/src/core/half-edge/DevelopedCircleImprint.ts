@@ -195,7 +195,7 @@ function admitDevelopedCircle(
         if (pointInPolygon(dc, ring) !== mustContain) {
             throw new DevelopedTrimRejection(
                 'exits-host-face',
-                mustContain ? 'The center is outside this face.' : 'The center is inside an existing opening.',
+                mustContain ? sentences(say('exits-host-face#center-outside')) : sentences(say('exits-host-face#center-in-opening')),
             );
         }
         for (let i = 0; i < ring.length; i++) {
@@ -263,7 +263,7 @@ function admitGeodesic(
         if (pointInUVPolygon(c, uv) !== mustContain) {
             throw new DevelopedTrimRejection(
                 'exits-host-face',
-                mustContain ? 'The center is outside this face.' : 'The center is inside an existing opening.',
+                mustContain ? sentences(say('exits-host-face#center-outside')) : sentences(say('exits-host-face#center-in-opening')),
             );
         }
         if (uvPolygonsCross(poly, uv) || (!mustContain && uv.some(([u, v]) => pointInGeodesicRing(poly, false, u, v)))

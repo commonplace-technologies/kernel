@@ -29,14 +29,14 @@ describe('erase', () => {
         expect(mesh.faces.size).toBe(5);
         expect(mesh.halfEdges.size).toBe(edges);
         expect(validate(mesh).ok).toBe(true);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
         expect(ctx.commandManager.undo()).toBe(true);
         expect(json(mesh)).toBe(before);
     });
 
     it('the edge between two coplanar flat faces merges them (the inverse of the split)', async () => {
         const { mesh, ctx, chordId } = await splitRectangle();
-        const r = await erase(ctx, { ids: [chordId] });
+        const r = await erase(ctx, { entityIds: [chordId] });
         expect(r.ok).toBe(true);
         expect(r.value).toMatchObject({ edgesErased: 1, facesMerged: 1, facesDeleted: 0 });
         expect(mesh.faces.size).toBe(1);
@@ -52,7 +52,7 @@ describe('erase', () => {
 
     it('an edge between two faces at an angle takes both faces with it', async () => {
         const { mesh, ctx } = await box();
-        const r = await erase(ctx, { ids: [verticalEdge(mesh)] });
+        const r = await erase(ctx, { entityIds: [verticalEdge(mesh)] });
         expect(r.ok).toBe(true);
         expect(r.value).toMatchObject({ edgesErased: 1, facesDeleted: 2, facesMerged: 0 });
         expect(mesh.faces.size).toBe(4);
@@ -62,7 +62,7 @@ describe('erase', () => {
     it('a box corner takes its three edges and three faces with it', async () => {
         const { mesh, ctx } = await box();
         const corner = originCorner(mesh);
-        const r = await erase(ctx, { ids: [corner] });
+        const r = await erase(ctx, { entityIds: [corner] });
         expect(r.ok).toBe(true);
         expect(r.value).toMatchObject({ verticesErased: 1, verticesHealed: 0, edgesErased: 3, facesDeleted: 3 });
         expect(r.removed.vertices).toEqual([corner]);
@@ -74,38 +74,38 @@ describe('erase', () => {
     it('an id an earlier step consumed is skipped: an edge and both its faces in one erase', async () => {
         const { mesh, ctx } = await box();
         const edge = mesh.halfEdges.get(verticalEdge(mesh))!;
-        const r = await erase(ctx, { ids: [edge.id, edge.twin!.id, edge.face!.id, edge.twin!.face!.id] });
+        const r = await erase(ctx, { entityIds: [edge.id, edge.twin!.id, edge.face!.id, edge.twin!.face!.id] });
         expect(r.ok).toBe(true);
         expect(mesh.faces.size).toBe(4);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(1);
+        expect(ctx.commandManager.undoCount()).toBe(1);
     });
 
     it('refuses an id that names nothing, the mesh and its history untouched', async () => {
         const { mesh, ctx } = await box();
         const before = json(mesh);
-        const r = await erase(ctx, { ids: [topFace(mesh), 'f_nope', 'h_nope'] });
+        const r = await erase(ctx, { entityIds: [topFace(mesh), 'f_nope', 'h_nope'] });
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('unknown-entity');
         expect(r.error?.message).toContain('f_nope');
         expect(r.error?.message).toContain('one more id names nothing');
         expect(json(mesh)).toBe(before);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
     });
 
     it('refuses no ids as invalid operands', async () => {
         const { ctx } = await box();
-        const r = await erase(ctx, { ids: [] });
+        const r = await erase(ctx, { entityIds: [] });
         expect(r.error?.code).toBe('invalid-operands');
     });
 
     it('canRun answers the commit\'s refusal and changes nothing', async () => {
         const { mesh, ctx } = await box();
         const before = json(mesh);
-        expect(await canRun(ctx, 'erase', { ids: [topFace(mesh)] })).toEqual({ ok: true });
-        const no = await canRun(ctx, 'erase', { ids: ['v_nope'] });
-        expect(no).toMatchObject({ ok: false, code: 'unknown-entity' });
+        expect(await canRun(ctx, 'erase', { entityIds: [topFace(mesh)] })).toEqual({ ok: true });
+        const no = await canRun(ctx, 'erase', { entityIds: ['v_nope'] });
+        expect(no).toMatchObject({ ok: false, error: { code: 'unknown-entity' } });
         expect(json(mesh)).toBe(before);
-        expect(ctx.commandManager.getUndoStackSize()).toBe(0);
+        expect(ctx.commandManager.undoCount()).toBe(0);
         expect(refusalCodes('erase')[0]).toBe('unknown-entity');
     });
 
@@ -113,7 +113,7 @@ describe('erase', () => {
         const { mesh, ctx } = await box();
         const before = json(mesh);
         const top = topFace(mesh);
-        const r = await erase(ctx, { ids: [top] }, { dryRun: true });
+        const r = await erase(ctx, { entityIds: [top] }, { dryRun: true });
         expect(r.ok).toBe(true);
         expect(r.removed.faces).toEqual([top]);
         expect(json(mesh)).toBe(before);

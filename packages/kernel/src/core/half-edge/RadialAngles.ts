@@ -16,6 +16,8 @@ import { hasRails } from './FaceSurface';
 import { normalAt } from './RuledSurface';
 import { projectToRailPair, railPairNormal } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { joinScale } from './TouchBand';
+export { joinScale };
 import { RADIAL_CROSS_ANGLE, RADIAL_TANGENT_PROBE_REL, RADIAL_TANGENT_TIE } from '../math/tolerances/halfEdge';
 import { newellVector as newell } from '../math/PlanarPolygon';
 
@@ -27,7 +29,7 @@ import { newellVector as newell } from '../math/PlanarPolygon';
 export interface EdgeFrame {
     p: Vector3;
     d: Vector3;
-    /** Coordinate scale of the edge (`max(1, |p|, length)`). */
+    /** The edge's join scale ({@link joinScale} of its length and `p`). */
     scale: number;
     /** The edge's length. */
     length: number;
@@ -67,7 +69,7 @@ function edgeFrameAt(mesh: HalfEdgeMesh, h: HalfEdge, fraction: number): EdgeFra
             const t = Math.min(1, Math.max(0, (half - acc) / seg[i]));
             const p = pts[i].clone().lerp(pts[i + 1], t);
             const d = pts[i + 1].clone().sub(pts[i]).normalize();
-            return { p, d, scale: Math.max(1, p.length(), total), length: total };
+            return { p, d, scale: joinScale(total, p), length: total };
         }
         acc += seg[i];
     }
@@ -272,48 +274,99 @@ const CROSS_SAMPLES = [0.02, 0.1, 0.25, 0.5, 0.75, 0.9, 0.98] as const;
  *
  * @internal
  */
-function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): boolean {
-    if (!x.face || !m.face) return false;
+function crossesAlongEdge(mesh: HalfEdgeMesh, h: HalfEdge, x: HalfEdge, m: HalfEdge): 'crosses' | 'folds' | null {
+    if (!x.face || !m.face) return null;
     const eps = RADIAL_CROSS_ANGLE;
-    let prev: number | null = null;
-    let lo = Infinity, hi = -Infinity;
-    for (const f of CROSS_SAMPLES) {
+    // The signed angle from `m`'s face to `x`'s about the edge at `f`, in
+    // (−π, π]; `null` where a tangent is missing.
+    const angleAt = (f: number): number | null => {
         const frame = edgeFrameAt(mesh, h, f);
-        if (!frame) return false;
+        if (!frame) return null;
         const tx = memberTangent(mesh, x, h, frame);
         const tm = memberTangent(mesh, m, h, frame);
-        if (!tx || !tm) continue;
-        // The signed angle from `m`'s face to `x`'s about the edge, in
-        // (−π, π], unwrapped against the last reading so a face swinging
+        if (!tx || !tm) return null;
+        return Math.atan2(tm.clone().cross(tx).dot(frame.d), tm.dot(tx));
+    };
+    let prev: number | null = null;
+    let prevF = 0;
+    let lo = Infinity, hi = -Infinity;
+    for (const f of CROSS_SAMPLES) {
+        if (!edgeFrameAt(mesh, h, f)) return null;
+        const raw = angleAt(f);
+        if (raw === null) continue;
+        // A face that folds over along the edge (a skin whose rulings
+        // turn tangent to it there, fuzz hunt 13ba2c012f) leaves it on
+        // the other side past the fold: its angle jumps by about π, at
+        // any spacing of the readings. No order of the ring holds on
+        // both sides of the fold.
+        if (prev !== null && foldsBetween(angleAt, prevF, prev, f, raw)) return 'folds';
+        // Unwrapped against the last reading so a face swinging
         // past the far side of `m` (π away) is not taken for a crossing.
-        let d = Math.atan2(tm.clone().cross(tx).dot(frame.d), tm.dot(tx));
+        let d = raw;
         if (prev !== null) {
             while (d - prev > Math.PI) d -= 2 * Math.PI;
             while (d - prev < -Math.PI) d += 2 * Math.PI;
         }
         prev = d;
+        prevF = f;
         lo = Math.min(lo, d);
         hi = Math.max(hi, d);
     }
-    if (!(hi >= lo)) return false;
+    if (!(hi >= lo)) return null;
     // A crossing: the readings straddle a whole turn (0 mod 2π).
     for (let k = Math.ceil((lo - eps) / (2 * Math.PI)); k * 2 * Math.PI <= hi + eps; k++) {
         const c = k * 2 * Math.PI;
-        if (lo < c - eps && hi > c + eps) return true;
+        if (lo < c - eps && hi > c + eps) return 'crosses';
     }
-    return false;
+    return null;
+}
+
+/** The turn from angle `a` to `b`, in (−π, π]. */
+function turnBetween(a: number, b: number): number {
+    let d = (b - a) % (2 * Math.PI);
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d <= -Math.PI) d += 2 * Math.PI;
+    return d;
+}
+
+/** Halvings {@link foldsBetween} reads a jump down to: an interval 2⁻²⁴ of the edge. */
+const FOLD_HALVINGS = 24;
+
+/**
+ * Whether the angle `angleAt` reads jumps by more than a quarter turn
+ * between `f0` (angle `a0`) and `f1` (angle `a1`) however finely it is
+ * read: the interval is halved, keeping the half with the larger turn,
+ * until it is 2⁻²⁴ of the edge. A face turning smoothly about the edge
+ * turns less and less over each half; a fold keeps its jump.
+ */
+function foldsBetween(angleAt: (f: number) => number | null, f0: number, a0: number, f1: number, a1: number): boolean {
+    if (Math.abs(turnBetween(a0, a1)) <= Math.PI / 2) return false;
+    for (let i = 0; i < FOLD_HALVINGS; i++) {
+        const fm = (f0 + f1) / 2;
+        const am = angleAt(fm);
+        if (am === null) return false;
+        if (Math.abs(turnBetween(a0, am)) >= Math.abs(turnBetween(am, a1))) { f1 = fm; a1 = am; } else { f0 = fm; a0 = am; }
+        if (Math.abs(turnBetween(a0, a1)) <= Math.PI / 2) return false;
+    }
+    return true;
 }
 
 /**
  * The first pair (`x` of `added`, `m` of `ring`) whose faces cross along
- * the edge of `h` ({@link crossesAlongEdge}), or `null`.
+ * the edge of `h` ({@link crossesAlongEdge}), and whether `x` crosses `m`
+ * or folds over along the edge; or `null`.
  *
  * @internal
  */
 export function firstCrossingAlongEdge(
     mesh: HalfEdgeMesh, h: HalfEdge, added: readonly HalfEdge[], ring: readonly HalfEdge[],
-): [HalfEdge, HalfEdge] | null {
-    for (const x of added) for (const m of ring) if (crossesAlongEdge(mesh, h, x, m)) return [x, m];
+): [HalfEdge, HalfEdge, 'crosses' | 'folds'] | null {
+    for (const x of added) {
+        for (const m of ring) {
+            const how = crossesAlongEdge(mesh, h, x, m);
+            if (how) return [x, m, how];
+        }
+    }
     return null;
 }
 

@@ -304,8 +304,8 @@ export function measureDrillDepth(
             throw new DevelopedTrimRejection(
                 'through-cut-unsupported',
                 ts.length < 2
-                    ? 'That push does not come out the other side of the wall.'
-                    : 'Something is in the way of drilling that circle straight through.',
+                    ? sentences(say('through-cut-unsupported#no-exit'))
+                    : sentences(say('through-cut-unsupported#in-the-way')),
             );
         }
         exitMax = Math.max(exitMax, ts[1]);

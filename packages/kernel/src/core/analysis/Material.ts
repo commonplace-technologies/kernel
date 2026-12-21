@@ -16,8 +16,6 @@
  * limits both ways.
  * @module
  */
-import { grainRadians } from '../deprecatedNames';
-import { radiansOperand, toDegrees, withEarlierValues } from '../deprecatedNames';
 import type { SheetStock } from './SheetStock';
 import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type Said } from '../messages/say';
@@ -114,8 +112,6 @@ export interface MaterialSpec {
     readonly bias?: {
         /** The largest shear angle, in degrees. */
         readonly maxShearDegrees: number;
-        /** The earlier name of `maxShearDegrees`, in radians, kept until 0.2.0. @deprecated Use `maxShearDegrees`. */
-        readonly maxShear: number;
     };
     /**
      * Strain along the fibers themselves (woven cloth, laths): about 0
@@ -199,17 +195,15 @@ export function materialRoutes(m: MaterialSpec): MaterialRoute[] {
 export function strainLimitAt(m: MaterialSpec, grain: {
     /** The axis angle from the main direction, in degrees. */
     readonly grainDegrees: number;
-} | null): StrainLimit;
+} | null): StrainLimit {
+    return strainLimitAtRadians(m, grain === null ? null : grain.grainDegrees / 180 * Math.PI);
+}
+
 /**
- * The earlier form, the angle in radians, read until 0.2.0.
- * @deprecated Give `{ grainDegrees }`.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * {@link strainLimitAt} with the angle in radians.
+ * @internal
  */
-export function strainLimitAt(m: MaterialSpec, angle: number | null): StrainLimit;
-export function strainLimitAt(m: MaterialSpec, grain: { readonly grainDegrees: number } | number | null): StrainLimit {
-    const angle = grainRadians(grain);
+export function strainLimitAtRadians(m: MaterialSpec, angle: number | null): StrainLimit {
     const { along, across } = m.stretch;
     if (m.direction === 'none' || angle === null) {
         return { tension: Math.min(along.tension, across.tension), compression: Math.min(along.compression, across.compression) };
@@ -233,17 +227,15 @@ export function strainLimitAt(m: MaterialSpec, grain: { readonly grainDegrees: n
 export function bendRadiusAt(m: MaterialSpec, grain: {
     /** The axis angle from the main direction, in degrees. */
     readonly grainDegrees: number;
-} | null): number;
+} | null): number {
+    return bendRadiusAtRadians(m, grain === null ? null : grain.grainDegrees / 180 * Math.PI);
+}
+
 /**
- * The earlier form, the angle in radians, read until 0.2.0.
- * @deprecated Give `{ grainDegrees }`.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
+ * {@link bendRadiusAt} with the angle in radians.
+ * @internal
  */
-export function bendRadiusAt(m: MaterialSpec, angle: number | null): number;
-export function bendRadiusAt(m: MaterialSpec, grain: { readonly grainDegrees: number } | number | null): number {
-    const angle = grainRadians(grain);
+export function bendRadiusAtRadians(m: MaterialSpec, angle: number | null): number {
     if (!m.bend) return 0;
     const { axisAlong, axisAcross } = m.bend;
     if (m.direction === 'none' || angle === null) return Math.max(axisAlong, axisAcross);
@@ -427,11 +419,9 @@ export function readMaterial(value: unknown): MaterialSpec | StockFault {
     }
     if (o.bias !== undefined) {
         const b = o.bias;
-        // `maxShear` (radians) is the key's earlier name, still read so a library written before it loads.
-        const shear = isObject(b) ? radiansOperand(b, 'maxShearDegrees', 'maxShear') : undefined;
-        if (!(shear !== undefined && shear > 0 && shear < Math.PI / 2)) return fault.invalid(id, 'bias.maxShearDegrees', 'term.rule-shear-angle');
-        const degrees = (b as { maxShearDegrees?: unknown }).maxShearDegrees;
-        spec.bias = withEarlierValues({ maxShearDegrees: typeof degrees === 'number' ? degrees : toDegrees(shear) }, { maxShear: shear });
+        const degrees = isObject(b) ? (b as { maxShearDegrees?: unknown }).maxShearDegrees : undefined;
+        if (!(typeof degrees === 'number' && degrees > 0 && degrees < 90)) return fault.invalid(id, 'bias.maxShearDegrees', 'term.rule-shear-angle');
+        spec.bias = { maxShearDegrees: degrees };
     }
     // `fibreStrain` is the key's earlier spelling, still read so a library
     // written before the rename loads.

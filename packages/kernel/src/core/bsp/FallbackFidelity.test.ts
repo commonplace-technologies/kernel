@@ -2,7 +2,7 @@
  * A facet-free fallback answer is held to the exact operands before it is
  * kept (`fallbackFidelity`), is marked `used: 'refitted'` when the re-fit
  * changed a face, and `exactOnly` never returns one. The exact engine is
- * made to refuse here by a stand-in, as in `kernelApi.booleans.test.ts`.
+ * made to refuse here by a stand-in.
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Matrix4, Vector3 } from '../math/linear';

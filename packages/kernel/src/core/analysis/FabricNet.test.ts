@@ -29,7 +29,7 @@ function quad(L: number, h: number): Face {
 const cloth = (maxShear: number): MaterialSpec => ({
     id: 'test-cloth', name: 'Test cloth', direction: 'warp',
     stretch: { along: { tension: 0.01, compression: 0.01 }, across: { tension: 0.01, compression: 0.01 } },
-    bias: { maxShear }, fiberStrain: 0,
+    bias: { maxShearDegrees: maxShear * 180 / Math.PI }, fiberStrain: 0,
     seams: [{ type: 'sewn', allowance: 0.015 }],
     stock: { form: 'roll', width: 1.5 },
     thickness: 0.0005, kerf: 0,

@@ -34,7 +34,6 @@ export function modelHost(model: Model, cameraId?: string): MeshHostContext {
         commandManager: historyOf(mesh),
         sceneGraph: {
             root: () => root, definitionAt: () => root, activeCamera: () => camera,
-            getRoot: () => root, getDefinitionFromPath: () => root, getActiveCamera: () => camera,
         },
         activePath: [],
     };

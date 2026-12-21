@@ -42,12 +42,6 @@ import { say, sentences, type MessageKey, type Said } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const LOFT_NAME = 'Loft';
-
-/**
  * ADR-108 Layer 4 — what to change when a loft crosses itself (its corners
  * pair up so that the strips between them run through each other).
  * @internal
@@ -283,7 +277,7 @@ function pairwiseStep(
             // Reconciliation: the generated top cap is the only top face.
             mesh.deleteEntities(consumeIds);
         },
-        LOFT_NAME,
+        sentences(say('step.loft')),
     );
     const committed = commandManager.execute(command);
     return committed ? { committed, command, faceted } : { committed, faceted: 0, error };
@@ -363,7 +357,7 @@ function chainStep(
                 throw err; // SnapshotCommand rolls the mesh back atomically.
             }
         },
-        LOFT_NAME,
+        sentences(say('step.loft')),
     );
     const committed = commandManager.execute(command);
     return committed ? { committed, command, faceted } : { committed, faceted: 0, error };
@@ -430,7 +424,7 @@ export type LoftParams = z.infer<typeof loftParams>;
  * that are not paper (profiles turned against each other twist them) as
  * a `loft.not-developable` warning.
  *
- * Refusals: `unknown-face`, `unknown-edge`, `unknown-corner`,
+ * Refusals: `unknown-face`, `unknown-edge`, `unknown-corner`, `not-in-operand`,
  * `same-face` (a profile named twice), the profile predicate's
  * `inner-loops` / `non-line-edge` / `too-few-corners`,
  * `chain-unequal-counts`, `chain-curved`, `curved-unpaired`, the rail
@@ -443,7 +437,7 @@ export function loft(ctx: MeshVerbContext, params: LoftParams, run?: VerbRunOpti
     let target: HalfEdgeMesh | undefined;
     try { target = activeMesh(ctx); } catch { target = undefined; }
     return runVerb(ctx, {
-        name: LOFT_NAME,
+        name: sentences(say('step.loft')),
         codes: LOFT_CODES,
         // A loft along rails re-fits through the developed-arc chunk.
         load: [loadDevelopedArcEvaluator, loadPaperCheck],
@@ -481,7 +475,11 @@ export function loft(ctx: MeshVerbContext, params: LoftParams, run?: VerbRunOpti
             const corner = (face: Face, id: string | undefined, fallback: Vector3): Vector3 => {
                 if (id === undefined) return fallback;
                 const v = m.getFaceVertices(face).find((x) => x.id === id);
-                if (!v) throw new VerbOperandError(say('unknown-corner', { vertex: id, face: face.id }));
+                if (!v) {
+                    throw new VerbOperandError(m.vertices.has(id)
+                        ? say('loft/not-in-operand#corner', { vertex: id, face: face.id })
+                        : say('unknown-corner', { vertex: id }));
+                }
                 return v.position.clone();
             };
             const sourceAnchor = corner(source, params.sourceCornerId, m.getFaceVertices(source)[0].position.clone());

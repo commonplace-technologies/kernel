@@ -26,13 +26,7 @@ const depFile = join(root, 'scripts/kernel/deprecations.json');
 const buildDeprecated = (() => {
     if (!existsSync(depFile)) return 0;
     const d = JSON.parse(readFileSync(depFile, 'utf8'));
-    let n = (d.exports ?? []).reduce((a, g) => a + (g.names?.length ?? 0), 0);
-    // A member group deprecates every public member of a class but those it keeps.
-    for (const [owner, g] of Object.entries(d.members ?? {})) {
-        const keep = new Set(g.keep ?? []);
-        n += [...surface.functions.map((f) => f.name), ...surface.fields.map((f) => `${f.owner}.${f.name}`)].filter((k) => k.startsWith(`${owner}.`) && !keep.has(k.slice(owner.length + 1))).length;
-    }
-    return n;
+    return (d.exports ?? []).reduce((a, g) => a + (g.names?.length ?? 0), 0);
 })();
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const result = {

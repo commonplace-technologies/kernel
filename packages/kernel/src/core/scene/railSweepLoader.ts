@@ -21,6 +21,7 @@
 import { kernelPart } from '../kernelPart';
 import { RAIL_SWEEP_HELD as HELD, importRailSweep } from './railSweepImport';
 import { letHostComposerCommit } from '../half-edge/LiveComposer';
+import { loadFacesMeet } from '../half-edge/FacesMeetCore';
 
 type RailSweepModule = typeof import('../bsp/TrimmedRailSweep') & typeof import('../bsp/TrimmedRailDrill');
 
@@ -47,6 +48,8 @@ export const loadRailSweep = kernelPart('rail-sweep', async (): Promise<RailSwee
     const [sweep, drill] = await importRailSweep();
     // The exact Boolean a flat face's carve runs first (`ExactCarve.ts`).
     await drill.loadExactCarve();
+    // Rule 45, which a push reads for walls through its own solid (`OffsetThroughItself.ts`).
+    await loadFacesMeet();
     loaded = { ...sweep, ...drill };
     return loaded;
 }, () => HELD || loaded !== null);

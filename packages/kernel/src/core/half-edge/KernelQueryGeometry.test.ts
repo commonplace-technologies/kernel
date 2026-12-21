@@ -39,16 +39,16 @@ function evalCurve(d: CurveDef, t: number): Point3 {
         case 'line': return add(d.start, add(d.end, d.start, -1), t);
         case 'arc': {
             const th = (d.startDegrees + t * d.sweepDegrees) * Math.PI / 180;
-            expect(d.startAngle + t * d.sweepAngle).toBeCloseTo(th, 12);
             const f = cross(d.normal, d.refAxis);
             return add(add(d.center, d.refAxis, d.radius * Math.cos(th)), f, d.radius * Math.sin(th));
         }
         case 'ellipse': {
-            const th = (d.startDegrees + t * d.sweepDegrees) * Math.PI / 180;
-            expect(d.startAngle + t * d.sweepAngle).toBeCloseTo(th, 12);
+            const deg = d.startDegrees + t * d.sweepDegrees;
+            const th = deg * Math.PI / 180;
             const p = add(add(d.center, d.axisU, Math.cos(th)), d.axisV, Math.sin(th));
-            // The principal form names the same point.
-            const q = add(add(d.center, d.major, Math.cos(th - d.phase)), d.minor, Math.sin(th - d.phase));
+            // The principal form names the same point; its phase is in degrees, as the angles are.
+            const ph = (deg - d.phaseDegrees) * Math.PI / 180;
+            const q = add(add(d.center, d.major, Math.cos(ph)), d.minor, Math.sin(ph));
             close(q, p, 9);
             return p;
         }
@@ -172,7 +172,7 @@ function expectSurfaceIsFaces(q: ReturnType<typeof kernelQuery> & object, faceId
             const w = add(p, s.apex, -1);
             const along = w[0] * s.axis[0] + w[1] * s.axis[1] + w[2] * s.axis[2];
             expect(along).toBeGreaterThan(0);
-            expect(Math.hypot(...add(w, s.axis, -along)) / along).toBeCloseTo(Math.tan(s.halfAngle), 9);
+            expect(Math.hypot(...add(w, s.axis, -along)) / along).toBeCloseTo(Math.tan(s.halfAngleDegrees * Math.PI / 180), 9);
         } else {
             throw new Error(`no check for ${s.kind}`);
         }
@@ -218,7 +218,6 @@ describe('kernelQuery.faceSurface', () => {
         close(s.apex, [0, 0, 6], 9);
         close(s.axis, [0, 0, -1], 12);
         expect(Math.tan(s.halfAngleDegrees * Math.PI / 180)).toBeCloseTo(1 / 3, 12);
-        expect(s.halfAngle).toBe(Math.atan(1 / 3));
         expectSurfaceIsFaces(q, wall.id, s);
     });
 
@@ -250,7 +249,6 @@ describe('kernelQuery.faceSurface', () => {
         const s = q.faceSurface(top)!;
         expectPlain(s);
         expect(s).toMatchObject({ kind: 'nurbs', degreeU: 3, degreeV: 3, uCount: 4, vCount: 4 });
-        expect(s).toMatchObject({ countU: 4, countV: 4 });
         if (s.kind !== 'nurbs') return;
         const at = (u: number, v: number): Point3 => {
             let x = 0, y = 0, zz = 0, w = 0;
@@ -278,8 +276,6 @@ describe('kernelQuery.intersectEdges', () => {
         close(c.point, [1, 0, 0]);
         close(q.edgePointAt(a.id, c.firstParameter), c.point);
         close(q.edgePointAt(b.id, c.secondParameter), c.point);
-        expect([c.tA, c.tB]).toEqual([c.firstParameter, c.secondParameter]);
-        expect(Object.keys(c)).not.toContain('tA');
         expect(c.tangent).toBe(false);
         expect(r.overlaps).toEqual([]);
     });
@@ -306,8 +302,8 @@ describe('kernelQuery.intersectEdges', () => {
         expect(rb.crossings.length).toBeGreaterThan(0);
         for (const k of rb.crossings) {
             expect(Math.hypot(k.point[0], k.point[1])).toBeCloseTo(2, 9);
-            close(q.edgePointAt(bez.id, k.tA), k.point, 9);
-            close(q.edgePointAt(top, k.tB), k.point, 9);
+            close(q.edgePointAt(bez.id, k.firstParameter), k.point, 9);
+            close(q.edgePointAt(top, k.secondParameter), k.point, 9);
         }
     });
 
@@ -321,7 +317,6 @@ describe('kernelQuery.intersectEdges', () => {
         const o = r.overlaps[0];
         expect(o.firstParameter[0]).toBeLessThan(o.firstParameter[1]);
         for (let k = 0; k < 2; k++) close(q.edgePointAt(a.id, o.firstParameter[k]), q.edgePointAt(b.id, o.secondParameter[k])!);
-        expect(o.tB).toEqual(o.secondParameter);
     });
 });
 

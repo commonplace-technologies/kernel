@@ -90,6 +90,17 @@ export function foldedBackLoop(mesh: HalfEdgeMesh, band: number): string | null 
  */
 export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number, skipNoWidth = false): [HalfEdge, HalfEdge] | null {
     if (face.surface.kind !== 'planar' && !(face.surface.kind === 'ruled' && isFlatFace(mesh, face))) return null;
+    const loops = loopsOf(mesh, face);
+    const pad = band ?? FOLDED_BACK_REL * scaleFor((loops[0] ?? []).map((h) => h.vertex.position));
+    for (const all of loops) {
+        const pair = loopRunsBack(all, pad, skipNoWidth);
+        if (pair) return pair;
+    }
+    return null;
+}
+
+/** The loops of `face` (outer, then inner), each as its half-edges in order, up to a half-edge with no twin. */
+function loopsOf(mesh: HalfEdgeMesh, face: Face): HalfEdge[][] {
     const loops: HalfEdge[][] = [];
     for (const start of [face.outerLoop, ...face.innerLoops]) {
         if (!start) continue;
@@ -102,12 +113,31 @@ export function faceFoldsBack(mesh: HalfEdgeMesh, face: Face, band?: number, ski
         } while (h && h !== start && loop.length <= mesh.halfEdges.size);
         loops.push(loop);
     }
-    const pad = band ?? FOLDED_BACK_REL * scaleFor((loops[0] ?? []).map((h) => h.vertex.position));
-    for (const all of loops) {
-        const pair = loopRunsBack(all, pad, skipNoWidth);
-        if (pair) return pair;
+    return loops;
+}
+
+/**
+ * Would joining flat faces `a` and `b` into one make a face whose loop
+ * runs back along itself (rule 43): a straight edge of one runs back along
+ * a straight edge of the other that is not its twin, at resolution of
+ * their corners. Two faces either side of a line where a solid touches
+ * itself, nothing shared (ADR-034 property 5), each hold one of the two
+ * edges along that line: joined, the face would reach the line, run along
+ * it, and come back along the other edge, a bridge of no width (Thingi10K
+ * 229602: a round groove tangent to an end wall). The edges the two faces
+ * share go when they join, so they are not read.
+ * @internal
+ */
+export function joinFoldsBack(mesh: HalfEdgeMesh, a: Face, b: Face): boolean {
+    const side = new Map<HalfEdge, Face>();
+    for (const f of [a, b]) {
+        for (const loop of loopsOf(mesh, f)) {
+            for (const h of loop) if (h.twin!.face !== a && h.twin!.face !== b && (!h.curve || h.curve.type === 'line')) side.set(h, f);
+        }
     }
-    return null;
+    const all = [...side.keys()];
+    const pad = FOLDED_BACK_REL * scaleFor(all.map((h) => h.vertex.position));
+    return sweepPairs(all, pad, (e, f) => side.get(e) !== side.get(f)) !== null;
 }
 
 /** The two straight edges of `all` (one loop) that run back along each other by more than `pad`, or `null`. */
@@ -164,7 +194,7 @@ export function foldedBackFaces(mesh: HalfEdgeMesh): string[] {
  * overlap (padded by `pad`) are compared, so a face of many edges (a facet
  * import's) costs about n log n, not n².
  */
-function sweepPairs(loop: readonly HalfEdge[], pad: number): [HalfEdge, HalfEdge] | null {
+function sweepPairs(loop: readonly HalfEdge[], pad: number, read: (e: HalfEdge, f: HalfEdge) => boolean = () => true): [HalfEdge, HalfEdge] | null {
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const h of loop) {
         const p = h.vertex.position;
@@ -179,7 +209,7 @@ function sweepPairs(loop: readonly HalfEdge[], pad: number): [HalfEdge, HalfEdge
         for (let j = i + 1; j < spans.length && spans[j].min <= spans[i].max; j++) {
             const e = spans[i].h, f = spans[j].h;
             // An edge and its own twin in one loop is a wire threaded through the face (rule 13, ADR-109), not a fold.
-            if (e.twin === f) continue;
+            if (e.twin === f || !read(e, f)) continue;
             if (runsBackAlong(e, f, pad)) return [e, f];
             if (runsBackAlong(f, e, pad)) return [f, e];
         }

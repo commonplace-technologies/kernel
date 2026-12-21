@@ -52,7 +52,7 @@ afterEach(() => { _resetMeshPostconditionGate(); });
 
 /** One committed verb is one undo step that puts the mesh back. */
 function undoesInOneStep(ctx: MeshHostContext, mesh: HalfEdgeMesh, before: string, name: string): void {
-    expect(ctx.commandManager.getRecentHistory(10)).toEqual([name]);
+    expect(ctx.commandManager.recentSteps(10)).toEqual([name]);
     ctx.commandManager.undo();
     expect(json(mesh)).toBe(before);
     expect(ctx.commandManager.canUndo()).toBe(false);
@@ -63,6 +63,7 @@ describe('makeDevelopable', () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
         const r = await makeDevelopable(ctx, makeDevelopableParams.parse({
+            kind: 'rail',
             rail: RAIL,
             family: { kind: 'cylindrical', offset: [0, 0, 2] },
         }));
@@ -79,7 +80,7 @@ describe('makeDevelopable', () => {
 
     it('a conic family converges on its apex', async () => {
         const { ctx, mesh } = doc();
-        const r = await makeDevelopable(ctx, {
+        const r = await makeDevelopable(ctx, { kind: 'rail',
             rail: RAIL,
             family: { kind: 'conic', apex: [1.5, -3, 0], scale: 0.5 },
         });
@@ -89,9 +90,9 @@ describe('makeDevelopable', () => {
     });
 
     it.each([
-        ['degenerate-ruling', { rail: RAIL, family: { kind: 'cylindrical' as const, offset: [0, 0, 0] as P3 } }],
-        ['degenerate-ruling', { rail: RAIL, family: { kind: 'conic' as const, apex: [9, 9, 9] as P3, scale: 1 } }],
-        ['degenerate-rail', { rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [0, 0, 0]] as [P3, P3, P3, P3], family: { kind: 'cylindrical' as const, offset: [0, 0, 1] as P3 } }],
+        ['degenerate-ruling', { kind: 'rail' as const, rail: RAIL, family: { kind: 'cylindrical' as const, offset: [0, 0, 0] as P3 } }],
+        ['degenerate-ruling', { kind: 'rail' as const, rail: RAIL, family: { kind: 'conic' as const, apex: [9, 9, 9] as P3, scale: 1 } }],
+        ['degenerate-rail', { kind: 'rail' as const, rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [0, 0, 0]] as [P3, P3, P3, P3], family: { kind: 'cylindrical' as const, offset: [0, 0, 1] as P3 } }],
     ])('refuses %s, nothing changed', async (code, params) => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
@@ -186,7 +187,7 @@ describe('tangentDevelopable', () => {
     it('makes a tangent-developable face over [0, farDistance], in one undo step', async () => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
-        const r = await tangentDevelopable(ctx, tangentDevelopableParams.parse({ directrix: RAIL, farDistance: 0.5 }));
+        const r = await tangentDevelopable(ctx, tangentDevelopableParams.parse({ kind: 'tangent', directrix: RAIL, farDistance: 0.5 }));
         expect(r.ok).toBe(true);
         const face = mesh.faces.get(r.value!.faceId)!;
         expect(face.surface.kind).toBe('tangent-developable');
@@ -197,8 +198,8 @@ describe('tangentDevelopable', () => {
     });
 
     it.each([
-        ['coincident controls', { directrix: [[1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]] as [P3, P3, P3, P3], sMax: 1 }],
-        ['an empty ruling range', { directrix: RAIL, nearDistance: 1, farDistance: 0.5 }],
+        ['coincident controls', { kind: 'tangent' as const, directrix: [[1, 1, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]] as [P3, P3, P3, P3], farDistance: 1 }],
+        ['an empty ruling range', { kind: 'tangent' as const, directrix: RAIL, nearDistance: 1, farDistance: 0.5 }],
     ])('%s: refused `degenerate-directrix`, nothing changed', async (_what, params) => {
         const { ctx, mesh } = doc();
         const before = json(mesh);
@@ -212,6 +213,6 @@ describe('tangentDevelopable', () => {
     it('malformed parameters fail the schema', () => {
         expect(tangentDevelopableParams.safeParse({ directrix: RAIL, sMax: 0 }).success).toBe(false);
         expect(tangentDevelopableParams.safeParse({ directrix: RAIL.slice(0, 3), sMax: 1 }).success).toBe(false);
-        expect(makeDevelopableParams.safeParse({ rail: RAIL, family: { kind: 'spherical' } }).success).toBe(false);
+        expect(makeDevelopableParams.safeParse({ kind: 'rail' as const, rail: RAIL, family: { kind: 'spherical' } }).success).toBe(false);
     });
 });

@@ -45,7 +45,7 @@ describe('bicubic patch verb', () => {
     it.each([false, true])('adds one patch face (beside a box: %s), in one undo step', async (withBox) => {
         const { ctx, mesh } = doc(withBox);
         const before = json(mesh);
-        const r = await bicubicPatch(ctx, bicubicPatchParams.parse(saddle()));
+        const r = await bicubicPatch(ctx, bicubicPatchParams.parse({ kind: 'bicubic', ...saddle() }));
         expect(r.ok).toBe(true);
         expect(r.created.faces).toEqual([r.value]);
         expect(r.created.halfEdges).toHaveLength(8);
@@ -53,7 +53,7 @@ describe('bicubic patch verb', () => {
         expect(isRationalBezierBicubicPatchFace(face.surface)).toBe(true);
         if (isRationalBezierBicubicPatchFace(face.surface)) expect(face.surface.weights[5]).toBe(2);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Bicubic patch']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Bicubic Patch']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -63,7 +63,7 @@ describe('bicubic patch verb', () => {
         const before = json(mesh);
         const { controls, weights } = saddle();
         for (const k of [0, 3, 12, 15]) controls[k] = [7, 7, 7];
-        const r = await bicubicPatch(ctx, bicubicPatchParams.parse({ controls, weights }));
+        const r = await bicubicPatch(ctx, bicubicPatchParams.parse({ kind: 'bicubic', controls, weights }));
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('degenerate-patch');
         expect(json(mesh)).toBe(before);

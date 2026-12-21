@@ -1,4 +1,6 @@
 import type { Refusal, RefusalKind } from '../kernelShapes';
+import { say, sentencesAtLoad } from '../messages/sayAtLoad';
+import type { Said } from '../messages/say';
 
 /**
  * Why kernel-civil could not build or evaluate an alignment.
@@ -40,11 +42,25 @@ export class CivilRefusal extends Error implements Refusal<CivilRefusalCode> {
 }
 
 /**
- * `x` when it is a finite number, else a refusal naming `what`.
+ * A {@link CivilRefusal} whose message is the catalog's sentence for
+ * `said` (the sentence names the segment where one is at fault).
  *
  * @internal
  */
-export function finite(x: unknown, what: string, segmentIndex?: number): number {
-    if (typeof x !== 'number' || !Number.isFinite(x)) throw new CivilRefusal('bad-input', `${what} is not a finite number`, segmentIndex);
+export function civilRefusal(code: CivilRefusalCode, said: Said, segmentIndex?: number): CivilRefusal {
+    const refusal = new CivilRefusal(code, '', segmentIndex);
+    refusal.message = sentencesAtLoad(said);
+    return refusal;
+}
+
+/**
+ * `x` when it is a finite number, else a refusal naming the field `field`.
+ *
+ * @internal
+ */
+export function finite(x: unknown, field: string, segmentIndex?: number): number {
+    if (typeof x !== 'number' || !Number.isFinite(x)) {
+        throw civilRefusal('bad-input', segmentIndex === undefined ? say('civil.not-finite', { field }) : say('civil.not-finite#segment', { field, segment: segmentIndex }), segmentIndex);
+    }
     return x;
 }

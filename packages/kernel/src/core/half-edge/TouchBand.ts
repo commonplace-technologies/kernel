@@ -53,6 +53,8 @@
  */
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { RingLap } from './VertexRingWalk';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 
 /** What the edges at a vertex carry: their widest tolerance, trim tube and glue gap. */
 interface RingRecords { tol: number; tube: number; glue: number }
@@ -254,4 +256,22 @@ export function clearOfEnds(h: HalfEdge, p: { distanceTo(q: Vertex['position']):
  */
 export function cornersMeet(a: Vertex, b: Vertex, band: number): boolean {
     return a === b || a.position.distanceTo(b.position) <= band + vertexBand(a) + vertexBand(b);
+}
+
+/** Coordinates carry rounding of a few ulps of their size. */
+const COORD_ULPS = 64 * FLOAT64_EPSILON;
+
+/**
+ * The scale `TOLERANCES.radialJoinRel` is read against when joining a use
+ * onto an edge: `max(1, length)`, the same anywhere in space (ADR-309),
+ * and no less than the rounding the points' coordinates carry. It was
+ * `max(1, |p|, length)`, a band that grew with the distance from the
+ * origin: 1e5 out it joined uses 1e-4 off an edge that it keeps apart
+ * near the origin.
+ * @internal
+ */
+export function joinScale(length: number, ...points: ReadonlyArray<{ length(): number }>): number {
+    let s = Math.max(1, length);
+    for (const p of points) s = Math.max(s, p.length() * COORD_ULPS / TOLERANCES.radialJoinRel);
+    return s;
 }

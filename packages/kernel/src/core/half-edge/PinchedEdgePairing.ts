@@ -70,7 +70,7 @@ export function pairUsesBySide(mesh: HalfEdgeMesh): number {
         paired.push({ members, curve: pairs[0].curve, before });
     }
     // An edge whose uses are faces of one shell: the result touches itself
-    // along it (ADR-034, the sew's `touches-itself`), which no pairing
+    // along it (ADR-034), which no pairing
     // makes a solid. It is left as the sew made it, for the checks after
     // to refuse; leaving it may join two shells, so again until none is.
     let kept = paired;

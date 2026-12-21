@@ -94,7 +94,7 @@ const rulesOf = (b: Uint8Array) => readIfc(b).stats.rules;
 /** Reads `b` into bodies, every body checked by the validator; the total volume. */
 async function volume(b: Uint8Array) {
     const r = await readIfcBodies(b);
-    if (!r.ok) throw new Error(r.message);
+    if (!r.ok) throw new Error(r.error.message);
     let v = 0;
     for (const e of r.elements) for (const body of e.bodies) {
         expect(validateMesh(meshOf(body.model), '+1', { expectClosed: !body.open })).toEqual([]);
@@ -256,7 +256,7 @@ ${axis2 ? `#74=IFCDIRECTION((${axis2}));
         const b = file(PLACE + element(50, [60]) + cube(60, { drop: 1 }));
         breaks(b, 'GEM001');
         const r = await readIfcBodies(b);
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.elements.map((e) => e.bodies.map((x) => x.open))).toEqual([[true]]);
     });
 

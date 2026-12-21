@@ -5,7 +5,7 @@
 // their definitions by a different method (closed-form headings, Romberg
 // integration) without importing the package.
 import { describe, expect, it } from 'vitest';
-import { alignmentFromDesign, CivilRefusal, type Alignment, type HorizontalKind, type HorizontalSegment } from './index.testutil';
+import { alignmentFromDesign, type Alignment, type HorizontalKind, type HorizontalSegment } from './index.testutil';
 import { referenceSpiral, romberg, SHAPES, spiralCurveSpiral, type Shape } from './reference.testutil';
 
 const close = (a: number, b: number, tol: number) => expect(Math.abs(a - b), `${a} vs ${b}`).toBeLessThan(tol);
@@ -69,13 +69,29 @@ describe('horizontal transitions against an independent integration of their cur
             }
         }
     });
-    it('CUBIC with one radius at both ends is refused (it was read as a straight leading into that radius)', () => {
-        let code: string | undefined;
-        try { alignmentFromDesign({ horizontal: [{ kind: 'CUBIC', start: [0, 0], startDirection: 0, startRadius: 300, endRadius: 300, length: L }] }); } catch (e) { code = (e as CivilRefusal).code; }
-        expect(code).toBe('bad-input');
-        // Both straight is a straight: y = 0.
-        const flat = alignmentFromDesign({ horizontal: [{ kind: 'CUBIC', start: [0, 0], startDirection: 0, startRadius: 0, endRadius: 0, length: L }] });
-        close(flat.at(L).point[1], 0, 1e-15);
+    it('a clothoid or CUBIC with one radius at both ends is read as that arc (or a straight), with a ledger entry', () => {
+        for (const kind of ['CLOTHOID', 'CUBIC'] as const) {
+            for (const R of [300, -300]) {
+                const al = alignmentFromDesign({ horizontal: [{ kind, start: [0, 0], startDirection: 0, startRadius: R, endRadius: R, length: L }] });
+                // The arc of radius |R| turning left for R > 0: center (0, R).
+                for (const s of [0, 30, 60, L]) {
+                    const q = al.at(s);
+                    close(q.point[0], Math.abs(R) * Math.sin(s / Math.abs(R)), 1e-9);
+                    close(q.point[1], R * (1 - Math.cos(s / Math.abs(R))), 1e-9);
+                    close(q.curvature, 1 / R, 1e-12);
+                }
+                expect(al.ledger).toHaveLength(1);
+                expect(al.ledger[0]).toMatchObject({ stage: 'build', effect: 'assumed', subject: 'segments', count: 1, reversible: 'from-source' });
+                expect(al.ledger[0].detail).toBe(`Segment 0 is a ${kind === 'CLOTHOID' ? 'clothoid' : 'cubic parabola'} with the same radius at both ends, so it was read as a circular arc of that radius.`);
+            }
+            // Both straight is a straight.
+            const flat = alignmentFromDesign({ horizontal: [{ kind, start: [0, 0], startDirection: 0, startRadius: 0, endRadius: 0, length: L }] });
+            close(flat.at(L).point[0], L, 1e-12);
+            close(flat.at(L).point[1], 0, 1e-15);
+            expect(flat.ledger[0].detail).toContain('so it was read as a straight line.');
+        }
+        // A transition that changes radius writes nothing.
+        expect(alignmentFromDesign({ horizontal: [{ kind: 'CLOTHOID', start: [0, 0], startDirection: 0, startRadius: 0, endRadius: 300, length: L }] }).ledger).toEqual([]);
     });
 });
 

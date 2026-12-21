@@ -8,6 +8,7 @@
  */
 import type { FoldSheet } from './FoldSheet';
 import { hypot2, hypot3 } from '../math/hypot';
+import { SparseNormalSolver } from '../solve/SparseNormalSolver';
 
 /**
  * One residual's entries: the vertices it reads (repeats allowed) and, per free entry, its slot, axis and variable.
@@ -457,4 +458,112 @@ export function greenStrain(x: Float64Array, corner: number, next: number, prev:
     g[6] = k * (be * ux + 2 * ga * wx); g[7] = k * (be * uy + 2 * ga * wy); g[8] = k * (be * uz + 2 * ga * wz);
     g[0] = -(g[3] + g[6]); g[1] = -(g[4] + g[7]); g[2] = -(g[5] + g[8]);
     return k * (al * uu + be * uw + ga * ww - off);
+}
+
+/**
+ * A crease's fold angle `θ = atan2(y, x)` as its parts, `[y, x]`, with
+ * `x = n₁·n₂` and `y = (n₁ × n₂)·â`: the panels' (unnormalized) normals at
+ * the crease ({@link sideNormal}) and the crease's unit direction, read
+ * from `cv` at `o` (start, end, each side's four corners) in the
+ * positions `x`. With `g`, the gradient of θ into it, in those slots.
+ * @internal
+ */
+export function creaseAngleParts(x: Float64Array, cv: Int32Array, o: number, g: Float64Array | null): [number, number] {
+    const s = cv[o] * 3, t = cv[o + 1] * 3;
+    let ex = x[t] - x[s], ey = x[t + 1] - x[s + 1], ez = x[t + 2] - x[s + 2];
+    const el = hypot3(ex, ey, ez);
+    ex /= el; ey /= el; ez /= el;
+    const n1 = sideNormal(x, cv, o + 2);
+    const n2 = sideNormal(x, cv, o + 6);
+    const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
+    const X = n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2];
+    const Y = mx * ex + my * ey + mz * ez;
+    if (!g) return [Y, X];
+    g.fill(0);
+    const q = X * X + Y * Y;
+    const fx = -Y / q, fy = X / q; // dθ = fx·dX + fy·dY
+    // dX = dn1·n2 + n1·dn2; dY = dn1·(n2 × â) + dn2·(â × n1) + (n1 × n2)·dâ.
+    const n2a = [n2[1] * ez - n2[2] * ey, n2[2] * ex - n2[0] * ez, n2[0] * ey - n2[1] * ex];
+    const an1 = [ey * n1[2] - ez * n1[1], ez * n1[0] - ex * n1[2], ex * n1[1] - ey * n1[0]];
+    const u1 = [fx * n2[0] + fy * n2a[0], fx * n2[1] + fy * n2a[1], fx * n2[2] + fy * n2a[2]];
+    const u2 = [fx * n1[0] + fy * an1[0], fx * n1[1] + fy * an1[1], fx * n1[2] + fy * an1[2]];
+    normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 4], u1, g, [2, 3, 4]);
+    normalGradient(x, cv[o + 2], cv[o + 3], cv[o + 5], u1, g, [2, 3, 5]);
+    normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 8], u2, g, [6, 7, 8]);
+    normalGradient(x, cv[o + 6], cv[o + 7], cv[o + 9], u2, g, [6, 7, 9]);
+    // dâ = (I − â âᵀ) de / |e|.
+    const md = mx * ex + my * ey + mz * ez;
+    const kx = (fy * (mx - md * ex)) / el, ky = (fy * (my - md * ey)) / el, kz = (fy * (mz - md * ez)) / el;
+    g[0] -= kx; g[1] -= ky; g[2] -= kz;
+    g[3] += kx; g[4] += ky; g[5] += kz;
+    return [Y, X];
+}
+
+/**
+ * A least-norm projection's rows (one list of vertices each) as the
+ * flexible solver solves them: their pattern, the factor's structure
+ * ({@link SparseNormalSolver}, rows as its rows), and storage for their
+ * values and misses.
+ * @internal
+ */
+export interface Projection {
+    readonly pattern: Pattern;
+    readonly solver: SparseNormalSolver;
+    readonly values: Float64Array;
+    readonly h: Float64Array;
+}
+
+/**
+ * {@link Projection} for `rows` over the free variables `varOf` (`variables` of them).
+ * @internal
+ */
+export function projectionOf(rows: readonly (readonly number[])[], varOf: Int32Array, variables: number): Projection {
+    const pattern = patternOf(rows, varOf);
+    return {
+        pattern,
+        solver: new SparseNormalSolver(rows.length, variables, rowsOf(pattern, rows.length), pattern.variable),
+        values: new Float64Array(pattern.slot.length),
+        h: new Float64Array(rows.length),
+    };
+}
+
+/**
+ * The energy side's residuals (one list of vertices each) as Gauss–Newton steps solve them (variables as the factor's rows).
+ * @internal
+ */
+export function energyOf(rows: readonly (readonly number[])[], varOf: Int32Array, variables: number) {
+    const pattern = patternOf(rows, varOf);
+    const n = rows.length;
+    return {
+        pattern,
+        solver: new SparseNormalSolver(variables, n, pattern.variable, rowsOf(pattern, n)),
+        values: new Float64Array(pattern.slot.length),
+        r: new Float64Array(n),
+        skip: new Uint8Array(n),
+    };
+}
+
+/**
+ * Plane condition `i` of `planeV` (corner, then three anchors, 4 vertex
+ * indices each): the corner's height over the anchors' plane over `norm`
+ * (the anchors' cross product's length at rest times the size it is a
+ * part of: the triple product over it); its gradient into `g` (slots:
+ * corner, a, b, c).
+ * @internal
+ */
+export function planeHeight(x: Float64Array, planeV: Int32Array, i: number, norm: number, g: Float64Array): number {
+    const v = planeV[i * 4] * 3, a = planeV[i * 4 + 1] * 3, b = planeV[i * 4 + 2] * 3, c = planeV[i * 4 + 3] * 3;
+    const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2];
+    const wx = x[c] - x[a], wy = x[c + 1] - x[a + 1], wz = x[c + 2] - x[a + 2];
+    const px = x[v] - x[a], py = x[v + 1] - x[a + 1], pz = x[v + 2] - x[a + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const k = 1 / norm;
+    // ∂/∂v = n; ∂/∂b = w × p; ∂/∂c = p × u; ∂/∂a = −(sum).
+    const bx = wy * pz - wz * py, by = wz * px - wx * pz, bz = wx * py - wy * px;
+    const cx = py * uz - pz * uy, cy = pz * ux - px * uz, cz = px * uy - py * ux;
+    g[0] = nx * k; g[1] = ny * k; g[2] = nz * k;
+    g[3] = -(nx + bx + cx) * k; g[4] = -(ny + by + cy) * k; g[5] = -(nz + bz + cz) * k;
+    g[6] = bx * k; g[7] = by * k; g[8] = bz * k;
+    g[9] = cx * k; g[10] = cy * k; g[11] = cz * k;
+    return (nx * px + ny * py + nz * pz) * k;
 }

@@ -1,4 +1,5 @@
-import { Matrix4 } from '@commonplace-technologies/kernel';
+import {  } from '@commonplace-technologies/kernel';
+import { Matrix4 } from '@commonplace-technologies/kernel/math';
 import { ball, combine, cone, moved } from '../../kit';
 
 const R = 10;

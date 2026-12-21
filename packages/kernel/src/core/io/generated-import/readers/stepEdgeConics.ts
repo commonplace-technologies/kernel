@@ -20,6 +20,7 @@ import { conicThroughVertices } from './stepConicFit';
 import { conicArc } from './stepSurface';
 import { ANGULAR_RESOLUTION } from '../../../math/tolerances/basis';
 import { hypot3 } from '../../../math/hypot';
+import { say, sentences } from '../../../messages/say';
 
 const TWO_PI = 2 * Math.PI;
 /** Most of a hyperbola's parameter one rational quadratic piece spans (its middle weight `cosh` of half of it). */
@@ -64,7 +65,7 @@ export function conicEdge(g: StepGeometry, basis: StepEntity, pa: Vec3, pb: Vec3
         return ellipseRun(t, g.frame(basis.args[1]), ra, rb, pa, pb, whole, sameSense, tol, off);
     }
     if (t === 'OFFSET_CURVE_3D') return offsetRun(g, basis, pa, pb, whole, sameSense, tol, off);
-    if (whole) throw new StepUnsupported(t, 'an edge that closes on an open curve');
+    if (whole) throw new StepUnsupported(t, sentences(say('step-why.edge-closes-open-curve')));
     if (t === 'PARABOLA') return parabolaRun(g.frame(basis.args[1]), g.num(basis.args[2]) * g.scale, pa, pb, sameSense, off);
     return hyperbolaRun(g.frame(basis.args[1]), g.num(basis.args[2]) * g.scale, g.num(basis.args[3]) * g.scale, pa, pb, sameSense, off);
 }
@@ -78,7 +79,7 @@ function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: 
     const [from, to] = sameSense ? [ta, tb] : [tb, ta];
     let span = ((to - from) % TWO_PI + TWO_PI) % TWO_PI;
     if (whole || span * Math.max(ra, rb) <= tol) span = TWO_PI;
-    if (!whole && span >= TWO_PI) throw new StepUnsupported(type, 'an edge whose ends meet but whose vertices differ');
+    if (!whole && span >= TWO_PI) throw new StepUnsupported(type, sentences(say('step-why.edge-whose-ends-meet-but')));
     let nurbs = conicArc(f, ra, rb, from, span);
     if (!sameSense) nurbs = reverseCurve(nurbs);
     off(Math.max(dist(nurbs.controls[0], pa), dist(nurbs.controls[nurbs.controls.length - 1], pb)));
@@ -88,7 +89,7 @@ function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: 
 
 /** `ua` and `ub` in the edge's order, checked against the curve's own direction. */
 function ordered(type: string, ua: number, ub: number, sameSense: boolean): void {
-    if (sameSense ? !(ub > ua) : !(ua > ub)) throw new StepUnsupported(type, 'an edge running against its open curve');
+    if (sameSense ? !(ub > ua) : !(ua > ub)) throw new StepUnsupported(type, sentences(say('step-why.edge-running-against-open-curve')));
 }
 
 /**
@@ -96,7 +97,7 @@ function ordered(type: string, ua: number, ub: number, sameSense: boolean): void
  * @internal
  */
 export function parabolaRun(f: Frame, a: number, pa: Vec3, pb: Vec3, sameSense: boolean, off: (d: number) => void): ConicRun {
-    if (!(a > 0)) throw new StepUnsupported('PARABOLA', 'a focal distance that is not positive');
+    if (!(a > 0)) throw new StepUnsupported('PARABOLA', sentences(say('step-why.focal-distance-not-positive')));
     const P = (u: number) => at(f, a * u * u, 2 * a * u);
     const param = (p: Vec3) => vec.dot(vec.sub(p, f.o), f.y) / (2 * a);
     const ua = param(pa), ub = param(pb);
@@ -114,18 +115,18 @@ export function parabolaRun(f: Frame, a: number, pa: Vec3, pb: Vec3, sameSense: 
  * @internal
  */
 export function hyperbolaRun(f: Frame, a: number, b: number, pa: Vec3, pb: Vec3, sameSense: boolean, off: (d: number) => void): ConicRun {
-    if (!(a > 0 && b > 0)) throw new StepUnsupported('HYPERBOLA', 'a semi-axis that is not positive');
+    if (!(a > 0 && b > 0)) throw new StepUnsupported('HYPERBOLA', sentences(say('step-why.semi-axis-not-positive')));
     const P = (u: number) => at(f, a * Math.cosh(u), b * Math.sinh(u));
     const param = (p: Vec3) => Math.asinh(vec.dot(vec.sub(p, f.o), f.y) / b);
     // The branch the vertices are on: toward +x.
-    for (const p of [pa, pb]) if (!(vec.dot(vec.sub(p, f.o), f.x) > 0)) throw new StepUnsupported('HYPERBOLA', 'a vertex off the branch the curve is');
+    for (const p of [pa, pb]) if (!(vec.dot(vec.sub(p, f.o), f.x) > 0)) throw new StepUnsupported('HYPERBOLA', sentences(say('step-why.vertex-off-branch-curve')));
     const ua = param(pa), ub = param(pb);
     // A vertex far out on a thin hyperbola puts its parameter past a float.
-    if (!(Number.isFinite(ua) && Number.isFinite(ub))) throw new StepUnsupported('HYPERBOLA', 'a vertex beyond the range a parameter holds');
+    if (!(Number.isFinite(ua) && Number.isFinite(ub))) throw new StepUnsupported('HYPERBOLA', sentences(say('step-why.vertex-beyond-range-parameter-holds')));
     ordered('HYPERBOLA', ua, ub, sameSense);
     off(Math.max(dist(P(ua), pa), dist(P(ub), pb)));
     const n = Math.max(1, Math.ceil(Math.abs(ub - ua) / HYPERBOLA_PIECE));
-    if (n > HYPERBOLA_MAX_PIECES) throw new StepUnsupported('HYPERBOLA', 'a run longer than a hyperbola is drawn');
+    if (n > HYPERBOLA_MAX_PIECES) throw new StepUnsupported('HYPERBOLA', sentences(say('step-why.run-longer-than-hyperbola-drawn')));
     const controls: Vec3[] = [pa], weights = [1], knots = [0, 0, 0];
     for (let i = 0; i < n; i++) {
         const s = ua + ((ub - ua) * i) / n, t = ua + ((ub - ua) * (i + 1)) / n, m = (s + t) / 2, h = (t - s) / 2;
@@ -147,8 +148,8 @@ function offsetRun(g: StepGeometry, e: StepEntity, pa: Vec3, pb: Vec3, whole: bo
         const o = g.point(basis.args[1]);
         const T = g.direction(g.entity(basis.args[2], 'VECTOR').args[1]);
         const side = vec.cross(T, V), sl = hypot3(side[0], side[1], side[2]);
-        if (whole) throw new StepUnsupported('OFFSET_CURVE_3D', 'a straight edge that closes on itself');
-        if (!(sl > ANGULAR_RESOLUTION)) throw new StepUnsupported('OFFSET_CURVE_3D', 'a line offset along itself');
+        if (whole) throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.straight-edge-closes-itself')));
+        if (!(sl > ANGULAR_RESOLUTION)) throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.line-offset-along-itself')));
         const O = vec.add(o, vec.mul(side, d / sl));
         for (const p of [pa, pb]) { const q = vec.sub(p, O); off(Math.hypot(...vec.sub(q, vec.mul(T, vec.dot(q, T))))); }
         return null;
@@ -158,10 +159,10 @@ function offsetRun(g: StepGeometry, e: StepEntity, pa: Vec3, pb: Vec3, whole: bo
         const r = g.num(basis.args[2]) * g.scale;
         const c = vec.dot(V, f.z);
         // T × z points out from the circle's center: a ref_direction along +z grows the radius, along −z shrinks it.
-        if (!(Math.abs(Math.abs(c) - 1) <= ANGULAR_RESOLUTION)) throw new StepUnsupported('OFFSET_CURVE_3D', 'a circle offset out of its plane');
+        if (!(Math.abs(Math.abs(c) - 1) <= ANGULAR_RESOLUTION)) throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.circle-offset-out-plane')));
         const rr = r + Math.sign(c) * d;
-        if (!(rr > 0)) throw new StepUnsupported('OFFSET_CURVE_3D', 'a circle offset through its center');
+        if (!(rr > 0)) throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.circle-offset-through-center')));
         return ellipseRun('CIRCLE', f, rr, rr, pa, pb, whole, sameSense, tol, off);
     }
-    throw new StepUnsupported('OFFSET_CURVE_3D', `an offset of a ${basis.type} (lines and circles in their plane are read)`);
+    throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.offset-of', { entity: basis.type })));
 }

@@ -5,7 +5,8 @@
  * straight wall along each edge; pushed in, carved under by the solid that
  * same shift sweeps. Either way the volume changes by the shift's prism:
  * the face's area seen along the direction, times the distance. A loose
- * freeform sheet is refused.
+ * freeform sheet is pushed into a slab, that same prism (owner decision
+ * 2026-12-21).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
@@ -94,10 +95,20 @@ describe('Offset (push) on a freeform face', () => {
         }
     }, T);
 
-    it('refuses a loose NURBS sheet either way', () => {
+    it('pushes a loose NURBS sheet into a slab either way: the shift\'s prism', async () => {
         const { mesh } = nurbsDomeBox(FRAMES[0]);
         const sheet = new HalfEdgeMesh();
         const face = sheet.makeNurbsSurfaceBicubicFace((freeformOf(mesh).surface as { surface: Parameters<HalfEdgeMesh['makeNurbsSurfaceBicubicFace']>[0] }).surface)!;
-        for (const d of [0.5, -0.5]) expect(planOffset(sheet, face, d).kind).toBe('reject');
-    });
+        const area = new Vector3();
+        const ring = densifiedOuterBoundary(sheet, face);
+        ring.forEach((a, i) => area.add(a.clone().cross(ring[(i + 1) % ring.length]).multiplyScalar(0.5)));
+        for (const d of [0.5, -0.5]) {
+            const plan = planOffset(sheet, face, d);
+            expect(plan.kind === 'patch-push' && plan.sheet).toBe(true);
+            const out = await push(sheet.toJSON(), d);
+            expect(out.r.ok, `${d}: ${JSON.stringify(out.r.error)}`).toBe(true);
+            expect(validateMesh(out.mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(Math.abs(volume(out.mesh) - area.length() * Math.abs(d))).toBeLessThan(1e-3 * area.length() * Math.abs(d));
+        }
+    }, T);
 });

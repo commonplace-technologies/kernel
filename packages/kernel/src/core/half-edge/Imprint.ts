@@ -81,6 +81,7 @@ import {
 } from './EdgeCurve';
 import { developedSubArc } from './DevelopedArcSplit';
 import { imprintCurvePoint as pointOf } from './ImprintCurvePoint';
+import { chordIfEdgeOn, footOnRails } from './ImprintHostRead';
 import { reseatSurfaceIntersection } from './SelfTouchSplit';
 import { nearestPointOnEllipse, pointOnEllipse, principalIfSkewed } from '../math/EllipseMath';
 import { conicSpan } from './ConicSpan';
@@ -139,6 +140,7 @@ import { addDetachedWire, splitStretch } from './ImprintStretch';
 import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
 import { say, sentences, sentencesAtLoad } from '../messages/sayAtLoad';
+import { FACES_OVERLAP_ONE_SHELL, inOneClosedShell } from './ImprintOverlapShell';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -381,8 +383,8 @@ function withReseat(ic: ImprintCurve, mesh?: HalfEdgeMesh): ImprintCurve {
         };
     }
     // A curve two surfaces share (read only when closed: a loop of a
-    // figure of eight round a cylinder, OCCT ZE8): its chart started again.
-    if (mesh && !ic.reseat && c.type === 'surface-intersection') {
+    // figure of eight round a cylinder, OCCT ZE8; a patch's, fuzz hunt fb9ff3ce53): its chart started again.
+    if (mesh && !ic.reseat && (c.type === 'surface-intersection' || c.type === 'patch-intersection')) {
         return { ...ic, reseat: (t) => reseatSurfaceIntersection(ic, t, mesh) };
     }
     if (ic.reseat || (c.type !== 'arc' && c.type !== 'ellipse')) return ic;
@@ -794,7 +796,8 @@ function planCurve(
     // more than the test's band (NIST CTC 02), and an imported face's corners tilt off its plane (ABC 0007 00077510).
     const pl = host.kind === 'flat' ? host.model?.plane : null;
     const onPlane = (p: Vector3): Vector3 => (pl ? p.clone().addScaledVector(pl.n, pl.d - pl.n.dot(p)) : p);
-    const inside = (p: Vector3): boolean => inFace(pl ? ontoLoopPlane(mesh, face, onPlane(p)) : p) === 'inside';
+    if (pl) ic = chordIfEdgeOn(ic, pl.n, at0, tol);
+    const inside = (p: Vector3): boolean => inFace(pl ? ontoLoopPlane(mesh, face, onPlane(p)) : host.kind === 'rails' ? footOnRails(host.rails!, p) : p) === 'inside';
     const closed = ic.curve.type !== 'line' && ic.start.distanceTo(ic.end) <= tol;
 
     // 2. Crossings.
@@ -849,7 +852,7 @@ function planCurve(
         // imported edge's tube (ADR-041(b): NIST CTC 05, a cut leaving a
         // shallow crease within the tube and meeting the edge 5e-6 on), is
         // not a cut.
-        if (alongLoops(mesh, face, mid, [a.point, b.point], tol, ic.tube ?? 0)) { plan.skipped.push('on-boundary'); continue; }
+        if (alongLoops(mesh, face, mid, (k) => at(a.t + (b.t - a.t) * k), [a.point, b.point], tol, ic.tube ?? 0)) { plan.skipped.push('on-boundary'); continue; }
         const kindOf = (p: { cut: Cut | null }): EndKind => (!p.cut ? 'free' : p.cut.outer ? 'outer' : 'hole');
         if (a.cut && b.cut && a.point.distanceTo(b.point) <= tol) {
             // A loop that meets the boundary once. Round a closed band it
@@ -878,8 +881,6 @@ function planCurve(
     if (!any) plan.skipped.push('outside-face');
 }
 
-/** An imported edge's tube: the widest trim tolerance of its halves (ADR-041(b)). */
-
 /**
  * An end on the face's loop that is not one of its crossings: a cut there.
  * Within an imported edge's tube (ADR-041(b), amended 2026-11-13: NIST CTC
@@ -898,11 +899,11 @@ export function endOnLoop(mesh: HalfEdgeMesh, face: Face, p: Vector3, t: number,
     return undefined;
 }
 
-/** Does the stretch from `ends[0]` to `ends[1]` through `mid` lie along the face's boundary (`stretchAlongEdges`)? */
-function alongLoops(mesh: HalfEdgeMesh, face: Face, mid: Vector3, ends: readonly Vector3[], tol: number, tube = 0): boolean {
-    const own = (h: HalfEdge) => edgeTube(h) + tube;
+/** Does the stretch from `ends[0]` to `ends[1]` through `mid` lie along the face's boundary (`stretchAlongEdges`), its eighths (`at`) on it too (Modeler revolve-push soak seed 25: a line tangent to an arc, within the band at its middle, 1.7e-5 off at its end)? */
+function alongLoops(mesh: HalfEdgeMesh, face: Face, mid: Vector3, at: (k: number) => Vector3, ends: readonly Vector3[], tol: number, tube = 0): boolean {
+    const own = (h: HalfEdge) => edgeTube(h) + tube, edges = loopsOf(mesh, face).flatMap((l) => l.edges);
     const near = (h: HalfEdge, p: Vector3) => h.vertex.position.distanceTo(p) <= tol || onEdgeInterior(mesh, h, p, tol, own(h));
-    return stretchAlongEdges(loopsOf(mesh, face).flatMap((l) => l.edges), mid, ends, near, (h, p) => near(h, p) || originOf(h).position.distanceTo(p) <= tol);
+    return stretchAlongEdges(edges, mid, ends, near, (h, p) => near(h, p) || originOf(h).position.distanceTo(p) <= tol) && [1, 2, 3, 5, 6, 7].every((k) => edges.some((h) => near(h, at(k / 8))));
 }
 
 /** Is `p` within `tol` of an edge of the face's loops, or inside its tube? For many points of an unchanging face: an edge is skipped off its curve's box grown by its band (`paddedCurveBox`). */
@@ -2156,10 +2157,9 @@ export function loopCurves(mesh: HalfEdgeMesh, face: Face): ImprintCurve[] | nul
  * an island in the other.
  */
 function imprintOverlap(mesh: HalfEdgeMesh, a: Face, b: Face): IntersectAndImprintResult {
-    const curvesA = loopCurves(mesh, a);
-    const curvesB = loopCurves(mesh, b);
+    if (inOneClosedShell(mesh, a, b)) throw new IntersectAndImprintRejection('faces-overlap', FACES_OVERLAP_ONE_SHELL);
+    const curvesA = loopCurves(mesh, a), curvesB = loopCurves(mesh, b); // both read before either face changes
     if (!curvesA || !curvesB) throw new IntersectAndImprintRejection('faces-overlap');
-    // Both outlines are read before either face changes.
     const intoB = imprint(mesh, curvesA, [b]).faces[0];
     const intoA = imprint(mesh, curvesB, [a]).faces[0];
     const result: IntersectAndImprintResult = { cut: [], notCut: [] };

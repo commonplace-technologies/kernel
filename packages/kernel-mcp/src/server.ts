@@ -3,7 +3,7 @@
  * scene as resources, and a prompt that starts a build.
  */
 import { query } from '@commonplace-technologies/kernel';
-import { version } from '../../../package.json';
+import { version } from '../package.json';
 import { McpServer, type IdsNow, type Prompt, type Resource } from './protocol';
 import { buildTools, type Session } from './tools';
 import type { Scene } from './scene';

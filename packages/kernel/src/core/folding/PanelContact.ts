@@ -35,7 +35,7 @@
 import earcut from 'earcut';
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_CONTACT_GAP, FOLD_CONTACT_REST, FOLD_CONTACT_SHRINK, FOLD_CONTACT_THROUGH, FOLD_CONTACT_THROUGH_REST } from '../math/tolerances/folding';
-import { sideOf, sweepSide, triangleNormal } from './ContactSweep';
+import { meetDuring, sideOf, sweepSide, triangleNormal } from './ContactSweep';
 import type { PlateBodies } from './PlateContact';
 import { hypot3 } from '../math/hypot';
 
@@ -46,6 +46,8 @@ import { hypot3 } from '../math/hypot';
  */
 export interface ContactObstacles {
     readonly triangles: readonly Float64Array[];
+    /** Each entry's face id, when known: what {@link PanelContact.touchingFaceIds} names. */
+    readonly faceIds?: readonly string[];
 }
 
 /**
@@ -112,6 +114,8 @@ export class PanelContact {
     private readonly cornered: Uint8Array;
     /** Each obstacle face's triangles, drawn in by {@link FOLD_CONTACT_SHRINK}, and its box. */
     private readonly obstacles: Float64Array[];
+    /** Each obstacle's face id, when the obstacles named them. */
+    private readonly obstacleFaceIds: (string | undefined)[];
     private readonly obstacleBox: Float64Array;
     private readonly gap: number;
     /** How close a corner is to a plane to lie on it ({@link FOLD_CONTACT_REST}). */
@@ -130,6 +134,8 @@ export class PanelContact {
     private readonly lastBox: Float64Array;
     /** Pairs through each other when the gesture began, which do not stop it: self pairs, then panel × obstacle. */
     private exempt: Uint8Array | null = null;
+    /** What met at the step last refused, or at the state {@link throughAt} last found through: bodies, and model faces by obstacle. */
+    private met: Met | null = null;
     /**
      * Triangle pairs where one lies on the other after the last accepted
      * step, keyed by {@link restKey}: the side it came down from
@@ -251,7 +257,9 @@ export class PanelContact {
             : sheet.panelVertices.map((_, k) => new Float64Array(this.fill[k]?.length ?? (this.triangles[k]!.length * 3)));
         this.box = new Float64Array(this.bodies * 6);
         this.lastBox = new Float64Array(this.bodies * 6);
-        this.obstacles = (obstacles?.triangles ?? []).filter((t) => t.length >= 9).map((t) => {
+        const kept = (obstacles?.triangles ?? []).map((_, f) => f).filter((f) => obstacles!.triangles[f].length >= 9);
+        this.obstacleFaceIds = kept.map((f) => obstacles?.faceIds?.[f]);
+        this.obstacles = kept.map((f) => obstacles!.triangles[f]).map((t) => {
             const out = new Float64Array(t.length - (t.length % 9));
             for (let i = 0; i < out.length; i += 9) shrunkTriangle(t, i, out, shrink);
             return out;
@@ -384,29 +392,112 @@ export class PanelContact {
         const self = this.pairs.length / 2;
         const exempt = this.exempt!;
         this.nextResting = new Map();
-        for (const k of this.nearPairs(true)) if (!exempt[k] && this.selfCross(k, true)) return true;
+        // A refused step is read to its end, so that every pair that met is named.
+        const met = new Met();
+        for (const k of this.nearPairs(true)) if (!exempt[k] && this.selfCross(k, true)) met.pair(this.pairs[k * 2], this.pairs[k * 2 + 1]);
         const panels = this.bodies;
         for (let k = 0; k < panels; k++) {
             for (let f = 0; f < this.obstacles.length; f++) {
-                if (!exempt[self + k * this.obstacles.length + f] && this.obstacleCross(k, f, true)) return true;
+                if (!exempt[self + k * this.obstacles.length + f] && this.obstacleCross(k, f, true)) met.obstacle(k, f);
             }
         }
+        if (met.any) return this.refused(met);
         const coarse = this.shallow ? this.coarse! : null;
         if (coarse) {
             coarse.place(positions, placement);
             coarse.nextResting = new Map();
-            for (let k = 0; k < self; k++) if (exempt[k] === SHALLOW && coarse.selfCross(k, true)) return true;
+            for (let k = 0; k < self; k++) if (exempt[k] === SHALLOW && coarse.selfCross(k, true)) met.pair(this.pairs[k * 2], this.pairs[k * 2 + 1]);
             for (let k = 0; k < panels; k++) {
                 for (let f = 0; f < this.obstacles.length; f++) {
-                    if (exempt[self + k * this.obstacles.length + f] === SHALLOW && coarse.obstacleCross(k, f, true)) return true;
+                    if (exempt[self + k * this.obstacles.length + f] === SHALLOW && coarse.obstacleCross(k, f, true)) met.obstacle(k, f);
                 }
             }
+            if (met.any) return this.refused(met);
             coarse.accept();
             coarse.resting = coarse.nextResting;
         }
         this.accept();
         this.resting = this.nextResting;
         return false;
+    }
+
+    /**
+     * Whether no pair that {@link begin} kept in the gesture crosses with
+     * the sheet's vertices at `positions`, read at this check's own
+     * resolution, where the panels stand (not the way there). It moves
+     * nothing: {@link step} still measures from the step last accepted.
+     * A check made at the model's linear tolerance says whether a fold
+     * stopped at contact clears by it (`RigidFoldSolver.backOff`).
+     */
+    clearAt(positions: Float64Array, placement?: PanelPlacement): boolean {
+        const exempt = this.exempt;
+        const self = this.pairs.length / 2;
+        this.place(positions, placement);
+        for (const k of this.nearPairs(false)) if (!exempt?.[k] && this.selfCross(k, false)) return false;
+        for (let k = 0; k < this.bodies; k++) {
+            for (let f = 0; f < this.obstacles.length; f++) {
+                if (!exempt?.[self + k * this.obstacles.length + f] && this.obstacleCross(k, f, false)) return false;
+            }
+        }
+        return true;
+    }
+
+    /** {@link step} refused: keep what met. */
+    private refused(met: Met): true {
+        this.met = met;
+        return true;
+    }
+
+    /**
+     * The faces that met at the step last refused ({@link step}), or at
+     * the state {@link throughAt} last found through: the sheet's own
+     * faces (a bend's band names the two faces it joins), then the model's,
+     * each once. Empty when nothing met. {@link mark} keeps it too.
+     */
+    touchingFaceIds(): string[] {
+        const met = this.met;
+        if (!met) return [];
+        const { sheet, plates } = this.made;
+        const out = new Set<string>();
+        for (const b of [...met.bodies].sort((x, y) => x - y)) {
+            const n = sheet.panelIds.length;
+            if (b < n) out.add(sheet.panelIds[b]);
+            else {
+                const crease = plates ? sheet.creases[plates.bands[b - n]] : undefined;
+                if (crease) { out.add(sheet.panelIds[crease.out]); out.add(sheet.panelIds[crease.in]); }
+            }
+        }
+        for (const f of [...met.obstacles].sort((x, y) => x - y)) {
+            const id = this.obstacleFaceIds[f];
+            if (id !== undefined) out.add(id);
+        }
+        return [...out];
+    }
+
+    /**
+     * Whether a pair that {@link begin} did not leave out is through each
+     * other with the sheet's vertices at `positions`, by more than this
+     * check resolves (as {@link penetrates} with `through`). It reads where
+     * the panels stand, not the way there, and moves nothing: {@link step}
+     * still measures from the step last accepted. A whole state asked of
+     * Fold is refused so before any path to it is searched.
+     */
+    throughAt(positions: Float64Array, placement?: PanelPlacement): boolean {
+        const exempt = this.exempt;
+        const left = (k: number) => exempt?.[k] === EXEMPT;
+        const coarse = this.coarseCheck();
+        coarse.place(positions, placement);
+        const self = this.pairs.length / 2;
+        const met = new Met();
+        for (const k of coarse.nearPairs(false)) if (!left(k) && coarse.selfCross(k, false)) met.pair(this.pairs[k * 2], this.pairs[k * 2 + 1]);
+        for (let k = 0; k < this.bodies; k++) {
+            for (let f = 0; f < this.obstacles.length; f++) {
+                if (!left(self + k * this.obstacles.length + f) && coarse.obstacleCross(k, f, false)) met.obstacle(k, f);
+            }
+        }
+        if (!met.any) return false;
+        this.met = met;
+        return true;
     }
 
     /**
@@ -417,8 +508,10 @@ export class PanelContact {
         const last = this.last?.map((t) => Float64Array.from(t)) ?? null;
         const lastBox = Float64Array.from(this.lastBox);
         const resting = new Map(this.resting);
+        const met = this.met;
         const coarse = this.coarse?.mark();
         return () => {
+            this.met = met;
             this.last = last?.map((t) => Float64Array.from(t)) ?? null;
             this.lastBox.set(lastBox);
             this.resting = new Map(resting);
@@ -486,8 +579,18 @@ export class PanelContact {
         const before = this.resting.size ? this.resting.get(key) ?? 0 : 0;
         const v = sweepSide(a0, a1, b0, b1, this.gap, before, this.rest);
         if (v.resting) this.nextResting.set(key, v.resting);
+        // A triangle that went round the other's edge within the step has not met it.
+        if (v.through && this.exactSweep && !before && !meetDuring(a0, a1, b0, b1, this.gap)) return false;
         return v.through;
     }
+
+    /**
+     * Read a step's sweep exactly ({@link meetDuring}) rather than as
+     * {@link sweepSide}'s conservative verdict: a flexible fold that slips
+     * (`contact: 'slip'`) moves panels past each other's edges, which the
+     * conservative reading takes for through.
+     */
+    exactSweep = false;
 
     /**
      * The self pairs whose boxes may meet (each box with its box at the
@@ -611,6 +714,23 @@ export class PanelContact {
 }
 
 const SWEPT_SCRATCH = new Float64Array(6);
+
+/** Bodies, and model faces by obstacle, that met ({@link PanelContact.touchingFaceIds}). */
+class Met {
+    readonly bodies = new Set<number>();
+    readonly obstacles = new Set<number>();
+    get any(): boolean {
+        return this.bodies.size > 0 || this.obstacles.size > 0;
+    }
+    pair(a: number, b: number): void {
+        this.bodies.add(a);
+        this.bodies.add(b);
+    }
+    obstacle(body: number, f: number): void {
+        this.bodies.add(body);
+        this.obstacles.add(f);
+    }
+}
 
 /** {@link PanelContact.begin}: a pair through each other when the gesture began, left out of it. */
 const EXEMPT = 1;

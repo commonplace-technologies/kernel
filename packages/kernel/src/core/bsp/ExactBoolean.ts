@@ -64,7 +64,7 @@ import { turnInsideOut } from '../half-edge/MirrorPlacement';
 import { keepHalfWalkThroughCurve } from '../half-edge/SelfLoopSense';
 import { volumeOutOfBounds } from './VolumeBounds';
 import { pinchedVertices } from '../half-edge/PinchedVertices';
-import { shellOfVertex, splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
+import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { TOLERANCE_CAP_REL, VECTOR_AREA_CLOSURE_REL } from '../math/tolerances/halfEdge';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { TRIMMED_RAIL_ON_SURFACE_REL } from '../half-edge/TrimmedRail';
@@ -112,9 +112,7 @@ import { flatFaceIds, flattenWeldedQuads, notFlatFaceIds } from './WeldedFlatPie
  *   of a band on two different curve objects round a closed seam that
  *   are not one circle (`seam-rail-conflict`), or a tolerant seam would
  *   have to grow past the cap to cover the curve it drops
- *   (`tolerance-over-cap`, ADR-126 D6), or the result would be one shell
- *   touching itself where the two solids only touch (`touches-itself`),
- *   or two seams cross at one point where the solids' surfaces touch
+ *   (`tolerance-over-cap`, ADR-126 D6), or two seams cross at one point where the solids' surfaces touch
  *   (`seams-cross`: not a verdict, as the imprint may have split one
  *   vertex in two; the BSP engine is still asked, and its failure is
  *   reported as a result touching itself, `ExactBooleanPolicy`). A
@@ -139,7 +137,7 @@ export type ExactBooleanRefusal =
     | {
         stage: 'sew';
         reason: 'reverse-unsupported' | 'open-boundary' | 'unbalanced-seam' | 'seam-sense' | 'seam-rail-conflict' | 'tolerance-over-cap' | 'coincidence-contradicts'
-            | 'touches-itself' | 'seams-cross';
+            | 'seams-cross';
     }
     | { stage: 'validate'; reason: 'invalid' | 'pinched' | 'euler' | 'volume-bounds' | 'turned-over' }
     | { stage: 'internal'; reason: 'threw' };
@@ -314,9 +312,9 @@ export interface PrepareExactOptions {
  */
 export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions = {}): PreparedExactBoolean | Refused {
     try {
-        if (a.faces.size === 0 || b.faces.size === 0) return refused({ stage: 'input', reason: 'empty-operand' }, 'An operand has no faces.');
+        if (a.faces.size === 0 || b.faces.size === 0) return refused({ stage: 'input', reason: 'empty-operand' }, /* internal */ 'An operand has no faces.');
         if (meshStoresRadialRing(a) || meshStoresRadialRing(b)) {
-            return refused({ stage: 'input', reason: 'radial-edges' }, 'An operand has an edge with more than one use.');
+            return refused({ stage: 'input', reason: 'radial-edges' }, /* internal */ 'An operand has an edge with more than one use.');
         }
         const volumes: Array<number | undefined> = [];
         for (const [name, m] of [['A', a], ['B', b]] as const) {
@@ -414,12 +412,12 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         : new Set<string>();
     if (op === 'difference') {
         const why = turnInsideOut(cb);
-        if (why) return refused({ stage: 'sew', reason: 'reverse-unsupported' }, `B cannot be turned inside out: ${why}.`);
+        if (why) return refused({ stage: 'sew', reason: 'reverse-unsupported' }, /* internal */ `B cannot be turned inside out: ${why}.`);
     }
     const keptA = new Set([...ca.faces.values()].filter((f) => keep('A', p.sideA.get(f.id))));
     const keptB = new Set([...cb.faces.values()].filter((f) => keep('B', p.sideB.get(f.id))));
     if (keptA.size + keptB.size === 0) {
-        return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps no piece of either solid.`);
+        return refused({ stage: 'select', reason: 'empty-result' }, /* internal */ `The ${op} keeps no piece of either solid.`);
     }
     const kept = (h: HalfEdge | null): boolean => !!h && !!h.face && (keptA.has(h.face) || keptB.has(h.face));
     // A line the solids touch along inside a face of one
@@ -438,8 +436,9 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // (the solids touch there, as a box's face touches a wedge's corner
     // edge) leaves each solid its own vertices there, two shells that
     // touch, not one shell pinched at a vertex the heal would then take
-    // from one of them (the verb fuzzer, seed 3). `touching` keeps those
-    // pairs, to check that they do part the result's shells.
+    // from one of them (the verb fuzzer, seed 3). Where those pairs lie in
+    // one shell of the result, it is a solid touching itself, kept so,
+    // nothing shared there (decided 2026-12-20; ADR-034 property 5).
     const vmap = new Map<Vertex, Vertex>();
     // ADR-309 D1, D3: every end the sew judges one point, decided once, kept as one class.
     // No pair's band is below the Boolean's own (`seamEndBand` adds each vertex's band to it).
@@ -449,7 +448,6 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         const no = va && vb ? record.join(va, vb, `cut ${c.a}`) : null;
         if (no) return refused(...seamContradiction(no.at, no.u, no.v, no.gap));
     }
-    const touching: Array<[Vertex, Vertex]> = [];
     const joins: Array<{ x: HalfEdge; y: HalfEdge }> = [];
     const seamHalves = new Set<HalfEdge>();
     const seamVertices = new Set<Vertex>();
@@ -458,7 +456,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         const ha = ca.halfEdges.get(pr.a);
         const hb = cb.halfEdges.get(pr.b);
         if (!ha || !hb || !ha.twin || !hb.twin) {
-            return refused({ stage: 'internal', reason: 'threw' }, `Seam ${pr.a} / ${pr.b} not found in the copies.`);
+            return refused({ stage: 'internal', reason: 'threw' }, /* internal */ `Seam ${pr.a} / ${pr.b} not found in the copies.`);
         }
         const a0 = originOf(ha), a1 = ha.vertex;
         const b0 = originOf(hb), b1 = hb.vertex;
@@ -495,8 +493,6 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             // (a short box against a tall one's edge) joins nothing now:
             // the heal takes it back out where it is collinear.
             for (const v of [a0, a1, b0, b1]) seamVertices.add(v);
-            // In one shell, the two copies are a solid touching itself along the line: refused below.
-            touching.push([b0, straight ? a0 : a1], [b1, straight ? a1 : a0]);
             continue;
         }
         const straight = endsStraight(pr, op, a0, a1, b0, b1);
@@ -504,7 +500,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         seamVertices.add(a0); seamVertices.add(a1);
         for (const h of [...kA, ...kB]) seamHalves.add(h);
         const n = kA.length + kB.length;
-        if (n === 0 || (kA.length === 2 && kB.length === 0) || (kA.length === 0 && kB.length === 2)) { touching.push(...ends); continue; }
+        if (n === 0 || (kA.length === 2 && kB.length === 0) || (kA.length === 0 && kB.length === 2)) continue;
         if (kA.length === 1 && kB.length === 1) {
             for (const [vb, va] of ends) {
                 // Two seams that cross where the surfaces touch (a tube
@@ -523,7 +519,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
                 if (no) return refused(...seamContradiction(no.at, no.u, no.v, no.gap));
                 if (was && was !== va && was.position.distanceTo(va.position) <= activeWeldTolerance()) {
                     return refused({ stage: 'sew', reason: 'seams-cross' },
-                        `Seams cross at a point where the solids' surfaces touch (seam ${pr.a}): a face of the result would touch itself there.`);
+                        /* internal */ `Seams cross at a point where the solids' surfaces touch (seam ${pr.a}): a face of the result would touch itself there.`);
                 }
                 vmap.set(vb, va);
             }
@@ -531,7 +527,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             continue;
         }
         return refused({ stage: 'sew', reason: 'unbalanced-seam' },
-            `The seam ${pr.a} keeps ${kA.length} piece(s) of A and ${kB.length} of B: the result would be open there.`);
+            /* internal */ `The seam ${pr.a} keeps ${kA.length} piece(s) of A and ${kB.length} of B: the result would be open there.`);
     }
     // ADR-309 D3: no class reaches past a vertex it does not hold (Segal's near value).
     const reach = record.nearValueContradiction([...ca.vertices.values(), ...cb.vertices.values()], activeWeldTolerance());
@@ -548,7 +544,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
                 halves.push(h);
                 if (!kept(h.twin) && !joined.has(h)) {
                     return refused({ stage: 'sew', reason: 'open-boundary' },
-                        `A kept piece (${f.id}) has an edge whose other side was dropped, and the edge is no seam.`);
+                        /* internal */ `A kept piece (${f.id}) has an edge whose other side was dropped, and the edge is no seam.`);
                 }
             }
         }
@@ -562,7 +558,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     for (const { x, y } of joins) {
         const yFrom = mapped(originOf(y)), yTo = mapped(y.vertex);
         if (yFrom !== x.vertex || yTo !== originOf(x)) {
-            return refused({ stage: 'sew', reason: 'seam-sense' }, `The two kept halves of the seam ${x.id} run the same way.`);
+            return refused({ stage: 'sew', reason: 'seam-sense' }, /* internal */ `The two kept halves of the seam ${x.id} run the same way.`);
         }
     }
     let capOf: number | undefined;
@@ -583,7 +579,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         const railX = isRailOf(x), railY = isRailOf(y);
         const closedSeam = originOf(x) === x.vertex;
         if (railX && railY && x.curve !== y.curve && x.curve.type !== 'line' && closedSeam && !sameClosedConic(x.curve, y.curve)) {
-            return refused({ stage: 'sew', reason: 'seam-rail-conflict' }, `Both sides of the seam ${x.id} are rails of a band, on two curves.`);
+            return refused({ stage: 'sew', reason: 'seam-rail-conflict' }, /* internal */ `Both sides of the seam ${x.id} are rails of a band, on two curves.`);
         }
         const curve = seamLine(x, y) ?? (railY && !railX ? y.curve : x.curve);
         // ADR-126 D6/D7: a seam with a tolerant half keeps the larger
@@ -607,7 +603,7 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
             const keep = mayBorderTolerantEdge(ca, x) && mayBorderTolerantEdge(cb, y); // x is A's half, y B's
             capOf ??= TOLERANCE_CAP_REL * rigidSpan([ca, cb]);
             if (keep && tol > capOf) {
-                return refused({ stage: 'sew', reason: 'tolerance-over-cap' }, `The seam ${x.id} would need a tolerance of ${tol}, over the cap ${capOf}.`);
+                return refused({ stage: 'sew', reason: 'tolerance-over-cap' }, /* internal */ `The seam ${x.id} would need a tolerance of ${tol}, over the cap ${capOf}.`);
             }
             x.tol = y.tol = keep ? tol : undefined;
         }
@@ -665,15 +661,6 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
         setOutgoing(originOf(h), h);
     }
     writeRingFromThreading(halves);
-    // Two vertices left apart at a touching seam lie in two shells of the
-    // result: in one shell they would be a solid touching itself.
-    const apart = touching.filter(([vb, va]) => !vmap.has(vb) && out.vertices.get(vb.id) === vb && out.vertices.get(va.id) === va);
-    if (apart.length > 0) {
-        const shell = shellOfVertex(halves);
-        if (apart.some(([vb, va]) => shell.get(vb) === shell.get(va))) {
-            return refused({ stage: 'sew', reason: 'touches-itself' }, 'The result would touch itself at a point or along a line where the solids only touch.');
-        }
-    }
     const sewn = copyOf(out);
     // Pieces sewn to each other across an edge they only touch along: each
     // face paired with its own solid's (`pairUsesBySide`); the heal's
@@ -816,7 +803,7 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
             // sew a sliver whose walls coincide (an intersection of a box with
             // one turned a millionth of a radian against it): nothing is kept.
             // Only a closed shell refused for that alone is measured.
-            if (errs.every((e) => e.includes('[rule36]')) && thinnerThanWeld(mesh)) return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps only a sliver thinner than the tolerance.`, timings);
+            if (errs.every((e) => e.includes('[rule36]')) && thinnerThanWeld(mesh)) return refused({ stage: 'select', reason: 'empty-result' }, /* internal */ `The ${op} keeps only a sliver thinner than the tolerance.`, timings);
             const pinched = pinchedVertices(mesh).length > 0;
             return refused({ stage: 'validate', reason: pinched ? 'pinched' : 'invalid' }, errs.slice(0, 3).join('; '), timings);
         }
@@ -824,12 +811,12 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         const chi = ep.V - ep.E + ep.F - ep.H;
         if (chi % 2 !== 0 || !Number.isInteger(ep.G) || ep.G < 0 || ep.C < 1) {
             timings.validate = now() - t;
-            return refused({ stage: 'validate', reason: 'euler' }, `V − E + F − H = ${chi} over ${ep.C} shell(s): genus ${ep.G}.`, timings);
+            return refused({ stage: 'validate', reason: 'euler' }, /* internal */ `V − E + F − H = ${chi} over ${ep.C} shell(s): genus ${ep.G}.`, timings);
         }
         const volume = measured ?? computeSignedVolume(mesh);
         // All of it thinner than the weld: the same verdict as a sliver among other shells (`resultThinnerThanWeld`).
         if (resultThinnerThanWeld(mesh, volume)) {
-            return refused({ stage: 'select', reason: 'empty-result' }, `The ${op} keeps only a sliver thinner than the tolerance.`, timings);
+            return refused({ stage: 'select', reason: 'empty-result' }, /* internal */ `The ${op} keeps only a sliver thinner than the tolerance.`, timings);
         }
         const bounds = volumeOutOfBounds(op, p.volumeA ?? computeSignedVolume(p.a), p.volumeB ?? computeSignedVolume(p.b), volume);
         const turned = bounds ? null : facesTurnedOver(mesh);

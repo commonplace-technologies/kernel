@@ -46,7 +46,7 @@ END-ISO-10303-21;
 
 async function volumeOf(bytes: Uint8Array): Promise<number> {
     const read = await readIfcBodies(bytes);
-    if (!read.ok) throw new Error(read.message);
+    if (!read.ok) throw new Error(read.error.message);
     expect(read.stats.refused).toEqual({});
     expect(read.stats.areaSweeps).toBe(1);
     const [el] = read.elements;
@@ -109,7 +109,7 @@ describe('readIfcBodies: areas swept along a directrix', () => {
     it('refuses a fixed reference the directrix turns against, by name', async () => {
         const items = `#80=IFCPOLYLINE((#12,#82,#83));${NL}#82=IFCCARTESIANPOINT((0.,2.,0.));${NL}#83=IFCCARTESIANPOINT((2.,2.,0.));`;
         const read = await readIfcBodies(file(items, 'IFCFIXEDREFERENCESWEPTAREASOLID(#62,$,#80,$,$,#14)'));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(Object.keys(read.stats.refused)).toEqual(['IfcFixedReferenceSweptAreaSolid: a profile that would roll against the directrix']);
     });
 });

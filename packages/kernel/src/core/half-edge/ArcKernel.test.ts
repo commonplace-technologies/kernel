@@ -211,7 +211,7 @@ describe('HalfEdgeMesh arc integration (Phase 3)', () => {
             const v2 = mesh.addVertex(new Vector3(-1, 0, 0));
             mesh.makeArcEdge(v1, v2, makeUnitSemicircleXY());
 
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
             expect(bb).not.toBeNull();
             // The semicircle peaks at y = 1 even though no vertex is there
             expect(bb!.max.y).toBeCloseTo(1, 5);
@@ -225,7 +225,7 @@ describe('HalfEdgeMesh arc integration (Phase 3)', () => {
             const a = mesh.addVertex(new Vector3(0, 0, 0));
             const b = mesh.addVertex(new Vector3(10, 5, 3));
             mesh.makeFaceEdge(a, b);
-            const bb = mesh.getBoundingBox();
+            const bb = mesh.boundingBox();
             expect(bb).not.toBeNull();
             expect(bb!.min.toArray()).toEqual([0, 0, 0]);
             expect(bb!.max.toArray()).toEqual([10, 5, 3]);

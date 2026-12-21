@@ -39,7 +39,7 @@ describe('fitSurface', () => {
         const cone = fitSurface(wall, { kind: 'cone' })!;
         expect(cone.surface.kind).toBe('cone');
         if (cone.surface.kind === 'cone') {
-            expect(cone.surface.halfAngle).toBeCloseTo(Math.atan(0.5), 8);
+            expect(cone.surface.halfAngleDegrees).toBeCloseTo(Math.atan(0.5) * 180 / Math.PI, 6);
             expect(cone.surface.apex[2]).toBeCloseTo(2, 8);
         }
         expect(cone.largestDistance).toBeLessThan(1e-9);

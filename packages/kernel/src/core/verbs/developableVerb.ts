@@ -18,7 +18,7 @@
  * it before the step).
  * @internal
  */
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
@@ -65,12 +65,6 @@ function requireSpan(curve: BezierCurve, rail: 'first' | 'second' | 'only'): voi
 // ─── Make Developable ──────────────────────────────────────────────────
 
 /**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const MAKE_DEVELOPABLE_NAME = 'Make Developable';
-
-/**
  * What {@link makeDevelopableStep} did.
  * @internal
  */
@@ -115,7 +109,7 @@ export function makeDevelopableStep(
             );
         }
         made.face = face;
-    }, MAKE_DEVELOPABLE_NAME);
+    }, sentences(say('step.make-developable')));
     const committed = commandManager.execute(command);
     const face = committed && made.face && mesh.faces.has(made.face.id) ? made.face : undefined;
     return face ? { committed: true, face } : { committed: false };
@@ -126,8 +120,8 @@ export function makeDevelopableStep(
  * @internal
  */
 export const makeDevelopableParams = z.object({
-    kind: z.literal('rail').optional().describe('Which form of `develop`: `rail`, a strip between two rails. Inferred from the fields when left out; required from 0.2.0.'),
-    rail: cubicControls('The rail'),
+    kind: z.literal('rail').describe('Which form of `develop`: `rail`, a strip between two rails.'),
+    rail: cubicControls(/* internal */ 'The rail'),
     family: z
         .discriminatedUnion('kind', [
             z.object({
@@ -167,7 +161,7 @@ export function makeDevelopable(
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: MAKE_DEVELOPABLE_NAME,
+        name: sentences(say('step.make-developable')),
         codes: DEVELOP_CODES,
         mesh,
         check: () => {
@@ -201,7 +195,7 @@ export function makeDevelopable(
  * The undo entry's name, in the app and headlessly.
  * @internal
  */
-export const DEVELOPABLE_BRUSH_NAME = 'Developable Brush';
+export const DEVELOPABLE_BRUSH_NAME = sentencesAtLoad(say('step.developable-brush'));
 
 /**
  * ADR-108 Layer 4 — what to change when the Brush's strip crosses itself.
@@ -222,7 +216,7 @@ export const loadDevelopableBrushStep = kernelPart('developable-brush-step', () 
  */
 export const developableBrushParams = z.object({
     railA: cubicControls('Rail A'),
-    railB: cubicControls('Rail B (its P0 faces rail A\'s P0, as the Brush draws them)'),
+    railB: cubicControls(/* internal */ 'Rail B (its P0 faces rail A\'s P0, as the Brush draws them)'),
     fitTolerance: z
         .number()
         .positive()
@@ -294,12 +288,6 @@ export function developableBrush(
 // ─── Tangent Developable ───────────────────────────────────────────────
 
 /**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const TANGENT_DEVELOPABLE_NAME = 'Tangent Developable';
-
-/**
  * Why a directrix and ruling range make no tangent developable (the
  * tool's footer error, and the verb's `degenerate-directrix` message).
  * @internal
@@ -357,7 +345,7 @@ export function tangentDevelopableStep(
                 );
             }
         },
-        TANGENT_DEVELOPABLE_NAME,
+        sentences(say('step.tangent-developable')),
     );
     const committed = commandManager.execute(command);
     const face = committed && made.face && mesh.faces.has(made.face.id) ? made.face : undefined;
@@ -369,8 +357,8 @@ export function tangentDevelopableStep(
  * @internal
  */
 export const tangentDevelopableParams = (() => {
-    const kind = z.literal('tangent').optional().describe("Which form of `develop`: `tangent`, a strip along a curve's tangents. Inferred from the fields when left out; required from 0.2.0.");
-    const directrix = cubicControls('The directrix');
+    const kind = z.literal('tangent').describe("Which form of `develop`: `tangent`, a strip along a curve's tangents.");
+    const directrix = cubicControls(/* internal */ 'The directrix');
     const far = z
         .number()
         .positive()
@@ -383,15 +371,7 @@ export const tangentDevelopableParams = (() => {
         .finite()
         .optional()
         .describe('Where the strip starts along each tangent; below farDistance. Default 0 (the directrix itself).');
-    return z.union([
-        z.object({ kind, directrix, farDistance: far, nearDistance: near }),
-        z.object({
-            kind,
-            directrix,
-            sMax: far.describe('The earlier name of farDistance, read until 0.2.0.'),
-            sMin: near.describe('The earlier name of nearDistance, read until 0.2.0.'),
-        }),
-    ]);
+    return z.object({ kind, directrix, farDistance: far, nearDistance: near });
 })();
 
 /**
@@ -415,13 +395,13 @@ export function tangentDevelopable(
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: TANGENT_DEVELOPABLE_NAME,
+        name: sentences(say('step.tangent-developable')),
         codes: DEVELOP_CODES,
         mesh,
         check: () => mesh ?? activeMesh(ctx),
         body: (_notify, m) => {
             const step = tangentDevelopableStep(
-                ctx.commandManager, m, cubicOf(params.directrix), 'farDistance' in params ? [params.nearDistance ?? 0, params.farDistance] : [params.sMin ?? 0, params.sMax],
+                ctx.commandManager, m, cubicOf(params.directrix), [params.nearDistance ?? 0, params.farDistance],
             );
             if (step.degenerate) {
                 throw new VerbOperandError(TANGENT_DEVELOPABLE_DEGENERATE_MESSAGE, 'degenerate-directrix');

@@ -45,7 +45,9 @@ let ops: EditLaneOps | null = null;
  */
 export class EditLaneNotLoaded extends Error {
     constructor() {
-        super('The modeling operations are still loading. Try again in a moment.');
+        // The English catalog loads with this lane, so this sentence cannot
+        // come from it: a host that translates reads the error's name.
+        super(/* internal */ 'The modeling operations are still loading. Try again in a moment.');
         this.name = 'EditLaneNotLoaded';
     }
 }

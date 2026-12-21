@@ -22,6 +22,7 @@
  *
  * @module
  */
+import { say, sentences } from '../messages/say';
 import type { KernelQuery, Point3 } from '../half-edge/KernelQuery';
 import { CREASE_GUIDE_ANGLE, CREASE_GUIDE_PROBE_REL, FOLD_CHECK_DEGREES, FOLD_CONTACT_GAP, FOLD_SCALE_FLOOR } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
@@ -164,7 +165,7 @@ function clipAll(fp: FacePlane, lines: readonly { p: P2; d: P2 }[], tol: number,
 
 const refuse = (code: Extract<CreaseGuidesResult, { ok: false }>['code'], message: string): CreaseGuidesResult => ({ ok: false, code, message });
 const done = (segments: GuideSegment[], normal: Point3): CreaseGuidesResult =>
-    (segments.length ? { ok: true, segments, normal } : refuse('no-guides', 'There is nothing to guide here.'));
+    (segments.length ? { ok: true, segments, normal } : refuse('no-guides', sentences(say('creaseGuides/no-guides'))));
 
 /**
  * A crease grid of `divisions` cells across the face `faceId`, in the
@@ -173,7 +174,7 @@ const done = (segments: GuideSegment[], normal: Point3): CreaseGuidesResult =>
  */
 export function creaseGrid(q: KernelQuery, faceId: string, pattern: CreaseGridPattern, divisions: number): CreaseGuidesResult {
     const fp = facePlane(q, faceId);
-    if (!fp) return refuse('not-a-flat-face', 'A crease grid is laid on a flat face.');
+    if (!fp) return refuse('not-a-flat-face', sentences(say('creaseGuides/not-a-flat-face#grid')));
     const n = Math.max(1, Math.floor(divisions));
     let lo = [Infinity, Infinity];
     for (const [x, y] of fp.loops[0]) lo = [Math.min(lo[0], x), Math.min(lo[1], y)];
@@ -240,7 +241,7 @@ function wedgeFace(q: KernelQuery, fan: { fp: FacePlane }, faceId: string): Face
  */
 export function sectorBisectors(q: KernelQuery, vertexId: string): CreaseGuidesResult {
     const fan = fanAt(q, vertexId);
-    if (!fan) return refuse('not-a-vertex', 'Bisectors are drawn at a vertex of a flat face.');
+    if (!fan) return refuse('not-a-vertex', sentences(say('creaseGuides/not-a-vertex#bisectors')));
     const sorted = [...fan.spokes].sort((a, b) => a.angle - b.angle);
     const out: GuideSegment[] = [];
     sorted.forEach((s, k) => {
@@ -269,8 +270,8 @@ export function sectorBisectors(q: KernelQuery, vertexId: string): CreaseGuidesR
  */
 export function kawasakiCompletions(q: KernelQuery, vertexId: string): CreaseGuidesResult {
     const fan = fanAt(q, vertexId);
-    if (!fan) return refuse('not-a-vertex', 'Kawasaki completions are drawn at a vertex of a flat face.');
-    if (fan.spokes.some((s) => !s.after) || fan.spokes.length % 2 === 0) return refuse('no-guides', 'Only a vertex inside the sheet with an odd number of creases needs one more.');
+    if (!fan) return refuse('not-a-vertex', sentences(say('creaseGuides/not-a-vertex#kawasaki')));
+    if (fan.spokes.some((s) => !s.after) || fan.spokes.length % 2 === 0) return refuse('no-guides', sentences(say('creaseGuides/no-guides#kawasaki')));
     const sorted = [...fan.spokes].sort((a, b) => a.angle - b.angle);
     const n = sorted.length;
     const theta = sorted.map((s, k) => {
@@ -316,11 +317,11 @@ export function kawasakiCompletions(q: KernelQuery, vertexId: string): CreaseGui
  */
 export function edgeDivisions(q: KernelQuery, edgeId: string, parts: number, faceId?: string): CreaseGuidesResult {
     const e = q.edge(edgeId);
-    if (!e?.start || e.curve !== 'line') return refuse('not-an-edge', 'Divisions are drawn along a straight edge.');
+    if (!e?.start || e.curve !== 'line') return refuse('not-an-edge', sentences(say('creaseGuides/not-an-edge')));
     const a = q.position(e.start)!, b = q.position(e.end)!;
     const face = faceId ?? e.faceIds[0];
     const fp = face ? facePlane(q, face, [a, b]) : null;
-    if (!fp) return refuse('not-a-flat-face', 'Divisions are drawn across a flat face beside the edge.');
+    if (!fp) return refuse('not-a-flat-face', sentences(say('creaseGuides/not-a-flat-face#divisions')));
     const n = Math.max(2, Math.floor(parts));
     const da = sub(a, fp.origin), db = sub(b, fp.origin);
     const a2: P2 = [dot(da, fp.u), dot(da, fp.w)], b2: P2 = [dot(db, fp.u), dot(db, fp.w)];

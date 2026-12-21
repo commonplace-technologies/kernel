@@ -27,17 +27,11 @@ import { editLane, editLaneOpsLoaded } from '../half-edge/EditLane';
 import { say, sentences } from '../messages/say';
 
 /**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const SOLID_FILLET_NAME = 'Fillet';
-
-/**
  * The operands of {@link filletSolidEdgeVerb}.
  * @internal
  */
 export const filletSolidEdgeParams = z.object({
-    kind: z.literal('edge').optional().describe("Which form of `fillet`: `edge`, round a solid's edge. Inferred from the fields when left out; required from 0.2.0."),
+    kind: z.literal('edge').describe("Which form of `fillet`: `edge`, round a solid's edge."),
     edgeId: z
         .string()
         .min(1)
@@ -107,7 +101,7 @@ export function filletSolidEdgeStep(
         // The preflight passed on this mesh; a refusal here rolls back.
         if (!again?.ok) throw new Error(again?.message ?? 'Fillet: the edge is no longer there.');
         made.faceId = applySolidEdgeFillet(mesh, again).face.id;
-    }, SOLID_FILLET_NAME);
+    }, sentences(say('step.fillet')));
     if (!commandManager.execute(command) || !made.faceId) return { committed: false };
     return { committed: true, faceId: made.faceId, command };
 }
@@ -122,7 +116,7 @@ function creaseStep(commandManager: CommandExecutor, mesh: HalfEdgeMesh, edge: H
     const before = new Set(mesh.faces.keys());
     const command = new SnapshotCommand(mesh, () => {
         if (!(editLaneOpsLoaded() && editLane().cloneMeshInto(crease.result, mesh))) mesh.fromJSON(crease.result.toJSON());
-    }, SOLID_FILLET_NAME);
+    }, sentences(say('step.fillet')));
     if (!commandManager.execute(command)) return { committed: false };
     // The round: a new face that is not flat.
     const fresh = [...mesh.faces.values()].filter((f) => !before.has(f.id));
@@ -150,7 +144,7 @@ export function filletSolidEdgeVerb(
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: SOLID_FILLET_NAME,
+        name: sentences(say('step.fillet')),
         codes: FILLET_CODES,
         mesh,
         load: [loadExactBooleanEngine],

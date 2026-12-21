@@ -59,26 +59,26 @@ export type BooleanTessellationRejectionReason =
  * prefix so the toast names the actual obstruction and the recovery. */
 const REJECTION_DETAIL: Record<BooleanTessellationRejectionReason, string> = {
     'closed-band-wall':
-        `isn't supported when the openings leave no clear strip of a ` +
+        /* internal */ `isn't supported when the openings leave no clear strip of a ` +
         `seamless full-circle wall: this wall is openings nearly the ` +
         `whole way round. Leave a wider band of solid wall between the ` +
         `openings, split the wall into two or more faces, or fill one ` +
         `opening, and try again.`,
     'inner-loop-off-surface':
-        `couldn't be measured: the opening's outline doesn't lie on the ` +
+        /* internal */ `couldn't be measured: the opening's outline doesn't lie on the ` +
         `curved surface. Re-draw the opening on the face and try again.`,
     'inner-loop-uv-inverse-failed':
-        `couldn't be placed on this curved surface — its outline can't ` +
+        /* internal */ `couldn't be placed on this curved surface — its outline can't ` +
         `be resolved against the surface's own parameters, which happens ` +
         `where the surface collapses (a cone tip, a zero-width ruling). ` +
         `Fill or remove the opening, or rebuild the wall, and try again.`,
     'host-patch-unsupported':
-        `isn't supported when the opening holds a pane (or a raised ` +
+        /* internal */ `isn't supported when the opening holds a pane (or a raised ` +
         `circle) that can't be placed on its wall — the wall is missing, ` +
         `or is not a cylinder or cone. Delete the pane (keeping the ` +
         `opening) and try again.`,
     'ruled-chain-unsupported':
-        `isn't supported yet on a twisted face with more than four ` +
+        /* internal */ `isn't supported yet on a twisted face with more than four ` +
         `corners. Flatten the face, or Fold it (Tab while moving), and ` +
         `try again.`,
 };
@@ -117,7 +117,7 @@ export class BooleanTessellationRejection extends Error {
         reason: BooleanTessellationRejectionReason,
     ) {
         super(
-            (reason === 'ruled-chain-unsupported'
+            /* internal */ (reason === 'ruled-chain-unsupported'
                 ? `Boolean operations ${REJECTION_DETAIL[reason]} `
                 : `Boolean operations on a curved face with an opening ` +
                   `(window or hole) ${REJECTION_DETAIL[reason]} `) +

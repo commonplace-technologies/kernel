@@ -949,8 +949,7 @@ export function solidEdgeAtCorner(
         return {
             ...reading,
             message: reading.reason === 'end-face-not-square'
-                ? 'The edge at this corner is not square to the face, so rounding it would not cut the face in this arc: ' +
-                  'select that edge and give the radius instead.'
+                ? sentences(say('end-face-not-square#corner'))
                 : reading.message,
         };
     }

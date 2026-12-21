@@ -74,7 +74,7 @@ describe.each(FILES)('a carried patch: %s', (name) => {
         const v0 = volume(m), n0 = carriedFaces(m).length;
         expect((await move(ctx(m), { matrix: new Matrix4().makeRotationZ(0.4).setPosition(1, -2, 3) })).ok).toBe(true);
         expect(Math.abs(volume(m) - v0) / v0).toBeLessThan(1e-9);
-        expect((await transformEntities(ctx(m), { ids: [...m.vertices.keys()], matrix: new Matrix4().makeScale(1, 1, 2) })).ok).toBe(true);
+        expect((await transformEntities(ctx(m), { entityIds: [...m.vertices.keys()], matrix: new Matrix4().makeScale(1, 1, 2) })).ok).toBe(true);
         expect(Math.abs(volume(m) - 2 * v0) / v0).toBeLessThan(1e-9);
         expect(carriedFaces(m)).toHaveLength(n0);
         const loaded = new HalfEdgeMesh();
@@ -109,7 +109,7 @@ describe.each(FILES)('a carried patch: %s', (name) => {
     it('erasing one of its edges takes its faces and their (u, v) trims with them', async () => {
         const m = await load(name);
         const edge = m.getFaceHalfEdges(carriedFaces(m)[0])[0];
-        expect((await erase(ctx(m), { ids: [edge.id] })).ok).toBe(true);
+        expect((await erase(ctx(m), { entityIds: [edge.id] })).ok).toBe(true);
         // Before 2026-12-09 the trims stayed on the face-less halves (validator rule 27(e)).
         expect(validateMesh(m, '+1', { expectClosed: false })).toEqual([]);
     }, 120_000);
@@ -129,7 +129,7 @@ describe.each(FILES)('a carried patch: %s', (name) => {
             else expect(['offset.patch-push-refused', 'offset.carve-not-exact']).toContain(r.error?.code);
         }
         const edge = m.getFaceHalfEdges(f)[0];
-        const r = await fillet(ctx(m.clone()), { edgeId: edge.id, radius: 0.02 * size });
+        const r = await fillet(ctx(m.clone()), { kind: 'edge', edgeId: edge.id, radius: 0.02 * size });
         expect(r.ok).toBe(false);
     }, 120_000);
 });

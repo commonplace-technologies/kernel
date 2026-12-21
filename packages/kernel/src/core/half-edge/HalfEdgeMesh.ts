@@ -882,8 +882,6 @@ export class HalfEdgeMesh implements IGeometryKernel {
     boundingBox(): KernelBoundingBox | null {
         return meshBoundingBox(this);
     }
-    /** The earlier name of `boundingBox`, kept until 0.2.0. @deprecated Use `boundingBox`. */
-    getBoundingBox(): KernelBoundingBox | null { return this.boundingBox(); }
 
     /**
      * Deletes a set of entities (faces, edges, and/or vertices) from the mesh.
@@ -1485,7 +1483,7 @@ export class HalfEdgeMesh implements IGeometryKernel {
         // bounded, warned and answered `false`.
         const traced = traceRegionCycle(this, f.outerLoop, f);
         if (!traced) {
-            this.warnStepCapExceeded(`isVertexInFace: face ${f.id} outer region`, this.loopWalkBound());
+            this.warnStepCapExceeded(/* internal */ `isVertexInFace: face ${f.id} outer region`, this.loopWalkBound());
             return false;
         }
         for (const h of traced) if (h.vertex === v) return true;

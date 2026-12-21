@@ -32,7 +32,7 @@ import { FOLD_CODES, MARK_CREASE_CODES } from './verbCodes';
 import { drawFilledFromArrangement } from '../half-edge/FaceDetection';
 import { carryGeometryWithVertices } from '../half-edge/CarryTransform';
 import { Matrix4 } from '../math/linear';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
     try { return activeMesh(ctx); } catch { return undefined; }
@@ -91,7 +91,7 @@ export function markCrease(
         : params.degrees === undefined ? { kind: params.kind } : { kind: params.kind, angle: params.degrees };
     const same = (a: typeof mark, b: typeof mark) => a?.kind === b?.kind && a?.angle === b?.angle;
     return runVerb(ctx, {
-        name: 'Mark Crease',
+        name: sentences(say('step.mark-crease')),
         codes: MARK_CREASE_CODES,
         mesh: editedMesh(ctx),
         check: () => {
@@ -109,7 +109,7 @@ export function markCrease(
             return { mesh, creases };
         },
         body: (_notify, { mesh, creases }) => {
-            return stateChangeStep(ctx.commandManager, mesh, 'Mark Crease', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.mark-crease')), () => {
                 let marked = 0;
                 const seen = new Set<string>();
                 for (const h of creases) {
@@ -178,9 +178,9 @@ export const foldParams = z.object({
         .optional()
         .describe('Instead of angles: go to this step of the sheet\'s stored fold sequence (0 the sheet laid flat), as a whole state. The stored steps are not changed.'),
     contact: z
-        .enum(['stop', 'pass'])
+        .enum(['stop', 'pass', 'slip'])
         .optional()
-        .describe("Panels that would pass through each other: 'stop' short of them (default; the outcome is then 'contact'), or 'pass' through."),
+        .describe("Panels that would pass through each other: 'stop' short of them (default; the outcome is then 'contact'), 'pass' through, or (with allowedStrain) 'slip' along each other and fold on, stopping only where sliding cannot go on; a fold without allowedStrain reads 'slip' as 'stop'."),
     bend: z
         .boolean()
         .optional()
@@ -256,40 +256,11 @@ export interface FoldParams {
      */
     readonly progress?: number | undefined;
     /**
-     * With `angles`: whether marked creases choose the branch as the sheet
-     * leaves flat (default `true`). `false` lets the mechanism take its own.
-     * It names no motion: alone it is refused (`nothing-to-fold`); to fold
-     * every marked crease to its mark, give `progress` 1.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly followMarks?: boolean | undefined;
-    /**
-     * With `angles`: they are a whole state of the sheet, a step of a fold
-     * sequence; every crease listed reaches its angle (default `false`: the
-     * rest move as the mechanism makes them). Marks are not followed. A
-     * state Fold finds no way to with stiff panels is refused
-     * (`no-rigid-path`), not left partway.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly whole?: boolean | undefined;
-    /**
      * Instead of `angles`: go to this step of the sheet's stored fold
      * sequence (0 the sheet laid flat), as a whole state. The stored steps
      * are not changed.
      */
     readonly step?: number | undefined;
-    /**
-     * Panels that would pass through each other: `'stop'` short of them
-     * (default; the outcome is then `'contact'`), or `'pass'` through.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly contact?: 'stop' | 'pass' | undefined;
-    /**
-     * Let panels of four corners or more bend along their diagonals; each
-     * diagonal that bends becomes an edge (default `false`: every panel rigid).
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
-     */
-    readonly bend?: boolean | undefined;
     /**
      * Instead of `angles`: reshape the folded sheet by moving one vertex;
      * the crease pattern changes so every panel stays flat and every
@@ -309,6 +280,48 @@ export interface FoldParams {
      */
     readonly material?: PlainSheetMaterial | undefined;
     /**
+     * With `allowedStrain` limits that differ along and across: the grain's
+     * direction, read in the ground panel's plane and carried across the
+     * sheet as it lies flat.
+     */
+    readonly grain?: Point3 | undefined;
+}
+
+/**
+ * The how-words of {@link fold}, given in its options (the third
+ * argument); the public verb puts them beside the operands.
+ * @internal
+ */
+export interface FoldHow {
+    /**
+     * With `angles`: whether marked creases choose the branch as the sheet
+     * leaves flat (default `true`). `false` lets the mechanism take its own.
+     * It names no motion: alone it is refused (`nothing-to-fold`); to fold
+     * every marked crease to its mark, give `progress` 1.
+     */
+    readonly followMarks?: boolean | undefined;
+    /**
+     * With `angles`: they are a whole state of the sheet, a step of a fold
+     * sequence; every crease listed reaches its angle (default `false`: the
+     * rest move as the mechanism makes them). Marks are not followed. A
+     * state Fold finds no way to with stiff panels is refused
+     * (`no-rigid-path`), not left partway.
+     */
+    readonly whole?: boolean | undefined;
+    /**
+     * Panels that would pass through each other: `'stop'` short of them
+     * (default; the outcome is then `'contact'`), `'pass'` through, or
+     * (with `allowedStrain`) `'slip'` along each other and fold on,
+     * frictionless, stopping at `'contact'` only where sliding cannot go
+     * on. A fold without `allowedStrain` reads `'slip'` as `'stop'`.
+     */
+    readonly contact?: 'stop' | 'pass' | 'slip' | undefined;
+    /**
+     * Let panels of four corners or more bend along their diagonals; each
+     * diagonal that bends becomes an edge (default `false`: every panel rigid).
+     */
+    readonly bend?: boolean | undefined;
+    /**
      * How far the sheet may stretch or squeeze as it folds, from its flat
      * shape: one fraction every way (about 0.002 for sheet metal, 0.02 to
      * 0.05 for paper), or a material's stretch limits along its grain and
@@ -316,7 +329,6 @@ export interface FoldParams {
      * and four-sided panels may change shape, and four-sided panels may
      * also twist; never past the limits, and only as much as the fold
      * needs. Panels of five sides or more stay rigid.
-     * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
     readonly allowedStrain?: number | {
         /** The limits along the grain. */
@@ -334,12 +346,6 @@ export interface FoldParams {
             readonly compression: number;
         };
     } | undefined;
-    /**
-     * With `allowedStrain` limits that differ along and across: the grain's
-     * direction, read in the ground panel's plane and carried across the
-     * sheet as it lies flat.
-     */
-    readonly grain?: Point3 | undefined;
 }
 
 /**
@@ -355,6 +361,13 @@ export interface FoldValue {
     readonly movedVertexIds: readonly string[];
     /** The edges made where a panel bent (`bend`), or where a four-sided panel twisted or changed shape under `allowedStrain` (it is written as two flat triangles). */
     readonly bentEdgeIds: readonly string[];
+    /**
+     * With outcome `contact`: the faces that met where the fold stopped, by
+     * id: the sheet's own, then any of the model's. A Fold refused as
+     * `contact` names the faces that would pass through each other on its
+     * error, under the same name.
+     */
+    readonly touchingFaceIds?: readonly string[];
     /**
      * Plan 202 K7 §6 rule 5: does the sheet still fold from the sheet
      * it was? `kept` when every panel side and corner is unchanged (a rigid
@@ -443,9 +456,9 @@ const IDENTITY = new Matrix4();
  * in its `material`.
  * @internal
  */
-export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOptions): VerbOutcome<FoldValue, typeof FOLD_CODES> {
+export function fold(ctx: MeshVerbContext, params: FoldParams & FoldHow, run?: VerbRunOptions): VerbOutcome<FoldValue, typeof FOLD_CODES> {
     return runVerb(ctx, {
-        name: params.reshape ? 'Reshape Fold' : 'Fold',
+        name: params.reshape ? sentences(say('step.reshape-fold')) : sentences(say('step.fold')),
         codes: FOLD_CODES,
         mesh: editedMesh(ctx),
         check: () => {
@@ -470,8 +483,8 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
             const { material, ...rest } = params;
             const request = material ? { ...rest, material: sheetMaterialFrom(material, (id) => q.edgeIdOf(id)) } : rest;
             const plan = flexes(params.allowedStrain) ? planFlexFold(q, request) : planFold(q, request);
-            if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
-            const { sheet, solver, outcome } = plan;
+            if (!plan.ok) throw new VerbOperandError(plan.message, plan.code, undefined, plan.touchingFaceIds);
+            const { sheet, solver, outcome, touchingFaceIds } = plan;
             const positions = solver.positions();
             const angles: Record<string, number> = {};
             const bent: { a: string; b: string; degrees: number }[] = [];
@@ -490,7 +503,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
             const prior = foldStepsOn(kernelQuery(mesh)!, sheet);
             const before = new Map<string, number>();
             for (const c of sheet.creases) if (!c.virtual) before.set(c.edgeId, (c.angle0 * 180) / Math.PI);
-            return stateChangeStep(ctx.commandManager, mesh, 'Fold', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.fold')), () => {
                 // Each diagonal a panel bent along becomes an edge, drawn
                 // while the panel is still flat, before anything moves.
                 for (const { a, b, degrees } of bent) {
@@ -533,7 +546,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
                 }
                 const flex = solver instanceof FlexFoldSolver ? recordStrains(mesh, sheet, solver, splitFaceIds) : null;
                 const verdict = flex ? flexVerdict(flex) : bentEdgeIds.length ? { sheet: 'unchecked' as const } : sheetVerdict(sheet, mesh);
-                const value: FoldValue = { outcome, angles, movedVertexIds, bentEdgeIds, ...verdict, ...(flex ?? {}) };
+                const value: FoldValue = { outcome, angles, movedVertexIds, bentEdgeIds, ...(touchingFaceIds ? { touchingFaceIds: [...touchingFaceIds] } : {}), ...verdict, ...(flex ?? {}) };
                 return value;
             });
         },
@@ -545,11 +558,11 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
  * `Reshape Fold`. The sheet's stored fold steps are dropped: they folded a
  * pattern the sheet no longer has.
  */
-function reshape(ctx: MeshVerbContext, mesh: HalfEdgeMesh, params: FoldParams, op: NonNullable<FoldParams['reshape']>): { committed: boolean; value: FoldValue } {
-    const plan = planReshape(kernelQuery(mesh)!, { faceIds: params.faceIds, groundFaceId: params.groundFaceId, vertexId: op.vertexId, to: op.to, flatFoldable: op.flatFoldable, contact: params.contact });
+function reshape(ctx: MeshVerbContext, mesh: HalfEdgeMesh, params: FoldParams & FoldHow, op: NonNullable<FoldParams['reshape']>): { committed: boolean; value: FoldValue } {
+    const plan = planReshape(kernelQuery(mesh)!, { faceIds: params.faceIds, groundFaceId: params.groundFaceId, vertexId: op.vertexId, to: op.to, flatFoldable: op.flatFoldable, contact: params.contact === 'slip' ? 'stop' : params.contact });
     if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
     const { sheet, positions } = plan;
-    return stateChangeStep(ctx.commandManager, mesh, 'Reshape Fold', () => {
+    return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.reshape-fold')), () => {
         const movedVertexIds: string[] = [];
         sheet.vertexIds.forEach((id, i) => {
             const v = mesh.vertices.get(id)!;

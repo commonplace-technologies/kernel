@@ -37,7 +37,8 @@ import { analyzeEditOnFace, type EditAnalysis, type EditProposal, type Invariant
 import { analyzeRuledDevelopability } from './policies/RuledPolicy';
 import { isRuledSurface } from './FaceSurface';
 import type { FaceKindEditFaceRow } from './FaceKindEditRequest';
-import { pickRefitProposal, faceKindLabel } from './FaceKindEditRequest';
+import { pickRefitProposal } from './FaceKindEditRequest';
+import { say, sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
  * The aggregate outcome of analyzing a vertex-move gesture across every
@@ -68,8 +69,7 @@ export interface VertexMoveInvariantOutcome {
  * default since 2026-11-24) refuses a `planar` face off its plane.
  * @internal
  */
-export const BENT_FLAT_FACE_REASON =
-    'Moving this would bend a flat face out of its plane, and bending a flat face this way is not supported yet.';
+export const BENT_FLAT_FACE_REASON = sentencesAtLoad(say('face-kind.bent-flat-face'));
 
 /**
  * Enumerate the faces whose OUTER loop contains `vertexId`. Scans the
@@ -101,17 +101,11 @@ function verdictRank(p: EditAnalysis['permitted']): number {
  * one face; names the target kind when every affected face shares one.
  */
 function composeTitle(rows: FaceKindEditFaceRow[]): string {
-    const n = rows.length;
-    const noun = n === 1 ? 'face' : 'faces';
-    // When every affected face is the same kind, name it for a sharper
-    // message ("…make 1 ruled surface non-developable" reads worse than
-    // a kind-agnostic line, so we phrase around the broken invariant).
+    // When every affected face is the same kind, the headline names it.
     const kinds = new Set(rows.map((r) => r.fromKind));
-    if (kinds.size === 1) {
-        const label = faceKindLabel([...kinds][0]);
-        return `This edit will break the ${label} invariant on ${n} ${noun}.`;
-    }
-    return `This edit will break a surface invariant on ${n} ${noun}.`;
+    return kinds.size === 1
+        ? sentencesAtLoad(say('face-kind.title', { faces: rows.length, kind: `term.face-kind-${[...kinds][0]}` }))
+        : sentencesAtLoad(say('face-kind.title#mixed', { faces: rows.length }));
 }
 
 /**

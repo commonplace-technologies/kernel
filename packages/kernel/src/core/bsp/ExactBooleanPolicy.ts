@@ -11,7 +11,8 @@
  * @internal
  */
 import type { BooleanResult } from './MeshBoolean';
-import { renderSaid, say } from '../messages/say';
+import { renderSaid, say, sentences } from '../messages/say';
+import type { BooleanOp } from './Recombine';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 
 /**
@@ -40,7 +41,7 @@ export const PINCHED_RESULT_DETAIL = sentencesAtLoad(say('boolean.pinched'));
 export const TOLERANCE_OVER_CAP_DETAIL = sentencesAtLoad(say('boolean.tolerance-over-cap'));
 
 /** The exact engine's refusals that mean the result touches itself (ADR-034 property 4). */
-const PINCHED_REFUSALS: ReadonlySet<string> = new Set(['validate:pinched', 'sew:touches-itself']);
+const PINCHED_REFUSALS: ReadonlySet<string> = new Set(['validate:pinched']);
 
 /** The exact engine's refusals that mean the cut needs a tolerance over the cap (ADR-126 D2, D6). */
 const OVER_CAP_REFUSALS: ReadonlySet<string> = new Set(['imprint:tolerance-over-cap', 'sew:tolerance-over-cap']);
@@ -91,4 +92,12 @@ export function exactRefusalSaid(code: string | undefined): Extract<BooleanResul
     if (code === 'imprint:point-touch') return { ok: false, reason: 'non-manifold-result', detail: PINCHED_RESULT_DETAIL };
     if (code === 'classify:no-interior') return { ok: false, reason: 'unsupported-input', detail: SLIVER_RESULT_DETAIL };
     return null;
+}
+
+/**
+ * The `empty-result` detail, said for the operation.
+ * @internal
+ */
+export function emptyResultDetail(op: BooleanOp): string {
+    return sentences(say('boolean.empty', { op }));
 }

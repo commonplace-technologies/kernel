@@ -333,7 +333,7 @@ function replayInPlace(
     // and the counts they pin of the kernel's own serializations (a spy
     // on the instance) stay as they are.
     if (CHECK_REPLAY && !jsonEqual(Object.getPrototypeOf(kernel).toJSON.call(kernel), target)) {
-        report({ shadow: 'in-place-replay', command: name, action, direction, message: 'the mesh replayed in place differs from the snapshot' });
+        report({ shadow: 'in-place-replay', command: name, action, direction, message: /* internal */ 'the mesh replayed in place differs from the snapshot' });
         return false;
     }
     return true;

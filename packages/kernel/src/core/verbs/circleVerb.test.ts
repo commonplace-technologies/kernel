@@ -68,7 +68,7 @@ describe('drawCircle', () => {
         expect(mesh.faces.size).toBe(1);
         expect(r.created.faces).toHaveLength(1);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Create circle']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Circle']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
         expect(ctx.commandManager.canUndo()).toBe(false);
@@ -83,7 +83,7 @@ describe('drawCircle', () => {
         expect(top.innerLoops).toHaveLength(1);
         expect(mesh.faces.size).toBe(7);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Create circle']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Circle']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -98,7 +98,7 @@ describe('drawCircle', () => {
         const rim = mesh.halfEdges.get(r.value!.edgeIds[0])!;
         expect(isSurfaceTrim(rim.curve)).toBe(true);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Create circle']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Circle']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -142,7 +142,7 @@ describe('drawEllipse', () => {
         }
         expect(mesh.faces.size).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Create ellipse']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Ellipse']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -153,7 +153,7 @@ describe('drawEllipse', () => {
         expect(r.ok).toBe(true);
         expect(r.value?.shape).toBe('circle');
         expect(mesh.halfEdges.get(r.value!.edgeIds[0])!.curve.type).toBe('arc');
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Create circle']);
+        expect(ctx.commandManager.recentSteps(10)).toEqual(['Draw Circle']);
     });
 
     it('on a curved wall: refused `ellipse-on-curved-wall`, nothing changed', async () => {

@@ -14,7 +14,7 @@
  * re-exports them.
  * @internal
  */
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -24,15 +24,8 @@ import { edgeOf, loadRadialRing, radialEdgeOpsOrNull } from '../half-edge/Radial
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { SKIN_CODES } from './verbCodes';
 import { loadPaperCheck, notPaper, notPaperNotice } from './paperNotice';
-import { operand } from '../deprecatedNames';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../half-edge/CurvedSurfaceBuilders';
-
-/**
- * The undo entry's name, in the app and headlessly.
- * @internal
- */
-export const SKIN_NAME = 'Skin';
 
 /**
  * ADR-108 Layer 4 — what to change when a skin crosses itself (two of its
@@ -153,7 +146,7 @@ export function skinStep(
             throw error;
         }
         if (!made.face) throw new VerbOperandError(SKIN_REJECTED_MESSAGE, 'skin-rejected');
-    }, SKIN_NAME);
+    }, sentences(say('step.skin')));
     const committed = commandManager.execute(command);
     // The face only counts if the command that made it stayed (a refused
     // command is rolled back, and the face with it).
@@ -184,13 +177,7 @@ export const skinParams = (() => {
             'A half-edge id (either half) of a different edge: the second rail, turned to run against '
             + 'the first so the rulings do not cross.',
         );
-    return z.union([
-        z.object({ firstRailEdgeId: first, secondRailEdgeId: second }),
-        z.object({
-            railAId: first.describe('The earlier name of firstRailEdgeId, read until 0.2.0.'),
-            railBId: second.describe('The earlier name of secondRailEdgeId, read until 0.2.0.'),
-        }),
-    ]);
+    return z.object({ firstRailEdgeId: first, secondRailEdgeId: second });
 })();
 
 /**
@@ -213,7 +200,7 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: SKIN_NAME,
+        name: sentences(say('step.skin')),
         codes: SKIN_CODES,
         mesh,
         // An edge with a face on both sides takes a new use (ADR-110 phase
@@ -228,8 +215,8 @@ export function skin(ctx: MeshVerbContext, params: SkinParams, run?: VerbRunOpti
                 if (!side) throw new VerbOperandError(say('unknown-edge', { edge: id }));
                 return side;
             };
-            const railA = rail(operand(params, 'firstRailEdgeId', 'railAId'));
-            const railB = rail(operand(params, 'secondRailEdgeId', 'railBId'));
+            const railA = rail(params.firstRailEdgeId);
+            const railB = rail(params.secondRailEdgeId);
             if (edgeOf(railA) === edgeOf(railB)) {
                 throw new VerbOperandError(say('skin/same-edge'));
             }

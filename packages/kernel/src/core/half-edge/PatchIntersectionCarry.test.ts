@@ -16,7 +16,6 @@ import { computeMassProperties } from './MassProperties';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { computeFaceSurfaceArea } from './FaceArea';
 import { patchIntersectionImplOrNull } from './PatchIntersectionCore';
-import { raiseRefusal } from './PatchPush';
 import { extrudeFaceNormal } from './CurvedSurfaceBuilders';
 import { carriedCopy, carriedPositions, clonePatchIntersection, translationBetween } from './PatchIntersectionCarry';
 import { meshDifference } from '../bsp/MeshBoolean';
@@ -54,7 +53,6 @@ describe.each(FRAMES)('Pull a flat face bounded by a patch-intersection edge —
             const mesh = towerCut(s, f);
             const wall = towerWall(mesh);
             const d = 0.2 * f.k;
-            expect(raiseRefusal(wall, false)).toBeNull();
             const area = computeFaceSurfaceArea(mesh, wall);
             const n = extrudeFaceNormal(mesh, wall);
             const before = computeMassProperties(mesh).volume ?? NaN;

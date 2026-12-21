@@ -1,4 +1,5 @@
-import { Matrix4 } from '@commonplace-technologies/kernel';
+import {  } from '@commonplace-technologies/kernel';
+import { Matrix4 } from '@commonplace-technologies/kernel/math';
 import { ball, combine, halfSpace, moved } from '../../kit';
 
 /** The ellipsoid with semi-axes 6, 4 and 3, everything below z = 0 cut away. */

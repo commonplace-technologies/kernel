@@ -45,7 +45,17 @@ describe('assembleBrep — a Boolean soup folded flat onto itself', () => {
     });
 
     it('never joins triangles of two source faces', () => {
-        const mesh = assembleBrep(cube(1e-3, (k) => `bottom${k}`));
+        // The sliver 0.05 wide, so its tip is past the planarity angle off
+        // the diagonal and the cap mend (`mendFoldedEdges`), which keeps
+        // each triangle's source face, does not take it either.
+        const mesh = assembleBrep(cube(0.05, (k) => `bottom${k}`));
         expect(folds(validateMesh(mesh, '+1', { checkCoplanarFold: true }))).not.toEqual([]);
+    });
+
+    it('mends a sliver of another source face whose tip is within the planarity angle as a cap, each triangle keeping its face', () => {
+        const mesh = assembleBrep(cube(1e-3, (k) => `bottom${k}`));
+        expect(folds(validateMesh(mesh, '+1', { checkCoplanarFold: true }))).toEqual([]);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(1, 12);
     });
 });

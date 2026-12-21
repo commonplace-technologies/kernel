@@ -37,42 +37,22 @@ export type IfcValue =
     | {
         /** Left unset (`$`). */
         readonly kind: 'null';
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'null';
     }
     | {
         /** Derived from other values (`*`). */
         readonly kind: 'derived';
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'derived';
     }
     | {
         /** A reference to another entity, by its number. */
         readonly kind: 'ref';
         /** The referenced entity's number. */
         readonly id: number;
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'ref';
     }
     | {
         /** A string. */
         readonly kind: 'str';
         /** The string, with its escapes decoded. */
         readonly v: string;
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'str';
     }
     | {
         /** A number. */
@@ -81,33 +61,18 @@ export type IfcValue =
         readonly v: number;
         /** Whether the file wrote it as an integer. */
         readonly int: boolean;
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'num';
     }
     | {
         /** An enumeration value (`.T.`, `.UNSPECIFIED.`). */
         readonly kind: 'enum';
         /** The value's name, without its dots. */
         readonly v: string;
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'enum';
     }
     | {
         /** A binary value. */
         readonly kind: 'bin';
         /** The value's hexadecimal digits, as written. */
         readonly v: string;
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'bin';
     }
     | {
         /** A value wrapped in its type (`IFCLENGTHMEASURE(2.5)`). */
@@ -116,48 +81,13 @@ export type IfcValue =
         readonly type: string;
         /** The wrapped values. */
         readonly arguments: readonly IfcValue[];
-        /**
-         * The earlier name of `arguments`, kept until 0.2.0.
-         * @deprecated Use `arguments`.
-         */
-        readonly args: readonly IfcValue[];
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'typed';
     }
     | {
         /** A list. */
         readonly kind: 'list';
         /** The list's values, in order. */
         readonly items: readonly IfcValue[];
-        /**
-         * The earlier name of `kind`, kept until 0.2.0.
-         * @deprecated Use `kind`.
-         */
-        readonly k: 'list';
     };
-
-/** Each value answers to `k` and `args`, its earlier names (until 0.2.0), from here: they are not keys. */
-const VALUE = Object.freeze(Object.create(Object.prototype, {
-    k: { get(this: { kind: string }) { return this.kind; } },
-    args: { get(this: { arguments?: readonly IfcValue[] }) { return this.arguments; } },
-})) as object;
-
-/** Distributes `Omit` over each variant of a union. */
-type WithoutEarlier<V> = V extends unknown ? Omit<V, 'k' | 'args'> : never;
-
-/** A value of the document, from its fields. */
-const valueOf = (fields: WithoutEarlier<IfcValue>): IfcValue => Object.assign(Object.create(VALUE) as object, fields) as IfcValue;
-
-/** A value again as the document holds it, after a worker handed it over as plain data (its prototype gone). */
-function revived(v: IfcValue): IfcValue {
-    if (Object.getPrototypeOf(v) === VALUE) return v;
-    if (v.kind === 'typed') return valueOf({ kind: 'typed', type: v.type, arguments: v.arguments.map(revived) });
-    if (v.kind === 'list') return valueOf({ kind: 'list', items: v.items.map(revived) });
-    return valueOf(v);
-}
 
 /**
  * One entity: its number in the file (the `n` of `#n=`), its type as the file writes
@@ -179,16 +109,12 @@ export interface IfcEntity {
         readonly type: string;
         /** The part's attributes, by position. */
         readonly attributes: readonly IfcValue[];
-        /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
-        readonly args: readonly IfcValue[];
     }[];
-    /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
-    readonly args: readonly IfcValue[];
 }
 
 type IfcPart = NonNullable<IfcEntity['parts']>[number];
 
-/** A partial type or header entry, still answering to `args` (until 0.2.0) from its class, not as a key. */
+/** A partial type or header entry. */
 class PartRecord implements IfcPart {
     readonly type: string;
     readonly attributes: readonly IfcValue[];
@@ -196,10 +122,9 @@ class PartRecord implements IfcPart {
         this.type = type;
         this.attributes = attributes;
     }
-    get args(): readonly IfcValue[] { return this.attributes; }
 }
 
-/** An entity, still answering to `args` (until 0.2.0) from its class, not as a key. */
+/** An entity. */
 class EntityRecord implements IfcEntity {
     readonly id: number;
     readonly type: string;
@@ -211,7 +136,6 @@ class EntityRecord implements IfcEntity {
         this.attributes = attributes;
         if (parts) this.parts = parts;
     }
-    get args(): readonly IfcValue[] { return this.attributes; }
 }
 
 type PlainPart = { readonly type: string; readonly attributes: readonly IfcValue[] };
@@ -250,8 +174,6 @@ export interface IfcHeader {
         readonly type: string;
         /** The entry's attributes, by position. */
         readonly attributes: readonly IfcValue[];
-        /** The earlier name of `attributes`, kept until 0.2.0. @deprecated Use `attributes`. */
-        readonly args: readonly IfcValue[];
     }[];
 }
 
@@ -280,8 +202,8 @@ class Values {
     private readonly ints = new Map<number, IfcValue>();
     private readonly enums = new Map<string, IfcValue>();
     private readonly refs = new Map<number, IfcValue>();
-    private readonly nil = valueOf({ kind: 'null' });
-    private readonly star = valueOf({ kind: 'derived' });
+    private readonly nil: IfcValue = { kind: 'null' };
+    private readonly star: IfcValue = { kind: 'derived' };
 
     name(s: string): string {
         let n = this.names.get(s);
@@ -295,32 +217,32 @@ class Values {
             case 'derived': return this.star;
             case 'num': {
                 // Map keys do not tell -0 from 0: a negative zero is held as it is.
-                if (Object.is(v.v, -0)) return valueOf({ kind: 'num', v: v.v, int: v.int });
+                if (Object.is(v.v, -0)) return { kind: 'num', v: v.v, int: v.int };
                 const map = v.int ? this.ints : this.reals;
                 let n = map.get(v.v);
-                if (!n) { n = valueOf({ kind: 'num', v: v.v, int: v.int }); map.set(v.v, n); }
+                if (!n) { n = { kind: 'num', v: v.v, int: v.int }; map.set(v.v, n); }
                 return n;
             }
             case 'ref': {
                 let r = this.refs.get(v.id);
-                if (!r) { r = valueOf({ kind: 'ref', id: v.id }); this.refs.set(v.id, r); }
+                if (!r) { r = { kind: 'ref', id: v.id }; this.refs.set(v.id, r); }
                 return r;
             }
             case 'enum': {
                 let e = this.enums.get(v.v);
-                if (!e) { const name = this.name(v.v); e = valueOf({ kind: 'enum', v: name }); this.enums.set(name, e); }
+                if (!e) { const name = this.name(v.v); e = { kind: 'enum', v: name }; this.enums.set(name, e); }
                 return e;
             }
-            case 'bin': return valueOf({ kind: 'bin', v: own(v.v) });
-            case 'str': return valueOf({ kind: 'str', v: v.v });
-            case 'typed': return valueOf({ kind: 'typed', type: this.name(v.type), arguments: v.args.map((a) => this.value(a)) });
-            case 'list': return valueOf({ kind: 'list', items: v.items.map((a) => this.value(a)) });
+            case 'bin': return { kind: 'bin', v: own(v.v) };
+            case 'str': return { kind: 'str', v: v.v };
+            case 'typed': return { kind: 'typed', type: this.name(v.type), arguments: v.args.map((a) => this.value(a)) };
+            case 'list': return { kind: 'list', items: v.items.map((a) => this.value(a)) };
         }
     }
 }
 
 /**
- * An {@link IfcDocument} as plain data (see {@link IfcDocument.toParts}).
+ * An {@link IfcDocument} as plain data (see `IfcDocument.toParts`).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -363,7 +285,7 @@ export class IfcDocument {
     /**
      * The document of a parsed file: every instance's values are read now,
      * and the file's text is not kept. Or a document again from its
-     * {@link IfcDocument.toParts} (a read on a worker hands it over so).
+     * `IfcDocument.toParts` (a read on a worker hands it over so).
      */
     constructor(file: StepFile | IfcDocumentParts) {
         this.entities = new Map();
@@ -379,10 +301,10 @@ export class IfcDocument {
         };
         if (!('ids' in file)) {
             for (const e of file.entities) {
-                add({ id: e.id, type: e.type, attributes: e.attributes.map(revived), parts: e.parts?.map((p) => ({ type: p.type, attributes: p.attributes.map(revived) })) });
+                add({ id: e.id, type: e.type, attributes: e.attributes, parts: e.parts });
             }
             this.guids = guidsOf(this.entities);
-            this.header = { ...file.header, entries: file.header.entries.map((h) => new PartRecord(h.type, h.attributes.map(revived))) };
+            this.header = { ...file.header, entries: file.header.entries.map((h) => new PartRecord(h.type, h.attributes)) };
             this.schema = file.schema;
             return;
         }
@@ -416,11 +338,6 @@ export class IfcDocument {
     /** How many entities the file has. */
     get entityCount(): number {
         return this.entities.size;
-    }
-
-    /** The earlier name of `entityCount`, kept until 0.2.0. @deprecated Use `entityCount`. */
-    get size(): number {
-        return this.entityCount;
     }
 
     /** The entity numbered `id` (`#id` in the file), or undefined. */
@@ -606,10 +523,6 @@ export type IfcDocumentResult = {
       ok: false;
       /** Why: its code and the sentence a host may show. */
       readonly error: Refusal<'unreadable'>;
-      /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
-      readonly code: 'unreadable';
-      /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-      readonly message: string;
   };
 
 /**

@@ -61,7 +61,7 @@ export function killVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
             else break;
             if (++steps > maxSteps) {
                 mesh.warnStepCapExceeded(
-                    `killVertex: vertex ${v.id} rotation`, maxSteps);
+                    /* internal */ `killVertex: vertex ${v.id} rotation`, maxSteps);
                 return false; // refuse the merge — safe no-op
             }
         } while (h !== v.halfEdge && h);
@@ -475,7 +475,7 @@ export function killEdge(mesh: HalfEdgeMesh, edge: HalfEdge): boolean {
             h = h.next;
             if (++reassignSteps > reassignMaxSteps) {
                 mesh.warnStepCapExceeded(
-                    `killEdge: face ${faceA.id} loop reassignment`,
+                    /* internal */ `killEdge: face ${faceA.id} loop reassignment`,
                     reassignMaxSteps);
                 break;
             }

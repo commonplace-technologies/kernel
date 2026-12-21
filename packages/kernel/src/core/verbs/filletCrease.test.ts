@@ -103,7 +103,7 @@ const planesOfBlock = (plan: V[], h: number): { n: Vector3; c: number }[] => {
 
 async function roundAll(ctx: MeshHostContext, mesh: HalfEdgeMesh, rounds: Round[]): Promise<void> {
     for (const e of rounds) {
-        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ edgeId: edgeOn(mesh, e).id, radius: e.r }));
+        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ kind: 'edge', edgeId: edgeOn(mesh, e).id, radius: e.r }));
         expect(r.ok, r.error?.message).toBe(true);
     }
 }
@@ -172,7 +172,7 @@ describe('ADR-125 D7: Fillet creases a round into the rounds at its corner', () 
         await roundAll(ctx, mesh, [{ p: [1.5, 1.5, 0], d: [0, 0, 1], u1: [1, 0, 0], u2: [0, 1, 0], r: 0.4 }]);
         const before = JSON.stringify(mesh.toJSON());
         const into = edgeOn(mesh, { p: [3, 1.5, 1.2], d: [1, 0, 0], u1: [0, -1, 0], u2: [0, 0, -1], r: 0.2 });
-        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ edgeId: into.id, radius: 0.2 }));
+        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ kind: 'edge', edgeId: into.id, radius: 0.2 }));
         expect(r.ok).toBe(false);
         expect(r.error?.code).toBe('vertex-blend');
         expect(r.error?.message).toMatch(/past its corner/);
@@ -186,7 +186,7 @@ describe('ADR-125 D7: Fillet creases a round into the rounds at its corner', () 
         await roundAll(ctx, mesh, [top(0.15), side(0.15)]);
         const before = JSON.stringify(mesh.toJSON());
         const e = upright(0.7);
-        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ edgeId: edgeOn(mesh, e).id, radius: e.r }));
+        const r = await filletSolidEdgeVerb(ctx, filletSolidEdgeParams.parse({ kind: 'edge', edgeId: edgeOn(mesh, e).id, radius: e.r }));
         if (r.ok) {
             // Once the exact Boolean takes it, the result must be exact too.
             expect(onSurfaces(mesh, planesOfBlock(BOX, 1.5), [top(0.15), side(0.15), e].map(axisOf))).toBeLessThan(1e-9);

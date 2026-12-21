@@ -102,6 +102,6 @@
     "^scripts/public-text-terms\\.json$",
     "^scripts/check-public-text\\.mjs$",
     "^test-models/corpus/[^/]+/(manifest|record)\\.json$", "^config/test-durations\\.json$", "^scripts/kernel/clean-install\\.mjs$",
-    "^scripts/kernel/workspace-move\\.mjs$"
+    "^packages/[^/]+/package\\.json$"
   ]
 }

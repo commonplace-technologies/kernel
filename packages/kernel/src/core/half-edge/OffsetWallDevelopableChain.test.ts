@@ -17,6 +17,7 @@ import type { BezierCurve } from './EdgeCurve';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
+import { facesAroundEdge } from './RadialRingCore';
 import { buildOffsetWall, planOffsetWall } from './OffsetWall';
 import { DevelopableWallRefusal } from './OffsetWallDevelopable';
 import { developableRailsOf, railsFacingLoop } from './DevelopableSheetOffset';
@@ -187,8 +188,18 @@ describe('Offset wall on joined developable pieces', () => {
         expect(r.thickness!.thinnest).toBeLessThan(r.thickness!.thickest);
     });
 
-    it('part of a joined sheet is refused, saying to select it all', () => {
-        const { mesh, faces } = built(twoStrips((p) => p.clone().add(v(0, 0, 1))));
-        expect(() => planOffsetWall(mesh, [faces[0]])).toThrow(/Select every piece/);
-    });
+    for (const d of [0.1, -0.1]) {
+        it(`part of a joined sheet (decision 2026-12-21): that piece's exact slab, the other piece joined at its edge, ${d > 0 ? 'in front' : 'behind'}`, () => {
+            const { mesh, faces } = built(twoStrips((p) => p.clone().add(v(0, 0, 1))));
+            const [part, other] = faces.map((f) => f.id);
+            const plan = planOffsetWall(mesh, [faces[0]]);
+            expect(plan.part).toBeDefined();
+            buildOffsetWall(mesh, plan, d);
+            expect(validateMesh(mesh, '+1')).toEqual([]);
+            expect(mesh.faces.has(part) && mesh.faces.has(other)).toBe(true);
+            // The other piece stands on the slab's edge: its shared ruling is an edge of three faces.
+            const rest = mesh.faces.get(other)!;
+            expect(mesh.getFaceHalfEdges(rest, 'all').some((h) => facesAroundEdge(h).length === 3)).toBe(true);
+        });
+    }
 });

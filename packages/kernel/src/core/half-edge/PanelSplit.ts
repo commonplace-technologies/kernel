@@ -81,7 +81,7 @@ function panelFaceOn(mesh: HalfEdgeMesh, corners: readonly Vertex[], label: stri
     const loop = corners.map((c, i) => mesh.findHalfEdge(c, corners[(i + 1) % corners.length]));
     if (loop.every((h): h is HalfEdge => h !== null && h !== undefined) && wireLoopEnclosesNoArea(loop)) {
         throw new PanelSplitRefusal('degenerate-panel',
-            'the panel encloses no area; the face is too thin to panelize at this count');
+            /* internal */ 'the panel encloses no area; the face is too thin to panelize at this count');
     }
     return faceOnWireLoop(mesh, corners, label);
 }
@@ -363,32 +363,32 @@ export function panelParentOf(mesh: HalfEdgeMesh, face: Face): PanelParent {
     const s = face.surface;
     if (s.kind !== 'ruled' && s.kind !== 'developable-bezier' && s.kind !== 'ruled-chain') {
         throw new PanelSplitRefusal('not-ruled',
-            `face ${face.id} is not a ruled surface (kind='${s.kind}'). Panelization requires a ruled quad, ` +
+            /* internal */ `face ${face.id} is not a ruled surface (kind='${s.kind}'). Panelization requires a ruled quad, ` +
             `a developable Bézier patch or a ruled chain; planar faces are not yet supported ` +
             `(future work will allow promoting planar quads to ruled with an explicit grain direction).`);
     }
     const outer = mesh.getFaceHalfEdges(face, 'outer');
     if (s.kind !== 'ruled-chain' && outer.length !== 4) {
-        throw new PanelSplitRefusal('not-a-quad', `face ${face.id} outer loop has ${outer.length} half-edges, expected 4`);
+        throw new PanelSplitRefusal('not-a-quad', /* internal */ `face ${face.id} outer loop has ${outer.length} half-edges, expected 4`);
     }
     if (face.innerLoops.length !== 0) {
         throw new PanelSplitRefusal('has-holes',
-            `face ${face.id} has ${face.innerLoops.length} inner loop(s); panelization of faces with holes is out of scope`);
+            /* internal */ `face ${face.id} has ${face.innerLoops.length} inner loop(s); panelization of faces with holes is out of scope`);
     }
     if (s.kind === 'ruled-chain') {
         const rails = ruledChainRails(mesh, face, s);
-        if (!rails) throw new PanelSplitRefusal('stale-surface', `face ${face.id}: its ruled-chain rulings no longer fit its loop`);
+        if (!rails) throw new PanelSplitRefusal('stale-surface', /* internal */ `face ${face.id}: its ruled-chain rulings no longer fit its loop`);
         return { kind: 'ruled-chain', rails };
     }
     if (s.railA.face !== face || s.railB.face !== face) {
-        throw new PanelSplitRefusal('stale-surface', `face ${face.id}: its rails are not on its loop`);
+        throw new PanelSplitRefusal('stale-surface', /* internal */ `face ${face.id}: its rails are not on its loop`);
     }
     // Rail A walks u = 0 → 1 from its origin; rail B walks u = 1 → 0.
     const a = railFormOf(s.railA, true);
     const b = railFormOf(s.railB, false);
     if (!a || !b) {
         throw new PanelSplitRefusal('rail-kind-unsupported',
-            `face ${face.id}: a rail is a ${!a ? s.railA.curve.type : s.railB.curve.type}, which the panel split cannot cut`);
+            /* internal */ `face ${face.id}: a rail is a ${!a ? s.railA.curve.type : s.railB.curve.type}, which the panel split cannot cut`);
     }
     return { kind: s.kind, a, b };
 }
@@ -525,7 +525,7 @@ export function panelBreakpoints(parent: PanelParent, fractions: readonly number
         const cum: number[] = [0];
         for (let k = 1; k < knots.length; k++) cum.push(cum[k - 1] + piece(knots[k - 1], knots[k]));
         const total = cum[cum.length - 1];
-        if (!(total > 0)) throw new PanelSplitRefusal('invalid-cell', 'the curve measured for arc-length spacing has no length');
+        if (!(total > 0)) throw new PanelSplitRefusal('invalid-cell', /* internal */ 'the curve measured for arc-length spacing has no length');
         for (let i = 0; i < out.length; i++) {
             const target = out[i] * total;
             if (out[i] <= 0 || out[i] >= 1) continue;
@@ -563,14 +563,14 @@ export function panelBreakpoints(parent: PanelParent, fractions: readonly number
 export function splitPanel(parent: PanelParent, cell: PanelCell, label = 'splitPanel'): HalfEdgeMesh {
     const { u0, u1, v0, v1 } = cell;
     if (!(u0 >= 0 && u1 <= 1 && u1 > u0 && v0 >= 0 && v1 <= 1 && v1 > v0)) {
-        throw new PanelSplitRefusal('invalid-cell', `${label}: the cell [${u0}, ${u1}] × [${v0}, ${v1}] is not inside [0, 1]² with positive size`);
+        throw new PanelSplitRefusal('invalid-cell', /* internal */ `${label}: the cell [${u0}, ${u1}] × [${v0}, ${v1}] is not inside [0, 1]² with positive size`);
     }
     return parent.kind === 'ruled-chain' ? chainPanel(parent, cell, label) : railPairPanel(parent, cell, label);
 }
 
 function notExact(label: string, v: number): PanelSplitRefusal {
     return new PanelSplitRefusal('iso-curve-not-exact',
-        `${label}: the panel boundary at v = ${v} is a blend of the rails that no edge curve represents exactly ` +
+        /* internal */ `${label}: the panel boundary at v = ${v} is a blend of the rails that no edge curve represents exactly ` +
         `(a conic with a Bézier or a line, or two conics through different angles); a boundary on a rail (v = 0 or 1) always is`);
 }
 

@@ -26,14 +26,23 @@
  * band, saved; `CarrierAliases.ts`). A ghost aliases nothing but what was merged into it: a face
  * drawn later on a deleted face's plane never answers to its names.
  *
- * Flat faces and straight edges only. Curved faces have no carrier with a
- * global side yet; they are the next phase.
+ * A curved face is named the same way on its **patch** carrier
+ * (`CarrierPatches.ts`): the sides that single it out are read in the
+ * patch's flat parameter domain, as the side of each cut there: a plane's
+ * side, another patch's side where its foot point is a true foot, or the
+ * side of a **trace** (a straight cut in the domain, a ruling the face was
+ * split along). A patch rebuilt under its faces moves with them, so a
+ * name on it follows the faces' lineage (`became`).
+ *
+ * Edges are named only when straight: a curved edge has no line carrier.
  * @internal
  */
 import { Vector3 } from '../math/linear';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import type { CarrierTable, LineCarrier, PlaneCarrier } from './CarrierTable';
-import { carrierBand, readFlatFace, type FlatFaceReading } from './CarrierSync';
+import type { CarrierTable, LineCarrier, PatchCarrier, PlaneCarrier } from './CarrierTable';
+import { carrierBand, readFlatFace } from './CarrierSync';
+import { patchSignedDistance, readCurvedFace, traceSignedDistance, wayOnPatch } from './CarrierPatches';
+import type { Face } from './HalfEdgeMesh';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { edgeOf } from './RadialRingCore';
 import { toleranceContext } from '../ToleranceContext';
@@ -54,8 +63,8 @@ export interface CarrierSide {
 }
 
 /**
- * A flat face's name: the plane carrier it lies on, facing the carrier's
- * way, and the sides that single it out.
+ * A face's name: the plane or patch carrier it lies on, facing the
+ * carrier's way, and the sides that single it out.
  * @internal
  */
 export interface FaceName {
@@ -88,25 +97,51 @@ function settledPlane(t: CarrierTable, id: string): { plane: PlaneCarrier; flip:
     return at ? { plane: at, flip } : null;
 }
 
+/** A patch carrier followed through its merges. */
+function settledPatch(t: CarrierTable, id: string): PatchCarrier | null {
+    let at = t.patch(id);
+    for (let i = 0; at && at.into !== undefined && i <= t.carriers.size; i++) {
+        const next = t.patch(at.into);
+        if (!next) break;
+        at = next;
+    }
+    return at ?? null;
+}
+
 /**
- * The signed distance of `p` from carrier `id`: in front of a plane, or to
- * the left of a line within its host plane; `null` for a carrier the
- * table does not hold.
+ * The signed distance of `p` from carrier `id`: in front of a plane or a
+ * patch, to the left of a line within its host plane, or to the left of a
+ * trace within its host patch's domain; `null` for a carrier the table
+ * does not hold, or a patch whose foot of `p` is no true foot (`band`
+ * reads how far off a point may be before its offset must be square to
+ * the surface).
  * @internal
  */
-export function carrierSignedDistance(t: CarrierTable, id: string, p: Vector3): number | null {
+export function carrierSignedDistance(t: CarrierTable, id: string, p: Vector3, band = 0): number | null {
     const c = t.carriers.get(id);
     if (!c) return null;
-    if (c.kind === 'plane') {
-        const s = settledPlane(t, id);
-        if (!s) return null;
-        const [nx, ny, nz] = s.plane.normal;
-        const d = nx * p.x + ny * p.y + nz * p.z - s.plane.offset;
-        return s.flip ? -d : d;
+    switch (c.kind) {
+        case 'plane': {
+            const s = settledPlane(t, id);
+            if (!s) return null;
+            const [nx, ny, nz] = s.plane.normal;
+            const d = nx * p.x + ny * p.y + nz * p.z - s.plane.offset;
+            return s.flip ? -d : d;
+        }
+        case 'line': {
+            const m = lineSideNormal(t, c);
+            if (!m) return null;
+            return m.dot(p.clone().sub(new Vector3(...c.point)));
+        }
+        case 'patch': {
+            const s = settledPatch(t, id);
+            return s ? patchSignedDistance(s.surface, p, band) : null;
+        }
+        case 'trace': {
+            const host = settledPatch(t, c.host);
+            return host ? traceSignedDistance(host.surface, c.a, c.b, p) : null;
+        }
     }
-    const m = lineSideNormal(t, c);
-    if (!m) return null;
-    return m.dot(p.clone().sub(new Vector3(...c.point)));
 }
 
 /** The normal of the plane through a line, square to its host: host normal × direction. */
@@ -168,9 +203,22 @@ function lineAliases(t: CarrierTable, id: string, band: number): Map<string, 1 |
     return out;
 }
 
-/** {@link planeAliases} or {@link lineAliases}, by the carrier's kind. */
+/** The patch carriers that read as `id`'s: those merged into it, or it into them. */
+function patchAliases(t: CarrierTable, id: string): Map<string, 1 | -1> {
+    const root = settledPatch(t, id);
+    const out = new Map<string, 1 | -1>();
+    if (!root) return out;
+    for (const c of t.carriers.values()) if (c.kind === 'patch' && settledPatch(t, c.id) === root) out.set(c.id, 1);
+    return out;
+}
+
+/** {@link planeAliases}, {@link lineAliases} or {@link patchAliases}, by the carrier's kind (a trace has none but itself). */
 function aliasesOf(t: CarrierTable, id: string, band: number): Map<string, 1 | -1> {
-    return t.carriers.get(id)?.kind === 'line' ? lineAliases(t, id, band) : planeAliases(t, id);
+    const kind = t.carriers.get(id)?.kind;
+    if (kind === 'line') return lineAliases(t, id, band);
+    if (kind === 'patch') return patchAliases(t, id);
+    if (kind === 'trace') return new Map([[id, 1]]);
+    return planeAliases(t, id);
 }
 
 // --- Sides ---------------------------------------------------------------
@@ -179,7 +227,7 @@ function aliasesOf(t: CarrierTable, id: string, band: number): Map<string, 1 | -
 function sideOfPoints(t: CarrierTable, id: string, points: readonly Vector3[], band: number): -1 | 0 | 1 {
     let front = false, back = false;
     for (const p of points) {
-        const s = carrierSignedDistance(t, id, p);
+        const s = carrierSignedDistance(t, id, p, band);
         if (s === null) return 0;
         if (s > band) front = true;
         else if (s < -band) back = true;
@@ -221,44 +269,84 @@ function polygonArea(poly: readonly Vector3[]): number {
 }
 
 /** The functions a name's sides ask to be positive, or `null` when one names a carrier the table does not hold. */
-function sideFunctions(t: CarrierTable, sides: readonly CarrierSide[]): Array<(p: Vector3) => number> | null {
+function sideFunctions(t: CarrierTable, sides: readonly CarrierSide[], band: number): Array<(p: Vector3) => number> | null {
     const fs: Array<(p: Vector3) => number> = [];
     for (const s of sides) {
         if (!t.carriers.has(s.carrier)) return null;
-        fs.push((p) => (carrierSignedDistance(t, s.carrier, p) ?? -Infinity) * s.side);
+        fs.push((p) => (carrierSignedDistance(t, s.carrier, p, band) ?? -Infinity) * s.side);
     }
     return fs;
 }
 
 // --- Faces -----------------------------------------------------------
 
-/** Whether the face of `r` faces the way the plane carrier `on` faces, as read through its merges. */
-function facesAlong(t: CarrierTable, on: string, r: FlatFaceReading): boolean {
-    const s = settledPlane(t, on);
-    if (!s) return false;
-    const [nx, ny, nz] = s.plane.normal;
-    const dot = nx * r.normal.x + ny * r.normal.y + nz * r.normal.z;
-    return s.flip ? dot < 0 : dot > 0;
+/** A face on a plane or a patch, as the names read it. */
+interface FaceReading {
+    readonly face: Face;
+    /** The points of all its loops. */
+    readonly points: readonly Vector3[];
+    /** Whether it faces the way its carrier `on` faces, as read through its merges. */
+    readonly along: (on: string) => boolean;
+    /** A point inside it, or `null` (read off its fill when needed). */
+    readonly at: () => Vector3 | null;
+}
+
+/** The reading of a face on carrier kind `kind`, or `null` when it is not such a face. */
+function readFace(mesh: HalfEdgeMesh, face: Face, kind: 'plane' | 'patch'): FaceReading | null {
+    const t = mesh.records.carriers;
+    if (kind === 'plane') {
+        const r = readFlatFace(mesh, face);
+        if (!r) return null;
+        return {
+            face, points: r.points,
+            along: (on) => {
+                const s = settledPlane(t, on);
+                if (!s) return false;
+                const [nx, ny, nz] = s.plane.normal;
+                const dot = nx * r.normal.x + ny * r.normal.y + nz * r.normal.z;
+                return s.flip ? dot < 0 : dot > 0;
+            },
+            at: () => interiorPoint(mesh, face),
+        };
+    }
+    const r = readCurvedFace(mesh, face);
+    if (!r) return null;
+    return {
+        face, points: r.points,
+        along: (on) => {
+            const s = settledPatch(t, on);
+            return s !== null && wayOnPatch(s.surface, r) === 1;
+        },
+        at: () => r.at,
+    };
+}
+
+/** The kind of face carrier `id` is, or `null`. */
+function faceCarrierKind(t: CarrierTable, id: string): 'plane' | 'patch' | null {
+    const k = t.carriers.get(id)?.kind;
+    return k === 'plane' || k === 'patch' ? k : null;
 }
 
 /** The faces on `on`'s carrier or an alias of it, facing its way, in the model's order. */
-function facesOnCarrier(mesh: HalfEdgeMesh, on: string): FlatFaceReading[] {
+function facesOnCarrier(mesh: HalfEdgeMesh, on: string): FaceReading[] {
     const t = mesh.records.carriers;
-    const aliases = planeAliases(t, on);
-    const out: FlatFaceReading[] = [];
+    const kind = faceCarrierKind(t, on);
+    if (!kind) return [];
+    const aliases = kind === 'plane' ? planeAliases(t, on) : patchAliases(t, on);
+    const out: FaceReading[] = [];
     for (const f of mesh.faces.values()) {
         const c = t.ofFace.get(f.id);
         if (c === undefined || !aliases.has(c)) continue;
-        const r = readFlatFace(mesh, f);
-        if (r && facesAlong(t, on, r)) out.push(r);
+        const r = readFace(mesh, f, kind);
+        if (r && r.along(on)) out.push(r);
     }
     return out;
 }
 
 /** Whether the face shares area with the region `fs` cut out. */
-function faceMeets(mesh: HalfEdgeMesh, r: FlatFaceReading, fs: ReadonlyArray<(p: Vector3) => number>, band: number): boolean {
+function faceMeets(mesh: HalfEdgeMesh, face: Face, fs: ReadonlyArray<(p: Vector3) => number>, band: number): boolean {
     if (fs.length === 0) return true;
-    const tris = faceFillTriangles(mesh, r.face);
+    const tris = faceFillTriangles(mesh, face);
     if (!tris) return false;
     const floor = band * band;
     for (let i = 0; i + 8 < tris.length; i += 9) {
@@ -273,17 +361,17 @@ function faceMeets(mesh: HalfEdgeMesh, r: FlatFaceReading, fs: ReadonlyArray<(p:
 }
 
 /**
- * Every flat face of `mesh` the name `name` fits: on its carrier or an
- * alias, facing its way, sharing area with the region its sides cut out.
- * Face ids, in the model's order.
+ * Every face of `mesh` the name `name` fits: on its carrier or an alias,
+ * facing its way, sharing area with the region its sides cut out. Face
+ * ids, in the model's order.
  * @internal
  */
 export function resolveFaceName(mesh: HalfEdgeMesh, name: FaceName): string[] {
     const t = mesh.records.carriers;
     const band = carrierBand(mesh);
-    const fs = sideFunctions(t, name.sides);
-    if (!fs || !t.plane(name.on)) return [];
-    return facesOnCarrier(mesh, name.on).filter((r) => faceMeets(mesh, r, fs, band)).map((r) => r.face.id);
+    const fs = sideFunctions(t, name.sides, band);
+    if (!fs || !faceCarrierKind(t, name.on)) return [];
+    return facesOnCarrier(mesh, name.on).filter((r) => faceMeets(mesh, r.face, fs, band)).map((r) => r.face.id);
 }
 
 /** The faces and line carriers round `vertices`: each vertex's ring of outgoing half-edges. */
@@ -351,8 +439,8 @@ function greedyCover<K>(candidates: readonly CarrierSide[], left: Set<K>, covers
 const bySide = (a: CarrierSide, b: CarrierSide) => (a.carrier < b.carrier ? -1 : a.carrier > b.carrier ? 1 : a.side - b.side);
 
 /** An interior point of a face: the centroid of its largest fill triangle. */
-function interiorPoint(mesh: HalfEdgeMesh, r: FlatFaceReading): Vector3 | null {
-    const tris = faceFillTriangles(mesh, r.face);
+function interiorPoint(mesh: HalfEdgeMesh, face: Face): Vector3 | null {
+    const tris = faceFillTriangles(mesh, face);
     if (!tris) return null;
     let best: Vector3 | null = null, bestArea = 0;
     for (let i = 0; i + 8 < tris.length; i += 9) {
@@ -366,8 +454,9 @@ function interiorPoint(mesh: HalfEdgeMesh, r: FlatFaceReading): Vector3 | null {
 }
 
 /**
- * A short name for the flat face `faceId`, or `null` when it is not a
- * flat face on a carrier (a curved face, a face the sync has not seen).
+ * A short name for the face `faceId`, or `null` when it is on no carrier
+ * (a curved face whose surface is not held by value, a face the sync has
+ * not seen).
  * The name resolves to this face alone unless no carrier near it parts it
  * from another face on its plane (a face inside another's convex hull
  * with no carrier between: then it resolves to both).
@@ -377,13 +466,14 @@ export function describeFaceName(mesh: HalfEdgeMesh, faceId: string): FaceName |
     const t = mesh.records.carriers;
     const on = t.ofFace.get(faceId);
     const face = mesh.faces.get(faceId);
-    if (on === undefined || !face) return null;
-    const self = readFlatFace(mesh, face);
+    const kind = on !== undefined ? faceCarrierKind(t, on) : null;
+    if (on === undefined || !face || !kind) return null;
+    const self = readFace(mesh, face, kind);
     if (!self) return null;
     const band = carrierBand(mesh);
     const others = facesOnCarrier(mesh, on).filter((r) => r.face.id !== faceId);
     if (others.length === 0) return { on, sides: [] };
-    const own = planeAliases(t, on);
+    const own = kind === 'plane' ? planeAliases(t, on) : patchAliases(t, on);
     const candidates = nearbyCarriers(mesh, [faceId, ...others.map((r) => r.face.id)]).filter((c) => !own.has(c));
     // Sides the whole face lies on: a name made of these matches every piece cut from it.
     const holding: CarrierSide[] = [];
@@ -396,11 +486,11 @@ export function describeFaceName(mesh: HalfEdgeMesh, faceId: string): FaceName |
     if (left.size > 0) {
         // Faces no such side parts from this one (one in its convex hull):
         // sides through it, at a point inside it.
-        const p = interiorPoint(mesh, self);
+        const p = self.at();
         if (p) {
             const cutting: CarrierSide[] = [];
             for (const c of candidates) {
-                const s = carrierSignedDistance(t, c, p);
+                const s = carrierSignedDistance(t, c, p, band);
                 if (s !== null && Math.abs(s) > band && !holding.some((h) => h.carrier === c)) cutting.push({ carrier: c, side: s > 0 ? 1 : -1 });
             }
             chosen.push(...greedyCover(cutting, left, (c, g) => whollyOn(t, c.carrier, g.points, -c.side as 1 | -1, band)));
@@ -479,7 +569,7 @@ function segmentMeets(ends: readonly [Vector3, Vector3], fs: ReadonlyArray<(p: V
 export function resolveEdgeName(mesh: HalfEdgeMesh, name: EdgeName): string[] {
     const t = mesh.records.carriers;
     const band = carrierBand(mesh);
-    const fs = sideFunctions(t, name.sides);
+    const fs = sideFunctions(t, name.sides, band);
     if (!fs || !t.carriers.has(name.on[0]) || !t.carriers.has(name.on[1])) return [];
     const aliases = [aliasesOf(t, name.on[0], band), aliasesOf(t, name.on[1], band)] as const;
     return edgeReadings(mesh).filter((r) => edgeOnPair(r, aliases) && segmentMeets(r.ends, fs, band)).map((r) => r.h.id);

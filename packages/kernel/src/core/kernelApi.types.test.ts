@@ -29,7 +29,7 @@ import type { MergeTrianglesParams, MergeTrianglesValue } from './verbs/mergeTri
 import type { OffsetOutcome } from './verbs/offsetVerb';
 import type { PatchFillParams, PatchFillValue } from './verbs/patchFillVerb';
 import type { PathSweepParams } from './verbs/pathSweepVerb';
-import type { PlotPointsOutcome, PlotPointsParams } from './verbs/pointVerb';
+import type { DrawPointsOutcome, DrawPointsOperands } from './verbs/pointVerb';
 import type { DrawRectangleParams } from './verbs/rectangleVerb';
 import type { RevolveParams } from './verbs/revolveVerb';
 import type { SkinParams } from './verbs/skinVerb';
@@ -37,13 +37,12 @@ import type { SkinParams } from './verbs/skinVerb';
 describe('kernel API operand types', () => {
     it('OffsetParams is the offset schema\'s input', () => {
         expectTypeOf<Mutable<Pub.OffsetParams>>().toEqualTypeOf<z.input<typeof offsetParams>>();
-        expectTypeOf<Pub.OffsetOperands>().toEqualTypeOf<Pub.OffsetParams>();
     });
 
     it('each verb\'s public operands are its schema\'s, read-only', () => {
         expectTypeOf<Mutable<Pub.DrawLineParams>>().toEqualTypeOf<DrawPolylineParams>();
         expectTypeOf<Mutable<Pub.DrawRectangleParams>>().toEqualTypeOf<DrawRectangleParams>();
-        expectTypeOf<Mutable<Pub.DrawPointsParams>>().toEqualTypeOf<PlotPointsParams>();
+        expectTypeOf<Mutable<Pub.DrawPointsParams>>().toEqualTypeOf<DrawPointsOperands>();
         expectTypeOf<Mutable<Pub.DrawCircleParams>>().toEqualTypeOf<DrawCircleParams>();
         expectTypeOf<Mutable<Pub.DrawEllipseParams>>().toEqualTypeOf<DrawEllipseParams>();
         expectTypeOf<Mutable<Pub.DrawArcParams>>().toEqualTypeOf<DrawArcParams>();
@@ -54,7 +53,7 @@ describe('kernel API operand types', () => {
         expectTypeOf<Mutable<Pub.LoftParams>>().toEqualTypeOf<LoftParams>();
         expectTypeOf<Mutable<Pub.RevolveParams>>().toEqualTypeOf<RevolveParams>();
         expectTypeOf<Mutable<Pub.SkinParams>>().toEqualTypeOf<SkinParams>();
-        expectTypeOf<Mutable<Pub.SweepParams>>().toEqualTypeOf<PathSweepParams>();
+        expectTypeOf<Mutable<Pub.SweepParams>>().toEqualTypeOf<Omit<PathSweepParams, 'orientation'>>();
         expectTypeOf<Mutable<Pub.ImprintParams>>().toEqualTypeOf<ImprintIntersectionsParams>();
         expectTypeOf<Mutable<Pub.MergeParams>>().toEqualTypeOf<MergeTrianglesParams>();
         expectTypeOf<Mutable<Pub.DevelopParams>>().toEqualTypeOf<MakeDevelopableParams | TangentDevelopableParams>();
@@ -65,7 +64,7 @@ describe('kernel API operand types', () => {
 
     it('each verb\'s public value is the value it resolves to, read-only', () => {
         expectTypeOf<Mutable<Pub.DrawLineValue>>().toEqualTypeOf<Mutable<DrawPolylineOutcome>>();
-        expectTypeOf<Mutable<Pub.DrawPointsValue>>().toEqualTypeOf<Mutable<PlotPointsOutcome>>();
+        expectTypeOf<Mutable<Pub.DrawPointsValue>>().toEqualTypeOf<Mutable<DrawPointsOutcome>>();
         expectTypeOf<Mutable<Pub.DrawCircleValue>>().toEqualTypeOf<Mutable<DrawCircleValue>>();
         expectTypeOf<Mutable<Pub.DrawArcValue>>().toEqualTypeOf<Mutable<DrawArcValue>>();
         expectTypeOf<Mutable<Pub.DrawCurveValue>>().toEqualTypeOf<Mutable<DrawCurveValue>>();

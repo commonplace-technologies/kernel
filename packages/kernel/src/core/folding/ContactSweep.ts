@@ -283,3 +283,116 @@ function atWeights(t: Float64Array, w: readonly number[]): Float64Array {
 
 const NONE: SweepVerdict = Object.freeze({ through: false, resting: 0 });
 const THROUGH: SweepVerdict = Object.freeze({ through: true, resting: 0 });
+
+/**
+ * Whether triangle A, moving from `a0` to `a1`, and triangle B, moving
+ * from `b0` to `b1` (each corner on a straight line, at one pace), meet
+ * at some moment of the step: a corner of one passes through the other,
+ * or a side of one through a side of the other. Continuous collision
+ * detection (Provot, "Collision and self-collision handling in cloth
+ * model dedicated to design garments", 1997; Bridson, Fedkiw and
+ * Anderson, "Robust treatment of collisions, contact and friction for
+ * cloth animation", SIGGRAPH 2002): the four points of each such pair
+ * are coplanar at the moments the cubic `det[p₁ − p₀, p₂ − p₀, p₃ − p₀]`
+ * vanishes, and at each the pair is tested for touching within `gap`.
+ * Exact where {@link sweepSide} is conservative: a triangle that went
+ * round the other's edge within the step does not meet it.
+ * @internal
+ */
+export function meetDuring(a0: Float64Array, a1: Float64Array, b0: Float64Array, b1: Float64Array, gap: number): boolean {
+    const P0 = new Float64Array(12), P1 = new Float64Array(12);
+    const pick = (i: number, t0: Float64Array, t1: Float64Array, s: number) => {
+        P0[s * 3] = t0[i * 3]; P0[s * 3 + 1] = t0[i * 3 + 1]; P0[s * 3 + 2] = t0[i * 3 + 2];
+        P1[s * 3] = t1[i * 3]; P1[s * 3 + 1] = t1[i * 3 + 1]; P1[s * 3 + 2] = t1[i * 3 + 2];
+    };
+    // Corner of one against the other.
+    for (const [x0, x1, y0, y1] of [[a0, a1, b0, b1], [b0, b1, a0, a1]] as const) {
+        for (let c = 0; c < 3; c++) {
+            pick(c, x0, x1, 0); pick(0, y0, y1, 1); pick(1, y0, y1, 2); pick(2, y0, y1, 3);
+            if (coplanarMeet(P0, P1, gap, cornerOnFace)) return true;
+        }
+    }
+    // Side against side.
+    for (let i = 0; i < 3; i++) {
+        for (let j = 0; j < 3; j++) {
+            pick(i, a0, a1, 0); pick((i + 1) % 3, a0, a1, 1); pick(j, b0, b1, 2); pick((j + 1) % 3, b0, b1, 3);
+            if (coplanarMeet(P0, P1, gap, sideOnSide)) return true;
+        }
+    }
+    return false;
+}
+
+/** Samples of the step {@link meetDuring} brackets coplanar moments with, and bisections of each. */
+const MEET_SAMPLES = 24;
+const MEET_BISECTIONS = 50;
+
+/** The moments in [0, 1] the four moving points are coplanar (a sign change of the volume, or its least magnitude), each tested by `meets`. */
+function coplanarMeet(P0: Float64Array, P1: Float64Array, gap: number, meets: (p: Float64Array, gap: number) => boolean): boolean {
+    const at = new Float64Array(12);
+    const place = (t: number) => { for (let k = 0; k < 12; k++) at[k] = P0[k] + t * (P1[k] - P0[k]); };
+    const vol = (t: number) => {
+        place(t);
+        const ux = at[3] - at[0], uy = at[4] - at[1], uz = at[5] - at[2];
+        const vx = at[6] - at[0], vy = at[7] - at[1], vz = at[8] - at[2];
+        const wx = at[9] - at[0], wy = at[10] - at[1], wz = at[11] - at[2];
+        return ux * (vy * wz - vz * wy) - uy * (vx * wz - vz * wx) + uz * (vx * wy - vy * wx);
+    };
+    // The volume is a cubic in t: at most three roots. The samples bracket
+    // each but a double root, which the least-magnitude sample covers.
+    const N = MEET_SAMPLES;
+    let prev = vol(0);
+    let tPrev = 0;
+    let least = Math.abs(prev), tLeast = 0;
+    const test = (t: number) => { place(t); return meets(at, gap); };
+    if (test(0)) return true;
+    for (let s = 1; s <= N; s++) {
+        const t = s / N, f = vol(t);
+        if (Math.abs(f) < least) { least = Math.abs(f); tLeast = t; }
+        if ((prev <= 0 && f >= 0) || (prev >= 0 && f <= 0)) {
+            // Bisection (regula falsi would stall on a flat side).
+            let lo = tPrev, hi = t, flo = prev;
+            for (let k = 0; k < MEET_BISECTIONS; k++) {
+                const mid = (lo + hi) / 2, fm = vol(mid);
+                if ((flo <= 0 && fm <= 0) || (flo >= 0 && fm >= 0)) { lo = mid; flo = fm; } else hi = mid;
+            }
+            if (test((lo + hi) / 2)) return true;
+        }
+        prev = f; tPrev = t;
+    }
+    return test(tLeast);
+}
+
+/** Point `p[0..2]` lies on triangle `p[3..11]` within `gap`. */
+function cornerOnFace(p: Float64Array, gap: number): boolean {
+    const ux = p[6] - p[3], uy = p[7] - p[4], uz = p[8] - p[5];
+    const wx = p[9] - p[3], wy = p[10] - p[4], wz = p[11] - p[5];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const n = hypot3(nx, ny, nz);
+    if (!(n > 0)) return false;
+    const qx = p[0] - p[3], qy = p[1] - p[4], qz = p[2] - p[5];
+    const h = (nx * qx + ny * qy + nz * qz) / n;
+    if (Math.abs(h) > gap) return false;
+    const uu = ux * ux + uy * uy + uz * uz, uw = ux * wx + uy * wy + uz * wz, ww = wx * wx + wy * wy + wz * wz;
+    const qu = qx * ux + qy * uy + qz * uz, qw = qx * wx + qy * wy + qz * wz;
+    const det = uu * ww - uw * uw;
+    const b = (qu * ww - qw * uw) / det, c = (qw * uu - qu * uw) / det;
+    // Within the triangle, widened by the gap (as a part of its size).
+    const e = gap / Math.sqrt(Math.max(uu, ww));
+    return b >= -e && c >= -e && b + c <= 1 + e;
+}
+
+/** Segment `p[0..5]` meets segment `p[6..11]` within `gap`. */
+function sideOnSide(p: Float64Array, gap: number): boolean {
+    const ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2];
+    const vx = p[9] - p[6], vy = p[10] - p[7], vz = p[11] - p[8];
+    const wx = p[0] - p[6], wy = p[1] - p[7], wz = p[2] - p[8];
+    const a = ux * ux + uy * uy + uz * uz, b = ux * vx + uy * vy + uz * vz, c = vx * vx + vy * vy + vz * vz;
+    const d = ux * wx + uy * wy + uz * wz, e = vx * wx + vy * wy + vz * wz;
+    const den = a * c - b * b;
+    let s = den > 0 ? (b * e - c * d) / den : 0;
+    s = Math.min(1, Math.max(0, s));
+    let t = c > 0 ? (b * s + e) / c : 0;
+    if (t < 0 || t > 1) { t = Math.min(1, Math.max(0, t)); s = a > 0 ? Math.min(1, Math.max(0, (b * t - d) / a)) : 0; }
+    const dx = wx + s * ux - t * vx, dy = wy + s * uy - t * vy, dz = wz + s * uz - t * vz;
+    return hypot3(dx, dy, dz) <= gap;
+}

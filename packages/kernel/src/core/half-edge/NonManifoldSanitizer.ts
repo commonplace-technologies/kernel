@@ -330,7 +330,7 @@ function bridgeWouldSplitUmbrella(
                     verdict: 'reject',
                     tag: 'manifold-vertex-fan',
                     detail:
-                        `bridge from vertex ${v1.id} to vertex ${v2.id} joins two closed fans ` +
+                        /* internal */ `bridge from vertex ${v1.id} to vertex ${v2.id} joins two closed fans ` +
                         `that share no face, with fewer than three faces at an end, and runs ` +
                         `on a face at an end or leaves a curved one (non-manifold vertex).`,
                     userMessage:
@@ -396,7 +396,7 @@ function bridgeWouldSplitUmbrella(
         verdict: 'reject',
         tag: 'manifold-vertex-fan',
         detail:
-            `bridge from vertex ${v1.id} to vertex ${v2.id} would split a ` +
+            /* internal */ `bridge from vertex ${v1.id} to vertex ${v2.id} would split a ` +
             `closed-shell umbrella across disjoint face fans (non-manifold vertex).`,
     };
 }
@@ -561,7 +561,7 @@ function runsOutsideEverySharedFace(
         verdict: 'reject',
         tag: 'manifold-vertex-fan',
         detail:
-            `bridge from vertex ${v1.id} to vertex ${v2.id} runs outside every face ` +
+            /* internal */ `bridge from vertex ${v1.id} to vertex ${v2.id} runs outside every face ` +
             `the two share (across a hole), leaving closed corners through space ` +
             `(non-manifold vertex).`,
         userMessage:
@@ -645,7 +645,7 @@ function collectIncidentFaces(mesh: HalfEdgeMesh, v: Vertex): IncidentFaceWalk {
         return {
             complete: false,
             detail:
-                `vertex ${v.id}: the rotation does not close (${(e as Error).message}), ` +
+                /* internal */ `vertex ${v.id}: the rotation does not close (${(e as Error).message}), ` +
                 `so the incident-face set is incomplete.`,
         };
     }
@@ -769,7 +769,7 @@ export function checkManifoldInput(
                     ok: false,
                     tag: 'corrupt-vertex-rotation',
                     reason:
-                        `makeFaceEdge: cannot decide manifold admissibility — ` +
+                        /* internal */ `makeFaceEdge: cannot decide manifold admissibility — ` +
                         `${umbrella.detail} Refusing the bridge rather than ` +
                         `deciding on a partial incident-face set.`,
                     userMessage:
@@ -799,7 +799,7 @@ export function checkManifoldInput(
                     ok: false,
                     tag: 'manifold-edge',
                     reason:
-                        `filletEdgePair: wing-twin deletion would leave wall-face ` +
+                        /* internal */ `filletEdgePair: wing-twin deletion would leave wall-face ` +
                         `outer loops referencing deleted half-edges on a closed shell.`,
                     userMessage:
                         `This corner belongs to a solid, so trimming it in one face ` +
@@ -827,7 +827,7 @@ export function checkManifoldInput(
                     ok: false,
                     tag: 'manifold-vertex-fan',
                     reason:
-                        `shell-attach: ${alone.length} vertex(es) ` +
+                        /* internal */ `shell-attach: ${alone.length} vertex(es) ` +
                         `shared with existing mesh and no edge; manifold vertices admit only a ` +
                         `single connected face fan per use.`,
                     userMessage:

@@ -29,7 +29,7 @@
  *   untouched.
  * @internal
  */
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 import { Matrix3, Matrix4, Vector3 } from '../math/linear';
 import type { ArcRule } from '../commands/CurveReconciler';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -57,7 +57,6 @@ import {
     applyBendTopology, bendEditNote, displaceVertices, hasBendTopology, mergeAfterMove, placeVertices, type BendTopology,
 } from './VertexPlacement';
 import { hypot3 } from '../math/hypot';
-import { operand, withDeprecatedNames } from '../deprecatedNames';
 
 /** The largest displacement or scale accepted (beyond it the spatial index would rasterize ~1e9 cells). */
 const MAX_TRANSFORM_MAGNITUDE = 1e7;
@@ -116,8 +115,7 @@ export interface TransformOptions {
 
 /**
  * Every {@link TransformOptions} word: the public verb reads them from its
- * options and puts them under the operands' `options` (until 0.2.0, where
- * they may still be given).
+ * options and puts them under {@link TransformRun}'s `options`.
  * @internal
  */
 export const TRANSFORM_OPTION_KEYS = ['bend', 'foldVariant', 'curved', 'arcRule', 'twistCurved'] as const satisfies readonly (keyof TransformOptions)[];
@@ -126,20 +124,22 @@ export const TRANSFORM_OPTION_KEYS = ['bend', 'foldVariant', 'curved', 'arcRule'
  * The operands of {@link planTransform} and {@link transformEntities}.
  * @internal
  */
-export type TransformParams = (
-    | {
-        /** Vertex, edge (either half) and face ids. An edge moves both its ends; a face every corner, its holes' too. */
-        readonly entityIds: readonly string[];
-    }
-    | {
-        /** The earlier name of `entityIds`, read until 0.2.0. @deprecated Use `entityIds`. */
-        readonly ids: readonly string[];
-    }
-) & {
+export interface TransformParams {
+    /** Vertex, edge (either half) and face ids. An edge moves both its ends; a face every corner, its holes' too. */
+    readonly entityIds: readonly string[];
     /** The affine map, in the mesh's frame: a translation, a rotation, a scale, or any product of them with a positive determinant. */
     readonly matrix: Mat4Like;
-    /** How faces that bend, arcs and curved walls answer the map. @deprecated Give these words in the options, the third argument; read here until 0.2.0. */
+}
+
+/**
+ * {@link TransformParams} with the options (the third argument) the verb
+ * reads beside them: how faces that bend, arcs and curved walls answer the
+ * map, and whether what moved imprints.
+ * @internal
+ */
+export type TransformRun = TransformParams & {
     readonly options?: TransformOptions;
+    readonly imprint?: boolean;
 };
 
 /**
@@ -220,8 +220,6 @@ export interface TransformPlan {
         readonly holds: boolean;
         /** How many crease choices a fold has (`foldVariant` picks one). */
         readonly foldVariantCount: number;
-        /** The earlier name of `foldVariantCount`, kept until 0.2.0. @deprecated Use `foldVariantCount`. */
-        readonly foldVariants: number;
     };
     /** A sentence for the cursor when a corner splits or an edge welds, else `null`. */
     readonly note: string | null;
@@ -336,9 +334,9 @@ function isRotation(linear: Matrix3): boolean {
 }
 
 /** The solve, or a typed refusal thrown; `null` for a map that moves nothing. */
-function solve(mesh: HalfEdgeMesh, params: TransformParams): Solve | null {
+function solve(mesh: HalfEdgeMesh, params: TransformRun): Solve | null {
     const options = params.options ?? {};
-    const vertices = vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'));
+    const vertices = vertexIdsOf(mesh, params.entityIds);
     const matrix = toMatrix4(params.matrix).clone();
     const { linear, translation } = checkMatrix(matrix);
     const targets = new Map<string, Vector3>();
@@ -413,10 +411,10 @@ function solve(mesh: HalfEdgeMesh, params: TransformParams): Solve | null {
                 after: () => predictVertexTranslate(mesh, gateVerts, delta, options.arcRule),
                 accept: options.twistCurved ? ['ruled-developable'] : undefined,
             });
-            if (outcome) throw invariantRefusal('Transform', outcome);
+            if (outcome) throw invariantRefusal(outcome);
         }
     } else if (!folded && !options.twistCurved) {
-        refusePlacementTwist('Transform', mesh, { vertices, positions, matrix, heldCurves, arcRule: options.arcRule });
+        refusePlacementTwist(mesh, { vertices, positions, matrix, heldCurves, arcRule: options.arcRule });
     }
     return { matrix, delta, vertices, targets, bend, positions, solved, topology, heldCurves, hosted, options };
 }
@@ -538,12 +536,10 @@ function planOf(mesh: HalfEdgeMesh, s: Solve): TransformPlan {
 
 // ── The verbs ─────────────────────────────────────────────────────────
 
-/** `params` with `options` (the third argument) under `options`; a word given in both is refused. */
-function withOptions(params: TransformParams, options: TransformOptions | undefined): TransformParams {
-    if (!options) return params;
-    const twice = TRANSFORM_OPTION_KEYS.find((k) => options[k] !== undefined && params.options?.[k] !== undefined);
-    if (twice) throw new VerbOperandError(say('given-twice/invalid-operands', { verb: 'planTransform', word: twice }));
-    return { ...params, options: { ...params.options, ...options } };
+/** `params` with `options` (the third argument) under `options`; operands that hold `options` are refused. */
+function withOptions(params: TransformParams, options: TransformOptions | undefined): TransformRun {
+    if ('options' in params) throw new VerbOperandError(say('in-operands/invalid-operands', { verb: 'planTransform', word: 'options' }));
+    return options ? { ...params, options } : params;
 }
 
 /**
@@ -578,7 +574,7 @@ export function planTransform(mesh: HalfEdgeMesh, params: TransformParams, optio
  */
 export function transformEntities(
     ctx: MeshVerbContext,
-    params: TransformParams & { imprint?: boolean },
+    params: TransformRun,
     runOptions?: VerbRunOptions,
 ): Promise<VerbResult<TransformValue, TransformRefusalCode | GeneralRefusalCode>> {
     let mesh: HalfEdgeMesh | undefined;
@@ -587,9 +583,9 @@ export function transformEntities(
     // needs the developed-arc evaluator), inside a dry run's sandbox (a
     // hosted-wall probe draws ids), and refused with the verb's codes.
     let vertexIds: string[] = [];
-    try { if (mesh) vertexIds = [...vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'))]; } catch { vertexIds = []; }
+    try { if (mesh) vertexIds = [...vertexIdsOf(mesh, params.entityIds)]; } catch { vertexIds = []; }
     return runVerb<TransformValue, TransformRefusalCode, Solve>(ctx, {
-        name: mesh ? nameOf(mesh, params) : 'Move',
+        name: mesh ? nameOf(mesh, params) : sentences(say('step.move')),
         mesh,
         codes: TRANSFORM_REFUSAL_CODES,
         load: [loadDevelopedArcEvaluator, loadPaperCheck],
@@ -642,15 +638,15 @@ function nameOf(mesh: HalfEdgeMesh, params: TransformParams): string {
         const matrix = toMatrix4(params.matrix);
         const { linear, translation } = checkMatrix(matrix);
         const targets = new Map<string, Vector3>();
-        for (const id of vertexIdsOf(mesh, operand<readonly string[], 'entityIds', 'ids'>(params, 'entityIds', 'ids'))) targets.set(id, mesh.vertices.get(id)!.position.clone().applyMatrix4(matrix));
-        if (translation && movesAsTranslation(mesh, matrix, targets)) return 'Move';
-        return isRotation(linear) ? 'Rotate' : 'Scale';
+        for (const id of vertexIdsOf(mesh, params.entityIds)) targets.set(id, mesh.vertices.get(id)!.position.clone().applyMatrix4(matrix));
+        if (translation && movesAsTranslation(mesh, matrix, targets)) return sentences(say('step.move'));
+        return isRotation(linear) ? sentences(say('step.rotate')) : sentences(say('step.scale'));
     } catch {
-        return 'Move';
+        return sentences(say('step.move'));
     }
 }
 
-/** A plan's readings, still answering to `foldVariants` (until 0.2.0) without listing it. */
+/** A plan's readings. */
 function planReadings(bends: boolean, holds: boolean, foldVariantCount: number): TransformPlan['readings'] {
-    return withDeprecatedNames({ bends, holds, foldVariantCount } as TransformPlan['readings'], { foldVariants: 'foldVariantCount' });
+    return { bends, holds, foldVariantCount };
 }

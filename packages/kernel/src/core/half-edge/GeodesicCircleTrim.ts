@@ -241,8 +241,8 @@ function ringOn(host: Face, spec: GeodesicCircleSpec, access: RailAccess): RingO
     const sk = geodesicSurfaceOf(host, access);
     if (!sk) {
         return hasRails(host.surface)
-            ? { ok: false, reason: 'geodesic-unresolved', detail: 'the wall’s rails are not curves the geodesic evaluator reads' }
-            : { ok: false, reason: 'host-has-no-rails', detail: `surface kind '${host.surface.kind}'` };
+            ? { ok: false, reason: 'geodesic-unresolved', detail: /* internal */ 'the wall’s rails are not curves the geodesic evaluator reads' }
+            : { ok: false, reason: 'host-has-no-rails', detail: /* internal */ `surface kind '${host.surface.kind}'` };
     }
     const key = sk.key + '#' + JSON.stringify([spec.center[0], spec.center[1], spec.radius, spec.startAngle, spec.sweepAngle]);
     const hit = lruGet(ringCache, key);
@@ -283,7 +283,7 @@ export function geodesicCircleUVAt(
     trim: GeodesicCircleTrim, host: Face, access: RailAccess, ts: readonly number[],
 ): Array<[number, number]> {
     const uv = requireRing(trim, host, access).uvAt(ts);
-    if (!uv) throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, 'a ray meets a point with no tangent plane');
+    if (!uv) throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, /* internal */ 'a ray meets a point with no tangent plane');
     return uv;
 }
 
@@ -300,8 +300,8 @@ export function geodesicCirclePoints(
 ): Vector3[] {
     const ring = requireRing(trim, host, access);
     const uvs = ring.uvAt(ts);
-    if (!uvs) throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, 'a ray meets a point with no tangent plane');
-    if (!hasRails(host.surface)) throw new SurfaceTrimUnresolved('host-has-no-rails', trim.hostFaceId, 'no rails');
+    if (!uvs) throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, /* internal */ 'a ray meets a point with no tangent plane');
+    if (!hasRails(host.surface)) throw new SurfaceTrimUnresolved('host-has-no-rails', trim.hostFaceId, /* internal */ 'no rails');
     const closed = host.surface.railA.twin?.vertex === host.surface.railA.vertex
         && host.surface.railB.twin?.vertex === host.surface.railB.vertex;
     const us = uvs.map(([u]) => (closed ? u - Math.floor(u) : u));
@@ -317,7 +317,7 @@ export function geodesicCirclePoints(
         );
         if (offset !== 0) {
             if (!geodesicFrontNormal(ring.surface, u, v, n)) {
-                throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, 'the wall has no normal at a ring point');
+                throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, /* internal */ 'the wall has no normal at a ring point');
             }
             p.x += offset * n[0]; p.y += offset * n[1]; p.z += offset * n[2];
         }
@@ -344,7 +344,7 @@ export function geodesicCircleSampleCount(
     const n0 = ring.sampleCount(maxDeviation);
     const n1 = densityOffset === 0 ? n0 : ring.sampleCount(maxDeviation, densityOffset);
     if (n0 === null || n1 === null) {
-        throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, 'a ray meets a point with no tangent plane');
+        throw new SurfaceTrimUnresolved('geodesic-unresolved', trim.hostFaceId, /* internal */ 'a ray meets a point with no tangent plane');
     }
     return Math.max(n0, n1);
 }
@@ -555,14 +555,14 @@ export function geodesicArcThrough(
 ): { ok: true; uvCurve: GeodesicCircle; ring: GeodesicRing }
     | { ok: false; reason: 'host-kind-unsupported' | 'degenerate' | 'exits-host-face' | 'past-cut-locus'; detail: string } {
     const sk = geodesicSurfaceOf(host, access);
-    if (!sk) return { ok: false, reason: 'host-kind-unsupported', detail: 'the wall’s rails are not curves the geodesic evaluator reads' };
+    if (!sk) return { ok: false, reason: 'host-kind-unsupported', detail: /* internal */ 'the wall’s rails are not curves the geodesic evaluator reads' };
     const sol = geodesicCircleThrough(sk.surface, points, guess);
-    if (!sol) return { ok: false, reason: 'degenerate', detail: 'no geodesic circle runs through the three points' };
+    if (!sol) return { ok: false, reason: 'degenerate', detail: /* internal */ 'no geodesic circle runs through the three points' };
     const [a0, a1, a2] = sol.angles;
     const wrap = (x: number) => { const t = x % (2 * Math.PI); return t < 0 ? t + 2 * Math.PI : t; };
     const d01 = wrap(a1 - a0), d02 = wrap(a2 - a0);
     const sweepAngle = d01 < d02 ? d02 : d02 - 2 * Math.PI;
-    if (!(Math.abs(sweepAngle) > 0)) return { ok: false, reason: 'degenerate', detail: 'the arc has no length' };
+    if (!(Math.abs(sweepAngle) > 0)) return { ok: false, reason: 'degenerate', detail: /* internal */ 'the arc has no length' };
     const u = sk.surface.closed ? sol.center[0] - Math.floor(sol.center[0]) : sol.center[0];
     const uvCurve: GeodesicCircle = {
         type: 'geodesic-circle', center: [u, sol.center[1]], radius: sol.radius, startAngle: a0, sweepAngle,

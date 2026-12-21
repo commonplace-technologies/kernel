@@ -157,14 +157,24 @@ describe.each(FRAMES)('an ellipse slides along its wall with its cap — $name',
         expect(clean(m)).toEqual([]);
         const wall = wallOf(m);
         expect(faceFrame(m, wall)?.kind).toBe('cone');
-        offsetFaceSet(m, [wall], 0.25 * f.s);
+        // The caps' planes meet at x = −1/(K − J) ≈ −1.183: grown to that radius, they cross (#859).
+        offsetFaceSet(m, [wall], 0.15 * f.s);
         expect(clean(m)).toEqual([]);
-        for (const e of ellipses(m)) expect(e.axisV.length()).toBeCloseTo(1.25 * f.s, 9);
+        for (const e of ellipses(m)) expect(e.axisV.length()).toBeCloseTo(1.15 * f.s, 9);
         offsetFaceSet(m, [capAt(m, f, 0, J)], 0.1 * f.s);
         expect(clean(m)).toEqual([]);
         const low = ellipses(m).find((e) => toLocal(f, e.center).z < 0.5)!;
         expect(toLocal(f, low.center).z).toBeCloseTo(-0.1 * Math.hypot(1, J), 9);
-        for (const v of m.vertices.values()) expect(Math.hypot(toLocal(f, v.position).x, toLocal(f, v.position).y)).toBeCloseTo(1.25, 9);
+        for (const v of m.vertices.values()) expect(Math.hypot(toLocal(f, v.position).x, toLocal(f, v.position).y)).toBeCloseTo(1.15, 9);
+    });
+
+    it('a cylinder cut slant at both ends: its wall stops short of growing until the caps cross (#859)', () => {
+        const m = slantBothRod(f);
+        const wall = wallOf(m);
+        const limit = planPlaneMove(m, new Map([[wall.id, 1]])).max;
+        expect(limit?.reason).toBe('walls-meet');
+        expect(limit!.t / f.s).toBeCloseTo(1 / (K - J) - 1, 2);
+        expect(() => offsetFaceSet(m, [wall], 0.25 * f.s)).toThrow(PlaneResolveRejection);
     });
 
     it.each([0.3, -0.4])('an elliptic cylinder holds while a cap moves by %s; its rim slides along it', (d) => {

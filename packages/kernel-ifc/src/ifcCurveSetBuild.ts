@@ -11,11 +11,11 @@
 import { meshVerbContext } from '@commonplace-technologies/kernel/step-support';
 import { meshUnionOfParts } from '@commonplace-technologies/kernel/step-support';
 import { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
-import { drawCenterRadiusArc, drawCenterRadiusArcParams } from '@commonplace-technologies/kernel/step-support';
+import { arcInRadians, drawCenterRadiusArc } from '@commonplace-technologies/kernel/step-support';
 import { drawCurve as drawBezier } from '@commonplace-technologies/kernel/step-support';
 import { eraseEntities } from '@commonplace-technologies/kernel/step-support';
 import { drawPolyline } from '@commonplace-technologies/kernel/step-support';
-import { plotPoints } from '@commonplace-technologies/kernel/step-support';
+import { drawPoints } from '@commonplace-technologies/kernel/step-support';
 import { halves } from './ifcSweptDiskBuild';
 import type { V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
@@ -54,12 +54,12 @@ async function drawCurve(path: readonly PathPiece3[], at: (q: V3) => V3): Promis
         const drawn = b
             ? await drawBezier(ctx, { controls: [at(run[0].from), at(b[0]), at(b[1]), at(run[0].to)] })
             : run[0].arc
-            ? await drawCenterRadiusArc(ctx, drawCenterRadiusArcParams.parse({ center: at(run[0].arc.center), start: at(run[0].from), normal: run[0].arc.normal, sweep: run[0].arc.sweep }))
+            ? await drawCenterRadiusArc(ctx, arcInRadians({ center: at(run[0].arc.center), start: at(run[0].from), normal: run[0].arc.normal, sweep: run[0].arc.sweep }))
             : await drawPolyline(ctx, { points: [at(run[0].from), ...run.map((p) => at(p.to))] });
         if (!drawn.ok) return drawn.error?.code ?? 'refused';
     }
     // A closed flat curve closes a face: the curve is the file's, the face is not.
-    if (mesh.faces.size) await eraseEntities(ctx, { ids: [...mesh.faces.keys()] });
+    if (mesh.faces.size) await eraseEntities(ctx, { entityIds: [...mesh.faces.keys()] });
     return mesh;
 }
 
@@ -83,7 +83,7 @@ export async function buildCurveSets(sets: readonly CurveSet[], metersPerUnit = 
         }
         if (set.points.length) {
             const mesh = new HalfEdgeMesh();
-            const plotted = await plotPoints(meshVerbContext(mesh), { points: set.points.map((p) => at(p.at)) });
+            const plotted = await drawPoints(meshVerbContext(mesh), { points: set.points.map((p) => at(p.at)) });
             if (!plotted.ok || !plotted.value) { refused.push(`IfcGeometricSet: its points were not plotted (${plotted.error?.code ?? 'refused'})`); continue; }
             plotted.value.vertexIds.forEach((id, i) => { sources[id] = set.points[i].entity; });
             parts.push(mesh);

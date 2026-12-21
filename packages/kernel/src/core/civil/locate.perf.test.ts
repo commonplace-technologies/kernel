@@ -12,7 +12,7 @@ it('a 20 km alignment of 400 segments evaluates 10,000 points and locates 1,000 
             : i % 4 === 1 ? { kind, start: p, startDirection: dir, startRadius: 0, endRadius: R, length: 50 } : { kind, start: p, startDirection: dir, startRadius: R, endRadius: 0, length: 50 };
         h.push(seg);
         const a = alignmentFromDesign({ horizontal: [seg] }).at(50);
-        p = [a.point[0], a.point[1]]; dir = a.heading;
+        p = [a.point[0], a.point[1]]; dir = a.headingDegrees / 180 * Math.PI;
     }
     const a = alignmentFromDesign({ horizontal: h });
     expect(a.gaps).toEqual([]);

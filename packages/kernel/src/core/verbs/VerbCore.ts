@@ -68,44 +68,34 @@ export interface VerbDefinition {
  * @experimental — stable-by target: 2027-Q2
  */
 export interface VerbDocument {
-    /** The root definition. Optional only until 0.2.0, while a document may still answer to {@link getRoot}. */
-    root?(): VerbDefinition;
-    /** The definition at `path` from the root. Optional only until 0.2.0 (earlier name {@link getDefinitionFromPath}). */
-    definitionAt?(path: unknown[]): VerbDefinition | undefined;
-    /** The active camera a drawn entity's lineage records. Optional only until 0.2.0 (earlier name {@link getActiveCamera}). */
-    activeCamera?(): {
+    /** The root definition. */
+    root(): VerbDefinition;
+    /** The definition at `path` from the root. */
+    definitionAt(path: unknown[]): VerbDefinition | undefined;
+    /** The active camera a drawn entity's lineage records. */
+    activeCamera(): {
         /** The camera's id. */
         readonly id: string;
         /** `'saved'` for a camera saved in the document. A drawn entity records only a saved camera. */
         readonly persistence?: string;
     } | undefined;
-    /** The earlier name of `root`, read until 0.2.0. @deprecated Use `root`. */
-    getRoot?(): VerbDefinition;
-    /** The earlier name of `definitionAt`, read until 0.2.0. @deprecated Use `definitionAt`. */
-    getDefinitionFromPath?(path: unknown[]): VerbDefinition | undefined;
-    /** The earlier name of `activeCamera`, read until 0.2.0. @deprecated Use `activeCamera`. */
-    getActiveCamera?(): ReturnType<NonNullable<VerbDocument['activeCamera']>>;
 }
 
 /**
  * The definition a verb in `doc` edits at `path`: the one there, else the
- * root, read by the current names or the earlier ones.
+ * root.
  * @internal
  */
 export function definitionToEdit(doc: VerbDocument, path: readonly unknown[]): VerbDefinition {
-    const at = doc.definitionAt ? doc.definitionAt([...path]) : doc.getDefinitionFromPath?.([...path]);
-    if (at) return at;
-    const root = doc.root ? doc.root() : doc.getRoot?.();
-    if (!root) throw new TypeError('The verb document has no root().');
-    return root;
+    return doc.definitionAt([...path]) ?? doc.root();
 }
 
 /**
- * The document's active camera, by its current name or its earlier one.
+ * The document's active camera.
  * @internal
  */
 export function activeCameraOf(doc: VerbDocument): { readonly id: string; readonly persistence?: string } | undefined {
-    return doc.activeCamera ? doc.activeCamera() : doc.getActiveCamera?.();
+    return doc.activeCamera();
 }
 
 /**
@@ -193,6 +183,8 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     readonly message: string;
     /** The validator rules the gate found broken, for `postcondition-refused`. */
     readonly violations?: readonly string[];
+    /** For Fold's `contact`: the faces that would pass through each other, by id. */
+    readonly touchingFaceIds?: readonly string[];
     /**
      * For `threw`: the tag of what threw inside the kernel, or its internal
      * text when it had no tag. For bug reports; not a refusal code and not
@@ -253,12 +245,15 @@ export class VerbOperandError extends Error {
     readonly said: Said | null;
     /** Internal text behind the refusal, for bug reports; the result carries it as `cause`. */
     readonly internal: string | undefined;
-    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string) {
+    /** For Fold's `contact`: the faces that would pass through each other; the result carries them as `touchingFaceIds`. */
+    readonly touchingFaceIds: readonly string[] | undefined;
+    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string, touchingFaceIds?: readonly string[]) {
         super(isSaid(message) ? sentences(message) : message);
         this.name = 'VerbOperandError';
         this.code = isSaid(message) ? message.code : code;
         this.said = isSaid(message) ? message : null;
         this.internal = internal;
+        this.touchingFaceIds = touchingFaceIds;
     }
 }
 
@@ -358,7 +353,11 @@ function thrownText(error: unknown): string {
 function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
     if (error instanceof VerbOperandError) {
         const said = error.said ? errorOfSaid(error.said, opts) : { code: error.code, message: error.message };
-        return error.internal === undefined ? said : { ...said, cause: error.internal };
+        return {
+            ...said,
+            ...(error.touchingFaceIds?.length ? { touchingFaceIds: error.touchingFaceIds } : {}),
+            ...(error.internal === undefined ? {} : { cause: error.internal }),
+        };
     }
     // The non-manifold policy's refusal (ADR-034): one public code; the
     // policy's own tag (`manifold-edge`, …) stays in `cause`.
@@ -617,7 +616,7 @@ function runVerbBody<T, C extends string, P>(
 
 /** The newest step, or `null` from an executor that cannot say. */
 function stepOrNull(executor: CommandExecutor): Command | null {
-    return executor.lastStep || executor.peekLastCommand ? lastStepOf(executor) : null;
+    return typeof executor.lastStep === 'function' ? lastStepOf(executor) : null;
 }
 
 /** A step's change to the model's saved form, when it keeps one (`SnapshotCommand`, `StateChangeCommand`). */

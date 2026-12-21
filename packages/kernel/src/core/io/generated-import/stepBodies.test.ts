@@ -17,7 +17,7 @@ const FIXTURE = join(__dirname, '../../../../../../test-models/import/step/occt/
 describe('readStepBodies: a STEP file as kernel bodies, with no scene (plan 132 step 6)', () => {
     it('reads the OCCT box with a blind hole as one valid closed body that measures what the file states', async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync(FIXTURE)));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.bodies).toHaveLength(1);
         const { model, open } = read.bodies[0];
         const mesh = meshOf(model);
@@ -37,7 +37,7 @@ describe('readStepBodies: a STEP file as kernel bodies, with no scene (plan 132 
             { projectName: 'box', author: '', timestamp: new Date(0), units: 'mm' },
         );
         const read = await readStepBodies(new TextEncoder().encode(written.text));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         expect(read.unit).toBe('mm');
         expect(read.bodies).toHaveLength(1);
         expect(computeMassProperties(meshOf(read.bodies[0].model)).volume!).toBeCloseTo(volume, 9);
@@ -59,6 +59,6 @@ describe('readStepBodies: a STEP file as kernel bodies, with no scene (plan 132 
     it('says a file it cannot read is unreadable, and builds nothing', async () => {
         const read = await readStepBodies(new TextEncoder().encode('not a STEP file'));
         expect(read.ok).toBe(false);
-        if (!read.ok) expect(read.code).toBe('unreadable');
+        if (!read.ok) expect(read.error.code).toBe('unreadable');
     });
 });

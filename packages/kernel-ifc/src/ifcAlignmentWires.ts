@@ -11,9 +11,10 @@
  * @internal
  */
 import type { StepEntity } from '@commonplace-technologies/kernel/step-support';
+import { headingRadians } from '@commonplace-technologies/kernel/step-support';
 import type { AlignmentCurve } from './ifcAlignmentCurve';
 import { IfcAlignmentCurves } from './ifcAlignmentCurve';
-import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { hypot2, hypot3, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { getLinearRel } from '@commonplace-technologies/kernel/step-support';
 import { IfcUnsupported, listOf, str, type IfcModel, type V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
@@ -58,7 +59,7 @@ function fit(curve: AlignmentCurve, a: number, b: number, tolerance: number, out
     let worst = 0;
     for (let k = 1; k < 8; k++) worst = Math.max(worst, dist(bezierAt(A.p, c1, c2, B.p, k / 8), curve.frame(a + (h * k) / 8).p));
     if (worst <= tolerance || depth >= MAX_DEPTH) {
-        if (out.length >= MAX_PIECES) throw new IfcUnsupported(curve.what, `a curve that takes more than ${MAX_PIECES} cubic pieces to follow`);
+        if (out.length >= MAX_PIECES) throw new IfcUnsupported(curve.what, sentences(say('ifc-why.too-many-pieces', { count: MAX_PIECES })));
         out.push({ from: A.p, to: B.p, bezier: [c1, c2] });
         return;
     }
@@ -85,7 +86,7 @@ function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPi
             if (s.parentKind === 'line') { path.push({ from, to }); continue; }
             if (s.parentKind === 'circle' && a.curvature !== 0) {
                 const r = 1 / a.curvature;
-                const center: V3 = [a.point[0] - Math.sin(a.heading) * r, a.point[1] + Math.cos(a.heading) * r, 0];
+                const center: V3 = [a.point[0] - Math.sin(headingRadians(a)) * r, a.point[1] + Math.cos(headingRadians(a)) * r, 0];
                 path.push({ from, to, arc: { center, normal: [0, 0, Math.sign(r)], sweep: piece.length / Math.abs(r) } });
                 continue;
             }
@@ -112,7 +113,7 @@ function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPi
     const kept = path.filter((p, k) => p.arc || dist(p.from, p.to) > weld || (path.length === 1 && k === 0));
     fitted -= path.filter((p) => !kept.includes(p) && p.bezier).length;
     for (let k = 1; k < kept.length; k++) kept[k] = { ...kept[k], from: kept[k - 1].to };
-    if (!kept.length) throw new IfcUnsupported(curve.what, 'an alignment curve of no length');
+    if (!kept.length) throw new IfcUnsupported(curve.what, sentences(say('ifc-why.alignment-curve-no-length')));
     return { path: kept, fitted };
 }
 

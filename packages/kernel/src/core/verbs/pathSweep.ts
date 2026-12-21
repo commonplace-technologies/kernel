@@ -34,7 +34,7 @@ export const SWEEP_SELF_CROSSING_HINT = sentencesAtLoad(say('self-crossing.hint#
  * The undo entry's name, in the app and headlessly.
  * @internal
  */
-export const PATH_SWEEP_NAME = 'Sweep along path';
+export const PATH_SWEEP_NAME = sentencesAtLoad(say('step.sweep-along-path'));
 
 /**
  * The sweep kernel is off first paint. Every entry point awaits

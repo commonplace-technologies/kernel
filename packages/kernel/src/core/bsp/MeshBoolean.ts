@@ -102,6 +102,7 @@ import {
 import { lazyBspTree, reachBoxOf } from './LazyBspTree';
 import { recombine, type BooleanOp } from './Recombine';
 import { bspWithOperandRepair } from './OperandRepair';
+import { emptyResultDetail } from './ExactBooleanPolicy';
 import { assembleBrep, weldBooleanSoup } from './AssembleBrep';
 import { type TrimmedRailRefitReport } from './TrimmedRailRefit';
 import { emptyRefitReport } from './RefitReportStart';
@@ -118,6 +119,7 @@ import { faceLineageListening, holdFaceLineage } from '../half-edge/FaceLineage'
 import { exactShellByShell } from './ShellwiseBoolean';
 import { splitWarpedFlatFaces } from './WarpedFaceSplit';
 import { flipNeedleTriangles } from './NeedleFaceFlip';
+import { thinOverlapAnswer } from './ThinOverlapTouch';
 import { toleranceContext } from '../ToleranceContext';
 
 // What a caller of the curved re-fit needs beside the three entry points
@@ -269,6 +271,8 @@ export interface BooleanOptions {
      * `non-manifold-result`, `tolerance-over-cap`) keeps its own reason.
      */
     readonly exactOnly?: boolean;
+    /** The farthest a sheet edge moves to join a result edge (`CarryOptions.joinWithin`); the chord when unset. */
+    readonly sheetJoinWithin?: number;
 }
 
 /**
@@ -496,7 +500,7 @@ function assembleBoolean(
         // — report it as a clean, non-destructive empty result rather
         // than assembling a zero-face mesh.
         if (tris.length === 0) {
-            return { ok: false, reason: 'empty-result', detail: emptyDetail(op) };
+            return { ok: false, reason: 'empty-result', detail: emptyResultDetail(op) };
         }
 
         // A boundary outside the volume bounds its operands set is a wrong
@@ -612,7 +616,7 @@ function assembleBoolean(
                 const empty = refit.faces.size === 0 || resultThinnerThanWeld(refit, computeSignedVolume(refit));
                 if (empty || foldedBackLoop(refit, weldEpsilon) === null) {
                     if (options.refitReport) Object.assign(options.refitReport, report);
-                    return empty ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) } : { ok: true, mesh: refit };
+                    return empty ? { ok: false, reason: 'empty-result', detail: emptyResultDetail(op) } : { ok: true, mesh: refit };
                 }
             }
             // Not certified: the merged (faceted) assembly is what goes
@@ -687,7 +691,7 @@ function assembleBoolean(
     // faces where the solids only share a stretch of wall), as on the exact
     // engine: the same answer in every frame (fuzz hunt fb9ff3ce53).
     if (mesh.faces.size === 0 || resultThinnerThanWeld(mesh, computeSignedVolume(mesh))) {
-        return { ok: false, reason: 'empty-result', detail: emptyDetail(op) };
+        return { ok: false, reason: 'empty-result', detail: emptyResultDetail(op) };
     }
 
     return { ok: true, mesh };
@@ -730,11 +734,6 @@ function sameTopology(ea: EulerPoincareCounts, b: HalfEdgeMesh): boolean {
     const chiA = ea.V - ea.E + ea.F - ea.H;
     const chiB = eb.V - eb.E + eb.F - eb.H;
     return ea.C === eb.C && ea.G === eb.G && chiA === chiB;
-}
-
-/** Human-readable "empty result" message tuned to the operation. */
-function emptyDetail(op: BooleanOp): string {
-    return sentences(say('boolean.empty', { op }));
 }
 
 /**
@@ -783,7 +782,7 @@ function booleanOnShells(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, option
     const carried: CarriedSheets[] = [];
     if (pa) carried.push({ split: pa, cut: cutBy(bShells) });
     if (pb && op !== 'difference') carried.push({ split: pb, cut: cutBy(aShells) });
-    const { mesh, attached, loose } = carrySheetsOntoResult(r.mesh, carried);
+    const { mesh, attached, loose } = carrySheetsOntoResult(r.mesh, carried, { joinWithin: options?.sheetJoinWithin });
     return r.engine
         ? { ok: true, mesh, sheets: { attached, loose }, engine: r.engine }
         : { ok: true, mesh, sheets: { attached, loose } };
@@ -918,11 +917,12 @@ function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, o
         // Refused at a weld finer than the joint box's, set for a short edge: once more at the joint weld (`retryAtJointWeld`).
         if (!exact.mesh && exact.engine.exactRefusal !== 'select:empty-result') exact = retryAtJointWeld(welds, () => tryExact(a, b, op, options), (r) => !!r.mesh || r.engine.exactRefusal === 'select:empty-result') ?? exact;
         if (exact.mesh) return { ok: true, mesh: exact.mesh, engine: exact.engine };
-        // Nothing kept is an answer, not a refusal (a push past a part's far
-        // side; the intersection of a cut with the solid that cut it, which
-        // only touch): the BSP engine is not asked, as its soup of the faces
-        // the two share need not close (nightly verb soak, 2026-11-29).
-        if (exact.engine.exactRefusal === 'select:empty-result') return { ok: false, reason: 'empty-result', detail: emptyDetail(op) };
+        // Nothing kept is an answer, not a refusal (a push past a part's far side; the intersection of a cut with the solid that cut it, which only
+        // touch): the BSP engine is not asked, as its soup of the faces the two share need not close (nightly verb soak, 2026-11-29).
+        if (exact.engine.exactRefusal === 'select:empty-result') return { ok: false, reason: 'empty-result', detail: emptyResultDetail(op) };
+        // Solids that overlap by a skin a few welds deep are read as touching (`ThinOverlapTouch.ts`).
+        const touch = thinOverlapAnswer(a, b, op, exact.engine, (p, q) => meshBoolean(p, q, 'intersection', {}));
+        if (touch) return touch;
         // The exact engine refused: the BSP engine answers only where its
         // re-fit leaves nothing faceted; otherwise the Boolean refuses
         // (decided 2026-12-18: no faceted answer; each refusal left is a
@@ -955,7 +955,7 @@ function orContained(r: BooleanResult, a: HalfEdgeMesh, b: HalfEdgeMesh, op: Boo
     if (r.ok || r.reason !== 'numerical-failure') return r;
     const answer = containedOperandAnswer(a, b, op);
     if (answer === null) return r;
-    return answer === 'empty' ? { ok: false, reason: 'empty-result', detail: emptyDetail(op) } : { ok: true, mesh: answer };
+    return answer === 'empty' ? { ok: false, reason: 'empty-result', detail: emptyResultDetail(op) } : { ok: true, mesh: answer };
 }
 
 /**

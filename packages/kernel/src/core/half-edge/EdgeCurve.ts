@@ -851,7 +851,7 @@ export class SurfaceTrimUnresolved extends Error {
     readonly reason: SurfaceTrimUnresolvedReason;
     readonly hostFaceId: string;
     constructor(reason: SurfaceTrimUnresolvedReason, hostFaceId: string, detail: string) {
-        super(`SurfaceTrimUnresolved (${reason}) on host ${hostFaceId}: ${detail}`);
+        super(/* internal */ `SurfaceTrimUnresolved (${reason}) on host ${hostFaceId}: ${detail}`);
         this.name = 'SurfaceTrimUnresolved';
         this.reason = reason;
         this.hostFaceId = hostFaceId;
@@ -873,7 +873,7 @@ export class EllipseUnsupported extends Error {
     readonly edgeId: string | null;
     constructor(consumer: string, edgeId: string | null = null, detail?: string) {
         super(
-            `${consumer} does not support elliptical edges yet`
+            /* internal */ `${consumer} does not support elliptical edges yet`
             + (edgeId ? ` (edge ${edgeId})` : '')
             + (detail ? `: ${detail}` : '.'),
         );

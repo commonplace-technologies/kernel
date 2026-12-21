@@ -7,7 +7,7 @@
  * The kernels load on first use, off a host's first paint.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '../deprecatedNames';
+import { toDegrees } from '../math/Degrees';
 import { z } from 'zod';
 import { kernelPart } from '../kernelPart';
 import {
@@ -19,7 +19,7 @@ import {
 import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { GRAIN_CODES } from './verbCodes';
-import { say } from '../messages/say';
+import { say, sentences } from '../messages/say';
 
 type FlipModule = typeof import('../half-edge/FlipFaceGrain');
 type PropagateModule = typeof import('../half-edge/PropagateGrain');
@@ -50,7 +50,7 @@ function editedMesh(ctx: MeshVerbContext): ReturnType<typeof activeMesh> | undef
  * @internal
  */
 export const flipGrainParams = z.object({
-    kind: z.literal('flip').optional().describe('Which form of `regrain`: `flip` the faces given. Inferred from the fields when left out; required from 0.2.0.'),
+    kind: z.literal('flip').describe('Which form of `regrain`: `flip` the faces given.'),
     faceIds: z
         .array(z.string().min(1))
         .min(1)
@@ -71,7 +71,7 @@ export function flipGrain(
     run?: VerbRunOptions,
 ): VerbOutcome<{ readonly kind: 'flip'; flippedFaceCount: number }, typeof GRAIN_CODES> {
     return runVerb(ctx, {
-        name: 'Flip Grain',
+        name: sentences(say('step.flip-grain')),
         codes: GRAIN_CODES,
         load: [loadFlip],
         mesh: editedMesh(ctx),
@@ -84,7 +84,7 @@ export function flipGrain(
         },
         body: (_notify, mesh) => {
             const { flipFaceGrain } = loaded(flipModule);
-            return stateChangeStep(ctx.commandManager, mesh, 'Flip Grain', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.flip-grain')), () => {
                 const result = flipFaceGrain(mesh, new Set(params.faceIds));
                 if (result.flippedFaceCount === 0) throw new VerbOperandError(FLIP_GRAIN_REASON, 'nothing-to-flip');
                 return { kind: 'flip' as const, flippedFaceCount: result.flippedFaceCount };
@@ -100,7 +100,7 @@ export function flipGrain(
  * @internal
  */
 export const propagateGrainParams = z.object({
-    kind: z.literal('propagate').optional().describe("Which form of `regrain`: `propagate` one face's grain across its neighbors. Inferred from the fields when left out; required from 0.2.0."),
+    kind: z.literal('propagate').describe("Which form of `regrain`: `propagate` one face's grain across its neighbors."),
     faceId: z
         .string()
         .min(1)
@@ -140,7 +140,7 @@ export function propagateGrain(
     run?: VerbRunOptions,
 ): VerbOutcome<PropagateGrainValue, typeof GRAIN_CODES> {
     return runVerb(ctx, {
-        name: 'Propagate Grain',
+        name: sentences(say('step.propagate-grain')),
         codes: GRAIN_CODES,
         load: [loadPropagate],
         mesh: editedMesh(ctx),
@@ -153,7 +153,7 @@ export function propagateGrain(
         },
         body: (_notify, mesh) => {
             const { propagateGrain: propagate } = loaded(propagateModule);
-            return stateChangeStep(ctx.commandManager, mesh, 'Propagate Grain', () => {
+            return stateChangeStep(ctx.commandManager, mesh, sentences(say('step.propagate-grain')), () => {
                 const result = propagate(mesh, params.faceId);
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(PROPAGATE_GRAIN_NOTHING, 'nothing-to-flip');
                 return {
@@ -175,7 +175,7 @@ export function propagateGrain(
  * @internal
  */
 export const rationalizeGrainParams = z.object({
-    kind: z.literal('all').optional().describe('Which form of `regrain`: `all`, make every ruled face agree with the held ones. Inferred from the fields when left out; required from 0.2.0.'),
+    kind: z.literal('all').describe('Which form of `regrain`: `all`, make every ruled face agree with the held ones.'),
     heldFaceIds: z
         .array(z.string().min(1))
         .default([])
@@ -207,10 +207,6 @@ export interface RationalizeGrainValue {
     misalignmentBeforeDegrees: number;
     /** Σ misalignment, in degrees, over shared edges, after. */
     misalignmentAfterDegrees: number;
-    /** The earlier name of `misalignmentBeforeDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentBeforeDegrees`. */
-    readonly misalignmentBefore: number;
-    /** The earlier name of `misalignmentAfterDegrees`, in radians, kept until 0.2.0. @deprecated Use `misalignmentAfterDegrees`. */
-    readonly misalignmentAfter: number;
     /** Whether the solver proved the result least. */
     optimal: boolean;
 }
@@ -247,18 +243,18 @@ export function rationalizeGrain(
     run?: VerbRunOptions,
 ): VerbOutcome<RationalizeGrainValue, typeof GRAIN_CODES> {
     return runVerb(ctx, {
-        name: 'Rationalize Grain',
+        name: sentences(say('step.rationalize-grain')),
         codes: GRAIN_CODES,
         load: [loadRationalize],
         mesh: editedMesh(ctx),
         check: () => activeMesh(ctx),
         body: (notify, mesh) => {
             const { rationalizeGrain: rationalize } = loaded(rationalizeModule);
-            const step = stateChangeStep(ctx.commandManager, mesh, 'Rationalize Grain', () => {
+            const step = stateChangeStep(ctx.commandManager, mesh, sentences(say('step.rationalize-grain')), () => {
                 const result = rationalize(mesh, { pinnedFaceIds: new Set(params.heldFaceIds ?? []) });
                 if (result.faceIds.length === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_REASON, 'no-ruled-quads');
                 if (result.flippedFaceIds.size === 0) throw new VerbOperandError(RATIONALIZE_GRAIN_NOTHING, 'nothing-to-flip');
-                return withEarlierValues({
+                return {
                     kind: 'all' as const,
                     faceIds: [...result.faceIds],
                     heldFaceIds: [...result.pinnedFaceIds],
@@ -267,7 +263,7 @@ export function rationalizeGrain(
                     misalignmentBeforeDegrees: toDegrees(result.misalignmentBefore),
                     misalignmentAfterDegrees: toDegrees(result.misalignmentAfter),
                     optimal: result.optimal,
-                }, { misalignmentBefore: result.misalignmentBefore, misalignmentAfter: result.misalignmentAfter });
+                };
             });
             if (step.committed) {
                 const { message, detail } = rationalizeGrainSummary(step.value);
