@@ -62,6 +62,25 @@ describe("fold contact: 'slip'", () => {
         expect(new PanelContact(read.sheet).penetrates(Float64Array.from(read.sheet.positions))).toBe(false);
         expect(validateMesh(m)).toEqual([]);
     }, 120_000);
+
+    it('stops at contact, naming the faces, where tips meet head-on and slipping cannot go on (was locked)', async () => {
+        // Two triangular flaps on either side of a base, their tips toward each other once folded.
+        const { mesh } = drawPattern([[-0.5, 0.5], [1, 0], [3, 0], [4.5, 0.5], [3, 1], [1, 1]], [0, 1, 2, 3, 4, 5], [[1, 5], [2, 4]]);
+        const ctx = meshVerbContext(mesh);
+        const flat = readFoldSheet(kernelQuery(mesh)!, kernelQuery(mesh)!.faceIds());
+        if (!flat.ok) throw new Error(flat.reason);
+        const flaps = new Set(flat.sheet.panelIds.filter((_, p) => flat.sheet.panelVertices[p].length === 3));
+        let r: Awaited<ReturnType<typeof fold>> | undefined;
+        for (const degrees of [60, 90, 120, 150, 170]) {
+            const q = kernelQuery(activeMesh(ctx))!;
+            const read = readFoldSheet(q, q.faceIds());
+            if (!read.ok) throw new Error(read.reason);
+            r = await fold(ctx, { faceIds: q.faceIds(), angles: read.sheet.creases.map((c) => ({ edgeId: c.edgeId, degrees })), whole: true, allowedStrain: 0.03, contact: 'slip' });
+            if (r.value?.outcome !== 'reached') break;
+        }
+        expect(r?.value?.outcome).toBe('contact');
+        expect(new Set(r?.value?.touchingFaceIds)).toEqual(flaps);
+    }, 60_000);
 });
 
 describe('meetDuring', () => {

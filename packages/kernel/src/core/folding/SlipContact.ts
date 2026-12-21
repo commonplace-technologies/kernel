@@ -85,6 +85,8 @@ export class SlipContact {
     private readonly joined: Set<number>[];
     /** Each vertex's neighbors along panel sides. */
     private readonly neighbors: Set<number>[];
+    /** Each vertex's panels. */
+    private readonly own: number[][];
     /** The conditions in the active set, and which the projection holds this step. */
     private rows: SlipRow[] = [];
     private held = new Uint8Array(0);
@@ -108,6 +110,7 @@ export class SlipContact {
         for (const c of sheet.creases) { this.joined[c.out].add(c.in); this.joined[c.in].add(c.out); }
         const own: number[][] = Array.from({ length: this.nv }, () => []);
         sheet.panelVertices.forEach((loop, p) => { for (const v of loop) own[v].push(p); });
+        this.own = own;
         this.skip = own.map((ps) => {
             const out = new Set<number>();
             for (let q = 0; q < sheet.panelVertices.length; q++) if (ps.includes(q) || ps.every((p) => this.joined[p].has(q))) out.add(q);
@@ -137,11 +140,25 @@ export class SlipContact {
     }
 
     get key(): string {
-        return this.rows.map((r) => r.key).join(',');
+        return this.muted ? '' : this.rows.map((r) => r.key).join(',');
     }
 
     get count(): number {
-        return this.rows.length;
+        return this.muted ? 0 : this.rows.length;
+    }
+
+    /** Leave the active set out of the projection (to tell a lock from a contact). */
+    muted = false;
+
+    /** The panels the active set's pairs belong to, rising: a corner's every panel, a triangle's or a side's own. */
+    panels(): number[] {
+        const out = new Set<number>();
+        const shared = (vs: readonly number[]) => this.own[vs[0]].filter((p) => vs.every((v) => this.own[v].includes(p)));
+        for (const r of this.rows) {
+            const parts = r.kind === Kind.Side ? [shared([r.v[0], r.v[1]]), shared([r.v[2], r.v[3]])] : [this.own[r.v[0]], shared([r.v[1], r.v[2], r.v[3]])];
+            for (const ps of parts) for (const p of ps) out.add(p);
+        }
+        return [...out].sort((a, b) => a - b);
     }
 
     /**
