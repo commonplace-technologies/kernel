@@ -3,7 +3,8 @@
  * panels that meet slide along each other, frictionless, and never pass
  * through. Each place two panels meet is a one-sided condition on the
  * sheet's vertex positions, the signed distance across the contact kept
- * at least a gap ({@link FOLD_SLIP_GAP} of the sheet's size):
+ * at least a gap ({@link FOLD_SLIP_GAP} of the sheet's size; a thick
+ * sheet's, more by the depth of each plate towards the other, below):
  *
  * - **corner on face**: a vertex of one panel against a triangle of
  *   another, the distance along the triangle's normal;
@@ -25,6 +26,17 @@
  * Each condition's gradient holds its normal fixed (the usual contact
  * Jacobian).
  *
+ * A thick sheet (a material) keeps its plates apart, not its faces: each
+ * plate lies from `lo` to `hi` along its panel's normal from the face
+ * (`SheetPlate.plateExtent`), so a pair's gap grows by how far each plate
+ * reaches towards the other, read where the step that breaks the pair
+ * lands: a corner's
+ * thickness, of each of its panels, along the contact's normal, and the
+ * face's on the side the corner is. Bend bands and hinge trims are not
+ * modeled; at a corner in a wedge the panels' plates are joined, so the
+ * gap is the thin sheet's. The contact check, with the plates, still has
+ * the last word.
+ *
  * The contact check (`PanelContact`) still runs after every step as the
  * safety net, reading each step exactly (`ContactSweep.meetDuring`): a
  * step that ends crossed, or crossed on the way, is refused, never kept.
@@ -36,16 +48,18 @@
 import type { FoldSheet } from './FoldSheet';
 import { FOLD_SLIP_APART, FOLD_SLIP_FACE_MARGIN, FOLD_SLIP_GAP, FOLD_SLIP_PARALLEL, FOLD_SLIP_SIDE_MARGIN } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
+import { newell } from './SheetPlate';
 
 /** Corner on face, side on side, corner in a wedge. */
 const Kind = { Face: 0, Side: 1, Wedge: 2 } as const;
 type Kind = (typeof Kind)[keyof typeof Kind];
 
-/** One condition: its kind, its four vertices, the sign of the distance it keeps, its key. */
+/** One condition: its kind, its four vertices, the sign of the distance it keeps, the distance, its key. */
 interface SlipRow {
     readonly kind: Kind;
     readonly v: readonly [number, number, number, number];
     readonly side: number;
+    readonly gap: number;
     readonly key: number;
 }
 
@@ -87,11 +101,19 @@ export class SlipContact {
     private readonly neighbors: Set<number>[];
     /** Each vertex's panels. */
     private readonly own: number[][];
+    /** Each panel's corners, in order. */
+    private readonly loops: readonly (readonly number[])[];
+    /** A thick sheet's plate, from its faces along each panel's normal (zero both for a thin one). */
+    private readonly lo: number;
+    private readonly hi: number;
     /** The conditions in the active set, and which the projection holds this step. */
     private rows: SlipRow[] = [];
     private held = new Uint8Array(0);
 
-    constructor(sheet: FoldSheet) {
+    /** `plate`: a thick sheet's plate extent `[lo, hi]` from its faces along each panel's normal. */
+    constructor(sheet: FoldSheet, plate: readonly [number, number] = [0, 0]) {
+        [this.lo, this.hi] = plate;
+        this.loops = sheet.panelVertices;
         this.nv = sheet.vertexIds.length;
         this.scale = sheet.scale;
         this.gap = FOLD_SLIP_GAP * sheet.scale;
@@ -168,6 +190,8 @@ export class SlipContact {
      */
     find(x0: Float64Array, x1: Float64Array): number {
         const held = new Set(this.rows.map((r) => r.key));
+        const thick = this.hi > this.lo;
+        const normals = thick ? this.loops.map((loop) => newell(x1, loop)) : [];
         const mid = new Float64Array(x0.length);
         const g = new Float64Array(12);
         let added = 0;
@@ -177,16 +201,17 @@ export class SlipContact {
             if (!(Math.abs(d0) > this.gap * SIDED)) return;
             const side = Math.sign(d0);
             const f1 = distance(kind, v, x1, g);
-            if (side * f1.d >= this.gap) return;
+            const gap = thick && kind !== Kind.Wedge && Number.isFinite(f1.d) ? this.gap + this.depth(kind, v, side, f1.normal, normals) : this.gap;
+            if (side * f1.d >= gap) return;
             const floor = kind === Kind.Side ? SIDE_MARGIN : -FACE_MARGIN;
             if (!(f1.inside >= floor)) {
                 // Crossed within the step and slid off since: read where it crossed.
-                if (side * d0 < this.gap || !Number.isFinite(f1.d)) return;
-                const t = (side * d0 - this.gap) / (side * d0 - side * f1.d);
+                if (side * d0 < gap || !Number.isFinite(f1.d)) return;
+                const t = (side * d0 - gap) / (side * d0 - side * f1.d);
                 for (const i of v) for (let a = 0; a < 3; a++) mid[i * 3 + a] = x0[i * 3 + a] + t * (x1[i * 3 + a] - x0[i * 3 + a]);
                 if (!(distance(kind, v, mid, g).inside >= floor)) return;
             }
-            this.rows.push({ kind, v, side, key });
+            this.rows.push({ kind, v, side, gap, key });
             held.add(key);
             added++;
         };
@@ -212,6 +237,29 @@ export class SlipContact {
             }
         }
         return added;
+    }
+
+    /**
+     * How far the plates of a pair reach towards each other across the
+     * contact's normal `n` (the pair's side `side` of it): a thickness
+     * through a corner of panel `q` reaches `max(hi·c, lo·c)` along a
+     * direction at cosine `c` to `q`'s normal; the most of the panels on
+     * each end of the pair.
+     */
+    private depth(kind: Kind, v: readonly number[], side: number, n: Float64Array, normals: readonly (readonly number[])[]): number {
+        const reach = (panels: readonly number[], towards: number) => {
+            let most = 0;
+            for (const q of panels) {
+                const m = normals[q], c = towards * (n[0] * m[0] + n[1] * m[1] + n[2] * m[2]);
+                most = Math.max(most, this.hi * c, this.lo * c);
+            }
+            return most;
+        };
+        const shared = (vs: readonly number[]) => this.own[vs[0]].filter((p) => vs.every((u) => this.own[u].includes(p)));
+        // Corner on face: the face's plate towards the corner, the corner's plates towards the face.
+        if (kind === Kind.Face) return reach(shared([v[1], v[2], v[3]]), side) + reach(this.own[v[0]], -side);
+        // Side on side: the second side lies along `side · n` from the first.
+        return reach(shared([v[0], v[1]]), side) + reach(shared([v[2], v[3]]), -side);
     }
 
     /** At an accepted state: the pairs standing well apart, or slid off each other, leave the active set. */
@@ -247,7 +295,7 @@ export class SlipContact {
     row(i: number, x: Float64Array, g: Float64Array): { miss: number; met: boolean } | null {
         const r = this.rows[i];
         const f = distance(r.kind, r.v, x, g);
-        const value = r.side * f.d - this.gap;
+        const value = r.side * f.d - r.gap;
         if (!(f.inside >= (r.kind === Kind.Side ? SIDE_MARGIN / 2 : -FACE_MARGIN))) { this.held[i] = 0; return null; }
         if (value < 0) this.held[i] = 1;
         else if (value > this.gap) this.held[i] = 0;
@@ -257,13 +305,17 @@ export class SlipContact {
     }
 }
 
+/** The contact normal {@link distance} last read (overwritten by the next), and none. */
+const NORMAL = new Float64Array(3);
+const NO_NORMAL = new Float64Array(3);
+
 /**
  * The signed distance of a contact pair at `x`, its gradient into `g`
- * (the normal held fixed), and how far inside the pair meets: the least
+ * (the normal held fixed, `normal`, read before the next call), and how far inside the pair meets: the least
  * barycentric weight (a wedge: of the two corners off its apex), or the
  * least of the closest points' parameters from either end of each side.
  */
-function distance(kind: Kind, v: readonly number[], x: Float64Array, g: Float64Array): { d: number; inside: number } {
+function distance(kind: Kind, v: readonly number[], x: Float64Array, g: Float64Array): { d: number; inside: number; normal: Float64Array } {
     g.fill(0);
     if (kind !== Kind.Side) {
         const p = v[0] * 3, a = v[1] * 3, b = v[2] * 3, c = v[3] * 3;
@@ -271,7 +323,7 @@ function distance(kind: Kind, v: readonly number[], x: Float64Array, g: Float64A
         const wx = x[c] - x[a], wy = x[c + 1] - x[a + 1], wz = x[c + 2] - x[a + 2];
         let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
         const n = hypot3(nx, ny, nz);
-        if (!(n > 0)) return { d: Infinity, inside: -Infinity };
+        if (!(n > 0)) return { d: Infinity, inside: -Infinity, normal: NO_NORMAL };
         nx /= n; ny /= n; nz /= n;
         const px = x[p] - x[a], py = x[p + 1] - x[a + 1], pz = x[p + 2] - x[a + 2];
         const d = nx * px + ny * py + nz * pz;
@@ -282,7 +334,8 @@ function distance(kind: Kind, v: readonly number[], x: Float64Array, g: Float64A
         const wb = (qu * ww - qw * uw) / det, wc = (qw * uu - qu * uw) / det, wa = 1 - wb - wc;
         const ws = [1, -wa, -wb, -wc];
         for (let s = 0; s < 4; s++) { g[s * 3] = ws[s] * nx; g[s * 3 + 1] = ws[s] * ny; g[s * 3 + 2] = ws[s] * nz; }
-        return { d, inside: kind === Kind.Wedge ? Math.min(wb, wc) : Math.min(wa, wb, wc) };
+        NORMAL[0] = nx; NORMAL[1] = ny; NORMAL[2] = nz;
+        return { d, inside: kind === Kind.Wedge ? Math.min(wb, wc) : Math.min(wa, wb, wc), normal: NORMAL };
     }
     const p = v[0] * 3, q = v[1] * 3, r = v[2] * 3, t = v[3] * 3;
     const ux = x[q] - x[p], uy = x[q + 1] - x[p + 1], uz = x[q + 2] - x[p + 2];
@@ -291,7 +344,7 @@ function distance(kind: Kind, v: readonly number[], x: Float64Array, g: Float64A
     const n = hypot3(nx, ny, nz);
     const lu = hypot3(ux, uy, uz), lw = hypot3(wx, wy, wz);
     // Sides nearly parallel have no common normal to keep a distance along.
-    if (!(n > PARALLEL * lu * lw)) return { d: Infinity, inside: -Infinity };
+    if (!(n > PARALLEL * lu * lw)) return { d: Infinity, inside: -Infinity, normal: NO_NORMAL };
     nx /= n; ny /= n; nz /= n;
     const sx = x[r] - x[p], sy = x[r + 1] - x[p + 1], sz = x[r + 2] - x[p + 2];
     const d = nx * sx + ny * sy + nz * sz;
@@ -302,5 +355,6 @@ function distance(kind: Kind, v: readonly number[], x: Float64Array, g: Float64A
     const alpha = (su * ww - sw * uw) / det, beta = (su * uw - sw * uu) / det;
     const ws = [-(1 - alpha), -alpha, 1 - beta, beta];
     for (let s = 0; s < 4; s++) { g[s * 3] = ws[s] * nx; g[s * 3 + 1] = ws[s] * ny; g[s * 3 + 2] = ws[s] * nz; }
-    return { d, inside: Math.min(alpha, 1 - alpha, beta, 1 - beta) };
+    NORMAL[0] = nx; NORMAL[1] = ny; NORMAL[2] = nz;
+    return { d, inside: Math.min(alpha, 1 - alpha, beta, 1 - beta), normal: NORMAL };
 }

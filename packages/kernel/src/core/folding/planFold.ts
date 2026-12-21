@@ -16,6 +16,7 @@ import { LAYER_CHECK_MAX_PANELS } from './LayerOrder';
 import { layerOrderFromSteps } from './LayerHistory';
 import { flatFoldAngles } from './FoldedLayers';
 import { plateBodies, type PlateBodies } from './PlateContact';
+import { plateExtent } from './SheetPlate';
 import type { SheetMaterial } from './SheetPlate';
 import { readModelObstacles } from './ModelObstacles';
 import { bendSheet } from './BendPanels';
@@ -266,7 +267,7 @@ function foldOperands(q: KernelQuery, given: FoldPlanRequest):
         if (!request.whole) return no('nothing-to-fold', sentences(say('fold/nothing-to-fold#layers')));
         if (request.layers !== 'random' && request.layers.some(({ over, under }) => !sheet.panelIds.includes(over) || !sheet.panelIds.includes(under))) return no('not-in-operand', sentences(say('fold/not-in-operand#layers')));
     }
-    if (flexes(request.allowedStrain) && (request.bend || request.material || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
+    if (flexes(request.allowedStrain) && (request.bend || sheet.panelCurvedEdges.some((e) => e.length > 0))) return no('not-flexible');
     let plates: PlateBodies | undefined;
     if (request.contact !== 'pass' && request.material) {
         const bodies = plateBodies(sheet, request.material);
@@ -508,7 +509,7 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
 export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<FlexFoldSolver> {
     const read = foldOperands(q, given);
     if (!read.ok) return read;
-    const { sheet, request, ground } = read;
+    const { sheet, request, ground, plates } = read;
     if (!flexes(request.allowedStrain)) return refuse('not-flexible', sentences(say('fold/not-flexible#no-strain'))) as FoldPlan<FlexFoldSolver>;
     const limits = readFlexLimits(request.allowedStrain!);
     if (typeof limits === 'string') return refuse('not-flexible', limits) as FoldPlan<FlexFoldSolver>;
@@ -518,7 +519,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     let blockedMark: (() => () => void) | undefined;
     let contact: PanelContact | null = null;
     if (request.contact !== 'pass') {
-        const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
+        const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates);
         if (!c.trivial) {
             c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
             c.exactSweep = request.contact === 'slip';
@@ -538,7 +539,8 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
             strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
             blocked,
             blockedMark,
-            slip: request.contact === 'slip',
+            // A thick sheet slips with its plates kept apart.
+            slip: request.contact === 'slip' && (request.material ? plateExtent(request.material.side, request.material.thickness) : true),
         });
     } catch (e) {
         // The grain lies across the ground panel.
@@ -562,7 +564,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     const slipMet = () => solver.slipMet.map((p) => sheet.panelIds[p]);
     // As planFold: a stop at contact clears by the linear tolerance.
     if (outcome === 'contact' && contact) {
-        const clearance = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), undefined, LINEAR_REL, LINEAR_REL);
+        const clearance = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds), plates, LINEAR_REL, LINEAR_REL);
         clearance.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
         solver.backOff(() => clearance.clearAt(solver.positions()));
     }
