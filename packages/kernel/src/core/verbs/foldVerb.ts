@@ -178,7 +178,7 @@ export const foldParams = z.object({
         .optional()
         .describe('Instead of angles: go to this step of the sheet\'s stored fold sequence (0 the sheet laid flat), as a whole state. The stored steps are not changed.'),
     contact: z
-        .enum(['stop', 'pass'])
+        .enum(['stop', 'pass', 'slip'])
         .optional()
         .describe("Panels that would pass through each other: 'stop' short of them (default; the outcome is then 'contact'), or 'pass' through."),
     bend: z
@@ -283,7 +283,7 @@ export interface FoldParams {
      * (default; the outcome is then `'contact'`), or `'pass'` through.
      * @deprecated Give it in the options, the third argument; read here until 0.2.0.
      */
-    readonly contact?: 'stop' | 'pass' | undefined;
+    readonly contact?: 'stop' | 'pass' | 'slip' | undefined;
     /**
      * Let panels of four corners or more bend along their diagonals; each
      * diagonal that bends becomes an edge (default `false`: every panel rigid).

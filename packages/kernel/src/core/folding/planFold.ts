@@ -22,7 +22,7 @@ import { bendSheet } from './BendPanels';
 import { driveToState, foldStepsOn } from './FoldSequence';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { LINEAR_REL } from '../math/ScaleRelativeTolerance';
-import { FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
+import { FOLD_CONTACT_THROUGH_REST, FOLD_LOCKED_DRIFT, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
 import { reshapeFolded, type FreeformRefusal } from './FreeformSolver';
 import { FlexFoldSolver } from './FlexFoldSolver';
 import { readFlexLimits, type FlexStrainLimits } from './FlexFoldParts';
@@ -65,7 +65,7 @@ export interface FoldPlanRequest {
      * (ADR-123 Q4). Panels, or a panel and a face, already through each
      * other are not stopped by each other.
      */
-    readonly contact?: 'stop' | 'pass';
+    readonly contact?: 'stop' | 'pass' | 'slip';
     /**
      * ADR-123 phase 3: let panels of four corners or more bend along
      * their diagonals (`BendPanels.bendSheet`). Default false: every panel rigid.
@@ -490,7 +490,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
         const c = new PanelContact(sheet, readModelObstacles(q, sheet, ground, request.faceIds));
         if (!c.trivial) {
             c.begin(sheet.positions, undefined, flatLayers(q, sheet, ground));
-            blocked = (x) => c.step(x);
+            blocked = (x) => { const b = c.step(x); if (b) (globalThis as any).__slipMet = c.touchingFaceIds().map((id) => sheet.panelIds.indexOf(id)); return b; };
             blockedMark = () => c.mark();
             contact = c;
         }
@@ -506,6 +506,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
             strainOf: (a, b) => strains.get(a < b ? a * nv + b : b * nv + a) ?? 0,
             blocked,
             blockedMark,
+            ...(request.contact === 'slip' ? { slide: +(process.env.SLIP_GAP ?? 2e-5) * sheet.scale } : {}),
         });
     } catch (e) {
         // The grain lies across the ground panel.

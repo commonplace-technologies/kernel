@@ -50,6 +50,7 @@ import { creaseTargetDegrees } from './CreaseMark';
 import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { DriveTrail } from './DriveSteps';
+import { SlideContact, slipLog } from './SlideContact';
 import { SparseNormalSolver } from '../solve/SparseNormalSolver';
 import { anchorsOf, creaseAngleParts, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, patternOf, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, rowsOf, wrap, type FlexStrainLimits, type Pattern } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
@@ -87,6 +88,8 @@ export interface FlexFoldOptions {
     readonly blocked?: (positions: Float64Array) => boolean;
     /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
     readonly blockedMark?: () => () => void;
+    /** Let panels that meet slide along each other, keeping this gap (model units), rather than stop ({@link SlideContact}). */
+    readonly slide?: number;
 }
 
 const DEFAULT_MAX_STEP = (2 * Math.PI) / 180;
@@ -135,6 +138,8 @@ const ENERGY_ITERATIONS = 40;
 const PROJECT_ITERATIONS = 60;
 /** A crease may read this far past ±180° and still be shut, not folded through itself. */
 const SHUT_SLACK = UNIT_ZERO;
+/** How many times a step is taken again with the contact pairs it broke held. */
+const SLIDE_ROUNDS = 4;
 
 /** The role a crease's angle plays in a step. */
 const Role = { Free: 0, Driven: 1, Shut: 2, Mark: 3, Prefer: 4, Pull: 5 } as const;
@@ -203,7 +208,12 @@ export class FlexFoldSolver {
     private readonly marked: Int32Array;
 
     private readonly gn: { readonly pattern: Pattern; readonly solver: SparseNormalSolver; readonly values: Float64Array; readonly r: Float64Array; readonly skip: Uint8Array };
-    private readonly proj: { readonly pattern: Pattern; readonly solver: SparseNormalSolver; readonly values: Float64Array; readonly h: Float64Array };
+    private proj: { readonly pattern: Pattern; readonly solver: SparseNormalSolver; readonly values: Float64Array; readonly h: Float64Array };
+    private readonly projBase: { readonly verts: number[][]; readonly proj: FlexFoldSolver['proj'] };
+    private readonly slide: SlideContact | null;
+    /** The contact rows the projection was last built with, by key. */
+    private slideKeys = '';
+    private slideHeld = new Uint8Array(0);
     /** Per step: each sample's caps held (2 per sample: stretch, squeeze), each crease's role and target. */
     private readonly cap: Uint8Array;
     private readonly role: Uint8Array;
@@ -222,6 +232,7 @@ export class FlexFoldSolver {
         this.maxStep = options.maxStep ?? DEFAULT_MAX_STEP;
         this.blocked = options.blocked;
         this.blockedMark = options.blockedMark;
+        this.slide = options.slide === undefined ? null : new SlideContact(sheet, options.slide);
         this.scale = sheet.scale;
         const nv = sheet.vertexIds.length;
         this.x = Float64Array.from(sheet.positions);
@@ -377,6 +388,24 @@ export class FlexFoldSolver {
             solver: new SparseNormalSolver(projVerts.length, nvar, rowsOf(projPattern, projVerts.length), projPattern.variable),
             values: new Float64Array(projPattern.slot.length),
             h: new Float64Array(projVerts.length),
+        };
+        this.projBase = { verts: projVerts, proj: this.proj };
+    }
+
+    /** The projection's structure for the base rows and the active contact rows. */
+    private slideProjection(): void {
+        const rows = this.slide?.rows ?? [];
+        const keys = rows.map((r) => r.key).join(',');
+        if (keys === this.slideKeys) return;
+        this.slideKeys = keys;
+        if (!rows.length) { this.proj = this.projBase.proj; return; }
+        const verts = [...this.projBase.verts, ...rows.map((r) => [...r.v])];
+        const pattern = patternOf(verts, this.varOf);
+        this.proj = {
+            pattern,
+            solver: new SparseNormalSolver(verts.length, this.variables, rowsOf(pattern, verts.length), pattern.variable),
+            values: new Float64Array(pattern.slot.length),
+            h: new Float64Array(verts.length),
         };
     }
 
@@ -563,12 +592,24 @@ export class FlexFoldSolver {
         this.trail.reset();
         for (let guard = 0; guard < 100000; guard++) {
             const left = remaining();
+            if (process.env.SLIDE_DEBUG && guard % 20 === 0) slipLog('run', guard, 'step', step, 'left', left, 'rows', this.slide?.rows.length, new Date().toISOString());
             if (left === null) return this.result('reached', steps);
             aim(step, left);
             savedX.set(this.x);
             savedCur.set(this.cur);
-            const ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
-            const contact = ok && this.blocked?.(this.x) === true;
+            let ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
+            let contact = ok && this.blocked?.(this.x) === true;
+            // Sliding: hold the pairs the step broke apart, and take it again.
+            for (let round = 0; contact && this.slide && round < SLIDE_ROUNDS; round++) {
+                const nf = this.slide.find(savedX, this.x);
+                if (process.env.SLIDE_DEBUG) slipLog('slide round', round, 'found', nf, 'rows', this.slide.rows.length, 'step', step);
+                if (!nf) break;
+                this.x.set(savedX);
+                this.cur.set(savedCur);
+                ok = this.solveStep() && (!gap || gap() < left - step * PULL_PROGRESS);
+                contact = ok && this.blocked?.(this.x) === true;
+                if (process.env.SLIDE_DEBUG) slipLog('  ok', ok, 'contact', contact);
+            }
             if (!ok || contact) {
                 this.x.set(savedX);
                 this.cur.set(savedCur);
@@ -578,6 +619,7 @@ export class FlexFoldSolver {
                 return this.result(this.anyShut() ? 'angle-limit' : 'locked', steps);
             }
             steps++;
+            if (this.slide) { this.slide.remember(this.x); this.slide.accept(this.x); }
             this.trail.push(savedX, savedCur);
             touched = false;
             step = Math.min(this.maxStep, step * 2);
@@ -773,7 +815,13 @@ export class FlexFoldSolver {
      * True when they are met.
      */
     private project(): boolean {
+        this.slideProjection();
         const { pattern, solver, values, h } = this.proj;
+        const slideRows = this.slide?.rows ?? [];
+        if (this.slideHeld.length !== slideRows.length) this.slideHeld = new Uint8Array(slideRows.length);
+        this.slideHeld.fill(0);
+        const kSlide = this.projBase.verts.length;
+        const gs = new Float64Array(12);
         const nb = this.rest.length, np = this.planeNorm.length, nc = this.cur.length, ns = this.sampO.length;
         const g = new Float64Array(CS * 3);
         const fill = (k: number, value: number, slots: number) => {
@@ -796,7 +844,8 @@ export class FlexFoldSolver {
         let retried = false;
         const bestX = new Float64Array(this.x.length);
         const bestCur = new Float64Array(this.cur.length);
-        for (let it = 0; it <= PROJECT_ITERATIONS; it++) {
+        const iterations = slideRows.length ? 4 * PROJECT_ITERATIONS : PROJECT_ITERATIONS;
+        for (let it = 0; it <= iterations; it++) {
             let worst = 0;
             for (let i = 0; i < nb; i++) {
                 if (this.flexible[i]) { zero(i); continue; }
@@ -839,6 +888,20 @@ export class FlexFoldSolver {
                 }
                 worst = Math.max(worst, Math.abs(h[kp]));
             }
+            // A contact pair the step breaks is held at its gap for the rest of the step, while it meets.
+            for (let i = 0; i < slideRows.length; i++) {
+                const k = kSlide + i;
+                const { value, meets } = this.slide!.value(slideRows[i], this.x, gs);
+                if (!meets) { this.slideHeld[i] = 0; zero(k); continue; }
+                if (!this.slideHeld[i] && value < 0) this.slideHeld[i] = 1;
+                // Pulled clear of its gap by the rest: the pair leaves (it would have to pull to stay).
+                if (this.slideHeld[i] && value > this.slide!.gap) this.slideHeld[i] = 0;
+                if (!this.slideHeld[i]) { zero(k); continue; }
+                h[k] = value / this.scale;
+                for (let e = pattern.start[k]; e < pattern.start[k + 1]; e++) values[e] = gs[pattern.slot[e] * 3 + pattern.axis[e]];
+                // Held at its gap, it is met anywhere within half the gap of it: the gap is clearance, not a position.
+                if (value < -this.slide!.gap / 2) worst = Math.max(worst, Math.abs(h[k]));
+            }
             if (worst <= PROJECT_TOLERANCE) return this.capsHold();
             let ss = 0;
             for (let k = 0; k < h.length; k++) ss += h[k] * h[k];
@@ -846,7 +909,7 @@ export class FlexFoldSolver {
                 retried = false;
             } else if (!(ss < best)) {
                 // The last step made it worse: back, and damp harder.
-                if (best === Infinity || mu > 1) return false;
+                if (best === Infinity || mu > (slideRows.length ? 1e4 : 1)) { if (process.env.SLIDE_DEBUG && slideRows.length) slipLog('proj gave up it', it, 'mu', mu, 'ss', ss, 'best', best); return false; }
                 this.x.set(bestX);
                 this.cur.set(bestCur);
                 this.cap.set(bestCap);
@@ -860,7 +923,12 @@ export class FlexFoldSolver {
                 bestCap.set(this.cap);
                 mu = Math.max(PROJECT_DAMPING, mu / 10);
             }
-            if (it === PROJECT_ITERATIONS) return false;
+            if (process.env.SLIDE_DEBUG && slideRows.length && it === iterations) {
+                const cat = (a0: number, a1: number) => { let w = 0; for (let k = a0; k < a1; k++) w = Math.max(w, Math.abs(h[k])); return w.toExponential(1); };
+                const nb0 = this.rest.length, ns0 = this.sampO.length, np0 = this.planeNorm.length, nc0 = this.cur.length;
+                slipLog('proj fail it', it, 'mu', mu, 'bars', cat(0, nb0), 'caps', cat(nb0, nb0 + 2 * ns0), 'planes', cat(nb0 + 2 * ns0, nb0 + 2 * ns0 + np0), 'creases', cat(nb0 + 2 * ns0 + np0, nb0 + 2 * ns0 + np0 + nc0), 'progress', cat(kSlide - 1, kSlide), 'contact', cat(kSlide, h.length), 'held', this.slideHeld.reduce((a, b) => a + b, 0));
+            }
+            if (it === iterations) return false;
             const y = solver.solve(values, null, mu, h);
             const d = new Float64Array(this.variables);
             for (let k = 0; k < h.length; k++) {
