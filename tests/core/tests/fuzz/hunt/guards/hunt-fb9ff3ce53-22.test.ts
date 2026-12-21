@@ -69,6 +69,6 @@ const CASE: unknown = {
     ]
 };
 
-it("hunt bucket fb9ff3ce53 (-21): combine frame: combine/frame:motion", async () => {
+it("hunt bucket fb9ff3ce53 (-22): combine frame: combine/frame:motion", async () => {
     await expectCleanReplay("verbs/frame", "fb9ff3ce53", CASE);
 }, 120_000);
