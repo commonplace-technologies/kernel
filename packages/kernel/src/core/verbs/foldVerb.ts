@@ -212,7 +212,7 @@ export const foldParams = z.object({
                 .describe('Creases joined otherwise than the sheet, by edge id (either half).'),
         })
         .optional()
-        .describe('The sheet\'s material: contact then tests its plates, not its faces, and a sheet the material cannot be plated in is refused (plate).'),
+        .describe('The sheet\'s material: contact then tests its plates, not its faces (with allowedStrain too, and slip keeps the plates apart), and a sheet the material cannot be plated in is refused (plate).'),
     allowedStrain: z
         .union([
             z.number().min(0).lt(1),
@@ -222,7 +222,7 @@ export const foldParams = z.object({
             }),
         ])
         .optional()
-        .describe('How far the sheet may stretch or squeeze as it folds, from its flat shape: one fraction every way (about 0.002 for sheet metal, 0.02 to 0.05 for paper), or a material\'s stretch limits, tension and compression along its grain and across it (a material preset\'s `stretch`; give `grain`). Read in every direction, the measure a flat pattern\'s strain map reports. Default 0: panels rigid. Otherwise triangles and four-sided panels may change shape, and four-sided panels may also twist; never past the limits, and only as much as the fold needs. A four-sided panel that twisted or changed shape becomes two flat triangles along the diagonal that kept its length best (in bentEdgeIds). Each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Panels of five sides or more stay rigid. Needs straight-sided panels, without bend or material (not-flexible).'),
+        .describe('How far the sheet may stretch or squeeze as it folds, from its flat shape: one fraction every way (about 0.002 for sheet metal, 0.02 to 0.05 for paper), or a material\'s stretch limits, tension and compression along its grain and across it (a material preset\'s `stretch`; give `grain`). Read in every direction, the measure a flat pattern\'s strain map reports. Default 0: panels rigid. Otherwise triangles and four-sided panels may change shape, and four-sided panels may also twist; never past the limits, and only as much as the fold needs. A four-sided panel that twisted or changed shape becomes two flat triangles along the diagonal that kept its length best (in bentEdgeIds). Each edge\'s strain is kept, so a later fold, or folding back to flat, starts from the flat sheet. Panels of five sides or more stay rigid. Needs straight-sided panels, without bend (not-flexible). With a material, the plates keep apart, slipping too.'),
     grain: z
         .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
         .optional()

@@ -87,8 +87,8 @@ export interface FlexFoldOptions {
     readonly blocked?: (positions: Float64Array) => boolean;
     /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
     readonly blockedMark?: () => () => void;
-    /** Let panels that meet slip along each other rather than stop there ({@link SlipContact}); `blocked` still refuses a step through. */
-    readonly slip?: boolean;
+    /** Let panels that meet slip along each other rather than stop there ({@link SlipContact}); `blocked` still refuses a step through. A thick sheet's plate extent `[lo, hi]` keeps its plates apart. */
+    readonly slip?: boolean | readonly [number, number];
 }
 
 const DEFAULT_MAX_STEP = (2 * Math.PI) / 180;
@@ -238,7 +238,7 @@ export class FlexFoldSolver {
         this.maxStep = options.maxStep ?? DEFAULT_MAX_STEP;
         this.blocked = options.blocked;
         this.blockedMark = options.blockedMark;
-        this.slip = options.slip ? new SlipContact(sheet) : null;
+        this.slip = options.slip ? new SlipContact(sheet, options.slip === true ? undefined : options.slip) : null;
         this.scale = sheet.scale;
         const nv = sheet.vertexIds.length;
         this.x = Float64Array.from(sheet.positions);
