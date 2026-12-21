@@ -10,6 +10,7 @@ import type { HeldCurve } from '../half-edge/CylinderHold';
 import { analyzePlacementInvariants, type VertexMoveInvariantOutcome } from '../half-edge/analyzeVertexMoveInvariants';
 import { displaceVertices, placeVertices } from './VertexPlacement';
 import { VerbOperandError } from './VerbCore';
+import { say } from '../messages/say';
 
 /**
  * The mesh a plain Move of `vertices` by `localDelta` makes, built on a
@@ -88,12 +89,8 @@ export interface TwistCurvedOption {
  * having no dialog to ask with.
  * @internal
  */
-export function invariantRefusal(name: string, outcome: VertexMoveInvariantOutcome): VerbOperandError {
-    return new VerbOperandError(
-        `${name} refused. ${outcome.title}. The app asks before breaking a curved face; this verb does not break one `
-        + '(`twistCurved` lets a curved wall twist).',
-        'face-kind-invariant',
-    );
+export function invariantRefusal(outcome: VertexMoveInvariantOutcome): VerbOperandError {
+    return new VerbOperandError(say('face-kind-invariant'), undefined, outcome.title);
 }
 
 /**
@@ -101,7 +98,7 @@ export function invariantRefusal(name: string, outcome: VertexMoveInvariantOutco
  * (at its state before the edit) would twist a developable curved wall.
  * @internal
  */
-export function refusePlacementTwist(name: string, mesh: HalfEdgeMesh, spec: PlacementSpec): void {
+export function refusePlacementTwist(mesh: HalfEdgeMesh, spec: PlacementSpec): void {
     const outcome = placementInvariantOutcome(mesh, spec);
-    if (outcome) throw invariantRefusal(name, outcome);
+    if (outcome) throw invariantRefusal(outcome);
 }

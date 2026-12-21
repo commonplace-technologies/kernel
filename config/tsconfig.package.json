@@ -1,0 +1,25 @@
+// The compiler options every package's own tsconfig.json extends
+// (packages/<name>/tsconfig.json, plan 132 W8). Each package is a
+// TypeScript project of its own: `tsc -b config/tsconfig.packages.json`
+// type-checks them in order, each against the declarations of the packages
+// it references, so a package that reaches into another's files by a
+// relative path fails. ES2022 and no ambient types: a package must not lean
+// on the DOM, Node or a bundler; the kernel declares the few host globals it
+// uses itself (packages/kernel/src/kernel/host-globals.d.ts).
+//
+// Vite and Vitest read a source file's nearest tsconfig.json for how to
+// compile it, so these options are also the packages' builds' and tests'.
+// Class fields are assigned in the constructor, as the packages have always
+// been built and tested.
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "useDefineForClassFields": false,
+    "types": [],
+    "composite": true,
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true
+  }
+}

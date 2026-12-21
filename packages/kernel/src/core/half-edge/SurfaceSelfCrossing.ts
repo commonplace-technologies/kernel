@@ -153,7 +153,12 @@ function span(P: Float64Array, i: number, d: number[], dir: number[]): [number, 
     return ts.length < 2 ? [0, -1] : [Math.min(...ts), Math.max(...ts)];
 }
 
-function trianglesCross(P: Float64Array, i: number, j: number, band: number): boolean {
+/**
+ * Whether triangles `i` and `j` of `P` (nine numbers a triangle) pass
+ * through each other deeper than `band` (see {@link surfaceCrossesItself}).
+ * @internal
+ */
+export function trianglesCross(P: Float64Array, i: number, j: number, band: number): boolean {
     const ni = unitNormal(P, i), nj = unitNormal(P, j);
     if (!ni || !nj) return false;
     const dj = distances(P, ni, i, j);

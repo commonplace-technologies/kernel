@@ -115,7 +115,7 @@ function maxDepth(length: number, angleDeg: number): number {
 }
 
 /**
- * Place flaps on the straight seams of `pattern`.
+ * Place flaps on the seams of `pattern`, straight and curved.
  * @internal
  */
 export function placeFlaps(
@@ -190,7 +190,7 @@ function tryFlap(
     const path = seam.run ? runPath(pattern, seam.run[s]) : piece.edges[side.edge].path;
     if (!(depth > 0) || path.length < 2) return null;
     const own = shapes[side.island][side.piece];
-    const runs = seam.straight ? [[path[0], path[path.length - 1]] as [Point2, Point2]] : tabRuns(path, depth);
+    const runs: TabRun[] = seam.straight ? [straightRun(path[0], path[path.length - 1])] : tabRuns(path, depth);
     if (runs.length === 0) return null;
     const tan = Math.tan((angleDeg * Math.PI) / 180);
     if (seam.run) return runFlap(seam, side, path, runs, depth, tan, own, shapes[side.island], flapsOf[side.island]);
@@ -198,12 +198,12 @@ function tryFlap(
         const tabs: [Point2, Point2, Point2, Point2][] = [];
         const placed: FlatPiece[] = [];
         let fits = true;
-        for (const [p, q] of runs) {
-            const tab = tabOn(p, q, depth * f, tan, own);
+        for (const run of runs) {
+            const tab = tabOn(run, depth * f, tan, own);
             if (!tab) { fits = false; break; }
             const shape = shapeOf([tab]);
-            const eps = hypot2(q[0] - p[0], q[1] - p[1]) * OVERLAP_REL;
-            const crosses = shapes[side.island].some((x) => piecesOverlap(shape, x, eps))
+            const eps = runEps(run);
+            const crosses = shapes[side.island].some((x) => piecesOverlap(shape, x, x === own ? ownEps(run) : eps))
                 || flapsOf[side.island].some((x) => piecesOverlap(shape, x, eps))
                 || placed.some((x) => piecesOverlap(shape, x, eps));
             if (crosses) { fits = false; break; }
@@ -226,7 +226,7 @@ function runFlap(
     seam: PaperSeam,
     side: EdgeRef,
     path: readonly Point2[],
-    runs: readonly [Point2, Point2][],
+    runs: readonly TabRun[],
     depth: number,
     tan: number,
     own: FlatPiece,
@@ -239,14 +239,14 @@ function runFlap(
     let shrunk = false;
     let total = 0;
     for (let i = 1; i < path.length; i++) total += hypot2(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
-    runs.forEach(([p, q], k) => {
+    runs.forEach((run, k) => {
         const before = tabs.length;
-        const eps = hypot2(q[0] - p[0], q[1] - p[1]) * OVERLAP_REL;
+        const eps = runEps(run);
         for (const f of SHRINK) {
-            const tab = tabOn(p, q, depth * f, tan, own);
+            const tab = tabOn(run, depth * f, tan, own);
             if (!tab) break;
             const shape = shapeOf([tab]);
-            if ([...island, ...flaps, ...placed].some((x) => piecesOverlap(shape, x, eps))) continue;
+            if ([...island, ...flaps, ...placed].some((x) => piecesOverlap(shape, x, x === own ? ownEps(run) : eps))) continue;
             tabs.push(tab);
             placed.push(shape);
             shrunk ||= f < 1;
@@ -277,20 +277,53 @@ function subPath(path: readonly Point2[], s0: number, s1: number): Point2[] {
 }
 
 /**
- * One tab on the chord `a`–`b`, on the side away from the piece `own`:
+ * One run of a seam that carries a tab: its ends `a` and `b` on the
+ * developed curve, the curve's point halfway along it (`mid`), and `sag`,
+ * how far the curve strays from the chord `a`–`b`.
+ */
+interface TabRun {
+    a: Point2;
+    b: Point2;
+    mid: Point2;
+    sag: number;
+}
+
+function straightRun(a: Point2, b: Point2): TabRun {
+    return { a, b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], sag: 0 };
+}
+
+/** Touching closer than this is not crossing. */
+function runEps(run: TabRun): number {
+    return hypot2(run.b[0] - run.a[0], run.b[1] - run.a[1]) * OVERLAP_REL;
+}
+
+/**
+ * The same against the tab's own piece: a tab on a curve bulging out of
+ * its piece has its chord inside the piece by the curve's sag, which is
+ * the piece's own paper the tab folds along, not a crossing.
+ */
+function ownEps(run: TabRun): number {
+    const eps = runEps(run);
+    return run.sag > 0 ? run.sag * (1 + OWN_SAG_SLACK) + eps : eps;
+}
+
+/**
+ * One tab on the chord of `run`, on the side away from the piece `own`:
  * its base the chord, its depth at most `depth` (less when the chamfers
  * would meet), its ends chamfered by the angle whose tangent is `tan`.
  */
-function tabOn(pa: Point2, pb: Point2, depth: number, tan: number, own: FlatPiece): [Point2, Point2, Point2, Point2] | null {
-    const a = new Vector2(pa[0], pa[1]);
-    const b = new Vector2(pb[0], pb[1]);
+function tabOn(run: TabRun, depth: number, tan: number, own: FlatPiece): [Point2, Point2, Point2, Point2] | null {
+    const a = new Vector2(run.a[0], run.a[1]);
+    const b = new Vector2(run.b[0], run.b[1]);
     const length = a.distanceTo(b);
     if (!(length > 0) || !(depth > 0)) return null;
     const t = new Vector2().subVectors(b, a).divideScalar(length);
-    // Outward: the side of the chord the piece is not on.
-    const mid = new Vector2().addVectors(a, b).multiplyScalar(0.5);
+    // Outward: the side of the curve the piece is not on, probed from the
+    // curve's own midpoint (the chord's lies inside the piece where the
+    // curve bulges out).
+    const mid = new Vector2(run.mid[0], run.mid[1]);
     let n = new Vector2(-t.y, t.x);
-    const probe = mid.clone().addScaledVector(n, length * PROBE_REL);
+    const probe = mid.clone().addScaledVector(n, Math.max(length * PROBE_REL, run.sag * 2));
     if (pieceContains(own, probe) && boundaryDistance(own, probe) > 0) n = n.negate();
     const d = Math.min(depth, maxDepth(length, Math.atan(tan) * 180 / Math.PI));
     const inset = d / tan;
@@ -306,7 +339,7 @@ function tabOn(pa: Point2, pb: Point2, depth: number, tan: number, own: FlatPiec
  * depth; each run is given by its ends, which lie on the curve.
  * @internal
  */
-export function tabRuns(path: readonly Point2[], depth: number): [Point2, Point2][] {
+export function tabRuns(path: readonly Point2[], depth: number): TabRun[] {
     const cum = [0];
     for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + hypot2(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
     const total = cum[cum.length - 1];
@@ -337,11 +370,16 @@ export function tabRuns(path: readonly Point2[], depth: number): [Point2, Point2
         for (let k = 0; k < n && ok; k++) ok = sag((total * k) / n, (total * (k + 1)) / n) <= TAB_SAG * depth;
         if (ok) break;
     }
-    return Array.from({ length: n }, (_, k) => [at((total * k) / n), at((total * (k + 1)) / n)] as [Point2, Point2]);
+    return Array.from({ length: n }, (_, k): TabRun => {
+        const s0 = (total * k) / n, s1 = (total * (k + 1)) / n;
+        return { a: at(s0), b: at(s1), mid: at((s0 + s1) / 2), sag: sag(s0, s1) };
+    });
 }
 
 /** A curved flap's tab is at most this many flap depths long. */
 const TAB_LENGTH = 3;
+/** How much past the curve's sag a tab's chord may lie inside its own piece. */
+const OWN_SAG_SLACK = 0.05;
 /** The most tabs one curved seam is cut into. */
 const MAX_TABS = 256;
 /** A curved flap's tab strays from its curve by at most this fraction of a flap depth. */

@@ -21,6 +21,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { aliasHoldRatio } from './CarrierAliases';
 import { carrierBand } from './CarrierSync';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 
 /** One plane a vertex must lie on: `n · p = d`. */
 interface Constraint { readonly root: string; readonly n: Vector3; readonly d: number }
@@ -131,21 +132,64 @@ export function snapAliasedFaces(mesh: HalfEdgeMesh): number {
     // An end of a curved edge stays too, whatever face it is on: the curve would be left off it.
     for (const h of mesh.halfEdges.values()) if (h.curve && h.curve.type !== 'line') { planesAt.delete(h.vertex); if (h.twin) planesAt.delete(h.twin.vertex); }
     const shortest = shortestEdges(mesh, planesAt);
-    const moved = new Set<Vertex>();
-    let farthest = 0;
+    const moves = new Map<Vertex, Vector3>();
     for (const [v, cs] of planesAt) {
         if (cs.length > 3) continue;
         const delta = leastMove(v.position, cs);
         if (!delta) continue;
         const len = delta.length();
         if (len <= still || len > release || len * CRUSH_RATIO >= (shortest.get(v) ?? Infinity)) continue;
-        v.position = v.position.clone().add(delta);
-        moved.add(v);
-        farthest = Math.max(farthest, len);
+        moves.set(v, delta);
     }
-    if (moved.size === 0) return 0;
-    reindex(mesh, moved);
+    holdFacesTheMovesWouldTwist(mesh, moves);
+    let farthest = 0;
+    for (const [v, delta] of moves) {
+        v.position = v.position.clone().add(delta);
+        farthest = Math.max(farthest, delta.length());
+    }
+    if (moves.size === 0) return 0;
+    reindex(mesh, new Set(moves.keys()));
     return farthest;
+}
+
+/**
+ * Drop from `moves` every move of a face's corners that would leave a
+ * flat face off flat: a face whose corners lie in one plane keeps them
+ * there, all moved or none. A corner held where it is (by the crush
+ * ratio, at a curved edge's end, or past the release band) while its
+ * face's other corners went onto the class plane twisted the face by the
+ * move, a weld's width over the face's length: a box side a push left a
+ * millionth off its neighbor's plane, three corners snapped onto that
+ * plane and the fourth held by the millionth-long edge at it, became a
+ * twisted quad, no longer paper (fuzz hunt e74f40cac1 and b5f862225b). A
+ * face a hold leaves partly moved is read again, until none is.
+ */
+function holdFacesTheMovesWouldTwist(mesh: HalfEdgeMesh, moves: Map<Vertex, Vector3>): void {
+    const around = new Map<Vertex, Face[]>();
+    for (const f of mesh.faces.values()) {
+        for (const h of faceHalfEdges(mesh, f)) {
+            if (!moves.has(h.vertex)) continue;
+            const list = around.get(h.vertex) ?? [];
+            if (!list.includes(f)) list.push(f);
+            around.set(h.vertex, list);
+        }
+    }
+    let changed = true;
+    while (changed) {
+        changed = false;
+        for (const [v, faces] of around) {
+            if (!moves.has(v)) continue;
+            for (const f of faces) {
+                const corners = [...new Set(faceHalfEdges(mesh, f).map((h) => h.vertex))];
+                const now = corners.map((c) => c.position);
+                if (!cornersEffectivelyPlanar(now)) continue;
+                const after = corners.map((c) => { const d = moves.get(c); return d ? c.position.clone().add(d) : c.position; });
+                if (cornersEffectivelyPlanar(after)) continue;
+                for (const c of corners) moves.delete(c);
+                changed = true;
+            }
+        }
+    }
 }
 
 /**

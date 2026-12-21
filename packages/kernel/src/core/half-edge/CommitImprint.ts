@@ -35,13 +35,16 @@
  * a pair whose bounds meet is solved. Two subject faces are not imprinted
  * against each other (they moved together, so they cross now only where
  * they crossed before), and neither are two faces that share a vertex
- * (they meet there already) in the K3 / K7 pass, unless two flat faces
- * sharing one vertex each reach across the other's plane (a fin on a
- * box's upright leaning in through the top face): they cross along a
- * line from that vertex, and are solved. Otherwise two such faces are met
- * only where an edge of one lies across the other (above). A sheet closed
- * on a solid's edge counts as sharing that edge's ends (it stands for a
- * fin attached there, ADR-110 ruling 8).
+ * (they meet there already) in the K3 / K7 pass, unless they meet past
+ * it (`SharedVertexMeet.ts`): two flat faces sharing one vertex that each
+ * reach across the other's plane (a fin on a box's upright leaning in
+ * through the top face), or two of one plane covering a common area at
+ * it (a box made on a sheet, one of its corners on the sheet's outline).
+ * Otherwise two such faces are met only where an edge of one lies across
+ * the other (above). A piece of a face the result cut that lies on a
+ * solid's face is joined to it in step 3, as a piece drawn there is. A
+ * sheet closed on a solid's edge counts as sharing that edge's ends (it
+ * stands for a fin attached there, ADR-110 ruling 8).
  *
  * Nothing here refuses the operation. A cut that cannot be made is a
  * {@link CommitImprintNote} with the imprint's own sentence (plan §8), and
@@ -58,7 +61,7 @@ import { faceBounds, facesNear, meet, padFor } from './CommitImprintFaceGrid';
 import type { Box3 } from '../math/CurveSurfaceSolve';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { activeWeldTolerance } from './Cutter';
-import { cornersMeet, edgeTube } from './TouchBand';
+import { cornersMeet, edgeTube, joinScale } from './TouchBand';
 import { edgeStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { IntersectAndImprintRejection, imprint, imprintWirePierces, intersectAndImprint, type IntersectAndImprintResult } from './Imprint';
@@ -71,6 +74,7 @@ import { faceSize, loopEdges, loopPoints, outlineDistance, segmentDistance } fro
 import { nestSheetGroup } from './SheetGroupNest';
 import { copyCandidates, faceMeasures, metPairs, shellLabels } from './CommitImprintMemo';
 import { standsInside } from './StandsInside';
+import { meetPastSharedVertex } from './SharedVertexMeet';
 import { writeRingFromThreading } from './VertexRing';
 import { weldCrossingWires } from './SharedLines';
 import { recordSheetAttachments } from './SheetOnSharedEdge';
@@ -253,55 +257,6 @@ function vertexIdsOf(mesh: HalfEdgeMesh, f: Face): Set<string> {
     return out;
 }
 
-/** Whether two faces meet at a vertex already (see {@link vertexIdsOf}). */
-function shareAVertex(a: Set<string>, b: Set<string>): boolean {
-    for (const id of a) if (b.has(id)) return true;
-    return false;
-}
-
-/**
- * Do the flat faces `a` and `b`, which share exactly one vertex, cross
- * past it: each has outline points strictly on both sides of the other's
- * plane? Their planes then meet along a line from the shared vertex that
- * both faces reach across (a fin on a box's upright leaning in through
- * the top face, plan 110 §4.3), so the pair is solved like any other and
- * the imprint keeps the part of the crossing that is more than the
- * vertex. The prefilter is the planes alone: two faces of a solid that
- * share a corner lie each on one side of the other, and two that share
- * an edge share two vertices, so neither is solved. A curved face is not
- * tried.
- */
-function crossesPastSharedVertex(
-    mesh: HalfEdgeMesh, a: Face, b: Face, av: Set<string>, bv: Set<string>,
-): boolean {
-    let shared = 0;
-    for (const id of av) if (bv.has(id) && ++shared > 1) return false;
-    if (shared !== 1) return false;
-    const na = flatFaceNormal(mesh, a);
-    const nb = flatFaceNormal(mesh, b);
-    if (!na || !nb || na.clone().cross(nb).length() <= TOLERANCES.sinThetaDegeneracy) return false;
-    const straddles = (f: Face, host: Face, n: Vector3): boolean => {
-        const o = mesh.getFaceVertices(host)[0]?.position;
-        if (!o) return false;
-        const tol = activeWeldTolerance() * Math.max(1, faceSize(mesh, f), faceSize(mesh, host));
-        let above = false, below = false;
-        for (const h0 of [f.outerLoop, ...f.innerLoops]) {
-            if (!h0) continue;
-            const loop: HalfEdge[] = [];
-            let h: HalfEdge | null = h0;
-            do { loop.push(h!); h = h!.next; } while (h && h !== h0 && loop.length <= mesh.halfEdges.size);
-            for (const p of loopPoints(mesh, loop)) {
-                const d = p.clone().sub(o).dot(n);
-                if (d > tol) above = true;
-                else if (d < -tol) below = true;
-                if (above && below) return true;
-            }
-        }
-        return false;
-    };
-    return straddles(a, b, nb) && straddles(b, a, na);
-}
-
 /** The pairs whose bounds meet. With `first`, stop at the first one found. */
 function findPairs(mesh: HalfEdgeMesh, r: Resolved, first: boolean): Pairs {
     const out: Pairs = { wireFaces: [], faceWires: [], faceFaces: false };
@@ -372,7 +327,7 @@ function findPairs(mesh: HalfEdgeMesh, r: Resolved, first: boolean): Pairs {
             const ob = boundsOf(o);
             if (!ob || !meet(sb, ob, padFor(sb, ob))) continue;
             const ov = vertexIdsOf(mesh, o);
-            if (shareAVertex(sv, ov) && !crossesPastSharedVertex(mesh, s, o, sv, ov)) continue;
+            if (!meetPastSharedVertex(mesh, s, o, sv, ov)) continue;
             out.faceFaces = true;
             return out;
         }
@@ -459,6 +414,10 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
     // inside a face when it is cut may divide it once later cuts close a
     // ring round it (a sheet through a box).
     const crossings: IntersectAndImprintResult[] = [];
+    // The pieces of the faces they cut, for step 3: a sheet the operation's
+    // result covers part of (a box made on it) leaves its piece under the
+    // result lying on a solid's face, as a sheet drawn there would.
+    const lying = new Set<Face>();
     const { boxOf, normalOf, changed } = faceMeasures(mesh, faceBounds);
     for (let guard = 0; queue.length > 0 && guard < 10_000; guard++) {
         const s = queue.shift()!;
@@ -473,7 +432,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
             const ob = boxOf(o);
             if (!ob || !meet(sb, ob, padFor(sb, ob))) continue;
             const ov = vertexIdsOf(mesh, o);
-            if (shareAVertex(sv, ov) && !crossesPastSharedVertex(mesh, s, o, sv, ov)) continue;
+            if (!meetPastSharedVertex(mesh, s, o, sv, ov)) continue;
             markMet(s, o);
             // A sheet lying inside a flat face of its plane, its outline
             // crossing nothing, is that face's hole: its own edges bound
@@ -510,7 +469,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
                 const oPieces = live(res.cut.find((c) => c.faceId === o.id)?.pieces ?? [o]);
                 for (const c of res.cut) cut.add(c.faceId);
                 // Every piece of one has met every piece of the other.
-                for (const sp of sPieces) for (const op of oPieces) markMet(sp, op);
+                for (const sp of sPieces) for (const op of oPieces) { markMet(sp, op); lying.add(op); }
                 // `s` divided (not only given a wire lying in it): its pieces
                 // go in the queue, each to meet the faces it has not met.
                 const divided = sPieces.length > 1;
@@ -536,7 +495,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
     //    The disc goes; each of its edges is then the edge of the face
     //    around it (the flange's hole), joined onto the solid's edge as a
     //    new use. So are copies in a shell it joined two into (`ShellCopies`).
-    const joined = joinFacesLyingOnSolidFaces(mesh, [...subjectFaces, ...facesWithCopyInShell(mesh, subjectFaces, activeWeldTolerance())], closed);
+    const joined = joinFacesLyingOnSolidFaces(mesh, [...subjectFaces, ...lying, ...facesWithCopyInShell(mesh, subjectFaces, activeWeldTolerance())], closed);
     if (joined.removed > 0) {
         report.joinedFaces = joined.removed;
         report.notes = report.notes.filter((n) => !joined.ids.has(n.faceId));
@@ -717,7 +676,7 @@ function planSheetEdgeLandings(
                 if (!g?.twin || g.curve.type !== 'line' || !g.face || !g.twin.face || g.face === g.twin.face) continue;
                 if (g.face === s || g.twin.face === s || g === c || g === c.twin) continue;
                 const a = g.twin.vertex.position, b = g.vertex.position;
-                const band = Math.max(tol, TOLERANCES.radialJoinRel * Math.max(1, a.length(), b.length(), a.distanceTo(b)));
+                const band = Math.max(tol, TOLERANCES.radialJoinRel * joinScale(a.distanceTo(b), a, b));
                 if (segmentDistance(p, a, b) <= band && segmentDistance(q, a, b) <= band) { along = g; break; }
             }
             if (along) {
@@ -777,7 +736,7 @@ function landSheetEdges(
             const g = l.arc;
             if (mesh.halfEdges.get(g.id) !== g || !g.face || !g.twin?.face) continue;
             const ca = c.curve as ArcCurve;
-            const tol = Math.max(activeWeldTolerance(), TOLERANCES.radialJoinRel * Math.max(1, ca.center.length(), ca.radius));
+            const tol = Math.max(activeWeldTolerance(), TOLERANCES.radialJoinRel * joinScale(ca.radius, ca.center));
             if (ops.joinOverlap(mesh, g, c, tol)) joined++;
             continue;
         }

@@ -50,7 +50,8 @@ export class Matrix3 {
      * in row-major order. If no arguments are provided, the constructor
      * initializes the matrix as an identity matrix.
      *
-     * @param n11..n33 - The matrix elements, in row-major order.
+     * The nine arguments, `n11` to `n33`, are the matrix elements in
+     * row-major order.
      */
 
     constructor(n11?: number, n12?: number, n13?: number, n21?: number, n22?: number, n23?: number, n31?: number, n32?: number, n33?: number) {
@@ -81,7 +82,9 @@ export class Matrix3 {
      * Sets the elements of the matrix.The arguments are supposed to be
      * in row-major order.
      *
-     * @param n11..n33 - The matrix elements, in row-major order.
+     * The nine arguments, `n11` to `n33`, are the matrix elements in
+     * row-major order.
+     *
      * @return A reference to this matrix.
      */
 
@@ -388,11 +391,17 @@ export class Matrix3 {
     /**
      * Sets this matrix as a 2D translation transform.
      *
-     * @param x - The amount to translate in the X axis or alternatively a translation vector.
-     * @param y - The amount to translate in the Y axis.
+     * @param v - The translation vector.
      * @return A reference to this matrix.
      */
     makeTranslation(v: Vector2Like): this;
+    /**
+     * Sets this matrix as a 2D translation transform by the given amounts.
+     *
+     * @param x - The amount to translate in the X axis.
+     * @param y - The amount to translate in the Y axis.
+     * @return A reference to this matrix.
+     */
     makeTranslation(x: number, y: number): this;
 
     makeTranslation(x: number | Vector2Like, y?: number): this {
@@ -466,14 +475,18 @@ export class Matrix3 {
     }
 
     /**
-     * Writes the elements of this matrix to the given array. If no array is provided,
-     * the method returns a new instance.
+     * Writes the elements of this matrix to a new array.
      *
-     * @param [array=[]] - The target array holding the matrix elements in column-major order.
-     * @param [offset=0] - Index of the first element in the array.
      * @return The matrix elements in column-major order.
      */
     toArray(): Matrix3Tuple;
+    /**
+     * Writes the elements of this matrix to the given array.
+     *
+     * @param array - The target array holding the matrix elements in column-major order.
+     * @param offset - Index of the first element in the array (0 by default).
+     * @return The array, holding the matrix elements in column-major order.
+     */
     toArray<TArray extends ArrayLike<number>>(array: TArray, offset?: number): TArray;
     toArray(array: {
         [index: number]: number;

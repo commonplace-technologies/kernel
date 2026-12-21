@@ -37,6 +37,7 @@ import type { TopologyEdit, EditAnalysis } from '../FaceKindInvariantPolicy';
 import { hasRails } from '../FaceSurface';
 import { TOLERANCES } from '../../math/KernelTolerances';
 import { edgeOf, edgeStoresRadialRing } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /** Every loop head of `face` (outer, then inner). */
 function loopHeads(face: Face): HalfEdge[] {
@@ -89,19 +90,18 @@ function rejectLift(detail: string, magnitude?: number): EditAnalysis {
             detail,
         }],
         permitted: 'reject',
-        userExplanation:
-            'This would lift a pane off the curved wall it lies on. Redraw the pane instead of moving its corners.',
+        userExplanation: sentences(say('face-kind.pane-lift')),
     };
 }
 
 function analyzeMerge(face: Face, edge: HalfEdge): EditAnalysis {
-    if (face.surface.kind !== 'host-patch') return permit('Host-patch policy invoked on another kind; permitted as a defensive default.');
+    if (face.surface.kind !== 'host-patch') return permit(/* internal */ 'Host-patch policy invoked on another kind; permitted as a defensive default.');
     // ADR-110 Q3 — an edge another face stands on holds it.
     if (edgeStoresRadialRing(edge)) {
-        return { resultKind: face.surface.kind, brokenInvariants: [], permitted: 'reject', userExplanation: 'Another face stands on this edge; the faces either side are not merged while it is there.' };
+        return { resultKind: face.surface.kind, brokenInvariants: [], permitted: 'reject', userExplanation: sentences(say('face-kind.merge-held')) };
     }
     const other = edge.face === face ? edge.twin?.face : edge.face;
-    if (!other) return permit('No face across the edge; nothing to merge into.');
+    if (!other) return permit(/* internal */ 'No face across the edge; nothing to merge into.');
     if (other.id === face.surface.hostFaceId && hasRails(other.surface)) {
         return {
             resultKind: other.surface.kind,
@@ -115,17 +115,17 @@ function analyzeMerge(face: Face, edge: HalfEdge): EditAnalysis {
         other.surface.hostFaceId === face.surface.hostFaceId &&
         other.surface.offset === face.surface.offset
     ) {
-        return permit('Both patches lie on the same wall; the merged face is still a patch on it.');
+        return permit(/* internal */ 'Both patches lie on the same wall; the merged face is still a patch on it.');
     }
     return {
         resultKind: 'host-patch',
         brokenInvariants: [{
             invariant: 'host-surface-incidence',
             severity: 'error',
-            detail: 'The neighbor lies on a different surface; the merged face would straddle two surfaces.',
+            detail: /* internal */ 'The neighbor lies on a different surface; the merged face would straddle two surfaces.',
         }],
         permitted: 'reject',
-        userExplanation: 'A pane can only merge with its own wall or another pane on the same wall.',
+        userExplanation: sentences(say('face-kind.pane-merge')),
     };
 }
 
@@ -139,46 +139,46 @@ export function analyzeHostPatchEdit(face: Face, edit: TopologyEdit, mesh: HalfE
     switch (edit.kind) {
         case 'translate-vertex':
             if (!vertexOnPatch(face, edit.vertex, mesh)) {
-                return permit('Vertex is not on this pane; the pane is unaffected.');
+                return permit(/* internal */ 'Vertex is not on this pane; the pane is unaffected.');
             }
-            if (edit.delta.length() <= ZERO) return permit('Zero move; the pane stays on its wall.');
-            return rejectLift('A pane vertex is pinned to its wall at the (u, v) its trims name.', edit.delta.length());
+            if (edit.delta.length() <= ZERO) return permit(/* internal */ 'Zero move; the pane stays on its wall.');
+            return rejectLift(/* internal */ 'A pane vertex is pinned to its wall at the (u, v) its trims name.', edit.delta.length());
         case 'translate-edge':
             if (!edgeOnPatch(face, edit.edge, mesh)) {
-                return permit('Edge is not on this pane; the pane is unaffected.');
+                return permit(/* internal */ 'Edge is not on this pane; the pane is unaffected.');
             }
-            if (edit.delta.length() <= ZERO) return permit('Zero move; the pane stays on its wall.');
-            return rejectLift('A pane edge lies on its wall; translating it lifts it off.', edit.delta.length());
+            if (edit.delta.length() <= ZERO) return permit(/* internal */ 'Zero move; the pane stays on its wall.');
+            return rejectLift(/* internal */ 'A pane edge lies on its wall; translating it lifts it off.', edit.delta.length());
         case 'translate-face':
-            if (edit.delta.length() <= ZERO) return permit('Zero move; the pane stays on its wall.');
-            return rejectLift('Translating a pane alone lifts it off its wall.', edit.delta.length());
+            if (edit.delta.length() <= ZERO) return permit(/* internal */ 'Zero move; the pane stays on its wall.');
+            return rejectLift(/* internal */ 'Translating a pane alone lifts it off its wall.', edit.delta.length());
         case 'rotate-face':
-            if (Math.abs(edit.angle) <= ZERO) return permit('Zero rotation; the pane stays on its wall.');
-            return rejectLift('Rotating a pane alone lifts it off its wall.', Math.abs(edit.angle));
+            if (Math.abs(edit.angle) <= ZERO) return permit(/* internal */ 'Zero rotation; the pane stays on its wall.');
+            return rejectLift(/* internal */ 'Rotating a pane alone lifts it off its wall.', Math.abs(edit.angle));
         case 'split-face-by-loop':
-            return permit('A nested opening or decal names the same wall; both faces stay patches on it.');
+            return permit(/* internal */ 'A nested opening or decal names the same wall; both faces stay patches on it.');
         case 'split-face-by-edge':
             return {
                 resultKind: 'host-patch',
                 brokenInvariants: [{
                     invariant: 'boundary-edge-curve-consistency',
                     severity: 'warning',
-                    detail: 'The new edge is straight; unless it is a ruling of the wall it must be re-tagged as a surface trim.',
+                    detail: /* internal */ 'The new edge is straight; unless it is a ruling of the wall it must be re-tagged as a surface trim.',
                 }],
                 permitted: 'confirm',
-                userExplanation: 'Splitting a pane needs the new edge to follow the curved wall.',
+                userExplanation: sentences(say('face-kind.pane-split')),
             };
         case 'merge-faces-across-edge':
             return analyzeMerge(face, edit.edge);
         case 'delete-edge':
-            return permit('Deleting an edge retracts or heals the pane; the validator re-checks it on the result.');
+            return permit(/* internal */ 'Deleting an edge retracts or heals the pane; the validator re-checks it on the result.');
         case 'collapse-edge':
-            if (!edgeOnPatch(face, edit.edge, mesh)) return permit('Edge is not on this pane; the pane is unaffected.');
-            return rejectLift('Collapsing a pane edge moves its vertices to the midpoint, off the wall.');
+            if (!edgeOnPatch(face, edit.edge, mesh)) return permit(/* internal */ 'Edge is not on this pane; the pane is unaffected.');
+            return rejectLift(/* internal */ 'Collapsing a pane edge moves its vertices to the midpoint, off the wall.');
         default: {
             const exhaustive: never = edit;
             void exhaustive;
-            return permit('Unknown edit; permitted as a defensive default.');
+            return permit(/* internal */ 'Unknown edit; permitted as a defensive default.');
         }
     }
 }

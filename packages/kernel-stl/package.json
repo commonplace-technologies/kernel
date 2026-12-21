@@ -1,0 +1,46 @@
+{
+  "name": "@commonplace-technologies/kernel-stl",
+  "version": "0.2.0-pre.0",
+  "description": "STL import and export for @commonplace-technologies/kernel: meshes read into solids with exact planes, cylinders, cones, spheres and tori fitted to their triangles, and bodies written as triangles.",
+  "keywords": [
+    "STL",
+    "mesh",
+    "surface fitting",
+    "paper surfaces"
+  ],
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/commonplace-technologies/kernel.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "**/*.js",
+    "types/**/*.d.ts",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "types": "./types/index.d.ts",
+  "peerDependencies": {
+    "@commonplace-technologies/kernel": "0.2.0-pre.0"
+  },
+  "dependencies": {
+    "earcut": "3.0.2"
+  }
+}

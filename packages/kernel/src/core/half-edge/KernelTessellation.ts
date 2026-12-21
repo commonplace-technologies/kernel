@@ -39,7 +39,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import type { Model } from '../Model';
 import { meshOrNull } from './ModelTable';
-import { hostPatchImplOrNull, loadHostPatchImpl, meshNeedsGridFill, type HostPatchViewportFill } from './HostPatchCore';
+import { hostPatchImplOrNull, loadHostPatchImpl, type HostPatchViewportFill } from './HostPatchCore';
 import { editLane, editLaneOpsLoaded } from './EditLane';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { edgeOf } from './RadialRingCore';
@@ -62,6 +62,7 @@ import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { OWN_SIZE_DEVIATION, displayDeviationRule, quantizedLinear, type ChordDeviation } from './RenderDeviation';
 import { withDeprecatedNames } from '../deprecatedNames';
+import { forgetKeptDrawings } from './SamplerTape';
 
 /**
  * What a frame is drawn with.
@@ -359,6 +360,19 @@ const toF64 = (pts: readonly Vector3[]): Float64Array => {
     return out;
 };
 
+const fillTokens = new WeakMap<object, number>();
+
+/** A fill that hands back every drawing it did. */
+const NOTHING_CHANGED = { faces: new Set<string>(), rims: new Set<string>() } as const;
+let nextFillToken = 1;
+/** A drawing's token: the same while it is the same object; 0 for none. */
+function fillTokenOf(drawing: object | undefined): number {
+    if (!drawing) return 0;
+    let t = fillTokens.get(drawing);
+    if (t === undefined) fillTokens.set(drawing, (t = nextFillToken++));
+    return t;
+}
+
 /**
  * What one frame reads and how it emits one entity: what the incremental
  * frame (`TessellationCache.ts`) is handed.
@@ -368,8 +382,17 @@ export interface FrameSource {
     readonly mesh: HalfEdgeMesh;
     readonly options: TessellationOptions;
     readonly fill: HostPatchViewportFill | null;
-    /** Which build of {@link fill} this is: the same number while the fill is kept unchanged. */
-    readonly fillGeneration: number;
+    /**
+     * Which drawing of one face (`'face'`) or rim (`'rim'`) in {@link fill}
+     * this is: the same number while the fill hands back the same one,
+     * across rebuilds of the fill that left it as it was.
+     */
+    readonly fillToken: (kind: 'face' | 'rim', id: string) => number;
+    /**
+     * The face and rim ids whose drawing in {@link fill} differs from the
+     * last frame's fill (`null`: not known, or no fill).
+     */
+    readonly fillChanged: { faces: ReadonlySet<string>; rims: ReadonlySet<string> } | null;
     /** The edges a frame draws, in model order: each edge once, with two ends (read when called). */
     readonly edges: () => readonly HalfEdge[];
     /** Some edge is smoothed (`smooth` is read). */
@@ -413,8 +436,9 @@ class HalfEdgeTessellation implements KernelTessellation {
     /** The mesh's change journal as the fill last read it. */
     #fillReader?: JournalReader;
     /** The last fill built, kept while the journal reads no write since. */
-    #fillMemo: { fill: HostPatchViewportFill | null; generation: number; evaluators: string } | null = null;
-    #fillGeneration = 0;
+    #fillMemo: { fill: HostPatchViewportFill | null; evaluators: string; deviation: ChordDeviation } | null = null;
+    /** The lazy evaluators loaded when the last fill was built. */
+    #evaluators: string | null = null;
     /** The last frame's chord rule, which the selection highlight reuses. */
     #deviation: ChordDeviation = OWN_SIZE_DEVIATION;
 
@@ -423,15 +447,19 @@ class HalfEdgeTessellation implements KernelTessellation {
     frame(options: TessellationOptions): TessellationFrame {
         const mesh = this.#mesh;
         if (!cacheImpl) void loadTessellationDigest();
-        const { fill, generation: fillGeneration } = this.resolveFill();
+        const before = this.#fill;
+        const deviation = displayDeviationRule(quantizedLinear(options.linear));
+        const fill = this.resolveFill(deviation);
         this.#fill = fill;
+        const fillChanged = fill === null ? null
+            : fill === before ? NOTHING_CHANGED
+                : fill.changed && fill.changed.from === before ? fill.changed : null;
         const hasSoft = mesh.softHalfEdges().size > 0;
         const smooth = hasSoft ? softEdgeSmoothNormals(mesh) : new Map<string, Vector3>();
-        const deviation = displayDeviationRule(quantizedLinear(options.linear));
         this.#deviation = deviation;
         const fillOpts = { isCurvatureOn: options.curvature, isFaceDebugOn: options.faceDebug, smoothNormalByFaceVertex: smooth, hostPatchFill: fill, deviation };
         const source: FrameSource = {
-            mesh, options, fill, fillGeneration, edges: () => drawnEdges(mesh), hasSoft, smooth,
+            mesh, options, fill, fillChanged, fillToken: (kind, id) => fillTokenOf(kind === 'face' ? fill?.faces.get(id) : fill?.rimPolylines.get(id)), edges: () => drawnEdges(mesh), hasSoft, smooth,
             emitEdge: (edge) => this.emitEdge(edge, fill, deviation),
             emitFace: (face) => this.emitFace(face, fillOpts),
         };
@@ -454,25 +482,34 @@ class HalfEdgeTessellation implements KernelTessellation {
      * The fill for this frame: the last one while the mesh's change journal
      * reads no write since it was built (the fill runs the tessellation core
      * over the whole mesh, seconds on a large imported part), else built
-     * afresh under a new generation. A fill waiting on a lazy evaluator is
-     * not kept.
+     * afresh, keeping each face the edit left as it was (`SamplerTape`). A
+     * fill waiting on a lazy evaluator is not kept, and a lazy evaluator
+     * loaded since forgets every face kept.
      */
-    private resolveFill(): { fill: HostPatchViewportFill | null; generation: number } {
+    private resolveFill(deviation: ChordDeviation): HostPatchViewportFill | null {
         const mesh = this.#mesh;
         const read = (this.#fillReader ??= mesh.journal.listen()).read();
         // A lazy evaluator that has loaded since can change what the core samples.
         const evaluators = [developedArcImplOrNull(), trimmedRailImplOrNull(), surfaceIntersectionImplOrNull(), hostPatchImplOrNull()]
             .map((impl) => (impl ? 1 : 0)).join('');
+        if (evaluators !== this.#evaluators) {
+            if (this.#evaluators !== null) forgetKeptDrawings();
+            this.#evaluators = evaluators;
+        }
         // Only a journaled mesh is read on the journal's word: a mesh with
         // plain maps (the journal switched off when it was built) writes
         // where no journal sees.
         const journaled = mesh.faces instanceof JournalMap && mesh.halfEdges instanceof JournalMap && mesh.vertices instanceof JournalMap;
         const memo = this.#fillMemo;
-        if (memo && journaled && memo.evaluators === evaluators && !read.untracked && read.entities.length === 0) return memo;
-        const { fill, pending } = resolveHostPatchViewportFill(mesh);
-        const built = { fill, generation: ++this.#fillGeneration, evaluators };
-        this.#fillMemo = pending ? null : built;
-        return built;
+        // The same fill for the same chord rule (a host may ask for a finer one).
+        const same = memo !== null && journaled && memo.evaluators === evaluators && memo.deviation === deviation && !read.untracked;
+        if (same && read.entities.length === 0) return memo.fill;
+        // After a fill of this tessellation's own, the writes since it: a
+        // face they do not reach keeps its drawing unread.
+        const edit = same && memo.fill ? { written: read.entities, last: memo.fill } : undefined;
+        const { fill, pending } = resolveHostPatchViewportFill(mesh, edit, deviation);
+        this.#fillMemo = pending ? null : { fill, evaluators, deviation };
+        return fill;
     }
 
     private emitEdge(edge: HalfEdge, fill: HostPatchViewportFill | null, deviation: ChordDeviation): EdgePolyline {
@@ -658,7 +695,7 @@ class HalfEdgeTessellation implements KernelTessellation {
     }
 
     awaitsEvaluator(): boolean {
-        return (meshNeedsGridFill(this.#mesh) && hostPatchImplOrNull() === null) || (editLaneOpsLoaded() && editLane().meshAwaitsTwistGrid(this.#mesh)); // no lane, no faces yet
+        return (this.#mesh.faces.size > 0 && hostPatchImplOrNull() === null) || (editLaneOpsLoaded() && editLane().meshAwaitsTwistGrid(this.#mesh)); // no lane, no faces yet
     }
 
     loadEvaluator(): Promise<unknown> {

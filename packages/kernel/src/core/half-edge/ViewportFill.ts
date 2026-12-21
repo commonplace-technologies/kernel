@@ -19,7 +19,7 @@ import { MIN_RULED_RAIL_SAMPLES, straightRailsFlat } from './StraightRails';
 import { edgeDrawPolyline, freeformEdgePolyline } from './CurvedEdgeGeometry';
 import { hasRails } from './FaceSurface';
 import { flatFill, orientFillToLoops, surfaceStrip } from './FaceTessellator';
-import { hostPatchImplOrNull, meshNeedsGridFill, type HostPatchViewportFill } from './HostPatchCore';
+import { hostPatchImplOrNull, type HostPatchViewportFill } from './HostPatchCore';
 import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption } from './RadialRingCore';
 import { ruledFaceGaussianCurvature } from '../analysis/GaussianCurvature';
 import { OWN_SIZE_DEVIATION, type ChordDeviation } from './RenderDeviation';
@@ -96,25 +96,27 @@ export function collectPointMarkPositions(mesh: HalfEdgeMesh, shown?: (v: Vertex
 }
 
 /**
- * ADR-026 4c-3c — the viewport's host-patch fill for `mesh`.
+ * ADR-026 4c-3c, plan 2026-11-24 T5–T8 — the viewport's fill for `mesh`,
+ * drawn from the tessellation core.
  *
- * - No `host-patch` face and no holed curved rail wall (an erased pane
- *   leaves one): `{ fill: null, pending: false }` — the viewport is
- *   exactly what it was.
- * - Patches, implementation loaded: the composer-grid fill.
- * - Patches, implementation NOT loaded yet (it rides the lazy
+ * - No face: `{ fill: null, pending: false }`.
+ * - Implementation loaded: the core's fill (after `edit`, the faces it
+ *   reached drawn again).
+ * - Implementation NOT loaded yet (it rides the lazy
  *   `DEVELOPED_ARC_IMPL` chunk): `{ fill: null, pending: true }`. The
- *   load has been started; the patch draws the way it did as `planar`
+ *   load has been started; the mesh draws on the viewport's own path
  *   meanwhile, and the renderer rebuilds once when the load lands.
  * @internal
  */
 export function resolveHostPatchViewportFill(
     mesh: HalfEdgeMesh,
+    edit?: { written: readonly unknown[]; last: HostPatchViewportFill },
+    deviation: ChordDeviation = OWN_SIZE_DEVIATION,
 ): { fill: HostPatchViewportFill | null; pending: boolean } {
-    if (!meshNeedsGridFill(mesh)) return { fill: null, pending: false };
+    if (mesh.faces.size === 0) return { fill: null, pending: false };
     const impl = hostPatchImplOrNull();
     if (!impl) return { fill: null, pending: true };
-    return { fill: impl.viewportFill(mesh), pending: false };
+    return { fill: impl.viewportFill(mesh, edit, deviation), pending: false };
 }
 
 /**
@@ -266,12 +268,63 @@ export function emitViewportFace(
 }
 
 /**
+ * A ruled strip's curvature ramp (Gaussian curvature `K` at each of its
+ * `N` columns' rulings, `rows` cells a column) and its rulings, for the
+ * color pass and the overlay. `face` has rails.
+ */
+function pushRulings(face: Face, triangleVertexCount: number, N: number, rowCount: number, sinks: ViewportFaceFillSinks): void {
+    if (!hasRails(face.surface)) return;
+    const numQuads = N - 1;
+    const kSamples = ruledFaceGaussianCurvature(face, N);
+    // Pad: kSamples has N-2 interior values; add 0 at endpoints
+    const kFull = [0, ...kSamples, 0];
+
+    // Color metadata: the color helper will emit the
+    // per-vertex curvature ramp from kFull, OR fall
+    // back to flat per-face emission if the user
+    // toggles into face-debug mode without leaving
+    // curvature mode.
+    sinks.colorContexts.push({
+        face,
+        triangleVertexCount,
+        rulingKFull: kFull,
+        rulingNumQuads: numQuads,
+        ...(rowCount > 1 ? { rulingRows: rowCount } : {}),
+    });
+
+    // Extract ruling line segments for overlay rendering.
+    // Each column i connects rail A sample to rail B sample.
+    // A flat face between straight rails is one quad (N = 2); its
+    // grain still draws as many rulings as a strip's least.
+    const { railA, railB } = face.surface;
+    const lines = straightRailsFlat(railA, railB) ? Math.max(N, MIN_RULED_RAIL_SAMPLES) : N;
+    const aSamples = sampleHalfEdgeUniform(railA, lines);
+    const bSamples = sampleHalfEdgeUniform(railB, lines).slice().reverse();
+    for (let i = 0; i < lines; i++) {
+        sinks.rulingPositions.push(aSamples[i].clone());
+        sinks.rulingPositions.push(bSamples[i].clone());
+    }
+}
+
+/**
  * Which kind of fill {@link emitFaceTriangles} emitted: a surface's own
  * grid (`surface`), the tessellation core's, already turned to the face's
  * loops (`core`), the earcut fill of the face's boundary (`flat`), or
  * nothing.
  */
 type FillKind = 'surface' | 'core' | 'flat' | 'none';
+
+/**
+ * Where slot `slot` of a fill is once {@link orientFillToLoops} has turned
+ * it: an even triangle swaps its second and third corners, an odd one its
+ * first and third.
+ */
+function turnedSlot(slot: number): number {
+    const t = Math.floor(slot / 3);
+    const k = slot - 3 * t;
+    const swapped = t % 2 === 0 ? [0, 2, 1][k] : [2, 1, 0][k];
+    return 3 * t + swapped;
+}
 
 function emitFaceTriangles(
     mesh: HalfEdgeMesh,
@@ -295,19 +348,15 @@ function emitFaceTriangles(
             sinks.facePositions.push(positions[k]);
             sinks.faceNormals.push(normals[k]);
         }
-        orientFillToLoops(mesh, face, sinks.facePositions, sinks.faceNormals, start, deviation);
-        // A slot on a model vertex (found by its point, after the turn
-        // above): registered for a drag, and smoothed across a soft edge
-        // there, as the flat fill below does.
+        // A flat face's fill is wound as its loops run already.
+        const turned = !gridFill.wound && orientFillToLoops(mesh, face, sinks.facePositions, sinks.faceNormals, start, deviation);
+        // A slot on a model vertex (where the turn above moved it):
+        // registered for a drag, and smoothed across a soft edge there,
+        // as the flat fill below does.
         if (corners && corners.size > 0) {
-            const ownerAt = new Map<string, string>();
-            for (const [slot, ownerId] of corners) {
-                ownerAt.set(`${positions[3 * slot]},${positions[3 * slot + 1]},${positions[3 * slot + 2]}`, ownerId);
-            }
             const P = sinks.facePositions;
-            for (let k = start; k < P.length; k += 3) {
-                const ownerId = ownerAt.get(`${P[k]},${P[k + 1]},${P[k + 2]}`);
-                if (!ownerId) continue;
+            for (const [slot, ownerId] of corners) {
+                const k = start + 3 * (turned ? turnedSlot(slot) : slot);
                 const i = k / 3;
                 let entries = sinks.idToIndex.get(ownerId);
                 if (!entries) { entries = []; sinks.idToIndex.set(ownerId, entries); }
@@ -320,7 +369,12 @@ function emitFaceTriangles(
                 }
             }
         }
-        sinks.colorContexts.push({ face, triangleVertexCount: positions.length / 3 });
+        const ruling = gridFill.ruling;
+        if (ruling && isCurvatureOn && !isFaceDebugOn && hasRails(face.surface)) {
+            pushRulings(face, positions.length / 3, ruling.columns + 1, ruling.rows, sinks);
+        } else {
+            sinks.colorContexts.push({ face, triangleVertexCount: positions.length / 3 });
+        }
         return 'core';
     }
 
@@ -343,37 +397,7 @@ function emitFaceTriangles(
             // `rows.length − 1` cells per column, colored as
             // its column.
             const rowCount = strip.rows ? strip.rows.length - 1 : 1;
-            const numQuads = strip.triangleVertexCount / (6 * rowCount);
-            const N = numQuads + 1; // sample count = quads + 1
-            const kSamples = ruledFaceGaussianCurvature(face, N);
-            // Pad: kSamples has N-2 interior values; add 0 at endpoints
-            const kFull = [0, ...kSamples, 0];
-
-            // Color metadata: the color helper will emit the
-            // per-vertex curvature ramp from kFull, OR fall
-            // back to flat per-face emission if the user
-            // toggles into face-debug mode without leaving
-            // curvature mode.
-            sinks.colorContexts.push({
-                face,
-                triangleVertexCount: strip.triangleVertexCount,
-                rulingKFull: kFull,
-                rulingNumQuads: numQuads,
-                ...(rowCount > 1 ? { rulingRows: rowCount } : {}),
-            });
-
-            // Extract ruling line segments for overlay rendering.
-            // Each column i connects rail A sample to rail B sample.
-            // A flat face between straight rails is one quad (N = 2); its
-            // grain still draws as many rulings as a strip's least.
-            const { railA, railB } = face.surface;
-            const lines = straightRailsFlat(railA, railB) ? Math.max(N, MIN_RULED_RAIL_SAMPLES) : N;
-            const aSamples = sampleHalfEdgeUniform(railA, lines);
-            const bSamples = sampleHalfEdgeUniform(railB, lines).slice().reverse();
-            for (let i = 0; i < lines; i++) {
-                sinks.rulingPositions.push(aSamples[i].clone());
-                sinks.rulingPositions.push(bSamples[i].clone());
-            }
+            pushRulings(face, strip.triangleVertexCount, strip.triangleVertexCount / (6 * rowCount) + 1, rowCount, sinks);
         } else {
             // Flat per-face color: metadata only, the color helper does the emission.
             sinks.colorContexts.push({ face, triangleVertexCount: strip.triangleVertexCount });

@@ -109,7 +109,7 @@ export function magnitudeFor(points: Iterable<{ x: number; y: number; z?: number
 /**
  * The operand length scale `L` (ADR-083 D2, operand-first): the diameter
  * of `points`, the largest distance between two of them
- * ({@link pointSetDiameter}). It is the same in every frame: the diagonal
+ * (`pointSetDiameter`). It is the same in every frame: the diagonal
  * of the axis-aligned bounding box it replaces grew by up to √2 in the
  * plane and √3 in space as the points turned, so a band scaled by it
  * decided "touching" in one frame and "apart" in another. It equals that

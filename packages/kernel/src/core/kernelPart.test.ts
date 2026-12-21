@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { memberFiles, stripComments } from '../../../../eslint-rules/kernel-package.mjs';
+import { memberFiles, stripComments } from '../../../../scripts/kernel/packages.mjs';
 import { kernelPart, kernelPartNames, loadKernelParts, unloadedKernelParts } from './kernelPart';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');

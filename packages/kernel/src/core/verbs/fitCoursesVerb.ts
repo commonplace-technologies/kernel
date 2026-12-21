@@ -112,7 +112,7 @@ function checkStockBend(fit: CourseFitResult, stock: SheetStock, grain: 'along-c
 function readStock(value: unknown): SheetStock {
     const material = validateMaterial(value);
     const stock = material.ok ? sheetStockFromMaterial(material.material) : material;
-    if (!stock.ok) throw new VerbOperandError(`Fit Courses: ${stock.error.message}`, 'course-fit.stock');
+    if (!stock.ok) throw new VerbOperandError(stock.error.message, 'course-fit.stock');
     return stock.stock;
 }
 

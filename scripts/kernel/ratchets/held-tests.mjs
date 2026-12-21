@@ -10,15 +10,17 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import ts from 'typescript';
-import { config, isMember, isStepMember, memberFiles, resolveImport, stripComments } from '../../../eslint-rules/kernel-package.mjs';
+import { KERNEL, PACKAGES as PACKAGES_ALL, besidePackage, dependenciesOf, memberFiles, resolveImport, stripComments } from '../packages.mjs';
+
+const STEP = besidePackage('step');
 
 /**
- * The packages a test may import: the two packages' own, the test runner,
+ * The packages a test may import: this repository's, the two packages' own, the test runner,
  * and the dev dependencies used to build and test (`typescript`;
  * `fast-check` for the property tests; `manifold-3d`, which tests use as an
  * independent check that a soup is a closed solid and of its volume).
  */
-const PACKAGES = new Set([...config.packages, ...config.stepPackage.packages, 'vitest', 'typescript', 'fast-check', 'manifold-3d', 'esbuild']);
+const PACKAGES = new Set([...PACKAGES_ALL.map((p) => p.npmName), ...dependenciesOf(KERNEL), ...dependenciesOf(STEP), 'vitest', 'typescript', 'fast-check', 'manifold-3d', 'esbuild']);
 /** The vitest setup files the kernel's own tests run with (`vitest.config.ts` `setupFiles`). */
 export const KERNEL_TEST_SETUP = [
     'tests/test-setup/radialRing.ts', 'tests/test-setup/pinchedLoops.ts', 'tests/test-setup/coincidentFaces.ts',
@@ -27,10 +29,10 @@ export const KERNEL_TEST_SETUP = [
 ];
 /** The build, checks and guides that go with the members. */
 export const SUPPORT_FILES = [
-    'eslint-rules/kernel-package.json', 'eslint-rules/kernel-package.mjs', 'eslint-rules/kernel-package.d.mts',
+    'scripts/kernel/packages.mjs', 'scripts/kernel/packages.d.mts', 'packages/kernel/package.json', 'packages/kernel-step/package.json',
     'eslint-rules/tolerance-literals.mjs', 'eslint-rules/tolerance-literals.d.mts', 'eslint-rules/tolerance-literals.json',
     'eslint-rules/kernel-boundary.json',
-    'config/tsconfig.kernel.json', 'config/tsconfig.kernel-step.json', 'config/tsconfig.kernel-step.build.json',
+    'config/tsconfig.package.json', 'config/tsconfig.packages.json', 'packages/kernel/tsconfig.json', 'packages/kernel-step/tsconfig.json', 'config/tsconfig.kernel-step.build.json',
     'config/vite.kernel.config.ts', 'config/vite.kernel-step.config.ts', 'config/vite.kernel-testbed.config.ts',
     'scripts/build-kernel-package.mjs', 'scripts/kernel-package-smoke.mjs',
     'packages/kernel/README.md', 'packages/kernel-step/README.md',
@@ -94,36 +96,17 @@ export const walk = (root, dir, out = []) => {
  * @param {string} root the repository root
  */
 export function classifyTests(root) {
-    const member = (f) => isMember(f) || isStepMember(f);
-    const sources = [...new Set([...memberFiles(root), ...memberFiles(root, config.stepPackage)])].sort();
+    // Any file of a package's folder goes with it: its sources, and the fixtures its tests read.
+    const member = (f) => PACKAGES_ALL.some((p) => f.startsWith(`${p.dir}/`));
+    const sources = [...new Set([...memberFiles(root), ...memberFiles(root, STEP)])].sort();
 
-    // The candidate tests: test files in a member directory, or beside a member file under its name.
-    const dirs = [...config.memberDirs, ...config.stepPackage.memberDirs];
-    const stems = new Set(sources.map((f) => f.replace(/\.tsx?$/, '')));
-    const besides = new Set([...config.memberFiles, ...config.stepPackage.memberFiles].map((f) => dirname(f)));
+    // The candidate tests: every test file in the two packages' folders.
     const candidates = new Set();
-    // A test named after a file the package excludes tests that host file:
-    // it stays with it and is not a kernel test held back.
-    const excluded = new Set([...(config.excludedFiles ?? [])].map((f) => f.replace(/\.tsx?$/, '')));
-    const host = [];
-    for (const d of dirs) {
+    for (const d of [KERNEL.src, STEP.src]) {
         if (!existsSync(join(root, d))) continue;
-        for (const f of walk(root, join(root, d))) {
-            if (!TEST.test(f)) continue;
-            if (excluded.has(`${dirname(f)}/${f.split('/').pop().split('.')[0]}`)) host.push(f);
-            else candidates.add(f);
-        }
+        for (const f of walk(root, join(root, d))) if (TEST.test(f)) candidates.add(f);
     }
     for (const f of KERNEL_TESTS) if (existsSync(join(root, f))) candidates.add(f);
-    for (const d of besides) {
-        if (!existsSync(join(root, d))) continue;
-        for (const e of readdirSync(join(root, d))) {
-            const f = `${d}/${e}`;
-            // A test or test helper named after a source file (its name up to the first dot) goes with it.
-            if (TEST.test(f) && stems.has(`${d}/${e.split('.')[0]}`)) candidates.add(f);
-        }
-    }
-
     /** What a test file imports: source files and packages. */
     const importsOf = (file) => {
         const out = { files: [], packages: [] };
@@ -160,5 +143,5 @@ export function classifyTests(root) {
         if (m) blocked.set(f, m[1]);
     }
     const tests = [...candidates].filter((f) => !blocked.has(f)).sort();
-    return { sources, candidates, tests, blocked, host: host.sort() };
+    return { sources, candidates, tests, blocked };
 }

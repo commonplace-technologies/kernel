@@ -16,6 +16,7 @@ import { deviationOf } from './RenderDeviation';
 import { composePolyhedralSyncIfReady } from './LiveComposer';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { computeSignedVolume } from './MeshValidator';
+import { findSolidShells, solidPartOf } from './DisjointShells';
 
 /**
  * The outlines of the islands standing in flat `face`, each densified and
@@ -74,9 +75,28 @@ export function moatAroundIslands(
  * leaves where the whole slab went (Thingi10K 42734, a plate pushed in
  * past its thickness, left faces lying on each other, volume about −1e-5
  * of a 94-unit plate).
+ *
+ * `within`: the model's other solids before the push, each as its face
+ * ids. A shell of `mesh` that is one of them as it was, every face kept and
+ * none added, is not read: a solid the push did not touch is not what it
+ * left (a solid beside the face's plane read as something left behind it,
+ * and a push through a whole prism emptied it where the same push on its
+ * other side was refused). A shell the carve changed is read, a solid
+ * overlapping the pushed one included (a soup's parts, which the composer
+ * may unite and rename). No shell read: the pushed solid went.
  * @internal
  */
-export function nothingBehind(mesh: HalfEdgeMesh, origin: Vector3, n: Vector3): boolean {
+export function nothingBehind(
+    mesh: HalfEdgeMesh, origin: Vector3, n: Vector3,
+    within?: readonly ReadonlySet<string>[],
+): boolean {
+    if (within) {
+        const solids = findSolidShells(mesh).solids;
+        const untouched = (s: ReadonlySet<string>) => within.some((o) => o.size === s.size && [...s].every((id) => o.has(id)));
+        const read = solids.filter((s) => !untouched(s));
+        if (read.length === 0) return true;
+        if (read.length < solids.length) mesh = solidPartOf(mesh, read);
+    }
     const box = mesh.boundingBox();
     const diagonal = box ? box.max.clone().sub(box.min).length() : 1;
     const tol = APPROXIMATION_REL * diagonal;

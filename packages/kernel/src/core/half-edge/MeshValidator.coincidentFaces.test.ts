@@ -144,6 +144,23 @@ describe('validateMesh rule 36 — coincident faces within one shell', () => {
                 addCuboidShell(mesh, { min: lo.clone().setZ(hi.z), max: hi.clone().setZ(hi.z + f.s) });
                 expect(rule36(mesh)).toEqual([]);
             });
+
+            it('passes two boxes placed on each other with a line drawn from one to the other: a wire joins no shells (tool soak 2026-12-20)', () => {
+                const mesh = new HalfEdgeMesh();
+                const lo = new Vector3(-1, 2, 0.5).multiplyScalar(f.s);
+                const hi = lo.clone().add(new Vector3(f.s, f.s, f.s));
+                const cornerOf = (faces: Face[], p: Vector3): Vertex =>
+                    faces.flatMap((x) => mesh.getFaceVertices(x)).find((v) => v.position.distanceTo(p) < 1e-9 * f.s)!;
+                const first = addCuboidShell(mesh, { min: lo, max: hi });
+                const second = addCuboidShell(mesh, { min: lo, max: hi });
+                // Two wires out of the boxes and back: from the first box's
+                // low corner to a point below them, and on to the second
+                // box's high corner.
+                const below = mesh.addVertex(lo.clone().sub(new Vector3(f.s, f.s, f.s)));
+                mesh.makeFaceEdge(cornerOf(first, lo), below, true);
+                mesh.makeFaceEdge(below, cornerOf(second, hi), true);
+                expect(validateMesh(mesh)).toEqual([]);
+            });
         });
     }
 });

@@ -26,6 +26,8 @@ import type { CarveRefusal } from '../half-edge/ExactCarve';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
 import { emptyRefitReport } from './RefitReportStart';
+import { carrySheetsOntoResult } from './SheetImprint';
+import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
 import { isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
@@ -55,11 +57,12 @@ export function carveCutterRefitted(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): v
  * the whole of `mesh` (nothing would be left), else the Boolean's refusal
  * or the faces the re-fit could not put back on their surfaces. `null`
  * when carved. The exact engine runs only once {@link loadExactCarve} has
- * resolved.
+ * resolved. A sheet standing on `mesh` is joined to the result no farther
+ * than `sheetJoinWithin` from it (`BooleanOptions.sheetJoinWithin`).
  * @internal
  */
-export function carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh): CarveRefusal | null {
-    return booleanExactly(mesh, cutter, meshDifference);
+export function carveCutterExactly(mesh: HalfEdgeMesh, cutter: HalfEdgeMesh, sheetJoinWithin?: number): CarveRefusal | null {
+    return booleanExactly(mesh, cutter, meshDifference, sheetJoinWithin);
 }
 
 /**
@@ -73,7 +76,7 @@ export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveR
 }
 
 /** `op(mesh, tool)` exact first, the re-fitted BSP after; written into `mesh`, or why not. */
-function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference): CarveRefusal | null {
+function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference, sheetJoinWithin?: number): CarveRefusal | null {
     const report = emptyRefitReport();
     // Past a face that is neither flat nor a rail wall only the exact
     // engine runs: the re-fit takes patch walls too, but on an imported
@@ -81,13 +84,27 @@ function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshD
     const beyondRefit = (m: HalfEdgeMesh): boolean => [...m.faces.values()]
         .some((f) => f.surface.kind !== 'planar' && !isRefittableRailWall(f) && !flatFaceNormal(m, f));
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
-    const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly });
+    const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly, sheetJoinWithin });
     if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
     if (report.stillFacetedCount > 0) {
         return { emptied: false, detail: sentences(say('boolean.still-faceted', { count: report.stillFacetedCount })) };
     }
     mesh.fromJSON(cut.mesh.toJSON());
     return null;
+}
+
+/**
+ * The sheets of a carved host (`split`, its attached sheets: a fin, an
+ * inner wall) carried onto the carve's `result` as a Boolean difference
+ * carries them (`carrySheetsOntoResult`): cut where `cutter` crosses them,
+ * the pieces inside it removed, and joined to the result where an edge of
+ * theirs runs along one of its edges. Carried whole, a sheet the cutter ran
+ * through kept its piece in the hole with its edges open (nightly verb
+ * soak, seed 22).
+ * @internal
+ */
+export function carveSheetsCutBy(result: HalfEdgeMesh, split: AttachedSheetSplit, cutter: HalfEdgeMesh): HalfEdgeMesh {
+    return carrySheetsOntoResult(result, [{ split, cut: { removeInside: [cutter] } }]).mesh;
 }
 
 /**

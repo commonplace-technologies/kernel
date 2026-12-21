@@ -23,8 +23,9 @@ once published, can never be reused.
    the pull requests merged since the last release. Write the notes from it
    in the style of earlier releases: a headline, the install line, then
    "Changes since" grouped by area, in words a user of the kernel reads.
-2. **Version.** A pull request sets `version` in `package.json` and
-   `package-lock.json` to the next version (0.1.x while experimental), and
+2. **Version.** A pull request runs `npm run version:set -- <version>`,
+   which sets the next version (0.1.x while experimental) in `package.json`,
+   each package's `package.json` and `package-lock.json`, and
    updates any README sentence the release makes untrue. Merge it last, so
    the tag holds the whole week.
 3. **Release.** On GitHub, Releases, Draft a new release: tag `v<version>`

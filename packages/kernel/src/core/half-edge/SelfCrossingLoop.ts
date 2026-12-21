@@ -81,16 +81,31 @@ function densified(mesh: HalfEdgeMesh, e: HalfEdge): Vector3[] | null {
  * Where a straight edge crosses a conic one, read off the conic: its chords
  * find the candidates, `conicCrossing` says whether the conic itself is
  * crossed. `null` when it is not, or when the conic reading does not apply.
+ * A chord corner lying on the other edge (within `pad`) is a candidate too:
+ * chords meet only strictly inside both, so a line through a corner of the
+ * conic's polyline was missed (hunt bucket a039bd23a4: a box's top moved
+ * down through a groove's crest crossed each quarter circle at one).
  */
-function conicMeetsLine(eA: HalfEdge, pa: readonly Vector3[], eB: HalfEdge, pb: readonly Vector3[]): Vector3 | null {
+function conicMeetsLine(eA: HalfEdge, pa: readonly Vector3[], eB: HalfEdge, pb: readonly Vector3[], pad: number): Vector3 | null {
     let near = false;
     for (let x = 0; x + 1 < pa.length && !near; x++) {
         for (let y = 0; y + 1 < pb.length && !near; y++) {
-            near = getSegmentIntersection(pa[x], pa[x + 1], pb[y], pb[y + 1]) !== null;
+            near = getSegmentIntersection(pa[x], pa[x + 1], pb[y], pb[y + 1]) !== null
+                || (x > 0 && nearSegment(pa[x], pb[y], pb[y + 1], pad))
+                || (y > 0 && nearSegment(pb[y], pa[x], pa[x + 1], pad));
         }
     }
     if (!near) return null;
     return conicCrossing(eA, pa, eB, pb) ?? null;
+}
+
+/** Whether `p` lies within `pad` of the segment from `a` to `b`. */
+function nearSegment(p: Vector3, a: Vector3, b: Vector3, pad: number): boolean {
+    const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+    const apx = p.x - a.x, apy = p.y - a.y, apz = p.z - a.z;
+    const len2 = abx * abx + aby * aby + abz * abz;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, (apx * abx + apy * aby + apz * abz) / len2)) : 0;
+    return hypot3(apx - t * abx, apy - t * aby, apz - t * abz) <= pad;
 }
 
 /**
@@ -152,7 +167,7 @@ export function loopSelfCrossing(
             });
             const at = straight[i] && straight[j]
                 ? getSegmentIntersection(a0.position, a1.position, b0.position, b1.position)
-                : conicMeetsLine(loop[i], dense[i] ?? line(a0, a1), loop[j], dense[j] ?? line(b0, b1));
+                : conicMeetsLine(loop[i], dense[i] ?? line(a0, a1), loop[j], dense[j] ?? line(b0, b1), pad);
             if (!at) continue;
             // Through the inside of both edges: a corner on a corner, or a
             // sliver thinner than the band, is a degenerate face (rule 34).

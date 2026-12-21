@@ -66,6 +66,7 @@ import { isNurbsSurfaceBicubicFace } from '../FaceSurface';
 import type { NurbsSurfaceBicubicFaceSurface } from '../FaceSurface';
 import { copyMatchTolerance, scaleFor, magnitudeFor } from '../../math/ScaleRelativeTolerance';
 import { edgeOf } from '../RadialRingCore';
+import { say, sentences } from '../../messages/say';
 
 /**
  * Build the standard `convert-to-ruled` proposal for an edit the
@@ -76,7 +77,7 @@ import { edgeOf } from '../RadialRingCore';
 function convertToRuledProposal(edit: TopologyEdit): EditProposal {
     return {
         id: 'convert-to-ruled',
-        label: 'Convert face to ruled surface',
+        label: sentences(say('face-kind.choice-ruled')),
         transformedEdit: edit,
     };
 }
@@ -89,7 +90,7 @@ function convertToRuledProposal(edit: TopologyEdit): EditProposal {
 function keepSeparateProposal(edit: TopologyEdit): EditProposal {
     return {
         id: 'keep-separate',
-        label: 'Keep faces separate',
+        label: sentences(say('face-kind.choice-keep-separate')),
         transformedEdit: edit,
     };
 }
@@ -278,13 +279,11 @@ function analyzeTranslateEdge(
                 invariant: 'nurbs-surface-well-formedness',
                 severity: 'error',
                 detail:
-                    'Boundary edges of a NURBS surface are derived from rows / columns of the NURBS control net; translating an edge would decouple the boundary curves from the controls.',
+                    /* internal */ 'Boundary edges of a NURBS surface are derived from rows / columns of the NURBS control net; translating an edge would decouple the boundary curves from the controls.',
             },
         ],
         permitted: 'reject',
-        userExplanation:
-            'Cannot translate a boundary edge of a NURBS surface face. ' +
-            'The boundary curves are derived from the control net; translate the corner vertices individually instead.',
+        userExplanation: sentences(say('face-kind.control-edge-move', { kind: 'term.face-kind-nurbs-surface-bicubic' })),
         proposals: [convertToRuledProposal(edit)],
     };
 }
@@ -341,41 +340,41 @@ export const NURBS_SURFACE_BICUBIC_POLICY: FaceKindInvariantPolicy = {
                 return analyzeTranslateEdge(face, edit.edge, edit);
             case 'translate-face':
                 return rigidTransformPermit(
-                    'Rigid translation moves all NURBS controls by the same offset; the surface remains well-formed.',
+                    /* internal */ 'Rigid translation moves all NURBS controls by the same offset; the surface remains well-formed.',
                 );
             case 'rotate-face':
                 return rigidTransformPermit(
-                    'Rigid rotation transforms all NURBS controls by an isometry; the surface remains well-formed (knots and weights untouched).',
+                    /* internal */ 'Rigid rotation transforms all NURBS controls by an isometry; the surface remains well-formed (knots and weights untouched).',
                 );
             case 'split-face-by-edge':
                 return rejectTopologyEdit(
-                    'Splitting a NURBS surface via knot insertion produces two valid surfaces, but the resulting halves\' identity (which IS the original) is ambiguous in v1.',
+                    /* internal */ 'Splitting a NURBS surface via knot insertion produces two valid surfaces, but the resulting halves\' identity (which IS the original) is ambiguous in v1.',
                     [convertToRuledProposal(edit)],
-                    'A NURBS surface face cannot be split yet.',
+                    sentences(say('face-kind.cannot-split', { kind: 'term.face-kind-nurbs-surface-bicubic' })),
                 );
             case 'split-face-by-loop':
                 return rejectTopologyEdit(
-                    'Adding an inner loop (hole) to a NURBS surface face is not in the v1 admission scope.',
+                    /* internal */ 'Adding an inner loop (hole) to a NURBS surface face is not in the v1 admission scope.',
                     [convertToRuledProposal(edit)],
-                    'Cannot add an inner loop to a NURBS surface face. Convert to a ruled surface first to support hole topology.',
+                    sentences(say('face-kind.cannot-hole', { kind: 'term.face-kind-nurbs-surface-bicubic' })),
                 );
             case 'merge-faces-across-edge':
                 return rejectTopologyEdit(
-                    'Merging across a NURBS surface boundary requires continuity-preserving knot reconciliation, which is Phase 3b+ territory.',
+                    /* internal */ 'Merging across a NURBS surface boundary requires continuity-preserving knot reconciliation, which is Phase 3b+ territory.',
                     [keepSeparateProposal(edit)],
-                    'Cannot merge a NURBS surface face with an adjacent face. Cross-NURBS merge requires continuity-preserving knot reconciliation that is not implemented in v1.',
+                    sentences(say('face-kind.cannot-merge', { kind: 'term.face-kind-nurbs-surface-bicubic' })),
                 );
             case 'delete-edge':
                 return rejectTopologyEdit(
-                    'Deleting a boundary edge would corrupt the NURBS surface\'s boundary loop derived from the control net.',
+                    /* internal */ 'Deleting a boundary edge would corrupt the NURBS surface\'s boundary loop derived from the control net.',
                     [convertToRuledProposal(edit)],
-                    'Cannot delete a boundary edge of a NURBS surface face. Its edges follow the control points of the surface.',
+                    sentences(say('face-kind.control-edge-delete', { kind: 'term.face-kind-nurbs-surface-bicubic' })),
                 );
             case 'collapse-edge':
                 return rejectTopologyEdit(
-                    'Collapsing a boundary edge would corrupt the NURBS surface\'s boundary loop derived from the control net.',
+                    /* internal */ 'Collapsing a boundary edge would corrupt the NURBS surface\'s boundary loop derived from the control net.',
                     [convertToRuledProposal(edit)],
-                    'Cannot collapse a boundary edge of a NURBS surface face. Its edges follow the control points of the surface.',
+                    sentences(say('face-kind.control-edge-collapse', { kind: 'term.face-kind-nurbs-surface-bicubic' })),
                 );
         }
     },

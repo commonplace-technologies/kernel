@@ -68,7 +68,7 @@ export interface SheetMaterial {
 }
 
 /**
- * A {@link SheetMaterial} as plain values (a verb's operand, a saved
+ * A `SheetMaterial` as plain values (a verb's operand, a saved
  * authoring rule): its per-crease joints as a list.
  *
  * @since 2026-Q4
@@ -102,7 +102,7 @@ export interface PlainSheetMaterial {
 }
 
 /**
- * `plain` as a {@link SheetMaterial}, each crease keyed by `edgeIdOf` its
+ * `plain` as a `SheetMaterial`, each crease keyed by `edgeIdOf` its
  * edge id (the canonical half, so either half may be named).
  * @internal
  */

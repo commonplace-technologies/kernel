@@ -14,6 +14,7 @@
  *
  * @module
  */
+import { say, sentences } from '../messages/say';
 
 /**
  * Why a STEP file's text could not be parsed: what was wrong, and the
@@ -277,14 +278,14 @@ class ParamParser {
         this.skip();
         if (this.text[this.pos] === ')') { this.pos++; return items; }
         // Nesting no schema needs: a parse error, not the call stack's limit.
-        if (++this.depth > MAX_PARAM_DEPTH) throw new StepParseError('parameters nested too deep', this.pos);
+        if (++this.depth > MAX_PARAM_DEPTH) throw new StepParseError(sentences(say('step-parse.parameters-nested-too-deep')), this.pos);
         for (;;) {
             items.push(this.value());
             this.skip();
-            if (this.pos >= this.text.length) throw new StepParseError('a parameter list cut off by the end of the file', this.pos);
+            if (this.pos >= this.text.length) throw new StepParseError(sentences(say('step-parse.parameter-list-cut-off-end')), this.pos);
             const c = this.text[this.pos++];
             if (c === ')') { this.depth--; return items; }
-            if (c !== ',') throw new StepParseError(`expected , or ) but found ${JSON.stringify(c)}`, this.pos - 1);
+            if (c !== ',') throw new StepParseError(sentences(say('step-parse.expected-comma', { found: JSON.stringify(c) })), this.pos - 1);
         }
     }
 
@@ -292,20 +293,20 @@ class ParamParser {
         this.skip();
         const t = this.text;
         const c = t[this.pos];
-        if (this.pos >= t.length) throw new StepParseError('a value cut off by the end of the file', this.pos);
+        if (this.pos >= t.length) throw new StepParseError(sentences(say('step-parse.value-cut-off-end-file')), this.pos);
         if (c === '$') { this.pos++; return { k: 'null' }; }
         if (c === '*') { this.pos++; return { k: 'derived' }; }
         if (c === '(') { this.pos++; return { k: 'list', items: this.list() }; }
         if (c === '#') {
             const m = /^#(\d+)/.exec(t.slice(this.pos, this.pos + 24));
-            if (!m) throw new StepParseError("a reference '#' without an id", this.pos);
+            if (!m) throw new StepParseError(sentences(say('step-parse.reference-without-id')), this.pos);
             this.pos += m[0].length;
             return { k: 'ref', id: Number(m[1]) };
         }
         if (c === "'") {
             let i = this.pos + 1;
             for (;;) {
-                if (i >= t.length) throw new StepParseError('unterminated string', this.pos);
+                if (i >= t.length) throw new StepParseError(sentences(say('step-parse.unterminated-string')), this.pos);
                 if (t[i] === "'") {
                     if (t[i + 1] === "'") { i += 2; continue; }
                     break;
@@ -319,14 +320,14 @@ class ParamParser {
         if (c === '"') {
             // Hex digits to the closing quote; anything else (a later instance's quote included) is not a binary.
             const m = /^"([0-9A-Fa-f]*)"/.exec(t.slice(this.pos, t.indexOf('"', this.pos + 1) + 1));
-            if (!m) throw new StepParseError('unterminated binary', this.pos);
+            if (!m) throw new StepParseError(sentences(say('step-parse.unterminated-binary')), this.pos);
             this.pos += m[0].length;
             return { k: 'bin', v: m[1] };
         }
         if (c === '.') {
             // A name between dots (`.T.`, `.UNSPECIFIED.`); a dot further on in other text does not close it.
             const m = /^\.([A-Za-z_][A-Za-z0-9_]*)\./.exec(t.slice(this.pos, this.pos + 130));
-            if (!m) throw new StepParseError('unterminated enumeration', this.pos);
+            if (!m) throw new StepParseError(sentences(say('step-parse.unterminated-enumeration')), this.pos);
             this.pos += m[0].length;
             return { k: 'enum', v: m[1].toUpperCase() };
         }
@@ -339,11 +340,11 @@ class ParamParser {
         if (kw) {
             this.pos += kw[0].length;
             this.skip();
-            if (t[this.pos] !== '(') throw new StepParseError(`${kw[0]} without parameters`, this.pos);
+            if (t[this.pos] !== '(') throw new StepParseError(sentences(say('step-parse.keyword-without-parameters', { keyword: kw[0] })), this.pos);
             this.pos++;
             return { k: 'typed', type: kw[0].toUpperCase(), args: this.list() };
         }
-        throw new StepParseError(`unexpected ${JSON.stringify(c)}`, this.pos);
+        throw new StepParseError(sentences(say('step-parse.unexpected', { found: JSON.stringify(c) })), this.pos);
     }
 }
 
@@ -365,7 +366,7 @@ const HEADER_SCAN = 1 << 20;
  */
 export function readStepFile(text: string, options: { keep?: boolean } = {}): StepFile {
     const keep = options.keep !== false;
-    if (!/^\s*ISO-10303-21\s*;/.test(text)) throw new StepParseError('not a STEP file: it does not start with ISO-10303-21', 0);
+    if (!/^\s*ISO-10303-21\s*;/.test(text)) throw new StepParseError(sentences(say('step-parse.no-iso-header')), 0);
     // The schema is read from the header alone, and neither pattern can
     // run to the end of the file from each of many starts: a file of
     // repeated `FILE_SCHEMA((` or `DATA (` cost time quadratic in its size.
@@ -375,7 +376,7 @@ export function readStepFile(text: string, options: { keep?: boolean } = {}): St
     const schemaMatch = schemaAt < 0 ? null : /^FILE_SCHEMA\s*\(\s*\(([^)]*)\)/i.exec(header.slice(schemaAt));
     const schemas = schemaMatch ? [...schemaMatch[1].matchAll(/'([^']*)'/g)].map((m) => m[1].toUpperCase()) : [];
     const dataAt = text.search(/\bDATA(?:\s*\([^)]{0,1024}\))?\s*;/);
-    if (dataAt < 0) throw new StepParseError('not a STEP file: it has no DATA section', 0);
+    if (dataAt < 0) throw new StepParseError(sentences(say('step-parse.no-data-section')), 0);
 
     // `outer` is set for a complex instance: just inside its outer parenthesis.
     const spans = new Map<number, { type: string; start: number; outer?: number }>();
@@ -443,10 +444,10 @@ export function readStepFile(text: string, options: { keep?: boolean } = {}): St
             const out: { type: string; args: readonly StepValue[] }[] = [];
             for (;;) {
                 while (p.pos < text.length && /\s/.test(text[p.pos])) p.pos++;
-                if (p.pos >= text.length) throw new StepParseError(`#${id} cut off by the end of the file`, p.pos);
+                if (p.pos >= text.length) throw new StepParseError(sentences(say('step-parse.instance-cut-off', { id: String(id) })), p.pos);
                 if (text[p.pos] === ')') break;
                 const v = p.value();
-                if (v.k !== 'typed') throw new StepParseError(`#${id} has a complex part that is not a typed value`, p.pos);
+                if (v.k !== 'typed') throw new StepParseError(sentences(say('step-parse.complex-part-not-typed', { id: String(id) })), p.pos);
                 out.push({ type: v.type, args: v.args });
             }
             return out;
