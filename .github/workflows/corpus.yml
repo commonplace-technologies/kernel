@@ -104,6 +104,7 @@ jobs:
           CORPUS_JOBS: 4
           CORPUS_ONLY: 0046-00463817,00061888,00067109,00070634
           ZZ860: '1'
+          CORPUS_VERBOSE: '1'
           CORPUS_SUMMARY: ${{ runner.temp }}/corpus-summary.json
         run: node scripts/corpus/run.mjs ${{ matrix.suite }}
 
