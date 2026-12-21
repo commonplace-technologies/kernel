@@ -26,6 +26,7 @@ import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import { say, sentences } from '../messages/say';
 
 /**
  * Translate every vertex in `vertices` by `shear` (ADR-095 amendment 2026-09-26).
@@ -70,7 +71,7 @@ export function carvePocketIntoSolid(
     // normal and the signed `distance` keeps its meaning.
     const corners: Vector3[] = densifiedOuterBoundary(host, face);
     if (corners.length < 3) {
-        refuse(env, 'offset.degenerate-face', 'That face has too few corners to offset.', `(pocket carve needs ≥ 3 boundary points; got ${corners.length})`);
+        refuse(env, 'offset.degenerate-face', sentences(say('offset.degenerate-face#corners')), `(pocket carve needs ≥ 3 boundary points; got ${corners.length})`);
         return false;
     }
 
@@ -90,7 +91,7 @@ export function carvePocketIntoSolid(
     if (!flat && distance < 0 && onOpenSheet(host, face)) {
         // No solid behind a curved face of an open sheet to carve, and its grown segment is not built (`carveOnOpenSheetGrows`):
         // the Boolean ran on the sheet and refused for an unbalanced seam (ABC 0007 00073035).
-        refuse(env, 'offset.curved-push-unsupported', 'That curved face is on an open surface, so there is no solid behind it to push into. Pushing in a curved face of an open surface is not supported yet.');
+        refuse(env, 'offset.curved-push-unsupported', sentences(say('offset.curved-push-unsupported#open-surface')));
         return false;
     }
     const said = (c: string, m: string, d: string) => refuse(env, c, m, d);
@@ -170,8 +171,7 @@ export function carvePocketIntoSolid(
     } catch (err) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
-            'offset.sweep-failed',
-            'The offset volume could not be built. Try a different distance.',
+            'offset.sweep-failed', sentences(say('offset.sweep-failed')),
             err instanceof Error ? err.message : String(err),
         );
         return false;
@@ -184,8 +184,7 @@ export function carvePocketIntoSolid(
         if (RAIL_SWEEP_HELD) {
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
-                'offset.rail-drill-unavailable',
-                'That window cannot be pushed through a curved wall in this build.',
+                'offset.rail-drill-unavailable', sentences(say('offset.rail-drill-unavailable', { wall: 'curved' })),
                 'the Boolean carve is held out of this build',
             );
             return false;
@@ -194,8 +193,7 @@ export function carvePocketIntoSolid(
         if (!drill) {
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
-                'offset.rail-sweep-loading',
-                'That push is still loading. Try the offset again in a moment.',
+                'offset.rail-sweep-loading', sentences(say('offset.rail-sweep-loading')),
                 'the BSP chunk has not landed',
             );
             return false;
@@ -205,8 +203,7 @@ export function carvePocketIntoSolid(
         } catch (err) {
             if (beforeHeal) host.fromJSON(beforeHeal);
             refuse(env, 
-                'offset.composer-failed',
-                'The offset could not be cut into the solid. Try again, or use a different distance.',
+                'offset.composer-failed', sentences(say('offset.composer-failed')),
                 err instanceof Error ? err.message : String(err),
             );
             return false;
@@ -233,8 +230,7 @@ export function carvePocketIntoSolid(
     } catch (err) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
-            'offset.composer-failed',
-            'The offset could not be cut into the solid. Try again, or use a different distance.',
+            'offset.composer-failed', sentences(say('offset.composer-failed')),
             err instanceof Error ? err.message : String(err),
         );
         return false;
@@ -242,8 +238,7 @@ export function carvePocketIntoSolid(
     if (!result?.mesh) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
-            'offset.composer-loading',
-            'The solid engine is still loading. Try the offset again in a moment.',
+            'offset.composer-loading', sentences(say('offset.composer-loading')),
             '(polyhedral bridge not ready)',
         );
         return false;

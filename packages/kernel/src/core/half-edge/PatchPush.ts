@@ -25,14 +25,18 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
+import { say, sentences, type Said } from '../messages/say';
 
 /**
- * A refused push: why, in a sentence.
+ * A refused push: why, as a catalog sentence.
  * @internal
  */
 export class PatchPushRejection extends Error {
-    constructor(message: string) {
-        super(message);
+    /** The sentence, to render again or pass on. */
+    readonly said: Said;
+    constructor(said: Said) {
+        super(sentences(said));
+        this.said = said;
         this.name = 'PatchPushRejection';
     }
 }
@@ -77,18 +81,18 @@ export function patchPushLimit(frame: TubeFrame): number {
  * @internal
  */
 export function pushPatch(mesh: HalfEdgeMesh, face: Face, distance: number, by?: Vector3): { face: Face; walls: readonly Face[] } {
-    if (!(Math.abs(distance) > 0)) throw new PatchPushRejection('the distance is zero.');
+    if (!(Math.abs(distance) > 0)) throw new PatchPushRejection(say('curved-push.zero-distance'));
     if (by) return shiftOrRefuse(mesh, face, by);
     const frame = pushablePatchFrame(mesh, face);
-    if (!frame) throw new PatchPushRejection('the face is not one piece of a sphere or torus.');
+    if (!frame) throw new PatchPushRejection(say('curved-push.not-sphere-or-torus'));
     const { toFront, toBack } = patchPushRange(mesh, face, frame);
-    if (distance <= -frame.radius * (1 - TOLERANCES.revolvedHollowRel)) throw new PatchPushRejection('the push reaches the center of the curved face.');
+    if (distance <= -frame.radius * (1 - TOLERANCES.revolvedHollowRel)) throw new PatchPushRejection(say('curved-push.past-center'));
     const axis = axisReach(frame);
     if (distance < 0 ? -distance > axis.toBack : distance > axis.toFront) {
-        throw new PatchPushRejection('the push would carry the face across the axis it was turned about.');
+        throw new PatchPushRejection(say('curved-push.across-axis'));
     }
     if (distance < 0 ? -distance > toBack : distance > toFront) {
-        throw new PatchPushRejection('a side wall would lie across the face beside it.');
+        throw new PatchPushRejection(say('curved-push.wall-across'));
     }
     const live = beginPatchPush(mesh, face, distance);
     live.set(distance);
@@ -100,7 +104,7 @@ function shiftOrRefuse(mesh: HalfEdgeMesh, face: Face, by: Vector3): { face: Fac
     try {
         return shiftFreeformFace(mesh, face, by);
     } catch (err) {
-        throw err instanceof FreeformShiftRejection ? new PatchPushRejection(err.message) : err;
+        throw err instanceof FreeformShiftRejection ? new PatchPushRejection(err.said) : err;
     }
 }
 
@@ -185,16 +189,16 @@ export interface PatchPushLive {
  */
 export function beginPatchPush(mesh: HalfEdgeMesh, face: Face, seed: number): PatchPushLive {
     const frame = pushablePatchFrame(mesh, face);
-    if (!frame) throw new PatchPushRejection('the face is not one piece of a sphere or torus.');
+    if (!frame) throw new PatchPushRejection(say('curved-push.not-sphere-or-torus'));
     const loop = mesh.getFaceHalfEdges(face, 'outer');
     for (const h of loop) {
-        if (h.curve.type !== 'line' && !isArc(h.curve)) throw new PatchPushRejection('an edge of the face is not a circle.');
+        if (h.curve.type !== 'line' && !isArc(h.curve)) throw new PatchPushRejection(say('curved-push.edge-not-circle'));
     }
     // What the copy is made from, read before the topology changes: each
     // corner with its normal, and each edge's circle.
     const normals = loop.map((h) => {
         const n = frameNormalAt(frame, h.vertex.position);
-        if (!n) throw new PatchPushRejection('a corner of the face has no normal.');
+        if (!n) throw new PatchPushRejection(say('curved-push.corner-no-normal'));
         return { at: h.vertex.position.clone(), n };
     });
     const circles = loop.map((h) => (isArc(h.curve) ? h.curve : null));
