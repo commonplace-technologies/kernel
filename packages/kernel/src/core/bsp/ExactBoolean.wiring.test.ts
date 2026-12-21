@@ -140,14 +140,16 @@ describe('ADR-118 slice 4 — the exact engine in front of the BSP engine', () =
     }, T);
 
     it('the upfront bail: what the exact engine cannot take skips it by name, and the soup runs as before', () => {
-        // A difference whose B has a `surface-trim` edge (which
-        // `turnInsideOut` refuses) is skipped without imprinting.
+        // A difference whose B has a wall running between two drawn
+        // `surface-trim` curves (which `turnInsideOut` refuses) is skipped
+        // without imprinting.
         const b = drill();
-        const anyEdge = b.halfEdges.values().next().value!;
-        const saved = anyEdge.curve;
-        anyEdge.curve = { type: 'surface-trim' } as unknown as typeof saved;
+        const anyFace = b.faces.values().next().value!;
+        const saved = anyFace.surface;
+        const trim = { curve: { type: 'surface-trim' } };
+        anyFace.surface = { kind: 'ruled', railA: trim, railB: trim } as unknown as typeof saved;
         expect(exactBooleanSkipReason(host(), b, 'difference')).toBe('reverse-unsupported');
-        anyEdge.curve = saved;
+        anyFace.surface = saved;
         expect(exactBooleanSkipReason(host(), drill(), 'difference')).toBeNull();
         expect(exactBooleanSkipReason(new HalfEdgeMesh(), drill(), 'union')).toBe('empty-operand');
     });
