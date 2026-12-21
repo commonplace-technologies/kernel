@@ -8,9 +8,9 @@
  *   npx tsx --tsconfig config/tsconfig.app.json scripts/kernel/mcp-reference.ts [--check]
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from '../../src/kernel-mcp/server';
-import { Scene } from '../../src/kernel-mcp/scene';
-import type { Session } from '../../src/kernel-mcp/tools';
+import { createServer } from '../../packages/kernel-mcp/src/server';
+import { Scene } from '../../packages/kernel-mcp/src/scene';
+import type { Session } from '../../packages/kernel-mcp/src/tools';
 
 const OUT = 'docs/kernel/MCP_TOOLS.md';
 

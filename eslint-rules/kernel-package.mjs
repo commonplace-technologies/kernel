@@ -8,7 +8,7 @@
  * (`packages`). A member that imports a non-member source file, or a
  * package not in that list, is a LEAK: the package would not build
  * without the app. There are none, and
- * `src/core/kernelPackage.guard.test.ts` keeps it that way.
+ * `tests/core/kernelPackage.guard.test.ts` keeps it that way.
  * `node eslint-rules/kernel-package.mjs --report` prints the leaks a
  * proposed membership would have, grouped by target.
  *
@@ -241,7 +241,7 @@ export function threeNamesOf(source) {
 }
 
 /** The one member that reads the host's globals. */
-export const HOST_ENVIRONMENT = 'src/core/hostEnvironment.ts';
+export const HOST_ENVIRONMENT = 'packages/kernel/src/core/hostEnvironment.ts';
 
 /** A reference to `process` or `localStorage` in code (not in a property name or a string). */
 const HOST_GLOBAL = /(?<![\w$.'"`])(process|localStorage)\b(?!\s*:)/g;

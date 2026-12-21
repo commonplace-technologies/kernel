@@ -10,10 +10,10 @@ import kernelBoundary from './eslint-rules/kernel-boundary.json' with { type: 'j
 
 // Math.hypot of two or three numbers allocates on every call in V8, and its
 // rounding is left to the engine: the kernel calls hypot2 / hypot3
-// (src/core/math/hypot.ts), V8's value to the bit, in every engine.
+// (packages/kernel/src/core/math/hypot.ts), V8's value to the bit, in every engine.
 const hypotCall = (n) => ({
   selector: `CallExpression[callee.object.name="Math"][callee.property.name="hypot"][arguments.length=${n}]`,
-  message: `Use hypot${n} from src/core/math/hypot.ts: Math.hypot allocates on every call, and its rounding is the engine's.`,
+  message: `Use hypot${n} from packages/kernel/src/core/math/hypot.ts: Math.hypot allocates on every call, and its rounding is the engine's.`,
 })
 const HYPOT = [hypotCall(2), hypotCall(3)]
 
@@ -37,13 +37,13 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
   },
 }, {
   // The import boundary of the half-edge kernel (eslint-rules/kernel-boundary.json).
-  files: ['src/core/half-edge/**/*.ts'],
+  files: ['packages/kernel/src/core/half-edge/**/*.ts'],
   ignores: ['**/*.test.ts', '**/*.testutil.ts', '**/*.bench.ts', '**/tests/**'],
   rules: {
     'no-restricted-imports': ['error', {
       patterns: [{
         group: kernelBoundary.forbiddenPackages,
-        message: 'The kernel does not depend on three.js, UI frameworks or a store: its value types are its own (src/core/math/linear).',
+        message: 'The kernel does not depend on three.js, UI frameworks or a store: its value types are its own (packages/kernel/src/core/math/linear).',
       }, {
         group: kernelBoundary.forbiddenAppDirs.map((d) => `**/${d}/**`),
         message: 'The kernel does not import a host app. Invert the dependency with a registry.',
@@ -58,14 +58,14 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
   },
 }, {
   files: [
-    'src/core/arrangement/ArrangementFaceSync.ts',
-    'src/core/arrangement/ArrangementErase.ts',
-    'src/core/arrangement/ArrangementSync.ts',
-    'src/core/arrangement/ClusterAdoption.ts',
-    'src/core/arrangement/ClusterSync.ts',
-    'src/core/arrangement/EntangledSyncPlan.ts',
-    'src/core/arrangement/LoopFill.ts',
-    'src/core/arrangement/SketchPlaneDraw.ts',
+    'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts',
+    'packages/kernel/src/core/arrangement/ArrangementErase.ts',
+    'packages/kernel/src/core/arrangement/ArrangementSync.ts',
+    'packages/kernel/src/core/arrangement/ClusterAdoption.ts',
+    'packages/kernel/src/core/arrangement/ClusterSync.ts',
+    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts',
+    'packages/kernel/src/core/arrangement/LoopFill.ts',
+    'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts',
   ],
   rules: {
     'no-restricted-syntax': ['error', {
