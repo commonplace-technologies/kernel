@@ -23,8 +23,11 @@ import { carrierBand } from './CarrierSync';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 
-/** One plane a vertex must lie on: `n · p = d`. */
-interface Constraint { readonly root: string; readonly n: Vector3; readonly d: number }
+/**
+ * One plane a vertex must lie on: `n · p = d`.
+ * @internal
+ */
+export interface Constraint { readonly root: string; readonly n: Vector3; readonly d: number }
 
 /** The face's half-edges, every loop. */
 function faceHalfEdges(mesh: HalfEdgeMesh, f: Face): HalfEdge[] {
@@ -36,8 +39,9 @@ function faceHalfEdges(mesh: HalfEdgeMesh, f: Face): HalfEdge[] {
  * `Δ = Σ λᵢ nᵢ`, `G λ = r`, `G` the Gram matrix of the normals and `r` the
  * residuals. `null` when the normals are dependent (planes that do not
  * meet as one point, line or plane).
+ * @internal
  */
-function leastMove(p: Vector3, cs: readonly Constraint[]): Vector3 | null {
+export function leastMove(p: Vector3, cs: readonly Constraint[]): Vector3 | null {
     const k = cs.length;
     const r = cs.map((c) => c.d - c.n.dot(p));
     const g = cs.map((a) => cs.map((b) => a.n.dot(b.n)));
@@ -213,8 +217,11 @@ function shortestEdges(mesh: HalfEdgeMesh, at: ReadonlyMap<Vertex, unknown>): Ma
     return out;
 }
 
-/** The index entries of what moved: the vertices, the edges at them and the faces round those. */
-function reindex(mesh: HalfEdgeMesh, moved: ReadonlySet<Vertex>): void {
+/**
+ * The index entries of what moved: the vertices, the edges at them and the faces round those.
+ * @internal
+ */
+export function reindex(mesh: HalfEdgeMesh, moved: ReadonlySet<Vertex>): void {
     const faces = new Set<Face>();
     for (const h of mesh.halfEdges.values()) {
         if (!h.twin) continue;
