@@ -69,8 +69,11 @@ function isConvex(flat: number[], normal: V3): boolean {
 /** The most triangles round a corner the fold bound lays flat at once. */
 const FAN_MOST = 12;
 
-/** The convex hull of 2D points, counterclockwise (Andrew's monotone chain). */
-function convexHull(pts: [number, number][]): [number, number][] {
+/**
+ * The convex hull of 2D points, counterclockwise (Andrew's monotone chain).
+ * @internal
+ */
+export function convexHull(pts: [number, number][]): [number, number][] {
     const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const turn = (o: [number, number], a: [number, number], b: [number, number]): number => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const half = (list: [number, number][]): [number, number][] => {

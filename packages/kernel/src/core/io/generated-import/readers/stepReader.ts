@@ -50,6 +50,7 @@ import type { Writable } from '../../../math/Writable';
 import { say, sentences } from '../../../messages/say';
 import { sampledFallback } from '../sampledFallback';
 import { stepFaceSources } from './stepFaceSources';
+import { withInversions } from './stepTrimChains';
 
 /**
  * The most body placements one file may expand to. A large real assembly
@@ -500,6 +501,10 @@ function tessellatedTriangles(g: StepGeometry, e: StepEntity): Vec3[][] {
  * @internal
  */
 export function readStep(bytes: Uint8Array): StepRead {
+    return withInversions(() => readStepFrom(bytes));
+}
+
+function readStepFrom(bytes: Uint8Array): StepRead {
     const file = readStepFile(new TextDecoder().decode(bytes));
     const { meters, radians, uncertainty, basis } = unitsOf(file);
     // Keep the file's unit when the IR has it; otherwise write meters.

@@ -60,7 +60,7 @@ import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRin
 import { cutHoledTorus } from './stepHoledTorus';
 import { area2, flatOuterLoop } from './stepFlatLoops';
 import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
-import { netSize, offsetBase, offsetNurbs } from './stepOffsetSurface';
+import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, straight, trimSteps, wrapInto } from './stepTrimChains';
 import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
@@ -350,7 +350,7 @@ export class StepBrep {
             const base: { raw: ImportNurbsSurface; form?: FormMap } | null = this.sweptSurface(baseEntity, bounds, depth + 1) ?? (spline ? { raw: spline } : null);
             if (!base) throw new StepUnsupported(e.type, sentences(say('step-why.of-a', { entity: baseEntity.parts ? 'B_SPLINE_SURFACE' : baseEntity.type })));
             const tol = STEP_OFFSET_FIT_REL * netSize(base.raw), aim = baseEntity.type === 'SURFACE_OF_LINEAR_EXTRUSION' ? STEP_OFFSET_AIM_REL * netSize(base.raw) : tol;
-            const { surface, error } = offsetNurbs(base.raw, this.g.num(e.args[2]) * this.g.scale, tol, aim);
+            const { surface, error } = keptOffsetNurbs(this.g, e.id, base.raw, this.g.num(e.args[2]) * this.g.scale, tol, aim);
             if (!(error <= tol)) throw new StepUnsupported(e.type, sentences(say('step-why.not-fitted', { tolerance: tol, error })));
             return { raw: surface, form: base.form };
         }

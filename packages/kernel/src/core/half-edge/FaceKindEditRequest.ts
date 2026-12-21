@@ -27,7 +27,7 @@
 
 import type { FaceSurfaceKind } from './FaceSurface';
 import type { EditAnalysis, EditProposal, ConstraintViolation } from './FaceKindInvariantPolicy';
-import { say, sentencesAtLoad } from '../messages/sayAtLoad';
+import { say, sentences } from '../messages/say';
 
 /**
  * The three ways the user can resolve a confirmation modal.
@@ -126,24 +126,21 @@ export interface FaceKindEditRequest {
     resolve: (decision: FaceKindEditDecision) => void;
 }
 
-/**
- * User-facing labels for each face-surface kind.
- *
- * @internal
- */
-export const FACE_KIND_LABELS: Record<FaceSurfaceKind, string> = Object.fromEntries(
-    (['planar', 'ruled', 'ruled-chain', 'developable-bezier', 'tangent-developable', 'rational-bezier-bicubic-patch',
-        'nurbs-surface-bicubic', 'host-patch', 'trimmed-rail', 'trimmed-patch'] as const)
-        .map((k) => [k, sentencesAtLoad(say(`term.face-kind-${k}`))]),
-) as Record<FaceSurfaceKind, string>;
+const FACE_KINDS: ReadonlySet<FaceSurfaceKind> = new Set<FaceSurfaceKind>(['planar', 'ruled', 'ruled-chain', 'developable-bezier',
+    'tangent-developable', 'rational-bezier-bicubic-patch', 'nurbs-surface-bicubic', 'host-patch', 'trimmed-rail', 'trimmed-patch']);
 
 /**
  * Human-readable label for a face-surface kind, falling back to the raw
- * kind string for any future kind not yet in the map.
+ * kind string for any future kind not yet in the catalog.
+ *
+ * Read when asked, not when this module evaluates: hosts import this
+ * module on first paint, and text written at evaluation would bring the
+ * English catalog (`sayAtLoad.ts`) with it. The dialog that shows a label
+ * opens during an edit, after the edit lane has loaded the catalog.
  * @internal
  */
 export function faceKindLabel(kind: FaceSurfaceKind): string {
-    return FACE_KIND_LABELS[kind] ?? kind;
+    return FACE_KINDS.has(kind) ? sentences(say(`term.face-kind-${kind}`)) : kind;
 }
 
 /**

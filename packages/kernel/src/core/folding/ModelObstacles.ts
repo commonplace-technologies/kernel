@@ -84,6 +84,7 @@ export function readModelObstacles(q: KernelQuery, sheet: FoldSheet, ground: num
     const meets = (min: readonly number[], max: readonly number[]) =>
         min[0] <= hi[0] && max[0] >= lo[0] && min[1] <= hi[1] && max[1] >= lo[1] && min[2] <= hi[2] && max[2] >= lo[2];
     const triangles: Float64Array[] = [];
+    const faceIds: string[] = [];
     for (const id of q.faceIds()) {
         if (skip.has(id)) continue;
         const face = q.face(id);
@@ -119,7 +120,10 @@ export function readModelObstacles(q: KernelQuery, sheet: FoldSheet, ground: num
             const tmax = [0, 1, 2].map((a) => Math.max(tris[i + a], tris[i + 3 + a], tris[i + 6 + a]));
             if (meets(tmin, tmax)) for (let k = 0; k < 9; k++) kept.push(tris[i + k]);
         }
-        if (kept.length) triangles.push(Float64Array.from(kept));
+        if (kept.length) {
+            triangles.push(Float64Array.from(kept));
+            faceIds.push(id);
+        }
     }
-    return { triangles };
+    return { triangles, faceIds };
 }

@@ -356,6 +356,13 @@ export interface FoldValue {
     /** The edges made where a panel bent (`bend`), or where a four-sided panel twisted or changed shape under `allowedStrain` (it is written as two flat triangles). */
     readonly bentEdgeIds: readonly string[];
     /**
+     * With outcome `contact`: the faces that met where the fold stopped, by
+     * id: the sheet's own, then any of the model's. A Fold refused as
+     * `contact` names the faces that would pass through each other on its
+     * error, under the same name.
+     */
+    readonly touchingFaceIds?: readonly string[];
+    /**
      * Plan 202 K7 §6 rule 5: does the sheet still fold from the sheet
      * it was? `kept` when every panel side and corner is unchanged (a rigid
      * fold, certified here rather than inferred); `lost` when a reshape
@@ -470,8 +477,8 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
             const { material, ...rest } = params;
             const request = material ? { ...rest, material: sheetMaterialFrom(material, (id) => q.edgeIdOf(id)) } : rest;
             const plan = flexes(params.allowedStrain) ? planFlexFold(q, request) : planFold(q, request);
-            if (!plan.ok) throw new VerbOperandError(plan.message, plan.code);
-            const { sheet, solver, outcome } = plan;
+            if (!plan.ok) throw new VerbOperandError(plan.message, plan.code, undefined, plan.touchingFaceIds);
+            const { sheet, solver, outcome, touchingFaceIds } = plan;
             const positions = solver.positions();
             const angles: Record<string, number> = {};
             const bent: { a: string; b: string; degrees: number }[] = [];
@@ -533,7 +540,7 @@ export function fold(ctx: MeshVerbContext, params: FoldParams, run?: VerbRunOpti
                 }
                 const flex = solver instanceof FlexFoldSolver ? recordStrains(mesh, sheet, solver, splitFaceIds) : null;
                 const verdict = flex ? flexVerdict(flex) : bentEdgeIds.length ? { sheet: 'unchecked' as const } : sheetVerdict(sheet, mesh);
-                const value: FoldValue = { outcome, angles, movedVertexIds, bentEdgeIds, ...verdict, ...(flex ?? {}) };
+                const value: FoldValue = { outcome, angles, movedVertexIds, bentEdgeIds, ...(touchingFaceIds ? { touchingFaceIds: [...touchingFaceIds] } : {}), ...verdict, ...(flex ?? {}) };
                 return value;
             });
         },

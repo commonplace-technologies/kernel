@@ -40,6 +40,8 @@ export const BAND_SEGMENTS = 12;
  */
 export interface PlateBodies {
     readonly count: number;
+    /** The crease each band is the bend of, by band (body `n + i` is band `i`). */
+    readonly bands: readonly number[];
     /** Body pairs to test, 2 per pair. */
     readonly pairs: Uint32Array;
     /** Whether each pair shares a vertex of the sheet. */
@@ -165,7 +167,7 @@ export function plateBodies(sheet: FoldSheet, material: SheetMaterial): PlateBod
         const A = slabs[a], B = slabs[b];
         return !!A && !!B && slabsOverlap(A, B, gap, sheet.scale);
     };
-    return { count, pairs: Uint32Array.from(pairs), cornered: Uint8Array.from(cornered), sizes, place, stacked };
+    return { count, bands: bends, pairs: Uint32Array.from(pairs), cornered: Uint8Array.from(cornered), sizes, place, stacked };
 }
 
 /**
