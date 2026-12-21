@@ -163,12 +163,12 @@ const volume = (model) => query(model).massProperties()?.volume ?? NaN;
 export const together = async () => {
     await loadKernel();
     const box = new Model();
-    const drawn = await draw.cuboid(box, { base: { shape: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] }, height: 2 });
+    const drawn = await draw.cuboid(box, { base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]] }, height: 2 });
     check(drawn.ok, 'draw.cuboid was refused');
     const step = writeStep([{ model: box }], { name: 'box', units: 'mm', timestamp: new Date(0) });
     check(step.ok, 'writeStep refused the box');
     const read = await readStep(new TextEncoder().encode(step.text));
-    if (!read.ok) throw new Error('readStep refused the file writeStep wrote: ' + read.message);
+    if (!read.ok) throw new Error('readStep refused the file writeStep wrote: ' + read.error.message);
     check(read.bodies.length === 1, 'readStep read ' + read.bodies.length + ' bodies');
     const part = read.bodies[0].model;
     check(part instanceof Model, 'the STEP package made its model with a second copy of the kernel');

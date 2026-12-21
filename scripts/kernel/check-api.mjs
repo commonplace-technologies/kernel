@@ -42,6 +42,7 @@ const ENTRIES = [
     { file: 'packages/kernel/src/kernel/three.ts', tier: 'experimental' },
     { file: 'packages/kernel/src/kernel/math.ts', tier: 'experimental' },
     { file: 'packages/kernel/src/kernel/fabrication.ts', tier: 'experimental' },
+    { file: 'packages/kernel/src/kernel/loaders.ts', tier: 'experimental' },
     // Frozen by name only, tier not checked: the MCP server's library
     // entry, whose files are not kernel package members.
     { file: 'packages/kernel-mcp/src/index.ts', tier: null },

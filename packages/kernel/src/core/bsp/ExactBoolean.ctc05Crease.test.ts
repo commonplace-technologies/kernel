@@ -55,7 +55,7 @@ describe('NIST CTC 05 box subtract', () => {
     it('is exact, valid, and of the volume OpenCASCADE makes', async () => {
         const file = 'public/nist/nist_ctc_05_asme1_rd.stp';
         const r = await readStepBodies(new Uint8Array(readFileSync(`${REPO_FILES}/${file}`)));
-        if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+        if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
         const solids = r.bodies.map((b) => meshOf(b.model))
             .filter((m) => [...m.halfEdges.values()].every((h) => h.face && h.twin?.face));
         expect(solids.length).toBe(1);

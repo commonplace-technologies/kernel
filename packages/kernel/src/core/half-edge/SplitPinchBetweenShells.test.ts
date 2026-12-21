@@ -28,7 +28,7 @@ beforeAll(async () => {
 }, 120_000);
 
 async function cube(mesh: HalfEdgeMesh, x: number, y: number, z: number): Promise<void> {
-    const r = await draw.cuboid(meshVerbContext(mesh), { base: { shape: 'rectangle', corners: [[x, y, z], [x + 1, y, z], [x + 1, y + 1, z], [x, y + 1, z]] }, height: 1 });
+    const r = await draw.cuboid(meshVerbContext(mesh), { base: { kind: 'rectangle', corners: [[x, y, z], [x + 1, y, z], [x + 1, y + 1, z], [x, y + 1, z]] }, height: 1 });
     if (!r.ok) throw new Error(r.error?.message);
 }
 

@@ -14,7 +14,6 @@ import { MERGE_TRIANGLES_REASON, MERGE_PAIR_REASON } from './oneShotReasons';
 import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbResult, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { MERGE_CODES } from './verbCodes';
-import { operand } from '../deprecatedNames';
 import { say, sentences } from '../messages/say';
 
 /**
@@ -29,7 +28,7 @@ export const mergeTrianglesParams = (() => {
             "Face or edge (half-edge) ids of the mesh. Every edge between two "
             + 'triangles that are both among these faces (an edge id counts both its faces) is dissolved.',
         );
-    return z.union([z.object({ entityIds }), z.object({ ids: entityIds.describe('The earlier name of entityIds, read until 0.2.0.') })]);
+    return z.object({ entityIds });
 })();
 
 /** @internal */
@@ -66,12 +65,12 @@ export function mergeTriangles(
         mesh,
         check: () => {
             const m = activeMesh(ctx);
-            if (!hasMergeableEdge(m, new Set(operand(params, 'entityIds', 'ids')))) throw new VerbOperandError(MERGE_TRIANGLES_REASON, 'nothing-to-merge');
+            if (!hasMergeableEdge(m, new Set(params.entityIds))) throw new VerbOperandError(MERGE_TRIANGLES_REASON, 'nothing-to-merge');
             return m;
         },
         body: (notify, m) => {
             const step = stateChangeStep(ctx.commandManager, m, sentences(say('step.merge-triangles')), () => {
-                const result = mergeTrianglesKernel(m, new Set(operand(params, 'entityIds', 'ids')));
+                const result = mergeTrianglesKernel(m, new Set(params.entityIds));
                 if (result.dissolvedEdgeCount === 0) throw new VerbOperandError(MERGE_TRIANGLES_REASON, 'nothing-to-merge');
                 // Read while the merged faces are still the live mesh's.
                 return {

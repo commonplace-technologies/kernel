@@ -13,7 +13,6 @@
  * from their pointer handlers; the verbs run the same step.
  * @internal
  */
-import { radiansOperand } from '../deprecatedNames';
 import { markPresence } from '../half-edge/PresenceMark';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
@@ -205,20 +204,31 @@ export const drawCenterRadiusArcParams = (() => {
     const normal = vector
         .default([0, 0, 1])
         .describe("The arc plane's normal, a vector in the mesh's local frame (need not be unit length). Default +Z.");
-    return z.union([
-        z.object({
-            center, start, normal,
-            sweepDegrees: z.number().describe('The sweep from `start`, in degrees, signed about `normal` (right hand); 0 < |sweepDegrees| < 360.'),
-        }),
-        z.object({
-            center, start, normal,
-            sweep: z.number().describe('The earlier name of sweepDegrees, in radians, read until 0.2.0.'),
-        }),
-    ]);
+    return z.object({
+        center, start, normal,
+        sweepDegrees: z.number().describe('The sweep from `start`, in degrees, signed about `normal` (right hand); 0 < |sweepDegrees| < 360.'),
+    });
 })();
 
 /** @internal */
 export type DrawCenterRadiusArcParams = z.infer<typeof drawCenterRadiusArcParams>;
+
+/**
+ * {@link drawCenterRadiusArc}'s operands as a reader that has the sweep in
+ * radians gives them (`sweepRadians`), so it is not turned to degrees and back.
+ * @internal
+ */
+export type CenterRadiusArcRun = DrawCenterRadiusArcParams | (Omit<DrawCenterRadiusArcParams, 'sweepDegrees'> & { readonly sweepRadians: number });
+
+/**
+ * The run of an arc about `center` from `start` through `sweep` radians.
+ * @internal
+ */
+export function arcInRadians(operands: Omit<DrawCenterRadiusArcInput, 'sweepDegrees'> & { readonly sweep: number }): CenterRadiusArcRun {
+    const { sweep, ...where } = operands;
+    const { sweepDegrees: _, ...parsed } = drawCenterRadiusArcParams.parse({ ...where, sweepDegrees: 0 });
+    return { ...parsed, sweepRadians: sweep };
+}
 
 /**
  * The operands of {@link drawCenterRadiusArc} as a caller gives them:
@@ -307,7 +317,7 @@ export function drawTwoPointArc(ctx: MeshVerbContext, params: DrawTwoPointArcPar
  * `zero-sweep`, `full-turn` (a whole turn is a circle: use Circle).
  * @internal
  */
-export function drawCenterRadiusArc(ctx: MeshVerbContext, params: DrawCenterRadiusArcParams, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
+export function drawCenterRadiusArc(ctx: MeshVerbContext, params: CenterRadiusArcRun, run?: VerbRunOptions): VerbOutcome<DrawArcValue, typeof ARC_CODES> {
     return runArc(ctx, sentences(say('step.draw-center-radius-arc')), () => {
         const center = vec(params.center);
         const start = vec(params.start);
@@ -319,7 +329,7 @@ export function drawCenterRadiusArc(ctx: MeshVerbContext, params: DrawCenterRadi
         if (Math.abs(radial.dot(normal)) > RESOLUTION_REL * Math.max(1, radial.length())) {
             throw new VerbOperandError(say('start-off-plane'));
         }
-        const sweep = radiansOperand(params, 'sweepDegrees', 'sweep')!;
+        const sweep = 'sweepRadians' in params ? params.sweepRadians : params.sweepDegrees / 180 * Math.PI;
         if (Math.abs(sweep) < VERB_ZERO_ANGLE) throw new VerbOperandError(say('zero-sweep'));
         if (Math.abs(sweep) >= 2 * Math.PI - PARAM_RESOLUTION) {
             throw new VerbOperandError(say('full-turn'));

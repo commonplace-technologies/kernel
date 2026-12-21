@@ -44,7 +44,7 @@ describe('imported curved solids convert watertight', () => {
         it(part, async () => {
             const file = `public/nist/${part}.stp`;
             const r = await readStepBodies(new Uint8Array(readFileSync(`${REPO_FILES}/${file}`)));
-            if (!r.ok) throw new Error(`${r.code}: ${r.message}`);
+            if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
             let solids = 0;
             for (const { model } of r.bodies) {
                 const mesh = meshOf(model);

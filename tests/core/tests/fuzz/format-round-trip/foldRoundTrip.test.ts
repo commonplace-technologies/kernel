@@ -38,13 +38,13 @@ const SEED = int(process.env.FUZZ_FOLD_ROUND_TRIP_SEED, 0xF01D);
 const FIXTURES = join(__dirname, '../../../../../test-models/import/fold');
 
 function sheet(r: FoldReadResult, label: string): HalfEdgeMesh {
-    if (!r.ok) throw new Error(`${label}: readFold refused: ${r.message}`);
+    if (!r.ok) throw new Error(`${label}: readFold refused: ${r.error.message}`);
     return meshOf(r.model);
 }
 
 function write(mesh: HalfEdgeMesh, units: Parameters<typeof writeFold>[1] extends infer O ? O extends { units?: infer U } ? U : never : never, label: string): string {
     const w = writeFold(mesh, { units, title: 'round trip' });
-    if (!w.ok) throw new Error(`${label}: writeFold refused: ${w.message}`);
+    if (!w.ok) throw new Error(`${label}: writeFold refused: ${w.error.message}`);
     return w.text;
 }
 

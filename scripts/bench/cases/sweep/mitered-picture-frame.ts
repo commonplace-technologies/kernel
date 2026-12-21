@@ -10,7 +10,7 @@ export default async function build() {
         polygon(S.map(([s, z]) => [0, -20 - s, z] as P3)),
         async (m) => {
             const path = ok<{ edgeIds: string[] }>('path', await draw.line(m.ctx, { points: [[-30, -20, 0], [30, -20, 0], [30, 20, 0], [-30, 20, 0]], closed: true }));
-            ok('leave the path open', await erase(m.ctx, { ids: [faceAt(m, [0, 0, 0])] }));
+            ok('leave the path open', await erase(m.ctx, { entityIds: [faceAt(m, [0, 0, 0])] }));
             return path;
         },
     )).mesh;

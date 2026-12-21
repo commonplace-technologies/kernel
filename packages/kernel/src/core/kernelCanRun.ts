@@ -9,7 +9,6 @@ import { verbHost } from './commands/ModelHistory';
 import type { Model } from './Model';
 import type { FoldParams, FoldUpNetParams, LayOutNetParams, MarkCreaseParams } from './kernelApi';
 import type { FoldCurvedCreaseParams } from './kernelCurvedFold';
-import type { Mutable } from './kernelDryRun';
 import type { FoldLayersParams } from './kernelLayerFold';
 import type {
     CombineParams, DevelopParams, DrawArcCenterRadiusParams, DrawArcParams, DrawArcTwoPointParams, DrawCircleParams, DrawCuboidParams,
@@ -63,6 +62,7 @@ import {
 } from './verbs/verbCodes';
 import type { Refusal } from './kernelShapes';
 import { refusalFields } from './kernelShapes';
+import { misplacedAdjunctFault, type Mutable } from './kernelDryRun';
 import { operandFault, operandFaultText } from './kernelOperands';
 
 // --- Verbs -------------------------------------------------------------------
@@ -333,10 +333,6 @@ export type CanRunResult<C extends string = string> = {
       readonly ok: false;
       /** Why: its code and the sentence a host may show. */
       readonly error: Refusal<C>;
-      /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
-      readonly code: C;
-      /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-      readonly message: string;
   };
 
 /**
@@ -363,6 +359,8 @@ export async function canRun<V extends KernelVerbName>(
     operands: CanRunOperands<V>,
 ): Promise<CanRunResult<RefusalCode<V>>> {
     const ctx = verbHost(model);
+    const misplaced = misplacedAdjunctFault(verb, operands);
+    if (misplaced) return { ok: false, ...refusalFields('invalid-operands' as RefusalCode<V>, misplaced) };
     const bad = operandFault(verb, operands, { canRun: true });
     if (bad) return { ok: false, ...refusalFields('invalid-operands' as RefusalCode<V>, operandFaultText(bad, { formatDistance: ctx.formatDistance })) };
     const check = VERB_CHECKS[verb] as (ctx: MeshVerbContextImpl, params: CanRunOperands<V>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>>;

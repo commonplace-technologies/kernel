@@ -18,7 +18,7 @@ describe('Offset with no weld set welds at its own size', () => {
         expect(toleranceContext.linearSet).toBe(false);
         const mesh = new HalfEdgeMesh();
         const ctx = meshVerbContext(mesh);
-        expect((await cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [k, 0, 0], [k, k, 0], [0, k, 0]] }, height: k })).ok).toBe(true);
+        expect((await cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [k, 0, 0], [k, k, 0], [0, k, 0]] }, height: k })).ok).toBe(true);
         const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z === k))!;
         const pushed = await offsetVerb(ctx, { mode: 'push', faceIds: [top.id], edgeIds: [], vertexIds: [], distance: -k / 20 });
         expect(pushed.error).toBeUndefined();

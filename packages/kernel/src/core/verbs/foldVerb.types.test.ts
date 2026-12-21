@@ -5,7 +5,7 @@
  */
 import { describe, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
-import { foldParams, markCreaseParams, type FoldParams, type MarkCreaseParams } from './foldVerb';
+import { foldParams, markCreaseParams, type FoldHow, type FoldParams, type MarkCreaseParams } from './foldVerb';
 import type { Mutable } from '../kernelDryRun';
 
 describe('fold verb operand types', () => {
@@ -13,8 +13,8 @@ describe('fold verb operand types', () => {
         expectTypeOf<Mutable<MarkCreaseParams>>().toEqualTypeOf<z.input<typeof markCreaseParams>>();
         expectTypeOf<Mutable<MarkCreaseParams>>().toEqualTypeOf<z.output<typeof markCreaseParams>>();
     });
-    it('FoldParams is the schema\'s input and output', () => {
-        expectTypeOf<Mutable<FoldParams>>().toEqualTypeOf<z.input<typeof foldParams>>();
-        expectTypeOf<Mutable<FoldParams>>().toEqualTypeOf<z.output<typeof foldParams>>();
+    it('FoldParams with its how-words is the schema\'s input and output', () => {
+        expectTypeOf<Mutable<FoldParams & FoldHow>>().toEqualTypeOf<z.input<typeof foldParams>>();
+        expectTypeOf<Mutable<FoldParams & FoldHow>>().toEqualTypeOf<z.output<typeof foldParams>>();
     });
 });

@@ -338,7 +338,7 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
 
     it('a second frame keeps every record; a moved corner redraws the faces at it', async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ftc_11_asme1_rb.stp')));
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const mesh = meshOf(read.bodies[0].model);
         const t = kernelTessellation(mesh)!;
         const first = t.frame(PLAIN);

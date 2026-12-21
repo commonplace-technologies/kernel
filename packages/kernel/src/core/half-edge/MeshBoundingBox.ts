@@ -137,5 +137,5 @@ export function meshBoundingBox(mesh: HalfEdgeMesh): KernelBoundingBox | null {
 
     const center = <T extends Vec3Target>(target: T): T => (target.set((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2), target);
     const size = <T extends Vec3Target>(target: T): T => (target.set(max.x - min.x, max.y - min.y, max.z - min.z), target);
-    return { min, max, center, size, getCenter: center, getSize: size };
+    return { min, max, center, size };
 }

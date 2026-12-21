@@ -29,6 +29,8 @@ import ts from 'typescript';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = 'scripts/kernel/named-types-baseline.json';
 const posix = (p) => p.split(sep).join('/');
+// Members the published types no longer declare (scripts/kernel/deprecations.json `stripped`): class → the members it keeps.
+const STRIPPED = new Map(Object.entries(JSON.parse(readFileSync(join(ROOT, 'scripts/kernel/deprecations.json'), 'utf8')).stripped ?? {}).map(([c, g]) => [c, new Set(g.keep)]));
 const rel = (f) => posix(relative(ROOT, f));
 
 /**
@@ -121,9 +123,11 @@ export function namedTypes() {
     };
 
     const walkMembers = (type) => {
+        const keep = STRIPPED.get(type.symbol?.name);
         for (const prop of checker.getPropertiesOfType(type)) {
             const d = prop.valueDeclaration ?? prop.declarations?.[0];
             if (!d) continue;
+            if (keep && !keep.has(prop.name)) continue;
             if (prop.name.startsWith('#') || prop.name.startsWith('__')) continue;
             const mods = ts.canHaveModifiers(d) ? ts.getModifiers(d) ?? [] : [];
             if (mods.some((m) => m.kind === ts.SyntaxKind.PrivateKeyword || m.kind === ts.SyntaxKind.ProtectedKeyword)) continue;

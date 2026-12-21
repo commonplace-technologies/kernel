@@ -11,7 +11,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { fold, loadKernel, setMeshPostconditionGate, validate } from '../../../packages/kernel/src/kernel/index';
+import { fold, loadKernel, validate } from '../../../packages/kernel/src/kernel/index';
+import { setMeshPostconditionGate } from '../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { foldLayers } from '../../../packages/kernel/src/kernel/experimental';
 import { activeMesh } from '../../../packages/kernel/src/core/verbs/VerbCore';
 import { meshVerbContext } from '../../../packages/kernel/src/core/kernelApi';
@@ -39,7 +40,7 @@ describe('opening a fold made through a stack', () => {
         expect(line).toHaveLength(2);
         expect(Math.sign(value.angles[line[0]])).toBe(-Math.sign(value.angles[line[1]]));
         for (const deg of [170, 120, 90]) {
-            const r = await fold(ctx, { faceIds: faces(), angles: line.map((edgeId) => ({ edgeId, degrees: Math.sign(value.angles[edgeId]) * deg })), followMarks: false });
+            const r = await fold(ctx, { faceIds: faces(), angles: line.map((edgeId) => ({ edgeId, degrees: Math.sign(value.angles[edgeId]) * deg })) }, { followMarks: false });
             expect(r.ok && r.value!.outcome).toBe('reached');
         }
         expect((await validate(activeMesh(ctx))).ok).toBe(true);
@@ -49,7 +50,7 @@ describe('opening a fold made through a stack', () => {
         const { ctx, faces, value } = await stack();
         const line = new Set(value.creaseEdgeIds);
         const angles = Object.entries(value.angles).map(([edgeId, d]) => ({ edgeId, degrees: line.has(edgeId) ? Math.sign(d) * 90 : d }));
-        const r = await fold(ctx, { faceIds: faces(), angles, whole: true });
+        const r = await fold(ctx, { faceIds: faces(), angles }, { whole: true });
         expect(r.ok && r.value!.outcome).toBe('reached');
     });
 });

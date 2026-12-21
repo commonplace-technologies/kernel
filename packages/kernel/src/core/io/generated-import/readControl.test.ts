@@ -71,7 +71,7 @@ describe('readStepBodies with a read control', () => {
         const bytes = new Uint8Array(readFileSync(FIXTURE));
         const { ir } = readStep(bytes);
         const read = await readStepBodies(bytes);
-        if (!read.ok) throw new Error(read.message);
+        if (!read.ok) throw new Error(read.error.message);
         const bound = importSizeBound(ir.definitions, METERS_PER_UNIT[read.unit]);
         for (const b of read.bodies) expect(boxDiagonal(meshOf(b.model))).toBeLessThanOrEqual(bound);
     });

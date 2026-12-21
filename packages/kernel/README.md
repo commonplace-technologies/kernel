@@ -98,6 +98,7 @@ const panel = new Model(); // an empty model, with its own undo history
 
 // A sheet swept from a curved rail along a straight direction.
 const sheet = await develop(panel, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });

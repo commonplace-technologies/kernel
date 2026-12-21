@@ -30,7 +30,6 @@
  *
  * Pure: nothing here edits the model, and every symbol is internal.
  */
-import { radiansOperand } from '../deprecatedNames';
 import { Vector2, Vector3 } from '../math/linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import type { MaterialSpec, SeamType } from './Material';
@@ -363,7 +362,7 @@ function netPanel(S: Param, a0: number, a1: number, h: number, lock: number) {
  */
 export function fabricNet(face: Face, material: MaterialSpec, options: FabricNetOptions): FabricNet | FabricationRefusal {
     if (!material.bias) return refuse('no-bias-limit', sentences(say('fabric-net/no-bias-limit', { material: material.id })));
-    const lock = radiansOperand(material.bias, 'maxShearDegrees', 'maxShear')!;
+    const lock = material.bias.maxShearDegrees / 180 * Math.PI;
     const seamOptions = seamOptionsFor(material, options.markSpacing, options.seamType);
     if (isRefusal(seamOptions)) return seamOptions;
 

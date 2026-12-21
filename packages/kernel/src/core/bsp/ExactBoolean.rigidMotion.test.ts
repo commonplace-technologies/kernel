@@ -90,7 +90,7 @@ const MOTION = {
  */
 async function operands(name: string, m: Matrix4 | null): Promise<[HalfEdgeMesh, HalfEdgeMesh]> {
     const read = await readStepBodies(new Uint8Array(readFileSync(join(__dirname, `ExactBoolean.rigidMotion.${name}.step`))));
-    if (!read.ok) throw new Error(`the file did not read: ${read.code}`);
+    if (!read.ok) throw new Error(`the file did not read: ${read.error.code}`);
     const solids = read.bodies.filter((b) => !b.open).map((b) => meshOf(b.model));
     if (solids.length !== 2) throw new Error(`${solids.length} solids`);
     if (m) for (const s of solids) bakeRigidTransform(s, m);

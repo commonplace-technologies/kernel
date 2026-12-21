@@ -10,7 +10,7 @@ import { isMeshPostconditionGateEnabled, quietMeshPostconditionChannels, setMesh
 import { MeshHistory, meshVerbContext } from './MeshHistory';
 
 const BOX = {
-    base: { shape: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [number[], number[], number[], number[]] },
+    base: { kind: 'rectangle' as const, corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] as [number[], number[], number[], number[]] },
     height: 3,
 };
 
@@ -142,31 +142,5 @@ describe('MeshHistory: one mesh, no app (plan 132)', () => {
         it('defaults to the app history\'s 50', () => {
             expect(new MeshHistory().maxStackSize).toBe(50);
         });
-    });
-});
-
-describe('a host that still uses the earlier names (until 0.2.0)', () => {
-    it('runs a verb on a document of getRoot/getDefinitionFromPath and an executor of peekLastCommand', async () => {
-        const mesh = new HalfEdgeMesh();
-        const history = new MeshHistory();
-        const root = { geometry: mesh };
-        const commandManager = {
-            execute: (c: Parameters<MeshHistory['execute']>[0]) => history.execute(c),
-            lastRefusal: () => history.lastRefusal(),
-            peekLastCommand: () => history.lastStep(),
-            groupTop: (n: number, name: string) => history.groupTop(n, name),
-        };
-        const ctx = {
-            commandManager,
-            sceneGraph: { getRoot: () => root, getDefinitionFromPath: () => undefined, getActiveCamera: () => undefined },
-            activePath: [],
-        };
-        const made = await cuboid(ctx, BOX as never);
-        expect(made.ok).toBe(true);
-        expect(mesh.faces.size).toBe(6);
-        expect(history.undoCount()).toBe(1);
-        expect(history.getUndoStackSize()).toBe(1);
-        expect(history.recentSteps(5)).toEqual(history.getRecentHistory(5));
-        expect(history.peekLastCommand()).toBe(history.lastStep());
     });
 });

@@ -6,7 +6,7 @@ import { readStep, writeStep } from '../../../kernel-step/src/stepApi';
 import { readStl, writeStl } from '../../../kernel-stl/src/stlApi';
 import { readFold, writeFold } from '../../../kernel-fold/src/foldApi';
 
-const base = { shape: 'rectangle', corners: [[0, 0, 0], [0.4, 0, 0], [0.4, 0.3, 0], [0, 0.3, 0]] } as const;
+const base = { kind: 'rectangle', corners: [[0, 0, 0], [0.4, 0, 0], [0.4, 0.3, 0], [0, 0.3, 0]] } as const;
 
 async function cuboid(): Promise<Model> {
     await loadKernel();
@@ -23,7 +23,7 @@ describe('PlacedModel', () => {
         const written = writeStep([{ model, matrix: moved }], { timestamp: new Date(0) });
         expect(Object.keys(written).sort()).toEqual(['ledger', 'ok', 'text']);
         const r = await readStep(new TextEncoder().encode(written.text));
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         expect(r.bodies).toHaveLength(1);
         const [b] = r.bodies;
         expect(b.model).toBeInstanceOf(Model);
@@ -37,7 +37,7 @@ describe('PlacedModel', () => {
         expect(a.ok).toBe(true);
         expect(Object.keys(a).sort()).toEqual(['bytes', 'ledger', 'ok']);
         const r = await readStl(a.bytes);
-        if (!r.ok) throw new Error(r.message);
+        if (!r.ok) throw new Error(r.error.message);
         for (const body of r.bodies) {
             expect(body.model).toBeInstanceOf(Model);
             expect('mesh' in body).toBe(false);

@@ -152,15 +152,49 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
         }
         return out;
     };
-    const fs = within(f, g), gs = within(g, f);
+    const pad = depth + f.sag + g.sag;
     const P = new Float64Array(18);
+    // The triangles near a corner of both are not read: dropped once, not per pair.
+    const away = (r: FaceRead, at: number[], o: number): number[] => at.filter((i) => {
+        P.set(r.tris.subarray(i, i + 9), o);
+        return !nearCorner(P, o, corners, reach);
+    });
+    const fs = away(f, within(f, g), 0);
+    // `g`'s triangles by their least x: a triangle of `f` reads only those
+    // whose x span meets its own (two large fills would read every pair).
+    const gs = away(g, within(g, f), 9);
+    const gLo = new Float64Array(gs.length), gHi = new Float64Array(gs.length);
+    const span = (tris: Float64Array, i: number, k: number): [number, number] => {
+        const a = tris[i + k], b = tris[i + 3 + k], c = tris[i + 6 + k];
+        return [Math.min(a, b, c), Math.max(a, b, c)];
+    };
+    gs.sort((a, b) => span(g.tris, a, 0)[0] - span(g.tris, b, 0)[0]);
+    let widest = 0;
+    gs.forEach((j, n) => {
+        [gLo[n], gHi[n]] = span(g.tris, j, 0);
+        widest = Math.max(widest, gHi[n] - gLo[n]);
+    });
     for (const i of fs) {
+        const [x0, x1] = span(f.tris, i, 0);
+        const [y0, y1] = span(f.tris, i, 1);
+        const [z0, z1] = span(f.tris, i, 2);
+        // The first of `g`'s triangles whose least x may reach this one's.
+        let lo = 0, hi = gs.length;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (gLo[mid] < x0 - pad - widest) lo = mid + 1;
+            else hi = mid;
+        }
         P.set(f.tris.subarray(i, i + 9), 0);
-        if (nearCorner(P, 0, corners, reach)) continue;
-        for (const j of gs) {
+        for (let n = lo; n < gs.length && gLo[n] <= x1 + pad; n++) {
+            if (gHi[n] < x0 - pad) continue;
+            const j = gs[n];
+            const [v0, v1] = span(g.tris, j, 1);
+            if (v1 < y0 - pad || v0 > y1 + pad) continue;
+            const [w0, w1] = span(g.tris, j, 2);
+            if (w1 < z0 - pad || w0 > z1 + pad) continue;
             P.set(g.tris.subarray(j, j + 9), 9);
-            if (nearCorner(P, 9, corners, reach)) continue;
-            if (!trianglesCross(P, 0, 1, depth + f.sag + g.sag)) continue;
+            if (!trianglesCross(P, 0, 1, pad)) continue;
             // A face's sag is read on a stride: held again at these two triangles' own.
             const sf = triangleSag(mesh, f.face, f.tris, i), sg = triangleSag(mesh, g.face, g.tris, j);
             if (sf !== null && sg !== null && trianglesCross(P, 0, 1, depth + sf + sg)) return true;
@@ -173,9 +207,11 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
  * Rule 45: every pair of faces of one shell of `mesh` that share no edge
  * and pass through each other, one message each. `faces`: only pairs of
  * these faces are read (a push reads the faces near what it swept).
+ * `met`, when given, gets each face of a crossing with the number of
+ * triangles its fill was read in.
  * @internal
  */
-export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string> } = {}): string[] {
+export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: Map<string, number> } = {}): string[] {
     const positions = [...mesh.vertices.values()].map((v) => v.position);
     if (positions.length === 0) return [];
     const magnitude = Math.max(...positions.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))));
@@ -235,7 +271,9 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?
             // A corner of both: a vertex they share, or two at one point.
             const shared = [...f.vertices].filter((v) => g.vertices.has(v)
                 || [...g.vertices].some((w) => w.position.distanceTo(v.position) <= corner + vertexTolerance(v) + vertexTolerance(w)));
-            if (crosses(mesh, f, g, corner, shared, corner)) errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and pass through each other (rule 45)`);
+            if (!crosses(mesh, f, g, corner, shared, corner)) continue;
+            errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and pass through each other (rule 45)`);
+            for (const r of [f, g]) opts.met?.set(r.face.id, r.tris.length / 9);
         }
     }
     return errors;

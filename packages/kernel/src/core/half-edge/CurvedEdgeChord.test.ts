@@ -544,7 +544,7 @@ describe('getBoundingBox contains a surface trim, not only its vertices', () => 
             expect(isSurfaceTrim(capEdge.curve)).toBe(true);
             const rim = tessellateHalfEdge(capEdge, undefined, host.mesh);
             expect(rim.length).toBeGreaterThan(8);
-            const box = host.mesh.getBoundingBox()!;
+            const box = host.mesh.boundingBox()!;
             const slack = 1e-9 * host.scale;
             let outside = 0;
             for (const p of rim) {

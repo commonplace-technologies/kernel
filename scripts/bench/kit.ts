@@ -4,7 +4,8 @@
  * still reads as a caller's use of the kernel.
  * @internal
  */
-import { Matrix4, transformEntities, draw, erase, fillet, intersect, loft, offset, revolve, subtract, sweep, unite, type MeshVerbContext } from '@commonplace-technologies/kernel';
+import { transformEntities, draw, erase, fillet, intersect, loft, offset, revolve, subtract, sweep, unite, type MeshVerbContext } from '@commonplace-technologies/kernel';
+import { Matrix4 } from '@commonplace-technologies/kernel/math';
 import { ok } from './refuse';
 import { computeMassProperties, meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
 import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
@@ -38,7 +39,7 @@ export async function revolved(points: P3[], from: P3, to: P3, degrees: number):
 export async function box(min: P3, max: P3): Promise<Model> {
     const m = model();
     const [x0, y0, z0] = min, [x1, y1, z1] = max;
-    ok('cuboid', await draw.cuboid(m.ctx, { base: { shape: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 }));
+    ok('cuboid', await draw.cuboid(m.ctx, { base: { kind: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] }, height: z1 - z0 }));
     return m;
 }
 
@@ -59,7 +60,7 @@ export async function cylinder(from: P3, to: P3, radius: number): Promise<Model>
     const m = model();
     const axis = sub(to, from);
     ok('cuboid', await draw.cuboid(m.ctx, {
-        base: { shape: 'sector', center: from, rim: add(from, scale(across(axis), radius)), normal: axis, sweep: 2 * Math.PI },
+        base: { kind: 'sector', center: from, rim: add(from, scale(across(axis), radius)), normal: axis, sweepDegrees: 360 },
         height: len(axis),
     }));
     return m;
@@ -73,7 +74,7 @@ export async function cylinder(from: P3, to: P3, radius: number): Promise<Model>
 export async function ball(center: P3, radius: number, poles: P3 = [0, 0, 1]): Promise<Model> {
     const m = model();
     const p = scale(poles, 1 / len(poles));
-    const arc = ok<{ edgeIds: string[] }>('arc', await draw.arcCenterRadius(m.ctx, { center, start: add(center, scale(p, -radius)), sweep: Math.PI, normal: across(p) }));
+    const arc = ok<{ edgeIds: string[] }>('arc', await draw.arcCenterRadius(m.ctx, { center, start: add(center, scale(p, -radius)), sweepDegrees: 180, normal: across(p) }));
     ok('revolve', await revolve(m.ctx, { profile: { kind: 'wire', edgeIds: arc.edgeIds }, axis: { from: center, to: add(center, p) }, degrees: 360 }));
     return m;
 }
@@ -88,7 +89,7 @@ export async function cone(r0: number, z0: number, r1: number, z1: number): Prom
 
 /** `m` with every face moved by `matrix`, as one move. */
 export async function moved(m: Model, matrix: Matrix4): Promise<Model> {
-    ok('move', await transformEntities(m.ctx, { ids: [...m.mesh.faces.keys()], matrix }));
+    ok('move', await transformEntities(m.ctx, { entityIds: [...m.mesh.faces.keys()], matrix }));
     return m;
 }
 
@@ -146,7 +147,7 @@ export async function turnPlusXHalf(m: Model): Promise<Model> {
     const half = faces.filter((f) => f.center[0] > 1e-9);
     if (half.length !== 1) throw new Error(`${half.length} faces on the +x side`);
     const rest = faces.filter((f) => f !== half[0]).map((f) => f.id);
-    if (rest.length) ok('erase the other half', await erase(m.ctx, { ids: rest }));
+    if (rest.length) ok('erase the other half', await erase(m.ctx, { entityIds: rest }));
     ok('revolve', await revolve(m.ctx, { profile: { kind: 'face', faceId: half[0].id }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees: 360 }));
     return m;
 }
@@ -190,7 +191,7 @@ export async function sweepAlong(drawProfile: (m: Model) => Promise<unknown>, dr
     const profileFaceId = newFace(m, before);
     const path = await drawPath(m);
     const pathEdgeIds = path.edgeIds ?? path.halfEdgeIds ?? [];
-    ok('sweep', await sweep(m.ctx, { profileFaceId, pathEdgeIds, orientation }));
+    ok('sweep', await sweep(m.ctx, { profileFaceId, pathEdgeIds }, { orientation }));
     return m;
 }
 
@@ -235,7 +236,7 @@ export function edgeBetween(m: Model, a: P3, b: P3, tol = 1e-6): string {
 /** Each straight edge `[a, b]` of `m` rounded to `radius`, one fillet after another. */
 export async function filletEdges(m: Model, edges: [P3, P3][], radius: number): Promise<Model> {
     for (const [a, b] of edges) {
-        ok(`fillet (${a.join(', ')})–(${b.join(', ')})`, await fillet(m.ctx, { edgeId: edgeBetween(m, a, b), radius }));
+        ok(`fillet (${a.join(', ')})–(${b.join(', ')})`, await fillet(m.ctx, { kind: 'edge', edgeId: edgeBetween(m, a, b), radius }));
     }
     return m;
 }

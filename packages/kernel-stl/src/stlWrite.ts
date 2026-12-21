@@ -16,11 +16,6 @@ import { stlWriteLedger } from '@commonplace-technologies/kernel/step-support';
 export interface StlWriteOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */
     readonly units?: LengthUnit;
-    /**
-     * The old name of `units`.
-     * @deprecated Use `units`; this name goes in 0.2.0.
-     */
-    readonly unit?: LengthUnit;
     /** ASCII STL in place of binary. */
     readonly ascii?: boolean;
     /** How far a triangle may lie from a curved face, in `units`. By default each face's own size sets it, as the kernel draws it. */
@@ -47,7 +42,7 @@ export interface StlWriteResult {
 
 /** @internal */
 export function writeStlBodies(bodies: readonly StlWriteBody[], options: StlWriteOptions = {}): StlWriteResult {
-    const unit = options.units ?? options.unit ?? 'mm';
+    const unit = options.units ?? 'mm';
     const toFile = 1 / METERS_PER_UNIT[unit];
     const deviation = options.maxDeviation !== undefined ? options.maxDeviation / toFile : undefined;
     const corners: number[] = [];

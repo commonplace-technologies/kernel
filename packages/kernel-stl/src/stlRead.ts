@@ -38,7 +38,6 @@ import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { refusalFields } from '@commonplace-technologies/kernel/step-support';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
-import { withDeprecatedNames } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
@@ -46,11 +45,6 @@ import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 export interface StlReadOptions {
     /** The unit the file's numbers are in; STL states none. Millimeters when left out. */
     readonly units?: LengthUnit;
-    /**
-     * The old name of `units`.
-     * @deprecated Use `units`; this name goes in 0.2.0.
-     */
-    readonly unit?: LengthUnit;
     /** How far a vertex may lie from its fitted surface, in `units`. */
     readonly tolerance?: number;
     /** False to bring the triangles in as they are, with no fitting. */
@@ -87,10 +81,6 @@ export interface StlFitReport {
     readonly componentCount: number;
     /** How many of them are closed. */
     readonly closedComponentCount: number;
-    /** The earlier name of `componentCount`, kept until 0.2.0. @deprecated Use `componentCount`. */
-    readonly components: number;
-    /** The earlier name of `closedComponentCount`, kept until 0.2.0. @deprecated Use `closedComponentCount`. */
-    readonly closedComponents: number;
     /** Faces the fitter made, by surface; `facet` counts flat faces in a smooth patch no surface fitted. */
     readonly faces: {
         /** Flat faces fitted to planes. */
@@ -164,10 +154,6 @@ export type StlReadResult =
           ok: false;
           /** Why: its code and the sentence a host may show. */
           readonly error: Refusal<'unreadable' | 'rejected'>;
-          /** The same code as `error.code`. @deprecated Read `error.code`; this field goes in 0.2.0. */
-          readonly code: 'unreadable' | 'rejected';
-          /** The same sentence as `error.message`. @deprecated Read `error.message`; this field goes in 0.2.0. */
-          readonly message: string;
           /** The import ledger up to where reading stopped. */
           ledger: LedgerEntry[];
       };
@@ -182,7 +168,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const control = options.signal || options.onProgress || options.onBody ? options : undefined;
     const ticker = new ReadTicker(control);
     if (control) await ticker.step('parse', 0, 1);
-    const unit = options.units ?? options.unit ?? 'mm';
+    const unit = options.units ?? 'mm';
     let mesh: StlMesh;
     try {
         const read = readStlCorners(bytes);
@@ -214,11 +200,11 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
 
     const faces: Writable<StlFitReport['faces']> = { plane: 0, cylinder: 0, cone: 0, sphere: 0, torus: 0, facet: 0 };
     const builtCounts: Writable<StlFitReport['built']> = { flat: 0, curved: 0 };
-    const report = withDeprecatedNames({
+    const report: Writable<StlFitReport> = {
         triangles: mesh.nT, degenerate: mesh.degenerate, componentCount: mesh.components,
         closedComponentCount: mesh.closed.filter(Boolean).length,
         faces, unfitted: [], moved: 0, built: builtCounts, bodies: [],
-    } as Omit<Writable<StlFitReport>, 'components' | 'closedComponents'>, { components: 'componentCount', closedComponents: 'closedComponentCount' });
+    };
     const name = mesh.name ?? options.name ?? 'STL';
     const leftOver: number[] = [];
     /** The fitted definitions, one shell each, with the component behind each. */

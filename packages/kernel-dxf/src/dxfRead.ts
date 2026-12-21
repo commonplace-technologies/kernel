@@ -11,7 +11,7 @@
  * paper space) is counted by type.
  * @internal
  */
-import { toDegrees, withEarlierValues } from '@commonplace-technologies/kernel/step-support';
+import { toDegrees } from '@commonplace-technologies/kernel/step-support';
 import { pageArc, pageEllipse, type PageCurve } from '@commonplace-technologies/kernel/step-support';
 import { curveEntities } from './paperDxf';
 import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
@@ -307,7 +307,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
             const [ux, uy] = applyVector(mo, [1, 0]), [vx, vy] = applyVector(mo, [0, 1]);
             const asWritten = ux === 1 && uy === 0 && vx === 0 && vy === 1 && first(e, 50) !== undefined;
             const degrees = asWritten ? numOf(e, 50) : toDegrees(turn);
-            return [withEarlierValues({ kind: 'text' as const, layer, at: apply(mo, at), height: numOf(e, 40) * Math.sqrt(Math.abs(det(mo))), degrees, text: body }, { angle: turn })];
+            return [{ kind: 'text' as const, layer, at: apply(mo, at), height: numOf(e, 40) * Math.sqrt(Math.abs(det(mo))), degrees, text: body }];
         }
         case 'INSERT': {
             const name = first(e, 2) ?? '';

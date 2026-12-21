@@ -53,6 +53,7 @@ import { stateThicknessLoss } from './OffsetFaceSet';
 import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { pushThroughItself } from './OffsetThroughItself';
+import { partEmptiedByPush } from './PushToBackFace';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
@@ -293,6 +294,16 @@ export function faceOffsetStep(
     // Decision: a lone twisted face's slab is its copy moved one way.
     const pushed = input.faceId ? mesh.faces.get(input.faceId) : undefined;
     const lean = pushed && input.startState ? loneSheetLean(mesh, pushed) : null;
+    // Pushed exactly onto the part's back: the part is deleted (decision 2026-12-21).
+    const emptied = pushed && input.startState ? partEmptiedByPush(mesh, pushed, input.distance, input.shear) : null;
+    if (emptied) {
+        mesh.deleteEntities(emptied);
+        env.stampSince?.(input.startState);
+        const gone = snapshotForRestore(mesh);
+        restoreStart(mesh, input.startState);
+        const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, gone, input.metadata));
+        return { applied: true, executed: true, top: null, committed };
+    }
     const applied: FaceOffsetApplied = input.faceId && input.startState
         ? applyFaceOffset(mesh, { ...input, faceId: input.faceId }, env) : { applied: true, executed: false };
     if (!applied.applied) return { ...applied, committed: false };

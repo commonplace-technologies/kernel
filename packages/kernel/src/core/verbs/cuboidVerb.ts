@@ -12,7 +12,6 @@
  * no imprint-on-commit, so neither does the verb.
  * @internal
  */
-import { radiansOperand } from '../deprecatedNames';
 import { Vector3 } from '../math/linear';
 import { z } from 'zod';
 import { SnapshotCommand } from '../commands/MeshCommands';
@@ -47,8 +46,7 @@ const point = z.tuple([z.number(), z.number(), z.number()]);
 export const volumeBaseParam = z
     .union([
         z.object({
-            kind: z.literal('rectangle').optional().describe('A four-cornered base. Give `kind` (or the deprecated `shape`); required from 0.2.0.'),
-            shape: z.literal('rectangle').optional().describe('Deprecated: use `kind`. Removed in 0.2.0.'),
+            kind: z.literal('rectangle').describe('A four-cornered base.'),
             corners: z
                 .tuple([point, point, point, point])
                 .describe(
@@ -58,8 +56,7 @@ export const volumeBaseParam = z
         }),
         ...(() => {
             const sector = {
-                kind: z.literal('sector').optional().describe('A disc, or a wedge of one. Give `kind` (or the deprecated `shape`); required from 0.2.0.'),
-                shape: z.literal('sector').optional().describe('Deprecated: use `kind`. Removed in 0.2.0.'),
+                kind: z.literal('sector').describe('A disc, or a wedge of one.'),
                 center: point.describe("The center the base turns about, as an [x, y, z] point in the mesh's local frame."),
                 rim: point.describe(
                     "Where the arc starts, as an [x, y, z] point in the mesh's local frame; "
@@ -75,14 +72,9 @@ export const volumeBaseParam = z
                     ...sector,
                     sweepDegrees: z.number().positive().describe('How far the arc turns from `rim`, in degrees, in (0, 360]; 360 is a whole disc (a cylinder).'),
                 }),
-                z.object({
-                    ...sector,
-                    sweep: z.number().positive().describe('The earlier name of sweepDegrees, in radians, read until 0.2.0.'),
-                }),
             ] as const;
         })(),
     ])
-    .refine((b) => (b.kind ?? b.shape) !== undefined)
     .describe('The base the volume is raised from.');
 
 /** The height operand every volume verb takes. */
@@ -155,7 +147,7 @@ export function resolveVolumeOperands(base: CuboidParams['base'], height: number
     const normal = v(base.normal);
     if (normal.lengthSq() < ZERO_NORMAL_LENGTH_SQ) throw new VerbOperandError(say('degenerate-base', { why: 'normal' }));
     normal.normalize();
-    const sector: BaseSector = { center: v(base.center), rim: v(base.rim), normal, sweep: radiansOperand(base, 'sweepDegrees', 'sweep')! };
+    const sector: BaseSector = { center: v(base.center), rim: v(base.rim), normal, sweep: base.sweepDegrees / 180 * Math.PI };
     const radius = sectorRadius(sector);
     if (!(radius > TOLERANCES.minExtrudeDistance)) {
         throw new VerbOperandError(say('degenerate-base', { why: 'radius' }));

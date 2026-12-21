@@ -23,7 +23,7 @@ async function box(min: P, max: P): Promise<HalfEdgeMesh> {
     const m = new HalfEdgeMesh();
     const [x0, y0, z0] = min, [x1, y1, z1] = max;
     const r = await draw.cuboid(meshVerbContext(m), {
-        base: { shape: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] },
+        base: { kind: 'rectangle', corners: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]] },
         height: z1 - z0,
     });
     expect(r.ok).toBe(true);
@@ -56,7 +56,7 @@ describe('kept: an edit that moves or reshapes a face under its own id says so',
         const m = await box([0, 0, 0], [4, 3, 2]);
         const top = faceAt(m, 'z', 2), bottom = faceAt(m, 'z', 0);
         const sides = [faceAt(m, 'x', 0), faceAt(m, 'x', 4), faceAt(m, 'y', 0), faceAt(m, 'y', 3)];
-        const r = await transformEntities(meshVerbContext(m), { ids: [top], matrix: new Matrix4().makeTranslation(0, 0, 1) });
+        const r = await transformEntities(meshVerbContext(m), { entityIds: [top], matrix: new Matrix4().makeTranslation(0, 0, 1) });
         expect(r.ok).toBe(true);
         expect(byKind(r.became.faces, 'kept')).toEqual([top, ...sides].sort());
         expect(r.became.faces.map((l) => l.face)).not.toContain(bottom);

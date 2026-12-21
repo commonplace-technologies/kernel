@@ -27,6 +27,7 @@ export const EXAMPLES: Example[] = [
 // stretching. A paper surface.
 const panel = new Model();
 const made = await develop(panel, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
@@ -88,6 +89,7 @@ showFlat(unfold(sheet), 'the sheet, valley dashed, mountain dash-dot');
 // A cone is a paper surface; its flat shape is an annular sector.
 const strip = new Model();
 const made = await develop(strip, {
+    kind: 'rail',
     rail: [[2, 0, 0], [2, 1.2, 0], [1.2, 2, 0], [0, 2, 0]],
     family: { kind: 'conic', apex: [0, 0, 3], scale: 0.6 },
 });
@@ -444,6 +446,7 @@ showFlat(pattern, 'the shade, every face flat');
 // bends from flat stock, then gets its thickness.
 const chair = new Model();
 const made = await develop(chair, {
+    kind: 'rail',
     rail: [[-0.175, 0, 0], [-0.175, 0.7, 0.2], [-0.175, -0.5, 0.6], [-0.175, -0.1, 0.85]],
     family: { kind: 'cylindrical', offset: [0.35, 0, 0] },
 });
@@ -463,7 +466,7 @@ show(chair, 'chair');
 // A canopy blade over a walk: the tangent developable of a rising curve,
 // the surface its tangent lines sweep. It unrolls flat exactly.
 const canopy = new Model();
-const blade = await develop(canopy, { directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], nearDistance: 0, farDistance: 0.3 });
+const blade = await develop(canopy, { kind: 'tangent', directrix: [[0, 0, 3], [6, 0, 3], [6, 6, 4.5], [0, 6, 6]], nearDistance: 0, farDistance: 0.3 });
 if (blade.ok === false) throw new Error(blade.error.message);
 // Four posts.
 const posts = new Model();
@@ -535,7 +538,7 @@ await draw.cuboid(part, {
 // canRun runs a verb's checks without building anything: a host grays
 // out a command with it.
 const asked = await canRun(part, 'offset', { mode: 'push', faceIds: ['no-such-face'] });
-print('canRun offset on a missing face:', asked.ok === false ? asked.code + ': ' + asked.message : 'yes');
+print('canRun offset on a missing face:', asked.ok === false ? asked.error.code + ': ' + asked.error.message : 'yes');
 
 // Every code a verb can refuse with, at run time.
 print('subtract can refuse with:', refusalCodes('subtract').join(', '));
@@ -556,6 +559,7 @@ show(part, 'part');
 
 const sheet = new Model();
 await develop(sheet, {
+    kind: 'rail',
     rail: [[0, 0, 0], [1, 1, 0], [2, 1, 0], [3, 0, 0]],
     family: { kind: 'cylindrical', offset: [0, 0, 2] },
 });
@@ -599,7 +603,7 @@ download('notched-block.step', written.text);
 
 // Press Open file above to read a .step or .stp of your own instead.
 const read = await readStep(file ? file.bytes : new TextEncoder().encode(written.text));
-if (read.ok === false) throw new Error(read.code + ': ' + read.message);
+if (read.ok === false) throw new Error(read.error.code + ': ' + read.error.message);
 print(file ? file.name : 'read back', '-', read.bodies.length, read.bodies.length === 1 ? 'body' : 'bodies', 'in', read.unit);
 // Each body where the file places it; a body placed more than once shows once per placement.
 const byId = new Map(read.bodies.map((b) => [b.id, b]));
@@ -621,7 +625,7 @@ for (const p of placed) {
 // longer time limit for a large one), or run as is to read the small
 // building at the end of this script.
 const read = await readIfc(file ? file.bytes : new TextEncoder().encode(sample()));
-if (read.ok === false) throw new Error(read.code + ': ' + read.message);
+if (read.ok === false) throw new Error(read.error.code + ': ' + read.error.message);
 
 print(file ? file.name : 'the sample', '-', read.schema, 'in', read.unit + ':', read.elements.length, 'elements');
 print('read', read.stats.extrusions, 'extrusions (' + read.stats.extrusionArcs, 'with arcs),', read.stats.facetedBreps, 'faceted B-reps,', read.stats.surfaceModels, 'surface models,', read.stats.faceSets, 'face sets');

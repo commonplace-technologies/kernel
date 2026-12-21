@@ -31,7 +31,7 @@ import { say, sentences } from '../messages/say';
  * @internal
  */
 export const filletSolidEdgeParams = z.object({
-    kind: z.literal('edge').optional().describe("Which form of `fillet`: `edge`, round a solid's edge. Inferred from the fields when left out; required from 0.2.0."),
+    kind: z.literal('edge').describe("Which form of `fillet`: `edge`, round a solid's edge."),
     edgeId: z
         .string()
         .min(1)

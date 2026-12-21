@@ -27,7 +27,7 @@ async function site(size: number): Promise<{ mesh: HalfEdgeMesh; ctx: ReturnType
     const mesh = new HalfEdgeMesh();
     const ctx = meshVerbContext(mesh);
     const top = size / 1000;
-    const made = await cuboid(ctx, { base: { shape: 'rectangle', corners: [[0, 0, 0], [size, 0, 0], [size, size, 0], [0, size, 0]] }, height: top });
+    const made = await cuboid(ctx, { base: { kind: 'rectangle', corners: [[0, 0, 0], [size, 0, 0], [size, size, 0], [0, size, 0]] }, height: top });
     expect(made.ok).toBe(true);
     toleranceContext.update({ linearTolerance: contextLinearTolerance(Math.hypot(size, size, top), 1e-6) });
     return { mesh, ctx, top };
@@ -57,13 +57,13 @@ describe('local tolerance: a small feature on a large model', () => {
         const raised = await offsetVerb(ctx, { mode: 'push', faceIds: [block.created.faces[0]], edgeIds: [], vertexIds: [], distance: 0.001 });
         expect(raised.ok).toBe(true);
         const cutter = new HalfEdgeMesh();
-        const made = await cuboid(meshVerbContext(cutter), { base: { shape: 'rectangle', corners: rect(3, 3, top - 5e-5, 1e-4, 1e-4) }, height: 1e-4 });
+        const made = await cuboid(meshVerbContext(cutter), { base: { kind: 'rectangle', corners: rect(3, 3, top - 5e-5, 1e-4, 1e-4) }, height: 1e-4 });
         expect(made.ok).toBe(true);
         expect(cutter.faces.size).toBe(6);
         const cut = await subtract(ctx, { other: cutter });
         expect(cut.ok).toBe(true);
         const pin = new HalfEdgeMesh();
-        await cuboid(meshVerbContext(pin), { base: { shape: 'rectangle', corners: rect(4, 4, top - 0.001, 0.002, 0.002) }, height: 0.002 });
+        await cuboid(meshVerbContext(pin), { base: { kind: 'rectangle', corners: rect(4, 4, top - 0.001, 0.002, 0.002) }, height: 0.002 });
         const joined = await unite(ctx, { other: pin });
         expect(joined.ok).toBe(true);
         expect(validateMesh(mesh)).toEqual([]);

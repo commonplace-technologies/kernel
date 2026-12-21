@@ -18,8 +18,7 @@
  * {@link maxCourseSize} is the largest strip one sheet gives.
  * @module
  */
-import { grainRadians } from '../deprecatedNames';
-import { toDegrees, withEarlierValues } from '../deprecatedNames';
+import { toDegrees } from '../math/Degrees';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { faceModel } from '../math/CurveSurfaceIntersection';
@@ -33,7 +32,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { bendAt } from './CurvatureField';
 import { buildClassOf, type BuildClass } from './Buildability';
 import { goreSplit, splitToTolerance } from './StripSplit';
-import { bendRadiusAt, materialFromSheetStock, refusalOf, stockFaults, strainLimitAt, type MaterialSpec, type StockFault } from './Material';
+import { bendRadiusAtRadians, materialFromSheetStock, refusalOf, stockFaults, strainLimitAtRadians, type MaterialSpec, type StockFault } from './Material';
 import type { Refusal } from '../kernelShapes';
 import { isSaid, say } from '../messages/say';
 
@@ -157,17 +156,8 @@ function readSheetStock(value: unknown): SheetStock | StockFault {
 export function requiredBendRadius(stock: SheetStock, grain: {
     /** The axis angle from the main direction, in degrees. */
     readonly grainDegrees: number;
-} | null): number;
-/**
- * The earlier form, the angle in radians, read until 0.2.0.
- * @deprecated Give `{ grainDegrees }`.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export function requiredBendRadius(stock: SheetStock, axisAngleToGrain: number | null): number;
-export function requiredBendRadius(stock: SheetStock, grain: { readonly grainDegrees: number } | number | null): number {
-    const axisAngleToGrain = grainRadians(grain);
+} | null): number {
+    const axisAngleToGrain = grain === null ? null : grain.grainDegrees / 180 * Math.PI;
     const { axisAlongGrain: along, axisAcrossGrain: across } = stock.minBendRadius;
     if (stock.grain === 'none') return Math.max(along, across);
     if (axisAngleToGrain === null) return Math.max(along, across);
@@ -206,17 +196,8 @@ export interface BendMargin {
 export function bendMargin(stock: SheetStock, radius: number, grain: {
     /** The axis angle from the main direction, in degrees. */
     readonly grainDegrees: number;
-} | null): BendMargin;
-/**
- * The earlier form, the angle in radians, read until 0.2.0.
- * @deprecated Give `{ grainDegrees }`.
- * @since 2026-Q4
- * @stability experimental
- * @experimental — stable-by target: 2027-Q2
- */
-export function bendMargin(stock: SheetStock, radius: number, axisAngleToGrain: number | null): BendMargin;
-export function bendMargin(stock: SheetStock, radius: number, grain: { readonly grainDegrees: number } | number | null): BendMargin {
-    return marginAgainst(radius, requiredBendRadius(stock, grainRadians(grain)));
+} | null): BendMargin {
+    return marginAgainst(radius, requiredBendRadius(stock, grain));
 }
 
 /** A bend of `radius` against a `required` radius; `required` 0 (a limp material) is never tight. */
@@ -265,13 +246,11 @@ export interface FaceBendCheck extends BendMargin {
     readonly bendAxis: Point3 | null;
     /** The angle of the bend axis to the grain there, in degrees; `null` when the grain is not known. */
     readonly grainDegrees: number | null;
-    /** The earlier name of `grainDegrees`, in radians, kept until 0.2.0. @deprecated Use `grainDegrees`. */
-    readonly axisAngleToGrain: number | null;
 }
 
-/** A bend check with the axis's angle to the grain in degrees, and in radians under `axisAngleToGrain` until 0.2.0. */
-function bendCheck(c: Omit<FaceBendCheck, 'grainDegrees' | 'axisAngleToGrain'>, angle: number | null): FaceBendCheck {
-    return withEarlierValues({ ...c, grainDegrees: angle === null ? null : toDegrees(angle) }, { axisAngleToGrain: angle });
+/** A bend check with the axis's angle to the grain, given in radians, in degrees. */
+function bendCheck(c: Omit<FaceBendCheck, 'grainDegrees'>, angle: number | null): FaceBendCheck {
+    return { ...c, grainDegrees: angle === null ? null : toDegrees(angle) };
 }
 
 /**
@@ -337,7 +316,7 @@ export function checkMaterialBend(
     options: FaceBendOptions = {},
 ): FaceBendCheck | null {
     const flat: FaceBendCheck = bendCheck({
-        faceId: face.id, radius: Infinity, required: bendRadiusAt(material, null), margin: Infinity, ok: true,
+        faceId: face.id, radius: Infinity, required: bendRadiusAtRadians(material, null), margin: Infinity, ok: true,
         tightestRadius: Infinity, at: null, bendAxis: null,
     }, null);
     if (face.surface.kind === 'planar') return flat;
@@ -350,6 +329,7 @@ export function checkMaterialBend(
     if (grain && !(grain.lengthSq() > 0)) return null;
     grain?.normalize();
     let worst: FaceBendCheck | null = null;
+    let worstAngle: number | null = null;
     let tightest = Infinity;
     let read = 0;
     const n = BEND_SAMPLES_PER_SIDE;
@@ -369,18 +349,19 @@ export function checkMaterialBend(
                 const len = gt.length();
                 if (len > ANGULAR_RESOLUTION) angle = Math.acos(Math.min(1, Math.abs(gt.dot(b.axis)) / len));
             }
-            const m = marginAgainst(radius, bendRadiusAt(material, angle));
+            const m = marginAgainst(radius, bendRadiusAtRadians(material, angle));
             if (!worst || m.margin < worst.margin) {
                 worst = bendCheck({
                     faceId: face.id, ...m, tightestRadius: 0,
                     at: pointOf(surf.point(u, v)), bendAxis: pointOf(b.axis),
                 }, angle);
+                worstAngle = angle;
             }
         }
     }
     if (read === 0 || !worst) return null;
     if (worst.radius === Infinity) return flat;
-    return bendCheck({ ...worst, tightestRadius: tightest }, worst.axisAngleToGrain);
+    return bendCheck({ ...worst, tightestRadius: tightest }, worstAngle);
 }
 
 /** A kernel vector as a read-only `[x, y, z]` a host keeps. */
@@ -491,7 +472,7 @@ export function checkFaceTwist(face: Face, stock: SheetStock): FaceTwistCheck | 
  * @experimental — stable-by target: 2027-Q2
  */
 export function checkMaterialTwist(face: Face, material: MaterialSpec): FaceTwistCheck | null {
-    const limit = strainLimitAt(material, null);
+    const limit = strainLimitAtRadians(material, null);
     const allowed = Math.min(limit.tension, limit.compression);
     const tol = { mode: 'strain' as const, value: allowed > 0 ? allowed : DEFAULT_TWIST_FLOOR };
     const strips = splitToTolerance(face, tol);

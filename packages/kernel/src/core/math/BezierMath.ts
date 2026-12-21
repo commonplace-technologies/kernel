@@ -145,7 +145,7 @@ export function bezierMidpoint(curve: BezierCurve): Vector3 {
  * so at most two roots per axis.
  *
  * Matches the shape of `arcBoundingBox` — both expand mesh bounds in
- * `HalfEdgeMesh.getBoundingBox` beyond what control/vertex positions
+ * `HalfEdgeMesh.boundingBox` beyond what control/vertex positions
  * alone would suggest.
  * @internal
  */

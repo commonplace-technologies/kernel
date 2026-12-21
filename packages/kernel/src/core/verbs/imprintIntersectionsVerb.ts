@@ -25,7 +25,6 @@ import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { kernelPart } from '../kernelPart';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { IMPRINT_CODES } from './verbCodes';
-import { operand } from '../deprecatedNames';
 import { say, sentences } from '../messages/say';
 
 type ImprintModule = typeof import('../half-edge/SurfaceIntersectionImprint');
@@ -45,16 +44,10 @@ function imprintModule(): ImprintModule {
  * The operands of {@link imprintIntersections}.
  * @internal
  */
-export const imprintIntersectionsParams = z.union([
-    z.object({
-        firstFaceId: z.string().min(1).describe('One face id of the mesh.'),
-        secondFaceId: z.string().min(1).describe('The other face id of the mesh, distinct from firstFaceId.'),
-    }),
-    z.object({
-        faceA: z.string().min(1).describe('The earlier name of firstFaceId, read until 0.2.0.'),
-        faceB: z.string().min(1).describe('The earlier name of secondFaceId, read until 0.2.0.'),
-    }),
-]);
+export const imprintIntersectionsParams = z.object({
+    firstFaceId: z.string().min(1).describe('One face id of the mesh.'),
+    secondFaceId: z.string().min(1).describe('The other face id of the mesh, distinct from firstFaceId.'),
+});
 
 /** @internal */
 export type ImprintIntersectionsParams = z.infer<typeof imprintIntersectionsParams>;
@@ -115,7 +108,7 @@ export function imprintIntersections(
         mesh,
         check: () => {
             const m = activeMesh(ctx);
-            const firstId = operand(params, 'firstFaceId', 'faceA'), secondId = operand(params, 'secondFaceId', 'faceB');
+            const firstId = params.firstFaceId, secondId = params.secondFaceId;
             const a = m.faces.get(firstId);
             const b = m.faces.get(secondId);
             if (!a || !b) {

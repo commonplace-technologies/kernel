@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { Model, draw, loadKernel, loadModel, query, saveModel, subtract, tessellate, undo } from '../../../packages/kernel/src/kernel/index';
 import { meshOf } from '../../../packages/kernel/src/core/half-edge/ModelTable';
 
-const base = { shape: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
+const base = { kind: 'rectangle', corners: [[0, 0, 0], [4, 0, 0], [4, 3, 0], [0, 3, 0]] } as const;
 
 /** Every kernel object of `models`: each mesh, and every face, half-edge and vertex in it. */
 function kernelObjects(models: readonly Model[]): Set<object> {
@@ -68,7 +68,7 @@ describe('the model is opaque at run time (plan 122, D6)', () => {
         expect(drawn.ok).toBe(true);
         const cutter = new Model();
         await draw.cuboid(cutter, {
-            base: { shape: 'rectangle', corners: [[1, 1, 1], [3, 1, 1], [3, 2, 1], [1, 2, 1]] },
+            base: { kind: 'rectangle', corners: [[1, 1, 1], [3, 1, 1], [3, 2, 1], [1, 2, 1]] },
             height: 5,
         });
         const cut = await subtract(model, { other: cutter });

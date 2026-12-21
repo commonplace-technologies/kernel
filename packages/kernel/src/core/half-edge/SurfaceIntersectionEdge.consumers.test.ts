@@ -48,7 +48,7 @@ describe('surface-intersection edge — consumers read the curve or refuse', () 
 
     it('the mesh bounding box holds every point of it, and so does the face-bounds box of its two surfaces', () => {
         const { mesh, edge } = sheet();
-        const box = mesh.getBoundingBox()!;
+        const box = mesh.boundingBox()!;
         // Chart nodes are in the box exactly; refined points lie between them.
         const slack = 0.02;
         for (const p of tessellateHalfEdge(edge)) {

@@ -89,9 +89,9 @@ export const MESSAGES_EN = {
         note: 'An internal failure no refusal names. The internal text goes to bug reports, never to this sentence.',
     },
     // Operand refusals.
-    'given-twice/invalid-operands': {
-        message: '{$verb}: {$word} is given twice, in the operands and in the options; give it in the options.',
-        note: 'A how-word (such as contact or imprint) was given both as an operand and as an option. verb: the verb\'s name; word: the operand name, as written in code.',
+    'in-operands/invalid-operands': {
+        message: '{$verb}: give {$word} in the options, the third argument, not in the operands.',
+        note: 'A how-word (such as contact or imprint) was given as an operand; since 0.2.0 it is an option only. verb: the verb\'s name; word: the option name, as written in code.',
         params: { verb: 'text', word: 'text' },
     },
     // Boolean refusals.

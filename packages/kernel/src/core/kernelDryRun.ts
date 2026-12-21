@@ -82,22 +82,45 @@ export interface Verb<P, T, C extends string, O = unknown> {
 
 /**
  * How-words a verb takes in its options (the third argument), and where
- * its operands held them before: at the top (`under` left out) or in one
- * nested object. Until 0.2.0 the operands may still hold them; given in
- * both places, the verb refuses.
+ * the verb reads them among its own operands: at the top (`under` left
+ * out) or in one nested object. A caller gives them in the options only;
+ * given in the operands, the verb refuses (since 0.2.0).
  * @internal
  */
 export interface Adjuncts {
     /** The words, as the options name them. */
     readonly keys: readonly string[];
-    /** The operand object that held them, when not the operands themselves. */
+    /** The operand object the verb reads them from, when not the operands themselves. */
     readonly under?: string;
+}
+
+/** Each public verb's how-words, as `publicVerb` declares them. */
+const ADJUNCTS = new Map<KernelVerbName, readonly Adjuncts[]>();
+
+/**
+ * Why `params` cannot be verb `name`'s operands because they carry a
+ * how-word the options give, or `undefined`. `canRun` asks this so it
+ * refuses what the verb refuses.
+ * @internal
+ */
+export function misplacedAdjunctFault(name: KernelVerbName, params: unknown, adjuncts: readonly Adjuncts[] = ADJUNCTS.get(name) ?? []): string | undefined {
+    if (params === null || typeof params !== 'object' || Array.isArray(params)) return undefined;
+    const out = params as Record<string, unknown>;
+    for (const { keys, under } of adjuncts) {
+        const given = under === undefined ? out : out[under];
+        const misplaced = given !== null && typeof given === 'object' ? keys.find((k) => (given as Record<string, unknown>)[k] !== undefined) : undefined;
+        if (misplaced) return sentences(say('in-operands/invalid-operands', { verb: name, word: misplaced }));
+    }
+    return undefined;
 }
 
 /** `params` with the how-words of `options` put where the verb reads them, or why they cannot be. */
 function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | undefined, adjuncts: readonly Adjuncts[]): { params: unknown } | { fault: string } {
-    if (!options || params === null || typeof params !== 'object' || Array.isArray(params)) return { params };
+    if (params === null || typeof params !== 'object' || Array.isArray(params)) return { params };
     let out = params as Record<string, unknown>;
+    const fault = misplacedAdjunctFault(name, params, adjuncts);
+    if (fault) return { fault };
+    if (!options) return { params };
     for (const { keys, under } of adjuncts) {
         const moved = Object.fromEntries(keys.flatMap((k) => {
             const v = (options as Record<string, unknown>)[k];
@@ -106,8 +129,6 @@ function placeAdjuncts(name: KernelVerbName, params: unknown, options: object | 
         if (Object.keys(moved).length === 0) continue;
         const held = under === undefined ? out : out[under];
         const into = held !== null && typeof held === 'object' && !Array.isArray(held) ? (held as Record<string, unknown>) : {};
-        const twice = Object.keys(moved).find((k) => into[k] !== undefined);
-        if (twice) return { fault: sentences(say('given-twice/invalid-operands', { verb: name, word: twice })) };
         out = under === undefined ? { ...out, ...moved } : { ...out, [under]: { ...into, ...moved } };
     }
     return { params: out };
@@ -124,6 +145,7 @@ export function publicVerb<P, T, C extends string, O = unknown>(
     verb: (ctx: MeshVerbContext, params: P, run?: VerbRunOptions) => Promise<VerbResult<T, C>>,
     adjuncts: readonly Adjuncts[] = [],
 ): Verb<P, T, C, O> {
+    if (adjuncts.length > 0) ADJUNCTS.set(name, adjuncts);
     return ((subject: MeshVerbContext | Model, given: P, options?: VerbOptionsImpl) => {
         const ctx = verbHost(subject, options?.cameraId);
         const placed = placeAdjuncts(name, given, options, adjuncts);

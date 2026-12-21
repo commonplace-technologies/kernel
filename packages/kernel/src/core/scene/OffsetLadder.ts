@@ -692,13 +692,18 @@ export function ladderFin(mesh: HalfEdgeMesh, he: HalfEdge, offset: Vector3): st
         return faceBetweenEdgeAndCopy(mesh, rail, copyEdges);
     }
 
-    const aCopy = mesh.addVertex(a.position.clone().add(delta));
+    // A copy's end that lands on a vertex there already (the top corner
+    // of the fin the rung before raised from the next edge) is that
+    // vertex: a second vertex at its place leaves the loft no fin to build.
+    const aAt = a.position.clone().add(delta);
+    const bAt = b.position.clone().add(delta);
+    const aCopy = mesh.findVertexAt(aAt) ?? mesh.addVertex(aAt);
+    const bThere = mesh.findVertexAt(bAt);
     let copy: HalfEdge;
     if (rail.curve.type !== 'line') {
-        const bCopy = mesh.addVertex(b.position.clone().add(delta));
-        copy = makeMovedCurveEdge(mesh, rail, delta, aCopy, bCopy, true);
+        copy = makeMovedCurveEdge(mesh, rail, delta, aCopy, bThere ?? mesh.addVertex(bAt), true);
     } else {
-        copy = mesh.makeEdgeVertex(aCopy, b.position.clone().add(delta)).edge;
+        copy = bThere ? mesh.makeFaceEdge(aCopy, bThere, true) : mesh.makeEdgeVertex(aCopy, bAt).edge;
     }
     const railB = orientRailB(rail, copy);
     const face = mesh.loftBetweenEdges(rail, railB);

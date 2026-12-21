@@ -132,10 +132,11 @@ describe('the packages', () => {
         // lanes (its first-paint rule) and holding every part statically
         // (packages/kernel/src/kernel/allParts.ts); the twin is the
         // kernel sub-barrel and the experimental entry, and registers
-        // nothing.
+        // nothing. The twin adds the loaders, which the main entry needs
+        // none of.
         const text = (file: string) => readFileSync(join(repoRoot, file), 'utf-8').replace(/\/\/.*$/gm, '').replace(/\n+/g, '\n').trim();
-        expect(text('packages/kernel/src/kernel/index.ts')).toBe("import '../core/kernel';\nimport './allParts';\nexport * from './core';");
-        expect(text('packages/kernel/src/kernel/core.ts')).toBe("export * from '../api/kernel';\nexport * from './experimental';");
+        expect(text('packages/kernel/src/kernel/index.ts')).toBe("import '../core/kernel';\nimport './allParts';\nexport * from '../api/kernel';\nexport * from './experimental';");
+        expect(text('packages/kernel/src/kernel/core.ts')).toBe("export * from '../api/kernel';\nexport * from './experimental';\nexport * from './loaders';");
         expect(text('packages/kernel/src/kernel/experimental.ts')).not.toMatch(/^import\s*['"]/m);
     });
 

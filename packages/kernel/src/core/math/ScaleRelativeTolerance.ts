@@ -174,7 +174,7 @@ export const LINEAR_REL = APPROXIMATION_REL; // 1e-6
 /**
  * The auto-scaled user-facing coincidence tolerance for a context, given the
  * context's own extent (its local AABB diagonal — see
- * `IGeometryKernel.getBoundingBox`). `LINEAR_REL · scale`, or `fallback` when
+ * `IGeometryKernel.boundingBox`). `LINEAR_REL · scale`, or `fallback` when
  * the context is empty / degenerate (`scale ≤ 0`) so a fresh or single-vertex
  * context keeps a sane band instead of collapsing to zero.
  * @since 2026-Q4
