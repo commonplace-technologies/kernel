@@ -6,6 +6,7 @@
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { STEP_SEAM_BISECTIONS, STEP_THETA_BULGE_SAMPLES } from '../../../math/tolerances/io';
 import { StepUnsupported } from './stepGeometry';
+import { say, sentences } from '../../../messages/say';
 
 const TWO_PI = 2 * Math.PI;
 const wrapPi = (x: number) => x - TWO_PI * Math.ceil((x - Math.PI) / TWO_PI);
@@ -110,7 +111,7 @@ export function seamRuns(
         for (let i = 0; i < n; i++) {
             const ca = turn(k, at(q[i], k)), cb = turn(k, at(q[i + 1], k));
             if (ca === cb) continue;
-            if (Math.abs(ca - cb) !== 1) throw new StepUnsupported(type, 'a trim that turns round its surface between two samples');
+            if (Math.abs(ca - cb) !== 1) throw new StepUnsupported(type, sentences(say('step-why.trim-turns-round-surface-between')));
             const seam = wrap[k]! + TWO_PI * Math.max(ca, cb), rising = cb > ca;
             let a = i / n, b = (i + 1) / n;
             for (let it = 0; it < STEP_SEAM_BISECTIONS; it++) {
@@ -172,7 +173,7 @@ export function unwrapTheta<L extends { samples: ThetaSample[][] }>(l: L, mMid: 
         const run = l.samples[k];
         // Fill a pole sample's θ from its run.
         const firm = run.findIndex((q) => !q.pole);
-        if (firm < 0) throw new StepUnsupported('pole', 'a trim along a pole');
+        if (firm < 0) throw new StepUnsupported('pole', sentences(say('step-why.trim-along-pole')));
         for (let i = 0; i < run.length; i++) {
             if (!run[i].pole) continue;
             let best = firm;
