@@ -1,0 +1,18 @@
+// Every package, type-checked on its own and in dependency order:
+// `tsc -b config/tsconfig.packages.json` (`npm run check:kernel-package`).
+// Their declarations go to node_modules/.tmp/packages/, never into the
+// package folders; the published declarations are the builds'
+// (config/tsconfig.kernel*.build.json).
+{
+  "files": [],
+  "references": [
+    { "path": "../packages/kernel" },
+    { "path": "../packages/kernel-step" },
+    { "path": "../packages/kernel-ifc" },
+    { "path": "../packages/kernel-fold" },
+    { "path": "../packages/kernel-stl" },
+    { "path": "../packages/kernel-dxf" },
+    { "path": "../packages/kernel-civil" },
+    { "path": "../packages/kernel-mcp" }
+  ]
+}

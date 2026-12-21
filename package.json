@@ -37,7 +37,7 @@
     "test:clean-install": "node scripts/kernel/clean-install.mjs",
     "test:kernel-package": "node scripts/kernel-package-smoke.mjs && node scripts/kernel-mcp-smoke.mjs",
     "mcp": "tsx --tsconfig config/tsconfig.app.json packages/kernel-mcp/src/bin.ts",
-    "check:kernel-package": "node scripts/kernel/packages.mjs && tsc -p config/tsconfig.kernel.json --noEmit && tsc -p config/tsconfig.kernel-step.json --noEmit && tsc -p config/tsconfig.kernel-ifc.json --noEmit && tsc -p config/tsconfig.kernel-fold.json --noEmit && tsc -p config/tsconfig.kernel-stl.json --noEmit && tsc -p config/tsconfig.kernel-dxf.json --noEmit && tsc -p config/tsconfig.kernel-civil.json --noEmit && tsc -p config/tsconfig.kernel-api-types.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
+    "check:kernel-package": "node scripts/kernel/packages.mjs && tsc -b config/tsconfig.packages.json && tsc -p config/tsconfig.kernel-api-types.json --noEmit && node scripts/kernel/step-support.mjs && node scripts/kernel/all-parts.mjs",
     "example:kernel": "tsx --tsconfig config/tsconfig.app.json examples/kernel/paper-sheet.ts",
     "example:kernel:step": "tsx --tsconfig config/tsconfig.app.json examples/kernel/step-cut-push.ts",
     "testbed:kernel": "vite -c config/vite.kernel-testbed.config.ts",

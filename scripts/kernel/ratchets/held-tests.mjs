@@ -32,7 +32,7 @@ export const SUPPORT_FILES = [
     'scripts/kernel/packages.mjs', 'scripts/kernel/packages.d.mts', 'packages/kernel/package.json', 'packages/kernel-step/package.json',
     'eslint-rules/tolerance-literals.mjs', 'eslint-rules/tolerance-literals.d.mts', 'eslint-rules/tolerance-literals.json',
     'eslint-rules/kernel-boundary.json',
-    'config/tsconfig.kernel.json', 'config/tsconfig.kernel-step.json', 'config/tsconfig.kernel-step.build.json',
+    'config/tsconfig.package.json', 'config/tsconfig.packages.json', 'packages/kernel/tsconfig.json', 'packages/kernel-step/tsconfig.json', 'config/tsconfig.kernel-step.build.json',
     'config/vite.kernel.config.ts', 'config/vite.kernel-step.config.ts', 'config/vite.kernel-testbed.config.ts',
     'scripts/build-kernel-package.mjs', 'scripts/kernel-package-smoke.mjs',
     'packages/kernel/README.md', 'packages/kernel-step/README.md',

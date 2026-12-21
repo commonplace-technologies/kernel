@@ -15,7 +15,8 @@
  *   `localStorage`;
  * - the manifests disagree with the repository's version or each other,
  *   or `packages/` holds a folder that is not a package;
- * - a `config/tsconfig.kernel*.json` type check is out of step with its package's folder.
+ * - a package's TypeScript project (`packages/<name>/tsconfig.json`) is out of
+ *   step with its folder, or references other than the packages its manifest names.
  */
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -39,10 +40,10 @@ import kernelBoundary from '../../eslint-rules/kernel-boundary.json';
 import { kernelPathImports, stepKernelNames } from '../../scripts/kernel/step-support.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-/** A path as the files under config/ write it (`../src/x`), read from the repo root (`src/x`). */
-const fromConfigDir = (p: string) => p.replace(/^\.\.\//, '');
-/** A tsconfig under config/, its comments dropped. */
-const tsconfigOf = (file: string) => JSON.parse(readFileSync(join(repoRoot, file), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as { include: string[] };
+/** A package's tsconfig.json, its comments dropped. */
+const tsconfigOf = (dir: string) => JSON.parse(readFileSync(join(repoRoot, dir, 'tsconfig.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as {
+    extends: string; compilerOptions: { rootDir: string }; include: string[]; references?: { path: string }[];
+};
 
 describe('the packages', () => {
     it('keeps every source in a package folder or tests/, none in a top-level src/', () => {
@@ -102,9 +103,16 @@ describe('the packages', () => {
         expect(hostGlobalsOf("// process.env.X\nconst s = 'localStorage';\nconst o = { process: 1 }; o.process;")).toEqual([]);
     });
 
-    it.each([KERNEL, ...PACKAGES_BESIDE])('config/ type-checks exactly the $label package\'s folder', (pkg) => {
-        const file = pkg.name === 'kernel' ? 'config/tsconfig.kernel.json' : `config/tsconfig.kernel-${pkg.name}.json`;
-        expect(tsconfigOf(file).include.map(fromConfigDir)).toEqual([`${pkg.src}/**/*.ts`]);
+    it.each(PACKAGES)('the $label package type-checks as a project of its own, referencing the packages it depends on', (pkg) => {
+        const tsconfig = tsconfigOf(pkg.dir);
+        expect(tsconfig.extends).toBe('../../config/tsconfig.package.json');
+        expect(tsconfig.compilerOptions.rootDir).toBe('src');
+        expect(tsconfig.include[0]).toBe('src/**/*.ts');
+        const workspace = new Map(PACKAGES.map((p) => [p.npmName, p.dir]));
+        const expected = dependenciesOf(pkg).filter((d) => workspace.has(d)).map((d) => `../${workspace.get(d)!.split('/')[1]}`).sort();
+        expect((tsconfig.references ?? []).map((r) => r.path).sort()).toEqual(expected);
+        const solution = JSON.parse(readFileSync(join(repoRoot, 'config/tsconfig.packages.json'), 'utf-8').replace(/^\s*\/\/.*$/gm, '')) as { references: { path: string }[] };
+        expect(solution.references.map((r) => r.path)).toContain(`../${pkg.dir}`);
     });
 
     it('the civil package needs nothing but the kernel: the alignment math is its own', () => {

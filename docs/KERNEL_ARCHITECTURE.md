@@ -130,7 +130,7 @@ These run on every pull request:
 
 | Check | What it holds |
 |---|---|
-| `npm run check:kernel-package` | No member imports a non-member; each package type-checks alone (one `config/tsconfig.kernel*.json` per package) |
+| `npm run check:kernel-package` | No member imports a non-member; each package type-checks alone, as a TypeScript project of its own (`packages/<name>/tsconfig.json`) |
 | `npm run build:kernel`, `npm run test:kernel-package` | Every package builds, installs into an empty project, runs there (an edit, a STEP round trip, a read through each add-on, the MCP server's tools) and type-checks against its shipped declarations |
 | `npm run check:api` | Every export is tagged public, experimental or internal, the entry points carry exactly the tagged names, and the public surface matches the frozen record |
 | `npm run check:ratchets` | File sizes, export tags, import cycles and the other health numbers do not grow past their baselines |

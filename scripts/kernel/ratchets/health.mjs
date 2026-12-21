@@ -100,20 +100,20 @@ function cyclesOf(files) {
 
 /**
  * The members type-checked with `lib: ["ES2022"]` and the host globals
- * config/tsconfig.kernel.json declares, emitting declarations in memory. With the
+ * packages/kernel/tsconfig.json declares, emitting declarations in memory. With the
  * DOM the members check clean, so every error here is a name only the DOM
  * supplies (none today: `check:kernel-package` type-checks the
  * members this way).
  */
 function checkWithoutDom() {
-    const parsed = ts.getParsedCommandLineOfConfigFile(join(ROOT, 'config/tsconfig.kernel.json'), {}, {
+    const parsed = ts.getParsedCommandLineOfConfigFile(join(ROOT, 'packages/kernel/tsconfig.json'), {}, {
         ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n')); },
     });
     const options = {
         ...parsed.options, lib: ['lib.es2022.d.ts'], types: [], noEmit: false, declaration: true, emitDeclarationOnly: true,
         incremental: false, composite: false, tsBuildInfoFile: undefined, rootDir: ROOT, outDir: join(ROOT, '.d.ts-in-memory'),
     };
-    // The declaration files config/tsconfig.kernel.json lists (the host globals) come along.
+    // The declaration files packages/kernel/tsconfig.json lists (the host globals) come along.
     const hostDeclarations = parsed.fileNames.filter((f) => f.endsWith('.d.ts'));
     const program = ts.createProgram([...members.map((f) => join(ROOT, f)), ...hostDeclarations], options);
     const dom = new Map();
