@@ -1,6 +1,6 @@
 /**
- * A fold stopped at contact clears by the model's linear tolerance (kernel
- * issue 862). The contact check reads panels as meeting only past
+ * A fold stopped at contact clears by the model's linear tolerance. The
+ * contact check reads panels as meeting only past
  * `FOLD_CONTACT_REST` (1e-5 of the sheet's size), so a fold used to stop
  * with two panels crossing that deep: ten times the linear tolerance,
  * where every other operation reads two places apart. Validator rule 45
