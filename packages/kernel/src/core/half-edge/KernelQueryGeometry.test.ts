@@ -43,10 +43,12 @@ function evalCurve(d: CurveDef, t: number): Point3 {
             return add(add(d.center, d.refAxis, d.radius * Math.cos(th)), f, d.radius * Math.sin(th));
         }
         case 'ellipse': {
-            const th = (d.startDegrees + t * d.sweepDegrees) * Math.PI / 180;
+            const deg = d.startDegrees + t * d.sweepDegrees;
+            const th = deg * Math.PI / 180;
             const p = add(add(d.center, d.axisU, Math.cos(th)), d.axisV, Math.sin(th));
-            // The principal form names the same point.
-            const q = add(add(d.center, d.major, Math.cos(th - d.phase)), d.minor, Math.sin(th - d.phase));
+            // The principal form names the same point; its phase is in degrees, as the angles are.
+            const ph = (deg - d.phaseDegrees) * Math.PI / 180;
+            const q = add(add(d.center, d.major, Math.cos(ph)), d.minor, Math.sin(ph));
             close(q, p, 9);
             return p;
         }
