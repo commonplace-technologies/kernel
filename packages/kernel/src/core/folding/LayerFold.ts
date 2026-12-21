@@ -187,14 +187,14 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
     const read = readFoldSheet(q, request.faceIds);
     if (!read.ok) refuse(read.reason, SHEET_MESSAGES[read.reason]);
     const { sheet } = read;
-    if (sheet.holeLoops.length || sheet.panelHoles.some((h) => h.length)) refuse('has-holes', 'A layer fold folds a sheet without holes.');
-    if (sheet.panelCurvedEdges.some((e) => e.length)) refuse('curved-sides', 'A layer fold folds a sheet of straight-sided panels.');
+    if (sheet.holeLoops.length || sheet.panelHoles.some((h) => h.length)) refuse('has-holes', sentences(say('foldLayers/has-holes')));
+    if (sheet.panelCurvedEdges.some((e) => e.length)) refuse('curved-sides', sentences(say('foldLayers/curved-sides')));
     let ground: number;
     if (request.groundFaceId !== undefined) {
         ground = sheet.panelIds.indexOf(request.groundFaceId);
         if (ground < 0) {
             if (q.kindOf(request.groundFaceId) === 'face') refuse('not-in-operand', sentences(say('fold/not-in-operand#ground')));
-            refuse('unknown-face', 'The ground face is not a face of the sheet.');
+            refuse('unknown-face', sentences(say('foldLayers/unknown-face#ground')));
         }
     } else {
         ground = largestPanel(q, sheet);
@@ -211,7 +211,7 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
     for (const loop of sheet.panelVertices) for (let k = 0; k < loop.length; k++) {
         const i = loop[k], j = loop[(k + 1) % loop.length];
         if (Math.abs(span(sheet.positions, i, j) - span(positions, i, j)) > isometryTol) {
-            refuse('not-folded-flat', 'The sheet is not folded flat: every crease must be flat or folded shut.');
+            refuse('not-folded-flat', sentences(say('foldLayers/not-folded-flat')));
         }
     }
     const steps = foldStepsOn(q, sheet);
@@ -221,19 +221,17 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
         const { angle0, mark } = sheet.creases[c];
         const off = Math.PI - Math.abs(angle0);
         if (Math.abs(angle0) <= NEAR_FLAT) angles[c] = 0;
-        else if (off > NEAR_FLAT) refuse('not-folded-flat', 'The sheet is not folded flat: every crease must be flat or folded shut.');
+        else if (off > NEAR_FLAT) refuse('not-folded-flat', sentences(say('foldLayers/not-folded-flat')));
         else if (off > FOLD_STEP_ANGLE) angles[c] = Math.sign(angle0) * Math.PI; // its panels say which way
         else if (last && Math.PI - Math.abs(last[c]) <= NEAR_FLAT) angles[c] = Math.sign(last[c]) * Math.PI;
         else if (mark) angles[c] = (mark.kind === 'mountain' ? MOUNTAIN_SIGN : -MOUNTAIN_SIGN) * Math.PI;
-        else refuse('layers-unknown', 'A crease of the sheet is folded shut with no record of which way: fold it with Fold, or mark it.');
+        else refuse('layers-unknown', sentences(say('foldLayers/layers-unknown')));
     }
     // The creases alone may allow more than one order; the stored steps
     // say which the stack was folded to.
     const order: LayerOrderResult = layerOrderFromSteps(sheet, positions, angles, ground, steps, { up });
     if (order.verdict !== 'order') {
-        refuse('not-folded-flat', order.verdict === 'not-flat'
-            ? 'The sheet is not folded flat: every crease must be flat or folded shut.'
-            : 'The sheet\'s layers have no order as it is folded.');
+        refuse('not-folded-flat', sentences(say(order.verdict === 'not-flat' ? 'foldLayers/not-folded-flat' : 'foldLayers/not-folded-flat#no-order')));
     }
     const u = axisAcross(up);
     const w: V3 = [up[1] * u[2] - up[2] * u[1], up[2] * u[0] - up[0] * u[2], up[0] * u[1] - up[1] * u[0]];
@@ -249,11 +247,11 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
     const tol = SHEET_ISOMETRY_REL * sheet.scale / 2;
     const a = at(request.from), b = at(request.to);
     const len = hypot2(b[0] - a[0], b[1] - a[1]);
-    if (!(len > tol)) refuse('degenerate-line', 'The fold line\'s two points are the same point on the stack.');
+    if (!(len > tol)) refuse('degenerate-line', sentences(say('foldLayers/degenerate-line')));
     const dir: P2 = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
     const raw = (p: P2) => (p[0] - a[0]) * -dir[1] + (p[1] - a[1]) * dir[0];
     const m = raw(at(request.moving));
-    if (Math.abs(m) <= tol) refuse('degenerate-line', 'The moving point lies on the fold line.');
+    if (Math.abs(m) <= tol) refuse('degenerate-line', sentences(say('foldLayers/degenerate-line#moving-point')));
     const sign = Math.sign(m);
     const dist = (p: P2) => sign * raw(p);
 
@@ -270,10 +268,10 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
     const queue: number[] = [];
     for (const id of request.layerFaceIds) {
         const p = index.get(id);
-        if (p === undefined) refuse('unknown-face', 'A layer face given is not a face of the sheet.');
+        if (p === undefined) refuse('unknown-face', sentences(say('foldLayers/unknown-face#layer')));
         if (!moving.has(p) && sheet.panelVertices[p].some((v) => side[v] > 0)) { moving.add(p); queue.push(p); }
     }
-    if (!moving.size) refuse('nothing-to-fold', 'None of the layers picked has a part on the moving side of the line.');
+    if (!moving.size) refuse('nothing-to-fold', sentences(say('foldLayers/nothing-to-fold')));
     const creasesOf: number[][] = sheet.panelIds.map(() => []);
     sheet.creases.forEach((c, k) => { creasesOf[c.out].push(k); creasesOf[c.in].push(k); });
     while (queue.length) {
@@ -293,7 +291,7 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
         if (side[v] <= 0) continue;
         const ps = panelsAt[v];
         if (ps.some((p) => moving.has(p)) && ps.some((p) => !moving.has(p))) {
-            refuse('layers-joined', 'A layer that stays is joined, past the line, to one that moves: folding them apart would tear the sheet.');
+            refuse('layers-joined', sentences(say('foldLayers/layers-joined')));
         }
     }
 
@@ -311,7 +309,7 @@ function analyze(q: KernelQuery, request: LayerFoldRequest): Analysis {
                 found.push({ from: i, to: j, t: di / (di - dj) });
             }
         }
-        if (found.length !== 2) refuse('line-crosses-twice', 'The fold line crosses a layer more than once (a panel that is not convex).');
+        if (found.length !== 2) refuse('line-crosses-twice', sentences(say('foldLayers/line-crosses-twice')));
         cuts.set(p, [found[0], found[1]]);
     }
     return { sheet, angles, above: order.above, up, origin, u, w, last, at, a, dir, dist, tol, moving, cuts };
@@ -485,7 +483,7 @@ export function applyLayerFold(mesh: HalfEdgeMesh, request: LayerFoldRequest): L
             if (t === parent[g.r]) h.depth++;
         }));
         const deepest = Math.max(0, ...hinges.map((h) => h.meets.length));
-        if (deepest === 0) refuse('not-a-reverse', 'A reverse fold turns a flap over among the layers at the line, and the flap is one layer there.');
+        if (deepest === 0) refuse('not-a-reverse', sentences(say('foldLayers/not-a-reverse')));
         const parts = [...Array(deepest).keys()].map((k) => k + 1).sort((x, y) => Math.abs(x - (deepest + 1) / 2) - Math.abs(y - (deepest + 1) / 2));
         const inside = request.kind === 'inside-reverse';
         for (const part of parts) {
@@ -510,9 +508,7 @@ export function applyLayerFold(mesh: HalfEdgeMesh, request: LayerFoldRequest): L
         if (solved.verdict === 'order') break;
     }
     if (solved.verdict !== 'order') {
-        refuse('not-flat-foldable', solved.verdict === 'undecided'
-            ? 'The layer order of the folded state could not be decided.'
-            : 'Folded so, the layers would have to pass through one another.');
+        refuse('not-flat-foldable', sentences(say(solved.verdict === 'undecided' ? 'foldLayers/not-flat-foldable#undecided' : 'foldLayers/not-flat-foldable')));
     }
     const facing = s2.panelVertices.map((loop) => {
         const nrm = newell(positions, loop);
@@ -521,12 +517,12 @@ export function applyLayerFold(mesh: HalfEdgeMesh, request: LayerFoldRequest): L
     for (const k of free) {
         const { out: a, in: b } = s2.creases[k];
         const top = solved.above.get(pairKey(a, b));
-        if (top === undefined) refuse('not-flat-foldable', 'A crease folded shut has panels that do not lie on one another.');
+        if (top === undefined) refuse('not-flat-foldable', sentences(say('foldLayers/not-flat-foldable#crease')));
         const valley = (top === b) === (facing[a] > 0);
         angles[k] = (valley ? -MOUNTAIN_SIGN : MOUNTAIN_SIGN) * Math.PI;
     }
     const check = layerOrder(s2, positions, angles, 0, { up });
-    if (check.verdict !== 'order') refuse('not-flat-foldable', 'Folded so, the layers would have to pass through one another.');
+    if (check.verdict !== 'order') refuse('not-flat-foldable', sentences(say('foldLayers/not-flat-foldable')));
 
     // Commit: positions, the fold record (it says which way each shut crease folded), marks.
     const prior = foldStepsOn(q2, s2);

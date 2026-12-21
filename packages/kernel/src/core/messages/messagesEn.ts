@@ -27,6 +27,7 @@ import { OFFSET_EN } from './en/offset';
 import { MATERIALS_EN } from './en/materials';
 import { BOOLEANS_EN } from './en/booleans';
 import { FOLD_EN } from './en/fold';
+import { SHEETS_EN } from './en/sheets';
 import { COURSES_EN } from './en/courses';
 import { WALLS_EN } from './en/walls';
 import { IMPORT_EN } from './en/import';
@@ -51,6 +52,7 @@ export const MESSAGES_EN = {
     ...MATERIALS_EN,
     ...BOOLEANS_EN,
     ...FOLD_EN,
+    ...SHEETS_EN,
     ...COURSES_EN,
     ...WALLS_EN,
     ...IMPORT_EN,

@@ -455,7 +455,7 @@ export function planFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan {
     if (outcome === 'contact' && contact) backOff();
     if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
         return outcome === 'reached'
-            ? refuse('nothing-to-fold', 'The sheet is already folded so.')
+            ? refuse('nothing-to-fold', sentences(say('fold/nothing-to-fold#already')))
             : refuseStopped(outcome, contact);
     }
     // Stopped short having only crept (a closed vertex at flat): no fold.
@@ -478,11 +478,11 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     const read = foldOperands(q, given);
     if (!read.ok) return read;
     const { sheet, request, ground } = read;
-    if (!flexes(request.allowedStrain)) return refuse('not-flexible', 'A fold with flex needs an allowedStrain above 0.') as FoldPlan<FlexFoldSolver>;
+    if (!flexes(request.allowedStrain)) return refuse('not-flexible', sentences(say('fold/not-flexible#no-strain'))) as FoldPlan<FlexFoldSolver>;
     const limits = readFlexLimits(request.allowedStrain!);
     if (typeof limits === 'string') return refuse('not-flexible', limits) as FoldPlan<FlexFoldSolver>;
     const round = limits.ta === limits.tc && limits.ca === limits.cc;
-    if (!round && !request.grain) return refuse('not-flexible', 'Strain limits that differ along and across the grain need the grain.') as FoldPlan<FlexFoldSolver>;
+    if (!round && !request.grain) return refuse('not-flexible', sentences(say('fold/not-flexible#no-grain'))) as FoldPlan<FlexFoldSolver>;
     let blocked: ((x: Float64Array) => boolean) | undefined;
     let blockedMark: (() => () => void) | undefined;
     let contact: PanelContact | null = null;
@@ -528,7 +528,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
     }
     if (solver.delta.every((d) => Math.abs(d) < UNIT_ZERO)) {
         return (outcome === 'reached'
-            ? refuse('nothing-to-fold', 'The sheet is already folded so.')
+            ? refuse('nothing-to-fold', sentences(say('fold/nothing-to-fold#already')))
             : refuseStopped(outcome, contact)) as FoldPlan<FlexFoldSolver>;
     }
     if (outcome !== 'reached' && solver.delta.every((d) => Math.abs(d) < FOLD_LOCKED_DRIFT)) {
