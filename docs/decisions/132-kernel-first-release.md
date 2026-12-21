@@ -31,7 +31,7 @@ parts out for fabrication.
    leaks, and CI type-checks the members on their own.
 3. **No WebAssembly or native code in the package.** A host that wants a
    live mesh composer registers its own.
-4. **The kernel's vectors and matrices are its own.** `src/core/math/linear`
+4. **The kernel's vectors and matrices are its own.** `packages/kernel/src/core/math/linear`
    is a port of three.js r181's math classes with the arithmetic
    unchanged, so results match three to the bit. `three` is an optional
    peer dependency, imported only by the `./three` entry, which converts
@@ -59,5 +59,5 @@ parts out for fabrication.
 ## In the code
 
 `eslint-rules/kernel-package.json`, `eslint-rules/kernel-package.mjs`,
-`src/core/kernelApi.ts`, `src/core/stepApi.ts`,
+`packages/kernel/src/core/kernelApi.ts`, `packages/kernel-step/src/stepApi.ts`,
 [`docs/KERNEL_ARCHITECTURE.md`](../KERNEL_ARCHITECTURE.md).

@@ -10,13 +10,13 @@
 // `prev`, `rotationNext`, `radialNext` or `face`, a vertex's `halfEdge`, or a
 // face's `outerLoop` or `innerLoops`, found with the type checker (the
 // object's type is `HalfEdge`, `Vertex` or `Face` from
-// `src/core/half-edge/HalfEdgeMesh.ts`, or one of the journaled classes), so a
+// `packages/kernel/src/core/half-edge/HalfEdgeMesh.ts`, or one of the journaled classes), so a
 // linked list of something else (`CacheBudget`'s, the arrangement's darts)
 // is not counted. Test and test-utility files are left out.
 //
 // Two counts:
 //
-//   outside   writes in files outside `src/core/half-edge/`: code that splices
+//   outside   writes in files outside `packages/kernel/src/core/half-edge/`: code that splices
 //             the mesh by hand instead of calling a kernel primitive
 //             (`LinkSplice.ts`). Held at zero.
 //   total     every write, inside the half-edge folder or not. Moving a
@@ -34,7 +34,7 @@ import ts from 'typescript';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
 const BASELINE = join(HERE, 'link-writes.json');
-const KERNEL_DIR = 'src/core/half-edge/';
+const KERNEL_DIR = 'packages/kernel/src/core/half-edge/';
 const args = new Set(process.argv.slice(2));
 
 /** The link fields of each entity type. */
@@ -127,7 +127,7 @@ if (isMain) {
         console.log('\nlink-writes: baseline written');
     } else {
         console.log(`link-writes: ${Object.entries(numbers).map(([k, v]) => `${k} ${v}/${baseline.numbers[k] ?? 0}`).join(', ')} (now/baseline)`);
-        for (const k of rose) console.error(`link-writes: ${k} rose from ${baseline.numbers[k] ?? 0} to ${numbers[k]}. Splice through a kernel primitive in src/core/half-edge/ instead; \`node scripts/kernel/ratchets/link-writes.mjs --lines\` lists the writes`);
+        for (const k of rose) console.error(`link-writes: ${k} rose from ${baseline.numbers[k] ?? 0} to ${numbers[k]}. Splice through a kernel primitive in packages/kernel/src/core/half-edge/ instead; \`node scripts/kernel/ratchets/link-writes.mjs --lines\` lists the writes`);
         for (const k of fell) console.log(`link-writes: ${k} fell to ${numbers[k]}; lower the baseline with \`node scripts/kernel/ratchets/link-writes.mjs --write\``);
         if (args.has('--check') && (rose.length || fell.length)) process.exit(1);
     }

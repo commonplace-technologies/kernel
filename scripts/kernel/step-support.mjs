@@ -5,7 +5,7 @@
 // (plan 132 W6), never by a path into the kernel's files, so the source is
 // what ships: the build does not rewrite their imports.
 //
-//   node scripts/kernel/step-support.mjs           # check src/kernel/step-support.ts is current
+//   node scripts/kernel/step-support.mjs           # check packages/kernel/src/kernel/step-support.ts is current
 //   node scripts/kernel/step-support.mjs --write   # regenerate it
 //
 // A change that imports a new name from the entry fails `check:kernel-package`
@@ -18,7 +18,7 @@ import ts from 'typescript';
 import { PACKAGES_BESIDE, config, isBesideMember, isMember, memberFiles, resolveImport } from '../../eslint-rules/kernel-package.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-export const STEP_SUPPORT = 'src/kernel/step-support.ts';
+export const STEP_SUPPORT = 'packages/kernel/src/kernel/step-support.ts';
 
 /** The specifier the packages beside the kernel import kernel names from. */
 export const STEP_SUPPORT_ENTRY = '@commonplace-technologies/kernel/step-support';
@@ -85,7 +85,7 @@ export function kernelPathImports(root = ROOT) {
     return [...new Set(out)].sort();
 }
 
-/** The kernel file each name `src/kernel/step-support.ts` re-exports comes from, as it stands. */
+/** The kernel file each name `packages/kernel/src/kernel/step-support.ts` re-exports comes from, as it stands. */
 function entryFiles(root) {
     const out = new Map();
     let text = '';
@@ -147,7 +147,7 @@ export function stepKernelNames(root = ROOT) {
     return new Map([...out].sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/** The names `src/kernel/step-support.ts` re-exports, values and types together. */
+/** The names `packages/kernel/src/kernel/step-support.ts` re-exports, values and types together. */
 export function stepSupportExports(root = ROOT) {
     const text = readFileSync(join(root, STEP_SUPPORT), 'utf8');
     const names = new Set();

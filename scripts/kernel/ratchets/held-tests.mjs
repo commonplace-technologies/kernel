@@ -21,9 +21,9 @@ import { config, isMember, isStepMember, memberFiles, resolveImport, stripCommen
 const PACKAGES = new Set([...config.packages, ...config.stepPackage.packages, 'vitest', 'typescript', 'fast-check', 'manifold-3d', 'esbuild']);
 /** The vitest setup files the kernel's own tests run with (`vitest.config.ts` `setupFiles`). */
 export const KERNEL_TEST_SETUP = [
-    'src/test-setup/radialRing.ts', 'src/test-setup/pinchedLoops.ts', 'src/test-setup/coincidentFaces.ts',
-    'src/test-setup/toleranceRule.ts', 'src/test-setup/editLane.ts', 'src/test-setup/checkpointShadow.ts',
-    'src/test-setup/curvedSurfaceBuilders.ts', 'src/test-setup/arrangementFill.ts', 'src/test-setup/beforeLoadFiles.ts',
+    'tests/test-setup/radialRing.ts', 'tests/test-setup/pinchedLoops.ts', 'tests/test-setup/coincidentFaces.ts',
+    'tests/test-setup/toleranceRule.ts', 'tests/test-setup/editLane.ts', 'tests/test-setup/checkpointShadow.ts',
+    'tests/test-setup/curvedSurfaceBuilders.ts', 'tests/test-setup/arrangementFill.ts', 'tests/test-setup/beforeLoadFiles.ts',
 ];
 /** The build, checks and guides that go with the members. */
 export const SUPPORT_FILES = [
@@ -33,10 +33,10 @@ export const SUPPORT_FILES = [
     'config/tsconfig.kernel.json', 'config/tsconfig.kernel-step.json', 'config/tsconfig.kernel-step.build.json',
     'config/vite.kernel.config.ts', 'config/vite.kernel-step.config.ts', 'config/vite.kernel-testbed.config.ts',
     'scripts/build-kernel-package.mjs', 'scripts/kernel-package-smoke.mjs',
-    'src/kernel/README.md', 'src/kernel-step/README.md',
+    'packages/kernel/README.md', 'packages/kernel-step/README.md',
     'docs/KERNEL_ARCHITECTURE.md',
     // What a clean clone needs to build, check and test.
-    'config/tsconfig.kernel.build.json', 'config/tsconfig.kernel-docs.json', 'config/typedoc.kernel.json', 'src/kernel/host-globals.d.ts',
+    'config/tsconfig.kernel.build.json', 'config/tsconfig.kernel-docs.json', 'config/typedoc.kernel.json', 'packages/kernel/src/kernel/host-globals.d.ts',
     'scripts/kernel/effect-modules.mjs', 'scripts/kernel/effect-modules.d.mts',
     'scripts/kernel/step-support.mjs', 'scripts/kernel/all-parts.mjs', 'scripts/limitations-index.mjs',
     'scripts/kernel-bare-host.ts',
@@ -60,19 +60,19 @@ export const SUPPORT_FILES = [
  * they go with it when nothing they import is left behind, like the rest.
  */
 export const KERNEL_TESTS = [
-    'src/core/integration/kernel-verbs-guide.test.ts', 'src/core/integration/kernelGuideSnippets.testutil.ts',
-    'src/core/integration/kernel-testbed.test.ts', 'src/core/integration/kernel-testbed-inspect.test.ts',
-    'src/core/integration/kernel-testbed-types.test.ts',
-    'src/core/integration/kernel-build-a-modeler.test.ts', 'src/core/integration/kernel-paper-guide.test.ts',
-    'src/core/kernelRefusalsDoc.test.ts', 'src/core/kernelPackage.guard.test.ts', 'src/core/toleranceLiterals.test.ts',
+    'tests/core/integration/kernel-verbs-guide.test.ts', 'tests/core/integration/kernelGuideSnippets.testutil.ts',
+    'tests/core/integration/kernel-testbed.test.ts', 'tests/core/integration/kernel-testbed-inspect.test.ts',
+    'tests/core/integration/kernel-testbed-types.test.ts',
+    'tests/core/integration/kernel-build-a-modeler.test.ts', 'tests/core/integration/kernel-paper-guide.test.ts',
+    'tests/core/kernelRefusalsDoc.test.ts', 'tests/core/kernelPackage.guard.test.ts', 'tests/core/toleranceLiterals.test.ts',
 ];
 const SUPPORT = new Set(SUPPORT_FILES);
 /** The package names the kernel repo's vitest.config.ts resolves to its own entries. */
 const ALIASES = new Map([
-    ['@commonplace-technologies/kernel', 'src/kernel/index.ts'],
-    ['@commonplace-technologies/kernel/core', 'src/kernel/core.ts'],
-    ['@commonplace-technologies/kernel/step-support', 'src/kernel/step-support.ts'],
-    ['@commonplace-technologies/kernel-step', 'src/kernel-step/index.ts'],
+    ['@commonplace-technologies/kernel', 'packages/kernel/src/kernel/index.ts'],
+    ['@commonplace-technologies/kernel/core', 'packages/kernel/src/kernel/core.ts'],
+    ['@commonplace-technologies/kernel/step-support', 'packages/kernel/src/kernel/step-support.ts'],
+    ['@commonplace-technologies/kernel-step', 'packages/kernel-step/src/index.ts'],
 ]);
 const NODE = /^node:/;
 // A specifier has no white space: `from' : 'into` in a test's title is not an import.

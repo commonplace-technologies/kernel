@@ -146,7 +146,7 @@ test data are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
   `ExactPredicates.ts`).
 - William C. Thibault and Bruce F. Naylor, "Set operations on polyhedra
   using binary space partitioning trees", *Computer Graphics (SIGGRAPH
-  '87)* 21(4):153–162, 1987. The BSP Boolean (`src/core/bsp/`).
+  '87)* 21(4):153–162, 1987. The BSP Boolean (`packages/kernel/src/core/bsp/`).
 - Alec Jacobson, Ladislav Kavan and Olga Sorkine-Hornung, "Robust
   inside-outside segmentation using generalized winding numbers", *ACM
   Transactions on Graphics* 32(4), 2013 (SIGGRAPH 2013); Gavin Barill,

@@ -8,7 +8,7 @@ A modeler on this kernel runs one loop: show the model, find what the user
 points at, run a verb on it, show the change, and let the user undo. This
 page walks that loop with the public API of
 `@commonplace-technologies/kernel`, nothing else. Every snippet here runs,
-in this order, as `src/core/integration/kernel-build-a-modeler.test.ts`.
+in this order, as `tests/core/integration/kernel-build-a-modeler.test.ts`.
 
 What the kernel does not do is listed under
 [Where the kernel stops](index.md#where-the-kernel-stops): input and

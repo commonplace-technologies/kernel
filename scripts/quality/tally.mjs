@@ -1,6 +1,6 @@
 // The counting the release quality report does on the corpus records
 // (scripts/quality/report.mjs, scripts/quality/README.md), kept apart so a
-// test can hold it: src/core/tests/quality/qualityReport.test.ts.
+// test can hold it: tests/core/tests/quality/qualityReport.test.ts.
 
 /** `n` per million of `d`, to one decimal; null when nothing was counted. */
 export const perMillion = (n, d) => (d > 0 ? Math.round((n / d) * 1e6 * 10) / 10 : null);

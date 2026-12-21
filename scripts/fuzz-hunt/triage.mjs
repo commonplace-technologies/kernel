@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The fuzz hunt's triage (plan items 3 and 4; src/core/tests/fuzz/hunt/README.md).
+// The fuzz hunt's triage (plan items 3 and 4; tests/core/tests/fuzz/hunt/README.md).
 //
 //   node scripts/fuzz-hunt/triage.mjs --in <shard dir> --out <dir> [--issues] [--run-url <url>] [--max-new <n>]
 //
@@ -28,7 +28,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const GUARDS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../src/core/tests/fuzz/hunt/guards');
+const GUARDS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../tests/core/tests/fuzz/hunt/guards');
 
 const SEVERITY_ORDER = ['wrong-result', 'invalid', 'crash', 'refusal'];
 const MARKER = (id) => `<!-- fuzz-hunt-bucket: ${id} -->`;
@@ -183,7 +183,7 @@ export function issueBody(b, runUrl) {
     const frame = b.key.frame ? `\`${b.key.frame}\`` : b.key.kind === 'invariant-violation' ? '(none: the validator caught it after the step)' : '(none)';
     const blocks = [
         [MARKER(b.id),
-            'A root-cause bucket the nightly fuzz hunt found (src/core/tests/fuzz/hunt/README.md). The hunt is separate from the gate nightly: this issue does not reset the green count.'],
+            'A root-cause bucket the nightly fuzz hunt found (tests/core/tests/fuzz/hunt/README.md). The hunt is separate from the gate nightly: this issue does not reset the green count.'],
         [statsBlock(b, undefined, runUrl)],
         ['| | |', '|---|---|',
             `| Severity | **${b.severity}** |`,
@@ -198,7 +198,7 @@ export function issueBody(b, runUrl) {
         ['```', ...(b.shrunk?.errors ?? b.errors).map((e) => String(e).slice(0, 400)), '```'],
         [`**${shrunk}:**`],
         ['```json', JSON.stringify(c), '```'],
-        [`**Guard** (commit as \`src/core/tests/fuzz/hunt/guards/hunt-${b.id}.test.ts\`; the fix flips \`it.fails\` to \`it\`):`],
+        [`**Guard** (commit as \`tests/core/tests/fuzz/hunt/guards/hunt-${b.id}.test.ts\`; the fix flips \`it.fails\` to \`it\`):`],
         ['```ts', guardFile(b).trimEnd(), '```'],
     ];
     if (b.stack) blocks.push(['<details><summary>Stack</summary>', '', '```', b.stack, '```', '</details>']);
@@ -275,7 +275,7 @@ function postRunLog(repo, record) {
     const open = ghJSON(`repos/${repo}/issues?labels=fuzz-hunt-log&state=open&per_page=1`);
     const issue = open[0] ?? ghJSON(`repos/${repo}/issues`, 'POST', {
         title: 'Fuzz hunt run log', labels: ['fuzz-hunt-log'],
-        body: 'One comment per nightly fuzz hunt run, as a JSON line: run, seed, generator version, CPU seconds and cases per target, hits, severity and failure kind per bucket (src/core/tests/fuzz/hunt/README.md). Read by the tail metric and the release quality report (scripts/quality/report.mjs). Not a bug.',
+        body: 'One comment per nightly fuzz hunt run, as a JSON line: run, seed, generator version, CPU seconds and cases per target, hits, severity and failure kind per bucket (tests/core/tests/fuzz/hunt/README.md). Read by the tail metric and the release quality report (scripts/quality/report.mjs). Not a bug.',
     });
     ghJSON(`repos/${repo}/issues/${issue.number}/comments`, 'POST', { body: '```json\n' + JSON.stringify(record) + '\n```' });
 }

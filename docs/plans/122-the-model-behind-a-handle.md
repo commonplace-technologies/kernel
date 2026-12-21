@@ -240,7 +240,7 @@ to M6. M8 last, in the release after the one that ships M2 to M7.
 - Changing how the kernel stores entities (column storage, ADR-122). This
   plan makes such a change safe for hosts; it does not make it.
 - Who may write topology inside the kernel. That boundary is internal and
-  already held by a ratchet at zero writes outside `src/core/half-edge/`.
+  already held by a ratchet at zero writes outside `packages/kernel/src/core/half-edge/`.
 - Renaming verbs, options or refusal codes beyond the words above.
 - The Modeler's own migration, beyond asking for it.
 

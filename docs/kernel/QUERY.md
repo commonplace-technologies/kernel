@@ -84,7 +84,7 @@ the kernel makes about paper surfaces do not hold on it.
 
 Every other face (`carried: false`) is a paper surface: flat, ruled or
 developable, and the verbs' full promises apply. This contract is pinned
-by `src/core/half-edge/CarriedPatches.test.ts`.
+by `packages/kernel/src/core/half-edge/CarriedPatches.test.ts`.
 
 `q.neighborsOfFace(id)` gives the faces that share an edge with it.
 

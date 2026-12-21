@@ -67,6 +67,6 @@ read only while its ends land on the half-edge's vertices.
 
 ## In the code
 
-- `src/core/half-edge/FaceSurface.ts`, `src/core/half-edge/HalfEdgeMesh.ts`
-- `src/core/half-edge/MeshValidator.ts` (rule 8, inner loops)
-- `src/core/half-edge/ParametricTrim.ts`
+- `packages/kernel/src/core/half-edge/FaceSurface.ts`, `packages/kernel/src/core/half-edge/HalfEdgeMesh.ts`
+- `packages/kernel/src/core/half-edge/MeshValidator.ts` (rule 8, inner loops)
+- `packages/kernel/src/core/half-edge/ParametricTrim.ts`
