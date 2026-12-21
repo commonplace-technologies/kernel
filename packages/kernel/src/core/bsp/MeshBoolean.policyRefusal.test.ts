@@ -2,14 +2,15 @@
  * a review (2026-11-24) — the exact engine's verdict on a result stands
  * (`ExactBooleanPolicy.ts`); since 2026-12-18 no BSP fallback runs at all.
  *
- * A cube beside a block whose ridge is bowed by 1e-4 and carries a
- * 2e-4 tolerance: the union's seam would need a tolerance over ADR-126
+ * A cube beside a block whose ridge is bowed by the cap's share and
+ * carries twice it as tolerance: the union's seam would need a tolerance over ADR-126
  * D2's cap, and the exact engine refuses (`sew:tolerance-over-cap`).
  * The BSP engine, asked next, welded its soup across the gap and
  * returned a valid-looking solid, so the refusal was lost. It now stands
  * as `tolerance-over-cap`, and the BSP engine is not run.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
@@ -49,7 +50,7 @@ const operands = (d: number, tolB: number) => {
 
 describe('an exact policy refusal stands', () => {
     it('a union whose seam needs a tolerance over the cap is refused, not welded by the BSP engine', () => {
-        const { a, b } = operands(1e-4, 2e-4);
+        const { a, b } = operands(TOLERANCE_CAP_REL, 2 * TOLERANCE_CAP_REL);
         const r = meshUnion(a, b, { exactFirst: true });
         expect(r).toEqual({ ok: false, reason: 'tolerance-over-cap', detail: TOLERANCE_OVER_CAP_DETAIL });
     }, 120_000);

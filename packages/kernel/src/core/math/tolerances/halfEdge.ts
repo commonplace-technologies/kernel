@@ -666,12 +666,16 @@ export const COMPOSER_WELD_REL = APPROXIMATION_REL; // 1e-6
 /**
  * The largest tolerance an imported edge or vertex may carry, as a share
  * of its body's bounding-box diagonal (ADR-126 D2). A gap over the cap is
- * a hole and is reported as one. Basis: `decades(RESOLUTION_REL, 5)`: it bounds what import may
- * accept, five orders above resolution, and is the ADR's proposed value.
+ * a hole and is reported as one. Basis: three times `decades(RESOLUTION_REL, 5)`: it bounds what
+ * import may accept, about five orders above resolution. The ADR proposed
+ * 1e-4; public STEP parts that OpenCASCADE reads whole carry gaps up to
+ * 2.4e-4 (ABC 0007 00077139: a vertex 18 µm off its B-spline in a part
+ * 76 mm across; ABC 00066021's Plug: edges 0.7 µm off their cylinder in a
+ * part 3.5 mm across), so the cap stands a little above them.
  * Relative to a size; `EntityTolerance.ts`.
  * @internal
  */
-export const TOLERANCE_CAP_REL = decades(RESOLUTION_REL, 5); // 1e-4
+export const TOLERANCE_CAP_REL = 3 * decades(RESOLUTION_REL, 5); // 3e-4
 
 /**
  * The largest gap a glued seam may state, as a share of its model's

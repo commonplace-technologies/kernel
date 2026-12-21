@@ -31,7 +31,7 @@ export const PINCHED_RESULT_DETAIL = sentencesAtLoad(say('boolean.pinched'));
 /**
  * The refusal for a cut the imported part's own accuracy cannot carry
  * (ADR-126 D2): the exact engine would have to let a vertex or seam stand
- * off its face by more than the cap (1e-4 of the body's size), because
+ * off its face by more than the cap (3e-4 of the body's size), because
  * the file's edge already lies that far off its surface. The cap is the
  * STEP reader's too (decision 2026-11-15: no absolute floor, so a
  * small body's larger gaps stay refused).
