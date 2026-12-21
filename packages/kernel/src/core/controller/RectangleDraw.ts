@@ -156,5 +156,5 @@ export function rectangleCommand(mesh: HalfEdgeMesh, rect: RectangleCorners, lin
     // The rectangle is the operand (operand-first weld in an empty Context,
     // decision 2026-11-11).
     const extent = operandExtentOf(rect);
-    return new SnapshotCommand(mesh, () => toleranceContext.withOperand(extent, () => drawRectangleEdges(mesh, rect, lineage)), sentences(say('step.create-rectangle')));
+    return new SnapshotCommand(mesh, () => toleranceContext.withOperand(extent, () => drawRectangleEdges(mesh, rect, lineage)), sentences(say('step.draw-rectangle')));
 }

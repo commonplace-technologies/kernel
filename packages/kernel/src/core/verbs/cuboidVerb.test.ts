@@ -44,7 +44,7 @@ describe('cuboid verb', () => {
         const zs = [...mesh.vertices.values()].map((v) => v.position.z);
         expect(Math.min(...zs)).toBeCloseTo(0);
         expect(Math.max(...zs)).toBeCloseTo(4);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Create Cuboid']);
+        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Draw Cuboid']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });
@@ -69,7 +69,7 @@ describe('cuboid verb', () => {
         expect(r.ok).toBe(true);
         expect(r.created.faces).toHaveLength(3);
         expect(validateMesh(mesh)).toEqual([]);
-        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Create Cylinder']);
+        expect(ctx.commandManager.getRecentHistory(10)).toEqual(['Draw Cylinder']);
         ctx.commandManager.undo();
         expect(json(mesh)).toBe(before);
     });

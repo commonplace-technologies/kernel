@@ -184,7 +184,7 @@ export function addVolumeShell(mesh: HalfEdgeMesh, base: VolumeBase, height: num
  * @internal
  */
 export function solidVolumeName(base: VolumeBase): string {
-    return base.shape === 'rectangle' ? sentences(say('step.create-cuboid')) : sentences(say('step.create-cylinder'));
+    return base.shape === 'rectangle' ? sentences(say('step.draw-cuboid')) : sentences(say('step.draw-cylinder'));
 }
 
 /**
@@ -229,7 +229,7 @@ export function cuboid(ctx: MeshVerbContext, params: CuboidParams, run?: VerbRun
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     const extent = volumeOperandExtent(params);
     return runVerb(ctx, {
-        name: sentences(say('step.cuboid')),
+        name: sentences(say('step.draw-cuboid')),
         codes: CUBOID_CODES,
         mesh,
         check: () => toleranceContext.withOperand(extent, () => ({ base: resolveVolumeOperands(params.base, params.height), target: mesh ?? activeMesh(ctx) })),

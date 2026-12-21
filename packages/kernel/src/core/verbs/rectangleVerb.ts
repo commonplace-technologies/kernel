@@ -123,7 +123,7 @@ function editedMesh(ctx: MeshVerbContext): HalfEdgeMesh | undefined {
  * @internal
  */
 export function drawRectangle(ctx: MeshVerbContext, params: DrawRectangleParams, run?: VerbRunOptions): VerbOutcome<undefined, typeof RECTANGLE_CODES> {
-    const name = sentences(say('step.create-rectangle'));
+    const name = sentences(say('step.draw-rectangle'));
     return runVerb(ctx, {
         name,
         codes: RECTANGLE_CODES,

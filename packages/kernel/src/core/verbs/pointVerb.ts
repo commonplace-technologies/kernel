@@ -59,7 +59,7 @@ export function plotPoints(ctx: MeshVerbContext, params: PlotPointsParams, run?:
     let mesh: HalfEdgeMesh | undefined;
     try { mesh = activeMesh(ctx); } catch { mesh = undefined; }
     return runVerb(ctx, {
-        name: sentences(say('step.point')),
+        name: sentences(say('step.draw-points')),
         codes: POINT_CODES,
         mesh,
         check: () => {

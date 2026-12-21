@@ -1,7 +1,8 @@
 /**
  * English names of the undo steps the verbs commit: what a host lists
  * under Undo and Redo, and what a refusal names as the step that did not
- * run. Each is a command in Title Case.
+ * run. Each is a command in Title Case; every drawing tool's name starts
+ * with Draw.
  * @internal
  */
 import type { MessageCatalog } from '../say';
@@ -17,15 +18,14 @@ export const STEPS_EN = {
     'step.draw-two-point-arc': { message: 'Draw 2-Point Arc' },
     'step.draw-center-radius-arc': { message: 'Draw Center-Radius Arc' },
     'step.draw-curve': { message: 'Draw Curve' },
-    'step.create-rectangle': { message: 'Create Rectangle' },
-    'step.create-circle': { message: 'Create Circle' },
-    'step.create-ellipse': { message: 'Create Ellipse' },
-    'step.point': { message: 'Point' },
+    'step.draw-rectangle': { message: 'Draw Rectangle' },
+    'step.draw-circle': { message: 'Draw Circle' },
+    'step.draw-ellipse': { message: 'Draw Ellipse' },
+    'step.draw-points': { message: 'Draw Points' },
 
     // Solids and surfaces.
-    'step.cuboid': { message: 'Cuboid' },
-    'step.create-cuboid': { message: 'Create Cuboid' },
-    'step.create-cylinder': { message: 'Create Cylinder' },
+    'step.draw-cuboid': { message: 'Draw Cuboid' },
+    'step.draw-cylinder': { message: 'Draw Cylinder' },
     'step.revolve': { message: 'Revolve' },
     'step.loft': { message: 'Loft' },
     'step.skin': { message: 'Skin' },

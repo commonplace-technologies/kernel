@@ -106,7 +106,7 @@ export function drawCircleStep(
         } finally {
             preFaceIds.release();
         }
-    }, sentences(say('step.create-circle')));
+    }, sentences(say('step.draw-circle')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
 }
@@ -136,7 +136,7 @@ export function drawCurvedCircleStep(
         } finally {
             preFaceIds.release();
         }
-    }, sentences(say('step.create-circle')));
+    }, sentences(say('step.draw-circle')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
 }
@@ -166,7 +166,7 @@ export function drawEllipseStep(
         } finally {
             preFaceIds.release();
         }
-    }, sentences(say('step.create-ellipse')));
+    }, sentences(say('step.draw-ellipse')));
     const committed = commandManager.execute(command);
     return { command, committed, produced };
 }
@@ -292,7 +292,7 @@ function placement(
  */
 export function drawCircle(ctx: MeshVerbContext, params: DrawCircleParams, run?: VerbRunOptions): VerbOutcome<DrawCircleValue, typeof CIRCLE_CODES> {
     return runVerb(ctx, {
-        name: sentences(say('step.create-circle')),
+        name: sentences(say('step.draw-circle')),
         codes: CIRCLE_CODES,
         load: [loadCurvedCircle],
         mesh: editedMesh(ctx),
@@ -379,7 +379,7 @@ export function drawEllipse(ctx: MeshVerbContext, params: DrawEllipseParams, run
     try { plan = planEllipse(activeMesh(ctx), params); } catch (e) { planError = e; }
     const round = plan?.curve.type === 'arc';
     return runVerb(ctx, {
-        name: round ? sentences(say('step.create-circle')) : sentences(say('step.create-ellipse')),
+        name: round ? sentences(say('step.draw-circle')) : sentences(say('step.draw-ellipse')),
         codes: ELLIPSE_CODES,
         load: [loadEllipse],
         mesh: editedMesh(ctx),
