@@ -42,6 +42,7 @@ import { loadPaperCheck, newFacesNotPaper, notPaperNotice } from './paperNotice'
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { REVOLVE_CODES } from './verbCodes';
 import { say, sentences } from '../messages/say';
+import { loadRadialRing } from '../half-edge/RadialRingCore';
 import { loadMadeShellUnion, madeShellUnion } from './madeShellUnion';
 
 /**
@@ -249,7 +250,7 @@ export function revolveVerb(
     return runVerb(ctx, {
         name: REVOLVE_NAME,
         codes: REVOLVE_CODES,
-        load: [loadDevelopedArcEvaluator, loadPaperCheck, loadMadeShellUnion],
+        load: [loadDevelopedArcEvaluator, loadPaperCheck, loadMadeShellUnion, loadRadialRing],
         mesh,
         imprint: { kind: 'drawn', selfCrossing: { hint: REVOLVE_SELF_CROSSING_HINT } },
         check: () => {

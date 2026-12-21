@@ -282,7 +282,7 @@ export function profileCurveCrossesAxis(
  * @internal
  */
 export function planRevolveAcrossAxis(
-    mesh: HalfEdgeMesh, profile: RevolveAcrossAxisProfile, axis: Axis,
+    mesh: HalfEdgeMesh, profile: RevolveAcrossAxisProfile, axis: Axis, options: { detached?: boolean } = {},
 ): RevolveAcrossAxisPlanResult {
     const d = axis.direction.clone().normalize();
     const refuse = (reason: RevolveAcrossAxisRefusal): RevolveAcrossAxisPlanResult =>
@@ -361,7 +361,9 @@ export function planRevolveAcrossAxis(
 
     if (face.innerLoops.length > 0) return refuse('profile-shares-edges');
     const edges = mesh.getFaceHalfEdges(face, 'outer');
-    if (edges.some((h) => h.twin?.face)) return refuse('profile-shares-edges');
+    // A piece of an open sheet is detached from it before it is built
+    // (`RevolveSharedProfile.ts`): the plan is made again then.
+    if (!options.detached && edges.some((h) => h.twin?.face)) return refuse('profile-shares-edges');
 
     const consumeIds = [face.id, ...edges.map((h) => h.id)];
     return {

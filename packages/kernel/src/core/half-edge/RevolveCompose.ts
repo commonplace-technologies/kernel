@@ -24,6 +24,7 @@ import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { isDegenerateAxis, revolveOpenProfile, revolveProfileFaceted } from './Revolve';
 import { recordRevolve } from './RecordRevolution';
 import { faceHasSharedEdge } from './RadialRingCore';
+import { detachSharedProfile, joinNeighborsToSolid, sharedProfileIsSheetPiece } from './RevolveSharedProfile';
 import {
     exactRevolutionWalls,
     facePoleChainPlan,
@@ -241,6 +242,14 @@ export interface RevolvePlan {
     curved: boolean;
     /** A wire profile: the curve of the edge from vertex `k` to the next, `null` straight. */
     conics: (ProfileCurve | null)[];
+    /**
+     * A face profile that is a piece of an open sheet: detached from the
+     * sheet before it is built, the sheet joined to the solid after
+     * (`RevolveSharedProfile.ts`).
+     */
+    detach?: boolean;
+    /** The axis as the tool holds it (`PlanRevolveOptions.axisEnds`), for a plan made again. */
+    axisEnds?: AxisEnds;
 }
 
 /**
@@ -289,12 +298,13 @@ function faceCornerTouchesAxis(
 }
 
 /**
- * The sentence for a face profile that shares an edge with another face.
+ * The sentence for a face profile that shares an edge with another face
+ * where it cannot be detached: a piece of a closed shell, or an edge
+ * another solid also uses (a piece of an open sheet is revolved,
+ * `RevolveSharedProfile.ts`).
  * @internal
  */
-export const PROFILE_SHARES_EDGES_MESSAGE =
-    'Revolve: the profile shares an edge with another face, so it cannot be swept on its own. '
-    + 'Move or copy the profile clear of the other faces, then revolve it.';
+export const PROFILE_SHARES_EDGES_MESSAGE = sentencesAtLoad(say('profile-shares-edges#solid'));
 
 /**
  * Read a revolve of `profile` about `axis` and refuse it, typed, before
@@ -322,6 +332,7 @@ export function planRevolve(
     // exact; anything else curved is refused.
     let points: Vector3[];
     let curves: EdgeCurve[];
+    let detach = false;
     if (profile.kind === 'face') {
         const loop = mesh.getFaceHalfEdges(profile.face, 'outer');
         // The sweep takes its profile as a loose sheet: it leaves the
@@ -333,7 +344,15 @@ export function planRevolve(
         // start cap threw part-way). An edge another solid's faces also
         // use (a radial ring) is shared the same way: the sweep would
         // leave it a fourth use the walls are not radially ordered with.
-        if (loop.some((h) => h.twin?.face) || faceHasSharedEdge(profile.face)) return refused('profile-shares-edges', PROFILE_SHARES_EDGES_MESSAGE);
+        // A piece of an open sheet is revolved detached from the sheet,
+        // which is joined to the solid again afterwards
+        // (`RevolveSharedProfile.ts`).
+        if (loop.some((h) => h.twin?.face)) {
+            if (!sharedProfileIsSheetPiece(mesh, profile.face)) return refused('profile-shares-edges', PROFILE_SHARES_EDGES_MESSAGE);
+            detach = true;
+        } else if (faceHasSharedEdge(profile.face)) {
+            return refused('profile-shares-edges', PROFILE_SHARES_EDGES_MESSAGE);
+        }
         points = loop.map((h) => h.twin?.vertex.position ?? h.vertex.position);
         curves = loop.map((h) => h.curve);
     } else {
@@ -361,6 +380,7 @@ export function planRevolve(
                 ? { kind: 'face', face: profile.face }
                 : { kind: 'wire', vertices: profile.chain.vertices, edgeIds: profile.chain.edgeIds },
             axis,
+            { detached: detach },
         );
         if (result.kind === 'refused') return refused(result.reason, result.message);
         across = result.plan;
@@ -397,6 +417,8 @@ export function planRevolve(
             across,
             curved: profile.kind === 'face' && conics.some((c) => c !== null),
             conics: profile.kind === 'wire' ? conics : [],
+            detach,
+            ...(options.axisEnds ? { axisEnds: options.axisEnds } : {}),
         },
     };
 }
@@ -515,6 +537,7 @@ function applyAcrossAxis(mesh: HalfEdgeMesh, across: RevolveAcrossAxisPlan, axis
  * @internal
  */
 export function applyRevolve(mesh: HalfEdgeMesh, plan: RevolvePlan, sweep: RevolveSweep): RevolveApplied {
+    if (plan.detach && plan.profile.kind === 'face') return applyDetached(mesh, plan, plan.profile.face, sweep);
     const { profile, axis, across } = plan;
     const { radians: sweepRadians, segments } = sweep;
     if (profile.kind === 'wire') {
@@ -566,6 +589,23 @@ export function applyRevolve(mesh: HalfEdgeMesh, plan: RevolvePlan, sweep: Revol
             ? revolveMeridianIsSimple(segs.map((g) => g.a), axis, true, segs.map((g) => g.curve))
             : revolveMeridianIsSimple(points, axis, true),
     };
+}
+
+/**
+ * {@link applyRevolve} for a profile that is a piece of an open sheet:
+ * detach it, plan and build it as a loose face, and join the sheet's
+ * pieces beside it to the solid along the edges they shared.
+ */
+function applyDetached(mesh: HalfEdgeMesh, plan: RevolvePlan, face: Face, sweep: RevolveSweep): RevolveApplied {
+    const detached = detachSharedProfile(mesh, face);
+    if (!detached) throw new Error('Revolve: the profile was lost while it was detached from its sheet.');
+    const again = planRevolve(mesh, { kind: 'face', face: detached.face }, plan.axis, plan.axisEnds ? { axisEnds: plan.axisEnds } : {});
+    if (!again.ok) throw new RevolveRefusalError(again);
+    const before = new Set(mesh.faces.keys());
+    const applied = applyRevolve(mesh, again.plan, sweep);
+    const made = new Set([...mesh.faces.keys()].filter((id) => !before.has(id)));
+    joinNeighborsToSolid(mesh, detached.neighborHalfIds, made);
+    return applied;
 }
 
 /**
