@@ -68,6 +68,7 @@ import { collectVertexRing, writeRingAroundFaces } from './VertexRing';
 import { newFace } from './KernelJournal';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { hypot2 } from '../math/hypot';
+import { say, sentences } from '../messages/say';
 
 /**
  * Why a solid-edge fillet was refused. Each is a row of the plan's §8.
@@ -322,41 +323,41 @@ export function readSolidFilletEdge(
     edgeIn: HalfEdge,
 ): SolidEdgeReading | SolidFilletRefusal {
     if (!mesh.halfEdges.has(edgeIn.id) || !edgeIn.twin) {
-        return refuse('not-a-solid-edge', 'Fillet rounds an edge between two faces; this edge has a face on one side only.');
+        return refuse('not-a-solid-edge', sentences(say('fillet-edge#one-face')));
     }
     if (edgeIn.curve.type !== 'line') {
-        return refuse('not-a-line', 'Fillet rounds a straight edge of a solid; this edge is curved.');
+        return refuse('not-a-line', sentences(say('fillet-edge#curved-edge')));
     }
     const h = edgeIn;
     const f1 = h.face;
     const f2 = h.twin!.face;
     if (!f1 || !f2 || f1 === f2) {
-        return refuse('not-a-solid-edge', 'Fillet rounds an edge between two faces; this edge has a face on one side only.');
+        return refuse('not-a-solid-edge', sentences(say('fillet-edge#one-face')));
     }
     if (edgeStoresRadialRing(h) || hasOtherFans(mesh, h.vertex) || hasOtherFans(mesh, h.twin!.vertex)) {
-        return refuse('shared-edge', 'Fillet does not round an edge that another face stands on, or whose corner another face meets, yet.');
+        return refuse('shared-edge', sentences(say('fillet-edge#face-stands-on')));
     }
     const plane1 = facePlane(mesh, f1);
     const plane2 = facePlane(mesh, f2);
     if (!plane1 || !plane2) {
-        return refuse('curved-face', 'Fillet rounds an edge between two flat faces; a face beside this edge is curved.');
+        return refuse('curved-face', sentences(say('fillet-edge#curved-face')));
     }
     const A = h.twin!.vertex;
     const B = h.vertex;
     const dir = B.position.clone().sub(A.position);
     const len = dir.length();
-    if (!(len > 0)) return refuse('not-a-solid-edge', 'Fillet cannot round an edge of no length.');
+    if (!(len > 0)) return refuse('not-a-solid-edge', sentences(say('fillet-edge#no-length')));
     dir.divideScalar(len);
 
     const into1 = plane1.normal.clone().cross(dir);
     const into2 = plane2.normal.clone().cross(dir.clone().negate());
     if (into1.lengthSq() === 0 || into2.lengthSq() === 0) {
-        return refuse('curved-face', 'Fillet rounds an edge between two flat faces; a face beside this edge is curved.');
+        return refuse('curved-face', sentences(say('fillet-edge#curved-face')));
     }
     into1.normalize();
     into2.normalize();
     if (into1.clone().cross(into2).length() < TOLERANCES.tangentParallelism) {
-        return refuse('flat-edge', 'The two faces at this edge are in one plane, so there is no edge to round.');
+        return refuse('flat-edge', sentences(say('fillet-edge#flat')));
     }
     const alpha = Math.acos(Math.max(-1, Math.min(1, into1.dot(into2))));
     const convex = into1.dot(plane2.normal) < 0;
@@ -377,22 +378,22 @@ export function readSolidFilletEdge(
     for (const end of [endA.end, endB.end]) {
         const plane = facePlane(mesh, end.endFace);
         if (!plane) {
-            return refuse('vertex-blend', 'An end of this edge meets a curved face, so this construction cannot round it; the Fillet verb runs the round on until it meets that face (ADR-125 D7).');
+            return refuse('vertex-blend', /* internal */ 'An end of this edge meets a curved face, so this construction cannot round it; the Fillet verb runs the round on until it meets that face (ADR-125 D7).');
         }
         end.normal = plane.normal;
         if (Math.abs(plane.normal.dot(dir)) < TOLERANCES.tangentParallelism) {
-            return refuse('vertex-blend', 'An end face of this edge runs along it, so the edge has no corner there to round.');
+            return refuse('vertex-blend', sentences(say('fillet-edge#end-along')));
         }
         let square = true;
         for (const [far, into] of [[end.far1, into1], [end.far2, into2]] as const) {
             const along = far.position.clone().sub(end.corner.position);
             const l = along.length();
-            if (!(l > 0)) return refuse('vertex-blend', 'An edge at the end of this edge has no length.');
+            if (!(l > 0)) return refuse('vertex-blend', sentences(say('fillet-edge#end-no-length')));
             along.divideScalar(l);
             // The end-face edge runs into its face, away from the edge.
             const expected = sideDirection(into, dir, plane.normal);
             if (along.dot(expected) <= 0 || along.clone().cross(expected).length() > TOLERANCES.facePlanarity) {
-                return refuse('vertex-blend', 'An end of this edge is not the corner of the two faces and its end face, so this construction cannot round it; the Fillet verb runs the round on until it meets what is there (ADR-125 D7).');
+                return refuse('vertex-blend', /* internal */ 'An end of this edge is not the corner of the two faces and its end face, so this construction cannot round it; the Fillet verb runs the round on until it meets what is there (ADR-125 D7).');
             }
             if (along.clone().cross(into).length() > TOLERANCES.solidFilletSquareSin) square = false;
         }
@@ -400,8 +401,7 @@ export function readSolidFilletEdge(
         if (!square && !ellipseRailsSupported(mesh)) {
             return refuse(
                 'end-face-not-square',
-                'Fillet rounds an edge whose end faces are square to it, for now; ' +
-                'an end face at another angle cuts the rounded face in an ellipse.',
+                sentences(say('fillet-edge#end-not-square')),
             );
         }
     }
@@ -464,7 +464,7 @@ function readEnd(
         ok: false,
         refusal: refuse(
             'vertex-blend',
-            'An end of this edge is a corner where more than three edges meet, or where an edge is curved, so this ' +
+            /* internal */ 'An end of this edge is a corner where more than three edges meet, or where an edge is curved, so this ' +
             'construction cannot round it; the Fillet verb runs the round on until it meets what is there (ADR-125 D7).',
         ),
     });
@@ -503,14 +503,14 @@ export function planSolidEdgeFillet(
     radius: number,
 ): SolidFilletPlan | SolidFilletRefusal {
     if (!(radius > 0) || !Number.isFinite(radius)) {
-        return refuse('invalid-radius', 'The fillet radius must be a positive length.');
+        return refuse('invalid-radius', sentences(say('fillet-edge#invalid-radius')));
     }
     // A setback within the weld puts the rounded face's tangent lines on
     // the edge: an arc of no size whose ends a later move cannot follow
     // (fuzz hunt 34fae581e3: a radius of 3e-15 left by a first fillet's
     // full width).
     if (radius / Math.tan(reading.alpha / 2) <= activeWeldTolerance()) {
-        return refuse('invalid-radius', 'This radius is too small to round the edge.');
+        return refuse('invalid-radius', sentences(say('fillet-edge#radius-too-small')));
     }
     let plan: SolidFilletPlan;
     try {
@@ -519,7 +519,7 @@ export function planSolidEdgeFillet(
         // A radius so small that a section arc's start lands on its
         // center, to rounding: the arc has no frame.
         if (err instanceof DegenerateArcBasis) {
-            return refuse('invalid-radius', 'This radius is too small to round the edge.');
+            return refuse('invalid-radius', sentences(say('fillet-edge#radius-too-small')));
         }
         throw err;
     }
@@ -527,7 +527,7 @@ export function planSolidEdgeFillet(
         const fit = largestFittingRadius(mesh, reading);
         return refuse(
             'radius-too-large',
-            'This radius is too large: the rounded face would run past the end of a face beside the edge.',
+            sentences(say('fillet-edge#radius-past-end')),
             fit,
         );
     }

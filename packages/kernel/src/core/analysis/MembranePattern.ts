@@ -36,6 +36,7 @@ import { goreSeams, seamOptionsFor, type PieceSeams, type SeamOptions } from './
 import { bandSurfaceMap, layBand } from './StripSplit';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
+import { say, sentences } from '../messages/say';
 
 /**
  * Options of {@link membranePattern}: the caller's choices.
@@ -170,16 +171,16 @@ function extent(loop: readonly Vector2[], angle: number): { along: number; acros
  * @internal
  */
 export function membranePattern(face: Face, material: MaterialSpec, options: MembraneOptions): MembranePattern | FabricationRefusal {
-    if (material.stock.form !== 'roll') return refuse('not-on-roll', `Material ${material.id} is not cut from a roll.`);
+    if (material.stock.form !== 'roll') return refuse('not-on-roll', sentences(say('membrane/not-on-roll', { material: material.id })));
     const seamOptions = seamOptionsFor(material, options.markSpacing, options.seamType);
     if (isRefusal(seamOptions)) return seamOptions;
     const allowance = typeof seamOptions.allowance === 'number' ? seamOptions.allowance : 0;
     let usableWidth = material.stock.width - 2 * allowance - material.kerf;
-    if (!(usableWidth > 0)) return refuse('roll-too-narrow', `Material ${material.id}: the seams take the whole roll width.`);
+    if (!(usableWidth > 0)) return refuse('roll-too-narrow', sentences(say('membrane/roll-too-narrow#seams', { material: material.id })));
     // The width read on the surface is the widest arc across a panel; laid
     // flat, a panel's sides bow, and its extent across the warp can pass
     // the roll by a little. Narrow the panels by the overflow and cut again.
-    let result: MembranePattern | FabricationRefusal = refuse('roll-too-narrow', `Material ${material.id}: no panel fits the roll width.`);
+    let result: MembranePattern | FabricationRefusal = refuse('roll-too-narrow', sentences(say('membrane/roll-too-narrow', { material: material.id })));
     for (let attempt = 0; attempt < FIT_ATTEMPTS; attempt++) {
         result = cutPanels(face, material, options, seamOptions, usableWidth);
         if (isRefusal(result)) return result;
@@ -200,7 +201,7 @@ function cutPanels(face: Face, material: MaterialSpec, options: MembraneOptions,
         const edges = panelEdges(S, usableWidth);
         if (edges && (!best || edges.length < best.edges.length)) best = { ruling, S, edges };
     }
-    if (!best) return refuse('cannot-cover', `Face ${face.id} cannot be cut into roll-width panels: it is neither ruled nor a patch, or needs more than ${MAX_PANELS}.`);
+    if (!best) return refuse('cannot-cover', sentences(say('membrane/cannot-cover', { face: face.id, panels: MAX_PANELS })));
     const { S, edges, ruling } = best;
     const n = edges.length - 1;
     const comp = material.compensation ?? { along: 0, across: 0, decompensateFixedEdges: false };
