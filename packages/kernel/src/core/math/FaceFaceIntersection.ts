@@ -116,7 +116,7 @@ import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type P
 import { pointLike, segDistance, segDistance2 } from './CurveExtent';
 import { intersectPlaneFaceModel } from './PlaneFaceIntersection';
 import { circleCornerEnds } from './SphereTorusSection';
-import { coaxialParallels, offSection, offSurfaceTracks, revolutionCoords } from './CoaxialRevolution';
+import { coaxialParallels, offSection, offSurfaceTracks, oneSphereOrTorus, revolutionCoords } from './CoaxialRevolution';
 import { equalCylinderPlanes } from './EqualCylinders';
 import { evInto, lmDirectionInto, lmNormals, lmScratchGive, lmScratchTake, newtonStep, type LmEv, type LmScratch } from './FaceFaceRoots';
 import { surfacePartialsInto, surfacePointInto } from './SurfaceEvalInto';
@@ -1174,6 +1174,7 @@ function faceFaceCurvesCounted(f: Face, g: Face, opts: FaceFaceCurvesOptions, co
     let out: Answer;
     if (A.plane) out = solveFlat(A, B, true, tol);
     else if (B.plane) out = solveFlat(A, B, false, tol);
+    else if (oneSphereOrTorus(A.m, B.m, tol)) out = { curves: [], contacts: [], overlap: buildOverlap(A, B, tol), method: 'march', certified: true }; // one surface: the overlap
     else {
         const cx: MarchCtx = { A, B, SA: A.surf!, SB: B.surf!, tol, scale };
         out = solveSections(A, B, coaxialParallels(A.m, B.m, tol), tol, !!A.m.grid) ?? solveRails(A, B, tol, stats, cx) ?? solveMarch(cx);
