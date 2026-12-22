@@ -80,7 +80,7 @@ import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { gridPatchImplOrNull, type RegionMeasure } from './TrimmedPatchCore';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { cachedFaceMoments } from './FaceMomentCache';
-import { RAIL_DIFF_STEP } from '../math/tolerances/halfEdge';
+import { EDGE_PANEL_CLOSURE_REL, RAIL_DIFF_STEP } from '../math/tolerances/halfEdge';
 import { addInnerBreaks, chartBreaks } from './PatchIntersectionCarry';
 import {
     M_AREA, M_Q, M_VEC, addMomentSample, addMomentVectors, axpyMoments, flipMoments, newMoments, richardsonMoments,
@@ -113,6 +113,10 @@ const U_PANELS = 64;
 const NARROW_PANEL = 1 / (8 * U_PANELS);
 /** Gauss panels per curved edge in the planar boundary integral. */
 const EDGE_PANELS = 16;
+/** How often a curved edge's panel may be halved where it misses the curve (`edgeGaussSamples`). */
+const EDGE_PANEL_SPLITS = 20;
+/** Nor below this many difference steps (`FD_H`) wide: the derivative there is read across the panel, not in it. */
+const EDGE_PANEL_MIN_STEPS = 16;
 /** Finite-difference step in a rail's own parameter (≈ 7.6e-6; a power of
  * two, so `t ± h` is exact). */
 const FD_H = RAIL_DIFF_STEP;
@@ -311,13 +315,54 @@ function edgeVectorArea(he: HalfEdge, o: Vector3, out: Vector3): void {
         out.z += (p0.x * p1.y - p0.y * p1.x) / 2;
         return;
     }
-    const { params, weights } = edgeGaussNodes(he);
-    const { p, d } = sampleWithDerivative(he, params, false);
+    const { p, d, weights } = edgeGaussSamples(he);
     const c = new Vector3();
-    for (let i = 0; i < params.length; i++) {
+    for (let i = 0; i < p.length; i++) {
         c.crossVectors(p[i].sub(o), d[i]);
         out.addScaledVector(c, weights[i] / 2);
     }
+}
+
+/**
+ * A curved edge's points and derivatives at the composite Gauss–Legendre
+ * nodes of {@link edgeGaussNodes}, with their weights. A panel whose
+ * weighted derivatives do not sum to its chord (`EDGE_PANEL_CLOSURE_REL`
+ * of its length) steps over a stretch of the curve its nodes do not see,
+ * and is halved until they do: an intersection curve whose chart holds a
+ * corner rounded far inside one span (a skin's rail and end ruling all but
+ * lying in a box's side, the box turned a hair: the section turns through
+ * a right angle within 3e-4 of a span half a unit long) was read as its
+ * two legs alone, and each face beside it gained its own share of the
+ * missed corner (a fuzz hunt find, December 2026: the box's volume 0.18%
+ * high).
+ */
+function edgeGaussSamples(he: HalfEdge): { p: Vector3[]; d: Vector3[]; weights: number[] } {
+    const { params } = edgeGaussNodes(he);
+    const n = GL_X.length;
+    const out = { p: [] as Vector3[], d: [] as Vector3[], weights: [] as number[] };
+    const panel = (t0: number, t1: number, splits: number, s: { p: Vector3[]; d: Vector3[] } | null, ends: [Vector3, Vector3]): void => {
+        const w = t1 - t0;
+        const own = s ?? sampleWithDerivative(he, GL_X.map((x) => t0 + x * w), false);
+        const sum = new Vector3(), chord = ends[1].clone().sub(ends[0]);
+        let length = 0;
+        for (let g = 0; g < n; g++) { sum.addScaledVector(own.d[g], GL_W[g] * w); length += own.d[g].length() * GL_W[g] * w; }
+        if (splits < EDGE_PANEL_SPLITS && w > EDGE_PANEL_MIN_STEPS * FD_H && sum.distanceTo(chord) > EDGE_PANEL_CLOSURE_REL * Math.max(length, chord.length())) {
+            const tm = (t0 + t1) / 2;
+            const [mid] = sampleHalfEdgeAtParameters(he, [tm]);
+            panel(t0, tm, splits + 1, null, [ends[0], mid]);
+            panel(tm, t1, splits + 1, null, [mid, ends[1]]);
+            return;
+        }
+        for (let g = 0; g < n; g++) { out.p.push(own.p[g]); out.d.push(own.d[g]); out.weights.push(GL_W[g] * w); }
+    };
+    const all = sampleWithDerivative(he, params, false);
+    const panels = params.length / n;
+    const breaks = sampleHalfEdgeAtParameters(he, Array.from({ length: panels + 1 }, (_, k) => k / panels));
+    for (let k = 0; k < panels; k++) {
+        const s = { p: all.p.slice(k * n, (k + 1) * n), d: all.d.slice(k * n, (k + 1) * n) };
+        panel(k / panels, (k + 1) / panels, 0, s, [breaks[k], breaks[k + 1]]);
+    }
+    return out;
 }
 
 /** Composite Gauss nodes and weights on a curved edge's own parameter. */
@@ -415,9 +460,7 @@ function planarMoments(mesh: HalfEdgeMesh, face: Face, origin: Vector3): Surface
                 d = GL_X.map(() => chord);
                 weights = GL_W;
             } else {
-                const nodes = edgeGaussNodes(he);
-                ({ p, d } = sampleWithDerivative(he, nodes.params, false));
-                weights = nodes.weights;
+                ({ p, d, weights } = edgeGaussSamples(he));
             }
             for (let i = 0; i < p.length; i++) {
                 rel.copy(p[i]).sub(b);
