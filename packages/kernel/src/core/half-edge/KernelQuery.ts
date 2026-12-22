@@ -230,7 +230,8 @@ export interface VertexRecord {
 }
 
 /**
- * A connected piece of the model: faces, edges and vertices joined by edges.
+ * A connected piece of the model: faces, edges and vertices joined by edges,
+ * and by faces (a face's holes are in the body of its outline).
  *
  * @since 2026-Q4
  * @stability experimental
@@ -861,7 +862,7 @@ class HalfEdgeQuery implements KernelQuery {
     }
 
     private components(): { bodies: BodyRecord[]; byEntity: Map<string, number> } {
-        // Union-find over vertices; an edge joins its ends.
+        // Union-find over vertices; an edge joins its ends, a face its loops.
         const parent = new Map<string, string>();
         const find = (x: string): string => {
             let r = x;
@@ -876,6 +877,15 @@ class HalfEdgeQuery implements KernelQuery {
             const a = find(o.id);
             const b = find(h.vertex.id);
             if (a !== b) parent.set(a, b);
+        }
+        // A face's holes are in the body of its outline, though no edge joins them.
+        for (const face of this.#mesh.faces.values()) {
+            const o = face.outerLoop?.vertex.id;
+            for (const inner of face.innerLoops) {
+                if (o === undefined || !parent.has(o) || !parent.has(inner.vertex.id)) continue;
+                const a = find(inner.vertex.id), b = find(o);
+                if (a !== b) parent.set(a, b);
+            }
         }
         const index = new Map<string, number>();
         const bodies: Writable<BodyRecord>[] = [];
