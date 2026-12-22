@@ -17,6 +17,7 @@ import { EditLaneNotLoaded } from './EditLane';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import type { Model } from '../Model';
 import { meshOf } from './ModelTable';
+import type { VerbBecame } from '../verbs/VerbBecame';
 import { meshToJSON } from './HalfEdgeMeshIO';
 import { toleranceContext } from '../ToleranceContext';
 import { getLinearRel, getPlanarityRel, setLinearRel, setPlanarityRel } from './useExactTopology';
@@ -58,6 +59,18 @@ export interface MeshDocument {
      * under whatever tolerances are in force, as it always did.
      */
     readonly tolerances?: MeshTolerances;
+    /**
+     * This save's stamp, drawn anew at every `saveModel`. Absent in a
+     * document saved before 2026-12-22, or by `saveMesh`.
+     */
+    readonly version?: string;
+    /**
+     * What became of the model's faces, edges and bodies since the version
+     * it was copied from ({@link MeshSince}). Absent when the model was
+     * never saved before, or when an edit since that version kept no
+     * record of it.
+     */
+    readonly since?: MeshSince;
     /** `HalfEdgeMesh.toJSON()`: vertices, half-edges and faces by id. */
     readonly mesh: {
         /** The saved vertices. */
@@ -68,6 +81,22 @@ export interface MeshDocument {
         readonly faces: readonly unknown[];
         [key: string]: unknown;
     };
+}
+
+/**
+ * What became of a saved model's ids since an earlier version: the
+ * version it was copied from, and the lines of every edit since, chained,
+ * in the five kinds an edit's `became` reports.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MeshSince {
+    /** The version ({@link MeshDocument.version}) the model was copied from. */
+    readonly version: string;
+    /** What became of that version's faces, edges and bodies, as one edit's `became` says it. */
+    readonly became: VerbBecame;
 }
 
 /**
