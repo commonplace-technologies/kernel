@@ -97,7 +97,7 @@ export const WALLS_EN = {
     'unresolved-topology': { message: 'These two curves run so close to each other in so many places that their crossings could not be told apart.' },
     'unsupported-kind': { message: 'Crossings with this kind of curve are not supported.' },
     'axis-pierces-face': { message: 'The axis passes through the profile face, out of its plane, so there is no solid to sweep.', detail: 'Pick an axis in the profile\'s plane or beside it.' },
-    'axis-crosses-outline-often': { message: 'The axis crosses the profile\'s outline more than twice, so the profile is not one piece on each side of it.', detail: 'Pick an axis beside the profile, or one that crosses it once.' },
+    'axis-crosses-outline-often': { message: 'The axis touches the profile\'s outline without cutting through it, so the profile can\'t be split into pieces to turn.', detail: 'Pick an axis beside the profile, or one that cuts across it.' },
     'profile-shares-edges': { message: 'The axis crosses the profile, and the profile shares an edge with another face, so it cannot be split there.', detail: 'Move or copy the profile clear of the other faces, or pick an axis beside it.' },
     'profile-shares-edges#solid': { message: 'Revolve: the profile is part of a solid\'s surface, or shares an edge with another solid, so it cannot be swept on its own.', detail: 'Copy the profile clear of the solid, then revolve it.' },
     'crosses-edge#cut-into-edges': { message: 'The circle could not be cut into the edges it crosses here.', detail: 'Move it a little.' },
