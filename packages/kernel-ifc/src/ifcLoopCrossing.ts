@@ -7,6 +7,7 @@
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { bezSamples } from './ifcSpline';
 import type { Loop2, P2, Profile2 } from './ifcProfile';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** More straight pieces than this in one loop and the self-crossing check is skipped (it is quadratic). */
 const MAX_CROSSING_PIECES = 4096;
@@ -103,9 +104,9 @@ function chordPoints(loop: Loop2, eps: number): P2[] {
         if (s.bez) { pts.push(...bezSamples(s.bez, 32).slice(1)); continue; }
         if (!s.arc) continue;
         const { c, r, a0, sweep } = s.arc;
-        const step = r > eps ? 2 * Math.acos(1 - eps / r) : Math.PI / 2;
+        const step = r > eps ? 2 * libm.acos(1 - eps / r) : Math.PI / 2;
         const n = Math.min(256, Math.max(2, Math.ceil(Math.abs(sweep) / step)));
-        for (let k = 1; k < n; k++) { const t = a0 + sweep * k / n; pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]); }
+        for (let k = 1; k < n; k++) { const t = a0 + sweep * k / n; pts.push([c[0] + r * libm.cos(t), c[1] + r * libm.sin(t)]); }
     }
     return pts;
 }

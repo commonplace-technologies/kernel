@@ -29,6 +29,7 @@ import { TOLERANCES } from './KernelTolerances';
 import { railPairScale, type RailCurveValue, type RailPairValue } from './RailPairSurface';
 import { TINY } from './tolerances/basis';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 /**
  * A full ellipse: `P(θ) = center + cos θ·axisU + sin θ·axisV`, the
@@ -87,14 +88,14 @@ function inAnglesOf(a: ConicRail, b: ConicRail): { U: Vector3; V: Vector3 } | nu
     if (!(Math.abs(Math.abs(b.sweep) - Math.abs(a.sweep)) <= eps * Math.abs(a.sweep))) return null;
     if (Math.sign(b.sweep) === Math.sign(a.sweep)) {
         // θ_B = φ + K: cos(φ + K) = cos φ cos K − sin φ sin K, …
-        const K = b.start - a.start, c = Math.cos(K), s = Math.sin(K);
+        const K = b.start - a.start, c = libm.cos(K), s = libm.sin(K);
         return {
             U: b.U.clone().multiplyScalar(c).addScaledVector(b.V, s),
             V: b.U.clone().multiplyScalar(-s).addScaledVector(b.V, c),
         };
     }
     // θ_B = K − φ: cos(K − φ) = cos K cos φ + sin K sin φ, …
-    const K = b.start + a.start, c = Math.cos(K), s = Math.sin(K);
+    const K = b.start + a.start, c = libm.cos(K), s = libm.sin(K);
     return {
         U: b.U.clone().multiplyScalar(c).addScaledVector(b.V, s),
         V: b.U.clone().multiplyScalar(s).addScaledVector(b.V, -c),

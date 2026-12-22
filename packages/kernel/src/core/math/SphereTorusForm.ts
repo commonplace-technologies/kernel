@@ -34,6 +34,7 @@ import type { GridSurfaceValue } from './GridSurface';
 import { TOLERANCES } from './KernelTolerances';
 import { UNIT_ZERO } from './tolerances/basis';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 /** Samples per side of the domain for the shape and round-trip checks. */
@@ -160,7 +161,7 @@ function anglesOf(s: Shape, p: Vector3): { theta: number; phi: number; rho: numb
     const x = d.dot(s.ref);
     const y = d.dot(new Vector3().crossVectors(s.axis, s.ref));
     const rho = hypot2(x, y);
-    return { theta: Math.atan2(y, x), phi: Math.atan2(z, rho - s.ring), rho, z };
+    return { theta: libm.atan2(y, x), phi: libm.atan2(z, rho - s.ring), rho, z };
 }
 
 /**
@@ -230,7 +231,7 @@ function paramOf(m: AngleMap, a: number, period: boolean): number {
     while (k < n - 1 && (angles[k + 1] - lo) * sense < x) k++;
     const delta = (angles[k + 1] - angles[k]) * sense;
     const psi = x - (angles[k] - lo) * sense;
-    const a1 = Math.sin(psi / 2), a2 = Math.sin((delta - psi) / 2);
+    const a1 = libm.sin(psi / 2), a2 = libm.sin((delta - psi) / 2);
     const t = a1 + a2 > 0 ? a1 / (a1 + a2) : 0;
     return breaks[k] + t * (breaks[k + 1] - breaks[k]);
 }

@@ -26,6 +26,7 @@ import {
     type ProfileSegment,
 } from './RevolvePatch';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * ADR-028 R4, slice 1 — a revolve's walls are surfaces of revolution, not
@@ -222,7 +223,7 @@ function meridianReader(
     const near = (x: { h: number; rv: Vector3 }, y: { h: number; rv: Vector3 }) =>
         Math.abs(x.h - y.h) <= tol && Math.abs(x.rv.length() - y.rv.length()) <= tol;
     const turnOf = (from: Vector3, to: Vector3) =>
-        Math.atan2(new Vector3().crossVectors(from, to).dot(dir), from.dot(to));
+        libm.atan2(new Vector3().crossVectors(from, to).dot(dir), from.dot(to));
     return (h) => {
         if (!h.twin) return null;
         const X = h.twin.vertex.position, Y = h.vertex.position;
@@ -360,7 +361,7 @@ function arcAboutAxis(
     const refAxis = ra.divideScalar(r);
     const turn = new Vector3().crossVectors(refAxis, rb).dot(dir);
     const normal = turn >= 0 ? dir.clone() : dir.clone().negate();
-    const sweepAngle = Math.atan2(Math.abs(turn), refAxis.dot(rb));
+    const sweepAngle = libm.atan2(Math.abs(turn), refAxis.dot(rb));
     // On the basis a load would give it, so a save round-trips byte for byte.
     return normalizeArcBasis({ type: 'arc', center: c, normal, radius: r, startAngle: 0, sweepAngle, refAxis });
 }

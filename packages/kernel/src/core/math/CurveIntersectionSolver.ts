@@ -63,7 +63,7 @@ import { findOverlaps, mergeContactRuns, oneTouch, projectOnto, sameCrossings, t
 import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
-import { hypot2 } from './hypot';
+import { hypot2 } from './hypot'; import * as libm from './fdlibm';
 
 const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
@@ -296,7 +296,7 @@ interface Trig2 {
 }
 
 const trig2At = (f: Trig2, p: number) =>
-    f.a0 + f.a1 * Math.cos(p) + f.b1 * Math.sin(p) + f.a2 * Math.cos(2 * p) + f.b2 * Math.sin(2 * p);
+    f.a0 + f.a1 * libm.cos(p) + f.b1 * libm.sin(p) + f.a2 * libm.cos(2 * p) + f.b2 * libm.sin(2 * p);
 
 /** Samples that choose where the half-angle substitution puts its point at infinity. */
 const TRIG2_ROTATION_SAMPLES = 16;
@@ -373,7 +373,7 @@ function trig2Zeros(f: Trig2): { roots: number[]; extrema: number[] } {
         }
     }
     const p0 = far - Math.PI;
-    const c1 = Math.cos(p0), s1 = Math.sin(p0), c2 = Math.cos(2 * p0), s2 = Math.sin(2 * p0);
+    const c1 = libm.cos(p0), s1 = libm.sin(p0), c2 = libm.cos(2 * p0), s2 = libm.sin(2 * p0);
     const a0 = f.a0;
     const a1 = f.a1 * c1 + f.b1 * s1, b1 = f.b1 * c1 - f.a1 * s1;
     const a2 = f.a2 * c2 + f.b2 * s2, b2 = f.b2 * c2 - f.a2 * s2;
@@ -381,7 +381,7 @@ function trig2Zeros(f: Trig2): { roots: number[]; extrema: number[] } {
     const lead = Math.abs(q[4]);
     if (!(lead > 0)) return { roots: [], extrema: [] };
     const bound = 1 + Math.max(Math.abs(q[0]), Math.abs(q[1]), Math.abs(q[2]), Math.abs(q[3])) / lead;
-    const toPhi = (t: number) => p0 + 2 * Math.atan(t);
+    const toPhi = (t: number) => p0 + 2 * libm.atan(t);
     const roots = polyRootsIn(q, -bound, bound);
     const extrema = polyRootsIn([q[1], 2 * q[2], 3 * q[3], 4 * q[4]], -bound, bound);
     // Between two adjacent roots there is at least one extremum (Rolle).
@@ -471,9 +471,9 @@ function conicConic(e1: EllipseCurve, e2: EllipseCurve, tol: number): CurveInter
     if (hypot2(A, B) <= tol && Math.abs(K) <= tol) {
         const c = chart1(e2.center), u = chart1(e2.axisU, true), v = chart1(e2.axisV, true);
         const on1 = (phi: number) => {
-            const x = c.x + u.x * Math.cos(phi) + v.x * Math.sin(phi);
-            const y = c.y + u.y * Math.cos(phi) + v.y * Math.sin(phi);
-            return { x, y, miss: conicMiss(e1, x, y, c.h + u.h * Math.cos(phi) + v.h * Math.sin(phi)) };
+            const x = c.x + u.x * libm.cos(phi) + v.x * libm.sin(phi);
+            const y = c.y + u.y * libm.cos(phi) + v.y * libm.sin(phi);
+            return { x, y, miss: conicMiss(e1, x, y, c.h + u.h * libm.cos(phi) + v.h * libm.sin(phi)) };
         };
         let coincident = true;
         for (let i = 0; i < COINCIDENCE_PROBES && coincident; i++) {
@@ -483,7 +483,7 @@ function conicConic(e1: EllipseCurve, e2: EllipseCurve, tol: number): CurveInter
             // One conic: e2's angle φ is e1's angle θ0 + s·φ.
             const s = Math.sign(u.x * v.y - u.y * v.x) || 1;
             const q0 = on1(e2.startAngle);
-            const start = Math.atan2(q0.y, q0.x);
+            const start = libm.atan2(q0.y, q0.x);
             const minParam = tol / Math.max(ellipseMajorRadius(e1) * Math.abs(e1.sweepAngle), TINY);
             const { pieces, contacts } = circularOverlap(
                 { start: e1.startAngle, sweep: e1.sweepAngle }, { start, sweep: s * e2.sweepAngle }, minParam);
@@ -510,7 +510,7 @@ function conicConic(e1: EllipseCurve, e2: EllipseCurve, tol: number): CurveInter
         });
         const at = (phi: number, touch: boolean) => {
             const q = on1(phi);
-            if (q.miss <= tol) meet(Math.atan2(q.y, q.x), phi, touch);
+            if (q.miss <= tol) meet(libm.atan2(q.y, q.x), phi, touch);
         };
         for (const phi of roots) at(phi, false);
         for (const phi of extrema) at(phi, true);
@@ -521,17 +521,17 @@ function conicConic(e1: EllipseCurve, e2: EllipseCurve, tol: number): CurveInter
             const a = n.dot(e.axisU), b = n.dot(e.axisV), k = n.dot(e.center) - d;
             const R = hypot2(a, b);
             if (!(R > 0) || Math.abs(k) > R + tol) return [];
-            const alpha = Math.atan2(b, a);
-            const delta = Math.acos(Math.max(-1, Math.min(1, -k / R)));
+            const alpha = libm.atan2(b, a);
+            const delta = libm.acos(Math.max(-1, Math.min(1, -k / R)));
             return delta === 0 ? [alpha] : [alpha - delta, alpha + delta];
         };
         for (const phi of crossPlane(e2, n1, n1.dot(e1.center))) {
             const q = chart1(pointOnEllipseAtAngle(e2, phi));
-            if (conicMiss(e1, q.x, q.y, q.h) <= tol) meet(Math.atan2(q.y, q.x), phi, false);
+            if (conicMiss(e1, q.x, q.y, q.h) <= tol) meet(libm.atan2(q.y, q.x), phi, false);
         }
         for (const th of crossPlane(e1, n2, n2.dot(e2.center))) {
             const q = chart2(pointOnEllipseAtAngle(e1, th));
-            if (conicMiss(e2, q.x, q.y, q.h) <= tol) meet(th, Math.atan2(q.y, q.x), false);
+            if (conicMiss(e2, q.x, q.y, q.h) <= tol) meet(th, libm.atan2(q.y, q.x), false);
         }
     }
     out.crossings = dedupeCrossings(found, tol, 'first');
@@ -712,10 +712,10 @@ function arcEvaluable(arc: ArcCurve): Evaluable {
         const p0 = at(t0);
         const p1 = at(t1);
         const half = Math.abs(arc.sweepAngle * (t1 - t0)) / 2;
-        const mid = at((t0 + t1) / 2).sub(arc.center).multiplyScalar(1 / Math.cos(half)).add(arc.center);
+        const mid = at((t0 + t1) / 2).sub(arc.center).multiplyScalar(1 / libm.cos(half)).add(arc.center);
         return {
             ...boxOf([p0, p1, mid], 0), t0, t1, p0, p1,
-            flat: arc.radius * (1 - Math.cos(half)),
+            flat: arc.radius * (1 - libm.cos(half)),
             split: () => [piece(t0, (t0 + t1) / 2), piece((t0 + t1) / 2, t1)],
         };
     };
@@ -737,7 +737,7 @@ function ellipseEvaluable(e: EllipseCurve): Evaluable {
         const p0 = at(t0);
         const p1 = at(t1);
         const half = Math.abs(e.sweepAngle * (t1 - t0)) / 2;
-        const apex = at((t0 + t1) / 2).sub(e.center).multiplyScalar(1 / Math.cos(half)).add(e.center);
+        const apex = at((t0 + t1) / 2).sub(e.center).multiplyScalar(1 / libm.cos(half)).add(e.center);
         return {
             ...boxOf([p0, p1, apex], 0), t0, t1, p0, p1,
             flat: maxDistanceFromChord([apex], p0, p1),
@@ -1065,7 +1065,7 @@ function uvLineArc(L: UVLine, C: UVArc, shift: number, tolUV: number): UVCrossin
     for (const lam of lams) {
         if (lam < -e || lam > 1 + e) continue;
         const lc = clamp01(lam);
-        const angle = Math.atan2(s[1] + lc * d[1] - c[1], s[0] + lc * d[0] - c[0]);
+        const angle = libm.atan2(s[1] + lc * d[1] - c[1], s[0] + lc * d[0] - c[0]);
         if (!isAngleInArcSpan(angle, C.startAngle, C.sweepAngle)) continue;
         out.push({ tA: lc, tB: angleToParameter(angle, C.startAngle, C.sweepAngle), tangent });
     }
@@ -1125,8 +1125,8 @@ export function intersectPlanarArcs(
     const my = c1[1] + a * ey;
     const pts: Array<[number, number]> = h === 0 ? [[mx, my]] : [[mx - h * ey, my + h * ex], [mx + h * ey, my - h * ex]];
     for (const p of pts) {
-        const ang1 = Math.atan2(p[1] - c1[1], p[0] - c1[0]);
-        const ang2 = Math.atan2(p[1] - c2[1], p[0] - c2[0]);
+        const ang1 = libm.atan2(p[1] - c1[1], p[0] - c1[0]);
+        const ang2 = libm.atan2(p[1] - c2[1], p[0] - c2[0]);
         if (!isAngleInArcSpan(ang1, a1.start, a1.sweep) || !isAngleInArcSpan(ang2, a2.start, a2.sweep)) continue;
         out.crossings.push({
             tA: angleToParameter(ang1, a1.start, a1.sweep),

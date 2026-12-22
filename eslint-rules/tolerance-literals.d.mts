@@ -2,6 +2,7 @@
 // tests/core/toleranceLiterals.test.ts and packages/kernel/src/core/math/KernelTolerances.test.ts.
 export declare const SCOPES: string[];
 export declare const EXCLUDED_DIRS: string[];
+export declare const EXCLUDED_FILES: string[];
 export declare const HOMES: string[];
 export declare const HOME_DIR: string;
 export declare function toleranceLiteralsOf(source: string): string[];

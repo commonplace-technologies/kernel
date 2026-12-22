@@ -55,6 +55,7 @@
 import { TOLERANCES } from './KernelTolerances';
 import { TINY } from './tolerances/basis';
 import { hypot2, hypot3 } from './hypot';
+import * as libm from './fdlibm';
 
 // ─── The surface ────────────────────────────────────────────────
 
@@ -381,7 +382,7 @@ export class GeodesicRing {
         const hit = this.memo.get(k);
         if (hit) return hit;
         const phi = this.spec.startAngle + k * this.spec.sweepAngle;
-        const c = Math.cos(phi), sn = Math.sin(phi);
+        const c = libm.cos(phi), sn = libm.sin(phi);
         const p0 = c * this.frame.e1[0] + sn * this.frame.e2[0];
         const q0 = c * this.frame.e1[1] + sn * this.frame.e2[1];
         const e = shoot(this.surface, this.spec.center[0], this.spec.center[1], p0, q0, this.spec.radius, this.steps);
@@ -491,7 +492,7 @@ export function buildGeodesicRing(s: GeodesicSurface, spec: GeodesicCircleSpec):
         const out: Array<[number, number, number]> = [];
         for (let k = 0; k < PROBES; k++) {
             const phi = spec.startAngle + (2 * Math.PI * k) / PROBES;
-            const c = Math.cos(phi), sn = Math.sin(phi);
+            const c = libm.cos(phi), sn = libm.sin(phi);
             const e = shoot(s, uc, vc, c * frame.e1[0] + sn * frame.e2[0], c * frame.e1[1] + sn * frame.e2[1], spec.radius, steps);
             if (!e) return null;
             const o = [0, 0, 0];
@@ -596,8 +597,8 @@ function checkRing(ring: GeodesicRing, domain: boolean, selfOnly = false): { ok:
     let turn = 0;
     for (let i = 0; i < n; i++) {
         const a = poly[i], b = poly[(i + 1) % n];
-        const a0 = Math.atan2(a[1] - vc, a[0] - uc);
-        const b0 = Math.atan2(b[1] - vc, b[0] - uc);
+        const a0 = libm.atan2(a[1] - vc, a[0] - uc);
+        const b0 = libm.atan2(b[1] - vc, b[0] - uc);
         let d = b0 - a0;
         d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
         turn += d;
@@ -744,12 +745,12 @@ export function geodesicLog(
     const dx = tp[0] - frame.point[0], dy = tp[1] - frame.point[1], dz = tp[2] - frame.point[2];
     const x = dx * frame.e1World[0] + dy * frame.e1World[1] + dz * frame.e1World[2];
     const y = dx * frame.e2World[0] + dy * frame.e2World[1] + dz * frame.e2World[2];
-    let phi = Math.atan2(y, x);
+    let phi = libm.atan2(y, x);
     let len = hypot3(dx, dy, dz);
     if (!(len > 0)) return { distance: 0, angle: 0, end: [0, 0] };
     const tol = TOLERANCES.geodesicLogParam * Math.max(1, Math.abs(uc), Math.abs(ut));
     const ray = (ph: number, l: number, n: number): RayEnd | null => {
-        const c = Math.cos(ph), sn = Math.sin(ph);
+        const c = libm.cos(ph), sn = libm.sin(ph);
         return shoot(s, uc, vc, c * frame.e1[0] + sn * frame.e2[0], c * frame.e1[1] + sn * frame.e2[1], l, n);
     };
     // The step count of the certificate (one probe: this ray), re-checked
@@ -842,7 +843,7 @@ export function geodesicCircleThrough(
             return { center: [u, v], radius, angles: [l0.angle, l1.angle, l2.angle] };
         }
         // Gradients of F in the tangent frame at c: ∇d_i = −(cos φ_i, sin φ_i).
-        const g = (l: { angle: number }): [number, number] => [-Math.cos(l.angle), -Math.sin(l.angle)];
+        const g = (l: { angle: number }): [number, number] => [-libm.cos(l.angle), -libm.sin(l.angle)];
         const [g0, g1, g2] = [g(l0), g(l1), g(l2)];
         const a11 = g0[0] - g1[0], a12 = g0[1] - g1[1];
         const a21 = g0[0] - g2[0], a22 = g0[1] - g2[1];

@@ -51,45 +51,10 @@ import { MOUNTAIN_SIGN, type FoldSheet } from './FoldSheet';
 import type { FoldDriveResult } from './RigidFoldSolver';
 import { DriveTrail } from './DriveSteps';
 import { SlipContact } from './SlipContact';
-import { anchorsOf, barStrainOf, sideCornersOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexStrainLimits } from './FlexFoldParts';
+import { anchorsOf, barStrainOf, sideCornersOf, creaseAngleParts, energyOf, planeHeight, projectionOf, type Projection, cross3, directionalMiss, directionalUse, dist, loopVertices, panelGrainAngles, greenStrain, quadSplit, restLayouts, strainSamples, principalStretch, readFlexLimits, wrap, type FlexFoldOptions } from './FlexFoldParts';
 import { FOLD_CLOSURE, FOLD_LOCKED_DRIFT, FOLD_MIN_STEP, FOLD_PANEL_FLAT_REL, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
-import { hypot3 } from '../math/hypot';
-
-/**
- * Settings for {@link FlexFoldSolver}.
- * @internal
- */
-export interface FlexFoldOptions {
-    /** The ground panel, which never moves. Default 0. */
-    readonly ground?: number;
-    /**
-     * How far a panel that flexes may stretch or squeeze: one fraction
-     * (above 0, below 1) every way, or a material's limits along its grain
-     * and across it ({@link FlexStrainLimits}), read in every direction.
-     */
-    readonly allowedStrain: number | FlexStrainLimits;
-    /**
-     * The grain's direction (model space, 3 numbers), read in the ground
-     * panel's plane and carried across the sheet as it lies flat. Needed
-     * when the limits differ along and across it.
-     */
-    readonly grain?: readonly number[];
-    /**
-     * The strain edge `a`–`b` (vertex indices) already carries as the
-     * sheet is read, from an earlier flexible fold; 0 when it carries
-     * none. Its rest length is its length now over `1 + strain`.
-     */
-    readonly strainOf?: (a: number, b: number) => number;
-    /** The largest change of a driven angle in one step, radians. Default 2°. */
-    readonly maxStep?: number;
-    /** Whether the sheet at `positions` (model units, 3 per vertex) may not be reached (`PanelContact.step`). */
-    readonly blocked?: (positions: Float64Array) => boolean;
-    /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
-    readonly blockedMark?: () => () => void;
-    /** Let panels that meet slip along each other rather than stop there ({@link SlipContact}); `blocked` still refuses a step through. A thick sheet's plate extent `[lo, hi]` keeps its plates apart. */
-    readonly slip?: boolean | readonly [number, number];
-}
+import { hypot3 } from '../math/hypot'; import * as libm from '../math/fdlibm';
 
 const DEFAULT_MAX_STEP = (2 * Math.PI) / 180;
 /** The vertices a crease's angle reads: its start and end, and four corners of each panel on it. */
@@ -135,6 +100,8 @@ const PROJECT_START_DAMPING = PARAM_RESOLUTION;
 const PROJECT_TOLERANCE = FOLD_CLOSURE;
 const ENERGY_ITERATIONS = 40;
 const PROJECT_ITERATIONS = 60;
+/** The least part of a projection's step worth taking when the whole overshoots; below it, damp harder. */
+const PROJECT_LEAST_PART = 1 / 16;
 /** With contact rows held ({@link SlipContact}): the projection's iterations, and its heaviest damping. */
 const SLIP_ITERATIONS = 4 * PROJECT_ITERATIONS;
 const SLIP_DAMPING = 1e4;
@@ -334,7 +301,7 @@ export class FlexFoldSolver {
             if (!theta) throw new RangeError('FlexFoldSolver: the grain lies across the ground panel, not along it.');
             for (let k = 0; k < so.length; k++) {
                 const L = layout[sPanel[k]], A = L.get(so[k])!, Bv = L.get(sp[k])!;
-                this.sampPsi[k] = theta[sPanel[k]] - Math.atan2(Bv[1] - A[1], Bv[0] - A[0]);
+                this.sampPsi[k] = theta[sPanel[k]] - libm.atan2(Bv[1] - A[1], Bv[0] - A[0]);
             }
         }
 
@@ -824,6 +791,9 @@ export class FlexFoldSolver {
         let best = Infinity;
         const bestCap = new Uint8Array(this.cap.length);
         let retried = false;
+        // The step taken last, and whether only part of it was.
+        let d: Float64Array | null = null;
+        let part = false;
         const bestX = new Float64Array(this.x.length);
         const bestCur = new Float64Array(this.cur.length);
         // Contact rows switch on and off within a projection: let it take longer and damp harder.
@@ -883,6 +853,19 @@ export class FlexFoldSolver {
             if (worst <= PROJECT_TOLERANCE) return this.capsHold();
             let ss = 0;
             for (let k = 0; k < h.length; k++) ss += h[k] * h[k];
+            // A step that overshot on the same rows is right in direction
+            // and too long: the residual goes as (1 − t)·before + t²·after,
+            // least at t = before / (2·after), so take that part of it.
+            // Damping harder instead, then easing off, came back to the
+            // same overshoot every fourth iteration (12 % gained a round).
+            const t = Math.sqrt(best / ss) / 2;
+            if (d && !part && !retried && !slips && t < 1 / 2 && t >= PROJECT_LEAST_PART && this.cap.every((on, i) => on === bestCap[i])) {
+                part = true;
+                this.x.set(bestX);
+                this.cur.set(bestCur);
+                this.apply(d, t);
+                continue;
+            }
             if (retried) {
                 retried = false;
             } else if (!(ss < best)) {
@@ -893,6 +876,8 @@ export class FlexFoldSolver {
                 this.cap.set(bestCap);
                 mu *= 100;
                 retried = true;
+                part = false;
+                d = null;
                 continue;
             } else {
                 best = ss;
@@ -900,11 +885,12 @@ export class FlexFoldSolver {
                 bestX.set(this.x);
                 bestCur.set(this.cur);
                 bestCap.set(this.cap);
-                mu = Math.max(PROJECT_DAMPING, mu / 10);
+                if (!part) mu = Math.max(PROJECT_DAMPING, mu / 10);
+                part = false;
             }
             if (it === iterations || (slips && it - halvedAt > SLIP_STALL)) return false;
             const y = solver.solve(values, null, mu, h);
-            const d = new Float64Array(this.variables);
+            d = new Float64Array(this.variables);
             for (let k = 0; k < h.length; k++) {
                 if (y[k] === 0) continue;
                 for (let e = pattern.start[k]; e < pattern.start[k + 1]; e++) d[pattern.variable[e]] -= values[e] * y[k];
@@ -980,7 +966,7 @@ export class FlexFoldSolver {
     /** Crease `c`'s fold angle in (−π, π]: the turn of its in panel's normal from its out panel's about the crease, start to end. */
     private rawAngle(c: number): number {
         const [y, x] = this.angleParts(c, null);
-        return Math.atan2(y, x);
+        return libm.atan2(y, x);
     }
 
     /** The angle's gradient into `g`: {@link CS} slots (start, end, each side's four corners). */

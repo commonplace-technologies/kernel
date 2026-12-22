@@ -13,6 +13,7 @@ import type { StlBrep } from './stlBrep';
 import { cross, dot, perpendicular, scale, sub, unit, type V3 } from './stlMath';
 import type { FitSurface } from './stlSurface';
 import { stepBool, stepReal, stepString } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** The STEP name of a length unit (`SI_UNIT` prefix, or a conversion for inches and feet). */
 const UNIT_ENTITY: Record<string, string> = {
@@ -75,7 +76,7 @@ export function writeStlBrepStep(brep: StlBrep, unit_: 'mm' | 'cm' | 'm', uncert
                 for (const p of pts) h += dot(sub(p, s.apex), s.axis);
                 h = Math.max(h / Math.max(pts.length, 1), 0);
                 const o: V3 = [s.apex[0] + s.axis[0] * h, s.apex[1] + s.axis[1] * h, s.apex[2] + s.axis[2] * h];
-                return add(`CONICAL_SURFACE('',#${frame(o, s.axis)},${stepReal(h * Math.tan(s.semiAngle))},${stepReal(s.semiAngle)})`);
+                return add(`CONICAL_SURFACE('',#${frame(o, s.axis)},${stepReal(h * libm.tan(s.semiAngle))},${stepReal(s.semiAngle)})`);
             }
         }
     };

@@ -22,6 +22,7 @@ import { ellipseBoundingBox } from '../math/EllipseMath';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { DISPLAY_DEVIATION_LINEAR_MULTIPLE, RENDER_DEVIATION_REL } from '../math/tolerances/halfEdge';
 import { surfaceIntersectionNodePoints } from './SurfaceIntersectionCore';
+import * as libm from '../math/fdlibm';
 
 /**
  * The chord sag of a curve or surface of size `size` (its radius ρ, or the
@@ -280,5 +281,5 @@ export function meshRenderDeviation(mesh: { faces: ReadonlyMap<string, Face> }):
  */
 export function quantizedLinear(linear?: number): number | undefined {
     if (linear === undefined || !(linear > 0) || !Number.isFinite(linear)) return undefined;
-    return 2 ** Math.floor(Math.log2(linear));
+    return 2 ** Math.floor(libm.log2(linear));
 }

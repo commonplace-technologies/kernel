@@ -44,6 +44,7 @@ import { pieceMaterialStrain, relaxedBand, type GrainPlacement, type MaterialStr
 import { bandSurfaceMap, layBand } from './StripSplit';
 import { shoelaceArea as polygonArea } from '../math/PlanarPolygon';
 import { refuse, type FabricationRefusal } from './FabricationRefusal';
+import * as libm from '../math/fdlibm';
 
 /**
  * Options of {@link reliefSlit}.
@@ -215,7 +216,7 @@ function sizeSlit(relax: Relax, measure: Measure, use: Float32Array, cols: numbe
 
 /** The angle of the material's main direction in a band's flat frame. */
 function grainAngle(band: Band, grain: GrainPlacement): number {
-    const base = Math.atan2(band.length.y, band.length.x);
+    const base = libm.atan2(band.length.y, band.length.x);
     if (grain === 'length') return base;
     if (grain === 'width') return base + Math.PI / 2;
     return base + grain.angle;

@@ -25,6 +25,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { newEntityId } from '../half-edge/EntityId';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
+import * as libm from '../math/fdlibm';
 
 /** A face loop as vertex keys; each key to the next is an edge. */
 type Loop = string[];
@@ -43,7 +44,7 @@ export function wallFollowingCutter(host: HalfEdgeMesh, face: Face, nn: Vector3,
     const top = outline[0].vertex.position.dot(nn);
     const depthOf = (p: Vector3) => p.dot(nn) - top; // 0 on the face, `travel` on the far cap
     const weld = activeWeldTolerance();
-    const fold = Math.sin(getPlanarityRel());
+    const fold = libm.sin(getPlanarityRel());
     const reach = fold * -travel + weld; // how far a wall may stray from the outline, seen down the push
     const ring = outline.map((h) => flat(h.vertex.position, nn));
 

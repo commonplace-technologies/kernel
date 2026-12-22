@@ -22,6 +22,7 @@ import type { BendMargin } from './SheetStock';
 import { refusalOf, stockFaults, type StockFault } from './Material';
 import type { Refusal } from '../kernelShapes';
 import { isSaid, say } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * One linear material (ADR-113 D2).
@@ -266,7 +267,7 @@ export function memberTwistOf(mesh: HalfEdgeMesh, face: Face, stock: LinearStock
         const la = na.length(), lb = nb.length();
         if (!(la > ANGULAR_RESOLUTION * ta.length() * length) || !(lb > ANGULAR_RESOLUTION * tb.length() * length)) continue;
         any = true;
-        const twist = Math.acos(Math.max(-1, Math.min(1, na.dot(nb) / (la * lb))));
+        const twist = libm.acos(Math.max(-1, Math.min(1, na.dot(nb) / (la * lb))));
         const rate = twist / length;
         if (!worst || rate > worst.rate) worst = { twist, length, rate, ends: [pa.clone(), pb.clone()] };
     }

@@ -50,6 +50,7 @@ import { isEllipseCollapsed, normalizeConic } from '../math/EllipseMath';
 import { isLangRoschelDevelopable } from '../math/BezierMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION, UNIT_ZERO } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 // ─── Refusals ────────────────────────────────────────────────────
 
@@ -174,7 +175,7 @@ function arcAsConic(a: { center: Vector3; normal: Vector3; refAxis: Vector3; rad
 
 function conicPoint(k: { c: Vector3; U: Vector3; V: Vector3; th0: number; sweep: number }, u: number, out = new Vector3()): Vector3 {
     const th = k.th0 + u * k.sweep;
-    return out.copy(k.c).addScaledVector(k.U, Math.cos(th)).addScaledVector(k.V, Math.sin(th));
+    return out.copy(k.c).addScaledVector(k.U, libm.cos(th)).addScaledVector(k.V, libm.sin(th));
 }
 
 /** Homogeneous de Casteljau at `t`: the point and the two halves' controls. */
@@ -282,8 +283,8 @@ function blendForms(a: RailForm, b: RailForm, v: number): RailForm | null {
         if (!(Math.abs(Math.abs(k) - 1) <= UNIT_ZERO)) return null;
         const sign = Math.sign(k);
         const c = b.th0 - sign * a.th0;
-        const Ub = b.U.clone().multiplyScalar(Math.cos(c)).addScaledVector(b.V, Math.sin(c));
-        const Vb = b.U.clone().multiplyScalar(-sign * Math.sin(c)).addScaledVector(b.V, sign * Math.cos(c));
+        const Ub = b.U.clone().multiplyScalar(libm.cos(c)).addScaledVector(b.V, libm.sin(c));
+        const Vb = b.U.clone().multiplyScalar(-sign * libm.sin(c)).addScaledVector(b.V, sign * libm.cos(c));
         return {
             kind: 'conic',
             c: a.c.clone().multiplyScalar(1 - v).addScaledVector(b.c, v),
@@ -337,7 +338,7 @@ function deCasteljauPoint(h: readonly (readonly number[])[], t: number): number[
 function formDerivative(f: RailForm, u: number, out = new Vector3()): Vector3 {
     if (f.kind === 'conic') {
         const th = f.th0 + u * f.sweep;
-        return out.copy(f.U).multiplyScalar(-Math.sin(th) * f.sweep).addScaledVector(f.V, Math.cos(th) * f.sweep);
+        return out.copy(f.U).multiplyScalar(-libm.sin(th) * f.sweep).addScaledVector(f.V, libm.cos(th) * f.sweep);
     }
     const n = f.h.length - 1;
     const N = deCasteljauPoint(f.h, u);
@@ -447,7 +448,7 @@ const GL = ((): { x: number[]; w: number[] } => {
     const x: number[] = [];
     const w: number[] = [];
     for (let i = 1; i <= n; i++) {
-        let z = Math.cos((Math.PI * (i - 0.25)) / (n + 0.5));
+        let z = libm.cos((Math.PI * (i - 0.25)) / (n + 0.5));
         let dp = 0;
         for (let it = 0; it < 100; it++) {
             let p0 = 1, p1 = 0;

@@ -55,6 +55,7 @@ import { nurbsDomain, nurbsSurfacePoint, nurbsSurfaceProblem } from './importNur
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../../math/tolerances/basis';
 import { IMPORT_MIN_EXTENT_METERS, IO_LENGTH_FLOOR, TRIM_JOIN_REL } from '../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../math/hypot';
+import * as libm from '../../math/fdlibm';
 
 /** @internal */
 export type CheckStatus = 'pass' | 'fail' | 'info';
@@ -705,7 +706,7 @@ function closedArc(a: ImportShellArc): boolean {
 
 /** An arc's point at `t ∈ [0, 1]`. */
 function arcPoint(a: ImportShellArc, t: number): Vec3 {
-    const th = a.startAngle + t * a.sweepAngle, c = Math.cos(th), s = Math.sin(th);
+    const th = a.startAngle + t * a.sweepAngle, c = libm.cos(th), s = libm.sin(th);
     const [n, r] = [a.normal, a.refAxis];
     const b: Vec3 = [n[1] * r[2] - n[2] * r[1], n[2] * r[0] - n[0] * r[2], n[0] * r[1] - n[1] * r[0]];
     const minor = a.minor ?? a.radius;
@@ -792,7 +793,7 @@ function edgePointDistance(e: ImportShell['edges'][number], vertices: Vec3[], t:
     let x: number, y: number, z: number;
     if (e.arc) {
         const a = e.arc;
-        const th = a.startAngle + t * a.sweepAngle, c = Math.cos(th), s = Math.sin(th);
+        const th = a.startAngle + t * a.sweepAngle, c = libm.cos(th), s = libm.sin(th);
         const n = a.normal, r = a.refAxis;
         const b0 = n[1] * r[2] - n[2] * r[1], b1 = n[2] * r[0] - n[0] * r[2], b2 = n[0] * r[1] - n[1] * r[0];
         const minor = a.minor ?? a.radius;

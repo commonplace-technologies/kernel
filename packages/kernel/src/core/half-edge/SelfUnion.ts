@@ -68,6 +68,7 @@ import {
     type FlatGroup, type FlatPlane, type PlaneCell,
 } from './SelfUnionFlat';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * Why the shell was left as it was.
@@ -140,7 +141,7 @@ function solidAngle(p: Vector3, a: Vector3, b: Vector3, c: Vector3): number {
     const lx = x.length(), ly = y.length(), lz = z.length();
     const det = x.dot(y.clone().cross(z));
     const den = lx * ly * lz + x.dot(y) * lz + y.dot(z) * lx + z.dot(x) * ly;
-    return 2 * Math.atan2(det, den);
+    return 2 * libm.atan2(det, den);
 }
 
 /** The winding number of the triangles round `p`, rounded to a whole number. */
@@ -272,7 +273,7 @@ function pairUses(uses: readonly Use[]): Array<[Use, Use]> | null {
     const e = uses[0].e;
     const x = uses[0].into.clone().sub(e.clone().multiplyScalar(uses[0].into.dot(e))).normalize();
     const y = e.clone().cross(x);
-    const angle = (u: Use): number => Math.atan2(u.into.dot(y), u.into.dot(x));
+    const angle = (u: Use): number => libm.atan2(u.into.dot(y), u.into.dot(x));
     const round = [...uses].sort((a, b) => angle(a) - angle(b));
     // The wedge from `a` on round to the next holds `a`'s inside when the
     // side behind `a` (−n) turns that way about the edge.

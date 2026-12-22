@@ -15,6 +15,7 @@ import { pointOnArc } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { cornerPathAt, type CornerPath } from './PlaneResolvePaths';
+import * as libm from '../math/fdlibm';
 
 /**
  * The end of the feasible range on one side of `t = 0`.
@@ -169,7 +170,7 @@ export function withPathLimits(limits: Limits, paths: ReadonlyMap<Vertex, Corner
 function angleOn(arc: ArcCurve, p: Vector3): number {
     const r = p.clone().sub(arc.center);
     const binormal = new Vector3().crossVectors(arc.normal, arc.refAxis);
-    return Math.atan2(r.dot(binormal), r.dot(arc.refAxis));
+    return libm.atan2(r.dot(binormal), r.dot(arc.refAxis));
 }
 
 /**

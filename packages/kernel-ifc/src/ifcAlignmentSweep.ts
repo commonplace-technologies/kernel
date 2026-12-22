@@ -29,6 +29,7 @@ import type { IfcProfiles, P2 } from './ifcProfile';
 import { railShells } from './ifcSectioned';
 import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * Whether `e` (an area sweep) runs along a curve read as an alignment
@@ -77,7 +78,7 @@ export function alignmentSweepShells(g: IfcModel, profiles: IfcProfiles, curves:
         if (!(hypot3(square[0], square[1], square[2]) > RESOLUTION_REL)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.fixed-reference-along-directrix')));
         let x = unit(square, e.type);
         if (derived) {
-            const r = rollOf(f) - roll0, w = cross(f.t, x), c = Math.cos(r), s = Math.sin(r);
+            const r = rollOf(f) - roll0, w = cross(f.t, x), c = libm.cos(r), s = libm.sin(r);
             x = [x[0] * c + w[0] * s, x[1] * c + w[1] * s, x[2] * c + w[2] * s];
         }
         return { p: f.p, x, y: cross(f.t, x) };
@@ -112,5 +113,5 @@ function rollOf(f: AlignmentFrame): number {
     if (!(h > RESOLUTION_REL)) return 0;
     const level: V3 = [-f.t[1] / h, f.t[0] / h, 0];
     const up = cross(f.t, level);
-    return Math.atan2(dot(f.left, up), dot(f.left, level));
+    return libm.atan2(dot(f.left, up), dot(f.left, level));
 }

@@ -12,6 +12,7 @@
  */
 import type { P2 } from './ifcProfile';
 import { CENTRAL_DIFFERENCE_STEP, PARAM_RESOLUTION, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * One rational Bézier span: its controls (the first and the last are its
@@ -141,15 +142,15 @@ export function bezElevated(b: Bez2, d: number): Bez2 {
  */
 export function conicSpans(c: P2, a: number, b: number, rot: number, t0: number, sweep: number): Bez2[] {
     const n = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - PARAM_RESOLUTION));
-    const cr = Math.cos(rot), sr = Math.sin(rot);
+    const cr = libm.cos(rot), sr = libm.sin(rot);
     const at = (x: number, y: number): P2 => [c[0] + cr * a * x - sr * b * y, c[1] + sr * a * x + cr * b * y];
     const out: Bez2[] = [];
     const step = sweep / n, h = step / 2;
     for (let k = 0; k < n; k++) {
         const s = t0 + k * step, m = s + h, e = s + step;
         out.push({
-            controls: [at(Math.cos(s), Math.sin(s)), at(Math.cos(m) / Math.cos(h), Math.sin(m) / Math.cos(h)), at(Math.cos(e), Math.sin(e))],
-            weights: [1, Math.cos(h), 1],
+            controls: [at(libm.cos(s), libm.sin(s)), at(libm.cos(m) / libm.cos(h), libm.sin(m) / libm.cos(h)), at(libm.cos(e), libm.sin(e))],
+            weights: [1, libm.cos(h), 1],
         });
     }
     return out;

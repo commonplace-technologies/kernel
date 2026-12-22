@@ -30,6 +30,7 @@ import type { CircularRailPair } from '@commonplace-technologies/kernel/step-sup
 import { railPairPoint, type RailPairValue } from '@commonplace-technologies/kernel/step-support';
 import { FLOAT64_EPSILON, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 import { curveNurbs, evalNurbs, type Nurbs } from './StepNurbs';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * The exact form of a trim's chart curve on its host, in the host's local
@@ -50,7 +51,7 @@ function chartAt(c: Chart, t: number): [number, number] | null {
     if (c.type === 'uv-line') return [c.start[0] + t * (c.end[0] - c.start[0]), c.start[1] + t * (c.end[1] - c.start[1])];
     if (c.type === 'uv-arc') {
         const a = c.startAngle + t * c.sweepAngle;
-        return [c.center[0] + c.radius * Math.cos(a), c.center[1] + c.radius * Math.sin(a)];
+        return [c.center[0] + c.radius * libm.cos(a), c.center[1] + c.radius * libm.sin(a)];
     }
     return null;
 }
@@ -108,11 +109,11 @@ function pieces(c: Chart): Piece[] | null {
     for (let i = 0; i < n; i++) {
         const a0 = c.startAngle + (i / n) * c.sweepAngle;
         const th = c.sweepAngle / n;
-        const at = (a: number): [number, number] => [c.center[0] + c.radius * Math.cos(a), c.center[1] + c.radius * Math.sin(a)];
+        const at = (a: number): [number, number] => [c.center[0] + c.radius * libm.cos(a), c.center[1] + c.radius * libm.sin(a)];
         const p0 = at(a0), p2 = at(a0 + th);
-        const wm = Math.cos(th / 2);
+        const wm = libm.cos(th / 2);
         const am = a0 + th / 2;
-        const p1: [number, number] = [c.center[0] + (c.radius / wm) * Math.cos(am), c.center[1] + (c.radius / wm) * Math.sin(am)];
+        const p1: [number, number] = [c.center[0] + (c.radius / wm) * libm.cos(am), c.center[1] + (c.radius / wm) * libm.sin(am)];
         const W = (s: number) => (1 - s) * (1 - s) + 2 * wm * s * (1 - s) + s * s;
         out.push({
             q: 2,
@@ -189,7 +190,7 @@ export function exactTrimCurve(trim: SurfaceTrim, pair: RailPairValue, circular:
         const f = n.clone().cross(e);
         const at = (t: number) => {
             const a = arc.startAngle + t * arc.sweepAngle;
-            return arc.center.clone().addScaledVector(e, arc.radius * Math.cos(a)).addScaledVector(f, arc.radius * Math.sin(a));
+            return arc.center.clone().addScaledVector(e, arc.radius * libm.cos(a)).addScaledVector(f, arc.radius * libm.sin(a));
         };
         return checks(at) ? { kind: 'circle', arc } : null;
     }
@@ -239,11 +240,11 @@ export function exactTrimCurve(trim: SurfaceTrim, pair: RailPairValue, circular:
  */
 function sigmaAtAngle(phi: number, th: number): number {
     if (!(th > 0)) return 0;
-    const wm = Math.cos(th / 2);
-    const p1 = [1, Math.tan(th / 2)], p2 = [Math.cos(th), Math.sin(th)];
+    const wm = libm.cos(th / 2);
+    const p1 = [1, libm.tan(th / 2)], p2 = [libm.cos(th), libm.sin(th)];
     const angle = (s: number) => {
         const b0 = (1 - s) * (1 - s), b1 = 2 * wm * s * (1 - s), b2 = s * s;
-        return Math.atan2(b1 * p1[1] + b2 * p2[1], b0 + b1 * p1[0] + b2 * p2[0]);
+        return libm.atan2(b1 * p1[1] + b2 * p2[1], b0 + b1 * p1[0] + b2 * p2[0]);
     };
     let lo = 0, hi = 1;
     for (let k = 0; k < 60; k++) {

@@ -29,6 +29,7 @@ import { StepFaceSources } from './StepFaceSources';
 import { PARAM_RESOLUTION } from '@commonplace-technologies/kernel/step-support';
 import { STEP_EXPORT_TOLERANCE_FLOOR, STEP_EXPORT_TOLERANCE_REL } from '@commonplace-technologies/kernel/step-support';
 import { METERS_PER_LENGTH_UNIT, type LengthUnit } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A length unit a STEP file can state (the document's model units).
@@ -318,7 +319,7 @@ export function largestStretch(m: Matrix4): number {
     if (p > 0) {
         const det = d0 * (d1 * d2 - g12 * g12) - g01 * (g01 * d2 - g12 * g02) + g02 * (g01 * g12 - d1 * g02);
         const r = Math.max(-1, Math.min(1, det / (2 * p * p * p)));
-        lambda = Math.max(column, q + 2 * p * Math.cos(Math.acos(r) / 3));
+        lambda = Math.max(column, q + 2 * p * libm.cos(libm.acos(r) / 3));
     }
     // A Gram matrix's eigenvalue is bounded by its trace; never above it.
     return Math.sqrt(Math.min(lambda, g00 + g11 + g22));

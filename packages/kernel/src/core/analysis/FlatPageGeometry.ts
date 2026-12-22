@@ -12,6 +12,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import type { FlatPiece } from './FlatPattern';
 import { hypot2 } from '../math/hypot';
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
+import * as libm from '../math/fdlibm';
 
 /** Points per run when comparing two runs. */
 const RUN_PROBES = 64;
@@ -127,17 +128,17 @@ export function congruentPlaced(a: readonly Vector2[], b: readonly Vector2[], to
  * @internal
  */
 export function rigidMap(p0: Vector2, p1: Vector2, q0: Vector2, q1: Vector2, reflect: boolean): (p: Vector2) => Vector2 {
-    const src = Math.atan2(p1.y - p0.y, p1.x - p0.x);
-    const dst = Math.atan2(q1.y - q0.y, q1.x - q0.x);
+    const src = libm.atan2(p1.y - p0.y, p1.x - p0.x);
+    const dst = libm.atan2(q1.y - q0.y, q1.x - q0.x);
     return (p: Vector2) => {
         // Into the hinge's frame (p0 at the origin, p0→p1 along +x) …
         const dx = p.x - p0.x, dy = p.y - p0.y;
-        const c = Math.cos(-src), s = Math.sin(-src);
+        const c = libm.cos(-src), s = libm.sin(-src);
         const x = dx * c - dy * s;
         let y = dx * s + dy * c;
         if (reflect) y = -y;
         // … and out onto q0→q1.
-        const c2 = Math.cos(dst), s2 = Math.sin(dst);
+        const c2 = libm.cos(dst), s2 = libm.sin(dst);
         return new Vector2(q0.x + x * c2 - y * s2, q0.y + x * s2 + y * c2);
     };
 }

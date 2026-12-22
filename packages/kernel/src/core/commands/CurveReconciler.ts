@@ -144,6 +144,7 @@ import { collectVertexRing } from '../half-edge/VertexRingWalk';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
+import * as libm from '../math/fdlibm';
 
 /**
  * What happened to one curve whose geometry moved out from under it.
@@ -511,7 +512,7 @@ function arcAbout(center: Vector3, normal: Vector3, from: Vector3, to: Vector3, 
     const refAxis = spoke.divideScalar(radius);
     const binormal = new Vector3().crossVectors(normal, refAxis);
     const rel = to.clone().sub(center);
-    const theta = Math.atan2(rel.dot(binormal), rel.dot(refAxis));
+    const theta = libm.atan2(rel.dot(binormal), rel.dot(refAxis));
     const sweep = positive
         ? (theta <= PARAM_RESOLUTION ? theta + 2 * Math.PI : theta)
         : (theta >= -PARAM_RESOLUTION ? theta - 2 * Math.PI : theta);
@@ -688,8 +689,8 @@ function tryRefitEllipseSameCurve(e: WritableRecord<EllipseCurve>, origin: Vecto
     }
     const co = ellipseCoordinates(e, origin)!;
     const cd = ellipseCoordinates(e, dest)!;
-    const startAngle = Math.atan2(co.y, co.x);
-    let delta = Math.atan2(cd.y, cd.x) - startAngle;
+    const startAngle = libm.atan2(co.y, co.x);
+    let delta = libm.atan2(cd.y, cd.x) - startAngle;
     while (delta > 0 && e.sweepAngle < 0) delta -= Math.PI * 2;
     while (delta < 0 && e.sweepAngle > 0) delta += Math.PI * 2;
     e.startAngle = startAngle;

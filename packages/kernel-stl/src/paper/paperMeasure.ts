@@ -25,6 +25,7 @@ import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, perpendicular, type V3 } from '../stlMath';
 import { distanceTo as distanceToSurface, tighten, type Developable } from './paperSurface';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** A point laid on a flat patch's plane within this share of the set's size of the patch counts as on it. */
 const FLAT_SHARE = RESOLUTION_REL;
@@ -650,7 +651,7 @@ export function surfaceCellBound(s: Developable, cell: Float64Array, k: number):
     }
     const least = originTo2D(x, y, k);
     if (s.kind === 'cylinder') return Math.max(Math.max(...r) - s.radius, s.radius - least, 0);
-    const ca = Math.cos(s.halfAngle), sa = Math.sin(s.halfAngle);
+    const ca = libm.cos(s.halfAngle), sa = libm.sin(s.halfAngle);
     // In front of the apex throughout: h cos α + ρ sin α ≥ 0 at every point of the cell.
     if (ca * Math.min(...h) + sa * least < 0) return Infinity;
     let most = -Infinity;
@@ -682,7 +683,7 @@ export function shadowOn(s: Developable, p: V3): V3 {
         let r: V3 = [q[0] - h * s.axis[0], q[1] - h * s.axis[1], q[2] - h * s.axis[2]];
         let l = hypot3(r[0], r[1], r[2]);
         if (!(l > 0)) { r = perpendicular(s.axis); l = 1; }
-        const g: V3 = [0, 1, 2].map((i) => Math.cos(s.halfAngle) * s.axis[i] + (Math.sin(s.halfAngle) * r[i]) / l) as V3;
+        const g: V3 = [0, 1, 2].map((i) => libm.cos(s.halfAngle) * s.axis[i] + (libm.sin(s.halfAngle) * r[i]) / l) as V3;
         const t = Math.max(0, dot(q, g));
         return [s.apex[0] + t * g[0], s.apex[1] + t * g[1], s.apex[2] + t * g[2]];
     }

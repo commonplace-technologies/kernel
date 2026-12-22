@@ -63,6 +63,7 @@ import { PROFILE_FIRST_STEP_REL } from '../math/tolerances/halfEdge';
 import { recordSweep } from './RecordSweep';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
+import * as libm from '../math/fdlibm';
 
 /**
  * How the profile moves along one strip of the sweep.
@@ -281,7 +282,7 @@ export function planPathStations(
         } else if (p.curve) {
             // Turned in the curve's plane by the tangent's turn, carried to its end.
             const t0 = planarCurveTangent(p.curve, 0), t1 = planarCurveTangent(p.curve, 1);
-            const angle = Math.atan2(t0.clone().cross(t1).dot(p.curve.normal), t0.dot(t1));
+            const angle = libm.atan2(t0.clone().cross(t1).dot(p.curve.normal), t0.dot(t1));
             const turned = turnFrame(frame, new Quaternion().setFromAxisAngle(p.curve.normal, angle), frame.origin);
             frame = { ...turned, origin: p.to.clone() };
             if (!fixedUpOk(frame)) return null;
@@ -589,7 +590,7 @@ function arcTurn(c: ArcCurve, from: Vector3, to: Vector3): PathPiece['arc'] {
     const n = c.normal.clone().normalize();
     const ref = c.refAxis.clone().normalize();
     const side = n.clone().cross(ref);
-    const at = (t: number) => c.center.clone().addScaledVector(ref, c.radius * Math.cos(t)).addScaledVector(side, c.radius * Math.sin(t));
+    const at = (t: number) => c.center.clone().addScaledVector(ref, c.radius * libm.cos(t)).addScaledVector(side, c.radius * libm.sin(t));
     const s = at(c.startAngle);
     const e = at(c.startAngle + c.sweepAngle);
     const tol = Math.max(toleranceContext.linear, TOLERANCES.derivedFollowRel * Math.max(1, c.radius)) * 16;

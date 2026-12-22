@@ -16,6 +16,15 @@
 # go to the job summary. It becomes a gate (drop the step's continue-on-error)
 # once the frame buckets the hunt still finds run clean for a few nights.
 #
+# A third job, also report-only for now, is the last-bit check
+# (`npm run test:last-bit`, docs/PORTABILITY.md): the integration and
+# Boolean suites run with every result of the kernel's own sine, cosine,
+# arctangent and the rest moved by one unit in the last place, on a new
+# pattern each night. A test that changes under it has a decision that
+# turns on the last bit of a transcendental function, which another
+# engine's library could round the other way. Its failures go to the job
+# summary; it becomes a gate once it runs clean for a few nights.
+#
 # A failure is a finding, not a broken build: the job goes red and adds
 # its output to the one open `fuzz-soak` issue (opening one if there is
 # none). A fix lands with its corpus entry.
@@ -131,5 +140,46 @@ jobs:
         with:
           name: fuzz-verb-frames-log
           path: fuzz-verb-frames.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+  last-bit:
+    # Report-only: see the header.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Integration and Boolean suites, every libm result one ulp off (pattern = run number)
+        continue-on-error: true
+        env:
+          KERNEL_LIBM_NOISE: ${{ github.run_number }}
+        run: npm run test:last-bit 2>&1 | tee last-bit.log; exit "${PIPESTATUS[0]}"
+
+      - name: Summarize the tests that changed
+        if: always()
+        run: |
+          {
+            echo "## Last-bit check (report-only), pattern ${{ github.run_number }}"
+            if grep -qE '^ *(FAIL|×)' last-bit.log 2>/dev/null; then
+              echo; echo '```'; grep -E '^ *(FAIL|×)' last-bit.log | cut -c1-300 | head -60; echo '```'
+            else
+              echo; echo 'Every test gave the same answer.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-bit-log
+          path: last-bit.log
           retention-days: 30
           if-no-files-found: ignore

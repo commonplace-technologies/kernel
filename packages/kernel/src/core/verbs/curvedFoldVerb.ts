@@ -44,6 +44,7 @@ import { stateChangeStep } from './stateChangeStep';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { FOLD_CURVED_CREASE_CODES } from './verbCodes';
 import { newellVector as newell } from '../math/PlanarPolygon';
+import * as libm from '../math/fdlibm';
 
 /**
  * The operands of {@link foldCurvedCrease}.
@@ -387,7 +388,7 @@ function readArcShape(mesh: HalfEdgeMesh, s: Sheet): ArcShape {
 
     // The arc in the sheet's plane: start at the curve's t = 0 point.
     const start = to2(frame, pointOnArc(arc, 0));
-    const startAngle = Math.atan2(start[1] - c2[1], start[0] - c2[0]);
+    const startAngle = libm.atan2(start[1] - c2[1], start[0] - c2[0]);
     const sweep = arc.sweepAngle * Math.sign(arc.normal.dot(frame.n));
     return { g, o, c2, r, startAngle, sweep, ground, groundRadius: gr, otherRadius: (o[2].curve as ArcCurve).radius };
 }
@@ -406,8 +407,8 @@ function foldArc(mesh: HalfEdgeMesh, s: Sheet, degrees: number): { plan: ArcCrea
     // Fractions of the sweep and flat radii, read before anything moves.
     const fracOf = (p: Vector3) => {
         const q = to2(frame, p);
-        let a = Math.atan2(q[1] - c2[1], q[0] - c2[0]) - startAngle;
-        a = Math.atan2(Math.sin(a), Math.cos(a));
+        let a = libm.atan2(q[1] - c2[1], q[0] - c2[0]) - startAngle;
+        a = libm.atan2(libm.sin(a), libm.cos(a));
         const f = a / sweep;
         return Math.abs(f) < 0.5 ? Math.max(0, f) : Math.min(1, f < 0 ? f + (2 * Math.PI) / Math.abs(sweep) : f);
     };
@@ -653,7 +654,7 @@ export function curvedSheetPattern(kernel: IGeometryKernel, faceIds: readonly st
         let at: (t: number) => { crease: Vector3; ground: Vector3; other: Vector3 };
         if (crease.curve.type === 'arc') {
             const a = readArcShape(kernel, sheet);
-            const ring = (rho: number, phi: number) => new Vector3(a.c2[0] + rho * Math.cos(phi), a.c2[1] + rho * Math.sin(phi), 0);
+            const ring = (rho: number, phi: number) => new Vector3(a.c2[0] + rho * libm.cos(phi), a.c2[1] + rho * libm.sin(phi), 0);
             at = (t) => {
                 const phi = a.startAngle + a.sweep * t;
                 return { crease: ring(a.r, phi), ground: ring(a.groundRadius, phi), other: ring(a.otherRadius, phi) };

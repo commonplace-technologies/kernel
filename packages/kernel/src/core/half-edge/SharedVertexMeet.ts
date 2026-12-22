@@ -25,6 +25,7 @@ import { activeWeldTolerance } from './Cutter';
 import { flatFaceNormal } from './FaceRegion';
 import { faceSize, loopEdges, loopPoints } from './FaceOutlineMeasure';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import * as libm from '../math/fdlibm';
 
 const TAU = 2 * Math.PI;
 
@@ -115,7 +116,7 @@ function wedgesAt(mesh: HalfEdgeMesh, f: Face, v: Vertex): Array<[Vector3, Vecto
 
 /** The angle from `ref` to `d`, counterclockwise about `n`, in [0, 2π). */
 function angleAbout(ref: Vector3, d: Vector3, n: Vector3): number {
-    const t = Math.atan2(ref.clone().cross(d).dot(n), ref.dot(d));
+    const t = libm.atan2(ref.clone().cross(d).dot(n), ref.dot(d));
     return t < 0 ? t + TAU : t;
 }
 

@@ -21,6 +21,7 @@ import { bulgeArc } from './dxfRead';
 import type { DxfDrawing, DxfEntity, DxfPoint, DxfUnits } from './dxfTypes';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { METERS_PER_LENGTH_UNIT } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** Meters per drawing unit. */
 const METERS_PER: Readonly<Record<Exclude<DxfUnits, 'unitless'>, number>> = METERS_PER_LENGTH_UNIT;
@@ -127,7 +128,7 @@ export async function drawDxfDrawing(ctx: MeshVerbContext, drawing: DxfDrawing, 
     const skip = (what: string) => { out.notDrawn[what] = (out.notDrawn[what] ?? 0) + 1; };
 
     const arc = (center: DxfPoint, radius: number, start: number, sweep: number) => drawCenterRadiusArc(ctx, arcInRadians({
-        center: at(center), start: at([center[0] + radius * Math.cos(start), center[1] + radius * Math.sin(start)]), sweep,
+        center: at(center), start: at([center[0] + radius * libm.cos(start), center[1] + radius * libm.sin(start)]), sweep,
     }));
     /** The verbs one entity takes. */
     const stepsOf = (e: DxfEntity): (() => Promise<{ ok: boolean; error?: { message: string } }>)[] | null => {

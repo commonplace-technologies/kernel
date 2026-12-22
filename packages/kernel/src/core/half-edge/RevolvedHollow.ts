@@ -40,6 +40,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { hypot2 } from '../math/hypot';
 import { meshToJSON } from './HalfEdgeMeshIO';
+import * as libm from '../math/fdlibm';
 
 /** Model-relative tolerance for "on the axis", "in the half-plane", "parallel". */
 const REL = TOLERANCES.revolvedHollowRel;
@@ -367,13 +368,13 @@ function offsetProfile(plan: Pick<RevolvedHollowPlan, 'elements' | 'closed' | 'i
         const carrier = carriers[k] as Extract<Carrier, { kind: 'circle' }>;
         // The arc keeps its turning direction; its new span must stay short of a half turn.
         const turn = Math.sign(cross(sub(el.a, el.c), sub(el.m, el.c)));
-        const angle = (p: V2) => Math.atan2(p.z - el.c.z, p.r - el.c.r);
+        const angle = (p: V2) => libm.atan2(p.z - el.c.z, p.r - el.c.r);
         let span = (angle(b) - angle(a)) * turn;
         while (span < 0) span += 2 * Math.PI;
         while (span >= 2 * Math.PI) span -= 2 * Math.PI;
         if (!(span > REL) || span > Math.PI) return null;
         const mid = angle(a) + (turn * span) / 2;
-        const m = { r: el.c.r + carrier.radius * Math.cos(mid), z: el.c.z + carrier.radius * Math.sin(mid) };
+        const m = { r: el.c.r + carrier.radius * libm.cos(mid), z: el.c.z + carrier.radius * libm.sin(mid) };
         out.push({ kind: 'arc', a, b, m, c: el.c, radius: carrier.radius });
     }
     return out;
@@ -402,14 +403,14 @@ export function revolvedHollowSegments(plan: RevolvedHollowPlan, d: number): Vec
         for (const el of prof) {
             if (el.kind === 'line') { pairs.push(around(el.a, q), around(el.b, q)); continue; }
             const pts: V2[] = [];
-            const a0 = Math.atan2(el.a.z - el.c.z, el.a.r - el.c.r);
-            const am = Math.atan2(el.m.z - el.c.z, el.m.r - el.c.r);
+            const a0 = libm.atan2(el.a.z - el.c.z, el.a.r - el.c.r);
+            const am = libm.atan2(el.m.z - el.c.z, el.m.r - el.c.r);
             let half = am - a0;
             while (half > Math.PI) half -= 2 * Math.PI;
             while (half < -Math.PI) half += 2 * Math.PI;
             for (let i = 0; i <= 8; i++) {
                 const t = a0 + (2 * half * i) / 8;
-                pts.push({ r: el.c.r + el.radius * Math.cos(t), z: el.c.z + el.radius * Math.sin(t) });
+                pts.push({ r: el.c.r + el.radius * libm.cos(t), z: el.c.z + el.radius * libm.sin(t) });
             }
             for (let i = 0; i < 8; i++) pairs.push(around(pts[i], q), around(pts[i + 1], q));
         }

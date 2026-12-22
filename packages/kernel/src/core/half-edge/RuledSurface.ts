@@ -52,7 +52,7 @@ import { walkLoopOrNull, walkLoopStrict } from './DegeneracyErrors';
 import { ruledGridOrNull } from '../math/RuledStripTrim';
 import { RULED_DIFF_STEP, ZERO_ARC_RADIUS_REL } from '../math/tolerances/halfEdge';
 import { OWN_SIZE_DEVIATION, faceDeviation, type ChordDeviation } from './RenderDeviation';
-import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import { ANGULAR_RESOLUTION } from '../math/tolerances/basis'; import * as libm from '../math/fdlibm';
 
 /**
  * Public test: is a `ruled` or `developable-bezier` face **geometrically
@@ -237,8 +237,8 @@ function arcPointAt(arc: { center: Vector3; normal: Vector3; refAxis: Vector3; r
     const angle = arc.startAngle + t * arc.sweepAngle;
     const binormal = new Vector3().crossVectors(arc.normal, arc.refAxis);
     return new Vector3()
-        .addScaledVector(arc.refAxis, Math.cos(angle))
-        .addScaledVector(binormal, Math.sin(angle))
+        .addScaledVector(arc.refAxis, libm.cos(angle))
+        .addScaledVector(binormal, libm.sin(angle))
         .multiplyScalar(arc.radius)
         .add(arc.center);
 }

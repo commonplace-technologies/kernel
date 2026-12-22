@@ -28,6 +28,7 @@ export type Step =
     | { op: 'write' }
     | { op: 'stl-fit' }
     | { op: 'stl-roundtrip' }
+    | { op: 'sheet' }
     | { op: 'dxf-draw' }
     | { op: 'subtract-box'; size?: number }
     | { op: 'push-faces'; faces?: number; distance?: number }

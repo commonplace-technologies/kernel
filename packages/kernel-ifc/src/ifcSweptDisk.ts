@@ -10,6 +10,7 @@ import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, s
 import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { apply, applyDir, cross, det3, dot, IfcUnsupported, isFalse, len, listOf, mul as mulM, num, refId, unit, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { Loop2, Profile2 } from './ifcProfile';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 const TWO_PI = 2 * Math.PI;
 
@@ -56,7 +57,7 @@ export interface AreaSweep {
 
 /** `v` turned by `angle` about the unit `axis` (Rodrigues' rotation formula). */
 function turnedAbout(v: V3, axis: V3, angle: number): V3 {
-    const c = Math.cos(angle), s = Math.sin(angle), k = cross(axis, v), d = dot(axis, v) * (1 - c);
+    const c = libm.cos(angle), s = libm.sin(angle), k = cross(axis, v), d = dot(axis, v) * (1 - c);
     return [v[0] * c + k[0] * s + axis[0] * d, v[1] * c + k[1] * s + axis[1] * d, v[2] * c + k[2] * s + axis[2] * d];
 }
 
@@ -72,7 +73,7 @@ const scaled = (a: readonly number[], s: number): V3 => [a[0] * s, a[1] * s, a[2
 const dist = (a: readonly number[], b: readonly number[]): number => len(sub(a, b));
 
 /** The point at angle `t` on the circle of center `c`, radius `r`, in the plane of the unit axes `x`, `y`. */
-const onCircle = (c: V3, r: number, x: V3, y: V3, t: number): V3 => add(c, add(scaled(x, r * Math.cos(t)), scaled(y, r * Math.sin(t))));
+const onCircle = (c: V3, r: number, x: V3, y: V3, t: number): V3 => add(c, add(scaled(x, r * libm.cos(t)), scaled(y, r * libm.sin(t))));
 
 /**
  * The arc from `a` through `b` to `c`, or null when the three lie on a line.
@@ -90,7 +91,7 @@ export function arcThrough3(a: V3, b: V3, c: V3): PathPiece3['arc'] | null {
     // a → b → c turns counter-clockwise about `normal`: the sweep from a to c that way.
     const x = unit(sub(a, center)), y = cross(normal, x);
     const v = sub(c, center);
-    let sweep = Math.atan2(dot(v, y), dot(v, x));
+    let sweep = libm.atan2(dot(v, y), dot(v, x));
     if (sweep <= 0) sweep += TWO_PI;
     return { center, normal, sweep };
 }
@@ -231,7 +232,7 @@ export class IfcDirectrix {
         for (const p of path) {
             const [ts, te] = endTangents(p);
             const axis = cross(prev, ts);
-            if (len(axis) > UNIT_ZERO) x = turnedAbout(x, unit(axis), Math.atan2(len(axis), dot(prev, ts)));
+            if (len(axis) > UNIT_ZERO) x = turnedAbout(x, unit(axis), libm.atan2(len(axis), dot(prev, ts)));
             const want = xAt(ts);
             if (!want || len(sub(want, x)) > ANGULAR_RESOLUTION) throw drift();
             if (p.arc) x = turnedAbout(x, p.arc.normal, p.arc.sweep);
@@ -398,7 +399,7 @@ export class IfcDirectrix {
             const c: V3 = [m[12], m[13], m[14]];
             const x: V3 = [m[0], m[1], m[2]], y: V3 = [m[4], m[5], m[6]], z: V3 = [m[8], m[9], m[10]];
             const angle = (t: { pt?: StepValue; par: number | null }): number => {
-                if (t.pt && (preferPoint || t.par === null)) { const v = sub(this.g.point(t.pt), c); return Math.atan2(dot(v, y), dot(v, x)); }
+                if (t.pt && (preferPoint || t.par === null)) { const v = sub(this.g.point(t.pt), c); return libm.atan2(dot(v, y), dot(v, x)); }
                 if (t.par === null) throw new IfcUnsupported(e.type, sentences(say('ifc-why.trim-neither-point-nor-parameter')));
                 return t.par * this.g.radians;
             };
@@ -511,10 +512,10 @@ function filleted(points: V3[], fillet: number, what: string, eps: number): Path
     for (let k = 1; k + 1 < pts.length; k++) {
         const d1 = unit(sub(pts[k], pts[k - 1])), d2 = unit(sub(pts[k + 1], pts[k]));
         const n = cross(d1, d2);
-        const turn = Math.atan2(len(n), dot(d1, d2));
+        const turn = libm.atan2(len(n), dot(d1, d2));
         if (turn < ANGULAR_RESOLUTION) { corners.push(null); continue; }
         if (Math.PI - turn < ANGULAR_RESOLUTION) throw new IfcUnsupported(what, sentences(say('ifc-why.directrix-doubles-back-itself')));
-        const t = fillet * Math.tan(turn / 2);
+        const t = fillet * libm.tan(turn / 2);
         const normal = unit(n);
         const start = sub(pts[k], scaled(d1, t));
         corners.push({ start, end: add(pts[k], scaled(d2, t)), arc: { center: add(start, scaled(cross(normal, d1), fillet)), normal, sweep: turn }, t });

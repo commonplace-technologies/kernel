@@ -41,6 +41,7 @@ import { chainRun, closeTrimGaps, hasVPole, joinTrims, loopsCloseIn, putVertices
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { SEAM_COMPLEMENT_REL, SHELL_CURVE_REFINE, SHELL_CURVE_SEEDS, SHELL_SIDE_PARAM_INSET, SHELL_SLIVER_PIECE_REL, SHELL_TRIM_EDGE_GAP_REL, SHELL_TRIM_TOLERANCE_FLOOR_REL } from '../../../math/tolerances/io';
 import { hypot3 } from '../../../math/hypot';
+import * as libm from '../../../math/fdlibm';
 
 /**
  * A Brep edge's curve, as rhino3dm gives it.
@@ -719,7 +720,7 @@ export function assembleShell(input: ShellInput): { shell: Omit<ImportShell, 'fa
         for (let i = 1; i < N; i++) {
             const a = sub(dense[i], dense[i - 1]), b = sub(dense[i + 1], dense[i]);
             const la = norm(a), lb = norm(b);
-            if (la > 0 && lb > 0) turn += Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (la * lb))));
+            if (la > 0 && lb > 0) turn += libm.acos(Math.max(-1, Math.min(1, dot(a, b) / (la * lb))));
         }
         const n = Math.max(2, Math.min(256, Math.ceil(turn / (Math.PI / 18))));
         e.polyline = [];

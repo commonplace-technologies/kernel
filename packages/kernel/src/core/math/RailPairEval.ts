@@ -30,6 +30,7 @@ import { developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { FLOAT64_EPSILON } from './tolerances/basis';
 import { circularRailPair, projectToCircularRailPair } from './RailPairCircular';
 import type { WritableRecord } from './Writable';
+import * as libm from './fdlibm';
 
 /** A straight rail, `a` at `u = 0` and `b` at `u = 1`.
  * @internal */
@@ -108,8 +109,8 @@ export function railDerivative(c: RailCurveValue, u: number): Vector3 {
         const angle = c.startAngle + u * c.sweepAngle;
         const binormal = new Vector3().crossVectors(c.normal, c.refAxis);
         return new Vector3()
-            .addScaledVector(c.refAxis, -Math.sin(angle))
-            .addScaledVector(binormal, Math.cos(angle))
+            .addScaledVector(c.refAxis, -libm.sin(angle))
+            .addScaledVector(binormal, libm.cos(angle))
             .multiplyScalar(c.radius * c.sweepAngle);
     }
     if (c.type === 'ellipse') return ellipseDerivative(c, u);

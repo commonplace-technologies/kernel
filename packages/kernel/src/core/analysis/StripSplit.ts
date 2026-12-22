@@ -40,6 +40,7 @@ import { planarityBand, RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 /**
  * A flattening tolerance (ADR-098 Q2): the largest relative strain, or
@@ -439,8 +440,8 @@ function flattenStrip(S: Param, a0: number, a1: number, m: number, allPairs = tr
 
 /** The rigid map (no reflection) taking p0→q0, p1→q1. */
 function rigid(p0: Vector2, p1: Vector2, q0: Vector2, q1: Vector2): (x: Vector2) => Vector2 {
-    const t = Math.atan2(q1.y - q0.y, q1.x - q0.x) - Math.atan2(p1.y - p0.y, p1.x - p0.x);
-    const c = Math.cos(t), s = Math.sin(t);
+    const t = libm.atan2(q1.y - q0.y, q1.x - q0.x) - libm.atan2(p1.y - p0.y, p1.x - p0.x);
+    const c = libm.cos(t), s = libm.sin(t);
     return (x) => {
         const dx = x.x - p0.x, dy = x.y - p0.y;
         return new Vector2(q0.x + c * dx - s * dy, q0.y + s * dx + c * dy);

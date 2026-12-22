@@ -17,6 +17,7 @@ import { curveEntities } from './paperDxf';
 import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** A group: its code and its value as written. */
 interface Group { code: number; value: string }
@@ -126,7 +127,7 @@ function placedArc(m: Placement, layer: string, center: DxfPoint, r: number, sta
     if (m.similar) {
         // A similarity: still a circle, of radius r·s; a mirror turns it the other way.
         const s = Math.sqrt(Math.abs(det(m)));
-        const turn = Math.atan2(m.c, m.a);
+        const turn = libm.atan2(m.c, m.a);
         const mirror = det(m) < 0;
         const c = apply(m, center);
         if (Math.abs(sweep) >= TURN) return [{ kind: 'circle', layer, center: c, radius: r * s }];
@@ -167,15 +168,15 @@ function placedPolyline(m: Placement, layer: string, points: DxfPoint[], bulges:
  * @internal
  */
 export function bulgeArc(p: DxfPoint, q: DxfPoint, bulge: number): { center: DxfPoint; radius: number; start: number; sweep: number } {
-    const sweep = 4 * Math.atan(bulge);
+    const sweep = 4 * libm.atan(bulge);
     const dx = q[0] - p[0], dy = q[1] - p[1];
     const chord = Math.sqrt(dx * dx + dy * dy);
-    const radius = chord / (2 * Math.abs(Math.sin(sweep / 2)));
+    const radius = chord / (2 * Math.abs(libm.sin(sweep / 2)));
     // The center is off the chord's midpoint, to the left for a counterclockwise arc of less than a half turn.
-    const h = (chord / 2) / Math.tan(sweep / 2);
+    const h = (chord / 2) / libm.tan(sweep / 2);
     const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
     const center: DxfPoint = [mx - (dy / chord) * h, my + (dx / chord) * h];
-    return { center, radius, start: Math.atan2(p[1] - center[1], p[0] - center[0]), sweep };
+    return { center, radius, start: libm.atan2(p[1] - center[1], p[0] - center[0]), sweep };
 }
 
 interface Context {
@@ -298,11 +299,11 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
                 at = numOf(e, 72) !== 0 || numOf(e, 73) !== 0 ? p(11) : p(10);
             } else {
                 body = readString(e.groups.filter((g) => g.code === 3 || g.code === 1).map((g) => g.value).join(''), true);
-                angle = first(e, 50) !== undefined ? rad(numOf(e, 50)) : Math.atan2(numOf(e, 21), numOf(e, 11, 1));
+                angle = first(e, 50) !== undefined ? rad(numOf(e, 50)) : libm.atan2(numOf(e, 21), numOf(e, 11, 1));
                 at = p(10);
             }
-            const dir = applyVector(mo, [Math.cos(angle), Math.sin(angle)]);
-            const turn = Math.atan2(dir[1], dir[0]);
+            const dir = applyVector(mo, [libm.cos(angle), libm.sin(angle)]);
+            const turn = libm.atan2(dir[1], dir[0]);
             // Unturned and unmirrored, the file's own degrees, as written.
             const [ux, uy] = applyVector(mo, [1, 0]), [vx, vy] = applyVector(mo, [0, 1]);
             const asWritten = ux === 1 && uy === 0 && vx === 0 && vy === 1 && first(e, 50) !== undefined;
@@ -319,7 +320,7 @@ function readEntity(e: RawEntity, vertices: RawEntity[], m: Placement, parentLay
             const sx = numOf(e, 41, 1), sy = numOf(e, 42, 1), rot = rad(numOf(e, 50));
             const cols = Math.max(1, numOf(e, 70, 1)), rows = Math.max(1, numOf(e, 71, 1));
             const dc = numOf(e, 44), dr = numOf(e, 45);
-            const cs = Math.cos(rot), sn = Math.sin(rot);
+            const cs = libm.cos(rot), sn = libm.sin(rot);
             const out: DxfEntity[] = [];
             for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
                 // Rows and columns step along the insert's own turned axes.

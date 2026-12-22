@@ -22,6 +22,7 @@ import { ifcClassName } from './ifcClasses';
 import { apply, applyDir, cross, det3, IfcUnsupported, len, type Mat4, type V3 } from './ifcModel';
 import { arcThrough3 } from './ifcSweptDisk';
 import { similarityScale } from './ifcSolids';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** IFC entities that are STEP ones with the same parameters after STEP's name. */
 const AS_STEP: Readonly<Record<string, string>> = {
@@ -206,8 +207,8 @@ class IfcAsStep implements StepFile {
             const u = scaled(x, 1 / r), v = cross(arc.normal, u);
             const n = Math.max(1, Math.ceil(arc.sweep / (Math.PI / 2)));
             const h = arc.sweep / n / 2;
-            const on = (t: number, k: number): V3 => add(arc.center, add(scaled(u, k * Math.cos(t)), scaled(v, k * Math.sin(t))));
-            for (let j = 0; j < n; j++) piece(on(2 * j * h, r), on((2 * j + 1) * h, r / Math.cos(h)), Math.cos(h), j + 1 === n ? q : on(2 * (j + 1) * h, r));
+            const on = (t: number, k: number): V3 => add(arc.center, add(scaled(u, k * libm.cos(t)), scaled(v, k * libm.sin(t))));
+            for (let j = 0; j < n; j++) piece(on(2 * j * h, r), on((2 * j + 1) * h, r / libm.cos(h)), libm.cos(h), j + 1 === n ? q : on(2 * (j + 1) * h, r));
         }
         const spans = (controls.length - 1) / 2;
         if (!(spans >= 1)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.curve-no-length')));

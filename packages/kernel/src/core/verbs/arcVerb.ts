@@ -34,6 +34,7 @@ import { ARC_COLLINEAR_SIN_SQ, VERB_MIN_EXTENT_LINEAR, VERB_ZERO_ANGLE, VERB_ZER
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
 import { say, sentences } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 const vector = z.tuple([z.number(), z.number(), z.number()]);
@@ -90,8 +91,8 @@ export function drawArcStep(
         arc = input.arc;
         const binormal = new Vector3().crossVectors(arc.normal, arc.refAxis);
         const at = (t: number) => arc.center.clone()
-            .addScaledVector(arc.refAxis, arc.radius * Math.cos(t))
-            .addScaledVector(binormal, arc.radius * Math.sin(t));
+            .addScaledVector(arc.refAxis, arc.radius * libm.cos(t))
+            .addScaledVector(binormal, arc.radius * libm.sin(t));
         start = at(arc.startAngle);
         end = at(arc.startAngle + arc.sweepAngle);
     }

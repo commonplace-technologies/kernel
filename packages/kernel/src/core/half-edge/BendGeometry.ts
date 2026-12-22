@@ -12,6 +12,7 @@ import { solvePlaneVertex } from './PlaneResolve';
 import { collectVertexFans, edgeStoresRadialRing, isRingCorruption } from './RadialRingCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
+import * as libm from '../math/fdlibm';
 
 /** `sin²` between two planes under which their line of meeting has no stable direction. */
 const MIN_SIN_SQ = TOLERANCES.planeResolveMinSinSq;
@@ -104,7 +105,7 @@ export function leastRotation(from: Plane, to: Plane, near: Iterable<Vertex>): M
     ]);
     if (!line.ok) return null;
     const pivot = center.clone().add(line.rate);
-    const angle = Math.atan2(axis.length(), cos);
+    const angle = libm.atan2(axis.length(), cos);
     return new Matrix4().makeTranslation(pivot.x, pivot.y, pivot.z)
         .multiply(new Matrix4().makeRotationAxis(axis.normalize(), angle))
         .multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));

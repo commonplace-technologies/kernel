@@ -29,6 +29,7 @@ import { pointOnEllipse } from '../math/EllipseMath';
 import { planeDistance, planePointToWorld, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { reverseCurve, type Curve2D } from './Curve2D';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 /**
  * The z = 0 sketch plane as a frame (`u = x`, `v = y`, `normal = z`): the
@@ -66,7 +67,7 @@ export function curveTo2D(
         if (Math.abs(planeDistance(frame, curve.center)) > planeTol) return null;
         if (!(curve.radius > 0)) return null;
         const cc = projectToPlane(frame, curve.center);
-        const alpha = Math.atan2(curve.refAxis.dot(frame.v), curve.refAxis.dot(frame.u));
+        const alpha = libm.atan2(curve.refAxis.dot(frame.v), curve.refAxis.dot(frame.u));
         const s = nd > 0 ? 1 : -1;
         c = {
             kind: 'arc', cx: cc.x, cy: cc.y, r: curve.radius,

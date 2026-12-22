@@ -11,6 +11,7 @@ import { Vector3 } from '@commonplace-technologies/kernel/step-support';
 import { ANGULAR_RESOLUTION_SQ } from '@commonplace-technologies/kernel/step-support';
 import type { ImportDefinition, Vec3 } from '@commonplace-technologies/kernel/step-support';
 import { capCorner, closeOverLeftOutTriangles } from './leftOutTriangles';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * Edges between triangles bent by at most this much are soft (a tessellated curve).
@@ -66,7 +67,7 @@ export function triangleSoupDefinition(
             byEdge.set(e, entry);
         }
     });
-    const cosMax = Math.cos((MESH_SOFT_EDGE_DEGREES * Math.PI) / 180);
+    const cosMax = libm.cos((MESH_SOFT_EDGE_DEGREES * Math.PI) / 180);
     const softEdges: [Vec3, Vec3][] = [];
     for (const { ends, tris } of byEdge.values()) {
         if (tris.length !== 2) continue;

@@ -11,6 +11,7 @@
  */
 import type { ImportAnalyticSurface, ImportShellArc, Vec3 } from '../ImportIR';
 import type { RevolvedSurface } from './stepSurface';
+import * as libm from '../../../math/fdlibm';
 
 /** How far past the loops' extent the rails stand, as a fraction of that extent (both ways). */
 const RAIL_PAD = 0.02;
@@ -78,7 +79,7 @@ export function analyticOf(s: RevolvedSurface): { analytic?: ImportAnalyticSurfa
     return {
         analytic: {
             type, origin: [...f.o], axis: up ? [...f.z] : [-f.z[0], -f.z[1], -f.z[2]], x: [...f.x],
-            radius: md.r0, semiAngle: Math.atan(Math.abs(md.slope)),
+            radius: md.r0, semiAngle: libm.atan(Math.abs(md.slope)),
         },
     };
 }

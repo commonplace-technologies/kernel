@@ -8,6 +8,7 @@
  */
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type V3 = [number, number, number];
@@ -185,7 +186,7 @@ export function fitCircle2(xs: number[], ys: number[]): { cx: number; cy: number
     for (let i = 0; i < n; i++) rms += (xs[i] - mx) ** 2 + (ys[i] - my) ** 2;
     rms = Math.sqrt(rms / n);
     if (!(rms > 0)) return null;
-    const spread = 2 ** Math.round(Math.log2(rms));
+    const spread = 2 ** Math.round(libm.log2(rms));
     const A = new Float64Array(9), b = new Float64Array(3);
     for (let i = 0; i < n; i++) {
         const x = (xs[i] - mx) / spread, y = (ys[i] - my) / spread, row = [x, y, 1], rhs = -(x * x + y * y);

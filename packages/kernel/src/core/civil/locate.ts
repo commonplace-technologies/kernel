@@ -14,6 +14,7 @@ import { headingRadians } from './segment';
 import type { Segment } from './segment';
 import type { Point2 } from '../analysis/Unfolding';
 import { RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 /**
  * Where a point lies relative to an alignment: the distance along, the station and the offset across.
@@ -41,7 +42,7 @@ const SAMPLE_TURN = 0.05;
 
 function g(seg: Segment, s: number, x: Point2): { g: number; dg: number; across: number; foot: Point2 } {
     const q = seg.at(s);
-    const c = Math.cos(headingRadians(q)), sn = Math.sin(headingRadians(q));
+    const c = libm.cos(headingRadians(q)), sn = libm.sin(headingRadians(q));
     const dx = q.point[0] - x[0], dy = q.point[1] - x[1];
     const along = dx * c + dy * sn;
     const across = -dx * sn + dy * c; // (P − X)·N
@@ -113,12 +114,12 @@ export class Locator {
     private kinks(x: Point2, out: Foot[]): void {
         for (const j of this.joins) {
             const dx = j.p[0] - x[0], dy = j.p[1] - x[1];
-            const gIn = dx * Math.cos(j.inHeading) + dy * Math.sin(j.inHeading);
-            const gOut = dx * Math.cos(j.outHeading) + dy * Math.sin(j.outHeading);
+            const gIn = dx * libm.cos(j.inHeading) + dy * libm.sin(j.inHeading);
+            const gOut = dx * libm.cos(j.outHeading) + dy * libm.sin(j.outHeading);
             if (!(gIn < 0 && gOut > 0)) continue;
             if (out.some((h) => Math.abs(h.distanceAlong - j.d) <= RESOLUTION_REL * Math.max(1, this.total))) continue;
             // Signed across: + left of the heading arriving.
-            const across = -(-dx * Math.sin(j.inHeading) + dy * Math.cos(j.inHeading));
+            const across = -(-dx * libm.sin(j.inHeading) + dy * libm.cos(j.inHeading));
             out.push({ distanceAlong: j.d, offset: Math.sign(across) * Math.sqrt(dx * dx + dy * dy), foot: j.p });
         }
     }

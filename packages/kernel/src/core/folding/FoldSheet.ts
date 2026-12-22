@@ -23,6 +23,7 @@ import type { CreaseMark } from './CreaseMark';
 import type { FaceRecord, KernelQuery } from '../half-edge/KernelQuery';
 import { FOLD_PANEL_FLAT_REL, FOLD_SCALE_FLOOR } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * The sign of a mountain's fold angle (see {@link FoldCrease.out}).
@@ -567,5 +568,5 @@ function foldAngleOf(positions: Float64Array, normals: Float64Array, out: number
     const ox = normals[out * 3], oy = normals[out * 3 + 1], oz = normals[out * 3 + 2];
     const ix = normals[inn * 3], iy = normals[inn * 3 + 1], iz = normals[inn * 3 + 2];
     const cx = oy * iz - oz * iy, cy = oz * ix - ox * iz, cz = ox * iy - oy * ix;
-    return Math.atan2(ax * cx + ay * cy + az * cz, ox * ix + oy * iy + oz * iz);
+    return libm.atan2(ax * cx + ay * cy + az * cz, ox * ix + oy * iy + oz * iz);
 }

@@ -13,6 +13,7 @@ import { revolveOpenProfile, revolveProfileFaceted } from './Revolve';
 import { exactRevolutionWalls, revolveStations, splitFaceProfile } from './RevolveExact';
 import { splitProfileSegments, type ProfileSegment } from './RevolvePatch';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
+import * as libm from '../math/fdlibm';
 
 /**
  * The solid, in meters: a circle of `radius` whose center is `ring` from
@@ -59,7 +60,7 @@ function revolveInto(mesh: HalfEdgeMesh, s: RevolvedShellSpec, reverse: boolean)
     // The circle as four quarter arcs, a face of them, revolved.
     const sign = reverse ? -1 : 1;
     const angles = [0, 1, 2, 3].map((k) => sign * k * QUARTER);
-    const points = angles.map((t) => at(s.ring + s.radius * Math.cos(t), s.radius * Math.sin(t)));
+    const points = angles.map((t) => at(s.ring + s.radius * libm.cos(t), s.radius * libm.sin(t)));
     const verts = [mesh.addVertex(points[0].clone())];
     for (let i = 1; i < points.length; i++) verts.push(mesh.makeEdgeVertex(verts[i - 1], points[i].clone()).vertex);
     const face = mesh.makeFaceEdge(verts[3], verts[0]).face;

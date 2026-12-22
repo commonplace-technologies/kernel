@@ -28,6 +28,7 @@ import { goreSplit, splitToTolerance, type FlatStrain, type FlatTolerance, type 
 import { shoelaceArea as signedArea } from '../math/PlanarPolygon';
 import { isRefusal, refuse, type FabricationRefusal } from './FabricationRefusal';
 import { say, sentences } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * Options of {@link faceCutReport}: the caller's choices.
@@ -134,7 +135,7 @@ function perimeter(loop: readonly Vector2[]): number {
 
 /** The extent of `loop` along the direction at `angle` and across it. */
 function extent(loop: readonly Vector2[], angle: number): { along: number; across: number } {
-    const c = Math.cos(angle), s = Math.sin(angle);
+    const c = libm.cos(angle), s = libm.sin(angle);
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
     for (const p of loop) {
         const a = p.x * c + p.y * s, b = -p.x * s + p.y * c;
@@ -283,7 +284,7 @@ function grainInOutline(outline: readonly Vector2[], kind: CutPiece['kind'], gra
     const length = kind === 'gore'
         ? pm.clone().sub(p0).add(qm).sub(q0)
         : q0.clone().sub(p0).add(qm).sub(pm);
-    const base = Math.atan2(length.y, length.x);
+    const base = libm.atan2(length.y, length.x);
     if (grain === 'length') return base;
     if (grain === 'width') return base + Math.PI / 2;
     return base + grain.angle;

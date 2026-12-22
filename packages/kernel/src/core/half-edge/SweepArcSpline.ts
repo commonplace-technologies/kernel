@@ -32,6 +32,7 @@ import type { HalfEdge } from './HalfEdgeMesh';
 import { railDerivative, railPoint, type RailCurveValue } from '../math/RailPairEval';
 import { nearestPointOnArc, pointOnArc } from '../math/ArcMath';
 import { UNIT_ZERO } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 /**
  * One piece of a path as the tight-turn sweep follows it: a straight run
@@ -67,7 +68,7 @@ function arcFrom(p: Vector3, t: Vector3, q: Vector3, tol: number): ArcCurve | nu
     return {
         type: 'arc', center, normal: n, radius: r,
         refAxis: p.clone().sub(center).normalize(),
-        startAngle: 0, sweepAngle: 2 * Math.acos(cosHalf),
+        startAngle: 0, sweepAngle: 2 * libm.acos(cosHalf),
     };
 }
 

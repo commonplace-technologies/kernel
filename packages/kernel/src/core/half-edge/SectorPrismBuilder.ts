@@ -29,6 +29,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import './CurvedSurfaceBuilders';
 import { faceOnWireLoop } from './WireLoopFace';
+import * as libm from '../math/fdlibm';
 
 /**
  * A swept sector: the region the segment `center → rim` covers as it
@@ -76,8 +77,8 @@ export function sectorArcPoint(sector: BaseSector, t: number): Vector3 {
     const u = sector.rim.clone().sub(sector.center);
     const v = new Vector3().crossVectors(sector.normal, u);
     return sector.center.clone()
-        .addScaledVector(u, Math.cos(t))
-        .addScaledVector(v, Math.sin(t));
+        .addScaledVector(u, libm.cos(t))
+        .addScaledVector(v, libm.sin(t));
 }
 
 /**
@@ -214,18 +215,18 @@ export function insetSector(sector: BaseSector, inset: number): { sector: BaseSe
     const rho = sectorRadius(sector) - inset;
     const half = sector.sweep / 2;
     // The straight sides meet `inset / sin(half)` from the center: inside the inner arc, or no room.
-    if (!(rho > 0) || !(inset / Math.sin(half) < rho * (1 - FULL_TURN_TOLERANCE))) return null;
+    if (!(rho > 0) || !(inset / libm.sin(half) < rho * (1 - FULL_TURN_TOLERANCE))) return null;
     const n = sector.normal.clone().normalize();
     const u = sector.rim.clone().sub(sector.center).normalize();
     const v = new Vector3().crossVectors(n, u);
-    const start = Math.asin(inset / rho);
+    const start = libm.asin(inset / rho);
     const sweep = sector.sweep - 2 * start;
     if (!(sweep > FULL_TURN_TOLERANCE)) return null;
     const rim = sector.center.clone()
-        .addScaledVector(u, rho * Math.cos(start))
-        .addScaledVector(v, rho * Math.sin(start));
+        .addScaledVector(u, rho * libm.cos(start))
+        .addScaledVector(v, rho * libm.sin(start));
     const apex = sector.center.clone()
-        .addScaledVector(u, inset / Math.tan(half))
+        .addScaledVector(u, inset / libm.tan(half))
         .addScaledVector(v, inset);
     return { sector: { center: sector.center.clone(), rim, normal: n, sweep }, apex };
 }

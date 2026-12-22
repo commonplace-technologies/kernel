@@ -13,6 +13,7 @@ import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { boxCoincidenceTolerance, boxLinearTolerance } from '../math/ScaleRelativeTolerance';
 import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
 import { joinFoldsBack } from '../half-edge/FoldedBackLoop';
+import * as libm from '../math/fdlibm';
 
 /**
  * Sag budget for coplanar-face fusion.
@@ -217,7 +218,7 @@ function foldsOver(e: HalfEdge, n1: Vector3, n2: Vector3): boolean {
     const at = (v: Vertex, next: Vertex, prev: Vertex): number => {
         u.subVectors(next.position, v.position);
         w.subVectors(prev.position, v.position);
-        const a = Math.atan2(n.dot(new Vector3().crossVectors(u, w)), u.dot(w));
+        const a = libm.atan2(n.dot(new Vector3().crossVectors(u, w)), u.dot(w));
         return a < 0 ? a + 2 * Math.PI : a;
     };
     const a = t.vertex, b = e.vertex;

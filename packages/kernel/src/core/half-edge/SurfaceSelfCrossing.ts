@@ -9,6 +9,7 @@ import earcut from 'earcut';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * Two flat faces of one shell overlapping in one plane, or coincident
@@ -85,7 +86,7 @@ export function surfaceCrossesItself(P: Float64Array, band: number): boolean {
         if (id === undefined) corner.set(key, (id = corner.size));
         ids[3 * i + c] = id;
     }
-    const cellsPerAxis = Math.max(1, Math.min(64, Math.round(Math.cbrt(n))));
+    const cellsPerAxis = Math.max(1, Math.min(64, Math.round(libm.cbrt(n))));
     const size = [0, 1, 2].map((k) => Math.max(hi[k] - lo[k], band) / cellsPerAxis);
     const cell = (x: number, k: number) => Math.min(cellsPerAxis - 1, Math.max(0, Math.floor((x - lo[k]) / size[k])));
     const grid = new Map<number, number[]>();

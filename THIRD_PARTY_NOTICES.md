@@ -46,6 +46,21 @@ come from are in [REFERENCES.md](REFERENCES.md).
   > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
   > THE SOFTWARE.
 
+- **fdlibm**, Sun Microsystems, version 5.3, with the FreeBSD project's
+  later revisions of the sine and cosine kernels and the cube root.
+  `packages/kernel/src/core/math/fdlibm.ts` and
+  `packages/kernel/src/core/math/fdlibmExpLog.ts` are a TypeScript port,
+  so that sine, cosine, arctangent and the rest give the same bits in
+  every JavaScript engine. `log2` is not fdlibm's: it is built on the
+  ported `log`. Its notice:
+
+  > Copyright (C) 1993-2004 by Sun Microsystems, Inc. All rights reserved.
+  >
+  > Developed at SunSoft, a Sun Microsystems, Inc. business.
+  > Permission to use, copy, modify, and distribute this
+  > software is freely granted, provided that this notice
+  > is preserved.
+
 No other file is a port of third-party code. Where a textbook or paper also
 printed a code listing, the kernel's code was written from the mathematics.
 

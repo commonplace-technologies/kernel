@@ -27,6 +27,7 @@ import { leastMove, reindex, type Constraint } from '../half-edge/AliasSnap';
 import { aliasHoldRatio } from '../half-edge/CarrierAliases';
 import { carrierBand } from '../half-edge/CarrierSync';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
+import * as libm from '../math/fdlibm';
 
 /**
  * Put the flat faces lying in the planes of the cutter's sides on them,
@@ -39,7 +40,7 @@ export function snapWallsToCutterSides(host: HalfEdgeMesh, face: Face, nn: Vecto
     const outline = host.getFaceHalfEdges(face, 'outer');
     if (outline.length < 3 || outline.some((h) => h.curve && h.curve.type !== 'line')) return null;
     const band = carrierBand(host) * aliasHoldRatio();
-    const fold = Math.sin(getPlanarityRel());
+    const fold = libm.sin(getPlanarityRel());
     // Each edge's side; edges in one line share it.
     const sides: (Constraint | null)[] = [];
     for (const h of outline) {

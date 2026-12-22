@@ -22,6 +22,7 @@
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { FOLD_CHECK_DEGREES, FOLD_FILE_PLACE_REL, FOLD_FILE_STATE_REL } from '@commonplace-technologies/kernel/step-support';
 import type { FoldDocument, FoldFrame } from './FoldFile';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * Frame `k` of a document (0 the key frame) with what it inherits filled
@@ -143,7 +144,7 @@ export function anglesFromCoords(
         const nl = normals[left], nr = normals[right];
         // A positive turn about the left face's side a → b takes the right
         // face behind the left one: a mountain, negative in FOLD.
-        let degrees = -(Math.atan2(dot(cross(nl, nr), e), dot(nl, nr)) * 180) / Math.PI;
+        let degrees = -(libm.atan2(dot(cross(nl, nr), e), dot(nl, nr)) * 180) / Math.PI;
         if (180 - Math.abs(degrees) < FOLD_CHECK_DEGREES) {
             const tag = typeof assignment[i] === 'string' ? (assignment[i] as string).toUpperCase() : '';
             if (tag === 'V') degrees = 180;
@@ -226,9 +227,9 @@ export function developFaces(coords: readonly (readonly number[])[], faces: read
             const ga = faces[g].indexOf(a), gb = faces[g].indexOf(b);
             const pa = placed[a]!, pb = placed[b]!;
             // The rotation and shift taking g's side a, b onto where a, b lie.
-            const from = Math.atan2(pts[gb][1] - pts[ga][1], pts[gb][0] - pts[ga][0]);
-            const to = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]);
-            const c = Math.cos(to - from), s = Math.sin(to - from);
+            const from = libm.atan2(pts[gb][1] - pts[ga][1], pts[gb][0] - pts[ga][0]);
+            const to = libm.atan2(pb[1] - pa[1], pb[0] - pa[0]);
+            const c = libm.cos(to - from), s = libm.sin(to - from);
             for (let j = 0; j < faces[g].length; j++) {
                 const dx = pts[j][0] - pts[ga][0], dy = pts[j][1] - pts[ga][1];
                 const p = [pa[0] + c * dx - s * dy, pa[1] + s * dx + c * dy];

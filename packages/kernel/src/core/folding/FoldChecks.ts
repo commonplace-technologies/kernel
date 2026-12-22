@@ -30,6 +30,7 @@ import { FOLD_CHECK_DEGREES, FOLD_STEP_ANGLE } from '../math/tolerances/folding'
 import { RigidFoldSolver } from './RigidFoldSolver';
 import { LAYER_CHECK_MAX_PANELS, layerOrder } from './LayerOrder';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * What a check found at one interior vertex.
@@ -71,7 +72,7 @@ export function sectorAngles(sheet: FoldSheet, k: number): number[] {
         // The ring turns clockwise seen from the front (a face's loop runs
         // counter-clockwise), so the sector runs from a to b about −n.
         const cx = b[1] * a[2] - b[2] * a[1], cy = b[2] * a[0] - b[0] * a[2], cz = b[0] * a[1] - b[1] * a[0];
-        let t = Math.atan2(n[0] * cx + n[1] * cy + n[2] * cz, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+        let t = libm.atan2(n[0] * cx + n[1] * cy + n[2] * cz, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
         if (t <= 0) t += 2 * Math.PI;
         return (t * 180) / Math.PI;
     });

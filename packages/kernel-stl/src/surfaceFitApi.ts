@@ -11,6 +11,7 @@ import { signedDistance, type FitSurface } from './stlSurface';
 import { cross, dist, len, perpendicular, scale, sub, unit, type V3 } from './stlMath';
 import type { SurfaceDef } from '@commonplace-technologies/kernel/step-support';
 import type { Vec3Like } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A surface `fitSurface` fits: a plane, cylinder, cone, sphere or torus,
@@ -158,7 +159,7 @@ function readsTaper(s: Extract<FitSurface, { type: 'cone' }>, points: readonly V
         const h = (p[0] - s.apex[0]) * s.axis[0] + (p[1] - s.apex[1]) * s.axis[1] + (p[2] - s.apex[2]) * s.axis[2];
         lo = Math.min(lo, h); hi = Math.max(hi, h);
     }
-    return (hi - lo) * Math.tan(s.semiAngle) > rms;
+    return (hi - lo) * libm.tan(s.semiAngle) > rms;
 }
 
 /**

@@ -11,6 +11,7 @@
 import type { PageDrawing, PageFill, PageLine, PagePen, PageText, PaperLayer } from './PaperCraft';
 import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
 import { pageCurveCubics, svgPathData } from './PageCurveDraw';
+import * as libm from '../math/fdlibm';
 
 /** SVG/PDF dash pattern and weight per layer (millimeters). */
 const STYLE: Record<PaperLayer, { width: number; dash: readonly number[]; gray: number }> = {
@@ -281,7 +282,7 @@ function pageStream(page: PageDrawing): string {
     for (const t of page.texts) {
         const bold = t.kind === 'part';
         const size = t.size * k;
-        const turn = t.degrees / 180 * Math.PI, c = Math.cos(turn), sn = Math.sin(turn);
+        const turn = t.degrees / 180 * Math.PI, c = libm.cos(turn), sn = libm.sin(turn);
         // Center the text on its point: back by half its width along the
         // baseline, and down by a third of its size.
         const w = textWidth(t.text, size, bold);

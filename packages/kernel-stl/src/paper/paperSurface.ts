@@ -23,6 +23,7 @@ import { len, cross, dot, scale, solveDense, sub, symmetricEigen, unit, type V3 
 import { minimaxFit } from '../stlMinimax';
 import { subsample } from '../stlFit';
 import type { FitSurface } from '../stlSurface';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type Developable =
@@ -72,7 +73,7 @@ export function projectTo(s: Developable, p: V3): V3 {
     const rh: V3 = rl > UNIT_ZERO ? [r[0] / rl, r[1] / rl, r[2] / rl] : unit(cross(s.axis, t));
     if (s.kind === 'cylinder') return [base[0] + h * s.axis[0] + s.radius * rh[0], base[1] + h * s.axis[1] + s.radius * rh[1], base[2] + h * s.axis[2] + s.radius * rh[2]];
     // The generator through p's angle, and p's foot on it.
-    const sa = Math.sin(s.halfAngle), ca = Math.cos(s.halfAngle);
+    const sa = libm.sin(s.halfAngle), ca = libm.cos(s.halfAngle);
     const g: V3 = [ca * s.axis[0] + sa * rh[0], ca * s.axis[1] + sa * rh[1], ca * s.axis[2] + sa * rh[2]];
     const d = Math.max(0, dot(q, g));
     return [base[0] + d * g[0], base[1] + d * g[1], base[2] + d * g[2]];
@@ -91,7 +92,7 @@ export function distanceTo(s: Developable, p: V3): number {
     }
     const q = sub(p, s.apex), h = dot(q, s.axis);
     const rho = hypot3(q[0] - h * s.axis[0], q[1] - h * s.axis[1], q[2] - h * s.axis[2]);
-    const ca = Math.cos(s.halfAngle), sa = Math.sin(s.halfAngle);
+    const ca = libm.cos(s.halfAngle), sa = libm.sin(s.halfAngle);
     // The cone is the ray at the half angle from the apex, turned about the axis.
     return h * ca + rho * sa >= 0 ? Math.abs(rho * ca - h * sa) : hypot2(h, rho);
 }
@@ -109,7 +110,7 @@ export function normalAt(s: Developable, p: V3): V3 {
     if (rl === 0) return s.axis;
     const rh: V3 = [r[0] / rl, r[1] / rl, r[2] / rl];
     if (s.kind === 'cylinder') return rh;
-    const ca = Math.cos(s.halfAngle), sa = Math.sin(s.halfAngle);
+    const ca = libm.cos(s.halfAngle), sa = libm.sin(s.halfAngle);
     return [ca * rh[0] - sa * s.axis[0], ca * rh[1] - sa * s.axis[1], ca * rh[2] - sa * s.axis[2]];
 }
 
@@ -187,7 +188,7 @@ function coneAbout(pt: Patch, axis0: V3, apex: V3): Developable | null {
     let ang = 0, w = 0;
     for (const p of pt.points) {
         const q = sub(p, apex), h = dot(q, axis), d = hypot3(q[0], q[1], q[2]);
-        ang += d * Math.atan2(hypot3(q[0] - h * axis[0], q[1] - h * axis[1], q[2] - h * axis[2]), h);
+        ang += d * libm.atan2(hypot3(q[0] - h * axis[0], q[1] - h * axis[1], q[2] - h * axis[2]), h);
         w += d;
     }
     const halfAngle = ang / w;
@@ -219,11 +220,11 @@ function fitCones(pt: Patch): Developable[] {
 function refineCone(pt: Patch, start: Developable & { kind: 'cone' }, steps = 8): Developable {
     const pts = pt.points.length > 400 ? Array.from({ length: 400 }, (_, i) => pt.points[Math.floor((i * pt.points.length) / 400)]) : pt.points;
     const toCone = (x: number[]): Developable & { kind: 'cone' } => {
-        const st = Math.sin(x[3]);
-        return { kind: 'cone', apex: [x[0], x[1], x[2]], axis: [st * Math.cos(x[4]), st * Math.sin(x[4]), Math.cos(x[3])], halfAngle: x[5] };
+        const st = libm.sin(x[3]);
+        return { kind: 'cone', apex: [x[0], x[1], x[2]], axis: [st * libm.cos(x[4]), st * libm.sin(x[4]), libm.cos(x[3])], halfAngle: x[5] };
     };
     const res = (x: number[]): number[] => {
-        const c = toCone(x), ca = Math.cos(c.halfAngle), sa = Math.sin(c.halfAngle);
+        const c = toCone(x), ca = libm.cos(c.halfAngle), sa = libm.sin(c.halfAngle);
         return pts.map((p) => {
             const q = sub(p, c.apex), h = dot(q, c.axis);
             const rho = hypot3(q[0] - h * c.axis[0], q[1] - h * c.axis[1], q[2] - h * c.axis[2]);
@@ -231,7 +232,7 @@ function refineCone(pt: Patch, start: Developable & { kind: 'cone' }, steps = 8)
         });
     };
     const a = start.axis;
-    let x = [...start.apex, Math.acos(Math.max(-1, Math.min(1, a[2]))), Math.atan2(a[1], a[0]), start.halfAngle];
+    let x = [...start.apex, libm.acos(Math.max(-1, Math.min(1, a[2]))), libm.atan2(a[1], a[0]), start.halfAngle];
     let r = res(x), cost = r.reduce((s, v) => s + v * v, 0);
     let lambda = 0.001; // the damping a Levenberg–Marquardt run starts from (Marquardt, 1963), not a tolerance
     const size = Math.max(RESOLUTION_REL, ...pts.map((p) => len(sub(p, start.apex))));
@@ -299,7 +300,7 @@ export function tighten(s: Developable, points: V3[]): Fit {
  */
 function aroundApex(s: Developable, pts: V3[]): boolean {
     if (s.kind !== 'cone') return false;
-    const ca = Math.cos(s.halfAngle), sa = Math.sin(s.halfAngle);
+    const ca = libm.cos(s.halfAngle), sa = libm.sin(s.halfAngle);
     let near = Infinity, far = 0;
     for (const p of pts) {
         const q = sub(p, s.apex), h = dot(q, s.axis), d = hypot3(q[0], q[1], q[2]);
@@ -373,9 +374,9 @@ function flatBent(pt: Patch, target: number | undefined): Developable[] {
     const low: V3 = [mid[0] - (bend / 2) * n[0], mid[1] - (bend / 2) * n[1], mid[2] - (bend / 2) * n[2]];
     const cylinder: Developable = { kind: 'cylinder', axis: u, center: [low[0] + R * n[0], low[1] + R * n[1], low[2] + R * n[2]], radius: R };
     // The cone's radius of curvature across its generator at g from the apex is g tan(half angle): R at the patch's near end.
-    const halfAngle = FLAT_CONE_HALF_ANGLE, D = along + R / Math.tan(halfAngle);
+    const halfAngle = FLAT_CONE_HALF_ANGLE, D = along + R / libm.tan(halfAngle);
     const apex: V3 = [low[0] - D * u[0], low[1] - D * u[1], low[2] - D * u[2]];
-    const axis = unit([Math.cos(halfAngle) * u[0] + Math.sin(halfAngle) * n[0], Math.cos(halfAngle) * u[1] + Math.sin(halfAngle) * n[1], Math.cos(halfAngle) * u[2] + Math.sin(halfAngle) * n[2]]);
+    const axis = unit([libm.cos(halfAngle) * u[0] + libm.sin(halfAngle) * n[0], libm.cos(halfAngle) * u[1] + libm.sin(halfAngle) * n[1], libm.cos(halfAngle) * u[2] + libm.sin(halfAngle) * n[2]]);
     return [cylinder, { kind: 'cone', axis, apex, halfAngle }];
 }
 
