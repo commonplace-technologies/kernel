@@ -47,6 +47,7 @@ import { faceFillTriangles } from './FaceFillTriangles';
 import { edgeOf } from './RadialRingCore';
 import { toleranceContext } from '../ToleranceContext';
 import { ringNext } from './VertexRing';
+import * as libm from '../math/fdlibm';
 
 /** The most half-edges one vertex ring walk reads (a corrupt ring stops here). */
 const RING_WALK_CAP = 1 << 16;
@@ -192,7 +193,7 @@ function lineAliases(t: CarrierTable, id: string, band: number): Map<string, 1 |
     if (!l || l.ghost) return out;
     const hosts = planeAliases(t, l.host);
     const p = new Vector3(...l.point), d = new Vector3(...l.direction);
-    const cos = Math.cos(toleranceContext.angular);
+    const cos = libm.cos(toleranceContext.angular);
     for (const c of t.carriers.values()) {
         if (c.kind !== 'line' || c.ghost || c.id === id || !hosts.has(c.host)) continue;
         const e = new Vector3(...c.direction);

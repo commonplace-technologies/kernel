@@ -23,6 +23,7 @@ import type { IfcTurned } from './ifcCsg';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, unit, type V3 } from './ifcModel';
 import type { AreaSweep, PathPiece3, SweptDisk } from './ifcSweptDisk';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What {@link buildSweptDisks} made: one mesh holding every disk built,
@@ -155,7 +156,7 @@ function kinksOf(path: readonly PathPiece3[]): number[] {
         // The path sweep miters a corner between two straight pieces itself.
         if (!prev.arc && !path[k].arc) continue;
         const before = tangents(prev)[1], after = tangents(path[k])[0];
-        if (Math.acos(Math.min(1, Math.max(-1, dot(before, after)))) > ANGULAR_RESOLUTION) out.push(k);
+        if (libm.acos(Math.min(1, Math.max(-1, dot(before, after)))) > ANGULAR_RESOLUTION) out.push(k);
     }
     return out;
 }
@@ -195,11 +196,11 @@ async function sweepMitered(radius: number, path: readonly PathPiece3[], kinks: 
     const miter = joints.map((i) => {
         const a = runs[i], b = runs[(i + 1) % runs.length];
         const ta = tangents(a[a.length - 1])[1], tb = tangents(b[0])[0];
-        const turn = Math.acos(Math.min(1, Math.max(-1, dot(ta, tb))));
+        const turn = libm.acos(Math.min(1, Math.max(-1, dot(ta, tb))));
         if (Math.PI - turn < ANGULAR_RESOLUTION) return null;
         const n = unit([ta[0] + tb[0], ta[1] + tb[1], ta[2] + tb[2]]);
         // How far each bar must run on past the corner to reach the plane at its far side, with room to spare.
-        const reach = radius * Math.tan(turn / 2) * 1.5 + radius * 0.5;
+        const reach = radius * libm.tan(turn / 2) * 1.5 + radius * 0.5;
         return { at: a[a.length - 1].to, ta, tb, n, reach, after: i };
     });
     if (miter.some((m) => m === null)) return 'the directrix turns straight back on itself at a corner';
@@ -263,7 +264,7 @@ async function halfSpaceBox(at: V3, n: V3, size: number): Promise<HalfEdgeMesh |
 
 /** `v` turned by `t` about the unit `n` (Rodrigues' rotation formula). */
 function turned(v: V3, n: V3, t: number): V3 {
-    const c = Math.cos(t), s = Math.sin(t), d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
+    const c = libm.cos(t), s = libm.sin(t), d = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];
     const x = cross(n, v);
     return [v[0] * c + x[0] * s + n[0] * d * (1 - c), v[1] * c + x[1] * s + n[1] * d * (1 - c), v[2] * c + x[2] * s + n[2] * d * (1 - c)];
 }
@@ -397,7 +398,7 @@ async function sweepLoopAlong(loop: readonly PathPiece3[], path: PathPiece3[]): 
 function turnTo(center: V3, normal: V3, from: V3, to: V3): number {
     const r0: V3 = [from[0] - center[0], from[1] - center[1], from[2] - center[2]];
     const r1: V3 = [to[0] - center[0], to[1] - center[1], to[2] - center[2]];
-    const a = Math.atan2(dot(cross(r0, r1), normal), dot(r0, r1));
+    const a = libm.atan2(dot(cross(r0, r1), normal), dot(r0, r1));
     return a < 0 ? a + 2 * Math.PI : a;
 }
 
@@ -415,7 +416,7 @@ function carried(loop: readonly PathPiece3[], path: readonly PathPiece3[], at: P
     for (const p of path) {
         const [ts, te] = tangents(p);
         const ax = cross(prev, ts), sin = hypot3(ax[0], ax[1], ax[2]);
-        if (sin > ANGULAR_RESOLUTION) { const k = unit(ax), ang = Math.atan2(sin, dot(prev, ts)); move(about(p.from, k, ang), (n) => turned(n, k, ang)); }
+        if (sin > ANGULAR_RESOLUTION) { const k = unit(ax), ang = libm.atan2(sin, dot(prev, ts)); move(about(p.from, k, ang), (n) => turned(n, k, ang)); }
         const same = (a: V3, b: V3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
         if (same(p.from, at.from)) return [...pts];
         // Within this piece: the half that starts inside it.

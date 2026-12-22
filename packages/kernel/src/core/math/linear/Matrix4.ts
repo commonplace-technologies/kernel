@@ -7,6 +7,7 @@ import type { EulerLike, Matrix4Tuple, QuaternionLike, QuaternionTarget, Vector3
 import type { Matrix3 } from './Matrix3';
 import { WebGLCoordinateSystem, WebGPUCoordinateSystem, type CoordinateSystem } from './scalar';
 import { Vector3 } from './Vector3';
+import * as libm from '../fdlibm';
 /**
  * Represents a 4x4 matrix.
  *
@@ -243,9 +244,9 @@ export class Matrix4 {
     makeRotationFromEuler(euler: EulerLike): this {
         const te = this.elements;
         const x = euler.x, y = euler.y, z = euler.z;
-        const a = Math.cos(x), b = Math.sin(x);
-        const c = Math.cos(y), d = Math.sin(y);
-        const e = Math.cos(z), f = Math.sin(z);
+        const a = libm.cos(x), b = libm.sin(x);
+        const c = libm.cos(y), d = libm.sin(y);
+        const e = libm.cos(z), f = libm.sin(z);
         if (euler.order === 'XYZ') {
             const ae = a * e, af = a * f, be = b * e, bf = b * f;
             te[0] = c * e;
@@ -648,7 +649,7 @@ export class Matrix4 {
      * @return A reference to this matrix.
      */
     makeRotationX(theta: number): this {
-        const c = Math.cos(theta), s = Math.sin(theta);
+        const c = libm.cos(theta), s = libm.sin(theta);
         this.set(1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0, 0, 0, 0, 1);
         return this;
     }
@@ -660,7 +661,7 @@ export class Matrix4 {
      * @return A reference to this matrix.
      */
     makeRotationY(theta: number): this {
-        const c = Math.cos(theta), s = Math.sin(theta);
+        const c = libm.cos(theta), s = libm.sin(theta);
         this.set(c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0, 0, 0, 0, 1);
         return this;
     }
@@ -672,7 +673,7 @@ export class Matrix4 {
      * @return A reference to this matrix.
      */
     makeRotationZ(theta: number): this {
-        const c = Math.cos(theta), s = Math.sin(theta);
+        const c = libm.cos(theta), s = libm.sin(theta);
         this.set(c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
         return this;
     }
@@ -689,8 +690,8 @@ export class Matrix4 {
      */
     makeRotationAxis(axis: Vector3, angle: number): this {
         // Based on http://www.gamedev.net/reference/articles/article1199.asp
-        const c = Math.cos(angle);
-        const s = Math.sin(angle);
+        const c = libm.cos(angle);
+        const s = libm.sin(angle);
         const t = 1 - c;
         const x = axis.x, y = axis.y, z = axis.z;
         const tx = t * x, ty = t * y;

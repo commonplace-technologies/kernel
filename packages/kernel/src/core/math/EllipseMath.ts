@@ -28,6 +28,7 @@ import { FLOAT64_EPSILON } from './tolerances/basis';
 import { ELLIPSE_LENGTH_REL, ELLIPSE_SKEW_SIN } from './tolerances/math';
 import { boundedSegments } from './curveBudget';
 import { hypot2, hypot3 } from './hypot';
+import * as libm from './fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 
@@ -47,7 +48,7 @@ export function ellipseAngle(e: EllipseCurve, t: number): number {
  */
 export function pointOnEllipse(e: EllipseCurve, t: number): Vector3 {
     const th = ellipseAngle(e, t);
-    return e.center.clone().addScaledVector(e.axisU, Math.cos(th)).addScaledVector(e.axisV, Math.sin(th));
+    return e.center.clone().addScaledVector(e.axisU, libm.cos(th)).addScaledVector(e.axisV, libm.sin(th));
 }
 
 /**
@@ -55,7 +56,7 @@ export function pointOnEllipse(e: EllipseCurve, t: number): Vector3 {
  * @internal
  */
 export function pointOnEllipseAtAngle(e: EllipseCurve, th: number): Vector3 {
-    return e.center.clone().addScaledVector(e.axisU, Math.cos(th)).addScaledVector(e.axisV, Math.sin(th));
+    return e.center.clone().addScaledVector(e.axisU, libm.cos(th)).addScaledVector(e.axisV, libm.sin(th));
 }
 
 /**
@@ -65,8 +66,8 @@ export function pointOnEllipseAtAngle(e: EllipseCurve, th: number): Vector3 {
 export function ellipseDerivative(e: EllipseCurve, t: number): Vector3 {
     const th = ellipseAngle(e, t);
     return new Vector3()
-        .addScaledVector(e.axisU, -Math.sin(th))
-        .addScaledVector(e.axisV, Math.cos(th))
+        .addScaledVector(e.axisU, -libm.sin(th))
+        .addScaledVector(e.axisV, libm.cos(th))
         .multiplyScalar(e.sweepAngle);
 }
 
@@ -131,8 +132,8 @@ export function ellipsePrincipalForm(e: Pick<EllipseCurve, 'axisU' | 'axisV'>): 
     const U = e.axisU, V = e.axisV;
     const p = U.lengthSq() - V.lengthSq();
     const q = 2 * U.dot(V);
-    let phi = p === 0 && q === 0 ? 0 : 0.5 * Math.atan2(q, p);
-    const c = Math.cos(phi), s = Math.sin(phi);
+    let phi = p === 0 && q === 0 ? 0 : 0.5 * libm.atan2(q, p);
+    const c = libm.cos(phi), s = libm.sin(phi);
     let major = U.clone().multiplyScalar(c).addScaledVector(V, s);
     let minor = U.clone().multiplyScalar(-s).addScaledVector(V, c);
     if (minor.lengthSq() > major.lengthSq()) {
@@ -303,7 +304,7 @@ export function ellipseCoordinates(e: EllipseCurve, p: Vector3): { x: number; y:
  */
 export function pointToEllipseAngle(e: EllipseCurve, p: Vector3): number {
     const c = ellipseCoordinates(e, p);
-    return c ? Math.atan2(c.y, c.x) : 0;
+    return c ? libm.atan2(c.y, c.x) : 0;
 }
 
 /**
@@ -363,7 +364,7 @@ export function reverseEllipse(e: EllipseCurve): EllipseCurve {
 export function ellipseSegmentCount(e: EllipseCurve, maxDeviation: number): number {
     const a = ellipseMajorRadius(e);
     if (!(a > 0) || maxDeviation >= a) return 1;
-    const thetaPerSeg = 2 * Math.acos(1 - maxDeviation / a);
+    const thetaPerSeg = 2 * libm.acos(1 - maxDeviation / a);
     // A deviation below a float's resolution of the radius makes the step
     // 0, and a stored sweep may be anything: either asked for unbounded points.
     return boundedSegments(Math.ceil(Math.abs(e.sweepAngle) / thetaPerSeg));
@@ -406,10 +407,10 @@ export function ellipseBoundingBox(e: EllipseCurve): { min: Vector3; max: Vector
     for (let i = 0; i < 3; i++) {
         const u = e.axisU.getComponent(i), v = e.axisV.getComponent(i);
         const c = e.center.getComponent(i);
-        const crit = Math.atan2(v, u);
+        const crit = libm.atan2(v, u);
         for (const th of [crit, crit + Math.PI]) {
             if (!full && !isAngleInArcSpan(th, e.startAngle, e.sweepAngle)) continue;
-            const val = c + Math.cos(th) * u + Math.sin(th) * v;
+            const val = c + libm.cos(th) * u + libm.sin(th) * v;
             if (val < min.getComponent(i)) min.setComponent(i, val);
             if (val > max.getComponent(i)) max.setComponent(i, val);
         }
@@ -438,8 +439,8 @@ export function ellipseSectorCentroid(e: EllipseCurve): Vector3 {
     const t0 = e.startAngle, t1 = e.startAngle + e.sweepAngle;
     if (e.sweepAngle === 0) return pointOnEllipse(e, 0);
     const k = 2 / (3 * (t1 - t0));
-    const x = k * (Math.sin(t1) - Math.sin(t0));
-    const y = k * (Math.cos(t0) - Math.cos(t1));
+    const x = k * (libm.sin(t1) - libm.sin(t0));
+    const y = k * (libm.cos(t0) - libm.cos(t1));
     return e.center.clone().addScaledVector(e.axisU, x).addScaledVector(e.axisV, y);
 }
 
@@ -471,7 +472,7 @@ export function intersectLineEllipse(
     const sSlack = len > 0 ? tolerance / len : 0;
     const keep = (s: number, x: number, y: number) => {
         if (s < -sSlack || s > 1 + sSlack) return;
-        const th = Math.atan2(y, x);
+        const th = libm.atan2(y, x);
         const full = Math.abs(e.sweepAngle) >= TWO_PI;
         if (!full && !isAngleInArcSpan(th, e.startAngle, e.sweepAngle)) return;
         const sc = Math.max(0, Math.min(1, s));
@@ -543,7 +544,7 @@ export function intersectPlaneEllipse(
     if (!(R > 0) || Math.abs(K) > R) {
         // No crossing; a touch within tolerance is one contact.
         if (R > 0 && Math.abs(Math.abs(K) - R) <= tolerance) {
-            const th = Math.atan2(B, A) + (K > 0 ? Math.PI : 0);
+            const th = libm.atan2(B, A) + (K > 0 ? Math.PI : 0);
             const full = Math.abs(e.sweepAngle) >= TWO_PI;
             return full || isAngleInArcSpan(th, e.startAngle, e.sweepAngle)
                 ? [angleToParameter(th, e.startAngle, e.sweepAngle)] : [];
@@ -551,8 +552,8 @@ export function intersectPlaneEllipse(
         return [];
     }
     // A cos θ + B sin θ = −K  ⇔  R cos(θ − α) = −K.
-    const alpha = Math.atan2(B, A);
-    const delta = Math.acos(Math.max(-1, Math.min(1, -K / R)));
+    const alpha = libm.atan2(B, A);
+    const delta = libm.acos(Math.max(-1, Math.min(1, -K / R)));
     const full = Math.abs(e.sweepAngle) >= TWO_PI;
     const ths = delta === 0 ? [alpha] : [alpha - delta, alpha + delta];
     return ths
@@ -572,8 +573,8 @@ export function ellipseTangentPointsFrom(e: EllipseCurve, p: Vector3): number[] 
     if (!c) return [];
     const r = hypot2(c.x, c.y);
     if (!(r > 1)) return [];
-    const base = Math.atan2(c.y, c.x);
-    const half = Math.acos(1 / r);
+    const base = libm.atan2(c.y, c.x);
+    const half = libm.acos(1 / r);
     const full = Math.abs(e.sweepAngle) >= TWO_PI;
     return [base - half, base + half]
         .filter((th) => full || isAngleInArcSpan(th, e.startAngle, e.sweepAngle))
@@ -617,7 +618,7 @@ export function nearestPointOnEllipse(e: EllipseCurve, p: Vector3): { point: Vec
         let t = seed.t;
         for (let k = 0; k < NEAREST_NEWTON; k++) {
             const th = ellipseAngle(e, t);
-            const cs = Math.cos(th), sn = Math.sin(th);
+            const cs = libm.cos(th), sn = libm.sin(th);
             // In θ: f = (P − p)·P_θ, f' = |P_θ|² + (P − p)·P_θθ, P_θθ = −(P − C).
             const Pt = new Vector3().addScaledVector(e.axisU, -sn).addScaledVector(e.axisV, cs);
             const Pr = new Vector3().addScaledVector(e.axisU, cs).addScaledVector(e.axisV, sn);
@@ -646,7 +647,7 @@ const GL5_X = [-0.906179845938664, -0.5384693101056831, 0, 0.5384693101056831, 0
 const GL5_W = [0.2369268850561891, 0.47862867049936647, 0.5688888888888889, 0.47862867049936647, 0.2369268850561891];
 
 function speedAt(e: EllipseCurve, th: number): number {
-    const c = Math.cos(th), s = Math.sin(th);
+    const c = libm.cos(th), s = libm.sin(th);
     const ux = -s * e.axisU.x + c * e.axisV.x;
     const uy = -s * e.axisU.y + c * e.axisV.y;
     const uz = -s * e.axisU.z + c * e.axisV.z;

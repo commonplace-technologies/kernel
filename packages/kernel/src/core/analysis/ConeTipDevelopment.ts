@@ -33,6 +33,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { vertexGlueGap } from '../half-edge/GluedSeam';
 import type { DevelopedFace } from './FaceDevelopment';
+import * as libm from '../math/fdlibm';
 
 /** Five-point Gauss–Legendre nodes and weights on [−1, 1]. */
 const GL_X = [0, -0.5384693101056831, 0.5384693101056831, -0.9061798459386640, 0.9061798459386640];
@@ -328,7 +329,7 @@ export function developConeTip(mesh: HalfEdgeMesh, face: Face, deviation: number
     const page = (u: number, turn = 0): Vector2 => {
         const rho = railPoint(rim, u).distanceTo(apex);
         const t = theta(u) + turn * thetaAt[PANELS];
-        return new Vector2(rho * Math.cos(t), rho * Math.sin(t));
+        return new Vector2(rho * libm.cos(t), rho * libm.sin(t));
     };
 
     // An outline of trims on the face's own cone and rulings to and from the

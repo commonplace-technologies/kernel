@@ -32,6 +32,7 @@ import { LINEAR_REL, PLANARITY_REL, scaleFor } from '../../math/ScaleRelativeTol
 import { ZERO_AREA_REL } from '../../half-edge/DegeneracyRules';
 import { FOLD_PATCH_AREA_REL } from '../../math/tolerances/io';
 import { hypot3 } from '../../math/hypot';
+import * as libm from '../../math/fdlibm';
 
 /** The soup arrays this pass reads and rewrites (`buildFromImportIR`'s `Soup`). */
 interface FoldSoup {
@@ -68,7 +69,7 @@ export function unfoldFlatPatches(s: FoldSoup, triangulate: Triangulate, planeTo
     if (triCount < 2) return 0;
     const n = P.length / 3;
     const rel = PLANARITY_REL;
-    const cosRel = Math.cos(rel);
+    const cosRel = libm.cos(rel);
 
     const normals = new Float64Array(triCount * 3);
     const areas = new Float64Array(triCount);
@@ -536,7 +537,7 @@ function zipFlatStrips(s: FoldSoup, planeTol: number, groups?: number[]): number
     };
     const byEdge = new Map<number, number>();
     for (let t = 0; t < count; t++) for (let k = 0; k < 3; k++) byEdge.set(T[t * 3 + k] * n + T[t * 3 + ((k + 1) % 3)], t);
-    const cosRel = Math.cos(PLANARITY_REL);
+    const cosRel = libm.cos(PLANARITY_REL);
     const folded = (t: number): boolean => {
         for (let k = 0; k < 3; k++) {
             const a = T[t * 3 + k], b = T[t * 3 + ((k + 1) % 3)], c = T[t * 3 + ((k + 2) % 3)];
@@ -648,7 +649,7 @@ function zipFlatStrips(s: FoldSoup, planeTol: number, groups?: number[]): number
 /** The folded pairs {@link mendFoldedEdges} reads: antiparallel within the planarity band across an edge, a far corner within `planeTol` of the other's plane. */
 function countFolds(s: FoldSoup, planeTol: number): number {
     const P = s.positions, n = P.length / 3, T = s.tris;
-    const cosRel = Math.cos(PLANARITY_REL);
+    const cosRel = libm.cos(PLANARITY_REL);
     const byEdge = new Map<number, number>();
     for (let t = 0; t < T.length / 3; t++) for (let k = 0; k < 3; k++) byEdge.set(T[t * 3 + k] * n + T[t * 3 + ((k + 1) % 3)], t);
     let folds = 0;
@@ -671,7 +672,7 @@ function countFolds(s: FoldSoup, planeTol: number): number {
 
 function mendFoldedEdgesWith(s: FoldSoup, planeTol: number, group: ArrayLike<number> | undefined, bornMax: number): number {
     const P = s.positions, n = P.length / 3;
-    const cosRel = Math.cos(PLANARITY_REL);
+    const cosRel = libm.cos(PLANARITY_REL);
     let linear = -1;
     const linearTol = () => {
         if (linear < 0) {

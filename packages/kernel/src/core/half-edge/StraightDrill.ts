@@ -17,6 +17,7 @@
  */
 import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
+import * as libm from '../math/fdlibm';
 
 /**
  * `cos 80°`: the graph-condition bound on how far the wall's normal may
@@ -25,7 +26,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
  * chord it.
  * @internal
  */
-export const GRAPH_CONDITION_COS = Math.cos((80 * Math.PI) / 180);
+export const GRAPH_CONDITION_COS = libm.cos((80 * Math.PI) / 180);
 
 /**
  * The turn (degrees) the graph condition reports for a worst dot product
@@ -33,7 +34,7 @@ export const GRAPH_CONDITION_COS = Math.cos((80 * Math.PI) / 180);
  * @internal
  */
 export function graphConditionTurnDegrees(worstDot: number): number {
-    return (Math.acos(Math.max(-1, Math.min(1, worstDot))) * 180) / Math.PI;
+    return (libm.acos(Math.max(-1, Math.min(1, worstDot))) * 180) / Math.PI;
 }
 
 /**

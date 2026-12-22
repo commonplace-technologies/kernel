@@ -56,6 +56,7 @@ import type { CircularRailPair } from '../math/RailPairCircular';
 import { RULING_PARALLEL_SIN_SQ, STRIP_COLLAPSE_REL } from '../math/tolerances/other';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * Default sample count for unfolding. Higher = more accurate boundary
@@ -214,7 +215,7 @@ function unfoldCircular(c: CircularRailPair, N: number): UnfoldResult | null {
             a = new Vector2(u * lenA, 0);
             b = new Vector2(u * lenA, slant);
         } else {
-            const cos = Math.cos(u * sector), sin = Math.sin(u * sector);
+            const cos = libm.cos(u * sector), sin = libm.sin(u * sector);
             a = new Vector2(RA * cos, RA * sin);
             b = new Vector2(RB * cos, RB * sin);
         }
@@ -359,8 +360,8 @@ function unfoldConical(face: Face, N: number): UnfoldResult | null {
 
     for (let i = 0; i < N; i++) {
         const angle = (cumulativeLen[i] / totalLenA) * sectorAngle;
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
+        const cos = libm.cos(angle);
+        const sin = libm.sin(angle);
 
         const aPoint = new Vector2(outerR * cos, outerR * sin);
         const bPoint = new Vector2(innerR * cos, innerR * sin);
@@ -440,7 +441,7 @@ function unfoldGeneral(face: Face, N: number): UnfoldResult | null {
 
         // Direction from prevA toward prevB (the previous ruling direction in 2D)
         const prevRulingDir = new Vector2().subVectors(prevB, prevA);
-        const prevRulingAngle = Math.atan2(prevRulingDir.y, prevRulingDir.x);
+        const prevRulingAngle = libm.atan2(prevRulingDir.y, prevRulingDir.x);
 
         // Angle at A[i-1] in the quad, using triangle (A[i-1], A[i], B[i-1]):
         // We know: side opposite A[i-1] = diagLen, sides adjacent = edgeLenA and prevRulingLen
@@ -455,8 +456,8 @@ function unfoldGeneral(face: Face, N: number): UnfoldResult | null {
         // inflection.
         const newAAngle = prevRulingAngle - angleAtPrevA;
         const newA = new Vector2(
-            prevA.x + edgeLenA * Math.cos(newAAngle),
-            prevA.y + edgeLenA * Math.sin(newAAngle),
+            prevA.x + edgeLenA * libm.cos(newAAngle),
+            prevA.y + edgeLenA * libm.sin(newAAngle),
         );
         railA2D.push(newA);
 
@@ -466,12 +467,12 @@ function unfoldGeneral(face: Face, N: number): UnfoldResult | null {
         const angleAtNewA = triangleAngle(rulingLen, diagLen, edgeLenB);
 
         // Direction from A[i] to B[i-1]
-        const toBPrev = Math.atan2(prevB.y - newA.y, prevB.x - newA.x);
+        const toBPrev = libm.atan2(prevB.y - newA.y, prevB.x - newA.x);
         // B[i] lies across the diagonal from A[i-1]: clockwise from it, as A[i] is from the ruling.
         const newBAngle = toBPrev - angleAtNewA;
         const newB = new Vector2(
-            newA.x + rulingLen * Math.cos(newBAngle),
-            newA.y + rulingLen * Math.sin(newBAngle),
+            newA.x + rulingLen * libm.cos(newBAngle),
+            newA.y + rulingLen * libm.sin(newBAngle),
         );
         railB2D.push(newB);
     }
@@ -797,5 +798,5 @@ function triangleAngle(adjacent1: number, adjacent2: number, opposite: number): 
     if (adjacent1 < ZERO_VECTOR_LENGTH || adjacent2 < ZERO_VECTOR_LENGTH) return 0;
     const cosA = (adjacent1 * adjacent1 + adjacent2 * adjacent2 - opposite * opposite) /
         (2 * adjacent1 * adjacent2);
-    return Math.acos(Math.max(-1, Math.min(1, cosA)));
+    return libm.acos(Math.max(-1, Math.min(1, cosA)));
 }

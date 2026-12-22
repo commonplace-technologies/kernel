@@ -9,13 +9,14 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { projectPointToRuledUV } from './PointLocation';
 import { isIntrinsicCircleTrim } from './EdgeCurve';
 import { requireDevelopedArcImpl } from './DevelopedArcCore';
 import { isTrimRailWall } from './HostPatchCore';
 import type { UvPoint } from '../math/RuledStripTrim';
+import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { flipRailPair, projectToRailPair, railPairNormal, railPairSignature } from '../math/RailPairSurface';
 import {
     type RailFrame,
@@ -116,6 +117,8 @@ export class RimSampler {
     /** Per closed-band face id, the inner loops its seam runs THROUGH, when
      * no ruling misses every opening. */
     private readonly seamRingByFace = new Map<string, readonly number[]>();
+    /** The `(u, v)` the arcs meeting at a vertex share ({@link sharedCorner}). */
+    private readonly cornerUV = new Map<Face, Map<Vertex, UvPoint>>();
     /** Per-half-edge rim `(u, v)` on a rail host (see {@link rimUVOf});
      * the twin is served the reverse. */
     private readonly rimUVByEdge = new Map<HalfEdge, { host: Face; rim: RimUV }>();
@@ -666,6 +669,10 @@ export class RimSampler {
             // (forward walk) would otherwise keep DIFFERENT representatives
             // of the same rim point.
             if (twinIsSelf(he)) uv[n - 1] = uv[0];
+            else {
+                uv[0] = this.sharedCorner(he.twin.vertex, host, uv[0]);
+                uv[n - 1] = this.sharedCorner(he.vertex, host, uv[n - 1]);
+            }
             return { uv, residual: 0, failed: false, fromDescriptor: true };
         }
         const uv: UvPoint[] = [];
@@ -679,6 +686,24 @@ export class RimSampler {
             uv.push([inv.u, inv.v]);
         }
         return { uv, residual, failed, fromDescriptor: false };
+    }
+
+    /**
+     * The one `(u, v)` every circle arc ending at `v` on `host` has there:
+     * the first arc's. A circle cut by another keeps the vertex it was
+     * drawn from, where two of its arcs meet, and each inverts the
+     * development for itself: on a wall that unrolls numerically (an
+     * oblique cylinder) two inputs a last bit apart come back 1e-11 apart,
+     * and the faces either side of the rim, walking it opposite ways, each
+     * kept the other arc's. Arcs on different turns of a closed band keep
+     * their own.
+     */
+    private sharedCorner(v: Vertex, host: Face, uv: UvPoint): UvPoint {
+        let corners = this.cornerUV.get(host);
+        if (!corners) this.cornerUV.set(host, (corners = new Map()));
+        const at = corners.get(v);
+        if (!at) corners.set(v, uv);
+        return at && Math.abs(at[0] - uv[0]) <= PARAM_RESOLUTION && Math.abs(at[1] - uv[1]) <= PARAM_RESOLUTION ? at : uv;
     }
 
     /**

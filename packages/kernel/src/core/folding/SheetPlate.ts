@@ -31,6 +31,7 @@ import { MOUNTAIN_SIGN } from './FoldSheet';
 import { bendAllowance, bendOffset, dinKFactor, type SheetSide } from './BendAllowance';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * How a crease joins its two plates (ADR-135 D1).
@@ -344,7 +345,7 @@ export function sheetPlate(sheet: FoldSheet, positions: Float64Array, material: 
         const across = scale(a.into, -1);
         const cos = Math.min(1, Math.max(-1, dot(b.into, across)));
         const lift = sub(b.into, scale(across, cos));
-        const theta = Math.acos(cos);
+        const theta = libm.acos(cos);
         const folded = theta > FOLD_FLAT_ANGLE;
         // The inside normal of `out`: towards where `in` turned; flat, the
         // mark's side (a valley closes the fronts), or none.
@@ -382,8 +383,8 @@ export function sheetPlate(sheet: FoldSheet, positions: Float64Array, material: 
                 const panel = s === a ? c.out : c.in;
                 // Each plate is cut in its own frame: `in`'s inside normal
                 // is `out`'s turned with it by θ.
-                const own = s === a ? inside : add(scale(across, -Math.sin(theta)), scale(inside, Math.cos(theta)));
-                const normal = add(scale(s.into, -Math.cos(half)), scale(own, Math.sin(half)));
+                const own = s === a ? inside : add(scale(across, -libm.sin(theta)), scale(inside, libm.cos(theta)));
+                const normal = add(scale(s.into, -libm.cos(half)), scale(own, libm.sin(half)));
                 trims[panel].push({ crease: k, point: s.start, normal });
             }
         }

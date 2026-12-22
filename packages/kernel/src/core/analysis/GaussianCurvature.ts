@@ -35,6 +35,7 @@ import { classifyRuling } from './RulingClassifier';
 import { sampleRuledFace, computeKAtUV } from './RuledSurfaceSampler';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from '../half-edge/RadialRingCore';
 import { ZERO_VECTOR_LENGTH } from '../math/tolerances/shared';
+import * as libm from '../math/fdlibm';
 
 // --- Reusable Vector3 temporaries (avoid per-call allocation) ---
 const _edgeA = new Vector3();
@@ -282,7 +283,7 @@ function faceAngleAtVertex(face: Face, vertex: Vertex, mesh: HalfEdgeMesh): numb
             const cosAngle = Math.max(-1, Math.min(1,
                 _edgeA.dot(_edgeB) / (lenA * lenB)
             ));
-            return Math.acos(cosAngle);
+            return libm.acos(cosAngle);
         }
     }
 

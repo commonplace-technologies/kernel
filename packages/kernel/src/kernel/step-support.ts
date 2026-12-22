@@ -100,6 +100,7 @@ export type { GridSurfaceValue } from '../core/math/GridSurface';
 export { hypot2, hypot3 } from '../core/math/hypot';
 export { TOLERANCES } from '../core/math/KernelTolerances';
 export { largestStretch } from '../core/math/LargestStretch';
+export { libm } from '../core/math/libm';
 export { Box3, Matrix3, Matrix4, Vector3 } from '../core/math/linear/index';
 export { basisInto, findSpan } from '../core/math/nurbs/NurbsCore';
 export { decomposeNurbsToRationalBeziers } from '../core/math/NurbsMath';

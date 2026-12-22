@@ -33,6 +33,7 @@ import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { SHEET_FEATURE_DEPTH, SHEET_PARALLEL, SHEET_THICKNESS_SPREAD, SHEET_THIN_REL } from '../math/tolerances/sheetReading';
 import { hypot3 } from '../math/hypot';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 type V = { readonly x: number; readonly y: number; readonly z: number };
 
@@ -181,7 +182,7 @@ function cylinderArea(face: Face, c: Cylinder): number {
     let lo = Infinity, hi = -Infinity, chord = 0;
     const across = pts.map((p) => { const d = sub(p, c.o); const s = dot(d, c.a); lo = Math.min(lo, s); hi = Math.max(hi, s); return sub(d, { x: c.a.x * s, y: c.a.y * s, z: c.a.z * s }); });
     for (const a of across) for (const b of across) { const d = sub(a, b); chord = Math.max(chord, hypot3(d.x, d.y, d.z)); }
-    return (hi - lo) * 2 * c.r * Math.asin(Math.min(1, chord / (2 * c.r)));
+    return (hi - lo) * 2 * c.r * libm.asin(Math.min(1, chord / (2 * c.r)));
 }
 
 function faceInfo(mesh: HalfEdgeMesh, face: Face, tol: number): FaceInfo {

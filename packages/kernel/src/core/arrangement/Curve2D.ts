@@ -44,6 +44,7 @@ import { UNIT_ZERO } from '../math/tolerances/basis';
 import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 import { BEZIER2D_DERIVATIVE_STEP, CURVATURE_END_INSET, CURVE_PROJECT_PARAM_STALL, PARAM_FD_STEP } from '../math/tolerances/other';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * A circular arc: `P(t) = c + r·(cos θ, sin θ)`, `θ = a0 + t·sweep`
@@ -161,7 +162,7 @@ function bezierPoint(c: Bezier2D, t: number): Pt {
 export function curvePoint(c: Curve2D, t: number): Pt {
     if (c.kind === 'arc') {
         const th = c.a0 + t * c.sweep;
-        return { x: c.cx + c.r * Math.cos(th), y: c.cy + c.r * Math.sin(th) };
+        return { x: c.cx + c.r * libm.cos(th), y: c.cy + c.r * libm.sin(th) };
     }
     if (c.kind === 'ellipse') return ellipseAt(c, c.a0 + t * c.sweep);
     return bezierPoint(c, t);
@@ -169,7 +170,7 @@ export function curvePoint(c: Curve2D, t: number): Pt {
 
 /** The point of `e` at angle `θ`. */
 function ellipseAt(e: Ellipse2D, th: number): Pt {
-    const co = Math.cos(th), si = Math.sin(th);
+    const co = libm.cos(th), si = libm.sin(th);
     return { x: e.cx + e.ux * co + e.vx * si, y: e.cy + e.uy * co + e.vy * si };
 }
 
@@ -184,13 +185,13 @@ function derivatives(c: Curve2D, t: number): { d1: Pt; d2: Pt } {
         const th = c.a0 + t * c.sweep;
         const s = c.sweep;
         return {
-            d1: { x: -c.r * s * Math.sin(th), y: c.r * s * Math.cos(th) },
-            d2: { x: -c.r * s * s * Math.cos(th), y: -c.r * s * s * Math.sin(th) },
+            d1: { x: -c.r * s * libm.sin(th), y: c.r * s * libm.cos(th) },
+            d2: { x: -c.r * s * s * libm.cos(th), y: -c.r * s * s * libm.sin(th) },
         };
     }
     if (c.kind === 'ellipse') {
         const th = c.a0 + t * c.sweep;
-        const s = c.sweep, co = Math.cos(th), si = Math.sin(th);
+        const s = c.sweep, co = libm.cos(th), si = libm.sin(th);
         return {
             d1: { x: s * (-c.ux * si + c.vx * co), y: s * (-c.uy * si + c.vy * co) },
             d2: { x: -s * s * (c.ux * co + c.vx * si), y: -s * s * (c.uy * co + c.vy * si) },
@@ -220,7 +221,7 @@ export function dartTangent(c: Curve2D, atStart: boolean): { t: Pt; kappa: numbe
         const sgn = c.sweep >= 0 ? 1 : -1;
         // Forward: the arc's own direction; reverse: the opposite way round.
         const dir = atStart ? sgn : -sgn;
-        return { t: { x: -Math.sin(th) * dir, y: Math.cos(th) * dir }, kappa: dir / c.r };
+        return { t: { x: -libm.sin(th) * dir, y: libm.cos(th) * dir }, kappa: dir / c.r };
     }
     if (c.kind === 'ellipse') {
         // Closed form: the reverse dart leaves along −P′(1) and turns the other way.
@@ -368,7 +369,7 @@ function wrap(a: number): number {
  */
 export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
     if (c.kind === 'arc') {
-        const phi = Math.atan2(p.y - c.cy, p.x - c.cx);
+        const phi = libm.atan2(p.y - c.cy, p.x - c.cx);
         const s = c.sweep;
         let t: number;
         if (Math.abs(Math.abs(s) - TWO_PI) <= UNIT_ZERO * TWO_PI) {
@@ -451,7 +452,7 @@ function ellipseSteps(e: Ellipse2D): number {
 /** The angles in `θ`'s span where `k·cos θ + m·sin θ` is extreme: `atan2(m, k) + jπ`. */
 function extremeAngles(k: number, m: number, lo: number, hi: number): number[] {
     if (k === 0 && m === 0) return [];
-    const base = Math.atan2(m, k);
+    const base = libm.atan2(m, k);
     const out: number[] = [];
     for (let j = Math.ceil((lo - base) / Math.PI); base + j * Math.PI <= hi; j++) out.push(base + j * Math.PI);
     return out;
@@ -470,7 +471,7 @@ export function curveBBox(c: Curve2D): { minX: number; minY: number; maxX: numbe
         const hi = Math.max(c.a0, c.a0 + c.sweep);
         for (let k = Math.ceil(lo / (Math.PI / 2)); k * (Math.PI / 2) <= hi; k++) {
             const th = k * (Math.PI / 2);
-            pts.push({ x: c.cx + c.r * Math.cos(th), y: c.cy + c.r * Math.sin(th) });
+            pts.push({ x: c.cx + c.r * libm.cos(th), y: c.cy + c.r * libm.sin(th) });
         }
     } else if (c.kind === 'ellipse') {
         pts.push(curvePoint(c, 0), curvePoint(c, 1));
@@ -512,7 +513,7 @@ const GL8_W = [
 export function segmentArea2(c: Curve2D): number {
     if (c.kind === 'arc') {
         const d = c.sweep;
-        return c.r * c.r * (d - Math.sin(d));
+        return c.r * c.r * (d - libm.sin(d));
     }
     if (c.kind === 'ellipse') {
         // ∫ x dy − y dx of c + q(θ) is (u × v)·Δ + c × (q₁ − q₀); less the chord p₀ × p₁.
@@ -587,10 +588,10 @@ export function rayCrossingsX(
         const stops = [...cuts, th1];
         for (let i = 0; i < stops.length; i++) {
             const th = stops[i];
-            const pt = i === stops.length - 1 ? to : { x: curve.cx + curve.r * Math.cos(th), y: curve.cy + curve.r * Math.sin(th) };
+            const pt = i === stops.length - 1 ? to : { x: curve.cx + curve.r * libm.cos(th), y: curve.cy + curve.r * libm.sin(th) };
             if ((prevPt.y > py) !== (pt.y > py)) {
                 const mid = (th0 + th) / 2;
-                const sgn = Math.cos(mid) >= 0 ? 1 : -1;
+                const sgn = libm.cos(mid) >= 0 ? 1 : -1;
                 const dy = py - curve.cy;
                 out.push(curve.cx + sgn * Math.sqrt(Math.max(0, curve.r * curve.r - dy * dy)));
             }

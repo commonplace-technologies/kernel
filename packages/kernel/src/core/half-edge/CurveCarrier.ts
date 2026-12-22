@@ -17,6 +17,7 @@
  */
 import type { EdgeCurve, SurfaceTrim, UVArc, UVLine } from './EdgeCurve';
 import type { RailPairValue, RailTrimRim } from '../math/RailPairEval';
+import * as libm from '../math/fdlibm';
 
 /**
  * The five edge carriers (conics stay split into `arc` and `ellipse`
@@ -162,7 +163,7 @@ export function uvCurveAt(uv: PlainUVCurve, t: number): [number, number] {
         return [uv.start[0] + (uv.end[0] - uv.start[0]) * t, uv.start[1] + (uv.end[1] - uv.start[1]) * t];
     }
     const angle = uv.startAngle + t * uv.sweepAngle;
-    return [uv.center[0] + uv.radius * Math.cos(angle), uv.center[1] + uv.radius * Math.sin(angle)];
+    return [uv.center[0] + uv.radius * libm.cos(angle), uv.center[1] + uv.radius * libm.sin(angle)];
 }
 
 /**

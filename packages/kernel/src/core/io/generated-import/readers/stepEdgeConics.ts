@@ -21,6 +21,7 @@ import { conicArc } from './stepSurface';
 import { ANGULAR_RESOLUTION } from '../../../math/tolerances/basis';
 import { hypot3 } from '../../../math/hypot';
 import { say, sentences } from '../../../messages/say';
+import * as libm from '../../../math/fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 /** Most of a hyperbola's parameter one rational quadratic piece spans (its middle weight `cosh` of half of it). */
@@ -73,7 +74,7 @@ export function conicEdge(g: StepGeometry, basis: StepEntity, pa: Vec3, pb: Vec3
 function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: number, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, tol: number, off: (d: number) => void): ConicRun {
     // The conic through the edge's vertices where they lie a hair off it (each one's distance measured).
     const { f, ra, rb } = conicThroughVertices(type, frame, ra0, rb0, pa, pb, whole, off);
-    const angleOf = (p: Vec3) => { const d = vec.sub(p, f.o); return Math.atan2(vec.dot(d, f.y) / rb, vec.dot(d, f.x) / ra); };
+    const angleOf = (p: Vec3) => { const d = vec.sub(p, f.o); return libm.atan2(vec.dot(d, f.y) / rb, vec.dot(d, f.x) / ra); };
     const ta = angleOf(pa), tb = angleOf(pb);
     // Counter-clockwise about the conic's z from the curve's first end to its last.
     const [from, to] = sameSense ? [ta, tb] : [tb, ta];
@@ -116,8 +117,8 @@ export function parabolaRun(f: Frame, a: number, pa: Vec3, pb: Vec3, sameSense: 
  */
 export function hyperbolaRun(f: Frame, a: number, b: number, pa: Vec3, pb: Vec3, sameSense: boolean, off: (d: number) => void): ConicRun {
     if (!(a > 0 && b > 0)) throw new StepUnsupported('HYPERBOLA', sentences(say('step-why.semi-axis-not-positive')));
-    const P = (u: number) => at(f, a * Math.cosh(u), b * Math.sinh(u));
-    const param = (p: Vec3) => Math.asinh(vec.dot(vec.sub(p, f.o), f.y) / b);
+    const P = (u: number) => at(f, a * libm.cosh(u), b * libm.sinh(u));
+    const param = (p: Vec3) => libm.asinh(vec.dot(vec.sub(p, f.o), f.y) / b);
     // The branch the vertices are on: toward +x.
     for (const p of [pa, pb]) if (!(vec.dot(vec.sub(p, f.o), f.x) > 0)) throw new StepUnsupported('HYPERBOLA', sentences(say('step-why.vertex-off-branch-curve')));
     const ua = param(pa), ub = param(pb);
@@ -131,8 +132,8 @@ export function hyperbolaRun(f: Frame, a: number, b: number, pa: Vec3, pb: Vec3,
     for (let i = 0; i < n; i++) {
         const s = ua + ((ub - ua) * i) / n, t = ua + ((ub - ua) * (i + 1)) / n, m = (s + t) / 2, h = (t - s) / 2;
         // Where the tangents at the piece's ends meet, as a circle's arc has its middle control at R(m)/cos h.
-        controls.push(at(f, (a * Math.cosh(m)) / Math.cosh(h), (b * Math.sinh(m)) / Math.cosh(h)), i === n - 1 ? pb : P(t));
-        weights.push(Math.cosh(h), 1);
+        controls.push(at(f, (a * libm.cosh(m)) / libm.cosh(h), (b * libm.sinh(m)) / libm.cosh(h)), i === n - 1 ? pb : P(t));
+        weights.push(libm.cosh(h), 1);
         knots.push(...(i === n - 1 ? [i + 1, i + 1, i + 1] : [i + 1, i + 1]));
     }
     return { nurbs: { degree: 2, knots, controls, weights } };

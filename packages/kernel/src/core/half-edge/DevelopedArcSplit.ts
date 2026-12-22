@@ -25,6 +25,7 @@ import { projectPointToRuledUV } from './PointLocation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { developPoint, developedPartials, type AnyDevelopment } from '../math/RuledDevelopment';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * A developed trim cut at its curve parameter `t`: `[0, t]` then `[t, 1]`
@@ -75,7 +76,7 @@ export function developedFrame(dev: AnyDevelopment, uc: number, vc: number): { c
     const c = developPoint(dev, uc, vc);
     const { du } = developedPartials(dev, uc, vc);
     if (!(hypot2(du.x, du.y) > 0)) return null;
-    return { cx: c.x, cy: c.y, frame: Math.atan2(du.y, du.x) };
+    return { cx: c.x, cy: c.y, frame: libm.atan2(du.y, du.x) };
 }
 
 /**
@@ -91,7 +92,7 @@ export function developedParamAtPoint(
 ): number | null {
     const f = developedFrame(dev, arc.center[0] + k, arc.center[1]);
     if (!f) return null;
-    const angle = Math.atan2(y - f.cy, x - f.cx) - f.frame;
+    const angle = libm.atan2(y - f.cy, x - f.cx) - f.frame;
     const t = angleAlong(angle, arc.startAngle, arc.sweepAngle) / Math.abs(arc.sweepAngle);
     const full = Math.abs(Math.abs(arc.sweepAngle) - 2 * Math.PI) <= TOLERANCES.developedFullSweep;
     if (full) return t >= 1 ? 0 : t;

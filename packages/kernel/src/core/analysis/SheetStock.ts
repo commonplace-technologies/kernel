@@ -35,6 +35,7 @@ import { goreSplit, splitToTolerance } from './StripSplit';
 import { bendRadiusAtRadians, materialFromSheetStock, refusalOf, stockFaults, strainLimitAtRadians, type MaterialSpec, type StockFault } from './Material';
 import type { Refusal } from '../kernelShapes';
 import { isSaid, say } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * One sheet material (ADR-113 D2). Every length is in model units
@@ -161,7 +162,7 @@ export function requiredBendRadius(stock: SheetStock, grain: {
     const { axisAlongGrain: along, axisAcrossGrain: across } = stock.minBendRadius;
     if (stock.grain === 'none') return Math.max(along, across);
     if (axisAngleToGrain === null) return Math.max(along, across);
-    const c = Math.cos(axisAngleToGrain);
+    const c = libm.cos(axisAngleToGrain);
     const c2 = c * c;
     return along * c2 + across * (1 - c2);
 }
@@ -347,7 +348,7 @@ export function checkMaterialBend(
             if (grain) {
                 gt.copy(grain).addScaledVector(b.normal, -grain.dot(b.normal));
                 const len = gt.length();
-                if (len > ANGULAR_RESOLUTION) angle = Math.acos(Math.min(1, Math.abs(gt.dot(b.axis)) / len));
+                if (len > ANGULAR_RESOLUTION) angle = libm.acos(Math.min(1, Math.abs(gt.dot(b.axis)) / len));
             }
             const m = marginAgainst(radius, bendRadiusAtRadians(material, angle));
             if (!worst || m.margin < worst.margin) {

@@ -30,6 +30,7 @@ import type { ParametricTrimPiece } from '@commonplace-technologies/kernel/step-
 import { isNurbsGridKind } from '@commonplace-technologies/kernel/step-support';
 import type { FaceSource } from '@commonplace-technologies/kernel/step-support';
 import { largestStretch } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * What one mesh came out as, and what the summary (D4) counts.
@@ -261,7 +262,7 @@ class BrepWriter {
     private circle(c: ArcCurve, scale: number): string {
         const x = c.refAxis.clone().normalize();
         const y = c.normal.clone().cross(x).normalize();
-        const x0 = x.clone().multiplyScalar(Math.cos(c.startAngle)).addScaledVector(y, Math.sin(c.startAngle));
+        const x0 = x.clone().multiplyScalar(libm.cos(c.startAngle)).addScaledVector(y, libm.sin(c.startAngle));
         const nEff = c.normal.clone().multiplyScalar(Math.sign(c.sweepAngle) || 1);
         const axisZ = this.geom.worldDir(nEff).multiplyScalar(this.mirror ? -1 : 1);
         return this.data.add(`CIRCLE('',${this.axis(c.center, axisZ, this.geom.worldDir(x0))},${stepReal(c.radius * scale)})`);

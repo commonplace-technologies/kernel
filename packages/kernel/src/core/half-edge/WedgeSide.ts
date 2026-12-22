@@ -7,6 +7,7 @@ import { Vector3 } from '../math/linear';
 import type { HalfEdge } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
+import * as libm from '../math/fdlibm';
 
 /** The angle, counter-clockwise about `n` in [0, 2π), from direction `from` to `to`. */
 function ccwAngleAbout(from: Vector3, to: Vector3, n: Vector3): number {
@@ -14,7 +15,7 @@ function ccwAngleAbout(from: Vector3, to: Vector3, n: Vector3): number {
     if (u.lengthSq() === 0) return 0;
     u.normalize();
     const w = new Vector3().crossVectors(n, u);
-    const a = Math.atan2(to.dot(w), to.dot(u));
+    const a = libm.atan2(to.dot(w), to.dot(u));
     return a < 0 ? a + 2 * Math.PI : a;
 }
 

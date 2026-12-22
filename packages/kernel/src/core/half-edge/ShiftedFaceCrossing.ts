@@ -17,6 +17,7 @@ import { SHIFT_CROSSING_MARGIN } from '../math/tolerances/halfEdge';
 import { flatFaceNormal } from './FaceRegion';
 import { gridNormal, gridPoint, isGridSurface, projectToGrid, type GridSurfaceValue } from '../math/GridSurface';
 import { toleranceContext } from '../ToleranceContext';
+import * as libm from '../math/fdlibm';
 
 /**
  * A sentence naming a face the shift made that passes through a face it
@@ -59,7 +60,7 @@ export function shiftedFaceCrossing(mesh: HalfEdgeMesh, before: ReadonlySet<stri
         lo.min(p);
         hi.max(p);
     }
-    const cells = Math.max(1, Math.min(128, Math.round(Math.cbrt(n))));
+    const cells = Math.max(1, Math.min(128, Math.round(libm.cbrt(n))));
     const size = Math.max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z) / cells || 1;
     const cell = (x: number, o: number) => Math.min(cells - 1, Math.max(0, Math.floor((x - o) / size)));
     const grid = new Map<number, number[]>();

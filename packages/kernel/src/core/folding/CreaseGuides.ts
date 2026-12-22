@@ -26,6 +26,7 @@ import { say, sentences } from '../messages/say';
 import type { KernelQuery, Point3 } from '../half-edge/KernelQuery';
 import { CREASE_GUIDE_ANGLE, CREASE_GUIDE_PROBE_REL, FOLD_CHECK_DEGREES, FOLD_CONTACT_GAP, FOLD_SCALE_FLOOR } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * A grid's pattern (see the module header).
@@ -148,10 +149,10 @@ function clipAll(fp: FacePlane, lines: readonly { p: P2; d: P2 }[], tol: number,
     for (const { p, d } of lines) {
         if (!ray) {
             // One line once: its direction mod π and its offset from the origin.
-            let a = Math.atan2(d[1], d[0]);
+            let a = libm.atan2(d[1], d[0]);
             if (a < 0) a += Math.PI;
             if (a >= Math.PI - CREASE_GUIDE_ANGLE) a -= Math.PI;
-            const n: P2 = [-Math.sin(a), Math.cos(a)];
+            const n: P2 = [-libm.sin(a), libm.cos(a)];
             const key = `${Math.round(a * 1e6)},${Math.round((p[0] * n[0] + p[1] * n[1]) / tol)}`;
             if (seen.has(key)) continue;
             seen.add(key);
@@ -180,7 +181,7 @@ export function creaseGrid(q: KernelQuery, faceId: string, pattern: CreaseGridPa
     for (const [x, y] of fp.loops[0]) lo = [Math.min(lo[0], x), Math.min(lo[1], y)];
     const s = fp.size, cell = s / n;
     const lines: { p: P2; d: P2 }[] = [];
-    const along = (deg: number): P2 => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    const along = (deg: number): P2 => [libm.cos((deg * Math.PI) / 180), libm.sin((deg * Math.PI) / 180)];
     if (pattern === 'square' || pattern === 'box-pleat') {
         // The grid's outer lines are the square's sides: not guides.
         for (let k = 1; k < n; k++) {
@@ -219,7 +220,7 @@ function fanAt(q: KernelQuery, vertexId: string): { fp: FacePlane; at: P2; spoke
     const at: P2 = [dot(d0, fp.u), dot(d0, fp.w)];
     const spokes = ring.map((m) => {
         const e = sub(q.position(m.to)!, p);
-        return { angle: Math.atan2(dot(e, fp.w), dot(e, fp.u)), after: m.twinFace };
+        return { angle: libm.atan2(dot(e, fp.w), dot(e, fp.u)), after: m.twinFace };
     });
     return { fp, at, spokes };
 }
@@ -249,7 +250,7 @@ export function sectorBisectors(q: KernelQuery, vertexId: string): CreaseGuidesR
         let sweep = next.angle - s.angle;
         if (sweep <= 0) sweep += 2 * Math.PI;
         const mid = s.angle + sweep / 2;
-        const d: P2 = [Math.cos(mid), Math.sin(mid)];
+        const d: P2 = [libm.cos(mid), libm.sin(mid)];
         const probe: P2 = [fan.at[0] + d[0] * CREASE_GUIDE_PROBE_REL * fan.fp.size, fan.at[1] + d[1] * CREASE_GUIDE_PROBE_REL * fan.fp.size];
         const face = [s.after, next.after].concat(sorted.map((x) => x.after)).find((id) => {
             const w = id ? wedgeFace(q, fan, id) : null;
@@ -294,7 +295,7 @@ export function kawasakiCompletions(q: KernelQuery, vertexId: string): CreaseGui
         const x = theta[k] / 2 + (sk * (after - before)) / 2;
         if (x <= margin || x >= theta[k] - margin) continue;
         const a = sorted[k].angle + x;
-        lines.push({ p: fan.at, d: [Math.cos(a), Math.sin(a)] });
+        lines.push({ p: fan.at, d: [libm.cos(a), libm.sin(a)] });
     }
     const out: GuideSegment[] = [];
     for (const line of lines) {

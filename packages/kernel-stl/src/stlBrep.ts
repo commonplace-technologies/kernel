@@ -27,6 +27,7 @@ import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 import { STL_CONIC_REACH, STL_CONIC_SAG, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type BrepCurve =
@@ -449,7 +450,7 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
         const ellipse = fitEllipse2(xs, ys);
         if (ellipse && ellipse.a <= reach && xs.every((x, i) => ellipseDistance(ellipse, x, ys[i]) <= tol)) {
             const center = add(c, add(scale(e1, ellipse.cx), scale(e2, ellipse.cy)));
-            const xDir = unit(add(scale(e1, Math.cos(ellipse.angle)), scale(e2, Math.sin(ellipse.angle))));
+            const xDir = unit(add(scale(e1, libm.cos(ellipse.angle)), scale(e2, libm.sin(ellipse.angle))));
             const n = turning(pts, center, normal) >= 0 ? normal : scale(normal, -1);
             return { type: 'ellipse', center, normal: n, x: xDir, major: ellipse.a, minor: ellipse.b };
         }
@@ -494,8 +495,8 @@ function fitEllipse2(xs: number[], ys: number[]): Ellipse2 | null {
     if (!(disc < 0)) return null;
     const cx = (2 * C * D - B * E) / disc, cy = (2 * A * E - B * D) / disc;
     const F0 = A * cx * cx + B * cx * cy + C * cy * cy + D * cx + E * cy + F;
-    const angle = 0.5 * Math.atan2(B, A - C);
-    const cs = Math.cos(angle), sn = Math.sin(angle);
+    const angle = 0.5 * libm.atan2(B, A - C);
+    const cs = libm.cos(angle), sn = libm.sin(angle);
     const Ap = A * cs * cs + B * cs * sn + C * sn * sn, Cp = A * sn * sn - B * cs * sn + C * cs * cs;
     const a2 = -F0 / Ap, b2 = -F0 / Cp;
     if (!(a2 > 0 && b2 > 0)) return null;
@@ -506,18 +507,18 @@ function fitEllipse2(xs: number[], ys: number[]): Ellipse2 | null {
 
 /** Distance of a 2D point from an ellipse, by Newton's method on the ellipse's angle parameter. */
 function ellipseDistance(e: Ellipse2, x: number, y: number): number {
-    const cs = Math.cos(e.angle), sn = Math.sin(e.angle);
+    const cs = libm.cos(e.angle), sn = libm.sin(e.angle);
     const u = (x - e.cx) * cs + (y - e.cy) * sn, v = -(x - e.cx) * sn + (y - e.cy) * cs;
-    let t = Math.atan2(e.a * v, e.b * u);
+    let t = libm.atan2(e.a * v, e.b * u);
     for (let i = 0; i < 20; i++) {
-        const px = e.a * Math.cos(t), py = e.b * Math.sin(t);
-        const dx = -e.a * Math.sin(t), dy = e.b * Math.cos(t);
+        const px = e.a * libm.cos(t), py = e.b * libm.sin(t);
+        const dx = -e.a * libm.sin(t), dy = e.b * libm.cos(t);
         const g = (px - u) * dx + (py - v) * dy;
         const h = dx * dx + dy * dy + (px - u) * -px + (py - v) * -py;
         if (h === 0) break;
         t -= g / h;
     }
-    return hypot2(e.a * Math.cos(t) - u, e.b * Math.sin(t) - v);
+    return hypot2(e.a * libm.cos(t) - u, e.b * libm.sin(t) - v);
 }
 
 /** The most times a span of an edge's B-spline is halved to bring its middle onto both surfaces. */

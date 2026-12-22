@@ -15,6 +15,7 @@ import { decomposeNurbsToRationalBeziers, type NurbsCurveCubic } from '@commonpl
 import { basisInto, findSpan } from '@commonplace-technologies/kernel/step-support';
 import { PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 import { NURBS_COEFFICIENT_MATCH, NURBS_DIFFERENCE_STEP, NURBS_EQUAL_WEIGHT_REL } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A NURBS curve on [0, 1]: degree, full clamped knot vector, controls,
@@ -44,9 +45,9 @@ export interface Nurbs {
 export function conicNurbs(center: Vector3, U: Vector3, V: Vector3, start: number, sweep: number): Nurbs {
     const n = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2) - PARAM_RESOLUTION));
     const d = sweep / n;
-    const w = Math.cos(d / 2);
+    const w = libm.cos(d / 2);
     const at = (th: number, r: number): Vector3 =>
-        center.clone().addScaledVector(U, r * Math.cos(th)).addScaledVector(V, r * Math.sin(th));
+        center.clone().addScaledVector(U, r * libm.cos(th)).addScaledVector(V, r * libm.sin(th));
     const controls: Vector3[] = [at(start, 1)];
     const weights: number[] = [1];
     const knots = [0, 0, 0];

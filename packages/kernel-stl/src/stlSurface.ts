@@ -11,6 +11,7 @@
  */
 import { add, cross, dot, len, perpendicular, reject, scale, sub, unit, type V3 } from './stlMath';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type FitSurface =
@@ -38,7 +39,7 @@ export function signedDistance(s: FitSurface, p: V3): number {
         case 'cylinder': return len(reject(sub(p, s.origin), s.axis)) - s.radius;
         case 'cone': {
             const q = sub(p, s.apex), h = dot(q, s.axis), rho = len(reject(q, s.axis));
-            return rho * Math.cos(s.semiAngle) - h * Math.sin(s.semiAngle);
+            return rho * libm.cos(s.semiAngle) - h * libm.sin(s.semiAngle);
         }
         case 'torus': {
             const q = sub(p, s.center), h = dot(q, s.axis), rho = len(reject(q, s.axis));
@@ -61,7 +62,7 @@ export function surfaceNormal(s: FitSurface, p: V3): V3 {
         case 'cylinder': return radial(sub(p, s.origin), s.axis);
         case 'cone': {
             const e = radial(sub(p, s.apex), s.axis);
-            return add(scale(e, Math.cos(s.semiAngle)), scale(s.axis, -Math.sin(s.semiAngle)));
+            return add(scale(e, libm.cos(s.semiAngle)), scale(s.axis, -libm.sin(s.semiAngle)));
         }
         case 'torus': {
             const q = sub(p, s.center), e = radial(q, s.axis);

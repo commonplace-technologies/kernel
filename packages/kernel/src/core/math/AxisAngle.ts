@@ -1,5 +1,6 @@
 import { Vector3 } from './linear';
 import { TOLERANCES } from './KernelTolerances';
+import * as libm from './fdlibm';
 
 /** Squared zero-length floor for the direction guards below. */
 const ZERO_LENGTH_SQ = TOLERANCES.zeroVectorLength * TOLERANCES.zeroVectorLength;
@@ -31,7 +32,7 @@ export function signedAngleAboutAxis(
     const b = to.clone().sub(center);
     b.addScaledVector(n, -b.dot(n));
     if (a.lengthSq() < ZERO_LENGTH_SQ || b.lengthSq() < ZERO_LENGTH_SQ) return 0;
-    return Math.atan2(new Vector3().crossVectors(a, b).dot(n), a.dot(b));
+    return libm.atan2(new Vector3().crossVectors(a, b).dot(n), a.dot(b));
 }
 
 /**

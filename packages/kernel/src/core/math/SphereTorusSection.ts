@@ -15,6 +15,7 @@ import { cornerWindowCuts } from './SectionCornerWindows';
 import { shapeDistance, sphereTorusOf, sphereTorusPlaneCircles, sphereTorusUV } from './SphereTorusForm';
 import type { PlaneFaceCircle, PlaneFaceContact, PlaneFaceCurve, PlaneFaceEllipse, PlaneFaceIntersection } from './PlaneFaceIntersection';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 /** Samples of a circle for the closed-form check and the along-boundary test. */
@@ -44,7 +45,7 @@ export function ellipseRecord(
 ): PlaneFaceEllipse | PlaneFaceCircle {
     const point = (s: number) => {
         const th = start + s * sweep;
-        return C.clone().addScaledVector(U, Math.cos(th)).addScaledVector(V, Math.sin(th));
+        return C.clone().addScaledVector(U, libm.cos(th)).addScaledVector(V, libm.sin(th));
     };
     const lu = U.length(), lv = V.length();
     const round = Math.abs(lu - lv) <= TOLERANCES.railSurfaceIncidenceRel * Math.max(lu, lv) && Math.abs(U.dot(V)) <= TOLERANCES.railSurfaceIncidenceRel * lu * lv;
@@ -75,7 +76,7 @@ export function sphereTorusSection(
     const inRegion = (P: Vector3) => { const q = uvOf(P); return regionContains(r, q[0], q[1]); };
     const curves: PlaneFaceCurve[] = [];
     for (const c of sec.circles) {
-        const at = (th: number) => c.center.clone().addScaledVector(c.U, Math.cos(th)).addScaledVector(c.V, Math.sin(th));
+        const at = (th: number) => c.center.clone().addScaledVector(c.U, libm.cos(th)).addScaledVector(c.V, libm.sin(th));
         // Check the closed form: on the plane, and on the surface at its own (u, v).
         for (let i = 0; i < CHECK_SAMPLES; i++) {
             const P = at((TWO_PI * i) / CHECK_SAMPLES);
@@ -105,7 +106,7 @@ export function sphereTorusSection(
             const K = surf.point(q[0], q[1]);
             const w = K.clone().sub(c.center);
             if (!(Math.abs(cx.n.dot(K) - cx.d) <= cx.tol) || !(Math.abs(w.length() - c.radius) <= cx.tol)) continue;
-            const th = Math.atan2(w.dot(c.V), w.dot(c.U)) / TWO_PI;
+            const th = libm.atan2(w.dot(c.V), w.dot(c.U)) / TWO_PI;
             onCircle.push(th < 0 ? th + 1 : th);
         }
         const snapToCorner = (x: number): number => {
@@ -165,7 +166,7 @@ function splitWithCorners(
     const length = TWO_PI * c.radius;
     const nearest = (P: Vector3) => {
         const w = P.clone().sub(c.center);
-        const th = Math.atan2(w.dot(c.V), w.dot(c.U));
+        const th = libm.atan2(w.dot(c.V), w.dot(c.U));
         return (th < 0 ? th + TWO_PI : th) / TWO_PI;
     };
     const extra = cornerWindowCuts(r, (q) => surf.point(q[0], q[1]), cx.n, cx.d, cx.tol, length, length / CORNER_STEP_SAMPLES, nearest, inside);
@@ -205,7 +206,7 @@ export function circleCornerEnds(
         for (const k of onCircle) {
             if (hypot2(q[0] - k[0], q[1] - k[1]) > merge) continue;
             const P = f.origin.clone().addScaledVector(f.e1, k[0]).addScaledVector(f.e2, k[1]).sub(rec.center);
-            const th = Math.atan2(P.dot(V), P.dot(U));
+            const th = libm.atan2(P.dot(V), P.dot(U));
             const s0 = (th - rec.startAngle) / rec.sweepAngle;
             const period = TWO_PI / Math.abs(rec.sweepAngle);
             const sk = s0 + period * Math.round((s - s0) / period);

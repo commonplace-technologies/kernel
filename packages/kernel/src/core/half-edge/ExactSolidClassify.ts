@@ -118,6 +118,7 @@ import {
     onPolygon, raySegment, segmentCrossesPolygon, straightPolygon, type StraightPolygon,
 } from './ExactPolygonCrossing';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -210,7 +211,7 @@ export const CLASSIFY_DIRECTIONS: readonly Vector3[] = (() => {
         const z = 1 - (2 * (i + 0.5)) / n;
         const r = Math.sqrt(1 - z * z);
         const th = 0.3141592653589793 + golden * i;
-        out.push(new Vector3(r * Math.cos(th), r * Math.sin(th), z).normalize());
+        out.push(new Vector3(r * libm.cos(th), r * libm.sin(th), z).normalize());
     }
     return out;
 })();
@@ -640,7 +641,7 @@ function clearanceAt(
     let best = reach;
     for (let k = 0; k < CLEARANCE_FAN; k++) {
         const th = (2 * Math.PI * (k + 0.5)) / CLEARANCE_FAN;
-        const dx = Math.cos(th) * st[0], dy = Math.sin(th) * st[1];
+        const dx = libm.cos(th) * st[0], dy = libm.sin(th) * st[1];
         const inside = (s: number) => contains(w[0] + dx * s, w[1] + dy * s);
         let lo = 0, hi = -1;
         for (let i = 1; i <= CLEARANCE_STEPS; i++) {
@@ -744,7 +745,7 @@ function arcDistance(p: Extract<Piece2, { kind: 'arc' }>, x: number, y: number):
     const sweep = Math.abs(p.sweep);
     if (sweep >= 2 * Math.PI) return Math.abs(rho - p.r);
     if (rho > 0) {
-        let rel = (Math.atan2(dy, dx) - p.a0) * Math.sign(p.sweep);
+        let rel = (libm.atan2(dy, dx) - p.a0) * Math.sign(p.sweep);
         rel -= 2 * Math.PI * Math.floor(rel / (2 * Math.PI));
         if (rel <= sweep) return Math.abs(rho - p.r);
     }

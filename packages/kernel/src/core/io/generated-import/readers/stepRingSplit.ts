@@ -21,6 +21,7 @@ import type { ShellEdgeCurve, ShellTrim } from './brepShell';
 import { reverseCurve } from './stepEdgeConics';
 import { conicArc, type RevolvedSurface } from './stepSurface';
 import type { ImportNurbsCurve } from '../importNurbs';
+import * as libm from '../../../math/fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 /** `x` into (−π, π]. */
@@ -34,7 +35,7 @@ const wrap2Pi = (x: number): number => ((x % TWO_PI) + TWO_PI) % TWO_PI;
  */
 export function ringPoint(arc: ImportShellArc, t: number): Vec3 {
     const y = vec.cross(arc.normal, arc.refAxis), rb = arc.minor ?? arc.radius;
-    return vec.add(vec.add(arc.center, vec.mul(arc.refAxis, arc.radius * Math.cos(t))), vec.mul(y, rb * Math.sin(t))) as Vec3;
+    return vec.add(vec.add(arc.center, vec.mul(arc.refAxis, arc.radius * libm.cos(t))), vec.mul(y, rb * libm.sin(t))) as Vec3;
 }
 
 /**
@@ -121,7 +122,7 @@ export function splitRingAt(host: RingHost, e: number, theta: number, s: Revolve
     if (tw === null) return null;
     const y = vec.cross(arc.normal, arc.refAxis), rb = arc.minor ?? arc.radius;
     const local = vec.sub(host.vertices[v], arc.center);
-    const tv = Math.atan2(vec.dot(local, y) / rb, vec.dot(local, arc.refAxis) / arc.radius);
+    const tv = libm.atan2(vec.dot(local, y) / rb, vec.dot(local, arc.refAxis) / arc.radius);
     const frame = { o: arc.center, x: arc.refAxis, y, z: arc.normal };
     // Each run as the edge goes: from `from` by `sweep` (signed), its NURBS made counter-clockwise and turned where it goes the other way.
     const piece = (from: number, sweep: number): ShellEdgeCurve => {

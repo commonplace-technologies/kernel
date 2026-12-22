@@ -40,6 +40,7 @@ import type { ImportCrease, ImportFace, ImportFoldStep, ImportIR, ImportLengthUn
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences, type MessageKey } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 
 /**
@@ -429,8 +430,8 @@ function traceFaces(coords: readonly number[][], edges: readonly (readonly [numb
         if (around[w].size === 1) stack.push(w);
     }
     const sorted = around.map((s, v) => [...s].sort((p, q) =>
-        Math.atan2(coords[p][1] - coords[v][1], coords[p][0] - coords[v][0])
-        - Math.atan2(coords[q][1] - coords[v][1], coords[q][0] - coords[v][0])));
+        libm.atan2(coords[p][1] - coords[v][1], coords[p][0] - coords[v][0])
+        - libm.atan2(coords[q][1] - coords[v][1], coords[q][0] - coords[v][0])));
     const seen = new Set<string>();
     const faces: number[][] = [];
     for (let u = 0; u < n; u++) {
@@ -712,7 +713,7 @@ function compareRows(a: readonly number[], b: readonly number[]): number {
 
 /** An angle, degrees, to the step a file writes angles to ({@link FOLD_FILE_ANGLE_DEGREES}). */
 function roundAngle(degrees: number): number {
-    const r = Number(degrees.toFixed(Math.round(-Math.log10(FOLD_FILE_ANGLE_DEGREES))));
+    const r = Number(degrees.toFixed(Math.round(-libm.log10(FOLD_FILE_ANGLE_DEGREES))));
     return r === 0 ? 0 : r;
 }
 
@@ -723,8 +724,8 @@ function roundAngle(degrees: number): number {
  * takes the decade above, so a sheet's own rounding does not move it.
  */
 function lengthRounder(size: number): (x: number) => number {
-    const decade = size > 0 ? Math.floor(Math.log10(size * (1 + RESOLUTION_REL))) : 0;
-    const digits = Math.min(100, Math.max(0, Math.round(-Math.log10(FOLD_FILE_LENGTH_REL)) - decade));
+    const decade = size > 0 ? Math.floor(libm.log10(size * (1 + RESOLUTION_REL))) : 0;
+    const digits = Math.min(100, Math.max(0, Math.round(-libm.log10(FOLD_FILE_LENGTH_REL)) - decade));
     return (x) => {
         const r = Number(x.toFixed(digits));
         return r === 0 ? 0 : r;

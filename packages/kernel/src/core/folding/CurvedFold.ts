@@ -56,6 +56,7 @@ import { Vector3 } from '../math/linear';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../math/tolerances/basis';
 import { CURVED_FOLD_STEEP_MARGIN, FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
 
@@ -310,7 +311,7 @@ export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFol
         }
         const ta = [a[3][0] - a[2][0], a[3][1] - a[2][1]], tb = [b[1][0] - b[0][0], b[1][1] - b[0][1]];
         const cross = ta[0] * tb[1] - ta[1] * tb[0], dot = ta[0] * tb[0] + ta[1] * tb[1];
-        if (!(dot > 0) || Math.abs(Math.atan2(cross, dot)) > ANGULAR_RESOLUTION) {
+        if (!(dot > 0) || Math.abs(libm.atan2(cross, dot)) > ANGULAR_RESOLUTION) {
             return { ok: false, reason: 'crease-corner', detail: /* internal */ `between pieces ${i - 1} and ${i}` };
         }
     }
@@ -383,7 +384,7 @@ export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFol
     const xRef = X0 + (req.at ?? 0.5) * (X1 - X0);
     const fr = df(xRef);
     const half = theta / 2;
-    const aMag = Math.sqrt((Math.cos(half) ** 2 + fr * fr) / Math.sin(half) ** 2);
+    const aMag = Math.sqrt((libm.cos(half) ** 2 + fr * fr) / libm.sin(half) ** 2);
     if (!(steep < aMag * (1 - CURVED_FOLD_STEEP_MARGIN))) {
         return { ok: false, reason: 'too-steep', detail: /* internal */ `slope ${steep.toFixed(4)} against the rulings; this fold allows ${aMag.toFixed(4)}` };
     }
@@ -393,7 +394,7 @@ export function planGraphCreaseFold(req: GraphCreaseFoldRequest): GraphCreaseFol
     const foldAt = (x: number) => {
         const s = df(x);
         const q = (aMag * aMag - s * s) / (1 + aMag * aMag);
-        return Math.PI - Math.acos(Math.max(-1, Math.min(1, 1 - 2 * q)));
+        return Math.PI - libm.acos(Math.max(-1, Math.min(1, 1 - 2 * q)));
     };
     let fmin = Infinity, fmax = -Infinity;
     for (let i = 0; i <= 64; i++) { const v = foldAt(X0 + (i / 64) * (X1 - X0)); fmin = Math.min(fmin, v); fmax = Math.max(fmax, v); }
@@ -586,9 +587,9 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
     if (!(theta > FOLD_FLAT_ANGLE && theta < Math.PI - FOLD_FLAT_ANGLE)) return { ok: false, reason: 'fold-out-of-range' };
     const rho = req.radius, sweep = req.sweepAngle;
     if (!(rho > 0) || !(Math.abs(sweep) > ANGULAR_RESOLUTION)) return { ok: false, reason: 'degenerate-face' };
-    const k = Math.cos(theta / 2);
+    const k = libm.cos(theta / 2);
     if (!(Math.abs(sweep) / k < 2 * Math.PI)) {
-        return { ok: false, reason: 'arc-wraps', detail: /* internal */ `this arc folds at most ${((2 * Math.acos(Math.abs(sweep) / (2 * Math.PI)) * 180) / Math.PI).toFixed(1)}°` };
+        return { ok: false, reason: 'arc-wraps', detail: /* internal */ `this arc folds at most ${((2 * libm.acos(Math.abs(sweep) / (2 * Math.PI)) * 180) / Math.PI).toFixed(1)}°` };
     }
     const h = rho * Math.sqrt(1 - k * k);
     const [cx, cy] = req.center;
@@ -599,7 +600,7 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
     const polar = (p: Vec2): { r: number; psi: number } | null => {
         const r = hypot2(p[0] - cx, p[1] - cy);
         if (!(r > 0)) return null;
-        let psi = Math.atan2(p[1] - cy, p[0] - cx) - s0;
+        let psi = libm.atan2(p[1] - cy, p[0] - cx) - s0;
         const tol = ANGULAR_RESOLUTION;
         if (sweep > 0) { psi = ((psi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); if (psi > 2 * Math.PI - tol) psi -= 2 * Math.PI; if (psi > sweep + tol) return null; }
         else { psi = -((((-psi) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)); if (psi < -2 * Math.PI + tol) psi += 2 * Math.PI; if (psi < sweep - tol) return null; }
@@ -612,16 +613,16 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
         const zOf = (r: number) => (r <= rho ? sigma * h * (1 - r / rho) : sigma * h * (r / rho - 1));
         const localPoint = (r: number, psi: number) => {
             const phi = s0 + psi / k;
-            return new Vector3(k * r * Math.cos(phi), k * r * Math.sin(phi), zOf(r));
+            return new Vector3(k * r * libm.cos(phi), k * r * libm.sin(phi), zOf(r));
         };
         // Hold the ground at the crease point ψ_ref: radial (towards the ground's own side) and around.
         const psiRef = at * sweep;
         const phi = s0 + psiRef / k;
         const outward = req.ground === 'inside' ? -sigma : sigma; // dz/dr on the ground side at the crease
-        const g = new Vector3(k * Math.cos(phi), k * Math.sin(phi), (outward * h) / rho);
-        const c = new Vector3(-Math.sin(phi), Math.cos(phi), 0);
+        const g = new Vector3(k * libm.cos(phi), k * libm.sin(phi), (outward * h) / rho);
+        const c = new Vector3(-libm.sin(phi), libm.cos(phi), 0);
         const flatAngle = s0 + psiRef;
-        const rHat = new Vector3(Math.cos(flatAngle), Math.sin(flatAngle), 0), tHat = new Vector3(-Math.sin(flatAngle), Math.cos(flatAngle), 0);
+        const rHat = new Vector3(libm.cos(flatAngle), libm.sin(flatAngle), 0), tHat = new Vector3(-libm.sin(flatAngle), libm.cos(flatAngle), 0);
         const motion = Motion.between(
             localPoint(rho, psiRef), g, c, new Vector3().crossVectors(g, c),
             new Vector3(cx + rho * rHat.x, cy + rho * rHat.y, 0), rHat, tHat, new Vector3(0, 0, 1),
@@ -635,7 +636,7 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
                 radius: k * r,
                 startAngle: 0,
                 sweepAngle: ((f1 - f0) * sweep) / k,
-                refAxis: motion.dir(new Vector3(Math.cos(a0), Math.sin(a0), 0)),
+                refAxis: motion.dir(new Vector3(libm.cos(a0), libm.sin(a0), 0)),
             };
         };
         return {
@@ -651,7 +652,7 @@ export function planArcCreaseFold(req: ArcCreaseFoldRequest): ArcCreaseFold | Cu
         // Probe the far side a quarter radius past the crease at the reference.
         const farR = req.ground === 'inside' ? 1.25 * rho : 0.75 * rho;
         const ang = s0 + at * sweep;
-        const probe = plan.map([cx + farR * Math.cos(ang), cy + farR * Math.sin(ang)]);
+        const probe = plan.map([cx + farR * libm.cos(ang), cy + farR * libm.sin(ang)]);
         if ((probe !== null && probe.z < 0) !== req.foldDegrees > 0) continue;
         return {
             ok: true,

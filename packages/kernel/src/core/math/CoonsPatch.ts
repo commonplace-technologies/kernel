@@ -29,6 +29,7 @@ import { LINE_CURVE } from '../half-edge/EdgeCurve';
 import { arcFromThreePoints, pointOnArc } from './ArcMath';
 import { degreeElevateQuadraticToCubic } from './RationalBezierMath';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL } from './tolerances/basis';
+import * as libm from './fdlibm';
 
 /**
  * Why a frame has no Coons patch.
@@ -110,9 +111,9 @@ export function sideAsRationalCubic(
             const p2 = pointOnArc(curve, 1);
             // The tangents at the ends meet on the ray through the arc's
             // midpoint, at radius r / cos(θ/2).
-            const p1 = pm.clone().sub(curve.center).divideScalar(Math.cos(half)).add(curve.center);
+            const p1 = pm.clone().sub(curve.center).divideScalar(libm.cos(half)).add(curve.center);
             c = degreeElevateQuadraticToCubic({
-                type: 'rational-bezier-quadratic', controls: [p0, p1, p2], weights: [1, Math.cos(half), 1],
+                type: 'rational-bezier-quadratic', controls: [p0, p1, p2], weights: [1, libm.cos(half), 1],
             });
             break;
         }
@@ -138,7 +139,7 @@ export function sideAsRationalCubic(
  */
 export function standardForm(c: RationalBezierCubic): RationalBezierCubic {
     const [w0, w1, w2, w3] = c.weights;
-    const k = Math.cbrt(w0 / w3);
+    const k = libm.cbrt(w0 / w3);
     return {
         type: 'rational-bezier-cubic',
         controls: c.controls,

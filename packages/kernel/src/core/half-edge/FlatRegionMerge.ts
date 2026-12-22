@@ -27,6 +27,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { AREA_REL, WELD_REL } from '../math/ScaleRelativeTolerance';
 import { renderDeviationFor } from './RenderDeviation';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 /** Same-facing: unit normals closer than this are one orientation. */
 const SAME_FACING_DOT = 0.9999;
@@ -270,7 +271,7 @@ export function planFlatRegions(
                 const ux = positions[a] - positions[o], uy = positions[a + 1] - positions[o + 1], uz = positions[a + 2] - positions[o + 2];
                 const wx = positions[b] - positions[o], wy = positions[b + 1] - positions[o + 1], wz = positions[b + 2] - positions[o + 2];
                 const cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
-                sum += Math.atan2(Math.sqrt(cx * cx + cy * cy + cz * cz), ux * wx + uy * wy + uz * wz);
+                sum += libm.atan2(Math.sqrt(cx * cx + cy * cy + cz * cz), ux * wx + uy * wy + uz * wz);
                 if (!inRegion(twin[g], r)) return sum;
             }
         };

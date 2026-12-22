@@ -23,6 +23,7 @@ import type { Vector3 } from '../math/linear';
 import type { EllipseCurve } from './EdgeCurve';
 import { ellipseMajorRadius, pointOnEllipse } from '../math/EllipseMath';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
+import * as libm from '../math/fdlibm';
 
 /**
  * `curve` through `a` and `b` (in either order), or `curve` itself when the
@@ -44,7 +45,7 @@ export function ellipseFitOntoVertices(curve: EllipseCurve, a: Vector3, b: Vecto
     if (!(d0.length() <= hair && d1.length() <= hair)) return curve;
     const t0 = curve.startAngle;
     const t1 = curve.startAngle + curve.sweepAngle;
-    const c0 = Math.cos(t0), s0 = Math.sin(t0), c1 = Math.cos(t1), s1 = Math.sin(t1);
+    const c0 = libm.cos(t0), s0 = libm.sin(t0), c1 = libm.cos(t1), s1 = libm.sin(t1);
     // The Gram matrix of f(θ) = (1, cos θ, sin θ) at the two ends is
     // [[2, g], [g, 2]] with g = 1 + cos(θ1 − θ0): singular for a closed curve.
     const g = 1 + c0 * c1 + s0 * s1;

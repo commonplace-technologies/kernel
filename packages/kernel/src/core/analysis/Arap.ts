@@ -25,6 +25,7 @@
 import { Vector2, type Vector3 } from '../math/linear';
 import { RESIDUAL_REL, scaleFor } from '../math/ScaleRelativeTolerance';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * A triangle mesh to flatten, with a starting flat layout.
@@ -284,8 +285,8 @@ export function flattenArap(input: ArapInput): ArapResult {
                 dotS += ew[q] * (dx * ex[q] + dy * ey[q]);
                 crossS += ew[q] * (ex[q] * dy - ey[q] * dx);
             }
-            const ang = Math.atan2(crossS, dotS);
-            rc[t] = Math.cos(ang); rs[t] = Math.sin(ang);
+            const ang = libm.atan2(crossS, dotS);
+            rc[t] = libm.cos(ang); rs[t] = libm.sin(ang);
         }
         // Global: L u = Σ w (R x_ab), pinned vertex held.
         bx.fill(0); by.fill(0);

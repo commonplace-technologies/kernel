@@ -24,6 +24,7 @@ import { trimAt, usableTrims } from './ParametricTrimEval';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /** Below this angle (rad) between the arriving and leaving tangents, a loop vertex is a tangent cusp. */
 const CUSP_ANGLE = TOLERANCES.tangentParallelism;
@@ -242,7 +243,7 @@ export function tangentCusps(g: GridSurfaceValue, loop: readonly HalfEdge[]): Se
         const ta = endTangent(a, true, unit), tb = endTangent(b, false, unit);
         if (!ta || !tb) continue;
         // Back the way it came: the leaving tangent is the arriving one reversed.
-        const angle = Math.atan2(Math.abs(ta[0] * tb[1] - ta[1] * tb[0]), -(ta[0] * tb[0] + ta[1] * tb[1]));
+        const angle = libm.atan2(Math.abs(ta[0] * tb[1] - ta[1] * tb[0]), -(ta[0] * tb[0] + ta[1] * tb[1]));
         if (!(angle < CUSP_ANGLE)) continue;
         if (keepsToOneSide(a, b, unit) && keepsToOneSide(b, a, unit)) out.add(i);
     }

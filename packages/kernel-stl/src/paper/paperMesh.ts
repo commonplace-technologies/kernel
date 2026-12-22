@@ -5,6 +5,7 @@
  */
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, len, type V3 } from '../stlMath';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A point on the page.
@@ -92,7 +93,7 @@ export interface Regions {
  * @internal
  */
 export function sharpRegions(top: MeshTopology, sharpDeg: number): Regions {
-    const cosLimit = Math.cos((sharpDeg * Math.PI) / 180);
+    const cosLimit = libm.cos((sharpDeg * Math.PI) / 180);
     const of = new Int32Array(top.nT).fill(-1);
     let count = 0;
     const stack: number[] = [];

@@ -13,6 +13,7 @@ import { RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technolo
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { crossesItself, profilesOverlap } from './ifcLoopCrossing';
 import { bezMapped, bezReversed, bezSweptArea, bsplineNearest, bsplineSpans, conicSpans, type Bez2 } from './ifcSpline';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export type P2 = [number, number];
@@ -94,7 +95,7 @@ function loopArea(loop: Loop2): number {
         const p = loop[i].p, q = segEnd(loop, i);
         a += (p[0] * q[1] - q[0] * p[1]) / 2;
         const arc = loop[i].arc, bez = loop[i].bez;
-        if (arc) a += (arc.r * arc.r / 2) * (arc.sweep - Math.sin(arc.sweep));
+        if (arc) a += (arc.r * arc.r / 2) * (arc.sweep - libm.sin(arc.sweep));
         // A span's area from the origin, less its chord's (counted above).
         if (bez) a += bezSweptArea(bez) - (p[0] * q[1] - q[0] * p[1]) / 2;
     }
@@ -143,7 +144,7 @@ function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop
         const s = run[i];
         if (!s.arc) { const q = end(i); const l = hypot2(q[0] - s.p[0], q[1] - s.p[1]); return [(q[0] - s.p[0]) / l, (q[1] - s.p[1]) / l]; }
         const ang = s.arc.a0 + (atEnd ? s.arc.sweep : 0), k = Math.sign(s.arc.sweep);
-        return [-Math.sin(ang) * k, Math.cos(ang) * k];
+        return [-libm.sin(ang) * k, libm.cos(ang) * k];
     };
     const parts = run.slice(0, n).map((s, i): { a: P2; b: P2; arc?: Seg2['arc'] } => {
         if (!s.arc) {
@@ -153,7 +154,7 @@ function offsetRun(run: Loop2, dist: number, what: string, miter: boolean): Loop
         // The left of a counter-clockwise arc is toward its center.
         const r = s.arc.r - Math.sign(s.arc.sweep) * dist;
         if (!(r > RESOLUTION_REL * s.arc.r)) throw new IfcUnsupported(what, sentences(say('ifc-why.arc-bends-tighter-than-offset')));
-        const at = (ang: number): P2 => [s.arc!.c[0] + r * Math.cos(ang), s.arc!.c[1] + r * Math.sin(ang)];
+        const at = (ang: number): P2 => [s.arc!.c[0] + r * libm.cos(ang), s.arc!.c[1] + r * libm.sin(ang)];
         return { a: at(s.arc.a0), b: at(s.arc.a0 + s.arc.sweep), arc: { ...s.arc, r } };
     });
     for (let k = 0; k < (closed ? n : n - 1); k++) {
@@ -203,7 +204,7 @@ function centerLine(run: Loop2, t: number, what: string): Profile2 {
 /** A loop moved by a 2D rigid placement (a 4×4 whose z is untouched). */
 function placeLoop(loop: Loop2, m: Mat4): Loop2 {
     const at = (p: P2): P2 => [m[0] * p[0] + m[4] * p[1] + m[12], m[1] * p[0] + m[5] * p[1] + m[13]];
-    const turn = Math.atan2(m[1], m[0]);
+    const turn = libm.atan2(m[1], m[0]);
     const mirrored = m[0] * m[5] - m[4] * m[1] < 0;
     // A uniform scale (a scaled profile operator) scales the radii too; an uneven one makes each arc an ellipse's.
     const k = hypot2(m[0], m[1]);
@@ -229,7 +230,7 @@ function tidy(loop: Loop2, eps: number): Loop2 {
 }
 
 /** The angle of `p` about `c`. */
-const angleAt = (c: P2, p: P2): number => Math.atan2(p[1] - c[1], p[0] - c[0]);
+const angleAt = (c: P2, p: P2): number => libm.atan2(p[1] - c[1], p[0] - c[0]);
 
 /** The circle through three points as an arc from the first to the third through the second, or null when they lie on a line. */
 function arcThrough(a: P2, b: P2, c: P2): Seg2['arc'] | null {
@@ -382,7 +383,7 @@ export class IfcProfiles {
                 const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
                 // A sloped flange is FlangeThickness thick at its tips and thickens toward the web, as IfcOpenShell
                 // reads it (the standard does not say where the thickness is measured).
-                const k = Math.tan(this.slope(a[9], e.type));
+                const k = libm.tan(this.slope(a[9], e.type));
                 const tw = tf + (b - w) * k;
                 if (!(w > 0 && w < b && tf > 0 && 2 * tw < 2 * h)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 return { outer: placeLoop(rounded([
@@ -401,7 +402,7 @@ export class IfcProfiles {
                 const rt = num(a[10]) !== null ? this.optLength(a[10], e.type) : rb;
                 const reb = ifc4 ? this.optLength(a[11], e.type) : 0, ret = ifc4 ? this.optLength(a[13], e.type) : 0;
                 // Each sloped flange read as an I section's is (FlangeThickness at its tips, thickening toward the web).
-                const kb = ifc4 ? Math.tan(this.slope(a[12], e.type)) : 0, kt = ifc4 ? Math.tan(this.slope(a[14], e.type)) : 0;
+                const kb = ifc4 ? libm.tan(this.slope(a[12], e.type)) : 0, kt = ifc4 ? libm.tan(this.slope(a[14], e.type)) : 0;
                 const twb = tfb + (bb - w) * kb, twt = tft + (bt - w) * kt;
                 if (!(w > 0 && w < bb && w < bt && tfb > 0 && tft > 0 && twb + twt < 2 * h)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 return { outer: placeLoop(rounded([
@@ -416,7 +417,7 @@ export class IfcProfiles {
                 const t = this.length(a[5], e.type), r = this.optLength(a[6], e.type), re = this.optLength(a[7], e.type);
                 // A sloped leg is Thickness thick on the profile's axis (the leg along x at x = 0, the leg along y at
                 // y = 0), thinning toward its tip, as IfcOpenShell reads it (the standard does not say).
-                const k = Math.tan(this.slope(a[8], e.type));
+                const k = libm.tan(this.slope(a[8], e.type));
                 const x = wd / 2, y = d / 2;
                 // The inner faces y = -y + t - k·u and u = -x + t - k·v meet at the inner corner (u, v).
                 const u = (-x + t - k * (-y + t)) / (1 - k * k), v = -y + t - k * u;
@@ -432,7 +433,7 @@ export class IfcProfiles {
                 // As IfcOpenShell reads a sloped web and flange (the standard does not say where they are measured):
                 // the web is WebThickness thick on the profile's x axis (y = 0), thickening toward the flange; the
                 // flange is FlangeThickness thick halfway out along each side, thickening toward the web.
-                const kw = Math.tan(this.slope(a[10], e.type)), kf = Math.tan(this.slope(a[11], e.type));
+                const kw = libm.tan(this.slope(a[10], e.type)), kf = libm.tan(this.slope(a[11], e.type));
                 const half = (v: number) => w + v * kw;
                 const under = (u: number) => y - tf - (b / 2 - u) * kf;
                 // The web's face u = w + v·kw meets the flange's underside v = y - tf - (b/2 - u)·kf at (cu, cv).
@@ -448,7 +449,7 @@ export class IfcProfiles {
                 const r = this.optLength(a[7], e.type), re = this.optLength(a[8], e.type);
                 // A sloped flange's inner face passes through its thickness on the profile's y axis, half the flange width
                 // from the web's back (the standard's figure), thickening toward the web.
-                const k = Math.tan(this.slope(a[9], e.type));
+                const k = libm.tan(this.slope(a[9], e.type));
                 const inner = (u: number) => tf - u * k;
                 if (!(tw > 0 && tw < 2 * x && tf > 0 && inner(x) > 0 && inner(-x + tw) < y)) throw new IfcUnsupported(e.type, sentences(say('ifc-why.web-flange-does-not-fit')));
                 return { outer: placeLoop(rounded([
@@ -645,7 +646,7 @@ export class IfcProfiles {
             const m = this.g.axis2(basis.args[0]);
             const r = this.length(basis.args[1], basis.type);
             const c: P2 = [m[12], m[13]];
-            const turn = Math.atan2(m[1], m[0]);
+            const turn = libm.atan2(m[1], m[0]);
             const mirrored = m[0] * m[5] - m[4] * m[1] < 0;
             const trimAngle = (trim: StepValue | undefined): number => {
                 const items = listOf(trim);
@@ -661,7 +662,7 @@ export class IfcProfiles {
             const ccw = sense !== mirrored;
             let sweep = ccw ? ((a1 - a0) % TWO_PI + TWO_PI) % TWO_PI : -((((a0 - a1) % TWO_PI) + TWO_PI) % TWO_PI);
             if (Math.abs(sweep) < UNIT_ZERO) sweep = ccw ? TWO_PI : -TWO_PI;
-            const at = (a: number): P2 => [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)];
+            const at = (a: number): P2 => [c[0] + r * libm.cos(a), c[1] + r * libm.sin(a)];
             return [{ p: at(a0), arc: { c, r, a0, sweep } }, { p: at(a0 + sweep) }];
         }
         if (basis.type === 'IFCLINE') {
@@ -689,7 +690,7 @@ export class IfcProfiles {
             };
             const param = (trim: StepValue | undefined) => {
                 const t = trimItems(trim);
-                if (t.usePoint) { const q = local(this.p2(t.pt)); return Math.atan2(q[1] / eb, q[0] / ea); }
+                if (t.usePoint) { const q = local(this.p2(t.pt)); return libm.atan2(q[1] / eb, q[0] / ea); }
                 return t.par! * this.g.radians;
             };
             const t0 = param(e.args[1]), t1 = param(e.args[2]);
@@ -825,7 +826,7 @@ function roundedRect(x: number, y: number, r: number, what: string): Loop2 {
     if (!(r > 0)) return [{ p: [-x, -y] }, { p: [x, -y] }, { p: [x, y] }, { p: [-x, y] }];
     if (r > Math.min(x, y) + UNIT_ZERO) throw new IfcUnsupported(what, sentences(say('ifc-why.rounding-larger-than-section')));
     const q = Math.PI / 2;
-    const corner = (cx: number, cy: number, a0: number): Seg2 => ({ p: [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], arc: { c: [cx, cy], r, a0, sweep: q } });
+    const corner = (cx: number, cy: number, a0: number): Seg2 => ({ p: [cx + r * libm.cos(a0), cy + r * libm.sin(a0)], arc: { c: [cx, cy], r, a0, sweep: q } });
     return [
         { p: [-x + r, -y] }, corner(x - r, -y + r, -q),
         { p: [x, -y + r] }, corner(x - r, y - r, 0),
@@ -853,11 +854,11 @@ function rounded(corners: [number, number, number][], what: string): Loop2 {
         if (!(lu > 0 && lw > 0)) throw new IfcUnsupported(what, sentences(say('ifc-why.side-no-length')));
         if (!(r > 0)) { cut.push(0); pieces.push({ t1: [vx, vy], t2: [vx, vy] }); continue; }
         const u: P2 = [(px - vx) / lu, (py - vy) / lu], w: P2 = [(nx - vx) / lw, (ny - vy) / lw];
-        const theta = Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1])));
+        const theta = libm.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1])));
         if (!(theta > UNIT_ZERO && Math.PI - theta > UNIT_ZERO)) throw new IfcUnsupported(what, sentences(say('ifc-why.rounded-corner-not-corner')));
-        const d = r / Math.tan(theta / 2);
+        const d = r / libm.tan(theta / 2);
         const bl = hypot2(u[0] + w[0], u[1] + w[1]);
-        const h = r / Math.sin(theta / 2);
+        const h = r / libm.sin(theta / 2);
         const c: P2 = [vx + (u[0] + w[0]) / bl * h, vy + (u[1] + w[1]) / bl * h];
         const t1: P2 = [vx + u[0] * d, vy + u[1] * d], t2: P2 = [vx + w[0] * d, vy + w[1] * d];
         // The turn at the corner: left (convex, counter-clockwise arc) or right (concave).

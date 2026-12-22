@@ -74,6 +74,7 @@ import { getPlanarityRel } from './useExactTopology';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { newellVector as newell } from '../math/PlanarPolygon';
+import * as libm from '../math/fdlibm';
 
 /**
  * Where a line across an opening goes: the face, the loop both ends are on
@@ -713,7 +714,7 @@ function inCorner(arrival: HalfEdge, dir: Vector3, normal: Vector3): boolean {
     // counter-clockwise about `normal` from the leaving edge round to the
     // arriving one (reversed).
     const angle = (from: Vector3, to: Vector3) => {
-        const a = Math.atan2(from.clone().cross(to).dot(normal), from.dot(to));
+        const a = libm.atan2(from.clone().cross(to).dot(normal), from.dot(to));
         return a <= 0 ? a + 2 * Math.PI : a;
     };
     const sweep = angle(leave, back);

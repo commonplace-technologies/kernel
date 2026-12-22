@@ -26,6 +26,7 @@ import { say } from '../messages/say';
 import { makeParent } from './parent';
 import { makeSegment, type CurveSegmentSpec, type Segment } from './segment';
 import type { Point2 } from '../analysis/Unfolding';
+import * as libm from '../math/fdlibm';
 
 /**
  * The kinds of horizontal curve `IfcAlignmentHorizontalSegment` names.
@@ -134,8 +135,8 @@ export function horizontalCurveSegments(h: HorizontalSegment, i: number, cant?: 
             const [x1, y1] = p1.point(L / 2), a1 = p1.heading(L / 2);
             const [x2, y2] = p2.point(L / 2), a2 = p2.heading(L / 2);
             const ap = a1 - a2;
-            const xp = x1 - x2 * Math.cos(ap) + y2 * Math.sin(ap), yp = y1 - x2 * Math.sin(ap) - y2 * Math.cos(ap);
-            const c = Math.cos(dir), s = Math.sin(dir);
+            const xp = x1 - x2 * libm.cos(ap) + y2 * libm.sin(ap), yp = y1 - x2 * libm.sin(ap) - y2 * libm.cos(ap);
+            const c = libm.cos(dir), s = libm.sin(dir);
             return [
                 { placement, segmentStart: zero, segmentLength: { kind: 'length' as const, length: L / 2 }, parentCurve: first },
                 {

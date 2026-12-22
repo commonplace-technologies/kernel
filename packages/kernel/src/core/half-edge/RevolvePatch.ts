@@ -16,6 +16,7 @@ import {
     type RationalBezierCubic,
 } from './EdgeCurve';
 import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
+import * as libm from '../math/fdlibm';
 
 /**
  * ADR-028 R4 slice 3 — the exact surface an arc or ellipse profile edge
@@ -176,7 +177,7 @@ function conicOf(c: ConicCurve, from: Vector3): ProfileNet | null {
     const p0 = pointOnConic(c, 0);
     const m = pointOnConic(c, 0.5);
     const p2 = pointOnConic(c, 1);
-    const w = Math.cos(s / 2);
+    const w = libm.cos(s / 2);
     // The tangents at the ends meet on the ray from the center through the
     // middle, at `1 / cos(Δ/2)` of its distance (an affine image of the
     // circle's, for an ellipse).
@@ -270,7 +271,7 @@ export function revolvedProfilePatch(
     const dir = axis.direction.clone().normalize();
     const half = turnAbout(axis.origin, dir, theta / 2);
     const full = turnAbout(axis.origin, dir, theta);
-    const wr = Math.cos(theta / 2);
+    const wr = libm.cos(theta / 2);
     // `m` profile controls: 3 for a conic, 4 for a cubic.
     const m = prof.p.length;
     const last = m - 1;
@@ -382,7 +383,7 @@ export function subCurve(c: ProfileCurve, t0: number, t1: number): ProfileCurve 
  */
 export function conicSagitta(c: ConicCurve, delta: number): number {
     const r = c.type === 'arc' ? c.radius : Math.max(c.axisU.length(), c.axisV.length());
-    return r * (1 - Math.cos(Math.min(Math.PI, Math.abs(delta)) / 2));
+    return r * (1 - libm.cos(Math.min(Math.PI, Math.abs(delta)) / 2));
 }
 
 /**

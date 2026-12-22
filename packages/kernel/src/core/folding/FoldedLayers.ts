@@ -21,6 +21,7 @@ import { LAYER_CHECK_MAX_PANELS } from './LayerOrder';
 import { layerOrderFromSteps } from './LayerHistory';
 import { foldStepsOn } from './FoldSequence';
 import { FOLD_FLAT_ANGLE, FOLD_LAYER_LIFT_REL, FOLD_STEP_ANGLE } from '../math/tolerances/folding';
+import * as libm from '../math/fdlibm';
 
 /** A displacement, `x, y, z`. */
 type Lift = readonly [number, number, number];
@@ -55,7 +56,7 @@ export function foldedLayerLifts(q: KernelQuery): LayerLifts {
 
 /** Whether a two-faced edge of `edgeIds` has its faces back to back. */
 function hasShutCrease(q: KernelQuery, edgeIds: readonly string[]): boolean {
-    const shut = -Math.cos(FOLD_FLAT_ANGLE);
+    const shut = -libm.cos(FOLD_FLAT_ANGLE);
     for (const id of edgeIds) {
         const e = q.edge(id);
         if (!e || e.faceIds.length !== 2) continue;

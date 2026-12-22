@@ -1,4 +1,5 @@
 import type { Point2 } from '../analysis/Unfolding';
+import * as libm from '../math/fdlibm';
 /**
  * The old name of {@link Point2} here.
  * @internal
@@ -56,8 +57,8 @@ export function chord(theta: (s: number) => number, a: number, b: number): Point
         const mid = a + (i + 0.5) * h, half = h / 2;
         for (let j = 0; j < GL_X.length; j++) {
             const t0 = theta(mid - GL_X[j] * half), t1 = theta(mid + GL_X[j] * half);
-            x += GL_W[j] * half * (Math.cos(t0) + Math.cos(t1));
-            y += GL_W[j] * half * (Math.sin(t0) + Math.sin(t1));
+            x += GL_W[j] * half * (libm.cos(t0) + libm.cos(t1));
+            y += GL_W[j] * half * (libm.sin(t0) + libm.sin(t1));
         }
     }
     return [x, y];

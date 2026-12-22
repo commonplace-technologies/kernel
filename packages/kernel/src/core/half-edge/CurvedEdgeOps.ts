@@ -50,6 +50,7 @@ import { ANGULAR_RESOLUTION, APPROXIMATION_REL, FLOAT64_EPSILON } from '../math/
 import { deviationOf } from './RenderDeviation';
 import { curveValueDigest } from './FaceMomentCache';
 import { splitUVCurve } from './CurveCarrier';
+import * as libm from '../math/fdlibm';
 
 /**
  * `curve` as a function of its own parameter, or `null` when it is a
@@ -887,7 +888,7 @@ function turnAbout(h: HalfEdge, center: Vector3, n: Vector3, tol: number): numbe
         if (Math.abs(along) > tol) off = true;
         d.addScaledVector(n, -along);
         if (d.length() <= tol) return null;
-        const ang = Math.atan2(d.dot(e2), d.dot(e1));
+        const ang = libm.atan2(d.dot(e2), d.dot(e1));
         if (prev !== null) {
             let da = ang - prev;
             da -= 2 * Math.PI * Math.round(da / (2 * Math.PI));

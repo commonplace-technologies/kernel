@@ -31,6 +31,7 @@ import { FACE_PLANARITY_REL } from '../../math/ScaleRelativeTolerance';
 import { hypot3 } from '../../math/hypot';
 import { bezierPointN } from './importNurbs';
 import { pointSetDiameter } from '../../math/PointSetDiameter';
+import * as libm from '../../math/fdlibm';
 
 /** Points along an arc or ellipse, its ends and between. */
 const ARC_SAMPLES = 8;
@@ -46,7 +47,7 @@ function curveProbes(shell: ImportShell, e: ImportShell['edges'][number]): Vec3[
         const out: Vec3[] = [];
         for (let i = 0; i <= ARC_SAMPLES; i++) {
             const t = startAngle + (i / ARC_SAMPLES) * sweepAngle;
-            const cu = radius * Math.cos(t), sv = b * Math.sin(t);
+            const cu = radius * libm.cos(t), sv = b * libm.sin(t);
             out.push([c[0] + cu * r[0] + sv * s[0], c[1] + cu * r[1] + sv * s[1], c[2] + cu * r[2] + sv * s[2]]);
         }
         return out;
@@ -75,7 +76,7 @@ function flatOutline(shell: ImportShell, loop: readonly number[]): Vec3[] {
             const b = minor ?? radius;
             for (let i = 1; i <= OUTLINE_SAMPLES; i++) {
                 const t = startAngle + at(i / OUTLINE_SAMPLES) * sweepAngle;
-                const cu = radius * Math.cos(t), sv = b * Math.sin(t);
+                const cu = radius * libm.cos(t), sv = b * libm.sin(t);
                 out.push([c[0] + cu * r[0] + sv * s[0], c[1] + cu * r[1] + sv * s[1], c[2] + cu * r[2] + sv * s[2]]);
             }
         } else {

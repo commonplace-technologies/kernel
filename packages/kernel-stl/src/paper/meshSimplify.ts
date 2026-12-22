@@ -33,6 +33,7 @@ import { RESOLUTION_REL } from '@commonplace-technologies/kernel/step-support';
 import { cross, dot, len, solveDense, type V3 } from '../stlMath';
 import { topology, type TriMesh } from './paperMesh';
 import { largestOver, MEASURE_SHARE, NearestTree } from './paperMeasure';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface SimplifySettings {
@@ -206,7 +207,7 @@ function collapse(input: TriMesh, settings: SimplifySettings, budget: number, in
     for (let i = 0; i < pos.length; i++) size = Math.max(size, Math.abs(pos[i]));
     // Twice a triangle's area under this is no area at all.
     const noArea = RESOLUTION_REL * Math.max(size, 1) ** 2;
-    const cosTurn = Math.cos((settings.sharpAngle * Math.PI) / 180);
+    const cosTurn = libm.cos((settings.sharpAngle * Math.PI) / 180);
     const ring: number[][] = Array.from({ length: nV }, () => []);
     for (let t = 0; t < nT; t++) for (let k = 0; k < 3; k++) ring[tri[3 * t + k]].push(t);
 

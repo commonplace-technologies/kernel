@@ -9,6 +9,7 @@
 import { hypot2 } from '../math/hypot';
 import { PAGE_ARC_CUBIC_DEVIATION_MM } from '../math/tolerances/other';
 import { pageArc, pageEllipse, pageRadians, type PageBezier, type PageCurve, type PagePoint } from './PageCurves';
+import * as libm from '../math/fdlibm';
 
 /**
  * A similarity of the page: scale by `scale`, turn by `rotation`
@@ -26,7 +27,7 @@ export interface PageSimilarity {
  * @internal
  */
 export function transformPageCurve(c: PageCurve, t: PageSimilarity): PageCurve {
-    const cs = Math.cos(t.rotation), sn = Math.sin(t.rotation);
+    const cs = libm.cos(t.rotation), sn = libm.sin(t.rotation);
     const V = (v: PagePoint): PagePoint => [(v[0] * cs - v[1] * sn) * t.scale, (v[0] * sn + v[1] * cs) * t.scale];
     const P = (p: PagePoint): PagePoint => { const v = V(p); return [v[0] + t.offset[0], v[1] + t.offset[1]]; };
     switch (c.kind) {
@@ -45,7 +46,7 @@ function asEllipse(c: Extract<PageCurve, { kind: 'arc' | 'ellipse' }>): Extract<
 }
 
 const pointAt = (e: Extract<PageCurve, { kind: 'ellipse' }>, th: number): PagePoint =>
-    [e.center[0] + Math.cos(th) * e.axisU[0] + Math.sin(th) * e.axisV[0], e.center[1] + Math.cos(th) * e.axisU[1] + Math.sin(th) * e.axisV[1]];
+    [e.center[0] + libm.cos(th) * e.axisU[0] + libm.sin(th) * e.axisV[0], e.center[1] + libm.cos(th) * e.axisU[1] + libm.sin(th) * e.axisV[1]];
 
 /**
  * An ellipse's principal semi-axes and the turn of the first, from its
@@ -58,7 +59,7 @@ export function principalAxes(e: Extract<PageCurve, { kind: 'ellipse' }>): { rx:
     // M = [[a, b], [c, d]].
     const E = (a + d) / 2, F = (a - d) / 2, G = (c + b) / 2, H = (c - b) / 2;
     const Q = hypot2(E, H), R = hypot2(F, G);
-    const a1 = Math.atan2(G, F), a2 = Math.atan2(H, E);
+    const a1 = libm.atan2(G, F), a2 = libm.atan2(H, E);
     return { rx: Q + R, ry: Math.abs(Q - R), rotation: (a2 + a1) / 2, ccw: a * d - b * c > 0 };
 }
 
@@ -80,7 +81,7 @@ function asCubic(b: PageBezier): [PagePoint, PagePoint, PagePoint, PagePoint] | 
  * true gap; the tests check it holds).
  */
 function cubicArcGap(theta: number): number {
-    const s = Math.sin(Math.abs(theta) / 4), c = Math.cos(theta / 4);
+    const s = libm.sin(Math.abs(theta) / 4), c = libm.cos(theta / 4);
     return ((4 / 27) * s ** 6) / (c * c);
 }
 
@@ -109,14 +110,14 @@ export function pageCurveCubics(c: PageCurve, tolerance: number = PAGE_ARC_CUBIC
     let n = Math.max(1, Math.ceil(Math.abs(sweep) / (Math.PI / 2)));
     while (rx * cubicArcGap(sweep / n) > tolerance) n *= 2;
     const step = sweep / n;
-    const k = (4 / 3) * Math.tan(step / 4);
+    const k = (4 / 3) * libm.tan(step / 4);
     const out: [PagePoint, PagePoint, PagePoint, PagePoint][] = [];
     for (let i = 0; i < n; i++) {
         const t0 = start + i * step, t1 = t0 + step;
         const p0 = pointAt(e, t0), p3 = pointAt(e, t1);
         // Tangent of the parameter: −sin θ · U + cos θ · V.
-        const d0: PagePoint = [-Math.sin(t0) * e.axisU[0] + Math.cos(t0) * e.axisV[0], -Math.sin(t0) * e.axisU[1] + Math.cos(t0) * e.axisV[1]];
-        const d1: PagePoint = [-Math.sin(t1) * e.axisU[0] + Math.cos(t1) * e.axisV[0], -Math.sin(t1) * e.axisU[1] + Math.cos(t1) * e.axisV[1]];
+        const d0: PagePoint = [-libm.sin(t0) * e.axisU[0] + libm.cos(t0) * e.axisV[0], -libm.sin(t0) * e.axisU[1] + libm.cos(t0) * e.axisV[1]];
+        const d1: PagePoint = [-libm.sin(t1) * e.axisU[0] + libm.cos(t1) * e.axisV[0], -libm.sin(t1) * e.axisU[1] + libm.cos(t1) * e.axisV[1]];
         out.push([p0, [p0[0] + k * d0[0], p0[1] + k * d0[1]], [p3[0] - k * d1[0], p3[1] - k * d1[1]], p3]);
     }
     return out;

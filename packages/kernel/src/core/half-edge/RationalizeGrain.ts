@@ -49,6 +49,7 @@ import {
     type SubmodularityReport,
 } from '../math/BinaryLabeling';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * The geometry the labeling reads: per face its two candidate rulings
@@ -114,7 +115,7 @@ export function grainEdgeCosts(
     const angle = (f: number, label: number): number => {
         const o = 6 * f + 3 * label;
         const c = Math.abs(rulings[o] * tx + rulings[o + 1] * ty + rulings[o + 2] * tz);
-        return Math.acos(Math.min(1, c));
+        return libm.acos(Math.min(1, c));
     };
     const i0 = angle(i, 0), i1 = angle(i, 1), j0 = angle(j, 0), j1 = angle(j, 1);
     return [Math.abs(i0 - j0), Math.abs(i0 - j1), Math.abs(i1 - j0), Math.abs(i1 - j1)];

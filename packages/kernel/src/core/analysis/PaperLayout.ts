@@ -19,6 +19,7 @@ import { PAPER_LAYOUT_SLACK } from '../math/tolerances/folding';
 import type { Point2 } from './Unfolding';
 import type { Writable } from '../math/Writable';
 import { toDegrees } from '../math/Degrees';
+import * as libm from '../math/fdlibm';
 
 /**
  * A named paper size.
@@ -227,7 +228,7 @@ const DEFAULT_TILE_OVERLAP = 10;
 export function toPage(p: readonly [number, number], at: PartPlacement): Point2 {
     const x = p[0] * at.mmPerUnit, y = p[1] * at.mmPerUnit;
     const turn = placementRadians(at);
-    const c = Math.cos(turn), s = Math.sin(turn);
+    const c = libm.cos(turn), s = libm.sin(turn);
     return [x * c - y * s + at.offset[0], x * s + y * c + at.offset[1]];
 }
 
@@ -275,7 +276,7 @@ export function minAreaRotation(points: readonly (readonly [number, number])[]):
     consider(0);
     for (let i = 0; i < hull.length; i++) {
         const a = hull[i], b = hull[(i + 1) % hull.length];
-        const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        const angle = libm.atan2(b[1] - a[1], b[0] - a[0]);
         // Turn this edge onto the x axis, normalized to (-π/2, π/2].
         let r = -angle;
         while (r <= -Math.PI / 2) r += Math.PI;
@@ -293,7 +294,7 @@ export function minAreaRotation(points: readonly (readonly [number, number])[]):
 const AREA_TIE_REL = PAPER_LAYOUT_SLACK;
 
 function boxOf(points: readonly (readonly [number, number])[], rotation: number) {
-    const c = Math.cos(rotation), s = Math.sin(rotation);
+    const c = libm.cos(rotation), s = libm.sin(rotation);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const [x, y] of points) {
         const u = x * c - y * s, v = x * s + y * c;

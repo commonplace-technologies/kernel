@@ -31,6 +31,7 @@ import { partDeviation, partSize, withChordRel } from './PatternBudget';
 import type { FlatPiece } from './FlatPattern';
 import type { Point2 } from './Unfolding';
 import { toDegrees } from '../math/Degrees';
+import * as libm from '../math/fdlibm';
 
 /**
  * The old name of {@link Point2} here.
@@ -208,7 +209,7 @@ export function arcOfRun(run: readonly Point2[], tol: number): PageCurveReading 
     let err = 0;
     for (const p of run) err = Math.max(err, Math.abs(dist(p, c.center) - c.radius));
     if (err > tol) return null;
-    const angle = (p: Point2) => Math.atan2(p[1] - c.center[1], p[0] - c.center[0]);
+    const angle = (p: Point2) => libm.atan2(p[1] - c.center[1], p[0] - c.center[0]);
     const startAngle = angle(run[0]);
     let sweep = 0;
     for (let i = 1; i < n; i++) {
@@ -268,8 +269,8 @@ function fitRigidEach(a: readonly Point2[], b: readonly Point2[]): [{ map: Rigid
             num += ax * by - ay * bx;
             den += ax * bx + ay * by;
         }
-        const t = Math.atan2(num, den);
-        const map: Rigid2 = { cos: Math.cos(t), sin: Math.sin(t), reflect, from: ca, to: cb };
+        const t = libm.atan2(num, den);
+        const map: Rigid2 = { cos: libm.cos(t), sin: libm.sin(t), reflect, from: ca, to: cb };
         let residual = 0;
         for (let i = 0; i < n; i++) residual = Math.max(residual, dist(applyPt(map, a[i]), b[i]));
         out.push({ map, residual });
@@ -348,7 +349,7 @@ function distToRun(p: Point2, run: readonly Point2[]): number {
 export function ellipsePoint(e: PageEllipse, t: number): Point2 {
     const { start, sweep } = pageRadians(e);
     const th = start + t * sweep;
-    return [e.center[0] + Math.cos(th) * e.axisU[0] + Math.sin(th) * e.axisV[0], e.center[1] + Math.cos(th) * e.axisU[1] + Math.sin(th) * e.axisV[1]];
+    return [e.center[0] + libm.cos(th) * e.axisU[0] + libm.sin(th) * e.axisV[0], e.center[1] + libm.cos(th) * e.axisU[1] + libm.sin(th) * e.axisV[1]];
 }
 
 /** Probes along a carried curve, checked against the edge's dense run. */

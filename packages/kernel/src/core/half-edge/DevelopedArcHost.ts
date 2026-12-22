@@ -102,6 +102,7 @@ import {
     torsalSurfacePoint,
 } from '../math/TorsalDevelopment';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 // ─── Host development ───────────────────────────────────────────
 
@@ -428,8 +429,8 @@ export function developedArcUV(
     const e2x = -e1y;
     const e2y = e1x;
     const phi = arc.startAngle + t * arc.sweepAngle;
-    const cos = Math.cos(phi);
-    const sin = Math.sin(phi);
+    const cos = libm.cos(phi);
+    const sin = libm.sin(phi);
     const p = {
         x: c.x + arc.radius * (cos * e1x + sin * e2x),
         y: c.y + arc.radius * (cos * e1y + sin * e2y),
@@ -482,7 +483,7 @@ export function developedArcSampleCount(
     if (!(r > 0) || !(sweep > 0) || !(maxDeviation > 0)) return DEVELOPED_ARC_MIN_SAMPLES;
     const kappa = hypot2(1 / r, dev.maxNormalCurvature);
     const ratio = Math.min(1, maxDeviation * kappa);
-    const turning = 2 * Math.acos(1 - ratio);
+    const turning = 2 * libm.acos(1 - ratio);
     const perSeg = turning / (r * kappa);
     if (!Number.isFinite(perSeg) || perSeg <= 0) return DEVELOPED_ARC_MAX_SAMPLES;
     const lift = Math.sqrt(1 + Math.abs(offset) * dev.maxNormalCurvature);

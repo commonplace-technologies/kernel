@@ -15,6 +15,7 @@
  */
 import { civilRefusal, finite } from './refusal';
 import { say } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 /**
  * The kinds of profile curve `IfcAlignmentVerticalSegment` names.
@@ -91,10 +92,10 @@ export function verticalPiece(v: VerticalSegment, i: number): ProfilePiece {
         }
         case 'CIRCULARARC': {
             const g1 = finite(v.endGradient, 'endGradient', i);
-            const a0 = Math.atan(g0), a1 = Math.atan(g1);
-            const ds = Math.sin(a1) - Math.sin(a0);
+            const a0 = libm.atan(g0), a1 = libm.atan(g1);
+            const ds = libm.sin(a1) - libm.sin(a0);
             if (ds === 0) return { from, length: L, at: (x) => ({ height: h0 + g0 * x, grade: g0, curvature: 0 }) };
-            const R = L / ds, s0 = Math.sin(a0), c0 = Math.cos(a0);
+            const R = L / ds, s0 = libm.sin(a0), c0 = libm.cos(a0);
             return {
                 from, length: L,
                 at: (x) => {

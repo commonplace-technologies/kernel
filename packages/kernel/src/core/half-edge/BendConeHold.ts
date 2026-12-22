@@ -26,6 +26,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { TINY } from '../math/tolerances/basis';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /** A rim may not come within this fraction of the wall's length of its other rim or the apex. */
 const COLLAPSED = TOLERANCES.planeResolveCollapse;
@@ -86,9 +87,9 @@ export function coneRulingPlanes(cone: ConeWall, v: Vertex): PlaneRate[] | null 
 /** The least of `a + b cos θ + c sin θ` over `θ` between `t0` and `t1`. */
 function trigMin(a: number, b: number, c: number, t0: number, t1: number): number {
     const lo = Math.min(t0, t1), hi = Math.max(t0, t1);
-    const f = (t: number): number => a + b * Math.cos(t) + c * Math.sin(t);
+    const f = (t: number): number => a + b * libm.cos(t) + c * libm.sin(t);
     let min = Math.min(f(lo), f(hi));
-    const low = Math.atan2(c, b) + Math.PI;
+    const low = libm.atan2(c, b) + Math.PI;
     for (let k = Math.ceil((lo - low) / TWO_PI); low + TWO_PI * k <= hi; k++) min = Math.min(min, f(low + TWO_PI * k));
     return min;
 }
@@ -133,7 +134,7 @@ export function recutCone(
     const other = 1 - own;
     const vApex = m.rA / (m.rA - m.rB);
     // D keeps one sign over the span (the plane runs along no ruling).
-    const s = Math.sign(D[0] + D[1] * Math.cos((t0 + t1) / 2) + D[2] * Math.sin((t0 + t1) / 2));
+    const s = Math.sign(D[0] + D[1] * libm.cos((t0 + t1) / 2) + D[2] * libm.sin((t0 + t1) / 2));
     if (s === 0 || !(trigMin(s * D[0], s * D[1], s * D[2], t0, t1) > 0)) return null;
     const scale = Math.max(Math.abs(D[0]) + hypot2(D[1], D[2]), TINY);
     // The new rim stays on its side of the other rim, and short of the apex.
@@ -173,14 +174,14 @@ export function recutCone(
     for (let k = 1; k <= INTERIOR_POINTS; k++) {
         const th = start + (sweep * k) / (INTERIOR_POINTS + 1);
         interior.push(section.ellipse.center.clone()
-            .addScaledVector(section.ellipse.axisU, Math.cos(th)).addScaledVector(section.ellipse.axisV, Math.sin(th)));
+            .addScaledVector(section.ellipse.axisU, libm.cos(th)).addScaledVector(section.ellipse.axisV, libm.sin(th)));
     }
     // The held surface: the cone between two of its circles that hold the
     // whole wall (its rims may pass the old ones).
     let lo = 0, hi = 1;
     for (let k = 0; k <= EXTENT_SAMPLES; k++) {
         const th = t0 + ((t1 - t0) * k) / EXTENT_SAMPLES;
-        const v = (N[0] + N[1] * Math.cos(th) + N[2] * Math.sin(th)) / (D[0] + D[1] * Math.cos(th) + D[2] * Math.sin(th));
+        const v = (N[0] + N[1] * libm.cos(th) + N[2] * libm.sin(th)) / (D[0] + D[1] * libm.cos(th) + D[2] * libm.sin(th));
         lo = Math.min(lo, v);
         hi = Math.max(hi, v);
     }

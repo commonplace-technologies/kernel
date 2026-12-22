@@ -19,14 +19,15 @@ import { ellipseDerivative } from '../math/EllipseMath';
 import { conicWalksForward } from './EdgeTessellation';
 import type { ArcCurve } from './EdgeCurve';
 import type { HalfEdge } from './HalfEdgeMesh';
+import * as libm from '../math/fdlibm';
 
 /** `dP/dt` of `arc` at `t`: `sweepAngle · r · (−sin θ·X + cos θ·Y)`, `X` the reference axis and `Y = n × X`. */
 function arcDerivative(arc: ArcCurve, t: number): Vector3 {
     const th = arc.startAngle + t * arc.sweepAngle;
     const y = new Vector3().crossVectors(arc.normal, arc.refAxis);
     return new Vector3()
-        .addScaledVector(arc.refAxis, -Math.sin(th))
-        .addScaledVector(y, Math.cos(th))
+        .addScaledVector(arc.refAxis, -libm.sin(th))
+        .addScaledVector(y, libm.cos(th))
         .multiplyScalar(arc.sweepAngle * arc.radius);
 }
 

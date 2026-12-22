@@ -26,6 +26,7 @@
 import type { PagePoint } from './PageCurves';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * The three pen tiers, millimeters on the paper.
@@ -209,11 +210,11 @@ export function endFlare(points: readonly PagePoint[], pen: number): PagePoint[]
     // The round end: from the right side around the back to the left.
     const { p: p0, t: t0 } = at(0);
     const h0 = half(0);
-    const base = Math.atan2(-t0[0], t0[1]);
+    const base = libm.atan2(-t0[0], t0[1]);
     const cap: PagePoint[] = [];
     for (let k = 1; k < CAP_SAMPLES; k++) {
         const a = base + (Math.PI * k) / CAP_SAMPLES;
-        cap.push([p0[0] + h0 * Math.cos(a), p0[1] + h0 * Math.sin(a)]);
+        cap.push([p0[0] + h0 * libm.cos(a), p0[1] + h0 * libm.sin(a)]);
     }
     return [...left.reverse(), ...cap.reverse(), ...right];
 }
@@ -280,7 +281,7 @@ export function wobbleLine(points: readonly PagePoint[], w: ViewWobble, plain = 
     if (!(length > 0)) return points.map((p) => [p[0], p[1]]);
     const first = points[0], last = points[points.length - 1];
     const seed = (Math.round(first[0] * 73856093) + Math.round(first[1] * 19349663) + Math.round(last[0] * 83492791) + Math.round(last[1] * 49979693)) | 0;
-    const rng = mulberry32(seed ^ Math.imul(Math.round(Math.log2(length) * 4), 0x9e3779b1));
+    const rng = mulberry32(seed ^ Math.imul(Math.round(libm.log2(length) * 4), 0x9e3779b1));
     const closed = hypot2(last[0] - first[0], last[1] - first[1]) <= RESOLUTION_REL * Math.max(1, length);
     const cap = OVERSHOOT_PER_ROUGHNESS * w.roughness;
     const overStart = closed || plain ? 0 : Math.min((rng() * 0.5 + 0.5) * w.overshoot * length, cap);

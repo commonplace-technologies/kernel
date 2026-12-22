@@ -52,6 +52,11 @@ function hostExcludedDirs() {
 // packages/kernel/src/core/math/linear is three.js r181's math, ported unchanged (ADR-132 §4):
 // its few epsilons are three's own, kept so results match three to the bit.
 export const EXCLUDED_DIRS = ['src/core/schema', 'packages/kernel/src/core/math/linear', ...hostExcludedDirs()];
+/**
+ * fdlibm's functions, ported unchanged (`docs/PORTABILITY.md`): their literals are the
+ * coefficients and split constants of its approximations, not tolerances.
+ */
+export const EXCLUDED_FILES = ['fdlibm.ts', 'fdlibmExpLog.ts', 'fdlibmBits.ts'].map((f) => `packages/kernel/src/core/math/${f}`);
 /** The tolerance model's own homes: where a tolerance value belongs. */
 export const HOMES = [
     'packages/kernel/src/core/math/KernelTolerances.ts',
@@ -86,7 +91,7 @@ export function isInScope(file) {
     if (/\.test\.tsx?$/.test(file) || /\.testutil\.tsx?$/.test(file)) return false;
     if (file.includes('/tests/fuzz/') || file.includes('/__tests__/')) return false;
     if (EXCLUDED_DIRS.some((d) => file.startsWith(`${d}/`))) return false;
-    return !HOMES.includes(file) && !file.startsWith(`${HOME_DIR}/`);
+    return !EXCLUDED_FILES.includes(file) && !HOMES.includes(file) && !file.startsWith(`${HOME_DIR}/`);
 }
 
 function walk(dir, out) {

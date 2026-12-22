@@ -108,7 +108,7 @@ import { sectionNewtonLeast, sectionNewtonSquare } from './SectionNewton';
 import { chainCuts, keptLoopPlaneCrossings } from './MarchLoopCuts';
 import { bisect, sampledRoots, type Root } from './SampledRoots';
 import { criticalPoint, splitAtCrossing } from './PlaneSectionCrossing';
-import { marchWindow } from './MarchWindow';
+import { marchWindow } from './MarchWindow'; import * as libm from './fdlibm';
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -297,7 +297,7 @@ const PARAM_EPS = TOLERANCES.railSurfaceParam;
 const AGREE_REL = TOLERANCES.curveSurfaceAgreementRel;
 const TWO_PI = 2 * Math.PI;
 /** Central-difference step, relative: `∛ε`. */
-const FD_STEP = Math.cbrt(FLOAT64_EPSILON);
+const FD_STEP = libm.cbrt(FLOAT64_EPSILON);
 /** Marching resolutions, per side of the domain. */
 const MARCH_LEVELS = [16, 32, 64, 128];
 /** Samples of a stretch for the tangent flag, the closed-form check and the clip guard. */
@@ -662,7 +662,7 @@ function quadricUV(q: QuadricOfRevolution, A: ArcCurve, P: Vector3, lo: number, 
     const bin = new Vector3().crossVectors(A.normal, A.refAxis);
     const rel = P.clone().sub(q.base);
     const v = rel.dot(q.axis) / q.height;
-    const th = Math.atan2(rel.dot(bin), rel.dot(A.refAxis));
+    const th = libm.atan2(rel.dot(bin), rel.dot(A.refAxis));
     let u = arcParamOfAngle(A, th);
     if (u === null) {
         // Off the sweep by rounding: the nearer end.
@@ -734,13 +734,13 @@ function coneEllipseRecord(
     if (!pe) return null;
     const { center: C, axisU: U, axisV: V, a1, a2 } = pe;
     const at = (phi: number) => {
-        const cs = Math.cos(phi), sn = Math.sin(phi);
+        const cs = libm.cos(phi), sn = libm.sin(phi);
         const W = qs.w[0] + qs.w[1] * cs + qs.w[2] * sn;
         return qs.N[0].clone().addScaledVector(qs.N[1], cs).addScaledVector(qs.N[2], sn).divideScalar(W);
     };
     const theta = (P: Vector3) => {
         const r = P.clone().sub(C);
-        return Math.atan2(r.dot(V) / (a2 * a2), r.dot(U) / (a1 * a1));
+        return libm.atan2(r.dot(V) / (a2 * a2), r.dot(U) / (a1 * a1));
     };
     const th0 = theta(at(phi0));
     const step = theta(at(phi0 + (phi1 - phi0) / 1024));
@@ -773,9 +773,9 @@ function conicBezierRecord(
             const fa = phi0 + ((phi1 - phi0) * i) / count, fb = phi0 + ((phi1 - phi0) * (i + 1)) / count;
             const half = (fb - fa) / 2, mid = (fa + fb) / 2;
             const hs: Array<[number, number, number]> = [
-                [1, Math.cos(fa), Math.sin(fa)],
-                [Math.cos(half), Math.cos(mid), Math.sin(mid)],
-                [1, Math.cos(fb), Math.sin(fb)],
+                [1, libm.cos(fa), libm.sin(fa)],
+                [libm.cos(half), libm.cos(mid), libm.sin(mid)],
+                [1, libm.cos(fb), libm.sin(fb)],
             ];
             const X = hs.map((h) => qs.N[0].clone().multiplyScalar(h[0]).addScaledVector(qs.N[1], h[1]).addScaledVector(qs.N[2], h[2]));
             let W = hs.map((h) => qs.w[0] * h[0] + qs.w[1] * h[1] + qs.w[2] * h[2]);

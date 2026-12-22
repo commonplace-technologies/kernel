@@ -52,6 +52,7 @@ import { facesAroundEdge } from './RadialRingCore';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { GRAIN_MIN_MISALIGNMENT } from '../math/tolerances/halfEdge';
+import * as libm from '../math/fdlibm';
 
 /** @internal */
 export interface PropagateGrainOptions {
@@ -237,7 +238,7 @@ export function propagateGrain(
             // Line-angle: treat the ruling as an unsigned direction.
             // `acos(|dot|)` lives in [0, π/2]. Parallel → 0, perpendicular → π/2.
             const cosAbs = Math.min(1, Math.abs(currentRuling.dot(neighborRuling)));
-            const lineAngle = Math.acos(cosAbs);
+            const lineAngle = libm.acos(cosAbs);
 
             if (lineAngle < threshold) {
                 // Parallel within tolerance — already aligned. Part of

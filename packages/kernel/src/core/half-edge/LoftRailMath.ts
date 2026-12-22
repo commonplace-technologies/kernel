@@ -85,6 +85,7 @@ import { collectVertexRing } from './VertexRing';
 import { bezierNet, generalTrack, generalWall, reversedBezier, subBezier, translatedBezier, type GeneralTrackCurve } from './LoftRailGeneralTrack';
 import { railPoint } from '../math/RailPairScale';
 import { isBezierKind, type BezierKindCurve } from './EdgeCurve';
+import * as libm from '../math/fdlibm';
 
 /**
  * A rail edge's curve kinds a Loft follows.
@@ -339,7 +340,7 @@ function conicNet(piece: RailPiece): H4[] | null {
     const d = Math.abs(c.sweepAngle);
     if (!(d > 0) || d >= Math.PI) return null;
     const p0 = railCurvePoint(c, 0), m = railCurvePoint(c, 0.5), p2 = railCurvePoint(c, 1);
-    const w = Math.cos(d / 2);
+    const w = libm.cos(d / 2);
     // The tangents at the ends meet on the ray from the center through the middle.
     const p1 = c.center.clone().add(m.sub(c.center).divideScalar(w));
     return [[p0.x, p0.y, p0.z, 1], [p1.x * w, p1.y * w, p1.z * w, w], [p2.x, p2.y, p2.z, 1]];

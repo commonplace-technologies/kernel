@@ -21,6 +21,7 @@ import type { RailCurveValue, RailPairProjection, RailPairValue } from './RailPa
 import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON, RESOLUTION_REL } from './tolerances/basis';
 import { hypot2, hypot3 } from './hypot';
+import * as libm from './fdlibm';
 
 /** Rounding band of the recognition, relative to the surface's size (or to 1 for unit vectors and angles). */
 const MATCH = 1024 * FLOAT64_EPSILON;
@@ -117,10 +118,10 @@ function ringOf(
     const z = dx * n.x + dy * n.y + dz * n.z;
     const size = frame.radius + c.radius + Math.abs(z);
     // Its angle at `u = 0` and its rate, in the frame's angle.
-    const cs = Math.cos(c.startAngle), sn = Math.sin(c.startAngle);
+    const cs = libm.cos(c.startAngle), sn = libm.sin(c.startAngle);
     const gx = cn.y * ce.z - cn.z * ce.y, gy = cn.z * ce.x - cn.x * ce.z, gz = cn.x * ce.y - cn.y * ce.x;
     const rx = cs * ce.x + sn * gx, ry = cs * ce.y + sn * gy, rz = cs * ce.z + sn * gz;
-    const start = Math.atan2(rx * fx + ry * fy + rz * fz, rx * e.x + ry * e.y + rz * e.z);
+    const start = libm.atan2(rx * fx + ry * fy + rz * fz, rx * e.x + ry * e.y + rz * e.z);
     const rate = Math.sign(dot) * c.sweepAngle;
     const off = wrap(start - frame.startAngle);
     // Off the axis; tilted (normal, and its start out of the frame's plane); out of step at u = 0; out of step by u = 1.
@@ -147,10 +148,10 @@ function onRuling(m: CircularRailPair, rho: number, z: number, delta: number): {
     const dr = m.rB - m.rA, dz = m.zB - m.zA;
     const len2 = dr * dr + dz * dz;
     // (P − A)·(B − A), with e(θ)·(P − O) = ρ cos(θ − φ).
-    const t = ((rho * Math.cos(delta) - m.rA) * dr + (z - m.zA) * dz) / len2;
+    const t = ((rho * libm.cos(delta) - m.rA) * dr + (z - m.zA) * dz) / len2;
     const v = t < 0 ? 0 : t > 1 ? 1 : t;
     const sr = m.rA + v * dr, sz = m.zA + v * dz;
-    const half = Math.sin(delta / 2);
+    const half = libm.sin(delta / 2);
     return { v, d: Math.sqrt((rho - sr) * (rho - sr) + 4 * rho * sr * half * half + (z - sz) * (z - sz)) };
 }
 
@@ -171,7 +172,7 @@ export function projectToCircularRailPair(
     const z = dx * m.nx + dy * m.ny + dz * m.nz;
     const qx = dx * m.ex + dy * m.ey + dz * m.ez, qy = dx * m.fx + dy * m.fy + dz * m.fz;
     const rho = hypot2(qx, qy);
-    const phi = Math.atan2(qy, qx);
+    const phi = libm.atan2(qy, qx);
     const sweep = Math.abs(m.w);
     // The point's angle past the start, along the sweep.
     const delta = wrap(m.w >= 0 ? phi - m.a0 : m.a0 - phi);
@@ -252,7 +253,7 @@ export function circularCoplanarRoot(m: CircularRailPair, P: Vector3, D: Vector3
     if (!(rho > 0)) return null;
     const c = -gamma / rho;
     if (!(Math.abs(c) < TANGENT_COS)) return null;
-    const phi = Math.atan2(beta, alpha), d = Math.acos(c);
+    const phi = libm.atan2(beta, alpha), d = libm.acos(c);
     const period = TWO_PI / Math.abs(m.w);
     const pad = 64 * FLOAT64_EPSILON * Math.max(1, Math.abs(lo), Math.abs(hi));
     const mid = 0.5 * (lo + hi);

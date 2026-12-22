@@ -31,6 +31,7 @@ import type { GridSurfaceValue } from '../math/GridSurface';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import type { Point3 } from './KernelQuery';
 import { toDegrees } from '../math/Degrees';
+import * as libm from '../math/fdlibm';
 
 /** The rounding band `RailPairCircular` recognizes a cylinder or cone to, relative to its size. */
 const CIRCULAR_MATCH = 1024 * FLOAT64_EPSILON;
@@ -568,7 +569,7 @@ function circularDef(c: NonNullable<ReturnType<typeof circularRailPair>>): Surfa
     const zApex = c.zA - c.rA * dz / dr;
     const apex = o.clone().addScaledVector(n, zApex);
     const axis = Math.sign(dr * dz) < 0 ? n.clone().negate() : n.clone();
-    const half = Math.atan2(Math.abs(dr), Math.abs(dz));
+    const half = libm.atan2(Math.abs(dr), Math.abs(dz));
     return { kind: 'cone' as const, apex: tuple(apex), axis: tuple(axis), halfAngleDegrees: toDegrees(half) };
 }
 

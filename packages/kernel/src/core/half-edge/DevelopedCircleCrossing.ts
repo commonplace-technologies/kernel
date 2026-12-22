@@ -114,6 +114,7 @@ import { isTrimRailWall } from './HostPatchCore';
 import { faceRegionWires } from './FaceRegion';
 import { circleAcrossRuling, flatFaceArcs, imprintFlatFaceArcs } from './CircleOntoNeighborWall';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * What {@link imprintCircleOnWall} built.
@@ -295,7 +296,7 @@ function crossingPrecheck(
         wide = dev.class === 'cylindrical'
             ? 2 * radius >= (dev.period as number)
             : dev.class === 'conical'
-                ? 2 * Math.asin(Math.min(1, radius / Math.max(dev.rhoA + center[1] * (dev.rhoB - dev.rhoA), TINY))) >= Math.abs(dev.phiRate)
+                ? 2 * libm.asin(Math.min(1, radius / Math.max(dev.rhoA + center[1] * (dev.rhoB - dev.rhoA), TINY))) >= Math.abs(dev.phiRate)
                 : decalReason === 'wraps-band';
     }
     if (decalReason === 'past-cut-locus' && !wide) {
