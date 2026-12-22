@@ -122,7 +122,7 @@ import { edgePieceHolding } from './SplitPiece';
 import { straightCopyAt } from './StraightCopy';
 import { closedArcRailsSameSense } from './ClosedRailSense';
 import { BAND_CUT_SAMPLES, bandTurns, chainSamples, segStart, type BandChainSeg } from './BandChain';
-import { relocateClosedBandSeam, wirePathsOnWall } from './ClosedBandSeamRelocation';
+import { relocateClosedBandSeam } from './ClosedBandSeamRelocation';
 import {
     type GridSurfaceValue, cloneGridSurface, gridScale, gridSurfaceEval, isGridSurface, projectToGrid,
 } from '../math/GridSurface';
@@ -1412,10 +1412,7 @@ function moveSeamOffCurves(
     const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * host.scale);
     const paths = curvePathsOnBand(mesh, host, curves, tol);
     if (paths.length === 0) return null;
-    // Clear of the wires on the wall too when a ruling allows it, else of the curves alone.
-    const wires = wirePathsOnWall(mesh, face);
-    let out = relocateClosedBandSeam(mesh, face, { extraPaths: [...paths, ...wires] });
-    if (out.status !== 'relocated' && wires.length > 0) out = relocateClosedBandSeam(mesh, face, { extraPaths: paths });
+    const out = relocateClosedBandSeam(mesh, face, { extraPaths: paths, wiresFirst: true }); // clear of the wall's wires too, where a ruling allows
     if (out.status !== 'relocated') return null;
     return { restore: out.restore, loop: loopKey(mesh, face) };
 }

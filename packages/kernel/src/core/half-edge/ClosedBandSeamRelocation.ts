@@ -164,8 +164,18 @@ interface PillarWall {
 export function relocateClosedBandSeam(
     mesh: HalfEdgeMesh,
     wall: Face,
-    opts: { force?: boolean; extraPaths?: ReadonlyArray<readonly number[]>; to?: number } = {},
+    opts: { force?: boolean; extraPaths?: ReadonlyArray<readonly number[]>; to?: number; wiresFirst?: boolean } = {},
 ): SeamRelocationOutcome {
+    // `wiresFirst`: a ruling clear of the detached wires lying on the wall
+    // as well (`wirePathsOnWall`), else of the rest alone (DeepCAD
+    // 0097-00979264 has wires over every ruling).
+    if (opts.wiresFirst) {
+        const wires = wirePathsOnWall(mesh, wall);
+        const rest = { ...opts, wiresFirst: false };
+        if (wires.length === 0) return relocateClosedBandSeam(mesh, wall, rest);
+        const out = relocateClosedBandSeam(mesh, wall, { ...rest, extraPaths: [...(opts.extraPaths ?? []), ...wires] });
+        return out.status === 'relocated' ? out : relocateClosedBandSeam(mesh, wall, rest);
+    }
     const pw = pillarWall(mesh, wall);
     if (typeof pw === 'string') return refuse('not-a-closed-band', pw);
 
