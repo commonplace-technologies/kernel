@@ -900,7 +900,7 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
 }
 
 function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
-    const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region) : null, surf = window ?? region;
+    const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region, m.gridSurf ?? m.surf!) : null, surf = window ?? region;
     const closed = surf.closedU;
     const W = (u: number) => (closed ? surf.u0 + wrap01((u - surf.u0) / (surf.u1 - surf.u0)) * (surf.u1 - surf.u0) : u);
     const f = (u: number, v: number) => cx.n.dot(surf.point(W(u), v)) - cx.d;

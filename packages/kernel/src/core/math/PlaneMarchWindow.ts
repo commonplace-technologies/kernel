@@ -17,10 +17,19 @@ import type { Box3, SurfaceEval, SurfNode } from './CurveSurfaceSolve';
  * steps across the domain: the window is grown by one of them. `inside`
  * (the face's own region window, `MarchWindow.ts`) bounds it further;
  * `null` where the two do not overlap.
+ *
+ * Only a surface marched more than {@link WINDOW_AFTER} times (`key`, one
+ * object per surface) is windowed: a windowed section is cut short at the
+ * window's edge, and the edges a solids' imprint makes of it cost more to
+ * cross than the whole section's (a revolved ring pushed three times, a
+ * fuzz hunt guard: 39 s whole, 51 s windowed). A surface marched that
+ * often is the one met by many flat faces, where the window pays.
  * @internal
  */
-export function marchWindow(surf: SurfaceEval, within: Box3, tol: number, fine: number, inside: SurfaceEval = surf): SurfaceEval | null {
-    if (surf.closedU) return null;
+export function marchWindow(surf: SurfaceEval, within: Box3, tol: number, fine: number, inside: SurfaceEval = surf, key: object = surf): SurfaceEval | null {
+    const marched = (MARCHED.get(key) ?? 0) + 1;
+    MARCHED.set(key, marched);
+    if (surf.closedU || marched <= WINDOW_AFTER) return null;
     const du = surf.u1 - surf.u0, dv = surf.v1 - surf.v0;
     const meets = (b: Box3) => [0, 1, 2].every((k) => b.lo[k] <= within.hi[k] + tol && b.hi[k] >= within.lo[k] - tol);
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -52,3 +61,8 @@ const WINDOW_MAX_SHARE = 0.25;
 /** How deep a window's search splits the surface's subdivision, and how many nodes it reads before giving up. */
 const WINDOW_DEPTH = 8;
 const WINDOW_NODES = 4096;
+
+/** How many sections of a surface are marched whole before the rest are windowed ({@link marchWindow}). */
+const WINDOW_AFTER = 32;
+/** Each surface's count of sections marched ({@link marchWindow}), by its `key`. */
+const MARCHED = new WeakMap<object, number>();

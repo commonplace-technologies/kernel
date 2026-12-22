@@ -63,9 +63,17 @@ describe('a section marched near the flat face', () => {
     // The flat face's box: about the triangle, a small part of the patch.
     const within: Box3 = { lo: [-0.81, -0.95, -1], hi: [-0.79, -0.65, 1] };
 
+    // A surface is windowed only once it has been marched many times (`PlaneMarchWindow.WINDOW_AFTER`).
+    const farPlane = { point: new Vector3(0.5, 0, 0), normal: new Vector3(1, 0, 0) };
+    const warmed = (m: Exclude<ReturnType<typeof faceModel>, string>) => {
+        for (let i = 0; i < 40; i++) intersectPlaneFaceModel(farPlane, m, 'trimmed-patch', undefined, within);
+        return m;
+    };
+
     it('gives the curves the whole surface gives', () => {
-        const m = faceModel(triangle(), {});
-        if (typeof m === 'string') throw new Error(m);
+        const fresh = faceModel(triangle(), {});
+        if (typeof fresh === 'string') throw new Error(fresh);
+        const m = warmed(fresh);
         const a = intersectPlaneFaceModel(plane, m, 'trimmed-patch');
         const b = intersectPlaneFaceModel(plane, { ...m }, 'trimmed-patch', undefined, within);
         if (a.kind !== 'intersection' || b.kind !== 'intersection') throw new Error('no section');
@@ -75,10 +83,10 @@ describe('a section marched near the flat face', () => {
     });
 
     it('finds nothing where the plane crosses the surface away from the box', () => {
-        const m = faceModel(triangle(), {});
-        if (typeof m === 'string') throw new Error(m);
+        const fresh = faceModel(triangle(), {});
+        if (typeof fresh === 'string') throw new Error(fresh);
         // Across the patch at x = 0.5, far from the triangle and the box.
-        const far = intersectPlaneFaceModel({ point: new Vector3(0.5, 0, 0), normal: new Vector3(1, 0, 0) }, m, 'trimmed-patch', undefined, within);
+        const far = intersectPlaneFaceModel(farPlane, warmed(fresh), 'trimmed-patch', undefined, within);
         if (far.kind !== 'intersection') throw new Error('no answer');
         expect(far.curves).toEqual([]);
     });
