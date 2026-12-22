@@ -488,13 +488,17 @@ function edgeCrossingSegmentAmong(
         const ps = p.clone().addScaledVector(d, sc);
         const qs = a.position.clone().addScaledVector(e, tc);
         if (ps.distanceTo(qs) > tol) continue;
-        // An edge of a flat face the segment lies in the plane of is the
-        // arrangement's to cut, and it declined.
-        if ([he.face, he.twin.face].some((f) => {
+        // An edge between two flat faces the segment lies in the plane of
+        // is the arrangement's to cut, and it declined. An edge with a
+        // face of the plane on one side only bounds the plane's faces
+        // there: a segment crossing it leaves them (a line from inside a
+        // box's top out past its edge), and each piece may take a route.
+        const inPlane = (f: Face | null): boolean => {
             const n = f ? flatFaceNormal(mesh, f) : null;
             const o = f ? mesh.getFaceVertices(f)[0]?.position : undefined;
             return !!n && !!o && Math.abs(n.dot(v1.position.clone().sub(o))) <= tol && Math.abs(n.dot(v2.position.clone().sub(o))) <= tol;
-        })) continue;
+        };
+        if (halfEdgesOfEdge(he).every((x) => inPlane(x.face))) continue;
         best = { he, at: qs, t: sc };
     }
     return best;
