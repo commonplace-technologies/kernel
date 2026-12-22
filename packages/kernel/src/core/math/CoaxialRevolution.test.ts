@@ -56,6 +56,36 @@ describe('coaxial surfaces of revolution meet in parallels', () => {
         expect(n).toBeGreaterThan(0);
     });
 
+    it('two spheres meet in one circle, read in closed form, not marched', () => {
+        // Their profiles about the line through both centers are two circles centered
+        // on it, crossing once on each side of the axis: the same parallel.
+        const a = sphere(2), b = placed(sphere(2), { translate: new Vector3(0.6, -0.5, 1.1) });
+        let n = 0;
+        const c = new Vector3(0.3, -0.25, 0.55), r = Math.sqrt(4 - c.lengthSq());
+        for (const pa of a.faces.values()) {
+            for (const pb of b.faces.values()) {
+                const res = faceFaceCurves(pa, pb);
+                if (res.kind !== 'intersection') continue;
+                for (const k of res.curves) {
+                    n++;
+                    expect(res.method).toBe('plane-section');
+                    for (let i = 0; i <= 8; i++) expect(Math.abs(k.point(i / 8).distanceTo(c) - r)).toBeLessThan(1e-12);
+                }
+            }
+        }
+        expect(n).toBeGreaterThan(0);
+    });
+
+    it('two spheres, tilted and moved: exact, at the lens volume', () => {
+        // Equal spheres r 2, centers d apart: V = (π/12)(4r + d)(2r − d)².
+        const d = 1.5, tilt = 0.4, shift = new Vector3(0.3, -1, 2);
+        const a = pose(sphere(2), tilt, shift), b = pose(placed(sphere(2), { translate: new Vector3(0, 0, d) }), tilt, shift);
+        const out = common(a, b);
+        const want = (Math.PI / 12) * (8 + d) * (4 - d) ** 2;
+        expect([...out.halfEdges.values()].filter((h) => h.curve.type === 'patch-intersection' || h.curve.type === 'surface-intersection')).toEqual([]);
+        expect(Math.abs(computeMassProperties(out).volume! - want) / want).toBeLessThan(1e-8);
+    }, T);
+
     it('a sphere through a cylinder on its axis, tilted: exact, at the closed-form volume', () => {
         // Sphere r 2 ∩ the cylinder r 1: V = (4π/3)(R³ − (R² − a²)^{3/2}).
         const tilt = 0.4, shift = new Vector3(0.3, -1, 2);

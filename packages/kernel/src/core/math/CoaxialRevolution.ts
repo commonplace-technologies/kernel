@@ -216,7 +216,19 @@ export function coaxialParallels(A: FaceModel, B: FaceModel, tol: number): Paral
         const reach = Math.max(w.length(), 1);
         if (!other.free && new Vector3().crossVectors(a, other.axis).length() * reach > tol) return null;
     }
-    const xs = crossings(ra.profile(O, a), rb.profile(O, a), tol);
-    if (!xs || xs.some((x) => !(x.x[0] > tol))) return null;
+    const found = crossings(ra.profile(O, a), rb.profile(O, a), tol);
+    if (!found) return null;
+    // A crossing across the axis (`ρ < 0`) is the parallel of radius `|ρ|`:
+    // a profile that crosses the axis (a sphere's circle centered on it, a
+    // cone's line past its apex) is the surface's meridian on both sides,
+    // and the other profile is read the same way there. Two spheres' circles
+    // both centered on the axis cross once on each side: one parallel.
+    const xs: Array<{ x: P2; tangent: boolean }> = [];
+    for (const c of found) {
+        const x: P2 = [Math.abs(c.x[0]), c.x[1]];
+        if (!(x[0] > tol)) return null; // a parallel shrunk to a point on the axis
+        if (xs.some((y) => Math.abs(y.x[0] - x[0]) <= tol && Math.abs(y.x[1] - x[1]) <= tol)) continue;
+        xs.push({ x, tangent: c.tangent });
+    }
     return xs.map(({ x, tangent }) => ({ point: O.clone().addScaledVector(a, x[1]), normal: a.clone(), tangent, radius: x[0] }));
 }
