@@ -83,4 +83,6 @@ const CASE: unknown = {
 
 it("hunt bucket fb9ff3ce53: combine frame: combine/frame:motion (curve end across a cylinder seam)", async () => {
     await expectCleanReplay("verbs/frame", "fb9ff3ce53", CASE);
-}, 120_000);
+    // Six steps with a revolve, replayed in every frame, take 77-101 s on a
+    // hosted runner and passed 120 s in the merge queue.
+}, 240_000);
