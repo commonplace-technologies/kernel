@@ -48,7 +48,7 @@ export interface FlatImprintResult {
 
 type Insert = { kind: 'segment'; a: Pt; b: Pt } | { kind: 'curve'; c: Curve2D; ends?: [Pt, Pt] };
 
-let routed = true;
+let routed = !(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.FLAT_IMPRINT_OFF;
 
 /**
  * @internal

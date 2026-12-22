@@ -37,31 +37,13 @@ concurrency:
 
 jobs:
   suite:
-    name: ${{ matrix.suite }} ${{ matrix.shard }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { suite: occt-boolean, shard: 1/1 }
-          - { suite: nist, shard: 1/1 }
-          - { suite: nist-pmi, shard: 1/2 }
-          - { suite: nist-pmi, shard: 2/2 }
-          - { suite: mfcad, shard: 1/1 }
-          - { suite: deepcad, shard: 1/1 }
-          - { suite: abc, shard: 1/4 }
-          - { suite: abc, shard: 2/4 }
-          - { suite: abc, shard: 3/4 }
-          - { suite: abc, shard: 4/4 }
-          - { suite: abc-0007, shard: 1/2 }
-          - { suite: abc-0007, shard: 2/2 }
-          - { suite: ifc, shard: 1/2 }
-          - { suite: ifc, shard: 2/2 }
-          - { suite: ifc-certification, shard: 1/1 }
-          - { suite: ifc-validation, shard: 1/2 }
-          - { suite: ifc-validation, shard: 2/2 }
-          - { suite: fold, shard: 1/1 }
-          - { suite: thingi10k, shard: 1/1 }
-          - { suite: dxf, shard: 1/1 }
+          - { suite: abc-0007, shard: 1/1, off: '' }
+          - { suite: abc-0007, shard: 1/1, off: '1' }
+    name: ${{ matrix.suite }} off=${{ matrix.off }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -121,6 +103,8 @@ jobs:
           CORPUS_JOBS: 4
           CORPUS_SHARD: ${{ matrix.shard }}
           CORPUS_SUMMARY: ${{ runner.temp }}/corpus-summary.json
+          CORPUS_ONLY: '00072680'
+          FLAT_IMPRINT_OFF: ${{ matrix.off }}
         run: node scripts/corpus/run.mjs ${{ matrix.suite }}
 
       - name: Name the summary
@@ -129,7 +113,7 @@ jobs:
         env:
           SUITE: ${{ matrix.suite }}
           SHARD: ${{ matrix.shard }}
-        run: echo "artifact=corpus-${SUITE}-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+        run: echo "artifact=corpus-${SUITE}-${SHARD/\//-of-}-off${{ matrix.off }}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         if: always()
