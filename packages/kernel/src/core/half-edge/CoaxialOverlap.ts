@@ -29,6 +29,9 @@ import { railPairOfFace } from './RailPairOfFace';
 import { pointOnArc } from '../math/ArcMath';
 import { flatFaceNormal } from './FaceRegion';
 import { preparedContainment } from './FaceContainment';
+import { cachedFaceModel } from '../math/FaceModelCache';
+import { faceModel } from '../math/CurveSurfaceIntersection';
+import { projectToSurface } from '../math/CurveSurfaceSolve';
 import { MAX_BOUNDARY_WALK_STEPS, paddedCurveBox } from './FaceBounds';
 import { activeWeldTolerance } from './Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -76,7 +79,35 @@ export function overlapLoopOn(
     let inFace = inFaces.get(face);
     if (!inFace) { inFace = preparedContainment(mesh, face); inFaces.set(face, inFace); }
     const inFace1 = [inFace];
-    return curves.flatMap((c) => (box && missesFace(c, box) ? [] : clipToFacesOf(mesh, c, [{ mesh, face }], { sharpEnds: true, inFace: inFace1 })));
+    // Each clipped stretch keeps the tube of the edge it was read from (`ImprintCurve.tube`).
+    return curves.flatMap((c) => {
+        if (box && missesFace(c, box)) return [];
+        const inside = (c.tube ?? 0) > 0 ? [withinTubeOf(mesh, face, inFace1[0], c.tube!)] : inFace1;
+        return clipToFacesOf(mesh, c, [{ mesh, face }], { sharpEnds: true, inFace: inside })
+            .map((x) => (c.tube === undefined ? x : { ...x, tube: c.tube }));
+    });
+}
+
+/**
+ * `inFace` for a curve read off an edge with a tube (ADR-126 D2): a point
+ * the face's test puts off its surface, but within the tube of it, is asked
+ * again at its foot on the surface. An imported part's wall overlapped by a
+ * cutter swept from the part's own face (ABC 0007 00072680's push in) has
+ * edges 2e-7 off the cutter's wall, inside their tubes, where the wall's
+ * test holds a point to a few 1e-9: the wall's copies of those edges were
+ * clipped to stubs at their ends, and the stretches between had no cut on
+ * the wall to partner (`unpartnered`).
+ */
+function withinTubeOf(mesh: HalfEdgeMesh, face: Face, inFace: InFace, tube: number): InFace {
+    const m = cachedFaceModel(face, { faces: mesh.faces }, faceModel);
+    if (typeof m === 'string' || !m.surf) return inFace;
+    const surf = m.surf;
+    return (p) => {
+        const r = inFace(p);
+        if (r !== 'outside') return r;
+        const foot = projectToSurface(surf, p);
+        return foot.dist <= tube ? inFace(surf.point(foot.u, foot.v)) : r;
+    };
 }
 
 /**

@@ -9,6 +9,7 @@ import type { ArcCurve } from './EdgeCurve';
 import type { ImprintCurve } from './Imprint';
 import { overlapLoopOn } from './CoaxialOverlap';
 import { pointOnArc } from '../math/ArcMath';
+import { cylinder } from './RevolvedSolids.testutil';
 
 const V = (x: number, y: number, z = 0) => new Vector3(x, y, z);
 
@@ -57,5 +58,31 @@ describe('overlapLoopOn: an arc a hair off a flat face', () => {
         const face = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).length === 4)!;
         const ic = arc(1, 0, 0);
         expect(overlapLoopOn(mesh, face, [ic])[0]).toBe(ic);
+    });
+});
+
+describe('overlapLoopOn: an edge a hair off a curved wall, within its tube', () => {
+    // A line up a cylinder's wall 0.02 across (an imported part's size), 2e-7
+    // outside it: the wall's own test holds a point to a few 1e-9, the edge's
+    // tube (ADR-126) is 5e-7 (ABC 0007 00072680).
+    const k = 0.02;
+    const up = (tube?: number): ImprintCurve => {
+        const r = k + 2e-7, a = 0.7;
+        const start = V(r * Math.cos(a), r * Math.sin(a), 0.2 * k), end = V(r * Math.cos(a), r * Math.sin(a), 0.8 * k);
+        return { curve: { type: 'line' }, start, end, ...(tube === undefined ? {} : { tube }) } as ImprintCurve;
+    };
+    const wallOf = (mesh: HalfEdgeMesh) => [...mesh.faces.values()].find((f) => f.surface.kind !== 'planar')!;
+    const length = (out: ImprintCurve[]) => out.reduce((s, c) => s + c.start.distanceTo(c.end), 0);
+
+    it('keeps the whole edge, read within its tube', () => {
+        const mesh = cylinder(k, k);
+        const out = overlapLoopOn(mesh, wallOf(mesh), [up(5e-7)]);
+        expect(length(out)).toBeCloseTo(0.6 * k, 12);
+        expect(out.every((c) => c.tube === 5e-7)).toBe(true);
+    });
+
+    it('leaves out an exact edge as far off', () => {
+        const mesh = cylinder(k, k);
+        expect(length(overlapLoopOn(mesh, wallOf(mesh), [up()]))).toBeLessThan(0.5 * k);
     });
 });

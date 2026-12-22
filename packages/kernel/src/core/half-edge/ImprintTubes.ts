@@ -562,13 +562,16 @@ export function dropCoveredPieces(
                 const chord = x.start.distanceTo(x.end);
                 const reaches = reachesFor(x);
                 for (const y of list) {
-                    if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord) continue;
+                    // An edge of the other operand laid on the face holds a piece within its own tube too (ADR-309 D2: the sum),
+                    // and covers one as long as itself, its ends within that band (the face's crossing along the edge, solved again).
+                    const band = tol + (y.tube ?? 0);
+                    if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord - (edges.has(x) ? 0 : 2 * band)) continue;
                     // A cover that runs far past the face is not this face's cut: the imprint of a whole edge of the other operand cuts nothing there (ABC 00069438).
                     if (!reaches(y.start) || !reaches(y.end)) continue;
                     const py = polyline(y);
                     if (!py) continue;
                     // Off the cover's polyline past the band: read again finer there, past the chords' sag.
-                    const on = (p: Vector3): boolean => offPolyline(p, py) <= tol || offCurveNear(p, y, py, mesh) <= tol;
+                    const on = (p: Vector3): boolean => offPolyline(p, py) <= band || offCurveNear(p, y, py, mesh) <= band;
                     if (![x.start, x.end].every(on)) continue;
                     const px = imprintCurveSamples(x, mesh, COVER_SAMPLES);
                     if (px && px.every(on)) { covered.set(face, (covered.get(face) ?? new Set()).add(x)); break; }
