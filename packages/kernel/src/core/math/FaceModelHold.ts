@@ -18,6 +18,9 @@
 /** The models held in the open scope, per face, per `faces` map they were read with. */
 let held: Map<object, Array<{ faces: unknown; model: unknown }>> | null = null;
 
+/** The records checked once in the open scope (see {@link heldChecked}). */
+let checked: WeakSet<object> | null = null;
+
 /**
  * Run `read` with face models held: a face read twice in it is read once.
  * `read` must change no face. Nested scopes are one scope.
@@ -26,10 +29,12 @@ let held: Map<object, Array<{ faces: unknown; model: unknown }>> | null = null;
 export function holdingFaceModels<T>(read: () => T): T {
     if (held) return read();
     held = new Map();
+    checked = new WeakSet();
     try {
         return read();
     } finally {
         held = null;
+        checked = null;
     }
 }
 
@@ -58,4 +63,23 @@ export function holdFaceModel(face: object, faces: unknown, model: unknown): voi
  */
 export function inHoldingScope(): boolean {
     return held !== null;
+}
+
+/**
+ * Has `record` (a curve a face's surface is read through) been checked
+ * against what was prepared from it in the open scope? Faces stand still
+ * in a scope, and so do the records their surfaces hold: a record checked
+ * once is not read through again.
+ * @internal
+ */
+export function heldChecked(record: object): boolean {
+    return checked?.has(record) ?? false;
+}
+
+/**
+ * Note `record` as checked, when a scope is open.
+ * @internal
+ */
+export function holdChecked(record: object): void {
+    checked?.add(record);
 }

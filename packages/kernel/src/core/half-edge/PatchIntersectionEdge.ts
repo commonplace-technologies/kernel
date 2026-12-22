@@ -30,6 +30,7 @@ import type { PatchIntersectionImpl } from './PatchIntersectionCore';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { surfacePartialsInto, surfacePointInto } from '../math/SurfaceEvalInto';
 import { vertexCheckBand } from './TouchBand';
+import { heldChecked, holdChecked } from '../math/FaceModelHold';
 
 /** A surface of the curve as an evaluator.
  * @internal */
@@ -122,7 +123,11 @@ function sameNumber(a: number, b: number): boolean {
 
 function prepare(c: PatchIntersectionCurve): Prepared {
     const hit = prepared.get(c);
-    if (hit && sameAsPrepared(c, hit.sig)) return hit;
+    // In a scope where faces stand still the curve is read through once (8 million reads in a push's Boolean).
+    if (hit && (heldChecked(c) || sameAsPrepared(c, hit.sig))) {
+        holdChecked(c);
+        return hit;
+    }
     const A = patchIntersectionSurfaceEval(c.surfaces[0]);
     const B = patchIntersectionSurfaceEval(c.surfaces[1]);
     const p: Prepared = {
@@ -133,6 +138,7 @@ function prepare(c: PatchIntersectionCurve): Prepared {
         samples: null, reach: null,
     };
     prepared.set(c, p);
+    holdChecked(c);
     return p;
 }
 
