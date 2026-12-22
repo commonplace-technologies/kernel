@@ -57,7 +57,9 @@ Every verb takes the model as its first word: `draw.line(model, …)` reads
   and the other `split` from it, and a line that joins two sheets leaves
   one body `merged` from both. A body's id is the id of its oldest face.
   A host that holds face, edge or body ids follows them through an edit
-  with `became`; it is not saved in the model.
+  with `became`. A save says what became of the ids of the version the
+  model was loaded from (`since`), and `diff` reads two saves the same
+  way ([Save and load](SAVE_AND_LOAD.md#since-a-version)).
 - **Angles.** Every angle is in degrees, and its name says so:
   `degrees` (`revolve`, `markCrease`, `fold`) or a name ending in
   `Degrees` (`sweepDegrees` of `draw.arcCenterRadius` and a `sector`
