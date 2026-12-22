@@ -19,7 +19,7 @@ import type { LengthUnit } from '../../kernelShapes';
 import type { PlacedModel } from '../../kernelShapes';
 import { modelOf, type Model } from '../../Model';
 import { readSheet } from '../../analysis/SheetReading';
-import { sheetFromPart } from '../../analysis/SheetFromPart';
+import { sheetFromPart, type SheetFeature } from '../../analysis/SheetFromPart';
 import type { PlainSheetMaterial } from '../../folding/SheetPlate';
 import { say, sentences } from '../../messages/say';
 import type { Refusal } from '../../kernelShapes';
@@ -132,6 +132,8 @@ export interface StepSheet {
     readonly material: PlainSheetMaterial;
     /** The farthest the sheet's plate lies from the body, in meters. */
     readonly deviation: number;
+    /** The countersinks and engravings cut into its thickness, each on its panel; empty when there are none. */
+    readonly features: readonly SheetFeature[];
 }
 
 /**
@@ -262,7 +264,7 @@ function stepBody(b: BuiltDefinition, sheets: boolean, notes: LedgerEntry[]): St
         stage: 'build', effect: 'gained', subject: 'sheets', count: 1, reversible: 'exact',
         detail: sentences(say('ledger.read.sheet', { name: b.name, thickness, bends: s.creaseEdgeIds.length, deviation: s.miss })),
     });
-    return { ...body, sheet: { model: modelOf(s.mesh), material: s.material, deviation: s.miss } };
+    return { ...body, sheet: { model: modelOf(s.mesh), material: s.material, deviation: s.miss, features: s.features } };
 }
 
 /**

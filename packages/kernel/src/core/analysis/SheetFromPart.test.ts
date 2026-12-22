@@ -20,6 +20,7 @@ import { readSheet } from './SheetReading';
 import { placeFeatures, sheetFromPart } from './SheetFromPart';
 import { loadUnfolding } from './UnfoldingCore';
 import { unfoldFaces } from './Unfolding';
+import { unfold } from '../kernelApi';
 
 const NIST = 'test-models/cases/files/public/nist';
 
@@ -110,13 +111,13 @@ describe('sheetFromPart', () => {
         expect(s.mesh.faces.size).toBe(1);
         expect(s.creaseEdgeIds).toHaveLength(0);
         expect(s.miss).toBe(0);
-        // Its 8 countersinks, all from one side, and its engraving.
+        // Its 4 countersinks (the file splits each cone in two halves), all from one side, and its engraving.
         const sinks = s.features.filter((f) => f.kind === 'countersink');
-        expect(sinks).toHaveLength(8);
+        expect(sinks).toHaveLength(4);
         expect(new Set(sinks.map((f) => f.side)).size).toBe(1);
         for (const f of sinks) if (f.kind === 'countersink') {
-            expect(f.angle).toBeGreaterThan((60 * Math.PI) / 180);
-            expect(f.angle).toBeLessThan((120 * Math.PI) / 180);
+            expect(f.degrees).toBeGreaterThan(60);
+            expect(f.degrees).toBeLessThan(120);
         }
         expect(s.features.filter((f) => f.kind === 'engraving')).toHaveLength(2);
         expect(mesh.faces.size).toBeGreaterThan(0);
@@ -184,5 +185,19 @@ describe('readStepBodies reads sheet-metal parts as sheets', () => {
 
         const machined = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/nist_ftc_07_asme1_rd.stp`)));
         expect(machined.ok && machined.bodies.some((b) => b.sheet)).toBe(false);
+    }, 180_000);
+
+    it('gives FTC 09\u2019s sheet its features, and unfold lays them on the flat pattern', async () => {
+        const r = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/nist_ftc_09_asme1_rd.stp`)));
+        if (!r.ok) throw new Error('read');
+        const sheet = r.bodies.find((b) => b.sheet)?.sheet;
+        if (!sheet) throw new Error('no sheet');
+        const kinds = sheet.features.map((f) => f.kind);
+        expect(kinds.filter((k) => k === 'countersink')).toHaveLength(4);
+        expect(kinds.filter((k) => k === 'engraving')).toHaveLength(2);
+        for (const f of sheet.features) if (f.kind === 'countersink') expect(Math.abs(f.degrees - 90)).toBeLessThan(1e-6);
+        const pattern = unfold(sheet.model, undefined, { features: sheet.features });
+        expect(pattern.features).toHaveLength(sheet.features.length);
+        expect(unfold(sheet.model).features).toBeUndefined();
     }, 180_000);
 });

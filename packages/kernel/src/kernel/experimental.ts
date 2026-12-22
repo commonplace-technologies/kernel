@@ -201,6 +201,7 @@ export type {
     PatternRefusalCode,
     Point2,
 } from '../core/analysis/Unfolding';
+export type { SheetFeature } from '../core/analysis/SheetFromPart';
 export type { ViewPens, ViewWobble } from '../core/analysis/ViewStyles';
 export type { MeshHistoryEditGuard } from '../core/commands/MeshHistory';
 export type { SheetSide } from '../core/folding/BendAllowance';

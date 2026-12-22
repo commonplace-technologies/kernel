@@ -208,6 +208,15 @@ export interface Pattern {
     /** The faces left off, each with why. */
     readonly refused: readonly PatternRefusal[];
     /**
+     * Set when `features` were given to `unfold`: each countersink and
+     * engraving at its place on the page, on the piece of its face
+     * (`faceId`). A feature whose face has no flat piece is left out.
+     */
+    readonly features?: readonly (
+        | { readonly kind: 'countersink'; readonly faceId: string; readonly side: 'front' | 'back'; readonly center: Point2; readonly degrees: number; readonly diameter: number }
+        | { readonly kind: 'engraving'; readonly faceId: string; readonly side: 'front' | 'back'; readonly outline: readonly Point2[]; readonly depth: number }
+    )[];
+    /**
      * Set when a `material` was asked: the deduction taken at each fold
      * (`ok` true), or why none could be (`ok` false; the pattern is then the
      * faces as drawn).

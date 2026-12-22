@@ -341,6 +341,7 @@
     "packages/kernel/src/kernel/experimental.ts RevolveParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts RevolveProfile": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts RingMemberRecord": "experimental packages/kernel/src/core/half-edge/KernelQuery.ts",
+    "packages/kernel/src/kernel/experimental.ts SheetFeature": "experimental packages/kernel/src/core/analysis/SheetFromPart.ts",
     "packages/kernel/src/kernel/experimental.ts SheetSide": "experimental packages/kernel/src/core/folding/BendAllowance.ts",
     "packages/kernel/src/kernel/experimental.ts SkinParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts SkinValue": "experimental packages/kernel/src/core/verbTypes.ts",
