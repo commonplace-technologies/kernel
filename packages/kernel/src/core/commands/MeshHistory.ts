@@ -12,6 +12,22 @@ import { commandPasses } from './CommandPassLane';
 import { compareShadowCheckpoints } from './KernelCheckpoint';
 import { carryMeshPostconditionStates, isMeshPostconditionQuiet, refreshMeshPostconditionBaseline, reportMeshPostconditionRefusal } from './MeshPostconditionGate';
 import { beginMeshStep, finishMeshStep, gateMeshStep } from './MeshStep';
+import type { VerbBecame } from '../verbs/VerbBecame';
+import { BecameChain } from '../verbs/BecameSince';
+
+/**
+ * What became of a model's ids since its base (`MeshHistory.becameSince`):
+ * the lines, and whether a step they skip makes them incomplete.
+ * @internal
+ */
+export interface BecameSinceBase {
+    readonly became: VerbBecame;
+    /**
+     * A step since the base kept no `became` (a step no verb ran), or the
+     * model was undone past its base: the lines are not the whole change.
+     */
+    readonly untracked: boolean;
+}
 
 /**
  * A check that refuses a step as editing a read-only Context: the shape
@@ -40,6 +56,14 @@ export class MeshHistory implements CommandExecutor {
     private undoStack: Command[] = [];
     private redoStack: Command[] = [];
     private refusal: CommandRefusal | null = null;
+    /** What became of the model's ids in each step a verb committed. */
+    private readonly stepBecame = new WeakMap<Command, VerbBecame>();
+    /** Steps since the base dropped off the undo stack, chained. */
+    private dropped = new BecameChain();
+    /** A dropped step kept no `became`. */
+    private droppedUntracked = false;
+    /** How many steps of the undo stack were there at the base. */
+    private baseDepth = 0;
     /** Steps kept for undo; the oldest is dropped past it (the app's command manager keeps 50). */
     readonly maxStackSize: number;
 
@@ -87,10 +111,15 @@ export class MeshHistory implements CommandExecutor {
             this.refusal = { kind: 'threw', error: e instanceof Error ? e : new Error(String(e)) };
             return false;
         }
+        if (this.undoStack.length < this.baseDepth) {
+            // Undone past the base and edited anew: the base can no longer be reached.
+            this.baseDepth = this.undoStack.length;
+            this.droppedUntracked = true;
+        }
         this.undoStack.push(command);
         this.redoStack = [];
         this.settle();
-        if (this.undoStack.length > this.maxStackSize) this.undoStack.shift();
+        if (this.undoStack.length > this.maxStackSize) this.dropOldest();
         this.devChecks(command, 'execute');
         return true;
     }
@@ -118,8 +147,62 @@ export class MeshHistory implements CommandExecutor {
             settle: () => { for (const c of run) c.settle?.(); },
         };
         carryMeshPostconditionStates(run, merged);
+        const steps = run.map((c) => this.stepBecame.get(c));
+        if (steps.some((b) => b !== undefined)) {
+            const chain = new BecameChain();
+            for (const b of steps) if (b) chain.add(b);
+            this.stepBecame.set(merged, chain.read());
+        }
         this.undoStack.push(merged);
+        // A group that reaches below the base moves the base to its start.
+        if (this.baseDepth > this.undoStack.length - 1) this.baseDepth = this.undoStack.length - 1;
         return merged;
+    }
+
+    /**
+     * Keep what became of the model's ids in `command`, the step a verb just committed.
+     * @internal
+     */
+    noteBecame(command: Command, became: VerbBecame): void {
+        this.stepBecame.set(command, became);
+    }
+
+    /**
+     * What became of the model's ids since its base: the model as it was
+     * made or loaded, or at the last {@link markBecameBase}. The steps
+     * undone are left out and the steps redone put back, so it always
+     * describes the model as it stands.
+     * @internal
+     */
+    becameSince(): BecameSinceBase {
+        const chain = new BecameChain(this.dropped);
+        let untracked = this.droppedUntracked || this.undoStack.length < this.baseDepth;
+        for (const command of this.undoStack.slice(this.baseDepth)) {
+            const b = this.stepBecame.get(command);
+            if (b) chain.add(b);
+            else untracked = true;
+        }
+        return { became: chain.read(), untracked };
+    }
+
+    /**
+     * Make the model as it stands the base {@link becameSince} reads from.
+     * @internal
+     */
+    markBecameBase(): void {
+        this.dropped = new BecameChain();
+        this.droppedUntracked = false;
+        this.baseDepth = this.undoStack.length;
+    }
+
+    /** Drop the oldest undo step; one since the base goes into the chain. */
+    private dropOldest(): void {
+        const oldest = this.undoStack.shift();
+        if (!oldest) return;
+        if (this.baseDepth > 0) { this.baseDepth--; return; }
+        const b = this.stepBecame.get(oldest);
+        if (b) this.dropped.add(b);
+        else this.droppedUntracked = true;
     }
 
     /** Whether there is a step to undo. */
