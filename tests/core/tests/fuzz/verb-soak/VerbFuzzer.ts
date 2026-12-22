@@ -262,6 +262,24 @@ function closedPart(mesh: HalfEdgeMesh): HalfEdgeMesh | null {
  * millionths thick is a few percent of its volume (a soak find, November 2026).
  */
 function soupVolume(mesh: HalfEdgeMesh, deviation: DeviationRule = FINE_SOUP): number {
+    // A step reads the same shells' soup several times: the pull check's
+    // volume and shells, the measure check, the next step's "before". Each
+    // soup of a curved model takes seconds, so a run keeps the last few,
+    // keyed by the saved mesh and the sag (cleared per run: `runVerbSequence`).
+    const key = JSON.stringify(mesh.toJSON()) + JSON.stringify(deviation);
+    const known = SOUP_MEMO.get(key);
+    if (known !== undefined) return known;
+    const v = soupVolumeOnce(mesh, deviation);
+    SOUP_MEMO.set(key, v);
+    if (SOUP_MEMO.size > SOUP_MEMO_SIZE) SOUP_MEMO.delete(SOUP_MEMO.keys().next().value!);
+    return v;
+}
+
+/** The soups `soupVolume` read last in this run, by saved mesh and sag. */
+const SOUP_MEMO = new Map<string, number>();
+const SOUP_MEMO_SIZE = 8;
+
+function soupVolumeOnce(mesh: HalfEdgeMesh, deviation: DeviationRule): number {
     const report: MeshGLGridReport = { gridFaceIds: new Set() };
     const g = halfEdgeToMeshGL(mesh, 0, undefined, undefined, report, deviation);
     const P = report.positions ?? Array.from(g.vertProperties);
@@ -857,6 +875,7 @@ export async function runVerbSequence(
         frames?: boolean;
     } = {},
 ): Promise<VerbRun> {
+    SOUP_MEMO.clear();
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
     const outcomes = new Map<string, number>();
