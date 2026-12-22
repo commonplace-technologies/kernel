@@ -969,11 +969,10 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
             unmerged = new Set();
             continue;
         }
-        // The faces the errors name, by their triangles.
+        // The faces the errors name, by their triangles: one (`Face a: …`), or a pair found against each other (`Faces a and b: …`).
         const bad = new Set<number>();
-        for (const err of errors) {
-            const id = /^Face (\S+?):/.exec(err)?.[1];
-            for (const t of (id && trisOf.get(id)) || []) bad.add(t);
+        for (const m of errors.map((err) => /^Faces? (\S+?)(?: and (\S+?))?:/.exec(err))) {
+            for (const id of [m?.[1], m?.[2]]) for (const t of (id && trisOf.get(id)) || []) bad.add(t);
         }
         if (!bad.size) break;
         const merged = [...bad].filter((t) => !unmerged.has(t));
@@ -986,8 +985,9 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
         const left: number[] = [];
         for (let t = 0; t < kept.tris.length / 3; t++) if (!bad.has(t)) left.push(t);
         kept = pieceSoup(kept, left);
-        // A corner the left-out triangles held two sheets together at comes apart.
+        // A corner the left-out triangles held two sheets together at comes apart; what is left around them is open.
         splitCorners += splitVertexFans(kept);
+        open ||= hasBorder(kept);
         unmerged = new Set();
     }
     if (!mesh || errors.length) {
