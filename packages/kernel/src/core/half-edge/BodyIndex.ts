@@ -4,9 +4,10 @@
  * of the bodies it touched (`VerbBecame.bodies`) at a cost that follows
  * the edit, not the model.
  *
- * A body is a connected component of the vertices and edges (what
+ * A body is a connected component of the vertices, edges and faces (what
  * `KernelQuery.bodies()` finds by union–find, disjoint-set union with
- * path compression, over every half-edge). Its id is the smallest id
+ * path compression, over every half-edge and every face's loops: a face's
+ * holes are in the body of its outline, though no edge joins them). Its id is the smallest id
  * among its faces, else its half-edges, else its vertices: ids sort by
  * when they were drawn (`EntityId.ts`), so the oldest.
  *
@@ -119,7 +120,8 @@ export function updateBodies(mesh: HalfEdgeMesh): BodyChanges | null {
 
 /**
  * The id of the body each vertex of `mesh` is in, built from every
- * half-edge (the union–find `KernelQuery.bodies()` runs).
+ * half-edge and every face's loops (the union–find `KernelQuery.bodies()`
+ * runs).
  * @internal
  */
 export function buildBodies(mesh: HalfEdgeMesh): { vertexCell: Map<string, Cell>; faceCell: Map<string, Cell> } {
@@ -140,6 +142,19 @@ export function buildBodies(mesh: HalfEdgeMesh): { vertexCell: Map<string, Cell>
         if (a === undefined || b === undefined) continue;
         const ra = find(a), rb = find(b);
         if (ra !== rb) parent[ra] = rb;
+    }
+    // A face's holes are in the body of its outline, though no edge joins
+    // them (a solid with a through hole).
+    for (const face of mesh.faces.values()) {
+        const o = face.outerLoop?.vertex;
+        const a = o ? number.get(o) : undefined;
+        if (a === undefined) continue;
+        for (const inner of face.innerLoops) {
+            const b = number.get(inner.vertex);
+            if (b === undefined) continue;
+            const ra = find(a), rb = find(b);
+            if (ra !== rb) parent[ra] = rb;
+        }
     }
     const cellOf: (Cell | undefined)[] = new Array(vertices.length);
     const cells: Cell[] = [];
@@ -319,6 +334,7 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
             if (!now) { if (faceCell.has(e.id)) goneFaces.add(e.id); }
             else {
                 live(now.outerLoop?.vertex);
+                for (const inner of now.innerLoops) live(inner.vertex);
                 if (!faceCell.has(e.id)) newFaces.add(now);
             }
         }
@@ -338,6 +354,19 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
     for (const id of goneVertices) touch(vertexCell.get(id)!);
     for (const id of goneFaces) touch(faceCell.get(id)!);
     for (const s of seeds) { const c = vertexCell.get(s.id); if (c) touch(c); }
+
+    // A face joins its loops: from the vertex its outline is named by to
+    // each hole's, and back (a star, as `buildBodies` joins them).
+    const holeVertices = new Map<Face, Set<Vertex>>();
+    const loopNeighbors = (f: Face, v: Vertex, visit: (w: Vertex) => void): void => {
+        if (f.innerLoops.length === 0 || mesh.faces.get(f.id) !== f) return;
+        const o = f.outerLoop?.vertex;
+        if (!o) return;
+        if (v === o) { for (const inner of f.innerLoops) visit(inner.vertex); return; }
+        let holes = holeVertices.get(f);
+        if (!holes) holeVertices.set(f, holes = new Set(f.innerLoops.map((inner) => inner.vertex)));
+        if (holes.has(v)) visit(o);
+    };
 
     // The interleaved search.
     const searches: Search[] = [];
@@ -375,8 +404,7 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
             if (s.head >= s.queue.length) { running.delete(i); continue; }
             const v = s.queue[s.head++];
             let me = i;
-            ringOf(v, bound, degree, (h) => {
-                const w = h.vertex;
+            const reach = (w: Vertex): void => {
                 if (mesh.vertices.get(w.id) !== w) throw new Stale();
                 const at = reached.get(w);
                 if (at === undefined) {
@@ -389,7 +417,14 @@ function update(mesh: HalfEdgeMesh, index: Index, entities: readonly unknown[]):
                     const other = find(at);
                     if (other !== me) me = join(me, other);
                 }
+            };
+            const faces = new Set<Face>();
+            ringOf(v, bound, degree, (h) => {
+                reach(h.vertex);
+                if (h.face) faces.add(h.face);
+                if (h.twin?.face) faces.add(h.twin.face);
             });
+            for (const f of faces) loopNeighbors(f, v, reach);
             if (searches[me].head >= searches[me].queue.length) running.delete(me);
         }
     }
