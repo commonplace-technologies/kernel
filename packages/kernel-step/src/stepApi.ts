@@ -11,6 +11,7 @@ import {
     type StepBodiesResult as StepBodiesResultImpl,
     type StepBody as StepBodyImpl,
     type StepBodyPlacement as StepBodyPlacementImpl,
+    type StepSheet as StepSheetImpl,
     type StepReadControl,
 } from '@commonplace-technologies/kernel/step-support';
 import type { ReadProgress as ReadProgressImpl } from '@commonplace-technologies/kernel/step-support';
@@ -30,6 +31,19 @@ import { stepWriteLedger } from './stepWriteLedger';
  * @experimental — stable-by target: 2027-Q2
  */
 export type StepBody = StepBodyImpl;
+
+/**
+ * A body read from a STEP file as a sheet-metal part (`StepBody.sheet`):
+ * the zero-thickness sheet it folds from, folded as the body is with each
+ * crease marked; the material whose plate is the body (thickness, side,
+ * inside bend radius, K-factor); and the farthest that plate lies from
+ * the body, in meters.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type StepSheet = StepSheetImpl;
 
 /**
  * Where a body read from a STEP file stands: a column-major 4×4 matrix,

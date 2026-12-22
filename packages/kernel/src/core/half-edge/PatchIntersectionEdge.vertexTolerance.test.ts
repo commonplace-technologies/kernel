@@ -6,7 +6,7 @@
  * where an edge already covers it. ABC 00062345: an imported curve ended
  * 2e-10 off a corner whose Bézier edge was tolerant to 6e-9; once a push
  * moved that corner's trims away, the check read a band of 5e-11 and
- * refused the pushed part (`offset.invalid-result`).
+ * refused the pushed part (`meets-wall`).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';

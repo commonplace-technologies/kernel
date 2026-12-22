@@ -14,10 +14,12 @@ import type { Box3, SurfaceEval, SurfNode } from './CurveSurfaceSolve';
  * for and is cut away after, so it need not be marched: a large curved
  * face met by thousands of small flat ones (a push beside facets, ABC
  * 00062180) was marched whole for each. `fine` is the finest march's
- * steps across the domain: the window is grown by one of them.
+ * steps across the domain: the window is grown by one of them. `inside`
+ * (the face's own region window, `MarchWindow.ts`) bounds it further;
+ * `null` where the two do not overlap.
  * @internal
  */
-export function marchWindow(surf: SurfaceEval, within: Box3, tol: number, fine: number): SurfaceEval | null {
+export function marchWindow(surf: SurfaceEval, within: Box3, tol: number, fine: number, inside: SurfaceEval = surf): SurfaceEval | null {
     if (surf.closedU) return null;
     const du = surf.u1 - surf.u0, dv = surf.v1 - surf.v0;
     const meets = (b: Box3) => [0, 1, 2].every((k) => b.lo[k] <= within.hi[k] + tol && b.hi[k] >= within.lo[k] - tol);
@@ -39,6 +41,8 @@ export function marchWindow(surf: SurfaceEval, within: Box3, tol: number, fine: 
     u0 = Math.max(surf.u0, u0 - du / fine); u1 = Math.min(surf.u1, u1 + du / fine);
     v0 = Math.max(surf.v0, v0 - dv / fine); v1 = Math.min(surf.v1, v1 + dv / fine);
     if ((u1 - u0) * (v1 - v0) > WINDOW_MAX_SHARE * du * dv) return null;
+    u0 = Math.max(u0, inside.u0); u1 = Math.min(u1, inside.u1); v0 = Math.max(v0, inside.v0); v1 = Math.min(v1, inside.v1);
+    if (!(u1 >= u0 && v1 >= v0)) return null;
     // The surface itself, read over the window: its evaluators are unchanged.
     return Object.assign(Object.create(surf) as SurfaceEval, { u0, u1, v0, v1 });
 }

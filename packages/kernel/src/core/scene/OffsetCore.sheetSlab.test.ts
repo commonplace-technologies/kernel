@@ -101,7 +101,7 @@ describe('Offset (push) — a loose freeform sheet becomes a slab', () => {
         const before = JSON.stringify(activeMesh(ctx).toJSON());
         const r = await pushFaceVerb(ctx, { faceId: face.id, distance: 0.25 });
         expect(r.ok).toBe(false);
-        expect(r.ok ? null : r.error.code).toBe('offset.patch-push-refused');
+        expect(r.ok ? null : r.error.code).toBe('cannot-build');
         expect(JSON.stringify(activeMesh(ctx).toJSON())).toBe(before);
     }, 60_000);
 });

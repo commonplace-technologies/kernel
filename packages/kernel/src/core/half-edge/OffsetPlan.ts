@@ -115,12 +115,12 @@ export type OffsetRejectCode =
     | 'face-degenerate'       // zero-area / collinear corners
     | 'few-vertices'          // fewer than 3 outer-loop vertices
     // ADR-026 4c-7 — a circle drawn on a curved wall (a `host-patch` disc):
-    | 'offset-past-focal'     // deeper than the wall's curvature allows (no far wall to drill out of)
+    | 'past-center'     // deeper than the wall's curvature allows (no far wall to drill out of)
     | 'reaches-far-wall'      // an OUTWARD push running into another face
     | 'decal-too-wide-for-straight-cut' // 4c-8: the wall turns > 80° across the disc
     | 'patch-unsupported'     // not a single developed disc, or its cap pushed through its base
     // ADR-026 §G slice 2 — a `trimmed-rail` face (a curved wall a Boolean trimmed):
-    | 'offset-surface-not-a-rail-pair' // its normal offset is not a surface between two rails
+    | 'surface-cannot-offset' // its normal offset is not a surface between two rails
     | 'boundary-would-change'  // its outline would have to change shape at that distance
     | 'boundary-unsupported';  // an edge the offset cannot carry
 
@@ -659,12 +659,12 @@ export function curvedPushRefusal(mesh: HalfEdgeMesh, face: Face): string | null
  *  1a. a patch that is no sphere or torus piece (ADR-028 R4 slice 6)
  *     → `reject` (`patch-unsupported`,
  *     {@link curvedPushRefusal}); a sphere or torus piece → `patch-push`
- * or `reject` (`offset-past-focal`) pushed in
+ * or `reject` (`past-center`) pushed in
  *     to its center
  *  1b. a `host-patch` disc (ADR-026 4c-7 / 4c-8) → `sub-region-bump` (a
  *     disc on its wall), `grow` (a bump's cap, further out),
  *     `disc-reoffset` (the cap back toward its base), `disc-through-cut`
- *     (an inward push to the far side), or `reject` (`offset-past-focal`,
+ *     (an inward push to the far side), or `reject` (`past-center`,
  *     `reaches-far-wall`, `decal-too-wide-for-straight-cut`,
  *     `patch-unsupported`)
  *  2. inscribed sub-region (strict `detectSubRegionDispatch`) → `sub-region-bump`,
@@ -793,7 +793,7 @@ export function planOffset(
     const tube = pushablePatchFrame(mesh, face);
     if (tube) {
         if (distance <= -patchPushLimit(tube) * (1 - TOLERANCES.revolvedHollowRel)) {
-            return { kind: 'reject', code: 'offset-past-focal', reason: sentences(say('plan.past-center')) };
+            return { kind: 'reject', code: 'past-center', reason: sentences(say('plan.past-center')) };
         }
         return { kind: 'patch-push', distance };
     }
@@ -841,7 +841,7 @@ export function planOffset(
         if (distance > 0 && distance >= reach.focalOut * near) {
             return {
                 kind: 'reject',
-                code: 'offset-past-focal',
+                code: 'past-center',
                 reason: sentences(say('plan.past-curve')),
             };
         }

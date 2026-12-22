@@ -2,15 +2,16 @@
  * CurveFrame — the mesh's 3D edge curves in a plane's 2D frame and back
  * (ADR-108 K6, the D4 sync's curve half).
  *
- * An arc whose normal is the plane's normal (either way round) and a Bézier
+ * An arc whose normal is the plane's normal (either way round), an ellipse
+ * (ADR-107) whose center and semi-diameters lie in the plane, and a Bézier
  * whose control points lie on the plane become a {@link Curve2D} with the
  * same parameter; every other curve (an arc tilted out of the plane, a
  * surface trim, an ADR-106 intersection curve) has no 2D form here and the
  * sync declines it to the legacy route.
  *
- * Lifting back: an arc keeps the 3D basis of the curve it came from (its
- * normal, reference axis and center), so a split arc is the same circle bit
- * for bit; a Bézier's control points are lifted from the plane.
+ * Lifting back: an arc or an ellipse keeps the 3D basis of the curve it came
+ * from (an arc's normal, reference axis and center; an ellipse's center and
+ * semi-diameters), so a split one is the same conic bit for bit; a Bézier's control points are lifted from the plane.
  * @internal
  */
 import { Vector3 } from '../math/linear';
@@ -20,9 +21,11 @@ import {
     normalizeArcBasis,
     type ArcCurve,
     type EdgeCurve,
+    type EllipseCurve,
 } from '../half-edge/EdgeCurve';
 import { isBezierKind } from '../half-edge/CurvedEdgeGeometry';
 import { pointOnArc } from '../math/ArcMath';
+import { pointOnEllipse } from '../math/EllipseMath';
 import { planeDistance, planePointToWorld, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { reverseCurve, type Curve2D } from './Curve2D';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
@@ -72,6 +75,19 @@ export function curveTo2D(
             src: { ref: curve, t0: 0, t1: 1 },
         };
         p0 = pointOnArc(curve, 0);
+    } else if (curve.type === 'ellipse') {
+        if (Math.abs(planeDistance(frame, curve.center)) > planeTol) return null;
+        if (Math.abs(curve.axisU.dot(frame.normal)) > planeTol || Math.abs(curve.axisV.dot(frame.normal)) > planeTol) return null;
+        const cc = projectToPlane(frame, curve.center);
+        c = {
+            kind: 'ellipse', cx: cc.x, cy: cc.y,
+            ux: curve.axisU.dot(frame.u), uy: curve.axisU.dot(frame.v),
+            vx: curve.axisV.dot(frame.u), vy: curve.axisV.dot(frame.v),
+            a0: curve.startAngle, sweep: curve.sweepAngle,
+            src: { ref: curve, t0: 0, t1: 1 },
+        };
+        if (!(Math.abs(c.ux * c.vy - c.uy * c.vx) > 0)) return null; // collapsed onto a segment
+        p0 = pointOnEllipse(curve, 0);
     } else if (isBezierKind(curve)) {
         for (const q of curve.controls) if (Math.abs(planeDistance(frame, q)) > planeTol) return null;
         const ws = bezierWeights(curve);
@@ -121,6 +137,22 @@ export function liftCurve(c: Curve2D, frame: PlaneFrame): EdgeCurve {
             sweepAngle: c.sweep,
         });
     }
+    if (c.kind === 'ellipse') {
+        const src = c.src?.ref as EdgeCurve | undefined;
+        if (src && src.type === 'ellipse' && c.src) {
+            const e: EllipseCurve = src;
+            return {
+                type: 'ellipse', center: e.center.clone(), axisU: e.axisU.clone(), axisV: e.axisV.clone(),
+                startAngle: e.startAngle + c.src.t0 * e.sweepAngle,
+                sweepAngle: (c.src.t1 - c.src.t0) * e.sweepAngle,
+            };
+        }
+        const along = (x: number, y: number) => frame.u.clone().multiplyScalar(x).addScaledVector(frame.v, y);
+        return {
+            type: 'ellipse', center: planePointToWorld(frame, { x: c.cx, y: c.cy }),
+            axisU: along(c.ux, c.uy), axisV: along(c.vx, c.vy), startAngle: c.a0, sweepAngle: c.sweep,
+        };
+    }
     const controls = c.ctrl.map((p) => planePointToWorld(frame, p));
     return narrowestBezierKind(controls, c.w ? [...c.w] : null);
 }
@@ -130,6 +162,7 @@ export function liftCurve(c: Curve2D, frame: PlaneFrame): EdgeCurve {
  * frame's normal?
  * @internal
  */
-export function arcRunsCounterClockwise(arc: ArcCurve, frame: PlaneFrame): boolean {
+export function arcRunsCounterClockwise(arc: ArcCurve | EllipseCurve, frame: PlaneFrame): boolean {
+    if (arc.type === 'ellipse') return new Vector3().crossVectors(arc.axisU, arc.axisV).dot(frame.normal) * arc.sweepAngle > 0;
     return arc.normal.dot(frame.normal) * arc.sweepAngle > 0;
 }

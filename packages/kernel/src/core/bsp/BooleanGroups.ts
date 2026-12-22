@@ -32,6 +32,8 @@ import { meshUnionOfParts } from '../half-edge/DisjointShells';
 import { pairUsesBySide } from '../half-edge/PinchedEdgePairing';
 import { splitPinchBetweenShells } from '../half-edge/SplitPinchBetweenShells';
 import { overlappingBoxPairs } from '../math/BoxPairs';
+import { renderDeviationFor } from '../half-edge/RenderDeviation';
+import { shellReachReader, type ShellRef } from './ShellReach';
 import type { Box3 as PairBox } from '../math/CurveSurfaceSolve';
 import type { SolidImprintStats } from '../half-edge/SolidImprint';
 import type { ExactBooleanResult, ExactBooleanStats, ExactBooleanTimings } from './ExactBoolean';
@@ -114,7 +116,7 @@ export function separateGroups(a: HalfEdgeMesh, b: HalfEdgeMesh): BooleanGroup[]
     const find = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
     for (let i = 0; i < grown.length; i++) {
         for (let j = i + 1; j < grown.length; j++) {
-            if (grown[i].intersectsBox(grown[j])) parent[find(i)] = find(j);
+            if (grown[i].intersectsBox(grown[j]) && shells.reach(i, j)) parent[find(i)] = find(j);
         }
     }
     const clusters = new Map<number, number[]>();
@@ -127,12 +129,19 @@ export function separateGroups(a: HalfEdgeMesh, b: HalfEdgeMesh): BooleanGroup[]
     return groupsOf(a, b, sa, sb, [...clusters.values()]);
 }
 
-/** Each closed shell of `a` then of `b`, and its box grown by the whole Boolean's reach. */
+/**
+ * Each closed shell of `a` then of `b`, and its box grown by the whole
+ * Boolean's reach; `reach(i, j)`: whether shells `i` and `j` (A's, then
+ * B's from `sa.solids.length`), whose boxes meet, come within that reach
+ * of each other, or one lies inside the other, read from the shells
+ * (`ShellReach.ts`), so that no frame parts or joins them by its boxes.
+ */
 interface ShellBoxes {
     sa: ReturnType<typeof findSolidShells>;
     sb: ReturnType<typeof findSolidShells>;
     boxes: Box3[];
     grown: Box3[];
+    reach: (i: number, j: number) => boolean;
 }
 
 function shellBoxes(a: HalfEdgeMesh, b: HalfEdgeMesh): ShellBoxes | null {
@@ -147,9 +156,14 @@ function shellBoxes(a: HalfEdgeMesh, b: HalfEdgeMesh): ShellBoxes | null {
     const boxes = bounded as Box3[];
     const joint = new Box3();
     for (const box of boxes) joint.union(box);
-    const reach = reachOf([a, b], shapeSpan([a, b]));
+    const span = shapeSpan([a, b]);
+    const reach = reachOf([a, b], span);
     if (!(reach >= 0) || !Number.isFinite(reach)) return null;
-    return { sa, sb, boxes, grown: boxes.map((box) => box.clone().expandByScalar(reach)) };
+    // Two grown boxes meet where the shells may be twice the reach apart;
+    // the soups lie within the render sag of the faces they sample.
+    const refs: ShellRef[] = [...sa.solids.map((faces) => ({ mesh: a, faces })), ...sb.solids.map((faces) => ({ mesh: b, faces }))];
+    const read = shellReachReader(2 * reach + renderDeviationFor(span));
+    return { sa, sb, boxes, grown: boxes.map((box) => box.clone().expandByScalar(reach)), reach: (i, j) => read(refs[i], refs[j]) };
 }
 
 /**
@@ -169,10 +183,11 @@ function shellBoxes(a: HalfEdgeMesh, b: HalfEdgeMesh): ShellBoxes | null {
  * reaches B (nothing to set apart) or none does (the operands are
  * disjoint: the whole Boolean says so).
  */
-function reachGroups(a: HalfEdgeMesh, b: HalfEdgeMesh, { sa, sb, boxes, grown }: ShellBoxes): BooleanGroup[] | null {
+function reachGroups(a: HalfEdgeMesh, b: HalfEdgeMesh, { sa, sb, boxes, grown, reach }: ShellBoxes): BooleanGroup[] | null {
     const nA = sa.solids.length;
     const toBox3 = (box: Box3): PairBox => ({ lo: [box.min.x, box.min.y, box.min.z], hi: [box.max.x, box.max.y, box.max.z] });
-    const near = overlappingBoxPairs(grown.slice(0, nA).map(toBox3), grown.slice(nA).map(toBox3), 0);
+    const near = overlappingBoxPairs(grown.slice(0, nA).map(toBox3), grown.slice(nA).map(toBox3), 0)
+        .map((js, i) => js.filter((j) => reach(i, nA + j)));
     const aNear: number[] = [], aFar: number[] = [];
     const bReached = new Set<number>();
     near.forEach((js, i) => {
@@ -180,10 +195,10 @@ function reachGroups(a: HalfEdgeMesh, b: HalfEdgeMesh, { sa, sb, boxes, grown }:
         for (const j of js) bReached.add(j);
     });
     if (aFar.length === 0 || aNear.length === 0) return null;
-    // A shell whose own box meets a reached one's goes with it: a void lies
-    // inside the shell it hollows, and is no solid on its own.
+    // A shell inside a reached one, or within the reach of it, goes with
+    // it: a void lies inside the shell it hollows, and is no solid on its own.
     const inside = overlappingBoxPairs(aFar.map((i) => toBox3(boxes[i])), aNear.map((i) => toBox3(boxes[i])), 0);
-    for (let k = aFar.length - 1; k >= 0; k--) if (inside[k].length > 0) aNear.push(...aFar.splice(k, 1));
+    for (let k = aFar.length - 1; k >= 0; k--) if (inside[k].some((m) => reach(aFar[k], aNear[m]))) aNear.push(...aFar.splice(k, 1));
     aNear.sort((p, q) => p - q);
     if (aFar.length === 0) return null;
     const bNear = sb.solids.filter((_, j) => bReached.has(j));

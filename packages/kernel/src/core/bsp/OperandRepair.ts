@@ -20,7 +20,7 @@
  *   faces pass through each other (a mesh repaired badly, two parts
  *   stitched into one shell), or whose flat faces overlap in one plane
  *   (rule 36c). It bounds no one volume a cut could be taken from. The
- *   Boolean is refused as `invalid-operand`, with that reason, instead of
+ *   Boolean is refused as `invalid-solid`, with that reason, instead of
  *   the numerical failure it was reported as.
  *
  * - **Faces a few millionths of the part across** (a sliver of a mesh read
@@ -85,7 +85,7 @@ export const SUB_TOLERANCE_DETAIL = sentencesAtLoad(say('boolean.sub-tolerance-e
 export function bspWithOperandRepair(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, run: BspRun, report?: TrimmedRailRefitReport): BooleanResult {
     const first = run(a, b, op, true);
     if (first.ok || first.reason !== 'numerical-failure') return first;
-    const refused = { ok: false as const, reason: 'invalid-operand' as const, detail: SELF_CROSSING_DETAIL };
+    const refused = { ok: false as const, reason: 'invalid-solid' as const, detail: SELF_CROSSING_DETAIL };
     // A few shells are united first: the union can clean a shell's small fold (Thingi10K 100075). Many are
     // united only when no shell crosses or folds onto itself, which would stay broken in any union.
     const few = shellCount(a) + shellCount(b) <= FEW_SHELLS;

@@ -36,7 +36,7 @@ import { pointOnEllipse } from '../math/EllipseMath';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { loadHostPatchImpl } from './HostPatchCore';
-import { raycastFace, tessellateRationalBezierBicubicPatchFace } from './RuledSurface';
+import { raycastFace } from './RuledSurface';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { addCuboidShell } from './CuboidBuilder';
 import { emptyRefitReport, meshDifference } from '../bsp/MeshBoolean';
@@ -394,14 +394,11 @@ describe('ADR-028 R4 slice 3 — arc profile edges revolve to exact patches', ()
                 const b = new Vector3(t![i + 3], t![i + 4], t![i + 5]);
                 const c = new Vector3(t![i + 6], t![i + 7], t![i + 8]);
                 for (const p of [a, b, c]) expect(Math.abs(p.length() - R)).toBeLessThan(1e-9);
+                // Wound to face out of the sphere (a sliver at a pole has
+                // no direction).
+                const outward = b.clone().sub(a).cross(c.clone().sub(a)).dot(a.clone().add(b).add(c));
+                expect(outward).toBeGreaterThanOrEqual(-1e-12);
                 area += b.sub(a).cross(c.sub(a)).length() / 2;
-            }
-            // The viewport strip: every normal is the sphere's, outward.
-            const strip = tessellateRationalBezierBicubicPatchFace(f)!;
-            for (let k = 0; k < strip.positions.length; k += 3) {
-                const p = new Vector3(strip.positions[k], strip.positions[k + 1], strip.positions[k + 2]);
-                const n = new Vector3(strip.normals[k], strip.normals[k + 1], strip.normals[k + 2]);
-                expect(n.dot(p.normalize())).toBeGreaterThan(1 - 1e-9);
             }
         }
         expect(relErr(area, 4 * Math.PI * R * R)).toBeLessThan(5e-3);

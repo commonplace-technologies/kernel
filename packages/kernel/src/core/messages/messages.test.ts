@@ -89,7 +89,7 @@ describe('the English catalog', () => {
         // load-failed still carries a sentence written in place, and
         // invalid-operands speaks only through its variants (`#missing`, …).
         const inCatalog = GENERAL_REFUSALS.filter((c) => c in MESSAGES_EN);
-        expect(inCatalog).toEqual(['postcondition-refused', 'read-only-context', 'not-committed', 'unsupported-geometry', 'threw']);
+        expect(inCatalog).toEqual(['postcondition-refused', 'read-only-context', 'not-committed', 'loading', 'cannot-build', 'zero-distance', 'unsupported-geometry', 'threw']);
     });
 
     // American spelling in the catalog is held by `npm run check:docs`.

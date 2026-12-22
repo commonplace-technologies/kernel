@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
+import { TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
@@ -90,10 +91,10 @@ describe('ADR-126 D6: a tolerant seam grows to cover the curve it drops', () => 
     });
 
     it('past the cap: a named refusal', () => {
-        // Each ridge under its own body's cap (the block's 2.06e-4); joined,
-        // 2e-4 + 0.75e-4 is over the cap of the two together (1e-4 of a 2.69
-        // diagonal).
-        const { a, b } = operands(1e-4, 2e-4);
+        // In units of the cap's share: each ridge under its own body's cap (the
+        // block's 2.06); joined, 2 + 0.75 is over the cap of the two together
+        // (2.69, their diagonal).
+        const { a, b } = operands(TOLERANCE_CAP_REL, 2 * TOLERANCE_CAP_REL);
         const r = exactBoolean(a, b, 'union');
         expect(r).toMatchObject({ kind: 'refused', stage: 'sew', reason: 'tolerance-over-cap' });
     });

@@ -6,7 +6,7 @@
  * up the seam and back, so it bounds no area for a carve to sweep. The
  * slide grew the hole through the plate's side, the result was invalid
  * (the hole's rim crossing the plate's outline), and the push fell
- * through to a carve that could not be built (`offset.sweep-failed`).
+ * through to a carve that could not be built (`cannot-build`).
  * It was then refused as too far (plan 101 Q8). On 2026-12-07 the owner
  * reversed that refusal: the hole breaks out through the plate's side as
  * a notch, as the same hole cut by a taller cylinder (a wall in pieces)

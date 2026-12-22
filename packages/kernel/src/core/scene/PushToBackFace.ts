@@ -3,7 +3,7 @@
  * kernel issue (#911)): the flat face pushed in by the part's whole depth,
  * its sweep taking every bit of the part, deletes the part, as stopping at
  * the back face does in other push tools. A push past the back is still
- * refused `offset.face-too-far`: it would leave nothing, or turn the part
+ * refused `too-far`: it would leave nothing, or turn the part
  * inside out.
  * @module
  */

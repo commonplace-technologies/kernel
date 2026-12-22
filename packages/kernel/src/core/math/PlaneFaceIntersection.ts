@@ -87,8 +87,7 @@
  */
 import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
-import type { ArcCurve } from '../half-edge/EdgeCurve';
-import { bezierWeights } from '../half-edge/EdgeCurve';
+import { bezierWeights, type ArcCurve } from '../half-edge/EdgeCurve';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { TOLERANCES } from './KernelTolerances';
 import type { RailCurveValue } from './RailPairSurface';
@@ -110,6 +109,7 @@ import { sectionNewtonLeast, sectionNewtonSquare } from './SectionNewton';
 import { chainCuts, keptLoopPlaneCrossings } from './MarchLoopCuts';
 import { bisect, sampledRoots, type Root } from './SampledRoots';
 import { criticalPoint, splitAtCrossing } from './PlaneSectionCrossing';
+import { marchWindow as regionWindow } from './MarchWindow'; // the region's box, when the face is a small part of its surface
 
 // ─── Public types ────────────────────────────────────────────────────
 
@@ -900,7 +900,7 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
 }
 
 function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
-    const window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1]) : null, surf = window ?? m.surf!;
+    const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region) : null, surf = window ?? region;
     const closed = surf.closedU;
     const W = (u: number) => (closed ? surf.u0 + wrap01((u - surf.u0) / (surf.u1 - surf.u0)) * (surf.u1 - surf.u0) : u);
     const f = (u: number, v: number) => cx.n.dot(surf.point(W(u), v)) - cx.d;

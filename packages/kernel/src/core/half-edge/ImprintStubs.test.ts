@@ -3,7 +3,7 @@
  * cut made through the wire's free end, is that edge twice: it is taken
  * out before the seams are paired (ABC 00062695, 00064735, 00075934).
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { LINE_CURVE, type ArcCurve } from './EdgeCurve';
@@ -14,10 +14,17 @@ import { imprint } from './Imprint';
 import { removeEdgeCopies, removeStubs } from './ImprintStubs';
 import { isDetachedWire } from './VertexRing';
 import { validateMesh } from './MeshValidator';
+import { setFlatImprintRoute } from '../arrangement/ImprintArrangement';
 
+// The flat-face imprint through the arrangement (plan 080 P5) leaves no
+// wire copy; the per-stretch cut, still used on curved faces, can. These
+// fixtures build the copy with it.
+let route = true;
 beforeAll(async () => {
     await Promise.all([loadDevelopedArcEvaluator(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver()]);
+    route = setFlatImprintRoute(false);
 });
+afterAll(() => { setFlatImprintRoute(route); });
 
 const V = (x: number, y: number, z = 0) => new Vector3(x, y, z);
 const TOL = 1e-7;

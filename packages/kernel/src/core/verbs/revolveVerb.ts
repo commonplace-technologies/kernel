@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { Vector3 } from '../math/linear';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import type { CommandExecutor } from '../commands/Command';
-import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import {
     applyRevolve,
@@ -38,6 +38,7 @@ import {
     type RevolveProfile,
 } from '../half-edge/RevolveOperands';
 import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
+import type { RevolveRunNesting } from '../half-edge/RevolveNesting';
 import { loadPaperCheck, newFacesNotPaper, notPaperNotice } from './paperNotice';
 import { VerbOperandError, activeMesh, runVerb, type MeshVerbContext, type VerbOutcome, type VerbRunOptions } from './VerbCore';
 import { REVOLVE_CODES } from './verbCodes';
@@ -161,8 +162,10 @@ export function revolvePlannedStep(
     const command = new SnapshotCommand(mesh, () => {
         try {
             const before = new Set(mesh.faces.keys());
-            simple = applyRevolve(mesh, plan, sweep).simple;
-            if (plan.across && sweep.radians > Math.PI) uniteOverlappingHalves(mesh, before);
+            const applied = applyRevolve(mesh, plan, sweep);
+            simple = applied.simple;
+            if (plan.across?.nesting) combineNestedPieces(mesh, applied.pieces, plan.across.nesting);
+            else if (plan.across && sweep.radians > Math.PI) uniteOverlappingHalves(mesh, before);
         } catch (err) {
             kernelError = err instanceof Error ? err.message : String(err);
             throw err; // let SnapshotCommand roll the mesh back
@@ -192,6 +195,21 @@ function uniteOverlappingHalves(mesh: HalfEdgeMesh, before: ReadonlySet<string>)
     });
 }
 
+/**
+ * A face its axis meets in more than two places is revolved as one closed
+ * shell for each run of its outline between them (`RevolveNesting.ts`):
+ * they are combined by how they nest into the face's solid of revolution,
+ * or the revolve is refused. `pieces`: each run's faces, in the plan's
+ * order.
+ */
+function combineNestedPieces(mesh: HalfEdgeMesh, pieces: readonly (readonly Face[])[] | undefined, nesting: readonly RevolveRunNesting[]): void {
+    const live = (pieces ?? []).map((faces) => faces.filter((f) => mesh.faces.get(f.id) === f));
+    const refuse = (cause: string) => Object.assign(new Error(sentences(say('revolve.self-crossing-not-united'))), { reason: 'unsupported-geometry', cause });
+    if (live.length !== nesting.length || live.some((faces) => faces.length === 0)) throw refuse('pieces-unmatched');
+    const united = madeShellUnion().combineNestedShells(mesh, live, nesting);
+    if (!united.ok) throw refuse(united.detail);
+}
+
 /** The profile the operands name, read from `mesh`, or a typed refusal. */
 function profileOf(mesh: HalfEdgeMesh, params: RevolveParams['profile']): RevolveProfile {
     if (params.kind === 'face') {
@@ -199,7 +217,7 @@ function profileOf(mesh: HalfEdgeMesh, params: RevolveParams['profile']): Revolv
         if (!face) throw new VerbOperandError(say('unknown-face', { face: params.faceId }));
         const rejection = revolveProfileRejection(mesh, face);
         if (rejection) {
-            throw new VerbOperandError(say(rejection, { face: params.faceId }));
+            throw new VerbOperandError(say(`revolve/${rejection}`, { face: params.faceId }));
         }
         return { kind: 'face', face };
     }
@@ -224,8 +242,8 @@ function profileOf(mesh: HalfEdgeMesh, params: RevolveParams['profile']): Revolv
  * and imprint what it made as the tool does. `created.faces` is what the
  * revolve made (what the app leaves selected). Refusals: `unknown-face`,
  * `unknown-edge`, `profile-not-a-wire`, `profile-not-open-chain`, the
- * profile predicate's (`face-has-holes`, `face-too-few-corners`,
- * `face-curved-edges`), and the kernel's own (`RevolveRefusalReason`:
+ * profile predicate's (`has-holes`, `too-few-corners`,
+ * `curved-edge`), and the kernel's own (`RevolveRefusalReason`:
  * `degenerate-axis`, `axis-pierces-face`, `curve-meets-axis`, …).
  *
  * The developed-arc chunk (the cone tip and the curved patches) is loaded

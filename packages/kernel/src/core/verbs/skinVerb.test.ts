@@ -119,7 +119,7 @@ describe('skin verb', () => {
             const slit = mesh.makeEdgeVertex(v0, new Vector3(1, 1, 0)).edge;
             const b = wire(mesh, new Vector3(0, 0, 5), new Vector3(1, 1, 5));
             return { firstRailEdgeId: slit.id, secondRailEdgeId: b.id };
-        }, 'skin-rejected'));
+        }, 'cannot-build'));
     });
 
     it('malformed parameters fail the schema', () => {

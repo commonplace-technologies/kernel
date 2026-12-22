@@ -19,6 +19,8 @@ import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform, tessellateHalfEdgeCount } from './EdgeTessellation';
 import { heldGridColumns, planHeldRows, planRuledRows } from '../math/RuledTwistGrid';
 import { Vector3 } from '../math/linear';
+import { sampleRuledChain, type RuledChainRails } from './RuledChain';
+import { MIN_RULED_RAIL_SAMPLES } from './StraightRails';
 import { loopChordCaps } from './LoopChordClearance';
 import { OWN_SIZE_DEVIATION, deviationOfSurface, edgeDeviation, faceDeviation, type ChordDeviation } from './RenderDeviation';
 import { railGridCount, railPairDeviation } from './TrimmedRail';
@@ -56,6 +58,11 @@ export interface SamplingRule {
     twistColumns(face: Face, railA: HalfEdge, railB: HalfEdge, mesh: HalfEdgeMesh): number;
     /** Row lines of strip `face` with rails sampled `a`, `b` at its columns; `null`: one row. */
     rowLines(face: Face, a: readonly Vector3[], b: readonly Vector3[]): number[] | null;
+    /**
+     * The columns a twisted `ruled-chain` face is cut into (at least its
+     * breakpoints), or `0` when this pass leaves the face to its caller.
+     */
+    chainColumns(face: Face, rails: RuledChainRails): number;
     /** A rail frame on `rails`: its column count and the sag its rows hold. */
     railColumns(rails: RailPairValue): number;
     railRowDeviation(rails: RailPairValue): number;
@@ -90,6 +97,9 @@ export function booleanRule(chord: number, density = 1): SamplingRule {
         // The chord (1e-6) is out of reach under the density cap for any
         // visible twist, as it is for a curved rail: the render budget.
         rowLines: (face, a, b) => planRuledRows(a, b, Math.max(chord, deviationOfSurface(face))),
+        // A twisted chain operand is cut into its strips first
+        // (`RuledChainStrips`); one left whole is refused.
+        chainColumns: () => 0,
         railColumns: (rails) => railGridCount(rails, chord, MIN_TESSELLATION_DENSITY + 1, maxDensity + 1),
         railRowDeviation: (rails) => Math.max(chord, railPairDeviation(rails, OWN_SIZE_DEVIATION)),
         railRows: 'rows',
@@ -217,6 +227,12 @@ export function meshRule(deviation: ChordDeviation): SamplingRule {
             return columns > n ? columns : 0;
         },
         rowLines: (face, a, b) => planHeldRows(a, b, faceDeviation(deviation, face)),
+        // The square grid that holds the deviation, from the eight
+        // columns a ruled face starts at (`MIN_RULED_RAIL_SAMPLES`).
+        chainColumns: (face, rails) => {
+            const s = sampleRuledChain(rails, MIN_RULED_RAIL_SAMPLES);
+            return Math.min(Math.max(s.u.length, heldGridColumns(s.a, s.b, faceDeviation(deviation, face))), MESH_MAX_COLUMNS);
+        },
         railColumns: (rails) => railGridCount(rails, deviation, MIN_TESSELLATION_DENSITY, MESH_MAX_COLUMNS),
         railRowDeviation: (rails) => railPairDeviation(rails, deviation),
         railRows: 'grid',
