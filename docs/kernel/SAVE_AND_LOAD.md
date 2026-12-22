@@ -27,6 +27,8 @@ else console.log(loaded.error.code, loaded.error.message);
   "format": "commonplace-kernel-mesh",
   "formatVersion": "2026-05-06",
   "tolerances": { "weld": 0.0004, "linearRatio": 1e-6, "planarityRatio": 0.01 },
+  "version": "3f2c9a1e-…",
+  "since": { "version": "8b07d4c2-…", "became": { "faces": [ ... ], "halfEdges": [ ... ], "bodies": [ ... ] } },
   "mesh": { "vertices": [ ... ], "halfEdges": [ ... ], "faces": [ ... ] }
 }
 ```
@@ -36,6 +38,8 @@ else console.log(loaded.error.code, loaded.error.message);
 | `format` | Always `"commonplace-kernel-mesh"` (`MESH_DOCUMENT_FORMAT`). |
 | `formatVersion` | The shape of `mesh`, an ISO date (`MESH_FORMAT_VERSION`). |
 | `tolerances` | The tolerances the model was made under (`MeshTolerances`), put back on load. See [Tolerances](#tolerances). |
+| `version` | This save's own stamp, drawn anew at every `saveModel`. |
+| `since` | What became of the faces, edges and bodies of the version this model was copied from (`MeshSince`). See [Since a version](#since-a-version). |
 | `mesh` | The model's records: every vertex, half-edge and face, with the curve each edge lies on and the surface each face lies on. |
 
 The `mesh` payload is the one the host application stores under each
@@ -119,6 +123,51 @@ several models open passes `'keep'` and sets the tolerances itself.
 A load checks that the records join up, not that the model is valid.
 For a document from outside your own program, follow the load with
 `validate(loaded.model)` and decide what to do with its problems.
+
+## Since a version
+
+A model loaded from a save remembers that save's `version`, and every
+save of it after that says what became of that version's ids:
+`since.version` names it, and `since.became` says it in the lines an
+edit's `became` uses (`kept`, `split`, `merged`, `made`, `removed`),
+every edit since chained into one line per id. A copy of a copy still
+names the first version: two people who each opened one save and each
+saved their own copy both say what became of the same faces, which is
+what a merge of their copies reads.
+
+`since` is left out of a model never loaded from a save, and of one
+whose history since that version is not whole (one undone past the
+load and edited anew).
+
+`diff(before, after)` reads two saves of one model and returns what
+became of the faces, edges and bodies of `before` in `after`, in the
+same lines. When `after.since` names `before`'s version, a new face says
+what it came from (`split`, `merged`, `made`), and bodies have lines
+too; otherwise the two saves are compared by id alone, so a face in both
+that changed is `kept`, one only in `before` is `removed`, and one only
+in `after` is `made`.
+
+```ts
+const v0 = saveModel(model);              // shared with a colleague
+const loaded = loadModel(v0);             // the colleague opens it …
+if (loaded.ok) {
+    await draw.line(loaded.model, { points: [[1, 0, 3], [1, 1, 3]] }); // … and cuts the top
+    const v1 = saveModel(loaded.model);   // v1.since.version === v0.version
+    diff(v0, v1).faces;                   // the top kept, the new piece split from it
+}
+```
+
+## Writers
+
+A host can name who is writing, once, as it starts the kernel:
+`await loadKernel({ writer: 'ana' })`. Every face, edge and corner made
+from then on is named after the writer (`ana_a0`, `ana_a1`, …), so ids
+two writers make never meet, and each entity says who made it. A writer
+can be a person, an AI or a pseudonym: a lowercase letter other than
+`z`, then up to 23 lowercase letters and digits. Give it before loading
+any saved model. Two sessions writing at once under one writer can still
+make the same ids, so give each device or agent its own writer. Without
+a writer, ids are named after a tag drawn at random for the session.
 
 ## What stays stable across a save
 
