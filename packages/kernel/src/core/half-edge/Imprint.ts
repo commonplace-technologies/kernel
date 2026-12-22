@@ -66,7 +66,6 @@
  * @internal
  */
 import { stretchAlongEdges } from './StretchAlongEdges';
-import { sliceRowEdge } from './RowEdge';
 import {
     CHART_REFINE_DEPTH, CHART_SAMPLES, onStretch, stretchSamples, surfaceIntersectionAlong,
 } from './SurfaceIntersectionAlong';
@@ -89,7 +88,7 @@ import { sharedRulingSegment, straightSegment } from './MarchedRuling';
 import { sampleHalfEdgeUniform, selfLoopArcForward, tessellateHalfEdge } from './EdgeTessellation';
 import { nearestPointOnArc, pointOnArc } from '../math/ArcMath';
 import { splitPointOnEdgeCurve } from './SplitPointOnCurve';
-import { pointOnFreeformEdgeInterior, splitCurveAt } from './CurvedEdgeOps';
+import { pointOnFreeformEdgeInterior } from './CurvedEdgeOps';
 import { pointInFaceTrimmedTriState } from './PointLocation';
 import { containment, ontoLoopPlane, preparedContainment } from './FaceContainment';
 import { paddedCurveBox } from './FaceBounds';
@@ -133,16 +132,20 @@ import { hasRails, type TrimmedPatchFaceSurface } from './FaceSurface';
 import { projectToSurface, railPairSurface, type SurfaceEval } from '../math/CurveSurfaceSolve';
 import { arcOntoEnds } from './ChartOntoEnds';
 import { TINY } from '../math/tolerances/basis';
-import { newFace, newHalfEdge, newVertex } from './KernelJournal';
+import { newFace } from './KernelJournal';
 import { OWN_SIZE_DEVIATION, deviationOf } from './RenderDeviation';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { addDetachedWire, splitStretch } from './ImprintStretch';
+import { sliceImprintCurve } from './ImprintSlice';
+import { imprintFlatFace, type FlatImprintCurve, type FlatImprintResult } from '../arrangement/ImprintArrangement';
 import { clearOfEnds, edgeTolerance, edgeTube, vertexBand } from './TouchBand';
 import { pieceCutFrom } from './FaceLineage';
 import { say, sentences, sentencesAtLoad } from '../messages/sayAtLoad';
 import { FACES_OVERLAP_ONE_SHELL, inOneClosedShell } from './ImprintOverlapShell';
 
 // ─── Public types ────────────────────────────────────────────────────
+
+export { sliceImprintCurve };
 
 /**
  * A curve to imprint: its curve and its two end points (`t = 0` first).
@@ -278,84 +281,6 @@ export interface ImprintOptions {
 }
 
 // ─── Curves ──────────────────────────────────────────────────────────
-
-/** A curve of one edge, the shape `splitCurveAt` reads: a twinned pair in no mesh. */
-function looseEdge(curve: EdgeCurve, a: Vector3, b: Vector3): HalfEdge {
-    const va: Vertex = newVertex({ id: 'imprint-a', position: a.clone(), halfEdge: null });
-    const vb: Vertex = newVertex({ id: 'imprint-b', position: b.clone(), halfEdge: null });
-    const free = { next: null, prev: null, rotationNext: null, radialNext: null, face: null, curve } as const;
-    const h: HalfEdge = newHalfEdge({ id: 'imprint-h', vertex: vb, twin: null, ...free });
-    h.twin = newHalfEdge({ id: 'imprint-t', vertex: va, twin: h, ...free });
-    return h;
-}
-
-/**
- * The stretch `[t0, t1]` of `ic` as a curve of its own, from `p0` to `p1`
- * (its points at `t0`, `t1`, which the caller has placed). `null` when the
- * curve has no stretch of its own here.
- * @internal
- */
-export function sliceImprintCurve(
-    ic: ImprintCurve, t0: number, t1: number, p0: Vector3, p1: Vector3, mesh: HalfEdgeMesh,
-): ImprintCurve | null {
-    const c = ic.curve;
-    if (t0 <= 0 && t1 >= 1) return { curve: c, start: p0.clone(), end: p1.clone() };
-    if (c.type === 'line') return { curve: LINE_CURVE, start: p0.clone(), end: p1.clone() };
-    if (c.type === 'arc') {
-        const arc: ArcCurve = {
-            ...c,
-            center: c.center.clone(), normal: c.normal.clone(), refAxis: c.refAxis.clone(),
-            startAngle: c.startAngle + t0 * c.sweepAngle,
-            sweepAngle: (t1 - t0) * c.sweepAngle,
-        };
-        return { curve: arc, start: p0.clone(), end: p1.clone() };
-    }
-    if (c.type === 'ellipse') {
-        const e: EllipseCurve = {
-            ...c, center: c.center.clone(), axisU: c.axisU.clone(), axisV: c.axisV.clone(),
-            startAngle: c.startAngle + t0 * c.sweepAngle,
-            sweepAngle: (t1 - t0) * c.sweepAngle,
-        };
-        return { curve: e, start: p0.clone(), end: p1.clone() };
-    }
-    if (c.type === 'surface-intersection') {
-        const impl = surfaceIntersectionImplOrNull();
-        const s = impl?.slice(c, t0, t1, [p0, p1]) ?? null;
-        return s ? { curve: s, start: p0.clone(), end: p1.clone() } : null;
-    }
-    if (c.type === 'trim-rim') {
-        // A row is cut in its own `(u, v)` curve.
-        const r = sliceRowEdge(c, t0, t1);
-        return r ? { curve: r, start: p0.clone(), end: p1.clone() } : null;
-    }
-    if (c.type === 'patch-intersection') {
-        // ADR-108 K4 — the chart's nodes inside the stretch, its ends
-        // solved onto both surfaces at `p0`, `p1`.
-        const impl = patchIntersectionImplOrNull();
-        const s = impl?.slice(c, t0, t1, [p0, p1]) ?? null;
-        return s ? { curve: s, start: s.points[0].clone(), end: s.points[s.points.length - 1].clone() } : null;
-    }
-    // ADR-026 4c-X — a developed (or geodesic) circle's stretch is a sweep span.
-    if (isIntrinsicCircleTrim(c) && (c.offset ?? 0) === 0) {
-        const u = c.uvCurve;
-        return { curve: developedSubArc(c, u.startAngle + t0 * u.sweepAngle, (t1 - t0) * u.sweepAngle), start: p0.clone(), end: p1.clone() };
-    }
-    // A Bézier or a trim: split at `p1`, then the first piece at `p0`.
-    let curve: EdgeCurve = c;
-    let end = ic.end;
-    if (t1 < 1) {
-        const r = splitCurveAt(looseEdge(curve, ic.start, end), p1, mesh);
-        if (!r) return null;
-        curve = r.first;
-        end = p1;
-    }
-    if (t0 > 0) {
-        const r = splitCurveAt(looseEdge(curve, ic.start, end), p0, mesh);
-        if (!r) return null;
-        curve = r.second;
-    }
-    return { curve, start: p0.clone(), end: p1.clone() };
-}
 
 /**
  * A whole circle (or ellipse) as an imprint curve that reseats itself.
@@ -1429,6 +1354,14 @@ function applyPlan(
     opts: ImprintOptions = {},
 ): void {
     if (plan.stretches.length === 0 && plan.islands.length === 0 && plan.bands.length === 0) return;
+    const flat = host.kind === 'flat' ? flatImprint(mesh, face, plan, tol) : null; // plan 080 P5
+    if (flat) {
+        for (const f of flat.pieces) settleFlat(mesh, f);
+        out.edges.push(...flat.edges);
+        out.wires = flat.wires;
+        out.pieces = flat.pieces;
+        return;
+    }
     const pieces: Face[] = [face];
     const own = new Set<Face>(pieces);
     const adopt = (f: Face): void => {
@@ -1619,6 +1552,27 @@ function applyPlan(
     // made one a boundary edge).
     out.wires = out.wires.filter((w) => mesh.halfEdges.has(w.id) && !w.face && !w.twin?.face);
     out.pieces = pieces.filter((f) => mesh.faces.get(f.id) === f);
+}
+
+/**
+ * Plan 080 P5: a flat face's whole plan as one edit of its plane
+ * (`arrangement/ImprintArrangement.ts`), or `null` (the stretches are cut
+ * one by one). Ends on the face's loops become vertices first, so the
+ * plane edit splits no edge the face shares. A stretch ending inside the
+ * face (a wire a later call may join or close, `closeWireRing`), a whole
+ * loop from one vertex, and a band are left to the cuts.
+ */
+function flatImprint(mesh: HalfEdgeMesh, face: Face, plan: FacePlan, tol: number): FlatImprintResult | null {
+    if (plan.bands.length > 0 || plan.stretches.some((st) => st.petal || st.ends.includes('free'))) return null;
+    const own = new Set([face]);
+    const curves: FlatImprintCurve[] = [];
+    for (const st of plan.stretches) {
+        const ends = [st.curve.start, st.curve.end].map((p) => vertexOnBoundary(mesh, [face], p, tol, own)?.position ?? null);
+        if (!ends[0] || !ends[1]) return null;
+        curves.push({ curve: st.curve.curve, start: ends[0], end: ends[1] });
+    }
+    for (const isl of plan.islands) curves.push({ curve: isl.curve.curve, start: isl.curve.start, end: isl.curve.end });
+    return imprintFlatFace(mesh, face, curves);
 }
 
 /** Skip reasons, most specific (most worth telling the user) first. */
