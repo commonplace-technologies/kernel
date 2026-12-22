@@ -275,7 +275,7 @@ function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vec
     } catch {
         return null;
     }
-    if (!tris || tris.length < 9) return null;
+    if (!tris || tris.length < 9) return loopSign(mesh, face, m);
     const a = new Vector3(), b = new Vector3(), c = new Vector3();
     const vec = new Vector3();
     let flux = 0;
@@ -291,6 +291,25 @@ function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vec
     const miss = (sign: number) =>
         Math.abs(sign * m.flux - flux) + L * vec.clone().addScaledVector(m.vectorArea, -sign).length();
     return miss(1) <= miss(-1) ? 1 : -1;
+}
+
+/**
+ * {@link frontSign} for a face with no fill (a sliver narrower than the
+ * fill's grid, as a plane grazing a cylinder cuts from its wall): the
+ * region's vector area against its loops' own, `½ ∮ p × dp` in their walk
+ * direction, which is the front-facing vector area of any surface they
+ * bound. `null` when either is too small a share of the area to tell the
+ * sides apart (a closed band's is zero).
+ */
+function loopSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure): 1 | -1 | null {
+    const loops = loopVectorArea(mesh.getFaceEdges(face, 'outer'));
+    for (let i = 0; i < face.innerLoops.length; i++) loops.add(loopVectorArea(innerLoopEdges(mesh, face, i, 'FaceArea.loopSign')));
+    const dot = loops.dot(m.vectorArea);
+    // Both at least half the area, and pointing within 60° of each other or of their opposites.
+    const half = 0.5 * m.area;
+    if (!(m.area > 0) || loops.length() < half || m.vectorArea.length() < half) return null;
+    if (Math.abs(dot) < 0.5 * loops.length() * m.vectorArea.length()) return null;
+    return dot > 0 ? 1 : -1;
 }
 
 /** What a region integral measures: `|S_u × S_v|` (area) or

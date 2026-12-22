@@ -232,7 +232,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'placeLoneMember', code: 'C10', predicate: 'if (a === null || Math.abs(a - mine) < eps) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'ingestCurvedEdge', code: 'B3', predicate: 'if (!c2) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'ingestCurvedEdge', code: 'C14', predicate: 'if (closed !== isClosedCurve(c2)) return null; // a closed curve between two vertices, or the reverse', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'ingestCurvedEdge', code: 'C14', predicate: 'if (closed && c2.kind !== \'arc\') return null; // a closed Bézier: the kernel gives its halves no sense', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'ingestCurvedEdge', code: 'C14', predicate: 'if (closed && c2.kind === \'bezier\') return null; // a closed Bézier: the kernel gives its halves no sense', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'ingestCurvedEdge', code: 'C15', predicate: 'if (arr.failure !== null) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'ingestCurvedEdge', code: 'C1', predicate: 'if (frags.length !== 1) return null; // the mesh is not noded at a crossing', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'ingestCurvedEdge', code: 'C2', predicate: 'if (f.ownerCount !== 1) return null; // two mesh edges on one stretch of curve', occurrence: 0 },

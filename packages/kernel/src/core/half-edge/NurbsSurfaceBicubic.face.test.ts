@@ -32,15 +32,13 @@ import { validateMesh } from './MeshValidator';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
 import { decomposeNurbsSurfaceToRationalBezierPatches } from '../math/NurbsSurfaceMath';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
-import {
-    tessellateNurbsSurfaceBicubicFace,
-    raycastFace,
-} from './RuledSurface';
+import { raycastFace } from './RuledSurface';
+import { coreFill, distanceToFill, fillArea } from './CoreFill.testutil';
 import { isDevelopable, analyzeDevelopability } from '../analysis/Developability';
 import { unfoldFace } from '../analysis/Unfold';
 import { offsetSurface } from './OffsetSurface';
 import { rewriteFaceSurface } from './EdgeCurveCopy';
-import { cachedNurbsPieces } from '../math/NurbsPieceCache';
+import { gridSurfaceEval } from '../math/GridSurface';
 
 /**
  * Build a flat 4×4 NURBS surface (planar in the xy plane). The 16
@@ -351,119 +349,72 @@ describe('makeNurbsSurfaceBicubicFace — rejection paths', () => {
     });
 });
 
-describe('tessellateNurbsSurfaceBicubicFace — flat surface', () => {
-    it('produces a coplanar (z ≈ 0) triangle grid for the 4×4 flat NURBS', () => {
+describe('a bicubic NURBS face drawn by the tessellation core — flat surface', () => {
+    it('lies in z = 0 for the 4×4 flat NURBS, every coordinate finite', () => {
         const mesh = new HalfEdgeMesh();
-        const surface = makeFlatNurbs4x4();
-        const face = mesh.makeNurbsSurfaceBicubicFace(surface);
+        const face = mesh.makeNurbsSurfaceBicubicFace(makeFlatNurbs4x4());
         expect(face).not.toBeNull();
 
-        const strip = tessellateNurbsSurfaceBicubicFace(face!);
-        expect(strip).not.toBeNull();
-        // 1 patch × default density 8 → 1 · 8² = 64 quads = 128 tris = 384 verts.
-        expect(strip!.triangleVertexCount).toBe(384);
-
-        // Every sample has z ≈ 0 (flat in z=0 plane).
-        for (let i = 2; i < strip!.positions.length; i += 3) {
-            expect(strip!.positions[i]).toBeCloseTo(0, 9);
-        }
-        for (const v of strip!.positions) expect(Number.isFinite(v)).toBe(true);
-        for (const n of strip!.normals) expect(Number.isFinite(n)).toBe(true);
+        const fill = coreFill(mesh, face!);
+        expect(fill.positions.length).toBeGreaterThan(9);
+        for (const p of fill.points) expect(p.z).toBeCloseTo(0, 9);
+        for (const v of fill.positions) expect(Number.isFinite(v)).toBe(true);
     });
 });
 
-describe('tessellateNurbsSurfaceBicubicFace — curved surface', () => {
-    it('matches pointOnRationalBezierBicubic on the decomposed single-patch dome', () => {
+describe('a bicubic NURBS face drawn by the tessellation core — curved surface', () => {
+    it('lies on the dome and passes through its center within its deviation', () => {
         const mesh = new HalfEdgeMesh();
         const surface = makeDomeNurbs4x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
 
-        // Density picked so that (u=0.5, v=0.5) lands exactly on the
-        // tessellated grid.
-        const density = 4;
-        const strip = tessellateNurbsSurfaceBicubicFace(face!, density);
-        expect(strip).not.toBeNull();
-
-        // Decompose the source NURBS to get the single rational bicubic
-        // Bezier patch (4×4 with no internal knots → 1 patch). The
-        // analytic value at (0.5, 0.5) must appear in the tessellated
-        // sample set.
+        // 4×4 with no internal knots decomposes to one rational bicubic
+        // Bézier patch; the interior controls push its center up.
         const patches = decomposeNurbsSurfaceToRationalBezierPatches(surface);
         expect(patches.length).toBe(1);
         expect(patches[0].length).toBe(1);
         const analytic = pointOnRationalBezierBicubic(patches[0][0], 0.5, 0.5);
-
-        // Non-planar surface: analytic.z must be positive (the interior
-        // dome controls push the center up).
         expect(analytic.z).toBeGreaterThan(0.01);
 
-        let bestDist = Infinity;
-        for (let i = 0; i + 2 < strip!.positions.length; i += 3) {
-            const p = new Vector3(
-                strip!.positions[i],
-                strip!.positions[i + 1],
-                strip!.positions[i + 2],
-            );
-            const d = p.distanceTo(analytic);
-            if (d < bestDist) bestDist = d;
-        }
-        expect(bestDist).toBeLessThan(1e-9);
+        const fill = coreFill(mesh, face!);
+        expect(fill.offSurface).toBeLessThan(1e-9);
+        expect(distanceToFill(fill.positions, analytic)).toBeLessThan(0.01);
     });
 });
 
-describe('tessellateNurbsSurfaceBicubicFace — 5×4 (2 patches in u)', () => {
-    it('produces a grid covering both patches of the decomposed NURBS', () => {
+describe('a bicubic NURBS face drawn by the tessellation core — 5×4 (2 patches in u)', () => {
+    it('covers both patches of the decomposed NURBS, in z = 0', () => {
         const mesh = new HalfEdgeMesh();
         const surface = makeFlatNurbs5x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
 
-        const strip = tessellateNurbsSurfaceBicubicFace(face!);
-        expect(strip).not.toBeNull();
-        // 2 patches (numPiecesU × numPiecesV = 2 × 1) × default density 8:
-        // 2 · 8² = 128 quads = 256 tris = 768 verts.
-        expect(strip!.triangleVertexCount).toBe(768);
-
-        // Flat in z=0. Verify all samples are finite and on the plane.
-        for (let i = 2; i < strip!.positions.length; i += 3) {
-            expect(strip!.positions[i]).toBeCloseTo(0, 9);
-        }
+        const fill = coreFill(mesh, face!);
+        for (const p of fill.points) expect(p.z).toBeCloseTo(0, 9);
+        // The fill's area is the parameter rectangle's: both patches drawn.
+        const corners = [surface.controls[0], surface.controls[surface.controls.length - 1]];
+        const want = Math.abs((corners[1].x - corners[0].x) * (corners[1].y - corners[0].y));
+        expect(fillArea(fill.positions)).toBeCloseTo(want, 6);
     });
 });
 
-describe('tessellateNurbsSurfaceBicubicFace — rational case', () => {
-    it('matches analytic pointOnRationalBezierBicubic for non-trivial weights', () => {
+describe('a bicubic NURBS face drawn by the tessellation core — rational case', () => {
+    it('passes through the analytic center for non-trivial weights', () => {
         const mesh = new HalfEdgeMesh();
         const surface = makeRationalDomeNurbs4x4();
         const face = mesh.makeNurbsSurfaceBicubicFace(surface);
         expect(face).not.toBeNull();
 
-        // Decomposed NURBS with no internal knots → single patch.
         const patches = decomposeNurbsSurfaceToRationalBezierPatches(surface);
         expect(patches.length).toBe(1);
         expect(patches[0].length).toBe(1);
         const analytic = pointOnRationalBezierBicubic(patches[0][0], 0.5, 0.5);
-
-        // The rational weights push the interior z higher than the
-        // non-rational baseline; confirm it's well above zero.
         expect(analytic.z).toBeGreaterThan(0.01);
 
-        // Density chosen so (0.5, 0.5) is on the sample grid.
-        const density = 4;
-        const strip = tessellateNurbsSurfaceBicubicFace(face!, density);
-        expect(strip).not.toBeNull();
-        let bestDist = Infinity;
-        for (let i = 0; i + 2 < strip!.positions.length; i += 3) {
-            const p = new Vector3(
-                strip!.positions[i],
-                strip!.positions[i + 1],
-                strip!.positions[i + 2],
-            );
-            const d = p.distanceTo(analytic);
-            if (d < bestDist) bestDist = d;
-        }
-        expect(bestDist).toBeLessThan(1e-9);
+        const fill = coreFill(mesh, face!);
+        expect(fill.offSurface).toBeLessThan(1e-9);
+        expect(distanceToFill(fill.positions, analytic)).toBeLessThan(0.01);
     });
 });
 
@@ -705,36 +656,20 @@ describe('nurbs-surface-bicubic bounding box', () => {
 });
 
 describe('nurbs-surface-bicubic decomposition cache', () => {
-    it('two successive tessellation calls produce identical output (cache integrity)', () => {
+    it('two successive drawings produce identical output (cache integrity)', () => {
         const mesh = new HalfEdgeMesh();
-        const surface = makeDomeNurbs4x4();
-        const face = mesh.makeNurbsSurfaceBicubicFace(surface);
+        const face = mesh.makeNurbsSurfaceBicubicFace(makeDomeNurbs4x4());
         expect(face).not.toBeNull();
         if (!face || !isNurbsSurfaceBicubicFace(face.surface)) throw new Error('type narrow');
 
-        // First call populates the cache.
-        expect(cachedNurbsPieces(face!.surface)).toBeUndefined();
-        const strip1 = tessellateNurbsSurfaceBicubicFace(face!);
-        expect(strip1).not.toBeNull();
-        // After tessellation, the cache must be populated.
-        expect(cachedNurbsPieces(face!.surface)).toBeDefined();
-        const cachedRef = cachedNurbsPieces(face!.surface);
-
-        // Second call must use the SAME cache object (object identity)
-        // and produce byte-identical output.
-        const strip2 = tessellateNurbsSurfaceBicubicFace(face!);
-        expect(strip2).not.toBeNull();
-        expect(cachedNurbsPieces(face!.surface)).toBe(cachedRef);
-
-        expect(strip1!.positions.length).toBe(strip2!.positions.length);
-        expect(strip1!.normals.length).toBe(strip2!.normals.length);
-        expect(strip1!.triangleVertexCount).toBe(strip2!.triangleVertexCount);
-        for (let i = 0; i < strip1!.positions.length; i++) {
-            expect(strip1!.positions[i]).toBe(strip2!.positions[i]);
-        }
-        for (let i = 0; i < strip1!.normals.length; i++) {
-            expect(strip1!.normals[i]).toBe(strip2!.normals[i]);
-        }
+        // The surface's evaluator (its decomposed pieces) is built once
+        // and kept: a second drawing reads the same one and draws the same
+        // triangles.
+        const first = coreFill(mesh, face);
+        const evaluator = gridSurfaceEval(face.surface);
+        const second = coreFill(mesh, face);
+        expect(gridSurfaceEval(face.surface)).toBe(evaluator);
+        expect(second.positions).toEqual(first.positions);
     });
 });
 

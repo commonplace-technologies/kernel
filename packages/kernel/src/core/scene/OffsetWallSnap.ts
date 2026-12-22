@@ -95,7 +95,8 @@ export function snapWallsToCutterSides(host: HalfEdgeMesh, face: Face, nn: Vecto
     if (moves.size === 0) return null;
     const before = new Map<Vertex, Vector3>();
     for (const [v, delta] of moves) {
-        before.set(v, v.position);
+        // A copy: `v.position` is the vertex's own point, which the move below writes into.
+        before.set(v, v.position.clone());
         v.position = v.position.clone().add(delta);
     }
     reindex(host, new Set(moves.keys()));
