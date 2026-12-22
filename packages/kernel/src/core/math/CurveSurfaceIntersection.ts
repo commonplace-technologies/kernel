@@ -98,7 +98,8 @@ import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { railHostOf } from '../half-edge/RailHostView';
 import { edgePoints, originOf, planeOfPoints, walkLoop } from './FaceLoopPoints';
 import { fitRailToSamples, offsetRailPair, railPairIsClosed, type RailPairValue } from './RailPairSurface';
-import { classifyDevelopmentCached, developPoint } from './RuledDevelopment';
+import { developPoint } from './RuledDevelopment';
+import { quadricOf } from './RailQuadric';
 import { gridSurfaceEval, type GridSurfaceValue } from './GridSurface';
 import { trimAt, usableTrims } from '../half-edge/ParametricTrimEval';
 import type { ParametricTrimCurve } from '../half-edge/ParametricTrim';
@@ -675,19 +676,6 @@ function surfaceOnFirstUse(built: SurfaceEval, value: RailPairValue, closedU: bo
         partials: (u, v) => get().partials(u, v),
         nodes: () => get().nodes(),
     };
-}
-
-/** A rail pair that is a right circular cylinder or cone (certified by `classifyDevelopment`). */
-function quadricOf(rails: RailPairValue, scale: number): QuadricOfRevolution | null {
-    const A = rails.railA, B = rails.railB;
-    if (A.type !== 'arc' || B.type !== 'arc') return null;
-    const c = classifyDevelopmentCached({ railA: { kind: 'arc', arc: A }, railB: { kind: 'arc', arc: B } });
-    if (!c.ok) return null;
-    let axis = A.normal.clone().normalize();
-    let height = B.center.clone().sub(A.center).dot(axis);
-    if (height < 0) { axis = axis.negate(); height = -height; }
-    if (!(height > INCIDENCE_REL * scale)) return null;
-    return { base: A.center.clone(), axis, r0: A.radius, k: (B.radius - A.radius) / height, height };
 }
 
 /** Is every sample of the surface within `band` of one plane? */
