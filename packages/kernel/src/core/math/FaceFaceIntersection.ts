@@ -109,7 +109,7 @@ import { Vector3 } from './linear';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { TOLERANCES } from './KernelTolerances';
 import { memo } from './paramMemo';
-import { CURVE_SURFACE_TANGENT_SIN, boxDiag, projectFromCoarseSeed, projectToSurface, type Box3, type SurfaceEval } from './CurveSurfaceSolve';
+import { CURVE_SURFACE_TANGENT_SIN, boxDiag, projectFromCoarseSeed, projectToSurface, type SurfaceEval } from './CurveSurfaceSolve';
 import { faceModel, splitStretch, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2 } from './FaceTrimRegion';
@@ -123,7 +123,8 @@ import { surfacePartialsInto, surfacePointInto } from './SurfaceEvalInto';
 import { keepsClearOf } from './OverlapCurveReach';
 import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
-import { FINE_CROSSING_SIN, FINE_MEETING_FRACTION, meetingDiagonal, seedLeaves } from './MarchSeeds';
+import { offSharedEdge } from './SharedEdgeRun';
+import { FINE_CROSSING_SIN, FINE_MEETING_FRACTION, boxCenter, meetingDiagonal, seedLeaves } from './MarchSeeds';
 import { absorbAlong, keptBoundaryNear, wholeAlong } from './BoundaryAlong';
 import { prepareRuledPair, traceRuledIntersection, type RuledIntersectionBranch, type RuledPair } from './RuledRuledIntersection';
 import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
@@ -161,10 +162,6 @@ const EPS4 = 4 * FLOAT64_EPSILON;
 
 function mod(x: number, p: number): number {
     return x - p * Math.floor(x / p);
-}
-
-function boxCenter(b: Box3): Vector3 {
-    return new Vector3((b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2);
 }
 
 // ─── Faces ───────────────────────────────────────────────────────────
@@ -1123,7 +1120,7 @@ function solveMarch(cx: MarchCtx): Answer {
     const curves: FaceFaceCurve[] = [];
     const emitAll = (branches: readonly Branch[]) => {
         for (const b of branches) {
-            const src = marchedSource(cx, b, r.certified);
+            const src = marchedSource(cx, offSharedEdge({ S: cx.SA, wrapU: cx.A.wrapU }, { S: cx.SB, wrapU: cx.B.wrapU }, b, cx.tol), r.certified);
             curves.push(...emit(cx.A, cx.B, src, boundaryTracks(cx.A, cx.B, src, cx.tol), cx.tol));
         }
     };

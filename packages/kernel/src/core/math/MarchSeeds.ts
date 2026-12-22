@@ -5,6 +5,7 @@
  * surfaces meet, which a second, finer seeding is sized to.
  * @internal
  */
+import { Vector3 } from './linear';
 import { boxDiag, type Box3, type SurfaceEval, type SurfNode } from './CurveSurfaceSolve';
 
 /** Box-pair tests and leaves per seeding level. */
@@ -78,4 +79,11 @@ export function meetingDiagonal(SA: SurfaceEval, SB: SurfaceEval, tol: number): 
         d2 += (hi[i] - lo[i]) ** 2;
     }
     return Math.sqrt(d2);
+}
+
+/** The middle of a box.
+ * @internal
+ */
+export function boxCenter(b: Box3): Vector3 {
+    return new Vector3((b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2);
 }
