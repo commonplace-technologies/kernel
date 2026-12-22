@@ -386,16 +386,22 @@ export function executeOffsetPlan(
                 mesh.fromJSON(beforeStanding!);
                 return false;
             };
+            // A slide that would leave a face around crossing or touching itself, or run a corner past
+            // its arc, declines (`'arc-runs-out'`): the move in place below is the same move for a
+            // straight pull, with no such check, so the segment is built instead (fuzz hunt bucket
+            // d288001ffe, run 85: a box wall pulled onto a wedge's axis pinched the wedge's cap there).
+            let slideDeclined = false;
             if (inPlace && isStraightPush(shear, plan.distance)) {
                 const slid = slideFace(mesh, pushed, plan.distance, expectClosed, env);
                 if (slid === 'refused' && joined) mesh.fromJSON(joined);
                 if (slid === 'refused' || (slid === 'done' && (!standing || stood()))) return { committed: slid === 'done', validated: false };
+                slideDeclined = slid === 'arc-runs-out';
             }
             // A straight pull moves the face along its normal: a flat wall that does not stand square to
             // the face would tilt about its far edge, giving up the solid behind it (fuzz hunt bucket
             // 6c970ea399, run 78). The segment below is built instead, as the inward move carves.
             const tilts = inPlace && !sheared && leansFromMove(mesh, pushed, planarFacesAround(mesh, mesh.getFaceVertices(pushed, 'outer')));
-            if (inPlace && !tilts && slantFaceInPlace(mesh, pushed, plan.distance, shear, expectClosed) && (!standing || stood())) {
+            if (inPlace && !tilts && !slideDeclined && slantFaceInPlace(mesh, pushed, plan.distance, shear, expectClosed) && (!standing || stood())) {
                 return { committed: true, validated: false };
             }
             {
