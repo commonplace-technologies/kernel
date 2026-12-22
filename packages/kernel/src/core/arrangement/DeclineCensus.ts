@@ -206,7 +206,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (order.length !== iRing.length + offPlane.length) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if (faced.some((f) => f)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if (theta === null) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if (dirs.some((t) => Math.abs(n.dot(t)) <= FAN_DIRECTION_IN_PLANE)) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if (!convex || inside) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (!f || f.curve) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (inFaces && !blocks.every((blk) => blk.every(isDetachedWire))) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (gap !== null && gap !== g) return null;', occurrence: 0 },

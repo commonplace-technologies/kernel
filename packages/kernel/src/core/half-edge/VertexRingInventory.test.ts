@@ -35,6 +35,9 @@ const ALLOWED = new Map<string, [number, string]>([
     ['core/arrangement/EntangledSyncPlan.ts > planMixedRing', [1,
         'ADR-080 W19b step 2: two members off the plane are one block when a face has a corner between them, '
         + 'read off that face\'s loop; the ring is what this function rewrites.']],
+    ['core/arrangement/EntangledSyncPlan.ts > closedFanRing', [2,
+        'Plan 080 P7: a face\'s corner at the vertex is its edge in and its edge out, read off that face\'s loop, '
+        + 'to ask whether a member in the face\'s plane lies inside the corner.']],
     ['core/half-edge/SectorCycleSort.ts > sectorCycleSortAndRelink', [4,
         'ADR-053 sector graph: the other side of each face\'s sector at the vertex, read off that face\'s loop. '
         + 'The ring is this sort\'s output, and is not yet right where the faces are (a shell builder\'s new faces, '
