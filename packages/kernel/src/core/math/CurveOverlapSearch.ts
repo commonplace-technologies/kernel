@@ -79,12 +79,14 @@ const BESIDE_STEP = 1 / 64;
 
 /**
  * Whether `A` lies on `B` a step to either side of `A`'s parameter `s`
- * (a contact the curves may share a stretch from).
+ * (a contact the curves may share a stretch from), on a side outside
+ * every stretch in `shared` (in `A`'s parameter) already found.
  * @internal
  */
-export function togetherBeside(A: CurvePoints, B: CurvePoints, s: number, tol: number): boolean {
+export function togetherBeside(A: CurvePoints, B: CurvePoints, s: number, tol: number, shared: readonly CurveOverlap[] = []): boolean {
     for (const t of [s - BESIDE_STEP, s + BESIDE_STEP]) {
         if (t < 0 || t > 1) continue;
+        if (shared.some((o) => t >= Math.min(o.a[0], o.a[1]) && t <= Math.max(o.a[0], o.a[1]))) continue;
         if (projectOnto(B, A.at(t)).dist <= tol) return true;
     }
     return false;
@@ -148,14 +150,22 @@ export function findOverlaps(A: CurvePoints, B: CurvePoints, tol: number, partin
     contacts.sort((p, q) => p.s - q.s);
     const unique = contacts.filter((c, i) => i === 0 || Math.abs(c.s - contacts[i - 1].s) > PARAM_RESOLUTION);
     // Asked for (`solveGeneric`, once the crossings would not settle): with
-    // one contact and the curves together beside it, the stretch they
-    // share ends where they part, which is a contact too.
-    if (parting && unique.length === 1) {
-        const c = unique[0];
-        for (const end of [0, 1]) {
-            if (Math.abs(c.s - end) <= PARAM_RESOLUTION) continue;
-            const at = partingFrom(A, B, c.s, end, tol);
-            if (at !== null) unique.push({ s: at, t: projectOnto(B, A.at(at)).t });
+    // the curves together beside a contact, the stretch they share ends
+    // where they part, which is a contact too. Toward a curve end, the
+    // search runs to that end; toward the next contact, to halfway there,
+    // since the curves lie together at that contact too. Both ends of a
+    // marched curve on a circle, leaving it at an angle of 1e-5 (a plane
+    // pushed 2.5e-6 up a loft from its rim): within the tolerance for 7% of
+    // the curve from each end, and apart between.
+    if (parting) {
+        const at = unique.map((c) => c.s);
+        for (let i = 0; i < at.length; i++) {
+            const toward = [i > 0 ? (at[i - 1] + at[i]) / 2 : 0, i + 1 < at.length ? (at[i] + at[i + 1]) / 2 : 1];
+            for (const end of toward) {
+                if (Math.abs(at[i] - end) <= PARAM_RESOLUTION) continue;
+                const s = partingFrom(A, B, at[i], end, tol);
+                if (s !== null) unique.push({ s, t: projectOnto(B, A.at(s)).t });
+            }
         }
         unique.sort((p, q) => p.s - q.s);
     }
