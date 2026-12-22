@@ -562,7 +562,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                     if (!la || !lb) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id} overlap, and a loop holds a surface trim.`);
                     stats.overlaps++;
                     for (const [m, onX, f, l] of [[a, onA, fa, lb], [b, onB, fb, la]] as const) {
-                        const cs = overlapLoopOn(m, f, l, inFaces);
+                        const cs = overlapLoopOn(m, f, l, inFaces, tol);
                         if (f.surface.kind !== 'planar') { for (const c of cs) fromOverlap.add(c); ringed.add(f); }
                         push(onX, f, cs);
                     }
