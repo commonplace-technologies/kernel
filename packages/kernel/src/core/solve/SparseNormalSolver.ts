@@ -1,13 +1,22 @@
 /**
  * The least-norm solve the kernel's fold solvers (rigid, freeform and
  * flexible) take each step: `(J Jᵀ + μI) y = b` for a sparse `J`, some of
- * its columns left out. Solved directly, by a
- * sparse Cholesky factor of `J Jᵀ + μI` after a minimum degree ordering
- * of the rows (George and Liu, "Computer Solution of Large Sparse
- * Positive Definite Systems", 1981, ch. 5; "The Evolution of the Minimum
- * Degree Ordering Algorithm", SIAM Review 31, 1989). The ordering and the
- * factor's pattern are found once, from `J`'s pattern; each solve
- * assembles, factors (left-looking, column by column) and substitutes.
+ * its columns left out. Solved directly, by a sparse Cholesky factor of
+ * `J Jᵀ + μI` after an approximate minimum degree ordering of the rows
+ * ({@link approximateMinimumDegree}). The ordering and the factor's
+ * pattern are found once, from `J`'s pattern; each solve assembles,
+ * factors and substitutes.
+ *
+ * The factor is supernodal and left-looking (Ng and Peyton, "Block Sparse
+ * Cholesky Algorithms on Advanced Uniprocessor Computers", SIAM Journal
+ * on Scientific Computing 14(5), 1993). Neighboring columns with the same
+ * pattern below them (the three rows of a ball joint, and most of a
+ * network's last separator) are one supernode, kept as one dense block
+ * with one list of its rows, so nearly all the work is dot products of
+ * numbers that lie side by side. The elimination tree (Liu, "The Role of
+ * Elimination Trees in Sparse Factorization", SIAM Journal on Matrix
+ * Analysis and Applications 11(1), 1990), taken in postorder, brings such
+ * columns together without changing the fill.
  *
  * Why not conjugate gradients, as Tachi does: near a flat state the rows
  * that turn a vertex out of the sheet's plane vanish, so the system's
@@ -20,13 +29,22 @@
  * Why minimum degree, not a band: a sheet's rows are a planar graph's,
  * and a reverse Cuthill–McKee envelope of a crumpled 538-facet sheet
  * (720 rows) holds 39,600 numbers and takes about 1.2 million
- * multiply-adds to factor; minimum degree leaves 17,400 numbers and
- * about a quarter of the work.
+ * multiply-adds to factor; an exact minimum degree leaves 17,400 numbers
+ * and about a quarter of the work.
+ *
+ * Why not factor the other side, `JᵀJ + μI`, where that is the smaller:
+ * the step `Jᵀ y` is the same by the push-through identity
+ * (Sherman–Morrison–Woodbury), but `μ` is all that holds the motions the
+ * rows leave free, so rounding there comes back over `μ`: the step is off
+ * by `1e-4` of itself, across those motions, in a chain or a grid, and
+ * `y = (b − Jx) / μ` by as much. Nor do that factor's pivots say which
+ * rows repeat others.
  *
  * Pure arithmetic on typed arrays.
  *
  * @module
  */
+import { approximateMinimumDegree } from './MinimumDegree';
 
 /**
  * A sparse `J` whose pattern is fixed (its values change per solve), and
@@ -37,31 +55,44 @@ export class SparseNormalSolver {
     readonly rows: number;
     /** Row `i` of the factor's order is row `perm[i]` of `J`. */
     private readonly perm: Int32Array;
-    /** The factor's columns below the diagonal: rows `rowIndex[colStart[j]..colStart[j+1]]`, rising. */
-    private readonly colStart: Int32Array;
-    private readonly rowIndex: Int32Array;
-    /** Each row's entries left of the diagonal, as indices into {@link lower}, by rising column. */
-    private readonly rowStart: Int32Array;
-    private readonly rowEntry: Int32Array;
-    /** The column of each of {@link rowEntry}'s entries. */
-    private readonly rowColumn: Int32Array;
-    private readonly lower: Float64Array;
-    private readonly diagonal: Float64Array;
+    /**
+     * Supernode `s` is the factor's columns `nodeStart[s]..nodeStart[s + 1]`.
+     * Its rows are `nodeRow[nodeRowStart[s]..nodeRowStart[s + 1]]`, rising,
+     * its own columns first; its block, in {@link factor} from
+     * `blockStart[s]`, holds them one after another, a number per column.
+     */
+    private readonly nodeStart: Int32Array;
+    private readonly nodeRowStart: Int32Array;
+    private readonly nodeRow: Int32Array;
+    private readonly blockStart: Int32Array;
+    /** The supernode of each of the factor's columns. */
+    private readonly nodeOf: Int32Array;
+    private readonly factor: Float64Array;
     /** The last solve's `μ`, and each row's `J Jᵀ` diagonal and pivot (before its square root), in the factor's order. */
     private mu = 0;
     private readonly gram: Float64Array;
     private readonly pivot: Float64Array;
     /**
-     * How `J Jᵀ` is assembled: for each column of `J` (`pairStart`), the
-     * products of two of its values (`pairA`, `pairB`, indices into the
-     * values) and where each adds (`pairTarget`: an index into
-     * {@link lower}, or `-1 - i` for diagonal `i`).
+     * `J` by column, each column's entries by rising row of the factor's
+     * order: which value each is (`entry`), its row (`entryAt`) and its
+     * column (`entryColumn`). The last solve's values, so ordered, are in
+     * `entryValue`, 0 in a column left out.
      */
-    private readonly pairStart: Int32Array;
-    private readonly pairA: Int32Array;
-    private readonly pairB: Int32Array;
-    private readonly pairTarget: Int32Array;
+    private readonly columnStart: Int32Array;
+    private readonly entry: Int32Array;
+    private readonly entryAt: Int32Array;
+    private readonly entryColumn: Int32Array;
+    private readonly entryValue: Float64Array;
+    /** The same entries by row of the factor's order: `rowEntry[rowStart[i]..rowStart[i + 1]]` index `entry`. */
+    private readonly rowStart: Int32Array;
+    private readonly rowEntry: Int32Array;
     private readonly work: Float64Array;
+    /** Where each of the factor's rows stands in the block being factored: `place[i] + j` is column `j` of row `i`. */
+    private readonly place: Int32Array;
+    /** While factoring: the finished supernodes that update each one next, as lists, and the first of each one's rows not yet reached. */
+    private readonly waiting: Int32Array;
+    private readonly nextWaiting: Int32Array;
+    private readonly reached: Int32Array;
 
     /**
      * `entryRow[e]`, `entryCol[e]`: where the `e`-th value of `J` stands.
@@ -71,83 +102,56 @@ export class SparseNormalSolver {
     constructor(rows: number, columns: number, entryRow: Int32Array, entryCol: Int32Array) {
         this.rows = rows;
         const count = entryRow.length;
-        // Group the entries by column.
-        const byColStart = new Int32Array(columns + 1);
-        for (let e = 0; e < count; e++) byColStart[entryCol[e] + 1]++;
-        for (let c = 0; c < columns; c++) byColStart[c + 1] += byColStart[c];
-        const byCol = new Int32Array(count);
-        const fill = byColStart.slice(0, columns);
-        for (let e = 0; e < count; e++) byCol[fill[entryCol[e]]++] = e;
-
-        // The rows' graph: two rows meet where a column has entries in both.
-        const neighbors: Set<number>[] = Array.from({ length: rows }, () => new Set<number>());
-        for (let c = 0; c < columns; c++) {
-            for (let a = byColStart[c]; a < byColStart[c + 1]; a++) {
-                const ra = entryRow[byCol[a]];
-                for (let b = a + 1; b < byColStart[c + 1]; b++) {
-                    const rb = entryRow[byCol[b]];
-                    if (ra === rb) continue;
-                    neighbors[ra].add(rb);
-                    neighbors[rb].add(ra);
-                }
-            }
-        }
-        // The order, and each pivot's column of the factor: the rows it
-        // meets when it is eliminated.
-        const { order, below } = minimumDegree(neighbors);
-        this.perm = order;
+        this.columnStart = startsOf(entryCol, columns);
+        const rowOf = new Int32Array(count);
+        const fill = this.columnStart.slice();
+        for (let e = 0; e < count; e++) rowOf[fill[entryCol[e]]++] = entryRow[e];
+        const pattern = factorPattern(rows, columns, this.columnStart, rowOf);
+        this.perm = pattern.order;
         const position = new Int32Array(rows);
-        for (let i = 0; i < rows; i++) position[order[i]] = i;
-        this.colStart = new Int32Array(rows + 1);
-        for (let j = 0; j < rows; j++) this.colStart[j + 1] = this.colStart[j] + below[j].length;
-        this.rowIndex = new Int32Array(this.colStart[rows]);
-        const rowCount = new Int32Array(rows + 1);
-        for (let j = 0; j < rows; j++) {
-            const col = Int32Array.from(below[j], (r) => position[r]).sort();
-            this.rowIndex.set(col, this.colStart[j]);
-            for (const i of col) rowCount[i + 1]++;
+        for (let i = 0; i < rows; i++) position[this.perm[i]] = i;
+
+        // J's entries by row of the factor's order, then by column: each
+        // column then takes its entries by rising row.
+        const at = Int32Array.from(entryRow, (r) => position[r]);
+        this.rowStart = startsOf(at, rows);
+        const byRow = new Int32Array(count);
+        const rowFill = this.rowStart.slice();
+        for (let e = 0; e < count; e++) byRow[rowFill[at[e]]++] = e;
+        this.entry = new Int32Array(count);
+        this.entryAt = new Int32Array(count);
+        this.entryColumn = new Int32Array(count);
+        this.entryValue = new Float64Array(count);
+        this.rowEntry = new Int32Array(count);
+        fill.set(this.columnStart);
+        for (let k = 0; k < count; k++) {
+            const e = byRow[k];
+            const q = fill[entryCol[e]]++;
+            this.entry[q] = e;
+            this.entryAt[q] = at[e];
+            this.entryColumn[q] = entryCol[e];
+            this.rowEntry[k] = q;
         }
-        // The same entries by row, for the left-looking factor.
-        this.rowStart = new Int32Array(rows + 1);
-        for (let i = 0; i < rows; i++) this.rowStart[i + 1] = this.rowStart[i] + rowCount[i + 1];
-        this.rowEntry = new Int32Array(this.colStart[rows]);
-        this.rowColumn = new Int32Array(this.colStart[rows]);
-        const at = this.rowStart.slice(0, rows);
-        const where = new Map<number, number>();
-        for (let j = 0; j < rows; j++) {
-            for (let p = this.colStart[j]; p < this.colStart[j + 1]; p++) {
-                const i = this.rowIndex[p];
-                this.rowEntry[at[i]] = p;
-                this.rowColumn[at[i]++] = j;
-                where.set(i * rows + j, p);
-            }
+
+        this.nodeStart = pattern.nodeStart;
+        this.nodeRowStart = pattern.nodeRowStart;
+        this.nodeRow = pattern.nodeRow;
+        const nodes = this.nodeStart.length - 1;
+        this.nodeOf = new Int32Array(rows);
+        this.blockStart = new Int32Array(nodes + 1);
+        for (let s = 0; s < nodes; s++) {
+            this.nodeOf.fill(s, this.nodeStart[s], this.nodeStart[s + 1]);
+            const width = this.nodeStart[s + 1] - this.nodeStart[s];
+            this.blockStart[s + 1] = this.blockStart[s] + width * (this.nodeRowStart[s + 1] - this.nodeRowStart[s]);
         }
-        this.lower = new Float64Array(this.colStart[rows]);
-        this.diagonal = new Float64Array(rows);
+        this.factor = new Float64Array(this.blockStart[nodes]);
         this.gram = new Float64Array(rows);
         this.pivot = new Float64Array(rows);
         this.work = new Float64Array(rows);
-
-        // Where each product of two values in one column of J adds.
-        const pairA: number[] = [], pairB: number[] = [], pairTarget: number[] = [];
-        this.pairStart = new Int32Array(columns + 1);
-        for (let c = 0; c < columns; c++) {
-            const lo = byColStart[c], hi = byColStart[c + 1];
-            for (let a = lo; a < hi; a++) {
-                const ra = position[entryRow[byCol[a]]];
-                for (let b = lo; b < hi; b++) {
-                    const rb = position[entryRow[byCol[b]]];
-                    if (rb > ra) continue;
-                    pairA.push(byCol[a]);
-                    pairB.push(byCol[b]);
-                    pairTarget.push(rb === ra ? -1 - ra : where.get(ra * rows + rb)!);
-                }
-            }
-            this.pairStart[c + 1] = pairA.length;
-        }
-        this.pairA = Int32Array.from(pairA);
-        this.pairB = Int32Array.from(pairB);
-        this.pairTarget = Int32Array.from(pairTarget);
+        this.place = new Int32Array(rows);
+        this.waiting = new Int32Array(nodes);
+        this.nextWaiting = new Int32Array(nodes);
+        this.reached = new Int32Array(nodes);
     }
 
     /**
@@ -155,49 +159,150 @@ export class SparseNormalSolver {
      * constructor's order), leaving out every column `c` with `skip[c]`.
      */
     solve(values: Float64Array, skip: Uint8Array | null, mu: number, b: Float64Array): Float64Array {
-        const n = this.rows;
-        const { colStart, rowIndex, rowStart, rowEntry, rowColumn, lower: l, diagonal: diag, work: w } = this;
-        const { pairStart, pairA, pairB, pairTarget } = this;
-        l.fill(0);
-        diag.fill(mu);
-        // Assemble the lower triangle of J Jᵀ + μI in the factor's order.
-        for (let c = 0; c + 1 < pairStart.length; c++) {
-            if (skip?.[c]) continue;
-            for (let k = pairStart[c]; k < pairStart[c + 1]; k++) {
-                const va = values[pairA[k]];
-                if (va === 0) continue;
-                const t = pairTarget[k];
-                if (t < 0) diag[-1 - t] += va * values[pairB[k]];
-                else l[t] += va * values[pairB[k]];
-            }
-        }
+        const { nodeStart, nodeRowStart, nodeRow, blockStart, nodeOf, factor: l, entry, entryColumn, entryValue, place, waiting, nextWaiting, reached } = this;
+        const nodes = nodeStart.length - 1;
         this.mu = mu;
-        for (let j = 0; j < n; j++) this.gram[j] = diag[j] - mu;
-        // Left-looking Cholesky, column by column: L Lᵀ = J Jᵀ + μI.
-        for (let j = 0; j < n; j++) {
-            const end = colStart[j + 1];
-            for (let p = colStart[j]; p < end; p++) w[rowIndex[p]] = l[p];
-            let d = diag[j];
-            // Each earlier column with an entry in row j updates this one.
-            for (let q = rowStart[j]; q < rowStart[j + 1]; q++) {
-                const at = rowEntry[q];
-                const ljk = l[at];
-                d -= ljk * ljk;
-                const stop = colStart[rowColumn[q] + 1];
-                for (let p = at + 1; p < stop; p++) w[rowIndex[p]] -= l[p] * ljk;
+        l.fill(0);
+        for (let q = 0; q < entry.length; q++) entryValue[q] = values[entry[q]];
+        if (skip) for (let q = 0; q < entry.length; q++) if (skip[entryColumn[q]]) entryValue[q] = 0;
+        // Each finished supernode waits in the list of the next one it
+        // updates: the one that holds its first row not yet reached.
+        waiting.fill(-1);
+        for (let s = 0; s < nodes; s++) {
+            const first = nodeStart[s];
+            const end = nodeStart[s + 1];
+            const width = end - first;
+            const rowsFrom = nodeRowStart[s];
+            const height = nodeRowStart[s + 1] - rowsFrom;
+            const block = blockStart[s];
+            for (let i = 0; i < height; i++) place[nodeRow[rowsFrom + i]] = block + i * width - first;
+            this.assemble(first, end);
+            for (let d = waiting[s], after = -1; d !== -1; d = after) {
+                after = nextWaiting[d];
+                const to = this.update(d, reached[d], end);
+                reached[d] = to;
+                if (to < nodeRowStart[d + 1]) {
+                    const next = nodeOf[nodeRow[to]];
+                    nextWaiting[d] = waiting[next];
+                    waiting[next] = d;
+                }
             }
-            this.pivot[j] = d;
-            // μ keeps the matrix positive; rounding past it on a row that
-            // vanishes is still that row's μ.
-            const djj = Math.sqrt(d > mu ? d : mu > 0 ? mu : 1);
-            diag[j] = djj;
-            for (let p = colStart[j]; p < end; p++) {
-                const i = rowIndex[p];
-                l[p] = w[i] / djj;
-                w[i] = 0;
+            this.finish(first, width, height, block);
+            if (height > width) {
+                reached[s] = rowsFrom + width;
+                const next = nodeOf[nodeRow[reached[s]]];
+                nextWaiting[s] = waiting[next];
+                waiting[next] = s;
             }
         }
         return this.substitute(b);
+    }
+
+    /** Add the lower triangle of `J Jᵀ + μI` in the factor's columns `first..end` to their block. */
+    private assemble(first: number, end: number): void {
+        const { factor: l, columnStart, entryAt, entryColumn, entryValue, rowStart, rowEntry, place, gram, mu } = this;
+        for (let j = first; j < end; j++) {
+            for (let k = rowStart[j]; k < rowStart[j + 1]; k++) {
+                let q = rowEntry[k];
+                const v = entryValue[q];
+                if (v === 0) continue;
+                const c = entryColumn[q];
+                // An entry may repeat: start at the first of this row's.
+                while (q > columnStart[c] && entryAt[q - 1] === j) q--;
+                for (const stop = columnStart[c + 1]; q < stop; q++) l[place[entryAt[q]] + j] += v * entryValue[q];
+            }
+            const diagonal = place[j] + j;
+            gram[j] = l[diagonal];
+            l[diagonal] += mu;
+        }
+    }
+
+    /**
+     * Take supernode `d`'s part from the block of the supernode at hand,
+     * whose columns end at `end`: `d`'s rows from `from` on, times those
+     * of them that are its columns. Returns the first of `d`'s rows past
+     * them. Rows are taken two by two, four sums at a time, for a
+     * processor adds to several sums at once but not to one.
+     */
+    private update(d: number, from: number, end: number): number {
+        const { nodeStart, nodeRowStart, nodeRow, factor: l, place } = this;
+        const across = nodeStart[d + 1] - nodeStart[d];
+        const stop = nodeRowStart[d + 1];
+        let to = from;
+        while (to < stop && nodeRow[to] < end) to++;
+        const base = this.blockStart[d] - nodeRowStart[d] * across;
+        let j = from;
+        for (; j + 1 < to; j += 2) {
+            const c0 = nodeRow[j];
+            const c1 = nodeRow[j + 1];
+            const b0 = base + j * across;
+            const b1 = b0 + across;
+            let i = j;
+            // The first pair of rows has a number above the diagonal: it
+            // is written and never read.
+            for (; i + 1 < stop; i += 2) {
+                const a0 = base + i * across;
+                const a1 = a0 + across;
+                let s00 = 0, s01 = 0, s10 = 0, s11 = 0;
+                for (let k = 0; k < across; k++) {
+                    const u0 = l[a0 + k], u1 = l[a1 + k], v0 = l[b0 + k], v1 = l[b1 + k];
+                    s00 += u0 * v0;
+                    s01 += u0 * v1;
+                    s10 += u1 * v0;
+                    s11 += u1 * v1;
+                }
+                const p0 = place[nodeRow[i]];
+                const p1 = place[nodeRow[i + 1]];
+                l[p0 + c0] -= s00;
+                l[p0 + c1] -= s01;
+                l[p1 + c0] -= s10;
+                l[p1 + c1] -= s11;
+            }
+            if (i < stop) {
+                const a = base + i * across;
+                let s0 = 0, s1 = 0;
+                for (let k = 0; k < across; k++) {
+                    s0 += l[a + k] * l[b0 + k];
+                    s1 += l[a + k] * l[b1 + k];
+                }
+                const p = place[nodeRow[i]];
+                l[p + c0] -= s0;
+                l[p + c1] -= s1;
+            }
+        }
+        if (j < to) {
+            const c = nodeRow[j];
+            const b = base + j * across;
+            for (let i = j; i < stop; i++) {
+                const a = base + i * across;
+                let sum = 0;
+                for (let k = 0; k < across; k++) sum += l[a + k] * l[b + k];
+                l[place[nodeRow[i]] + c] -= sum;
+            }
+        }
+        return to;
+    }
+
+    /** Factor a supernode's block in place, every earlier supernode's part taken from it. */
+    private finish(first: number, width: number, height: number, block: number): void {
+        const { factor: l, pivot, mu } = this;
+        for (let i = 0; i < height; i++) {
+            const a = block + i * width;
+            const last = i < width ? i : width;
+            for (let j = 0; j < last; j++) {
+                const b = block + j * width;
+                let sum = l[a + j];
+                for (let k = 0; k < j; k++) sum -= l[a + k] * l[b + k];
+                l[a + j] = sum / l[b + j];
+            }
+            if (i >= width) continue;
+            let d = l[a + i];
+            for (let k = 0; k < i; k++) d -= l[a + k] * l[a + k];
+            pivot[first + i] = d;
+            // μ keeps the matrix positive; rounding past it on a row that
+            // vanishes is still that row's μ.
+            l[a + i] = Math.sqrt(d > mu ? d : mu > 0 ? mu : 1);
+        }
     }
 
     /**
@@ -230,71 +335,160 @@ export class SparseNormalSolver {
     /** `L z = P b`, then `Lᵀ x = z`, `y = Pᵀ x`, on the factor in place. */
     private substitute(b: Float64Array): Float64Array {
         const n = this.rows;
-        const { colStart, rowIndex, lower: l, diagonal: diag, work: w } = this;
+        const { nodeStart, nodeRowStart, nodeRow, blockStart, factor: l, work: w } = this;
+        const nodes = nodeStart.length - 1;
         for (let i = 0; i < n; i++) w[i] = b[this.perm[i]];
-        for (let j = 0; j < n; j++) {
-            const v = (w[j] /= diag[j]);
-            for (let p = colStart[j]; p < colStart[j + 1]; p++) w[rowIndex[p]] -= l[p] * v;
+        for (let s = 0; s < nodes; s++) {
+            const first = nodeStart[s];
+            const width = nodeStart[s + 1] - first;
+            let a = blockStart[s];
+            for (let q = nodeRowStart[s], i = 0; q < nodeRowStart[s + 1]; q++, i++, a += width) {
+                let sum = 0;
+                const last = i < width ? i : width;
+                for (let k = 0; k < last; k++) sum += l[a + k] * w[first + k];
+                if (i < width) w[first + i] = (w[first + i] - sum) / l[a + i];
+                else w[nodeRow[q]] -= sum;
+            }
         }
-        for (let j = n - 1; j >= 0; j--) {
-            let s = w[j];
-            for (let p = colStart[j]; p < colStart[j + 1]; p++) s -= l[p] * w[rowIndex[p]];
-            w[j] = s / diag[j];
+        for (let s = nodes - 1; s >= 0; s--) {
+            const first = nodeStart[s];
+            const width = nodeStart[s + 1] - first;
+            let a = blockStart[s + 1] - width;
+            for (let i = nodeRowStart[s + 1] - nodeRowStart[s] - 1; i >= 0; i--, a -= width) {
+                if (i < width) w[first + i] /= l[a + i];
+                const v = w[i < width ? first + i : nodeRow[nodeRowStart[s] + i]];
+                const last = i < width ? i : width;
+                for (let k = 0; k < last; k++) w[first + k] -= l[a + k] * v;
+            }
         }
         const y = new Float64Array(n);
         for (let i = 0; i < n; i++) y[this.perm[i]] = w[i];
-        w.fill(0);
         return y;
     }
 }
 
 /**
- * A minimum degree order of a graph's nodes (`neighbors` is not changed):
- * eliminate a node of least degree in the graph left, ties to the lowest
- * index, and join its neighbors to each other. `below[i]` is the nodes
- * the `i`-th eliminated still met: its column of the factor.
+ * The most columns in a supernode. A wider one is split: its factor in
+ * place is a plain loop, and its update of the rest four sums at a time.
  */
-function minimumDegree(neighbors: readonly Set<number>[]): { order: Int32Array; below: number[][] } {
-    const n = neighbors.length;
-    const graph = neighbors.map((s) => new Set(s));
-    const gone = new Uint8Array(n);
-    const order = new Int32Array(n);
-    const below: number[][] = [];
-    // Nodes by degree; a node may sit in a stale bucket, checked when taken.
-    const buckets: number[][] = [];
-    const put = (v: number) => { (buckets[graph[v].size] ??= []).push(v); };
-    for (let v = n - 1; v >= 0; v--) put(v);
-    let low = 0;
-    for (let i = 0; i < n; i++) {
-        let v = -1;
-        for (;;) {
-            const bucket = buckets[low];
-            if (!bucket || bucket.length === 0) { low++; continue; }
-            // Lowest index among the bucket's live, current entries.
-            let best = -1, at = -1;
-            for (let k = 0; k < bucket.length; k++) {
-                const u = bucket[k];
-                if (gone[u] || graph[u].size !== low) continue;
-                if (best < 0 || u < best) { best = u; at = k; }
-            }
-            if (best < 0) { bucket.length = 0; low++; continue; }
-            bucket.splice(at, 1);
-            v = best;
-            break;
+const WIDEST = 24;
+
+/** Where each of `count` groups starts when items of the groups `of` are laid out group by group, and where the last ends. */
+function startsOf(of: Int32Array, count: number): Int32Array {
+    const start = new Int32Array(count + 1);
+    for (let k = 0; k < of.length; k++) start[of[k] + 1]++;
+    for (let g = 0; g < count; g++) start[g + 1] += start[g];
+    return start;
+}
+
+/**
+ * The order in which the rows of `J` are eliminated and the pattern of
+ * the factor it gives, by supernode ({@link SparseNormalSolver}), from
+ * `J`'s pattern by column.
+ */
+function factorPattern(
+    rows: number,
+    columns: number,
+    columnStart: Int32Array,
+    columnRow: Int32Array,
+): { order: Int32Array; nodeStart: Int32Array; nodeRowStart: Int32Array; nodeRow: Int32Array } {
+    const degreeOrder = approximateMinimumDegree(rows, columns, columnStart, columnRow);
+    const position = new Int32Array(rows);
+    for (let i = 0; i < rows; i++) position[degreeOrder[i]] = i;
+    // Each column of J is a clique, first met by the first of its rows eliminated.
+    const firstOf = new Int32Array(columns).fill(rows);
+    for (let c = 0; c < columns; c++) {
+        for (let k = columnStart[c]; k < columnStart[c + 1]; k++) firstOf[c] = Math.min(firstOf[c], position[columnRow[k]]);
+    }
+    const cliqueStart = startsOf(firstOf, rows + 1);
+    const clique = new Int32Array(columns);
+    const at = cliqueStart.slice();
+    for (let c = 0; c < columns; c++) clique[at[firstOf[c]]++] = c;
+
+    // Column j of the factor meets the rows of the cliques first met at j,
+    // and those its children in the elimination tree meet. Its parent is
+    // the first of them.
+    const parent = new Int32Array(rows).fill(rows);
+    const child = new Int32Array(rows + 1).fill(-1);
+    const sibling = new Int32Array(rows).fill(-1);
+    const start = new Int32Array(rows + 1);
+    let below = new Int32Array(4 * columnRow.length + rows);
+    const mark = new Int32Array(rows).fill(-1);
+    for (let j = 0; j < rows; j++) {
+        let used = start[j];
+        if (used + rows > below.length) {
+            const larger = new Int32Array(2 * below.length + rows);
+            larger.set(below);
+            below = larger;
         }
-        gone[v] = 1;
-        order[i] = v;
-        const meet = [...graph[v]];
-        below.push(meet);
-        for (const a of meet) {
-            const g = graph[a];
-            g.delete(v);
-            for (const b of meet) if (b !== a) g.add(b);
+        mark[j] = j;
+        const meet = (i: number) => {
+            if (mark[i] === j) return;
+            mark[i] = j;
+            below[used++] = i;
+            if (i < parent[j]) parent[j] = i;
+        };
+        for (let q = cliqueStart[j]; q < cliqueStart[j + 1]; q++) {
+            const c = clique[q];
+            for (let k = columnStart[c]; k < columnStart[c + 1]; k++) meet(position[columnRow[k]]);
         }
-        for (const a of meet) {
-            put(a);
-            if (graph[a].size < low) low = graph[a].size;
+        for (let c = child[j]; c !== -1; c = sibling[c]) for (let k = start[c]; k < start[c + 1]; k++) meet(below[k]);
+        start[j + 1] = used;
+        // The children of one parent, the one that meets the most rows first in the list.
+        const p = parent[j];
+        const size = used - start[j];
+        const most = child[p];
+        if (most !== -1 && start[most + 1] - start[most] > size) {
+            sibling[j] = sibling[most];
+            sibling[most] = j;
+        } else {
+            sibling[j] = most;
+            child[p] = j;
         }
     }
-    return { order, below };
+
+    // Postorder, written from its end: a parent, then its children, the
+    // first in the list right before it, where it may join its supernode.
+    const postorder = new Int32Array(rows);
+    const stack = new Int32Array(rows + 1);
+    let top = 0;
+    const push = (p: number) => {
+        // The first in the list is pushed last, and so taken next.
+        const from = top;
+        for (let c = child[p]; c !== -1; c = sibling[c]) stack[top++] = c;
+        stack.subarray(from, top).reverse();
+    };
+    push(rows);
+    for (let k = rows - 1; k >= 0; k--) {
+        const j = stack[--top];
+        postorder[k] = j;
+        push(j);
+    }
+    const post = new Int32Array(rows);
+    for (let k = 0; k < rows; k++) post[postorder[k]] = k;
+
+    // A column joins the one before when that one is its child and meets
+    // the same rows besides.
+    const sizeOf = (k: number) => start[postorder[k] + 1] - start[postorder[k]];
+    const joins = (k: number, from: number) => k - from < WIDEST && parent[postorder[k - 1]] === postorder[k] && sizeOf(k - 1) === sizeOf(k) + 1;
+    const nodeStart: number[] = [];
+    let total = 0;
+    for (let k = 0; k < rows; k++) {
+        if (k > 0 && joins(k, nodeStart[nodeStart.length - 1])) continue;
+        nodeStart.push(k);
+        total += sizeOf(k) + 1;
+    }
+    const nodes = nodeStart.length;
+    nodeStart.push(rows);
+    const nodeRowStart = new Int32Array(nodes + 1);
+    const nodeRow = new Int32Array(total);
+    for (let s = 0; s < nodes; s++) {
+        const j = postorder[nodeStart[s]];
+        let q = nodeRowStart[s];
+        nodeRow[q++] = nodeStart[s];
+        for (let k = start[j]; k < start[j + 1]; k++) nodeRow[q++] = post[below[k]];
+        nodeRowStart[s + 1] = q;
+        nodeRow.subarray(nodeRowStart[s], q).sort();
+    }
+    return { order: postorder.map((j) => degreeOrder[j]), nodeStart: Int32Array.from(nodeStart), nodeRowStart, nodeRow };
 }
