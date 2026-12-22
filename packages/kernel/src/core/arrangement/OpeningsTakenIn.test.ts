@@ -1,0 +1,71 @@
+/**
+ * ADR-080 P8 (plan 080, family 3): a line across an opening takes the
+ * arrangement route. The face beside the opening takes it in: the line
+ * has that face on both sides, in different loops, as ADR-108 K9 row 2
+ * rules (`BridgeAcrossHole.test.ts` and `HoleBridge.outline.test.ts`
+ * check the answer on both routes; here, that no legacy draw is left).
+ */
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { validateMesh } from '../half-edge/MeshValidator';
+import { loadKernel } from '../kernelLoad';
+import { subRegionOffset } from '../half-edge/SubRegionExtrude';
+import { FRAMES, L_FOOTPRINT, U_FOOTPRINT, buildPrism } from '../half-edge/ConcavePrismFixtures.testutil';
+import { buildWindowedBox, inFrame } from '../half-edge/InscribedThroughCut.testutil';
+import { loadRailSweep } from '../scene/railSweepLoader';
+import { sketchDrawSegment } from './ArrangementFaceSync';
+import { setEngineTally } from './EngineTally';
+
+beforeAll(async () => {
+    await loadKernel(); await loadRailSweep();
+}, 30000);
+afterEach(() => setEngineTally(null));
+
+const RULES = { expectClosed: true, checkCoplanarFold: true, checkLoopMembership: true, checkFaceLiveness: true, checkRotationRing: true };
+
+function routed(mesh: HalfEdgeMesh, a: Vertex, b: Vertex): string[] {
+    const events: string[] = [];
+    setEngineTally((e) => events.push(e));
+    sketchDrawSegment(mesh, a, b);
+    setEngineTally(null);
+    return events;
+}
+
+describe('a line across an opening takes the arrangement route', () => {
+    for (const frame of FRAMES) {
+        const at = (mesh: HalfEdgeMesh, x: number, y: number, z: number) => mesh.findVertexAt(inFrame(frame, x, y, z), 1e-6 * frame.scale)!;
+
+        it(`across a tunnel's mouth, corner to corner (${frame.name})`, () => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const [a, b] = [at(mesh, 1.2, 0.3, 1), at(mesh, 1.8, 0.7, 1)];
+            const events = routed(mesh, a, b);
+            expect(events).toContain('draw:routed');
+            expect(events).not.toContain('draw:legacy');
+            const line = mesh.findHalfEdge(a, b)!;
+            expect(line.face).toBe(line.twin!.face);
+            expect(line.face!.innerLoops).toHaveLength(2);
+            expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+        });
+
+        for (const [name, footprint, from, to] of [
+            ['across an L\'s notch', L_FOOTPRINT, [3, 1], [1, 3]],
+            ['across a U\'s slot', U_FOOTPRINT, [2, 3], [1, 3]],
+        ] as const) {
+            it(`${name}, on the top and the bottom (${frame.name})`, () => {
+                for (const z of [1, 0]) {
+                    const mesh = buildPrism(footprint, frame);
+                    const [a, b] = [at(mesh, from[0], from[1], z), at(mesh, to[0], to[1], z)];
+                    const events = routed(mesh, a, b);
+                    expect(events, `z = ${z}`).toContain('draw:routed');
+                    expect(events, `z = ${z}`).not.toContain('draw:legacy');
+                    const line = mesh.findHalfEdge(a, b)!;
+                    expect(line.face, `z = ${z}`).toBe(line.twin!.face);
+                    expect(line.face!.innerLoops, `z = ${z}`).toHaveLength(1);
+                    expect(validateMesh(mesh, '+1', RULES), `z = ${z}`).toEqual([]);
+                }
+            });
+        }
+    }
+});

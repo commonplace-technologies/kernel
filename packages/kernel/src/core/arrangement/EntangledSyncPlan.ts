@@ -33,6 +33,7 @@ import {
     type ConstraintSplit,
     type SyncPlan,
 } from './ArrangementSync';
+import { absorbOpenings, carriesLoops, coverOpenings, placeAcrossOpenings, type AbsorbedFace } from './OpeningsTakenIn';
 import { hypot2 } from '../math/hypot';
 import * as libm from '../math/fdlibm';
 
@@ -240,6 +241,7 @@ function planEntangledSyncOn(
         for (const x of [f.a, f.b]) if (!mixed.has(x) && !splitVids.has(x)) mixed.set(x, ctx.vidToVertex.get(x)!);
     }
 
+    const takenIn: AbsorbedFace[] = absorbOpenings(after, voidAfter, cycleClass, cellOfCycle, foreignDart, (fid) => !ctx.fragToHe.has(fid), frags, new Set([...mixed.keys(), ...splitVids]));
     // The vertices the change reaches: ends of new fragments, and every
     // vertex on a cycle that holds one or bounds a new or changed cell.
     const touched = new Set<number>();
@@ -283,20 +285,39 @@ function planEntangledSyncOn(
         }
     });
 
-    const rings: AnchorRing[] = [];
-    // A split point carries the plane's darts only (the face off the plane
-    // meets the plane along the constraint): its ring is the plane's.
-    for (const vid of splitVids) {
-        const order = planeRing(after, vid);
-        if (!order) return null;
-        rings.push({ order });
+    const planRings = (taken: readonly AbsorbedFace[]): AnchorRing[] | null => {
+        const rings: AnchorRing[] = [];
+        // A split point carries the plane's darts only (the face off the
+        // plane meets the plane along the constraint): its ring is the
+        // plane's.
+        for (const vid of splitVids) {
+            const order = coverOpenings(planeRing(after, vid), taken, after, foreignDart, (fid) => !ctx.fragToHe.has(fid));
+            if (!order) return null;
+            rings.push({ order });
+        }
+        for (const [vid, w] of mixed) {
+            if (!touched.has(vid)) continue;
+            const ring = planMixedRing(ctx, after, w, vid, boundary, cycleClass, taken, cornered);
+            if (!ring) return null;
+            if (ring.order.length > 0) rings.push(ring);
+        }
+        return rings;
+    };
+    // A face that takes openings in needs its loops carried by the rings
+    // written where the plane meets faces off it; else the openings stay
+    // as they are.
+    let absorbed = takenIn;
+    const corneredBefore = cornered ? new Set(cornered) : undefined;
+    let rings = planRings(absorbed);
+    if (absorbed.length > 0 && !(rings && carriesLoops(absorbed, rings))) {
+        if (cornered) {
+            cornered.clear();
+            for (const c of corneredBefore!) cornered.add(c);
+        }
+        absorbed = [];
+        rings = planRings(absorbed);
     }
-    for (const [vid, w] of mixed) {
-        if (!touched.has(vid)) continue;
-        const ring = planMixedRing(ctx, after, w, vid, boundary, cycleClass, cornered);
-        if (!ring) return null;
-        if (ring.order.length > 0) rings.push(ring);
-    }
+    if (!rings) return null;
     return {
         ...SKETCH_PLAN,
         voidAfter,
@@ -304,6 +325,7 @@ function planEntangledSyncOn(
         anchorRings: rings,
         skipDarts,
         mixedVids: new Set([...mixed.keys(), ...splitVids]),
+        ...(absorbed.length ? { absorbed } : {}),
     };
 }
 
@@ -355,6 +377,7 @@ function planMixedRing(
     vid: number,
     boundary: ReadonlySet<number>,
     cycleClass: ReadonlyMap<number, 'face' | 'void'>,
+    absorbed: readonly AbsorbedFace[],
     cornered?: Set<number>,
 ): AnchorRing | null {
     const frame = ctx.frame ?? SKETCH_FRAME;
@@ -381,10 +404,19 @@ function planMixedRing(
         if (cur && cur.frag === all[0].frag && cur.forward === all[0].forward) break;
     }
     if (all.length !== outgoing.length) return null;
-    const iRing = all.filter((d) => !hanging(d.frag));
+    let iRing = all.filter((d) => !hanging(d.frag));
     if (iRing.length === 0) return { vertex: w, order: [] };
-    const faced = iRing.map((d) => cycleClass.get(stepCycle.get(dartKeyOf(d.frag, d.forward))!) === 'face');
+    let faced = iRing.map((d) => cycleClass.get(stepCycle.get(dartKeyOf(d.frag, d.forward))!) === 'face');
     const oldHalf = (d: DartRec): HalfEdge | null => (ctx.fragToHe.has(d.frag) ? dartHalfEdge(ctx.fragToHe, d) : null);
+    const cellOfCycle = new Map<number, string>();
+    for (const rec of after.cells) for (const c of [rec.outerCycle, ...rec.holeCycles]) cellOfCycle.set(c, rec.cell.id);
+    const across = (corners: ReadonlyArray<readonly [number, number]>) => {
+        const perm = placeAcrossOpenings(iRing.length, corners, (k) => cellOfCycle.get(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!), (k) => oldHalf(iRing[k]) === null, absorbed);
+        if (!perm) return;
+        const covered = new Set(perm.covered);
+        faced = perm.order.map((k) => (covered.has(k) ? false : perm.moved.includes(k) ? true : faced[k]));
+        iRing = perm.order.map((k) => iRing[k]);
+    };
 
     // The other side, in the vertex's ring order.
     let ring: HalfEdge[];
@@ -408,6 +440,15 @@ function planMixedRing(
         // that corner meets the face off it only at `w`: it would split the
         // corner, threading the face off the plane through it (refused, as
         // at a solid's corner).
+        // A wall's corner between two edges of the plane, with new lines
+        // across the opening under it (from a point of a tunnel's rim).
+        const corners: Array<[number, number]> = [];
+        iRing.forEach((dx, x) => {
+            const hx = oldHalf(dx);
+            const y = hx ? iRing.findIndex((d) => { const h = oldHalf(d); return h !== null && joined(hx, h) && !ctx.planeFaceIds.has(h.face!.id); }) : -1;
+            if (y >= 0) corners.push([x, y]);
+        });
+        across(corners);
         const split = splitOffPlaneCorners(ctx, ring, iRing, faced, oldHalf, joined);
         if (split.length === 0) return { vertex: w, order: iRing };
         if (cornered) for (const k of split) cornered.add(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!);
@@ -515,6 +556,13 @@ function planMixedRing(
         }
     }
 
+    {
+        const fans: Array<[number, number]> = blocks.map((b) => [
+            iRing.findIndex((d) => { const h = oldHalf(d); return h !== null && joined(h, b[0]); }),
+            iRing.findIndex((d) => { const h = oldHalf(d); return h !== null && joined(b[b.length - 1], h); }),
+        ]);
+        across(fans);
+    }
     const cw = (from: number, to: number) => {
         const t = (from - to) % (2 * Math.PI);
         return t < 0 ? t + 2 * Math.PI : t;

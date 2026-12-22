@@ -131,7 +131,10 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
     'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 46,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
-    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 49,
+    // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
+    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 50,
+    // `placeAcrossOpenings`' nothing-to-place and `carriesLoops`' test (not routed).
+    'packages/kernel/src/core/arrangement/OpeningsTakenIn.ts': 2,
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
     'packages/kernel/src/core/arrangement/ClusterSync.ts': 27,
     // `facesShareClusterPlane`'s three (an erase heal's plane test, a pure predicate, not routed).
@@ -195,6 +198,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (slit && cycleClass.get(free) === \'face\' && splitChildren.has(fid)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!ring) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!order) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!rings) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (all.length !== outgoing.length) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 1 },
