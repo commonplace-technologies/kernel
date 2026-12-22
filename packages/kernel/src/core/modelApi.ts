@@ -6,7 +6,7 @@
 // release.
 import { kernelQuery, type KernelQuery } from './half-edge/KernelQuery';
 import { kernelTessellation, type KernelTessellation } from './half-edge/KernelTessellation';
-import { loadMesh, saveMesh, type MeshDocument, type MeshLoadOptions, type MeshLoadResult } from './half-edge/MeshDocument';
+import { loadMesh, saveMesh, type MeshDocument, type MeshEdit, type MeshLoadOptions, type MeshLoadResult, type MeshSince } from './half-edge/MeshDocument';
 import { modelOf, type Model } from './Model';
 import { historyOf } from './commands/ModelHistory';
 import { randomUuid } from './half-edge/EntityId';
@@ -58,7 +58,7 @@ export function saveModel(model: Model): MeshDocument {
         ...saveMesh(model),
         version: randomUuid(),
         // Only a whole record: an edit that kept none leaves `since` out.
-        ...(base !== null && since && !since.untracked ? { since: { version: base, became: since.became } } : {}),
+        ...(base !== null && since && !since.untracked ? { since: sinceOf(base, since.became, history.editsSince()) } : {}),
     };
 }
 
@@ -86,10 +86,25 @@ export function loadModel(document: unknown, options?: MeshLoadOptions): {
     if (typeof d.version === 'string' && d.version.length > 0) {
         const since = d.since && typeof d.since === 'object' && typeof d.since.version === 'string' ? d.since : null;
         const became = since ? parseBecame(since.became) : null;
-        if (since && became) historyOf(loaded.mesh).continueSince(since.version, became);
+        if (since && became) historyOf(loaded.mesh).continueSince(since.version, became, parseEdits(since.edits));
         else historyOf(loaded.mesh).continueSince(d.version, null);
     }
     return { ok: true, model: modelOf(loaded.mesh) };
+}
+
+function sinceOf(version: string, became: VerbBecame, edits: readonly MeshEdit[] | null): MeshSince {
+    return edits ? { version, became, edits } : { version, became };
+}
+
+/** A save's `since.edits` read back, or `null` when it has none or they are not edits. */
+function parseEdits(input: unknown): MeshEdit[] | null {
+    if (!Array.isArray(input)) return null;
+    const out: MeshEdit[] = [];
+    for (const e of input) {
+        if (!e || typeof e !== 'object' || typeof (e as MeshEdit).verb !== 'string' || !('params' in e)) return null;
+        out.push({ verb: (e as MeshEdit).verb, params: (e as MeshEdit).params });
+    }
+    return out;
 }
 
 /**

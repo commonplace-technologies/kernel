@@ -72,6 +72,38 @@ describe('SparseNormalSolver', () => {
         expect(worst).toBeLessThan(1e-14 * size);
     });
 
+    it('solves patterns of every shape to rounding: repeats, empty rows, a dense row, separate pieces, one full block', () => {
+        const rand = rng(17);
+        const pick = (n: number) => Math.floor(rand() * n);
+        const shapes: { rows: number; columns: number; at: [number, number][] }[] = [];
+        // Entries anywhere, some of them repeated, some rows and columns empty.
+        for (let trial = 0; trial < 60; trial++) {
+            const rows = 1 + pick(50);
+            const columns = 1 + pick(80);
+            const at = Array.from({ length: pick(200) }, (): [number, number] => [pick(rows), pick(columns)]);
+            shapes.push({ rows, columns, at: [...at, ...at.slice(0, pick(5))] });
+        }
+        // A chain, and one row across all of it.
+        shapes.push({ rows: 400, columns: 400, at: Array.from({ length: 400 }, (_, c): [number, number][] => [[c, c], [Math.max(c - 1, 0), c], [200, c]]).flat() });
+        // Two pieces that share nothing.
+        shapes.push({ rows: 40, columns: 60, at: Array.from({ length: 150 }, (_, e): [number, number] => (e % 2 ? [pick(20), pick(30)] : [20 + pick(20), 30 + pick(30)])) });
+        // Every row meets every other: one block wider than a supernode may be.
+        shapes.push({ rows: 90, columns: 120, at: Array.from({ length: 90 * 120 }, (_, e): [number, number] => [e % 90, Math.floor(e / 90)]) });
+        for (const { rows, columns, at } of shapes) {
+            const er = Int32Array.from(at, (e) => e[0]);
+            const ec = Int32Array.from(at, (e) => e[1]);
+            const v = Float64Array.from(er, () => rand() * 2 - 1);
+            const solver = new SparseNormalSolver(rows, columns, er, ec);
+            for (const first of [true, false]) {
+                const b = Float64Array.from({ length: rows }, () => rand() * 2 - 1);
+                // The factor serves another right side as it did the first.
+                const y = first ? solver.solve(v, null, 1e-2, b) : solver.resolve(b);
+                const back = applyNormal(rows, er, ec, v, null, 1e-2, y);
+                for (let i = 0; i < rows; i++) expect(Math.abs(back[i] - b[i])).toBeLessThan(1e-10);
+            }
+        }
+    });
+
     it('solves an empty system', () => {
         const y = new SparseNormalSolver(0, 0, new Int32Array(0), new Int32Array(0)).solve(new Float64Array(0), null, 1e-11, new Float64Array(0));
         expect(y.length).toBe(0);
@@ -95,6 +127,21 @@ describe('SparseNormalSolver.dependentRows', () => {
         // Which of a dependent pair is named depends on the order; each named
         // row is one of a dependent set.
         for (const r of dependent) expect([1, 2, 4, 6, 7]).toContain(r);
+    });
+
+    it('counts them across a block wider than a supernode', () => {
+        // Sixty random rows over eighty columns, and twenty that each add two of them.
+        const rand = rng(29);
+        const dense: number[][] = Array.from({ length: 60 }, () => Array.from({ length: 80 }, () => rand() - 0.5));
+        for (let i = 0; i < 20; i++) dense.push(dense[i].map((v, c) => v - dense[i + 20][c]));
+        const er: number[] = [], ec: number[] = [], v: number[] = [];
+        dense.forEach((row, r) => row.forEach((x, c) => { er.push(r); ec.push(c); v.push(x); }));
+        const solver = new SparseNormalSolver(80, 80, Int32Array.from(er), Int32Array.from(ec));
+        solver.solve(Float64Array.from(v), null, 1e-11, new Float64Array(80));
+        const dependent = solver.dependentRows(1e-8);
+        expect(dependent).toHaveLength(20);
+        // Rows 40 to 59 are in no sum.
+        for (const r of dependent) expect(r < 40 || r >= 60).toBe(true);
     });
 
     it('finds none in rows that are independent', () => {

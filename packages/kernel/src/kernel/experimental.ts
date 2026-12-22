@@ -42,7 +42,7 @@ export type {
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
 export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
-export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
+export type { MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,

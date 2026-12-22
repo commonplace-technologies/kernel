@@ -73,8 +73,21 @@ describe('a saved version, and what became of its ids since', () => {
         await draw.line(model, { points: [[1, 0, 3], [1, 1, 3]] });
         expect(undo(model)).toBe(true);
         const v1 = copy(saveModel(model));
-        expect(v1.since).toEqual({ version: v0.version, became: { faces: [], halfEdges: [], bodies: [] } });
+        expect(v1.since).toEqual({ version: v0.version, became: { faces: [], halfEdges: [], bodies: [] }, edits: [] });
         expect(diff(v0, v1)).toEqual({ faces: [], halfEdges: [], bodies: [] });
+    });
+
+    it('a save lists the edits since the version it was copied from, so a merge can run them again', async () => {
+        const v0 = await box();
+        const m1 = load(v0);
+        await draw.line(m1, { points: [[1, 0, 3], [1, 1, 3]] });
+        const v1 = copy(saveModel(m1));
+        expect(v1.since?.edits).toEqual([{ verb: 'draw.line', params: { points: [[1, 0, 3], [1, 1, 3]] } }]);
+        const m2 = load(v1);
+        await draw.line(m2, { points: [[0.5, 0, 3], [0.5, 1, 3]] });
+        await draw.line(m2, { points: [[0.25, 0, 3], [0.25, 1, 3]] });
+        expect(undo(m2)).toBe(true);
+        expect(copy(saveModel(m2)).since?.edits?.map((e) => (e.params as { points: number[][] }).points[0][0])).toEqual([1, 0.5]);
     });
 
     it('a since that is not a record is read as no since', async () => {

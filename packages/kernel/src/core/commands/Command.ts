@@ -9,6 +9,7 @@
  */
 import type { TagSet } from '../tags/TagSet';
 import type { VerbBecame } from '../verbs/VerbBecame';
+import type { MeshEdit } from '../half-edge/MeshDocument';
 import type { MeshPostconditionRefusal } from './MeshPostconditionGate';
 
 /**
@@ -152,6 +153,12 @@ export interface CommandExecutor {
      * @internal
      */
     noteBecame?(command: Command, became: VerbBecame): void;
+    /**
+     * Keep the edit a public verb made in `command`, the step it just
+     * committed: its name and operands, for the save's record of edits.
+     * @internal
+     */
+    noteEdit?(command: Command, edit: MeshEdit): void;
 }
 
 /**

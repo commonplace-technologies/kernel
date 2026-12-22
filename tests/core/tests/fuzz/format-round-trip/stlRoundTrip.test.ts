@@ -362,9 +362,10 @@ describe('STL round trip — a part five meters out', () => {
 describe('STL round trip — a small frustum seven meters out', () => {
     // A box minus a frustum, 1 mm across, written in inches at (-5, 5, 0) in. Float32 rounding folds the inner ring's
     // fan in the file itself (adjacent triangles face opposite ways), so no closed solid can be built from it. Read as
-    // stated it must refuse with the checker's reasons, never answer ok with no bodies
-    // (https://github.com/commonplace-technologies/kernel/issues/607).
-    it('refuses the folded file instead of returning an empty model', async () => {
+    // stated it never answers ok with no bodies (https://github.com/commonplace-technologies/kernel/issues/607): the
+    // faces the checker finds folded onto each other are left out, the rest comes in open, and the ledger counts
+    // the faces left out.
+    it('leaves out the folded faces and reads the rest open, never an empty model', async () => {
         const c: Case = {
             tool: 'frustum', op: 'subtract', axis: new Vector3(0, 0, 1), radius: 0.10688727753319849, offset: [-0.15, 0], units: 'in',
             place: { axis: new Vector3(1, 0, 0), angle: 0, at: [-5, 5, 0], scale: 0.001, mirror: false },
@@ -376,9 +377,10 @@ describe('STL round trip — a small frustum seven meters out', () => {
         const tris = trianglesOf(w.bytes);
         expect(fileFolds(tris)).toBe(true);
         const r = await readStl(w.bytes, { units: 'in', fit: false });
-        expect(r.ok).toBe(false);
-        if (r.ok) return;
-        expect(r.error.code).toBe('rejected');
-        expect(r.error.message.length).toBeGreaterThan(0);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.bodies.length).toBeGreaterThan(0);
+        expect(r.bodies.every((b) => b.open)).toBe(true);
+        expect(r.ledger.some((e) => e.stage === 'build' && e.effect === 'lost' && e.subject === 'faces' && (e.count ?? 0) > 0)).toBe(true);
     });
 });
