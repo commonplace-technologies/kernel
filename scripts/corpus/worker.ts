@@ -24,7 +24,9 @@ import {
     validate,
 } from '@commonplace-technologies/kernel';
 import { setMeshPostconditionGate } from '../../packages/kernel/src/core/commands/MeshPostconditionGate';
-import { readStep } from '@commonplace-technologies/kernel-step';
+import { readStep, type StepSheet } from '@commonplace-technologies/kernel-step';
+import { planFold } from '../../packages/kernel/src/core/folding/planFold';
+import { sheetMaterialFrom } from '../../packages/kernel/src/core/folding/SheetPlate';
 import { readIfc, type IfcReadResult } from '@commonplace-technologies/kernel-ifc';
 import { takeBspEngineTally } from '../../packages/kernel/src/core/bsp/MeshBoolean';
 import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
@@ -52,6 +54,8 @@ interface Model {
     sheets: HalfEdgeMesh[];
     /** Faces the reader left out. */
     lost: number;
+    /** The bodies of a STEP file read as sheet-metal parts (`StepBody.sheet`), one each. */
+    stepSheets?: StepSheet[];
     /** An IFC model's elements, as read. */
     ifc?: IfcRead;
     /** An IFC model's whole read (its source document included), and the file's bytes. */
@@ -98,8 +102,9 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     }
     const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
     if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
-    const model: Model = { solids: [], sheets: [], lost: read.ledger.filter((l) => l.effect === 'lost').length };
+    const model: Model = { solids: [], sheets: [], lost: read.ledger.filter((l) => l.effect === 'lost').length, stepSheets: [] };
     for (const body of read.bodies) {
+        if (body.sheet) model.stepSheets!.push(body.sheet);
         const placed = read.placements.filter((p) => p.bodyId === body.id);
         for (const p of placed.length ? placed : [null]) {
             const mesh = placed.length > 1 ? meshOf(body.model).clone() : meshOf(body.model);
@@ -339,6 +344,32 @@ async function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'att
     return attributesStep(read, JSON.parse(readFileSync(path, 'utf8')) as AttributeReference, aside);
 }
 
+/**
+ * The bodies read as sheet-metal parts: each one's thickness, bends and
+ * deviation (to three figures, in millimeters), and whether a bent one
+ * unfolds flat with its plates (`planFold`, progress 0). A file with no
+ * sheet is `unchecked`, so a part that stops reading as one regresses.
+ */
+function sheetStep(model: Model): StepOutcome {
+    const sheets = model.stepSheets ?? [];
+    if (!sheets.length) return { status: 'unchecked', detail: 'no sheet' };
+    const mm = (m: number) => Number((m * 1000).toPrecision(3));
+    const said: string[] = [];
+    for (const s of sheets) {
+        const q = kernelQuery(meshOf(s.model));
+        const bends = q.edgeIds().filter((id) => q.edge(id)?.crease).length;
+        if (!bends) {
+            said.push(`${mm(s.material.thickness)} mm, flat, within ${mm(s.deviation)} mm`);
+            continue;
+        }
+        const flat = planFold(q, { faceIds: q.faceIds(), progress: 0, material: sheetMaterialFrom(s.material) });
+        const unfolds = !flat.ok ? `does not unfold (${flat.code})` : flat.outcome === 'reached' ? 'unfolds flat' : `stops unfolding (${flat.outcome})`;
+        if (!flat.ok || flat.outcome !== 'reached') return { status: 'wrong', detail: `sheet ${mm(s.material.thickness)} mm with ${bends} bends ${unfolds}` };
+        said.push(`${mm(s.material.thickness)} mm, ${bends} bends, within ${mm(s.deviation)} mm, ${unfolds}`);
+    }
+    return { status: 'ok', detail: `${sheets.length} sheet${sheets.length > 1 ? 's' : ''}: ${said.join('; ')}` };
+}
+
 async function runCase(entry: Entry): Promise<CaseOutcome> {
     const start = performance.now();
     const steps: Record<string, StepOutcome> = {};
@@ -358,6 +389,7 @@ async function runCase(entry: Entry): Promise<CaseOutcome> {
             else if (step.op === 'fold-states') Object.assign(steps, model.fold ? await foldStatesSteps(model.fold) : {});
             else if (step.op === 'stl-fit') steps['stl-fit'] = model.stl ? await stlFitStep(model.stl) : { status: 'unchecked', detail: 'not an STL file' };
             else if (step.op === 'stl-roundtrip') steps['stl-roundtrip'] = await stlRoundTripStep(model.solids);
+            else if (step.op === 'sheet') steps.sheet = sheetStep(model);
             else if (step.op === 'dxf-draw') steps['dxf-draw'] = model.dxf ? await dxfDrawStep(model.dxf) : { status: 'unchecked', detail: 'not a DXF file' };
             else if (step.op === 'write') steps.write = model.fold ? await foldWriteStep(model.fold) : model.dxf ? await dxfWriteStep(model.dxf) : { status: 'unchecked', detail: 'not a FOLD or DXF file' };
             else if (step.op === 'subtract-box') Object.assign(steps, await subtractBoxStep(model, step.size ?? 0.4));
