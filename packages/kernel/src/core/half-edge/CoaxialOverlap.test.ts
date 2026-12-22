@@ -81,6 +81,11 @@ describe('overlapLoopOn: an edge a hair off a curved wall, within its tube', () 
         expect(out.every((c) => c.tube === 5e-7)).toBe(true);
     });
 
+    it("keeps an exact edge within the Boolean's band of the wall", () => {
+        const mesh = cylinder(k, k);
+        expect(length(overlapLoopOn(mesh, wallOf(mesh), [up()], new Map(), 3e-7))).toBeCloseTo(0.6 * k, 12);
+    });
+
     it('leaves out an exact edge as far off', () => {
         const mesh = cylinder(k, k);
         expect(length(overlapLoopOn(mesh, wallOf(mesh), [up()]))).toBeLessThan(0.5 * k);

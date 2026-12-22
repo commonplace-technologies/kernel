@@ -69,11 +69,12 @@ function arcOntoPlaneOf(mesh: HalfEdgeMesh, face: Face, ic: ImprintCurve): Impri
  * plane, or a ruled face whose rails lie in one: NIST FTC 08's annular
  * floors), as they are, an arc a hair off the face's plane put on it
  * ({@link arcOntoPlaneOf}). On a curved face, each clipped to it, ends on its boundary; a
- * stretch lying along an edge the face already has is dropped.
+ * stretch lying along an edge the face already has is dropped. A curve within
+ * `band` (the Boolean's) plus its tube of the face is read on it (ABC 66670).
  * @internal
  */
 export function overlapLoopOn(
-    mesh: HalfEdgeMesh, face: Face, curves: readonly ImprintCurve[], inFaces: Map<Face, InFace> = new Map(),
+    mesh: HalfEdgeMesh, face: Face, curves: readonly ImprintCurve[], inFaces: Map<Face, InFace> = new Map(), band = 0,
 ): ImprintCurve[] {
     if (face.surface.kind === 'planar' || flatFaceNormal(mesh, face)) return curves.map((ic) => arcOntoPlaneOf(mesh, face, ic));
     const box = ruledFaceBox(face);
@@ -83,23 +84,25 @@ export function overlapLoopOn(
     // Each clipped stretch keeps the tube of the edge it was read from (`ImprintCurve.tube`).
     return curves.flatMap((c) => {
         if (box && missesFace(c, box)) return [];
-        const inside = (c.tube ?? 0) > 0 ? [withinTubeOf(mesh, face, inFace1[0], c.tube!)] : inFace1;
+        const reach = band + (c.tube ?? 0);
+        const inside = reach > 0 ? [withinTubeOf(mesh, face, inFace1[0], reach)] : inFace1;
         return clipToFacesOf(mesh, c, [{ mesh, face }], { sharpEnds: true, inFace: inside })
             .map((x) => (c.tube === undefined ? x : { ...x, tube: c.tube }));
     });
 }
 
 /**
- * `inFace` for a curve read off an edge with a tube (ADR-126 D2): a point
- * the face's test puts off its surface, but within the tube of it, is asked
- * again at its foot on the surface. An imported part's wall overlapped by a
+ * `inFace` for a curve read off the other operand's edge: a point the face's
+ * test puts off its surface, but within `reach` of it (the Boolean's band
+ * plus the edge's tube, ADR-309 D2; ADR-126), is asked again at its foot on
+ * the surface. An imported part's wall overlapped by a
  * cutter swept from the part's own face (ABC 0007 00072680's push in) has
  * edges 2e-7 off the cutter's wall, inside their tubes, where the wall's
  * test holds a point to a few 1e-9: the wall's copies of those edges were
  * clipped to stubs at their ends, and the stretches between had no cut on
  * the wall to partner (`unpartnered`).
  */
-function withinTubeOf(mesh: HalfEdgeMesh, face: Face, inFace: InFace, tube: number): InFace {
+function withinTubeOf(mesh: HalfEdgeMesh, face: Face, inFace: InFace, reach: number): InFace {
     const m = cachedFaceModel(face, { faces: mesh.faces }, faceModel);
     if (typeof m === 'string' || !m.surf) return inFace;
     const surf = m.surf;
@@ -107,7 +110,7 @@ function withinTubeOf(mesh: HalfEdgeMesh, face: Face, inFace: InFace, tube: numb
         const r = inFace(p);
         if (r !== 'outside') return r;
         const foot = projectToSurface(surf, p);
-        return foot.dist <= tube ? inFace(surf.point(foot.u, foot.v)) : r;
+        return foot.dist <= reach ? inFace(surf.point(foot.u, foot.v)) : r;
     };
 }
 
