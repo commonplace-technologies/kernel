@@ -191,6 +191,27 @@ function crossings(p: Profile, q: Profile, tol: number): Array<{ x: P2; tangent:
 }
 
 /**
+ * Whether faces `A` and `B` are pieces of one sphere or one ring torus
+ * (`SphereTorusForm.ts`): one center, one radius, and for a torus one
+ * axis and one ring, each within `tol`. Two such pieces lie on one
+ * surface, so where they meet is an overlap (two patches of a sphere side
+ * by side share an edge and nothing else). The march sees each seed there
+ * as a touch, and on two pieces that only share an edge cannot tell it
+ * from the surface's own neighborhood (the probes fall off the other
+ * piece), so it never settles.
+ * @internal
+ */
+export function oneSphereOrTorus(A: FaceModel, B: FaceModel, tol: number): boolean {
+    if (!A.grid || !B.grid || !A.surf || !B.surf) return false;
+    const fa = sphereTorusOf(A.surf, A.grid), fb = sphereTorusOf(B.surf, B.grid);
+    if (!fa || !fb || fa.kind !== fb.kind) return false;
+    if (!(fa.center.distanceTo(fb.center) <= tol) || !(Math.abs(fa.radius - fb.radius) <= tol)) return false;
+    if (fa.kind === 'sphere') return true;
+    const reach = fa.ring + fa.radius;
+    return Math.abs(fa.ring - fb.ring) <= tol && new Vector3().crossVectors(fa.axis, fb.axis).length() * reach <= tol;
+}
+
+/**
  * The planes of the parallels where faces `A` and `B` meet when both are
  * on surfaces of revolution about one axis and at least one is a sphere or
  * torus piece; `null` when they are not, or the solve is not closed form
