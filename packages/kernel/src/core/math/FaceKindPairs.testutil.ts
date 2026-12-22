@@ -336,7 +336,7 @@ export const ROWS: readonly Row[] = [
     general('cone', 'ruled', SPACE, 'no', ADR106),
     general('cone', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
     general('cone', 'patch', SPACE, 'no', TRACED),
-    general('sphere', 'sphere', 'a circle', 'yes', TRACED, { degree: '2', gap: 'Two spheres always meet in a circle, but the coaxial solve reads the mirrored crossing of the two profiles as a parallel on the axis and gives way to the march (#1031)' }),
+    general('sphere', 'sphere', 'a circle', 'yes', ans(['plane-section'], [PS('circle')]), { degree: '2' }),
     general('sphere', 'torus', SPACE, 'no', TRACED, { degree: '4' }),
     general('sphere', 'ruled', SPACE, 'no', TRACED),
     general('sphere', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
