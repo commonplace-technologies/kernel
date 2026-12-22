@@ -18,18 +18,14 @@ import type { Box3, SurfaceEval, SurfNode } from './CurveSurfaceSolve';
  * (the face's own region window, `MarchWindow.ts`) bounds it further;
  * `null` where the two do not overlap.
  *
- * Only a surface marched more than {@link WINDOW_AFTER} times (`key`, one
- * object per surface) is windowed: a windowed section is cut short at the
- * window's edge, and the edges a solids' imprint makes of it cost more to
- * cross than the whole section's (a revolved ring pushed three times, a
- * fuzz hunt guard: 39 s whole, 51 s windowed). A surface marched that
- * often is the one met by many flat faces, where the window pays.
+ * Only inside {@link withMarchWindows} (the commit imprint, which cuts the
+ * faces an operation changed against many faces each): elsewhere a section
+ * is marched over the whole surface. The window is a property of the
+ * operation, so the same operation on the same model gives the same edges.
  * @internal
  */
-export function marchWindow(surf: SurfaceEval, within: Box3, tol: number, fine: number, inside: SurfaceEval = surf, key: object = surf): SurfaceEval | null {
-    const marched = (MARCHED.get(key) ?? 0) + 1;
-    MARCHED.set(key, marched);
-    if (surf.closedU || marched <= WINDOW_AFTER) return null;
+export function marchWindow(surf: SurfaceEval, within: Box3, tol: number, fine: number, inside: SurfaceEval = surf): SurfaceEval | null {
+    if (surf.closedU || windowing === 0) return null;
     const du = surf.u1 - surf.u0, dv = surf.v1 - surf.v0;
     const meets = (b: Box3) => [0, 1, 2].every((k) => b.lo[k] <= within.hi[k] + tol && b.hi[k] >= within.lo[k] - tol);
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
@@ -62,7 +58,22 @@ const WINDOW_MAX_SHARE = 0.25;
 const WINDOW_DEPTH = 8;
 const WINDOW_NODES = 4096;
 
-/** How many sections of a surface are marched whole before the rest are windowed ({@link marchWindow}). */
-const WINDOW_AFTER = 32;
-/** Each surface's count of sections marched ({@link marchWindow}), by its `key`. */
-const MARCHED = new WeakMap<object, number>();
+/** How many {@link withMarchWindows} calls are running. */
+let windowing = 0;
+
+/**
+ * Run `fn` with a section's march narrowed to the flat face's box
+ * ({@link marchWindow}). Outside it, every section is marched over the
+ * whole surface: a solids' imprint's edges made of a windowed section,
+ * cut short at the window's edge, cost more to cross (a revolved ring
+ * pushed three times, a fuzz hunt guard: 39 s whole, 51 s windowed).
+ * @internal
+ */
+export function withMarchWindows<T>(fn: () => T): T {
+    windowing++;
+    try {
+        return fn();
+    } finally {
+        windowing--;
+    }
+}

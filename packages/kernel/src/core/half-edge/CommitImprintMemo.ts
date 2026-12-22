@@ -138,7 +138,10 @@ export function shellLabels(mesh: HalfEdgeMesh): { sameShell: (a: Face, b: Face)
  * tries it only against the faces near there: a large exact face beside a
  * pushed facet, touching a thousand facets of its own along its outline
  * (ABC 00062180), was cut against each of them. A neighbor with an edge
- * there whose box is not known keeps its whole box (it has no entry).
+ * there whose box is not known keeps its whole box (it has no entry), and
+ * so does a face whose every vertex moved: it was moved, not stretched,
+ * and a curved face's interior moves with it beyond the box of its edges
+ * (a dome lowered through a small plate crosses it only inside).
  * @internal
  */
 export function neighborReach(
@@ -155,7 +158,7 @@ export function neighborReach(
         if (!at.includes(f)) at.push(f);
     }
     next: for (const f of faces) {
-        if (madeIds.has(f.id)) continue;
+        if (madeIds.has(f.id) || loop(f).every((h) => moved.has(h.vertex.id))) continue;
         const box: Box3 = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
         const grow = (lo: ArrayLike<number>, hi: ArrayLike<number>): void => {
             for (let i = 0; i < 3; i++) { box.lo[i] = Math.min(box.lo[i], lo[i]); box.hi[i] = Math.max(box.hi[i], hi[i]); }

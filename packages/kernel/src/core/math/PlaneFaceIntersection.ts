@@ -900,17 +900,17 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
 }
 
 function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
-    const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region, m.gridSurf ?? m.surf!) : null, surf = window ?? region;
+    const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region) : null, surf = window ?? region;
     const closed = surf.closedU;
     const W = (u: number) => (closed ? surf.u0 + wrap01((u - surf.u0) / (surf.u1 - surf.u0)) * (surf.u1 - surf.u0) : u);
     const f = (u: number, v: number) => cx.n.dot(surf.point(W(u), v)) - cx.d;
     const grad = (u: number, v: number): [number, number] => { const { su, sv } = surf.partials(W(u), v); return [cx.n.dot(su), cx.n.dot(sv)]; };
 
-    // The surface lies in the plane (asked of the whole surface only: a window may lie in it where the rest does not).
-    let flat = !window;
+    // The surface lies in the plane (asked of the face's region, never of a window: a window may lie in it where the rest does not).
+    let flat = true;
     for (let i = 0; i <= 8 && flat; i++) {
         for (let j = 0; j <= 8 && flat; j++) {
-            flat = Math.abs(f(surf.u0 + ((surf.u1 - surf.u0) * i) / 8, surf.v0 + ((surf.v1 - surf.v0) * j) / 8)) <= cx.tol;
+            flat = Math.abs(cx.n.dot(region.point(region.u0 + ((region.u1 - region.u0) * i) / 8, region.v0 + ((region.v1 - region.v0) * j) / 8)) - cx.d) <= cx.tol;
         }
     }
     if (flat) {

@@ -73,6 +73,7 @@ import { flatFaceNormal } from './FaceRegion';
 import { faceSize, loopEdges, loopPoints, outlineDistance, segmentDistance } from './FaceOutlineMeasure';
 import { nestSheetGroup } from './SheetGroupNest';
 import { copyCandidates, faceMeasures, metPairs, neighborReach, shellLabels } from './CommitImprintMemo';
+import { withMarchWindows } from '../math/PlaneMarchWindow';
 import { standsInside } from './StandsInside';
 import { meetPastSharedVertex } from './SharedVertexMeet';
 import { writeRingFromThreading } from './VertexRing';
@@ -986,7 +987,7 @@ function imprintCurve(mesh: HalfEdgeMesh, curve: EdgeCurve, start: Vector3, end:
  * @internal
  */
 export const COMMIT_IMPRINT_IMPL: CommitImprintImpl = {
-    subjectSince, hasCandidates, imprintCommitted, findSelfCrossings, resolveSelfCrossings, selfCrossingMessage,
+    subjectSince, hasCandidates, imprintCommitted: (mesh, subject) => withMarchWindows(() => imprintCommitted(mesh, subject)), findSelfCrossings, resolveSelfCrossings, selfCrossingMessage,
     cutFaces, imprintCurve,
 };
 
