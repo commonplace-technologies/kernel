@@ -1614,8 +1614,7 @@ export function imprint(
         for (const ic of curves) if (conicSpan(ic.curve) > tol) planCurve(mesh, face, host, ic, tol, plan, inFace);
         out.skipped.push(...plan.skipped.map(skip));
         // ADR-108 K7 (1): a cut through a decal or window on the wall cuts it too, or neither.
-        const holeEnds = plan.stretches.flatMap((x) => [x.ends[0] === 'hole' ? [x.curve.start] : [], x.ends[1] === 'hole' ? [x.curve.end] : []].flat());
-        if (holeEnds.length > 0 && featuresLeftOut(featuresMet(mesh, host.rails, holeEnds, bandFeatures(mesh, face)), [...faces, ...featuresCut], opts.decal)) { out.skipped.push(skip('band-hosts-features')); continue; }
+        if (plan.stretches.some((x) => x.ends.includes('hole')) && featuresLeftOut(featuresMet(mesh, host.rails, plan.stretches, bandFeatures(mesh, face)), [...faces, ...featuresCut], opts.decal)) { out.skipped.push(skip('band-hosts-features')); continue; }
         plans.push({ face, host, plan, out, tol });
     }
     for (const p of plans) { applyPlan(mesh, p.face, p.host, p.plan, p.tol, p.out, opts); rehostOntoPieces(mesh, p.face, p.out.pieces); }

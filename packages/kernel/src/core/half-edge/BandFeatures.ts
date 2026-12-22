@@ -197,11 +197,14 @@ export function rehostOffDroppedPieces(mesh: HalfEdgeMesh, kept: ReadonlySet<Fac
 
 /**
  * The features of `f` a cut meets: those whose rim's `(u, v)` box on the
- * band (`cutClearOfFeatures`) holds one of `ends`, the points where the
- * cut's stretches end on a rim. A band read without rails: all of them.
+ * band (`cutClearOfFeatures`) holds one of the points where the cut's
+ * `stretches` end on a hole (a rim). A band read without rails: all of them.
  * @internal
  */
-export function featuresMet(mesh: HalfEdgeMesh, rails: RailPairValue | null, ends: readonly Vector3[], f: BandFeatures): BandFeatures {
+export function featuresMet(
+    mesh: HalfEdgeMesh, rails: RailPairValue | null, stretches: ReadonlyArray<{ ends: readonly string[]; curve: { start: Vector3; end: Vector3 } }>, f: BandFeatures,
+): BandFeatures {
+    const ends = stretches.flatMap((x) => [...(x.ends[0] === 'hole' ? [x.curve.start] : []), ...(x.ends[1] === 'hole' ? [x.curve.end] : [])]);
     if (!rails) return f;
     return { edges: f.edges, faces: f.faces.filter((x) => !cutClearOfFeatures(mesh, rails, ends, { edges: mesh.getFaceHalfEdges(x, 'outer'), faces: [] })) };
 }
