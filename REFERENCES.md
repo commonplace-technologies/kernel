@@ -198,6 +198,18 @@ test data are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
   continue quelconque", *Comptes rendus de l'Académie des sciences*
   157:840–843, 1913. The Pólya algorithm: the best fit in the p-th power
   of the distances tends to the minimax fit as p grows (`stlMinimax.ts`).
+- Urs Ramer, "An iterative procedure for the polygonal approximation of
+  plane curves", *Computer Graphics and Image Processing* 1(3):244–256,
+  1972, and David H. Douglas and Thomas K. Peucker, "Algorithms for the
+  reduction of the number of points required to represent a digitized
+  line or its caricature", *The Canadian Cartographer* 10(2):112–122,
+  1973. Ramer–Douglas–Peucker thinning: a run is split at the point
+  farthest from its chord until every point lies within the tolerance
+  (`paperStraighten.ts`, `paperWeld.ts`).
+- I. Kåsa, "A circle fitting procedure and its error analysis", *IEEE
+  Transactions on Instrumentation and Measurement* 25(1):8–14, 1976.
+  Kåsa's algebraic circle fit, a least-squares fit linear in the center
+  and the squared radius (`stlMath.ts`, `stlFit.ts`, `paperSurface.ts`).
 - Jukka Jylänki, "A thousand ways to pack the bin: a practical approach to
   two-dimensional rectangle bin packing" (2010). MaxRects with best
   short-side fit (`PaperLayout.ts`).
