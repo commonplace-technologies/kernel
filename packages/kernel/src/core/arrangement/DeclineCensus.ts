@@ -124,12 +124,12 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
  */
 export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
-    'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 17, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation)
+    'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 18, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
     'packages/kernel/src/core/arrangement/LoopFill.ts': 22,
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 10,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
-    'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 46,
+    'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 45,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
     'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 49,
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
@@ -312,7 +312,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B3', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (!twin) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (!h || steps >= maxSteps) return null; // broken loop', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B3', predicate: "if (w.curve.type !== 'line' && w.curve.type !== 'arc' && !isPlanarBezierKind(w.curve.type)) return null;", occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B3', predicate: "if (w.curve.type !== 'line' && w.curve.type !== 'arc' && w.curve.type !== 'ellipse' && !isPlanarBezierKind(w.curve.type)) return null;", occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (edges.length === 0) return null;', occurrence: 0 },
     // A constraint edge with both sides in the cluster and a third face (a wall) standing on it.
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'C10', predicate: "if (rec.kind === 'constraint' && rec.he.twin?.face && faceIds.has(rec.he.twin.face.id)) return null;", occurrence: 0 },
