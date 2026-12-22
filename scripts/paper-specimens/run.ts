@@ -18,7 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { paperFit } from '../../packages/kernel-stl/src/paperFitApi';
 import { paperModel, paperPageSvg, paperPdf } from '../../packages/kernel/src/core/kernelApi';
-import { can, checkWinding, frustum, holedBlock, ribbedBar, saddle, sphere, tee, torus, tube, type Mesh } from './shapes';
+import { can, checkWinding, frustum, holedBlock, hypar, ribbedBar, sphere, tee, torus, tube, type Mesh } from './shapes';
 
 const MM = 0.001;
 
@@ -73,12 +73,12 @@ const SPECIMENS: readonly Specimen[] = [
         ],
     },
     {
-        name: 'S5-saddle', title: 'Saddle (hyperbolic paraboloid)', tests: 'doubly curved, open, negative curvature', closed: false,
-        mesh: () => saddle(100 * MM, 4), gap: 1 * MM,
+        name: 'S5-saddle', title: 'Hyperbolic paraboloid', tests: 'doubly curved, open, negative curvature, straight edges', closed: false,
+        mesh: () => hypar(100 * MM, 12), gap: 2 * MM,
         measure: [
-            { what: 'Corner rise: +x corners above -y corners', model: 40, how: 'lay on the table on its low corners; height of each high corner, average' },
+            { what: 'Corner rise: high corners above low corners', model: 60, how: 'lay on the table on its two low corners; height of each high corner, average' },
             { what: 'Diagonal, high corner to high corner', model: Math.hypot(100, 100), how: 'ruler or tape across, straight' },
-            { what: 'Edge sag: middle of an edge below its ends', model: 10, how: 'straightedge across the two ends of one edge; gap at its middle' },
+            { what: 'Edge straightness', model: 0, how: 'straightedge along each edge: largest gap under it' },
         ],
     },
     {
