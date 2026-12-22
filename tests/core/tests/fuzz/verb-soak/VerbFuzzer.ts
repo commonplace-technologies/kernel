@@ -67,8 +67,7 @@ import { HalfEdgeMesh, type Face } from '../../../../../packages/kernel/src/core
 import { findSolidShells, solidPartOf } from '../../../../../packages/kernel/src/core/half-edge/DisjointShells';
 import { computeFaceSurfaceArea } from '../../../../../packages/kernel/src/core/half-edge/FaceArea';
 import { computeSignedVolume, validateMesh } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
-import { halfEdgeToMeshGL, type MeshGLGridReport } from '../../../../../packages/kernel/src/core/half-edge/MeshGLConverter';
-import type { DeviationRule } from '../../../../../packages/kernel/src/core/half-edge/RenderDeviation';
+import { clearSoupMemo, soupVolume } from './soupVolume';
 import { sortInMeshOrder } from '../../../../../packages/kernel/src/core/half-edge/LocalReach';
 import { isCurvedFaceDescription } from '../../../../../packages/kernel/src/core/scene/IntersectionOverlay';
 import { kernelQuery } from '../../../../../packages/kernel/src/core/half-edge/KernelQuery';
@@ -109,15 +108,13 @@ const MEASURE_REL = 2e-3;
 /** The measures' absolute floor, relative to the cube of the solid's box diagonal. */
 const MEASURE_FLOOR_REL = 1e-6;
 
-/** Chords at a hundredth of each surface's render sag: the soup's volume within about 1e-4 of the surface's (a solid about as thick as its curves are big). */
-const FINE_SOUP = { cap: Infinity, fraction: 0.01 } as const;
 
 /**
- * Chords at a tenth, then a hundredth, of {@link FINE_SOUP}'s sag, for a
+ * Chords at a tenth, then a hundredth, of `FINE_SOUP`'s sag, for a
  * second look when the soup and the kernel disagree. A chord's sag is
  * relative to its curve's size, not the solid's: a sliver a thousandth of
  * its curve's radius thick (an intersection of two cylinders that barely
- * overlap, verb soak seed 8) stays a percent short at {@link FINE_SOUP}.
+ * overlap, verb soak seed 8) stays a percent short at `FINE_SOUP`.
  */
 const FINER_SOUPS = [{ cap: Infinity, fraction: 0.001 }, { cap: Infinity, fraction: 0.0001 }] as const;
 
@@ -249,57 +246,6 @@ function closedPart(mesh: HalfEdgeMesh): HalfEdgeMesh | null {
     const split = findSolidShells(mesh);
     if (split.solids.length === 0) return null;
     return split.hasSketch ? solidPartOf(mesh, split.solids) : mesh;
-}
-
-/**
- * The volume a closed mesh bounds, summed over its surface's triangles
- * (the composer's soup, which follows every curve to the render sag): a
- * measure independent of the kernel's own (`computeSignedVolume`, which
- * reads a polyhedral shell's corners and a curved one's face moments).
- * Summed on the soup's float64 positions (the converter's report), about
- * the center of their box: the soup's own float32 copy rounds a corner
- * by up to 2⁻²⁴ of its distance from the origin, which on a wall a few
- * millionths thick is a few percent of its volume (a soak find, November 2026).
- */
-function soupVolume(mesh: HalfEdgeMesh, deviation: DeviationRule = FINE_SOUP): number {
-    // A step reads the same shells' soup several times: the pull check's
-    // volume and shells, the measure check, the next step's "before". Each
-    // soup of a curved model takes seconds, so a run keeps the last few,
-    // keyed by the saved mesh and the sag (cleared per run: `runVerbSequence`).
-    const key = JSON.stringify(mesh.toJSON()) + JSON.stringify(deviation);
-    const known = SOUP_MEMO.get(key);
-    if (known !== undefined) return known;
-    const v = soupVolumeOnce(mesh, deviation);
-    SOUP_MEMO.set(key, v);
-    if (SOUP_MEMO.size > SOUP_MEMO_SIZE) SOUP_MEMO.delete(SOUP_MEMO.keys().next().value!);
-    return v;
-}
-
-/** The soups `soupVolume` read last in this run, by saved mesh and sag. */
-const SOUP_MEMO = new Map<string, number>();
-const SOUP_MEMO_SIZE = 8;
-
-function soupVolumeOnce(mesh: HalfEdgeMesh, deviation: DeviationRule): number {
-    const report: MeshGLGridReport = { gridFaceIds: new Set() };
-    const g = halfEdgeToMeshGL(mesh, 0, undefined, undefined, report, deviation);
-    const P = report.positions ?? Array.from(g.vertProperties);
-    const T = g.triVerts;
-    const n = report.positions ? 3 : g.numProp;
-    const lo = [Infinity, Infinity, Infinity];
-    const hi = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i + 2 < P.length; i += n) {
-        for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[i + k]); hi[k] = Math.max(hi[k], P[i + k]); }
-    }
-    const [ox, oy, oz] = lo.map((l, k) => (l + hi[k]) / 2);
-    let v6 = 0;
-    for (let i = 0; i < T.length; i += 3) {
-        const a = T[i] * n, b = T[i + 1] * n, c = T[i + 2] * n;
-        const ax = P[a] - ox, ay = P[a + 1] - oy, az = P[a + 2] - oz;
-        const bx = P[b] - ox, by = P[b + 1] - oy, bz = P[b + 2] - oz;
-        const cx = P[c] - ox, cy = P[c + 1] - oy, cz = P[c + 2] - oz;
-        v6 += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
-    }
-    return v6 / 6;
 }
 
 /** The volume each of `mesh`'s closed shells bounds, by the soup measure. */
@@ -875,7 +821,7 @@ export async function runVerbSequence(
         frames?: boolean;
     } = {},
 ): Promise<VerbRun> {
-    SOUP_MEMO.clear();
+    clearSoupMemo();
     const doc = new FuzzDocument();
     doc.frames = opts.frames ?? false;
     const outcomes = new Map<string, number>();
