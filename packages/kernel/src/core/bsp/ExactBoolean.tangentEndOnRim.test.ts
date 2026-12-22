@@ -1,5 +1,5 @@
 /**
- * A push's grown segment fused into the solid it grew from (Modeler
+ * A push's grown segment fused into the solid it grew from (a host's
  * revolve-push soak, seed 25): the segment, 0.01 thick, lies under a flat
  * face whose outline is an arc of radius 3, and its end's top edge is a
  * line tangent to that arc at one corner, 1.7e-5 outside it at the other.
