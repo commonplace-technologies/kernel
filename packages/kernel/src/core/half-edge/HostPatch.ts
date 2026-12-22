@@ -435,6 +435,8 @@ const flatKept = new WeakMap<Face, {
     surface: object;
     loops: number;
     halves: HalfEdge[];
+    /** Each half-edge's head vertex, by id: the drawing's corners name them. */
+    heads: string[];
     at: number[];
     drawn: FaceFill | null;
 }>();
@@ -653,20 +655,26 @@ function drawFromCore(
         }
         // Kept while the face has the same surface, half-edges and corners
         // (a mesh the journal cannot follow redraws every face each frame).
+        // A corner is its vertex as well as its place: an edit can seat a
+        // half-edge on a new vertex where the old one stood, and the
+        // drawing names its corners' vertices.
         const at: number[] = [];
         const halves: HalfEdge[] = [];
+        const heads: string[] = [];
         for (const loop of loops) {
             for (const he of loop) {
                 halves.push(he);
+                heads.push(he.vertex.id);
                 at.push(he.vertex.position.x, he.vertex.position.y, he.vertex.position.z);
             }
         }
         const hit = flatKept.get(face);
         if (hit && hit.build === build && hit.surface === face.surface && hit.loops === loops.length
             && hit.halves.length === halves.length && hit.halves.every((h, i) => h === halves[i])
+            && hit.heads.every((id, i) => id === heads[i])
             && hit.at.every((x, i) => x === at[i])) return hit.drawn;
         const drawn = drawCorners(face, loops);
-        if (drawn !== undefined) flatKept.set(face, { build, surface: face.surface, loops: loops.length, halves, at, drawn });
+        if (drawn !== undefined) flatKept.set(face, { build, surface: face.surface, loops: loops.length, halves, heads, at, drawn });
         return drawn;
     };
     const drawCorners = (face: Face, loops: readonly (readonly HalfEdge[])[]): FaceFill | null | undefined => {
