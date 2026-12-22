@@ -180,7 +180,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'A3', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (closing.length > 2) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (chordOfFlatFace(mesh, v1, v2)) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (bothOnFaceOffPlane(mesh, v1, v2, frame, tol)) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (offPlane === \'curved\') return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'B5', predicate: 'return null;', occurrence: 1 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'drawRank', code: 'C10', predicate: 'if (!ctx) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'if (ctx.foreignHalfIds.has(heP.id) && ctx.foreignHalfIds.has(heP.twin!.id)) return null; // a solid\'s edge crossed', occurrence: 0 },
