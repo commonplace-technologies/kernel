@@ -930,6 +930,8 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
         }
         if (!ok || !r || !e1) {
             h /= 2;
+            const b = h < hMin && !inDomains(cx, x1, 0) ? boundaryEnd(cx, x, x1) : null; // stalled past a bound (an evaluator held at its edge has no root there): end on it
+            if (b && b !== 'nearer') { nodes.push(b); return { nodes, end: 'boundary' }; }
             if (h < hMin) return { nodes, end: 'stalled' };
             continue;
         }

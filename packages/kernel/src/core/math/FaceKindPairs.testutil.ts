@@ -275,9 +275,6 @@ const SIDE: Record<Form, Side> = {
 const ans = (methods: FaceFaceMethod[], forms: string[], certified = true, overlap = false): Answer => ({ methods, forms, overlap, certified });
 const PS = (k: string) => `plane-section:${k}`;
 const TRACED = ans(['march'], ['marched']);
-const TRACED_UNCERTIFIED = ans(['march'], ['marched'], false);
-/** The tangent developable's rows that the march does not certify. */
-const TD_GAP = { gap: 'The march does not certify the topology (#1033)' };
 const ADR106 = ans(['ruled-trace'], ['ruled-branch']);
 
 /** A general row: the second side turned and moved off the first. */
@@ -328,28 +325,28 @@ export const ROWS: readonly Row[] = [
     general('cylinder', 'sphere', SPACE, 'no', TRACED),
     general('cylinder', 'torus', SPACE, 'no', TRACED),
     general('cylinder', 'ruled', SPACE, 'no', ADR106),
-    general('cylinder', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
+    general('cylinder', 'tangent developable', SPACE, 'no', TRACED),
     general('cylinder', 'patch', SPACE, 'no', TRACED),
     general('cone', 'cone', SPACE, 'no', ADR106),
     general('cone', 'sphere', SPACE, 'no', TRACED),
     general('cone', 'torus', SPACE, 'no', TRACED),
     general('cone', 'ruled', SPACE, 'no', ADR106),
-    general('cone', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
+    general('cone', 'tangent developable', SPACE, 'no', TRACED),
     general('cone', 'patch', SPACE, 'no', TRACED),
     general('sphere', 'sphere', 'a circle', 'yes', ans(['plane-section'], [PS('circle')]), { degree: '2' }),
     general('sphere', 'torus', SPACE, 'no', TRACED, { degree: '4' }),
     general('sphere', 'ruled', SPACE, 'no', TRACED),
-    general('sphere', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
+    general('sphere', 'tangent developable', SPACE, 'no', TRACED),
     general('sphere', 'patch', SPACE, 'no', TRACED),
     general('torus', 'torus', SPACE, 'no', TRACED, { degree: '8' }),
     general('torus', 'ruled', SPACE, 'no', TRACED),
-    general('torus', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
+    general('torus', 'tangent developable', SPACE, 'no', TRACED),
     general('torus', 'patch', SPACE, 'no', TRACED),
     general('ruled', 'ruled', SPACE, 'no', ADR106),
-    general('ruled', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
+    general('ruled', 'tangent developable', SPACE, 'no', TRACED),
     general('ruled', 'patch', SPACE, 'no', TRACED),
-    general('tangent developable', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
-    general('tangent developable', 'patch', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
+    general('tangent developable', 'tangent developable', SPACE, 'no', TRACED),
+    general('tangent developable', 'patch', SPACE, 'no', TRACED),
     general('patch', 'patch', SPACE, 'no', TRACED),
 
     // ── Special positions ────────────────────────────────────────────
