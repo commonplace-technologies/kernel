@@ -18,6 +18,7 @@ import { hypot2, hypot3, say, sentences } from '@commonplace-technologies/kernel
 import { getLinearRel } from '@commonplace-technologies/kernel/step-support';
 import { IfcUnsupported, listOf, str, type IfcModel, type V3 } from './ifcModel';
 import type { CurveSet, PathPiece3 } from './ifcSweptDisk';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** The alignment classes whose Axis representation holds the curve, from the whole to its layouts. */
 const LAYOUTS = ['IFCALIGNMENTCANT', 'IFCALIGNMENTVERTICAL', 'IFCALIGNMENTHORIZONTAL'];
@@ -86,7 +87,7 @@ function alignmentPath(curve: AlignmentCurve, tolerance: number): { path: PathPi
             if (s.parentKind === 'line') { path.push({ from, to }); continue; }
             if (s.parentKind === 'circle' && a.curvature !== 0) {
                 const r = 1 / a.curvature;
-                const center: V3 = [a.point[0] - Math.sin(headingRadians(a)) * r, a.point[1] + Math.cos(headingRadians(a)) * r, 0];
+                const center: V3 = [a.point[0] - libm.sin(headingRadians(a)) * r, a.point[1] + libm.cos(headingRadians(a)) * r, 0];
                 path.push({ from, to, arc: { center, normal: [0, 0, Math.sign(r)], sweep: piece.length / Math.abs(r) } });
                 continue;
             }

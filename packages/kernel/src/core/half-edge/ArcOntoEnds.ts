@@ -21,6 +21,7 @@ import { ellipseMajorRadius, pointOnEllipse, pointOnEllipseAtAngle, pointToEllip
 import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
 import { curveEndTolerance } from './CurveEndChecks';
+import * as libm from '../math/fdlibm';
 
 /**
  * `curve` through `a` and `b` (in either order), or `curve` itself when an
@@ -60,7 +61,7 @@ export function arcOntoVertices(curve: ArcCurve, a: Vector3, b: Vector3, reach =
         if (Math.abs(r - curve.radius) <= HAIR * curve.radius) radius = r;
     }
     const fitted: ArcCurve = { ...curve, center, radius, normal, refAxis };
-    const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+    const turn = (d: number) => libm.atan2(libm.sin(d), libm.cos(d));
     const d0 = turn(pointToArcAngle(fitted, p0) - curve.startAngle);
     const d1 = turn(pointToArcAngle(fitted, p1) - (curve.startAngle + curve.sweepAngle));
     const onCircle = (p: Vector3) => Math.abs(p.distanceTo(fitted.center) - radius) <= HAIR * radius;
@@ -100,14 +101,14 @@ export function ellipseOntoVertices(curve: EllipseCurve, a: Vector3, b: Vector3,
     const size = ellipseMajorRadius(curve);
     if (!(size > 0)) return curve;
     const band = curveEndTolerance([a, b, curve.center.clone().addScalar(size), curve.center.clone().subScalar(size)]);
-    const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+    const turn = (d: number) => libm.atan2(libm.sin(d), libm.cos(d));
     // `reach` is a length along the curve: read as an angle at the end's
     // own speed (|dP/dθ|), not the major radius's, which is the fastest the
     // ellipse runs and so the least turn. Twice it: a clipped end lies up
     // to a band past the face it was clipped to (`clipToFacesOf` reads a
     // point within the band of the face's loop as on it), and the vertex up
     // to a band from the true point.
-    const speedAt = (at: number): number => curve.axisU.clone().multiplyScalar(-Math.sin(at)).addScaledVector(curve.axisV, Math.cos(at)).length();
+    const speedAt = (at: number): number => curve.axisU.clone().multiplyScalar(-libm.sin(at)).addScaledVector(curve.axisV, libm.cos(at)).length();
     const delta = (p: Vector3, at: number): number | null => {
         const th = pointToEllipseAngle(curve, p);
         const d = turn(th - at);

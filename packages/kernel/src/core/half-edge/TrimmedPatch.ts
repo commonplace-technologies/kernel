@@ -72,7 +72,7 @@ import { KeyWriter } from '../math/FaceContentKey';
 import { RING_DIGEST, sameRingKey, writeRingKey } from './TrimmedPatchRingKey';
 import { surfacePartialsInto, surfacePointInto } from '../math/SurfaceEvalInto';
 import { RENDER_CELL_ASPECT, TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
-import { say, sentences } from '../messages/say';
+import { say, sentences } from '../messages/say'; import * as libm from '../math/fdlibm';
 
 // ─── Tolerances ──────────────────────────────────────────────────────
 
@@ -699,8 +699,8 @@ function areaPolyline(mesh: HalfEdgeMesh, he: HalfEdge, cells: number, fraction:
     // An arc's chord count is a whole number: cut at exactly `1/√fraction`
     // times the count at `deviation` (the budget below rounds up to `n`),
     // so the Richardson step's chord sags stand in its ratio.
-    const sweep = Math.abs(c.sweepAngle), n = Math.ceil(sweep / (2 * Math.acos(1 - deviation / c.radius))) * Math.round(1 / Math.sqrt(fraction));
-    return tessellateHalfEdge(he, c.radius * (1 - Math.cos(sweep / (2 * n - 1))), mesh);
+    const sweep = Math.abs(c.sweepAngle), n = Math.ceil(sweep / (2 * libm.acos(1 - deviation / c.radius))) * Math.round(1 / Math.sqrt(fraction));
+    return tessellateHalfEdge(he, c.radius * (1 - libm.cos(sweep / (2 * n - 1))), mesh);
 }
 
 function surfaceArea(mesh: HalfEdgeMesh, face: Face): number | null {

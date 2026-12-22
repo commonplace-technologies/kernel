@@ -8,6 +8,7 @@ import type { Matrix4 } from './Matrix4';
 import type { Matrix3 } from './Matrix3';
 import { clamp } from './scalar';
 import { Quaternion } from './Quaternion';
+import * as libm from '../fdlibm';
 /**
  * Class representing a 3D vector. A 3D vector is an ordered triplet of numbers
  * (labeled x, y and z), which can be used to represent a number of things, such as:
@@ -739,7 +740,7 @@ export class Vector3 {
             return Math.PI / 2;
         const theta = this.dot(v) / denominator;
         // clamp, to handle numerical problems
-        return Math.acos(clamp(theta, -1, 1));
+        return libm.acos(clamp(theta, -1, 1));
     }
     /**
      * Computes the distance from the given vector to this instance.
@@ -789,10 +790,10 @@ export class Vector3 {
      * @return A reference to this vector.
      */
     setFromSphericalCoords(radius: number, phi: number, theta: number): this {
-        const sinPhiRadius = Math.sin(phi) * radius;
-        this.x = sinPhiRadius * Math.sin(theta);
-        this.y = Math.cos(phi) * radius;
-        this.z = sinPhiRadius * Math.cos(theta);
+        const sinPhiRadius = libm.sin(phi) * radius;
+        this.x = sinPhiRadius * libm.sin(theta);
+        this.y = libm.cos(phi) * radius;
+        this.z = sinPhiRadius * libm.cos(theta);
         return this;
     }
     /**
@@ -813,9 +814,9 @@ export class Vector3 {
      * @return A reference to this vector.
      */
     setFromCylindricalCoords(radius: number, theta: number, y: number): this {
-        this.x = radius * Math.sin(theta);
+        this.x = radius * libm.sin(theta);
         this.y = y;
-        this.z = radius * Math.cos(theta);
+        this.z = radius * libm.cos(theta);
         return this;
     }
     /**
@@ -979,9 +980,9 @@ export class Vector3 {
         const theta = Math.random() * Math.PI * 2;
         const u = Math.random() * 2 - 1;
         const c = Math.sqrt(1 - u * u);
-        this.x = c * Math.cos(theta);
+        this.x = c * libm.cos(theta);
         this.y = u;
-        this.z = c * Math.sin(theta);
+        this.z = c * libm.sin(theta);
         return this;
     }
     *[Symbol.iterator](): Iterator<number> {

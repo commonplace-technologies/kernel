@@ -23,6 +23,7 @@
  * @internal
  */
 import { FLOAT64_EPSILON } from './tolerances/basis';
+import * as libm from './fdlibm';
 
 /**
  * A bracket of a sign change, with what was read at its ends.
@@ -65,7 +66,7 @@ export function narrowSignChange<P>(
     const eps = 4 * FLOAT64_EPSILON * Math.max(Math.abs(lo), Math.abs(hi), Number.MIN_VALUE);
     if (w0 > 2 * eps) {
         const k1 = 0.2 / w0;
-        const nMax = Math.ceil(Math.log2(w0 / (2 * eps))) + 1;
+        const nMax = Math.ceil(libm.log2(w0 / (2 * eps))) + 1;
         for (let j = 0; j < nMax && hi - lo > 2 * eps && !stop; j++) {
             const w = hi - lo;
             const mid = lo + w / 2;

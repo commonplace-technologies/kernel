@@ -47,6 +47,7 @@ import { patchFacesLoop, reversePatchU } from './PlaneResolveFrames';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { cutAlongRuling, nearestParamOnHalfEdge, planRulingCut } from './RulingCut';
 import { collectVertexRing, VertexRingCorruption } from './VertexRing';
+import * as libm from '../math/fdlibm';
 
 type Axis = { origin: Vector3; direction: Vector3 };
 
@@ -166,7 +167,7 @@ export function hingeTurnRefusal(
     if (beside) {
         const u = across(centroid(mesh, beside), axis.origin, dir);
         // The angle from the face round to the face beside it, the way the turn goes.
-        let back = Math.atan2(new Vector3().crossVectors(t, u).dot(dir), t.dot(u));
+        let back = libm.atan2(new Vector3().crossVectors(t, u).dot(dir), t.dot(u));
         if (back <= 0) back += 2 * Math.PI;
         if (sweep >= back - TOLERANCES.tangentParallelism) {
             return `a face of a solid turns less than ${Math.round((back * 180) / Math.PI)}° round that edge: further, it would turn back into the solid.`;

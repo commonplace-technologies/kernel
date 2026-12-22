@@ -14,6 +14,7 @@
  */
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 interface Kept {
     /**
@@ -39,7 +40,7 @@ function powerOf(h: HalfEdge): number | null {
     const t = h.twin;
     if (!t || t.id < h.id) return null;
     const d = t.vertex.position.distanceTo(h.vertex.position);
-    return d > 0 ? Math.floor(Math.log2(d)) : null;
+    return d > 0 ? Math.floor(libm.log2(d)) : null;
 }
 
 function boxOf(mesh: HalfEdgeMesh): [number, number, number, number, number, number] {
@@ -130,7 +131,7 @@ function floorOf(b: readonly number[], across: number): number {
     if (b[0] > b[3]) return 0;
     const x = hypot3(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / across;
     if (!(x > 0) || !Number.isFinite(x)) return 0;
-    const p = 2 ** Math.ceil(Math.log2(x));
+    const p = 2 ** Math.ceil(libm.log2(x));
     return Math.min(1, p < x ? p * 2 : p);
 }
 

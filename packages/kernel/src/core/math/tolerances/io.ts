@@ -20,6 +20,7 @@
 import { TOLERANCES } from '../KernelTolerances';
 import { APPROXIMATION_REL, FLOAT32_UNIT_ROUNDOFF, FLOAT64_EPSILON, PARAM_RESOLUTION, REFERENCE_SIZE, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ, decades } from './basis';
 import { RENDER_DEVIATION_REL } from './halfEdge';
+import * as libm from '../fdlibm';
 
 // ── format precision ────────────────────────────────────────────────────
 
@@ -591,7 +592,7 @@ export const STL_NORMAL_AGREEMENT = 0.5;
  * The least cosine between the normals of two flat groups of an STL mesh for the edge between them to be read as a tessellated curve, not a corner (`stlSegment`): an exporter's coarse setting turns about 20° a facet, so 30° is gentle; a chamfer's 45° is a corner, and an octagonal prism stays eight planes. Basis: the coarsest tessellation a CAD exporter writes.
  * @internal
  */
-export const STL_SMOOTH_COS = Math.cos(Math.PI / 6);
+export const STL_SMOOTH_COS = libm.cos(Math.PI / 6);
 
 /**
  * How many fit tolerances off its region's surface a neighboring group of an STL mesh may stand and still be tried with the surface fitted again (`stlSegment`): a fit from a few groups drifts by a few tolerances across the region; a group on another surface stands off by far more. Not a tolerance on geometry: a bound on when refitting is worth its cost.

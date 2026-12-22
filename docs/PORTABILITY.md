@@ -34,15 +34,28 @@ language:
    `Math.hypot` to the bit (`hypot.test.ts`), in any engine and in a
    port. A lint rule refuses `Math.hypot` of two or three numbers in
    the kernel and the packages beside it.
-2. **The transcendental functions** (`Math.sin`, `cos`, `atan2`, `acos`,
-   `asin`, `tan`, `cbrt`, `pow`; about 600 calls in the kernel's `src/core`). Their
-   results are approximations each engine chooses, and they can differ in
-   the last bit between engines, and between versions of one engine. A
-   port that must reproduce the kernel's results bit for bit, rather than
-   to tolerance, needs one implementation of each on both sides (a port of
-   fdlibm, the library V8's are derived from, is the usual choice). This
-   is not done: no result is known to depend on it, and the corpus and
-   fuzz records are checked to tolerance.
+2. **The transcendental functions** (`sin`, `cos`, `tan`, `atan`,
+   `atan2`, `asin`, `acos`, `cbrt`, `exp`, `expm1`, `log`, `log1p`,
+   `log2`, `log10`, `sinh`, `cosh`, `asinh`; about 1,000 calls in the
+   kernel and the packages beside it). ECMAScript leaves their results to
+   each engine, and engines differ in the last bit: on 184,616 arguments
+   sampled from the kernel's own tests, JavaScriptCore (Safari) and V8
+   (Chrome) disagreed on 4.8%, and V8 in Node 22 and Node 24 on 0.5%. That reached
+   decisions: with every result moved by one unit in the last place,
+   between one and four of 1,799 integration and Boolean tests gave
+   another answer (Booleans where solids only just touch). The kernel
+   calls its own: `packages/kernel/src/core/math/fdlibm.ts`, a port of
+   fdlibm in plain arithmetic, the same to the bit in every engine and in
+   a port to another language, and within one unit in the last place of
+   the true value (`fdlibm.test.ts`). A lint rule refuses the engine's
+   versions in the kernel and the packages beside it, which reach these
+   as `libm` from the `./step-support` entry. The nightly last-bit check
+   (`npm run test:last-bit`) runs the integration and Boolean suites with
+   every one of their results moved by one unit, so a new decision that
+   turns on the last bit shows up in Node, whichever engine it would have
+   differed in. Not yet covered: `Math.pow` and the `**` operator with an
+   exponent other than 2 (about 60 sites; `x ** 2` is `x * x` in every
+   engine measured).
 3. **Iteration order.** `Map` and `Set` iterate in insertion order, and
    some tie-breaks compare entity id strings. A port keeps insertion
    order where the kernel iterates a map, and the same id order.

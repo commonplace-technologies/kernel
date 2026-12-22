@@ -41,6 +41,7 @@ import { developedFrame, polishOntoHost } from './DevelopedArcSplit';
 import { developPoint, undevelopPoint, type AnyDevelopment } from '../math/RuledDevelopment';
 import { undevelopTorsalBeyond } from '../math/TorsalDevelopment';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 type Dev = Extract<HostDevelopment, { ok: true }>;
 type P2 = { x: number; y: number };
@@ -79,8 +80,8 @@ export function circleAcrossRuling(
     const lb = hypot2(bQ.d.x - bP.d.x, bQ.d.y - bP.d.y);
     if (!(la > tol) || !(Math.abs(la - lb) <= tol)) return null;
     // The rigid motion: turn by `turn` about `aP`, then move `aP` to `bP`.
-    const turn = Math.atan2(bQ.d.y - bP.d.y, bQ.d.x - bP.d.x) - Math.atan2(aQ.d.y - aP.d.y, aQ.d.x - aP.d.x);
-    const c = Math.cos(turn), s = Math.sin(turn);
+    const turn = libm.atan2(bQ.d.y - bP.d.y, bQ.d.x - bP.d.x) - libm.atan2(aQ.d.y - aP.d.y, aQ.d.x - aP.d.x);
+    const c = libm.cos(turn), s = libm.sin(turn);
     const glue = (p: P2): P2 => {
         const x = p.x - aP.d.x, y = p.y - aP.d.y;
         return { x: bP.d.x + c * x - s * y, y: bP.d.y + s * x + c * y };
@@ -120,7 +121,7 @@ export function circleAcrossRuling(
         const k = (-B + sg * Math.sqrt(disc)) / (2 * A);
         if (k < 0 || k > 1) continue;
         const px = aP.d.x + k * ex - fa.cx, py = aP.d.y + k * ey - fa.cy;
-        const t = Math.atan2(py, px) - fa.frame - a.startAngle;
+        const t = libm.atan2(py, px) - fa.frame - a.startAngle;
         const tt = ((t / a.sweepAngle) % 1 + 1) % 1;
         const ua = developedArcUV(from.development, a, tt);
         const ub = developedArcUV(hd.development, ring.uvCurve, tt);
@@ -142,7 +143,7 @@ function edgeCrossings(a: DevelopedArc, fa: { cx: number; cy: number; frame: num
     for (const sg of [-1, 1]) {
         const k = (-B + sg * Math.sqrt(disc)) / (2 * A);
         if (k < 0 || k > 1) continue;
-        const t = Math.atan2(aP.y + k * ey - fa.cy, aP.x + k * ex - fa.cx) - fa.frame - a.startAngle;
+        const t = libm.atan2(aP.y + k * ey - fa.cy, aP.x + k * ex - fa.cx) - fa.frame - a.startAngle;
         out.push(((t / a.sweepAngle) % 1 + 1) % 1);
     }
     return out;
@@ -182,8 +183,8 @@ function arcOntoFlatFace(
     const ts = edgeCrossings(a, fa, aP.d, aQ.d);
     if (ts.length !== 2) return null;
     // The glue takes the edge to the x axis.
-    const turn = -Math.atan2(aQ.d.y - aP.d.y, aQ.d.x - aP.d.x);
-    const c = Math.cos(turn), s = Math.sin(turn);
+    const turn = -libm.atan2(aQ.d.y - aP.d.y, aQ.d.x - aP.d.x);
+    const c = libm.cos(turn), s = libm.sin(turn);
     const glue = (p: P2): P2 => {
         const x = p.x - aP.d.x, y = p.y - aP.d.y;
         return { x: c * x - s * y, y: s * x + c * y };

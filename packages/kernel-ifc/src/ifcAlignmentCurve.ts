@@ -29,6 +29,7 @@ import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import type { StepEntity, StepValue } from '@commonplace-technologies/kernel/step-support';
 import { cross, IfcUnsupported, len, listOf, num, unit, type IfcModel, type V3 } from './ifcModel';
 import type { PathPiece3 } from './ifcSweptDisk';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A frame on an alignment curve: the point, the unit tangent (with the
@@ -168,15 +169,15 @@ export class IfcAlignmentCurves {
                 from: u0, span,
                 at: (u) => {
                     // The length along the segment at which it reaches distance `u`: Newton–Raphson iteration (x′ = cos heading > 0).
-                    let d = Math.min(Math.max(0, (u - u0) / Math.cos(headingRadians(a))), seg.length);
+                    let d = Math.min(Math.max(0, (u - u0) / libm.cos(headingRadians(a))), seg.length);
                     for (let i = 0; i < 50; i++) {
                         const w = seg.at(d);
-                        const step = (w.point[0] - u) / Math.cos(headingRadians(w));
+                        const step = (w.point[0] - u) / libm.cos(headingRadians(w));
                         d -= step;
                         if (Math.abs(step) <= RESOLUTION_REL * Math.max(1, Math.abs(d))) break;
                     }
                     const w = seg.at(d);
-                    return { z: w.point[1], slope: Math.tan(headingRadians(w)), roll: 0 };
+                    return { z: w.point[1], slope: libm.tan(headingRadians(w)), roll: 0 };
                 },
             });
         }
@@ -232,7 +233,7 @@ export class IfcAlignmentCurves {
         if (pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, sentences(say('ifc-why.expected-axis-placement')));
         const axis = this.g.maybe(pl.args[1]) ? unit(this.g.direction(pl.args[1]), pl.type) : [0, 0, 1];
         // IfcOpenShell: the cross slope angle from the horizontal to the left is atan2(Axis.z, Axis.y), π/2 when level.
-        return { x: o[0], y: o[1], roll: Math.atan2(axis[2], axis[1]) - Math.PI / 2 };
+        return { x: o[0], y: o[1], roll: libm.atan2(axis[2], axis[1]) - Math.PI / 2 };
     }
 
     /**
@@ -252,7 +253,7 @@ export class IfcAlignmentCurves {
         if (pl.type !== 'IFCAXIS2PLACEMENT2D' && pl.type !== 'IFCAXIS2PLACEMENT3D') throw new IfcUnsupported(pl.type, sentences(say('ifc-why.expected-axis-placement')));
         const x = g.maybe(pl.args[k]) ? g.direction(pl.args[k]) : [1, 0, 0];
         if (!(hypot2(x[0], x[1]) > RESOLUTION_REL)) throw new IfcUnsupported(pl.type, sentences(say('ifc-why.segment-direction-no-length-plane')));
-        const placement: Placement2 = { location: [o[0], o[1]], direction: Math.atan2(x[1], x[0]) };
+        const placement: Placement2 = { location: [o[0], o[1]], direction: libm.atan2(x[1], x[0]) };
         const segmentLength = this.measure(e.args[3], spec, e.type);
         const segmentStart = num(e.args[2]) === null && before?.transition === 'CONTSAMEGRADIENTSAMECURVATURE' ? this.startFrom(before.segment, spec, segmentLength, e.type) : this.measure(e.args[2], spec, e.type);
         return makeSegment({ placement, segmentStart, segmentLength, parentCurve: spec }, g.radians);
@@ -308,7 +309,7 @@ export class IfcAlignmentCurves {
             }
             const o = g.point(pos.args[0]);
             const xr = g.maybe(pos.args[pos.type === 'IFCAXIS2PLACEMENT3D' ? 2 : 1]) ? g.direction(pos.args[pos.type === 'IFCAXIS2PLACEMENT3D' ? 2 : 1]) : [1, 0, 0];
-            return { location: [o[0], o[1]], direction: Math.atan2(xr[1], xr[0]) };
+            return { location: [o[0], o[1]], direction: libm.atan2(xr[1], xr[0]) };
         };
         const len = (v: StepValue | undefined): number | null => { const x = num(v); return x === null ? null : x * sc; };
         switch (e.type) {
@@ -367,7 +368,7 @@ function flatCurve(what: string, plan: PlanPiece[]): AlignmentCurve {
         frame: (u, after) => {
             const piece = pieceAt(plan, (p) => p.length, u, after);
             const q = piece.segment.at(Math.min(Math.max(0, u - piece.from), piece.length));
-            const c = Math.cos(headingRadians(q)), s = Math.sin(headingRadians(q));
+            const c = libm.cos(headingRadians(q)), s = libm.sin(headingRadians(q));
             return { p: [q.point[0], q.point[1], 0], t: [c, s, 0], left: [-s, c, 0], up: [0, 0, 1] };
         },
     };
@@ -397,7 +398,7 @@ function withProfile(what: string, plan: AlignmentCurve, profile: ProfilePiece[]
             const t: V3 = [f.t[0] / n, f.t[1] / n, slope / n];
             const left0 = f.left;
             const up0 = cross(t, left0);
-            const cr = Math.cos(c.roll), sr = Math.sin(c.roll);
+            const cr = libm.cos(c.roll), sr = libm.sin(c.roll);
             return { p: [f.p[0], f.p[1], v.z + c.z], t, left: turn(left0, up0, cr, sr), up: turn(up0, left0, cr, -sr) };
         },
     };
@@ -434,7 +435,7 @@ function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
             if (p.arc) {
                 const { center: c, normal: n, sweep } = p.arc;
                 const r0: V3 = [p.from[0] - c[0], p.from[1] - c[1], p.from[2] - c[2]];
-                const ang = (s / length) * sweep, cs = Math.cos(ang), sn = Math.sin(ang);
+                const ang = (s / length) * sweep, cs = libm.cos(ang), sn = libm.sin(ang);
                 const k = cross(n, r0);
                 at = [c[0] + r0[0] * cs + k[0] * sn, c[1] + r0[1] * cs + k[1] * sn, c[2] + r0[2] * cs + k[2] * sn];
                 const w = Math.sign(sweep);
@@ -459,10 +460,10 @@ function pathCurve(what: string, path: readonly PathPiece3[]): AlignmentCurve {
  */
 function forwardThroughout(seg: Segment): boolean {
     let budget = 4096;
-    const ok = (h: number) => Math.cos(h) > 0;
+    const ok = (h: number) => libm.cos(h) > 0;
     const check = (s0: number, h0: number, s1: number, h1: number): boolean => {
         if (!ok(h0) || !ok(h1)) return false;
-        if (Math.abs(Math.atan2(Math.sin(h1 - h0), Math.cos(h1 - h0))) <= Math.PI / 8) return true;
+        if (Math.abs(libm.atan2(libm.sin(h1 - h0), libm.cos(h1 - h0))) <= Math.PI / 8) return true;
         if (--budget < 0) return false;
         const m = (s0 + s1) / 2, hm = headingRadians(seg.at(m));
         return check(s0, h0, m, hm) && check(m, hm, s1, h1);

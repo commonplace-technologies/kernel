@@ -9,6 +9,7 @@ import { toDegrees } from '../math/Degrees';
 import { finite } from './refusal';
 import { makeParent, type Parent, type ParentSpec, type Placement2 } from './parent';
 import type { Point2 } from '../analysis/Unfolding';
+import * as libm from '../math/fdlibm';
 
 /**
  * A length or a parameter value, as `IfcCurveMeasureSelect` allows; `kind`
@@ -119,7 +120,7 @@ export function makeSegment(spec: CurveSegmentSpec, radiansPerUnit = 1, index?: 
     const length = Math.abs(s1 - s0);
     const flip = sense < 0 ? Math.PI : 0;
     const turn = finite(spec.placement.direction, 'placement.direction', index) - (parent.heading(s0) + flip);
-    const c = Math.cos(turn), sn = Math.sin(turn);
+    const c = libm.cos(turn), sn = libm.sin(turn);
     const [ox, oy] = spec.placement.location;
     return {
         length,

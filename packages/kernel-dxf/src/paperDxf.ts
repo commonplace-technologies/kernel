@@ -13,6 +13,7 @@ import type { PageDrawing, PageLine, PageText, PaperLayer } from '@commonplace-t
 import { pageRadians, type PageBezier, type PageCurve, type PagePoint } from '@commonplace-technologies/kernel/step-support';
 import { principalAxes } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer } from './dxfTypes';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * The layers a page is written on, with the AutoCAD color and line type
@@ -61,12 +62,12 @@ export function curveEntities(c: PageCurve, layer: string): DxfEntity[] | null {
         case 'ellipse': {
             const ax = principalAxes(c);
             if (!(ax.ry > 0)) return null;
-            const major: PagePoint = [ax.rx * Math.cos(ax.rotation), ax.rx * Math.sin(ax.rotation)];
-            const minorDir: PagePoint = [-Math.sin(ax.rotation), Math.cos(ax.rotation)];
+            const major: PagePoint = [ax.rx * libm.cos(ax.rotation), ax.rx * libm.sin(ax.rotation)];
+            const minorDir: PagePoint = [-libm.sin(ax.rotation), libm.cos(ax.rotation)];
             // DXF's parameter of a point of the page ellipse.
             const paramOf = (th: number) => {
-                const x = Math.cos(th) * c.axisU[0] + Math.sin(th) * c.axisV[0], y = Math.cos(th) * c.axisU[1] + Math.sin(th) * c.axisV[1];
-                return Math.atan2((x * minorDir[0] + y * minorDir[1]) / ax.ry, (x * major[0] + y * major[1]) / (ax.rx * ax.rx));
+                const x = libm.cos(th) * c.axisU[0] + libm.sin(th) * c.axisV[0], y = libm.cos(th) * c.axisU[1] + libm.sin(th) * c.axisV[1];
+                return libm.atan2((x * minorDir[0] + y * minorDir[1]) / ax.ry, (x * major[0] + y * major[1]) / (ax.rx * ax.rx));
             };
             const base = { kind: 'ellipse' as const, layer, center: c.center, majorAxis: major, ratio: ax.ry / ax.rx };
             if (Math.abs(c.sweepDegrees) >= 360) return [{ ...base, startParam: 0, endParam: TURN }];

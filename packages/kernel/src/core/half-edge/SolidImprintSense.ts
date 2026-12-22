@@ -8,6 +8,7 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import type { SolidClassification, SolidSide } from './ExactSolidClassify';
+import * as libm from '../math/fdlibm';
 
 /** A point against one of the two operands, read through the operand's held classifier.
  * @internal */
@@ -105,7 +106,7 @@ export function touchSide(
     let side: SolidSide | null = null;
     for (let k = 0; k < TOUCH_DIRECTIONS; k++) {
         const a = (2 * Math.PI * k) / TOUCH_DIRECTIONS;
-        const q = point.clone().addScaledVector(u, 0.5 * clearance * Math.cos(a)).addScaledVector(v, 0.5 * clearance * Math.sin(a));
+        const q = point.clone().addScaledVector(u, 0.5 * clearance * libm.cos(a)).addScaledVector(v, 0.5 * clearance * libm.sin(a));
         const c = classify(other, q);
         if (c.kind !== 'classified' || c.side === 'on') continue;
         if (side && side !== c.side) return null;

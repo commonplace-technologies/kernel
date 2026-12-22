@@ -91,6 +91,7 @@ import { APPROXIMATION_REL, FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { COPLANAR_DIRECTION_CELL } from '../math/tolerances/halfEdge';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { registerCoincidentFacesImpl, type CoincidentFacesImpl } from './CoincidentFacesCore';
+import * as libm from '../math/fdlibm';
 
 /**
  * Rule 36b's band on two faces' areas and centroids, relative to the
@@ -347,7 +348,7 @@ function foldedStacks(mesh: HalfEdgeMesh, index: Map<Vertex, number>, find: (i: 
         while (parent.get(r) !== r) r = parent.get(r)!;
         return r;
     };
-    const flat = Math.cos(FOLD_FLAT_ANGLE);
+    const flat = libm.cos(FOLD_FLAT_ANGLE);
     const foldAt: Face[] = [];
     for (const h of mesh.halfEdges.values()) {
         const f = h.face, g = h.twin?.face;

@@ -37,6 +37,7 @@ import { trackImage, translationPatch } from './SweepTranslation';
 import { applyPlanarCurveRun } from './SweepPlanarCurve';
 import { railPoint, type RailTrimRim } from '../math/RailPairEval';
 import { isProfileCurve } from './RevolvePatch';
+import * as libm from '../math/fdlibm';
 
 /** Most an arc strip turns, as the exact Sweep cut it (`SweepExact.MAX_STEP`). */
 const MAX_STEP = Math.PI / 2;
@@ -59,7 +60,7 @@ function turnOf(m: Matrix4, tol: number): { axis: { origin: Vector3; direction: 
     const w = new Vector3(R(2, 1) - R(1, 2), R(0, 2) - R(2, 0), R(1, 0) - R(0, 1));
     const sin = w.length() / 2;
     if (sin <= TOLERANCES.sinThetaDegeneracy) return null;
-    const step = Math.atan2(sin, cos);
+    const step = libm.atan2(sin, cos);
     if (step > MAX_STEP * (1 + TOLERANCES.derivedFollowRel)) return null;
     const direction = w.normalize();
     // The center of a turn by `step` about `direction` that moves the
@@ -67,7 +68,7 @@ function turnOf(m: Matrix4, tol: number): { axis: { origin: Vector3; direction: 
     const t = new Vector3(e[12], e[13], e[14]);
     if (Math.abs(t.dot(direction)) > tol) return null;
     t.addScaledVector(direction, -t.dot(direction));
-    const origin = t.clone().add(direction.clone().cross(t).multiplyScalar(1 / Math.tan(step / 2))).multiplyScalar(0.5);
+    const origin = t.clone().add(direction.clone().cross(t).multiplyScalar(1 / libm.tan(step / 2))).multiplyScalar(0.5);
     return { axis: { origin, direction }, step };
 }
 

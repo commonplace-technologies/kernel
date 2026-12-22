@@ -79,6 +79,7 @@ import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { edgeOf } from '../half-edge/RadialRingCore';
 import { developConeTip } from './ConeTipDevelopment';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * One flattened curved face, before it becomes a `FlatPiece`.
@@ -600,6 +601,6 @@ function railSampleCount(dev: RuledDevelopment, v: number, deviation: number): n
     const rho = dev.rhoA + v * (dev.rhoB - dev.rhoA);
     const turn = Math.abs(dev.phiRate);
     if (!(rho > 0) || !(turn > 0)) return 2;
-    const step = rho > deviation ? 2 * Math.acos(1 - deviation / rho) : Math.PI / 2;
+    const step = rho > deviation ? 2 * libm.acos(1 - deviation / rho) : Math.PI / 2;
     return Math.min(MAX_RAIL_SAMPLES, Math.max(2, Math.ceil(turn / step) + 1));
 }

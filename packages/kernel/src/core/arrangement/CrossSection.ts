@@ -26,6 +26,7 @@ import { planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { CROSS_SECTION_PROBE_FRACTION } from '../math/tolerances/other';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /** How far into the cell an edge's projected direction is probed (a fraction of its shortest side). */
 const PROBE_FRACTION = CROSS_SECTION_PROBE_FRACTION;
@@ -66,8 +67,8 @@ export function cellCutsThroughSolid(
     // The corners an edge reaches over the cell from, above and below.
     const above = new Set<Vertex>();
     const below = new Set<Vertex>();
-    const cos = Math.cos(PROBE_TURN);
-    const sin = Math.sin(PROBE_TURN);
+    const cos = libm.cos(PROBE_TURN);
+    const sin = libm.sin(PROBE_TURN);
     for (const v of corners) {
         const at = projectToPlane(frame, v.position);
         const level = planeDistance(frame, v.position);

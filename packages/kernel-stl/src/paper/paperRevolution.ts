@@ -40,6 +40,7 @@ import { distanceTo, type Developable } from './paperSurface';
 import { convexHull } from './paperMeasure';
 import { vtx, type MeshTopology } from './paperMesh';
 import { cross, dot, solveDense, sub, symmetricEigen, unit, type V3 } from '../stlMath';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 type P2 = [number, number];
 
@@ -89,7 +90,7 @@ export function revolutionCharts(top: MeshTopology, gap: number, kinds: readonly
     let order: Float64Array;
     if (closed) {
         const r0 = rSum / n, h0 = hSum / n;
-        order = Float64Array.from(rh, ([r, h]) => Math.atan2(h - h0, r - r0));
+        order = Float64Array.from(rh, ([r, h]) => libm.atan2(h - h0, r - r0));
     } else {
         // From the end of the profile lowest along the axis: a corner on the axis or on the mesh's edge.
         let low = Infinity;
@@ -385,5 +386,5 @@ function toSurface(f: LineFit, { c, a }: Axis): Developable | null {
     if (!(dr > 0) || dh === 0) return null;
     const hApex = f.p[1] - (f.p[0] * dh) / dr;
     const axis: V3 = dh > 0 ? a : [-a[0], -a[1], -a[2]];
-    return { kind: 'cone', axis, apex: [c[0] + hApex * a[0], c[1] + hApex * a[1], c[2] + hApex * a[2]], halfAngle: Math.atan2(dr, Math.abs(dh)) };
+    return { kind: 'cone', axis, apex: [c[0] + hApex * a[0], c[1] + hApex * a[1], c[2] + hApex * a[2]], halfAngle: libm.atan2(dr, Math.abs(dh)) };
 }

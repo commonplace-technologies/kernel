@@ -16,6 +16,7 @@ import { edgeGlueGap } from '../half-edge/GluedSeam';
 import { MAX_BOUNDARY_WALK_STEPS } from '../half-edge/FaceBounds';
 import { Vector2 } from '../math/linear';
 import { congruent, pointAt, runLength } from './FlatPageGeometry';
+import * as libm from '../math/fdlibm';
 
 /**
  * How glued seams may fold: `within`, the largest distance (model units)
@@ -114,7 +115,7 @@ export function runOntoRun(from: readonly Vector2[], to: readonly Vector2[]): (p
         const px = b[i].x - bx, py = b[i].y - by, qx = a[i].x - ax, qy = a[i].y - ay;
         sxx += px * qx + py * qy; sxy += px * qy - py * qx;
     }
-    const th = Math.atan2(sxy, sxx), c = Math.cos(th), s = Math.sin(th);
+    const th = libm.atan2(sxy, sxx), c = libm.cos(th), s = libm.sin(th);
     return (p: Vector2) => {
         const x = p.x - bx, y = p.y - by;
         return new Vector2(ax + c * x - s * y, ay + s * x + c * y);

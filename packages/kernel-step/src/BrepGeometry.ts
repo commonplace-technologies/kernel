@@ -41,6 +41,7 @@ import {
 import { RESOLUTION_REL, UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
 import { IO_LENGTH_FLOOR, NURBS_DIFFERENCE_STEP } from '@commonplace-technologies/kernel/step-support';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * A tensor-product NURBS surface: `rows[i][j]`, `i` along u, `j` along v,
@@ -487,7 +488,7 @@ export class BrepGeometry {
         const axis = Math.sign(dr / dz) > 0 ? n : n.clone().negate();
         return {
             type: 'cone', origin: o.clone().addScaledVector(n, c.zA), axis, x, radius: c.rA,
-            semiAngle: Math.atan(Math.abs(dr / dz)), sense,
+            semiAngle: libm.atan(Math.abs(dr / dz)), sense,
         };
     }
 

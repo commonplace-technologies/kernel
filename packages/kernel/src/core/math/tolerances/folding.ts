@@ -22,6 +22,16 @@ export const FOLD_CLOSURE = decades(UNIT_ZERO, 1); // 1e-11
 export const FOLD_MIN_STEP = decades(ANGULAR_RESOLUTION, -1); // 1e-7
 
 /**
+ * The furthest, radians, the last step onto a flat-folded state turns any
+ * crease (`RigidFoldSolver`'s `landShut`): several creases, each held shut
+ * within {@link FOLD_MIN_STEP} of ±180°, together keep the driven one up to
+ * a few such steps short (1.3e-7 measured on a bird base).
+ * Basis: `decades(ANGULAR_RESOLUTION, 0)`, ten least steps.
+ * @internal
+ */
+export const FOLD_LANDING = ANGULAR_RESOLUTION; // 1e-6
+
+/**
  * A fold towards the marks has overshot its goal when it passes it by more
  * than this (progress, a fraction). Basis: {@link FOLD_MIN_STEP}.
  * @internal

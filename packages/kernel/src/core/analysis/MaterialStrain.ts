@@ -40,6 +40,7 @@ import { patchSurfaceMap, stripSurfaceMap, type GoreSplit, type StretchFlat, typ
 import { APPROXIMATION_REL, RESOLUTION_REL } from '../math/tolerances/basis';
 import { flattenArap } from './Arap';
 import { hypot2, hypot3 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * One triangle's strain in the material's axes: `along` and `across` the
@@ -123,12 +124,12 @@ export function triangleAxisStrain(
         const w1 = (-e1.y * x + e1.x * y) / det;
         return E1.clone().multiplyScalar(w0).addScaledVector(E2, w1);
     };
-    const c = Math.cos(grainAngle), s = Math.sin(grainAngle);
+    const c = libm.cos(grainAngle), s = libm.sin(grainAngle);
     const Fd = image(c, s), Fn = image(-s, c);
     const ld = Fd.length(), ln = Fn.length();
     if (!(ld > 0 && ln > 0)) return null;
     const sinShear = Math.max(-1, Math.min(1, Fd.dot(Fn) / (ld * ln)));
-    return { along: ld - 1, across: ln - 1, shear: Math.asin(sinShear) };
+    return { along: ld - 1, across: ln - 1, shear: libm.asin(sinShear) };
 }
 
 /** `e` over the limit for its sign; a limit of 0 takes only strain within the resolution. */
@@ -183,9 +184,9 @@ const OFF_AXIS_REFINE = 40;
  */
 function offAxisUse(s: AxisStrain, material: MaterialSpec): number {
     const la = 1 + s.along, ln = 1 + s.across;
-    const c11 = la * la, c22 = ln * ln, c12 = la * ln * Math.sin(s.shear);
+    const c11 = la * la, c22 = ln * ln, c12 = la * ln * libm.sin(s.shear);
     const fractionAt = (t: number): number => {
-        const c = Math.cos(t), sn = Math.sin(t);
+        const c = libm.cos(t), sn = libm.sin(t);
         const e = Math.sqrt(Math.max(0, c11 * c * c + 2 * c12 * sn * c + c22 * sn * sn)) - 1;
         return fraction(e, strainLimitAtRadians(material, t));
     };
@@ -227,10 +228,10 @@ function governingPart(along: number, across: number, shear: number): MaterialSt
  */
 function principalStrains(s: AxisStrain): [{ e: number; angle: number }, { e: number; angle: number }] {
     const la = 1 + s.along, ln = 1 + s.across;
-    const c11 = la * la, c22 = ln * ln, c12 = la * ln * Math.sin(s.shear);
+    const c11 = la * la, c22 = ln * ln, c12 = la * ln * libm.sin(s.shear);
     const mean = 0.5 * (c11 + c22);
     const r = hypot2(0.5 * (c11 - c22), c12);
-    const theta = 0.5 * Math.atan2(2 * c12, c11 - c22);
+    const theta = 0.5 * libm.atan2(2 * c12, c11 - c22);
     return [
         { e: Math.sqrt(mean + r) - 1, angle: theta },
         { e: Math.sqrt(Math.max(0, mean - r)) - 1, angle: theta + Math.PI / 2 },
@@ -377,7 +378,7 @@ export function relaxedBand(
 
 /** The angle, in the piece's flat frame, of its main direction placed by `grain` against the piece's `length` direction. */
 function placeGrain(length: Vector2, grain: GrainPlacement): number {
-    const base = Math.atan2(length.y, length.x);
+    const base = libm.atan2(length.y, length.x);
     if (grain === 'length') return base;
     if (grain === 'width') return base + Math.PI / 2;
     return base + grain.angle;

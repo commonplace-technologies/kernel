@@ -66,6 +66,7 @@ import { withoutPlanarFaceDetection } from '../half-edge/FaceDetection';
 import { imprint, type ImprintSkipReason } from '../half-edge/Imprint';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * Why an arc on a curved wall was drawn as a 3D arc instead.
@@ -217,7 +218,7 @@ function planOnHost(
     const e2 = { x: -e1.y, y: e1.x };
     const angle = (p: DevelopedPoint): number => {
         const d = sub(p, circle.c);
-        return Math.atan2(d.x * e2.x + d.y * e2.y, d.x * e1.x + d.y * e1.y);
+        return libm.atan2(d.x * e2.x + d.y * e2.y, d.x * e1.x + d.y * e1.y);
     };
     const a0 = angle(D[0]), a1 = angle(D[1]), a2 = angle(D[2]);
     const d02 = wrap2pi(a2 - a0), d01 = wrap2pi(a1 - a0);

@@ -42,6 +42,7 @@ import { pointOnArc } from '../math/ArcMath';
 import type { ArcCurve } from './EdgeCurve';
 import { intersectCurves, type CurveRef } from '../math/CurveIntersection';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -153,7 +154,7 @@ function endsNear(list: readonly ImprintCurve[], tol: number): (p: Vector3) => I
 function angleOn(arc: ArcCurve, p: Vector3): number {
     const d = new Vector3().subVectors(p, arc.center);
     const w = new Vector3().crossVectors(arc.normal, arc.refAxis);
-    return Math.atan2(d.dot(w), d.dot(arc.refAxis));
+    return libm.atan2(d.dot(w), d.dot(arc.refAxis));
 }
 
 /**
@@ -266,7 +267,7 @@ export function joinBandRings(mesh: HalfEdgeMesh, onFace: Map<Face, ImprintCurve
             const w = new Vector3().crossVectors(arc.normal, u);
             const angle = (p: Vector3): number => {
                 const d = new Vector3().subVectors(p, arc.center);
-                return Math.atan2(d.dot(w), d.dot(u));
+                return libm.atan2(d.dot(w), d.dot(u));
             };
             let turn = 0;
             let prev = angle(pts[0]);

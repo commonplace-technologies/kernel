@@ -14,6 +14,7 @@ import { say, sentences, type Said } from '@commonplace-technologies/kernel/step
 import type { LedgerEntry } from '@commonplace-technologies/kernel/step-support';
 import { writeEntry } from '@commonplace-technologies/kernel/step-support';
 import type { DxfDrawing, DxfEntity, DxfLayer, DxfPoint, DxfUnits } from './dxfTypes';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /**
  * `$INSUNITS` codes.
@@ -277,7 +278,7 @@ function writeEntity(g: Groups, e: DxfEntity, h: string, owner: string): void {
                 // goes in 3 groups before the last 1 (AutoCAD's limit for one group).
                 const body = e.text.split(/\r\n|\r|\n/).map((l) => text(l.replace(/[\\{}]/g, (c) => `\\${c}`), true)).join('\\P');
                 start('MTEXT').add(100, 'AcDbMText').point(10, e.at).add(40, e.height).add(71, 5).add(72, 1)
-                    .point(11, [Math.cos(e.degrees / 180 * Math.PI), Math.sin(e.degrees / 180 * Math.PI)]);
+                    .point(11, [libm.cos(e.degrees / 180 * Math.PI), libm.sin(e.degrees / 180 * Math.PI)]);
                 let rest = body;
                 while (rest.length > 250) { g.add(3, rest.slice(0, 250)); rest = rest.slice(250); }
                 g.add(1, rest);

@@ -5,6 +5,7 @@ import { WELD_REL, relativeCoincidenceTolerance } from './ScaleRelativeTolerance
 import { UNIT_ZERO, UNIT_ZERO_SQ } from './tolerances/basis';
 import { ARC_INTERSECTION_REL, ARC_SPAN_ANGLE_SLACK, LINE_CIRCLE_PLANE_REL, LINE_CIRCLE_ROOT_REL, RAY_PLANE_PARALLEL_DOT, ROUNDING_ZERO } from './tolerances/math';
 import { boundedSegments } from './curveBudget';
+import * as libm from './fdlibm';
 
 export type { ArcCurve };
 
@@ -19,8 +20,8 @@ export function pointOnArc(arc: ArcCurve, t: number): Vector3 {
     const angle = arc.startAngle + t * arc.sweepAngle;
     // The binormal into scratch: one allocation per point, the result.
     return new Vector3()
-        .addScaledVector(arc.refAxis, Math.cos(angle))
-        .addScaledVector(ARC_BINORMAL.crossVectors(arc.normal, arc.refAxis), Math.sin(angle))
+        .addScaledVector(arc.refAxis, libm.cos(angle))
+        .addScaledVector(ARC_BINORMAL.crossVectors(arc.normal, arc.refAxis), libm.sin(angle))
         .multiplyScalar(arc.radius)
         .add(arc.center);
 }
@@ -38,7 +39,7 @@ export function arcTangentAt(arc: ArcCurve, t: number): Vector3 {
     // refAxis ∥ normal: no plane, so zero as `bezierTangentAt`.
     if (bx * bx + by * by + bz * bz < UNIT_ZERO_SQ) return new Vector3(0, 0, 0);
     const sign = Math.sign(arc.sweepAngle) || 1;
-    const sn = -Math.sin(angle), cs = Math.cos(angle);
+    const sn = -libm.sin(angle), cs = libm.cos(angle);
     const tan = new Vector3(
         (0 + r.x * sn + bx * cs) * sign,
         (0 + r.y * sn + by * cs) * sign,
@@ -89,7 +90,7 @@ export function pointToArcAngle(arc: ArcCurve, point: Vector3): number {
     const n = arc.normal, r = arc.refAxis;
     const vx = point.x - arc.center.x, vy = point.y - arc.center.y, vz = point.z - arc.center.z;
     const bx = n.y * r.z - n.z * r.y, by = n.z * r.x - n.x * r.z, bz = n.x * r.y - n.y * r.x;
-    return Math.atan2(vx * bx + vy * by + vz * bz, vx * r.x + vy * r.y + vz * r.z);
+    return libm.atan2(vx * bx + vy * by + vz * bz, vx * r.x + vy * r.y + vz * r.z);
 }
 
 /**
@@ -822,10 +823,10 @@ export function arcFromThreePoints(
     const binormal = new Vector3().crossVectors(normal, refAxis);
 
     const throughVec = new Vector3().subVectors(through, center);
-    const throughAngle = Math.atan2(throughVec.dot(binormal), throughVec.dot(refAxis));
+    const throughAngle = libm.atan2(throughVec.dot(binormal), throughVec.dot(refAxis));
 
     const endVec = new Vector3().subVectors(end, center);
-    const endAngle = Math.atan2(endVec.dot(binormal), endVec.dot(refAxis));
+    const endAngle = libm.atan2(endVec.dot(binormal), endVec.dot(refAxis));
 
     // Determine sweep direction: the arc must pass through `through`
     // Normalize angles to [0, 2*PI)
@@ -923,7 +924,7 @@ export function tessellateArcAdaptive(
         // Even a single segment has less deviation
         return tessellateArc(arc, 1);
     }
-    const thetaPerSeg = 2 * Math.acos(1 - maxDeviation / arc.radius);
+    const thetaPerSeg = 2 * libm.acos(1 - maxDeviation / arc.radius);
     const segments = boundedSegments(Math.ceil(Math.abs(arc.sweepAngle) / thetaPerSeg));
     return tessellateArc(arc, segments);
 }
@@ -968,15 +969,15 @@ export function arcBoundingBox(arc: ArcCurve): { min: Vector3; max: Vector3 } {
 
     for (const ax of axes) {
         // Critical angle where projection on this axis is extremized
-        const critAngle = Math.atan2(ax.bin, ax.ref);
+        const critAngle = libm.atan2(ax.bin, ax.ref);
         // Two critical angles (max and min of this axis)
         const critAngles = [critAngle, critAngle + Math.PI];
 
         for (const ca of critAngles) {
             if (isAngleInArcSpan(ca, arc.startAngle, arc.sweepAngle)) {
                 // Evaluate the coordinate at this angle
-                const cosA = Math.cos(ca);
-                const sinA = Math.sin(ca);
+                const cosA = libm.cos(ca);
+                const sinA = libm.sin(ca);
                 const val =
                     (ax.ci === 0 ? arc.center.x : ax.ci === 1 ? arc.center.y : arc.center.z) +
                     arc.radius * (cosA * ax.ref + sinA * ax.bin);

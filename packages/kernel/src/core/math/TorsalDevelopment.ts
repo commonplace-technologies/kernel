@@ -51,6 +51,7 @@ import { say, sentences } from '../messages/say';
 import { Vector3 } from './linear';
 import { RESIDUAL_REL, magnitudeFor, relativeCoincidenceTolerance, scaleFor } from './ScaleRelativeTolerance';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 /**
  * Relative convergence tolerance for the table (of the rails' scale).
@@ -113,7 +114,7 @@ function sampledRails(rails: TorsalRails, k: number): SampledRails {
     return {
         a: rails.a,
         b: rails.b,
-        h1: Math.min(FD_STEP_MAX, FD_STEP_1 * Math.cbrt(k)),
+        h1: Math.min(FD_STEP_MAX, FD_STEP_1 * libm.cbrt(k)),
         h2: Math.min(FD_STEP_MAX, FD_STEP_2 * Math.pow(k, 1 / 6)),
         hp: Math.min(FD_STEP_MAX, FD_STEP_PARTIAL * Math.pow(k, 1 / 6)),
     };
@@ -222,7 +223,7 @@ function local(rails: SampledRails, u: number): Local {
     const nLen = n.length();
     const sin = speedA > 0 && ell > 0 ? nLen / (speedA * ell) : 0;
     // β: from A′ to W, counter-clockwise about n (so in (0, π)).
-    const beta = Math.atan2(nLen, a1.dot(w));
+    const beta = libm.atan2(nLen, a1.dot(w));
     // κ_g·|A′| = A″·(n̂ × A′) / |A′|².
     let dpsi = 0;
     if (nLen > 0 && speedA > 0) {
@@ -239,7 +240,7 @@ type State = [number, number, number, number, number];
 
 function deriv(rails: SampledRails, u: number, s: State): State {
     const l = local(rails, u);
-    return [l.speedA * Math.cos(s[2]), l.speedA * Math.sin(s[2]), l.dpsi, l.speedA, l.speedB];
+    return [l.speedA * libm.cos(s[2]), l.speedA * libm.sin(s[2]), l.dpsi, l.speedA, l.speedB];
 }
 
 function rk4(rails: SampledRails, steps: number): State[] {
@@ -364,8 +365,8 @@ function frameAt(t: TorsalTable, u: number): { x: number; y: number; psi: number
     const h = 1 / steps;
     const i = Math.min(steps - 1, Math.max(0, Math.floor(u * steps)));
     const s = (u - i * h) / h;
-    const c0 = Math.cos(t.psi[i]), s0 = Math.sin(t.psi[i]);
-    const c1 = Math.cos(t.psi[i + 1]), s1 = Math.sin(t.psi[i + 1]);
+    const c0 = libm.cos(t.psi[i]), s0 = libm.sin(t.psi[i]);
+    const c1 = libm.cos(t.psi[i + 1]), s1 = libm.sin(t.psi[i + 1]);
     return {
         x: hermite(t.x[i], t.x[i + 1], t.speed[i] * c0, t.speed[i + 1] * c1, s, h),
         y: hermite(t.y[i], t.y[i + 1], t.speed[i] * s0, t.speed[i + 1] * s1, s, h),
@@ -380,7 +381,7 @@ function basePoint(t: TorsalTable, u: number, v: number): { x: number; y: number
     // The ruling at u itself: exact, not interpolated.
     const l = local(t.rails, uu);
     const ang = f.psi + l.beta;
-    return { x: f.x + v * l.ell * Math.cos(ang), y: f.y + v * l.ell * Math.sin(ang) };
+    return { x: f.x + v * l.ell * libm.cos(ang), y: f.y + v * l.ell * libm.sin(ang) };
 }
 
 /**
@@ -400,7 +401,7 @@ function beyondFrame(t: TorsalTable, end: 0 | 1): Beyond {
     const p1 = basePoint(t, end, 1);
     const r = { x: p1.x - p0.x, y: p1.y - p0.y };
     const i = end === 1 ? t.n - 1 : 0;
-    const du = { x: t.speed[i] * Math.cos(t.psi[i]), y: t.speed[i] * Math.sin(t.psi[i]) };
+    const du = { x: t.speed[i] * libm.cos(t.psi[i]), y: t.speed[i] * libm.sin(t.psi[i]) };
     const rl = hypot2(r.x, r.y);
     let n = { x: -r.y / rl, y: r.x / rl };
     if (n.x * du.x + n.y * du.y < 0) n = { x: -n.x, y: -n.y };
@@ -441,7 +442,7 @@ export function undevelopTorsalBeyond(dev: TorsalDevelopment, p: { x: number; y:
 function applyPeriod(t: TorsalTable, p: { x: number; y: number }, k: number): { x: number; y: number } {
     const n = t.n - 1;
     const tx = t.x[n], ty = t.y[n];
-    const c = Math.cos(t.psi[n]), s = Math.sin(t.psi[n]);
+    const c = libm.cos(t.psi[n]), s = libm.sin(t.psi[n]);
     let { x, y } = p;
     for (let i = 0; i < k; i++) {
         [x, y] = [tx + c * x - s * y, ty + s * x + c * y];
@@ -570,7 +571,7 @@ export function torsalPartials(
     const k = dev.closed ? Math.floor(u) : 0;
     const rot = k * t.psi[t.n - 1];
     const ang = f.psi + l.beta + rot;
-    const dv = { x: l.ell * Math.cos(ang), y: l.ell * Math.sin(ang) };
+    const dv = { x: l.ell * libm.cos(ang), y: l.ell * libm.sin(ang) };
     // D itself carries the rails' finite-difference derivatives (roundoff
     // ~1e-11 relative), so a second difference over it takes a wider step:
     // truncation ~(h²/6)·|D‴|/|D′| ≈ 4e-7 at h = 2⁻¹², noise ~1e-11/h.
@@ -641,12 +642,12 @@ export function undevelopTorsal(
         const q = dev.closed ? applyPeriod(t, p, -k) : p;
         const nodeF = (i: number) => {
             const a = t.psi[i] + t.beta[i];
-            return Math.cos(a) * (q.y - t.y[i]) - Math.sin(a) * (q.x - t.x[i]);
+            return libm.cos(a) * (q.y - t.y[i]) - libm.sin(a) * (q.x - t.x[i]);
         };
         const exact = (u: number) => {
             const f = frameAt(t, u);
             const a = f.psi + local(t.rails, u).beta;
-            return Math.cos(a) * (q.y - f.y) - Math.sin(a) * (q.x - f.x);
+            return libm.cos(a) * (q.y - f.y) - libm.sin(a) * (q.x - f.x);
         };
         let fPrev = nodeF(0);
         for (let i = 1; i <= steps; i++) {
@@ -661,7 +662,7 @@ export function undevelopTorsal(
                 const f = frameAt(t, u);
                 const l = local(t.rails, u);
                 const ang = f.psi + l.beta;
-                const v = ((q.x - f.x) * Math.cos(ang) + (q.y - f.y) * Math.sin(ang)) / l.ell;
+                const v = ((q.x - f.x) * libm.cos(ang) + (q.y - f.y) * libm.sin(ang)) / l.ell;
                 if (v >= -tolV && v <= 1 + tolV) {
                     const cand = { u: u + k, v: Math.min(1, Math.max(0, v)) };
                     if (!best || Math.abs(cand.u - nearU) < Math.abs(best.u - nearU)) best = cand;
@@ -677,7 +678,7 @@ export function undevelopTorsal(
                 const f = frameAt(t, e);
                 const l = local(t.rails, e);
                 const ang = f.psi + l.beta;
-                const v = ((q.x - f.x) * Math.cos(ang) + (q.y - f.y) * Math.sin(ang)) / l.ell;
+                const v = ((q.x - f.x) * libm.cos(ang) + (q.y - f.y) * libm.sin(ang)) / l.ell;
                 if (v >= -tolV && v <= 1 + tolV) best = { u: e, v: Math.min(1, Math.max(0, v)) };
             }
         }

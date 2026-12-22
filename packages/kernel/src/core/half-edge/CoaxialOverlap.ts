@@ -39,6 +39,7 @@ import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { ARC_END_ANGLE_HAIR } from '../math/tolerances/halfEdge';
 import { hypot3 } from '../math/hypot';
 import { edgeTube, vertexTolerance } from './TouchBand';
+import * as libm from '../math/fdlibm';
 
 /**
  * `ic` with its arc put on `face`'s plane, where the arc's plane is
@@ -54,7 +55,7 @@ function arcOntoPlaneOf(mesh: HalfEdgeMesh, face: Face, ic: ImprintCurve): Impri
     if (!n || !o) return ic;
     const a = ic.curve, dot = a.normal.dot(n);
     const off = (p: Vector3) => p.clone().sub(o).dot(n);
-    if (Math.abs(dot) < Math.cos(ARC_END_ANGLE_HAIR)) return ic;
+    if (Math.abs(dot) < libm.cos(ARC_END_ANGLE_HAIR)) return ic;
     if (Math.abs(dot) === 1 && off(a.center) === 0) return ic;
     const onto = (p: Vector3) => p.clone().addScaledVector(n, -off(p));
     const normal = n.clone().multiplyScalar(Math.sign(dot));

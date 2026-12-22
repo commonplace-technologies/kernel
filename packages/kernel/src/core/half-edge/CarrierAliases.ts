@@ -22,6 +22,7 @@
 import { toleranceContext } from '../ToleranceContext';
 import { TINY, UNIT_ZERO } from '../math/tolerances/basis';
 import type { Carrier, PlaneCarrier } from './CarrierTable';
+import * as libm from '../math/fdlibm';
 
 /** ADR-310 D2's starting point: release at twice the join band. */
 const DEFAULT_RELEASE_RATIO = 2;
@@ -123,7 +124,7 @@ export function stickAliases(
     into: Map<string, Carrier> = new Map(out),
 ): Map<string, Carrier> {
     const release = band * releaseRatio;
-    const cos = Math.cos(toleranceContext.angular);
+    const cos = libm.cos(toleranceContext.angular);
     const rank = typeof age === 'function' ? age : (id: string): number => age.get(id) ?? Number.MAX_SAFE_INTEGER;
     const elderFirst = (a: PlaneCarrier, b: PlaneCarrier): boolean => rank(a.id) < rank(b.id) || (rank(a.id) === rank(b.id) && a.id < b.id);
     const order = (a: PlaneCarrier, b: PlaneCarrier): number => (elderFirst(a, b) ? -1 : elderFirst(b, a) ? 1 : 0);
@@ -229,7 +230,7 @@ export function stickAliases(
         let pool: Iterable<PlaneCarrier> = live;
         if (tried.length * live.length > SCAN_PAIRS) {
             if (!grid) {
-                grid = new PlaneGrid(Math.max(2 * Math.sin(toleranceContext.angular), UNIT_ZERO), Math.max(band, TINY));
+                grid = new PlaneGrid(Math.max(2 * libm.sin(toleranceContext.angular), UNIT_ZERO), Math.max(band, TINY));
                 for (const p of live) grid.add(p);
             }
             pool = grid.near(c);

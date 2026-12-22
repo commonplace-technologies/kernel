@@ -1,12 +1,16 @@
 /**
  * The kernel's math classes (ADR-132 §4) against three.js 0.181.2, the
  * release they were ported from: the same calls on the same seeded inputs
- * give the same numbers, to the bit. three stays a development dependency
+ * give the same numbers, to the bit. three calls the engine's sine, cosine
+ * and their inverses, which each engine rounds its own way; the kernel calls
+ * its own (`../fdlibm.ts`), so three is given those for the comparison and
+ * what is compared is every formula. three stays a development dependency
  * for this check (and the testbed); the kernel never imports it.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as T from 'three';
 import * as K from './index';
+import * as libm from '../fdlibm';
 
 /** A seeded stream of numbers in [-2, 2). */
 function stream(seed: number): () => number {
@@ -64,7 +68,12 @@ function scenario(L: typeof T, seed: number): number[] {
 }
 
 describe('the kernel\'s math classes are three.js 0.181.2\'s', () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
     it.skipIf(!T.REVISION.startsWith('181'))('give the same numbers as three.js r181, to the bit', () => {
+        for (const fn of ['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2'] as const) {
+            vi.spyOn(Math, fn).mockImplementation(libm[fn] as (...args: number[]) => number);
+        }
         for (const seed of [1, 2, 3]) {
             // The kernel's classes driven through three's types: they are interchangeable.
             const kernel = scenario(K as unknown as typeof T, seed);

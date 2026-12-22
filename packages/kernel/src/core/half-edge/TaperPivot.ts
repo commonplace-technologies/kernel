@@ -45,6 +45,7 @@ import {
     relativeCoincidenceTolerance,
 } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
+import * as libm from '../math/fdlibm';
 
 /** 5-point Gauss–Legendre on [0, 1]: exact for polynomials of degree ≤ 9. */
 const GL5_X = [-0.906179845938664, -0.5384693101056831, 0, 0.5384693101056831, 0.906179845938664];
@@ -184,7 +185,7 @@ export function loopAreaCentroid(edges: readonly HalfEdge[], normal: Vector3): V
         const sectorArea = 0.5 * arc.radius * arc.radius * phi;
         const toMid = pointOnArc(arc, 0.5).sub(arc.center);
         const len = toMid.length();
-        const d = (4 * arc.radius * Math.sin(absPhi / 2)) / (3 * absPhi);
+        const d = (4 * arc.radius * libm.sin(absPhi / 2)) / (3 * absPhi);
         const sectorCentroid = arc.center.clone();
         if (len > 0) sectorCentroid.addScaledVector(toMid, d / len);
         area += sectorArea;

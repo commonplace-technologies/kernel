@@ -36,6 +36,7 @@ import {
 } from './ArrangementSync';
 import { adoptFaceCluster } from './ClusterAdoption';
 import { curveChainHalfEdges, drawnCurve2D } from './SketchPlaneDraw';
+import * as libm from '../math/fdlibm';
 
 /** @internal */
 export function tryClusterDrawCurve(
@@ -90,8 +91,8 @@ function pointOnArcAt(arc: ArcCurve, t: number): Vector3 {
     const th = arc.startAngle + t * arc.sweepAngle;
     const b = new Vector3().crossVectors(arc.normal, arc.refAxis);
     return arc.center.clone()
-        .addScaledVector(arc.refAxis, arc.radius * Math.cos(th))
-        .addScaledVector(b, arc.radius * Math.sin(th));
+        .addScaledVector(arc.refAxis, arc.radius * libm.cos(th))
+        .addScaledVector(b, arc.radius * libm.sin(th));
 }
 
 function bezierAt(c: BezierCurve, t: number): Vector3 {

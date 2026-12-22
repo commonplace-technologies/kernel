@@ -6,6 +6,7 @@
 import type { BufferAttributeLike, SameKind } from './likeTypes';
 import type { Matrix3 } from './Matrix3';
 import { clamp } from './scalar';
+import * as libm from '../fdlibm';
 /**
  * Class representing a 2D vector. A 2D vector is an ordered pair of numbers
  * (labeled x and y), which can be used to represent a number of things, such as:
@@ -582,7 +583,7 @@ export class Vector2 {
      */
 
     angle(): number {
-        const angle = Math.atan2(-this.y, -this.x) + Math.PI;
+        const angle = libm.atan2(-this.y, -this.x) + Math.PI;
         return angle;
     }
 
@@ -599,7 +600,7 @@ export class Vector2 {
             return Math.PI / 2;
         const theta = this.dot(v) / denominator;
         // clamp, to handle numerical problems
-        return Math.acos(clamp(theta, -1, 1));
+        return libm.acos(clamp(theta, -1, 1));
     }
 
     /**
@@ -758,7 +759,7 @@ export class Vector2 {
      */
 
     rotateAround(center: Vector2, angle: number): this {
-        const c = Math.cos(angle), s = Math.sin(angle);
+        const c = libm.cos(angle), s = libm.sin(angle);
         const x = this.x - center.x;
         const y = this.y - center.y;
         this.x = x * c - y * s + center.x;

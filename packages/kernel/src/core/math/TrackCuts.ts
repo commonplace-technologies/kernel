@@ -27,6 +27,7 @@ import { toFrame } from './CurveSurfaceIntersection';
 import { signChanges } from './FaceFaceRoots';
 import { pieceReach, trackReaches } from './TrackCutReach';
 import type { PlaneFaceCircle, PlaneFaceEllipse } from './PlaneFaceIntersection';
+import * as libm from './fdlibm';
 
 const TWO_PI = 2 * Math.PI;
 
@@ -47,7 +48,7 @@ export interface TrigTrack {
 function trigRoots(t: TrigTrack, A: number, B: number, C: number): number[] {
     const R = hypot2(B, C);
     if (!(R > 0) || Math.abs(A) > R || t.da === 0) return [];
-    const phi = Math.atan2(C, B), w = Math.acos(Math.min(1, Math.max(-1, -A / R)));
+    const phi = libm.atan2(C, B), w = libm.acos(Math.min(1, Math.max(-1, -A / R)));
     const lo = Math.min(t.a0, t.a0 + t.da), hi = Math.max(t.a0, t.a0 + t.da);
     const out: number[] = [];
     for (const th of w === 0 ? [phi] : [phi - w, phi + w]) {

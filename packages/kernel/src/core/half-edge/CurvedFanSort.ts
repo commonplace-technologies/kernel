@@ -41,6 +41,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { incidentFaceCornerArea } from './FanGeometry';
+import * as libm from '../math/fdlibm';
 
 /** A wire standing further off every candidate surface than this (sin 45°) is not placed here. */
 const MAX_OFF_SURFACE = Math.SQRT1_2;
@@ -195,7 +196,7 @@ function ccwAngle(from: Vector3, to: Vector3, n: Vector3): number {
     if (!(u.lengthSq() > 0)) return NaN;
     u.normalize();
     const w = new Vector3().crossVectors(n, u);
-    const a = Math.atan2(to.dot(w), to.dot(u));
+    const a = libm.atan2(to.dot(w), to.dot(u));
     return a < 0 ? a + TWO_PI : a;
 }
 

@@ -16,6 +16,7 @@
  */
 import earcut from 'earcut';
 import type { FoldCrease, FoldRingEntry, FoldSheet } from './FoldSheet';
+import * as libm from '../math/fdlibm';
 
 /**
  * Whether `sheet` has a panel that bending would split: four corners or
@@ -181,7 +182,7 @@ function sweep(sheet: FoldSheet, panel: number, v: number, from: number, to: num
     /** Angle from `from`, counter-clockwise about the normal, in [0, 2π). */
     const angle = (w: number) => {
         const d = dir(w);
-        const a = Math.atan2(d[0] * y[0] + d[1] * y[1] + d[2] * y[2], d[0] * x[0] + d[1] * x[1] + d[2] * x[2]);
+        const a = libm.atan2(d[0] * y[0] + d[1] * y[1] + d[2] * y[2], d[0] * x[0] + d[1] * x[1] + d[2] * x[2]);
         return a < 0 ? a + 2 * Math.PI : a;
     };
     // The panel lies counter-clockwise of `from` when `to` is the last met

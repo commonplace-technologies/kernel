@@ -131,7 +131,7 @@ import './CurvedSurfaceBuilders';
 import { isByValueSurfaceBorne } from './CurveCarrier';
 import { bezierMinRadiusOfCurvature, bezierPathLength, bezierPathPointAt } from './SweepPathBezier';
 import { isBezierKind } from './EdgeCurve';
-import { sweepPastTightTurns } from './SweepTightTurn';
+import { sweepPastTightTurns } from './SweepTightTurn'; import * as libm from '../math/fdlibm';
 
 // The station frame and profile basis live in SweepFrame.ts so the exact
 // sweep reads them without importing this module (plan 132 W1: no runtime
@@ -532,7 +532,7 @@ export function parallelTransportFrames(origins: Vector3[], tangents: Vector3[])
         } else {
             rotationAxis.divideScalar(sinTheta); // normalize the rotation axis
             const cosTheta = Math.max(-1, Math.min(1, tPrev.dot(tNext)));
-            const theta = Math.atan2(sinTheta, cosTheta);
+            const theta = libm.atan2(sinTheta, cosTheta);
             quat.setFromAxisAngle(rotationAxis, theta);
             transportedUp = frames[i - 1].up.clone().applyQuaternion(quat);
         }
@@ -787,7 +787,7 @@ export function assertPathNotTooTightForProfile(
 
         // Turn angle θ between consecutive tangents.
         const cosTheta = Math.max(-1, Math.min(1, dIn.dot(dOut)));
-        const theta = Math.acos(cosTheta);
+        const theta = libm.acos(cosTheta);
         // A straight join (θ ≈ 0) has infinite radius — never too tight.
         if (theta < TOLERANCES.tangentParallelism) continue;
 
@@ -797,7 +797,7 @@ export function assertPathNotTooTightForProfile(
         // conservative under-estimate of the true fillet radius, so it errs
         // toward rejection — exactly the safe direction.
         const halfMinSeg = Math.min(lenIn, lenOut) / 2;
-        const turningRadius = halfMinSeg / Math.tan(theta / 2);
+        const turningRadius = halfMinSeg / libm.tan(theta / 2);
 
         if (turningRadius < profileExtent) {
             throw new Error(

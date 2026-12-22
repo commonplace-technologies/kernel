@@ -48,7 +48,7 @@ import {
 } from './Curve2D';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import type { GridBox } from './IdGrid';
-import { ArrangementIndex, curvedFragmentBox, spanBox } from './ArrangementIndex';
+import { ArrangementIndex, curvedFragmentBox, spanBox } from './ArrangementIndex'; import * as libm from '../math/fdlibm';
 
 /** @internal */
 export type SegmentId = number;
@@ -1535,7 +1535,7 @@ function sortCurvedStar(
             tx = d.to.x - o.x;
             ty = d.to.y - o.y;
         }
-        let th = Math.atan2(ty, tx);
+        let th = libm.atan2(ty, tx);
         if (th < 0) th += 2 * Math.PI;
         if (th > 2 * Math.PI - TANGENT_TIE_RAD) th = 0;
         return { k, th, kappa, line: !d.curve, to: d.to };

@@ -9,6 +9,7 @@ import { APPROXIMATION_REL } from '@commonplace-technologies/kernel/step-support
 import type { Developable } from './paperSurface';
 import { len, cross, dot, sub, unit, type V3 } from '../stlMath';
 import type { V2 } from './paperMesh';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface RailFrame { a: V3; e1: V3; e2: V3; base: V3; cone: boolean; at: (t: number, g: number) => V3 }
@@ -20,8 +21,8 @@ export function railFrame(s: Developable & { kind: 'cylinder' | 'cone' }): RailF
     const a = s.axis, e1 = unit(cross(a, Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = cross(a, e1);
     const base = s.kind === 'cylinder' ? s.center : s.apex, cone = s.kind === 'cone';
     const at = (t: number, g: number): V3 => {
-        const h = cone ? g * Math.cos(s.halfAngle) : g, r = cone ? g * Math.sin(s.halfAngle) : s.radius;
-        return [0, 1, 2].map((i) => base[i] + h * a[i] + r * (Math.cos(t) * e1[i] + Math.sin(t) * e2[i])) as V3;
+        const h = cone ? g * libm.cos(s.halfAngle) : g, r = cone ? g * libm.sin(s.halfAngle) : s.radius;
+        return [0, 1, 2].map((i) => base[i] + h * a[i] + r * (libm.cos(t) * e1[i] + libm.sin(t) * e2[i])) as V3;
     };
     return { a, e1, e2, base, cone, at };
 }
@@ -34,7 +35,7 @@ export function unwrap(pts: V3[], f: RailFrame, near?: number): V2[] {
     let prev = near ?? 0;
     return pts.map((p, i): V2 => {
         const q = sub(p, f.base);
-        let t = Math.atan2(dot(q, f.e2), dot(q, f.e1));
+        let t = libm.atan2(dot(q, f.e2), dot(q, f.e1));
         if (i > 0 || near !== undefined) { while (t - prev > Math.PI) t -= 2 * Math.PI; while (prev - t > Math.PI) t += 2 * Math.PI; }
         prev = t;
         return [t, f.cone ? len(q) : dot(q, f.a)];
@@ -46,7 +47,7 @@ export function unwrap(pts: V3[], f: RailFrame, near?: number): V2[] {
  */
 export function windingOf(tg: V2[], pts: V3[], f: RailFrame): number {
     const q = sub(pts[0], f.base), last = tg[tg.length - 1][0];
-    let x = Math.atan2(dot(q, f.e2), dot(q, f.e1));
+    let x = libm.atan2(dot(q, f.e2), dot(q, f.e1));
     while (x - last > Math.PI) x -= 2 * Math.PI; while (last - x > Math.PI) x += 2 * Math.PI;
     return x - tg[0][0];
 }
@@ -161,16 +162,16 @@ function polyArea(l: V2[]): number {
  * way the rim runs) to the apex, and its point `S(u, v)`, in the output's unit.
  */
 function capFace(s: Developable & { kind: 'cone' }, fr: RailFrame, t0: number, forward: boolean, gR: number, k: number): { surface: object; host: object; S: (uv: V2) => V3 } {
-    const sa = Math.sin(s.halfAngle), ca = Math.cos(s.halfAngle);
+    const sa = libm.sin(s.halfAngle), ca = libm.cos(s.halfAngle);
     const nrm: V3 = forward ? s.axis : [-s.axis[0], -s.axis[1], -s.axis[2]];
-    const ref: V3 = [0, 1, 2].map((i) => Math.cos(t0) * fr.e1[i] + Math.sin(t0) * fr.e2[i]) as V3;
+    const ref: V3 = [0, 1, 2].map((i) => libm.cos(t0) * fr.e1[i] + libm.sin(t0) * fr.e2[i]) as V3;
     const bi = cross(nrm, ref);
     const rimCenter: V3 = [0, 1, 2].map((i) => s.apex[i] + gR * ca * s.axis[i]) as V3;
     const railA = { type: 'arc', center: rimCenter.map((x) => x * k), normal: nrm, radius: gR * sa * k, startAngle: 0, sweepAngle: 2 * Math.PI, refAxis: ref };
     const railB = { type: 'segment', a: s.apex.map((x) => x * k), b: s.apex.map((x) => x * k) };
     const S = ([u, v]: V2): V3 => {
         const th = 2 * Math.PI * u, r = gR * sa;
-        return [0, 1, 2].map((i) => ((1 - v) * (rimCenter[i] + r * (Math.cos(th) * ref[i] + Math.sin(th) * bi[i])) + v * s.apex[i]) * k) as V3;
+        return [0, 1, 2].map((i) => ((1 - v) * (rimCenter[i] + r * (libm.cos(th) * ref[i] + libm.sin(th) * bi[i])) + v * s.apex[i]) * k) as V3;
     };
     return { surface: { kind: 'trimmed-rail', railA, railB, sourceKind: 'ruled' }, host: { railA, railB }, S };
 }

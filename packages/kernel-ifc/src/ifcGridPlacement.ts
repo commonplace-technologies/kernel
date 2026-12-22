@@ -18,6 +18,7 @@ import { RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { IfcUnsupported, isFalse, listOf, mul, num, type IfcModel, type Mat4, type V3 } from './ifcModel';
 import type { IfcProfiles, Loop2, P2 } from './ifcProfile';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** One piece of an axis: a straight run from `a` to `b`, or an arc of a circle (`c`, `r`) from angle `a0` turning `sweep`. */
 type AxisPiece = { a: P2; b: P2; arc?: { c: P2; r: number; a0: number; sweep: number } };
@@ -37,7 +38,7 @@ function offset(pieces: AxisPiece[], d: number): AxisPiece[] {
         if (p.arc) {
             const r = p.arc.sweep > 0 ? p.arc.r - d : p.arc.r + d;
             if (!(r > 0)) throw new IfcUnsupported('IfcVirtualGridIntersection', sentences(say('ifc-why.offset-past-center-arc-axis')));
-            const at = (t: number): P2 => [p.arc!.c[0] + r * Math.cos(t), p.arc!.c[1] + r * Math.sin(t)];
+            const at = (t: number): P2 => [p.arc!.c[0] + r * libm.cos(t), p.arc!.c[1] + r * libm.sin(t)];
             return { a: at(p.arc.a0), b: at(p.arc.a0 + p.arc.sweep), arc: { ...p.arc, r } };
         }
         const l = hypot2(p.b[0] - p.a[0], p.b[1] - p.a[1]);
@@ -84,7 +85,7 @@ function crossings(p: AxisPiece, q: AxisPiece, eps: number, lines: boolean): P2[
         return [s - h, s + h].filter((t, k, all) => k === 0 || Math.abs(t - all[0]) > eps)
             .filter((t) => lines || (t >= -eps && t <= l + eps))
             .map((t): P2 => [p.a[0] + t * u[0], p.a[1] + t * u[1]])
-            .filter((x) => onArc(q.arc!, Math.atan2(x[1] - c[1], x[0] - c[0]), eps / r));
+            .filter((x) => onArc(q.arc!, libm.atan2(x[1] - c[1], x[0] - c[0]), eps / r));
     }
     // Two circles.
     const a = p.arc!, b = q.arc!;
@@ -97,7 +98,7 @@ function crossings(p: AxisPiece, q: AxisPiece, eps: number, lines: boolean): P2[
     const h = Math.sqrt(Math.max(h2, 0));
     const mid: P2 = [a.c[0] + along * dx / dd, a.c[1] + along * dy / dd];
     const pts: P2[] = h <= eps ? [mid] : [[mid[0] - h * dy / dd, mid[1] + h * dx / dd], [mid[0] + h * dy / dd, mid[1] - h * dx / dd]];
-    return pts.filter((x) => onArc(a, Math.atan2(x[1] - a.c[1], x[0] - a.c[0]), eps / a.r) && onArc(b, Math.atan2(x[1] - b.c[1], x[0] - b.c[0]), eps / b.r));
+    return pts.filter((x) => onArc(a, libm.atan2(x[1] - a.c[1], x[0] - a.c[0]), eps / a.r) && onArc(b, libm.atan2(x[1] - b.c[1], x[0] - b.c[0]), eps / b.r));
 }
 
 /**

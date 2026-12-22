@@ -21,6 +21,7 @@ import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { STEP_SPHERE_POLE_NEAR_REL, STEP_TRIM_SAMPLES } from '../../../math/tolerances/io';
 import { hypot2 } from '../../../math/hypot';
 import { say, sentences } from '../../../messages/say';
+import * as libm from '../../../math/fdlibm';
 
 const QUARTER = Math.PI / 2;
 const TWO_PI = 2 * Math.PI;
@@ -47,16 +48,16 @@ export function arcOf(a0: number, span: number): Arc {
 export function arcNet(arc: Arc): { pts: [number, number][]; weights: number[]; knots: number[] } {
     const pts: [number, number][] = [];
     const weights: number[] = [];
-    const h = arc.delta / 2, c = Math.cos(h);
+    const h = arc.delta / 2, c = libm.cos(h);
     for (let k = 0; k < arc.n; k++) {
         const a = arc.a0 + k * arc.delta;
-        pts.push([Math.cos(a), Math.sin(a)]);
+        pts.push([libm.cos(a), libm.sin(a)]);
         weights.push(1);
-        pts.push([Math.cos(a + h) / c, Math.sin(a + h) / c]);
+        pts.push([libm.cos(a + h) / c, libm.sin(a + h) / c]);
         weights.push(c);
     }
     const end = arc.a0 + arc.span;
-    pts.push(arc.span >= TWO_PI ? [pts[0][0], pts[0][1]] : [Math.cos(end), Math.sin(end)]);
+    pts.push(arc.span >= TWO_PI ? [pts[0][0], pts[0][1]] : [libm.cos(end), libm.sin(end)]);
     weights.push(1);
     const knots = [0, 0, 0];
     for (let k = 1; k < arc.n; k++) knots.push(k, k);
@@ -66,12 +67,12 @@ export function arcNet(arc: Arc): { pts: [number, number][]; weights: number[]; 
 
 /** The angle, from the arc's start, of a point at `s ∈ [0, 1]` along one of its quarter arcs. */
 function localAngle(arc: Arc, s: number): number {
-    const h = arc.delta / 2, c = Math.cos(h);
+    const h = arc.delta / 2, c = libm.cos(h);
     const b0 = (1 - s) * (1 - s), b1 = 2 * s * (1 - s) * c, b2 = s * s;
     // Controls (1, 0), (1, tan h), (cos δ, sin δ) with weights 1, c, 1: the homogeneous sum (b1 carries c).
-    const x = b0 + b1 + b2 * Math.cos(arc.delta);
-    const y = b1 * Math.tan(h) + b2 * Math.sin(arc.delta);
-    return Math.atan2(y, x);
+    const x = b0 + b1 + b2 * libm.cos(arc.delta);
+    const y = b1 * libm.tan(h) + b2 * libm.sin(arc.delta);
+    return libm.atan2(y, x);
 }
 
 /**
@@ -146,14 +147,14 @@ export class RevolvedSurface {
         const rho = hypot2(x, y);
         const md = this.meridian;
         // The foot of the point on the meridian: a point off a cone by `d` read at its own `z` would be `d·√(1 + slope²)` off it.
-        const m = md.kind === 'line' ? (z + md.slope * (rho - md.r0)) / (1 + md.slope * md.slope) : Math.atan2(z, rho - md.rc);
-        return { theta: Math.atan2(y, x), rho, m };
+        const m = md.kind === 'line' ? (z + md.slope * (rho - md.r0)) / (1 + md.slope * md.slope) : libm.atan2(z, rho - md.rc);
+        return { theta: libm.atan2(y, x), rho, m };
     }
 
     /** `(ρ, z)` at `m`. */
     meridianAt(m: number): [number, number] {
         const md = this.meridian;
-        return md.kind === 'line' ? [md.r0 + md.slope * m, m] : [md.rc + md.a * Math.cos(m), md.a * Math.sin(m)];
+        return md.kind === 'line' ? [md.r0 + md.slope * m, m] : [md.rc + md.a * libm.cos(m), md.a * libm.sin(m)];
     }
 
     /**
@@ -173,7 +174,7 @@ export class RevolvedSurface {
     point(theta: number, m: number): Vec3 {
         const [rho, z] = this.meridianAt(m);
         const f = this.frame;
-        return vec.add(vec.add(vec.add(f.o, vec.mul(f.x, rho * Math.cos(theta))), vec.mul(f.y, rho * Math.sin(theta))), vec.mul(f.z, z));
+        return vec.add(vec.add(vec.add(f.o, vec.mul(f.x, rho * libm.cos(theta))), vec.mul(f.y, rho * libm.sin(theta))), vec.mul(f.z, z));
     }
 
     /**
@@ -224,7 +225,7 @@ export function revolvedSurface(g: StepGeometry, e: StepEntity, radiansPer: numb
         case 'CONICAL_SURFACE': {
             const angle = g.num(e.args[3]) * radiansPer;
             if (!(Math.abs(angle) < QUARTER)) throw new StepUnsupported(e.type, sentences(say('step-why.semi-angle', { degrees: angle * 180 / Math.PI })));
-            return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'line', r0: len(2), slope: Math.tan(angle) });
+            return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'line', r0: len(2), slope: libm.tan(angle) });
         }
         case 'SPHERICAL_SURFACE':
             return new RevolvedSurface(e.type, g.frame(e.args[1]), { kind: 'circle', rc: 0, a: len(2) });
@@ -281,7 +282,7 @@ export function sphereAroundPoint(s: RevolvedSurface, point: Vec3, rim: readonly
     const a = vec.unit(vec.cross(x, other)), b = vec.cross(x, a);
     let z = a, best = -1;
     for (let k = 0; k < STEP_TRIM_SAMPLES; k++) {
-        const w = (Math.PI * k) / STEP_TRIM_SAMPLES, c = vec.add(vec.mul(a, Math.cos(w)), vec.mul(b, Math.sin(w)));
+        const w = (Math.PI * k) / STEP_TRIM_SAMPLES, c = vec.add(vec.mul(a, libm.cos(w)), vec.mul(b, libm.sin(w)));
         const clear = Math.min(...dirs.map((d) => 1 - Math.abs(vec.dot(d, c))));
         if (clear > best) { best = clear; z = c; }
     }

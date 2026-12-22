@@ -18,6 +18,7 @@ import { Locator, type Located } from './locate';
 import { verticalPiece, type ProfilePiece, type ProfilePoint, type VerticalSegment } from './vertical';
 import { cantPiece, type CantInput, type CantPiece, type CantPoint } from './cant';
 import { APPROXIMATION_REL, REFERENCE_SIZE } from '../math/tolerances/basis';
+import * as libm from '../math/fdlibm';
 
 /**
  * A station equation: from `distanceAlong` on, stations count from `station` (`incomingStation` is the station the run before reached there).
@@ -211,7 +212,7 @@ export class Alignment {
             const a = this.pieces[k - 1].segment.at(this.pieces[k - 1].segment.length), b = this.pieces[k].segment.at(0);
             const ex = a.point[0] - b.point[0], ey = a.point[1] - b.point[1];
             const distance = Math.sqrt(ex * ex + ey * ey);
-            const turn = Math.abs(Math.atan2(Math.sin(headingRadians(b) - headingRadians(a)), Math.cos(headingRadians(b) - headingRadians(a))));
+            const turn = Math.abs(libm.atan2(libm.sin(headingRadians(b) - headingRadians(a)), libm.cos(headingRadians(b) - headingRadians(a))));
             if (distance > JOIN_TOLERANCE || turn > JOIN_TOLERANCE) gaps.push({ after: this.pieces[k - 1].source, distance, turn });
         }
         this.gaps = gaps;
@@ -265,7 +266,7 @@ export class Alignment {
         const v = p.at(Math.min(Math.max(0, d - p.from), p.length));
         const r = (v.right - v.left) / this.railHeadDistance;
         if (Math.abs(r) > 1) throw civilRefusal('bad-input', say('civil.cant-too-large', { distance: d }));
-        return { left: v.left, right: v.right, angle: Math.asin(r) };
+        return { left: v.left, right: v.right, angle: libm.asin(r) };
     }
 
     /**
@@ -276,13 +277,13 @@ export class Alignment {
     frameAt(d: number): Frame {
         const q = this.at(d);
         const v = this.profile.length ? this.heightAt(d) : { height: 0, grade: 0 };
-        const c = Math.cos(headingRadians(q)), s = Math.sin(headingRadians(q));
+        const c = libm.cos(headingRadians(q)), s = libm.sin(headingRadians(q));
         const n = Math.sqrt(1 + v.grade * v.grade);
         const tangent: [number, number, number] = [c / n, s / n, v.grade / n];
         const left0: [number, number, number] = [-s, c, 0];
         // up0 = tangent × left0, square to both, pointing up.
         const up0: [number, number, number] = [tangent[1] * left0[2] - tangent[2] * left0[1], tangent[2] * left0[0] - tangent[0] * left0[2], tangent[0] * left0[1] - tangent[1] * left0[0]];
-        const phi = this.cantRadians(d).angle, cp = Math.cos(phi), sp = Math.sin(phi);
+        const phi = this.cantRadians(d).angle, cp = libm.cos(phi), sp = libm.sin(phi);
         // Raising the right side tilts up toward the left: up = up0·cos φ + left0·sin φ.
         const up: [number, number, number] = [0, 1, 2].map((k) => up0[k] * cp + left0[k] * sp) as [number, number, number];
         const left: [number, number, number] = [0, 1, 2].map((k) => left0[k] * cp - up0[k] * sp) as [number, number, number];

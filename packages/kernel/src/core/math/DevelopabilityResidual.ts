@@ -2,6 +2,7 @@ import { Vector3 } from './linear';
 import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { bezierTangentAt, pointOnBezier, LANG_ROSCHEL_MIN_RULING, LANG_ROSCHEL_TOLERANCE } from './BezierMath';
 import { rulingTwistRatio } from './RulingTwist';
+import * as libm from './fdlibm';
 
 /**
  * ADR-032 §7.2 — the residual the Developable Brush shows while rail B is
@@ -124,7 +125,7 @@ export const RESIDUAL_RAMP_TOP = 0.1;
 /** @internal */
 export function residualRampPosition(residual: number): number {
     if (!(residual > LANG_ROSCHEL_TOLERANCE)) return 0;
-    const lo = Math.log10(LANG_ROSCHEL_TOLERANCE);
-    const hi = Math.log10(RESIDUAL_RAMP_TOP);
-    return Math.min(1, (Math.log10(residual) - lo) / (hi - lo));
+    const lo = libm.log10(LANG_ROSCHEL_TOLERANCE);
+    const hi = libm.log10(RESIDUAL_RAMP_TOP);
+    return Math.min(1, (libm.log10(residual) - lo) / (hi - lo));
 }

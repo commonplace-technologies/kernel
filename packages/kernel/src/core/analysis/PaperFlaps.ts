@@ -35,6 +35,7 @@ import { runPath } from './GluedRuns';
 import type { Pattern, Point2 } from './Unfolding';
 import { PAPER_PROBE_REL, PAPER_STRAIGHT_REL } from '../math/tolerances/folding';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * The shape of a flap.
@@ -111,7 +112,7 @@ const SHRINK = [1, 0.5, 0.25];
  * not meet, so the far side keeps a tenth of the seam.
  */
 function maxDepth(length: number, angleDeg: number): number {
-    return (0.45 * length) * Math.tan((angleDeg * Math.PI) / 180);
+    return (0.45 * length) * libm.tan((angleDeg * Math.PI) / 180);
 }
 
 /**
@@ -192,7 +193,7 @@ function tryFlap(
     const own = shapes[side.island][side.piece];
     const runs: TabRun[] = seam.straight ? [straightRun(path[0], path[path.length - 1])] : tabRuns(path, depth);
     if (runs.length === 0) return null;
-    const tan = Math.tan((angleDeg * Math.PI) / 180);
+    const tan = libm.tan((angleDeg * Math.PI) / 180);
     if (seam.run) return runFlap(seam, side, path, runs, depth, tan, own, shapes[side.island], flapsOf[side.island]);
     for (const f of SHRINK) {
         const tabs: [Point2, Point2, Point2, Point2][] = [];
@@ -325,7 +326,7 @@ function tabOn(run: TabRun, depth: number, tan: number, own: FlatPiece): [Point2
     let n = new Vector2(-t.y, t.x);
     const probe = mid.clone().addScaledVector(n, Math.max(length * PROBE_REL, run.sag * 2));
     if (pieceContains(own, probe) && boundaryDistance(own, probe) > 0) n = n.negate();
-    const d = Math.min(depth, maxDepth(length, Math.atan(tan) * 180 / Math.PI));
+    const d = Math.min(depth, maxDepth(length, libm.atan(tan) * 180 / Math.PI));
     const inset = d / tan;
     const c = b.clone().addScaledVector(n, d).addScaledVector(t, -inset);
     const e = a.clone().addScaledVector(n, d).addScaledVector(t, inset);

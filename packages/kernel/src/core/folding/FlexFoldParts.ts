@@ -9,6 +9,7 @@
 import type { FoldSheet } from './FoldSheet';
 import { hypot2, hypot3 } from '../math/hypot';
 import { SparseNormalSolver } from '../solve/SparseNormalSolver';
+import * as libm from '../math/fdlibm';
 
 /**
  * One residual's entries: the vertices it reads (repeats allowed) and, per free entry, its slot, axis and variable.
@@ -243,10 +244,10 @@ export function directionalMiss(
     const uu = ux * ux + uy * uy + uz * uz, uw = ux * wx + uy * wy + uz * wz, ww = wx * wx + wy * wy + wz * wz;
     const b00 = B[b], b01 = B[b + 1], b10 = B[b + 2], b11 = B[b + 3];
     const miss = (beta: number): number => {
-        const c = Math.cos(psi + beta), s = Math.sin(psi + beta);
+        const c = libm.cos(psi + beta), s = libm.sin(psi + beta);
         const a0 = b00 * c + b01 * s, a1 = b10 * c + b11 * s;
         const len = Math.sqrt(Math.max(a0 * a0 * uu + 2 * a0 * a1 * uw + a1 * a1 * ww, 0));
-        const cb = Math.cos(beta), limit = along * cb * cb + across * (1 - cb * cb);
+        const cb = libm.cos(beta), limit = along * cb * cb + across * (1 - cb * cb);
         return compression ? 1 - len - limit : len - 1 - limit;
     };
     let best = 0, bestMiss = -Infinity;
@@ -264,7 +265,7 @@ export function directionalMiss(
         else { lo = x1; x1 = x2; f1 = f2; x2 = lo + r * (hi - lo); f2 = miss(x2); }
     }
     const beta = f1 > bestMiss || f2 > bestMiss ? (f1 > f2 ? x1 : x2) : best;
-    const c = Math.cos(psi + beta), s = Math.sin(psi + beta);
+    const c = libm.cos(psi + beta), s = libm.sin(psi + beta);
     const a0 = b00 * c + b01 * s, a1 = b10 * c + b11 * s;
     const fx = a0 * ux + a1 * wx, fy = a0 * uy + a1 * wy, fz = a0 * uz + a1 * wz;
     const len = hypot3(fx, fy, fz);
@@ -301,10 +302,10 @@ export function panelGrainAngles(sheet: FoldSheet, ground: number, grain: readon
     if (!(gl > 0) || hypot2(gx, gy) < 0.1 * gl) return null;
     const edgeAngle = (p: number, a: number, b: number) => {
         const A = layout[p].get(a)!, Bv = layout[p].get(b)!;
-        return Math.atan2(Bv[1] - A[1], Bv[0] - A[0]);
+        return libm.atan2(Bv[1] - A[1], Bv[0] - A[0]);
     };
     // The ground's layout has loop[0] → loop[1] along +x.
-    out[ground] = Math.atan2(gy, gx) + edgeAngle(ground, loop[0], loop[1]);
+    out[ground] = libm.atan2(gy, gx) + edgeAngle(ground, loop[0], loop[1]);
     const queue = [ground];
     while (queue.length) {
         const p = queue.shift()!;
@@ -336,10 +337,10 @@ export function directionalUse(
     let worst = 0;
     for (let k = 0; k < 72; k++) {
         const beta = (k * Math.PI) / 72;
-        const c = Math.cos(psi + beta), s = Math.sin(psi + beta);
+        const c = libm.cos(psi + beta), s = libm.sin(psi + beta);
         const a0 = B[b] * c + B[b + 1] * s, a1 = B[b + 2] * c + B[b + 3] * s;
         const e = Math.sqrt(Math.max(a0 * a0 * uu + 2 * a0 * a1 * uw + a1 * a1 * ww, 0)) - 1;
-        const cb = Math.cos(beta), c2 = cb * cb;
+        const cb = libm.cos(beta), c2 = cb * cb;
         const limit = e > 0 ? limits.ta * c2 + limits.tc * (1 - c2) : limits.ca * c2 + limits.cc * (1 - c2);
         const m = Math.abs(e);
         if (m <= zero) continue;
@@ -429,7 +430,7 @@ export function quadSplit(x: Float64Array, loop: readonly number[], strained: bo
     const n1 = normalAt(x, b, d, a), n2 = normalAt(x, a, c, b);
     const ex = x[b * 3] - x[a * 3], ey = x[b * 3 + 1] - x[a * 3 + 1], ez = x[b * 3 + 2] - x[a * 3 + 2];
     const mx = n1[1] * n2[2] - n1[2] * n2[1], my = n1[2] * n2[0] - n1[0] * n2[2], mz = n1[0] * n2[1] - n1[1] * n2[0];
-    const angle = Math.atan2((mx * ex + my * ey + mz * ez) / hypot3(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
+    const angle = libm.atan2((mx * ex + my * ey + mz * ez) / hypot3(ex, ey, ez), n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]);
     return { a, b, angle, strain: first ? s02 : s13 };
 }
 
@@ -580,6 +581,41 @@ export function sideCornersOf(loop: readonly number[], flexes: boolean, anchors:
         if (i >= 0 && loop[(i + 1) % 4] === b) return [a, b, loop[(i + 2) % 4], loop[(i + 3) % 4]];
     }
     return [anchors[0], anchors[1], anchors[2], anchors[2]];
+}
+
+/**
+ * Settings for `FlexFoldSolver`.
+ * @internal
+ */
+export interface FlexFoldOptions {
+    /** The ground panel, which never moves. Default 0. */
+    readonly ground?: number;
+    /**
+     * How far a panel that flexes may stretch or squeeze: one fraction
+     * (above 0, below 1) every way, or a material's limits along its grain
+     * and across it ({@link FlexStrainLimits}), read in every direction.
+     */
+    readonly allowedStrain: number | FlexStrainLimits;
+    /**
+     * The grain's direction (model space, 3 numbers), read in the ground
+     * panel's plane and carried across the sheet as it lies flat. Needed
+     * when the limits differ along and across it.
+     */
+    readonly grain?: readonly number[];
+    /**
+     * The strain edge `a`–`b` (vertex indices) already carries as the
+     * sheet is read, from an earlier flexible fold; 0 when it carries
+     * none. Its rest length is its length now over `1 + strain`.
+     */
+    readonly strainOf?: (a: number, b: number) => number;
+    /** The largest change of a driven angle in one step, radians. Default 2°. */
+    readonly maxStep?: number;
+    /** Whether the sheet at `positions` (model units, 3 per vertex) may not be reached (`PanelContact.step`). */
+    readonly blocked?: (positions: Float64Array) => boolean;
+    /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
+    readonly blockedMark?: () => () => void;
+    /** Let panels that meet slip along each other rather than stop there (`SlipContact`); `blocked` still refuses a step through. A thick sheet's plate extent `[lo, hi]` keeps its plates apart. */
+    readonly slip?: boolean | readonly [number, number];
 }
 
 /**

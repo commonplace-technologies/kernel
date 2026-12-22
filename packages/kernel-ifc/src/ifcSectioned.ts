@@ -32,6 +32,7 @@ import type { IfcProfiles, P2 } from './ifcProfile';
 import { sideSurface } from './ifcSolids';
 import { CENTRAL_DIFFERENCE_STEP, RESOLUTION_REL, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** One section: its distance along, its basis in the directrix's frame, its offset, its loops' points. */
 interface Section {
@@ -208,7 +209,7 @@ function sectionLoops(g: IfcModel, profiles: IfcProfiles, shape: StepEntity, sol
                 const s = slopes[i];
                 if (!Number.isFinite(w) || !Number.isFinite(s) || !(Math.abs(s) < Math.PI / 2 || !level)) throw new IfcUnsupported(shape.type, sentences(say('ifc-why.width-slope-not-number')));
                 const [px, py] = out[out.length - 1];
-                out.push(level ? [px + w, py + w * Math.tan(s)] : [px + w * Math.cos(s), py + w * Math.sin(s)]);
+                out.push(level ? [px + w, py + w * libm.tan(s)] : [px + w * libm.cos(s), py + w * libm.sin(s)]);
             });
             return [out];
         }

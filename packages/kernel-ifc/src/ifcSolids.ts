@@ -15,6 +15,7 @@ import { bezElevated, bezSamples } from './ifcSpline';
 import { ANGULAR_RESOLUTION, RESOLUTION_REL, UNIT_ZERO, say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { hypot2, hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { triangulateRings } from '@commonplace-technologies/kernel/step-support';
+import { libm } from '@commonplace-technologies/kernel/step-support';
 
 /** Most points one item may hold: a guard against a file that names one point a billion times. */
 const MAX_ITEM_POINTS = 2_000_000;
@@ -40,7 +41,7 @@ function samplePiece(loop: Loop2, i: number): [number, number][] {
     const { c, r, a0, sweep } = s.arc;
     const k = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 12)));
     const out: [number, number][] = [s.p];
-    for (let j = 1; j < k; j++) { const a = a0 + (sweep * j) / k; out.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]); }
+    for (let j = 1; j < k; j++) { const a = a0 + (sweep * j) / k; out.push([c[0] + r * libm.cos(a), c[1] + r * libm.sin(a)]); }
     return out;
 }
 
@@ -577,7 +578,7 @@ export function revolutionShell(profile: Profile2, origin: V3, axis: V3, angle: 
         const c = [origin[0] + t * d[0], origin[1] + t * d[1], 0];
         const r = [p[0] - c[0], p[1] - c[1], 0];
         const q = cross(d, r);
-        return apply(m, [c[0] + Math.cos(phi) * r[0] + Math.sin(phi) * q[0], c[1] + Math.cos(phi) * r[1] + Math.sin(phi) * q[1], Math.sin(phi) * q[2]]);
+        return apply(m, [c[0] + libm.cos(phi) * r[0] + libm.sin(phi) * q[0], c[1] + libm.cos(phi) * r[1] + libm.sin(phi) * q[1], libm.sin(phi) * q[2]]);
     };
     /** The circle a profile point sweeps, turning positively about `normal`, or about its opposite (`against`). */
     const circleOf = (p: readonly number[], against: boolean): ImportShellArc => {

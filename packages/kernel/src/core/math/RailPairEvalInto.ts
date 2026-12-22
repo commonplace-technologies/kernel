@@ -14,6 +14,7 @@ import { Vector3 } from './linear';
 import { railDerivative, type RailCurveValue, type RailPairValue } from './RailPairEval';
 import { pointOnRationalBezierInto } from './RationalBezierMath';
 import type { SurfaceEval } from './CurveSurfaceSolve';
+import * as libm from './fdlibm';
 
 /** A rail read here: an arc, an ellipse, a segment or a rational cubic Bézier. */
 type ClosedFormRail = Extract<RailCurveValue, { type: 'arc' | 'ellipse' | 'segment' | 'rational-bezier-cubic' }>;
@@ -35,14 +36,14 @@ function railPointInto(c: ClosedFormRail, u: number, out: Vector3): Vector3 {
     if (c.type === 'arc') {
         const angle = c.startAngle + u * c.sweepAngle;
         return out.set(0, 0, 0)
-            .addScaledVector(c.refAxis, Math.cos(angle))
-            .addScaledVector(BINORMAL.crossVectors(c.normal, c.refAxis), Math.sin(angle))
+            .addScaledVector(c.refAxis, libm.cos(angle))
+            .addScaledVector(BINORMAL.crossVectors(c.normal, c.refAxis), libm.sin(angle))
             .multiplyScalar(c.radius)
             .add(c.center);
     }
     if (c.type === 'ellipse') {
         const th = c.startAngle + u * c.sweepAngle;
-        return out.copy(c.center).addScaledVector(c.axisU, Math.cos(th)).addScaledVector(c.axisV, Math.sin(th));
+        return out.copy(c.center).addScaledVector(c.axisU, libm.cos(th)).addScaledVector(c.axisV, libm.sin(th));
     }
     if (c.type === 'rational-bezier-cubic') return pointOnRationalBezierInto(c, u, out);
     return out.lerpVectors(c.a, c.b, u);
@@ -53,13 +54,13 @@ function railDerivativeInto(c: ClosedFormRail, u: number, out: Vector3): Vector3
     if (c.type === 'arc') {
         const angle = c.startAngle + u * c.sweepAngle;
         return out.set(0, 0, 0)
-            .addScaledVector(c.refAxis, -Math.sin(angle))
-            .addScaledVector(BINORMAL.crossVectors(c.normal, c.refAxis), Math.cos(angle))
+            .addScaledVector(c.refAxis, -libm.sin(angle))
+            .addScaledVector(BINORMAL.crossVectors(c.normal, c.refAxis), libm.cos(angle))
             .multiplyScalar(c.radius * c.sweepAngle);
     }
     if (c.type === 'ellipse') {
         const th = c.startAngle + u * c.sweepAngle;
-        return out.set(0, 0, 0).addScaledVector(c.axisU, -Math.sin(th)).addScaledVector(c.axisV, Math.cos(th)).multiplyScalar(c.sweepAngle);
+        return out.set(0, 0, 0).addScaledVector(c.axisU, -libm.sin(th)).addScaledVector(c.axisV, libm.cos(th)).multiplyScalar(c.sweepAngle);
     }
     if (c.type === 'rational-bezier-cubic') return out.copy(railDerivative(c, u));
     return out.subVectors(c.b, c.a);

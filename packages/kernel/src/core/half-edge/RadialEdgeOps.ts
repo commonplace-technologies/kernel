@@ -60,7 +60,7 @@ import { outgoingEdgeDirection } from './FanGeometry';
 import { linkEdgePairAtVertex, resortFan, resortVertexRingByScan } from './VertexFanSort';
 import { rejoinWireEnds } from './CarriedWireEnds';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
-import { linkNext } from './LinkSplice';
+import { linkNext } from './LinkSplice'; import * as libm from '../math/fdlibm';
 
 /**
  * Why {@link addEdgeUse} or a ring insertion was refused. Since ADR-110
@@ -1956,7 +1956,7 @@ export function joinOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge,
 /** The angle of `p` about `c` in the frame `(u, v)`. */
 function angleIn(c: Vector3, u: Vector3, v: Vector3, p: Vector3): number {
     const d = p.clone().sub(c);
-    return Math.atan2(d.dot(v), d.dot(u));
+    return libm.atan2(d.dot(v), d.dot(u));
 }
 
 /**
@@ -1999,7 +1999,7 @@ function joinArcOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, tol
     if (hi2 - lo2 > hi - lo) { lo = lo2; hi = hi2; }
     if (!((hi - lo) * R > tol)) return null;
     const full = (hi - lo) >= 2 * Math.PI - eps;
-    const at = (θ: number): Vector3 => c.clone().addScaledVector(u, R * Math.cos(θ)).addScaledVector(v, R * Math.sin(θ));
+    const at = (θ: number): Vector3 => c.clone().addScaledVector(u, R * libm.cos(θ)).addScaledVector(v, R * libm.sin(θ));
     const made: Vertex[] = [];
     // The pieces of one half's edge (each a half running the way it runs).
     const pieces = new Map<HalfEdge, HalfEdge[]>([[target, [target]], [use, [use]]]);

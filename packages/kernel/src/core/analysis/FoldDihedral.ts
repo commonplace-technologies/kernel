@@ -8,6 +8,7 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { tessellateHalfEdge } from '../half-edge/EdgeTessellation';
+import * as libm from '../math/fdlibm';
 
 /**
  * The dihedral angle at `h` of `mate` relative to `h`'s face, degrees, read
@@ -34,7 +35,7 @@ export function foldDegreesAt(mesh: HalfEdgeMesh, h: HalfEdge, mate: Face, devia
     const nIn = normalNear(mesh, mate, mid);
     if (!nOut || !nIn) return null;
     const c = new Vector3().crossVectors(nOut, nIn);
-    return (Math.atan2(axis.dot(c), nOut.dot(nIn)) * 180) / Math.PI;
+    return (libm.atan2(axis.dot(c), nOut.dot(nIn)) * 180) / Math.PI;
 }
 
 function normalNear(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 | null {

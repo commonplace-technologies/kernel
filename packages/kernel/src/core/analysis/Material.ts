@@ -19,6 +19,7 @@
 import type { SheetStock } from './SheetStock';
 import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type Said } from '../messages/say';
+import * as libm from '../math/fdlibm';
 
 type LibraryCode = 'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields' | 'not-a-library' | 'duplicate-id';
 
@@ -208,7 +209,7 @@ export function strainLimitAtRadians(m: MaterialSpec, angle: number | null): Str
     if (m.direction === 'none' || angle === null) {
         return { tension: Math.min(along.tension, across.tension), compression: Math.min(along.compression, across.compression) };
     }
-    const c = Math.cos(angle);
+    const c = libm.cos(angle);
     const c2 = c * c;
     return {
         tension: along.tension * c2 + across.tension * (1 - c2),
@@ -239,7 +240,7 @@ export function bendRadiusAtRadians(m: MaterialSpec, angle: number | null): numb
     if (!m.bend) return 0;
     const { axisAlong, axisAcross } = m.bend;
     if (m.direction === 'none' || angle === null) return Math.max(axisAlong, axisAcross);
-    const c = Math.cos(angle);
+    const c = libm.cos(angle);
     const c2 = c * c;
     return axisAlong * c2 + axisAcross * (1 - c2);
 }

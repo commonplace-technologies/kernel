@@ -34,6 +34,7 @@ import {
     type SyncPlan,
 } from './ArrangementSync';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 
 /**
  * ADR-080 Phase 3, step 2 — the plan for a sync on a plane entangled with
@@ -423,7 +424,7 @@ function planMixedRing(
         if (!f || f.curve) return null;
         const p0 = ctx.arr.vertexPosition(d.forward ? f.a : f.b);
         const p1 = ctx.arr.vertexPosition(d.forward ? f.b : f.a);
-        return p0 && p1 ? Math.atan2(p1.y - p0.y, p1.x - p0.x) : null;
+        return p0 && p1 ? libm.atan2(p1.y - p0.y, p1.x - p0.x) : null;
     };
     const fresh = iRing.map((d) => oldHalf(d) === null);
     const n = iRing.length;
@@ -447,7 +448,7 @@ function planMixedRing(
             if (!fresh[k]) continue;
             const theta = angleOf(iRing[k]);
             if (theta === null) return null;
-            const t = frame.u.clone().multiplyScalar(Math.cos(theta)).addScaledVector(frame.v, Math.sin(theta));
+            const t = frame.u.clone().multiplyScalar(libm.cos(theta)).addScaledVector(frame.v, libm.sin(theta));
             for (let j = 0; j < ring.length; j++) {
                 const y = ring[(j + 1) % ring.length];
                 if (!y.face) continue;
@@ -561,7 +562,7 @@ function planMixedRing(
                     const dir = new Vector3();
                     for (const h of b) dir.add(h.vertex.position.clone().sub(w.position).normalize());
                     const pd = { x: dir.dot(frame.u), y: dir.dot(frame.v) };
-                    if (hypot2(pd.x, pd.y) > RING_DIRECTION_IN_PLANE_REL * Math.max(1, dir.length())) theta = Math.atan2(pd.y, pd.x);
+                    if (hypot2(pd.x, pd.y) > RING_DIRECTION_IN_PLANE_REL * Math.max(1, dir.length())) theta = libm.atan2(pd.y, pd.x);
                 }
                 if (theta === null) {
                     // Wires square to the plane lie in no opening of it
@@ -706,11 +707,11 @@ function placeLoneMember(
         for (let k = 1; k <= n; k++) { const j = (i + k) % n; if (!isDetachedWire(ring[j])) return j; }
         return i;
     };
-    const t = frame.u.clone().multiplyScalar(Math.cos(theta)).addScaledVector(frame.v, Math.sin(theta));
+    const t = frame.u.clone().multiplyScalar(libm.cos(theta)).addScaledVector(frame.v, libm.sin(theta));
     const out = (h: HalfEdge) => h.vertex.position.clone().sub(w.position).normalize();
     const ccwAbout = (from: Vector3, to: Vector3, nn: Vector3): number => {
         const u = from.clone().addScaledVector(nn, -from.dot(nn)).normalize();
-        const a = Math.atan2(to.dot(new Vector3().crossVectors(nn, u)), to.dot(u));
+        const a = libm.atan2(to.dot(new Vector3().crossVectors(nn, u)), to.dot(u));
         return a < 0 ? a + 2 * Math.PI : a;
     };
     const eps = TOLERANCES.sinThetaDegeneracy;
@@ -818,7 +819,7 @@ function closedFanRing(
     for (const d of iRing) {
         const theta = angleOf(d);
         if (theta === null) return null;
-        dirs.push(frame.u.clone().multiplyScalar(Math.cos(theta)).addScaledVector(frame.v, Math.sin(theta)));
+        dirs.push(frame.u.clone().multiplyScalar(libm.cos(theta)).addScaledVector(frame.v, libm.sin(theta)));
     }
     const out = (h: HalfEdge) => h.vertex.position.clone().sub(w.position).normalize();
     for (let k = 0; k < offPlane.length; k++) {

@@ -44,6 +44,7 @@ import { Matrix4 } from '../math/linear';
 import { hypot2, hypot3 } from '../math/hypot';
 import { SHEET_THICKNESS_SPREAD } from '../math/tolerances/sheetReading';
 import type { SheetReading } from './SheetReading';
+import * as libm from '../math/fdlibm';
 import type { Pattern, Point2 } from './Unfolding';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 
@@ -176,7 +177,7 @@ export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading): SheetF
         const towards = (from: V, to: V) => { const g = unit(cross(b.axis, from)); return dot(g, to) > 0 ? g : scale(g, -1); };
         a.tangent = towards(a.radial, c.radial);
         c.tangent = towards(c.radial, a.radial);
-        const theta = Math.acos(Math.min(1, Math.max(-1, dot(a.radial, c.radial))));
+        const theta = libm.acos(Math.min(1, Math.max(-1, dot(a.radial, c.radial))));
         bends.push({ sides: [a, c], axis: b.axis, radius: b.radius, reach: (theta * (b.radius + dinKFactor(b.radius, t) * t)) / 2 });
     }
 

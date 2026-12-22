@@ -69,6 +69,7 @@ import {
     type TorsalDevelopment,
 } from './TorsalDevelopment';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 // ─── Constants ──────────────────────────────────────────────────
 
@@ -286,8 +287,8 @@ function arcBinormal(arc: ArcCurve): Vector3 {
 function evalArc(arc: ArcCurve, u: number): Vector3 {
     const a = arc.startAngle + u * arc.sweepAngle;
     return new Vector3()
-        .addScaledVector(arc.refAxis, Math.cos(a))
-        .addScaledVector(arcBinormal(arc), Math.sin(a))
+        .addScaledVector(arc.refAxis, libm.cos(a))
+        .addScaledVector(arcBinormal(arc), libm.sin(a))
         .multiplyScalar(arc.radius)
         .add(arc.center);
 }
@@ -296,8 +297,8 @@ function evalArc(arc: ArcCurve, u: number): Vector3 {
 function arcDerivative(arc: ArcCurve, u: number): Vector3 {
     const a = arc.startAngle + u * arc.sweepAngle;
     return new Vector3()
-        .addScaledVector(arc.refAxis, -Math.sin(a))
-        .addScaledVector(arcBinormal(arc), Math.cos(a))
+        .addScaledVector(arc.refAxis, -libm.sin(a))
+        .addScaledVector(arcBinormal(arc), libm.cos(a))
         .multiplyScalar(arc.radius * arc.sweepAngle);
 }
 
@@ -685,7 +686,7 @@ export function developPoint(dev: AnyDevelopment, u: number, v: number): Develop
     }
     const rho = dev.rhoA + v * (dev.rhoB - dev.rhoA);
     const phi = dev.phiRate * u;
-    return { x: rho * Math.cos(phi), y: rho * Math.sin(phi) };
+    return { x: rho * libm.cos(phi), y: rho * libm.sin(phi) };
 }
 
 /**
@@ -707,8 +708,8 @@ export function developedPartials(
     const rho = dev.rhoA + v * (dev.rhoB - dev.rhoA);
     const drho = dev.rhoB - dev.rhoA;
     const phi = dev.phiRate * u;
-    const c = Math.cos(phi);
-    const s = Math.sin(phi);
+    const c = libm.cos(phi);
+    const s = libm.sin(phi);
     return {
         du: { x: -rho * dev.phiRate * s, y: rho * dev.phiRate * c },
         dv: { x: drho * c, y: drho * s },
@@ -740,7 +741,7 @@ export function undevelopPoint(
     }
     const rho = hypot2(p.x, p.y);
     if (!(rho > relativeCoincidenceTolerance(dev.scale))) return { ok: false, reason: 'at-apex' };
-    let phi = Math.atan2(p.y, p.x);
+    let phi = libm.atan2(p.y, p.x);
     const phiNear = dev.phiRate * nearU;
     phi += TWO_PI * Math.round((phiNear - phi) / TWO_PI);
     return { ok: true, u: phi / dev.phiRate, v: (rho - dev.rhoA) / (dev.rhoB - dev.rhoA) };
@@ -761,8 +762,8 @@ export function canonicalU(dev: AnyDevelopment, u: number): number {
 
 /** Distance from `p` (polar `rho`, `phi`) to the ray from the origin at angle `psi`. */
 function distanceToRay(rho: number, phi: number, psi: number): number {
-    const along = rho * Math.cos(phi - psi);
-    return along >= 0 ? rho * Math.abs(Math.sin(phi - psi)) : rho;
+    const along = rho * libm.cos(phi - psi);
+    return along >= 0 ? rho * Math.abs(libm.sin(phi - psi)) : rho;
 }
 
 /**
@@ -825,7 +826,7 @@ export function checkDiscAdmissible(
     if (dev.closed) {
         // The disc's widest angular extent seen from the apex is
         // 2·asin(r/ρc); the band identifies angles `sector` apart.
-        const width = 2 * Math.asin(radius / rhoC);
+        const width = 2 * libm.asin(radius / rhoC);
         if (!(width < sector - margin / rhoC)) return wraps;
     } else {
         const phiC = uc * sector;

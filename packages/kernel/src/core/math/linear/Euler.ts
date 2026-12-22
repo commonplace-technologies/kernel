@@ -9,6 +9,7 @@ import { Quaternion } from './Quaternion';
 import { Matrix4 } from './Matrix4';
 import { clamp } from './scalar';
 import { warn } from './scalar';
+import * as libm from '../fdlibm';
 const _matrix = /*@__PURE__*/ new Matrix4();
 const _quaternion = /*@__PURE__*/ new Quaternion();
 /**
@@ -193,68 +194,68 @@ export class Euler {
         const m31 = te[2], m32 = te[6], m33 = te[10];
         switch (order) {
             case 'XYZ':
-                this._y = Math.asin(clamp(m13, -1, 1));
+                this._y = libm.asin(clamp(m13, -1, 1));
                 if (Math.abs(m13) < 0.9999999) {
-                    this._x = Math.atan2(-m23, m33);
-                    this._z = Math.atan2(-m12, m11);
+                    this._x = libm.atan2(-m23, m33);
+                    this._z = libm.atan2(-m12, m11);
                 }
                 else {
-                    this._x = Math.atan2(m32, m22);
+                    this._x = libm.atan2(m32, m22);
                     this._z = 0;
                 }
                 break;
             case 'YXZ':
-                this._x = Math.asin(-clamp(m23, -1, 1));
+                this._x = libm.asin(-clamp(m23, -1, 1));
                 if (Math.abs(m23) < 0.9999999) {
-                    this._y = Math.atan2(m13, m33);
-                    this._z = Math.atan2(m21, m22);
+                    this._y = libm.atan2(m13, m33);
+                    this._z = libm.atan2(m21, m22);
                 }
                 else {
-                    this._y = Math.atan2(-m31, m11);
+                    this._y = libm.atan2(-m31, m11);
                     this._z = 0;
                 }
                 break;
             case 'ZXY':
-                this._x = Math.asin(clamp(m32, -1, 1));
+                this._x = libm.asin(clamp(m32, -1, 1));
                 if (Math.abs(m32) < 0.9999999) {
-                    this._y = Math.atan2(-m31, m33);
-                    this._z = Math.atan2(-m12, m22);
+                    this._y = libm.atan2(-m31, m33);
+                    this._z = libm.atan2(-m12, m22);
                 }
                 else {
                     this._y = 0;
-                    this._z = Math.atan2(m21, m11);
+                    this._z = libm.atan2(m21, m11);
                 }
                 break;
             case 'ZYX':
-                this._y = Math.asin(-clamp(m31, -1, 1));
+                this._y = libm.asin(-clamp(m31, -1, 1));
                 if (Math.abs(m31) < 0.9999999) {
-                    this._x = Math.atan2(m32, m33);
-                    this._z = Math.atan2(m21, m11);
+                    this._x = libm.atan2(m32, m33);
+                    this._z = libm.atan2(m21, m11);
                 }
                 else {
                     this._x = 0;
-                    this._z = Math.atan2(-m12, m22);
+                    this._z = libm.atan2(-m12, m22);
                 }
                 break;
             case 'YZX':
-                this._z = Math.asin(clamp(m21, -1, 1));
+                this._z = libm.asin(clamp(m21, -1, 1));
                 if (Math.abs(m21) < 0.9999999) {
-                    this._x = Math.atan2(-m23, m22);
-                    this._y = Math.atan2(-m31, m11);
+                    this._x = libm.atan2(-m23, m22);
+                    this._y = libm.atan2(-m31, m11);
                 }
                 else {
                     this._x = 0;
-                    this._y = Math.atan2(m13, m33);
+                    this._y = libm.atan2(m13, m33);
                 }
                 break;
             case 'XZY':
-                this._z = Math.asin(-clamp(m12, -1, 1));
+                this._z = libm.asin(-clamp(m12, -1, 1));
                 if (Math.abs(m12) < 0.9999999) {
-                    this._x = Math.atan2(m32, m22);
-                    this._y = Math.atan2(m13, m11);
+                    this._x = libm.atan2(m32, m22);
+                    this._y = libm.atan2(m13, m11);
                 }
                 else {
-                    this._x = Math.atan2(-m23, m33);
+                    this._x = libm.atan2(-m23, m33);
                     this._y = 0;
                 }
                 break;

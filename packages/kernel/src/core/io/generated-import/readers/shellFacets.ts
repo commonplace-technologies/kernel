@@ -30,6 +30,7 @@ import { PARAM_RESOLUTION } from '../../../math/tolerances/basis';
 import { RENDER_DEVIATION_REL } from '../../../math/tolerances/halfEdge';
 import { IMPORT_WELD_REL, STEP_FALLBACK_NORMAL_STEP_REL, STEP_FALLBACK_SLIVER_REL } from '../../../math/tolerances/io';
 import { hypot2, hypot3 } from '../../../math/hypot';
+import * as libm from '../../../math/fdlibm';
 
 type Shell = Omit<ImportShell, 'fallback'>;
 type ShellFace = Shell['faces'][number];
@@ -64,7 +65,7 @@ function arcPoint(a: ImportShellArc, t: number): Vec3 {
     const th = a.startAngle + a.sweepAngle * t;
     const y = cross(a.normal, a.refAxis);
     const rb = a.minor ?? a.radius;
-    const c = Math.cos(th) * a.radius, s = Math.sin(th) * rb;
+    const c = libm.cos(th) * a.radius, s = libm.sin(th) * rb;
     return [a.center[0] + c * a.refAxis[0] + s * y[0], a.center[1] + c * a.refAxis[1] + s * y[1], a.center[2] + c * a.refAxis[2] + s * y[2]];
 }
 

@@ -39,6 +39,7 @@ import { ON_ONE_RULING_PARAM } from '../math/tolerances/halfEdge';
 import { Vector3 as V3 } from '../math/linear';
 import type { ArcCurve, EllipseCurve } from './EdgeCurve';
 import type { ImprintCurve } from './Imprint';
+import * as libm from '../math/fdlibm';
 
 const RAIL_KINDS: ReadonlySet<string> = new Set(['ruled', 'developable-bezier', 'host-patch', 'trimmed-rail']);
 
@@ -133,7 +134,7 @@ function coaxialArcUnder(f: Face, faces: ReadonlyMap<string, Face>, ic: ImprintC
     const rs = ic.start.clone().sub(center).addScaledVector(n, -(hs - he) / 2), re = ic.end.clone().sub(center).addScaledVector(n, (hs - he) / 2);
     if (Math.abs(rs.length() - a.radius) > band || Math.abs(re.length() - a.radius) > band) return null;
     const ref = rs.clone().normalize();
-    const sweep = Math.atan2(new V3().crossVectors(rs, re).dot(n), rs.dot(re));
+    const sweep = libm.atan2(new V3().crossVectors(rs, re).dot(n), rs.dot(re));
     const curve: ArcCurve = { type: 'arc', center, normal: n, radius: a.radius, startAngle: 0, sweepAngle: sweep, refAxis: ref };
     return { curve, start: ic.start.clone(), end: ic.end.clone() };
 }
@@ -180,13 +181,13 @@ function sectionUnder(f: Face, faces: ReadonlyMap<string, Face>, h: HalfEdge, ic
     const e1 = k.multiplyScalar(1 / kl), e2 = new V3().crossVectors(n, e1);
     const center = a.center.clone().addScaledVector(n, (plane.d - plane.n.dot(a.center)) / mn);
     const axisU = e1.clone().addScaledVector(n, -kl / mn).multiplyScalar(a.radius), axisV = e2.clone().multiplyScalar(a.radius);
-    const angle = (p: Vector3) => { const q = p.clone().sub(center); return Math.atan2(q.dot(e2), q.dot(e1)); };
+    const angle = (p: Vector3) => { const q = p.clone().sub(center); return libm.atan2(q.dot(e2), q.dot(e1)); };
     const t0 = angle(ic.start);
     let sweep = angle(ic.end) - t0;
     while (sweep > Math.PI) sweep -= 2 * Math.PI;
     while (sweep < -Math.PI) sweep += 2 * Math.PI;
     const curve: EllipseCurve = { type: 'ellipse', center, axisU, axisV, startAngle: t0, sweepAngle: sweep };
-    const at = (t: number) => { const th = t0 + t * sweep; return center.clone().addScaledVector(axisU, Math.cos(th)).addScaledVector(axisV, Math.sin(th)); };
+    const at = (t: number) => { const th = t0 + t * sweep; return center.clone().addScaledVector(axisU, libm.cos(th)).addScaledVector(axisV, libm.sin(th)); };
     // The ends on the ellipse, and the chord within the band of it.
     if (at(0).distanceTo(ic.start) > band || at(1).distanceTo(ic.end) > band) return null;
     if (at(0.5).distanceTo(ic.start.clone().add(ic.end).multiplyScalar(0.5)) > band) return null;

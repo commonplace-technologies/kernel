@@ -30,6 +30,7 @@ import {
 } from './RuledStripTrim';
 import { triangulateTrimmedByColumn } from './RuledStripColumnTrim';
 import { hypot2 } from './hypot';
+import * as libm from './fdlibm';
 
 /** `p→q` crossing the horizontal line `v = v0`, `v` exact, the rest
  * interpolated from the ends in a fixed order.
@@ -300,7 +301,7 @@ function traceLoops(segs: readonly Seg[]): UvPoint[][] | null {
                 for (const i of options) {
                     const o = segs[i];
                     const dout = [o.q[0] - o.p[0], o.q[1] - o.p[1]];
-                    const turn = Math.atan2(din[0] * dout[1] - din[1] * dout[0], din[0] * dout[0] + din[1] * dout[1]);
+                    const turn = libm.atan2(din[0] * dout[1] - din[1] * dout[0], din[0] * dout[0] + din[1] * dout[1]);
                     if (turn > bestTurn) { bestTurn = turn; best = i; }
                 }
             }

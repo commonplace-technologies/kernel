@@ -46,6 +46,7 @@ import { ANGULAR_RESOLUTION, APPROXIMATION_REL, RESOLUTION_REL } from '../math/t
 import { placedMesh } from '../kernelShapes';
 import type { Model } from '../Model';
 import type { Writable } from '../math/Writable';
+import * as libm from '../math/fdlibm';
 
 export type { ViewVec } from './ViewGeometry';
 
@@ -776,14 +777,14 @@ function exactCurve(
     const theta = line.points.map((p) => {
         const x = p[0] - cp[0], y = p[1] - cp[1];
         const cs = (x * pv[1] - y * pv[0]) / pdet, sn = (pu[0] * y - pu[1] * x) / pdet;
-        return Math.atan2(sn, cs);
+        return libm.atan2(sn, cs);
     });
     // Unwrap along the run.
     for (let i = 1; i < theta.length; i++) {
         while (theta[i] - theta[i - 1] > Math.PI) theta[i] -= 2 * Math.PI;
         while (theta[i] - theta[i - 1] < -Math.PI) theta[i] += 2 * Math.PI;
     }
-    const at = (th: number): PagePoint => [cp[0] + Math.cos(th) * pu[0] + Math.sin(th) * pv[0], cp[1] + Math.cos(th) * pu[1] + Math.sin(th) * pv[1]];
+    const at = (th: number): PagePoint => [cp[0] + libm.cos(th) * pu[0] + libm.sin(th) * pv[0], cp[1] + libm.cos(th) * pu[1] + libm.sin(th) * pv[1]];
     if (!fits((i) => at(theta[i]))) return plain;
     const startAngle = theta[0];
     let sweepAngle = theta[theta.length - 1] - theta[0];
