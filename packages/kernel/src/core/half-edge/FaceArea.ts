@@ -347,13 +347,10 @@ function edgeVectorArea(he: HalfEdge, o: Vector3, out: Vector3): void {
  * nodes of {@link edgeGaussNodes}, with their weights. A panel whose
  * weighted derivatives do not sum to its chord (`EDGE_PANEL_CLOSURE_REL`
  * of its length) steps over a stretch of the curve its nodes do not see,
- * and is halved until they do: an intersection curve whose chart holds a
- * corner rounded far inside one span (a skin's rail and end ruling all but
- * lying in a box's side, the box turned a hair: the section turns through
- * a right angle within 3e-4 of a span half a unit long) was read as its
- * two legs alone, and each face beside it gained its own share of the
- * missed corner (a fuzz hunt find, December 2026: the box's volume 0.18%
- * high).
+ * and is halved until they do: a chart span holding a corner rounded far
+ * inside it (a section turning a right angle within 3e-4 of a half-unit
+ * span) was read as its two legs, and each face beside it gained its own
+ * share of the missed corner (a fuzz hunt find, December 2026: 0.18%).
  */
 function edgeGaussSamples(he: HalfEdge): { p: Vector3[]; d: Vector3[]; weights: number[] } {
     const { params } = edgeGaussNodes(he);
