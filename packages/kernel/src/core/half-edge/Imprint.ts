@@ -1337,7 +1337,7 @@ function moveSeamOffCurves(
     const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * host.scale);
     const paths = curvePathsOnBand(mesh, host, curves, tol);
     if (paths.length === 0) return null;
-    const out = relocateClosedBandSeam(mesh, face, { extraPaths: paths });
+    const out = relocateClosedBandSeam(mesh, face, { extraPaths: paths, wiresFirst: true }); // clear of the wall's wires too, where a ruling allows
     if (out.status !== 'relocated') return null;
     return { restore: out.restore, loop: loopKey(mesh, face) };
 }
