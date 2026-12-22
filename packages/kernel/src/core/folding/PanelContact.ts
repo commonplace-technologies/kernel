@@ -461,7 +461,8 @@ export class PanelContact {
         const out = new Set<string>();
         for (const b of [...met.bodies].sort((x, y) => x - y)) {
             const n = sheet.panelIds.length;
-            if (b < n) out.add(sheet.panelIds[b]);
+            const panel = plates ? plates.panelOf[b] : b;
+            if (panel >= 0) out.add(sheet.panelIds[panel]);
             else {
                 const crease = plates ? sheet.creases[plates.bands[b - n]] : undefined;
                 if (crease) { out.add(sheet.panelIds[crease.out]); out.add(sheet.panelIds[crease.in]); }
@@ -678,9 +679,20 @@ export class PanelContact {
         const ta = this.now[a], tb = this.now[b];
         const pa = this.last?.[a], pb = this.last?.[b];
         const { gap, rest, snap } = this;
+        // Triangles whose boxes (over the step, when swept) are further
+        // apart than any of the check's distances neither cross, go
+        // through nor rest on each other: only those near are tested.
+        const margin = Math.max(gap, rest, snap);
+        const boxesB = triangleBoxes(tb, swept ? pb! : null, TRI_BOXES_B);
+        const boxA = TRI_BOX_A;
         for (let i = 0; i < ta.length; i += 9) {
             const A1 = ta.subarray(i, i + 9);
+            triangleBox(ta, swept ? pa! : null, i, boxA, 0);
             for (let j = 0; j < tb.length; j += 9) {
+                const o = (j / 9) * 6;
+                if (boxA[0] > boxesB[o + 3] + margin || boxesB[o] > boxA[3] + margin
+                    || boxA[1] > boxesB[o + 4] + margin || boxesB[o + 1] > boxA[4] + margin
+                    || boxA[2] > boxesB[o + 5] + margin || boxesB[o + 2] > boxA[5] + margin) continue;
                 const B1 = tb.subarray(j, j + 9);
                 if (trianglesCross(A1, B1, gap, rest, snap)) return true;
                 if (!swept) continue;
@@ -714,6 +726,35 @@ export class PanelContact {
 }
 
 const SWEPT_SCRATCH = new Float64Array(6);
+const TRI_BOX_A = new Float64Array(6);
+let TRI_BOXES_B = new Float64Array(0);
+
+/** The box of the triangle at `i` of `now` (9 numbers each), with where it was in `last` too when given, written to `out` at `o`. */
+function triangleBox(now: Float64Array, last: Float64Array | null, i: number, out: Float64Array, o: number): void {
+    for (let d = 0; d < 3; d++) {
+        let lo = Infinity, hi = -Infinity;
+        for (let c = 0; c < 9; c += 3) {
+            const v = now[i + c + d];
+            if (v < lo) lo = v;
+            if (v > hi) hi = v;
+            if (last) {
+                const w = last[i + c + d];
+                if (w < lo) lo = w;
+                if (w > hi) hi = w;
+            }
+        }
+        out[o + d] = lo;
+        out[o + 3 + d] = hi;
+    }
+}
+
+/** {@link triangleBox} for every triangle of `now`, 6 numbers each, in a scratch array grown as needed. */
+function triangleBoxes(now: Float64Array, last: Float64Array | null, scratch: Float64Array): Float64Array {
+    const count = now.length / 9;
+    if (scratch.length < count * 6) scratch = TRI_BOXES_B = new Float64Array(count * 6);
+    for (let t = 0; t < count; t++) triangleBox(now, last, t * 9, scratch, t * 6);
+    return scratch;
+}
 
 /** Bodies, and model faces by obstacle, that met ({@link PanelContact.touchingFaceIds}). */
 class Met {

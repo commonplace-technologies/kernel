@@ -44,12 +44,21 @@ export interface PlateBodies {
     readonly count: number;
     /** The crease each band is the bend of, by band (body `n + i` is band `i`). */
     readonly bands: readonly number[];
+    /** The panel each body is or is the face of; −1 for a band. */
+    readonly panelOf: readonly number[];
     /** Body pairs to test, 2 per pair. */
     readonly pairs: Uint32Array;
     /** Whether each pair shares a vertex of the sheet. */
     readonly cornered: Uint8Array;
     /** Numbers per body: 9 per triangle. */
     readonly sizes: readonly number[];
+    /**
+     * How far each panel's plate reaches from its faces along its normal,
+     * as last placed: 2 per panel, behind (≤ 0) and in front (≥ 0). A
+     * side its hinge trims cut away all of reaches less than the plate's
+     * thickness there.
+     */
+    readonly reach: Float64Array;
     /** Each body's triangles with the sheet at `positions`, into `out` (sized by {@link sizes}). */
     place(positions: Float64Array, out: Float64Array[]): void;
     /**
@@ -89,6 +98,69 @@ function drawIn(ring: Vec3[], normal: Vec3, by: readonly number[]): Vec3[] {
     return r;
 }
 
+/**
+ * {@link drawIn} on a convex outline, kept inside what is left of the
+ * panel: where the edges drawn in pass each other (a small panel trimmed
+ * deep, a thick plate), the drawn ring would turn inside out. Each corner
+ * is then moved to the nearest point of the panel cut back by every
+ * drawn-in edge (Sutherland–Hodgman clipping); and where nothing is left,
+ * the ring closes to the last point left as the edges draw in, at the
+ * part `scale` of the depth where that happens.
+ */
+function drawInClipped(ring: Vec3[], normal: Vec3, by: readonly number[]): { ring: Vec3[]; scale: number } {
+    const drawn = drawIn(ring, normal, by);
+    const n = ring.length;
+    if (!by.some((b) => b > 0)) return { ring: drawn, scale: 1 };
+    const inward = ring.map((P, e) => cross(normal, unit(sub(ring[(e + 1) % n], P))));
+    // Convex only (each corner turns the same way); else as drawn.
+    for (let e = 0; e < n; e++) if (dot(cross(sub(ring[(e + 1) % n], ring[e]), sub(ring[(e + 2) % n], ring[(e + 1) % n])), normal) < 0) return { ring: drawn, scale: 1 };
+    const slack = (x: Vec3, e: number, f: number) => dot(sub(x, ring[e]), inward[e]) - f * Math.max(0, by[e]);
+    const size = Math.max(...ring.map((p) => hypot3(...sub(p, ring[0]))));
+    const eps = FOLD_FLAT_ANGLE * size;
+    if (drawn.every((x) => ring.every((_, e) => slack(x, e, 1) >= -eps))) return { ring: drawn, scale: 1 };
+    const cut = (f: number): Vec3[] => {
+        let poly: Vec3[] = ring.map((p) => [...p] as Vec3);
+        for (let e = 0; e < n && poly.length; e++) {
+            const next: Vec3[] = [];
+            for (let i = 0; i < poly.length; i++) {
+                const A = poly[i], B = poly[(i + 1) % poly.length];
+                const a = slack(A, e, f), b = slack(B, e, f);
+                if (a >= 0) next.push(A);
+                if ((a >= 0) !== (b >= 0)) next.push(add(A, sub(B, A), a / (a - b)));
+            }
+            poly = next;
+        }
+        return poly;
+    };
+    let left = cut(1), scale = 1;
+    if (left.length < 3) {
+        // Nothing left at this depth: the deepest part of it where something is.
+        let lo = 0, hi = 1;
+        for (let i = 0; i < CLIP_BISECTIONS; i++) { const mid = (lo + hi) / 2; if (cut(mid).length >= 3) lo = mid; else hi = mid; }
+        scale = lo;
+        left = cut(lo);
+    }
+    const toward = scale < 1 ? drawIn(ring, normal, by.map((b) => b * scale)) : drawn;
+    return { ring: toward.map((x) => nearestOn(left, x)), scale };
+}
+
+/** Bisections for the depth a clipped ring closes at: a part of the plate's depth to 2⁻³⁰. A count, not a tolerance. */
+const CLIP_BISECTIONS = 30;
+
+/** The nearest point to `x` of the convex polygon `poly` (its boundary, or `x` when inside: `x` is outside here). */
+function nearestOn(poly: Vec3[], x: Vec3): Vec3 {
+    let best = poly[0], d = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+        const A = poly[i], B = poly[(i + 1) % poly.length];
+        const AB = sub(B, A), l = dot(AB, AB);
+        const t = l > 0 ? Math.min(1, Math.max(0, dot(sub(x, A), AB) / l)) : 0;
+        const P = add(A, AB, t);
+        const dd = hypot3(...sub(P, x));
+        if (dd < d) { d = dd; best = P; }
+    }
+    return best;
+}
+
 /** Where the line through `a` along `u` meets the line through `b` along `v` (both unit); `null` when they are parallel. */
 function meet(a: Vec3, u: Vec3, b: Vec3, v: Vec3): Vec3 | null {
     const n = cross(u, v);
@@ -112,7 +184,8 @@ export function plateBodies(given: FoldSheet, material: SheetMaterial): PlateBod
     const n = sheet.panelIds.length;
     const bends = sheet.creases.map((_, k) => k).filter((k) => creaseJoint(sheet, material, k).joint === 'bend');
     const bandOf = new Map(bends.map((k, i) => [k, n + i]));
-    const count = n + bends.length;
+    // Each panel's face, for the pairs that meet only at a vertex (below): body `n + bands + p`.
+    const faceBase = n + bends.length;
 
     // Each panel's skin triangles, from its outline at rest (a fold keeps its shape).
     const skin = sheet.panelVertices.map((loop, p) => {
@@ -132,10 +205,6 @@ export function plateBodies(given: FoldSheet, material: SheetMaterial): PlateBod
     sheet.creases.forEach((c, k) => { creaseAt.set(`${c.start}:${c.end}`, k); creaseAt.set(`${c.end}:${c.start}`, k); });
     const edgeCrease = sheet.panelVertices.map((loop) => loop.map((a, e) => creaseAt.get(`${a}:${loop[(e + 1) % loop.length]}`) ?? -1));
     const ringEdges = (p: number) => sheet.panelVertices[p].length + sheet.panelHoles[p].reduce((s, h) => s + h.length, 0);
-    const sizes = [
-        ...sheet.panelIds.map((_, p) => 9 * (2 * skin[p].length / 3 + 4 * ringEdges(p))),
-        ...bends.map(() => 9 * 8 * BAND_SEGMENTS),
-    ];
 
     // Which pairs: not across a bend, not a band and its own plates.
     const vertsOf: Set<number>[] = [
@@ -148,20 +217,52 @@ export function plateBodies(given: FoldSheet, material: SheetMaterial): PlateBod
         const b = bandOf.get(k)!;
         for (const [x, y] of [[out, inn], [out, b], [inn, b]]) skip.add(`${Math.min(x, y)},${Math.max(x, y)}`);
     }
+    // Two plates that meet only at a vertex are tested as their faces: their
+    // corners there overlap as soon as the vertex folds (nothing trims them),
+    // and a thick sheet is relieved round its vertices, so only the faces
+    // passing through each other is paper through paper there.
+    const joined = new Set(sheet.creases.map((c) => `${Math.min(c.out, c.in)},${Math.max(c.out, c.in)}`));
     const pairs: number[] = [];
     const cornered: number[] = [];
-    for (let a = 0; a < count; a++) for (let b = a + 1; b < count; b++) {
+    // The body that is panel p's faces, for each panel that has one.
+    const faces: number[] = [];
+    const faceOf = new Map<number, number>();
+    const face = (p: number) => {
+        let f = faceOf.get(p);
+        if (f === undefined) { f = faceBase + faces.length; faceOf.set(p, f); faces.push(p); }
+        return f;
+    };
+    for (let a = 0; a < faceBase; a++) for (let b = a + 1; b < faceBase; b++) {
         if (skip.has(`${a},${b}`)) continue;
-        pairs.push(a, b);
-        cornered.push([...vertsOf[b]].some((v) => vertsOf[a].has(v)) ? 1 : 0);
+        const touch = [...vertsOf[b]].some((v) => vertsOf[a].has(v));
+        if (touch && b < n && !joined.has(`${a},${b}`)) pairs.push(face(a), face(b));
+        else pairs.push(a, b);
+        cornered.push(touch ? 1 : 0);
     }
+    const count = faceBase + faces.length;
+    const sizes = [
+        ...sheet.panelIds.map((_, p) => 9 * (2 * skin[p].length / 3 + 4 * ringEdges(p))),
+        ...bends.map(() => 9 * 8 * BAND_SEGMENTS),
+        ...faces.map((p) => 3 * skin[p].length),
+    ];
+    // Until placed, each plate whole.
+    const reach = new Float64Array(2 * n);
+    rest.panels.forEach((pp, p) => { reach[2 * p] = pp.lo; reach[2 * p + 1] = pp.hi; });
 
     let slabs: (Slab | null)[] = sheet.panelIds.map(() => null);
     const place = (given: Float64Array, out: Float64Array[]) => {
         const positions = dense.expand(given);
         const plate = sheetPlate(sheet, positions, material);
         if (!plate.ok) { for (const o of out) o.fill(0); slabs = slabs.map(() => null); return; }
-        plate.panels.forEach((pp, p) => writePanel(pp, edgeCrease[p], skin[p], sheet.panelHoles[p].length, out[p]));
+        plate.panels.forEach((pp, p) => {
+            const [lo, hi] = writePanel(pp, edgeCrease[p], skin[p], sheet.panelHoles[p].length, out[p]);
+            reach[2 * p] = lo;
+            reach[2 * p + 1] = hi;
+        });
+        faces.forEach((p, i) => {
+            const ring = [...sheet.panelVertices[p], ...sheet.panelHoles[p].flat()];
+            skin[p].forEach((k, j) => out[faceBase + i].set(positions.subarray(ring[k] * 3, ring[k] * 3 + 3), j * 3));
+        });
         slabs = plate.panels.map((pp, p) => slabOf(pp, skin[p]));
         const bands = new Map(plate.bands.map((b) => [b.crease, b]));
         for (const k of bends) {
@@ -175,7 +276,8 @@ export function plateBodies(given: FoldSheet, material: SheetMaterial): PlateBod
         const A = slabs[a], B = slabs[b];
         return !!A && !!B && slabsOverlap(A, B, gap, sheet.scale);
     };
-    return { count, bands: bends, pairs: Uint32Array.from(pairs), cornered: Uint8Array.from(cornered), sizes, place, stacked };
+    const panelOf = [...sheet.panelIds.map((_, p) => p), ...bends.map(() => -1), ...faces];
+    return { count, bands: bends, panelOf, pairs: Uint32Array.from(pairs), cornered: Uint8Array.from(cornered), sizes, reach, place, stacked };
 }
 
 /**
@@ -271,7 +373,7 @@ function clipConvex(subject: readonly [number, number][], clip: readonly [number
 }
 
 /** A plate's triangles into `out`: skins at its two depths, walls between its three rings. */
-function writePanel(pp: PlatePanel, edgeCrease: readonly number[], skin: Uint32Array, holeCount: number, out: Float64Array): void {
+function writePanel(pp: PlatePanel, edgeCrease: readonly number[], skin: Uint32Array, holeCount: number, out: Float64Array): [number, number] {
     const outline = loopCorners(pp);
     const holes: Vec3[][] = pp.holes.map((h) => {
         const r: Vec3[] = [];
@@ -281,7 +383,8 @@ function writePanel(pp: PlatePanel, edgeCrease: readonly number[], skin: Uint32A
     const nrm = pp.normal;
     // At depth `level` along the normal, a trim at crease k draws its edge in by
     // level·(m·n)/(−m·into), where it is positive (the inside side).
-    const ringAt = (level: number): Vec3[] => {
+    const reach: [number, number] = [pp.lo, pp.hi];
+    const ringAt = (level: number, side: 0 | 1): Vec3[] => {
         const by = edgeCrease.map((k, e) => {
             let most = 0;
             for (const tr of pp.trims) {
@@ -294,10 +397,11 @@ function writePanel(pp: PlatePanel, edgeCrease: readonly number[], skin: Uint32A
             }
             return most;
         });
-        const drawn = drawIn(outline, nrm, by);
-        return [...drawn, ...holes.flat()].map((p) => add(p, nrm, level));
+        const drawn = drawInClipped(outline, nrm, by);
+        if (level !== 0) reach[side] = level * drawn.scale;
+        return [...drawn.ring.map((p) => add(p, nrm, level * drawn.scale)), ...holes.flat().map((p) => add(p, nrm, level))];
     };
-    const rings = [ringAt(pp.lo), ringAt(0), ringAt(pp.hi)];
+    const rings = [ringAt(pp.lo, 0), ringAt(0, 0), ringAt(pp.hi, 1)];
     let o = 0;
     const put = (a: Vec3, b: Vec3, c: Vec3) => {
         out.set(a, o); out.set(b, o + 3); out.set(c, o + 6);
@@ -321,6 +425,7 @@ function writePanel(pp: PlatePanel, edgeCrease: readonly number[], skin: Uint32A
             }
         }
     }
+    return reach;
 }
 
 /**
