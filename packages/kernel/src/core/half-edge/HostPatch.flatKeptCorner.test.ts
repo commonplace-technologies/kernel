@@ -1,5 +1,5 @@
 /**
- * Nightly Modeler tool soak, seed 27 (2026-12-22): a flat face drawn
+ * A host's nightly tool soak, seed 27 (2026-12-22): a flat face drawn
  * from its corners kept its last drawing after an edit seated one of its
  * half-edges on a new vertex where the old one stood. The kept drawing
  * named the old vertex as that corner, and the self-check (`sameDrawing`)
