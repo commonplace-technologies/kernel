@@ -4,6 +4,7 @@ import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
 import { MeshHistory } from '../../commands/MeshHistory';
 import { SnapshotCommand } from '../../commands/MeshCommands';
+import { medianMs } from '../PerfBaseline.testutil';
 
 // ---------------------------------------------------------------------------
 // Limitation 1: MeshHistory full-state snapshots — memory scaling
@@ -92,15 +93,21 @@ describe('regression: MeshHistory full-state snapshot memory scales linearly', (
         // is the runtime cost prohibitive? If the round-trip stays
         // sub-50 ms at 1k vertices, the limitation is a memory note,
         // not a latency note.
+        //
+        // The reading is the median of five round trips after one
+        // untimed warm-up (medianMs). A single cold round trip also
+        // timed the JIT's first compile of toJSON/fromJSON and any
+        // pause from a busy CI machine, and read 50.6 ms and 54.7 ms
+        // on runs whose changes never touched this code.
         const mesh = buildFreeVertexMesh(1000);
         const cm = new MeshHistory();
-        const cmd = new SnapshotCommand(mesh, () => {
-            mesh.addVertex(new Vector3(99999, 0, 0));
-        }, 'AddVertex');
-        const t0 = performance.now();
-        cm.execute(cmd);
-        cm.undo();
-        const elapsed = performance.now() - t0;
+        const elapsed = medianMs(() => {
+            cm.execute(new SnapshotCommand(mesh, () => {
+                mesh.addVertex(new Vector3(99999, 0, 0));
+            }, 'AddVertex'));
+            cm.undo();
+        });
+        expect(mesh.vertices.size).toBe(1000);
         expect(elapsed).toBeLessThan(50);
     });
 
