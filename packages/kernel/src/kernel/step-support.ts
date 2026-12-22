@@ -91,7 +91,6 @@ export { SI_PREFIX, listOf, num, partArgs, readStepFile, refId, str } from '../c
 export type { StepEntity, StepFile, StepValue } from '../core/io/StepFile';
 export { foldWriteLedger, stlWriteLedger, writeEntry } from '../core/io/writeLedger';
 export { loadKernel } from '../core/kernelLoad';
-export type { KernelOptions } from '../core/kernelLoad';
 export { METERS_PER_LENGTH_UNIT, placedMesh, refusalFields } from '../core/kernelShapes';
 export type { LengthUnit, PlacedModel, Refusal } from '../core/kernelShapes';
 export { toDegrees } from '../core/math/Degrees';
