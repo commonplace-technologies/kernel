@@ -156,6 +156,18 @@ export const CYCLE_NORMAL_AREA_REL = decades(RESOLUTION_REL, -1); // 1e-10
 export const PATH_NORMAL_AREA_REL = APPROXIMATION_REL; // 1e-6
 
 /**
+ * A Gauss–Legendre panel of a curved edge follows the curve when its sum of
+ * the curve's derivative lands on the panel's far end to within this
+ * fraction of the panel's length; past it the panel is halved; relative to
+ * a length; `FaceArea`. Basis: {@link APPROXIMATION_REL}, the same value:
+ * well above the derivative's own error (its one-sided difference at an
+ * edge's ends), well below a corner the panel steps over (a fuzz hunt
+ * find, December 2026: 6e-4).
+ * @internal
+ */
+export const EDGE_PANEL_CLOSURE_REL = APPROXIMATION_REL;
+
+/**
  * Twice-area (or a grid cell's area) below this fraction of the extent
  * squared bounds nothing: a split that makes such a region is refused;
  * relative to a size squared; `FaceRegion`, `MeshGLConverter`. Basis: {@link RESOLUTION_REL}, the same value: resolution across the extent: a region of resolution width over the whole extent (plan 041 P3, relative-band class).
