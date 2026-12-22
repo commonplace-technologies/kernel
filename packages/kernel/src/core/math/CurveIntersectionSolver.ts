@@ -1383,9 +1383,9 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         return null;
     };
     const first = findOverlaps(A, B, tol);
-    // Together beside their one contact, the curves may share a stretch from
-    // a corner to where they part: a smaller budget first, then the parting.
-    const beside = first.overlaps.length === 0 && first.contacts.length === 1 && togetherBeside(A, B, first.contacts[0].s, tol);
+    // Together beside a contact (outside every stretch already found), the curves may share a
+    // stretch from it to where they part: a smaller budget first, then the parting.
+    const beside = first.contacts.some((c) => togetherBeside(A, B, c.s, tol, first.overlaps));
     const found = settle(first.overlaps, first.contacts, beside ? BESIDE_PAIRS : MAX_PAIRS);
     if (found) return found;
     // Crossings that never settle may be a shared stretch read as many
