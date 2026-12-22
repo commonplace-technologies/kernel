@@ -614,8 +614,13 @@ export interface FlexFoldOptions {
     readonly blocked?: (positions: Float64Array) => boolean;
     /** Where `blocked` now measures from: the function returned goes back there (`PanelContact.mark`). */
     readonly blockedMark?: () => () => void;
-    /** Let panels that meet slip along each other rather than stop there (`SlipContact`); `blocked` still refuses a step through. A thick sheet's plate extent `[lo, hi]` keeps its plates apart. */
-    readonly slip?: boolean | readonly [number, number];
+    /**
+     * Let panels that meet slip along each other rather than stop there
+     * (`SlipContact`); `blocked` still refuses a step through. A thick
+     * sheet's plate extent `[lo, hi]` keeps its plates apart, with `reach`
+     * each panel's where its trims cut it back (`PlateBodies.reach`).
+     */
+    readonly slip?: boolean | readonly [number, number] | { readonly plate: readonly [number, number]; readonly reach: Float64Array };
 }
 
 /**

@@ -106,13 +106,20 @@ export class SlipContact {
     /** A thick sheet's plate, from its faces along each panel's normal (zero both for a thin one). */
     private readonly lo: number;
     private readonly hi: number;
+    /** Each panel's plate where its trims leave any of it (`PlateBodies.reach`), 2 per panel, read in place of `lo`, `hi`. */
+    private readonly reachOf: Float64Array | null;
     /** The conditions in the active set, and which the projection holds this step. */
     private rows: SlipRow[] = [];
     private held = new Uint8Array(0);
 
-    /** `plate`: a thick sheet's plate extent `[lo, hi]` from its faces along each panel's normal. */
-    constructor(sheet: FoldSheet, plate: readonly [number, number] = [0, 0]) {
+    /**
+     * `plate`: a thick sheet's plate extent `[lo, hi]` from its faces along
+     * each panel's normal; `reach`, each panel's as its plate was last
+     * placed (`PlateBodies.reach`), where a hinge trims a side away.
+     */
+    constructor(sheet: FoldSheet, plate: readonly [number, number] = [0, 0], reach?: Float64Array) {
         [this.lo, this.hi] = plate;
+        this.reachOf = reach ?? null;
         this.loops = sheet.panelVertices;
         this.nv = sheet.vertexIds.length;
         this.scale = sheet.scale;
@@ -251,7 +258,8 @@ export class SlipContact {
             let most = 0;
             for (const q of panels) {
                 const m = normals[q], c = towards * (n[0] * m[0] + n[1] * m[1] + n[2] * m[2]);
-                most = Math.max(most, this.hi * c, this.lo * c);
+                const lo = this.reachOf ? this.reachOf[2 * q] : this.lo, hi = this.reachOf ? this.reachOf[2 * q + 1] : this.hi;
+                most = Math.max(most, hi * c, lo * c);
             }
             return most;
         };
