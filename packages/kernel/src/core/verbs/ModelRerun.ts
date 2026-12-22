@@ -132,7 +132,8 @@ function planeMoves(base: HalfEdgeMesh, ours: HalfEdgeMesh): { normal: Point; of
         const now = o.plane(id);
         if (!now) continue;
         const [ax, ay, az] = c.normal, [bx, by, bz] = now.normal;
-        if (Math.abs(ax - bx) > 1e-12 || Math.abs(ay - by) > 1e-12 || Math.abs(az - bz) > 1e-12) continue;
+        // Only a plane moved along its own normal: a turned plane carries no point.
+        if (ax !== bx || ay !== by || az !== bz) continue;
         if (now.offset !== c.offset) out.push({ normal: [ax, ay, az], offset: c.offset, shift: now.offset - c.offset });
     }
     return out;
