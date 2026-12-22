@@ -58,6 +58,18 @@ the call, and its flat length comes from the bend deduction.
 **D6. Contact uses the plates.** A fold stops where two plates would pass
 through each other, not where two zero-thickness faces would.
 
+**D7. A sheet-metal part read from a file becomes a sheet.** A STEP body
+whose faces are two skins a constant thickness apart, joined by bends that
+are coaxial cylinder pairs, is read back into the form of D1 and D2: the
+sheet is its flat pattern folded as the part is, each crease marked, plus
+the material whose plate is the body (thickness, side, inside radius per
+crease, K-factor from D4). The part is a sheet only when that plate lies
+on the file's solid, to within 2% of the thickness; otherwise it is read
+as a solid as before, and the ledger says how near it came. Countersinks
+and engravings stay features of a panel, placed on the flat pattern, not
+faces of the sheet. Reading is on by default, and `sheets: false` leaves
+it out.
+
 ## Consequences
 
 - The flat pattern of a bent part is cut to the right size, and folds back
@@ -72,3 +84,8 @@ through each other, not where two zero-thickness faces would.
 
 `packages/kernel/src/core/folding/SheetPlate.ts`, `packages/kernel/src/core/folding/BendAllowance.ts`,
 `packages/kernel/src/core/folding/PlateContact.ts`, `packages/kernel/src/core/verbs/netVerb.ts`.
+D7: `packages/kernel/src/core/analysis/SheetReading.ts` (the reading),
+`packages/kernel/src/core/analysis/SheetFromPart.ts` (the sheet, its
+material and features, and the check against the part),
+`packages/kernel/src/core/folding/DenseSheet.ts` (curved panel outlines),
+`packages/kernel/src/core/io/generated-import/stepBodies.ts` (`StepBody.sheet`).
