@@ -42,27 +42,30 @@ function operands(): [HalfEdgeMesh, HalfEdgeMesh] {
     return [a, b];
 }
 
+// Each Boolean takes tens of seconds on these operands, so each has a test
+// of its own (and its own time limit); the volume check reads theirs.
+const volumes: Partial<Record<'difference' | 'union' | 'intersection', number>> = {};
+
 describe('a contact line found from both faces beside it', () => {
-    it('is cut once: difference, union and intersection are exact and add up', () => {
-        const vol: Record<string, number> = {};
-        for (const op of ['difference', 'union', 'intersection'] as const) {
-            const [a, b] = operands();
-            const r = withOperandWeld([a, b], () => exactBoolean(a, b, op));
-            expect(r.kind === 'refused' ? `${op}: ${r.stage}:${r.reason} ${r.message}` : r.kind).toBe('exact');
-            if (r.kind === 'refused') return;
-            vol[op] = r.volume;
-        }
+    it.each(['difference', 'union', 'intersection'] as const)('is cut once: the %s is exact', (op) => {
         const [a, b] = operands();
-        const va = computeMassProperties(a).volume ?? NaN, vb = computeMassProperties(b).volume ?? NaN;
-        expect(Math.abs(vol.difference + vol.intersection - va) / va).toBeLessThan(1e-6);
-        expect(Math.abs(vol.union + vol.intersection - va - vb) / va).toBeLessThan(1e-6);
+        const r = withOperandWeld([a, b], () => exactBoolean(a, b, op));
+        expect(r.kind === 'refused' ? `${op}: ${r.stage}:${r.reason} ${r.message}` : r.kind).toBe('exact');
+        if (r.kind !== 'refused') volumes[op] = r.volume;
     }, 300_000);
 
-    it('is cut exactly at welds either side of the operands\' own', () => {
-        for (const weld of [1.1e-8, 1.334e-8, 2.4466e-8, 3e-8]) {
-            const [a, b] = operands();
-            const r = toleranceContext.withLinear(weld, () => exactBoolean(a, b, 'difference'));
-            expect(r.kind === 'refused' ? `${weld}: ${r.stage}:${r.reason} ${r.message}` : r.kind).toBe('exact');
-        }
+    it('is cut once: difference, union and intersection add up', () => {
+        const { difference, union, intersection } = volumes;
+        expect(difference !== undefined && union !== undefined && intersection !== undefined).toBe(true);
+        const [a, b] = operands();
+        const va = computeMassProperties(a).volume ?? NaN, vb = computeMassProperties(b).volume ?? NaN;
+        expect(Math.abs(difference! + intersection! - va) / va).toBeLessThan(1e-6);
+        expect(Math.abs(union! + intersection! - va - vb) / va).toBeLessThan(1e-6);
+    });
+
+    it.each([1.1e-8, 1.334e-8, 2.4466e-8, 3e-8])('is cut exactly at weld %s, either side of the operands\' own', (weld) => {
+        const [a, b] = operands();
+        const r = toleranceContext.withLinear(weld, () => exactBoolean(a, b, 'difference'));
+        expect(r.kind === 'refused' ? `${weld}: ${r.stage}:${r.reason} ${r.message}` : r.kind).toBe('exact');
     }, 300_000);
 });
