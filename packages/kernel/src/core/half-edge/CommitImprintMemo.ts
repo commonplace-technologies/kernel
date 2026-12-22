@@ -141,7 +141,11 @@ export function shellLabels(mesh: HalfEdgeMesh): { sameShell: (a: Face, b: Face)
  * there whose box is not known keeps its whole box (it has no entry), and
  * so does a face whose every vertex moved: it was moved, not stretched,
  * and a curved face's interior moves with it beyond the box of its edges
- * (a dome lowered through a small plate crosses it only inside).
+ * (a dome lowered through a small plate crosses it only inside). Only a
+ * flat face or a trimmed patch has a reach: their surfaces are held, not
+ * made from their edges, so a stretched one stays put inside. A face whose
+ * surface is made from its edges (a ruled wall between a moved edge and a
+ * fixed one) changes inside too, and keeps its whole box.
  * @internal
  */
 export function neighborReach(
@@ -158,7 +162,7 @@ export function neighborReach(
         if (!at.includes(f)) at.push(f);
     }
     next: for (const f of faces) {
-        if (madeIds.has(f.id) || loop(f).every((h) => moved.has(h.vertex.id))) continue;
+        if (madeIds.has(f.id) || !HELD_SURFACES.has(f.surface.kind) || loop(f).every((h) => moved.has(h.vertex.id))) continue;
         const box: Box3 = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
         const grow = (lo: ArrayLike<number>, hi: ArrayLike<number>): void => {
             for (let i = 0; i < 3; i++) { box.lo[i] = Math.min(box.lo[i], lo[i]); box.hi[i] = Math.max(box.hi[i], hi[i]); }
@@ -179,3 +183,6 @@ export function neighborReach(
     }
     return out;
 }
+
+/** The surface kinds held apart from a face's edges ({@link neighborReach}). */
+const HELD_SURFACES: ReadonlySet<string> = new Set(['planar', 'trimmed-patch']);

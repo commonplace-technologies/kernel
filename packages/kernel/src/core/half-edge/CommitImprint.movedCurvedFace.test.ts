@@ -2,8 +2,7 @@
  * A curved face the command moved whole, keeping its id (a move of an
  * existing dome), is cut against every face its surface now crosses, not
  * only those near its edges: lowered through a small plate, the dome
- * crosses it in a circle inside both, far from the dome's rim (review of
- * kernel PR 893, https://github.com/commonplace-technologies/kernel/pull/893).
+ * crosses it in a circle inside both, far from the dome's rim.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
