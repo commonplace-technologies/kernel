@@ -786,7 +786,7 @@ function reconcile(
     // them in the fan, now that they are detached.
     for (const r of plan.anchorRings ?? []) if (r.resort && r.vertex) relinkVertexRotation(mesh, r.vertex);
 
-    // 4c. ADR-108 K6 — full circles. The kernel reads which way a
+    // 4c. ADR-108 K6 — full circles (and ellipses). The kernel reads which way a
     //     self-loop half walks from the faces either side of it
     //     (`selfLoopArcForward`); the arrangement's forward dart is the
     //     circle's inside, walked counter-clockwise in the frame. When the
@@ -799,10 +799,10 @@ function reconcile(
     for (const f of liveFrags) {
         if (!f.curve || f.a !== f.b || ctx.constraintFragIds.has(f.id)) continue;
         const inside = fragToHe.get(f.id);
-        if (!inside || inside.curve.type !== 'arc') continue;
+        if (!inside || (inside.curve.type !== 'arc' && inside.curve.type !== 'ellipse')) continue;
         if (selfLoopArcForward(inside) === arcRunsCounterClockwise(inside.curve, frame)) continue;
         const lifted = liftCurve(f.curve, frame);
-        if (lifted.type !== 'arc') continue;
+        if (lifted.type !== inside.curve.type) continue;
         setEdgeCurve(inside, lifted);
     }
 

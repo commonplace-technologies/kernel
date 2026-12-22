@@ -2,8 +2,9 @@
  * Curve2D — the curved fragments of an `Arrangement2D` (ADR-108 K6,
  * ADR-080 Phase 3 arc admission).
  *
- * A curved fragment is a circular arc or a Bézier (any degree, rational or
- * not) in the arrangement's own 2D plane coordinates. Its parameter
+ * A curved fragment is a circular arc, an elliptic arc (ADR-107) or a
+ * Bézier (any degree, rational or not) in the arrangement's own 2D plane
+ * coordinates. Its parameter
  * `t ∈ [0, 1]` runs from the fragment's `a` vertex to its `b` vertex and is
  * the SAME affine parameter as the 3D curve it came from (an arc's angle is
  * linear in `t`; a planar Bézier projects onto its plane control point by
@@ -71,8 +72,28 @@ export interface Bezier2D {
     readonly src?: CurveSource;
 }
 
+/**
+ * An elliptic arc (ADR-107): `P(t) = c + u·cos θ + v·sin θ`,
+ * `θ = a0 + t·sweep`, with `u`, `v` conjugate semi-diameters (the 3D
+ * curve's `axisU`, `axisV` in the plane). It runs counterclockwise when
+ * `(u × v)·sweep > 0`.
+ * @internal
+ */
+export interface Ellipse2D {
+    readonly kind: 'ellipse';
+    readonly cx: number;
+    readonly cy: number;
+    readonly ux: number;
+    readonly uy: number;
+    readonly vx: number;
+    readonly vy: number;
+    readonly a0: number;
+    readonly sweep: number;
+    readonly src?: CurveSource;
+}
+
 /** @internal */
-export type Curve2D = Arc2D | Bezier2D;
+export type Curve2D = Arc2D | Ellipse2D | Bezier2D;
 
 /**
  * Where a curved fragment came from: an opaque reference (the sync keeps the
@@ -103,7 +124,7 @@ const TWO_PI = 2 * Math.PI;
  * @internal
  */
 export function isClosedCurve(c: Curve2D): boolean {
-    if (c.kind === 'arc') return Math.abs(Math.abs(c.sweep) - TWO_PI) <= UNIT_ZERO * TWO_PI;
+    if (c.kind !== 'bezier') return Math.abs(Math.abs(c.sweep) - TWO_PI) <= UNIT_ZERO * TWO_PI;
     const p = c.ctrl[0];
     const q = c.ctrl[c.ctrl.length - 1];
     return p.x === q.x && p.y === q.y;
@@ -142,7 +163,19 @@ export function curvePoint(c: Curve2D, t: number): Pt {
         const th = c.a0 + t * c.sweep;
         return { x: c.cx + c.r * Math.cos(th), y: c.cy + c.r * Math.sin(th) };
     }
+    if (c.kind === 'ellipse') return ellipseAt(c, c.a0 + t * c.sweep);
     return bezierPoint(c, t);
+}
+
+/** The point of `e` at angle `θ`. */
+function ellipseAt(e: Ellipse2D, th: number): Pt {
+    const co = Math.cos(th), si = Math.sin(th);
+    return { x: e.cx + e.ux * co + e.vx * si, y: e.cy + e.uy * co + e.vy * si };
+}
+
+/** `u × v`: positive when `θ` runs counterclockwise. */
+function ellipseTurn(e: Ellipse2D): number {
+    return e.ux * e.vy - e.uy * e.vx;
 }
 
 /** First and second derivative at `t` (finite differences for a Bézier interior). */
@@ -153,6 +186,14 @@ function derivatives(c: Curve2D, t: number): { d1: Pt; d2: Pt } {
         return {
             d1: { x: -c.r * s * Math.sin(th), y: c.r * s * Math.cos(th) },
             d2: { x: -c.r * s * s * Math.cos(th), y: -c.r * s * s * Math.sin(th) },
+        };
+    }
+    if (c.kind === 'ellipse') {
+        const th = c.a0 + t * c.sweep;
+        const s = c.sweep, co = Math.cos(th), si = Math.sin(th);
+        return {
+            d1: { x: s * (-c.ux * si + c.vx * co), y: s * (-c.uy * si + c.vy * co) },
+            d2: { x: -s * s * (c.ux * co + c.vx * si), y: -s * s * (c.uy * co + c.vy * si) },
         };
     }
     const h = BEZIER2D_DERIVATIVE_STEP;
@@ -180,6 +221,14 @@ export function dartTangent(c: Curve2D, atStart: boolean): { t: Pt; kappa: numbe
         // Forward: the arc's own direction; reverse: the opposite way round.
         const dir = atStart ? sgn : -sgn;
         return { t: { x: -Math.sin(th) * dir, y: Math.cos(th) * dir }, kappa: dir / c.r };
+    }
+    if (c.kind === 'ellipse') {
+        // Closed form: the reverse dart leaves along −P′(1) and turns the other way.
+        const { d1, d2 } = derivatives(c, atStart ? 0 : 1);
+        const sp = hypot2(d1.x, d1.y);
+        const cr = d1.x * d2.y - d1.y * d2.x;
+        const kappa = sp > 0 ? (atStart ? cr : -cr) / (sp * sp * sp) : 0;
+        return { t: atStart ? d1 : { x: -d1.x, y: -d1.y }, kappa };
     }
     // Bézier: leave toward the first control point distinct from the end
     // (weights scale that derivative; they do not turn it). Curvature from
@@ -266,6 +315,9 @@ export function subCurve(c: Curve2D, t0: number, t1: number, p0?: Pt, p1?: Pt): 
             ...(c.src ? { src: sourceSlice(c.src, t0, t1) } : {}),
         };
     }
+    if (c.kind === 'ellipse') {
+        return { ...c, a0: c.a0 + t0 * c.sweep, sweep: (t1 - t0) * c.sweep, ...(c.src ? { src: sourceSlice(c.src, t0, t1) } : {}) };
+    }
     let cur: Bezier2D = c;
     if (t0 > 0) cur = splitBezier(cur, t0)[1];
     if (t1 < 1) {
@@ -290,6 +342,10 @@ export function reverseCurve(c: Curve2D): Curve2D {
     const src = c.src ? { ref: c.src.ref, t0: c.src.t1, t1: c.src.t0 } : undefined;
     if (c.kind === 'arc') {
         return { kind: 'arc', cx: c.cx, cy: c.cy, r: c.r, a0: c.a0 + c.sweep, sweep: -c.sweep, ...(src ? { src } : {}) };
+    }
+    if (c.kind === 'ellipse') {
+        const { src: _old, ...rest } = c;
+        return { ...rest, a0: c.a0 + c.sweep, sweep: -c.sweep, ...(src ? { src } : {}) };
     }
     return {
         kind: 'bezier',
@@ -331,12 +387,12 @@ export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
         const q = curvePoint(c, t);
         return { t, dist: hypot2(q.x - p.x, q.y - p.y) };
     }
-    const n = Math.max(16, 16 * (c.ctrl.length - 1));
+    const n = c.kind === 'ellipse' ? ellipseSteps(c) : Math.max(16, 16 * (c.ctrl.length - 1));
     let bestT = 0;
     let bestD = Infinity;
     for (let i = 0; i <= n; i++) {
         const t = i / n;
-        const q = bezierPoint(c, t);
+        const q = curvePoint(c, t);
         const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2;
         if (d < bestD) {
             bestD = d;
@@ -345,7 +401,7 @@ export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
     }
     let t = bestT;
     for (let it = 0; it < 30; it++) {
-        const q = bezierPoint(c, t);
+        const q = curvePoint(c, t);
         const { d1, d2 } = derivatives(c, t);
         const fx = q.x - p.x;
         const fy = q.y - p.y;
@@ -359,7 +415,7 @@ export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
         }
         t = nt;
     }
-    const q = bezierPoint(c, t);
+    const q = curvePoint(c, t);
     const d = hypot2(q.x - p.x, q.y - p.y);
     return d * d <= bestD ? { t, dist: d } : { t: bestT, dist: Math.sqrt(bestD) };
 }
@@ -375,6 +431,7 @@ export function projectToCurve(c: Curve2D, p: Pt): { t: number; dist: number } {
 export function interiorSamples(c: Curve2D): Pt[] {
     let n: number;
     if (c.kind === 'arc') n = Math.min(256, Math.max(4, Math.ceil(Math.abs(c.sweep) / (Math.PI / 30))));
+    else if (c.kind === 'ellipse') n = ellipseSteps(c);
     else n = Math.min(128, Math.max(8, 16 * (c.ctrl.length - 1)));
     const out: Pt[] = [];
     for (let i = 1; i < n; i++) out.push(curvePoint(c, i / n));
@@ -382,7 +439,27 @@ export function interiorSamples(c: Curve2D): Pt[] {
 }
 
 /**
- * Bounding box of `c` (control hull for a Bézier, axis extrema for an arc).
+ * Steps for sampling `e`: every ≤ 6° of `θ`, more as it flattens (the
+ * ratio of its semi-diameters), at least 4 for a whole ellipse.
+ */
+function ellipseSteps(e: Ellipse2D): number {
+    const a = hypot2(e.ux, e.uy), b = hypot2(e.vx, e.vy);
+    const flat = Math.min(a, b) > 0 ? Math.sqrt(Math.max(a, b) / Math.min(a, b)) : 1;
+    return Math.min(256, Math.max(4, Math.ceil((flat * Math.abs(e.sweep)) / (Math.PI / 30))));
+}
+
+/** The angles in `θ`'s span where `k·cos θ + m·sin θ` is extreme: `atan2(m, k) + jπ`. */
+function extremeAngles(k: number, m: number, lo: number, hi: number): number[] {
+    if (k === 0 && m === 0) return [];
+    const base = Math.atan2(m, k);
+    const out: number[] = [];
+    for (let j = Math.ceil((lo - base) / Math.PI); base + j * Math.PI <= hi; j++) out.push(base + j * Math.PI);
+    return out;
+}
+
+/**
+ * Bounding box of `c` (control hull for a Bézier, axis extrema for an arc
+ * or an ellipse).
  * @internal
  */
 export function curveBBox(c: Curve2D): { minX: number; minY: number; maxX: number; maxY: number } {
@@ -395,6 +472,11 @@ export function curveBBox(c: Curve2D): { minX: number; minY: number; maxX: numbe
             const th = k * (Math.PI / 2);
             pts.push({ x: c.cx + c.r * Math.cos(th), y: c.cy + c.r * Math.sin(th) });
         }
+    } else if (c.kind === 'ellipse') {
+        pts.push(curvePoint(c, 0), curvePoint(c, 1));
+        const lo = Math.min(c.a0, c.a0 + c.sweep);
+        const hi = Math.max(c.a0, c.a0 + c.sweep);
+        for (const th of [...extremeAngles(c.ux, c.vx, lo, hi), ...extremeAngles(c.uy, c.vy, lo, hi)]) pts.push(ellipseAt(c, th));
     } else {
         pts.push(...c.ctrl);
     }
@@ -431,6 +513,12 @@ export function segmentArea2(c: Curve2D): number {
     if (c.kind === 'arc') {
         const d = c.sweep;
         return c.r * c.r * (d - Math.sin(d));
+    }
+    if (c.kind === 'ellipse') {
+        // ∫ x dy − y dx of c + q(θ) is (u × v)·Δ + c × (q₁ − q₀); less the chord p₀ × p₁.
+        const p0 = curvePoint(c, 0), p1 = curvePoint(c, 1);
+        const qx = p1.x - p0.x, qy = p1.y - p0.y;
+        return ellipseTurn(c) * c.sweep + (c.cx * qy - c.cy * qx) - (p0.x * p1.y - p1.x * p0.y);
     }
     let s = 0;
     const N = 16;
@@ -511,6 +599,10 @@ export function rayCrossingsX(
         }
         return;
     }
+    if (curve.kind === 'ellipse') {
+        ellipseRayCrossingsX(from, to, curve, forward, py, out);
+        return;
+    }
     const n = Math.max(32, 32 * (curve.ctrl.length - 1));
     const at = (s: number): Pt => bezierPoint(curve, forward ? s : 1 - s);
     let prev = from;
@@ -533,6 +625,36 @@ export function rayCrossingsX(
         }
         prev = pt;
         prevS = s;
+    }
+}
+
+/**
+ * {@link rayCrossingsX} for an ellipse: split into `y`-monotone pieces at
+ * the angles where `y` is extreme, then bisect each piece that crosses.
+ */
+function ellipseRayCrossingsX(from: Pt, to: Pt, e: Ellipse2D, forward: boolean, py: number, out: number[]): void {
+    const th0 = forward ? e.a0 : e.a0 + e.sweep;
+    const th1 = forward ? e.a0 + e.sweep : e.a0;
+    const cuts = extremeAngles(e.uy, e.vy, Math.min(th0, th1), Math.max(th0, th1)).filter((a) => a !== th0 && a !== th1);
+    if (th1 < th0) cuts.reverse();
+    const stops = [...cuts, th1];
+    let prevTh = th0;
+    let prevPt = from;
+    for (let i = 0; i < stops.length; i++) {
+        const th = stops[i];
+        const pt = i === stops.length - 1 ? to : ellipseAt(e, th);
+        if ((prevPt.y > py) !== (pt.y > py)) {
+            const above = prevPt.y > py;
+            let lo = prevTh, hi = th;
+            for (let k = 0; k < 60; k++) {
+                const m = (lo + hi) / 2;
+                if ((ellipseAt(e, m).y > py) === above) lo = m;
+                else hi = m;
+            }
+            out.push(ellipseAt(e, (lo + hi) / 2).x);
+        }
+        prevPt = pt;
+        prevTh = th;
     }
 }
 
@@ -576,6 +698,15 @@ function liftRef(g: Geom): CurveRef {
             startAngle: c.a0,
             sweepAngle: c.sweep,
             refAxis: new Vector3(1, 0, 0),
+        };
+    } else if (c.kind === 'ellipse') {
+        curve = {
+            type: 'ellipse',
+            center: new Vector3(c.cx, c.cy, 0),
+            axisU: new Vector3(c.ux, c.uy, 0),
+            axisV: new Vector3(c.vx, c.vy, 0),
+            startAngle: c.a0,
+            sweepAngle: c.sweep,
         };
     } else {
         const controls = c.ctrl.map((p) => new Vector3(p.x, p.y, 0));
@@ -641,6 +772,7 @@ function geomKey(g: Geom): string {
     const c = g.curve;
     if (c === null) parts.push('L');
     else if (c.kind === 'arc') parts.push('A', numKey(c.cx), numKey(c.cy), numKey(c.r), numKey(c.a0), numKey(c.sweep));
+    else if (c.kind === 'ellipse') parts.push('E', ...[c.cx, c.cy, c.ux, c.uy, c.vx, c.vy, c.a0, c.sweep].map(numKey));
     else {
         parts.push('B');
         for (const q of c.ctrl) parts.push(numKey(q.x), numKey(q.y));
@@ -662,10 +794,12 @@ function solveGeoms(a: Geom, b: Geom, tol: number): readonly GeomHit[] | null {
 }
 
 /**
- * Canonical counter-clockwise form of a closed arc (a full circle).
+ * Canonical counterclockwise form of a closed arc (a full circle) or a
+ * whole ellipse.
  * @internal
  */
 export function canonicalClosed(c: Curve2D): Curve2D {
     if (c.kind === 'arc' && c.sweep < 0) return reverseCurve(c);
+    if (c.kind === 'ellipse' && ellipseTurn(c) * c.sweep < 0) return reverseCurve(c);
     return c;
 }

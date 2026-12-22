@@ -205,6 +205,7 @@ export function faceLoops2D(mesh: HalfEdgeMesh, f: Face, frame: PlaneFrame): Poi
             const o = he.twin?.vertex.position;
             if (o) ext = Math.max(ext, o.distanceTo(he.vertex.position));
             if (he.curve.type === 'arc') ext = Math.max(ext, 2 * he.curve.radius);
+            if (he.curve.type === 'ellipse') ext = Math.max(ext, 2 * Math.max(he.curve.axisU.length(), he.curve.axisV.length()));
         }
         const dev = Math.max(ext * LOOP_DEVIATION_REL, LOOP_SAMPLE_DEVIATION_FLOOR);
         const pts: Point2D[] = [];
@@ -339,9 +340,9 @@ export function collectCluster(
             let steps = 0;
             do {
                 if (h.face !== f) return null; // foreign threading in the loop
-                // ADR-108 K6: arcs and Béziers are admitted here; one that
-                // does not lie in the plane is refused when the sync ingests it.
-                if (h.curve.type !== 'line' && h.curve.type !== 'arc' && !isPlanarBezierKind(h.curve.type)) {
+                // ADR-108 K6: arcs, ellipses and Béziers are admitted here; one
+                // that does not lie in the plane is refused when the sync ingests it.
+                if (h.curve.type !== 'line' && h.curve.type !== 'arc' && h.curve.type !== 'ellipse' && !isPlanarBezierKind(h.curve.type)) {
                     return null;
                 }
                 const twin = h.twin;
@@ -378,7 +379,7 @@ export function collectCluster(
         // in the vertex rings, in no face loop) belong to its region, as
         // they did while threaded into its loop.
         for (const w of faceRegionWires(mesh, f)) {
-            if (w.curve.type !== 'line' && w.curve.type !== 'arc' && !isPlanarBezierKind(w.curve.type)) return null;
+            if (w.curve.type !== 'line' && w.curve.type !== 'arc' && w.curve.type !== 'ellipse' && !isPlanarBezierKind(w.curve.type)) return null;
             loopDartIds.add(w.id);
             if (pairSeen.has(w.id)) continue;
             pairSeen.add(w.id);
