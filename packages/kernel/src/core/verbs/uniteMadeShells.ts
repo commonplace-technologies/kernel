@@ -22,7 +22,7 @@ import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { withCurveGridsInPlace } from '../half-edge/CurveGridShare';
 import { meshUnionOfParts, shellAabb, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { aabbOverlap, type AABB } from '../half-edge/VolumeClassifier';
-import { meshUnion } from '../bsp/MeshBoolean';
+import { meshDifference, meshUnion, type BooleanResult } from '../bsp/MeshBoolean';
 
 /**
  * What {@link uniteMadeShells} did.
@@ -92,6 +92,49 @@ export function uniteMadeShells(mesh: HalfEdgeMesh, shells: readonly (readonly F
         left = left.filter((i) => i !== joined);
     }
 
+    return replaceShells(mesh, shells, acc);
+}
+
+/**
+ * Combine `shells` (each the faces of one closed shell of `mesh`) by
+ * `nesting` (`RevolveNesting.ts`): on each side, outermost first, a shell
+ * at an even depth is added and one at an odd depth taken away; the two
+ * sides' solids are then united. Exactly, in `mesh`; the faces of the
+ * result, or why not (the mesh then unchanged). Needs the exact engine
+ * loaded (`loadExactBooleanEngine`).
+ * @internal
+ */
+export function combineNestedShells(
+    mesh: HalfEdgeMesh, shells: readonly (readonly Face[])[], nesting: readonly { side: number; depth: number }[],
+): UniteMadeShellsResult {
+    const parts = solidShellsKeepingIds(mesh, shells.map((s) => new Set(s.map((f) => f.id))));
+    const exact = { exactFirst: true, exactOnly: true, refitCurvedFaces: true } as const;
+    const sides: HalfEdgeMesh[] = [];
+    for (const side of [1, -1]) {
+        const order = nesting.map((n, i) => ({ ...n, i })).filter((n) => n.side === side).sort((a, b) => a.depth - b.depth);
+        let acc: HalfEdgeMesh | null = null;
+        for (const { depth, i } of order) {
+            if (!acc) { acc = parts[i]; continue; }
+            const r: BooleanResult = depth % 2 === 0 ? meshUnion(acc, parts[i], exact) : meshDifference(acc, parts[i], exact);
+            if (r.ok) acc = r.mesh;
+            else if (r.reason === 'disjoint' && depth % 2 === 0) acc = meshUnionOfParts(acc, [parts[i]]);
+            else return { ok: false, detail: r.detail };
+        }
+        if (acc) sides.push(acc);
+    }
+    if (sides.length === 0) return { ok: true, faces: [] };
+    let acc = sides[0];
+    if (sides.length > 1) {
+        const r = meshUnion(sides[0], sides[1], exact);
+        if (r.ok) acc = r.mesh;
+        else if (r.reason === 'disjoint') acc = meshUnionOfParts(sides[0], [sides[1]]);
+        else return { ok: false, detail: r.detail };
+    }
+    return replaceShells(mesh, shells, acc);
+}
+
+/** `shells`' entities in `mesh` replaced by `acc`'s; the faces put in. */
+function replaceShells(mesh: HalfEdgeMesh, shells: readonly (readonly Face[])[], acc: HalfEdgeMesh): UniteMadeShellsResult {
     // The shells' entities replaced by the union's (ids kept where the
     // engine kept them; its new ones are fresh).
     const gone = new Set<string>();
