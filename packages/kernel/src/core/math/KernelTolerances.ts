@@ -952,16 +952,13 @@ export const TOLERANCES = Object.freeze({
     paramTrimJoinRel: decades(PARAM_RESOLUTION, 2), // 1e-7
 
     /**
-     * The viewport fill of a flat ruled face (`ViewportFill.flatStripFolds`):
-     * the strip folds, and the face is filled flat instead, when its
-     * triangles' area facing each way round the face's normal is more than
-     * this fraction of the whole. Also the cosine below which two corner
-     * normals of a bent quad oppose, so its twist would turn over and it
-     * folds instead (`BendResolve.bilinearTurnsOver`, ADR-100 amendment A7).
+     * The cosine below which two corner normals of a bent quad oppose, so
+     * its twist would turn over and it folds instead
+     * (`BendResolve.bilinearTurnsOver`, ADR-100 amendment A7).
      *
-     * **Empirical range:** dimensionless. A convex flat quad's strip faces
-     * one way to rounding (`~1e-16` of its area); a concave quad's folded
-     * columns are a few percent of it.
+     * **Empirical range:** dimensionless. A convex quad's corner normals
+     * agree to rounding (`~1e-16`); a concave quad's folded corners
+     * oppose by a few percent of their lengths.
      */
     flatStripFoldRel: APPROXIMATION_REL, // 1e-6
 

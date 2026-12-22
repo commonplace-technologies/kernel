@@ -90,3 +90,41 @@ export function noteArrangementLineage(
         if (source !== into.source) into.source = source;
     }
 }
+
+/**
+ * The faces after-cells keep, by after-cell id. By default each cell diff
+ * survivor keeps its before-cell's face. With `largest` (the after
+ * structure's void cells; `Adoption.keepLargestPiece`), a cell whose
+ * geometry did not change keeps its face first, and each other
+ * before-cell's face goes to the largest non-void after-cell whose
+ * interior point it holds.
+ * @internal
+ */
+export function keptFaces(
+    before: ArrangementStructure,
+    cellFace: ReadonlyMap<string, Face | null>,
+    after: ArrangementStructure,
+    diff: CellDiff,
+    largest: ReadonlySet<string> | null,
+): Map<string, Face> {
+    const out = new Map<string, Face>();
+    const given = new Set<string>();
+    for (const s of diff.survived) {
+        const face = cellFace.get(s.before.id);
+        if (face && (!largest || !s.changed)) { out.set(s.after.id, face); given.add(s.before.id); }
+    }
+    if (!largest) return out;
+    for (const r of before.cells) {
+        const face = cellFace.get(r.cell.id);
+        if (!face || given.has(r.cell.id)) continue;
+        let best: Cell | null = null;
+        for (const a of after.cells) {
+            if (out.has(a.cell.id) || largest.has(a.cell.id)) continue;
+            const rep = interiorPoint(a.cell);
+            if (!rep || !cellContains(r.cell, rep)) continue;
+            if (!best || a.cell.area > best.area) best = a.cell;
+        }
+        if (best) out.set(best.id, face);
+    }
+    return out;
+}
