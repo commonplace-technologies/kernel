@@ -80,6 +80,24 @@ describe('merging two copies of one save, record by record', () => {
         const corners = merge.conflicts.filter((c) => c.kind === 'changed-both' && c.collection === 'vertices' && c.field === 'position');
         expect(corners).toHaveLength(2);
         for (const c of corners) expect(c.ours).not.toEqual(c.theirs);
+        // Both corners lie on one edge of the box: one region, the faces
+        // around that edge, to pick a side for once.
+        expect(merge.regions).toHaveLength(1);
+        const region = merge.regions[0];
+        expect(region.faces).toHaveLength(4);
+        for (const c of corners) expect(region.conflicts).toContain(merge.conflicts.indexOf(c));
+    });
+
+    it('a side picked for the region: that side\'s edits there are kept whole, and the pick is recorded', async () => {
+        const { v0, sides } = await sidesOf(push(top, 1), push(sideX, 1));
+        const { regions } = mergeSavedModels(v0, sides[0], sides[1]);
+        const ours = mergeSavedModels(v0, sides[0], sides[1], [{ faces: regions[0].faces, side: 'ours' }]);
+        expect(volumeOf(ours)).toBeCloseTo(8, 9); // the top pushed up, the side left where it was
+        expect(ours.picked.map((c) => c.side)).toEqual(['ours', 'ours']);
+        for (const c of ours.picked) expect(c.theirs).not.toEqual(c.ours); // the version not taken is kept in the record
+        const theirs = mergeSavedModels(v0, sides[0], sides[1], [{ faces: regions[0].faces, side: 'theirs' }]);
+        expect(volumeOf(theirs)).toBeCloseTo(9, 9); // the side pushed out, the top left where it was
+        expect(theirs.picked.map((c) => c.side)).toEqual(['theirs', 'theirs']);
     });
 
     it('two lines across one top: the top was cut on both sides', async () => {
@@ -89,6 +107,10 @@ describe('merging two copies of one save, record by record', () => {
         expect(edited).toHaveLength(1);
         const topId = (v0.mesh.faces as { id: string }[]).find((f) => f.id === edited[0].id);
         expect(topId).toBeDefined();
+        // Every conflict with a place is in a region, and the top's is in one with the top.
+        const placed = merge.conflicts.map((c, i) => [c, i] as const).filter(([c]) => c.id !== undefined).map(([, i]) => i);
+        expect(merge.regions.flatMap((r) => r.conflicts).sort()).toEqual(placed.sort());
+        expect(merge.regions.some((r) => r.faces.includes(edited[0].id!) && r.conflicts.includes(merge.conflicts.indexOf(edited[0])))).toBe(true);
     });
 
     it('top lowered on one side, a line drawn across it on the other: the line\'s corners are off the lowered top', async () => {
