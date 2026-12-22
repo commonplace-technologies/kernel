@@ -87,11 +87,9 @@ import { alongOwnPartnered, pairAcrossTwoBands, pairSeams, splitAtLonelyChords }
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
-import {
-    clipToFacesOf, imprint, imprintCurveOfFaceCurve, loopCurves, onImprintEdgeInterior, splitEdgeForImprint,
-    type ImprintCurve, type ImprintSkipReason,
-} from './Imprint';
+import { clipToFacesOf, imprintCurveOfFaceCurve, loopCurves, onImprintEdgeInterior, splitEdgeForImprint, type ImprintCurve, type ImprintSkipReason } from './Imprint';
 import { meetsBothOnlyOnLoops } from './ContactAlongLoops';
+import { featureAwareImprint } from './SolidImprintFeatures';
 import {
     interiorSamplePoint, shellBoundaryTest, shellClassifier, type SolidClassification, type SolidSide,
 } from './ExactSolidClassify';
@@ -601,7 +599,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     });
     // 3. Cut each face by its curves, one at a time, over its pieces.
     for (const [mesh, curves] of [[a, onA], [b, onB]] as const) {
-        for (const [face, all] of curves) {
+        const cutBy = featureAwareImprint(mesh, curves); // a window or decal on a band, cut with it (`SolidImprintFeatures.ts`)
+        for (const [face, all] of cutBy.entries) {
             // 3a. A cut round a closed band in several pieces: as one.
             const chained = crossed.has(face) ? { rest: all, pieces: [face] } : cutBandChains(mesh, face, all, tol);
             const list = curvesInCutOrder(chained.rest, tol);
@@ -617,7 +616,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 const reach = reachOf(ic, tol);
                 const near = reach ? live.filter((f) => pieceReach.mayReach(f, reach)) : live;
                 if (near.length === 0) continue;
-                const res = imprint(mesh, [ic], near, crossed.has(face) ? { wholeBandRails: true } : {});
+                const res = cutBy.cut(face, ic, near, crossed.has(face) ? { wholeBandRails: true } : {});
                 const next = new Set<Face>(live);
                 for (const fr of res.faces) {
                     if (fr.edges.length > 0 || fr.wires.length > 0) for (const p of fr.pieces) pieceReach.changed(p);

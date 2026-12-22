@@ -159,3 +159,49 @@ export function rehostOntoPieces(mesh: HalfEdgeMesh, face: Face, pieces: readonl
         }
     }
 }
+
+/**
+ * After a Boolean's selection: a feature face the result keeps, hosted on
+ * a piece of its band the selection drops, or with edges naming such a
+ * piece (the cut across the feature, made on the piece the cutter then
+ * took away), is hosted on the kept piece of the same band, and each
+ * half-edge of its loops names that host. `pieceOf` maps a piece to the
+ * face it was cut from (ADR-108 K7).
+ * @internal
+ */
+export function rehostOffDroppedPieces(mesh: HalfEdgeMesh, kept: ReadonlySet<Face>, pieceOf: ReadonlyMap<string, string> | undefined): void {
+    const origin = (id: string): string => pieceOf?.get(id) ?? id;
+    const dropped = (id: string): boolean => { const g = mesh.faces.get(id); return !g || !kept.has(g); };
+    for (const f of kept) {
+        if (f.surface.kind !== 'host-patch') continue;
+        const band = origin(f.surface.hostFaceId);
+        const loops = mesh.getFaceHalfEdges(f, 'all');
+        const own = mesh.faces.get(f.surface.hostFaceId);
+        const host = own && kept.has(own) ? own
+            : loops.map((h) => h.twin?.face).find((g): g is Face => !!g && kept.has(g) && g.surface.kind !== 'host-patch' && origin(g.id) === band);
+        if (!host) continue;
+        if (host !== own) f.surface = { ...f.surface, hostFaceId: host.id };
+        const next = new Map<unknown, SurfaceTrim>();
+        for (const h of loops.flatMap((e) => [e, e.twin])) {
+            if (h?.curve.type !== 'surface-trim' || h.curve.hostFaceId === host.id || !dropped(h.curve.hostFaceId) || origin(h.curve.hostFaceId) !== band) continue;
+            let trim = next.get(h.curve);
+            if (!trim) {
+                trim = { ...h.curve, hostFaceId: host.id };
+                next.set(h.curve, trim);
+                bindSurfaceTrimHost(trim, host);
+            }
+            h.curve = trim;
+        }
+    }
+}
+
+/**
+ * The features of `f` a cut meets: those whose rim's `(u, v)` box on the
+ * band (`cutClearOfFeatures`) holds one of `ends`, the points where the
+ * cut's stretches end on a rim. A band read without rails: all of them.
+ * @internal
+ */
+export function featuresMet(mesh: HalfEdgeMesh, rails: RailPairValue | null, ends: readonly Vector3[], f: BandFeatures): BandFeatures {
+    if (!rails) return f;
+    return { edges: f.edges, faces: f.faces.filter((x) => !cutClearOfFeatures(mesh, rails, ends, { edges: mesh.getFaceHalfEdges(x, 'outer'), faces: [] })) };
+}
