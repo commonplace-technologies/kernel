@@ -76,6 +76,7 @@ export const IMPORT_EN = {
     'term.import-refused-pinched-opening': { message: 'an opening in them passes through one corner twice' },
     'term.import-refused-triangulation-failed': { message: 'their faces could not be filled' },
     'term.import-refused-validator': { message: 'the result did not pass the model checker' },
+    'term.import-refused-encloses-nothing': { message: 'their faces lie on each other in pairs and enclose nothing' },
     'term.import-refused-empty': { message: 'they have no faces' },
     'ledger.read.nurbs-exact': { message: "Built exactly, each from its surface's own control points, weights and knots, and checked." },
     'ledger.read.shells-exact': { message: 'Built from their own topology: their faces share their edges, flat faces stay flat, NURBS faces stay exact, and each closes where it closed in the file.' },
@@ -96,6 +97,7 @@ export const IMPORT_EN = {
         params: { parts: 'number', solids: 'number', sheets: 'number' },
     },
     'ledger.read.placed-at-origin': { message: 'No placements were read, so each part is placed once, at the origin.' },
+    'ledger.read.empty-face-pairs': { message: 'Lay on each other in pairs, each pair enclosing nothing, and were left out.' },
     'ledger.read.bad-faces': { message: 'Were bent, crossed themselves or repeated a corner, and were left out.' },
     'ledger.read.shells-faceted#checks': { message: 'Read as one exact shell each, but the shell did not pass its checks, so they came in as flat faces and facets instead.' },
     'ledger.read.nothing-imported': {
