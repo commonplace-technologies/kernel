@@ -148,11 +148,13 @@ function bspSag(mesh: HalfEdgeMesh, cap: number): number | null {
     if (left.length === 0) return 0;
     const first = shellBoundaryTest(mesh);
     if (typeof first === 'string') return null;
+    // A point's feet on the walls do not change with the tolerance: projected once, read at each.
+    const feet = new Map(left.map((p) => [p, new Map<object, unknown>()]));
     let tol = first.tol;
     for (; tol <= cap; tol *= 2) {
         const test = tol === first.tol ? first : shellBoundaryTest(mesh, { tol });
         if (typeof test === 'string') return null;
-        left = left.filter((p) => !test.on(p));
+        left = left.filter((p) => !test.on(p, 0, feet.get(p)));
         if (left.length === 0) return tol;
     }
     return null;
