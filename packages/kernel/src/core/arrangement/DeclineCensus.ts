@@ -167,7 +167,6 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C7', predicate: 'if (arr.fragmentCount !== planeEdges.length) return null; // a later insertion split an earlier fragment', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C15', predicate: 'if (arr.failure !== null) return null; // K1 refused a pair (ADR-108 K6)', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C16', predicate: 'if (!curvedStructureOk(arr, beforeStructure)) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'if (!foreign) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts', fn: 'tryArrangementDraw', code: 'A3', predicate: 'if (v1 === v2) return null; // legacy returns [] — keep its exact semantics', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts', fn: 'tryArrangementDraw', code: 'B5', predicate: 'if (Math.abs(planeDistance(frame, v1.position)) > probeTol || Math.abs(planeDistance(frame, v2.position)) > probeTol) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts', fn: 'tryArrangementDraw', code: 'PROP', predicate: 'if (!ctx) return null;', occurrence: 0 },

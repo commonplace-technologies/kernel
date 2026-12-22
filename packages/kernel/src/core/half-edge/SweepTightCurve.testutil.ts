@@ -174,12 +174,16 @@ function inSwept(profile: Profile, st: ReturnType<typeof stations>, q: Vector3, 
     return false;
 }
 
-/** Whether `q` is inside some closed shell of `mesh` (winding number over each shell's fill). */
-function inMesh(mesh: HalfEdgeMesh, shells: Face[][], q: Vector3): boolean {
-    for (const shell of shells) {
+/** Each closed shell's fill triangles, read once for every point `inMesh` tests. */
+function shellFills(mesh: HalfEdgeMesh, shells: Face[][]): ArrayLike<number>[][] {
+    return shells.map((shell) => shell.map((face) => faceFillTriangles(mesh, face) ?? []));
+}
+
+/** Whether `q` is inside some closed shell (winding number over the shell's fill triangles, from `shellFills`). */
+function inMesh(fills: ArrayLike<number>[][], q: Vector3): boolean {
+    for (const shell of fills) {
         let w = 0;
-        for (const face of shell) {
-            const t = faceFillTriangles(mesh, face) ?? [];
+        for (const t of shell) {
             for (let i = 0; i + 8 < t.length; i += 9) {
                 const x = new Vector3(t[i], t[i + 1], t[i + 2]).sub(q);
                 const y = new Vector3(t[i + 3], t[i + 4], t[i + 5]).sub(q);
@@ -250,13 +254,14 @@ export function checkTightSweep(f: Frame, profile: Profile, steps: Step[]): void
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    const fills = shellFills(mesh, shells);
     let misses = 0;
     const N = 400;
     for (let i = 0; i < N; i++) {
         // Half of them round the turn, above z = 8.5.
         const z0 = i % 2 === 0 ? lo.z : Math.max(lo.z, 8.5);
         const q = new Vector3(lo.x + (hi.x - lo.x) * rnd(), lo.y + (hi.y - lo.y) * rnd(), z0 + (hi.z - z0) * rnd());
-        if (inSwept(profile, st, q, 0.02) !== inMesh(mesh, shells, q.clone().applyMatrix4(f.m))) misses++;
+        if (inSwept(profile, st, q, 0.02) !== inMesh(fills, q.clone().applyMatrix4(f.m))) misses++;
     }
     expect(misses).toBeLessThanOrEqual(N * 0.01);
 }

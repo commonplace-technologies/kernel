@@ -62,8 +62,13 @@ describe('a flexible fold with a material', () => {
             }
             expect(reached[0]).toBeGreaterThan(170);
             expect(reached[0]).toBeLessThan(180);
-            // Slipping goes as deep as stopping, short only by the clearance a slipping pair keeps (FOLD_SLIP_GAP).
-            expect(reached[1]).toBeGreaterThan(reached[0] - 0.01);
+            // Slipping keeps each plate's whole thickness clear of the other
+            // (less a side its trims cut away entirely), so it stops where the
+            // plates would meet uncut: the long end's tip comes down by the
+            // short end's hinge, which is cut back there, so stopping, which
+            // tests the plates as cut, goes a little further.
+            expect(reached[1]).toBeGreaterThan(170);
+            expect(reached[1]).toBeLessThan(reached[0] + 0.01);
         });
     }
 

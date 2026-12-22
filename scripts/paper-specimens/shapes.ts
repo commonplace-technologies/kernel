@@ -92,6 +92,17 @@ export function saddle(s: number, k: number, n = 24): Mesh {
     return b.done();
 }
 
+/**
+ * A hyperbolic paraboloid z = k x y over a square of side `s`: its four
+ * edges are straight lines, two opposite corners rise `k s² / 4` and the
+ * other two fall as far, `n` × `n` quads.
+ */
+export function hypar(s: number, k: number, n = 24): Mesh {
+    const m = saddle(s, 0, n);
+    for (const p of m.points) p.z = k * p.x * p.y;
+    return m;
+}
+
 /** A torus: tube radius `r` round a circle of radius `R` in the xy plane. */
 export function torus(R: number, r: number, n = 64, m = 32): Mesh {
     const b = new Builder();

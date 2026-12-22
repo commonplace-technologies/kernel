@@ -313,9 +313,10 @@ export function adoptSketchPlane(
         cellFace.set(rec.cell.id, matched);
     }
 
-    // Step 2 — a cell with no face of the plane is a void when a face off
-    // the plane bounds it (the footprint of a solid standing on the
-    // plane); the entangled sync keeps it one. Any other is not ours.
+    // Step 2 — a cell with no face of the plane is a void: a face off the
+    // plane bounds it (the footprint of a solid standing on the plane), or
+    // nothing does (an opening left where a face was deleted). The
+    // entangled sync keeps it one.
     const constraintFragIds = new Set<number>();
     for (const id of foreignHalfIds) constraintFragIds.add(heToFrag.get(id)!);
     // Each constraint's ends, for a draw that splits it (step 2).
@@ -330,7 +331,6 @@ export function adoptSketchPlane(
             // `emptyCells`: a loop with no face on its side, to be filled
             // ({@link fillLoopInPlane}); not a void.
             if (!foreign && emptyCells) continue;
-            if (!foreign) return null;
             voidCellIds.add(rec.cell.id);
         }
     }

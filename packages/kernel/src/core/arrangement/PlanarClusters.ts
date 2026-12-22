@@ -527,7 +527,7 @@ export function collectVoidRegionWires(
 }
 
 /**
- * Detached wire trees with a curve in them lying inside a cluster FACE
+ * Detached wire trees lying inside a cluster FACE
  * (ADR-108 K6): what the sync itself leaves floating in a face
  * (`face = null`, threaded only among themselves), such as the first arc
  * of a circle drawn on a face. Same admission as {@link collectVoidRegionWires} — both halves
@@ -595,26 +595,7 @@ export function collectFaceRegionWires(mesh: HalfEdgeMesh, cluster: FaceCluster)
             throw new Error(`collectFaceRegionWires: the local read found ${wires.length} wires, the whole mesh ${whole.length}`);
         }
     }
-    // Only wire trees that carry a curve: a straight floating wire keeps
-    // its Phase 2 handling (foreign geometry; the draw declines), so this
-    // admission changes nothing for line-only sketches.
-    const parent = new Map<string, string>();
-    const find = (x: string): string => {
-        let r = x;
-        while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
-        return r;
-    };
-    const union = (x: string, y: string) => {
-        if (!parent.has(x)) parent.set(x, x);
-        if (!parent.has(y)) parent.set(y, y);
-        const rx = find(x);
-        const ry = find(y);
-        if (rx !== ry) parent.set(rx, ry);
-    };
-    for (const he of wires) union(he.twin!.vertex.id, he.vertex.id);
-    const curvedRoots = new Set<string>();
-    for (const he of wires) if (he.curve.type !== 'line') curvedRoots.add(find(he.vertex.id));
-    return wires.filter((he) => curvedRoots.has(find(he.vertex.id)));
+    return wires;
 }
 
 /** Interior sample parameters along the drawn segment, midpoint first. */

@@ -540,7 +540,7 @@ export function planFlexFold(q: KernelQuery, given: FoldPlanRequest): FoldPlan<F
             blocked,
             blockedMark,
             // A thick sheet slips with its plates kept apart.
-            slip: request.contact === 'slip' && (request.material ? plateExtent(request.material.side, request.material.thickness) : true),
+            slip: request.contact === 'slip' && (request.material ? { plate: plateExtent(request.material.side, request.material.thickness), reach: plates!.reach } : true),
         });
     } catch (e) {
         // The grain lies across the ground panel.
