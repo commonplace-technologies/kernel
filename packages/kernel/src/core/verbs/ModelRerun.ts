@@ -20,7 +20,7 @@
  *   on `ours` draws its counterpart, in the same order.
  * - **Points.** A point that lay on a plane of `base` that `ours` moved
  *   along its normal (a face pushed) moves with it, as a line drawn on a
- *   face follows the face (the owner's ruling, 2026-12-22).
+ *   face follows the face.
  *
  * The result is checked as a record merge is (`checkMergedMesh`) and is
  * shown to the person merging before it is kept; nothing here changes
