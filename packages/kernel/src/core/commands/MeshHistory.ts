@@ -13,6 +13,7 @@ import { compareShadowCheckpoints } from './KernelCheckpoint';
 import { carryMeshPostconditionStates, isMeshPostconditionQuiet, refreshMeshPostconditionBaseline, reportMeshPostconditionRefusal } from './MeshPostconditionGate';
 import { beginMeshStep, finishMeshStep, gateMeshStep } from './MeshStep';
 import type { VerbBecame } from '../verbs/VerbBecame';
+import type { MeshEdit } from '../half-edge/MeshDocument';
 import { BecameChain } from '../verbs/BecameSince';
 
 /**
@@ -58,6 +59,10 @@ export class MeshHistory implements CommandExecutor {
     private refusal: CommandRefusal | null = null;
     /** What became of the model's ids in each step a verb committed. */
     private readonly stepBecame = new WeakMap<Command, VerbBecame>();
+    /** The public verbs' edits in each step, when a verb ran it. */
+    private readonly stepEdits = new WeakMap<Command, readonly MeshEdit[]>();
+    /** The edits of steps since the base that dropped off the undo stack, oldest first; `null` once one had none. */
+    private droppedEdits: MeshEdit[] | null = [];
     /** Steps since the base dropped off the undo stack, chained. */
     private dropped = new BecameChain();
     /** A dropped step kept no `became`. */
@@ -117,6 +122,7 @@ export class MeshHistory implements CommandExecutor {
             // Undone past the base and edited anew: the base can no longer be reached.
             this.baseDepth = this.undoStack.length;
             this.droppedUntracked = true;
+            this.droppedEdits = null;
         }
         this.undoStack.push(command);
         this.redoStack = [];
@@ -155,6 +161,8 @@ export class MeshHistory implements CommandExecutor {
             for (const b of steps) if (b) chain.add(b);
             this.stepBecame.set(merged, chain.read());
         }
+        const edits = run.map((c) => this.stepEdits.get(c));
+        if (edits.every((e) => e !== undefined)) this.stepEdits.set(merged, edits.flatMap((e) => e!));
         this.undoStack.push(merged);
         // A group that reaches below the base moves the base to its start.
         if (this.baseDepth > this.undoStack.length - 1) this.baseDepth = this.undoStack.length - 1;
@@ -167,6 +175,31 @@ export class MeshHistory implements CommandExecutor {
      */
     noteBecame(command: Command, became: VerbBecame): void {
         this.stepBecame.set(command, became);
+    }
+
+    /**
+     * Keep the edit a public verb made in `command`, the step it just committed.
+     * @internal
+     */
+    noteEdit(command: Command, edit: MeshEdit): void {
+        this.stepEdits.set(command, [...(this.stepEdits.get(command) ?? []), edit]);
+    }
+
+    /**
+     * The edits since the base ({@link becameSince}), oldest first, or
+     * `null` when a step since was not a public verb's (or the record is
+     * not whole, as `becameSince` says `untracked`).
+     * @internal
+     */
+    editsSince(): MeshEdit[] | null {
+        if (this.droppedEdits === null || this.undoStack.length < this.baseDepth) return null;
+        const out = [...this.droppedEdits];
+        for (const command of this.undoStack.slice(this.baseDepth)) {
+            const edits = this.stepEdits.get(command);
+            if (!edits) return null;
+            out.push(...edits);
+        }
+        return out;
     }
 
     /**
@@ -203,10 +236,11 @@ export class MeshHistory implements CommandExecutor {
      * from (or from that version itself, `became` null).
      * @internal
      */
-    continueSince(version: string, became: VerbBecame | null): void {
+    continueSince(version: string, became: VerbBecame | null, edits: readonly MeshEdit[] | null = became ? null : []): void {
         this.markBecameBase();
         this.baseVersion = version;
         if (became) this.dropped.add(became);
+        this.droppedEdits = edits ? [...edits] : null;
     }
 
     /**
@@ -217,6 +251,7 @@ export class MeshHistory implements CommandExecutor {
         this.baseVersion = null;
         this.dropped = new BecameChain();
         this.droppedUntracked = false;
+        this.droppedEdits = [];
         this.baseDepth = this.undoStack.length;
     }
 
@@ -228,6 +263,9 @@ export class MeshHistory implements CommandExecutor {
         const b = this.stepBecame.get(oldest);
         if (b) this.dropped.add(b);
         else this.droppedUntracked = true;
+        const edits = this.stepEdits.get(oldest);
+        if (this.droppedEdits && edits) this.droppedEdits.push(...edits);
+        else this.droppedEdits = null;
     }
 
     /** Whether there is a step to undo. */
