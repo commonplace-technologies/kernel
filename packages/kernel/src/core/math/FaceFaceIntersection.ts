@@ -862,15 +862,12 @@ function paramStep(e: Ev, D: Vector3): number[] {
 }
 
 type EndKind = 'boundary' | 'tangent' | 'closed' | 'stalled';
-
 interface Walk { nodes: Node4[]; end: EndKind }
 
-function node(x: X4, P: Vector3): Node4 {
-    return { u: x.u, v: x.v, s: x.s, t: x.t, P };
-}
+function node(x: X4, P: Vector3): Node4 { return { u: x.u, v: x.v, s: x.s, t: x.t, P }; }
 
 /** Where the step from `x` to `x1` leaves a domain: that coordinate held at its bound. */
-function boundaryEnd(cx: MarchCtx, x: X4, x1: X4): Node4 | null {
+function boundaryEnd(cx: MarchCtx, x: X4, x1: X4, nearer = false): Node4 | 'nearer' | null {
     let best: { i: number; lam: number; bound: number } | null = null;
     for (let i = 0; i < 4; i++) {
         const b = bounds(cx, i);
@@ -887,6 +884,9 @@ function boundaryEnd(cx: MarchCtx, x: X4, x1: X4): Node4 | null {
     const lerp = { u: x.u + best.lam * (x1.u - x.u), v: x.v + best.lam * (x1.v - x.v), s: x.s + best.lam * (x1.s - x.s), t: x.t + best.lam * (x1.t - x.t) };
     const r = newton(cx, withCoord(lerp, best.i, best.bound), { fix: best.i });
     if (!r || !(r.res <= cx.tol) || !inDomains(cx, r.x, PARAM_EPS)) return null;
+    // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53), while the walk can still step nearer (a root far past the step, as between nearly tangent lofts, is left as it was).
+    const p0 = evAt(cx, x).PA, d = r.P.clone().sub(p0), turned = (y: X4) => { const T = tangentOf(evAt(cx, y)); return !!T && Math.abs(T.dot(d)) < MAX_TURN_COS * d.length(); };
+    if (nearer && d.length() > STEP_FRACTION * cx.scale / 8 && d.length() <= 2 * p0.distanceTo(evAt(cx, x1).PA) && (turned(x) || turned(r.x))) return 'nearer';
     const y = clampDomains(cx, r.x);
     return node(y, evAt(cx, y).PA);
 }
@@ -900,7 +900,7 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
     let T = T0.multiplyScalar(dir);
     const Tstart = T.clone();
     const hMax = STEP_FRACTION * cx.scale, hMin = 64 * cx.tol;
-    let h = hMax;
+    let h = hMax, hCap = hMax;
     for (let step = 0; step < STEP_BUDGET; step++) {
         const P = nodes[nodes.length - 1].P;
         if (nodes.length >= 4) {
@@ -937,16 +937,16 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
             continue;
         }
         if (!inDomains(cx, r.x, 0)) {
-            const b = boundaryEnd(cx, x, r.x);
-            if (b) { nodes.push(b); return { nodes, end: 'boundary' }; }
-            h /= 2;
+            const b = boundaryEnd(cx, x, r.x, h / 2 >= hMin);
+            if (b && b !== 'nearer') { nodes.push(b); return { nodes, end: 'boundary' }; }
+            h /= 2; if (b === 'nearer') hCap = h; // held: the walk steps nearer the bound
             if (h < hMin) return { nodes, end: 'stalled' };
             continue;
         }
         nodes.push(node(r.x, r.P));
         if (!T1) return { nodes, end: 'tangent' };
         x = r.x; e = e1; T = T1;
-        h = Math.min(hMax, h * 1.6);
+        h = Math.min(hCap, h * 1.6);
     }
     return { nodes, end: 'stalled' };
 }
