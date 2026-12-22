@@ -64,6 +64,8 @@ export class MeshHistory implements CommandExecutor {
     private droppedUntracked = false;
     /** How many steps of the undo stack were there at the base. */
     private baseDepth = 0;
+    /** The saved version the base stands for, when it stands for one. */
+    private baseVersion: string | null = null;
     /** Steps kept for undo; the oldest is dropped past it (the app's command manager keeps 50). */
     readonly maxStackSize: number;
 
@@ -186,10 +188,33 @@ export class MeshHistory implements CommandExecutor {
     }
 
     /**
+     * The saved version {@link becameSince} reads from: the version the
+     * model was copied from, or `null` when it stands for none.
+     * @internal
+     */
+    sinceVersion(): string | null {
+        return this.baseVersion;
+    }
+
+    /**
+     * Read {@link becameSince} from `version`, a saved version the model,
+     * as it stands, is `became` away from: a model loaded from a save
+     * that said what became of its ids since the version it was copied
+     * from (or from that version itself, `became` null).
+     * @internal
+     */
+    continueSince(version: string, became: VerbBecame | null): void {
+        this.markBecameBase();
+        this.baseVersion = version;
+        if (became) this.dropped.add(became);
+    }
+
+    /**
      * Make the model as it stands the base {@link becameSince} reads from.
      * @internal
      */
     markBecameBase(): void {
+        this.baseVersion = null;
         this.dropped = new BecameChain();
         this.droppedUntracked = false;
         this.baseDepth = this.undoStack.length;

@@ -13,7 +13,7 @@ export { decomposeNurbsSurfaceToRationalBezierPatches } from '../core/math/Nurbs
 export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
 export { Model } from '../core/Model';
 export type { BodyId, EdgeId, FaceId, VertexId } from '../core/half-edge/EntityIdTypes';
-export { loadModel, query, saveModel, tessellate } from '../core/modelApi';
+export { diff, loadModel, query, saveModel, tessellate } from '../core/modelApi';
 export { redo, undo } from '../core/commands/ModelHistory';
 export type {
     BodyPointClass,
@@ -42,7 +42,7 @@ export type {
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
 export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
-export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshTolerances } from '../core/half-edge/MeshDocument';
+export type { MeshDocument, MeshLoadOptions, MeshLoadRefusal, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,
@@ -220,6 +220,7 @@ export type { NetCrease } from '../core/verbs/netVerb';
 export { LENGTH_UNITS, METERS_PER_LENGTH_UNIT, REFUSAL_KINDS, refusalKind } from '../core/kernelShapes';
 export type { LengthUnit, PlacedModel, Refusal, RefusalKind } from '../core/kernelShapes';
 export { loadKernel } from '../core/kernelLoad';
+export type { KernelOptions } from '../core/kernelLoad';
 // Host hooks and tolerance settings (docs/kernel/LOADING.md). The
 // per-capability loaders are on `./core` only (`packages/kernel/src/kernel/loaders.ts`).
 export { KERNEL_TOLERANCES, configureTolerances, toleranceSettings } from '../core/toleranceSettings';

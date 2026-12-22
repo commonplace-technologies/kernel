@@ -24,6 +24,10 @@ import { Matrix4 } from '../../../packages/kernel/src/kernel/math';
 import { kernelQuery } from '../../../packages/kernel/src/core/half-edge/KernelQuery';
 import { kernelTessellation } from '../../../packages/kernel/src/core/kernelApi';
 
+// The model as it stands: a save without its own version, which every
+// save draws anew.
+const state = (model: Model): string => JSON.stringify({ ...saveModel(model), version: undefined });
+
 describe('docs/kernel/BUILD_A_MODELER.md', () => {
     it('draws, displays, picks, edits, undoes, saves and loads', async () => {
         // 1. Load once, then make a model, which carries its history.
@@ -57,7 +61,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         expect(q.neighborsOfFace(hit.faceId)).toHaveLength(4);
 
         // 5. Edit what was picked: push the roof up half a unit.
-        const unpushed = JSON.stringify(saveModel(model));
+        const unpushed = state(model);
         const pushed = await offset(model, { mode: 'push', faceIds: [hit.faceId], distance: 0.5 });
         expect(pushed.ok).toBe(true);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(3, 9);
@@ -70,17 +74,17 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         expect(after.reemittedFaces.length).toBeLessThan(after.faces.length);
 
         // 6. A refusal changes nothing.
-        const before = JSON.stringify(saveModel(model));
+        const before = state(model);
         const refused = await offset(model, { mode: 'push', faceIds: ['no-such-face'], distance: 1 });
         expect(refused.ok).toBe(false);
         expect(typeof refused.error?.code).toBe('string');
-        expect(JSON.stringify(saveModel(model))).toBe(before);
+        expect(state(model)).toBe(before);
 
         // 7. Undo and redo, one verb a step.
         expect(undo(model)).toBe(true);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.5, 9);
         // Exactly as before the step, ids included.
-        expect(JSON.stringify(saveModel(model))).toBe(unpushed);
+        expect(state(model)).toBe(unpushed);
         expect(redo(model)).toBe(true);
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(3, 9);
 
@@ -101,12 +105,12 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         });
         const q = query(model);
         const hit = q.pickFace([1, 1, 10], [0, 0, -1])!;
-        const start = JSON.stringify(saveModel(model));
+        const start = state(model);
 
         const drag = { entityIds: [hit.faceId], matrix: new Matrix4().makeTranslation(0, 0, 0.25) };
         const plan = planTransform(model, drag);
         if (!('preview' in plan)) throw new Error(plan.message);
-        expect(JSON.stringify(saveModel(model))).toBe(start);
+        expect(state(model)).toBe(start);
         const preview = kernelTessellation(plan.preview)!.frame({ curvature: false, faceDebug: false });
         expect(preview.faces).toHaveLength(6);
         expect(kernelQuery(plan.preview)!.pickFace([1, 1, 10], [0, 0, -1])!.point[2]).toBeCloseTo(2.75, 9);
@@ -118,7 +122,7 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
         expect(q.pickFace([1, 1, 10], [0, 0, -1])!.faceId).toBe(hit.faceId);
         expect(validate(model, { expectClosed: true }).ok).toBe(true);
         expect(undo(model)).toBe(true);
-        expect(JSON.stringify(saveModel(model))).toBe(start);
+        expect(state(model)).toBe(start);
     });
 
     it('erases what was picked: one undo step, naming what it removed (step 5, ERASE.md)', async () => {
@@ -128,13 +132,13 @@ describe('docs/kernel/BUILD_A_MODELER.md', () => {
             height: 2.5,
         });
         const hit = query(model).pickFace([1, 1, 10], [0, 0, -1])!;
-        const start = JSON.stringify(saveModel(model));
+        const start = state(model);
 
         const erased = await erase(model, { entityIds: [hit.faceId] });
         expect(erased.ok).toBe(true);
         expect(erased.removed.faces).toEqual([hit.faceId]);
         expect(query(model).counts().faceCount).toBe(5);
         expect(undo(model)).toBe(true);
-        expect(JSON.stringify(saveModel(model))).toBe(start);
+        expect(state(model)).toBe(start);
     });
 });

@@ -203,3 +203,35 @@ function readChain(chain: Chain): AnyLine[] {
     const order = (l: AnyLine): number => (l.kind === 'kept' ? 0 : l.kind === 'removed' ? 2 : 1);
     return lines.sort((x, y) => order(x) - order(y));
 }
+
+const KINDS: ReadonlySet<string> = new Set(['kept', 'split', 'merged', 'made', 'removed']);
+
+/**
+ * `became` read back from a file, or `null` when it is not one: three
+ * arrays of lines, each with a string id, one of the five kinds and string
+ * sources. A hand-edited file's other keys are dropped.
+ * @internal
+ */
+export function parseBecame(input: unknown): VerbBecame | null {
+    if (!input || typeof input !== 'object') return null;
+    const r = input as Record<string, unknown>;
+    const strings = (x: unknown): string[] | null => (Array.isArray(x) && x.every((s) => typeof s === 'string') ? [...x] as string[] : null);
+    const lines = <T>(x: unknown, key: string, make: (id: string, kind: FaceBecameKind, from: string[], other: string[] | null) => T): T[] | null => {
+        if (!Array.isArray(x)) return null;
+        const out: T[] = [];
+        for (const l of x) {
+            if (!l || typeof l !== 'object') return null;
+            const line = l as Record<string, unknown>;
+            const id = line[key], kind = line.kind, from = strings(line.from);
+            if (typeof id !== 'string' || typeof kind !== 'string' || !KINDS.has(kind) || !from) return null;
+            const other = line.fromOther === undefined ? null : strings(line.fromOther);
+            if (line.fromOther !== undefined && !other) return null;
+            out.push(make(id, kind as FaceBecameKind, from, other));
+        }
+        return out;
+    };
+    const faces = lines(r.faces, 'face', (face, kind, from, other): FaceBecame => (other ? { face, kind, from, fromOther: other } : { face, kind, from }));
+    const halfEdges = lines(r.halfEdges, 'halfEdge', (halfEdge, kind, from, other): HalfEdgeBecame => (other ? { halfEdge, kind, from, fromOther: other } : { halfEdge, kind, from }));
+    const bodies = lines(r.bodies, 'body', (body, kind, from): BodyBecame => ({ body, kind, from }));
+    return faces && halfEdges && bodies ? { faces, halfEdges, bodies } : null;
+}

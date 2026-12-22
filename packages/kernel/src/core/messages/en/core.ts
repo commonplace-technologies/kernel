@@ -77,6 +77,13 @@ export const CORE_EN = {
     'tag.unknown-tag': { message: 'That tag does not exist.' },
     'tag.cycle': { message: 'A tag cannot go inside itself.' },
 
+    // The host's writer, as it starts the kernel (loadKernel).
+    'writer.not-a-name': {
+        message: 'The writer {$writer} is not a writer\'s name: a lowercase letter other than z, then up to 23 lowercase letters and digits.',
+        note: 'writer: what the host gave, written as JSON.',
+        params: { writer: 'text' },
+    },
+
     // A saved model read back (loadMesh).
     'not-a-mesh#format': {
         message: "The document's format is {$format}, not {$expected}.",

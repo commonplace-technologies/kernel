@@ -76,9 +76,37 @@ function counterText(n: number): string {
     return String.fromCharCode(96 + digits.length) + digits;
 }
 
-const TAG = drawTag();
-const OWN_PREFIX = `${TAG}_`;
+let TAG = drawTag();
+let OWN_PREFIX = `${TAG}_`;
 let count = 0;
+
+/**
+ * A writer's name, as a host gives it ({@link setEntityWriter}): a
+ * lowercase letter other than `z`, then up to 23 lowercase letters and
+ * digits. A drawn tag always begins with `z` and is eight characters, so
+ * a writer's ids never meet a drawn tag's.
+ * @internal
+ */
+export const WRITER_PATTERN = /^[a-y][0-9a-z]{0,23}$/;
+
+/**
+ * Name the ids this process draws from now on after `writer`:
+ * `${writer}_` and a counter, in place of a drawn tag. Ids are then unique
+ * by construction, not by chance, as long as no two sessions write under
+ * one writer at once: a load still moves the counter past every id the
+ * writer drew before ({@link reserveEntityIds}). Returns whether `writer`
+ * is a writer's name ({@link WRITER_PATTERN}); when it is not, nothing
+ * changes.
+ * @internal
+ */
+export function setEntityWriter(writer: string): boolean {
+    if (!WRITER_PATTERN.test(writer)) return false;
+    if (TAG === writer) return true;
+    TAG = writer;
+    OWN_PREFIX = `${TAG}_`;
+    count = 0;
+    return true;
+}
 
 /**
  * A new kernel entity id.

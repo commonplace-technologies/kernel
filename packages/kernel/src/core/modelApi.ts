@@ -8,6 +8,12 @@ import { kernelQuery, type KernelQuery } from './half-edge/KernelQuery';
 import { kernelTessellation, type KernelTessellation } from './half-edge/KernelTessellation';
 import { loadMesh, saveMesh, type MeshDocument, type MeshLoadOptions, type MeshLoadResult } from './half-edge/MeshDocument';
 import { modelOf, type Model } from './Model';
+import { historyOf } from './commands/ModelHistory';
+import { randomUuid } from './half-edge/EntityId';
+import { meshOf } from './half-edge/ModelTable';
+import { parseBecame } from './verbs/BecameSince';
+import { diffSavedModels, type SavedMeshForm } from './verbs/ModelDiff';
+import type { VerbBecame } from './verbs/VerbBecame';
 
 /**
  * Questions to ask of a model: its faces, edges, vertices and bodies by
@@ -45,7 +51,15 @@ export function tessellate(model: Model): KernelTessellation {
  * @experimental — stable-by target: 2027-Q2
  */
 export function saveModel(model: Model): MeshDocument {
-    return saveMesh(model);
+    const history = historyOf(meshOf(model));
+    const base = history.sinceVersion();
+    const since = base !== null ? history.becameSince() : null;
+    return {
+        ...saveMesh(model),
+        version: randomUuid(),
+        // Only a whole record: an edit that kept none leaves `since` out.
+        ...(base !== null && since && !since.untracked ? { since: { version: base, became: since.became } } : {}),
+    };
 }
 
 /**
@@ -64,5 +78,34 @@ export function loadModel(document: unknown, options?: MeshLoadOptions): {
     readonly model: Model;
 } | Extract<MeshLoadResult, { readonly ok: false }> {
     const loaded = loadMesh(document, options);
-    return loaded.ok ? { ok: true, model: modelOf(loaded.mesh) } : loaded;
+    if (!loaded.ok) return loaded;
+    // A save with a version starts the model's record of what became of
+    // its ids: from the version it was copied from, when it says one,
+    // else from itself.
+    const d = document as Partial<MeshDocument>;
+    if (typeof d.version === 'string' && d.version.length > 0) {
+        const since = d.since && typeof d.since === 'object' && typeof d.since.version === 'string' ? d.since : null;
+        const became = since ? parseBecame(since.became) : null;
+        if (since && became) historyOf(loaded.mesh).continueSince(since.version, became);
+        else historyOf(loaded.mesh).continueSince(d.version, null);
+    }
+    return { ok: true, model: modelOf(loaded.mesh) };
+}
+
+/**
+ * What became of the faces, edges and bodies of `before` in `after`: two
+ * saves of one model (`saveModel`), compared by id. A face in both that
+ * changed shape is `kept`, a face only in `before` is `removed`, and one
+ * only in `after` is `made`, unless `after` says what became of the ids
+ * of `before` (its `since` names `before`'s version): then a new face
+ * says what it came from (`split`, `merged`, `made`) and bodies have lines
+ * too. Reads both; changes nothing.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export function diff(before: MeshDocument, after: MeshDocument): VerbBecame {
+    const since = after.since && typeof before.version === 'string' && after.since.version === before.version ? parseBecame(after.since.became) : null;
+    return diffSavedModels(before.mesh as SavedMeshForm, after.mesh as SavedMeshForm, since).became;
 }
