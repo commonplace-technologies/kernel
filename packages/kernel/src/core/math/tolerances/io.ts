@@ -636,6 +636,12 @@ export const STL_CONIC_SAG = 4;
 export const STL_CONIC_REACH = 100;
 
 /**
+ * How far an STL edge fitted as a spline may stand off its two surfaces, at most, relative to the mesh's diagonal (`stlBrep`); a farther one has its region go back to its facets. Fit: the STEP reader cuts each face's trim at the edge's corners on the face, and where two surfaces meet at a tangent (a fillet's torus on a floor) a spline this far off them runs wide of its own corners on the trim by more than the reader's fit tolerance, so the whole piece would come in as triangles (Thingi10K 102294: 0.024 mm off on a 212 mm part, its corner 0.041 mm off the trim against 0.036). Kept at its own value, apart from the import cap (`TOLERANCE_CAP_REL`), which a file's tolerances are held to. Basis: `decades(RESOLUTION_REL, 5)`.
+ * @internal
+ */
+export const STL_EDGE_OFF_REL = decades(RESOLUTION_REL, 5); // 1e-4
+
+/**
  * The most a triangle's side may stand off a fitted STL surface at its midpoint, as a share of its length (`stlSegment`): a reading that needs more has the side cut across more of the surface than a tessellation draws in one step. Basis: a chord spanning a quarter turn of a circle sags 0.207 of its length (`(1 − cos 45°) / (2 sin 45°)`); exporters' angle limits are well under a quarter turn.
  * @internal
  */
