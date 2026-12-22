@@ -99,7 +99,7 @@ describe.each(FRAMES)('RevolveAcrossAxis — $name', (f: Frame) => {
         const u = new HalfEdgeMesh();
         const U = flat(u, f, [v3(-2, 0, 0), v3(2, 0, 0), v3(2, 0, 3), v3(1, 0, 3), v3(1, 0, 1), v3(-1, 0, 1), v3(-1, 0, 3), v3(-2, 0, 3)]);
         const xAxis = { origin: f.map(v3(-5, 0, 2)), direction: f.dir(v3(1, 0, 0)) };
-        // Planned since issue 871: four runs, the notch's foot nested in the base below the axis.
+        // Planned now: four runs, the notch's foot nested in the base below the axis.
         const four = planRevolveAcrossAxis(u, { kind: 'face', face: U }, xAxis);
         if (four.kind !== 'plan') throw new Error(four.message);
         expect(four.plan.chains).toHaveLength(4);
