@@ -14,6 +14,7 @@ import {
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { Model } from './Model';
 import { verbHost } from './commands/ModelHistory';
+import { lastStepOf, type Command, type CommandExecutor } from './commands/Command';
 import type { KernelVerbName } from './kernelCanRun';
 import { operandFault, operandFaultText } from './kernelOperands';
 import { VerbOperandError, type MeshVerbContext, type VerbResult, type VerbRunOptions } from './verbs/VerbCore';
@@ -154,9 +155,12 @@ export function publicVerb<P, T, C extends string, O = unknown>(
         const bad = operandFault(name, params);
         if (bad) return Promise.resolve(refusedAtBoundary<T, C>('invalid-operands', operandFaultText(bad, { formatDistance: ctx.formatDistance })));
         try {
-            return options?.dryRun
-                ? dryRunVerb(ctx, options, (host, run) => verb(host, params, run))
-                : verb(ctx, params);
+            if (options?.dryRun) return dryRunVerb(ctx, options, (host, run) => verb(host, params, run));
+            const before = topStep(ctx.commandManager);
+            return verb(ctx, params).then((result) => {
+                if (result.ok) noteEdit(ctx.commandManager, before, name, params);
+                return result;
+            });
         } catch (e) {
             // A verb that is not `async` can throw before its promise
             // exists; the contract is a result, never a throw.
@@ -164,6 +168,49 @@ export function publicVerb<P, T, C extends string, O = unknown>(
             return Promise.resolve(refusedAtBoundary<T, C>(code, e instanceof Error ? e.message : String(e)));
         }
     }) as Verb<P, T, C, O>;
+}
+
+function topStep(executor: CommandExecutor): Command | null {
+    return typeof executor.lastStep === 'function' ? lastStepOf(executor) : null;
+}
+
+/**
+ * The operands as a save writes them: a copy in plain JSON, or
+ * `undefined` when they hold anything else (a model, a function, a typed
+ * array, a number JSON cannot write). Walks the operands once, without
+ * reading into an object that is not plain.
+ */
+function savedParams(params: unknown, depth = 0): unknown {
+    if (depth > 64) return undefined;
+    if (params === null || typeof params === 'string' || typeof params === 'boolean') return params;
+    if (typeof params === 'number') return Number.isFinite(params) ? params : undefined;
+    if (Array.isArray(params)) {
+        const out: unknown[] = [];
+        for (const x of params) {
+            const y = savedParams(x, depth + 1);
+            if (y === undefined) return undefined;
+            out.push(y);
+        }
+        return out;
+    }
+    if (typeof params !== 'object' || Object.getPrototypeOf(params) !== Object.prototype) return undefined;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(params)) {
+        if (v === undefined) continue;
+        const y = savedParams(v, depth + 1);
+        if (y === undefined) return undefined;
+        out[k] = y;
+    }
+    return out;
+}
+
+/** Record the edit a public verb just committed (`since.edits`); one whose operands cannot be written down is not recorded, so the record says it is not whole. */
+function noteEdit(executor: CommandExecutor, before: Command | null, verb: string, params: unknown): void {
+    if (!executor.noteEdit) return;
+    const step = topStep(executor);
+    if (!step || step === before) return;
+    const saved = savedParams(params);
+    if (saved !== undefined) executor.noteEdit(step, { verb, params: saved });
 }
 
 function refusedAtBoundary<T, C extends string>(code: string, message: string): VerbResult<T, C> {

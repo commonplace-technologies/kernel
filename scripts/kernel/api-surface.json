@@ -278,6 +278,7 @@
     "packages/kernel/src/kernel/experimental.ts MergeParams": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts MergeValue": "experimental packages/kernel/src/core/verbTypes.ts",
     "packages/kernel/src/kernel/experimental.ts MeshDocument": "experimental packages/kernel/src/core/half-edge/MeshDocument.ts",
+    "packages/kernel/src/kernel/experimental.ts MeshEdit": "experimental packages/kernel/src/core/half-edge/MeshDocument.ts",
     "packages/kernel/src/kernel/experimental.ts MeshHistory": "experimental packages/kernel/src/core/kernelApi.ts",
     "packages/kernel/src/kernel/experimental.ts MeshHistoryEditGuard": "experimental packages/kernel/src/core/commands/MeshHistory.ts",
     "packages/kernel/src/kernel/experimental.ts MeshLoadOptions": "experimental packages/kernel/src/core/half-edge/MeshDocument.ts",

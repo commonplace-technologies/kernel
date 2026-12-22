@@ -97,6 +97,28 @@ export interface MeshSince {
     readonly version: string;
     /** What became of that version's faces, edges and bodies, as one edit's `became` says it. */
     readonly became: VerbBecame;
+    /**
+     * The edits since that version, oldest first: each verb's name and the
+     * operands it was given, so that a merge can run them again on another
+     * copy. Absent when an edit since was not a verb's, or its operands
+     * could not be written down.
+     */
+    readonly edits?: readonly MeshEdit[];
+}
+
+/**
+ * One edit, as a save records it ({@link MeshSince.edits}): the verb's
+ * name (`draw.line`, `offset`, …) and the operands it was given.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MeshEdit {
+    /** The verb's name, as `canRun` and `refusalCodes` name it: `draw.line`, `offset`, `subtract`. */
+    readonly verb: string;
+    /** The operands the verb was given, as JSON: ids name the entities of the model as it stood then. */
+    readonly params: unknown;
 }
 
 /**
