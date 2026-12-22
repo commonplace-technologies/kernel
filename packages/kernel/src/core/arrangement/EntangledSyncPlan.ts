@@ -502,7 +502,7 @@ function planMixedRing(
         if (cornered && faced.some((f) => f)) {
             iRing.forEach((d, k) => { if (faced[k]) cornered.add(stepCycle.get(dartKeyOf(d.frag, d.forward))!); });
         }
-        return closedFanRing(w, frame, iRing, faced, offPlane, angleOf);
+        return closedFanRing(w, frame, iRing, faced, ring, offPlane, angleOf);
     }
     const blocks: HalfEdge[][] = [];
     let blk: HalfEdge[] = [];
@@ -803,14 +803,18 @@ function loopNormal(h: HalfEdge): Vector3 | null {
  * second fan at the vertex (ADR-034 property 4). They go in one block;
  * once they are detached the vertex sort places them in the fan, as on
  * the legacy route. `null` when a member has a face corner at `w`, is
- * curved, or lies in the plane of a sector's face (it would lie in that
- * face).
+ * curved, or lies in a sector's face: in its plane and inside its corner,
+ * or in its plane at a corner that is not convex. A member in the plane of
+ * a face but outside its convex corner (a sheet hinged on a box's edge,
+ * its top edge running out past the box's corner in the plane of the
+ * top) lies in no face.
  */
 function closedFanRing(
     w: Vertex,
     frame: PlaneFrame,
     iRing: readonly DartRec[],
     faced: readonly boolean[],
+    ring: readonly HalfEdge[],
     offPlane: readonly HalfEdge[],
     angleOf: (d: DartRec) => number | null,
 ): AnchorRing | null {
@@ -822,12 +826,22 @@ function closedFanRing(
         dirs.push(frame.u.clone().multiplyScalar(libm.cos(theta)).addScaledVector(frame.v, libm.sin(theta)));
     }
     const out = (h: HalfEdge) => h.vertex.position.clone().sub(w.position).normalize();
-    for (let k = 0; k < offPlane.length; k++) {
-        const n = out(offPlane[k]).cross(out(offPlane[(k + 1) % offPlane.length]));
-        if (n.length() <= PARAM_RESOLUTION) continue;
-        n.normalize();
-        // Angular: a tilted frame at building scale leaves ~1e-9 of noise.
-        if (dirs.some((t) => Math.abs(n.dot(t)) <= FAN_DIRECTION_IN_PLANE)) return null;
+    // Each face's corner at `w`: its edge in, turned out (`a`), and its
+    // edge out (`b`).
+    for (const b of ring) {
+        if (!b.face || !b.prev?.twin) continue;
+        const a = out(b.prev.twin);
+        const m = a.clone().cross(out(b));
+        if (m.length() <= PARAM_RESOLUTION) continue;
+        m.normalize();
+        const normal = b.face.outerLoop ? loopNormal(b.face.outerLoop) : null; // the face's own sense, not a hole's
+        const convex = normal !== null && m.dot(normal) < 0;
+        for (const t of dirs) {
+            // Angular: a tilted frame at building scale leaves ~1e-9 of noise.
+            if (Math.abs(m.dot(t)) > FAN_DIRECTION_IN_PLANE) continue;
+            const inside = a.clone().cross(t).dot(m) >= 0 && t.clone().cross(out(b)).dot(m) >= 0;
+            if (!convex || inside) return null;
+        }
     }
     return { vertex: w, order: [...iRing, ...offPlane], resort: true };
 }
