@@ -565,7 +565,7 @@ export function dropCoveredPieces(
                     // An edge of the other operand laid on the face holds a piece within its own tube too (ADR-309 D2: the sum),
                     // and covers one as long as itself, its ends within that band (the face's crossing along the edge, solved again).
                     const band = tol + (y.tube ?? 0);
-                    if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord - (edges.has(x) ? 0 : 2 * band)) continue;
+                    if (y === x || y.reseat || ((CHARTED.has(y.curve.type) || conic) && !edges.has(y)) || y.start.distanceTo(y.end) <= chord - (edges.has(x) || !y.tube ? 0 : 2 * band)) continue;
                     // A cover that runs far past the face is not this face's cut: the imprint of a whole edge of the other operand cuts nothing there (ABC 00069438).
                     if (!reaches(y.start) || !reaches(y.end)) continue;
                     const py = polyline(y);
