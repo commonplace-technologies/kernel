@@ -424,6 +424,6 @@ function answerText(a: Answer): string {
  */
 export function renderRows(rows: readonly Row[] = ROWS): string {
     const head = '| Pair | Position | Curve | Degree | Closed form | Kernel | Gap |\n|---|---|---|---|---|---|---|';
-    const cell = (s: string) => s.replace(/\|/g, '\\|');
+    const cell = (s: string) => s.replace(/[\\|]/g, (c) => `\\${c}`);
     return [head, ...rows.map((r) => `| ${r.a} × ${r.b} | ${r.position} | ${cell(r.curve)} | ${r.degree} | ${r.closedForm} | ${cell(answerText(r.answer))} | ${cell(r.gap ?? '')} |`)].join('\n');
 }
