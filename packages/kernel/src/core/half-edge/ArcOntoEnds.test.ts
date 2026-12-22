@@ -111,4 +111,20 @@ describe('an imprinted ellipse turned along itself onto its vertices', () => {
         expect(pointOnEllipse(out, 0).distanceTo(corner)).toBeLessThan(1e-12);
         expect(pointOnEllipse(out, 1).distanceTo(top)).toBeLessThan(1e-12);
     });
+    it('an end clipped a band past a vertex where the ellipse runs slowest is turned onto it (fuzz hunt b5f862225b)', () => {
+        // Two crossed cylinders of radius 0.5 meet along this ellipse; at its
+        // top end it runs at the minor radius, 0.5, against a major radius of
+        // 0.71. A plane 2.5e-6 across the end clipped it a band (1.66e-6)
+        // past the vertex the cut put there, on the curve: a turn of 3.3e-6
+        // rad, which the major radius read as farther than the band.
+        const e: EllipseCurve = {
+            type: 'ellipse', center: new Vector3(1, 1, 0), axisU: new Vector3(0.5, 0, 0), axisV: new Vector3(0, 0.5, 0.5),
+            startAngle: 0, sweepAngle: 1.5707946434196869,
+        };
+        const start = new Vector3(1.5, 1, 0);
+        const cut = new Vector3(1.0000025, 1.4999999999937499, 0.49999999999375);
+        const out = ellipseOntoVertices(e, start, cut, 1.6583123951777001e-6);
+        expect(pointOnEllipse(out, 0).distanceTo(start)).toBeLessThan(1e-12);
+        expect(pointOnEllipse(out, 1).distanceTo(cut)).toBeLessThan(1e-12);
+    });
 });

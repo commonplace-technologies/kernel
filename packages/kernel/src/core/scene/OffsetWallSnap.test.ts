@@ -19,6 +19,7 @@ import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadBooleanComposer } from '../bsp/BooleanComposer.testutil';
 import { applyFaceOffset, type OffsetNotice } from './OffsetCore';
+import { snapWallsToCutterSides } from './OffsetWallSnap';
 
 beforeAll(async () => {
     await loadBooleanComposer();
@@ -108,5 +109,18 @@ describe('Push straight through a ledge whose walls stray a hair off their plane
         expect(computeSignedVolume(mesh)).toBeCloseTo(WIDTH * (LENGTH - LEDGE_END) * STEP, 9);
         expect(before - computeSignedVolume(mesh)).toBeCloseTo(WIDTH * LEDGE_END * LEDGE, 9);
         for (const v of mesh.vertices.values()) expect(v.position.y).toBeGreaterThan(LEDGE_END - 1e-9);
+    });
+});
+
+describe('The walls put on the cutter\'s sides, then put back', () => {
+    // A carve that refuses after the walls were moved puts them back: a refusal leaves the model as it found it.
+    it('returns every corner to where it was', () => {
+        const { mesh, ledge } = steppedBlock();
+        const before = mesh.toJSON();
+        const unsnap = snapWallsToCutterSides(mesh, ledge, new Vector3(0, 0, -1));
+        expect(unsnap).not.toBeNull();
+        expect(mesh.toJSON()).not.toEqual(before);
+        unsnap!();
+        expect(mesh.toJSON()).toEqual(before);
     });
 });

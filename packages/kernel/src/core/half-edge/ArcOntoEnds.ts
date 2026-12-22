@@ -83,8 +83,8 @@ export function arcOntoVertices(curve: ArcCurve, a: Vector3, b: Vector3, reach =
  * each end turned along its own ellipse onto the vertex it joins, where
  * the turned end lands on the vertex (within validator rule 26's band),
  * moves no farther than twice the gap it closes or `reach`, and turns by
- * at most a hair (an angle of `ARC_END_ANGLE_HAIR`) or `reach` along the
- * curve; the sweep keeps its sense. Else `curve` itself. A plane section
+ * at most a hair (an angle of `ARC_END_ANGLE_HAIR`) or twice `reach` along
+ * the curve; the sweep keeps its sense. Else `curve` itself. A plane section
  * of a cylinder that ends where it touches the other face's edge (a box
  * corner on the cylinder, its vertical edge tangent to the wall) is
  * clipped only to the square root of rounding: its end was 1.8e-8 rad
@@ -101,12 +101,18 @@ export function ellipseOntoVertices(curve: EllipseCurve, a: Vector3, b: Vector3,
     if (!(size > 0)) return curve;
     const band = curveEndTolerance([a, b, curve.center.clone().addScalar(size), curve.center.clone().subScalar(size)]);
     const turn = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
-    const turnMax = Math.max(ARC_END_ANGLE_HAIR, reach / size);
+    // `reach` is a length along the curve: read as an angle at the end's
+    // own speed (|dP/dθ|), not the major radius's, which is the fastest the
+    // ellipse runs and so the least turn. Twice it: a clipped end lies up
+    // to a band past the face it was clipped to (`clipToFacesOf` reads a
+    // point within the band of the face's loop as on it), and the vertex up
+    // to a band from the true point.
+    const speedAt = (at: number): number => curve.axisU.clone().multiplyScalar(-Math.sin(at)).addScaledVector(curve.axisV, Math.cos(at)).length();
     const delta = (p: Vector3, at: number): number | null => {
         const th = pointToEllipseAngle(curve, p);
         const d = turn(th - at);
         if (d === 0) return 0;
-        if (Math.abs(d) > turnMax) return null;
+        if (Math.abs(d) > Math.max(ARC_END_ANGLE_HAIR, 2 * reach / speedAt(at))) return null;
         const was = pointOnEllipseAtAngle(curve, at), now = pointOnEllipseAtAngle(curve, at + d);
         if (now.distanceTo(p) > band || now.distanceTo(was) > Math.max(reach, 2 * was.distanceTo(p))) return null;
         return d;
