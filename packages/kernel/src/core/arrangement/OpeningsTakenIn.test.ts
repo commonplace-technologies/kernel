@@ -3,7 +3,8 @@
  * arrangement route. The face beside the opening takes it in: the line
  * has that face on both sides, in different loops, as ADR-108 K9 row 2
  * rules (`BridgeAcrossHole.test.ts` and `HoleBridge.outline.test.ts`
- * check the answer on both routes; here, that no legacy draw is left).
+ * check the answer on both routes; here, that no legacy draw is left),
+ * also for a line drawn on from one already across an opening.
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
@@ -12,6 +13,7 @@ import { loadKernel } from '../kernelLoad';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
 import { FRAMES, L_FOOTPRINT, U_FOOTPRINT, buildPrism } from '../half-edge/ConcavePrismFixtures.testutil';
 import { buildWindowedBox, inFrame } from '../half-edge/InscribedThroughCut.testutil';
+import { isDetachedWire } from '../half-edge/VertexRing';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { sketchDrawSegment } from './ArrangementFaceSync';
 import { setEngineTally } from './EngineTally';
@@ -46,6 +48,20 @@ describe('a line across an opening takes the arrangement route', () => {
             const line = mesh.findHalfEdge(a, b)!;
             expect(line.face).toBe(line.twin!.face);
             expect(line.face!.innerLoops).toHaveLength(2);
+            expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+        });
+
+        it(`from an end of a line across the mouth, into the opening (${frame.name})`, () => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const a = at(mesh, 1.2, 0.3, 1);
+            sketchDrawSegment(mesh, a, at(mesh, 1.8, 0.7, 1));
+            const tip = mesh.addVertex(inFrame(frame, 1.5, 0.6, 1));
+            const events = routed(mesh, a, tip);
+            expect(events).toContain('draw:routed');
+            expect(events).not.toContain('draw:legacy');
+            expect(isDetachedWire(mesh.findHalfEdge(a, tip)!)).toBe(true);
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
 
