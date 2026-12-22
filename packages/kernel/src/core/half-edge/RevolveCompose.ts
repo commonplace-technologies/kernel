@@ -434,6 +434,11 @@ export interface RevolveApplied {
      * commit can be skipped (ADR-108 D8).
      */
     simple: boolean;
+    /**
+     * A profile across its axis: the faces of each piece's closed shell,
+     * in the plan's order (`RevolveAcrossAxisPlan.chains`).
+     */
+    pieces?: readonly (readonly Face[])[];
 }
 
 /**
@@ -518,6 +523,7 @@ function applyAcrossAxis(mesh: HalfEdgeMesh, across: RevolveAcrossAxisPlan, axis
     return {
         simple: across.kind === 'face'
             && pieces.every((p) => revolveMeridianIsSimple(p.points, axis, false, p.curves)),
+        pieces: pieceFaces,
     };
 }
 

@@ -89,7 +89,7 @@ describe.each(FRAMES)('RevolveAcrossAxis — $name', (f: Frame) => {
         expect(wireMeetsAxis([v3(0, 0, 0), v3(1, 0, 1), v3(0, 0, 2)].map((p) => f.map(p)), zAxis(f))).toBe(false);
     });
 
-    it('refused, with the sentence: an axis through the face out of its plane, an outline it crosses four times, a profile sharing an edge', () => {
+    it('refused, with the sentence: an axis through the face out of its plane, a profile sharing an edge (an outline it crosses four times is planned)', () => {
         const pierced = new HalfEdgeMesh();
         const sq = flat(pierced, f, [v3(-1, -1, 0), v3(1, -1, 0), v3(1, 1, 0), v3(-1, 1, 0)]);
         expect(planRevolveAcrossAxis(pierced, { kind: 'face', face: sq }, zAxis(f)))
@@ -99,8 +99,11 @@ describe.each(FRAMES)('RevolveAcrossAxis — $name', (f: Frame) => {
         const u = new HalfEdgeMesh();
         const U = flat(u, f, [v3(-2, 0, 0), v3(2, 0, 0), v3(2, 0, 3), v3(1, 0, 3), v3(1, 0, 1), v3(-1, 0, 1), v3(-1, 0, 3), v3(-2, 0, 3)]);
         const xAxis = { origin: f.map(v3(-5, 0, 2)), direction: f.dir(v3(1, 0, 0)) };
-        expect(planRevolveAcrossAxis(u, { kind: 'face', face: U }, xAxis))
-            .toMatchObject({ kind: 'refused', reason: 'axis-crosses-outline-often' });
+        // Planned since issue 871: four runs, the notch's foot nested in the base below the axis.
+        const four = planRevolveAcrossAxis(u, { kind: 'face', face: U }, xAxis);
+        if (four.kind !== 'plan') throw new Error(four.message);
+        expect(four.plan.chains).toHaveLength(4);
+        expect([...four.plan.nesting!].map((n) => n.depth).sort()).toEqual([0, 0, 0, 1]);
         // The same U about the vertical axis through its middle is crossed twice: fine.
         expect(planRevolveAcrossAxis(u, { kind: 'face', face: U }, zAxis(f)).kind).toBe('plan');
 
