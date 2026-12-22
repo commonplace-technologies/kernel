@@ -27,6 +27,8 @@ import { setMeshPostconditionGate } from '../../packages/kernel/src/core/command
 import { readStep, type StepSheet } from '@commonplace-technologies/kernel-step';
 import { planFold } from '../../packages/kernel/src/core/folding/planFold';
 import { sheetMaterialFrom } from '../../packages/kernel/src/core/folding/SheetPlate';
+import { readSheet } from '../../packages/kernel/src/core/analysis/SheetReading';
+import { sheetFromPart } from '../../packages/kernel/src/core/analysis/SheetFromPart';
 import { readIfc, type IfcReadResult } from '@commonplace-technologies/kernel-ifc';
 import { takeBspEngineTally } from '../../packages/kernel/src/core/bsp/MeshBoolean';
 import { type CaseOutcome, type Entry, type Manifest, type StepOutcome, type Suite, compareReference, unusableReference } from './measure';
@@ -39,6 +41,7 @@ import { type DxfCase, type DxfReference, dxfDrawStep, dxfImportStep, dxfWriteSt
 import { computeMassProperties, kernelTessellation, meshVerbContext } from '../../packages/kernel/src/core/kernelApi';
 import { kernelQuery } from '../../packages/kernel/src/core/half-edge/KernelQuery';
 import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
+import { modelOf } from '../../packages/kernel/src/core/Model';
 import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 
 const suite = process.env.CORPUS_SUITE_NAME!;
@@ -56,6 +59,8 @@ interface Model {
     lost: number;
     /** The bodies of a STEP file read as sheet-metal parts (`StepBody.sheet`), one each. */
     stepSheets?: StepSheet[];
+    /** Why each closed body that reads as sheet metal (`readSheet`) was not made a sheet (`sheetFromPart`'s refusal). */
+    nearSheets?: string[];
     /** An IFC model's elements, as read. */
     ifc?: IfcRead;
     /** An IFC model's whole read (its source document included), and the file's bytes. */
@@ -72,7 +77,17 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     if (entry.kind === 'deepcad') {
         const r = await replayDeepcad(JSON.parse(readFileSync(join(cache, entry.file), 'utf8')), entry.scale ?? 1);
         if (r.failures.length || r.solids.length === 0) return { status: 'refused', detail: `extrude ${r.built + 1} of ${r.extrudes}: ${r.failures[0] ?? 'nothing built'}` };
-        return { solids: r.solids, sheets: [], lost: 0 };
+        // DeepCAD parts are drawn, not read from STEP: read each solid as a sheet the way `readStep` does.
+        const stepSheets: StepSheet[] = [];
+        const nearSheets: string[] = [];
+        for (const solid of r.solids) {
+            const reading = readSheet(solid);
+            if (!reading.ok) continue;
+            const s = sheetFromPart(solid, reading.sheet);
+            if (s.ok) stepSheets.push({ model: modelOf(s.mesh), material: s.material, deviation: s.miss, features: s.features });
+            else nearSheets.push(s.reason);
+        }
+        return { solids: r.solids, sheets: [], lost: 0, stepSheets, nearSheets };
     }
     if (entry.kind === 'fold') {
         const c = await readFoldCase(readFileSync(join(cache, entry.file), 'utf8'));
@@ -102,9 +117,13 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     }
     const read = await readStep(new Uint8Array(readFileSync(join(cache, entry.file))));
     if (!read.ok) return { status: 'read-failed', detail: `${read.error.code}: ${read.error.message}` };
-    const model: Model = { solids: [], sheets: [], lost: read.ledger.filter((l) => l.effect === 'lost').length, stepSheets: [] };
+    const model: Model = { solids: [], sheets: [], lost: read.ledger.filter((l) => l.effect === 'lost').length, stepSheets: [], nearSheets: [] };
     for (const body of read.bodies) {
         if (body.sheet) model.stepSheets!.push(body.sheet);
+        else if (!body.open) {
+            const near = nearSheet(meshOf(body.model));
+            if (near) model.nearSheets!.push(near);
+        }
         const placed = read.placements.filter((p) => p.bodyId === body.id);
         for (const p of placed.length ? placed : [null]) {
             const mesh = placed.length > 1 ? meshOf(body.model).clone() : meshOf(body.model);
@@ -344,30 +363,44 @@ async function ifcDocumentStep(entry: Entry, model: Model, op: 'document' | 'att
     return attributesStep(read, JSON.parse(readFileSync(path, 'utf8')) as AttributeReference, aside);
 }
 
+/** Why a closed body that reads as sheet metal is not made a sheet, or null when it is one or does not read as one. */
+function nearSheet(mesh: HalfEdgeMesh): string | null {
+    const reading = readSheet(mesh);
+    if (!reading.ok) return null;
+    const s = sheetFromPart(mesh, reading.sheet);
+    return s.ok ? null : s.reason;
+}
+
 /**
  * The bodies read as sheet-metal parts: each one's thickness, bends and
  * deviation (to three figures, in millimeters), and whether a bent one
- * unfolds flat with its plates (`planFold`, progress 0). A file with no
- * sheet is `unchecked`, so a part that stops reading as one regresses.
+ * unfolds flat with its plates (`planFold`, progress 0). A part that
+ * reads as sheet metal but whose plate is not the part is `refused` with
+ * the reason; a file with neither is `unchecked`. So a part that stops
+ * reading as a sheet regresses, and one that starts to is improved.
  */
 function sheetStep(model: Model): StepOutcome {
     const sheets = model.stepSheets ?? [];
-    if (!sheets.length) return { status: 'unchecked', detail: 'no sheet' };
+    const near = model.nearSheets ?? [];
+    const nearly = near.length ? `${near.length} nearly a sheet (${[...new Set(near)].join(', ')})` : '';
+    if (!sheets.length) return near.length ? { status: 'refused', detail: nearly } : { status: 'unchecked', detail: 'no sheet' };
     const mm = (m: number) => Number((m * 1000).toPrecision(3));
+    // Below a nanometer is rounding in the plate's arithmetic: it reads 0.
+    const within = (m: number) => (m < 1e-9 ? 0 : mm(m));
     const said: string[] = [];
     for (const s of sheets) {
         const q = kernelQuery(meshOf(s.model));
         const bends = q.edgeIds().filter((id) => q.edge(id)?.crease).length;
         if (!bends) {
-            said.push(`${mm(s.material.thickness)} mm, flat, within ${mm(s.deviation)} mm`);
+            said.push(`${mm(s.material.thickness)} mm, flat, within ${within(s.deviation)} mm`);
             continue;
         }
         const flat = planFold(q, { faceIds: q.faceIds(), progress: 0, material: sheetMaterialFrom(s.material) });
         const unfolds = !flat.ok ? `does not unfold (${flat.code})` : flat.outcome === 'reached' ? 'unfolds flat' : `stops unfolding (${flat.outcome})`;
         if (!flat.ok || flat.outcome !== 'reached') return { status: 'wrong', detail: `sheet ${mm(s.material.thickness)} mm with ${bends} bends ${unfolds}` };
-        said.push(`${mm(s.material.thickness)} mm, ${bends} bends, within ${mm(s.deviation)} mm, ${unfolds}`);
+        said.push(`${mm(s.material.thickness)} mm, ${bends} bend${bends === 1 ? '' : 's'}, within ${within(s.deviation)} mm, ${unfolds}`);
     }
-    return { status: 'ok', detail: `${sheets.length} sheet${sheets.length > 1 ? 's' : ''}: ${said.join('; ')}` };
+    return { status: 'ok', detail: `${sheets.length} sheet${sheets.length > 1 ? 's' : ''}: ${said.join('; ')}${nearly ? `; ${nearly}` : ''}` };
 }
 
 async function runCase(entry: Entry): Promise<CaseOutcome> {
