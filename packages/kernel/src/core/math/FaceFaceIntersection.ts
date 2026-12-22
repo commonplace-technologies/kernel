@@ -862,12 +862,9 @@ function paramStep(e: Ev, D: Vector3): number[] {
 }
 
 type EndKind = 'boundary' | 'tangent' | 'closed' | 'stalled';
-
 interface Walk { nodes: Node4[]; end: EndKind }
 
-function node(x: X4, P: Vector3): Node4 {
-    return { u: x.u, v: x.v, s: x.s, t: x.t, P };
-}
+function node(x: X4, P: Vector3): Node4 { return { u: x.u, v: x.v, s: x.s, t: x.t, P }; }
 
 /** Where the step from `x` to `x1` leaves a domain: that coordinate held at its bound. */
 function boundaryEnd(cx: MarchCtx, x: X4, x1: X4): Node4 | 'nearer' | null {
@@ -887,21 +884,9 @@ function boundaryEnd(cx: MarchCtx, x: X4, x1: X4): Node4 | 'nearer' | null {
     const lerp = { u: x.u + best.lam * (x1.u - x.u), v: x.v + best.lam * (x1.v - x.v), s: x.s + best.lam * (x1.s - x.s), t: x.t + best.lam * (x1.t - x.t) };
     const r = newton(cx, withCoord(lerp, best.i, best.bound), { fix: best.i });
     if (!r || !(r.res <= cx.tol) || !inDomains(cx, r.x, PARAM_EPS)) return null;
-    // A long last span must run along the curve: it turns no more than a
-    // trace step may. Newton from the crossing may reach another root on
-    // that bound instead (the boundary curve meeting the other surface
-    // twice): a cylinder's seam near a patch's edge sent it to a second
-    // crossing, the last span a chord a tenth of the radius long, 64 degrees
-    // off the curve there (fuzz hunt fb9ff3ce53). Then the step is halved
-    // and held there, and the crossing sought again from closer by. A short
-    // span is kept: a curve may turn sharply as it meets a bound.
-    const p0 = evAt(cx, x).PA;
-    const chord = r.P.clone().sub(p0);
-    if (chord.length() > STEP_FRACTION * cx.scale / 8) {
-        chord.normalize();
-        const T0 = tangentOf(evAt(cx, x)), T1 = tangentOf(evAt(cx, r.x));
-        if ((T0 && Math.abs(T0.dot(chord)) < MAX_TURN_COS) || (T1 && Math.abs(T1.dot(chord)) < MAX_TURN_COS)) return 'nearer';
-    }
+    // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53).
+    const p0 = evAt(cx, x).PA, d = r.P.clone().sub(p0), turned = (y: X4) => { const T = tangentOf(evAt(cx, y)); return !!T && Math.abs(T.dot(d)) < MAX_TURN_COS * d.length(); };
+    if (d.length() > STEP_FRACTION * cx.scale / 8 && (turned(x) || turned(r.x))) return 'nearer';
     const y = clampDomains(cx, r.x);
     return node(y, evAt(cx, y).PA);
 }
@@ -954,8 +939,7 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
         if (!inDomains(cx, r.x, 0)) {
             const b = boundaryEnd(cx, x, r.x);
             if (b && b !== 'nearer') { nodes.push(b); return { nodes, end: 'boundary' }; }
-            h /= 2;
-            if (b === 'nearer') hCap = h;
+            h /= 2; if (b === 'nearer') hCap = h; // held: the walk steps nearer the bound
             if (h < hMin) return { nodes, end: 'stalled' };
             continue;
         }
