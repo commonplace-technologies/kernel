@@ -537,11 +537,16 @@ export async function runVerb<T, C extends string = string, P = undefined>(
         // The step's change to the model's saved form, read for the faces
         // it moved or reshaped (`reshaped`).
         const step: { delta: MeshDelta | null } = { delta: null };
+        const stepBefore = spec.mesh ? stepOrNull(ctx.commandManager) : null;
         const { value: result, log } = recordFaceLineage(() => runVerbBody(ctx, spec, notices, notify, before, fail, step));
         if (!result.ok || !spec.mesh) return result;
         const operands = spec.operands?.() ?? null;
-        const became = readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta));
-        return { ...result, became: { ...became, bodies: readBodyLines(updateBodies(spec.mesh), became.faces) } };
+        const lines = readBecame(spec.mesh, log, result.created, result.removed, operands, geometryWritesOf(step.delta));
+        const became = { ...lines, bodies: readBodyLines(updateBodies(spec.mesh), lines.faces) };
+        // The history chains each step's `became` (`BecameSince.ts`).
+        const committed = stepOrNull(ctx.commandManager);
+        if (committed && committed !== stepBefore) ctx.commandManager.noteBecame?.(committed, became);
+        return { ...result, became };
     } finally {
         release(before);
         run.sandbox?.exit();

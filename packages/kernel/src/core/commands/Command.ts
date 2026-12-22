@@ -8,6 +8,7 @@
  * @internal
  */
 import type { TagSet } from '../tags/TagSet';
+import type { VerbBecame } from '../verbs/VerbBecame';
 import type { MeshPostconditionRefusal } from './MeshPostconditionGate';
 
 /**
@@ -144,6 +145,13 @@ export interface CommandExecutor {
      * and redoes them all; `null`, changing nothing, when there are fewer.
      */
     groupTop(count: number, name: string): Command | null;
+    /**
+     * Keep what became of the model's ids in `command`, a step a verb
+     * just committed (`verbs/BecameSince.ts`). An executor that does not
+     * chain them leaves it out.
+     * @internal
+     */
+    noteBecame?(command: Command, became: VerbBecame): void;
 }
 
 /**
