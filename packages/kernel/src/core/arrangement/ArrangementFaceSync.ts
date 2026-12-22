@@ -679,7 +679,11 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
         // wall) is that face's hole, which the plane's arrangement cannot
         // see: the legacy route nests it (ADR-006 H2). A segment with one
         // end on such a face only touches it.
-        if (bothOnFaceOffPlane(mesh, v1, v2, frame, tol)) return null;
+        // On a flat face out of the plane, the segment lies on the line the
+        // two planes share: the face's own plane takes it, not this one.
+        const offPlane = bothOnFaceOffPlane(mesh, v1, v2, frame, tol);
+        if (offPlane === 'curved') return null;
+        if (offPlane === 'flat') continue;
         // z = 0 untangled is the sketch route's, tried first.
         for (const entangled of frame === SKETCH_FRAME ? [true] : [false, true]) {
             const rank = drawRank(mesh, v1, v2, frame, entangled);
@@ -827,19 +831,22 @@ function drawRank(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, frame: PlaneFrame,
 }
 
 /**
- * Are `v1` and `v2` both on one face that does not lie in `frame`'s plane?
+ * Are `v1` and `v2` both on one face that does not lie in `frame`'s plane,
+ * and is every such face flat ('flat') or is one curved ('curved')?
  * Only a face whose containment box holds `v1` can say yes: those come
  * from the face-box index (`FaceBoxIndex.ts`), which never leaves one out,
  * instead of a walk of every face's loop.
  */
-function bothOnFaceOffPlane(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, frame: PlaneFrame, tol: number): boolean {
-    return (enclosingFaceCandidates(mesh, v1.position) ?? [...mesh.faces.values()]).some((f) =>
+function bothOnFaceOffPlane(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, frame: PlaneFrame, tol: number): 'flat' | 'curved' | null {
+    const on = (enclosingFaceCandidates(mesh, v1.position) ?? [...mesh.faces.values()]).filter((f) =>
         f.outerLoop !== null
         && faceMayContainPoint(v1.position, f)
         && faceMayContainPoint(v2.position, f)
         && !mesh.getFaceVertices(f).every((w) => Math.abs(planeDistance(frame, w.position)) <= tol)
         && mesh.pointInFaceTrimmed(v1.position, f)
         && mesh.pointInFaceTrimmed(v2.position, f));
+    if (on.length === 0) return null;
+    return on.every((f) => flatFaceNormal(mesh, f) !== null) ? 'flat' : 'curved';
 }
 
 /**

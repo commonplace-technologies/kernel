@@ -33,6 +33,7 @@ import { meshGLToHalfEdge, OpenBoundaryRejection, orientSoupPositive } from '../
 import { HalfEdgeMesh, type Face, type Vertex } from '../../half-edge/HalfEdgeMesh';
 import { storeFoldSteps } from './storeFoldSteps';
 import { validateMesh } from '../../half-edge/MeshValidator';
+import { attemptShell, emptyFacePairs, withoutFaces } from './emptyFacePairs';
 import { splitPinchedCorners } from '../../half-edge/BrepPinchedCorner';
 import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpec } from '../../half-edge/BrepShellBuilder';
 import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
@@ -45,7 +46,7 @@ import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell
 import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
 import { newellNormal, projectionAxes } from './oracle';
 import { IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
-import { importShellMeasure, validateImportShells, withoutHollow } from './importShellMeasure';
+import { validateImportShells, withoutHollow } from './importShellMeasure';
 import { TOLERANCES } from '../../math/KernelTolerances';
 import { railPairScale } from '../../math/RailPairScale';
 import { projectToRailPair } from '../../math/RailPairEval';
@@ -72,6 +73,7 @@ export type RefusalReason =
     | 'non-manifold-edge'
     | 'non-orientable'
     | 'pinched-opening'
+    | 'encloses-nothing'
     | 'validator';
 
 /** @internal */
@@ -95,6 +97,8 @@ export interface BuiltDefinition {
     refusedPieces?: RefusedPiece[];
     /** `allowOpen`: edges shared by more than two faces, where it was cut. */
     cutEdges?: number;
+    /** Faces of a shell left out in pairs that lay on each other and bounded only each other (`emptyFacePairs`). */
+    emptyFaces?: number;
     /** Corners where parts touched, or a shell's faces met in more than one fan (`splitPinchedCorners`), each given a vertex. */
     splitCorners?: number;
     /** `allowOpen`: source faces left out as a second statement of a region (`twiceStatedFaces.ts`): read once, not refused. */
@@ -549,21 +553,24 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         const shells: TriedShell[] = [];
         let facetedShells = 0;
         let lostFaces = input.fallbackLostFaces ?? 0;
+        let nothing = 0; // faces of shells that enclose nothing (`trialShell`)
         const fallback: ImportDefinition['faces'] = [];
         for (const h of input.shells ?? []) {
             const ok = !opts.allowOpen ? null : (h.revolution ? trialRevolution(h.revolution, scale) : null) ?? trialShell(h, scale);
-            if (ok) shells.push(ok);
+            if (ok && 'nothing' in ok) nothing += ok.nothing;
+            else if (ok) shells.push(ok);
             else { facetedShells++; lostFaces += fallbackLost(h); for (const f of sampledFallback(h)) fallback.push(f); }
         }
         const def: ImportDefinition = fallback.length ? { ...input, faces: [...input.faces, ...fallback] } : input;
         const weldTol = Math.max((opts.sourceTolerance ?? 0) * scale, IMPORT_WELD_REL * diagonal(def) * scale, IO_LENGTH_FLOOR);
         const shellFaces = (input.shells ?? []).reduce((n, h) => n + h.faces.length, 0);
         const base = { id: def.id, name: def.name ?? def.id, sourceFaces: input.faces.length + surfaces.length + shellFaces, validatorErrors: [] as string[], ...(lostFaces ? { lostFaces } : {}), ...(input.oracleFacetedShells ? { oracleFacetedShells: input.oracleFacetedShells } : {}) };
-        if (def.faces.length === 0 && surfaces.length === 0 && shells.length === 0) return { ...base, status: 'refused', reason: 'empty' };
+        if (def.faces.length === 0 && surfaces.length === 0 && shells.length === 0) return { ...base, status: 'refused', reason: nothing ? 'encloses-nothing' : 'empty' };
         if (surfaces.length && !opts.allowOpen) {
             return { ...base, status: 'refused', reason: 'open-shell', detail: /* internal */ `${surfaces.length} NURBS faces stand free` };
         }
-        const finish = (b: BuiltDefinition) => withSurfaces(withShells(b, shells, facetedShells), surfaces, scale);
+        const finish = (b: BuiltDefinition, done = withSurfaces(withShells(b, shells, facetedShells), surfaces, scale)) =>
+            (nothing && done.status === 'built' ? { ...done, emptyFaces: (done.emptyFaces ?? 0) + nothing } : done);
         if (def.faces.length === 0) return finish({ ...base, status: 'built', mesh: new HalfEdgeMesh(), builtFaces: 0, open: false });
         const soup = toSoup(def, scale, weldTol);
         if ('fail' in soup) return { ...base, status: 'refused', reason: 'triangulation-failed', detail: soup.fail };
@@ -690,9 +697,10 @@ function kernelNurbs(n: ImportSurfaceFace['nurbs'], scale: number): NurbsSurface
 /**
  * Build a shell on its own and validate it: closed and outward when it
  * closes (turned over when it came in inside out), open otherwise. The
- * spec that builds, or null.
+ * spec that builds, `nothing` for a shell whose faces all lie on each
+ * other in pairs (`emptyFacePairs`), or null.
  */
-function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs: number; split?: number } | null {
+function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs: number; split?: number; emptyFaces?: number } | { nothing: number } | null {
     const held = (f: ImportShell['faces'][number]) => !f.surface // bicubic, or (ADR-127) above 3 in a direction and trimmed
         || (f.surface.nurbs.degreeU === 3 && f.surface.nurbs.degreeV === 3)
         || (!!f.trims && f.surface.nurbs.degreeU <= MAX_IMPORT_DEGREE && f.surface.nurbs.degreeV <= MAX_IMPORT_DEGREE && (f.surface.nurbs.degreeU > 3 || f.surface.nurbs.degreeV > 3));
@@ -705,19 +713,25 @@ function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs
     const tries = [(f: ImportShell['faces'][number]) => exact(f) && !loose.has(f), () => false];
     for (let t = h.faces.some((f) => f.rails && exact(f)) ? 0 : 1; t < tries.length; t++) {
         const useRails = tries[t];
-        const nurbs = h.faces.filter((f) => f.surface && !(f.rails && useRails(f))).length;
         for (const flip of [false, true]) {
             // ADR-126 H0/H3; a corner that faces meet at in more than one fan parted, a corner each (`splitPinchedCorners`).
-            const { spec, split } = splitPinchedCorners(withEdgeTolerances(shellSpec(h, scale, flip, useRails), h, scale, flip));
-            const alone = new HalfEdgeMesh();
-            const r = buildBrepShell(alone, spec);
-            if (isBrepShellRefusal(r)) break;
-            if (r.closed && importShellMeasure(alone).volume < 0) continue;
+            const parted = splitPinchedCorners(withEdgeTolerances(shellSpec(h, scale, flip, useRails), h, scale, flip));
+            let spec = parted.spec;
             // Rule 24 on: a face left `planar` off flat (a cone tip whose surface could not be read, NIST STC 07 e3) is refused, so the shell falls back to its facets.
-            if (validateMesh(alone, undefined, { expectClosed: r.closed, checkPlanarFlatness: true }).length) break; // rule 10: the sign just above
-            const off = h.faces.filter((f, i) => f.rails && useRails(f) && !edgesOnRails(alone, r.faces[i]));
+            let a = attemptShell(spec);
+            // Two faces lying on each other that bound only each other (`emptyFacePairs`) are left out, and the rest built again;
+            // a shell of nothing else (ABC 00062345's Keel: two faces, a sliver 3e-5 mm wide) has no solid to build.
+            const empty = typeof a === 'object' && a.errors.length ? emptyFacePairs(spec, a.r.faces.map((f) => f.id), a.errors) : null;
+            if (empty?.size === spec.faces.length) return { nothing: empty.size };
+            if (empty?.size) a = attemptShell(spec = withoutFaces(spec, empty));
+            if (a === 'refused') break;
+            if (a === 'inside-out') continue;
+            if (a.errors.length) break; // rule 10: the sign just above
+            const kept = h.faces.filter((_, i) => !empty?.has(i)), { mesh, r } = a;
+            const off = kept.filter((f, i) => f.rails && useRails(f) && !edgesOnRails(mesh, r.faces[i]));
             if (off.length) { for (const f of off) loose.add(f); tries.splice(t + 1, 0, useRails); break; }
-            return { spec, nurbs, ...(split ? { split } : {}) };
+            const nurbs = kept.filter((f) => f.surface && !(f.rails && useRails(f))).length;
+            return { spec, nurbs, ...(parted.split ? { split: parted.split } : {}), ...(empty?.size ? { emptyFaces: empty.size } : {}) };
         }
     }
     return null;
@@ -732,7 +746,7 @@ function edgesOnRails(mesh: HalfEdgeMesh, face: Face): boolean {
 }
 
 /** A shell that built on its own: from its faces, or as a revolved solid. */
-type TriedShell = { spec: BrepShellSpec; nurbs: number; split?: number } | { revolved: RevolvedShellSpec; reverse: boolean; nurbs: 0 };
+type TriedShell = { spec: BrepShellSpec; nurbs: number; split?: number; emptyFaces?: number } | { revolved: RevolvedShellSpec; reverse: boolean; nurbs: 0 };
 
 /** A whole sphere or torus (ADR-131 D4) in meters, tried as the kernel's revolved solid. */
 function trialRevolution(r: NonNullable<ImportShell['revolution']>, scale: number): TriedShell | null {
@@ -764,9 +778,8 @@ function withShells(b: BuiltDefinition, shells: TriedShell[], facetedShells: num
         ...b, ...note, shells: shells.length, shellNurbsFaces, ...(revolvedShells ? { revolvedShells } : {}), nurbsFaces: (b.nurbsFaces ?? 0) + shellNurbsFaces,
         builtFaces: b.mesh.faces.size, open,
     };
-    // The corners a shell's fans were given apart are said as the soup's are.
-    const split = shells.reduce((n, s) => n + ('split' in s ? s.split ?? 0 : 0), 0);
-    if (split) out.splitCorners = (out.splitCorners ?? 0) + split;
+    // The corners a shell's fans were given apart are said as the soup's are; the faces left out as empty pairs, as a count.
+    for (const s of shells) if (!('revolved' in s)) { if (s.split) out.splitCorners = (out.splitCorners ?? 0) + s.split; if (s.emptyFaces) out.emptyFaces = (out.emptyFaces ?? 0) + s.emptyFaces; }
     const errors = validateImportShells(b.mesh, !open);
     if (errors.length) {
         return { ...out, status: 'refused', reason: 'validator', detail: errors[0], validatorErrors: errors.slice(0, 20), mesh: undefined };

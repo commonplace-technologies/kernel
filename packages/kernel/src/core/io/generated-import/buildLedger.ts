@@ -104,6 +104,9 @@ export function buildLedger(ir: ImportIR, oracle: OracleReport, built: BuiltDefi
     const creases = ok.reduce((n, b) => n + (b.creases ?? 0), 0);
     if (creases) L.push({ stage: 'build', effect: 'kept', subject: 'creases', count: creases, reversible: 'exact',
         detail: sentences(say('ledger.read.creases')) });
+    const empty = ok.reduce((n, b) => n + (b.emptyFaces ?? 0), 0);
+    if (empty) L.push({ stage: 'build', effect: 'lost', subject: 'faces', count: empty, reversible: 'from-source',
+        detail: sentences(say('ledger.read.empty-face-pairs')) });
     const corners = ok.reduce((n, b) => n + (b.splitCorners ?? 0), 0);
     if (corners) L.push({ stage: 'build', effect: 'changed', subject: 'corners', count: corners, reversible: 'from-source',
         detail: sentences(say('ledger.read.corners-split')) });
@@ -124,7 +127,7 @@ export function buildLedger(ir: ImportIR, oracle: OracleReport, built: BuiltDefi
 }
 
 /** The refusal reasons the builder gives, each with its phrase. */
-const REFUSED = new Set(['open-shell', 'non-manifold-edge', 'non-orientable', 'pinched-opening', 'triangulation-failed', 'validator', 'empty']);
+const REFUSED = new Set(['open-shell', 'non-manifold-edge', 'non-orientable', 'pinched-opening', 'encloses-nothing', 'triangulation-failed', 'validator', 'empty']);
 
 /**
  * The phrase for why the builder refused a part or a piece: a
