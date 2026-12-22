@@ -867,7 +867,7 @@ interface Walk { nodes: Node4[]; end: EndKind }
 function node(x: X4, P: Vector3): Node4 { return { u: x.u, v: x.v, s: x.s, t: x.t, P }; }
 
 /** Where the step from `x` to `x1` leaves a domain: that coordinate held at its bound. */
-function boundaryEnd(cx: MarchCtx, x: X4, x1: X4): Node4 | 'nearer' | null {
+function boundaryEnd(cx: MarchCtx, x: X4, x1: X4, nearer = false): Node4 | 'nearer' | null {
     let best: { i: number; lam: number; bound: number } | null = null;
     for (let i = 0; i < 4; i++) {
         const b = bounds(cx, i);
@@ -884,9 +884,9 @@ function boundaryEnd(cx: MarchCtx, x: X4, x1: X4): Node4 | 'nearer' | null {
     const lerp = { u: x.u + best.lam * (x1.u - x.u), v: x.v + best.lam * (x1.v - x.v), s: x.s + best.lam * (x1.s - x.s), t: x.t + best.lam * (x1.t - x.t) };
     const r = newton(cx, withCoord(lerp, best.i, best.bound), { fix: best.i });
     if (!r || !(r.res <= cx.tol) || !inDomains(cx, r.x, PARAM_EPS)) return null;
-    // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53).
+    // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53), while the walk can still step nearer (a root far past the step, as between nearly tangent lofts, is left as it was).
     const p0 = evAt(cx, x).PA, d = r.P.clone().sub(p0), turned = (y: X4) => { const T = tangentOf(evAt(cx, y)); return !!T && Math.abs(T.dot(d)) < MAX_TURN_COS * d.length(); };
-    if (d.length() > STEP_FRACTION * cx.scale / 8 && (turned(x) || turned(r.x))) return 'nearer';
+    if (nearer && d.length() > STEP_FRACTION * cx.scale / 8 && d.length() <= 2 * p0.distanceTo(evAt(cx, x1).PA) && (turned(x) || turned(r.x))) return 'nearer';
     const y = clampDomains(cx, r.x);
     return node(y, evAt(cx, y).PA);
 }
@@ -937,7 +937,7 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
             continue;
         }
         if (!inDomains(cx, r.x, 0)) {
-            const b = boundaryEnd(cx, x, r.x);
+            const b = boundaryEnd(cx, x, r.x, h / 2 >= hMin);
             if (b && b !== 'nearer') { nodes.push(b); return { nodes, end: 'boundary' }; }
             h /= 2; if (b === 'nearer') hCap = h; // held: the walk steps nearer the bound
             if (h < hMin) return { nodes, end: 'stalled' };
