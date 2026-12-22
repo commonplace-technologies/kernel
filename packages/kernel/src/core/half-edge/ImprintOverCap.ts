@@ -31,7 +31,7 @@ export function overCapError(mesh: HalfEdgeMesh, what: string, tol: number, cap:
 
 /**
  * Whether an operand fails its check after the imprint only because the
- * imported part is less accurate than ADR-126 D2's cap allows (1e-4 of
+ * imported part is less accurate than ADR-126 D2's cap allows (3e-4 of
  * the body's bounding-box diagonal), so the exact Boolean refuses
  * `tolerance-over-cap` rather than `invalid`: every error in `errs`
  * (`validateMesh` on `mesh` after the imprint) is one rule 35 reported as

@@ -35,7 +35,7 @@ describe('refusedFoldedCarve', () => {
             expect(freeformSweepFolds(host, face, dir)).toBe(true);
             const early: string[] = [];
             expect(refusedFoldedCarve(host, face, dir, (code) => early.push(code))).toBe(true);
-            expect(early).toEqual(['offset.carve-not-exact']);
+            expect(early).toEqual(['removes-solid']);
             for (const sweep of [-0.01, -1, 0.5]) {
                 const late: string[] = [];
                 expect(carveCurvedFaceExactly(host, face, dir, sweep, true, () => null, (code) => late.push(code))).toBe(false);

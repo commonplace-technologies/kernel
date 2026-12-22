@@ -45,6 +45,8 @@ import {
 } from './RimSamplerFrames';
 import { splitHoleRingEdgesAtColumns } from './RimSamplerSplits';
 import { booleanRule, type SamplingRule } from './SamplingRule';
+import { publishChainRims } from './RuledChainSampling';
+import { isTwistedRuledChain } from './RuledChain';
 
 
 /**
@@ -128,6 +130,8 @@ export class RimSampler {
     private readonly rowsByFace = new Map<string, readonly number[] | null>();
     /** Every half-edge that is a rail of a strip face (both of a pair). */
     private readonly stripRails = new Set<HalfEdge>();
+    /** Each twisted `ruled-chain` face's rows ({@link chainRowsOf}). */
+    private readonly chainRowsByFace = new Map<string, readonly number[]>();
 
     private readonly mesh: HalfEdgeMesh;
     /** How finely this pass samples ({@link SamplingRule}). */
@@ -139,6 +143,7 @@ export class RimSampler {
         this.rule = typeof rule === 'number' ? booleanRule(rule) : rule;
         this.unifyStripRails();
         this.placeClosedBandSeams();
+        this.publishChainRails();
         this.publishTwistRows();
         this.splitHoleRingsAtColumns();
         this.splitTrimmedRailRims();
@@ -217,6 +222,37 @@ export class RimSampler {
         chain[chain.length - 1].v = 1;
         for (let k = 1; k < chain.length; k++) if (!(chain[k].v >= chain[k - 1].v)) return null;
         return chain;
+    }
+
+    /**
+     * The rows of a twisted `ruled-chain` face the core draws, `v` from
+     * `0` to `1` (`[0, 1]`: one row); `null` when it is not drawn as a
+     * chain ({@link publishChainRails}).
+     */
+    chainRowsOf(face: Face): readonly number[] | null {
+        return this.chainRowsByFace.get(face.id) ?? null;
+    }
+
+    /**
+     * ADR-100 amendment — publish each twisted `ruled-chain` face's
+     * columns on its rails and its rows on its end rulings
+     * (`RuledChainSampling.publishChainRims`), after the strips' rails
+     * have settled (an edge a strip governs keeps its points) and before
+     * any other rim is split.
+     */
+    private publishChainRails(): void {
+        const io = {
+            polylineOf: (he: HalfEdge) => this.polylineOf(he),
+            isFixed: (he: HalfEdge) => this.stripRails.has(he) || this.rimPolylineByEdge.has(he) || this.polylineOfRaw(he).length !== 2,
+            setRimPolyline: (he: HalfEdge, points: Vector3[]) => this.setRimPolyline(he, points),
+            columns: this.rule.chainColumns,
+            rowLines: this.rule.rowLines,
+        };
+        for (const face of this.mesh.faces.values()) {
+            if (face.surface.kind !== 'ruled-chain' || !isTwistedRuledChain(this.mesh, face)) continue;
+            const rows = publishChainRims(this.mesh, face, io);
+            if (rows) this.chainRowsByFace.set(face.id, rows);
+        }
     }
 
     /**

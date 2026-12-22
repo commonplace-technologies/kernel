@@ -398,7 +398,7 @@ export function planRevolve(
     // vertex on the axis is (`revolveOpenProfile`). Built, each station
     // left its own copy of the corner on the axis, joined by edges of no
     // length, which a Boolean welds to the pinch and refuses (weekly fuzz
-    // 2026-11-28: three `offset.composer-failed` pushes).
+    // 2026-11-28: three `cannot-build` pushes).
     if (profile.kind === 'face' && !across && faceCornerTouchesAxis(points, curves, axis)) {
         return refused('corner-touches-axis', CORNER_TOUCHES_AXIS_MESSAGE);
     }
@@ -434,6 +434,11 @@ export interface RevolveApplied {
      * commit can be skipped (ADR-108 D8).
      */
     simple: boolean;
+    /**
+     * A profile across its axis: the faces of each piece's closed shell,
+     * in the plan's order (`RevolveAcrossAxisPlan.chains`).
+     */
+    pieces?: readonly (readonly Face[])[];
 }
 
 /**
@@ -518,6 +523,7 @@ function applyAcrossAxis(mesh: HalfEdgeMesh, across: RevolveAcrossAxisPlan, axis
     return {
         simple: across.kind === 'face'
             && pieces.every((p) => revolveMeridianIsSimple(p.points, axis, false, p.curves)),
+        pieces: pieceFaces,
     };
 }
 

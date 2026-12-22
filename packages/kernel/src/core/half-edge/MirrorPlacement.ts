@@ -259,6 +259,21 @@ export function rewindPiecesForMirror(mesh: HalfEdgeMesh, vertexIds: ReadonlySet
 }
 
 /**
+ * Does `mesh` hold a wall whose two rails are both `surface-trim` rings
+ * (an Offset bump's side), which {@link turnInsideOut} refuses: its rails
+ * keep their names when it turns (`mirrorSurface`), and the lifts of the
+ * trims it runs between, turned with their host, no longer bound it.
+ * @internal
+ */
+export function hasWallBetweenTrims(mesh: HalfEdgeMesh): boolean {
+    for (const f of mesh.faces.values()) {
+        const s = f.surface;
+        if ((s.kind === 'ruled' || s.kind === 'developable-bezier') && s.railA.curve.type === 'surface-trim' && s.railB.curve.type === 'surface-trim') return true;
+    }
+    return false;
+}
+
+/**
  * ADR-118 D2 step 4 — turn a closed mesh inside out where it stands (no
  * reflection): the same re-winding and `v → 1 − v` remap as
  * {@link rewindForMirror}, so every face's front is the other side of the
@@ -268,11 +283,14 @@ export function rewindPiecesForMirror(mesh: HalfEdgeMesh, vertexIds: ReadonlySet
  * carried: only a `trimmed-patch` carries one, and its `reversed` flag
  * turns over instead).
  *
+ * A `surface-trim` edge is reflected in `v` with its host, and its lift
+ * off the host negated, as the host's front (`S_u × S_v`) turned with
+ * `v`; a `host-patch` face's lift turns with its surface. Each traces the
+ * same points as before.
+ *
  * Refused, changing nothing, when the mesh is not closed (`'open'`), or
- * when it carries a `host-patch` face or a `surface-trim` edge, whose
- * lift the mirror's remap negates back after a carry negated it: with no
- * reflection there is nothing to negate back, and no convention yet for
- * turning such a face over on its own. Returns `null` when done.
+ * when it holds a wall between two trims ({@link hasWallBetweenTrims}:
+ * `'surface-trim'`). Returns `null` when done.
  *
  * A detached wire ({@link isDetachedWire}: a line drawn on the solid,
  * corner to corner, ADR-108 K9 row 1) does not make it open: the wire
@@ -285,7 +303,7 @@ export function rewindPiecesForMirror(mesh: HalfEdgeMesh, vertexIds: ReadonlySet
  * it was).
  * @internal
  */
-export function turnInsideOut(mesh: HalfEdgeMesh): 'open' | 'host-patch' | 'surface-trim' | null {
+export function turnInsideOut(mesh: HalfEdgeMesh): 'open' | 'surface-trim' | null {
     const wires: HalfEdge[] = [];
     for (const h of mesh.halfEdges.values()) {
         if (isDetachedWire(h) && h.vertex !== h.twin!.vertex) {
@@ -295,8 +313,7 @@ export function turnInsideOut(mesh: HalfEdgeMesh): 'open' | 'host-patch' | 'surf
         } else if (h.face === null || !h.twin || h.twin.face === null) return 'open';
     }
     const faces = [...mesh.faces.values()];
-    if (faces.some((f) => f.surface?.kind === 'host-patch')) return 'host-patch';
-    for (const h of mesh.halfEdges.values()) if (h.curve.type === 'surface-trim') return 'surface-trim';
+    if (hasWallBetweenTrims(mesh)) return 'surface-trim';
     const rings = ringsThroughWires(mesh, wires);
     // Out of the rings while the faces turn, so no face's entry is read through a wire.
     for (const w of wires) removeFromRing(w);
@@ -307,6 +324,16 @@ export function turnInsideOut(mesh: HalfEdgeMesh): 'open' | 'host-patch' | 'surf
             for (let i = 0; i < turned.length; i++) turned[i].rotationNext = turned[(i + 1) % turned.length];
         }
     });
+    // Each host's `v` is reflected (`mirrorSurface`), so each trim drawn on one is too, once, on a copy (`EdgeCurveCopy.ts`):
+    // the same points, and its lift off the host negated, as the host's front turned (a `host-patch`'s lift turns with its surface).
+    const rewrite = new CurveRewrite();
+    const trims = new Set<EdgeCurve>();
+    for (const h of mesh.halfEdges.values()) {
+        if (h.curve.type !== 'surface-trim') continue;
+        const c = rewrite.take(h) as WritableRecord<SurfaceTrim>;
+        if (!trims.has(c)) { trims.add(c); mirrorTrim(c); }
+    }
+    rewrite.commit();
     return null;
 }
 

@@ -30,7 +30,7 @@ export const FOLD_EN = {
     'fold/steps-lost': { message: "This sheet's fold steps were dropped: an edit to its creases means it no longer folds from its sheet." },
     'fold/no-such-step': { message: 'The sheet has no fold step of that number.' },
     'fold/plate': { message: "The sheet's material cannot be made into a plate here." },
-    'fold/not-flexible': { message: 'A sheet folds with flex (allowedStrain) only when its panels are straight-sided, without bend or a material plate.' },
+    'fold/not-flexible': { message: 'A sheet folds with flex (allowedStrain) only when its panels are straight-sided, without bend.' },
     'fold/unknown-face#ground': { message: 'No face in the model has the id given for the ground face.' },
     'fold/not-in-operand#ground': { message: 'The ground face is not one of the faces being folded.', detail: 'Choose one of them to hold still.' },
     // Reshaping a folded sheet (RESHAPE_REFUSALS).
@@ -60,7 +60,7 @@ export const FOLD_EN = {
         detail: 'For now that means straight sides along one direction and a straight edge across them, or, for an arc, a ring sector about its center.',
     },
     'fold-out-of-range': { message: 'The fold must be more than 0° and less than 180°.' },
-    'foldCurvedCrease/degenerate': { message: 'The crease or the sheet has no extent.' },
+    'foldCurvedCrease/degenerate-face': { message: 'The crease or the sheet has no extent.' },
     'crease-not-graph': { message: "A line along the sheet's sides meets the crease twice.", detail: 'The crease must run across the sheet.' },
     'crease-corner': { message: 'The crease has a corner.' },
     'too-steep': { message: "The crease is too steep against the sheet's sides to fold this far." },

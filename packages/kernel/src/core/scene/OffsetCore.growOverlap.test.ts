@@ -14,7 +14,7 @@
  * `pushPatch`) builds a wall from each edge along the shift, and where the
  * face beside an edge lies along the shift too (the groove's sides), the
  * wall lies on it, wound the other way: a fold (rule 20) and an overlap
- * (rule 36c), and the push was undone `offset.invalid-result` (ABC
+ * (rule 36c), and the push was undone `meets-wall` (ABC
  * 0007-00076768 and six more, rule 20 on). The push now joins the volume
  * the face sweeps to the solid instead, exactly: the groove's floor rises.
  */

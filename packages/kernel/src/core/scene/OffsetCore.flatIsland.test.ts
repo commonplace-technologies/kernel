@@ -96,7 +96,7 @@ describe('Offset (push) — through the plate under a pin, on a flat part', () =
 
         const r = await pushFaceVerb(ctx, { faceId: top(mesh, 2).id, distance: -2.5 });
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('offset.face-too-far');
+        expect(r.error?.code).toBe('too-far');
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     }, 60_000);
 
@@ -129,7 +129,7 @@ describe('Offset (push) — a flat part pushed past its far side', () => {
 
         const r = await pushFaceVerb(ctx, { faceId: face.id, distance: -2.5 });
         expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('offset.face-too-far');
+        expect(r.error?.code).toBe('too-far');
         expect(r.error?.message).toBe('Too far: that push would remove the whole solid.');
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     }, 60_000);

@@ -567,3 +567,32 @@ export function planeHeight(x: Float64Array, planeV: Int32Array, i: number, norm
     g[9] = cx * k; g[10] = cy * k; g[11] = cz * k;
     return (nx * px + ny * py + nz * pz) * k;
 }
+
+/**
+ * The four corners a panel's normal at its side `a` → `b` is read from:
+ * a flexing quad's side and other corners (`loop`), else its `anchors`,
+ * the third twice.
+ * @internal
+ */
+export function sideCornersOf(loop: readonly number[], flexes: boolean, anchors: readonly number[], a: number, b: number): [number, number, number, number] {
+    if (flexes && loop.length === 4) {
+        const i = loop.indexOf(a);
+        if (i >= 0 && loop[(i + 1) % 4] === b) return [a, b, loop[(i + 2) % 4], loop[(i + 3) % 4]];
+    }
+    return [anchors[0], anchors[1], anchors[2], anchors[2]];
+}
+
+/**
+ * The strain of the bar from vertex `a` to `b` (indices) of rest length
+ * `rest`, its gradient into `g` (slots 0, 1).
+ * @internal
+ */
+export function barStrainOf(x: Float64Array, a: number, b: number, rest: number, g: Float64Array): number {
+    const i = a * 3, j = b * 3;
+    const dx = x[j] - x[i], dy = x[j + 1] - x[i + 1], dz = x[j + 2] - x[i + 2];
+    const l = hypot3(dx, dy, dz);
+    const k = 1 / (l * rest);
+    g[0] = -dx * k; g[1] = -dy * k; g[2] = -dz * k;
+    g[3] = dx * k; g[4] = dy * k; g[5] = dz * k;
+    return l / rest - 1;
+}

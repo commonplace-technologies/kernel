@@ -322,12 +322,15 @@ for (const f of FRAMES) {
 
 describe('a developable trimmed-rail face takes no rows', () => {
     const CASES = [
-        { name: 'cylinder', host: () => monogonHost('cylinder', { radius: 5, height: 8 }), fill: 214, bsp: 132 },
+        // fill 214 → 146 and 247 → 168 (2026-12-21): a face's fill is the
+        // tessellation core's, the triangles the viewport draws it with
+        // (`CoreFaceTriangles`), not the earlier drawing path's.
+        { name: 'cylinder', host: () => monogonHost('cylinder', { radius: 5, height: 8 }), fill: 146, bsp: 132 },
         // fill 250 → 247 (2026-11-25): two flat quads the cut leaves with a
         // straight corner are kept planar, not re-fitted as ruled strips
         // (`FaceRetag.retagRailBearingFace`), and the wall beside them is
         // filled with three triangles fewer.
-        { name: 'frustum', host: () => monogonHost('frustum', { radius: 5, height: 8, taper: 0.6 }), fill: 247, bsp: 150 },
+        { name: 'frustum', host: () => monogonHost('frustum', { radius: 5, height: 8, taper: 0.6 }), fill: 168, bsp: 150 },
     ];
     for (const c of CASES) {
         it(`${c.name} rim notch: no rows in either frame, and the emission pinned by count`, () => {

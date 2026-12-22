@@ -423,13 +423,18 @@ export type MarkCreaseParams = MarkCreaseParamsImpl;
 export const fold = publicVerb<FoldParamsImpl, FoldValueImpl, RefusalCode<'fold'>, {
     /** With `angles`: whether marked creases choose the branch as the sheet leaves flat (default `true`). */ readonly followMarks?: boolean;
     /** With `angles`: they are a whole state of the sheet, every crease listed reaching its angle (default `false`). */ readonly whole?: boolean;
+    /** With `whole`: which faces end on top where the state stacks panels, `{ over, under }` pairs, or `'random'` drawn from `seed`. */ readonly layers?: 'random' | readonly {
+        /** A face of the sheet that ends above `under`. */ readonly over: string;
+        /** A face of the sheet that ends below `over`. */ readonly under: string;
+    }[];
+    /** With `layers: 'random'`: the seed its order is drawn from (default 0). */ readonly seed?: number;
     /** Panels that would pass through each other: `'stop'` short of them (default), `'pass'` through, or (with `allowedStrain`) `'slip'` along each other and fold on. */ readonly contact?: 'stop' | 'pass' | 'slip';
     /** Let panels of four corners or more bend along their diagonals (default `false`: every panel rigid). */ readonly bend?: boolean;
     /** How far the sheet may stretch or squeeze as it folds, one fraction or a material's limits (default 0: rigid). */ readonly allowedStrain?: FoldHow['allowedStrain'];
 }>('fold', (ctx: MeshVerbContextImpl, params: FoldParamsImpl, run?: VerbRunOptions): Promise<VerbResultImpl<FoldValueImpl, RefusalCode<'fold'>>> => {
     const parsed = foldParams.safeParse(params);
     return parsed.success ? foldImpl(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-}, [{ keys: ['followMarks', 'whole', 'contact', 'bend', 'allowedStrain'] }]);
+}, [{ keys: ['followMarks', 'whole', 'layers', 'seed', 'contact', 'bend', 'allowedStrain'] }]);
 
 /**
  * The operands of {@link fold}.

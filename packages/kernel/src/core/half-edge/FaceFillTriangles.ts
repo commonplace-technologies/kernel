@@ -1,25 +1,29 @@
 /**
- * FaceFillTriangles — surface-following triangulation of a single face into
- * a flat `[x, y, z, …]` world-space position buffer (3 floats per vertex,
- * 3 vertices per triangle).
+ * FaceFillTriangles — one face's triangles as a flat `[x, y, z, …]`
+ * world-space position buffer (3 floats per vertex, 3 vertices per
+ * triangle), for every reader of a face's fill: the selection and hover
+ * highlights, area and flux, the kernel query.
  *
- * Extracted from the host's renderer's selected-face highlight memo so the
- * SAME tessellation (ruled strip → tangent-developable → Bézier → NURBS →
- * planar earcut, in priority order, with the empty-positions and
- * inner-loop fixes) feeds BOTH the selection highlight AND the offset tool
- * hover-face highlight. Keeping one source of truth means a hover highlight
- * hugs a curved face exactly the way the selection highlight does — no flat
- * fan floating through a cylinder's bulge.
+ * They are the tessellation core's (`CoreFaceTriangles`), the triangles
+ * the viewport draws the face with, so a highlight hugs a curved face as
+ * it is drawn. Until the core's lazy chunk (the curve evaluator) loads, a
+ * flat face has its flat fill and a curved face none.
  *
  * Pure geometry, no Three.js scene objects: callers wrap the returned
  * positions in whatever `BufferGeometry` / overlay they need.
  */
 import type { HalfEdgeMesh, Face } from './HalfEdgeMesh';
-import { trimmedRailImplOrNull } from './TrimmedRailCore';
-import { gridPatchImplOrNull } from './TrimmedPatchCore';
-import { needsGridPatchFill } from './HostPatchCore';
+import { hostPatchImplOrNull, loadHostPatchImpl } from './HostPatchCore';
+import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { OWN_SIZE_DEVIATION, type ChordDeviation } from './RenderDeviation';
-import { flatFill, orientFillToLoops, surfaceStrip } from './FaceTessellator';
+import { flatFill, orientFillToLoops } from './FaceTessellator';
+
+/** A face the flat fill draws on its surface: a planar face, or one whose every edge is straight and whose corners lie in a plane. */
+function flatWithoutCore(mesh: HalfEdgeMesh, face: Face): boolean {
+    if (face.surface.kind === 'planar') return true;
+    for (const he of mesh.getFaceHalfEdges(face, 'all')) if (he.curve.type !== 'line') return false;
+    return cornersEffectivelyPlanar(mesh.getFaceVertices(face).map((v) => v.position));
+}
 
 /** `positions`, a surface's fill, wound round the face's loops as the viewport's is (a copy when it is turned). */
 function facingOut(mesh: HalfEdgeMesh, face: Face, positions: number[], deviation: ChordDeviation): number[] {
@@ -46,26 +50,22 @@ export function faceFillTriangles(
     face: Face,
     deviation: ChordDeviation = OWN_SIZE_DEVIATION,
 ): number[] | null {
-    // The strips and the flat fill are the viewport's own (`FaceTessellator`),
-    // so a highlight lands on the viewport's triangles; a face with inner
-    // loops takes no strip (a holed wall's opening stays open), and a strip
-    // that comes back empty gives the flat fill its chance.
-    // ADR-026 §G — a `trimmed-rail` face is filled on its own surface's
-    // grid (holes included); the planar fallback below would chord it.
-    if (face.surface.kind === 'trimmed-rail') {
-        const fill = trimmedRailImplOrNull()?.fill(mesh, face, deviation);
-        if (fill && fill.length > 0) return facingOut(mesh, face, fill, deviation);
+    // The tessellation core's triangles, once its lazy chunk has loaded:
+    // the ones the viewport draws the face with.
+    const core = hostPatchImplOrNull()?.faceTriangles(mesh, face, deviation);
+    // A holed strip whose holes would not trim keeps the viewport's path.
+    if (core !== undefined && !core?.filled) {
+        if (!core) return null;
+        return core.wound ? core.positions : facingOut(mesh, face, core.positions, deviation);
     }
-    // ADR-108 K4 — a `trimmed-patch` face, or a grid kind with holes, on
-    // its surface's own cells.
-    if (needsGridPatchFill(face)) {
-        const fill = gridPatchImplOrNull()?.fill(mesh, face, deviation);
-        if (fill && fill.length > 0) return facingOut(mesh, face, fill, deviation);
+    // Until it loads, only a flat face has a fill (the flat one): a curved
+    // face's would chord its surface, so it has none, and the load starts.
+    if (core === undefined && !flatWithoutCore(mesh, face)) {
+        void loadHostPatchImpl().catch(() => undefined);
+        return null;
     }
-    const surface = surfaceStrip(mesh, face, deviation);
-    if (surface && surface.strip.positions.length > 0) return facingOut(mesh, face, surface.strip.positions, deviation);
-
-    // ── Planar fallback — earcut over the dense boundary (all loops), as the viewport's flat fill ──
+    // The flat fill: earcut over the dense boundary (all loops), as the
+    // viewport's; also a holed strip's whose holes would not trim.
     const flat = flatFill(mesh, face, deviation);
     if (!flat || flat.indices.length === 0) return null;
     const out: number[] = [];

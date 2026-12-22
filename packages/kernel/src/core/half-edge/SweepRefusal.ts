@@ -15,20 +15,20 @@ import { faceFoldsBack } from './FoldedBackLoop';
  * Why {@link sweepProfileAlongPath} refused a sweep it does not build yet
  * (decision: a typed "not supported yet" with its reason). The verb
  * runner reads `reason` as the refusal's code.
- * - `sweep.path-folds-back` — the path turns straight back on itself at a
+ * - `path-folds-back` — the path turns straight back on itself at a
  *   corner, so the sweep would lie on itself there.
- * - `sweep.curved-profile-path` — a profile with a curved edge on a path
+ * - `path-curve-kind` — a profile with a curved edge on a path
  *   the exact sweep does not carry (a sharp corner beside an arc, a closed
  *   path whose frame comes back turned, or an explicit station count): the
  *   faceted sweep takes straight-edged profiles only.
- * - `sweep.walls-fold-flat` — a stretch of the path is exactly as long as
+ * - `walls-fold-flat` — a stretch of the path is exactly as long as
  *   the profile reaches round the corner before it, so a swept wall would
  *   lie flat against its neighbor, wound the other way (a sweep kept
  *   past a tight corner, `tightPath: 'keep'`).
  * @internal
  */
 export type SweepRefusalReason =
-    | 'sweep.path-folds-back' | 'sweep.curved-profile-path' | 'sweep.translation-path' | 'sweep.walls-fold-flat';
+    | 'path-folds-back' | 'path-curve-kind' | 'translation-path' | 'walls-fold-flat';
 
 /**
  * {@link sweepProfileAlongPath}'s throw for a {@link SweepRefusalReason}.
@@ -58,8 +58,8 @@ export function assertPathDoesNotFoldBack(pathHalfEdges: HalfEdge[]): void {
         const tOut = b.vertex.position.clone().sub(b.twin.vertex.position).normalize();
         if (tIn.dot(tOut) <= -1 + TOLERANCES.tangentParallelism) {
             throw new SweepRefusal(
-                'sweep.path-folds-back',
-                sentences(say('sweep.path-folds-back', { corner: i + 1 })),
+                'path-folds-back',
+                sentences(say('path-folds-back', { corner: i + 1 })),
             );
         }
     }
@@ -80,8 +80,8 @@ export function profileHasCurve(mesh: HalfEdgeMesh, face: Face): boolean {
  */
 export function curvedProfileRefusal(segmentsGiven: boolean): SweepRefusal {
     return new SweepRefusal(
-        'sweep.curved-profile-path',
-        sentences(say('sweep.curved-profile-path#why', { why: segmentsGiven ? 'steps' : 'corner' })),
+        'path-curve-kind',
+        sentences(say('path-curve-kind#why', { why: segmentsGiven ? 'steps' : 'corner' })),
     );
 }
 
@@ -108,8 +108,8 @@ export function assertSweptWallsDoNotFoldFlat(mesh: HalfEdgeMesh, made: Iterable
     if (edges.length === 0) return;
     if (checkCoplanarFold(mesh, new Set(), edges).errors.length === 0 && !wallCollapsed(mesh, faces, edges)) return;
     throw new SweepRefusal(
-        'sweep.walls-fold-flat',
-        sentences(say('sweep.walls-fold-flat')),
+        'walls-fold-flat',
+        sentences(say('walls-fold-flat')),
     );
 }
 

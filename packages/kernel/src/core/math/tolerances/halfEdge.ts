@@ -156,6 +156,18 @@ export const CYCLE_NORMAL_AREA_REL = decades(RESOLUTION_REL, -1); // 1e-10
 export const PATH_NORMAL_AREA_REL = APPROXIMATION_REL; // 1e-6
 
 /**
+ * A Gauss–Legendre panel of a curved edge follows the curve when its sum of
+ * the curve's derivative lands on the panel's far end to within this
+ * fraction of the panel's length; past it the panel is halved; relative to
+ * a length; `FaceArea`. Basis: {@link APPROXIMATION_REL}, the same value:
+ * well above the derivative's own error (its one-sided difference at an
+ * edge's ends), well below a corner the panel steps over (a fuzz hunt
+ * find, December 2026: 6e-4).
+ * @internal
+ */
+export const EDGE_PANEL_CLOSURE_REL = APPROXIMATION_REL;
+
+/**
  * Twice-area (or a grid cell's area) below this fraction of the extent
  * squared bounds nothing: a split that makes such a region is refused;
  * relative to a size squared; `FaceRegion`, `MeshGLConverter`. Basis: {@link RESOLUTION_REL}, the same value: resolution across the extent: a region of resolution width over the whole extent (plan 041 P3, relative-band class).
@@ -666,12 +678,16 @@ export const COMPOSER_WELD_REL = APPROXIMATION_REL; // 1e-6
 /**
  * The largest tolerance an imported edge or vertex may carry, as a share
  * of its body's bounding-box diagonal (ADR-126 D2). A gap over the cap is
- * a hole and is reported as one. Basis: `decades(RESOLUTION_REL, 5)`: it bounds what import may
- * accept, five orders above resolution, and is the ADR's proposed value.
+ * a hole and is reported as one. Basis: three times `decades(RESOLUTION_REL, 5)`: it bounds what
+ * import may accept, about five orders above resolution. The ADR proposed
+ * 1e-4; public STEP parts that OpenCASCADE reads whole carry gaps up to
+ * 2.4e-4 (ABC 0007 00077139: a vertex 18 µm off its B-spline in a part
+ * 76 mm across; ABC 00066021's Plug: edges 0.7 µm off their cylinder in a
+ * part 3.5 mm across), so the cap stands a little above them.
  * Relative to a size; `EntityTolerance.ts`.
  * @internal
  */
-export const TOLERANCE_CAP_REL = decades(RESOLUTION_REL, 5); // 1e-4
+export const TOLERANCE_CAP_REL = 3 * decades(RESOLUTION_REL, 5); // 3e-4
 
 /**
  * The largest gap a glued seam may state, as a share of its model's

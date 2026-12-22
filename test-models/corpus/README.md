@@ -40,7 +40,7 @@ the model.
 
 | Step | What it does | Passes when |
 |---|---|---|
-| `import` | Read the file with `readStep` (or, for `deepcad`, draw each profile with lines, arcs and circles, erase the inner loops' faces, push the profile to the extrude's depth, and combine the bodies with `unite`, `subtract` or `intersect`) | Every solid passes the validator, and the model's area, volume, volume centroid and closed shells agree with OpenCASCADE's to 1e-6 of each measure |
+| `import` | Read the file with `readStep` (or, for `deepcad`, draw each profile with lines, arcs and circles, erase the inner loops' faces, push the profile to the extrude's depth, and combine the bodies with `unite`, `subtract` or `intersect`) | Every solid passes the validator, and the model's area, volume, volume centroid and closed shells agree with OpenCASCADE's to 1e-6 of each measure; where OpenCASCADE's measures are wrong, checked by hand, the case is listed with why in the suite's `reference-set-aside.json` and the step is `unchecked` |
 | `subtract-box#i` | Subtract a box 0.4 of the solid's extent on each axis, a little off its center, from each of the first three solids | The result passes the validator and holds less volume, or the box missed the material |
 | `push#i.j±` | Push two faces of each of the first three bodies (curved and flat in turn) out and in by 5% of the body's box diagonal | The result adds no validator problem, does not rebuild curved faces as flat facets, and a solid's volume moves the way it was pushed |
 | `sheet` | `nist` only: each body `readStep` read as a sheet-metal part (`StepBody.sheet`), its thickness, bends and deviation from the part in millimeters; a bent one is unfolded with its material (Fold to flat) | A sheet with bends unfolds all the way flat; a body read as no sheet is `unchecked`, so a part that stops reading as a sheet is a regression |
@@ -65,7 +65,7 @@ disagree because each measures curved, trimmed faces to a tolerance of its
 own, so the miss is listed apart, and it does not pass); `wrong` (a larger
 miss, a different number of shells, or a validator failure, with what it
 missed and by how much); `unchecked` (OpenCASCADE's own measures of the
-model are unusable, so only the validator held the step); `refused` (the
+model are unusable, or set aside as wrong, so only the validator held the step); `refused` (the
 edit refused, with its code); `read-failed`, `threw`, or `timeout`. A step
 recorded `near` that comes out `wrong` counts as regressed.
 

@@ -36,15 +36,19 @@
  * walls exact (`RevolveCompose.applyAcrossAxis`). A curve that only
  * touches the axis is not cut (and the Revolve refuses it).
  *
+ * An outline the axis meets in more than two places is cut at each into
+ * runs, one piece each; the pieces' solids are combined by how their
+ * regions nest (`RevolveNesting.ts`) into the face's solid of revolution.
+ * A run of the outline's straight edges lying along the axis is one place
+ * (a face turned about one of its own edges, whose line also crosses the
+ * face: an L turned about its inner corner's edge).
+ *
  * Still refused, with a sentence (plan §8): an axis that passes through a
  * face out of the face's plane (every point of the face would sweep
  * through the axis line's neighborhood: there is no solid of revolution
- * to keep), an outline the axis meets in more than two places (the halves
- * are not one region each), and a face that shares an edge with another
- * face (the profile cannot be consumed without opening its neighbor). A
- * run of the outline's straight edges lying along the axis is one place
- * (a face turned about one of its own edges, whose line also crosses the
- * face: an L turned about its inner corner's edge).
+ * to keep), an outline lying wholly on the axis, and a face that shares
+ * an edge with another face (the profile cannot be consumed without
+ * opening its neighbor).
  * @internal
  */
 import { say } from '../messages/say';
@@ -52,6 +56,7 @@ import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { revolveOpenProfile } from './Revolve';
+import { revolveRunNesting, type RevolveRunNesting } from './RevolveNesting';
 import { isProfileCurve, pointOnProfileCurve, subCurve, type ProfileCurve } from './RevolvePatch';
 import { toleranceContext } from '../ToleranceContext';
 import { WELD_REL } from '../math/ScaleRelativeTolerance';
@@ -101,6 +106,13 @@ export interface RevolveAcrossAxisPlan {
     vertexIds: string[];
     /** The pole tolerance the pieces were cut with. */
     tol: number;
+    /**
+     * A face its axis meets in more than two places: for each piece, its
+     * side and depth (`RevolveNesting.ts`), by which the pieces' solids
+     * combine into the face's solid of revolution. Absent for two pieces,
+     * which are the two sides' solids as they stand.
+     */
+    nesting?: readonly RevolveRunNesting[];
 }
 
 /**
@@ -374,7 +386,7 @@ export function planRevolveAcrossAxis(
     // edges, whose line also crosses the face elsewhere). A run is one
     // meeting: the outline enters it at `from` and leaves at `to`.
     const meetings = axisMeetings(on, runCurves);
-    if (meetings === null || meetings.length !== 2) return refuse('axis-crosses-outline-often');
+    if (meetings === null || meetings.length < 2) return refuse('axis-crosses-outline-often');
     const chainOf = (from: number, to: number): { p: Vector3[]; c: (ProfileCurve | null)[] } => {
         const p: Vector3[] = [];
         const c: (ProfileCurve | null)[] = [];
@@ -385,7 +397,8 @@ export function planRevolveAcrossAxis(
         }
         return { p, c };
     };
-    const sides = [chainOf(meetings[0].to, meetings[1].from), chainOf(meetings[1].to, meetings[0].from)];
+    // One run for each stretch of the outline between two places it meets the axis.
+    const sides = meetings.map((m, k) => chainOf(m.to, meetings[(k + 1) % meetings.length].from));
     const chains = sides.map((x) => x.p);
     // Each side must be a piece of its own: something strictly off the
     // axis (a corner, or a curve between the two cuts).
@@ -398,11 +411,13 @@ export function planRevolveAcrossAxis(
     if (!options.detached && edges.some((h) => h.twin?.face)) return refuse('profile-shares-edges');
 
     const consumeIds = [face.id, ...edges.map((h) => h.id)];
+    const nesting = revolveRunNesting(sides, axis.origin, d, sideOf(pts, faceCurves, axis, d));
     return {
         kind: 'plan',
         plan: {
             kind: 'face', chains, consumeIds, vertexIds: verts.map((v) => v.id), tol,
             ...(faceCurves.some((c) => c) ? { curves: sides.map((x) => x.c) } : {}),
+            ...(nesting.length > 2 || nesting.some((x) => x.depth > 0) ? { nesting } : {}),
         },
     };
 }

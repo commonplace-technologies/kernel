@@ -8,7 +8,7 @@
  * channel's floor is a through-cut. A straight cutter left a wedge of each
  * leaning wall standing along the cut: nothing at the top, 2.6e-3 thick at
  * the floor, its faces 0.05° apart, a fold (rule 20), and the push was
- * refused (`offset.invalid-result`). The cutter now follows the walls: the
+ * refused (`meets-wall`). The cutter now follows the walls: the
  * prong and the floor under it go, and nothing is left on their planes.
  */
 import { beforeAll, describe, expect, it } from 'vitest';

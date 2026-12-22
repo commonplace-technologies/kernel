@@ -18,7 +18,7 @@ import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
 import { MIN_RULED_RAIL_SAMPLES, straightRailsFlat } from './StraightRails';
 import { edgeDrawPolyline, freeformEdgePolyline } from './CurvedEdgeGeometry';
 import { hasRails } from './FaceSurface';
-import { flatFill, orientFillToLoops, surfaceStrip } from './FaceTessellator';
+import { flatFill, orientFillToLoops } from './FaceTessellator';
 import { hostPatchImplOrNull, type HostPatchViewportFill } from './HostPatchCore';
 import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption } from './RadialRingCore';
 import { ruledFaceGaussianCurvature } from '../analysis/GaussianCurvature';
@@ -259,12 +259,7 @@ export function emitViewportFace(
     opts: ViewportFaceFillOptions,
     sinks: ViewportFaceFillSinks,
 ): void {
-    const start = sinks.facePositions.length;
-    const fill = emitFaceTriangles(mesh, face, opts, sinks);
-    // The flat fill below winds its triangles to the face's own normal;
-    // a surface fill is wound however its tessellator walks the surface's
-    // parameters, which need not be the way round the face's loop runs.
-    if (fill === 'surface') orientFillToLoops(mesh, face, sinks.facePositions, sinks.faceNormals, start, opts.deviation ?? OWN_SIZE_DEVIATION);
+    emitFaceTriangles(mesh, face, opts, sinks);
 }
 
 /**
@@ -307,12 +302,11 @@ function pushRulings(face: Face, triangleVertexCount: number, N: number, rowCoun
 }
 
 /**
- * Which kind of fill {@link emitFaceTriangles} emitted: a surface's own
- * grid (`surface`), the tessellation core's, already turned to the face's
- * loops (`core`), the earcut fill of the face's boundary (`flat`), or
- * nothing.
+ * Which kind of fill {@link emitFaceTriangles} emitted: the tessellation
+ * core's, already turned to the face's loops (`core`), the earcut fill of
+ * the face's boundary (`flat`), or nothing.
  */
-type FillKind = 'surface' | 'core' | 'flat' | 'none';
+type FillKind = 'core' | 'flat' | 'none';
 
 /**
  * Where slot `slot` of a fill is once {@link orientFillToLoops} has turned
@@ -376,33 +370,6 @@ function emitFaceTriangles(
             sinks.colorContexts.push({ face, triangleVertexCount: positions.length / 3 });
         }
         return 'core';
-    }
-
-    const surface = surfaceStrip(mesh, face, deviation);
-    if (surface) {
-        const { strip } = surface;
-        for (let k = 0; k < strip.positions.length; k += 3) {
-            sinks.facePositions.push(strip.positions[k], strip.positions[k + 1], strip.positions[k + 2]);
-            sinks.faceNormals.push(strip.normals[k], strip.normals[k + 1], strip.normals[k + 2]);
-        }
-        if (surface.kind === 'ruled' && isCurvatureOn && !isFaceDebugOn && hasRails(face.surface)) {
-            // Per-vertex curvature coloring: compute K at each
-            // sample point along the directrix and assign colors
-            // to the strip vertices by their column index.
-            // Face Debug overrides this branch — debug colors
-            // are flat per-face (the dropdown enforces this in
-            // the UI, but `&& !isFaceDebugOn` makes the priority
-            // explicit if the two store fields drift apart).
-            // A strip cut into rows (a face that twists) has
-            // `rows.length − 1` cells per column, colored as
-            // its column.
-            const rowCount = strip.rows ? strip.rows.length - 1 : 1;
-            pushRulings(face, strip.triangleVertexCount, strip.triangleVertexCount / (6 * rowCount) + 1, rowCount, sinks);
-        } else {
-            // Flat per-face color: metadata only, the color helper does the emission.
-            sinks.colorContexts.push({ face, triangleVertexCount: strip.triangleVertexCount });
-        }
-        return 'surface';
     }
 
     // The flat fill: earcut over the dense boundary, all loops.

@@ -6,7 +6,7 @@
  * past the far side is a through-cut. The carve takes the closed shells
  * and carried the sheet back whole: its piece in the cutter kept its edges
  * along the removed triangle with nothing to join, the mesh was left open,
- * and the push was refused `offset.invalid-result` (nightly verb soak,
+ * and the push was refused `cannot-build` (nightly verb soak,
  * seed 22). The sheet is now cut by the cutter, as a Boolean difference
  * cuts it. Model: the soak's mesh before the push
  * (`OffsetCore.sheetInside.fixture.testutil.ts`).
@@ -56,7 +56,7 @@ describe('Offset (push) — through a solid with a sheet inside it', () => {
             const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
             activeMesh(ctx).fromJSON(fixture.mesh);
             const r = await pushFaceVerb(ctx, { faceId: side, distance: -1.5 });
-            expect(r.ok ? 'ok' : r.error.code).toBe('offset.face-too-far');
+            expect(r.ok ? 'ok' : r.error.code).toBe('too-far');
         }
     }, 60_000);
 });

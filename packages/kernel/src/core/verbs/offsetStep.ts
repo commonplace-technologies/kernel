@@ -201,14 +201,14 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
         case 'push': {
             const face = faceOf(mesh, one(params.faceIds, 'face', mode));
             const curved = faceOffsetRefusal(mesh, face);
-            if (curved) throw new VerbOperandError(curved, 'offset.curved-push-unsupported');
+            if (curved) throw new VerbOperandError(curved, 'curved-pull-unsupported');
             const shear = params.shear ? vec(params.shear) : new Vector3();
             if (shear.lengthSq() > 0) {
                 // Only the part in the face's plane slants it.
                 const n = offsetFaceNormal(mesh, face).normalize();
                 shear.addScaledVector(n, -shear.dot(n));
                 if (shear.lengthSq() > 0 && !canOffsetRhombically(mesh, face)) {
-                    throw new VerbOperandError(say('offset.cannot-slant'));
+                    throw new VerbOperandError(say('cannot-slant'));
                 }
             }
             return { mode, face, shear };
@@ -216,9 +216,9 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
         case 'inset': {
             const face = faceOf(mesh, one(params.faceIds, 'face', mode));
             const curved = frameInsetRefusal(mesh, face);
-            if (curved) throw new VerbOperandError(curved, 'offset.frame-inset-curved');
+            if (curved) throw new VerbOperandError(curved, 'inset-not-flat');
             if (!canFrameInset(mesh, face)) {
-                throw new VerbOperandError(say('offset.frame-inset-not-flat'));
+                throw new VerbOperandError(say('inset-not-flat'));
             }
             return { mode, face };
         }
@@ -229,7 +229,7 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
             const plans = planFaceSetOffset(mesh, faces, formatDistance);
             if (!(mode === 'move' ? plans.move : plans.wall)) {
                 const why = plans.unavailable[mode];
-                throw new VerbOperandError(why?.detail ?? say('offset-wall-refused'), 'offset-wall-refused');
+                throw new VerbOperandError(why?.detail ?? say('cannot-build#wall'), 'cannot-build');
             }
             return { mode, faces, plans };
         }
@@ -237,7 +237,7 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
             const edges = distinctEdges(mesh, params.edgeIds);
             const chain = edges.length > 0 ? openPlanarChain(mesh, edges) : null;
             if (!chain) {
-                throw new VerbOperandError(say('offset.not-a-chain'));
+                throw new VerbOperandError(say('not-a-chain'));
             }
             let refusal: OffsetNotice | null = null;
             const plan = planChainOffset(chain.vertices.map((v) => v.position), chain.normal, chain.arcs, {
@@ -246,7 +246,7 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
             });
             if (!plan) {
                 const r = refusal as OffsetNotice | null;
-                throw new VerbOperandError(r?.detail ?? r?.message ?? say('offset-chain-refused'), r?.code ?? 'offset-chain-refused');
+                throw new VerbOperandError(r?.detail ?? r?.message ?? say('cannot-build#chain'), r?.code ?? 'cannot-build');
             }
             return { mode, chain, plan };
         }
@@ -257,7 +257,7 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
                 throw new VerbOperandError(say('nothing-to-offset'));
             }
             if (edges.length > 0 && vertices.length > 0) {
-                throw new VerbOperandError(say('offset.mixed-selection'));
+                throw new VerbOperandError(say('mixed-selection'));
             }
             return { mode, edges, vertices };
         }
@@ -268,9 +268,9 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
             if (params.vertexIds.length === 1) return { mode, vertex: vertexOfId(mesh, params.vertexIds[0]) };
             const he = edgeOfId(mesh, params.edgeIds[0]);
             if (he.curve.type === 'surface-intersection') {
-                throw new VerbOperandError(say('offset-ladder-intersection-edge'));
+                throw new VerbOperandError(say('edge-between-curved-faces'));
             }
-            if (!ladderCopiesCurve(he)) throw new VerbOperandError(LADDER_CURVE_KIND_MESSAGE, 'offset-ladder-curve-kind');
+            if (!ladderCopiesCurve(he)) throw new VerbOperandError(LADDER_CURVE_KIND_MESSAGE, 'edge-between-curved-faces');
             const hostFace = he.face ?? he.twin?.face ?? null;
             return { mode, he, plan: planLadderEdge(mesh, he, hostFace) };
         }

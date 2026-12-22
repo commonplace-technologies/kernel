@@ -23,13 +23,13 @@
  * trivially checkable.
  */
 import { describe, it, expect } from 'vitest';
+import { coreFill, distanceToFill } from './CoreFill.testutil';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import { isRationalBezierBicubicPatchFace } from './FaceSurface';
 import { validateMesh } from './MeshValidator';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
 import {
-    tessellateRationalBezierBicubicPatchFace,
     raycastFace,
 } from './RuledSurface';
 import { isDevelopable, analyzeDevelopability } from '../analysis/Developability';
@@ -201,90 +201,36 @@ describe('makeRationalBezierBicubicPatchFace (ADR-009 F5a Phase 3d-kernel)', () 
     });
 });
 
-describe('tessellateRationalBezierBicubicPatchFace (planar baseline)', () => {
-    it('produces a coplanar (z≈0) triangle grid for the flat rectangle patch', () => {
+describe('a rational bicubic patch face drawn by the tessellation core (planar baseline)', () => {
+    it('lies in z = 0 for the flat rectangle patch', () => {
         const mesh = new HalfEdgeMesh();
         const { controls, weights } = makeFlatRectanglePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
 
-        const strip = tessellateRationalBezierBicubicPatchFace(face!);
-        expect(strip).not.toBeNull();
-        // Default density 12 × 12 → 12² = 144 quads = 288 tris = 864 verts.
-        expect(strip!.triangleVertexCount).toBe(864);
-
-        // Every sample has z ≈ 0 (flat rectangle in z=0 plane).
-        for (let i = 0; i + 2 < strip!.positions.length; i += 3) {
-            expect(strip!.positions[i + 2]).toBeCloseTo(0, 9);
-            expect(Number.isFinite(strip!.positions[i])).toBe(true);
-            expect(Number.isFinite(strip!.positions[i + 1])).toBe(true);
-        }
-        for (const n of strip!.normals) {
-            expect(Number.isFinite(n)).toBe(true);
+        const fill = coreFill(mesh, face!);
+        expect(fill.positions.length).toBeGreaterThan(9);
+        for (const p of fill.points) {
+            expect(p.z).toBeCloseTo(0, 9);
+            expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
         }
     });
 });
 
-describe('tessellateRationalBezierBicubicPatchFace (saddle)', () => {
-    it('produces a non-planar grid for the saddle patch whose samples match pointOnRationalBezierBicubic', () => {
+describe('a rational bicubic patch face drawn by the tessellation core (saddle)', () => {
+    it('lies on the saddle, bulging off its corners\' plane', () => {
         const mesh = new HalfEdgeMesh();
         const { controls, weights } = makeSaddlePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
         expect(face).not.toBeNull();
-        if (!face || !isRationalBezierBicubicPatchFace(face.surface)) {
-            throw new Error('type narrow');
-        }
 
-        // Use a small density so the assertions are easy to enumerate.
-        const density = 4;
-        const strip = tessellateRationalBezierBicubicPatchFace(face!, density);
-        expect(strip).not.toBeNull();
-        // 4×4 = 16 quads = 32 tris = 96 verts.
-        expect(strip!.triangleVertexCount).toBe(96);
-
-        // The patch should NOT be planar — the saddle pushes z up/down
-        // in the interior. At least one tessellated vertex must have
-        // |z| > 0.05 (interior samples bulge significantly).
-        let maxAbsZ = 0;
-        for (let i = 2; i < strip!.positions.length; i += 3) {
-            const z = Math.abs(strip!.positions[i]);
-            if (z > maxAbsZ) maxAbsZ = z;
-        }
-        expect(maxAbsZ).toBeGreaterThan(0.05);
-
-        // The patch's S(0.5, 0.5) value evaluated via the math
-        // substrate should match the center tessellation sample. For
-        // density=4, the (u=2/4, v=2/4) = (0.5, 0.5) sample is in the
-        // grid at row 2, column 2. The strip emits two triangles per
-        // cell (a, b, c) + (a, c, d), so we can't trivially index a
-        // single vertex by (u, v); instead verify the math substrate's
-        // analytic value is present somewhere in the tessellated set.
-        const analytic = pointOnRationalBezierBicubic(
-            {
-                type: 'rational-bezier-bicubic',
-                controls: face!.surface.controls,
-                weights: face!.surface.weights,
-            },
-            0.5,
-            0.5,
-        );
-
-        let bestDist = Infinity;
-        for (let i = 0; i + 2 < strip!.positions.length; i += 3) {
-            const p = new Vector3(
-                strip!.positions[i],
-                strip!.positions[i + 1],
-                strip!.positions[i + 2],
-            );
-            const d = p.distanceTo(analytic);
-            if (d < bestDist) bestDist = d;
-        }
-        // The (0.5, 0.5) analytic point must appear in the tessellated
-        // grid (the corner of a 4×4 grid lands exactly at u=v=0.5).
-        expect(bestDist).toBeLessThan(1e-9);
+        const fill = coreFill(mesh, face!);
+        expect(fill.offSurface).toBeLessThan(1e-9);
+        // The saddle pushes z up and down in the interior.
+        expect(Math.max(...fill.points.map((p) => Math.abs(p.z)))).toBeGreaterThan(0.05);
     });
 
-    it('an off-center sample S(u, v) matches the analytic math evaluation', () => {
+    it('passes through S(u, v) at an off-center sample, within its deviation', () => {
         const mesh = new HalfEdgeMesh();
         const { controls, weights } = makeSaddlePatch();
         const face = mesh.makeRationalBezierBicubicPatchFace(controls, weights);
@@ -292,45 +238,16 @@ describe('tessellateRationalBezierBicubicPatchFace (saddle)', () => {
         if (!face || !isRationalBezierBicubicPatchFace(face.surface)) {
             throw new Error('type narrow');
         }
-
-        // The saddle is symmetric about (0.5, 0.5) so the center z
-        // evaluates to exactly zero by cancellation in the cubic
-        // Bernstein basis. Pick a non-symmetric (u, v) where the
-        // saddle's z bulges, and confirm both the analytic value is
-        // non-zero AND the tessellated grid contains a point that
-        // matches it.
-        const u = 0.25;
-        const v = 0.25;
+        // The saddle is symmetric about (0.5, 0.5), so its center z is
+        // zero; at (0.25, 0.25) it bulges.
         const analytic = pointOnRationalBezierBicubic(
-            {
-                type: 'rational-bezier-bicubic',
-                controls: face!.surface.controls,
-                weights: face!.surface.weights,
-            },
-            u,
-            v,
+            { type: 'rational-bezier-bicubic', controls: face.surface.controls, weights: face.surface.weights },
+            0.25,
+            0.25,
         );
-        // The saddle's (i-1.5)/1.5 ∝ negative on (i<1.5) — at u=v=0.25
-        // both di and dj are negative, so di*dj > 0 → z > 0 at the
-        // sample.
         expect(analytic.z).toBeGreaterThan(0.01);
-
-        // The (u=0.25, v=0.25) sample is exactly on the density=4
-        // tessellation grid: row 1, col 1.
-        const density = 4;
-        const strip = tessellateRationalBezierBicubicPatchFace(face!, density);
-        expect(strip).not.toBeNull();
-        let bestDist = Infinity;
-        for (let i = 0; i + 2 < strip!.positions.length; i += 3) {
-            const p = new Vector3(
-                strip!.positions[i],
-                strip!.positions[i + 1],
-                strip!.positions[i + 2],
-            );
-            const d = p.distanceTo(analytic);
-            if (d < bestDist) bestDist = d;
-        }
-        expect(bestDist).toBeLessThan(1e-9);
+        const fill = coreFill(mesh, face);
+        expect(distanceToFill(fill.positions, analytic)).toBeLessThan(0.01 * analytic.length() + 0.01);
     });
 });
 

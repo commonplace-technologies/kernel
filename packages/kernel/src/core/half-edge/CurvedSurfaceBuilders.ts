@@ -3860,7 +3860,7 @@ function outsetFrame(
     const n = origVertices.length;
     const side = outsetFrameSide(mesh, origVertices, origEdges, offsetPositions, faceNormal);
     if (!side) {
-        if (mesh.onWarning) mesh.onWarning(sentences(say('offset.frame-outset-off-face#blocked')));
+        if (mesh.onWarning) mesh.onWarning(sentences(say('outset-off-face#blocked')));
         return null;
     }
     const { far, around } = side;

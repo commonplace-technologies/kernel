@@ -1,7 +1,7 @@
 /**
  * A push that lands exactly on the part's back deletes the part (decision
  * 2026-12-21, (#911)); a push past the back is still refused
- * `offset.face-too-far`, and a push short of it carves as before.
+ * `too-far`, and a push short of it carves as before.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -56,7 +56,7 @@ describe('Offset (push) — to the part\'s back face', () => {
     it('past the back face, the push is refused', async () => {
         const { ctx, top } = plate();
         const r = await pushFaceVerb(ctx, { faceId: top, distance: -1.5 });
-        expect(r.ok ? 'ok' : r.error.code).toBe('offset.face-too-far');
+        expect(r.ok ? 'ok' : r.error.code).toBe('too-far');
         expect(activeMesh(ctx).faces.size).toBe(6);
     }, 60_000);
 

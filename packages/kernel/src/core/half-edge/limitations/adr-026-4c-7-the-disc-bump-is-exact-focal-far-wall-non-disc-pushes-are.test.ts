@@ -20,7 +20,7 @@ const CHORD_5MM = 5e-3;
 // exact (the cap is the ring's descriptor lifted by `offset·N`, the wall's
 // rulings the normal segments), and the scope boundaries are REFUSED,
 // typed, with the mesh untouched: a BUMP reaching the host's focal
-// distance (`offset-past-focal` from the kernel op); an OUTWARD push that
+// distance (`past-center` from the kernel op); an OUTWARD push that
 // runs into another face (`reaches-far-wall`); anything that is not a
 // single developed disc (`patch-unsupported` / `bump-unsupported`).
 // Since 4c-8 an INWARD push to the far side of the wall — or to the focal

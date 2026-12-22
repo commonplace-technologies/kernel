@@ -24,8 +24,7 @@ import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
 import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { TOLERANCE_CAP_REL } from '@commonplace-technologies/kernel/step-support';
-import { STL_CONIC_REACH, STL_CONIC_SAG, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
+import { STL_CONIC_REACH, STL_CONIC_SAG, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 
@@ -180,10 +179,10 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         return id;
     };
 
-    // How far an edge may stand off its surfaces: the cap the STEP reader holds a body's edges to.
+    // How far an edge may stand off its surfaces: what the STEP reader can still cut a face's trim at.
     let lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
     for (let v = 0; v < m.nV; v++) { const p = vertexAt(m, v); lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1]), Math.min(lo[2], p[2])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1]), Math.max(hi[2], p[2])]; }
-    const edgeCap = Math.max(tol, TOLERANCE_CAP_REL * dist(lo, hi));
+    const edgeCap = Math.max(tol, STL_EDGE_OFF_REL * dist(lo, hi));
 
     const comps = new Map<number, number[]>();
     regions.forEach((r, i) => {

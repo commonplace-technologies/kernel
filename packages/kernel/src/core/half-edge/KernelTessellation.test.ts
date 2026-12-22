@@ -27,9 +27,7 @@ import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { retagEdgeAsSurfaceTrim } from './MeshSurfaceTrimEdges';
 import { meshOf } from './ModelTable';
 import { forgetKeptDrawings } from './SamplerTape';
-import { hasRails } from './FaceSurface';
-import { surfaceStrip } from './FaceTessellator';
-import { displayDeviationRule, quantizedLinear } from './RenderDeviation';
+import { hasRails, isRuledChain } from './FaceSurface';
 
 beforeAll(async () => {
     await loadTessellationDigest();
@@ -383,10 +381,11 @@ describe.each([false, true])('the core fill is kept while the mesh is unchanged 
 });
 
 // Plan 2026-11-24 T5: on a mesh drawn from the tessellation core (an
-// imported part), its ruled strips come from the core too, cell for cell
-// as the viewport's own strip drew them, and keep their curvature ramp.
+// imported part), its ruled strips are drawn as the ruled-strip layout
+// (rails × rows of cells, two triangles each) with the surface's own
+// normal at each point, and keep their curvature ramp.
 describe('ruled strips drawn from the core', () => {
-    it('match the strip the viewport drew, with its curvature layout', async () => {
+    it('keep the strip layout, smooth normals and curvature layout', async () => {
         const read = await readStepBodies(new Uint8Array(readFileSync('test-models/cases/files/public/nist/nist_ctc_01_asme1_rd.stp')));
         if (!read.ok) throw new Error(read.message);
         let strips = 0;
@@ -396,19 +395,25 @@ describe('ruled strips drawn from the core', () => {
             const frame = kernelTessellation(mesh)!.frame({ ...PLAIN, curvature: true });
             for (const rec of frame.faces) {
                 const face = mesh.faces.get(rec.face.id)!;
-                if (face.innerLoops.length > 0 || !hasRails(face.surface)) continue;
-                const own = surfaceStrip(mesh, face, displayDeviationRule(quantizedLinear(undefined)));
-                if (!own || own.kind !== 'ruled') continue;
-                expect(fill?.faces.get(face.id)?.ruling).toBeDefined();
+                if (face.innerLoops.length > 0 || !hasRails(face.surface) || isRuledChain(face.surface)) continue;
+                const ruling = fill?.faces.get(face.id)?.ruling;
+                expect(ruling).toBeDefined();
+                if (ruling!.rows === 1 && ruling!.columns === 1) continue;
                 strips++;
-                expect(rec.triangleVertexCount).toBe(own.strip.triangleVertexCount);
-                for (let i = 0; i < own.strip.positions.length; i++) {
-                    expect(rec.positions[i]).toBeCloseTo(own.strip.positions[i], 6);
-                    expect(rec.normals[i]).toBeCloseTo(own.strip.normals[i], 6);
-                }
-                const rows = own.strip.rows ? own.strip.rows.length - 1 : 1;
+                expect(rec.triangleVertexCount).toBe(6 * ruling!.columns * ruling!.rows);
                 expect(rec.rulingKFull).toBeDefined();
-                expect((rec as { rulingQuadCount?: number }).rulingQuadCount).toBe(own.strip.triangleVertexCount / (6 * rows));
+                expect((rec as { rulingQuadCount?: number }).rulingQuadCount).toBe(ruling!.columns);
+                // One normal per point: unit, and the same wherever the
+                // strip's cells share a point (smooth across the cells).
+                const at = new Map<string, Vector3>();
+                for (let i = 0; i < rec.positions.length; i += 3) {
+                    const n = new Vector3(rec.normals[i], rec.normals[i + 1], rec.normals[i + 2]);
+                    expect(n.length()).toBeCloseTo(1, 5);
+                    const key = `${rec.positions[i]},${rec.positions[i + 1]},${rec.positions[i + 2]}`;
+                    const seen = at.get(key);
+                    if (seen) expect(seen.distanceTo(n)).toBeLessThan(1e-5);
+                    else at.set(key, n);
+                }
             }
         }
         expect(strips).toBeGreaterThan(40);

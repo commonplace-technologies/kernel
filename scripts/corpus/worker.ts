@@ -135,6 +135,22 @@ function dxfReference(entry: Entry): { ref?: DxfReference; aside?: string } {
     return { ref: dxfReferences.cases[entry.id], aside: dxfReferences.aside[entry.id] };
 }
 
+let setAside: Record<string, string> | null = null;
+
+/**
+ * Why OpenCASCADE's measures of a STEP case are not the ones to hold the
+ * kernel to, where they were checked by hand and found wrong
+ * (reference-set-aside.json beside the suite's manifest); else null.
+ */
+function referenceSetAside(entry: Entry): string | null {
+    if (!setAside) {
+        const path = join(dirname(process.env.CORPUS_MANIFEST!), 'reference-set-aside.json');
+        setAside = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as Record<string, string> : {};
+    }
+    const why = setAside[entry.id];
+    return why ? `OpenCASCADE's measures are set aside (reference-set-aside.json): ${why}` : null;
+}
+
 /** The model's box: its vertices and its faces' triangles, which follow the curved faces (a disc's rim bulges past its vertices). */
 function bounds(mesh: HalfEdgeMesh): { min: Vec; max: Vec } {
     const q = kernelQuery(mesh);
@@ -171,7 +187,7 @@ function importStep(entry: Entry, model: Model): StepOutcome {
     const problems = model.solids.flatMap((m) => [...problemsOf(m, true)]);
     if (problems.length) return { status: 'wrong', detail: `validator: ${problems[0]}`, lost: model.lost };
     if (!entry.reference) return { status: 'ok', lost: model.lost };
-    const unusable = unusableReference(entry.reference);
+    const unusable = unusableReference(entry.reference) ?? referenceSetAside(entry);
     if (unusable) return { status: 'unchecked', detail: unusable, lost: model.lost };
     const shells = all.flatMap((m) => computeMassProperties(m).shells);
     const { status, misses } = compareReference({ shells }, entry.reference);

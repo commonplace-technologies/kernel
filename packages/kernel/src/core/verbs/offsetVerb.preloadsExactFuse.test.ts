@@ -4,7 +4,7 @@
  * reached from any push; when its carver had not landed, the fallback
  * took a different refusal, so the result depended on whether an earlier
  * edit in the process had happened to load it (Thingi10K 41713 and 51352
- * refused `offset.sheet-wall-overlap` alone and `offset.fuse-not-exact`
+ * refused `meets-wall` alone and `meets-wall`
  * after other corpus cases, 2026-11-22). Runs isolated
  * it needs a module graph in which
  * nothing has loaded the chunk yet.

@@ -386,7 +386,7 @@ function ingestCurvedEdge(
     if (!c2) return null;
     const closed = origin === dest;
     if (closed !== isClosedCurve(c2)) return null; // a closed curve between two vertices, or the reverse
-    if (closed && c2.kind !== 'arc') return null; // a closed Bézier: the kernel gives its halves no sense
+    if (closed && c2.kind === 'bezier') return null; // a closed Bézier: the kernel gives its halves no sense
     const tol = Math.max(arr.weldTolerance(), planeTol);
     const o2 = projectToPlane(frame, origin.position);
     const d2 = projectToPlane(frame, dest.position);

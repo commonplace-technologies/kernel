@@ -910,7 +910,7 @@ export function subRegionOffset(
     const crossesWall = distance < 0 && Math.abs(distance) >= wallDepth * near;
     const pastFocal = distance < 0 && Math.abs(distance) >= (measured.focalIn ?? Infinity) * near;
     if (distance > 0 && distance >= (measured.focalOut ?? Infinity) * near) {
-        throw new DevelopedTrimRejection('offset-past-focal', sentences(say('offset-past-focal#further-than-curve')));
+        throw new DevelopedTrimRejection('past-center', sentences(say('past-center#further-than-curve')));
     }
 
     if (!crossesWall && !pastFocal) {

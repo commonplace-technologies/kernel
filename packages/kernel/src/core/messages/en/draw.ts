@@ -111,7 +111,7 @@ export const DRAW_EN = {
     'unsupported-host': {
         message: 'A circle cannot be drawn on that curved face.',
     },
-    'ellipse-on-curved-wall': {
+    'draw.ellipse/host-kind-unsupported': {
         message: 'An ellipse cannot be drawn on a curved wall.',
         detail: 'Draw a circle there, or the ellipse on a flat face.',
     },
