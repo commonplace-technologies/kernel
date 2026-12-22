@@ -459,7 +459,7 @@ interface Answer {
 function solveFlat(A: Side, B: Side, flatIsA: boolean, tol: number): Answer {
     const flat = flatIsA ? A : B, other = flatIsA ? B : A;
     const f = flat.plane!;
-    const res = intersectPlaneFaceModel({ point: f.origin, normal: f.n }, other.m, other.kind, tol);
+    const res = intersectPlaneFaceModel({ point: f.origin, normal: f.n }, other.m, other.kind, tol, flat.m.bounds);
     const base = { method: 'plane-section' as const };
     if (res.kind !== 'intersection') return { ...base, curves: [], contacts: [], overlap: null, certified: true };
     if (res.coplanar) return { ...base, curves: [], contacts: [], overlap: buildOverlap(A, B, tol), certified: res.certified };

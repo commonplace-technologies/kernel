@@ -13,7 +13,7 @@
  * @internal
  */
 import type { Vector3 } from './linear';
-import { piecePoint, type Region } from './FaceTrimRegion';
+import { pieceBox, piecePoint, type Piece2, type Region } from './FaceTrimRegion';
 import type { RootGrid } from './SampledRoots';
 import { hypot3 } from './hypot';
 
@@ -23,7 +23,21 @@ const LOOP_GRID = 256;
 /** A loop piece read on the surface: its point at `s`, and its points at `i / LOOP_GRID` with the longest chord between them. */
 interface KeptPiece { at: (s: number) => Vector3; xyz: Float64Array; chord: number }
 
-const keptPieces = new WeakMap<object, KeptPiece[]>();
+const keptPieces = new WeakMap<object, Map<Piece2, KeptPiece>>();
+const keptBySurface = new WeakMap<object, Map<string, KeptPiece>>();
+/** Pieces kept for one surface, at most: past it they are read afresh. */
+const SHARED_PIECES_MAX = 20_000;
+
+/** A piece's kind and numbers, which fix its points; `null` for a piece given by a function. */
+function pieceNumbers(p: Piece2): string | null {
+    const ends = `${p.a[0]},${p.a[1]},${p.b[0]},${p.b[1]}`;
+    switch (p.kind) {
+        case 'seg': return `s${ends}`;
+        case 'arc': return `a${ends};${p.c[0]},${p.c[1]},${p.r},${p.a0},${p.sweep}`;
+        case 'bez': return `b${ends};${p.h.map((q) => `${q[0]},${q[1]},${q[2]}`).join(';')}`;
+        default: return null;
+    }
+}
 
 /**
  * The points where the region's loop pieces cross the plane `n·P = d`
@@ -51,13 +65,27 @@ export function keptLoopPlaneCrossings(
     key: { region: Region }, at: (u: number, v: number) => Vector3, n: Vector3, d: number,
     roots: (f: (s: number) => number, grid: RootGrid) => number[],
     inPlane?: number,
+    window?: { u0: number; u1: number; v0: number; v1: number },
+    surface?: object,
 ): Vector3[] {
-    let pieces = keptPieces.get(key);
-    if (!pieces) {
-        pieces = [];
-        for (const loop of [...(key.region.outer ? [key.region.outer] : []), ...key.region.holes]) {
-            if (loop.kind === 'disc') continue;
-            for (const piece of loop.pieces) {
+    let kept = keptPieces.get(key);
+    if (!kept) keptPieces.set(key, (kept = new Map()));
+    // Kept by the surface too, by each piece's numbers: the faces an imprint cuts from one face carry most of its
+    // loop pieces again, each a new object (a large face cut by a thousand facets in turn, ABC 00062180).
+    let shared = surface ? keptBySurface.get(surface) : undefined;
+    if (surface && !shared) keptBySurface.set(surface, (shared = new Map()));
+    if (shared && shared.size > SHARED_PIECES_MAX) shared.clear();
+    const pieces: KeptPiece[] = [];
+    for (const loop of [...(key.region.outer ? [key.region.outer] : []), ...key.region.holes]) {
+        if (loop.kind === 'disc') continue;
+        for (const piece of loop.pieces) {
+            // Off the window the section was marched in, a piece's crossings cut no chain: not read.
+            const b = window ? pieceBox(piece) : null;
+            if (b && (b.x1 < window!.u0 || b.x0 > window!.u1 || b.y1 < window!.v0 || b.y0 > window!.v1)) continue;
+            let k = kept.get(piece);
+            const name = shared && !k ? pieceNumbers(piece) : null;
+            if (!k && name) { k = shared!.get(name); if (k) kept.set(piece, k); }
+            if (!k) {
                 const p = (s: number) => { const w = piecePoint(piece, s); return at(w[0], w[1]); };
                 const xyz = new Float64Array(3 * (LOOP_GRID + 1));
                 let chord = 0;
@@ -66,10 +94,11 @@ export function keptLoopPlaneCrossings(
                     xyz[3 * i] = q.x; xyz[3 * i + 1] = q.y; xyz[3 * i + 2] = q.z;
                     if (i > 0) chord = Math.max(chord, hypot3(q.x - xyz[3 * i - 3], q.y - xyz[3 * i - 2], q.z - xyz[3 * i - 1]));
                 }
-                pieces.push({ at: p, xyz, chord });
+                kept.set(piece, (k = { at: p, xyz, chord }));
+                if (name) shared!.set(name, k);
             }
+            pieces.push(k);
         }
-        keptPieces.set(key, pieces);
     }
     const out: Vector3[] = [];
     const h = (P: Vector3) => n.dot(P) - d;

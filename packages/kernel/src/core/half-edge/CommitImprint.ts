@@ -72,7 +72,8 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { flatFaceNormal } from './FaceRegion';
 import { faceSize, loopEdges, loopPoints, outlineDistance, segmentDistance } from './FaceOutlineMeasure';
 import { nestSheetGroup } from './SheetGroupNest';
-import { copyCandidates, faceMeasures, metPairs, shellLabels } from './CommitImprintMemo';
+import { copyCandidates, faceMeasures, metPairs, neighborReach, shellLabels } from './CommitImprintMemo';
+import { withMarchWindows } from '../math/PlaneMarchWindow';
 import { standsInside } from './StandsInside';
 import { meetPastSharedVertex } from './SharedVertexMeet';
 import { writeRingFromThreading } from './VertexRing';
@@ -418,11 +419,11 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
     // result covers part of (a box made on it) leaves its piece under the
     // result lying on a solid's face, as a sheet drawn there would.
     const lying = new Set<Face>();
-    const { boxOf, normalOf, changed } = faceMeasures(mesh, faceBounds);
+    const { boxOf, normalOf, changed } = faceMeasures(mesh, faceBounds), reach = neighborReach(mesh, [...subjectFaces], new Set(subject.faceIds ?? []), r.vertices, boxOf);
     for (let guard = 0; queue.length > 0 && guard < 10_000; guard++) {
         const s = queue.shift()!;
         if (mesh.faces.get(s.id) !== s) continue;
-        const sb = boxOf(s);
+        const sb = reach.get(s) ?? boxOf(s);
         if (!sb) continue;
         const sv = vertexIdsOf(mesh, s);
         for (const o of facesNear(mesh, sb) ?? [...mesh.faces.values()]) {
@@ -474,7 +475,7 @@ function imprintCommitted(mesh: HalfEdgeMesh, subject: CommitImprintSubject): Co
                 // go in the queue, each to meet the faces it has not met.
                 const divided = sPieces.length > 1;
                 if (divided) {
-                    for (const p of sPieces) { subjectFaces.add(p); queue.push(p); }
+                    for (const p of sPieces) { subjectFaces.add(p); queue.push(p); if (reach.has(s)) reach.set(p, reach.get(s)!); }
                 }
                 for (const n of res.notCut) note(report.notes, n.faceId, n.reason, n.message);
                 if (divided) break;
@@ -986,7 +987,7 @@ function imprintCurve(mesh: HalfEdgeMesh, curve: EdgeCurve, start: Vector3, end:
  * @internal
  */
 export const COMMIT_IMPRINT_IMPL: CommitImprintImpl = {
-    subjectSince, hasCandidates, imprintCommitted, findSelfCrossings, resolveSelfCrossings, selfCrossingMessage,
+    subjectSince, hasCandidates, imprintCommitted: (mesh, subject) => withMarchWindows(() => imprintCommitted(mesh, subject)), findSelfCrossings, resolveSelfCrossings, selfCrossingMessage,
     cutFaces, imprintCurve,
 };
 
