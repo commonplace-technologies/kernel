@@ -17,7 +17,8 @@
  */
 import { rowEdgeScale } from './RowEdge';
 import type { HalfEdge, Face } from './HalfEdgeMesh';
-import type { EdgeCurve, SurfaceTrim } from './EdgeCurve';
+import type { EdgeCurve, EllipseCurve, SurfaceTrim } from './EdgeCurve';
+import { ellipseBoundingBox } from '../math/EllipseMath';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { DISPLAY_DEVIATION_LINEAR_MULTIPLE, RENDER_DEVIATION_REL } from '../math/tolerances/halfEdge';
 import { surfaceIntersectionNodePoints } from './SurfaceIntersectionCore';
@@ -95,6 +96,24 @@ function halfBoxDiagonal(points: Iterable<{ x: number; y: number; z: number }>):
 }
 
 /**
+ * An ellipse's size: its major radius, but no more than its minor radius
+ * or twice the half box diagonal of the piece it sweeps, whichever is
+ * larger. A whole, half or quarter ellipse, and a circle, keep the major
+ * radius. A plane meeting a cylinder at a grazing angle cuts an ellipse
+ * whose major radius is millions of times the cylinder's: a short piece of
+ * it near the major vertex still bows a cylinder radius out from its
+ * chord, and at the major radius's sag it was one chord (a sliver face
+ * measured as no area at all, fuzz hunt 4293349a53).
+ */
+function ellipseWorldSize(curve: EllipseCurve): number {
+    const a = Math.max(curve.axisU.length(), curve.axisV.length());
+    const b = Math.min(curve.axisU.length(), curve.axisV.length());
+    if (Math.abs(curve.sweepAngle) >= Math.PI) return a;
+    const box = ellipseBoundingBox(curve);
+    return Math.min(a, Math.max(b, box.max.distanceTo(box.min)));
+}
+
+/**
  * The size ρ of a curve in WORLD units: an arc's radius, an ellipse's
  * major radius, half the box diagonal of a Bézier's controls or of an
  * intersection curve's nodes, a developed or geodesic circle's radius.
@@ -107,7 +126,7 @@ export function curveWorldSize(curve: EdgeCurve): number {
         case 'arc':
             return Math.abs(curve.radius);
         case 'ellipse':
-            return Math.max(curve.axisU.length(), curve.axisV.length());
+            return ellipseWorldSize(curve);
         case 'bezier-cubic':
         case 'rational-bezier-cubic':
         case 'bezier-general':

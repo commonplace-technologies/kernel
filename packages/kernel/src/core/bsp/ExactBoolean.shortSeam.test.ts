@@ -32,7 +32,7 @@ import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { activeWeldTolerance } from '../half-edge/Cutter';
-import { LINE_CURVE, type ArcCurve } from '../half-edge/EdgeCurve';
+import { LINE_CURVE, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { imprint, type ImprintCurve } from '../half-edge/Imprint';
 import { dropPointPieces, trimTubeRuns, weldEndsInTubes } from '../half-edge/ImprintTubes';
 import { exactBoolean } from './ExactBoolean';
@@ -78,8 +78,11 @@ function tubedCube(tube: number): { mesh: HalfEdgeMesh; face: Face } {
     return { mesh, face: [...mesh.faces.values()][0] };
 }
 
-/** A stand-in for a curved curve: the weld reads only its kind and ends. */
-const ARC = { type: 'arc' } as unknown as ArcCurve;
+/**
+ * A stand-in for a curved curve: the weld reads only its kind and ends. Not
+ * a conic, which a line's end may also cut back (`conicsBackToLines`).
+ */
+const CURVED = { type: 'bezier-cubic' } as unknown as EdgeCurve;
 
 describe('weldEndsInTubes', () => {
     const tol = 1e-6;
@@ -90,7 +93,7 @@ describe('weldEndsInTubes', () => {
         const onEdge = new Vector3(0.5, 0, 0);
         const curvedEnd = new Vector3(0.5 + 2e-6, 0, 5e-7);
         const line: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5, 0.3, 0), end: onEdge.clone() };
-        const arc: ImprintCurve = { curve: ARC, start: curvedEnd.clone(), end: new Vector3(0.5, 0, 0.3) };
+        const arc: ImprintCurve = { curve: CURVED, start: curvedEnd.clone(), end: new Vector3(0.5, 0, 0.3) };
         const moved = weldEndsInTubes(mesh, new HalfEdgeMesh(), [new Map([[face, [line, arc]]])], tol);
         expect([...moved]).toEqual([line]);
         expect(line.end.equals(curvedEnd)).toBe(true);
@@ -104,7 +107,7 @@ describe('weldEndsInTubes', () => {
         const { mesh, face } = tubedCube(tube);
         const curvedEnd = new Vector3(0.5 + 3e-7, 0, 1e-7);
         const line: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5, 0.3, 0), end: new Vector3(0.5, 0, 0) };
-        const arc: ImprintCurve = { curve: ARC, start: curvedEnd.clone(), end: new Vector3(0.5, 0, 0.3) };
+        const arc: ImprintCurve = { curve: CURVED, start: curvedEnd.clone(), end: new Vector3(0.5, 0, 0.3) };
         const moved = weldEndsInTubes(mesh, new HalfEdgeMesh(), [new Map([[face, [line, arc]]])], tol);
         expect([...moved]).toEqual([line]);
         expect(line.end.equals(curvedEnd)).toBe(true);
@@ -113,7 +116,7 @@ describe('weldEndsInTubes', () => {
     it('leaves the ends where the curved end is off the edge by more than the band', () => {
         const { mesh, face } = tubedCube(tube);
         const line: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5, 0.3, 0), end: new Vector3(0.5, 0, 0) };
-        const arc: ImprintCurve = { curve: ARC, start: new Vector3(0.5, 0, 2e-6), end: new Vector3(0.5, 0, 0.3) };
+        const arc: ImprintCurve = { curve: CURVED, start: new Vector3(0.5, 0, 2e-6), end: new Vector3(0.5, 0, 0.3) };
         expect(weldEndsInTubes(mesh, new HalfEdgeMesh(), [new Map([[face, [line, arc]]])], tol).size).toBe(0);
         expect(line.end.equals(new Vector3(0.5, 0, 0))).toBe(true);
     });
@@ -121,7 +124,7 @@ describe('weldEndsInTubes', () => {
     it('leaves ends on an edge with no tube', () => {
         const { mesh, face } = tubedCube(0);
         const line: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5, 0.3, 0), end: new Vector3(0.5, 0, 0) };
-        const arc: ImprintCurve = { curve: ARC, start: new Vector3(0.5 + 2e-6, 0, 0), end: new Vector3(0.5, 0, 0.3) };
+        const arc: ImprintCurve = { curve: CURVED, start: new Vector3(0.5 + 2e-6, 0, 0), end: new Vector3(0.5, 0, 0.3) };
         expect(weldEndsInTubes(mesh, new HalfEdgeMesh(), [new Map([[face, [line, arc]]])], tol).size).toBe(0);
     });
 
@@ -172,7 +175,7 @@ describe('dropPointPieces', () => {
         const face = {} as Face;
         const short: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0, 0, 0), end: new Vector3(1.9e-6, 0, 0) };
         const long: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0, 0, 0), end: new Vector3(2.1e-6, 0, 0) };
-        const arc: ImprintCurve = { curve: ARC, start: new Vector3(0, 0, 0), end: new Vector3(1.5e-6, 0, 0) };
+        const arc: ImprintCurve = { curve: CURVED, start: new Vector3(0, 0, 0), end: new Vector3(1.5e-6, 0, 0) };
         const lists = [new Map([[face, [short, long, arc]]])];
         expect(dropPointPieces(lists, new Set(), tol)).toBe(1);
         expect(lists[0].get(face)).toEqual([long, arc]);
@@ -195,7 +198,7 @@ describe('dropPointPieces', () => {
     it('drops a curve whose ends the weld made one point', () => {
         const tol = 1e-6;
         const face = {} as Face;
-        const arc: ImprintCurve = { curve: ARC, start: new Vector3(0, 0, 0), end: new Vector3(5e-7, 0, 0) };
+        const arc: ImprintCurve = { curve: CURVED, start: new Vector3(0, 0, 0), end: new Vector3(5e-7, 0, 0) };
         const lists = [new Map([[face, [arc]]])];
         expect(dropPointPieces(lists, new Set([arc]), tol)).toBe(1);
         expect(lists[0].has(face)).toBe(false);

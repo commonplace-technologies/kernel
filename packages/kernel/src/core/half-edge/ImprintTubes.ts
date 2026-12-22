@@ -258,7 +258,7 @@ export function weldEndsInTubes(
     const pieces: ImprintCurve[] = [];
     const seen = new Set<ImprintCurve>();
     for (const m of lists) for (const list of m.values()) for (const ic of list) if (!seen.has(ic)) { seen.add(ic); pieces.push(ic); }
-    const snapped = linesOntoCurvedEnds(pieces, tol);
+    const snapped = linesOntoCurvedEnds(pieces, tol, a);
     const { tubed, widest } = tubedEdges([a, b], tol);
     if (tubed.length === 0) return snapped;
     type End = { ic: ImprintCurve; at: 'start' | 'end' };
@@ -331,6 +331,54 @@ export function weldEndsInTubes(
 }
 
 /**
+ * A conic piece's end brought back along it to a line's end that lies on
+ * it. The loose clip (`clipToFacesOf`) stops a piece a band past where it
+ * leaves a face, and a line meeting it there ends at the face's own corner:
+ * the two ends are a band apart, give or take how far the corner lies off
+ * the conic, so whether the line was moved onto the conic's end turned on
+ * rounding. A cylinder's end circle meeting a box corner 1e-7 inside it
+ * ended a band past the corner, at 1.00001 bands from the lines in one
+ * frame and 0.99999 in another, and the box's edge along the wall then
+ * ended at the corner on one operand and a band off it on the other (fuzz
+ * hunt fb9ff3ce53). A line's end within two bands of a conic's end and
+ * within one band of the conic itself, inside the piece, is where the
+ * conic ends, however near the two ends already are: the piece is cut back
+ * to the line end's foot (an arc or an ellipse is cut exactly), and the
+ * line then meets it within the band. Returns the pieces cut.
+ */
+function conicsBackToLines(pieces: readonly ImprintCurve[], tol: number, mesh: HalfEdgeMesh): Set<ImprintCurve> {
+    const cut = new Set<ImprintCurve>();
+    const lineEnds: Vector3[] = [];
+    for (const ic of pieces) if (ic.curve.type === 'line' && !ic.reseat) lineEnds.push(ic.start, ic.end);
+    if (lineEnds.length === 0) return cut;
+    for (const ic of pieces) {
+        const c = ic.curve;
+        if ((c.type !== 'arc' && c.type !== 'ellipse') || ic.reseat || ic.start.distanceTo(ic.end) <= 2 * tol) continue;
+        for (const at of ['start', 'end'] as const) {
+            const q = ic[at];
+            let best: { t: number; point: Vector3 } | null = null, bestD = 2 * tol;
+            for (const p of lineEnds) {
+                const d = p.distanceTo(q);
+                if (d > bestD) continue;
+                const foot = c.type === 'arc' ? nearestPointOnArc(c, p) : nearestPointOnEllipse(c, p);
+                if (foot.distance > tol || !(foot.t > 0 && foot.t < 1) || foot.point.distanceTo(q) <= APPROXIMATION_REL * tol) continue;
+                best = { t: foot.t, point: foot.point }; bestD = d;
+            }
+            if (!best) continue;
+            const piece = at === 'end'
+                ? sliceImprintCurve(ic, 0, best.t, ic.start, best.point, mesh)
+                : sliceImprintCurve(ic, best.t, 1, best.point, ic.end, mesh);
+            if (!piece) continue;
+            ic.curve = piece.curve;
+            ic.start = piece.start;
+            ic.end = piece.end;
+            cut.add(ic);
+        }
+    }
+    return cut;
+}
+
+/**
  * A line's end within the weld band of a curved piece's end, made that
  * end (ABC 00064735: a host's notch face 4e-8 off flat met the cutter's top
  * along a line whose end the solve put 6e-9 off the corner, where an arc
@@ -348,8 +396,8 @@ export function weldEndsInTubes(
  * the face was cut by both: a seam and a sliver of its rim with no
  * partner (ABC 00066670 push, `imprint:unpartnered`).
  */
-function linesOntoCurvedEnds(pieces: readonly ImprintCurve[], tol: number): Set<ImprintCurve> {
-    const moved = new Set<ImprintCurve>();
+function linesOntoCurvedEnds(pieces: readonly ImprintCurve[], tol: number, mesh: HalfEdgeMesh): Set<ImprintCurve> {
+    const moved = conicsBackToLines(pieces, tol, mesh);
     const curvedEnds: Vector3[] = [];
     for (const ic of pieces) if (ic.curve.type !== 'line' && !ic.reseat) curvedEnds.push(ic.start, ic.end);
     if (curvedEnds.length === 0) return moved;
