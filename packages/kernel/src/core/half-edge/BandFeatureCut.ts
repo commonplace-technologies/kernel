@@ -114,14 +114,6 @@ function sliceOn(ic: ImprintCurve, at: (t: number) => Vector3, t0: number, t1: n
     return end <= 1 ? slice(ic, t0, end, at(t0), at(end), mesh) : null;
 }
 
-/**
- * Cut the features of every band among `faces` that `curves` run across
- * (and that are not among `faces` themselves) along the curves' stretches
- * on them. Returns the features' faces after the cut, to be read as cut
- * with the band. Nothing is changed for a band whose stretches are not
- * all straight in its `(u, v)`.
- * @internal
- */
 /** Band points read across a feature's `(u, v)` box, each way, for its box in space. */
 const FEATURE_BOX_GRID = 8;
 
@@ -208,6 +200,14 @@ function offSegment(q: { u: number; v: number }, a: { u: number; v: number }, b:
     return hypot2(q.u - a.u - t * du, q.v - a.v - t * dv);
 }
 
+/**
+ * Cut the features of every band among `faces` that `curves` run across
+ * (and that are not among `faces` themselves) along the curves' stretches
+ * on them. Returns the features' faces after the cut, to be read as cut
+ * with the band. Nothing is changed for a band whose stretches are not
+ * all straight in its `(u, v)`.
+ * @internal
+ */
 export function cutBandFeatures(
     mesh: HalfEdgeMesh, curves: readonly ImprintCurve[], faces: readonly Face[], imprint: ImprintFn, slice: SliceFn, done: readonly Face[] = [], only?: Face,
 ): Face[] {
