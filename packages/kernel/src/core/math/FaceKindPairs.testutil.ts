@@ -48,7 +48,7 @@
  *
  * A row whose curve has a closed form the kernel does not write (it
  * traces instead), or whose answer it does not certify, names that and the
- * kernel issue that follows it. ADR-108 D2 keeps a closed form only on
+ * kernel issue that follows it, as `(#n)`. ADR-108 D2 keeps a closed form only on
  * measurement against the general solve, so a missing closed form is a
  * candidate, not a promise; a fix flips its row here.
  * @internal
@@ -277,7 +277,7 @@ const PS = (k: string) => `plane-section:${k}`;
 const TRACED = ans(['march'], ['marched']);
 const TRACED_UNCERTIFIED = ans(['march'], ['marched'], false);
 /** The tangent developable's rows that the march does not certify. */
-const TD_GAP = { gap: 'issue 1033: the march does not certify the topology' };
+const TD_GAP = { gap: 'The march does not certify the topology (#1033)' };
 const ADR106 = ans(['ruled-trace'], ['ruled-branch']);
 
 /** A general row: the second side turned and moved off the first. */
@@ -336,7 +336,7 @@ export const ROWS: readonly Row[] = [
     general('cone', 'ruled', SPACE, 'no', ADR106),
     general('cone', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
     general('cone', 'patch', SPACE, 'no', TRACED),
-    general('sphere', 'sphere', 'a circle', 'yes', TRACED, { degree: '2', gap: 'issue 1031: two spheres always meet in a circle, but the coaxial solve reads the mirrored crossing of the two profiles as a parallel on the axis and gives way to the march' }),
+    general('sphere', 'sphere', 'a circle', 'yes', TRACED, { degree: '2', gap: 'Two spheres always meet in a circle, but the coaxial solve reads the mirrored crossing of the two profiles as a parallel on the axis and gives way to the march (#1031)' }),
     general('sphere', 'torus', SPACE, 'no', TRACED, { degree: '4' }),
     general('sphere', 'ruled', SPACE, 'no', TRACED),
     general('sphere', 'tangent developable', SPACE, 'no', TRACED_UNCERTIFIED, TD_GAP),
@@ -367,16 +367,16 @@ export const ROWS: readonly Row[] = [
         [{ shape: 'frustum' }, planeAt([0.6, 0, 0], [1, 0, 0])]),
     special('plane', 'cone', 'pointed cone, aslant', 'an ellipse', '2', 'yes', ans(['plane-section'], [PS('traced')]),
         [{ shape: 'pointedCone' }, planeAt([0, 0, 0.5], [0.3, 0, 1])],
-        { gap: 'issue 1032: a pointed cone is stored `trimmed-rail`, and its sections are traced per ruling, not written as the conic' }),
+        { gap: 'A pointed cone is stored `trimmed-rail`, and its sections are traced per ruling, not written as the conic (#1032)' }),
     special('plane', 'cone', 'pointed cone, through the axis', 'two rulings through the apex', '1 + 1', 'yes', ans(['plane-section'], [PS('ruling')], false),
-        [{ shape: 'pointedCone' }, planeAt([0, 0, 0], polar(1, 0.5 + Math.PI / 2))], { gap: 'issue 1032: not certified' }),
+        [{ shape: 'pointedCone' }, planeAt([0, 0, 0], polar(1, 0.5 + Math.PI / 2))], { gap: 'Not certified (#1032)' }),
     special('plane', 'torus', 'square to the axis', 'two circles', '2 + 2', 'yes', ans(['plane-section'], [PS('circle')]),
         [{ shape: 'torus' }, planeAt([0, 0, 0.3], [0, 0, 1])]),
     special('plane', 'torus', 'through the axis', 'two circles (meridians)', '2 + 2', 'yes', ans(['plane-section'], [PS('circle')]),
         [{ shape: 'torus' }, planeAt([0, 0, 0], polar(1, 0.5 + Math.PI / 2))]),
     special('plane', 'torus', 'bitangent', 'two circles (Villarceau circles)', '2 + 2', 'yes', ans(['plane-section'], [PS('traced')]),
         [{ shape: 'torus' }, planeAt([0, 0, 0], [0.3, 0, Math.sqrt(1 - 0.09)])],
-        { gap: 'issue 1035: traced; a closed-form candidate under ADR-108 D2' }),
+        { gap: 'Traced; a closed-form candidate under ADR-108 D2 (#1035)' }),
     special('plane', 'plane', 'one plane', 'the region inside both', '—', 'region', ans(['plane-section'], [], true, true),
         [{ shape: 'plane' }, { shape: 'plane' }]),
     special('cylinder', 'cylinder', 'equal radii, axes crossing', 'two ellipses (a Steinmetz pair)', '2 + 2', 'yes', ans(['plane-section'], [PS('ellipse')]),
@@ -387,10 +387,10 @@ export const ROWS: readonly Row[] = [
         [{ shape: 'cylinder' }, { shape: 'cylinder', pose: { move: [0, 0, 1] } }]),
     special('cylinder', 'cone', 'one axis', 'a circle', '2', 'yes', ADR106,
         [{ shape: 'cylinder' }, { shape: 'frustum' }],
-        { gap: 'issue 1035: two rail pairs about one axis meet in parallels, but the coaxial solve takes only pairs with a sphere or torus, so ADR-106 traces the circle; a closed-form candidate under ADR-108 D2' }),
+        { gap: 'Two rail pairs about one axis meet in parallels, but the coaxial solve takes only pairs with a sphere or torus, so ADR-106 traces the circle; a closed-form candidate under ADR-108 D2 (#1035)' }),
     special('cone', 'cone', 'one axis', 'a circle', '2', 'yes', ADR106,
         [{ shape: 'frustum' }, { shape: 'frustumUp' }],
-        { gap: 'issue 1035: as cylinder × cone about one axis' }),
+        { gap: 'As cylinder × cone about one axis (#1035)' }),
     special('cylinder', 'sphere', 'center on the axis', 'two circles', '2 + 2', 'yes', ans(['plane-section'], [PS('circle')]),
         [{ shape: 'cylinder' }, { shape: 'sphere', pose: { move: [0, 0, 0.3] } }]),
     special('cone', 'sphere', 'center on the axis', 'two circles', '2 + 2', 'yes', ans(['plane-section'], [PS('circle')]),
@@ -400,7 +400,7 @@ export const ROWS: readonly Row[] = [
     special('cone', 'torus', 'one axis', 'two circles', '2 + 2', 'yes', ans(['plane-section'], [PS('circle')]),
         [{ shape: 'frustumUp' }, { shape: 'torus' }]),
     special('sphere', 'sphere', 'one center, one radius', 'the region inside both', '—', 'region', ans(['march'], [], false, true),
-        [{ shape: 'sphere' }, { shape: 'sphere' }], { gap: 'issue 1034: not certified, with a cloud of contact points where patches share an edge' }),
+        [{ shape: 'sphere' }, { shape: 'sphere' }], { gap: 'Not certified, with a cloud of contact points where patches share an edge (#1034)' }),
     special('sphere', 'torus', 'center on the axis', 'two circles', '2 + 2', 'yes', ans(['plane-section'], [PS('circle')]),
         [{ shape: 'torus' }, { shape: 'sphere', pose: { move: [0, 0, 0.5] } }]),
     special('torus', 'torus', 'one axis', 'two circles', '2 + 2', 'yes', ans(['plane-section'], [PS('circle')]),
