@@ -39,6 +39,12 @@ const { text, ledger } = writeStep([{ model: body.model }], { name: 'part' });
   held that was not carried over. The file's own validation properties
   (volume, area, centroid), where present, are checked against what was
   built.
+- A body that is a sheet-metal part (two skins a constant thickness apart,
+  joined by bends) also comes back as `body.sheet`: the zero-thickness sheet
+  it folds from, with each crease marked, and the material whose plate is
+  the body. `body.sheet.deviation` is the farthest that plate lies from the
+  file's solid. The sheet unfolds to the part's flat pattern with the
+  kernel's fold verbs. `readStep(bytes, { sheets: false })` leaves this out.
 - `writeStep` writes each face on its own surface. `ledger` counts the faces
   and edges written exact, fitted and left out.
 

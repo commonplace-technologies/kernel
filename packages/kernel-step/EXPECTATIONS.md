@@ -36,6 +36,7 @@ And these jobs it is not meant for:
 One call, `readStep(bytes)`, returns:
 
 - **Bodies.** Each closed shell is a solid, and each open shell is a sheet. Every body is a kernel mesh in meters, carrying the name of the product it came from.
+- **Sheet-metal parts as sheets.** A solid that reads exactly as bent or flat sheet metal (two skins a constant thickness apart, joined by bends) also comes back as a sheet that folds into it, with its material: thickness, inside bend radius and K-factor. The sheet's plate must lie on the file's solid to within 2% of the thickness; a part that comes near but not that near is read only as a solid, and the ledger says so. Turn this off with `sheets: false`.
 - **Placements.** Each body has one or more placements: a matrix for each place the file's assembly puts it. A part used several times in an assembly is built once and placed several times.
 - **The file's unit and precision**, as the file states them.
 - **The file's own checks.** Many STEP files state each part's volume, area and centroid. Where they do, the reader measures what it built against them and reports the result.
