@@ -15,6 +15,7 @@ import { MeshHistory as MeshHistoryImpl } from './commands/MeshHistory';
 export { meshVerbContext } from './commands/ModelHistory';
 import { setMeshPostconditionGate as setMeshPostconditionGateImpl } from './commands/MeshPostconditionGate';
 import { unfoldFaces, type Pattern as PatternImpl, type UnfoldOptions as UnfoldOptionsImpl } from './analysis/Unfolding';
+import { placeFeatures, type SheetFeature } from './analysis/SheetFromPart';
 import { paperModel as paperModelImpl, type PaperModel as PaperModelImpl, type PaperOptions as PaperOptionsImpl } from './analysis/PaperCraft';
 import { pageSVG, pagesPDF } from './analysis/PaperOutput';
 import type { Model } from './Model';
@@ -588,8 +589,16 @@ export type FlatFoldProblem = FoldVertexProblem;
 export function unfold(model: Model, faceIds?: readonly string[], options: UnfoldOptionsImpl & {
     /** When `false`, each face is its own island. Defaults to `true`. */
     readonly connect?: boolean;
+    /**
+     * A sheet's features (`StepSheet.features`), laid on the pattern as
+     * `features`, each at its place on its face's piece.
+     */
+    readonly features?: readonly SheetFeature[];
 } = {}): PatternImpl {
-    return unfoldFaces(meshOf(model), faceIds, options);
+    const mesh = meshOf(model);
+    const { features, ...rest } = options;
+    const pattern = unfoldFaces(mesh, faceIds, rest);
+    return features ? { ...pattern, features: placeFeatures(mesh, pattern, features) } : pattern;
 }
 
 /**

@@ -46,6 +46,7 @@ import { SHEET_THICKNESS_SPREAD } from '../math/tolerances/sheetReading';
 import type { SheetReading } from './SheetReading';
 import * as libm from '../math/fdlibm';
 import type { Pattern, Point2 } from './Unfolding';
+import type { Vec3Like } from '../math/Vec3Like';
 import { sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 
 type V = { readonly x: number; readonly y: number; readonly z: number };
@@ -67,34 +68,41 @@ export type SheetFromPartRefusal =
     | 'plate-not-part';
 
 /**
- * A feature in a sheet's thickness, carried with its panel: placed on the
- * panel's face in the sheet (`side: 'front'`, where the sheet's faces
- * are) or on the plate's other skin (`'back'`), in the sheet's own
- * coordinates as built.
- * @internal
+ * A feature cut into a sheet's thickness: a countersink or an engraving,
+ * kept with the panel it is cut into (`faceId`), on the side the sheet's
+ * faces look toward (`side: 'front'`) or on the plate's other face
+ * (`'back'`), in the sheet's own coordinates, in meters.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
  */
 export type SheetFeature =
     | {
         /** A cone round a hole (a countersink). */
         readonly kind: 'countersink';
-        readonly panelId: string;
+        /** The panel's face in the sheet. */
+        readonly faceId: string;
+        /** Cut into the side the sheet's faces look toward (`front`) or the plate's other face (`back`). */
         readonly side: 'front' | 'back';
         /** The center of the cone's wide circle, on the panel's plane. */
-        readonly center: V;
+        readonly center: Vec3Like;
         /** Unit, from the wide circle into the plate. */
-        readonly axis: V;
-        /** The cone's included angle, radians. */
-        readonly angle: number;
+        readonly axis: Vec3Like;
+        /** The cone's included angle, in degrees (90 for a common countersink). */
+        readonly degrees: number;
         /** The wide circle's diameter. */
         readonly diameter: number;
     }
     | {
         /** A floor part-way into the plate (engraving, a pocket). */
         readonly kind: 'engraving';
-        readonly panelId: string;
+        /** The panel's face in the sheet. */
+        readonly faceId: string;
+        /** Cut into the side the sheet's faces look toward (`front`) or the plate's other face (`back`). */
         readonly side: 'front' | 'back';
         /** The floor's outline, on the panel's plane. */
-        readonly outline: readonly V[];
+        readonly outline: readonly Vec3Like[];
         /** How far the floor lies below the skin it is cut from. */
         readonly depth: number;
     };
@@ -398,9 +406,14 @@ function featuresOf(mesh: HalfEdgeMesh, reading: SheetReading, flats: ReadonlySe
         if (!at) continue;
         const side = at.depth <= t / 2 ? 'front' : 'back';
         const into = side === 'front' ? scale(at.flat.n, -1) : at.flat.n;
+        const center = onSheet(at.flat, wide.center);
+        // A file may split one cone into pieces (two half cones): one countersink.
+        const seen = out.some((f) => f.kind === 'countersink' && f.faceId === at.flat.id && f.side === side
+            && Math.abs(f.diameter - 2 * wide.radius) <= spread && hypot3(f.center.x - center.x, f.center.y - center.y, f.center.z - center.z) <= spread);
+        if (seen) continue;
         out.push({
-            kind: 'countersink', panelId: at.flat.id, side,
-            center: onSheet(at.flat, wide.center), axis: into, angle: 2 * cone.semiAngle, diameter: 2 * wide.radius,
+            kind: 'countersink', faceId: at.flat.id, side,
+            center, axis: into, degrees: (2 * cone.semiAngle * 180) / Math.PI, diameter: 2 * wide.radius,
         });
     }
     for (const id of reading.engraved) {
@@ -414,7 +427,7 @@ function featuresOf(mesh: HalfEdgeMesh, reading: SheetReading, flats: ReadonlySe
         // The floor faces the skin it was cut from.
         const side = dot(faceNormal(face), at.flat.n) > 0 ? 'front' : 'back';
         const depth = side === 'front' ? at.depth : t - at.depth;
-        out.push({ kind: 'engraving', panelId: at.flat.id, side, outline: ring.map((x) => onSheet(at.flat, x)), depth });
+        out.push({ kind: 'engraving', faceId: at.flat.id, side, outline: ring.map((x) => onSheet(at.flat, x)), depth });
     }
     return out;
 }
@@ -462,9 +475,7 @@ function halfEdgesOf(face: { readonly outerLoop: HalfEdge | null; readonly inner
  * page's coordinates.
  * @internal
  */
-export type PatternFeature =
-    | { readonly kind: 'countersink'; readonly faceId: string; readonly side: 'front' | 'back'; readonly center: Point2; readonly angle: number; readonly diameter: number }
-    | { readonly kind: 'engraving'; readonly faceId: string; readonly side: 'front' | 'back'; readonly outline: readonly Point2[]; readonly depth: number };
+export type PatternFeature = NonNullable<Pattern['features']>[number];
 
 /**
  * `features` of the sheet `mesh` laid on `pattern`, the sheet unfolded
@@ -491,10 +502,10 @@ export function placeFeatures(mesh: HalfEdgeMesh, pattern: Pattern, features: re
     }
     const out: PatternFeature[] = [];
     for (const f of features) {
-        const map = maps.get(f.panelId);
+        const map = maps.get(f.faceId);
         if (!map) continue;
-        if (f.kind === 'countersink') out.push({ kind: 'countersink', faceId: f.panelId, side: f.side, center: map(f.center), angle: f.angle, diameter: f.diameter });
-        else out.push({ kind: 'engraving', faceId: f.panelId, side: f.side, outline: f.outline.map(map), depth: f.depth });
+        if (f.kind === 'countersink') out.push({ kind: 'countersink', faceId: f.faceId, side: f.side, center: map(f.center), degrees: f.degrees, diameter: f.diameter });
+        else out.push({ kind: 'engraving', faceId: f.faceId, side: f.side, outline: f.outline.map(map), depth: f.depth });
     }
     return out;
 }

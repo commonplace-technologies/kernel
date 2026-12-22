@@ -36,8 +36,9 @@ export type StepBody = StepBodyImpl;
  * A body read from a STEP file as a sheet-metal part (`StepBody.sheet`):
  * the zero-thickness sheet it folds from, folded as the body is with each
  * crease marked; the material whose plate is the body (thickness, side,
- * inside bend radius, K-factor); and the farthest that plate lies from
- * the body, in meters.
+ * inside bend radius, K-factor); the farthest that plate lies from the
+ * body, in meters; and the countersinks and engravings cut into it
+ * (`features`, which `unfold` lays on the flat pattern).
  *
  * @since 2026-Q4
  * @stability experimental
