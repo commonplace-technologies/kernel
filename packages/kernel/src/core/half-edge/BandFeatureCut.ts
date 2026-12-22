@@ -114,6 +114,92 @@ function sliceOn(ic: ImprintCurve, at: (t: number) => Vector3, t0: number, t1: n
     return end <= 1 ? slice(ic, t0, end, at(t0), at(end), mesh) : null;
 }
 
+/** Band points read across a feature's `(u, v)` box, each way, for its box in space. */
+const FEATURE_BOX_GRID = 8;
+
+/**
+ * The box a feature on a band lies in: the band's surface over the
+ * feature's rim's `(u, v)` box, read on a grid and grown by twice the
+ * grid's own sag (a cell's middle off the mean of its corners) and the
+ * weld. A rim whose `u` runs over half a turn (across the seam) is read
+ * as its rim's box grown by its own size, as a feature bulges off its rim
+ * on a curved band.
+ */
+function featureBox(mesh: HalfEdgeMesh, feature: Face, rails: RailPairValue): Box3 {
+    const rims = mesh.getFaceHalfEdges(feature, 'outer').map((h) => sampleHalfEdgeUniform(h, 2 * FEATURE_RIM_SAMPLES, mesh));
+    const box = new Box3().setFromPoints(rims.flat());
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, rimSag = 0;
+    for (const uv of rims.map((r) => r.map((p) => projectToRailPair(rails, p)))) {
+        uv.forEach((q, k) => {
+            u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); v0 = Math.min(v0, q.v); v1 = Math.max(v1, q.v);
+            if (k % 2 === 1 && k + 1 < uv.length) rimSag = Math.max(rimSag, offSegment(q, uv[k - 1]!, uv[k + 1]!));
+        });
+    }
+    if (u0 > u1 || u1 - u0 > 0.5) return box.expandByVector(box.getSize(new Vector3())).expandByScalar(activeWeldTolerance());
+    // The rim between its samples bulges past them by up to its own sag.
+    u0 -= 2 * rimSag; u1 += 2 * rimSag; v0 -= 2 * rimSag; v1 += 2 * rimSag;
+    const n = FEATURE_BOX_GRID;
+    const at = (i: number, j: number) => railPairPoint(rails, u0 + (u1 - u0) * i / n, v0 + (v1 - v0) * j / n);
+    let sag = 0;
+    for (let i = 0; i <= n; i++) {
+        for (let j = 0; j <= n; j++) {
+            box.expandByPoint(at(i, j));
+            if (i === n || j === n) continue;
+            const mean = at(i, j).add(at(i + 1, j)).add(at(i, j + 1)).add(at(i + 1, j + 1)).multiplyScalar(0.25);
+            sag = Math.max(sag, at(i + 0.5, j + 0.5).distanceTo(mean));
+        }
+    }
+    return box.expandByScalar(2 * sag + activeWeldTolerance());
+}
+
+/**
+ * `exact`, the feature's containment, answered first in the band's
+ * `(u, v)`: the rim read as a polygon there (its samples projected onto
+ * the band's rails, `projectToRailPair`), and a point further from it than
+ * the polygon's own sag (each rim sample between two others off their
+ * chord, doubled) plus the band's feature margin is inside or outside by
+ * the even-odd rule. Nearer the rim, or a rim across the seam, `exact`
+ * answers. Inverting the band at every point read along a curve was most
+ * of a cut through a wall's windows.
+ */
+function quickContainment(
+    mesh: HalfEdgeMesh, feature: Face, rails: RailPairValue, exact: (p: Vector3) => 'inside' | 'outside' | 'indeterminate',
+): (p: Vector3) => 'inside' | 'outside' | 'indeterminate' {
+    const loops = [feature.outerLoop, ...feature.innerLoops].filter((h): h is NonNullable<typeof h> => !!h);
+    const polys: Array<Array<{ u: number; v: number }>> = [];
+    let sag = 0, u0 = Infinity, u1 = -Infinity;
+    for (const start of loops) {
+        const dense: Array<{ u: number; v: number }> = [];
+        let h = start;
+        do { dense.push(...sampleHalfEdgeUniform(h, 2 * FEATURE_RIM_SAMPLES, mesh).slice(0, -1).map((p) => projectToRailPair(rails, p))); h = h.next!; } while (h && h !== start);
+        for (const q of dense) { u0 = Math.min(u0, q.u); u1 = Math.max(u1, q.u); }
+        const poly = dense.filter((_, i) => i % 2 === 0);
+        for (let i = 1; i < dense.length; i += 2) sag = Math.max(sag, offSegment(dense[i], dense[i - 1], dense[(i + 1) % dense.length]));
+        polys.push(poly);
+    }
+    const margin = 2 * sag + BAND_FEATURE_UV_MARGIN;
+    if (polys.length === 0 || u1 - u0 > 0.5) return exact;
+    return (p) => {
+        const q = projectToRailPair(rails, p);
+        let inside = false, near = Infinity;
+        for (const poly of polys) {
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                const a = poly[i], b = poly[j];
+                if ((a.v > q.v) !== (b.v > q.v) && q.u < a.u + (q.v - a.v) * (b.u - a.u) / (b.v - a.v)) inside = !inside;
+                near = Math.min(near, offSegment(q, a, b));
+            }
+        }
+        return near > margin ? (inside ? 'inside' : 'outside') : exact(p);
+    };
+}
+
+/** The distance in `(u, v)` from `q` to the segment `a b`. */
+function offSegment(q: { u: number; v: number }, a: { u: number; v: number }, b: { u: number; v: number }): number {
+    const du = b.u - a.u, dv = b.v - a.v, len2 = du * du + dv * dv;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((q.u - a.u) * du + (q.v - a.v) * dv) / len2));
+    return hypot2(q.u - a.u - t * du, q.v - a.v - t * dv);
+}
+
 /**
  * Cut the features of every band among `faces` that `curves` run across
  * (and that are not among `faces` themselves) along the curves' stretches
@@ -123,7 +209,7 @@ function sliceOn(ic: ImprintCurve, at: (t: number) => Vector3, t0: number, t1: n
  * @internal
  */
 export function cutBandFeatures(
-    mesh: HalfEdgeMesh, curves: readonly ImprintCurve[], faces: readonly Face[], imprint: ImprintFn, slice: SliceFn,
+    mesh: HalfEdgeMesh, curves: readonly ImprintCurve[], faces: readonly Face[], imprint: ImprintFn, slice: SliceFn, done: readonly Face[] = [], only?: Face,
 ): Face[] {
     const out: Face[] = [];
     // The faces on a host, read in one pass over the faces for every band
@@ -139,7 +225,7 @@ export function cutBandFeatures(
         if (list) list.push(f); else onHost.set(f.surface.hostFaceId, [f]);
     }
     for (const band of faces) {
-        const features = (onHost.get(band.id) ?? []).filter((f) => !faces.includes(f)
+        const features = (onHost.get(band.id) ?? []).filter((f) => !faces.includes(f) && !done.includes(f) && (!only || f === only)
             && f.surface.kind === 'host-patch' && f.surface.offset === 0);
         if (features.length === 0) continue;
         const carried = railPairOfFace(band);
@@ -147,11 +233,10 @@ export function cutBandFeatures(
         const plans: Array<{ feature: Face; cuts: ImprintCurve[] }> = [];
         let straight = true;
         for (const feature of features) {
-            const test = preparedContainment(mesh, feature);
+            const test = quickContainment(mesh, feature, carried.rails, preparedContainment(mesh, feature));
             // Read containment only near the feature: its rim's box grown by its own size (the
             // feature bulges off its rim on a curved band), and by the weld tolerance.
-            const box = new Box3().setFromPoints(mesh.getFaceHalfEdges(feature, 'outer').flatMap((h) => sampleHalfEdgeUniform(h, FEATURE_RIM_SAMPLES, mesh)));
-            box.expandByVector(box.getSize(new Vector3())).expandByScalar(activeWeldTolerance());
+            const box = featureBox(mesh, feature, carried.rails);
             const cuts: ImprintCurve[] = [];
             for (const ic0 of curves) {
                 const ic = wholeTurn(ic0);

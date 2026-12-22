@@ -49,6 +49,7 @@
  * @see ADR-118
  * @internal
  */
+import { rehostOffDroppedPieces } from '../half-edge/BandFeatures';
 import { Vector3 } from '../math/linear';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { newEntityId } from '../half-edge/EntityId';
@@ -632,6 +633,9 @@ function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
     // A face cut in pieces keeps its id on the largest piece the result
     // keeps, decided now that the selection is known: the imprint left it
     // on whichever piece the cut began with, often one the selection drops.
+    // A feature hosted on a piece the selection drops moves to the kept piece of its band (`rehostOffDroppedPieces`).
+    rehostOffDroppedPieces(ca, keptA, p.pieceOfA);
+    rehostOffDroppedPieces(cb, keptB, p.pieceOfB);
     keepIdsOnKeptPieces(ca, keptA, p.pieceOfA, halves);
     if (op === 'difference') newIdsForCutter(keptB, p.pieceOfB, halves);
     else keepIdsOnKeptPieces(cb, keptB, p.pieceOfB, halves);
