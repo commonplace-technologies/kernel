@@ -276,6 +276,17 @@ function offCarrier(mesh: HalfEdgeMesh): ModelMergeConflict[] {
 }
 
 /**
+ * The checks a merged mesh must pass besides its records': every corner
+ * on its carriers, and the validator's rules.
+ * @internal
+ */
+export function checkMergedMesh(mesh: HalfEdgeMesh): ModelMergeConflict[] {
+    const out = offCarrier(mesh);
+    for (const error of validateMesh(mesh)) out.push({ kind: 'invalid', detail: error });
+    return out;
+}
+
+/**
  * Merge `ours` and `theirs`, two saves edited apart from `base`, record by
  * record, and check the result (see the module comment). Each may be a
  * saved document or its bare `mesh`; with documents whose `since` names
@@ -311,10 +322,7 @@ export function mergeSavedModels(base: SavedModelForm, ours: SavedModelForm, the
         } catch (e) {
             conflicts.push({ kind: 'invalid', detail: e instanceof Error ? e.message : String(e) });
         }
-        if (conflicts.length === 0) {
-            conflicts.push(...offCarrier(mesh));
-            for (const error of validateMesh(mesh)) conflicts.push({ kind: 'invalid', detail: error });
-        }
+        if (conflicts.length === 0) conflicts.push(...checkMergedMesh(mesh));
     }
     return { mesh: conflicts.length === 0 ? (merged as unknown as SavedMeshForm) : null, conflicts, renamed, ours: ourLines, theirs: theirLines };
 }

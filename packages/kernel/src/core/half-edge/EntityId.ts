@@ -170,6 +170,48 @@ export function rewindEntityIds(mark: number): void {
 }
 
 /**
+ * Draw ids as another session did: tag `tag`, counter from `start`, until
+ * the returned function puts this process's own tag and counter back. For
+ * running a session's recorded edits again so they draw the same ids it
+ * drew; nothing else may draw an id in between.
+ * @internal
+ */
+export function drawEntityIdsAs(tag: string, start: number): () => void {
+    const was = { tag: TAG, prefix: OWN_PREFIX, count };
+    TAG = tag;
+    OWN_PREFIX = `${tag}_`;
+    count = start;
+    return () => {
+        TAG = was.tag;
+        OWN_PREFIX = was.prefix;
+        count = was.count;
+    };
+}
+
+/**
+ * The id {@link newEntityId} draws under `tag` at counter `counter`.
+ * @internal
+ */
+export function entityIdOf(tag: string, counter: number): string {
+    return `${tag}_${counterText(counter)}`;
+}
+
+/**
+ * The tag and counter of an id {@link newEntityId} drew, or `null` for
+ * any other id.
+ * @internal
+ */
+export function entityIdParts(id: string): { tag: string; counter: number } | null {
+    const cut = id.lastIndexOf('_');
+    if (cut <= 0) return null;
+    const digits = id.slice(cut + 1);
+    if (!LENGTH_LETTER.test(digits) || digits.length - 1 !== digits.charCodeAt(0) - 96) return null;
+    const counted = digits.slice(1);
+    if (counted.length === 0 || counted.length > 10 || !COUNTER_DIGITS.test(counted)) return null;
+    return { tag: id.slice(0, cut), counter: parseInt(counted, 36) };
+}
+
+/**
  * Matches an id {@link newEntityId} makes, for normalizing messages.
  * @internal
  */

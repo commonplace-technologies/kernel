@@ -225,6 +225,18 @@ const VERB_CHECKS = {
 } satisfies { [V in KernelVerbName]: (ctx: MeshVerbContextImpl, params: Mutable<CanRunOperands<V>>, run?: VerbRunOptions) => Promise<VerbResultImpl<unknown, string>> };
 
 /**
+ * Run the verb named `verb` on `ctx` with `params` as given, committing
+ * one step: an edit a save recorded (`since.edits`), run again. `null`
+ * when no verb has that name.
+ * @internal
+ */
+export function runNamedVerb(ctx: MeshVerbContextImpl, verb: string, params: unknown): Promise<VerbResultImpl<unknown, string>> | null {
+    if (!Object.prototype.hasOwnProperty.call(VERB_CHECKS, verb)) return null;
+    const run = VERB_CHECKS[verb as KernelVerbName] as (ctx: MeshVerbContextImpl, params: unknown) => Promise<VerbResultImpl<unknown, string>>;
+    return run(ctx, params);
+}
+
+/**
  * The operands {@link canRun} takes for verb `V`: the verb's own, with
  * its amount left optional where it has one (`offset`'s `distance` and
  * `vector`, `revolve`'s `degrees`, `fillet`'s `radius`), since a host asks
