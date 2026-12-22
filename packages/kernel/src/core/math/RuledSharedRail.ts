@@ -17,6 +17,7 @@ import type { RuledPair } from './RuledRuledIntersection';
 import { railPoint } from './RailPairScale';
 import { railPairPoint } from './RailPairSurface';
 import { TOLERANCES } from './KernelTolerances';
+import { APPROXIMATION_REL } from './tolerances/basis';
 
 /** A point is on a surface within this fraction of the pair's scale. */
 const ON_SURFACE_REL = TOLERANCES.railSurfaceIncidenceRel;
@@ -89,11 +90,34 @@ const ONE_RULING = TOLERANCES.railSurfaceParam;
 export function spanAlongSharedRuling(
     pair: RuledPair, a: OnBoth, b: OnBoth, lambda: number, trusted: boolean,
 ): { u: number; v: number; s: number; t: number; point: Vector3 } | null {
-    if (!trusted && (Math.abs(b.u - a.u) > ONE_RULING || Math.abs(b.s - a.s) > ONE_RULING)) return null;
+    const oneRuling = trusted || (Math.abs(b.u - a.u) <= ONE_RULING && Math.abs(b.s - a.s) <= ONE_RULING);
+    const band = (oneRuling ? ON_SURFACE_REL : NEAR_LINE_REL) * pair.scale;
+    if (!oneRuling && !endsOnOneRuling(pair, a, b, band)) return null;
     const u = trusted ? a.u : a.u + lambda * (b.u - a.u);
     const s = trusted ? a.s : a.s + lambda * (b.s - a.s);
     const v = a.v + lambda * (b.v - a.v), t = a.t + lambda * (b.t - a.t);
     const point = railPairPoint(pair.s1, u, v);
-    if (!trusted && !(point.distanceTo(railPairPoint(pair.s2, s, t)) <= ON_SURFACE_REL * pair.scale)) return null;
+    if (!trusted && !(point.distanceTo(railPairPoint(pair.s2, s, t)) <= band)) return null;
     return { u, v, s, t, point };
+}
+
+/**
+ * How far apart, as a share of the scale, two surfaces' rulings may lie
+ * and still be read as one line ({@link endsOnOneRuling}).
+ */
+const NEAR_LINE_REL = APPROXIMATION_REL;
+
+/**
+ * Whether `b` lies, within `band`, on the ruling of each surface through
+ * `a`. Near a ruling the surfaces share only to 1e-8 of the scale, the
+ * trace's `u` and `s` drift by more than {@link ONE_RULING} from node to
+ * node while the nodes stay on that line: a held ruling is as ill-posed
+ * there as at one parameter. A loft whose wall nearly shares a ruling
+ * with a revolve's, united with them in a moved frame, read curves along
+ * that line back and forth, and the curve crossing solver ran out of
+ * pairs on them (fuzz hunt fb9ff3ce53).
+ */
+function endsOnOneRuling(pair: RuledPair, a: OnBoth, b: OnBoth, band: number): boolean {
+    const at = railPairPoint(pair.s1, b.u, b.v);
+    return railPairPoint(pair.s1, a.u, b.v).distanceTo(at) <= band && railPairPoint(pair.s2, a.s, b.t).distanceTo(at) <= band;
 }
