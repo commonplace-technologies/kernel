@@ -279,6 +279,19 @@ export class LegacyDrawRejection extends Error {
 }
 
 /**
+ * Is `v` another vertex within the weld tolerance of an end of the line
+ * `a b`? It is not a crossing: the piece from that end to it is shorter
+ * than the tolerance, and the piece from it on is the whole line again,
+ * which finds the end as its own crossing (a draw that recursed without
+ * end between two shells' corners 7e-12 apart, fuzz hunt 7d1ad5a6a1).
+ */
+function weldsToEnd(v: Vertex, a: Vertex, b: Vertex): boolean {
+    if (v === a || v === b) return false;
+    const tol = activeWeldTolerance();
+    return v.position.distanceTo(a.position) <= tol || v.position.distanceTo(b.position) <= tol;
+}
+
+/**
  * A draw no route takes (ADR-080 W23): the edges it crosses are split
  * where it crosses them and each piece is drawn on a route again; a piece
  * that crosses nothing and no route takes is one kernel edge, its planar
@@ -291,7 +304,7 @@ function legacyDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSes
     const before = foreignLoopFaces(mesh);
     const crossings = crossingsOnSharedFace(
         mesh, v1, v2,
-        mesh.splitEdgesBySegment(v1.position, v2.position).filter((v) => !coincidesWithEnd(v, v1, v2)),
+        mesh.splitEdgesBySegment(v1.position, v2.position).filter((v) => !coincidesWithEnd(v, v1, v2) && !weldsToEnd(v, v1, v2)),
     ).filter((v) => v !== v1 && v !== v2);
     let drawn: HalfEdge[];
     if (crossings.length > 0) {
