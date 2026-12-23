@@ -35,8 +35,9 @@
  * solid's where they lie on them. A face, or a part, that meets the line
  * along two stretches (a U whose prongs end on it) sweeps its runs'
  * wedges, the notch's taken out of the outline's by the exact Boolean,
- * and that wedge is joined on (to a solid by the Boolean too). Not built
- * (refused): a part past the line with a hole, a half turn or more, and,
+ * and that wedge is joined on (to a solid by the Boolean too). A part
+ * with holes sweeps tunnels through its wedge, so what a hole sweeps is
+ * neither added nor cut. Not built (refused): a half turn or more, and,
  * where the exact Boolean is needed, a turn before it has loaded.
  *
  * A loose face with holes ({@link revolveFaceWithHoles}) is built the same
@@ -175,11 +176,11 @@ const ONE_SIDE = 'a face turns round one of its edges only when all of it lies o
  * Why a face reaching past its hinge line, or meeting it along two
  * stretches (beside its hinge edge on the side `t`), may not turn, or
  * null. The part past the line sinks as the part beside the hinge rises
- * ({@link turnSolidFaceOnEdge}); not built: a hole in a part that sinks,
- * a turn of a half turn or more (the part that rose would come down onto
- * where the other part was), and, where the exact Boolean is needed, a
- * turn without it (`carver`): a solid's sinking part, and a part meeting
- * the line along two stretches (its wedge is its runs' wedges, nested).
+ * ({@link turnSolidFaceOnEdge}); not built: a half turn or more (the
+ * part that rose would come down onto where the other part was), and,
+ * where the exact Boolean is needed, a turn without it (`carver`): a
+ * solid's sinking part, and a part meeting the line along two stretches
+ * (its wedge is its runs' wedges, nested).
  */
 function pastHingeRefusal(
     mesh: HalfEdgeMesh, face: Face, axis: Axis, t: Vector3, sweep: number, tol: number, carver?: () => CarverOrLoading,
@@ -188,8 +189,6 @@ function pastHingeRefusal(
     if (crosses && sweep >= Math.PI - TOLERANCES.tangentParallelism) {
         return 'a face of a solid turns less than 180° round that edge: further, it would turn back into the solid.';
     }
-    const s = (p: Vector3) => p.clone().sub(axis.origin).dot(t);
-    if (face.innerLoops.some((hole) => loopSamples(hole).some((p) => s(p) < -tol))) return ONE_SIDE;
     // The parts are read on a copy.
     const copy = mesh.clone();
     const twin = copy.faces.get(face.id);
@@ -688,8 +687,9 @@ function sweepWedge(mesh: HalfEdgeMesh, face: Face, axisEnds: AxisEnds, axis: Ax
         before = new Set(mesh.faces.keys());
         revolve(mesh, { kind: 'face', face: tunnelProfile }, axis, sweepOpts);
         const tunnel = madeSince(mesh, before, tunnelProfile);
-        // Its walls face into the tunnel.
-        turnInsideOut(mesh, tunnel);
+        // Its walls face into the tunnel: out of the wedge's space, and
+        // into the solid left round a wedge taken out (inward).
+        if (!inward) turnInsideOut(mesh, tunnel);
         const near = tunnel.find((f) => liesOn(mesh, f, holes[k], n, tol));
         const end = tunnel.find((f) => f !== near && liesOn(mesh, f, holes[k].map(turned), farN, tol));
         if (!near || !end) throw new Error('the tunnel a hole sweeps has no ends.');
