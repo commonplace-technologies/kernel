@@ -19,7 +19,11 @@
  *   least eigenvector of the conic's design matrix), and otherwise a cubic
  *   B-spline through them, each span a Hermite cubic whose tangents are
  *   the curve's own (the cross product of the two normals), split until
- *   every span's middle lies within the tolerance of the curve.
+ *   every span's middle lies within the tolerance of the curve. Where the
+ *   two surfaces meet at a tangent and cross far along the contact from
+ *   the file's edge, its points stay by the file's (as a corner does) and
+ *   the midpoints that slid are left out, when the edge they give is a
+ *   line or a circle on both surfaces; otherwise it runs on the crossing.
  * @internal
  */
 import { type StlMesh } from './stlMesh';
