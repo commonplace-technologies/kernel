@@ -134,7 +134,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
     'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 50,
     // `placeAcrossOpenings`' nothing-to-place and `carriesLoops`' test (not routed).
-    'packages/kernel/src/core/arrangement/OpeningsTakenIn.ts': 2,
+    'packages/kernel/src/core/arrangement/OpeningsTakenIn.ts': 3,
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
     'packages/kernel/src/core/arrangement/ClusterSync.ts': 27,
     // `facesShareClusterPlane`'s three (an erase heal's plane test, a pure predicate, not routed).
