@@ -39,7 +39,7 @@ export interface MergePick {
     /** A region from an earlier merge of the same three copies. */
     readonly region: MergeRegion;
     /** The side to take there. */
-    readonly side: 'ours' | 'theirs';
+    readonly side: 'mine' | 'yours';
 }
 
 /**
@@ -54,7 +54,7 @@ export interface MergeOptions {
     readonly picks?: readonly MergePick[];
     /**
      * First try running the colleague's edits again on the owner's copy
-     * (when `theirs` saved them). Default `true`; picks are for the merge
+     * (when `yours` saved them). Default `true`; picks are for the merge
      * record by record, so with picks the edits are not run again.
      */
     readonly rerun?: boolean;
@@ -94,26 +94,26 @@ function publicConflict(c: ModelMergeConflict): MergeConflict {
     if (c.id !== undefined) out.id = c.id;
     if (c.field !== undefined) out.field = c.field;
     if ('base' in c) out.base = c.base;
-    if ('ours' in c) out.ours = c.ours;
-    if ('theirs' in c) out.theirs = c.theirs;
+    if ('mine' in c) out.mine = c.mine;
+    if ('yours' in c) out.yours = c.yours;
     return out;
 }
 
-/** The merged mesh as a model whose saves read from `ours` and say how the merge made it. */
-function modelOf(mesh: SavedMeshForm, ours: MeshDocument, merged: MeshMerged): Model | null {
-    const loaded = loadModel({ format: MESH_DOCUMENT_FORMAT, formatVersion: ours.formatVersion, ...(ours.tolerances ? { tolerances: ours.tolerances } : {}), mesh });
+/** The merged mesh as a model whose saves read from `mine` and say how the merge made it. */
+function modelOf(mesh: SavedMeshForm, mine: MeshDocument, merged: MeshMerged): Model | null {
+    const loaded = loadModel({ format: MESH_DOCUMENT_FORMAT, formatVersion: mine.formatVersion, ...(mine.tolerances ? { tolerances: mine.tolerances } : {}), mesh });
     if (!loaded.ok) return null;
     const history = historyOf(meshOf(loaded.model));
-    const became = diffSavedModels(ours.mesh as SavedMeshForm, mesh).became;
-    history.continueSince(merged.ours, became, merged.ran);
+    const became = diffSavedModels(mine.mesh as SavedMeshForm, mesh).became;
+    history.continueSince(merged.mine, became, merged.ran);
     history.setMergedAtBase(merged);
     return loaded.model;
 }
 
 /**
- * One model from two copies of `base` edited apart: `ours`, the owner's,
- * and `theirs`, a colleague's. When `theirs` saved its edits, they are run
- * again on `ours` first; else the copies merge record by record, and every
+ * One model from two copies of `base` edited apart: `mine`, the owner's,
+ * and `yours`, a colleague's. When `yours` saved its edits, they are run
+ * again on `mine` first; else the copies merge record by record, and every
  * place they disagree is a conflict. Conflicts are gathered into regions;
  * merge again with `picks` to take one side in each. No conflict is
  * settled by itself, and every pick is kept in the merged model's saves,
@@ -123,26 +123,26 @@ function modelOf(mesh: SavedMeshForm, ours: MeshDocument, merged: MeshMerged): M
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export async function reconcile(base: MeshDocument, ours: MeshDocument, theirs: MeshDocument, options: MergeOptions = {}): Promise<MergeResult> {
+export async function reconcile(base: MeshDocument, mine: MeshDocument, yours: MeshDocument, options: MergeOptions = {}): Promise<MergeResult> {
     const picks = options.picks ?? [];
     const record = (picked: readonly MergePicked[], ran: readonly MeshEdit[]): MeshMerged => ({
-        base: base.version ?? '', ours: ours.version ?? '', theirs: theirs.version ?? '',
+        base: base.version ?? '', mine: mine.version ?? '', yours: yours.version ?? '',
         by: entityIdTag(), at: new Date().toISOString(), picked, ran,
     });
     if (options.rerun !== false && picks.length === 0) {
-        const rerun = await rerunSavedModels(base, ours, theirs);
+        const rerun = await rerunSavedModels(base, mine, yours);
         if (rerun.mesh) {
-            const model = modelOf(rerun.mesh, ours, record([], rerun.ran));
+            const model = modelOf(rerun.mesh, mine, record([], rerun.ran));
             if (model) return { ok: true, model, conflicts: [], regions: [], picked: [], ran: rerun.ran, renamed: {} };
         }
     }
-    const m = mergeSavedModels(base, ours, theirs, picks.map((p) => ({ faces: p.region.faces, side: p.side })));
+    const m = mergeSavedModels(base, mine, yours, picks.map((p) => ({ faces: p.region.faces, side: p.side })));
     const picked: MergePicked[] = m.picked.map((c) => ({ ...publicConflict(c), side: c.side }));
     const out = {
         conflicts: m.conflicts.map(publicConflict),
         regions: m.regions.map((r) => ({ faces: r.faces, conflicts: r.conflicts })),
         picked, ran: [] as MeshEdit[], renamed: Object.fromEntries(m.renamed),
     };
-    const model = m.mesh ? modelOf(m.mesh, ours, record(picked, [])) : null;
+    const model = m.mesh ? modelOf(m.mesh, mine, record(picked, [])) : null;
     return model ? { ok: true, model, ...out } : { ok: false, ...out };
 }

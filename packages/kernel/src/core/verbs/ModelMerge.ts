@@ -2,8 +2,8 @@
  * A three-way merge of two saves of one model, record by record (phase 2
  * of the diff and three-way merge design: tier 1).
  *
- * Two copies of one saved version (`base`), each edited apart (`ours`,
- * `theirs`), are merged by id: every record either side left as it was
+ * Two copies of one saved version (`base`), each edited apart (`mine`,
+ * `yours`), are merged by id: every record either side left as it was
  * takes the other side's version, and a record both changed merges field
  * by field. That is a three-way merge of the saved records, the merge a
  * version-control system does line by line, done on records keyed by id.
@@ -24,8 +24,8 @@
  * - **Valid.** The merged records load as a mesh the validator accepts.
  *
  * Ids made on both sides that name different records (two sessions that
- * drew one tag) are renamed on `theirs`' side first, and the merge says so.
- * Nothing here changes `base`, `ours` or `theirs`.
+ * drew one tag) are renamed on `yours`' side first, and the merge says so.
+ * Nothing here changes `base`, `mine` or `yours`.
  * @internal
  */
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -74,8 +74,8 @@ export interface ModelMergeConflict {
     /** For `changed-both`, the field. */
     readonly field?: string;
     readonly base?: unknown;
-    readonly ours?: unknown;
-    readonly theirs?: unknown;
+    readonly mine?: unknown;
+    readonly yours?: unknown;
     /** For `off-carrier`, how far the corner lies off its carrier, and the band it should lie within. */
     readonly distance?: number;
     readonly band?: number;
@@ -85,18 +85,18 @@ export interface ModelMergeConflict {
 
 /**
  * A merge, and its record: what became of `base`'s ids on each side, the
- * ids renamed on `theirs`' side, and every conflict. `mesh` is the merged
+ * ids renamed on `yours`' side, and every conflict. `mesh` is the merged
  * saved form when there is no conflict, else `null`.
  * @internal
  */
 export interface ModelMerge {
     readonly mesh: SavedMeshForm | null;
     readonly conflicts: readonly ModelMergeConflict[];
-    /** Ids made on both sides for different records: `theirs`' id → the id it has in the merge. */
+    /** Ids made on both sides for different records: `yours`' id → the id it has in the merge. */
     readonly renamed: ReadonlyMap<string, string>;
-    /** What became of `base`'s ids in `ours`, and in `theirs`. */
-    readonly ours: VerbBecame;
-    readonly theirs: VerbBecame;
+    /** What became of `base`'s ids in `mine`, and in `yours`. */
+    readonly mine: VerbBecame;
+    readonly yours: VerbBecame;
     /**
      * The conflicts gathered by where they are on `base`: each region is a
      * set of faces of `base` joined edge to edge, and the conflicts (their
@@ -110,7 +110,7 @@ export interface ModelMerge {
      * what was chosen. The version not taken is the other side's value in
      * the conflict.
      */
-    readonly picked: readonly (ModelMergeConflict & { readonly side: 'ours' | 'theirs' })[];
+    readonly picked: readonly (ModelMergeConflict & { readonly side: 'mine' | 'yours' })[];
 }
 
 /**
@@ -121,7 +121,7 @@ export interface ModelMerge {
  */
 export interface ModelMergePick {
     readonly faces: readonly string[];
-    readonly side: 'ours' | 'theirs';
+    readonly side: 'mine' | 'yours';
 }
 
 /**
@@ -242,22 +242,22 @@ function renameAll(x: unknown, names: ReadonlyMap<string, string>): unknown {
     return x;
 }
 
-/** Ids both sides made that name different records, renamed on `theirs`' side. */
-function renameCollisions(base: Form, ours: Form, theirs: Form): { theirs: Form; renamed: Map<string, string> } {
-    const baseIds = idsOf(base), ourIds = idsOf(ours), theirIds = idsOf(theirs);
+/** Ids both sides made that name different records, renamed on `yours`' side. */
+function renameCollisions(base: Form, mine: Form, yours: Form): { yours: Form; renamed: Map<string, string> } {
+    const baseIds = idsOf(base), myIds = idsOf(mine), yourIds = idsOf(yours);
     reserveEntityIds(baseIds);
-    reserveEntityIds(ourIds);
-    reserveEntityIds(theirIds);
+    reserveEntityIds(myIds);
+    reserveEntityIds(yourIds);
     const recordsOf = (form: Form, id: string): unknown[] => Object.keys(form).sort().map((k) => byId(form[k]).get(id) ?? null);
     const renamed = new Map<string, string>();
-    for (const id of theirIds) {
-        if (baseIds.has(id) || !ourIds.has(id)) continue;
-        if (same(recordsOf(ours, id), recordsOf(theirs, id))) continue;
+    for (const id of yourIds) {
+        if (baseIds.has(id) || !myIds.has(id)) continue;
+        if (same(recordsOf(mine, id), recordsOf(yours, id))) continue;
         let fresh = newEntityId();
-        while (baseIds.has(fresh) || ourIds.has(fresh) || theirIds.has(fresh)) fresh = newEntityId();
+        while (baseIds.has(fresh) || myIds.has(fresh) || yourIds.has(fresh)) fresh = newEntityId();
         renamed.set(id, fresh);
     }
-    return { theirs: renamed.size > 0 ? (renameAll(theirs, renamed) as Form) : theirs, renamed };
+    return { yours: renamed.size > 0 ? (renameAll(yours, renamed) as Form) : yours, renamed };
 }
 
 /**
@@ -266,30 +266,30 @@ function renameCollisions(base: Form, ours: Form, theirs: Form): { theirs: Form;
  * as a conflict.
  */
 interface Outcome {
-    settle(conflict: ModelMergeConflict): 'ours' | 'theirs' | null;
+    settle(conflict: ModelMergeConflict): 'mine' | 'yours' | null;
     /** The side picked for the region a record of `base` touches, if any. */
-    pickFor(id: string): 'ours' | 'theirs' | undefined;
+    pickFor(id: string): 'mine' | 'yours' | undefined;
 }
 
 /** The three-way merge of one record collection, by id and field. */
-function mergeRecords(key: string, base: unknown, ours: unknown, theirs: unknown, out$: Outcome): SavedRecord[] {
-    const b = byId(base), o = byId(ours), t = byId(theirs);
+function mergeRecords(key: string, base: unknown, mine: unknown, yours: unknown, out$: Outcome): SavedRecord[] {
+    const b = byId(base), o = byId(mine), t = byId(yours);
     const out: SavedRecord[] = [];
-    // Ours' order, then theirs' new records in theirs' order.
+    // Mine's order, then yours' new records in yours' order.
     for (const [id, or] of o) {
         const br = b.get(id), tr = t.get(id);
-        if (!br) { out.push(or); continue; } // made on our side (a collision was renamed)
+        if (!br) { out.push(or); continue; } // made on my side (a collision was renamed)
         const pick = out$.pickFor(id);
         if (pick) { // the picked side's version, whole, wherever the other side changed it
-            const kept = pick === 'ours' ? or : tr;
-            if (!same(or, br) && tr && !same(tr, br) && !same(or, tr)) out$.settle({ kind: 'changed-both', collection: key, id, base: br, ours: or, theirs: tr });
-            else if (!tr && !same(or, br)) out$.settle({ kind: 'changed-removed', collection: key, id, base: br, ours: or, theirs: null });
+            const kept = pick === 'mine' ? or : tr;
+            if (!same(or, br) && tr && !same(tr, br) && !same(or, tr)) out$.settle({ kind: 'changed-both', collection: key, id, base: br, mine: or, yours: tr });
+            else if (!tr && !same(or, br)) out$.settle({ kind: 'changed-removed', collection: key, id, base: br, mine: or, yours: null });
             if (kept) out.push(kept);
             continue;
         }
         if (!tr) {
-            if (same(or, br)) continue; // removed on theirs
-            if (out$.settle({ kind: 'changed-removed', collection: key, id, base: br, ours: or, theirs: null }) !== 'theirs') out.push(or);
+            if (same(or, br)) continue; // removed on yours
+            if (out$.settle({ kind: 'changed-removed', collection: key, id, base: br, mine: or, yours: null }) !== 'yours') out.push(or);
             continue;
         }
         if (same(tr, br) || same(tr, or)) { out.push(or); continue; }
@@ -299,7 +299,7 @@ function mergeRecords(key: string, base: unknown, ours: unknown, theirs: unknown
             const bf = br[f], of = or[f], tf = tr[f];
             if (same(of, tf) || same(tf, bf)) continue;
             if (same(of, bf)) { if (tf === undefined) delete merged[f]; else merged[f] = tf; continue; }
-            if (out$.settle({ kind: 'changed-both', collection: key, id, field: f, base: bf, ours: of, theirs: tf }) === 'theirs') {
+            if (out$.settle({ kind: 'changed-both', collection: key, id, field: f, base: bf, mine: of, yours: tf }) === 'yours') {
                 if (tf === undefined) delete merged[f]; else merged[f] = tf;
             }
         }
@@ -308,32 +308,32 @@ function mergeRecords(key: string, base: unknown, ours: unknown, theirs: unknown
     for (const [id, tr] of t) {
         if (o.has(id)) continue;
         const br = b.get(id);
-        if (!br) { out.push(tr); continue; } // made on their side
+        if (!br) { out.push(tr); continue; } // made on your side
         const pick = out$.pickFor(id);
         if (pick) {
-            if (!same(tr, br)) out$.settle({ kind: 'changed-removed', collection: key, id, base: br, ours: null, theirs: tr });
-            if (pick === 'theirs') out.push(tr);
+            if (!same(tr, br)) out$.settle({ kind: 'changed-removed', collection: key, id, base: br, mine: null, yours: tr });
+            if (pick === 'yours') out.push(tr);
             continue;
         }
-        if (!same(tr, br) && out$.settle({ kind: 'changed-removed', collection: key, id, base: br, ours: null, theirs: tr }) === 'theirs') out.push(tr);
-        // else: removed on ours, untouched on theirs
+        if (!same(tr, br) && out$.settle({ kind: 'changed-removed', collection: key, id, base: br, mine: null, yours: tr }) === 'yours') out.push(tr);
+        // else: removed on mine, untouched on yours
     }
     return out;
 }
 
 /** The record-by-record merge of three saved forms. */
-function mergeForms(base: Form, ours: Form, theirs: Form, out$: Outcome): Form {
+function mergeForms(base: Form, mine: Form, yours: Form, out$: Outcome): Form {
     const out: Form = {};
-    for (const key of new Set([...Object.keys(ours), ...Object.keys(theirs), ...Object.keys(base)])) {
-        const b = base[key], o = ours[key], t = theirs[key];
+    for (const key of new Set([...Object.keys(mine), ...Object.keys(yours), ...Object.keys(base)])) {
+        const b = base[key], o = mine[key], t = yours[key];
         if (isRecordArray(b) || isRecordArray(o) || isRecordArray(t)) {
             out[key] = mergeRecords(key, b, o, t, out$);
             continue;
         }
         if (same(o, t) || same(t, b)) { if (o !== undefined) out[key] = o; continue; }
         if (same(o, b)) { if (t !== undefined) out[key] = t; continue; }
-        const side = out$.settle({ kind: 'changed-both', collection: key, base: b, ours: o, theirs: t });
-        const v = side === 'theirs' ? t : o;
+        const side = out$.settle({ kind: 'changed-both', collection: key, base: b, mine: o, yours: t });
+        const v = side === 'yours' ? t : o;
         if (v !== undefined) out[key] = v;
     }
     return out;
@@ -410,25 +410,25 @@ export function checkMergedMesh(mesh: HalfEdgeMesh): ModelMergeConflict[] {
 }
 
 /**
- * Merge `ours` and `theirs`, two saves edited apart from `base`, record by
+ * Merge `mine` and `yours`, two saves edited apart from `base`, record by
  * record, and check the result (see the module comment). Each may be a
  * saved document or its bare `mesh`; with documents whose `since` names
  * `base`'s version, the edited-by-both check reads what each edit cut and
  * joined, else it reads ids alone.
  * @internal
  */
-export function mergeSavedModels(base: SavedModelForm, ours: SavedModelForm, theirs: SavedModelForm, picks: readonly ModelMergePick[] = []): ModelMerge {
-    const b = meshOfForm(base), o = meshOfForm(ours);
-    const { theirs: t, renamed } = renameCollisions(b, o, meshOfForm(theirs));
-    const ourLines = linesFrom(base, ours);
-    const theirSide: SavedModelForm = 'mesh' in theirs ? { ...theirs, mesh: t as unknown as SavedMeshForm, since: renamed.size > 0 && theirs.since ? { version: theirs.since.version, became: renameAll(theirs.since.became, renamed) } : theirs.since } : t as unknown as SavedMeshForm;
-    const theirLines = linesFrom(base, theirSide);
+export function mergeSavedModels(base: SavedModelForm, mine: SavedModelForm, yours: SavedModelForm, picks: readonly ModelMergePick[] = []): ModelMerge {
+    const b = meshOfForm(base), o = meshOfForm(mine);
+    const { yours: t, renamed } = renameCollisions(b, o, meshOfForm(yours));
+    const myLines = linesFrom(base, mine);
+    const yourSide: SavedModelForm = 'mesh' in yours ? { ...yours, mesh: t as unknown as SavedMeshForm, since: renamed.size > 0 && yours.since ? { version: yours.since.version, became: renameAll(yours.since.became, renamed) } : yours.since } : t as unknown as SavedMeshForm;
+    const yourLines = linesFrom(base, yourSide);
     const conflicts: ModelMergeConflict[] = [];
-    const picked: (ModelMergeConflict & { side: 'ours' | 'theirs' })[] = [];
-    const facesOf = placer(b, [ourLines, theirLines]);
+    const picked: (ModelMergeConflict & { side: 'mine' | 'yours' })[] = [];
+    const facesOf = placer(b, [myLines, yourLines]);
     const pickSets = picks.map((p) => ({ faces: new Set(p.faces), side: p.side }));
     // A record touching a picked region takes the pick (the first that holds one of its faces).
-    const pickOf = (id: string): 'ours' | 'theirs' | undefined => {
+    const pickOf = (id: string): 'mine' | 'yours' | undefined => {
         if (pickSets.length === 0) return undefined;
         const on = facesOf(id);
         return pickSets.find((p) => on.some((f) => p.faces.has(f)))?.side;
@@ -444,13 +444,13 @@ export function mergeSavedModels(base: SavedModelForm, ours: SavedModelForm, the
     };
 
     const baseFaces = new Set(byId(b.faces).keys());
-    const ourCuts = facesCut(ourLines, baseFaces), theirCuts = facesCut(theirLines, baseFaces);
+    const myCuts = facesCut(myLines, baseFaces), yourCuts = facesCut(yourLines, baseFaces);
     for (const id of baseFaces) {
-        if (ourCuts.has(id) && theirCuts.has(id)) {
+        if (myCuts.has(id) && yourCuts.has(id)) {
             outcome.settle({
                 kind: 'edited-both', collection: 'faces', id,
-                ours: ourLines.faces.filter((l) => l.face === id || l.from.includes(id)),
-                theirs: theirLines.faces.filter((l) => l.face === id || l.from.includes(id)),
+                mine: myLines.faces.filter((l) => l.face === id || l.from.includes(id)),
+                yours: yourLines.faces.filter((l) => l.face === id || l.from.includes(id)),
             });
         }
     }
@@ -467,7 +467,7 @@ export function mergeSavedModels(base: SavedModelForm, ours: SavedModelForm, the
     }
     return {
         mesh: conflicts.length === 0 ? (merged as unknown as SavedMeshForm) : null,
-        conflicts, renamed, ours: ourLines, theirs: theirLines,
+        conflicts, renamed, mine: myLines, yours: yourLines,
         regions: regionsOf(b, conflicts, facesOf),
         picked,
     };

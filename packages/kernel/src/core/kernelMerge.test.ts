@@ -42,14 +42,14 @@ const volume = (m: Model) => query(m).massProperties()!.volume;
 
 describe('reconcile: one model from two copies edited apart', () => {
     it('runs the colleague\'s edits again on the owner\'s copy, and its saves say so', async () => {
-        const [v0, ours, theirs] = await copies(push(top, 1), push(sideX, 1));
-        const r = await reconcile(v0, ours, theirs);
+        const [v0, mine, yours] = await copies(push(top, 1), push(sideX, 1));
+        const r = await reconcile(v0, mine, yours);
         if (!r.ok) throw new Error(JSON.stringify(r.conflicts));
         expect(volume(r.model)).toBeCloseTo(12, 9); // 3 × 1 × 4: both pushes
         expect(r.ran.map((e) => e.verb)).toEqual(['offset']);
         const saved = saveModel(r.model);
-        expect(saved.since?.version).toBe(ours.version);
-        expect(saved.merged).toMatchObject({ base: v0.version, ours: ours.version, theirs: theirs.version, picked: [], ran: r.ran });
+        expect(saved.since?.version).toBe(mine.version);
+        expect(saved.merged).toMatchObject({ base: v0.version, mine: mine.version, yours: yours.version, picked: [], ran: r.ran });
         expect(typeof saved.merged!.by).toBe('string');
         expect(Number.isNaN(Date.parse(saved.merged!.at))).toBe(false);
         // The record goes on through a load and a later edit.
@@ -60,23 +60,23 @@ describe('reconcile: one model from two copies edited apart', () => {
     });
 
     it('record by record: a conflict region, a side picked there, and the pick kept in the save', async () => {
-        const [v0, ours, theirs] = await copies(push(top, 1), push(sideX, 1));
-        const first = await reconcile(v0, ours, theirs, { rerun: false });
+        const [v0, mine, yours] = await copies(push(top, 1), push(sideX, 1));
+        const first = await reconcile(v0, mine, yours, { rerun: false });
         expect(first.ok).toBe(false);
         expect(first.regions).toHaveLength(1);
         expect(first.conflicts.every((c) => c.kind === 'changed-both' && c.field === 'position')).toBe(true);
-        const picked = await reconcile(v0, ours, theirs, { picks: [{ region: first.regions[0], side: 'ours' }] });
+        const picked = await reconcile(v0, mine, yours, { picks: [{ region: first.regions[0], side: 'mine' }] });
         if (!picked.ok) throw new Error(JSON.stringify(picked.conflicts));
         expect(volume(picked.model)).toBeCloseTo(8, 9); // the owner's top push; the side left where it was
-        expect(picked.picked.map((c) => c.side)).toEqual(['ours', 'ours']);
+        expect(picked.picked.map((c) => c.side)).toEqual(['mine', 'mine']);
         const saved = saveModel(picked.model);
         expect(saved.merged!.picked).toEqual(picked.picked);
-        for (const c of saved.merged!.picked) expect(c.theirs).not.toEqual(c.ours); // the version not taken
+        for (const c of saved.merged!.picked) expect(c.yours).not.toEqual(c.mine); // the version not taken
     });
 
     it('copies whose edits do not meet merge as they are', async () => {
-        const [v0, ours, theirs] = await copies(line(1, 3), line(1, 0));
-        const r = await reconcile(v0, ours, theirs, { rerun: false });
+        const [v0, mine, yours] = await copies(line(1, 3), line(1, 0));
+        const r = await reconcile(v0, mine, yours, { rerun: false });
         if (!r.ok) throw new Error(JSON.stringify(r.conflicts));
         expect(meshOf(r.model).faces.size).toBe(8);
         expect(r.picked).toEqual([]);

@@ -4,27 +4,27 @@
  *
  * Where two copies of one save cannot be merged record by record (both
  * cut one face, or one moved a face the other drew on), the edits one
- * side made (`theirs`, as its save records them in `since.edits`) are run
- * again, in order, on the other side's model (`ours`). An edit names the
+ * side made (`yours`, as its save records them in `since.edits`) are run
+ * again, in order, on the other side's model (`mine`). An edit names the
  * model's entities by id and its points by place, both as they stood on
- * `theirs`' side, so each is carried over first:
+ * `yours`' side, so each is carried over first:
  *
- * - **Ids of the base.** An entity of `base` still in `ours` keeps its id;
- *   one `ours` joined into another is named by the one it went into (from
- *   `ours`' `became` since `base`). One `ours` removed cannot be carried:
+ * - **Ids of the base.** An entity of `base` still in `mine` keeps its id;
+ *   one `mine` joined into another is named by the one it went into (from
+ *   `mine`' `became` since `base`). One `mine` removed cannot be carried:
  *   the edit is not run.
- * - **Ids `theirs` made.** `theirs`' edits are first run again on `base`,
- *   drawing ids as `theirs`' session drew them (its tag, from the counter
- *   it started at), until the result is `theirs`' saved model record for
+ * - **Ids `yours` made.** `yours`' edits are first run again on `base`,
+ *   drawing ids as `yours`' session drew them (its tag, from the counter
+ *   it started at), until the result is `yours`' saved model record for
  *   record: then each id an edit there drew is known, and the same edit run
- *   on `ours` draws its counterpart, in the same order.
- * - **Points.** A point that lay on a plane of `base` that `ours` moved
+ *   on `mine` draws its counterpart, in the same order.
+ * - **Points.** A point that lay on a plane of `base` that `mine` moved
  *   along its normal (a face pushed) moves with it, as a line drawn on a
  *   face follows the face.
  *
  * The result is checked as a record merge is (`checkMergedMesh`) and is
  * shown to the person merging before it is kept; nothing here changes
- * `base`, `ours` or `theirs`.
+ * `base`, `mine` or `yours`.
  * @internal
  */
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -39,29 +39,29 @@ import { parseBecame } from './BecameSince';
 import type { VerbBecame } from './VerbBecame';
 
 /**
- * Why `theirs`' edits could not be run on `ours`.
- * - `no-edits`: `theirs` does not record its edits since `base`.
+ * Why `yours`' edits could not be run on `mine`.
+ * - `no-edits`: `yours` does not record its edits since `base`.
  * - `not-reproduced`: run again on `base`, the edits do not make
- *   `theirs`' model, so the ids they name cannot be carried over.
- * - `operand-gone`: an edit names an entity `ours` removed, or one an
- *   earlier edit made that has no counterpart on `ours`.
- * - `refused`: an edit, carried over, was refused on `ours`.
+ *   `yours`' model, so the ids they name cannot be carried over.
+ * - `operand-gone`: an edit names an entity `mine` removed, or one an
+ *   earlier edit made that has no counterpart on `mine`.
+ * - `refused`: an edit, carried over, was refused on `mine`.
  * @internal
  */
 export type ModelRerunFailure = 'no-edits' | 'not-reproduced' | 'operand-gone' | 'refused';
 
 /**
- * `theirs`' edits run again on `ours`: the model they make, the edits as
+ * `yours`' edits run again on `mine`: the model they make, the edits as
  * they ran (ids and points carried over), and the checks' conflicts; or
  * why they could not run, and at which edit.
  * @internal
  */
 export interface ModelRerun {
     readonly mesh: SavedMeshForm | null;
-    /** The edits as run on `ours`, carried over, in order. */
+    /** The edits as run on `mine`, carried over, in order. */
     readonly ran: readonly MeshEdit[];
     readonly failure: ModelRerunFailure | null;
-    /** The edit (its place in `theirs`' `since.edits`) that could not run, with the verb's refusal when it refused. */
+    /** The edit (its place in `yours`' `since.edits`) that could not run, with the verb's refusal when it refused. */
     readonly at?: number;
     readonly refusal?: { readonly code: string; readonly message: string };
     /** Conflicts the checks found in the model the edits made. */
@@ -122,9 +122,9 @@ async function drawnWhile<T>(run: () => Promise<T>): Promise<{ value: T; drawn: 
     return { value, drawn: [from, entityIdMark()] };
 }
 
-/** The plane moves `ours` made to `base`'s plane carriers: id → shift along the plane's normal. */
-function planeMoves(base: HalfEdgeMesh, ours: HalfEdgeMesh): { normal: Point; offset: number; shift: number }[] {
-    const b = base.records.carriers, o = ours.records.carriers;
+/** The plane moves `mine` made to `base`'s plane carriers: id → shift along the plane's normal. */
+function planeMoves(base: HalfEdgeMesh, mine: HalfEdgeMesh): { normal: Point; offset: number; shift: number }[] {
+    const b = base.records.carriers, o = mine.records.carriers;
     if (!b || !o) return [];
     const out: { normal: Point; offset: number; shift: number }[] = [];
     for (const [id, c] of b.carriers) {
@@ -140,28 +140,28 @@ function planeMoves(base: HalfEdgeMesh, ours: HalfEdgeMesh): { normal: Point; of
 }
 
 /**
- * Run `theirs`' edits since `base` again on `ours`. All three are saved
- * documents of one model: `ours` and `theirs` copies of `base`, edited
+ * Run `yours`' edits since `base` again on `mine`. All three are saved
+ * documents of one model: `mine` and `yours` copies of `base`, edited
  * apart. Resolves to the model the edits make, or to why they could not
  * run.
  * @internal
  */
-export async function rerunSavedModels(base: MeshDocument, ours: MeshDocument, theirs: MeshDocument): Promise<ModelRerun> {
+export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, yours: MeshDocument): Promise<ModelRerun> {
     const fail = (failure: ModelRerunFailure, extra: Partial<ModelRerun> = {}): ModelRerun => ({ mesh: null, ran: [], failure, conflicts: [], ...extra });
-    const edits = theirs.since && theirs.since.version === base.version ? theirs.since.edits : undefined;
+    const edits = yours.since && yours.since.version === base.version ? yours.since.edits : undefined;
     if (!edits) return fail('no-edits');
 
-    // 1. Run the edits again on `base`, drawing `theirs`' ids, until the
-    //    result is `theirs` record for record.
-    const baseForm = base.mesh as unknown as Form, theirForm = theirs.mesh as unknown as Form;
+    // 1. Run the edits again on `base`, drawing `yours`' ids, until the
+    //    result is `yours` record for record.
+    const baseForm = base.mesh as unknown as Form, yourForm = yours.mesh as unknown as Form;
     const baseIds = idsOf(baseForm);
-    const theirNew = [...idsOf(theirForm)].filter((id) => !baseIds.has(id)).map((id) => ({ id, parts: entityIdParts(id) }));
-    const tags = new Set(theirNew.map((x) => x.parts?.tag ?? null));
+    const yourNew = [...idsOf(yourForm)].filter((id) => !baseIds.has(id)).map((id) => ({ id, parts: entityIdParts(id) }));
+    const tags = new Set(yourNew.map((x) => x.parts?.tag ?? null));
     const ranges: [number, number][] = [];
     if (edits.length > 0) {
         if (tags.size > 1 || tags.has(null)) return fail('not-reproduced');
-        const tag = theirNew.length > 0 ? theirNew[0].parts!.tag : entityIdTag();
-        const lowest = theirNew.length > 0 ? Math.min(...theirNew.map((x) => x.parts!.counter)) : 0;
+        const tag = yourNew.length > 0 ? yourNew[0].parts!.tag : entityIdTag();
+        const lowest = yourNew.length > 0 ? Math.min(...yourNew.map((x) => x.parts!.counter)) : 0;
         let floor = 0;
         for (const id of baseIds) {
             const p = entityIdParts(id);
@@ -170,7 +170,7 @@ export async function rerunSavedModels(base: MeshDocument, ours: MeshDocument, t
         // The session's first id may be one a later edit removed: start
         // lower, a few at a time. Edits that drew no id run once, as they are.
         const starts: (number | null)[] = [];
-        if (theirNew.length === 0) starts.push(null);
+        if (yourNew.length === 0) starts.push(null);
         else for (let start = lowest; start >= Math.max(floor, lowest - 64); start--) starts.push(start);
         let reproduced = false;
         for (const start of starts) {
@@ -191,25 +191,25 @@ export async function rerunSavedModels(base: MeshDocument, ours: MeshDocument, t
             } finally {
                 restore();
             }
-            if (ok && same(withoutRunIds(saveMesh(mesh).mesh), withoutRunIds(theirForm))) { reproduced = true; break; }
+            if (ok && same(withoutRunIds(saveMesh(mesh).mesh), withoutRunIds(yourForm))) { reproduced = true; break; }
         }
         if (!reproduced) return fail('not-reproduced');
     }
 
-    // 2. Carry each edit over to `ours` and run it there.
-    const ourMesh = loaded(ours), baseMesh = loaded(base);
+    // 2. Carry each edit over to `mine` and run it there.
+    const ourMesh = loaded(mine), baseMesh = loaded(base);
     if (!ourMesh || !baseMesh) return fail('not-reproduced');
-    const ourIds = idsOf(ours.mesh as unknown as Form);
-    const recorded = ours.since && ours.since.version === base.version ? parseBecame(ours.since.became) : null;
-    const ourLines: VerbBecame = diffSavedModels(base.mesh as unknown as SavedMeshForm, ours.mesh as unknown as SavedMeshForm, recorded).became;
+    const ourIds = idsOf(mine.mesh as unknown as Form);
+    const recorded = mine.since && mine.since.version === base.version ? parseBecame(mine.since.became) : null;
+    const myLines: VerbBecame = diffSavedModels(base.mesh as unknown as SavedMeshForm, mine.mesh as unknown as SavedMeshForm, recorded).became;
     const into = new Map<string, string>();
-    for (const l of [...ourLines.faces.map((x) => ({ id: x.face, kind: x.kind, from: x.from })), ...ourLines.halfEdges.map((x) => ({ id: x.halfEdge, kind: x.kind, from: x.from }))]) {
+    for (const l of [...myLines.faces.map((x) => ({ id: x.face, kind: x.kind, from: x.from })), ...myLines.halfEdges.map((x) => ({ id: x.halfEdge, kind: x.kind, from: x.from }))]) {
         if (l.kind === 'merged' || l.kind === 'kept') for (const f of l.from) if (!ourIds.has(f)) into.set(f, l.id);
     }
     const moves = planeMoves(baseMesh, ourMesh);
     const band = carrierBand(baseMesh);
-    const tag = theirNew.length > 0 ? theirNew[0].parts!.tag : null;
-    const counterpart = new Map<string, string>(); // `theirs`' made ids → `ours`' run's
+    const tag = yourNew.length > 0 ? yourNew[0].parts!.tag : null;
+    const counterpart = new Map<string, string>(); // `yours`' made ids → `mine`' run's
 
     const ctx = meshVerbContext(ourMesh);
     const ran: MeshEdit[] = [];
@@ -256,11 +256,11 @@ export async function rerunSavedModels(base: MeshDocument, ours: MeshDocument, t
         const { value: result, drawn } = await drawnWhile(() => run);
         if (!result.ok) return fail('refused', { at: k, ran, refusal: { code: result.error?.code ?? 'threw', message: result.error?.message ?? '' } });
         ran.push({ verb: edits[k].verb, params });
-        // The ids this edit drew on `theirs`' side, and on ours, in order.
+        // The ids this edit drew on `yours`' side, and on mine, in order.
         const [a, b] = ranges[k] ?? [0, 0];
         if (tag !== null && b - a === drawn[1] - drawn[0]) {
-            const ours0 = drawn[0];
-            for (let i = 0; i < b - a; i++) counterpart.set(entityIdOf(tag, a + i), entityIdOf(entityIdTag(), ours0 + i));
+            const mine0 = drawn[0];
+            for (let i = 0; i < b - a; i++) counterpart.set(entityIdOf(tag, a + i), entityIdOf(entityIdTag(), mine0 + i));
         }
     }
     const conflicts = checkMergedMesh(ourMesh);
