@@ -31,6 +31,7 @@ import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { FreeformShiftRejection, freeformSheetSlab, isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
+import { loopsInOnePlane, wallsStandSquare } from './OffsetFaceWalls';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
@@ -133,26 +134,6 @@ export function planarFacesAround(mesh: HalfEdgeMesh, vertices: readonly Vertex[
         if (loopsInOnePlane(mesh, f)) ids.add(f.id);
     }
     return ids;
-}
-
-/**
- * Whether `face`'s outer loop lies in one plane and its holes in that
- * plane too. The outer loop alone does not say: a disc (one corner) reads
- * flat whatever its hole does, and a move that carried a hole's corners
- * off the disc's plane left the disc flat by that reading (fuzz hunt
- * bucket d288001ffe: a box corner poking through a cylinder's end, its
- * side pushed out, slid the corners of the end's hole along it; the soup
- * read the bent hole and enclosed 0.56 more than the kernel).
- * @internal
- */
-function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
-    if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return false;
-    if (face.innerLoops.length === 0) return true;
-    const n = flatFaceNormal(mesh, face);
-    const at = mesh.getFaceHalfEdges(face, 'outer')[0]?.vertex.position;
-    if (!n || !at) return true;
-    const d = n.dot(at);
-    return face.innerLoops.every((_, i) => mesh.getFaceVertices(face, i).every((v) => Math.abs(n.dot(v.position) - d) <= TOLERANCES.facePlanarity));
 }
 
 /**
@@ -387,7 +368,7 @@ export function executeOffsetPlan(
                 return false;
             };
             // A slide that would leave a face around crossing or touching itself, or run a corner past
-            // its arc, declines (`'arc-runs-out'`): the move in place below is the same move for a
+            // its arc, declines (`'carve-instead'`): the move in place below is the same move for a
             // straight pull, with no such check, so the segment is built instead (fuzz hunt bucket
             // d288001ffe, run 85: a box wall pulled onto a wedge's axis pinched the wedge's cap there).
             let slideDeclined = false;
@@ -395,7 +376,7 @@ export function executeOffsetPlan(
                 const slid = slideFace(mesh, pushed, plan.distance, expectClosed, env);
                 if (slid === 'refused' && joined) mesh.fromJSON(joined);
                 if (slid === 'refused' || (slid === 'done' && (!standing || stood()))) return { committed: slid === 'done', validated: false };
-                slideDeclined = slid === 'arc-runs-out';
+                slideDeclined = slid === 'carve-instead';
             }
             // A straight pull moves the face along its normal: a flat wall that does not stand square to
             // the face would tilt about its far edge, giving up the solid behind it (fuzz hunt bucket
@@ -495,7 +476,7 @@ export function executeOffsetPlan(
             if (canMoveFaceInPlace(face) && isStraightPush(shear, plan.distance)) {
                 const slid = slideFace(mesh, face, plan.distance, expectClosed, env);
                 // Past where a corner runs round a curved edge: the face is carved.
-                if (slid === 'arc-runs-out') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
+                if (slid === 'carve-instead') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
                 if (slid !== 'unavailable') return keptPaper({ committed: slid === 'done', validated: false });
             }
             // A flat face meeting this one at a corner only is no wall: the move must not tilt it.
@@ -847,15 +828,18 @@ function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: 
  * or trimmed to meet it).
  *
  *  - `'done'`: the face moved; the mesh is valid.
- *  - `'refused'`: past the first edge that would vanish, or a closed
- *    band's reach (`closedBandReach`). Said beside the prompt; untouched.
+ *  - `'refused'`: past the first edge that would vanish beside a wall
+ *    that leans off the face, or a closed band's reach
+ *    (`closedBandReach`). Said beside the prompt; untouched.
  *  - `'unavailable'`: the solve has no plan for this face (another
  *    kind of curved face beside it, a coplanar neighbor, a corner
  *    that would split) or its result is not a valid solid. The mesh
  *    is untouched and the caller takes the rigid move.
- *  - `'arc-runs-out'`: past where a corner sliding round a curved wall
- *    reaches the far end of the arc it bounds (`withArcSweepLimits`);
- *    sliding on would fold the faces on that arc over themselves.
+ *  - `'carve-instead'`: past where a corner sliding round a curved wall
+ *    reaches the far end of the arc it bounds (`withArcSweepLimits`),
+ *    where sliding on would fold the faces on that arc over themselves;
+ *    or past the first event of a flat face whose walls stand square to
+ *    it (`wallsStandSquare`), where the slide is the prism it sweeps.
  *    Untouched, nothing said: the caller carves or extrudes instead.
  */
 function slideFace(
@@ -864,11 +848,11 @@ function slideFace(
     distance: number,
     expectClosed: boolean,
     env: OffsetNoticeEnv,
-): 'done' | 'refused' | 'unavailable' | 'arc-runs-out' {
+): 'done' | 'refused' | 'unavailable' | 'carve-instead' {
     const plan = planFaceExtend(mesh, face);
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
-    if (limit?.arcRunsOut) return 'arc-runs-out';
+    if (limit?.arcRunsOut) return 'carve-instead';
     // Past a straight edge collapsing beside a curved path the slide is
     // no valid solid. A cylinder wall is still cut or fused by its offset
     // ring there (ABC 00060586 push#0.0+); any other face takes the way
@@ -876,7 +860,13 @@ function slideFace(
     if (limit?.curvedEdge) {
         const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
         if (pushed !== 'unused') return pushed ? 'done' : 'refused';
-    } else if (limit) return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t), env);
+    } else if (limit) {
+        // Walls square to a flat face: the slide is the prism the face sweeps, so past
+        // the first face or edge it would close up, the carve or the grown prism goes on
+        // with the same solid.
+        if (flatFaceNormal(mesh, face) && wallsStandSquare(mesh, face)) return 'carve-instead';
+        return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t), env);
+    }
     let valid = false;
     // A face around already crossing itself under the band is the model's, not this slide's.
     const crossedBefore = finelyCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'));
@@ -908,7 +898,7 @@ function slideFace(
         || [...finelyCrossingAround(mesh, corners)].some((id) => !crossedBefore.has(id))
         || [...selfTouchingAround(mesh, corners)].some((id) => !touchedBefore.has(id))) {
         applyPlaneMove(plan, 0);
-        return 'arc-runs-out';
+        return 'carve-instead';
     }
     reindexPlaneMove(mesh, plan);
     return 'done';
