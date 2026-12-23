@@ -1,0 +1,102 @@
+/**
+ * A push past the first face or edge beside it that would close up, where
+ * every wall beside the face stands square to it (kernel issues 698, 854).
+ * Up to that distance the slide and the prism the face sweeps are one
+ * solid, so past it the push carves on (in) or grows on (out) instead of
+ * refusing. A push beside a wall that leans off the face still stops
+ * there: sliding on would use the leaning face up, which is not built.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Vector3 } from 'three';
+import { meshVerbContext } from '../commands/MeshHistory';
+import {
+    _resetMeshPostconditionGate,
+    setMeshPostconditionGate,
+    setMeshPostconditionRefusalHandler,
+} from '../commands/MeshPostconditionGate';
+import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
+import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
+import { loadKernel } from '../kernelLoad';
+import { pushFaceParams, pushFaceVerb } from './offsetVerb';
+
+beforeAll(async () => { await loadKernel(); }, 60_000);
+beforeEach(() => {
+    setMeshPostconditionGate(true);
+    setMeshPostconditionRefusalHandler(() => {});
+});
+afterEach(() => { _resetMeshPostconditionGate(); });
+
+/** A prism of the profile (x, z) drawn in the plane y = 0, 3 deep along y. */
+function prism(profile: [number, number][]): HalfEdgeMesh {
+    const mesh = new HalfEdgeMesh();
+    addPolygonPrismShell(mesh, profile.map(([x, z]) => new Vector3(x, 0, z)), -3);
+    return mesh;
+}
+
+function faceAt(mesh: HalfEdgeMesh, at: (c: Vector3) => boolean): Face {
+    const found = [...mesh.faces.values()].find((f) => {
+        const vs = mesh.getFaceVertices(f, 'outer');
+        return at(vs.reduce((c, v) => c.add(v.position), new Vector3()).multiplyScalar(1 / vs.length));
+    });
+    if (!found) throw new Error('no such face');
+    return found;
+}
+
+async function push(mesh: HalfEdgeMesh, face: Face, distance: number) {
+    return pushFaceVerb(meshVerbContext(mesh), pushFaceParams.parse({ faceId: face.id, distance }));
+}
+
+// A block 4 wide, its left half 2 high and its right half 1 high.
+const STEP: [number, number][] = [[0, 0], [4, 0], [4, 1], [2, 1], [2, 2], [0, 2]];
+
+describe('push past a step beside it', () => {
+    it('carves on past the low top: the step turns round', async () => {
+        const mesh = prism(STEP);
+        const before = computeSignedVolume(mesh);
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.z - 2) < 1e-9), -1.5);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(before - 2 * 1.5 * 3, 9);
+        let top = -Infinity;
+        for (const v of mesh.vertices.values()) if (v.position.x < 2 - 1e-9) top = Math.max(top, v.position.z);
+        expect(top).toBeCloseTo(0.5, 9);
+    }, 60_000);
+
+    it('grows on past the high top', async () => {
+        const mesh = prism(STEP);
+        const before = computeSignedVolume(mesh);
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.z - 1) < 1e-9 && c.x > 2), 1.5);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(before + 2 * 1.5 * 3, 9);
+    }, 60_000);
+
+    it('carves a side past the step above it, leaving the upper block over the cut', async () => {
+        const mesh = prism(STEP);
+        const before = computeSignedVolume(mesh);
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.x - 4) < 1e-9), -3);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(before - 3 * 1 * 3, 9);
+    }, 60_000);
+
+    it('still slides short of the step, the same solid as before', async () => {
+        const mesh = prism(STEP);
+        const faces = mesh.faces.size;
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.z - 2) < 1e-9), -0.5);
+        expect(r.ok).toBe(true);
+        expect(mesh.faces.size).toBe(faces);
+    }, 60_000);
+});
+
+describe('push past a chamfer beside it', () => {
+    it('is still refused at the chamfer: the chamfer leans off the face', async () => {
+        const mesh = prism([[0, 0], [4, 0], [4, 2], [3, 3], [0, 3]]);
+        const before = mesh.toJSON();
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.x - 4) < 1e-9), -1.5);
+        expect(r.ok).toBe(false);
+        expect(r.error?.code).toBe('too-far');
+        expect(mesh.toJSON()).toEqual(before);
+    }, 60_000);
+});
