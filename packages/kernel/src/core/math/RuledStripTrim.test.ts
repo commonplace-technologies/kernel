@@ -454,6 +454,24 @@ describe('RuledStripTrim — triangulateTrimmedByColumn', () => {
         expect(triangulateTrimmedByColumn(holes, g))
             .toEqual(triangulateTrimmedUnitSquare(holes, g));
     });
+
+    it('an outer ring that runs back up part of the seam line still traces by column', () => {
+        // Fuzz hunt bucket 1802f0a2c3: a cone wall's rail rim began with samples
+        // projected onto `u = 0`, so the ring came down the seam ruling
+        // to (0, 0) and went back up it before leaving along the rail.
+        // The up-going pieces faced out of the domain; the tracer gave up
+        // and the clip fallback cut a fan of ~4,000 apex triangles at
+        // every one of 4,096 columns (6.2 million triangles).
+        const g = grid(64);
+        const outer: UvPoint[] = [
+            [0, 0], [0, 0.03], [0, 0.05], [0.5, 0.02], [1, 0], [1, 1], [0, 1],
+        ];
+        const tris = triangulateTrimmedByColumnOrNull([], g, outer)!;
+        expect(tris).not.toBeNull();
+        expect(totalArea(tris)).toBeCloseTo(Math.abs(signedArea(outer)), 12);
+        expect(maxUExtent(tris)).toBeLessThanOrEqual(1 / 64 + 1e-12);
+        expect(tris.length).toBeLessThan(4 * 64);
+    });
 });
 
 describe('RuledStripTrim — triangulateTrimmedByColumnFacing (ADR-026 §G slice 4)', () => {
