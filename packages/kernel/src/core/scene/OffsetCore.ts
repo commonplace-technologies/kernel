@@ -49,12 +49,14 @@ import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import { faceHoleOutlines } from '../half-edge/FrameInsetHoles';
 import { drawClosedFrame, frameInsetCloseAt, frameInsetClosingDistance } from './FrameInsetClose';
 import { type FaceOffsetPolicy, executeOffsetPlan } from './OffsetPlanExecution';
-import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, type OffsetStepEnv } from './OffsetStepEnv';
+import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, refuseSaid, type OffsetStepEnv } from './OffsetStepEnv';
 import { stateThicknessLoss } from './OffsetFaceSet';
 import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { pushThroughItself } from './OffsetThroughItself';
 import { partEmptiedByPush } from './PushToBackFace';
+import { rodPushedPastAxis } from './PushPastAxis';
+import { offsetSaid } from '../half-edge/OffsetSaid';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
@@ -296,6 +298,12 @@ export function faceOffsetStep(
     // Decision: a lone twisted face's slab is its copy moved one way.
     const pushed = input.faceId ? mesh.faces.get(input.faceId) : undefined;
     const lean = pushed && input.startState ? loneSheetLean(mesh, pushed) : null;
+    // A rod's wall pushed in to its axis or past it: too far (decision 2026-12-23).
+    const rod = pushed && input.startState ? rodPushedPastAxis(mesh, pushed, input.distance, input.shear) : null;
+    if (rod !== null) {
+        refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod }, env.formatDistance, 'move.too-far#short'));
+        return { applied: false, executed: false, committed: false };
+    }
     // Pushed exactly onto the part's back: the part is deleted (decision 2026-12-21).
     const emptied = pushed && input.startState ? partEmptiedByPush(mesh, pushed, input.distance, input.shear) : null;
     if (emptied) {

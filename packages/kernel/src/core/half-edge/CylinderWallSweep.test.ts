@@ -162,4 +162,18 @@ describe('cylinderWallSweep', () => {
         const sector = (TURN / 2) * ((R + d) * (R + d) - R * R) * H;
         expect(computeSignedVolume(after)).toBeCloseTo(before + sector, 3);
     });
+
+    it('pushed in to its axis or past it: refused too far, the radius named as the limit (decision 2026-12-23)', async () => {
+        const { mesh, wall } = quarterRod();
+        const before = JSON.stringify(mesh.toJSON());
+        for (const d of [R, 1.5 * R, 4.5 * R]) {
+            const ctx = meshVerbContext(new HalfEdgeMesh());
+            activeMesh(ctx).fromJSON(mesh.toJSON());
+            const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: -d });
+            expect(r.ok).toBe(false);
+            expect(r.error?.code).toBe('too-far');
+            expect(r.error?.message).toContain('the push must be under');
+            expect(JSON.stringify(activeMesh(ctx).toJSON())).toBe(before);
+        }
+    });
 });

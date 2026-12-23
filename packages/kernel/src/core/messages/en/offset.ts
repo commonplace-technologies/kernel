@@ -206,6 +206,11 @@ export const OFFSET_EN = {
         message: 'Only a straight edge, an arc, an ellipse or a cubic Bézier can be offset on its own.',
         detail: 'Offset the face this curve bounds instead.',
     },
+    'offset/past-axis': {
+        message: 'At that distance the round wall would reach its axis, and no rod would be left: the push must be under {$limit :distance} this way.',
+        note: 'limit: the rod\'s radius, the farthest push in that leaves a rod.',
+        params: { limit: 'distance' },
+    },
     'offset/too-far#short': {
         message: '.input {$what :string} .match $what through {{Too far: that push would go through the solid.}} * {{Too far: that push would remove the whole solid.}}',
         note: 'what: through (only what stands on the face would be left) or emptied.',
