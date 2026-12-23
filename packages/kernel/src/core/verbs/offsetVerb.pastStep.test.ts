@@ -144,3 +144,25 @@ describe('push past a leaning step beside it', () => {
         expect(computeSignedVolume(mesh)).toBeCloseTo(before + 2.8125 * 3, 9);
     }, 60_000);
 });
+
+describe('pull past an edge of the face shrinking away', () => {
+    it('grows on, the corner left running up where the walls either side of the lost edge meet', async () => {
+        // A slab 1 thick under a 2 × 2 top cut back at one corner (x + y = 3.5); the cut's wall leans
+        // out going up (x + y = 3.5 + z), so the cut's edge on the top shrinks to nothing at z = 0.5.
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, [[0, 0], [2, 0], [2, 1.5], [1.5, 2], [0, 2]].map(([x, y]) => new Vector3(x, y, 0)), -1);
+        for (const v of mesh.vertices.values()) {
+            const p = v.position;
+            if (p.z < -0.5 && p.x === 2 && p.y === 1.5) p.y = 0.5;
+            if (p.z < -0.5 && p.x === 1.5 && p.y === 2) p.x = 0.5;
+        }
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        const before = computeSignedVolume(mesh);
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.z) < 1e-9), 1);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Up to z = 0.5 the cut top, 4 − (0.5 − z)² / 2; above it the whole 2 × 2.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(before + (2 - 0.125 / 6) + 2, 9);
+        expect([...mesh.vertices.values()].some((v) => v.position.distanceTo(new Vector3(2, 2, 1)) < 1e-9)).toBe(true);
+    }, 60_000);
+});
