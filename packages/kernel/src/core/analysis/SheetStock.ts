@@ -69,6 +69,19 @@ export interface SheetStock {
         /** With the bend axis across the face grain. */
         readonly axisAcrossGrain: number;
     };
+    /**
+     * The smallest inside radius the sheet folds to without cracking (on a
+     * press brake, or by hand for paper), with the fold's axis along the
+     * face grain and across it. A fold takes a set; a bend at
+     * `minBendRadius` or gentler springs back. Absent: the stock does not
+     * fold (plywood), so its corners are joints between pieces.
+     */
+    readonly minFoldRadius?: {
+        /** With the fold's axis along the face grain. */
+        readonly axisAlongGrain: number;
+        /** With the fold's axis across the face grain. */
+        readonly axisAcrossGrain: number;
+    };
     /** The width of material the cut removes (saw blade or CNC tool). */
     readonly kerf: number;
     /**
@@ -139,6 +152,14 @@ function readSheetStock(value: unknown): SheetStock | StockFault {
         if (!positive(r[k])) return fault.invalid(id, `minBendRadius.${k}`, 'term.rule-positive-length');
     }
     if (o.grain === 'none' && r.axisAlongGrain !== r.axisAcrossGrain) return say('inconsistent-fields#radii-equal', { kind: 'term.sheet-stock', id });
+    const f = o.minFoldRadius as Record<string, unknown> | undefined;
+    if (f !== undefined) {
+        if (typeof f !== 'object' || f === null) return fault.invalid(id, 'minFoldRadius', 'term.rule-fold-radius');
+        for (const k of ['axisAlongGrain', 'axisAcrossGrain'] as const) {
+            if (!(typeof f[k] === 'number' && Number.isFinite(f[k]) && (f[k] as number) >= 0)) return fault.invalid(id, `minFoldRadius.${k}`, 'term.rule-length-or-zero');
+        }
+        if (o.grain === 'none' && f.axisAlongGrain !== f.axisAcrossGrain) return say('inconsistent-fields#radii-equal', { kind: 'term.sheet-stock', id });
+    }
     if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return fault.invalid(id, 'kerf', 'term.rule-length-or-zero');
     if (2 * (o.kerf as number) >= (o.width as number)) return say('inconsistent-fields#kerf', { kind: 'term.sheet-stock', id });
     if (!(typeof o.allowedStrain === 'number' && Number.isFinite(o.allowedStrain) && o.allowedStrain >= 0 && o.allowedStrain < 1)) {
@@ -154,6 +175,7 @@ function readSheetStock(value: unknown): SheetStock | StockFault {
         length: o.length as number, width: o.width as number, thickness: o.thickness as number,
         grain: o.grain,
         minBendRadius: { axisAlongGrain: r.axisAlongGrain as number, axisAcrossGrain: r.axisAcrossGrain as number },
+        ...(f !== undefined ? { minFoldRadius: { axisAlongGrain: f.axisAlongGrain as number, axisAcrossGrain: f.axisAcrossGrain as number } } : {}),
         kerf: o.kerf as number,
         allowedStrain: o.allowedStrain,
         ...(o.kFactor !== undefined ? { kFactor: o.kFactor as number } : {}),

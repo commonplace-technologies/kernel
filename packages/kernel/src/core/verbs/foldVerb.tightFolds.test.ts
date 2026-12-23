@@ -1,7 +1,7 @@
 /**
- * Fold with a material's smallest bend radius (`minBendRadius`): a bend
+ * Fold with a material's smallest bend radius (`minFoldRadius`): a bend
  * tighter than the material allows about its axis is reported in
- * `tightBends`, and the fold is made all the same.
+ * `tightFolds`, and the fold is made all the same.
  */
 import { describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
@@ -23,9 +23,9 @@ function stripDoc(): { ctx: MeshHostContext; mesh: HalfEdgeMesh; crease: string 
     return { ctx, mesh, crease: kernelQuery(mesh)!.edgeIdOf(h.id) ?? h.id };
 }
 
-const minBendRadius = { axisAlongGrain: 0.004, axisAcrossGrain: 0.02 };
+const minFoldRadius = { axisAlongGrain: 0.004, axisAcrossGrain: 0.02 };
 
-describe('fold: tight bends against the material (minBendRadius)', () => {
+describe('fold: tight bends against the material (minFoldRadius)', () => {
     it('reads the limit about the crease\'s axis from the grain, the stricter without one', async () => {
         const cases: [[number, number, number] | undefined, boolean, number][] = [
             // Grain along x: the crease's axis (along y) is across it.
@@ -40,18 +40,18 @@ describe('fold: tight bends against the material (minBendRadius)', () => {
             const r = await fold(ctx, {
                 faceIds: [...mesh.faces.keys()],
                 angles: [{ edgeId: crease, degrees: 90 }],
-                material: { thickness: 0.01, side: 'front', radius: 0.005, minBendRadius },
+                material: { thickness: 0.01, side: 'front', radius: 0.005, minFoldRadius },
                 ...(grain ? { grain } : {}),
             });
             expect(r.ok, String(grain)).toBe(true);
             if (!r.ok) continue;
             expect(r.value.outcome).toBe('reached');
             if (tight) {
-                expect(r.value.tightBends).toHaveLength(1);
-                expect(r.value.tightBends![0]).toMatchObject({ edgeId: crease, radius: 0.005 });
-                expect(r.value.tightBends![0].minBendRadius).toBeCloseTo(min, 12);
+                expect(r.value.tightFolds).toHaveLength(1);
+                expect(r.value.tightFolds![0]).toMatchObject({ edgeId: crease, radius: 0.005 });
+                expect(r.value.tightFolds![0].minFoldRadius).toBeCloseTo(min, 12);
             } else {
-                expect(r.value.tightBends).toEqual([]);
+                expect(r.value.tightFolds).toEqual([]);
             }
         }
     });
@@ -62,22 +62,22 @@ describe('fold: tight bends against the material (minBendRadius)', () => {
         const r = await fold(ctx, {
             faceIds: [...mesh.faces.keys()],
             angles: [{ edgeId: crease, degrees: 60 }],
-            material: { thickness: 0.01, side: 'front', radius: 0.005, minBendRadius },
+            material: { thickness: 0.01, side: 'front', radius: 0.005, minFoldRadius },
             grain: [1, 1, 0],
         });
         expect(r.ok).toBe(true);
-        if (r.ok) expect(r.value.tightBends![0].minBendRadius).toBeCloseTo(0.012, 12);
+        if (r.ok) expect(r.value.tightFolds![0].minFoldRadius).toBeCloseTo(0.012, 12);
     });
 
-    it('reports nothing for a hinge, and leaves tightBends out for a material with no limit', async () => {
+    it('reports nothing for a hinge, and leaves tightFolds out for a material with no limit', async () => {
         const base = { thickness: 0.01, side: 'front' as const, radius: 0.001 };
         const hinge = stripDoc();
-        const hinged = await fold(hinge.ctx, { faceIds: [...hinge.mesh.faces.keys()], angles: [{ edgeId: hinge.crease, degrees: 90 }], material: { ...base, joint: 'hinge', minBendRadius } });
+        const hinged = await fold(hinge.ctx, { faceIds: [...hinge.mesh.faces.keys()], angles: [{ edgeId: hinge.crease, degrees: 90 }], material: { ...base, joint: 'hinge', minFoldRadius } });
         expect(hinged.ok).toBe(true);
-        if (hinged.ok) expect(hinged.value.tightBends).toEqual([]);
+        if (hinged.ok) expect(hinged.value.tightFolds).toEqual([]);
         const none = stripDoc();
         const plain = await fold(none.ctx, { faceIds: [...none.mesh.faces.keys()], angles: [{ edgeId: none.crease, degrees: 90 }], material: base });
         expect(plain.ok).toBe(true);
-        if (plain.ok) expect('tightBends' in plain.value).toBe(false);
+        if (plain.ok) expect('tightFolds' in plain.value).toBe(false);
     });
 });

@@ -88,6 +88,8 @@ export const MATERIALS_EN = {
     'term.rule-shear-angle': { message: 'an angle between 0 and 90 degrees' },
     'term.rule-strain-limit': { message: 'an object with tension and compression strains' },
     'term.rule-bend': { message: 'an object with axisAlong and axisAcross radii more than 0' },
+    'term.rule-fold': { message: 'an object with axisAlong and axisAcross radii of 0 or more' },
+    'term.rule-fold-radius': { message: 'an object with axisAlongGrain and axisAcrossGrain radii of 0 or more' },
     'term.rule-compensation': { message: 'an object with along and across fractions and decompensateFixedEdges' },
     'term.rule-direction': { message: 'grain, warp or none' },
     'term.rule-grain': { message: 'length or none' },

@@ -30,7 +30,7 @@ import { foldDegreesAt } from './FoldDihedral';
 import { withPartBudgets } from './PatternBudget';
 import { readPageCurve, type DenseCache, type PageCurveReading } from './PageCurves';
 import { thickenPattern, type FoldDeduction, type PatternMaterial } from './ThickPattern';
-import type { TightBend } from '../folding/TightBends';
+import type { TightFold } from '../folding/TightFolds';
 import { RESIDUAL_REL } from '../math/ScaleRelativeTolerance';
 import { TOLERANCES } from '../math/KernelTolerances';
 import {
@@ -252,8 +252,8 @@ export interface Pattern {
             readonly ok: true;
             /** The deduction taken at each fold. */
             readonly deductions: readonly FoldDeduction[];
-            /** With the material's `minBendRadius`: each fold tighter than it allows (empty when none). */
-            readonly tightBends?: readonly TightBend[];
+            /** With the material's `minFoldRadius`: each fold tighter than it allows (empty when none). */
+            readonly tightFolds?: readonly TightFold[];
         }
         | {
             /** False: no deduction could be taken; `refused` says why. */
@@ -400,7 +400,7 @@ function unfoldFacesIn(mesh: HalfEdgeMesh, faceIds: readonly string[] | undefine
         const { code, halfEdgeId, message } = thick;
         return { ...pattern, thickness: { ok: false, refused: { code, halfEdgeId, message } } };
     }
-    return { ...thick.pattern, thickness: { ok: true, deductions: thick.folds, ...(thick.tightBends ? { tightBends: thick.tightBends } : {}) } };
+    return { ...thick.pattern, thickness: { ok: true, deductions: thick.folds, ...(thick.tightFolds ? { tightFolds: thick.tightFolds } : {}) } };
 }
 
 /** A gore's piece id (`face#goreN`) names its face. */

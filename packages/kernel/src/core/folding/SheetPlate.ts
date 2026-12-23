@@ -50,15 +50,17 @@ export interface CreaseJoint {
 }
 
 /**
- * The smallest radius a material bends to, about an axis along its grain
- * and across it: the shape of `SheetStock.minBendRadius`. For a material
- * with no grain the two are equal.
+ * The smallest inside radius a material folds to without cracking, about
+ * an axis along its grain and across it: the shape of
+ * `SheetStock.minFoldRadius`. For a material with no grain the two are
+ * equal. A fold is a bend past the material's elastic limit: it takes a
+ * set, unlike a bend that springs back (`SheetStock.minBendRadius`).
  *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export interface MinBendRadius {
+export interface MinFoldRadius {
     /** With the bend axis along the grain. */
     readonly axisAlongGrain: number;
     /** With the bend axis across the grain. */
@@ -81,7 +83,7 @@ export interface SheetMaterial {
     /** Largest fold, degrees, the hinged plates are trimmed for; default 150. */
     maxFold?: number;
     /** The smallest radius the material bends to, about an axis along its grain and across it. */
-    minBendRadius?: MinBendRadius;
+    minFoldRadius?: MinFoldRadius;
     /** The shop's measured bends: a bend of a radius in it takes its allowance (`tableKFactor`). */
     bendTable?: readonly BendTableRow[];
     /** Per-crease joints, by edge id. */
@@ -110,11 +112,12 @@ export interface PlainSheetMaterial {
     /** The largest fold, in degrees, the hinged plates are trimmed for. Default 150. */
     readonly maxFold?: number | undefined;
     /**
-     * The smallest radius the material bends to, about an axis along its
-     * grain and across it (a sheet stock's `minBendRadius`). A bend tighter
-     * than that is reported (`tightBends`), not refused. Absent: no limit.
+     * The smallest inside radius the material folds to without cracking,
+     * about an axis along its grain and across it (a sheet stock's
+     * `minFoldRadius`). A fold tighter than that is reported
+     * (`tightFolds`), not refused. Absent: no limit.
      */
-    readonly minBendRadius?: MinBendRadius | undefined;
+    readonly minFoldRadius?: MinFoldRadius | undefined;
     /**
      * The shop's bend table: measured allowances by angle and radius. A
      * bend whose radius is in the table takes its allowance from it (by

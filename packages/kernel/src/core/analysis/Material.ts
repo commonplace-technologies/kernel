@@ -140,6 +140,19 @@ export interface MaterialSpec {
         readonly axisAcross: number;
     };
     /**
+     * The smallest inside radius the material folds to without cracking,
+     * about an axis along the main direction and across it: a fold takes
+     * a set, where a bend within `bend` springs back. Absent: the material
+     * does not fold (plywood), or folds anywhere without a limit worth
+     * stating (cloth, membrane).
+     */
+    readonly fold?: {
+        /** The smallest fold radius about an axis along the main direction. */
+        readonly axisAlong: number;
+        /** The smallest fold radius about an axis across the main direction. */
+        readonly axisAcross: number;
+    };
+    /**
      * Pre-stress compensation: the fraction a flat piece is cut short
      * along and across, so it is in tension once installed; and whether
      * edges fixed to rigid hardware keep their true length.
@@ -281,6 +294,7 @@ export function materialFromSheetStock(s: SheetStock): MaterialSpec {
         direction: s.grain === 'length' ? 'grain' : 'none',
         stretch: { along: limit, across: limit },
         bend: { axisAlong: s.minBendRadius.axisAlongGrain, axisAcross: s.minBendRadius.axisAcrossGrain },
+        ...(s.minFoldRadius ? { fold: { axisAlong: s.minFoldRadius.axisAlongGrain, axisAcross: s.minFoldRadius.axisAcrossGrain } } : {}),
         seams: [{ type: 'butt', allowance: 0 }],
         stock: { form: 'sheet', length: s.length, width: s.width },
         thickness: s.thickness, kerf: s.kerf,
@@ -358,6 +372,7 @@ export function sheetStockFromMaterial(m: MaterialSpec):
         length: m.stock.length, width: m.stock.width, thickness: m.thickness,
         grain: m.direction === 'none' ? 'none' : 'length',
         minBendRadius: { axisAlongGrain: m.bend.axisAlong, axisAcrossGrain: m.bend.axisAcross },
+        ...(m.fold ? { minFoldRadius: { axisAlongGrain: m.fold.axisAlong, axisAcrossGrain: m.fold.axisAcross } } : {}),
         kerf: m.kerf,
         allowedStrain: Math.min(along.tension, along.compression, across.tension, across.compression),
         ...(m.kFactor !== undefined ? { kFactor: m.kFactor } : {}),
@@ -463,6 +478,13 @@ export function readMaterial(value: unknown): MaterialSpec | StockFault {
         if (!isObject(b) || !isLength(b.axisAlong) || !isLength(b.axisAcross)) return fault.invalid(id, 'bend', 'term.rule-bend');
         if (o.direction === 'none' && b.axisAlong !== b.axisAcross) return say('inconsistent-fields#radii-equal', { kind: 'term.material', id });
         spec.bend = { axisAlong: b.axisAlong, axisAcross: b.axisAcross };
+    }
+    if (o.fold !== undefined) {
+        const f = o.fold;
+        const radius = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+        if (!isObject(f) || !radius(f.axisAlong) || !radius(f.axisAcross)) return fault.invalid(id, 'fold', 'term.rule-fold');
+        if (o.direction === 'none' && f.axisAlong !== f.axisAcross) return say('inconsistent-fields#radii-equal', { kind: 'term.material', id });
+        spec.fold = { axisAlong: f.axisAlong as number, axisAcross: f.axisAcross as number };
     }
     if (o.compensation !== undefined) {
         const c = o.compensation;

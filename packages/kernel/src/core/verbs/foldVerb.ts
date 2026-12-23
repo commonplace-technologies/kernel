@@ -24,7 +24,7 @@ import { extendFoldRecord, foldStepsOn } from '../folding/FoldSequence';
 import type { FoldDriveOutcome } from '../folding/RigidFoldSolver';
 import { FlexFoldSolver } from '../folding/FlexFoldSolver';
 import { sheetMaterialFrom, type PlainSheetMaterial } from '../folding/SheetPlate';
-import { tightBends, type TightBend } from '../folding/TightBends';
+import { tightFolds, type TightFold } from '../folding/TightFolds';
 import { reindexMovedVertices } from '../half-edge/ReindexMovedVertices';
 import { FOLD_FLAT_ANGLE, SHEET_ISOMETRY_REL } from '../math/tolerances/folding';
 import { stateChangeStep } from './stateChangeStep';
@@ -211,13 +211,13 @@ export const foldParams = z.object({
             radius: z.number().min(0).optional().describe('A bend\'s inside radius (default 0).'),
             kFactor: z.number().min(0).max(0.5).optional().describe('Where the neutral layer lies, as a fraction of the thickness from the inside (default DIN 6935 from the radius).'),
             maxFold: z.number().min(0).max(180).optional().describe('The largest fold, degrees, hinged plates are trimmed for (default 150).'),
-            minBendRadius: z
+            minFoldRadius: z
                 .object({
                     axisAlongGrain: z.number().positive().describe('The smallest radius about an axis along the grain.'),
                     axisAcrossGrain: z.number().positive().describe('The smallest radius about an axis across the grain.'),
                 })
                 .optional()
-                .describe('The smallest radius the material bends to (a sheet stock\'s minBendRadius): bends tighter than it are reported in tightBends, not refused. Which radius applies comes from the angle between the crease and `grain`; without a grain, the stricter.'),
+                .describe('The smallest inside radius the material folds to without cracking (a sheet stock\'s minFoldRadius): folds tighter than it are reported in tightFolds, not refused. Which radius applies comes from the angle between the crease and `grain`; without a grain, the stricter.'),
             bendTable: z
                 .array(z.object({
                     degrees: z.number().gt(0).max(180).describe('The fold angle, degrees.'),
@@ -251,7 +251,7 @@ export const foldParams = z.object({
     grain: z
         .tuple([z.number().finite(), z.number().finite(), z.number().finite()])
         .optional()
-        .describe('The grain\'s direction, read in the ground panel\'s plane and carried across the sheet as it lies flat: for allowedStrain limits that differ along and across (not-flexible without it, or when it lies across the ground panel), and for a material\'s minBendRadius.'),
+        .describe('The grain\'s direction, read in the ground panel\'s plane and carried across the sheet as it lies flat: for allowedStrain limits that differ along and across (not-flexible without it, or when it lies across the ground panel), and for a material\'s minFoldRadius.'),
 });
 
 /**
@@ -307,7 +307,7 @@ export interface FoldParams {
     /**
      * The grain's direction, read in the ground panel's plane and carried
      * across the sheet as it lies flat: for `allowedStrain` limits that
-     * differ along and across, and for a material's `minBendRadius`.
+     * differ along and across, and for a material's `minFoldRadius`.
      */
     readonly grain?: Point3 | undefined;
 }
@@ -436,11 +436,11 @@ export interface FoldValue {
     /** With `allowedStrain`: each strained edge's strain from the flat sheet, signed (stretched positive), by edge id; unstrained edges left out. */
     readonly edgeStrains?: Record<string, number>;
     /**
-     * With a material's `minBendRadius`: each bend tighter than the
+     * With a material's `minFoldRadius`: each fold tighter than the
      * material allows about its axis (empty when none). The fold is made
-     * all the same; a shop could not bend these.
+     * all the same; a shop could not fold these without cracking.
      */
-    readonly tightBends?: readonly TightBend[];
+    readonly tightFolds?: readonly TightFold[];
 }
 
 /** The sheet verdict of a step, against the sheet it started from. */
@@ -533,8 +533,8 @@ export function fold(ctx: MeshVerbContext, params: FoldParams & FoldHow, run?: V
             const { sheet, solver, outcome, touchingFaceIds, via, ground } = plan;
             const positions = solver.positions();
             const plateMaterial = material ? sheetMaterialFrom(material, (id) => q.edgeIdOf(id)) : undefined;
-            const tight = plateMaterial?.minBendRadius
-                ? { tightBends: tightBends(sheet, plateMaterial, sheet.creases.map((_, i) => solver.angle(i)), ground, params.grain) }
+            const tight = plateMaterial?.minFoldRadius
+                ? { tightFolds: tightFolds(sheet, plateMaterial, sheet.creases.map((_, i) => solver.angle(i)), ground, params.grain) }
                 : {};
             const angles: Record<string, number> = {};
             const bent: { a: string; b: string; degrees: number }[] = [];

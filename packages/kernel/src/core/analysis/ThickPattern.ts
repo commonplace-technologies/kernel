@@ -21,8 +21,8 @@ import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, tableKFactor, type
 import type { Pattern, PatternEdge, PatternIsland, PatternPiece, Point2 } from './Unfolding';
 import { hypot2 } from '../math/hypot';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
-import type { MinBendRadius } from '../folding/SheetPlate';
-import { minRadiusAt, type TightBend } from '../folding/TightBends';
+import type { MinFoldRadius } from '../folding/SheetPlate';
+import { minRadiusAt, type TightFold } from '../folding/TightFolds';
 import { shoelaceAreaUv as signedArea } from '../math/PlanarPolygon';
 
 /**
@@ -42,12 +42,12 @@ export interface PatternMaterial {
     /** Neutral layer depth over `thickness`; DIN 6935 when absent. */
     readonly kFactor?: number;
     /**
-     * The smallest radius the material bends to (a sheet stock's
-     * `minBendRadius`). A pattern knows no grain, so the stricter of the
+     * The smallest inside radius the material folds to without cracking
+     * (a sheet stock's `minFoldRadius`). A pattern knows no grain, so the stricter of the
      * two is read; each fold tighter than that is reported
-     * (`tightBends`), not refused.
+     * (`tightFolds`), not refused.
      */
-    readonly minBendRadius?: MinBendRadius;
+    readonly minFoldRadius?: MinFoldRadius;
     /**
      * The shop's bend table: a fold whose radius is in it takes its
      * measured allowance (by angle), any other `kFactor`, then DIN 6935.
@@ -84,8 +84,8 @@ export type ThickPatternResult =
         readonly pattern: Pattern;
         /** The deduction taken at each fold. */
         readonly folds: readonly FoldDeduction[];
-        /** With `minBendRadius`: each fold tighter than the material allows, by its half-edge (empty when none). */
-        readonly tightBends?: readonly TightBend[];
+        /** With `minFoldRadius`: each fold tighter than the material allows, by its half-edge (empty when none). */
+        readonly tightFolds?: readonly TightFold[];
     }
     | {
         /** The pattern could not be thickened. */
@@ -276,11 +276,11 @@ export function thickenPattern(pattern: Pattern, material: PatternMaterial): Thi
         }
         islands.push({ pieces: works.map((w, i) => rebuild(w, shift[i] ?? [0, 0])) });
     }
-    const limit = material.minBendRadius;
+    const limit = material.minFoldRadius;
     const min = limit ? minRadiusAt(limit, null) : 0;
     // Folded past flat; a fold of 0° is not bent.
     const tight = limit
-        ? { tightBends: folds.filter((f) => r < min * (1 - RESOLUTION_REL) && foldTheta.get(f.halfEdgeId)! > 0).map((f) => ({ edgeId: f.halfEdgeId, radius: r, minBendRadius: min })) }
+        ? { tightFolds: folds.filter((f) => r < min * (1 - RESOLUTION_REL) && foldTheta.get(f.halfEdgeId)! > 0).map((f) => ({ edgeId: f.halfEdgeId, radius: r, minFoldRadius: min })) }
         : {};
     return { ok: true, pattern: { islands, refused: pattern.refused }, folds, ...tight };
 }
