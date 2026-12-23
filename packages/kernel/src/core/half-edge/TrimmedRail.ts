@@ -56,7 +56,7 @@ import { TRI_QUAD, cutCurveAreaSamples, rulingMeetsLine } from './TrimmedRailAre
 import { circularRegion } from './CircularRegionMeasure';
 import { railViewOf, isRailViewFace } from './RailHostViewBuild';
 import { edgeOf } from './RadialRingCore';
-import { FLOAT64_EPSILON } from '../math/tolerances/basis';
+import { ANGULAR_RESOLUTION, FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { ringIsSimple } from './UvRingSimple';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { chordCheckBand, vertexCheckBand } from './TouchBand';
@@ -882,7 +882,13 @@ function rulingMeetsPlane(frame: RailFrame, p: UvPoint, plane: { c: Vector3; n: 
     const A = frame.at(p[0], 0), B = frame.at(p[0], 1);
     const D = new Vector3().subVectors(B, A);
     const den = plane.n.dot(D);
-    if (!(Math.abs(den) > TOLERANCES.ruledIntersectionNearTangentSin * D.length())) return p[1];
+    // Only a ruling parallel to the plane to the angular resolution has no
+    // crossing to read. One merely near parallel (a twisted wall whose
+    // bottom edge lies a hair off the plane) still meets it once, and the
+    // range check below keeps only a crossing inside the patch; the chord's
+    // own `v` there is off the curve, by up to the wall's twist across the
+    // span (fuzz hunt bucket d51db0e2ea).
+    if (!(Math.abs(den) > ANGULAR_RESOLUTION * D.length())) return p[1];
     const v = plane.n.dot(new Vector3().subVectors(plane.c, A)) / den;
     return v >= -UV_EPS && v <= 1 + UV_EPS ? Math.min(1, Math.max(0, v)) : p[1];
 }
