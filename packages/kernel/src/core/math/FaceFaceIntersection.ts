@@ -1040,7 +1040,7 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
             // converges onto the curve, where they are not.
             const contact = sin <= TANGENT_SIN;
             const P = evAt(cx, x).PA;
-            if (contact && fine) continue;
+            if (contact && fine) { if (coincidentAt(cx, x)) return { branches, contacts, coincident: true, certified: true }; continue; }
             if (contact) {
                 if (distanceToBranches(P, all) <= L / 4) continue;
                 if (contacts.some((c) => c.P.distanceTo(P) <= merge)) continue;
@@ -1115,10 +1115,9 @@ function contactScan(cx: MarchCtx, curves: readonly FaceFaceCurve[]): { contacts
 }
 
 function solveMarch(cx: MarchCtx): Answer {
+    const oneSurface = (): Answer => ({ curves: [], contacts: [], overlap: buildOverlap(cx.A, cx.B, cx.tol), method: 'march', certified: true });
     const r = seededMarch(cx, true);
-    if (r.coincident) {
-        return { curves: [], contacts: [], overlap: buildOverlap(cx.A, cx.B, cx.tol), method: 'march', certified: true };
-    }
+    if (r.coincident) return oneSurface();
     const curves: FaceFaceCurve[] = [];
     const emitAll = (branches: readonly Branch[]) => {
         for (const b of branches) {
@@ -1127,14 +1126,15 @@ function solveMarch(cx: MarchCtx): Answer {
         }
     };
     emitAll(r.branches);
-    // Where the surfaces meet over a box much smaller than the pair's scale (the larger face), the levels
-    // can step over a crossing the size of that box: ABC 00079111, a push's cutter with a rounded floor
-    // across a 15 cm rod, dipping below it near both ends in loops 2 mm long, one found. Seeded again at
-    // the meeting's size, crossings only, and only where the levels read no touch: near a touch the
-    // finer seeds trace hairpins out of the boundary and back (ABC 00067529).
+    // Where the surfaces meet over a box much smaller than the pair's scale, the levels can step over a crossing
+    // that size (ABC 00079111: a push cutter's rounded floor dips below a 15 cm rod in loops 2 mm long, one found),
+    // or over a face lying on the other (ABC 00062180: a wall band 1.5e-5 wide on a cutter wall). Seeded again at the
+    // meeting's size: crossings, and one surface, but no touch (near one the seeds trace hairpins: ABC 00067529).
     const meet = meetingDiagonal(cx.SA, cx.SB, cx.tol);
     if (meet > 0 && meet < FINE_MEETING_FRACTION * cx.scale && r.contacts.length === 0 && !curves.some((c) => c.tangent)) {
-        emitAll(seededMarch(cx, true, r.branches.map((b) => b.nodes.map((n) => n.P)), meet).branches);
+        const fine = seededMarch(cx, true, r.branches.map((b) => b.nodes.map((n) => n.P)), meet);
+        if (fine.coincident) return oneSurface();
+        emitAll(fine.branches);
     }
     return { curves, contacts: contactRecords(cx, r.contacts), overlap: null, method: 'march', certified: r.certified };
 }
