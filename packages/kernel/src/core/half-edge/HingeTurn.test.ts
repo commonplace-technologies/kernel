@@ -271,6 +271,59 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
     });
 });
 
+describe('a face of a solid turned down into it (inward)', () => {
+    beforeAll(async () => { await loadRailSweep(); });
+    const carver = () => railSweepOrNull() ?? 'loading' as const;
+    // A 3 × 2 × h block; its top turned down round its back edge y = 2.
+    function block(h: number): { mesh: HalfEdgeMesh; top: Face; ends: typeof ENDS; axis: { origin: Vector3; direction: Vector3 } } {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, new Box3(new Vector3(0, 0, 0), new Vector3(3, 2, h)));
+        const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > h - 1e-9))!;
+        const a = new Vector3(0, 2, h), b = new Vector3(3, 2, h);
+        return { mesh, top, ends: { vertex: { position: a }, twin: { vertex: { position: b } } }, axis: { origin: a, direction: b.clone().sub(a) } };
+    }
+
+    it('cuts away the wedge the top sweeps: one solid, the turned top a face of it', () => {
+        const { mesh, top, ends, axis } = block(2);
+        const sweep = Math.PI / 6;
+        expect(hingeTurnRefusal(mesh, top, axis, sweep, carver)).toBeNull();
+        turnSolidFaceOnEdge(mesh, top, ends, axis, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The wedge: a sector of radius 2 and angle 30°, 3 long.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(12 - sweep * 2 * 3, 9);
+        const n = new Vector3(0, -Math.sin(sweep), Math.cos(sweep));
+        const turned = [...mesh.faces.values()].filter((f) => f.surface.kind === 'planar'
+            && mesh.getFaceVertices(f).every((v) => Math.abs(v.position.clone().sub(axis.origin).dot(n)) < 1e-9));
+        expect(turned).toHaveLength(1);
+    });
+
+    it('a wedge that would come out through the bottom is refused as too far; the model is unchanged', () => {
+        const { mesh, top, ends, axis } = block(1);
+        const json = JSON.stringify(mesh.toJSON());
+        expect(() => turnSolidFaceOnEdge(mesh, top, ends, axis, Math.PI / 3, 8, carver)).toThrow(/come out through another of its faces/);
+        expect(JSON.stringify(mesh.toJSON())).toBe(json);
+    });
+
+    it('without the exact Boolean it is refused as before; while it loads, it says so', () => {
+        const { mesh, top, axis } = block(2);
+        expect(hingeTurnRefusal(mesh, top, axis, Math.PI / 6)).toMatch(/turns outward/);
+        expect(hingeTurnRefusal(mesh, top, axis, Math.PI / 6, () => 'loading')).toMatch(/loading/);
+    });
+
+    it('a face reaching past its hinge line, turned the other way: the part beside the hinge sinks, the foot rises', () => {
+        const L = [[1, 0], [3, 0], [3, 1], [2, 1], [2, 2], [1, 2]];
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > 0.5))!;
+        const a = new Vector3(2, 2, 1), b = new Vector3(2, 1, 1);
+        const sweep = Math.PI / 4;
+        turnSolidFaceOnEdge(mesh, top, { vertex: { position: b }, twin: { vertex: { position: a } } }, { origin: a, direction: b.clone().sub(a) }, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Pappus: the part beside the hinge (2 × 1, centroid ½ off) takes sweep · 1; the foot adds sweep · ½.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(3 - sweep + sweep / 2, 9);
+    });
+});
+
 describe('a face meeting its hinge line along two stretches (a U whose prongs end on it)', () => {
     beforeAll(async () => { await loadRailSweep(); });
     const carver = () => railSweepOrNull() ?? 'loading' as const;
