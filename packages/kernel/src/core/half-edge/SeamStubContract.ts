@@ -27,7 +27,8 @@ import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { spliceOutEdge } from './BendEdits';
 import { tubeOf } from './ImprintTubes';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { vertexTolerance } from './TouchBand';
+import { vertexBand, vertexTolerance } from './TouchBand';
+import { setVertexTolerance } from './ToleranceOps';
 import { rigidSpan } from './BooleanScale';
 import { isDetachedWire } from './VertexRing';
 
@@ -330,4 +331,47 @@ export function dropTouchWires(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], 
         for (const v of ends) if (mesh.vertices.get(v.id) === v && !v.halfEdge) mesh.killVertex(v);
     }
     return lonely.length;
+}
+
+/**
+ * Move a tolerant corner of one operand onto the crossing the other
+ * operand found within its band, and contract the other's stub to it. A
+ * seam edge of `ma` left without a partner runs from a corner held to a
+ * band (its standoff) to a far end; `mb` cut the same seam in two: a short
+ * line from its copy of the corner to the true crossing, then the rest of
+ * the seam from the crossing to the far end. The corner lies past the
+ * crossing, so a face bounded by both doubles back on itself (ABC 0007
+ * 00070288: a host rim corner held to 9.8e-6, 4.97e-6 past the crossing
+ * with the cutter's wall). The corner moves onto the crossing, its
+ * tolerance grows by the move, and the stub goes. Returns how many corners
+ * moved.
+ * @internal
+ */
+export function snapTolerantCorners(
+    ma: HalfEdgeMesh, lonelyA: readonly HalfEdge[], mb: HalfEdgeMesh, lonelyB: readonly HalfEdge[], tol: number,
+): number {
+    let n = 0;
+    for (const e of lonelyA) {
+        if (ma.halfEdges.get(e.id) !== e || !e.twin) continue;
+        for (const [end, far] of [[originOf(e), e.vertex], [e.vertex, originOf(e)]] as const) {
+            const reach = vertexBand(end);
+            if (reach <= tol) continue;
+            const stub = lonelyB.find((s) => mb.halfEdges.get(s.id) === s && s.curve.type === 'line' && s.twin
+                && Math.min(originOf(s).position.distanceTo(end.position), s.vertex.position.distanceTo(end.position)) <= tol
+                && originOf(s).position.distanceTo(s.vertex.position) <= reach);
+            if (!stub) continue;
+            const copy = originOf(stub).position.distanceTo(end.position) <= tol ? originOf(stub) : stub.vertex;
+            const crossing = copy === stub.vertex ? originOf(stub) : stub.vertex;
+            const rest = lonelyB.some((r) => r !== stub && (originOf(r) === crossing || r.vertex === crossing)
+                && (originOf(r) === crossing ? r.vertex : originOf(r)).position.distanceTo(far.position) <= tol);
+            if (!rest) continue;
+            const moved = end.position.distanceTo(crossing.position);
+            if (!contractEdge(mb, stub, crossing, copy, 2 * reach)) continue;
+            end.position.copy(crossing.position);
+            setVertexTolerance(end, vertexTolerance(end) + moved);
+            n++;
+            break;
+        }
+    }
+    return n;
 }
