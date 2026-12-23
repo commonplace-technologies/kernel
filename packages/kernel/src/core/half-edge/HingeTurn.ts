@@ -25,6 +25,18 @@
  * the other side of the edge. A face turned round a line that is not one
  * of its straight edges, or one with a hole on that line, is refused.
  *
+ * A face that reaches past its hinge edge's line (a reflex outline) turns
+ * rigidly too: the part beside the hinge rises out of the solid and the
+ * part past the line sinks into it. The face is cut along the line, each
+ * part on the hinge's side turned as above, each part past it turned the
+ * other way: on a sheet the wedge it sweeps is turned inside out and
+ * welded on (the part, turned, and its swept walls); on a solid that
+ * wedge is cut out by the exact Boolean, whose walls open through the
+ * solid's where they lie on them. Not built (refused): a part past the
+ * line with a hole, a part that meets the line along two stretches (round
+ * a notch: the revolve sweeps one stretch), a half turn or more, and a
+ * solid's cut before the exact Boolean has loaded.
+ *
  * A loose face with holes ({@link revolveFaceWithHoles}) is built the same
  * way and ends closed: its tunnels' near ends are cut out of the wedge's
  * start cap, and the face goes, as a revolve consumes its profile. One
@@ -32,7 +44,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import type { AxisEnds } from './RevolveOperands';
 import { revolve } from './RevolveCompose';
 import { weldFaces } from './FaceWeld';
@@ -48,6 +60,11 @@ import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { cutAlongRuling, nearestParamOnHalfEdge, planRulingCut } from './RulingCut';
 import { collectVertexRing, VertexRingCorruption } from './VertexRing';
 import * as libm from '../math/fdlibm';
+import { flipRailPair } from '../math/RailPairEval';
+import type { CarverOrLoading } from './ExactCarve';
+import { setEdgeCurve } from './RadialRingCore';
+import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
+import { say, sentences } from '../messages/say';
 
 type Axis = { origin: Vector3; direction: Vector3 };
 
@@ -138,6 +155,205 @@ function reachesPastHinge(start: HalfEdge, axis: Axis, n: Vector3, tol: number):
 }
 
 /**
+ * Which way across the axis line (along `n × dir`, +1 or −1) the face
+ * lies beside its hinge edge `h`: a face's loop runs counterclockwise
+ * about its normal, so the face is on the left of each of its edges.
+ */
+function hingeSide(h: HalfEdge, n: Vector3, dir: Vector3): number {
+    const [a, b] = sampleHalfEdgeAtParameters(h, [0, 1]);
+    const inward = new Vector3().crossVectors(n, b.clone().sub(a));
+    return inward.dot(new Vector3().crossVectors(n, dir)) >= 0 ? 1 : -1;
+}
+
+const ONE_SIDE = 'a face turns round one of its edges only when all of it lies on one side of that edge\'s line.';
+
+/**
+ * Why a face reaching past its hinge line (beside its hinge edge on the
+ * side `t`) may not turn, or null. The part past the line sinks as the
+ * part beside the hinge rises ({@link turnSolidFaceOnEdge}); not built:
+ * a hole in a part that sinks, a turn of a half turn or more (the part
+ * that rose would come down onto where the other part was), and, on a
+ * solid, a cut without the exact Boolean (`carver`).
+ */
+function pastHingeRefusal(
+    mesh: HalfEdgeMesh, face: Face, axis: Axis, t: Vector3, sweep: number, tol: number, carver?: () => CarverOrLoading,
+): string | null {
+    if (sweep >= Math.PI - TOLERANCES.tangentParallelism) {
+        return 'a face of a solid turns less than 180° round that edge: further, it would turn back into the solid.';
+    }
+    const s = (p: Vector3) => p.clone().sub(axis.origin).dot(t);
+    if (face.innerLoops.some((hole) => loopSamples(hole).some((p) => s(p) < -tol))) return ONE_SIDE;
+    // Each part is revolved as a pole chain: it may meet the line along one stretch only (a part
+    // reaching the line twice, round a notch, is not swept as one solid). Read on a copy.
+    const copy = mesh.clone();
+    const twin = copy.faces.get(face.id);
+    if (!twin || !partsMeetLineOnce(copy, cutAlongHinge(copy, twin, axis, t, tol), axis, tol)) return ONE_SIDE;
+    if (!closedShell(mesh, face)) return null;
+    const drill = carver?.() ?? null;
+    if (drill === 'loading') return sentences(say('loading#rail-sweep'));
+    return drill ? null : ONE_SIDE;
+}
+
+/** Is every edge of every face joined to `face`, through edges, between two faces: is it a face of a closed shell? */
+function closedShell(mesh: HalfEdgeMesh, face: Face): boolean {
+    const seen = new Set<Face>([face]);
+    const queue = [face];
+    while (queue.length > 0) {
+        const f = queue.pop()!;
+        for (const loop of [f.outerLoop, ...f.innerLoops]) {
+            if (!loop) continue;
+            for (const h of loopOf(loop, mesh.halfEdges.size)) {
+                const g = h.twin?.face;
+                if (!g) return false;
+                if (!seen.has(g)) {
+                    seen.add(g);
+                    queue.push(g);
+                }
+            }
+        }
+    }
+    return true;
+}
+
+/** Samples along an edge, for finding where it crosses the hinge line. */
+const CROSSING_SAMPLES = Array.from({ length: 33 }, (_, i) => i / 32);
+
+/**
+ * An edge of `face`'s outline that crosses the line where `s` is zero
+ * inside it (not at a corner), and the point where it does; null when
+ * none does.
+ */
+function crossingOnEdge(mesh: HalfEdgeMesh, face: Face, s: (p: Vector3) => number, tol: number): { h: HalfEdge; p: Vector3 } | null {
+    for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
+        const pts = h.curve.type === 'line' ? sampleHalfEdgeAtParameters(h, [0, 1]) : sampleHalfEdgeAtParameters(h, CROSSING_SAMPLES);
+        const params = h.curve.type === 'line' ? [0, 1] : CROSSING_SAMPLES;
+        const vals = pts.map(s);
+        let last = -1;
+        for (let i = 0; i < vals.length; i++) {
+            if (Math.abs(vals[i]) <= tol) continue;
+            if (last >= 0 && Math.sign(vals[i]) !== Math.sign(vals[last])) {
+                if (h.curve.type === 'line') {
+                    const a = pts[last], b = pts[i];
+                    return { h, p: a.clone().lerp(b, vals[last] / (vals[last] - vals[i])) };
+                }
+                // Bisection between the two samples either side.
+                let lo = params[last], hi = params[i];
+                const loSign = Math.sign(vals[last]);
+                let p = pts[i];
+                for (let k = 0; k < 60; k++) {
+                    const mid = (lo + hi) / 2;
+                    p = sampleHalfEdgeAtParameters(h, [mid])[0];
+                    const v = s(p);
+                    if (Math.sign(v) === loSign) lo = mid;
+                    else hi = mid;
+                }
+                return { h, p };
+            }
+            last = i;
+        }
+    }
+    return null;
+}
+
+/** Is `p` (in the plane of `face`, across `t` and along `dir`) inside `face`: in its outline and in no hole? */
+function insideFace(mesh: HalfEdgeMesh, face: Face, p: Vector3, t: Vector3, dir: Vector3): boolean {
+    const flat = (q: Vector3): [number, number] => { const d = q.clone().sub(p); return [d.dot(t), d.dot(dir)]; };
+    // Crossing number of a ray from `p` along +t.
+    const odd = (start: HalfEdge): boolean => {
+        const pts = loopOf(start, mesh.halfEdges.size).flatMap((h) =>
+            sampleHalfEdgeAtParameters(h, h.curve.type === 'line' ? [0] : CROSSING_SAMPLES.slice(0, -1))).map(flat);
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+            const [xi, yi] = pts[i], [xj, yj] = pts[j];
+            if ((yi > 0) !== (yj > 0) && xj + ((0 - yj) * (xi - xj)) / (yi - yj) > 0) inside = !inside;
+        }
+        return inside;
+    };
+    return !!face.outerLoop && odd(face.outerLoop) && !face.innerLoops.some(odd);
+}
+
+/**
+ * Cut `face` along its hinge line: a corner where its outline crosses
+ * the line, and an edge across the face between each two corners on the
+ * line with face between them. Returns the parts on the hinge's side of
+ * the line (`t`), which rise, and those past it, which sink.
+ */
+function cutAlongHinge(mesh: HalfEdgeMesh, face: Face, axis: Axis, t: Vector3, tol: number): { rising: Face[]; sinking: Face[] } {
+    const dir = axis.direction.clone().normalize();
+    const s = (p: Vector3) => p.clone().sub(axis.origin).dot(t);
+    for (let guard = 0; guard <= mesh.halfEdges.size; guard++) {
+        const cross = crossingOnEdge(mesh, face, s, tol);
+        if (!cross) break;
+        mesh.splitEdge(cross.h, cross.p);
+    }
+    const along = (v: Vertex) => v.position.clone().sub(axis.origin).dot(dir);
+    const on = [...new Set(mesh.getFaceVertices(face, 'outer').filter((v) => Math.abs(s(v.position)) <= tol))]
+        .sort((a, b) => along(a) - along(b));
+    const pieces: Face[] = [face];
+    const corners = (f: Face) => new Set(mesh.getFaceVertices(f, 'outer'));
+    for (let k = 0; k + 1 < on.length; k++) {
+        const a = on[k], b = on[k + 1];
+        const joined = pieces.some((f) => mesh.getFaceHalfEdges(f, 'outer').some((h) =>
+            (h.vertex === a && h.twin?.vertex === b) || (h.vertex === b && h.twin?.vertex === a)));
+        if (joined) continue;
+        const mid = a.position.clone().add(b.position).multiplyScalar(0.5);
+        const owner = pieces.find((f) => corners(f).has(a) && corners(f).has(b) && insideFace(mesh, f, mid, t, dir));
+        if (!owner) continue;
+        const before = new Set(mesh.faces.keys());
+        mesh.splitFace(owner, a, b);
+        pieces.push(...[...mesh.faces.values()].filter((f) => !before.has(f.id)));
+    }
+    const rising: Face[] = [];
+    const sinking: Face[] = [];
+    for (const f of pieces) {
+        let far = 0;
+        for (const p of loopSamples(f.outerLoop!)) if (Math.abs(s(p)) > Math.abs(far)) far = s(p);
+        (far >= 0 ? rising : sinking).push(f);
+    }
+    return { rising, sinking };
+}
+
+/**
+ * Does each of the parts meet the axis line along one stretch: are its
+ * corners on the line one run, joined by straight edges along it?
+ */
+function partsMeetLineOnce(mesh: HalfEdgeMesh, parts: { rising: Face[]; sinking: Face[] }, axis: Axis, tol: number): boolean {
+    const dir = axis.direction.clone().normalize();
+    return [...parts.rising, ...parts.sinking].every((f) => {
+        // `hes[k]` runs from corner k − 1 to corner k.
+        const hes = mesh.getFaceHalfEdges(f, 'outer');
+        const n = hes.length;
+        const on = hes.map((h) => offAxis(h.vertex.position, axis.origin, dir) <= tol);
+        let runs = 0;
+        for (let k = 0; k < n; k++) if (on[k] && !(on[(k + n - 1) % n] && hes[k].curve.type === 'line')) runs++;
+        return runs <= 1;
+    });
+}
+
+/**
+ * The closed wedge `piece` sweeps round `axis`, in a mesh of its own: a
+ * loose copy of its outline, curves and all, revolved.
+ */
+function wedgeCutter(mesh: HalfEdgeMesh, piece: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number): HalfEdgeMesh {
+    const loop = loopOf(piece.outerLoop!, mesh.halfEdges.size);
+    const cutter = new HalfEdgeMesh();
+    const vs = [cutter.addVertex(loop[0].vertex.position.clone())];
+    for (let i = 1; i < loop.length; i++) vs.push(cutter.makeEdgeVertex(vs[i - 1], loop[i].vertex.position.clone()).vertex);
+    cutter.makeFaceEdge(vs[loop.length - 1], vs[0]);
+    // Edge i of the loop runs from corner i − 1 to corner i.
+    loop.forEach((h, i) => {
+        if (h.curve.type === 'line') return;
+        const a = vs[(i + loop.length - 1) % loop.length], b = vs[i];
+        const copy = [...cutter.halfEdges.values()].find((c) => c.vertex === b && c.twin?.vertex === a);
+        if (copy) setEdgeCurve(copy, edgeCurveFromJSON(edgeCurveToJSON(h.curve)));
+    });
+    const profile = [...cutter.faces.values()][0];
+    if (!profile) throw new Error('the part past the hinge line has no loose copy to sweep.');
+    revolve(cutter, { kind: 'face', face: profile }, axis, { radians: sweep, segments }, { axisEnds });
+    return cutter;
+}
+
+/**
  * Why `face` may not turn with holes round `axis`: a hole reaching the
  * axis line would sweep across it. Null when it may.
  */
@@ -161,6 +377,7 @@ export function hingeTurnRefusal(
     face: Face,
     axis: Axis,
     sweep: number,
+    carver?: () => CarverOrLoading,
 ): string | null {
     const dir = axis.direction.clone().normalize();
     const scale = scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position));
@@ -177,13 +394,15 @@ export function hingeTurnRefusal(
     if (!n) return 'a face of a solid turns when it is flat.';
     const holes = holeOnAxisRefusal(face, axis, tol);
     if (holes) return holes;
-    if (face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol)) {
-        return 'a face turns round one of its edges only when all of it lies on one side of that edge\'s line.';
-    }
-    const t = across(centroid(mesh, face), axis.origin, dir);
-    // Outward: the face starts moving along its own normal.
+    // The way across the hinge line the face lies beside its hinge edge.
+    const t = new Vector3().crossVectors(n, dir).normalize().multiplyScalar(hingeSide(hinge, n, dir));
+    // Outward: the face beside its hinge edge starts moving along its own normal.
     if (new Vector3().crossVectors(dir, t).dot(n) <= 0) {
         return 'a face of a solid turns outward, away from the solid; push it in to cut into it.';
+    }
+    if (face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol)) {
+        const past = pastHingeRefusal(mesh, face, axis, t, sweep, tol, carver);
+        if (past) return past;
     }
     const beside = hinge.twin?.face;
     if (beside) {
@@ -301,6 +520,9 @@ function turnInsideOut(mesh: HalfEdgeMesh, faces: Face[]): void {
     for (const f of faces) {
         if (f.surface.kind === 'rational-bezier-bicubic-patch' && !patchFacesLoop(mesh, f, f.surface)) {
             f.surface = reversePatchU(f.surface);
+        } else if (f.surface.kind === 'trimmed-rail') {
+            // Its front is `S_u × S_v`: the rails swapped turn it round.
+            f.surface = { ...f.surface, rails: flipRailPair(f.surface.rails) };
         }
     }
 }
@@ -372,7 +594,7 @@ interface Wedge {
  * hole, built from loose copies beside the face, which is not changed: its
  * far ends are cut out of the wedge's far cap, its near ends left open.
  */
-function sweepWedge(mesh: HalfEdgeMesh, face: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number): Wedge {
+function sweepWedge(mesh: HalfEdgeMesh, face: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, inward = false): Wedge {
     const outer = face.outerLoop;
     if (!outer) throw new Error('the face has no outline.');
     const n = flatFaceNormal(mesh, face);
@@ -392,6 +614,8 @@ function sweepWedge(mesh: HalfEdgeMesh, face: Face, axisEnds: AxisEnds, axis: Ax
     let before = new Set(mesh.faces.keys());
     revolve(mesh, { kind: 'face', face: profile }, axis, sweepOpts, { axisEnds });
     const wedge = madeSince(mesh, before, profile);
+    // Turned into the face's side, the wedge is space taken out: its faces look into it.
+    if (inward) turnInsideOut(mesh, wedge);
     // The caps are found by the outline's turning corners: the revolve
     // keeps no corner the outline runs straight through (one splitting
     // the hinge edge, on the axis).
@@ -440,11 +664,62 @@ export function turnSolidFaceOnEdge(
     axis: Axis,
     sweep: number,
     segments: number,
+    carver?: () => CarverOrLoading,
 ): Face[] {
-    const refusal = hingeTurnRefusal(mesh, face, axis, sweep);
+    const refusal = hingeTurnRefusal(mesh, face, axis, sweep, carver);
     if (refusal) throw new HingeTurnRejection(refusal);
+    const n = flatFaceNormal(mesh, face)!;
+    const tol = relativeCoincidenceTolerance(scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position)));
+    if (face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol)) {
+        return turnPastHinge(mesh, face, axisEnds, axis, sweep, segments, n, tol, carver);
+    }
+    return turnWhole(mesh, face, axisEnds, axis, sweep, segments, false);
+}
+
+/**
+ * A face reaching past its hinge line, turned: it is cut along the line,
+ * each part on the hinge's side turned as a face that does not reach
+ * past it, each part past the line turned into the other side. On a
+ * sheet that part is the turned face with its swept walls; on a solid the
+ * wedge it sweeps is cut out of the solid by the exact Boolean.
+ */
+function turnPastHinge(
+    mesh: HalfEdgeMesh, face: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number,
+    n: Vector3, tol: number, carver?: () => CarverOrLoading,
+): Face[] {
+    const dir = axis.direction.clone().normalize();
+    const hinge = hingeEdge(mesh, face, axis.origin, dir, tol)!;
+    const t = new Vector3().crossVectors(n, dir).normalize().multiplyScalar(hingeSide(hinge, n, dir));
+    // On a solid the exact Boolean is loaded (`pastHingeRefusal`).
+    const solid = closedShell(mesh, face);
+    const loaded = solid ? carver?.() ?? null : null;
+    const drill = loaded === 'loading' ? null : loaded;
+    if (solid && !drill) throw new HingeTurnRejection(/* internal */ 'the exact Boolean is not loaded.');
+    const { rising, sinking } = cutAlongHinge(mesh, face, axis, t, tol);
+    // The wedges a solid loses are read before anything moves.
+    const cutters = drill ? sinking.map((f) => wedgeCutter(mesh, f, axisEnds, axis, sweep, segments)) : [];
+    const made: Face[] = [];
+    for (const f of rising) made.push(...turnWhole(mesh, f, axisEnds, axis, sweep, segments, false));
+    if (!drill) {
+        for (const f of sinking) made.push(...turnWhole(mesh, f, axisEnds, axis, sweep, segments, true));
+        return made.filter((f) => mesh.faces.has(f.id));
+    }
+    for (const cutter of cutters) {
+        const why = drill.carveCutterExactly(mesh, cutter);
+        if (why) throw new HingeTurnRejection(/* internal */ `the wedge past the hinge line could not be cut out of the solid: ${why.detail}`);
+    }
+    // The Boolean rewrites the faces it cuts: every face may have changed.
+    return [...mesh.faces.values()];
+}
+
+/**
+ * {@link turnSolidFaceOnEdge} for a face all on one side of its hinge
+ * line: outward, or (`inward`, a part of a face past its hinge line on a
+ * sheet) into the side it faces away from.
+ */
+function turnWhole(mesh: HalfEdgeMesh, face: Face, axisEnds: AxisEnds, axis: Axis, sweep: number, segments: number, inward: boolean): Face[] {
     const loops = 1 + face.innerLoops.length;
-    const { kept, cap, n, corners, tol } = sweepWedge(mesh, face, axisEnds, axis, sweep, segments);
+    const { kept, cap, n, corners, tol } = sweepWedge(mesh, face, axisEnds, axis, sweep, segments, inward);
     cutRimUnder(mesh, face, kept, n, corners[0], tol);
     // Every edge of the face's loops with a face across, after the cuts,
     // is welded. An edge with none (the face's side of a sheet's border)
