@@ -22,7 +22,7 @@ import { readStepBodies } from '../stepBodies';
 import type { Vec3 } from '../ImportIR';
 import { nurbsCurvePoint } from '../importNurbs';
 import { StepTestFile } from './stepReader.testFile.testutil';
-import { withoutEmptyEnds } from './stepGeometry';
+import { withoutEmptyEnds, withoutEmptySides } from './stepGeometry';
 import { RevolvedSurface, sphereAroundPoint, sphereOffThroughPoles } from './stepSurface';
 
 beforeAll(async () => { await loadMassProperties(); }, 60_000);
@@ -189,5 +189,28 @@ describe('withoutEmptyEnds', () => {
     it('leaves a clamped curve as it is', () => {
         const c = curve([0, 0, 0, 0, 1, 1, 1, 1], 4);
         expect(withoutEmptyEnds(c)).toBe(c);
+    });
+});
+
+describe('withoutEmptySides', () => {
+    /** A net whose point (i, j) is `[i, j, 0]`, weight `1 + i + 10j`. */
+    const net = (degreeU: number, knotsU: number[], degreeV: number, knotsV: number[]) => {
+        const countU = knotsU.length - degreeU - 1, countV = knotsV.length - degreeV - 1;
+        const at = Array.from({ length: countU * countV }, (_, k) => [Math.floor(k / countV), k % countV]);
+        return { degreeU, degreeV, countU, countV, knotsU, knotsV, controls: at.map(([i, j]) => [i, j, 0] as [number, number, number]), weights: at.map(([i, j]) => 1 + i + 10 * j) };
+    };
+
+    it('drops the rows and columns of an end knot written too many times (ABC 0007 00072779)', () => {
+        const s = withoutEmptySides(net(3, [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], 1, [0, 0, 1, 2, 2, 2]));
+        expect([s.countU, s.countV]).toEqual([4, 3]);
+        expect(s.knotsU).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+        expect(s.knotsV).toEqual([0, 0, 1, 2, 2]);
+        expect(s.controls).toEqual([3, 4, 5, 6].flatMap((i) => [0, 1, 2].map((j) => [i, j, 0])));
+        expect(s.weights).toEqual(s.controls.map(([i, j]) => 1 + i + 10 * j));
+    });
+
+    it('leaves a surface with clamped ends as it is', () => {
+        const s = net(1, [0, 0, 1, 1], 1, [0, 0, 1, 1]);
+        expect(withoutEmptySides(s)).toBe(s);
     });
 });

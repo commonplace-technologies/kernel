@@ -139,6 +139,12 @@ export class RevolvedSurface {
         return this.meridian.kind === 'circle' && this.meridian.rc > 0;
     }
 
+    /** How far `p` is from the surface. */
+    distanceTo(p: Vec3): number {
+        const { rho } = this.local(p), z = vec.dot(vec.sub(p, this.frame.o), this.frame.z), md = this.meridian;
+        return md.kind === 'line' ? Math.abs(rho - md.r0 - md.slope * z) / hypot2(1, md.slope) : Math.abs(hypot2(rho - md.rc, z) - md.a);
+    }
+
     /** The radius at which `m` moves a point: for the turn's tolerance. */
     get meridianScale(): number {
         return this.meridian.kind === 'line' ? hypot2(1, this.meridian.slope) : this.meridian.a;

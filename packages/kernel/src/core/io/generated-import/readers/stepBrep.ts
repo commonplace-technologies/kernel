@@ -60,9 +60,9 @@ import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRin
 import { cutHoledTorus } from './stepHoledTorus'; import { wholeSphereFace } from './stepWholeSphere';
 import { area2, flatOuterLoop } from './stepFlatLoops';
 import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
-import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface';
-import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, straight, trimSteps, wrapInto } from './stepTrimChains';
-import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles, sphereOffThroughPoles } from './stepSurface';
+import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface'; import { bendTurn, revolutionNet } from './stepRevolution';
+import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, spanPoints, straight, trimSteps, wrapInto } from './stepTrimChains';
+import { arcAngle, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles, sphereOffThroughPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { TOLERANCE_CAP_REL } from '../../../math/tolerances/halfEdge';
 import { tallyCylinderCone } from './stepCylinderCensus'; import { analyticOf, railsOf } from './stepTrimmedRail'; import { developableRailsOf } from './stepDevelopableRail';
@@ -161,6 +161,7 @@ export class StepBrep {
     private edgeOn = 0;
     /** How far the edges of curved faces lie off their surfaces, at most ({@link measureOffSurface}). */
     private offTol = 0;
+    private readonly sideTrims = new Map<ShellFaceInput['loops'], TrimChain[][]>();
     planar = 0;
     curvedFaces = 0;
     /** Of the curved faces, those that came in as the kernel's own ruled faces (ADR-131 D4). */
@@ -255,7 +256,7 @@ export class StepBrep {
             curve = { domain: [0, 1], pointAt: (t) => vec.add(pa, vec.mul(vec.sub(pb, pa), t)), isLinear: () => true };
         } else if (CONIC_EDGE_TYPES.includes(basis.type)) {
             // A conic (or a line or circle offset in its plane), exactly, from `a` to `b` (ADR-131 D4, S5).
-            const run = conicEdge(this.g, basis, pa, pb, a === b, sameSense, this.tol, (d) => this.onCurve(basis.type, d));
+            const run = conicEdge(this.g, basis, pa, pb, a === b, sameSense, (d) => this.onCurve(basis.type, d));
             curve = run ? this.curveOf(run.nurbs) : { domain: [0, 1], pointAt: (t) => vec.add(pa, vec.mul(vec.sub(pb, pa), t)), isLinear: () => true };
             // A circle or an ellipse is also kept as an arc: a ruled face's rail, or between flat faces. A whole one is
             // held turning positively, the same points in the same order: the shell builder stores that walk (`BrepShellBuilder`).
@@ -342,14 +343,14 @@ export class StepBrep {
      * B-spline (or polyline) as its exact NURBS form, and the map from its
      * own parameters to the form's; `null` for another surface. An
      * extrusion's form spans the heights the face's loops reach (it has no
-     * bound of its own); a revolution's is a whole turn.
+     * bound of its own); a revolution's is a whole turn, or a bend's own arc.
      */
-    private sweptSurface(e: StepEntity, bounds: StepEntity[], depth = 0): { raw: ImportNurbsSurface; form?: FormMap } | null {
+    private sweptSurface(e: StepEntity, bounds: StepEntity[], sense: boolean, depth = 0): { raw: ImportNurbsSurface; form?: FormMap } | null {
         if (e.type === 'OFFSET_SURFACE') {
             // Its base's own form (a B-spline, a sweep or an offset, nested no deeper than a writer's), offset along the base's normal: fitted on its (u, v).
             const baseEntity = offsetBase(this.g, e, depth);
             const spline = this.g.splineSurface(baseEntity);
-            const base: { raw: ImportNurbsSurface; form?: FormMap } | null = this.sweptSurface(baseEntity, bounds, depth + 1) ?? (spline ? { raw: spline } : null);
+            const base: { raw: ImportNurbsSurface; form?: FormMap } | null = this.sweptSurface(baseEntity, bounds, sense, depth + 1) ?? (spline ? { raw: spline } : null);
             if (!base) throw new StepUnsupported(e.type, sentences(say('step-why.of-a', { entity: baseEntity.parts ? 'B_SPLINE_SURFACE' : baseEntity.type })));
             const tol = STEP_OFFSET_FIT_REL * netSize(base.raw), aim = baseEntity.type === 'SURFACE_OF_LINEAR_EXTRUSION' ? STEP_OFFSET_AIM_REL * netSize(base.raw) : tol;
             const { surface, error } = keptOffsetNurbs(this.g, e.id, base.raw, this.g.num(e.args[2]) * this.g.scale, tol, aim);
@@ -386,25 +387,18 @@ export class StepBrep {
         const ax = this.g.entity(e.args[2], 'AXIS1_PLACEMENT');
         const o = this.g.point(ax.args[1]);
         const z: Vec3 = ax.args[2]?.k === 'ref' ? this.g.direction(ax.args[2]) : [0, 0, 1];
-        const arc = arcOf(0, TWO_PI), net = arcNet(arc);
-        const controls: Vec3[] = [], weights: number[] = [];
-        for (let i = 0; i < net.pts.length; i++) {
-            const [cx, cy] = net.pts[i];
-            for (let j = 0; j < n; j++) {
-                const d = vec.sub(c.controls[j], o), h = vec.dot(d, z);
-                const r = vec.sub(d, vec.mul(z, h));
-                controls.push(vec.add(vec.add(vec.add(o, vec.mul(z, h)), vec.mul(r, cx)), vec.mul(vec.cross(z, r), cy)));
-                weights.push(net.weights[i] * c.weights[j]);
-            }
-        }
-        const k = this.radiansPer;
-        const [d0, d1] = nurbsCurveDomain(c);
+        // A pipe bend with no pcurve takes the arc its two end rings bound: a whole turn would be closed both ways.
+        const runs = bounds.filter((b) => this.g.entity(b.args[1], 'loop').type === 'EDGE_LOOP').map((b) => this.loop(b));
+        const given = runs.flat().some((t) => { const src = this.edgeSource[t.edge]; return !!src && this.pcurves(src.entity, [e.id]).length > 0; });
+        const bend = given ? null : bendTurn(c, o, z, runs.map((l) => this.loopPoints(l)), sense);
+        const pad = bend ? Math.min((bend[1] - bend[0]) * EXTENT_PAD, (TWO_PI - (bend[1] - bend[0])) / 4) : 0;
+        const arc = bend ? arcOf(bend[0] - pad, bend[1] - bend[0] + 2 * pad) : arcOf(0, TWO_PI), k = this.radiansPer;
         return {
-            raw: { degreeU: 2, degreeV: c.degree, countU: net.pts.length, countV: n, controls, weights, knotsU: net.knots, knotsV: [...c.knots] },
+            raw: revolutionNet(c, o, z, arc),
             form: {
                 to: (x) => [arcParam(arc, x[0] * k), x[1]],
                 from: (x) => [arcAngle(arc, x[0]) / k, x[1]],
-                domain: [0, TWO_PI / k, d0, d1],
+                domain: [arc.a0 / k, (arc.a0 + arc.span) / k, ...nurbsCurveDomain(c)],
             },
         };
     }
@@ -458,7 +452,7 @@ export class StepBrep {
         let revolved = surface.type === 'PLANE' ? null : revolvedSurface(this.g, surface, this.radiansPer);
         // A B-spline surface (S3), bare or as a RECTANGULAR_TRIMMED_SURFACE of one (the face's loops bound it).
         const basis = surface.type === 'RECTANGULAR_TRIMMED_SURFACE' ? this.g.entity(surface.args[1], 'surface') : surface;
-        const swept = revolved ? null : this.sweptSurface(basis, bounds);
+        const swept = revolved ? null : this.sweptSurface(basis, bounds, bool(f.args[3]));
         const raw = revolved ? null : swept?.raw ?? this.g.splineSurface(basis);
         const splineType = basis.parts ? 'B_SPLINE_SURFACE' : basis.type;
         // A cone's point or a sphere's cap: its rim's loop, and its apex or pole as a VERTEX_LOOP or not given at all.
@@ -705,10 +699,10 @@ export class StepBrep {
     private measureOffSurface(): void {
         const cap = this.capTol();
         for (const { face } of this.curved) {
-            const s = face.surface, md = s.meridian;
-            for (const l of face.loops) for (const run of l.samples) for (const q of run) {
-                const { rho } = s.local(q.p), z = vec.dot(vec.sub(q.p, s.frame.o), s.frame.z);
-                const d = md.kind === 'line' ? Math.abs(rho - md.r0 - md.slope * z) / Math.hypot(1, md.slope) : Math.abs(Math.hypot(rho - md.rc, z) - md.a); // eslint-disable-line no-restricted-syntax -- file at its size entry; hypot2/hypot3 once it is split
+            const s = face.surface;
+            // A B-spline edge between its knots too, where it can stray farther than at the samples (ABC 00065144).
+            for (const l of face.loops) for (const p of [...l.samples.flat().map((q) => q.p), ...l.trims.flatMap((t) => (t.edge < 0 ? [] : spanPoints(this.edges[t.edge])))]) {
+                const d = s.distanceTo(p);
                 if (d > cap) throw new StepUnsupported(s.type, sentences(say('step-why.edge-off-surface', { distance: d })));
                 this.offTol = Math.max(this.offTol, d);
             }
@@ -777,11 +771,13 @@ export class StepBrep {
             Object.assign(this.faces[index], { reversed: f.reversed, ...(f !== face ? { swapped: true } : {}) }, this.splineInput(f, fitTol), rails ? { rails } : {});
         });
         for (const [index, source] of this.sourceAt) this.faces[index].source = source;
-        const stopped: { face?: number } = {};
-        const assembled = assembleShell({
+        const stopped: { face?: number } = {}, assemble = () => assembleShell({
             faces: this.faces, edges: this.edges, edgeEnds: this.edgeEnds, vertices: this.vertices,
             tol: this.shellTol(), fitTol, exactFlatEdges: true, stopped,
         });
+        // A face over its whole surface that its neighbors' cuts leave unfitted (ABC 0007 00075507) is taken by its trims.
+        const trimmed = (f: ShellFaceInput) => !f.trimChains && !!(f.trimChains = this.sideTrims.get(f.loops)); let assembled = assemble();
+        while (!assembled && stopped.face !== undefined && trimmed(this.faces[stopped.face])) assembled = assemble();
         if (!assembled) {
             const err = new StepUnsupported('shell', sentences(say('step-why.faces-not-one-shell')));
             if (stopped.face !== undefined) err.face = this.refAt.get(stopped.face);
@@ -1303,6 +1299,7 @@ export class StepBrep {
             chains.push(cs);
         });
         const out: Partial<ShellFaceInput> = { loops: outLoops, nurbs, closedU, closedV, at };
+        this.sideTrims.set(outLoops, chains);
         return natural && !poles ? out : { ...out, trimChains: chains };
     }
 
@@ -1326,11 +1323,13 @@ export class StepBrep {
         const cv = nurbs.countV, cu = nurbs.countU;
         const ctl = (i: number, j: number) => nurbs.controls[i * cv + j];
         const all = (n: number, f: (k: number) => boolean) => { for (let k = 0; k < n; k++) if (!f(k)) return false; return true; };
-        const closedU = all(cv, (j) => dist(ctl(0, j), ctl(cu - 1, j)) <= near);
-        const closedV = all(cu, (i) => dist(ctl(i, 0), ctl(i, cv - 1)) <= near);
+        // A strip nowhere wider than that (ABC 0007 00079561: 5 µm across) is neither closed across nor a pole at its ends.
+        const thinU = all(cv, (j) => all(cu, (i) => dist(ctl(0, j), ctl(i, j)) <= near)), thinV = all(cu, (i) => all(cv, (j) => dist(ctl(i, 0), ctl(i, j)) <= near));
+        const closedU = !thinU && all(cv, (j) => dist(ctl(0, j), ctl(cu - 1, j)) <= near);
+        const closedV = !thinV && all(cu, (i) => dist(ctl(i, 0), ctl(i, cv - 1)) <= near);
         // A side that is one point: on a v-side (j fixed) the kernel holds it as a pole, its row one point exactly.
-        if ([0, cu - 1].some((i) => all(cv, (j) => dist(ctl(i, j), ctl(i, 0)) <= near))) throw new StepUnsupported(type, sentences(say('step-why.pole-u-side')));
-        const poleV: boolean[] = [0, cv - 1].map((j) => all(cu, (i) => dist(ctl(i, j), ctl(0, j)) <= near));
+        if (!thinV && [0, cu - 1].some((i) => all(cv, (j) => dist(ctl(i, j), ctl(i, 0)) <= near))) throw new StepUnsupported(type, sentences(say('step-why.pole-u-side')));
+        const poleV: boolean[] = [0, cv - 1].map((j) => !thinU && all(cu, (i) => dist(ctl(i, j), ctl(0, j)) <= near));
         [0, cv - 1].forEach((j, k) => { if (poleV[k]) for (let i = 1; i < cu; i++) nurbs.controls[i * cv + j] = ctl(0, j); });
         const at = (u: number, v: number) => nurbsSurfacePoint(nurbs, u, v);
         if (face.whole) {
@@ -1421,6 +1420,7 @@ export class StepBrep {
         }
         if (!outLoops.some((l) => l.outer)) outLoops[areas.indexOf(Math.max(...areas))].outer = true;
         const out: Partial<ShellFaceInput> = { loops: outLoops, nurbs, closedU, closedV, at };
+        this.sideTrims.set(outLoops, chains);
         return natural && !poles ? out : { ...out, trimChains: chains };
     }
 

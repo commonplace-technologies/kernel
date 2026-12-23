@@ -52,6 +52,21 @@ export function joinTrims(given: readonly TrimChain[], afterPole: readonly boole
     return cut;
 }
 
+/**
+ * Whether a closed loop of trims crosses itself in `(u, v)`, read at 16
+ * points a piece.
+ * @internal
+ */
+export function chainCrosses(loop: TrimChain): boolean {
+    const p = loop.flatMap((z) => Array.from({ length: 16 }, (_, i) => bezierPoint(z, i / 16)));
+    const n = p.length, side = (a: Vec3, b: Vec3, c: Vec3) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    for (let i = 0; i + 2 < n; i++) for (let j = i + 2; j < n - (i ? 0 : 1); j++) {
+        const a = p[i], b = p[i + 1], c = p[j], d = p[(j + 1) % n];
+        if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+    }
+    return false;
+}
+
 /** The probes a trimmed face is checked by, at most this many. */
 const MAX_PROBES = 16;
 
