@@ -879,15 +879,9 @@ function curvePlane(he: HalfEdge): { c: Vector3; n: Vector3 } | null {
  * meets `plane`; `p`'s own `v` when it does not meet it inside the patch.
  */
 function rulingMeetsPlane(frame: RailFrame, p: UvPoint, plane: { c: Vector3; n: Vector3 }): number {
-    const A = frame.at(p[0], 0), B = frame.at(p[0], 1);
-    const D = new Vector3().subVectors(B, A);
+    const A = frame.at(p[0], 0), D = new Vector3().subVectors(frame.at(p[0], 1), A);
     const den = plane.n.dot(D);
-    // Only a ruling parallel to the plane to the angular resolution has no
-    // crossing to read. One merely near parallel (a twisted wall whose
-    // bottom edge lies a hair off the plane) still meets it once, and the
-    // range check below keeps only a crossing inside the patch; the chord's
-    // own `v` there is off the curve, by up to the wall's twist across the
-    // span (fuzz hunt bucket d51db0e2ea).
+    // Near parallel still meets the plane: chord `v` is off the curve (bucket d51db0e2ea).
     if (!(Math.abs(den) > ANGULAR_RESOLUTION * D.length())) return p[1];
     const v = plane.n.dot(new Vector3().subVectors(plane.c, A)) / den;
     return v >= -UV_EPS && v <= 1 + UV_EPS ? Math.min(1, Math.max(0, v)) : p[1];
