@@ -59,6 +59,7 @@ export function saveModel(model: Model): MeshDocument {
         version: randomUuid(),
         // Only a whole record: an edit that kept none leaves `since` out.
         ...(base !== null && since && !since.untracked ? { since: sinceOf(base, since.became, history.editsSince()) } : {}),
+        ...(history.mergedAtBase() ? { merged: history.mergedAtBase()! } : {}),
     };
 }
 
@@ -86,8 +87,11 @@ export function loadModel(document: unknown, options?: MeshLoadOptions): {
     if (typeof d.version === 'string' && d.version.length > 0) {
         const since = d.since && typeof d.since === 'object' && typeof d.since.version === 'string' ? d.since : null;
         const became = since ? parseBecame(since.became) : null;
-        if (since && became) historyOf(loaded.mesh).continueSince(since.version, became, parseEdits(since.edits));
-        else historyOf(loaded.mesh).continueSince(d.version, null);
+        const history = historyOf(loaded.mesh);
+        if (since && became) history.continueSince(since.version, became, parseEdits(since.edits));
+        else history.continueSince(d.version, null);
+        // A merge's record goes on with the saves that read from its `ours`.
+        if (since && became && d.merged && typeof d.merged === 'object' && d.merged.ours === since.version) history.setMergedAtBase(d.merged);
     }
     return { ok: true, model: modelOf(loaded.mesh) };
 }

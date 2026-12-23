@@ -49,6 +49,7 @@ export const EXEMPTIONS = [
     { rules: ['H4'], owners: ['TriangleLike'], reason: 'The structural twin of three.js Triangle, read beside the ./math port.' },
     { rules: ['H5'], owners: ['StockForm'], reason: 'The material-library file format keeps its field names, as the *JSON model format does.' },
     { rules: ['C10', 'H5'], names: ['(develop)', '(checkFlatFold)', '(viewDrawing)', '(develop): none', '(checkFlatFold): none', '(viewDrawing): none'], reason: 'Model | HalfEdgeMesh: a host may still pass the mesh where it now passes the model, until the removal release takes the mesh out (plan: the model behind a handle, M8).' },
+    { rules: ['C7'], names: ['reconcile (4)'], reason: 'A three-way merge reads three copies (base, ours, theirs) by nature; the fourth is its options. The sentence reconcile(base, ours, theirs) was kept by the 12-23 word review.' },
     { rules: ['H5'], owners: ['ToolContent'], reason: 'kernel-mcp ToolContent is fixed by the Model Context Protocol, which names its discriminant type.' },
 ];
 

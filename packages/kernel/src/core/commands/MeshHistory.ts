@@ -13,7 +13,7 @@ import { compareShadowCheckpoints } from './KernelCheckpoint';
 import { carryMeshPostconditionStates, isMeshPostconditionQuiet, refreshMeshPostconditionBaseline, reportMeshPostconditionRefusal } from './MeshPostconditionGate';
 import { beginMeshStep, finishMeshStep, gateMeshStep } from './MeshStep';
 import type { VerbBecame } from '../verbs/VerbBecame';
-import type { MeshEdit } from '../half-edge/MeshDocument';
+import type { MeshEdit, MeshMerged } from '../half-edge/MeshDocument';
 import { BecameChain } from '../verbs/BecameSince';
 
 /**
@@ -71,6 +71,8 @@ export class MeshHistory implements CommandExecutor {
     private baseDepth = 0;
     /** The saved version the base stands for, when it stands for one. */
     private baseVersion: string | null = null;
+    /** How the base was made, when a merge made it: saved with every save read from it. */
+    private baseMerged: MeshMerged | null = null;
     /** Steps kept for undo; the oldest is dropped past it (the app's command manager keeps 50). */
     readonly maxStackSize: number;
 
@@ -244,11 +246,26 @@ export class MeshHistory implements CommandExecutor {
     }
 
     /**
+     * The merge that made the model at its base (set after
+     * {@link continueSince}), or `null`.
+     * @internal
+     */
+    mergedAtBase(): MeshMerged | null {
+        return this.baseMerged;
+    }
+
+    /** @internal */
+    setMergedAtBase(merged: MeshMerged | null): void {
+        this.baseMerged = merged;
+    }
+
+    /**
      * Make the model as it stands the base {@link becameSince} reads from.
      * @internal
      */
     markBecameBase(): void {
         this.baseVersion = null;
+        this.baseMerged = null;
         this.dropped = new BecameChain();
         this.droppedUntracked = false;
         this.droppedEdits = [];
