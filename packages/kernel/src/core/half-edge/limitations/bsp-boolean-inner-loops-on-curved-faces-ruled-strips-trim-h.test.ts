@@ -9,6 +9,7 @@ import { tessellateMeshForBsp } from '../../bsp/TessellationGateway';
 import { emptyRefitReport, loadExactBooleanEngine, meshDifference, meshIntersection } from '../../bsp/MeshBoolean';
 import { momentSignedVolume } from '../ShellVolume';
 import { exactBoolean } from '../../bsp/ExactBoolean';
+import { withOperandWeld } from '../../bsp/BooleanScale';
 import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
 import { loadHostPatchImpl } from '../HostPatchCore';
 import { buildMonogonSolid } from '../DevelopedArcTrim.testutil';
@@ -312,7 +313,63 @@ describe('regression: holed curved faces — ruled strips trim, residual sub-cas
         expect(mesh.faces.get(sideFace.id)!.innerLoops.length).toBe(8);
     }, 240_000);
 
-    it('through the exact engine (ADR-118 slice 4): it refuses the wrapped band at the sew, and the soup\'s faceted answer is refused too', async () => {
+    /**
+     * The wrapped band as the app draws it: eight windows on the wall of a
+     * solid cylinder, each edge a `surface-trim` on the wall and each pane
+     * a `host-patch` (`addWindowOnWall`), so every window edge lies on the
+     * wall. `buildWrappedCylinder`'s windows are joined by straight chords
+     * up to 0.34 off the wall, which no drawing gesture makes.
+     */
+    function buildDrawnWrappedCylinder(n = 8): HalfEdgeMesh {
+        const { mesh, wall } = buildMonogonSolid({ radius: 5, height: 8 });
+        const gap = 0.02 / (2 * Math.PI);
+        for (let i = 0; i < n; i++) addWindowOnWall({ mesh, host: mesh.faces.get(wall.id)! }, { u0: i / 8 + gap, u1: (i + 1) / 8 - gap, v0: 3 / 8, v1: 5 / 8 });
+        expect(validateMesh(mesh)).toEqual([]);
+        return mesh;
+    }
+
+    // ∫ √(R² − x²) dx = (x √(R² − x²) + R² asin(x / R)) / 2, for R = 5.
+    const F = (x: number) => (x * Math.sqrt(25 - x * x) + 25 * Math.asin(x / 5)) / 2;
+    it.each([
+        // The box [3, 7] × [-1, 1] × [2, 6] takes the part of the disc with x ≥ 3 and |y| ≤ 1, 4 high.
+        ['a box through a window and the wall beside it', [3, -1, 2], [7, 1, 6], 4 * (2 * (Math.sqrt(24) - 3) + 2 * (F(5) - F(Math.sqrt(24))))],
+    ] as const)('CLOSED 2026-12-22 (drawn windows): the exact engine cuts %s on the wrapped band, its windows drawn as the app draws them', async (_, lo, hi, taken) => {
+        await Promise.all([loadDevelopedArcEvaluator(), loadHostPatchImpl(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadExactBooleanEngine()]);
+        const mesh = buildDrawnWrappedCylinder();
+        const cutter = new HalfEdgeMesh();
+        addCuboidShell(cutter, { min: new Vector3(...lo), max: new Vector3(...hi) });
+        const result = meshDifference(mesh, cutter, { refitCurvedFaces: true, exactFirst: true });
+        if (!result.ok) throw new Error(result.detail);
+        expect(result.engine?.used).toBe('exact');
+        expect(validateMesh(result.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(Math.abs(momentSignedVolume(result.mesh) - (Math.PI * 25 * 8 - taken)) / taken).toBeLessThan(1e-6);
+    }, 240_000);
+
+    // LIVE (found 2026-12-23 with the drawn model, (#635)): a
+    // cutter whose top and bottom lie within the windows' height, so its
+    // faces cross the panes, is refused by the exact engine. Each case
+    // flips to `it` when it is cut exactly.
+    it.fails.each([
+        // Through two windows and the wall between them: `imprint:invalid`, a pane's edge left a `surface-trim` on another piece of the wall.
+        ['a bar through two windows and the wall between them', 8, [-7, -0.5, 3.5], [7, 0.5, 4.5]],
+        ['a box into one window and the wall beside it', 8, [3, -1, 3.5], [7, 1, 4.5]],
+        // Off the axis, through windows on both sides: `sew:unbalanced-seam`.
+        ['a bar off the axis through windows on both sides', 8, [-7, 2, 3.5], [7, 3, 4.5]],
+        // One window: `classify:seams-do-not-divide`.
+        ['a bar through one window and the wall opposite', 1, [-7, -0.5, 3.5], [7, 0.5, 4.5]],
+    ] as const)('LIVE: the exact engine cuts %s, the windows drawn as the app draws them', async (_, n, lo, hi) => {
+        await Promise.all([loadDevelopedArcEvaluator(), loadHostPatchImpl(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadExactBooleanEngine()]);
+        const mesh = buildDrawnWrappedCylinder(n);
+        const cutter = new HalfEdgeMesh();
+        addCuboidShell(cutter, { min: new Vector3(...lo), max: new Vector3(...hi) });
+        const r = withOperandWeld([mesh, cutter], () => exactBoolean(mesh, cutter, 'difference'));
+        expect(r.kind === 'refused' ? `${r.stage}:${r.reason}` : r.kind).toBe('exact');
+    }, 240_000);
+
+    it('BAD INPUT: window edges built as straight chords off the wall — the exact engine refuses, and so does the Boolean', async () => {
+        // Hand-built, not drawn: each window edge is a straight line up to
+        // 0.34 off the wall it bounds, so the cut on the wall and the cut on
+        // the pane end apart and the imprinted cutter keeps a wire.
         await Promise.all([loadDevelopedArcEvaluator(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadExactBooleanEngine()]);
         const { mesh: wrappedCyl } = buildWrappedCylinder();
         const cutter = new HalfEdgeMesh();
@@ -320,10 +377,6 @@ describe('regression: holed curved faces — ruled strips trim, residual sub-cas
             min: new Vector3(3, -1, 2),
             max: new Vector3(7, 1, 6),
         });
-        // The exact engine refuses it (the imprinted cutter is left with a
-        // wire, so its seams do not divide it: a piece beside one lies
-        // inside the wrapped band and its region's sample outside; before
-        // that check, the sew found it could not turn the cutter inside out).
         const exact = exactBoolean(wrappedCyl, cutter, 'difference');
         expect(exact.kind === 'refused' && `${exact.stage}:${exact.reason}`).toBe('classify:seams-do-not-divide');
         // The soup's answer leaves the wrapped wall faceted, so since
