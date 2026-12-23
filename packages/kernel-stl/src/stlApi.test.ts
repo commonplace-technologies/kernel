@@ -53,6 +53,7 @@ describe('readStl', () => {
         expect(volume / (Math.PI * 0.01 * 0.01 * 0.05) - 1).toBeCloseTo(0, 6);
         // Said to be fitted, and within what.
         expect(r.report.bodies).toEqual([{ bodyId: r.bodies[0].id, fitted: true, tolerance: r.tolerance }]);
+        expect(r.report.moved).toBeLessThanOrEqual(r.tolerance);
     });
 
     it('reads ASCII as binary, and spheres and tori as whole solids', async () => {

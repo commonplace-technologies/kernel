@@ -7,7 +7,10 @@
  * - **Vertices** are moved onto every surface they lie on by the
  *   Gauss–Newton method (the minimum-norm step, damped, for two surfaces
  *   or three that meet at a tangent); a vertex that does not reach them all
- *   within the tolerance stops the shell.
+ *   within the tolerance stops the shell. Where surfaces meet at a tangent
+ *   their crossing can lie far along the contact from the file's corner,
+ *   so a corner the crossing would take farther than the tolerance stays
+ *   at the point nearest it within half the tolerance of every surface.
  * - **Edges** are the curves the two surfaces meet in. The chain's points
  *   are moved onto both surfaces the same way, with the midpoint of each
  *   mesh edge, and the curve is recognized from them: a line when they are
@@ -73,7 +76,7 @@ export interface StlBrep {
     vertices: V3[];
     edges: BrepEdge[];
     shells: BrepShell[];
-    /** The farthest a mesh vertex was moved onto its surfaces. */
+    /** The farthest a mesh vertex of a shell was moved onto its surfaces. */
     moved: number;
 }
 /**
@@ -85,4 +88,15 @@ export interface StlBrep {
 export declare function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): StlBrep & {
     refused: Map<number, string>;
     shellComponent: number[];
+    shellMoved: number[];
 };
+/**
+ * Where a corner the file has at `p0` goes on its surfaces: where they meet
+ * (by {@link ontoAll}, anchored), or, when that is farther than `tol` from
+ * `p0` (two of them meet at a tangent, and their crossing runs along the
+ * contact, or three planes meet at a shallow angle), the point nearest
+ * `p0` within half the tolerance of every surface, when it is nearer.
+ * Null when the corner reaches none of them within `tol`.
+ * @internal
+ */
+export declare function placeCorner(surfs: readonly FitSurface[], p0: V3, tol: number): V3 | null;
