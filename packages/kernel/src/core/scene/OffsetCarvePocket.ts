@@ -31,7 +31,7 @@ import { snapWallsToCutterSides } from './OffsetWallSnap';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
 import * as libm from '../math/fdlibm';
-import { frustumCarveKeepsGoneFacesGone, placeOnFrustum, type SlideFrustum } from './OffsetPastEvent';
+import { frustumCarveKeepsGoneFacesGone, frustumSolid, type SlideFrustum } from './OffsetPastEvent';
 
 /**
  * A face carved past the first event of its slide beside a leaning wall:
@@ -179,9 +179,8 @@ export function carvePocketIntoSolid(
                 ? leaningWallFarCorners(host, face, start, nn, Math.sign(distance) * sweep)
                 : null;
             if (past) {
-                leaned = new HalfEdgeMesh();
-                leaned.fromJSON(sweptMesh.toJSON());
-                placeOnFrustum(past.frustum, leaned.vertices.values(), Math.sign(distance) * sweep);
+                leaned = frustumSolid(past.frustum, Math.sign(distance) * sweep);
+                if (!leaned) { past.refuse(); return false; }
             } else if (far) {
                 leaned = new HalfEdgeMesh();
                 leaned.fromJSON(sweptMesh.toJSON());

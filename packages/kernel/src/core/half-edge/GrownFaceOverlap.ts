@@ -93,11 +93,11 @@ export function laidRefusal(mesh: HalfEdgeMesh, faceId: string): { code: string;
  * straight-edged faces of solids whose faces are all flat and
  * straight-edged only (the composer would facet a curved one); `false`
  * (the mesh untouched) for any other, or a composer that is not ready or
- * fails. `shape` reshapes the prism before it is fused (a face grown past
- * the first event of its slide: the frustum the slide sweeps).
+ * fails. `prismOf` builds the solid fused instead of the prism (a face
+ * grown past the first event of its slide: the frustums the slide sweeps).
  * @internal
  */
-export function fuseGrownPrism(mesh: HalfEdgeMesh, faceId: string, distance: number, shape?: (prism: HalfEdgeMesh) => void): boolean {
+export function fuseGrownPrism(mesh: HalfEdgeMesh, faceId: string, distance: number, prismOf?: () => HalfEdgeMesh | null): boolean {
     const face = mesh.faces.get(faceId);
     if (!face || !isStraightFlat(mesh, face)) return false;
     const corners = mesh.getFaceVertices(face, 'outer').map((v) => v.position.clone());
@@ -108,9 +108,9 @@ export function fuseGrownPrism(mesh: HalfEdgeMesh, faceId: string, distance: num
         // The composer re-tessellates what it composes: a curved face anywhere
         // in the shells would come back faceted (decision 2026-10-18), so fuse flat solids only.
         if (![...solid.shells.faces.values()].every((f) => isStraightFlat(solid.shells, f))) return false;
-        let prism: HalfEdgeMesh | undefined = new HalfEdgeMesh();
-        addPolygonPrismShell(prism, corners, distance);
-        shape?.(prism);
+        let prism: HalfEdgeMesh | undefined = prismOf ? prismOf() ?? undefined : new HalfEdgeMesh();
+        if (!prism) return false;
+        if (!prismOf) addPolygonPrismShell(prism, corners, distance);
         // A hole in the face goes on up through the prism: its shaft, from `distance` behind the
         // face to twice it in front (no cap shared with the prism), wound as the outline is.
         const shafts = face.innerLoops.map((start) => {

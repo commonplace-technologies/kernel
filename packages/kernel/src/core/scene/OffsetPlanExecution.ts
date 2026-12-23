@@ -39,7 +39,7 @@ import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
-import { frustumCarveKeepsGoneFacesGone, placeOnFrustum, slideFrustum } from './OffsetPastEvent';
+import { frustumCarveKeepsGoneFacesGone, frustumSolid, growFrustum, slideFrustum } from './OffsetPastEvent';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
 import { say, sentences } from '../messages/say';
@@ -400,16 +400,16 @@ export function executeOffsetPlan(
                 const base = mesh.getFaceVertices(target, 'outer')[0]?.position.clone();
                 // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps (`OffsetPastEvent`).
                 const frustum = past.event?.frustum, atStart = frustum ? joined ?? mesh.toJSON() : null;
-                const shape = frustum ? (m: HalfEdgeMesh) => placeOnFrustum(frustum, m.vertices.values(), plan.distance) : undefined;
+                const shape = frustum ? () => frustumSolid(frustum, plan.distance) : undefined;
                 const grew = (r: FaceOffsetExecution, declined = false): FaceOffsetExecution => {
                     if (!r.committed || !frustum || (!declined && frustumCarveKeepsGoneFacesGone(frustum, mesh))) return r;
                     mesh.fromJSON(atStart!);
                     past.event!.refuse();
                     return { committed: false, validated: false };
                 };
-                const top = mesh.extrudeFace(target, extrudeDistanceAlongOutward(mesh, target, plan.distance), made);
+                if (frustum && !growFrustum(mesh, target, frustum)) return grew({ committed: true, validated: false }, true);
+                const top = frustum ? [] : mesh.extrudeFace(target, extrudeDistanceAlongOutward(mesh, target, plan.distance), made);
                 if (sheared) shearVertices(top, shear);
-                if (frustum) placeOnFrustum(frustum, top, plan.distance);
                 const laid = grownFaceLaidOnFace(mesh, before);
                 if (laid) {
                     // Laid on its neighbor only as rule 20 or a curved-rail wall reads it: where the fuse
