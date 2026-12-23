@@ -40,12 +40,18 @@ const K_MAX = 0.5;
 
 /**
  * The K-factor DIN 6935 gives for inside radius `radius` and thickness
- * `thickness`, clamped to `[0, ½]`; `½` for a sharp bend (`radius = 0`)
- * and at `radius ≥ 5·thickness`.
+ * `thickness`: `K = k/2`, `k = 0.65 + ½·log₁₀(r/t)`, clamped to
+ * `[0, ½]` (`0` puts the neutral layer on the inside skin, the least the
+ * standard allows), and `½` at `radius ≥ 5·thickness`.
+ *
+ * Continuous in `radius`: below `r/t ≈ 0.05` the formula is under 0 and
+ * clamps there, so a sharp bend (`radius = 0`) takes that limit, `0`, and
+ * keeps the inside skin's length. A host that means a sharp fold whose
+ * middle keeps its length (scored board) passes `kFactor: 0.5` itself.
  * @internal
  */
 export function dinKFactor(radius: number, thickness: number): number {
-    if (radius <= 0) return K_MAX;
+    if (radius <= 0) return 0;
     const ratio = radius / thickness;
     if (ratio >= DIN_RADIUS_RATIO_LIMIT) return K_MAX;
     const k = 0.5 * (DIN_K_INTERCEPT + DIN_K_SLOPE * libm.log10(ratio));

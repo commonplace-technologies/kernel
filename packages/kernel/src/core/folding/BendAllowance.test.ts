@@ -39,15 +39,31 @@ describe('BendAllowance (ADR-135 D4)', () => {
         }
     });
 
-    it('DIN 6935 K-factor: 0.325 at r = t, ½ at r ≥ 5t and at r = 0, clamped to [0, ½]', () => {
+    it('DIN 6935 K-factor: 0.325 at r = t, ½ at r ≥ 5t, 0 at r = 0, clamped to [0, ½]', () => {
         expect(dinKFactor(2, 2)).toBeCloseTo(0.325, 12);
         expect(dinKFactor(10, 2)).toBe(0.5);
         expect(dinKFactor(40, 2)).toBe(0.5);
-        expect(dinKFactor(0, 2)).toBe(0.5);
+        expect(dinKFactor(0, 2)).toBe(0);
         expect(dinKFactor(0.01, 2)).toBe(0);
         const k = dinKFactor(1, 2);
         expect(k).toBeGreaterThan(0);
         expect(k).toBeLessThan(0.325);
+    });
+
+    // A sharp bend is the limit of a small radius, not a jump: at t = 2,
+    // r = 0 once gave K = ½ (BA 1.57) beside r = 0.001 at K = 0 (BA 0.002).
+    it('DIN 6935 K-factor is continuous in the radius, at r → 0 and at r = 5t', () => {
+        const t = 2;
+        const theta = 90 * DEG;
+        const ba = (r: number) => bendAllowance(theta, r, t, dinKFactor(r, t));
+        expect(Math.abs(ba(0.001) - ba(0))).toBeLessThan(0.002);
+        expect(Math.abs(dinKFactor(5 * t - 1e-9, t) - dinKFactor(5 * t, t))).toBeLessThan(1e-3);
+        let last = -1;
+        for (let r = 0; r <= 6 * t; r += t / 64) {
+            const k = dinKFactor(r, t);
+            expect(k).toBeGreaterThanOrEqual(last);
+            last = k;
+        }
     });
 
     it('an L bracket drawn as outside faces, 50 + 30, 2 mm, r = 2, DIN K: flat = 80 − BD(t)', () => {

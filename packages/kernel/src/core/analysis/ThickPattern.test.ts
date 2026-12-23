@@ -54,7 +54,7 @@ function folds(pieces: readonly PatternPiece[]) {
 describe('thickenPattern (ADR-135 D4, reading 2)', () => {
     it('a 10 box of 1 mm board, faces its outside: each fold loses BD(t), and every fold still meets its mate', () => {
         const pattern = unfoldFaces(box(10));
-        const thick = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 0 });
+        const thick = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 0, kFactor: 0.5 });
         expect(thick.ok).toBe(true);
         if (!thick.ok) return;
         // A convex box: every fold a 90° mountain, so the faces are the outside skin (d = t).
