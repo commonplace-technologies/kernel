@@ -96,7 +96,7 @@ import {
     type Box3, type CurveEval, type QuadricOfRevolution, type SurfaceEval,
 } from './CurveSurfaceSolve';
 import { faceModel, splitStretch, toFrame, type FaceModel } from './CurveSurfaceIntersection';
-import { marchWindow } from './PlaneMarchWindow';
+import { marchLevels, marchWindow } from './PlaneMarchWindow';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type Region } from './FaceTrimRegion';
 import { projectiveSectionEllipse } from './PlaneRailSection';
@@ -901,7 +901,7 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
 
 function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
     const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region) : null, surf = window ?? region;
-    const closed = surf.closedU;
+    const closed = surf.closedU, levels = marchLevels(m.surf!, MARCH_LEVELS); // finer on a face of many pieces (`PlaneMarchWindow.ts`)
     const W = (u: number) => (closed ? surf.u0 + wrap01((u - surf.u0) / (surf.u1 - surf.u0)) * (surf.u1 - surf.u0) : u);
     const f = (u: number, v: number) => cx.n.dot(surf.point(W(u), v)) - cx.d;
     const grad = (u: number, v: number): [number, number] => { const { su, sv } = surf.partials(W(u), v); return [cx.n.dot(su), cx.n.dot(sv)]; };
@@ -937,13 +937,13 @@ function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
         return oa.every((c) => ob.some((o) => (near(c.ends[0], o.ends[0]) && near(c.ends[1], o.ends[1])) || (near(c.ends[0], o.ends[1]) && near(c.ends[1], o.ends[0]))));
     };
 
-    let prev = march(surf, f, MARCH_LEVELS[0]);
-    let prevContacts = criticalContacts(surf, f, grad, prev.F, MARCH_LEVELS[0], cx, W);
+    let prev = march(surf, f, levels[0]);
+    let prevContacts = criticalContacts(surf, f, grad, prev.F, levels[0], cx, W);
     let certified = false;
     let cur = prev, curContacts = prevContacts;
-    for (let k = 1; k < MARCH_LEVELS.length; k++) {
-        cur = march(surf, f, MARCH_LEVELS[k]);
-        curContacts = criticalContacts(surf, f, grad, cur.F, MARCH_LEVELS[k], cx, W);
+    for (let k = 1; k < levels.length; k++) {
+        cur = march(surf, f, levels[k]);
+        curContacts = criticalContacts(surf, f, grad, cur.F, levels[k], cx, W);
         if (agree(signature(prev.chains), signature(cur.chains)) && curContacts.length === prevContacts.length) {
             certified = true;
             break;
