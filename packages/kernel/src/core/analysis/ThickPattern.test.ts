@@ -52,6 +52,20 @@ function folds(pieces: readonly PatternPiece[]) {
 }
 
 describe('thickenPattern (ADR-135 D4, reading 2)', () => {
+    it('reports each fold tighter than the material\'s smallest radius, the stricter of the two, without refusing', () => {
+        const pattern = unfoldFaces(box(10));
+        const limit = { axisAlongGrain: 0.5, axisAcrossGrain: 3 };
+        const tight = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 2, minBendRadius: limit });
+        expect(tight.ok).toBe(true);
+        if (!tight.ok) return;
+        expect(tight.tightBends).toHaveLength(tight.folds.length);
+        for (const b of tight.tightBends!) expect(b).toMatchObject({ radius: 2, minBendRadius: 3 });
+        const gentle = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 3, minBendRadius: limit });
+        expect(gentle.ok && gentle.tightBends).toEqual([]);
+        const none = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 2 });
+        expect(none.ok && 'tightBends' in none).toBe(false);
+    });
+
     it('a 10 box of 1 mm board, faces its outside: each fold loses BD(t), and every fold still meets its mate', () => {
         const pattern = unfoldFaces(box(10));
         const thick = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 0, kFactor: 0.5 });

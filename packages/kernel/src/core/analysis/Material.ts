@@ -21,6 +21,14 @@ import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type Said } from '../messages/say';
 import * as libm from '../math/fdlibm';
 
+/**
+ * A K-factor: a finite fraction of the thickness from 0 to ½.
+ * @internal
+ */
+export function isKFactor(x: unknown): x is number {
+    return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 0.5;
+}
+
 type LibraryCode = 'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields' | 'not-a-library' | 'duplicate-id';
 
 /**
@@ -152,6 +160,12 @@ export interface MaterialSpec {
     readonly thickness: number;
     /** The width of material the cut removes. */
     readonly kerf: number;
+    /**
+     * Where the neutral layer lies in a bend, as a fraction of the
+     * thickness from the inside (0 to ½): the shop's own value. Absent:
+     * DIN 6935 from the bend's radius.
+     */
+    readonly kFactor?: number;
     /** Where the numbers come from. */
     readonly source?: string;
 }
@@ -263,6 +277,7 @@ export function materialFromSheetStock(s: SheetStock): MaterialSpec {
         seams: [{ type: 'butt', allowance: 0 }],
         stock: { form: 'sheet', length: s.length, width: s.width },
         thickness: s.thickness, kerf: s.kerf,
+        ...(s.kFactor !== undefined ? { kFactor: s.kFactor } : {}),
         ...(s.source !== undefined ? { source: s.source } : {}),
     };
 }
@@ -336,6 +351,7 @@ export function sheetStockFromMaterial(m: MaterialSpec):
         minBendRadius: { axisAlongGrain: m.bend.axisAlong, axisAcrossGrain: m.bend.axisAcross },
         kerf: m.kerf,
         allowedStrain: Math.min(along.tension, along.compression, across.tension, across.compression),
+        ...(m.kFactor !== undefined ? { kFactor: m.kFactor } : {}),
         ...(m.source !== undefined ? { source: m.source } : {}),
     } };
 }
@@ -455,6 +471,10 @@ export function readMaterial(value: unknown): MaterialSpec | StockFault {
     if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return fault.invalid(id, 'kerf', 'term.rule-length-or-zero');
     if (2 * o.kerf >= stock.width) return say('inconsistent-fields#kerf', { kind: 'term.material', id });
     spec.kerf = o.kerf;
+    if (o.kFactor !== undefined) {
+        if (!isKFactor(o.kFactor)) return fault.invalid(id, 'kFactor', 'term.rule-k-factor');
+        spec.kFactor = o.kFactor;
+    }
     if (o.source !== undefined) {
         if (typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');
         spec.source = o.source;

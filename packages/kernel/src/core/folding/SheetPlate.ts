@@ -50,6 +50,22 @@ export interface CreaseJoint {
 }
 
 /**
+ * The smallest radius a material bends to, about an axis along its grain
+ * and across it: the shape of `SheetStock.minBendRadius`. For a material
+ * with no grain the two are equal.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MinBendRadius {
+    /** With the bend axis along the grain. */
+    readonly axisAlongGrain: number;
+    /** With the bend axis across the grain. */
+    readonly axisAcrossGrain: number;
+}
+
+/**
  * A sheet's material (ADR-135 D1).
  * @internal
  */
@@ -64,6 +80,8 @@ export interface SheetMaterial {
     kFactor?: number;
     /** Largest fold, degrees, the hinged plates are trimmed for; default 150. */
     maxFold?: number;
+    /** The smallest radius the material bends to, about an axis along its grain and across it. */
+    minBendRadius?: MinBendRadius;
     /** Per-crease joints, by edge id. */
     creases?: ReadonlyMap<string, CreaseJoint>;
 }
@@ -89,6 +107,12 @@ export interface PlainSheetMaterial {
     readonly kFactor?: number | undefined;
     /** The largest fold, in degrees, the hinged plates are trimmed for. Default 150. */
     readonly maxFold?: number | undefined;
+    /**
+     * The smallest radius the material bends to, about an axis along its
+     * grain and across it (a sheet stock's `minBendRadius`). A bend tighter
+     * than that is reported (`tightBends`), not refused. Absent: no limit.
+     */
+    readonly minBendRadius?: MinBendRadius | undefined;
     /** Creases that join their plates differently from the sheet. */
     readonly creases?: readonly {
         /** The crease's edge (either half's id). */

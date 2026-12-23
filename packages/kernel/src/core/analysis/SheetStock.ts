@@ -32,7 +32,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { bendAt } from './CurvatureField';
 import { buildClassOf, type BuildClass } from './Buildability';
 import { goreSplit, splitToTolerance } from './StripSplit';
-import { bendRadiusAtRadians, materialFromSheetStock, refusalOf, stockFaults, strainLimitAtRadians, type MaterialSpec, type StockFault } from './Material';
+import { bendRadiusAtRadians, isKFactor, materialFromSheetStock, refusalOf, stockFaults, strainLimitAtRadians, type MaterialSpec, type StockFault } from './Material';
 import type { Refusal } from '../kernelShapes';
 import { isSaid, say } from '../messages/say';
 import * as libm from '../math/fdlibm';
@@ -78,6 +78,12 @@ export interface SheetStock {
      * face is built from strips narrow enough to be flat.
      */
     readonly allowedStrain: number;
+    /**
+     * Where the neutral layer lies in a bend, as a fraction of the
+     * thickness from the inside (0 to ½): the shop's own value for this
+     * stock. Absent: DIN 6935 from the bend's radius.
+     */
+    readonly kFactor?: number;
     /** Where the numbers come from. */
     readonly source?: string;
 }
@@ -131,6 +137,7 @@ function readSheetStock(value: unknown): SheetStock | StockFault {
     if (!(typeof o.allowedStrain === 'number' && Number.isFinite(o.allowedStrain) && o.allowedStrain >= 0 && o.allowedStrain < 1)) {
         return fault.invalid(id, 'allowedStrain', 'term.rule-strain');
     }
+    if (o.kFactor !== undefined && !isKFactor(o.kFactor)) return fault.invalid(id, 'kFactor', 'term.rule-k-factor');
     if (o.source !== undefined && typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');
     return {
         id, name: o.name,
@@ -139,6 +146,7 @@ function readSheetStock(value: unknown): SheetStock | StockFault {
         minBendRadius: { axisAlongGrain: r.axisAlongGrain as number, axisAcrossGrain: r.axisAcrossGrain as number },
         kerf: o.kerf as number,
         allowedStrain: o.allowedStrain,
+        ...(o.kFactor !== undefined ? { kFactor: o.kFactor as number } : {}),
         ...(typeof o.source === 'string' ? { source: o.source } : {}),
     };
 }

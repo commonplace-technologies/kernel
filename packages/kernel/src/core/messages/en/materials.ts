@@ -83,6 +83,7 @@ export const MATERIALS_EN = {
     'term.rule-positive-length': { message: 'a length more than 0' },
     'term.rule-length-or-zero': { message: 'a length of 0 or more' },
     'term.rule-strain': { message: 'a strain from 0 to below 1' },
+    'term.rule-k-factor': { message: 'a fraction from 0 to 0.5' },
     'term.rule-shear-angle': { message: 'an angle between 0 and 90 degrees' },
     'term.rule-strain-limit': { message: 'an object with tension and compression strains' },
     'term.rule-bend': { message: 'an object with axisAlong and axisAcross radii more than 0' },
