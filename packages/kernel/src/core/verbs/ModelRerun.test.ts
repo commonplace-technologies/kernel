@@ -2,7 +2,7 @@
 // the cases the record merge cannot keep, and the oracle that, where it
 // can, both give the same model.
 import { describe, expect, it } from 'vitest';
-import { Model, draw, loadKernel, loadModel, offset, query, saveModel } from '../../kernel/experimental';
+import { Model, draw, loadKernel, loadModel, offset, query, redo, saveModel, undo } from '../../kernel/experimental';
 import type { MeshDocument } from '../../kernel/experimental';
 import { meshOf } from '../half-edge/ModelTable';
 import { mergeSavedModels } from './ModelMerge';
@@ -91,6 +91,43 @@ describe('running your edits again on my copy', () => {
             expect(query(rerun).counts()).toEqual(query(merged).counts());
             expect(query(rerun).massProperties()!.volume).toBeCloseTo(query(merged).massProperties()!.volume, 9);
         }
+    });
+
+    describe('ids drawn between two edits do not stop them running again', () => {
+        const piece = (p: P) => Math.abs(p.z - 3) < 1e-9 && p.x > 1 - 1e-9;
+        const undone: Edit = async (m) => { await line(0.25, 3)(m); undo(m); };
+        const putBack: Edit = async (m) => { undo(m); redo(m); };
+        const otherModel: Edit = async () => { await draw.cuboid(new Model(), { base, height: 1 }); };
+        for (const [name, yourEdits] of [
+            ['an edit undone between them', both(line(1, 3), undone, push(piece, 1))],
+            ['an edit undone before the first', both(undone, line(1, 3), push(piece, 1))],
+            ['an edit undone and put back', both(line(1, 3), undone, putBack, push(piece, 1))],
+            ['another model edited between them', both(line(1, 3), otherModel, push(piece, 1))],
+        ] as [string, Edit][]) {
+            it(name, async () => {
+                const [v0, mine, yours] = await sides(line(0.5, 0), yourEdits);
+                expect(yours.since!.edits!.map((e) => e.verb)).toEqual(['draw.line', 'offset']);
+                const rerun = await rerunSavedModels(v0, mine, yours);
+                expect({ failure: rerun.failure, conflicts: rerun.conflicts }).toEqual({ failure: null, conflicts: [] });
+                expect(query(modelOf(rerun.mesh)).massProperties()!.volume).toBeCloseTo(7, 9);
+            });
+        }
+    });
+
+    it('a copy saved before edits said their first id runs again when it drew its ids in a row', async () => {
+        const [v0, mine, yours] = await sides(line(0.5, 0), both(line(1, 3), line(1.5, 3)));
+        const before = { ...yours, since: { ...yours.since!, edits: yours.since!.edits!.map(({ verb, params }) => ({ verb, params })) } };
+        const rerun = await rerunSavedModels(v0, mine, before);
+        expect(rerun.failure).toBeNull();
+        expect(query(modelOf(rerun.mesh)).counts().faceCount).toBe(9);
+    });
+
+    it('the edits as they ran say the first id each drew on the other copy', async () => {
+        const [v0, mine, yours] = await sides(line(0.5, 0), line(1, 3));
+        const rerun = await rerunSavedModels(v0, mine, yours);
+        const ids = new Set((rerun.mesh!.halfEdges as { id: string }[]).concat(rerun.mesh!.vertices as { id: string }[], rerun.mesh!.faces as { id: string }[]).map((r) => r.id));
+        expect(rerun.ran[0].firstId).not.toBe(yours.since!.edits![0].firstId);
+        expect(ids.has(rerun.ran[0].firstId!)).toBe(true);
     });
 
     it('a copy that does not record its edits cannot be run again', async () => {

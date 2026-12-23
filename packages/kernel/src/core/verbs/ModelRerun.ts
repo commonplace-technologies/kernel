@@ -14,9 +14,9 @@
  *   `mine`' `became` since `base`). One `mine` removed cannot be carried:
  *   the edit is not run.
  * - **Ids `yours` made.** `yours`' edits are first run again on `base`,
- *   drawing ids as `yours`' session drew them (its tag, from the counter
- *   it started at), until the result is `yours`' saved model record for
- *   record: then each id an edit there drew is known, and the same edit run
+ *   drawing ids as `yours`' session drew them (each edit from its
+ *   `firstId`; one saved without it, on from the edit before), until the
+ *   result is `yours`' saved model record for record: then each id an edit there drew is known, and the same edit run
  *   on `mine` draws its counterpart, in the same order.
  * - **Points.** A point that lay on a plane of `base` that `mine` moved
  *   along its normal (a face pushed) moves with it, as a line drawn on a
@@ -115,13 +115,6 @@ function loaded(doc: MeshDocument | Form): HalfEdgeMesh | null {
     return result.ok ? result.mesh : null;
 }
 
-/** Each record id drawn while `run` ran, in the order drawn (this process's counter). */
-async function drawnWhile<T>(run: () => Promise<T>): Promise<{ value: T; drawn: [number, number] }> {
-    const from = entityIdMark();
-    const value = await run();
-    return { value, drawn: [from, entityIdMark()] };
-}
-
 /** The plane moves `mine` made to `base`'s plane carriers: id → shift along the plane's normal. */
 function planeMoves(base: HalfEdgeMesh, mine: HalfEdgeMesh): { normal: Point; offset: number; shift: number }[] {
     const b = base.records.carriers, o = mine.records.carriers;
@@ -137,6 +130,11 @@ function planeMoves(base: HalfEdgeMesh, mine: HalfEdgeMesh): { normal: Point; of
         if (now.offset !== c.offset) out.push({ normal: [ax, ay, az], offset: c.offset, shift: now.offset - c.offset });
     }
     return out;
+}
+
+/** Where an edit's first id says it started drawing, or `null` when it does not say. */
+function firstIdOf(edit: MeshEdit): { tag: string; counter: number } | null {
+    return edit.firstId === undefined ? null : entityIdParts(edit.firstId);
 }
 
 /**
@@ -156,10 +154,10 @@ export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, y
     const baseForm = base.mesh as unknown as Form, yourForm = yours.mesh as unknown as Form;
     const baseIds = idsOf(baseForm);
     const yourNew = [...idsOf(yourForm)].filter((id) => !baseIds.has(id)).map((id) => ({ id, parts: entityIdParts(id) }));
-    const tags = new Set(yourNew.map((x) => x.parts?.tag ?? null));
-    const ranges: [number, number][] = [];
+    // The ids each edit drew there: a tag, and counters from … up to.
+    const ranges: { readonly tag: string; readonly from: number; readonly to: number }[] = [];
     if (edits.length > 0) {
-        if (tags.size > 1 || tags.has(null)) return fail('not-reproduced');
+        if (yourNew.some((x) => !x.parts)) return fail('not-reproduced');
         const tag = yourNew.length > 0 ? yourNew[0].parts!.tag : entityIdTag();
         const lowest = yourNew.length > 0 ? Math.min(...yourNew.map((x) => x.parts!.counter)) : 0;
         let floor = 0;
@@ -167,10 +165,11 @@ export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, y
             const p = entityIdParts(id);
             if (p && p.tag === tag && p.counter + 1 > floor) floor = p.counter + 1;
         }
-        // The session's first id may be one a later edit removed: start
+        // An edit that says its first id starts there. When the first edit
+        // does not, its first id may be one a later edit removed: start
         // lower, a few at a time. Edits that drew no id run once, as they are.
         const starts: (number | null)[] = [];
-        if (yourNew.length === 0) starts.push(null);
+        if (yourNew.length === 0 || firstIdOf(edits[0])) starts.push(null);
         else for (let start = lowest; start >= Math.max(floor, lowest - 64); start--) starts.push(start);
         let reproduced = false;
         for (const start of starts) {
@@ -178,14 +177,16 @@ export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, y
             if (!mesh) return fail('not-reproduced');
             const ctx = meshVerbContext(mesh);
             ranges.length = 0;
-            const restore = start === null ? () => undefined : drawEntityIdsAs(tag, start);
+            const restore = drawEntityIdsAs(start === null ? entityIdTag() : tag, start ?? entityIdMark());
             let ok = true;
             try {
                 for (const edit of edits) {
+                    const first = firstIdOf(edit);
+                    if (first) drawEntityIdsAs(first.tag, first.counter); // `restore` puts back what was before them all
                     const from = entityIdMark();
                     const run = runNamedVerb(ctx, edit.verb, edit.params);
                     const result = run ? await run : null;
-                    ranges.push([from, entityIdMark()]);
+                    ranges.push({ tag: entityIdTag(), from, to: entityIdMark() });
                     if (!result?.ok) { ok = false; break; }
                 }
             } finally {
@@ -208,7 +209,7 @@ export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, y
     }
     const moves = planeMoves(baseMesh, ourMesh);
     const band = carrierBand(baseMesh);
-    const tag = yourNew.length > 0 ? yourNew[0].parts!.tag : null;
+    const tags = new Set(ranges.map((r) => r.tag));
     const counterpart = new Map<string, string>(); // `yours`' made ids → `mine`' run's
 
     const ctx = meshVerbContext(ourMesh);
@@ -225,7 +226,7 @@ export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, y
                 return id;
             }
             const p = entityIdParts(id);
-            if (p && p.tag === tag) gone = true; // made by an earlier edit, with no counterpart
+            if (p && tags.has(p.tag)) gone = true; // made by an earlier edit, with no counterpart
             return id;
         };
         const carryPoint = (p: Point): Point => {
@@ -251,16 +252,17 @@ export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, y
         };
         const params = carry(edits[k].params, null);
         if (gone) return fail('operand-gone', { at: k, ran });
+        const mine0 = entityIdMark();
         const run = runNamedVerb(ctx, edits[k].verb, params);
         if (!run) return fail('refused', { at: k, ran, refusal: { code: 'unknown-verb', message: edits[k].verb } });
-        const { value: result, drawn } = await drawnWhile(() => run);
+        const result = await run;
+        const mineEnd = entityIdMark();
         if (!result.ok) return fail('refused', { at: k, ran, refusal: { code: result.error?.code ?? 'threw', message: result.error?.message ?? '' } });
-        ran.push({ verb: edits[k].verb, params });
+        ran.push(mineEnd > mine0 ? { verb: edits[k].verb, params, firstId: entityIdOf(entityIdTag(), mine0) } : { verb: edits[k].verb, params });
         // The ids this edit drew on `yours`' side, and on mine, in order.
-        const [a, b] = ranges[k] ?? [0, 0];
-        if (tag !== null && b - a === drawn[1] - drawn[0]) {
-            const mine0 = drawn[0];
-            for (let i = 0; i < b - a; i++) counterpart.set(entityIdOf(tag, a + i), entityIdOf(entityIdTag(), mine0 + i));
+        const { tag, from, to } = ranges[k];
+        if (to - from === mineEnd - mine0) {
+            for (let i = 0; i < to - from; i++) counterpart.set(entityIdOf(tag, from + i), entityIdOf(entityIdTag(), mine0 + i));
         }
     }
     const conflicts = checkMergedMesh(ourMesh);

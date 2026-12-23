@@ -14,6 +14,7 @@ import {
 import type { HalfEdgeMesh } from './half-edge/HalfEdgeMesh';
 import type { Model } from './Model';
 import { verbHost } from './commands/ModelHistory';
+import { entityIdMark, entityIdOf, entityIdTag } from './half-edge/EntityId';
 import { lastStepOf, type Command, type CommandExecutor } from './commands/Command';
 import type { KernelVerbName } from './kernelCanRun';
 import { operandFault, operandFaultText } from './kernelOperands';
@@ -157,8 +158,9 @@ export function publicVerb<P, T, C extends string, O = unknown>(
         try {
             if (options?.dryRun) return dryRunVerb(ctx, options, (host, run) => verb(host, params, run));
             const before = topStep(ctx.commandManager);
+            const mark = entityIdMark();
             return verb(ctx, params).then((result) => {
-                if (result.ok) noteEdit(ctx.commandManager, before, name, params);
+                if (result.ok) noteEdit(ctx.commandManager, before, name, params, mark);
                 return result;
             });
         } catch (e) {
@@ -205,12 +207,14 @@ function savedParams(params: unknown, depth = 0): unknown {
 }
 
 /** Record the edit a public verb just committed (`since.edits`); one whose operands cannot be written down is not recorded, so the record says it is not whole. */
-function noteEdit(executor: CommandExecutor, before: Command | null, verb: string, params: unknown): void {
+function noteEdit(executor: CommandExecutor, before: Command | null, verb: string, params: unknown, mark: number): void {
     if (!executor.noteEdit) return;
     const step = topStep(executor);
     if (!step || step === before) return;
     const saved = savedParams(params);
-    if (saved !== undefined) executor.noteEdit(step, { verb, params: saved });
+    if (saved === undefined) return;
+    const drew = entityIdMark() > mark;
+    executor.noteEdit(step, drew ? { verb, params: saved, firstId: entityIdOf(entityIdTag(), mark) } : { verb, params: saved });
 }
 
 function refusedAtBoundary<T, C extends string>(code: string, message: string): VerbResult<T, C> {
