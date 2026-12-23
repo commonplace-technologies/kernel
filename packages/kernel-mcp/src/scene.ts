@@ -76,6 +76,16 @@ const UNDO_LIMIT = 100;
 /** Model names: short, and safe in a file name. */
 export const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/;
 
+/**
+ * A model as the undo history holds it. A model with no `since` counts its
+ * edits from no save, so its snapshot carries no `version`: with one, a model
+ * put back by undo would say it was copied from a save nobody has.
+ */
+function snapshot(model: Model): MeshDocument {
+    const { version, ...doc } = saveModel(model);
+    return doc.since && version !== undefined ? { ...doc, version } : doc;
+}
+
 /** The scene a session edits: named models, one undo history across all of them, and the unit positions are in. */
 export class Scene {
     private readonly models = new Map<string, NamedModel>();
@@ -146,7 +156,7 @@ export class Scene {
         const states = new Map<string, MeshDocument | null>();
         for (const name of touches) {
             const named = this.models.get(name);
-            states.set(name, named ? saveModel(named.model) : null);
+            states.set(name, named ? snapshot(named.model) : null);
         }
         let outcome: { changed: boolean; result: T };
         try {
@@ -214,7 +224,7 @@ export class Scene {
         const out = new Map<string, MeshDocument | null>();
         for (const name of names) {
             const named = this.models.get(name);
-            out.set(name, named ? saveModel(named.model) : null);
+            out.set(name, named ? snapshot(named.model) : null);
         }
         return out;
     }

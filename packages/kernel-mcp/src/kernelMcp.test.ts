@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { draw, loadKernel, query } from '@commonplace-technologies/kernel';
+import { draw, loadKernel, query, reconcile, type MeshDocument } from '@commonplace-technologies/kernel';
 import { setMeshPostconditionGate } from '../../kernel/src/core/commands/MeshPostconditionGate';
 import { openSession } from './main';
 import type { McpServer, ToolResult } from './protocol';
@@ -323,6 +323,38 @@ describe('kernel MCP server', () => {
 });
 
 describe('Scene units and saved state', () => {
+    it('a model made here and undone is still saved as the first version, so copies of the save reconcile by running edits again', async () => {
+        const line = (scene: Scene, x: number, z: number) => scene.step('line', ['main'], async () => {
+            const r = await draw.line(scene.ensure('main').model, { points: [[x, 0, z], [x, 1, z]] });
+            return { changed: r.ok, result: r.ok };
+        });
+        const saved = (scene: Scene): MeshDocument => JSON.parse(JSON.stringify(scene.toFile().models[0].mesh));
+        const scene = new Scene();
+        await scene.step('box', ['main'], async () => {
+            const r = await draw.cuboid(scene.ensure('main').model, { base: { kind: 'rectangle', corners: [[0, 0, 0], [2, 0, 0], [2, 1, 0], [0, 1, 0]] }, height: 3 });
+            return { changed: r.ok, result: r.ok };
+        });
+        expect(await line(scene, 1, 3)).toBe(true);
+        scene.undo();
+        const base = saved(scene);
+        expect(base.since).toBeUndefined();
+
+        const copies: MeshDocument[] = [];
+        for (const [x, z] of [[1.5, 0], [0.5, 3]]) {
+            const copy = Scene.fromFile(JSON.parse(JSON.stringify(base)));
+            expect(await line(copy, x, z)).toBe(true);
+            // Undone and put back, the copy still says which save it came from.
+            copy.undo();
+            expect(saved(copy).since?.version).toBe(base.version);
+            copy.redo();
+            copies.push(saved(copy));
+            expect(copies.at(-1)!.since?.version).toBe(base.version);
+        }
+        const merged = await reconcile(base, copies[0], copies[1]);
+        expect(merged.ok).toBe(true);
+        expect(merged.ran.map((e) => e.verb)).toEqual(['draw.line']);
+    });
+
     it('sets units as one undoable step, and clears dirty with markSaved', async () => {
         const scene = new Scene();
         expect(scene.units).toBe('m');
