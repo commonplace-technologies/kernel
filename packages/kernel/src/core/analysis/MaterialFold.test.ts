@@ -5,7 +5,7 @@
  * becomes a material and back.
  */
 import { describe, expect, it } from 'vitest';
-import { presetStock } from './Material.presets.testutil';
+import { presetMaterial, presetStock } from './Material.presets.testutil';
 import { materialFromSheetStock, sheetStockFromMaterial, validateMaterial } from './Material';
 import { validateSheetStock } from './SheetStock';
 
@@ -50,6 +50,23 @@ describe('the fold limit on sheet stock and material presets', () => {
             expect(!s.ok && s.error.code).toBe('invalid-field');
             const m = validateMaterial({ ...materialFromSheetStock(al2), [k]: -5 });
             expect(!m.ok && m.error.code).toBe('invalid-field');
+        }
+    });
+});
+
+describe('the starter libraries\' fold limits', () => {
+    it('fold metal and hot-bent acrylic to a radius, paper to a crease, and plywood and cold acrylic not at all', () => {
+        expect(presetMaterial('al-5052-2').fold).toEqual({ axisAlong: 0.003, axisAcross: 0.003 });
+        expect(presetMaterial('al-5052-3').fold).toEqual({ axisAlong: 0.0045, axisAcross: 0.0045 });
+        expect(presetMaterial('bond-20lb-letter').fold).toEqual({ axisAlong: 0, axisAcross: 0 });
+        expect(presetMaterial('acrylic-3-line-bent').fold).toEqual({ axisAlong: 0.006, axisAcross: 0.006 });
+        for (const id of ['ply-birch-6', 'acrylic-3']) expect(presetMaterial(id).fold).toBeUndefined();
+    });
+
+    it('fold metal well inside the radius it bends to and springs back from', () => {
+        for (const id of ['al-5052-2', 'al-5052-3']) {
+            const m = presetMaterial(id);
+            expect(m.fold!.axisAlong).toBeLessThan(m.bend!.axisAlong / 10);
         }
     });
 });

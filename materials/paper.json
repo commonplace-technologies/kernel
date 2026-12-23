@@ -1,0 +1,41 @@
+{
+  "library": "Commonplace starter materials: paper",
+  "units": "meters; strains and angles are plain fractions and radians",
+  "note": "Planning values: a maker's own figures replace them. Paper folds to a crease: its fold radius is 0, and its neutral layer is taken at the middle (kFactor ½), as Paper Craft lays out board. Twist tolerance 0.1 %, as plywood's, so a face that does not develop is cut into strips. Thickness: 20-pound bond paper is roughly 97 to 114 µm (Wikipedia, Grammage, Caliper).",
+  "materials": [
+    {
+      "id": "bond-20lb-letter",
+      "name": "Bond paper 20 lb (75 g/m²), US Letter",
+      "direction": "grain",
+      "stretch": {
+        "along": {
+          "tension": 0.001,
+          "compression": 0.001
+        },
+        "across": {
+          "tension": 0.001,
+          "compression": 0.001
+        }
+      },
+      "fold": {
+        "axisAlong": 0,
+        "axisAcross": 0
+      },
+      "seams": [
+        {
+          "type": "flap",
+          "allowance": 0.006
+        }
+      ],
+      "stock": {
+        "form": "sheet",
+        "length": 0.2794,
+        "width": 0.2159
+      },
+      "thickness": 0.0001,
+      "kerf": 0,
+      "kFactor": 0.5,
+      "source": "Crease: fold radius 0; thickness of 20-pound bond, roughly 97 to 114 µm (Wikipedia, Grammage)"
+    }
+  ]
+}

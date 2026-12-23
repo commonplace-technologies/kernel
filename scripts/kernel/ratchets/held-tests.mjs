@@ -54,6 +54,7 @@ export const SUPPORT_FILES = [
     // The starter material libraries (materials are presets in external
     // libraries); the kernel's tests read their stock from them.
     'materials/plywood.json', 'materials/sheet-metal.json', 'materials/membrane.json', 'materials/fabric.json',
+    'materials/paper.json', 'materials/plastics.json',
     ...KERNEL_TEST_SETUP,
 ];
 /**

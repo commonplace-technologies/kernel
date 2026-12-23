@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { validateMaterialLibrary, sheetStockFromMaterial, type MaterialSpec } from './Material';
 import type { SheetStock } from './SheetStock';
 
-const LIBRARIES = ['plywood', 'sheet-metal', 'membrane', 'fabric'] as const;
+const LIBRARIES = ['plywood', 'sheet-metal', 'membrane', 'fabric', 'paper', 'plastics'] as const;
 
 /**
  * Every entry of the library `materials/<name>.json`; throws on an unreadable entry.

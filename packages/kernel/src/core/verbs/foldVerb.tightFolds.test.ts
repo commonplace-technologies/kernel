@@ -10,6 +10,7 @@ import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { fold } from './foldVerb';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { activeMesh } from './VerbCore';
+import { presetStock } from '../analysis/Material.presets.testutil';
 // (Loads the arrangement: a loop the edge closes is filled from it, ADR-080 W23.)
 import '../arrangement/ArrangementFaceSync';
 
@@ -79,5 +80,17 @@ describe('fold: tight bends against the material (minFoldRadius)', () => {
         const plain = await fold(none.ctx, { faceIds: [...none.mesh.faces.keys()], angles: [{ edgeId: none.crease, degrees: 90 }], material: base });
         expect(plain.ok).toBe(true);
         if (plain.ok) expect('tightFolds' in plain.value).toBe(false);
+    });
+    it('takes a preset\'s fold limit straight through: 2 mm aluminum at r 2 mm is tighter than its 3 mm', async () => {
+        const { thickness, minFoldRadius } = presetStock('al-5052-2');
+        for (const [radius, tight] of [[0.002, 1], [0.003, 0]] as const) {
+            const { ctx, mesh, crease } = stripDoc();
+            const r = await fold(ctx, {
+                faceIds: [...mesh.faces.keys()],
+                angles: [{ edgeId: crease, degrees: 90 }],
+                material: { thickness, side: 'front', radius, minFoldRadius },
+            });
+            expect(r.ok && r.value?.tightFolds).toHaveLength(tight);
+        }
     });
 });

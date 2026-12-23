@@ -1,7 +1,7 @@
 {
   "library": "Commonplace starter materials: sheet metal",
   "units": "meters; strains and angles are plain fractions and radians",
-  "note": "Planning values: a fabricator's own figures replace them. Aluminum 5052-H32 (E 70 GPa, yield 193 MPa): bend radius at the elastic limit E·t/(2·σy); twist tolerance half the yield strain, so a twisted panel stays elastic.",
+  "note": "Planning values: a fabricator's own figures replace them. Aluminum 5052-H32 (E 70 GPa, yield 193 MPa): bend radius at the elastic limit E·t/(2·σy); twist tolerance half the yield strain, so a twisted panel stays elastic. Fold radius (the smallest inside radius a press brake folds it to without cracking): 1½t, from the indicative minimum bend radii for 90° cold forming of H32 (Grimco aluminum 5052 spec sheet) at the next thicker listed sheet, 3.2 mm.",
   "materials": [
     {
       "id": "al-5052-2",
@@ -31,6 +31,10 @@
         "form": "sheet",
         "length": 2.5,
         "width": 1.25
+      },
+      "fold": {
+        "axisAlong": 0.003,
+        "axisAcross": 0.003
       },
       "thickness": 0.002,
       "kerf": 0.001,
@@ -66,6 +70,10 @@
         "form": "sheet",
         "length": 2.5,
         "width": 1.25
+      },
+      "fold": {
+        "axisAlong": 0.0045,
+        "axisAcross": 0.0045
       },
       "thickness": 0.003,
       "kerf": 0.001,
