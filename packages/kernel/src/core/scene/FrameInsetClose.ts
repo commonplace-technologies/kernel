@@ -22,8 +22,9 @@ import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { computeFrameInsetPositions } from '../half-edge/FrameInsetMath';
 import { newellNormal } from '../half-edge/ShortCurvedLoop';
-import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { drawLineSegment } from '../controller/LineDraw';
+import { collectVertexFans, isRingCorruption } from '../half-edge/RadialRingCore';
 
 /**
  * The distance at which a frame inset of the outline `positions` closes:
@@ -95,7 +96,7 @@ export function drawClosedFrame(mesh: HalfEdgeMesh, face: Face, closing: number)
         const drawn = drawLineSegment(
             mesh,
             { position: from.position, vertexId: from.vertex?.id },
-            known && mesh.vertices.has(known.id) ? { position: known.position, vertexId: known.id } : { position: inset[to].clone() },
+            known && mesh.vertices.has(known.id) ? { position: known.position, vertexId: known.id } : insetEnd(mesh, face, corners, inset[to]),
         );
         if (!drawn) return false;
         at.set(to, drawn.vertex);
@@ -134,4 +135,40 @@ export function drawClosedFrame(mesh: HalfEdgeMesh, face: Face, closing: number)
     }
     if (frames !== n || Math.abs(total - area) > near * extent) return undefined;
     return inner;
+}
+
+/**
+ * Where a spoke of the frame ends: the inset point, on `face`. A vertex of
+ * another face lying there that is not a corner of `face` (a corner of
+ * another shell on the face, ADR-108 K9 row 4) is not the spoke's end: a
+ * spoke drawn to it would join the two shells at a point, which the
+ * non-manifold policy refuses. The spoke ends at a vertex of its own
+ * there, beside it, as two shells' corners may lie at one position.
+ */
+function insetEnd(mesh: HalfEdgeMesh, face: Face, corners: readonly Vertex[], p: Vector3): { position: Vector3; vertexId?: string } {
+    const there = mesh.findVertexAt(p);
+    if (!there || corners.includes(there) || !touchesOtherFace(mesh, there, face)) return { position: p.clone() };
+    return { position: p.clone(), vertexId: mesh.addVertex(p.clone()).id };
+}
+
+/**
+ * Whether `v` is a corner of a face other than `face`, and of no edge of
+ * `face` or wire beside it; `false` when a ring at `v` does not close.
+ */
+function touchesOtherFace(mesh: HalfEdgeMesh, v: Vertex, face: Face): boolean {
+    let fans: HalfEdge[][];
+    try {
+        fans = collectVertexFans(v, mesh.loopWalkBound(), 'FrameInsetClose.touchesOtherFace');
+    } catch (e) {
+        if (isRingCorruption(e)) return false;
+        throw e;
+    }
+    let other = false;
+    for (const fan of fans) {
+        for (const h of fan) {
+            if (h.face === face || h.twin?.face === face) return false;
+            if (h.face || h.twin?.face) other = true;
+        }
+    }
+    return other;
 }
