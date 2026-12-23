@@ -4,7 +4,10 @@
  * its sweep taking every bit of the part, deletes the part, as stopping at
  * the back face does in other push tools. A push past the back is still
  * refused `too-far`: it would leave nothing, or turn the part
- * inside out.
+ * inside out. A push past the back of a thin part of a solid (a flange, a
+ * tab, the floor under a hole) is refused the same way (decision
+ * 2026-12-23): pushed exactly to its back it cuts through, past it it is
+ * {@link pushedPastBack}.
  * @module
  */
 import { Vector3 } from '../math/linear';
@@ -15,6 +18,7 @@ import { findSolidShells } from '../half-edge/DisjointShells';
 import { isFlatFace } from '../half-edge/FlatFace';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { offsetFaceNormal } from '../half-edge/OffsetFaceBoundary';
+import { shellClassifier } from '../half-edge/ExactSolidClassify';
 
 /**
  * The ids of the part `face` bounds (its faces, half-edges and corners),
@@ -67,6 +71,12 @@ export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: numb
 
     // Seen along the push, every point lies in the face: in its outline, and in no hole of it (a cup's floor
     // lies under its rim's hole, and the rim's sweep leaves it).
+    const seen = footprint(mesh, face, n, origin, tol);
+    return points.every((p) => seen.covers(p)) ? ids : null;
+}
+
+/** `face` seen along its normal `n`: its plane's axes, and whether a point's shadow lies in the face (or within `tol` of its edges). */
+function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, tol: number) {
     const loop = (selector: 'outer' | number): Vector3[] => mesh.getFaceHalfEdges(face, selector)
         .flatMap((h) => (h.curve.type === 'line' ? [h.vertex.position] : edgeDrawPolyline(h, mesh).slice(1)));
     const u = new Vector3(1, 0, 0);
@@ -76,10 +86,93 @@ export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: numb
     const flat = (p: Vector3): [number, number] => [p.clone().sub(origin).dot(a), p.clone().sub(origin).dot(b)];
     const ring = loop('outer').map(flat);
     const holes = face.innerLoops.map((_, i) => loop(i).map(flat));
-    return points.every((p) => {
+    const covers = (p: Vector3): boolean => {
         const q = flat(p);
         return insideOrOn(ring, q, tol) && holes.every((hole) => onBoundary(hole, q, tol) || !insideOrOn(hole, q, tol));
-    }) ? ids : null;
+    };
+    /** Points of the face's plane strictly inside it, at least `tol` from its edges, on a `k` × `k` grid over its box. */
+    const grid = (k: number): Vector3[] => {
+        const xs = ring.map((q) => q[0]);
+        const ys = ring.map((q) => q[1]);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        const out: Vector3[] = [];
+        for (let i = 0; i < k; i++) {
+            for (let j = 0; j < k; j++) {
+                const q: [number, number] = [x0 + ((i + 0.5) / k) * (x1 - x0), y0 + ((j + 0.5) / k) * (y1 - y0)];
+                const inside = !onBoundary(ring, q, tol) && insideOrOn(ring, q, tol)
+                    && holes.every((hole) => !insideOrOn(hole, q, tol));
+                if (inside) out.push(origin.clone().addScaledVector(a, q[0]).addScaledVector(b, q[1]));
+            }
+        }
+        return out;
+    };
+    return { covers, grid };
+}
+
+/** How many points a side of {@link pushedPastBack}'s grid over the face holds. */
+const PAST_BACK_GRID = 12;
+
+/**
+ * Does pushing flat `face` in by `distance` (negative), slanted by
+ * `shear`, carry it past the back of the solid behind it (decision
+ * 2026-12-23: a flange or a thin plate on a part is refused `too-far` as
+ * a lone plate is)? `'emptied'` when the push would take the whole part
+ * (the lone plate), `'through'` when it goes through a part of the solid
+ * and leaves the rest, `null` when its far end still lies in a solid
+ * anywhere (a pocket, a boss pushed into the block below it, a plate
+ * pushed into a solid it overlaps), lands on the back within the
+ * approximation tolerance, or cannot be read (a point the classifier
+ * refuses: the carve answers as before).
+ *
+ * The push is past the back when a grid of points over the face, carried
+ * to the push's far end (a hair short of it), lies in no closed solid of
+ * the model: outside each one's box, or classified outside it by ray
+ * parity (`shellClassifier`).
+ * @internal
+ */
+export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): 'emptied' | 'through' | null {
+    if (!(distance < 0) || !isFlatFace(mesh, face)) return null;
+    const solids = findSolidShells(mesh).solids;
+    const shell = solids.find((s) => s.has(face.id));
+    if (!shell) return null;
+    const n = offsetFaceNormal(mesh, face).clone().normalize();
+    const origin = mesh.getFaceVertices(face, 'outer')[0].position;
+    const box = mesh.boundingBox();
+    const tol = APPROXIMATION_REL * (box ? box.max.clone().sub(box.min).length() : 1);
+    // A hair short of the far end: a push that lands on the back cuts through.
+    const reach = -distance - 4 * tol;
+    if (!(reach > tol)) return null;
+    const seen = footprint(mesh, face, n, origin, tol);
+    const carry = n.clone().multiplyScalar(-reach).add(shear ?? new Vector3());
+    const ends = seen.grid(PAST_BACK_GRID).map((p) => p.add(carry));
+    if (ends.length === 0) return null;
+
+    // Each solid's points (corners, curved edges sampled) and the box they span, grown by the tolerance.
+    const pointsOf = (ids: ReadonlySet<string>): Vector3[] => [...ids].flatMap((id) => {
+        const f = mesh.faces.get(id);
+        return f ? mesh.getFaceHalfEdges(f, 'outer').flatMap((h) => (h.curve.type === 'line' ? [h.vertex.position] : edgeDrawPolyline(h, mesh))) : [];
+    });
+    for (const ids of solids) {
+        const faces = [...ids].map((id) => mesh.faces.get(id)).filter((f): f is Face => !!f);
+        // A curved face may bulge past its edges: its solid's box is read from the mesh's own measure.
+        const curved = faces.some((f) => !isFlatFace(mesh, f));
+        const pts = pointsOf(ids);
+        const lo = new Vector3(Infinity, Infinity, Infinity);
+        const hi = new Vector3(-Infinity, -Infinity, -Infinity);
+        for (const p of pts) { lo.min(p); hi.max(p); }
+        const inBox = (p: Vector3) => curved || (p.x >= lo.x - tol && p.y >= lo.y - tol && p.z >= lo.z - tol && p.x <= hi.x + tol && p.y <= hi.y + tol && p.z <= hi.z + tol);
+        const near = ends.filter(inBox);
+        if (near.length === 0) continue;
+        const side = shellClassifier(mesh, { faces });
+        for (const p of near) {
+            const c = side(p);
+            if (c.kind !== 'classified' || c.side !== 'out') return null;
+        }
+    }
+    // Nothing of the part in front of the face or outside its outline: all of it goes (the lone plate).
+    const depth = (p: Vector3) => -p.clone().sub(origin).dot(n);
+    const whole = !(shear && shear.lengthSq() > 0) && pointsOf(shell).every((p) => depth(p) >= -tol && seen.covers(p));
+    return whole ? 'emptied' : 'through';
 }
 
 /** Is `p` within `tol` of `ring`'s boundary? */

@@ -7,7 +7,8 @@
  * every curve, and the hole came out of 150-odd lines and 70-odd flat
  * facets (R1: a new operation returns no facets when the exact result is
  * in the vocabulary). A blind pocket was exact already (it moves the disc
- * down); the through-cut, at the box's thickness or past it, was not. A
+ * down); the through-cut, at the box's thickness, was not (past it, the
+ * push is refused `too-far`: decision 2026-12-23). A
  * curved outline on a solid of flat faces is now carved exactly too, the
  * composer kept as the fallback. A disc sweeps as one cylinder
  * (`discCylinder`), so the hole has one wall, not three thirds.
@@ -51,7 +52,7 @@ const drawn = (mesh: HalfEdgeMesh): Face => topFaces(mesh).find((f) => f.innerLo
 const curveKinds = (mesh: HalfEdgeMesh): Set<string> => new Set([...mesh.halfEdges.values()].map((h) => h.curve.type));
 
 describe('a circle pushed through a box: an exact round hole', () => {
-    for (const distance of [-THICK, -2.5]) {
+    for (const distance of [-THICK]) {
         it(`pushed ${-distance} (the box is ${THICK} thick): two whole circles and one wall, the exact volume, one undo step`, async () => {
             const { ctx, mesh, top } = box();
             expect((await drawCircle(ctx, { center: [5, 5, THICK], radius: R, hostFaceId: top.id })).ok).toBe(true);
@@ -78,6 +79,15 @@ describe('a circle pushed through a box: an exact round hole', () => {
             expect(JSON.stringify(mesh.toJSON())).toBe(before);
         }, T);
     }
+
+    it('pushed 2.5, past the bottom: refused too far, the model unchanged (decision 2026-12-23)', async () => {
+        const { ctx, mesh, top } = box();
+        expect((await drawCircle(ctx, { center: [5, 5, THICK], radius: R, hostFaceId: top.id })).ok).toBe(true);
+        const before = JSON.stringify(mesh.toJSON());
+        const r = await pushFaceVerb(ctx, { faceId: drawn(mesh).id, distance: -2.5 });
+        expect(r.error?.code ?? 'ok').toBe('too-far');
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+    }, T);
 
     it('a blind pocket stays as it was: exact, its floor a disc', async () => {
         const { ctx, mesh, top } = box();

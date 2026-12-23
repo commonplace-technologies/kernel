@@ -293,9 +293,10 @@ describe('ExactCarve — never the composer on a part with curved faces (R1)', (
     });
 
     it('a hole floor pushed into the hole from the other side: carved exactly or refused, never faceted (DeepCAD 0058)', async () => {
-        // Two blind holes on one axis, from the bottom and the top. The bottom one's floor pushed up past
+        // Two blind holes on one axis, from the bottom and the top. The bottom one's floor pushed up to
         // the top one's floor: the cutter's wall lies on the top hole's wall. The composer returned the
-        // part as facets.
+        // part as facets. (DeepCAD pushed it 1.2, past the top hole's floor; that is refused `too-far`,
+        // decision 2026-12-23.)
         const holes = withBlock(roundPrism(-1, 0.5), 'difference');
         const ctx = verbContext(holes);
         const mesh = activeMesh(ctx);
@@ -304,7 +305,9 @@ describe('ExactCarve — never the composer on a part with curved faces (R1)', (
         expect(curved).toBeGreaterThan(0);
         const floor = top(mesh, 0.5);
 
-        const r = await pushFaceVerb(ctx, { faceId: floor.id, distance: -1.2 });
+        const past = await pushFaceVerb(ctx, { faceId: floor.id, distance: -1.2 });
+        expect(past.error?.code ?? 'ok').toBe('too-far');
+        const r = await pushFaceVerb(ctx, { faceId: floor.id, distance: -1 });
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         if (!r.ok) {
             expect(r.error?.code).toBe('removes-solid');
