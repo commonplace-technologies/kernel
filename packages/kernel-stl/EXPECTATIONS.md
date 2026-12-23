@@ -22,7 +22,7 @@ It also writes STL, with writeStl, from any kernel body. It is experimental in v
 Two promises shape everything below:
 
 - **Nothing is lost.** Every part, or patch of a part, that the fitter can't recover comes in as the file's own triangles. The worst case is an ordinary STL import.
-- **Nothing moves further than the tolerance, and it tells you how far it moved.** Fitting moves the file's corners onto exact surfaces. No corner moves further than the tolerance, and `report.moved` says how far the farthest one went.
+- **It tells you how far it moved.** Fitting moves the file's corners onto exact surfaces, nearly always by less than the tolerance, and `report.moved` says how far the farthest one went. Where two surfaces meet at a tangent, as a fillet runs into a flat face, a point on the seam between them can move farther than the tolerance, and the seam can stand off the file's triangles by more than it. Compare `report.moved` with the tolerance to see whether that happened.
 - **It says which bodies are a reading of the mesh.** Every fitted body is reported as fitted, with the tolerance its corners lie within (`report.bodies`). Its surfaces are the reader's interpretation of the triangles, not geometry the file contains, and an application should say so wherever it shows or exports the body.
 
 ## How we expect it to be used
