@@ -38,7 +38,8 @@ import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
 import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
-import { carvePocketIntoSolid, onCurvedRailWall, shearVertices } from './OffsetCarvePocket';
+import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
+import { frustumCarveKeepsGoneFacesGone, placeOnFrustum, slideFrustum } from './OffsetPastEvent';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
 import { say, sentences } from '../messages/say';
@@ -372,8 +373,9 @@ export function executeOffsetPlan(
             // straight pull, with no such check, so the segment is built instead (fuzz hunt bucket
             // d288001ffe, run 85: a box wall pulled onto a wedge's axis pinched the wedge's cap there).
             let slideDeclined = false;
+            const past: { event?: PastEvent } = {};
             if (inPlace && isStraightPush(shear, plan.distance)) {
-                const slid = slideFace(mesh, pushed, plan.distance, expectClosed, env);
+                const slid = slideFace(mesh, pushed, plan.distance, expectClosed, env, past);
                 if (slid === 'refused' && joined) mesh.fromJSON(joined);
                 if (slid === 'refused' || (slid === 'done' && (!standing || stood()))) return { committed: slid === 'done', validated: false };
                 slideDeclined = slid === 'carve-instead';
@@ -396,8 +398,18 @@ export function executeOffsetPlan(
                 }
                 const made: { topFace?: Face } = {}, before = new Set(mesh.faces.keys());
                 const base = mesh.getFaceVertices(target, 'outer')[0]?.position.clone();
+                // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps (`OffsetPastEvent`).
+                const frustum = past.event?.frustum, atStart = frustum ? joined ?? mesh.toJSON() : null;
+                const shape = frustum ? (m: HalfEdgeMesh) => placeOnFrustum(frustum, m.vertices.values(), plan.distance) : undefined;
+                const grew = (r: FaceOffsetExecution, declined = false): FaceOffsetExecution => {
+                    if (!r.committed || !frustum || (!declined && frustumCarveKeepsGoneFacesGone(frustum, mesh))) return r;
+                    mesh.fromJSON(atStart!);
+                    past.event!.refuse();
+                    return { committed: false, validated: false };
+                };
                 const top = mesh.extrudeFace(target, extrudeDistanceAlongOutward(mesh, target, plan.distance), made);
                 if (sheared) shearVertices(top, shear);
+                if (frustum) placeOnFrustum(frustum, top, plan.distance);
                 const laid = grownFaceLaidOnFace(mesh, before);
                 if (laid) {
                     // Laid on its neighbor only as rule 20 or a curved-rail wall reads it: where the fuse
@@ -405,14 +417,16 @@ export function executeOffsetPlan(
                     const grown = grownFaceLaidOnFace(mesh, before, true) ? null : { json: mesh.toJSON(), top: made.topFace?.id };
                     const keepGrown = (): FaceOffsetExecution => {
                         mesh.fromJSON(grown!.json);
-                        return { committed: true, validated: false, top: (grown!.top && mesh.faces.get(grown!.top)) || null };
+                        return grew({ committed: true, validated: false, top: (grown!.top && mesh.faces.get(grown!.top)) || null });
                     };
                     // A curved face's segment: the volume its top sweeps back to where it stood (no prism is built on it).
                     const swept = !sheared && base && top[0] && made.topFace && !flatFaceNormal(mesh, made.topFace)
                         ? sweptFreeform(mesh, made.topFace, top[0].position.clone().sub(base)) : null;
                     if (opts.startState) restoreStart(mesh, opts.startState);
                     const declined: { detail?: string } = {};
-                    if (opts.startState && !sheared && fuseGrownPrism(mesh, target.id, plan.distance)) return { committed: true, validated: false };
+                    if (opts.startState && !sheared && fuseGrownPrism(mesh, target.id, plan.distance, shape)) return grew({ committed: true, validated: false });
+                    // The exact fuse builds the straight prism: beside a leaning wall it would leave spikes of the wall.
+                    if (frustum) return grown ? keepGrown() : grew({ committed: true, validated: false, top: null }, true);
                     if (grown && (!opts.startState || sheared || RAIL_SWEEP_HELD || railSweepOrNull() === null)) return keepGrown();
                     // The exact fuse not loaded yet: say so, never a different refusal than the loaded fuse gives (hands-on test F1, NIST CTC 01).
                     if (opts.startState && !sheared && !RAIL_SWEEP_HELD && railSweepOrNull() === null) {
@@ -435,7 +449,7 @@ export function executeOffsetPlan(
                     else { const why = laidRefusal(mesh, target.id); refuse(env, why.code, why.message, `(${laid})`); }
                     return { committed: false, validated: false };
                 }
-                return { committed: true, validated: false, top: made.topFace ?? null };
+                return grew({ committed: true, validated: false, top: made.topFace ?? null });
             }
         }
 
@@ -474,9 +488,10 @@ export function executeOffsetPlan(
                 return { committed: false, validated: false };
             };
             if (canMoveFaceInPlace(face) && isStraightPush(shear, plan.distance)) {
-                const slid = slideFace(mesh, face, plan.distance, expectClosed, env);
-                // Past where a corner runs round a curved edge: the face is carved.
-                if (slid === 'carve-instead') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
+                const past: { event?: PastEvent } = {};
+                const slid = slideFace(mesh, face, plan.distance, expectClosed, env, past);
+                // Past where a corner runs round a curved edge, or past the slide's first event: the face is carved.
+                if (slid === 'carve-instead') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event), validated: false, top: null };
                 if (slid !== 'unavailable') return keptPaper({ committed: slid === 'done', validated: false });
             }
             // A flat face meeting this one at a corner only is no wall: the move must not tilt it.
@@ -839,7 +854,9 @@ function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: 
  *    reaches the far end of the arc it bounds (`withArcSweepLimits`),
  *    where sliding on would fold the faces on that arc over themselves;
  *    or past the first event of a flat face whose walls stand square to
- *    it (`wallsStandSquare`), where the slide is the prism it sweeps.
+ *    it (`wallsStandSquare`), where the slide is the prism it sweeps, or
+ *    whose walls lean, where `past.event` is then the frustum
+ *    the slide sweeps on past it.
  *    Untouched, nothing said: the caller carves or extrudes instead.
  */
 function slideFace(
@@ -848,6 +865,7 @@ function slideFace(
     distance: number,
     expectClosed: boolean,
     env: OffsetNoticeEnv,
+    past?: { event?: PastEvent },
 ): 'done' | 'refused' | 'unavailable' | 'carve-instead' {
     const plan = planFaceExtend(mesh, face);
     if (!plan) return 'unavailable';
@@ -865,7 +883,14 @@ function slideFace(
         // the first face or edge it would close up, the carve or the grown prism goes on
         // with the same solid.
         if (flatFaceNormal(mesh, face) && wallsStandSquare(mesh, face)) return 'carve-instead';
-        return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t), env);
+        const said = moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t);
+        // Beside a leaning wall: the frustum the slide sweeps on past the event is carved or grown (`OffsetPastEvent`).
+        const frustum = past && flatFaceNormal(mesh, face) ? slideFrustum(mesh, face, plan, distance) : null;
+        if (frustum) {
+            past!.event = { frustum, refuse: () => refuseSaid(env, 'too-far', said) };
+            return 'carve-instead';
+        }
+        return pastSlideReach(mesh, face, distance, said, env);
     }
     let valid = false;
     // A face around already crossing itself under the band is the model's, not this slide's.
