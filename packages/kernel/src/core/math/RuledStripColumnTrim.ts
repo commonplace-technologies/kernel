@@ -35,6 +35,7 @@ import {
     isRepairableSliver,
 } from './RuledStripTrim';
 import { harmonizeGridCounts, planRuledGrid } from './RuledTwistGrid';
+import { splitOverlapsOnLines } from './GridLineOverlaps';
 import * as libm from './fdlibm';
 
 /**
@@ -224,10 +225,14 @@ export function triangulateTrimmedByColumnOrNull(
     }
 
     // ── Cancel coincident opposite segments (a hole along a rail) ──
+    // Pieces on one grid line are first split at each other's ends, so a
+    // ring that doubles back along a line (a rim whose first samples lie
+    // on the seam ruling it starts from) cancels piece for piece.
+    const split = splitOverlapsOnLines(segs, gridIndex);
     const segKey = (p: UvPoint, q: UvPoint) => `${p[0]},${p[1]}>${q[0]},${q[1]}`;
     const segSet = new Map<string, number>();
-    for (const s of segs) segSet.set(segKey(s.p, s.q), (segSet.get(segKey(s.p, s.q)) ?? 0) + 1);
-    const live = segs.filter((s) => !segSet.has(segKey(s.q, s.p)));
+    for (const s of split) segSet.set(segKey(s.p, s.q), (segSet.get(segKey(s.p, s.q)) ?? 0) + 1);
+    const live = split.filter((s) => !segSet.has(segKey(s.q, s.p)));
     const onRing = new Set<string>();
     for (const s of live) { onRing.add(segKey(s.p, s.q)); onRing.add(segKey(s.q, s.p)); }
 
