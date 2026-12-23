@@ -202,13 +202,53 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         expect(hingeTurnRefusal(mesh, top, AXIS, Math.PI / 4, carver)).toMatch(/one side/);
     });
 
-    it('a part that meets the line twice (round a notch) is refused', () => {
-        // A comb: its middle tooth ends on the hinge line, the outer two reach past it.
+    it('a comb: the part beside the hinge meets the line three times; two teeth sink', () => {
+        // Its middle tooth ends on the hinge line, the outer two reach past it.
         const mesh = new HalfEdgeMesh();
         const comb = [[0, 0], [3, 0], [3, 1], [1, 1], [1, 2], [2, 2], [2, 3], [1, 3], [1, 4], [3, 4], [3, 5], [0, 5]];
         addPolygonPrismShell(mesh, comb.map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const before = computeSignedVolume(mesh);
         const a = new Vector3(2, 2, 1), b = new Vector3(2, 3, 1);
-        expect(hingeTurnRefusal(mesh, topOfL(mesh), { origin: a, direction: b.clone().sub(a) }, Math.PI / 4, carver)).toMatch(/one side/);
+        const sweep = Math.PI / 4;
+        turnSolidFaceOnEdge(mesh, topOfL(mesh), { vertex: { position: b }, twin: { vertex: { position: a } } }, { origin: a, direction: b.clone().sub(a) }, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Pappus: beside the hinge ∫ r dA = 5 · 1.5 + 3 · ½; the two teeth past it 2 · ½.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(before + sweep * 9 - sweep * 1, 9);
+    });
+});
+
+describe('a face meeting its hinge line along two stretches (a U whose prongs end on it)', () => {
+    beforeAll(async () => { await loadRailSweep(); });
+    const carver = () => railSweepOrNull() ?? 'loading' as const;
+    const U = [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [2, 2], [2, 3], [0, 3]];
+    const sweep = Math.PI / 4;
+
+    it('on a solid: the wedge is the outline\'s less the notch\'s, joined on', () => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, U.map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > 0.5))!;
+        const a = new Vector3(2, 2, 1), b = new Vector3(2, 3, 1);
+        const axis = { origin: a, direction: b.clone().sub(a) };
+        // Without the exact Boolean the wedge cannot be put together.
+        expect(hingeTurnRefusal(mesh, top, axis, sweep)).toMatch(/loading/);
+        turnSolidFaceOnEdge(mesh, top, { vertex: { position: b }, twin: { vertex: { position: a } } }, axis, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Pappus: ∫ r dA = 6 · 1 − 1 · ½.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(5 + sweep * 5.5, 9);
+    });
+
+    it('on a sheet: the turned U and its swept walls', () => {
+        const mesh = new HalfEdgeMesh();
+        const vs = [mesh.addVertex(new Vector3(U[0][0], U[0][1], 0))];
+        for (let i = 1; i < U.length; i++) vs.push(mesh.makeEdgeVertex(vs[i - 1], new Vector3(U[i][0], U[i][1], 0)).vertex);
+        mesh.makeFaceEdge(vs[vs.length - 1], vs[0]);
+        const a = new Vector3(2, 2, 0), b = new Vector3(2, 3, 0);
+        turnSolidFaceOnEdge(mesh, [...mesh.faces.values()][0], { vertex: { position: b }, twin: { vertex: { position: a } } }, { origin: a, direction: b.clone().sub(a) }, sweep, 8, carver);
+        expect(validateMesh(mesh)).toEqual([]);
+        // One face is the U turned: eight corners off the ground.
+        const n = new Vector3(Math.sin(sweep), 0, Math.cos(sweep));
+        const turned = [...mesh.faces.values()].filter((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.clone().sub(a).dot(n)) < 1e-9));
+        expect(turned.map((f) => mesh.getFaceVertices(f).length)).toEqual([8]);
     });
 });
 
