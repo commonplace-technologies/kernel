@@ -558,6 +558,24 @@ export const stlDigitsRoundoff = (digits: number): number =>
     Math.min(FLOAT32_UNIT_ROUNDOFF, Math.max(FLOAT64_EPSILON / 2, 10 ** (1 - digits) / 2));
 
 /**
+ * The fewest significant digits an ASCII STL file must print most of its numbers to, a fixed width, for the reader to take them as rounded there (`stlPrintedRoundoff`): six, C's `printf` default (OpenSCAD's ASCII export prints six). A file of numbers that fill a narrower width is taken as written by hand, its round numbers exact. Format precision.
+ * @internal
+ */
+export const STL_PRINTED_DIGITS = 6;
+
+/**
+ * The unit roundoff of an ASCII STL file whose numbers fill a width of `digits` significant digits, at least {@link STL_PRINTED_DIGITS}, and whose largest coordinate is `big`: half a unit in that coordinate's last digit, relative to it, and never finer than float32. Its exporter rounded every corner there, which float32 does not bound: a wall of an OpenSCAD part stands off its plane by up to half a unit in the sixth digit. `stlRead` fits such a file at this roundoff where {@link stlDigitsRoundoff}'s leaves a piece as triangles. Format precision.
+ * @internal
+ */
+export const stlPrintedRoundoff = (digits: number, big: number): number => {
+    // The place of `big`'s leading digit, a power of ten.
+    let lead = 1;
+    while (lead * 10 <= big) lead *= 10;
+    while (lead > big) lead /= 10;
+    return Math.max(FLOAT32_UNIT_ROUNDOFF, (lead * 10 ** (1 - digits)) / 2 / big);
+};
+
+/**
  * How far apart two corners of an STL file may be and still be one vertex (`stlMesh.indexStl`), for a mesh whose largest coordinate is `m`, whose bounding-box diagonal is `size`, and whose numbers carry unit roundoff `roundoff`: {@link stlRoundingFloor} at the part's own size, but never less than the rounding at its place ({@link stlRoundingError}) nor more than the floor there. Near the origin that is the floor at the largest coordinate. A small part far from the origin is not flattened by a weld as wide as its distance makes the floor (two corners a unit of float32 apart there are as likely two points of a fine curve as one point rounded two ways, so they stay apart); but corners nearer than the rounding there are one, or a sliver the rounding laid flat lies folded on its neighbor. Format precision.
  * @internal
  */
