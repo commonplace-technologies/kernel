@@ -282,6 +282,26 @@ export const CORNER_TOUCHES_AXIS_MESSAGE =
     + 'Move the axis off the profile, or onto one of its straight edges.';
 
 /**
+ * How many separate stretches of the axis a face profile's outline
+ * (`points[k]` the corner `curves[k]` leaves) lies along: runs of corners
+ * on the axis joined by straight edges along it (a corner alone on the
+ * axis counts as one).
+ */
+function faceAxisStretches(
+    points: readonly Vector3[],
+    curves: readonly EdgeCurve[],
+    axis: RevolveAxis,
+): number {
+    const n = points.length;
+    const on = points.map((q) => profileTouchesAxis([q], axis));
+    if (on.every((x) => x)) return 1;
+    let runs = 0;
+    // A run starts at a corner on the axis not reached along it from the corner before.
+    for (let k = 0; k < n; k++) if (on[k] && !(on[(k + n - 1) % n] && curves[(k + n - 1) % n].type === 'line')) runs++;
+    return runs;
+}
+
+/**
  * Whether a face profile's outline (`points[k]` the corner `curves[k]`
  * leaves) has a corner on the axis whose two edges both leave it: neither
  * is a straight edge to another corner on the axis.
@@ -369,8 +389,12 @@ export function planRevolve(
     // ADR-108 Layer 4 — an axis through the profile is built as the union
     // of what each side sweeps (`RevolveAcrossAxis.ts`); slice 7, a curve
     // the axis passes through is cut there too (a disc centered on its axis).
+    // A face meeting its axis along two stretches or more (a U whose prongs
+    // end on it) is built the same way: one piece for each run of its outline
+    // between them, combined by how they nest.
     const crosses = profile.kind === 'face'
         ? axisPassesThroughProfile(mesh, profile, ends) || profileCurveCrossesAxis(points, conics, axis)
+            || (faceAxisStretches(points, curves, axis) > 1 && !faceCornerTouchesAxis(points, curves, axis))
         : wireMeetsAxis(points, axis, conics);
     let across: RevolveAcrossAxisPlan | null = null;
     if (crosses) {
