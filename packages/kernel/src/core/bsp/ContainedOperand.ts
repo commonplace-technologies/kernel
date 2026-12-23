@@ -57,6 +57,8 @@ type Op = 'union' | 'intersection' | 'difference';
  */
 export function containedOperandAnswer(a: HalfEdgeMesh, b: HalfEdgeMesh, op: Op): HalfEdgeMesh | 'empty' | null {
     for (const [inner, outer] of [[b, a], [a, b]] as const) {
+        // `a` minus a `b` inside it is a cut, whatever the check finds: not asked (a push's carve, ABC 00064791).
+        if (op === 'difference' && inner === b) continue;
         if (!liesWithin(inner, outer)) continue;
         if (op === 'intersection') return copyOf(inner);
         if (op === 'union') return copyOf(outer);
