@@ -188,7 +188,8 @@ export interface MergePicked extends MergeConflict {
 
 /**
  * One edit, as a save records it ({@link MeshSince.edits}): the verb's
- * name (`draw.line`, `offset`, …) and the operands it was given.
+ * name (`draw.line`, `offset`, …), the operands it was given and the first
+ * id it drew.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -199,6 +200,13 @@ export interface MeshEdit {
     readonly verb: string;
     /** The operands the verb was given, as JSON: ids name the entities of the model as it stood then. */
     readonly params: unknown;
+    /**
+     * The first id the edit drew. An edit draws its ids in a row, so this
+     * says which ids it made, whatever was drawn between it and the edit
+     * before (by an edit since undone, or on another model). Absent when
+     * the edit drew none, and in a document saved before 2026-12-23.
+     */
+    readonly firstId?: string;
 }
 
 /**

@@ -82,8 +82,13 @@ describe('a saved version, and what became of its ids since', () => {
         const m1 = load(v0);
         await draw.line(m1, { points: [[1, 0, 3], [1, 1, 3]] });
         const v1 = copy(saveModel(m1));
-        expect(v1.since?.edits).toEqual([{ verb: 'draw.line', params: { points: [[1, 0, 3], [1, 1, 3]] } }]);
+        // The first id the edit drew is one the model holds and the version before does not.
+        const firstId = v1.since!.edits![0].firstId!;
+        expect(JSON.stringify(v1.mesh)).toContain(`"${firstId}"`);
+        expect(JSON.stringify(v0.mesh)).not.toContain(`"${firstId}"`);
+        expect(v1.since?.edits).toEqual([{ verb: 'draw.line', params: { points: [[1, 0, 3], [1, 1, 3]] }, firstId }]);
         const m2 = load(v1);
+        expect(copy(saveModel(m2)).since?.edits).toEqual(v1.since?.edits);
         await draw.line(m2, { points: [[0.5, 0, 3], [0.5, 1, 3]] });
         await draw.line(m2, { points: [[0.25, 0, 3], [0.25, 1, 3]] });
         expect(undo(m2)).toBe(true);

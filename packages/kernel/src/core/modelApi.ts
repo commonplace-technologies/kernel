@@ -106,7 +106,8 @@ function parseEdits(input: unknown): MeshEdit[] | null {
     const out: MeshEdit[] = [];
     for (const e of input) {
         if (!e || typeof e !== 'object' || typeof (e as MeshEdit).verb !== 'string' || !('params' in e)) return null;
-        out.push({ verb: (e as MeshEdit).verb, params: (e as MeshEdit).params });
+        const { verb, params, firstId } = e as MeshEdit;
+        out.push(typeof firstId === 'string' ? { verb, params, firstId } : { verb, params });
     }
     return out;
 }
