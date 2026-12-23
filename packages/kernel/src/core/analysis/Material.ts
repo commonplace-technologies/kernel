@@ -166,6 +166,13 @@ export interface MaterialSpec {
      * DIN 6935 from the bend's radius.
      */
     readonly kFactor?: number;
+    /**
+     * The yield strength, in pascals: with `elasticModulus`, what
+     * `springback` reads. Absent: no springback reading (not a metal).
+     */
+    readonly yieldStrength?: number;
+    /** The elastic (Young's) modulus, in pascals; see `yieldStrength`. */
+    readonly elasticModulus?: number;
     /** Where the numbers come from. */
     readonly source?: string;
 }
@@ -278,6 +285,8 @@ export function materialFromSheetStock(s: SheetStock): MaterialSpec {
         stock: { form: 'sheet', length: s.length, width: s.width },
         thickness: s.thickness, kerf: s.kerf,
         ...(s.kFactor !== undefined ? { kFactor: s.kFactor } : {}),
+        ...(s.yieldStrength !== undefined ? { yieldStrength: s.yieldStrength } : {}),
+        ...(s.elasticModulus !== undefined ? { elasticModulus: s.elasticModulus } : {}),
         ...(s.source !== undefined ? { source: s.source } : {}),
     };
 }
@@ -352,6 +361,8 @@ export function sheetStockFromMaterial(m: MaterialSpec):
         kerf: m.kerf,
         allowedStrain: Math.min(along.tension, along.compression, across.tension, across.compression),
         ...(m.kFactor !== undefined ? { kFactor: m.kFactor } : {}),
+        ...(m.yieldStrength !== undefined ? { yieldStrength: m.yieldStrength } : {}),
+        ...(m.elasticModulus !== undefined ? { elasticModulus: m.elasticModulus } : {}),
         ...(m.source !== undefined ? { source: m.source } : {}),
     } };
 }
@@ -474,6 +485,12 @@ export function readMaterial(value: unknown): MaterialSpec | StockFault {
     if (o.kFactor !== undefined) {
         if (!isKFactor(o.kFactor)) return fault.invalid(id, 'kFactor', 'term.rule-k-factor');
         spec.kFactor = o.kFactor;
+    }
+    for (const k of ['yieldStrength', 'elasticModulus'] as const) {
+        const v = o[k];
+        if (v === undefined) continue;
+        if (!isLength(v)) return fault.invalid(id, k, 'term.rule-stress');
+        spec[k] = v;
     }
     if (o.source !== undefined) {
         if (typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');

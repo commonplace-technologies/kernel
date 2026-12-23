@@ -84,6 +84,13 @@ export interface SheetStock {
      * stock. Absent: DIN 6935 from the bend's radius.
      */
     readonly kFactor?: number;
+    /**
+     * The yield strength, in pascals: with `elasticModulus`, what
+     * `springback` reads. Absent: no springback reading (not a metal).
+     */
+    readonly yieldStrength?: number;
+    /** The elastic (Young's) modulus, in pascals; see `yieldStrength`. */
+    readonly elasticModulus?: number;
     /** Where the numbers come from. */
     readonly source?: string;
 }
@@ -138,6 +145,9 @@ function readSheetStock(value: unknown): SheetStock | StockFault {
         return fault.invalid(id, 'allowedStrain', 'term.rule-strain');
     }
     if (o.kFactor !== undefined && !isKFactor(o.kFactor)) return fault.invalid(id, 'kFactor', 'term.rule-k-factor');
+    for (const k of ['yieldStrength', 'elasticModulus'] as const) {
+        if (o[k] !== undefined && !positive(o[k])) return fault.invalid(id, k, 'term.rule-stress');
+    }
     if (o.source !== undefined && typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');
     return {
         id, name: o.name,
@@ -147,6 +157,8 @@ function readSheetStock(value: unknown): SheetStock | StockFault {
         kerf: o.kerf as number,
         allowedStrain: o.allowedStrain,
         ...(o.kFactor !== undefined ? { kFactor: o.kFactor as number } : {}),
+        ...(o.yieldStrength !== undefined ? { yieldStrength: o.yieldStrength as number } : {}),
+        ...(o.elasticModulus !== undefined ? { elasticModulus: o.elasticModulus as number } : {}),
         ...(typeof o.source === 'string' ? { source: o.source } : {}),
     };
 }

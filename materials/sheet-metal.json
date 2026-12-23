@@ -34,6 +34,8 @@
       },
       "thickness": 0.002,
       "kerf": 0.001,
+      "yieldStrength": 193000000,
+      "elasticModulus": 70000000000,
       "source": "Elastic limit E·t/(2·σy), aluminum 5052-H32"
     },
     {
@@ -67,6 +69,8 @@
       },
       "thickness": 0.003,
       "kerf": 0.001,
+      "yieldStrength": 193000000,
+      "elasticModulus": 70000000000,
       "source": "Elastic limit E·t/(2·σy), aluminum 5052-H32"
     }
   ]
