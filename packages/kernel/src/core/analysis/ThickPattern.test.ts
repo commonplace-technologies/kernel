@@ -52,6 +52,20 @@ function folds(pieces: readonly PatternPiece[]) {
 }
 
 describe('thickenPattern (ADR-135 D4, reading 2)', () => {
+    it('reports each fold tighter than the material\'s smallest radius, the stricter of the two, without refusing', () => {
+        const pattern = unfoldFaces(box(10));
+        const limit = { axisAlongGrain: 0.5, axisAcrossGrain: 3 };
+        const tight = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 2, minFoldRadius: limit });
+        expect(tight.ok).toBe(true);
+        if (!tight.ok) return;
+        expect(tight.tightFolds).toHaveLength(tight.folds.length);
+        for (const b of tight.tightFolds!) expect(b).toMatchObject({ radius: 2, minFoldRadius: 3 });
+        const gentle = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 3, minFoldRadius: limit });
+        expect(gentle.ok && gentle.tightFolds).toEqual([]);
+        const none = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 2 });
+        expect(none.ok && 'tightFolds' in none).toBe(false);
+    });
+
     it('a 10 box of 1 mm board, faces its outside: each fold loses BD(t), and every fold still meets its mate', () => {
         const pattern = unfoldFaces(box(10));
         const thick = thickenPattern(pattern, { thickness: 1, side: 'front', radius: 0, kFactor: 0.5 });
@@ -119,6 +133,21 @@ describe('thickenPattern (ADR-135 D4, reading 2)', () => {
         expect(thick.ok).toBe(true);
         if (!thick.ok) return;
         expect(thick.folds[0].deduction).toBeCloseTo(bendDeduction(90 * DEG, 1, 2, 0.4, 1), 12);
+    });
+
+    it('takes a fold\'s allowance from the shop\'s bend table, over kFactor, when its radius is in it', () => {
+        const pattern = unfoldFaces(bracket(50, 30, 90));
+        const fold = folds(pattern.islands[0].pieces)[0].e;
+        const d = insideDepth('front', 2, Math.sign(fold.foldDegrees!));
+        const bendTable = [{ degrees: 90, radius: 2, allowance: 4.4 }];
+        const thick = thickenPattern(pattern, { thickness: 2, side: 'front', radius: 2, kFactor: 0.45, bendTable });
+        expect(thick.ok).toBe(true);
+        if (!thick.ok) return;
+        // BD = 2·SB − BA, with the table's BA.
+        expect(thick.folds[0].deduction).toBeCloseTo(2 * (2 + d) * Math.tan(45 * DEG) - 4.4, 9);
+        // A table of another radius leaves the fold to kFactor.
+        const other = thickenPattern(pattern, { thickness: 2, side: 'front', radius: 2, kFactor: 0.45, bendTable: [{ degrees: 90, radius: 6, allowance: 12 }] });
+        expect(other.ok && other.folds[0].deduction).toBeCloseTo(bendDeduction(90 * DEG, 2, 2, 0.45, d), 9);
     });
 
     it('refuses a closed hem off the inside skin, naming the fold', () => {

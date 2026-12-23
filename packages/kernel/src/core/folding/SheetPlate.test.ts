@@ -113,6 +113,23 @@ describe('sheetPlate: bends (ADR-135 D2)', () => {
         expect(volume).toBeCloseTo(12 * t, 12);
     });
 
+    it('takes a bend\'s allowance from the shop\'s bend table: the row of K = ½ plates as K = ½ does', () => {
+        const { sheet } = strip();
+        let p = fold(sheet.positions, 1, 1, 90, 1);
+        p = fold(p, -1, -1, 90, 1);
+        const bendTable = [{ degrees: 90, radius: 0.3, allowance: 90 * DEG * (0.3 + 0.5 * t) }];
+        const byTable = sheetPlate(sheet, p, { thickness: t, side: 'middle', radius: 0.3, kFactor: 0.2, bendTable });
+        const byK = sheetPlate(sheet, p, { thickness: t, side: 'middle', radius: 0.3, kFactor: 0.5 });
+        expect(byTable.ok && byK.ok).toBe(true);
+        if (!byTable.ok || !byK.ok) return;
+        byTable.panels.forEach((q, i) => skins(q).forEach((v, j) => expect(dist(v, skins(byK.panels[i])[j])).toBeLessThan(1e-12)));
+        expectBandsJoin(sheet, byTable.panels, byTable.bands);
+        // A row that is not a bend table's refuses the material.
+        const bad = sheetPlate(sheet, p, { thickness: t, side: 'middle', radius: 0.3, bendTable: [{ degrees: 90, radius: 0.3, allowance: -1 }] });
+        expect(bad.ok).toBe(false);
+        if (!bad.ok) expect(bad.code).toBe('bad-material');
+    });
+
     for (const [side, sign] of [['front', 1], ['middle', 1], ['back', -1], ['middle', -1]] as const) {
         it(`a closed hem stacks the plates skin to skin (${side}, ${sign > 0 ? 'valley' : 'mountain'})`, () => {
             const { sheet } = halvedSquare();

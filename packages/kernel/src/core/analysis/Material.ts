@@ -21,6 +21,14 @@ import { refusalKind, type Refusal } from '../kernelShapes';
 import { isSaid, say, sentences, type Said } from '../messages/say';
 import * as libm from '../math/fdlibm';
 
+/**
+ * A K-factor: a finite fraction of the thickness from 0 to ½.
+ * @internal
+ */
+export function isKFactor(x: unknown): x is number {
+    return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 0.5;
+}
+
 type LibraryCode = 'not-an-object' | 'missing-field' | 'invalid-field' | 'inconsistent-fields' | 'not-a-library' | 'duplicate-id';
 
 /**
@@ -132,6 +140,19 @@ export interface MaterialSpec {
         readonly axisAcross: number;
     };
     /**
+     * The smallest inside radius the material folds to without cracking,
+     * about an axis along the main direction and across it: a fold takes
+     * a set, where a bend within `bend` springs back. Absent: the material
+     * does not fold (plywood), or folds anywhere without a limit worth
+     * stating (cloth, membrane).
+     */
+    readonly fold?: {
+        /** The smallest fold radius about an axis along the main direction. */
+        readonly axisAlong: number;
+        /** The smallest fold radius about an axis across the main direction. */
+        readonly axisAcross: number;
+    };
+    /**
      * Pre-stress compensation: the fraction a flat piece is cut short
      * along and across, so it is in tension once installed; and whether
      * edges fixed to rigid hardware keep their true length.
@@ -152,6 +173,19 @@ export interface MaterialSpec {
     readonly thickness: number;
     /** The width of material the cut removes. */
     readonly kerf: number;
+    /**
+     * Where the neutral layer lies in a bend, as a fraction of the
+     * thickness from the inside (0 to ½): the shop's own value. Absent:
+     * DIN 6935 from the bend's radius.
+     */
+    readonly kFactor?: number;
+    /**
+     * The yield strength, in pascals: with `elasticModulus`, what
+     * `springback` reads. Absent: no springback reading (not a metal).
+     */
+    readonly yieldStrength?: number;
+    /** The elastic (Young's) modulus, in pascals; see `yieldStrength`. */
+    readonly elasticModulus?: number;
     /** Where the numbers come from. */
     readonly source?: string;
 }
@@ -260,9 +294,13 @@ export function materialFromSheetStock(s: SheetStock): MaterialSpec {
         direction: s.grain === 'length' ? 'grain' : 'none',
         stretch: { along: limit, across: limit },
         bend: { axisAlong: s.minBendRadius.axisAlongGrain, axisAcross: s.minBendRadius.axisAcrossGrain },
+        ...(s.minFoldRadius ? { fold: { axisAlong: s.minFoldRadius.axisAlongGrain, axisAcross: s.minFoldRadius.axisAcrossGrain } } : {}),
         seams: [{ type: 'butt', allowance: 0 }],
         stock: { form: 'sheet', length: s.length, width: s.width },
         thickness: s.thickness, kerf: s.kerf,
+        ...(s.kFactor !== undefined ? { kFactor: s.kFactor } : {}),
+        ...(s.yieldStrength !== undefined ? { yieldStrength: s.yieldStrength } : {}),
+        ...(s.elasticModulus !== undefined ? { elasticModulus: s.elasticModulus } : {}),
         ...(s.source !== undefined ? { source: s.source } : {}),
     };
 }
@@ -334,8 +372,12 @@ export function sheetStockFromMaterial(m: MaterialSpec):
         length: m.stock.length, width: m.stock.width, thickness: m.thickness,
         grain: m.direction === 'none' ? 'none' : 'length',
         minBendRadius: { axisAlongGrain: m.bend.axisAlong, axisAcrossGrain: m.bend.axisAcross },
+        ...(m.fold ? { minFoldRadius: { axisAlongGrain: m.fold.axisAlong, axisAcrossGrain: m.fold.axisAcross } } : {}),
         kerf: m.kerf,
         allowedStrain: Math.min(along.tension, along.compression, across.tension, across.compression),
+        ...(m.kFactor !== undefined ? { kFactor: m.kFactor } : {}),
+        ...(m.yieldStrength !== undefined ? { yieldStrength: m.yieldStrength } : {}),
+        ...(m.elasticModulus !== undefined ? { elasticModulus: m.elasticModulus } : {}),
         ...(m.source !== undefined ? { source: m.source } : {}),
     } };
 }
@@ -437,6 +479,13 @@ export function readMaterial(value: unknown): MaterialSpec | StockFault {
         if (o.direction === 'none' && b.axisAlong !== b.axisAcross) return say('inconsistent-fields#radii-equal', { kind: 'term.material', id });
         spec.bend = { axisAlong: b.axisAlong, axisAcross: b.axisAcross };
     }
+    if (o.fold !== undefined) {
+        const f = o.fold;
+        const radius = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+        if (!isObject(f) || !radius(f.axisAlong) || !radius(f.axisAcross)) return fault.invalid(id, 'fold', 'term.rule-fold');
+        if (o.direction === 'none' && f.axisAlong !== f.axisAcross) return say('inconsistent-fields#radii-equal', { kind: 'term.material', id });
+        spec.fold = { axisAlong: f.axisAlong as number, axisAcross: f.axisAcross as number };
+    }
     if (o.compensation !== undefined) {
         const c = o.compensation;
         if (!isObject(c) || !isFraction(c.along) || !isFraction(c.across) || typeof c.decompensateFixedEdges !== 'boolean') {
@@ -455,6 +504,16 @@ export function readMaterial(value: unknown): MaterialSpec | StockFault {
     if (!(typeof o.kerf === 'number' && Number.isFinite(o.kerf) && o.kerf >= 0)) return fault.invalid(id, 'kerf', 'term.rule-length-or-zero');
     if (2 * o.kerf >= stock.width) return say('inconsistent-fields#kerf', { kind: 'term.material', id });
     spec.kerf = o.kerf;
+    if (o.kFactor !== undefined) {
+        if (!isKFactor(o.kFactor)) return fault.invalid(id, 'kFactor', 'term.rule-k-factor');
+        spec.kFactor = o.kFactor;
+    }
+    for (const k of ['yieldStrength', 'elasticModulus'] as const) {
+        const v = o[k];
+        if (v === undefined) continue;
+        if (!isLength(v)) return fault.invalid(id, k, 'term.rule-stress');
+        spec[k] = v;
+    }
     if (o.source !== undefined) {
         if (typeof o.source !== 'string') return fault.invalid(id, 'source', 'term.rule-text');
         spec.source = o.source;

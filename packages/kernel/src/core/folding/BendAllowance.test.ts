@@ -5,8 +5,10 @@ import {
     bendOffset,
     dinKFactor,
     insideDepth,
+    isBendTable,
     moldFlatLength,
     setback,
+    tableKFactor,
 } from './BendAllowance';
 
 const DEG = Math.PI / 180;
@@ -143,5 +145,42 @@ describe('bendOffset c(θ) (ADR-135 D2)', () => {
     it('keeps the neutral layer length: the arc at r + K·t through θ is BA', () => {
         const theta = 70 * DEG;
         expect(theta * (3 + 0.33 * 2)).toBeCloseTo(bendAllowance(theta, 3, 2, 0.33), 12);
+    });
+});
+
+describe('tableKFactor (a shop bend table)', () => {
+    const table = [
+        { degrees: 45, radius: 2, allowance: 2.09 },
+        { degrees: 90, radius: 2, allowance: 4.31 },
+        { degrees: 90, radius: 4, allowance: 7.4 },
+    ];
+    const allowanceAt = (deg: number, r: number) => bendAllowance(deg * DEG, r, 2, tableKFactor(table, deg * DEG, r, 2)!);
+
+    it('gives a bend at a row\'s angle exactly that row\'s allowance', () => {
+        expect(allowanceAt(45, 2)).toBeCloseTo(2.09, 12);
+        expect(allowanceAt(90, 2)).toBeCloseTo(4.31, 12);
+        expect(allowanceAt(90, 4)).toBeCloseTo(7.4, 12);
+    });
+
+    it('interpolates K in angle between rows, and takes the end row past either end', () => {
+        const k45 = tableKFactor(table, 45 * DEG, 2, 2)!;
+        const k90 = tableKFactor(table, 90 * DEG, 2, 2)!;
+        expect(tableKFactor(table, 67.5 * DEG, 2, 2)).toBeCloseTo((k45 + k90) / 2, 12);
+        expect(tableKFactor(table, 30 * DEG, 2, 2)).toBe(k45);
+        expect(tableKFactor(table, 120 * DEG, 2, 2)).toBe(k90);
+    });
+
+    it('reads a radius within the sheet spread as the row\'s, and has nothing for any other', () => {
+        expect(tableKFactor(table, 90 * DEG, 2.01, 2)).toBe(tableKFactor(table, 90 * DEG, 2, 2));
+        expect(tableKFactor(table, 90 * DEG, 3, 2)).toBeUndefined();
+        expect(tableKFactor(undefined, 90 * DEG, 2, 2)).toBeUndefined();
+        expect(tableKFactor(table, 0, 2, 2)).toBeUndefined();
+    });
+
+    it('knows a bend table', () => {
+        expect(isBendTable(table)).toBe(true);
+        expect(isBendTable([{ degrees: 0, radius: 2, allowance: 1 }])).toBe(false);
+        expect(isBendTable([{ degrees: 90, radius: -1, allowance: 1 }])).toBe(false);
+        expect(isBendTable([{ degrees: 90, radius: 2, allowance: Number.NaN }])).toBe(false);
     });
 });

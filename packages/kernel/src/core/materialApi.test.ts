@@ -26,7 +26,7 @@ beforeAll(async () => {
     await loadHostPatchImpl();
 });
 
-const LIBRARIES = ['plywood', 'sheet-metal', 'fabric', 'membrane'];
+const LIBRARIES = ['plywood', 'sheet-metal', 'fabric', 'membrane', 'paper', 'plastics'];
 const library = (name: string): unknown => JSON.parse(readFileSync(resolve(__dirname, `../../../../materials/${name}.json`), 'utf8'));
 
 function ply6(): MaterialSpec {

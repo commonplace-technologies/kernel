@@ -1,4 +1,5 @@
 import * as libm from '../math/fdlibm';
+import { SHEET_THICKNESS_SPREAD } from '../math/tolerances/sheetReading';
 
 /**
  * ADR-135 D2 and D4 — the arithmetic of a bent plate: bend allowance,
@@ -56,6 +57,70 @@ export function dinKFactor(radius: number, thickness: number): number {
     if (ratio >= DIN_RADIUS_RATIO_LIMIT) return K_MAX;
     const k = 0.5 * (DIN_K_INTERCEPT + DIN_K_SLOPE * libm.log10(ratio));
     return Math.min(K_MAX, Math.max(0, k));
+}
+
+/**
+ * One measured bend of a shop's bend table: at fold angle `degrees` and
+ * inside radius `radius`, the bend takes `allowance` of the flat (its
+ * length on the neutral layer, as the shop measured it).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface BendTableRow {
+    /** The fold angle, degrees, more than 0 and at most 180. */
+    readonly degrees: number;
+    /** The inside bend radius. */
+    readonly radius: number;
+    /** The length the bend takes of the flat. */
+    readonly allowance: number;
+}
+
+/**
+ * Whether `table` is a bend table: each row's angle more than 0 and at
+ * most 180°, its radius 0 or more and its allowance more than 0, all
+ * finite.
+ * @internal
+ */
+export function isBendTable(table: readonly BendTableRow[]): boolean {
+    return table.every((r) => Number.isFinite(r.degrees) && r.degrees > 0 && r.degrees <= 180
+        && Number.isFinite(r.radius) && r.radius >= 0
+        && Number.isFinite(r.allowance) && r.allowance > 0);
+}
+
+/**
+ * The K-factor a shop's bend table gives a bend of angle `theta`
+ * (radians) and inside radius `radius` in a plate `thickness` thick, or
+ * `undefined` when no row has that radius (within
+ * {@link SHEET_THICKNESS_SPREAD} of the thickness, as a sheet's bend radii
+ * are read as one; a row that is not a bend table's is passed over).
+ * Each row of that radius gives its own K,
+ * `allowance/θ − r` over `t`; between two rows' angles K is taken by
+ * straight-line interpolation in angle, and past the first or last row it
+ * is that row's. So a bend at a row's angle takes exactly that row's
+ * allowance.
+ * @internal
+ */
+export function tableKFactor(table: readonly BendTableRow[] | undefined, theta: number, radius: number, thickness: number): number | undefined {
+    if (!table?.length || !(theta > 0)) return undefined;
+    const near = SHEET_THICKNESS_SPREAD * thickness;
+    const rows = table
+        .filter((r) => isBendTable([r]) && Math.abs(r.radius - radius) <= near)
+        .map((r) => {
+            const th = (r.degrees * Math.PI) / 180;
+            return { th, k: (r.allowance / th - r.radius) / thickness };
+        })
+        .sort((a, b) => a.th - b.th);
+    if (rows.length === 0) return undefined;
+    if (theta <= rows[0].th) return rows[0].k;
+    const last = rows[rows.length - 1];
+    if (theta >= last.th) return last.k;
+    let i = 1;
+    while (rows[i].th < theta) i++;
+    const a = rows[i - 1], b = rows[i];
+    const f = b.th === a.th ? 0 : (theta - a.th) / (b.th - a.th);
+    return a.k + f * (b.k - a.k);
 }
 
 /**

@@ -62,4 +62,6 @@ export {
     checkSheetBuild,
 } from '../core/kernelFaceChecks';
 export { thickenPattern } from '../core/analysis/ThickPattern';
+export { springback } from '../core/analysis/Springback';
+export type { Springback } from '../core/analysis/Springback';
 export type { FoldDeduction, PatternMaterial, ThickPatternResult } from '../core/analysis/ThickPattern';

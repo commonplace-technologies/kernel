@@ -187,6 +187,34 @@ describe('readStepBodies reads sheet-metal parts as sheets', () => {
         expect(machined.ok && machined.bodies.some((b) => b.sheet)).toBe(false);
     }, 180_000);
 
+    it('takes the shop\'s K-factor or bend table: the plate is still the part, the blank is the shop\'s', async () => {
+        const mesh = await part('nist_ctc_03_asme1_rc.stp');
+        const reading = readSheet(mesh);
+        if (!reading.ok) throw new Error(reading.reason);
+        const t = reading.sheet.thickness;
+        const blank = (shop?: Parameters<typeof sheetFromPart>[2]) => {
+            const s = sheetFromPart(mesh, reading.sheet, shop);
+            if (!s.ok) throw new Error(s.reason);
+            const pieces = unfoldFaces(s.mesh, [...s.mesh.faces.keys()]).islands.flatMap((i) => i.pieces);
+            const area = pieces.reduce((sum, piece) => sum + Math.abs(piece.loops[0].reduce((a, q, i, ring) => {
+                const r = ring[(i + 1) % ring.length];
+                return a + q[0] * r[1] - r[0] * q[1];
+            }, 0)) / 2, 0);
+            return { s, area };
+        };
+        const din = blank();
+        const half = blank({ kFactor: 0.5 });
+        expect(half.s.ok && half.s.material.kFactor).toBe(0.5);
+        // DIN 6935 puts CTC 03's neutral layer below the middle (r/t ≈ 3.3), so ½ lengthens every bend.
+        expect(half.area).toBeGreaterThan(din.area);
+        // A bend table whose rows are K = ½ at every bend's angle lays out the same blank.
+        const radius = half.s.ok ? half.s.material.radius ?? 0 : 0;
+        const bendTable = [30, 90, 150].map((degrees) => ({ degrees, radius, allowance: (degrees * Math.PI / 180) * (radius + 0.5 * t) }));
+        const table = blank({ bendTable });
+        expect(table.area).toBeCloseTo(half.area, 9);
+        expect(table.s.ok && table.s.material.bendTable).toEqual(bendTable);
+    }, 120_000);
+
     it('gives FTC 09\u2019s sheet its features, and unfold lays them on the flat pattern', async () => {
         const r = await readStepBodies(new Uint8Array(readFileSync(`${NIST}/nist_ftc_09_asme1_rd.stp`)));
         if (!r.ok) throw new Error('read');

@@ -1,0 +1,69 @@
+{
+  "library": "Commonplace starter materials: plastics",
+  "units": "meters; strains and angles are plain fractions and radians",
+  "note": "Planning values: a fabricator's own figures replace them. Cast acrylic cracks when folded cold, so the cold entry has no fold radius; line-bent over a strip heater it folds to an inside radius of at least twice its thickness (ACRYLITE Fabrication Tech Brief 7, Line Bending, CYRO Industries). Heat is a separate entry, not a temperature in the kernel. Twist tolerance 0.1 %, as plywood's.",
+  "materials": [
+    {
+      "id": "acrylic-3",
+      "name": "Cast acrylic 3 mm, 2440 × 1220 mm",
+      "direction": "none",
+      "stretch": {
+        "along": {
+          "tension": 0.001,
+          "compression": 0.001
+        },
+        "across": {
+          "tension": 0.001,
+          "compression": 0.001
+        }
+      },
+      "seams": [
+        {
+          "type": "butt",
+          "allowance": 0
+        }
+      ],
+      "stock": {
+        "form": "sheet",
+        "length": 2.44,
+        "width": 1.22
+      },
+      "thickness": 0.003,
+      "kerf": 0.0002,
+      "source": "Does not fold cold"
+    },
+    {
+      "id": "acrylic-3-line-bent",
+      "name": "Cast acrylic 3 mm, line-bent hot, 2440 × 1220 mm",
+      "direction": "none",
+      "stretch": {
+        "along": {
+          "tension": 0.001,
+          "compression": 0.001
+        },
+        "across": {
+          "tension": 0.001,
+          "compression": 0.001
+        }
+      },
+      "fold": {
+        "axisAlong": 0.006,
+        "axisAcross": 0.006
+      },
+      "seams": [
+        {
+          "type": "butt",
+          "allowance": 0
+        }
+      ],
+      "stock": {
+        "form": "sheet",
+        "length": 2.44,
+        "width": 1.22
+      },
+      "thickness": 0.003,
+      "kerf": 0.0002,
+      "source": "Line bending: bend radius at least twice the sheet thickness (ACRYLITE Fabrication Tech Brief 7)"
+    }
+  ]
+}
