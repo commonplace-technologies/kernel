@@ -55,11 +55,13 @@ describe('the fold limit on sheet stock and material presets', () => {
 });
 
 describe('the starter libraries\' fold limits', () => {
-    it('fold metal and hot-bent acrylic to a radius, paper to a crease, and plywood and cold acrylic not at all', () => {
+    it('fold metal and hot-bent acrylic to a radius, paper, board and polycarbonate to a crease, and plywood and cold acrylic not at all', () => {
         expect(presetMaterial('al-5052-2').fold).toEqual({ axisAlong: 0.003, axisAcross: 0.003 });
         expect(presetMaterial('al-5052-3').fold).toEqual({ axisAlong: 0.0045, axisAcross: 0.0045 });
         expect(presetMaterial('bond-20lb-letter').fold).toEqual({ axisAlong: 0, axisAcross: 0 });
         expect(presetMaterial('acrylic-3-line-bent').fold).toEqual({ axisAlong: 0.006, axisAcross: 0.006 });
+        expect(presetMaterial('board-300gsm-a3').fold).toEqual({ axisAlong: 0, axisAcross: 0 });
+        expect(presetMaterial('polycarbonate-3')).toMatchObject({ bend: { axisAlong: 0.3 }, fold: { axisAlong: 0 } });
         for (const id of ['ply-birch-6', 'acrylic-3']) expect(presetMaterial(id).fold).toBeUndefined();
     });
 

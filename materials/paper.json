@@ -1,7 +1,7 @@
 {
   "library": "Commonplace starter materials: paper",
   "units": "meters; strains and angles are plain fractions and radians",
-  "note": "Planning values: a maker's own figures replace them. Paper folds to a crease: its fold radius is 0, and its neutral layer is taken at the middle (kFactor ½), as Paper Craft lays out board. Twist tolerance 0.1 %, as plywood's, so a face that does not develop is cut into strips. Thickness: 20-pound bond paper is roughly 97 to 114 µm (Wikipedia, Grammage, Caliper).",
+  "note": "Planning values: a maker's own figures replace them. Paper folds to a crease: its fold radius is 0, and its neutral layer is taken at the middle (kFactor ½), as Paper Craft lays out board. Twist tolerance 0.1 %, as plywood's, so a face that does not develop is cut into strips. Thickness: 20-pound bond paper is roughly 97 to 114 µm (Wikipedia, Grammage, Caliper). Board: 300 g/m² coated folding board is 405 µm (RDM Group, Serviboard GD2 technical specification, October 2022); creased, it folds to a crease too.",
   "materials": [
     {
       "id": "bond-20lb-letter",
@@ -36,6 +36,40 @@
       "kerf": 0,
       "kFactor": 0.5,
       "source": "Crease: fold radius 0; thickness of 20-pound bond, roughly 97 to 114 µm (Wikipedia, Grammage)"
+    },
+    {
+      "id": "board-300gsm-a3",
+      "name": "Coated folding board 300 g/m², A3",
+      "direction": "grain",
+      "stretch": {
+        "along": {
+          "tension": 0.001,
+          "compression": 0.001
+        },
+        "across": {
+          "tension": 0.001,
+          "compression": 0.001
+        }
+      },
+      "fold": {
+        "axisAlong": 0,
+        "axisAcross": 0
+      },
+      "seams": [
+        {
+          "type": "flap",
+          "allowance": 0.008
+        }
+      ],
+      "stock": {
+        "form": "sheet",
+        "length": 0.42,
+        "width": 0.297
+      },
+      "thickness": 0.000405,
+      "kerf": 0,
+      "kFactor": 0.5,
+      "source": "Creased: fold radius 0; caliper of 300 g/m² Serviboard GD2, 405 µm (RDM Group technical specification, October 2022)"
     }
   ]
 }
