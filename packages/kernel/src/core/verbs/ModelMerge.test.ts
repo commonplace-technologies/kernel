@@ -79,7 +79,7 @@ describe('merging two copies of one save, record by record', () => {
         expect(merge.mesh).toBeNull();
         const corners = merge.conflicts.filter((c) => c.kind === 'changed-both' && c.collection === 'vertices' && c.field === 'position');
         expect(corners).toHaveLength(2);
-        for (const c of corners) expect(c.ours).not.toEqual(c.theirs);
+        for (const c of corners) expect(c.mine).not.toEqual(c.yours);
         // Both corners lie on one edge of the box: one region, the faces
         // around that edge, to pick a side for once.
         expect(merge.regions).toHaveLength(1);
@@ -91,13 +91,13 @@ describe('merging two copies of one save, record by record', () => {
     it('a side picked for the region: that side\'s edits there are kept whole, and the pick is recorded', async () => {
         const { v0, sides } = await sidesOf(push(top, 1), push(sideX, 1));
         const { regions } = mergeSavedModels(v0, sides[0], sides[1]);
-        const ours = mergeSavedModels(v0, sides[0], sides[1], [{ faces: regions[0].faces, side: 'ours' }]);
-        expect(volumeOf(ours)).toBeCloseTo(8, 9); // the top pushed up, the side left where it was
-        expect(ours.picked.map((c) => c.side)).toEqual(['ours', 'ours']);
-        for (const c of ours.picked) expect(c.theirs).not.toEqual(c.ours); // the version not taken is kept in the record
-        const theirs = mergeSavedModels(v0, sides[0], sides[1], [{ faces: regions[0].faces, side: 'theirs' }]);
-        expect(volumeOf(theirs)).toBeCloseTo(9, 9); // the side pushed out, the top left where it was
-        expect(theirs.picked.map((c) => c.side)).toEqual(['theirs', 'theirs']);
+        const mine = mergeSavedModels(v0, sides[0], sides[1], [{ faces: regions[0].faces, side: 'mine' }]);
+        expect(volumeOf(mine)).toBeCloseTo(8, 9); // the top pushed up, the side left where it was
+        expect(mine.picked.map((c) => c.side)).toEqual(['mine', 'mine']);
+        for (const c of mine.picked) expect(c.yours).not.toEqual(c.mine); // the version not taken is kept in the record
+        const yours = mergeSavedModels(v0, sides[0], sides[1], [{ faces: regions[0].faces, side: 'yours' }]);
+        expect(volumeOf(yours)).toBeCloseTo(9, 9); // the side pushed out, the top left where it was
+        expect(yours.picked.map((c) => c.side)).toEqual(['yours', 'yours']);
     });
 
     it('two lines across one top: the top was cut on both sides', async () => {
@@ -126,14 +126,14 @@ describe('merging two copies of one save, record by record', () => {
         const { v0, sides } = await sidesOf(line(1, 3), line(1, 0));
         const old = new Set(idsIn(v0));
         const ourNew = [...new Set(idsIn(sides[0]))].filter((id) => !old.has(id));
-        const theirNew = [...new Set(idsIn(sides[1]))].filter((id) => !old.has(id));
-        // Their side drew the same ids ours did, for other records.
-        expect(theirNew).toHaveLength(ourNew.length);
-        const swap = new Map(theirNew.map((id, i) => [id, ourNew[i]] as const));
+        const yourNew = [...new Set(idsIn(sides[1]))].filter((id) => !old.has(id));
+        // Your side drew the same ids mine did, for other records.
+        expect(yourNew).toHaveLength(ourNew.length);
+        const swap = new Map(yourNew.map((id, i) => [id, ourNew[i]] as const));
         let text = JSON.stringify(sides[1]);
         for (const [from, to] of swap) text = text.split(`"${from}"`).join(`"${to}"`);
-        const theirs = JSON.parse(text) as MeshDocument;
-        const merge = mergeSavedModels(v0, sides[0], theirs);
+        const yours = JSON.parse(text) as MeshDocument;
+        const merge = mergeSavedModels(v0, sides[0], yours);
         expect(merge.renamed.size).toBeGreaterThan(0);
         expect(volumeOf(merge)).toBeCloseTo(6, 9);
         expect((merge.mesh!.faces as unknown[]).length).toBe(8);
@@ -141,7 +141,7 @@ describe('merging two copies of one save, record by record', () => {
 
     it('says what became of the base on each side', async () => {
         const { merge } = await mergeOf(line(1, 3), line(1, 0));
-        expect(merge.ours.faces.filter((l) => l.kind === 'split')).toHaveLength(1);
-        expect(merge.theirs.faces.filter((l) => l.kind === 'split')).toHaveLength(1);
+        expect(merge.mine.faces.filter((l) => l.kind === 'split')).toHaveLength(1);
+        expect(merge.yours.faces.filter((l) => l.kind === 'split')).toHaveLength(1);
     });
 });

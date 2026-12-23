@@ -172,8 +172,8 @@ a writer, ids are named after a tag drawn at random for the session.
 ## Reconciling two copies
 
 When two people each open one save and each save their own copy,
-`reconcile(base, ours, theirs)` makes one model of the two. `base` is
-the save both opened, `ours` is the owner's copy, and `theirs` is the
+`reconcile(base, mine, yours)` makes one model of the two. `base` is
+the save both opened, `mine` is the owner's copy, and `yours` is the
 colleague's.
 
 It first runs the colleague's edits again on the owner's copy. A save
@@ -185,17 +185,17 @@ before keeping it. Pass `{ rerun: false }` to skip this step.
 
 When the edits can't be run again, the two copies are merged record by
 record. Wherever both copies changed the same thing differently, the
-result holds a `conflict` with the base's value, ours and theirs, and
+result holds a `conflict` with the base's value, mine and yours, and
 the answer is `{ ok: false }`. No conflict is settled by itself. The
 conflicts are gathered into `regions`: faces of the base joined edge to
 edge. The person merging picks a side once for each region:
 
 ```ts
-const first = await reconcile(base, ours, theirs);
+const first = await reconcile(base, mine, yours);
 if (!first.ok) {
     // Show each region, the owner's side first; then:
-    const picked = await reconcile(base, ours, theirs, {
-        picks: first.regions.map((region) => ({ region, side: 'ours' })),
+    const picked = await reconcile(base, mine, yours, {
+        picks: first.regions.map((region) => ({ region, side: 'mine' })),
     });
     if (picked.ok) model = picked.model;
 }
@@ -207,13 +207,13 @@ half the other. Copies whose edits don't touch merge with no conflicts.
 
 Every save of a reconciled model says how it was made, in `merged`:
 
-- the three versions it read (`base`, `ours`, `theirs`);
+- the three versions it read (`base`, `mine`, `yours`);
 - the writer who reconciled (`by`) and when (`at`);
 - every conflict a pick settled, with the side taken and the version not
   taken (`picked`);
 - the edits run again (`ran`).
 
-Its `since` reads from the owner's copy, so `diff(ours, saved)` shows
+Its `since` reads from the owner's copy, so `diff(mine, saved)` shows
 what the reconciling changed. A load keeps `merged` for as long as
 `since` reads from that copy.
 

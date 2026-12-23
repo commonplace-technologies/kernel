@@ -90,8 +90,8 @@ export function loadModel(document: unknown, options?: MeshLoadOptions): {
         const history = historyOf(loaded.mesh);
         if (since && became) history.continueSince(since.version, became, parseEdits(since.edits));
         else history.continueSince(d.version, null);
-        // A merge's record goes on with the saves that read from its `ours`.
-        if (since && became && d.merged && typeof d.merged === 'object' && d.merged.ours === since.version) history.setMergedAtBase(d.merged);
+        // A merge's record goes on with the saves that read from its `mine`.
+        if (since && became && d.merged && typeof d.merged === 'object' && d.merged.mine === since.version) history.setMergedAtBase(d.merged);
     }
     return { ok: true, model: modelOf(loaded.mesh) };
 }

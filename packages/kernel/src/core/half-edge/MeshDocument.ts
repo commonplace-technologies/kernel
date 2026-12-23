@@ -73,7 +73,7 @@ export interface MeshDocument {
     readonly since?: MeshSince;
     /**
      * How a merge made the model ({@link MeshMerged}): kept in every save
-     * whose `since` reads from the merge's `ours`. Absent when no merge
+     * whose `since` reads from the merge's `mine`. Absent when no merge
      * made it.
      */
     readonly merged?: MeshMerged;
@@ -125,9 +125,9 @@ export interface MeshMerged {
     /** The version both copies were edited from. */
     readonly base: string;
     /** The owner's copy's version. */
-    readonly ours: string;
+    readonly mine: string;
     /** The colleague's copy's version. */
-    readonly theirs: string;
+    readonly yours: string;
     /** The writer who merged: the name the kernel was loaded with, or the session's own tag. */
     readonly by: string;
     /** When, as an ISO 8601 time. */
@@ -169,9 +169,9 @@ export interface MergeConflict {
     /** The value in the version both started from. */
     readonly base?: unknown;
     /** The owner's value (`null` when removed). */
-    readonly ours?: unknown;
+    readonly mine?: unknown;
     /** The colleague's value (`null` when removed). */
-    readonly theirs?: unknown;
+    readonly yours?: unknown;
 }
 
 /**
@@ -183,7 +183,7 @@ export interface MergeConflict {
  */
 export interface MergePicked extends MergeConflict {
     /** The side taken. */
-    readonly side: 'ours' | 'theirs';
+    readonly side: 'mine' | 'yours';
 }
 
 /**

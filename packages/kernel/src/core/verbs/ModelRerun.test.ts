@@ -50,11 +50,11 @@ function modelOf(mesh: SavedMeshForm | null): Model {
     return l.model;
 }
 
-describe('running their edits again on our copy', () => {
+describe('running your edits again on my copy', () => {
     it('a line drawn on a top the other side lowered follows the top down', async () => {
-        const [v0, ours, theirs] = await sides(push(top, -0.5), line(1, 3));
-        expect(mergeSavedModels(v0, ours, theirs).mesh).toBeNull();
-        const rerun = await rerunSavedModels(v0, ours, theirs);
+        const [v0, mine, yours] = await sides(push(top, -0.5), line(1, 3));
+        expect(mergeSavedModels(v0, mine, yours).mesh).toBeNull();
+        const rerun = await rerunSavedModels(v0, mine, yours);
         expect(rerun.failure).toBeNull();
         expect(rerun.conflicts).toEqual([]);
         expect(rerun.ran[0].params).toEqual({ points: [[1, 0, 2.5], [1, 1, 2.5]] });
@@ -64,18 +64,18 @@ describe('running their edits again on our copy', () => {
     });
 
     it('two lines across one top: both stand', async () => {
-        const [v0, ours, theirs] = await sides(line(1, 3), line(0.5, 3));
-        const rerun = await rerunSavedModels(v0, ours, theirs);
+        const [v0, mine, yours] = await sides(line(1, 3), line(0.5, 3));
+        const rerun = await rerunSavedModels(v0, mine, yours);
         expect(rerun.failure).toBeNull();
         const m = modelOf(rerun.mesh);
         expect(query(m).counts().faceCount).toBe(8);
         expect(query(m).massProperties()!.volume).toBeCloseTo(6, 9);
     });
 
-    it('an edit on a face an earlier edit of theirs made finds that face\'s counterpart', async () => {
+    it('an edit on a face an earlier edit of yours made finds that face\'s counterpart', async () => {
         const piece = (p: P) => Math.abs(p.z - 3) < 1e-9 && p.x > 1 - 1e-9;
-        const [v0, ours, theirs] = await sides(line(0.5, 0), both(line(1, 3), push(piece, 1)));
-        const rerun = await rerunSavedModels(v0, ours, theirs);
+        const [v0, mine, yours] = await sides(line(0.5, 0), both(line(1, 3), push(piece, 1)));
+        const rerun = await rerunSavedModels(v0, mine, yours);
         expect(rerun.failure).toBeNull();
         expect(rerun.conflicts).toEqual([]);
         expect(query(modelOf(rerun.mesh)).massProperties()!.volume).toBeCloseTo(7, 9);
@@ -83,9 +83,9 @@ describe('running their edits again on our copy', () => {
 
     it('where the record merge keeps both, running again gives the same model', async () => {
         for (const [a, b] of [[push(top, 1), push(bottom, 1)], [line(1, 3), line(1, 0)]] as [Edit, Edit][]) {
-            const [v0, ours, theirs] = await sides(a, b);
-            const merged = modelOf(mergeSavedModels(v0, ours, theirs).mesh);
-            const again = await rerunSavedModels(v0, ours, theirs);
+            const [v0, mine, yours] = await sides(a, b);
+            const merged = modelOf(mergeSavedModels(v0, mine, yours).mesh);
+            const again = await rerunSavedModels(v0, mine, yours);
             expect({ failure: again.failure, at: again.at, refusal: again.refusal, conflicts: again.conflicts }).toEqual({ failure: null, at: undefined, refusal: undefined, conflicts: [] });
             const rerun = modelOf(again.mesh);
             expect(query(rerun).counts()).toEqual(query(merged).counts());
@@ -94,8 +94,8 @@ describe('running their edits again on our copy', () => {
     });
 
     it('a copy that does not record its edits cannot be run again', async () => {
-        const [v0, ours, theirs] = await sides(line(1, 3), line(0.5, 3));
-        const { since: _since, ...bare } = theirs;
-        expect((await rerunSavedModels(v0, ours, bare as MeshDocument)).failure).toBe('no-edits');
+        const [v0, mine, yours] = await sides(line(1, 3), line(0.5, 3));
+        const { since: _since, ...bare } = yours;
+        expect((await rerunSavedModels(v0, mine, bare as MeshDocument)).failure).toBe('no-edits');
     });
 });
