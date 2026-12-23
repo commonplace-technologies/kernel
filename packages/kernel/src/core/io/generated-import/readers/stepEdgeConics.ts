@@ -56,22 +56,22 @@ export const CONIC_EDGE_TYPES = ['CIRCLE', 'ELLIPSE', 'PARABOLA', 'HYPERBOLA', '
 /**
  * The edge from `pa` to `pb` (one vertex when `whole`) on `basis`, run
  * as the edge runs (`sameSense`: as the curve does). `null` for an
- * `OFFSET_CURVE_3D` of a line: a straight edge.
+ * `OFFSET_CURVE_3D` of a line: a straight edge. `tol` is the reader's.
  * @internal
  */
-export function conicEdge(g: StepGeometry, basis: StepEntity, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, off: (d: number) => void): ConicRun | null {
+export function conicEdge(g: StepGeometry, basis: StepEntity, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, tol: number, off: (d: number) => void): ConicRun | null {
     const t = basis.type;
     if (t === 'CIRCLE' || t === 'ELLIPSE') {
         const ra = g.num(basis.args[2]) * g.scale, rb = g.num(basis.args[t === 'CIRCLE' ? 2 : 3]) * g.scale;
-        return ellipseRun(t, g.frame(basis.args[1]), ra, rb, pa, pb, whole, sameSense, off);
+        return ellipseRun(t, g.frame(basis.args[1]), ra, rb, pa, pb, whole, sameSense, tol, off);
     }
-    if (t === 'OFFSET_CURVE_3D') return offsetRun(g, basis, pa, pb, whole, sameSense, off);
+    if (t === 'OFFSET_CURVE_3D') return offsetRun(g, basis, pa, pb, whole, sameSense, tol, off);
     if (whole) throw new StepUnsupported(t, sentences(say('step-why.edge-closes-open-curve')));
     if (t === 'PARABOLA') return parabolaRun(g.frame(basis.args[1]), g.num(basis.args[2]) * g.scale, pa, pb, sameSense, off);
     return hyperbolaRun(g.frame(basis.args[1]), g.num(basis.args[2]) * g.scale, g.num(basis.args[3]) * g.scale, pa, pb, sameSense, off);
 }
 
-function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: number, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, off: (d: number) => void): ConicRun {
+function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: number, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, tol: number, off: (d: number) => void): ConicRun {
     // The conic through the edge's vertices where they lie a hair off it (each one's distance measured).
     const { f, ra, rb } = conicThroughVertices(type, frame, ra0, rb0, pa, pb, whole, off);
     const angleOf = (p: Vec3) => { const d = vec.sub(p, f.o); return libm.atan2(vec.dot(d, f.y) / rb, vec.dot(d, f.x) / ra); };
@@ -80,8 +80,9 @@ function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: 
     const [from, to] = sameSense ? [ta, tb] : [tb, ta];
     let span = ((to - from) % TWO_PI + TWO_PI) % TWO_PI;
     // Two vertices nearer than the file's uncertainty are still two: the run between them is the hair the file draws
-    // (ABC 00069183: 1.9e-8 m of a circle of radius 7.6 mm), unless rounding alone parts them.
-    if (whole || span <= ANGULAR_RESOLUTION) span = TWO_PI;
+    // (ABC 00069183: 1.9e-8 m of a circle of radius 7.6 mm), unless rounding alone parts them: by angle and by length,
+    // as a hair of a large circle turns less than any angle worth telling (ABC 0007 00072932: 2.8e-6 m at radius 3.1 m).
+    if (whole || (span <= ANGULAR_RESOLUTION && span * Math.max(ra, rb) <= tol)) span = TWO_PI;
     if (!whole && span >= TWO_PI) throw new StepUnsupported(type, sentences(say('step-why.edge-whose-ends-meet-but')));
     let nurbs = conicArc(f, ra, rb, from, span);
     if (!sameSense) nurbs = reverseCurve(nurbs);
@@ -142,7 +143,7 @@ export function hyperbolaRun(f: Frame, a: number, b: number, pa: Vec3, pb: Vec3,
 }
 
 /** An `OFFSET_CURVE_3D` of a line (`null`: straight, its vertices checked on it) or of a circle in its plane. */
-function offsetRun(g: StepGeometry, e: StepEntity, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, off: (d: number) => void): ConicRun | null {
+function offsetRun(g: StepGeometry, e: StepEntity, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, tol: number, off: (d: number) => void): ConicRun | null {
     let basis = g.entity(e.args[1], 'curve');
     for (let i = 0; i < 4 && ['TRIMMED_CURVE', 'SURFACE_CURVE', 'SEAM_CURVE'].includes(basis.type); i++) basis = g.entity(basis.args[1], 'curve');
     const d = g.num(e.args[2]) * g.scale;
@@ -165,7 +166,7 @@ function offsetRun(g: StepGeometry, e: StepEntity, pa: Vec3, pb: Vec3, whole: bo
         if (!(Math.abs(Math.abs(c) - 1) <= ANGULAR_RESOLUTION)) throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.circle-offset-out-plane')));
         const rr = r + Math.sign(c) * d;
         if (!(rr > 0)) throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.circle-offset-through-center')));
-        return ellipseRun('CIRCLE', f, rr, rr, pa, pb, whole, sameSense, off);
+        return ellipseRun('CIRCLE', f, rr, rr, pa, pb, whole, sameSense, tol, off);
     }
     throw new StepUnsupported('OFFSET_CURVE_3D', sentences(say('step-why.offset-of', { entity: basis.type })));
 }

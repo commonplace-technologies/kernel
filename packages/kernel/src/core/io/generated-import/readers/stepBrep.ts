@@ -256,7 +256,7 @@ export class StepBrep {
             curve = { domain: [0, 1], pointAt: (t) => vec.add(pa, vec.mul(vec.sub(pb, pa), t)), isLinear: () => true };
         } else if (CONIC_EDGE_TYPES.includes(basis.type)) {
             // A conic (or a line or circle offset in its plane), exactly, from `a` to `b` (ADR-131 D4, S5).
-            const run = conicEdge(this.g, basis, pa, pb, a === b, sameSense, (d) => this.onCurve(basis.type, d));
+            const run = conicEdge(this.g, basis, pa, pb, a === b, sameSense, this.tol, (d) => this.onCurve(basis.type, d));
             curve = run ? this.curveOf(run.nurbs) : { domain: [0, 1], pointAt: (t) => vec.add(pa, vec.mul(vec.sub(pb, pa), t)), isLinear: () => true };
             // A circle or an ellipse is also kept as an arc: a ruled face's rail, or between flat faces. A whole one is
             // held turning positively, the same points in the same order: the shell builder stores that walk (`BrepShellBuilder`).
