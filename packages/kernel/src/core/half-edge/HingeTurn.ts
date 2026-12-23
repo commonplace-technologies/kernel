@@ -119,6 +119,25 @@ function loopSamples(start: HalfEdge): Vector3[] {
 }
 
 /**
+ * Does the outline through `start` (of a face in the plane with normal
+ * `n`) lie on both sides of the axis line, past `tol`? A face whose hinge
+ * edge runs between two corners of a reflex outline, with outline beyond
+ * the hinge's line, would turn one part out of the solid and the other
+ * into it: the wedge would have no single start cap on the face.
+ */
+function reachesPastHinge(start: HalfEdge, axis: Axis, n: Vector3, tol: number): boolean {
+    const side = new Vector3().crossVectors(n, axis.direction).normalize();
+    let above = false;
+    let below = false;
+    for (const p of loopSamples(start)) {
+        const s = p.clone().sub(axis.origin).dot(side);
+        if (s > tol) above = true;
+        else if (s < -tol) below = true;
+    }
+    return above && below;
+}
+
+/**
  * Why `face` may not turn with holes round `axis`: a hole reaching the
  * axis line would sweep across it. Null when it may.
  */
@@ -158,6 +177,9 @@ export function hingeTurnRefusal(
     if (!n) return 'a face of a solid turns when it is flat.';
     const holes = holeOnAxisRefusal(face, axis, tol);
     if (holes) return holes;
+    if (face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol)) {
+        return 'a face turns round one of its edges only when all of it lies on one side of that edge\'s line.';
+    }
     const t = across(centroid(mesh, face), axis.origin, dir);
     // Outward: the face starts moving along its own normal.
     if (new Vector3().crossVectors(dir, t).dot(n) <= 0) {
