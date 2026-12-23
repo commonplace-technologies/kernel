@@ -244,7 +244,6 @@ function crossingOnEdge(mesh: HalfEdgeMesh, face: Face, s: (p: Vector3) => numbe
                     const mid = (lo + hi) / 2;
                     p = sampleHalfEdgeAtParameters(h, [mid])[0];
                     const v = s(p);
-                    if (Math.abs(v) <= tol * 1e-3) break;
                     if (Math.sign(v) === loSign) lo = mid;
                     else hi = mid;
                 }
