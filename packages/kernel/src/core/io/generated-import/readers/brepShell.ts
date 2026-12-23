@@ -37,7 +37,7 @@ import { loopCloses, withoutOwnSeams } from './shellSeams';
 import { chainDeviation, cutChain, toShellTrim, turnShellTrim, type TrimChain } from './rhino3dmTrims';
 import { chooseSeamCut, type SeamCutFace, type SeamDir, type SeamPart } from './rhino3dmSeamCut';
 import { isPoleRow, keepPoles, poleToV, reverseU, sideCollapsedAt } from './brepShellPoles';
-import { chainRun, closeTrimGaps, hasVPole, joinTrims, loopsCloseIn, putVerticesOnPoles, seamCrossed, trimProbes } from './brepShellTrims';
+import { chainCrosses, chainRun, closeTrimGaps, hasVPole, joinTrims, loopsCloseIn, putVerticesOnPoles, seamCrossed, trimProbes } from './brepShellTrims';
 import { PARAM_RESOLUTION, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { SEAM_COMPLEMENT_REL, SHELL_CURVE_REFINE, SHELL_CURVE_SEEDS, SHELL_SIDE_PARAM_INSET, SHELL_SLIVER_PIECE_REL, SHELL_TRIM_EDGE_GAP_REL, SHELL_TRIM_TOLERANCE_FLOOR_REL } from '../../../math/tolerances/io';
 import { hypot3 } from '../../../math/hypot';
@@ -875,13 +875,14 @@ function trimmedFace(
     const loops: number[][] = [], trims: ImportShellTrim[][] = [], held: TrimChain[] = [];
     for (const l of tl) {
         const ids: number[] = [], cut: TrimChain[] = [], afterPole: boolean[] = [];
-        let pole = false;
+        let pole = false, hairs = false;
         for (const t of l) {
             // A pole's singular trim runs along no edge.
             if (t.uses.length === 0) { pole = true; continue; }
             const kernel = t.uses.flatMap(([g, rev]) => (rev ? [...chains[g]].reverse().map((e) => -(e + 1)) : chains[g]));
             const inner = kernel.slice(0, -1).map((x) => out.vertices[ends(x)[1]]);
-            const parts = cutChain(t.chain, s, inner, fitTol);
+            let parts = cutChain(t.chain, s, inner, fitTol);
+            if (!parts) { hairs = true; parts = cutChain(t.chain, s, inner, fitTol, kernel.map((x) => { const [a, b] = ends(x); return dist(out.vertices[a], out.vertices[b]); })); }
             if (!parts || parts.length !== kernel.length) return null;
             for (let k = 0; k < kernel.length; k++) {
                 ids.push(kernel[k]);
@@ -897,7 +898,9 @@ function trimmedFace(
         const fitted = (parts: TrimChain[]): ImportShellTrim[] | null => {
             const fit: ImportShellTrim[] = [];
             for (let k = 0; k < parts.length; k++) {
-                const dev = chainDeviation(parts[k], s, curveOf(ids[k]));
+                // Its ends from their corners too: an edge that comes back on itself has its middle nearer the trim's end than its corner is (ABC 00067825).
+                const [a, b] = ends(ids[k]), p = parts[k][0].controls[0], q = parts[k][parts[k].length - 1].controls[3];
+                const dev = Math.max(chainDeviation(parts[k], s, curveOf(ids[k])), dist(nurbsSurfacePoint(s, p[0], p[1]), out.vertices[a]), dist(nurbsSurfacePoint(s, q[0], q[1]), out.vertices[b]));
                 if (!(dev <= SHELL_TRIM_EDGE_GAP_REL * fitTol)) return null;
                 fit.push(toShellTrim(parts[k], Math.max(1.5 * dev, tol * SHELL_TRIM_TOLERANCE_FLOOR_REL)));
             }
@@ -906,7 +909,8 @@ function trimmedFace(
         const joined = joinTrims(cut, afterPole, s, fitTol);
         let ts = fitted(joined), kept = joined;
         if (!ts) { ts = fitted(cut); kept = cut; }
-        if (!ts) return null;
+        // A hair's run is a guess at where its edge lies: not one that makes the loop cross itself (ABC 0007 00078764).
+        if (!ts || (hairs && chainCrosses(kept.flat()))) return null;
         held.push(kept.flat());
         closeTrimGaps(ts, s, fitTol);
         putVerticesOnPoles(s, ids.flatMap(ends), out, tol);

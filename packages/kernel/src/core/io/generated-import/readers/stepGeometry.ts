@@ -120,20 +120,41 @@ export function expandKnots(entity: string, mults: readonly number[], values: re
  * @internal
  */
 export function withoutEmptyEnds(c: ImportNurbsCurve): ImportNurbsCurve {
-    const { knots, degree } = c, n = knots.length, order = degree + 1;
+    const { knots, degree } = c, order = degree + 1;
+    // One span, its two knots written as one value (ABC 0007 00079561: 0 and 0): still its Bézier curve, run from 0 to 1.
+    if (knots[knots.length - 1] === knots[0] && c.controls.length === order) return { ...c, knots: knots.map((_, i) => (i < order ? 0 : 1)) };
+    const cut = emptyEnds(knots, degree);
+    return cut ? { degree, knots: cut.knots, controls: c.controls.slice(cut.from, cut.to), weights: c.weights.slice(cut.from, cut.to) } : c;
+}
+
+/** The knots without the ones an end has too many, and the controls (from, to) they leave; `null` when neither end has. */
+function emptyEnds(knots: readonly number[], degree: number): { knots: number[]; from: number; to: number } | null {
+    const n = knots.length, order = degree + 1, count = n - order;
     const hair = UNIT_ZERO * (knots[n - 1] - knots[0]);
-    if (!(hair > 0)) return c;
+    if (!(hair > 0)) return null;
     let lead = 1, tail = 1;
     while (lead < n && Math.abs(knots[lead] - knots[0]) <= hair) lead++;
     while (tail < n && Math.abs(knots[n - 1 - tail] - knots[n - 1]) <= hair) tail++;
     const a = Math.max(0, lead - order), b = Math.max(0, tail - order);
-    if ((!a && !b) || c.controls.length - a - b < order) return c;
+    if ((!a && !b) || count - a - b < order) return null;
     const kept = knots.slice(a, n - b);
     // The end's knots one value, the one nearest the curve's own spans.
     if (a) kept.fill(Math.max(...knots.slice(0, lead)), 0, order);
     if (b) kept.fill(Math.min(...knots.slice(n - tail)), kept.length - order);
-    const m = c.controls.length - b;
-    return { degree, knots: kept, controls: c.controls.slice(a, m), weights: c.weights.slice(a, m) };
+    return { knots: kept, from: a, to: count - b };
+}
+
+/**
+ * {@link withoutEmptyEnds} of a surface, each way (ABC 0007 00072779: seven
+ * knots at 0 on a cubic, its first three rows a hair apart).
+ * @internal
+ */
+export function withoutEmptySides(s: ImportNurbsSurface): ImportNurbsSurface {
+    const u = emptyEnds(s.knotsU, s.degreeU), v = emptyEnds(s.knotsV, s.degreeV);
+    if (!u && !v) return s;
+    const [i0, i1] = u ? [u.from, u.to] : [0, s.countU], [j0, j1] = v ? [v.from, v.to] : [0, s.countV];
+    const kept = <T>(net: readonly T[]) => Array.from({ length: i1 - i0 }, (_, i) => net.slice((i0 + i) * s.countV + j0, (i0 + i) * s.countV + j1)).flat();
+    return { ...s, countU: i1 - i0, countV: j1 - j0, controls: kept(s.controls), weights: kept(s.weights), knotsU: u?.knots ?? s.knotsU, knotsV: v?.knots ?? s.knotsV };
 }
 
 /** Which knotless kind `type` (a curve or surface subtype) is, or null. */
@@ -326,7 +347,7 @@ export class StepGeometry {
         const controls: Vec3[] = [], weights: number[] = [];
         for (let i = 0; i < countU; i++) for (let j = 0; j < countV; j++) { controls.push(grid[i][j]); weights.push(w ? w[i]?.[j] ?? NaN : 1); }
         if (!weights.every((x) => x > 0)) throw new StepUnsupported('RATIONAL_B_SPLINE_SURFACE', sentences(say('step-why.weight-not-positive')));
-        return { degreeU, degreeV, countU, countV, controls, weights, knotsU, knotsV };
+        return withoutEmptySides({ degreeU, degreeV, countU, countV, controls, weights, knotsU, knotsV });
     }
 
     /**
