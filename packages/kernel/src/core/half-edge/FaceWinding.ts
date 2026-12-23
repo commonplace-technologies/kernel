@@ -5,7 +5,7 @@
  * first paint.
  */
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
-import { writeRingFromThreading } from './VertexRing';
+import { collectVertexRing, isDetachedWire, writeFanOrder, writeRingFromThreading } from './VertexRing';
 
 /**
  * Reverse the orientation of every face in a closed-manifold subset.
@@ -52,6 +52,19 @@ export function reverseFaceWindingByComponent(faces: Face[]): void {
         face.isSimpleCache = null;
     }
 
+    // A vertex whose ring holds a detached wire (ADR-109) cannot have its
+    // ring written from the threading: a wire is in no `.next` chain, so
+    // after the flip it would still lead to the member it led to before,
+    // which the reversed order no longer puts after it; and each half-edge
+    // that led to a wire now leaves the other end of its edge, still
+    // naming that wire. Where the set holds such a vertex, every ring of
+    // the set whose members are all in it or detached wires is kept as it
+    // was, read the other way round (the flip reverses the order around
+    // each vertex, and a wire stays between the same two edges). A ring
+    // shared with faces outside the set is left to the threading, as
+    // before, and so is every ring of a set with no wire.
+    const kept = ringsToKeep(halfEdges);
+
     // Snapshot before mutation so each update reads the old graph state.
     const oldNext = new Map<HalfEdge, HalfEdge>();
     const oldPrev = new Map<HalfEdge, HalfEdge>();
@@ -75,6 +88,10 @@ export function reverseFaceWindingByComponent(faces: Face[]): void {
         if (h.curveForward !== undefined) h.curveForward = !h.curveForward;
     }
     writeRingFromThreading(halfEdges); // ADR-109 phase 1
+    // Each threaded member now arrives at the vertex and its twin leaves
+    // it; `writeFanOrder` takes the ring in the order the threading reads
+    // it backward, which is the old order.
+    for (const ring of kept) writeFanOrder(ring.map(({ h, wire }) => (wire ? h : h.twin!)), new Set(ring.filter((m) => m.wire).map((m) => m.h)));
 
     // Re-seed vertex.halfEdge so each vertex still points at one of its
     // outgoing half-edges. In the new state, a half-edge `h` is outgoing
@@ -82,6 +99,36 @@ export function reverseFaceWindingByComponent(faces: Face[]): void {
     for (const h of halfEdges) {
         if (h.prev) h.prev.vertex.halfEdge = h;
     }
+}
+
+/**
+ * The rings to keep through the flip, read before it: none when no ring
+ * around an origin of `halfEdges` holds a detached wire; otherwise every
+ * such ring with no member outside `halfEdges` but detached wires, each in
+ * ring order with which members are wires.
+ */
+function ringsToKeep(halfEdges: ReadonlySet<HalfEdge>): { h: HalfEdge; wire: boolean }[][] {
+    const out: { h: HalfEdge; wire: boolean }[][] = [];
+    const seen = new Set<HalfEdge>();
+    let wires = false;
+    // A ring holds every edge at its vertex once; bound the walk by the set
+    // and a generous allowance for wires.
+    const bound = 2 * halfEdges.size + 4096;
+    for (const h of halfEdges) {
+        if (seen.has(h) || !h.twin) continue;
+        let ring: HalfEdge[];
+        try {
+            ring = collectVertexRing(h.twin.vertex, bound, 'reverseFaceWindingByComponent', h);
+        } catch {
+            continue; // a ring that does not close: the validator reports it
+        }
+        for (const m of ring) seen.add(m);
+        const members = ring.map((m) => ({ h: m, wire: isDetachedWire(m) }));
+        if (!members.every((m) => m.wire || halfEdges.has(m.h))) continue;
+        if (members.some((m) => m.wire)) wires = true;
+        out.push(members);
+    }
+    return wires ? out : [];
 }
 
 function collectLoopHalfEdges(start: HalfEdge | null, out: Set<HalfEdge>): void {
