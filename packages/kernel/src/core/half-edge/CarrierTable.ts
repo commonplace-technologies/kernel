@@ -344,7 +344,11 @@ function replaced<V>(
     for (let i = 0; i < now.size; i++) {
         const [ka, va] = a.next().value as [string, V];
         const [kb, vb] = b.next().value as [string, V];
-        if (ka !== kb) return null;
+        // `prev` stands in the order `was` iterates in, unless it was
+        // adopted from an undo step's arrays (`carrierTableInPlace`) whose
+        // order differs: a record put by place would then land under
+        // another id.
+        if (ka !== kb || (prev[i] as { id?: unknown } | undefined)?.id !== kb) return null;
         if (va === vb) continue;
         out ??= prev.slice();
         out[i] = record(vb, kb);
