@@ -74,7 +74,8 @@ export function absorbOpenings(
                 const f = cellOfCycle.get(c)!;
                 if (face !== null && face !== f) { ok = false; break; }
                 face = f;
-            } else if (!lineOrBridge(d.frag)) {
+            } else if (!lineOrBridge(d.frag) && cycleOfDart.get(key(rev(d))) !== cycleOfDart.get(key(d))) {
+                // (a wire dangling in the opening, with both halves on its cycle, may stay)
                 ok = false;
                 break;
             }
@@ -272,25 +273,31 @@ export function coverOpenings(
  * Whether the rings planned where the plane meets faces off it carry the
  * loops of the faces that take openings in: each step of a loop, from
  * `d` into a corner to `dn` out of it, has `dn` next after `d`'s reverse
- * in the corner's ring (detached wires aside). A wire in the face that
- * meets its loops only at such corners (a loop of its own, out and back)
- * is threaded there from the ring: it must lie inside one of the loops'
- * corners.
+ * in the corner's ring (detached wires aside). A wire in the face (a
+ * line with both halves on one loop, out and back) is threaded at such a
+ * corner from the ring: it must lie inside one of the loops' corners.
  * @internal
  */
 export function carriesLoops(absorbed: readonly AbsorbedFace[], rings: ReadonlyArray<{ readonly order: ReadonlyArray<DartRec | HalfEdge> }>): boolean {
+    // A wire: a line with both halves on one loop (out and back).
     const wireOnly = new Set<number>();
     const corners = new Set<string>();
+    const rests: DartRec[][] = [];
     for (const a of absorbed) {
         for (const loop of a.loops) {
             const keys = new Set(loop.map((d) => keyOf(d.frag, d.forward)));
-            if (loop.every((d) => keys.has(keyOf(d.frag, !d.forward)))) for (const d of loop) wireOnly.add(d.frag);
+            for (const d of loop) if (keys.has(keyOf(d.frag, !d.forward))) wireOnly.add(d.frag);
         }
+    }
+    for (const a of absorbed) {
         for (const loop of a.loops) {
-            for (let i = 0; i < loop.length; i++) {
-                const d = loop[i];
-                const dn = loop[(i + 1) % loop.length];
-                if (!wireOnly.has(d.frag) && !wireOnly.has(dn.frag)) corners.add(`${keyOf(d.frag, !d.forward)}|${keyOf(dn.frag, dn.forward)}`);
+            const rest = loop.filter((d) => !wireOnly.has(d.frag));
+            if (rest.length === 0) continue;
+            rests.push(rest);
+            for (let i = 0; i < rest.length; i++) {
+                const d = rest[i];
+                const dn = rest[(i + 1) % rest.length];
+                corners.add(`${keyOf(d.frag, !d.forward)}|${keyOf(dn.frag, dn.forward)}`);
             }
         }
     }
@@ -308,18 +315,15 @@ export function carriesLoops(absorbed: readonly AbsorbedFace[], rings: ReadonlyA
         }
         for (const y of plane) if ('frag' in y) ringOf.set(keyOf(y.frag, y.forward), plane);
     }
-    for (const a of absorbed) {
-        for (const loop of a.loops) {
-            if (loop.every((d) => wireOnly.has(d.frag))) continue;
-            for (let i = 0; i < loop.length; i++) {
-                const d = loop[i];
-                const dn = loop[(i + 1) % loop.length];
-                const plane = ringOf.get(keyOf(dn.frag, dn.forward));
-                if (!plane) continue;
-                const at = (fr: number, fw: boolean) => plane.findIndex((y) => 'frag' in y && y.frag === fr && y.forward === fw);
-                const iIn = at(d.frag, !d.forward);
-                if (iIn < 0 || (iIn + 1) % plane.length !== at(dn.frag, dn.forward)) return false;
-            }
+    for (const loop of rests) {
+        for (let i = 0; i < loop.length; i++) {
+            const d = loop[i];
+            const dn = loop[(i + 1) % loop.length];
+            const plane = ringOf.get(keyOf(dn.frag, dn.forward));
+            if (!plane) continue;
+            const at = (fr: number, fw: boolean) => plane.findIndex((y) => 'frag' in y && y.frag === fr && y.forward === fw);
+            const iIn = at(d.frag, !d.forward);
+            if (iIn < 0 || (iIn + 1) % plane.length !== at(dn.frag, dn.forward)) return false;
         }
     }
     return true;

@@ -51,6 +51,33 @@ describe('a line across an opening takes the arrangement route', () => {
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
 
+        it(`across the mouth after a line joins its corner to the face's outline (${frame.name})`, () => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const a = at(mesh, 1.2, 0.3, 1);
+            sketchDrawSegment(mesh, at(mesh, 0, 0, 1), a);
+            const events = routed(mesh, a, at(mesh, 1.8, 0.7, 1));
+            expect(events).toContain('draw:routed');
+            expect(events).not.toContain('draw:legacy');
+            expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+        });
+
+        it(`from an end of a line across the mouth, to a loose line in the opening (${frame.name})`, () => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const a = at(mesh, 1.2, 0.3, 1);
+            sketchDrawSegment(mesh, a, at(mesh, 1.8, 0.7, 1));
+            const tip = mesh.addVertex(inFrame(frame, 1.4, 0.65, 1));
+            sketchDrawSegment(mesh, mesh.addVertex(inFrame(frame, 1.3, 0.6, 1)), tip);
+            const events = routed(mesh, a, tip);
+            expect(events).toContain('draw:routed');
+            expect(events).not.toContain('draw:legacy');
+            expect(isDetachedWire(mesh.findHalfEdge(a, tip)!)).toBe(true);
+            expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+        });
+
         it(`from an end of a line across the mouth, onto the face beside it (${frame.name})`, () => {
             const mesh = new HalfEdgeMesh();
             const { cap, inner } = buildWindowedBox(mesh, frame);
