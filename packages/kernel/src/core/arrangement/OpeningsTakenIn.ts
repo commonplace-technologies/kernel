@@ -33,7 +33,8 @@ const keyOf = (frag: number, forward: boolean): string => `${frag}:${forward ? 1
  * The openings of the plane that a new line divides or closes (a line
  * across a tunnel's mouth, across the notch of an L): void cells bounded
  * by the halves of a face's edges that faces off the plane hold (the
- * walls) and by new lines. The face beside them keeps them as holes, and
+ * walls) and by lines across them, new or already drawn (both halves on
+ * the face). The face beside them keeps them as holes, and
  * the line has the face on both sides (ADR-108 K9 row 2, as `HoleBridge`
  * leaves it): the face's loops are the boundary of the face and its
  * openings together, and each opening reversed.
@@ -45,7 +46,7 @@ export function absorbOpenings(
     cycleClass: ReadonlyMap<number, 'face' | 'void'>,
     cellOfCycle: ReadonlyMap<number, string>,
     foreignDart: ReadonlySet<string>,
-    isNew: (frag: number) => boolean,
+    lineOrBridge: (frag: number) => boolean,
     frags: ReadonlyMap<number, FragmentRec>,
     shared: ReadonlySet<number>,
 ): AbsorbedFace[] {
@@ -73,7 +74,7 @@ export function absorbOpenings(
                 const f = cellOfCycle.get(c)!;
                 if (face !== null && face !== f) { ok = false; break; }
                 face = f;
-            } else if (!isNew(d.frag)) {
+            } else if (!lineOrBridge(d.frag)) {
                 ok = false;
                 break;
             }
@@ -193,7 +194,7 @@ export function placeAcrossOpenings(
     n: number,
     corners: ReadonlyArray<readonly [number, number]>,
     sectorCell: (k: number) => string | undefined,
-    isNew: (k: number) => boolean,
+    movable: (k: number) => boolean,
     absorbed: readonly AbsorbedFace[],
 ): { order: number[]; moved: number[]; covered: number[] } | null {
     // The ring's sense against the plane's may run either way (a solid's
@@ -202,24 +203,27 @@ export function placeAcrossOpenings(
         if (from < 0 || to < 0 || (from + 1) % n === to) continue;
         const between: number[] = [];
         for (let k = (from + 1) % n; k !== to; k = (k + 1) % n) between.push(k);
-        if (!between.every(isNew)) continue;
+        if (!between.every(movable)) continue;
         // The sectors under the walls: the openings a face takes in, and
         // the plane outside every face (past an L's notch).
         const under = [from, ...between].map(sectorCell);
         const taker = absorbed.find((a) => under.some((c) => c !== undefined && a.voids.includes(c))
             && under.every((c) => c === undefined || a.voids.includes(c)));
         if (!taker) continue;
+        // The openings' loops turn the other way round the corner: the
+        // members keep their order in the ring reversed.
+        const turned = between.slice().reverse();
         const keep = Array.from({ length: n }, (_, k) => k).filter((k) => !between.includes(k));
         const prev = keep[(keep.indexOf(from) - 1 + keep.length) % keep.length];
         const order: number[] = [];
         if (sectorCell(to) === taker.cell) {
             for (const k of keep) {
                 order.push(k);
-                if (k === to) order.push(...between);
+                if (k === to) order.push(...turned);
             }
         } else if (sectorCell(prev) === taker.cell) {
             for (const k of keep) {
-                if (k === from) order.push(...between);
+                if (k === from) order.push(...turned);
                 order.push(k);
             }
         } else {
@@ -241,7 +245,7 @@ export function coverOpenings(
     absorbed: readonly AbsorbedFace[],
     after: ArrangementStructure,
     foreignDart: ReadonlySet<string>,
-    isNew: (frag: number) => boolean,
+    lineOrBridge: (frag: number) => boolean,
 ): DartRec[] | null {
     if (!order || absorbed.length === 0 || order.length < 3) return order;
     const cellOfDart = new Map<string, string>();
@@ -256,7 +260,7 @@ export function coverOpenings(
         if (!wall(order[a])) continue;
         for (let b = 0; b < n; b++) if (b !== a && wall(order[b])) corners.push([a, b]);
     }
-    const perm = placeAcrossOpenings(n, corners, sectorCell, (k) => isNew(order[k].frag), absorbed);
+    const perm = placeAcrossOpenings(n, corners, sectorCell, (k) => lineOrBridge(order[k].frag), absorbed);
     return perm ? perm.order.map((k) => order[k]) : order;
 }
 

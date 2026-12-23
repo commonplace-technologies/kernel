@@ -241,7 +241,13 @@ function planEntangledSyncOn(
         for (const x of [f.a, f.b]) if (!mixed.has(x) && !splitVids.has(x)) mixed.set(x, ctx.vidToVertex.get(x)!);
     }
 
-    const takenIn: AbsorbedFace[] = absorbOpenings(after, voidAfter, cycleClass, cellOfCycle, foreignDart, (fid) => !ctx.fragToHe.has(fid), frags, new Set([...mixed.keys(), ...splitVids]));
+    // A new line, or one already across an opening (both halves on the
+    // face that took the opening in).
+    const lineOrBridge = (fid: number) => {
+        const he = ctx.fragToHe.get(fid);
+        return !he || (he.face !== null && he.face === he.twin!.face && ctx.planeFaceIds.has(he.face.id));
+    };
+    const takenIn: AbsorbedFace[] = absorbOpenings(after, voidAfter, cycleClass, cellOfCycle, foreignDart, lineOrBridge, frags, new Set([...mixed.keys(), ...splitVids]));
     // The vertices the change reaches: ends of new fragments, and every
     // vertex on a cycle that holds one or bounds a new or changed cell.
     const touched = new Set<number>();
@@ -291,7 +297,7 @@ function planEntangledSyncOn(
         // plane meets the plane along the constraint): its ring is the
         // plane's.
         for (const vid of splitVids) {
-            const order = coverOpenings(planeRing(after, vid), taken, after, foreignDart, (fid) => !ctx.fragToHe.has(fid));
+            const order = coverOpenings(planeRing(after, vid), taken, after, foreignDart, lineOrBridge);
             if (!order) return null;
             rings.push({ order });
         }
@@ -410,8 +416,10 @@ function planMixedRing(
     const oldHalf = (d: DartRec): HalfEdge | null => (ctx.fragToHe.has(d.frag) ? dartHalfEdge(ctx.fragToHe, d) : null);
     const cellOfCycle = new Map<number, string>();
     for (const rec of after.cells) for (const c of [rec.outerCycle, ...rec.holeCycles]) cellOfCycle.set(c, rec.cell.id);
+    // A line already across an opening: both halves on the face that took it in.
+    const onOneFace = (h: HalfEdge) => h.face !== null && h.face === h.twin!.face && ctx.planeFaceIds.has(h.face.id);
     const across = (corners: ReadonlyArray<readonly [number, number]>) => {
-        const perm = placeAcrossOpenings(iRing.length, corners, (k) => cellOfCycle.get(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!), (k) => oldHalf(iRing[k]) === null, absorbed);
+        const perm = placeAcrossOpenings(iRing.length, corners, (k) => cellOfCycle.get(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!), (k) => { const h = oldHalf(iRing[k]); return h === null || onOneFace(h); }, absorbed);
         if (!perm) return;
         const covered = new Set(perm.covered);
         faced = perm.order.map((k) => (covered.has(k) ? false : perm.moved.includes(k) ? true : faced[k]));
@@ -467,6 +475,39 @@ function planMixedRing(
         const p1 = ctx.arr.vertexPosition(d.forward ? f.b : f.a);
         return p0 && p1 ? libm.atan2(p1.y - p0.y, p1.x - p0.x) : null;
     };
+    // A face's corner holds the wires lying in it: they do not open it.
+    const threadedAfter = (k: number, dir: 1 | -1): HalfEdge | undefined => {
+        for (let j = 1; j < offPlane.length; j++) {
+            const h = offPlane[(k + dir * j + offPlane.length) % offPlane.length];
+            if (!isDetachedWire(h)) return h;
+        }
+        return undefined;
+    };
+    const open = offPlane.map((h, k) => {
+        const next = threadedAfter(k, 1);
+        if (!isDetachedWire(h)) return !next || !joined(h, next);
+        const prev = threadedAfter(k, -1);
+        return !prev || !next || !joined(prev, next);
+    });
+    const blocks: HalfEdge[][] = [];
+    let blk: HalfEdge[] = [];
+    const first = open.indexOf(true);
+    for (let k = 1; first >= 0 && k <= offPlane.length; k++) {
+        const at = (first + k) % offPlane.length;
+        blk.push(offPlane[at]);
+        if (open[at]) {
+            blocks.push(blk);
+            blk = [];
+        }
+    }
+
+    {
+        const fans: Array<[number, number]> = blocks.map((b) => [
+            iRing.findIndex((d) => { const h = oldHalf(d); return h !== null && joined(h, b[0]); }),
+            iRing.findIndex((d) => { const h = oldHalf(d); return h !== null && joined(b[b.length - 1], h); }),
+        ]);
+        across(fans);
+    }
     const fresh = iRing.map((d) => oldHalf(d) === null);
     const n = iRing.length;
     // Each new member a dangling wire off every face: one cycle, bounding
@@ -522,21 +563,6 @@ function planMixedRing(
         if (order.length !== iRing.length + offPlane.length) return null;
         return { vertex: w, order, resort: true };
     }
-    // A face's corner holds the wires lying in it: they do not open it.
-    const threadedAfter = (k: number, dir: 1 | -1): HalfEdge | undefined => {
-        for (let j = 1; j < offPlane.length; j++) {
-            const h = offPlane[(k + dir * j + offPlane.length) % offPlane.length];
-            if (!isDetachedWire(h)) return h;
-        }
-        return undefined;
-    };
-    const open = offPlane.map((h, k) => {
-        const next = threadedAfter(k, 1);
-        if (!isDetachedWire(h)) return !next || !joined(h, next);
-        const prev = threadedAfter(k, -1);
-        return !prev || !next || !joined(prev, next);
-    });
-    const first = open.indexOf(true);
     if (first < 0) {
         // A face of the plane cornered on a closed fan: the cycles it
         // would bound are reported, to be refused (decision).
@@ -544,24 +570,6 @@ function planMixedRing(
             iRing.forEach((d, k) => { if (faced[k]) cornered.add(stepCycle.get(dartKeyOf(d.frag, d.forward))!); });
         }
         return closedFanRing(w, frame, iRing, faced, ring, offPlane, angleOf);
-    }
-    const blocks: HalfEdge[][] = [];
-    let blk: HalfEdge[] = [];
-    for (let k = 1; k <= offPlane.length; k++) {
-        const at = (first + k) % offPlane.length;
-        blk.push(offPlane[at]);
-        if (open[at]) {
-            blocks.push(blk);
-            blk = [];
-        }
-    }
-
-    {
-        const fans: Array<[number, number]> = blocks.map((b) => [
-            iRing.findIndex((d) => { const h = oldHalf(d); return h !== null && joined(h, b[0]); }),
-            iRing.findIndex((d) => { const h = oldHalf(d); return h !== null && joined(b[b.length - 1], h); }),
-        ]);
-        across(fans);
     }
     const cw = (from: number, to: number) => {
         const t = (from - to) % (2 * Math.PI);

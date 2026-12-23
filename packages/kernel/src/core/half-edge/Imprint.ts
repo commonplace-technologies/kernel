@@ -824,7 +824,7 @@ export function endOnLoop(mesh: HalfEdgeMesh, face: Face, p: Vector3, t: number,
     return undefined;
 }
 
-/** Does the stretch from `ends[0]` to `ends[1]` through `mid` lie along the face's boundary (`stretchAlongEdges`), its eighths (`at`) on it too (Modeler revolve-push soak seed 25: a line tangent to an arc, within the band at its middle, 1.7e-5 off at its end)? */
+/** Does the stretch from `ends[0]` to `ends[1]` through `mid` lie along the face's boundary (`stretchAlongEdges`), its eighths (`at`) on it too (a host's revolve-push soak, seed 25: a line tangent to an arc, within the band at its middle, 1.7e-5 off at its end)? */
 function alongLoops(mesh: HalfEdgeMesh, face: Face, mid: Vector3, at: (k: number) => Vector3, ends: readonly Vector3[], tol: number, tube = 0): boolean {
     const own = (h: HalfEdge) => edgeTube(h) + tube, edges = loopsOf(mesh, face).flatMap((l) => l.edges);
     const near = (h: HalfEdge, p: Vector3) => h.vertex.position.distanceTo(p) <= tol || onEdgeInterior(mesh, h, p, tol, own(h));
