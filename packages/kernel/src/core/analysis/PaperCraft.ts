@@ -293,6 +293,12 @@ export interface PaperModel {
 }
 
 const DEFAULT_PAPER: PaperSpec = { size: 'A4', orientation: 'portrait' };
+/**
+ * Board folds sharp (radius 0) with its middle keeping its length
+ * (ADR-135 D4): `K = ½`, given here because DIN 6935's own limit at a
+ * sharp bend is 0, the inside skin.
+ */
+const BOARD_K_FACTOR = 0.5;
 const DEFAULT_FLAP_DEPTH_MM = 6;
 const DEFAULT_FLAP_ANGLE = 45;
 /** Edge-ID text height, millimeters, at most. */
@@ -334,7 +340,7 @@ export function paperModel(mesh: HalfEdgeMesh, faceIds?: readonly string[], opti
     // deductions only makes the parts smaller.
     const boardMm = options.boardMm ?? 0;
     if (boardMm > 0) {
-        pattern = unfoldFaces(mesh, faceIds, { ...options, connect: true, material: { thickness: boardMm / mmPerUnit, side: 'front', radius: 0 } });
+        pattern = unfoldFaces(mesh, faceIds, { ...options, connect: true, material: { thickness: boardMm / mmPerUnit, side: 'front', radius: 0, kFactor: BOARD_K_FACTOR } });
     }
     const numbering = numberPaperModel(mesh, pattern, options.previous);
 

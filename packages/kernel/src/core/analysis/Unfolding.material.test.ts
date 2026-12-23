@@ -33,7 +33,7 @@ describe('unfoldFaces with a material (ADR-135 D4, reading 2)', () => {
     it('a 10 box of 1 mm board unfolds smaller by each fold\'s deduction, and says what it took', () => {
         const mesh = box(10);
         const thin = unfoldFaces(mesh);
-        const thick = unfoldFaces(mesh, undefined, { material: { thickness: 1, side: 'front', radius: 0 } });
+        const thick = unfoldFaces(mesh, undefined, { material: { thickness: 1, side: 'front', radius: 0, kFactor: 0.5 } });
         expect(thin.thickness).toBeUndefined();
         const bd = bendDeduction(Math.PI / 2, 0, 1, 0.5, 1);
         expect(thick.thickness).toEqual({ ok: true, deductions: expect.any(Array) });
