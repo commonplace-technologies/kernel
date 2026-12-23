@@ -90,7 +90,11 @@ function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, 
         const q = flat(p);
         return insideOrOn(ring, q, tol) && holes.every((hole) => onBoundary(hole, q, tol) || !insideOrOn(hole, q, tol));
     };
-    /** Points of the face's plane strictly inside it, at least `tol` from its edges, on a `k` × `k` grid over its box. */
+    /** Does `p`'s shadow lie strictly inside the face, at least `tol` from its edges and out of its holes? */
+    const within = (p: Vector3): boolean => strictly(flat(p));
+    const strictly = (q: [number, number]): boolean => !onBoundary(ring, q, tol) && insideOrOn(ring, q, tol)
+        && holes.every((hole) => !insideOrOn(hole, q, tol));
+    /** Points of the face's plane strictly inside it, on a `k` × `k` grid over its box. */
     const grid = (k: number): Vector3[] => {
         const xs = ring.map((q) => q[0]);
         const ys = ring.map((q) => q[1]);
@@ -99,18 +103,17 @@ function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, 
         for (let i = 0; i < k; i++) {
             for (let j = 0; j < k; j++) {
                 const q: [number, number] = [x0 + ((i + 0.5) / k) * (x1 - x0), y0 + ((j + 0.5) / k) * (y1 - y0)];
-                const inside = !onBoundary(ring, q, tol) && insideOrOn(ring, q, tol)
-                    && holes.every((hole) => !insideOrOn(hole, q, tol));
-                if (inside) out.push(origin.clone().addScaledVector(a, q[0]).addScaledVector(b, q[1]));
+                if (strictly(q)) out.push(origin.clone().addScaledVector(a, q[0]).addScaledVector(b, q[1]));
             }
         }
         return out;
     };
-    return { covers, grid };
+    return { covers, within, grid };
 }
 
 /** How many points a side of {@link pushedPastBack}'s grid over the face holds. */
 const PAST_BACK_GRID = 12;
+
 
 /**
  * Does pushing flat `face` in by `distance` (negative), slanted by
@@ -124,10 +127,12 @@ const PAST_BACK_GRID = 12;
  * approximation tolerance, or cannot be read (a point the classifier
  * refuses: the carve answers as before).
  *
- * The push is past the back when a grid of points over the face, carried
- * to the push's far end (a hair short of it), lies in no closed solid of
- * the model: outside each one's box, or classified outside it by ray
- * parity (`shellClassifier`).
+ * The push is past the back when no face of a closed solid crosses the
+ * push's far end (a hair short of it) inside the face's sweep (read at
+ * its edges' crossings, and along a flat face's line between them), no
+ * corner lies deeper in the sweep, and a grid of points over the face,
+ * carried to the far end, lies in no closed solid: outside each one's box,
+ * or classified outside it by ray parity (`shellClassifier`).
  * @internal
  */
 export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): 'emptied' | 'through' | null {
@@ -146,6 +151,38 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
     const carry = n.clone().multiplyScalar(-reach).add(shear ?? new Vector3());
     const ends = seen.grid(PAST_BACK_GRID).map((p) => p.add(carry));
     if (ends.length === 0) return null;
+    const depth = (p: Vector3) => -p.clone().sub(origin).dot(n);
+    // Where in the face a point `t` deep in the push's sweep starts from.
+    const slant = (shear?.clone() ?? new Vector3()).divideScalar(-distance);
+    const fromFace = (p: Vector3, t: number) => p.clone().addScaledVector(n, t).addScaledVector(slant, -t);
+    // A solid's face crossing the far end inside the sweep, or a corner deeper in it: material is there
+    // (a rib under a plate, narrower than the grid's spacing). A face's crossings are read off its edges.
+    for (const ids of solids) {
+        for (const id of ids) {
+            const f = mesh.faces.get(id);
+            if (!f) continue;
+            const cuts: Vector3[] = [];
+            for (const h of mesh.getFaceHalfEdges(f, 'all')) {
+                const run = h.curve.type === 'line' && h.twin ? [h.twin.vertex.position, h.vertex.position] : edgeDrawPolyline(h, mesh);
+                for (let i = 0; i < run.length; i++) {
+                    const dp = depth(run[i]);
+                    if (dp > reach + tol && seen.within(fromFace(run[i], dp))) return null;
+                    const dq = i > 0 ? depth(run[i - 1]) : reach;
+                    if ((dp - reach) * (dq - reach) >= 0) continue;
+                    const c = run[i - 1].clone().lerp(run[i], (reach - dq) / (dp - dq));
+                    if (seen.within(fromFace(c, reach))) return null;
+                    cuts.push(c);
+                }
+            }
+            // A flat face meets the far end along a line, inside the face between alternate crossings.
+            if (cuts.length < 2 || !isFlatFace(mesh, f)) continue;
+            const along = cuts[1].clone().sub(cuts[0]);
+            cuts.sort((p, q) => p.dot(along) - q.dot(along));
+            for (let i = 0; i + 1 < cuts.length; i += 2) {
+                for (const t of [0.25, 0.5, 0.75]) if (seen.within(fromFace(cuts[i].clone().lerp(cuts[i + 1], t), reach))) return null;
+            }
+        }
+    }
 
     // Each solid's points (corners, curved edges sampled) and the box they span, grown by the tolerance.
     const pointsOf = (ids: ReadonlySet<string>): Vector3[] => [...ids].flatMap((id) => {
@@ -170,7 +207,6 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
         }
     }
     // Nothing of the part in front of the face or outside its outline: all of it goes (the lone plate).
-    const depth = (p: Vector3) => -p.clone().sub(origin).dot(n);
     const whole = !(shear && shear.lengthSq() > 0) && pointsOf(shell).every((p) => depth(p) >= -tol && seen.covers(p));
     return whole ? 'emptied' : 'through';
 }

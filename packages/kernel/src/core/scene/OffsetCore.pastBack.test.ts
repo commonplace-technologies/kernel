@@ -125,6 +125,20 @@ describe('Offset (push) — past the back of a thin part', () => {
         expect(await pushIn(past.ctx, past.top, 1.5)).toEqual({ code: 'too-far', unchanged: true });
     }, 60_000);
 
+    it('a plate pushed past its back into a rib under it, narrower than the grid, is not refused as past the back', async () => {
+        // The rib, a soup part through the plate: full width (its faces cross the far end with no edge
+        // inside the plate's outline), and short (its edges do).
+        for (const [y0, y1] of [[-1, 11], [2, 8]]) {
+            const ctx = meshVerbContext(new HalfEdgeMesh());
+            const mesh = activeMesh(ctx);
+            const plate = addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(10, 10, 1) });
+            addCuboidShell(mesh, { min: new Vector3(4.95, y0, -3), max: new Vector3(5.05, y1, 0.5) });
+            const top = plate.find((f) => mesh.getFaceVertices(f, 'outer').every((v) => near(v.position.z, 1)))!;
+            const r = await pushFaceVerb(ctx, { faceId: top.id, distance: -2 });
+            expect(r.error?.message ?? '').not.toMatch(/through the solid|whole solid/);
+        }
+    }, 60_000);
+
     it('on a round rod (curved wall), a square pushed past the far cap is refused; to it, a through hole', async () => {
         const rod = async () => {
             const ctx = meshVerbContext(new HalfEdgeMesh());
