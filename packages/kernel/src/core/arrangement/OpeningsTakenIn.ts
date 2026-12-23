@@ -130,7 +130,11 @@ export function absorbOpenings(
         const recs = after.cells.filter((r) => r.cell.id === cell || voids.includes(r.cell.id));
         const inUnion = new Set<string>();
         for (const r of recs) for (const c of [r.outerCycle, ...r.holeCycles]) for (const d of after.cycles[c]) inUnion.add(key(d));
-        const onBoundary = (d: DartRec) => inUnion.has(key(d)) && !inUnion.has(key(rev(d)));
+        // A wire lying in the face itself (both halves on its own cycles)
+        // stays in its loops, as a slit, like any face's.
+        const own = new Set<string>();
+        for (const r of recs) if (r.cell.id === cell) for (const c of [r.outerCycle, ...r.holeCycles]) for (const d of after.cycles[c]) own.add(key(d));
+        const onBoundary = (d: DartRec) => inUnion.has(key(d)) && (!inUnion.has(key(rev(d))) || (own.has(key(d)) && own.has(key(rev(d)))));
         const loops: DartRec[][] = [];
         const seen = new Set<string>();
         for (const r of recs) {
@@ -268,17 +272,45 @@ export function coverOpenings(
  * Whether the rings planned where the plane meets faces off it carry the
  * loops of the faces that take openings in: each step of a loop, from
  * `d` into a corner to `dn` out of it, has `dn` next after `d`'s reverse
- * in the corner's ring (detached wires aside).
+ * in the corner's ring (detached wires aside). A wire in the face that
+ * meets its loops only at such corners (a loop of its own, out and back)
+ * is threaded there from the ring: it must lie inside one of the loops'
+ * corners.
  * @internal
  */
 export function carriesLoops(absorbed: readonly AbsorbedFace[], rings: ReadonlyArray<{ readonly order: ReadonlyArray<DartRec | HalfEdge> }>): boolean {
+    const wireOnly = new Set<number>();
+    const corners = new Set<string>();
+    for (const a of absorbed) {
+        for (const loop of a.loops) {
+            const keys = new Set(loop.map((d) => keyOf(d.frag, d.forward)));
+            if (loop.every((d) => keys.has(keyOf(d.frag, !d.forward)))) for (const d of loop) wireOnly.add(d.frag);
+        }
+        for (const loop of a.loops) {
+            for (let i = 0; i < loop.length; i++) {
+                const d = loop[i];
+                const dn = loop[(i + 1) % loop.length];
+                if (!wireOnly.has(d.frag) && !wireOnly.has(dn.frag)) corners.add(`${keyOf(d.frag, !d.forward)}|${keyOf(dn.frag, dn.forward)}`);
+            }
+        }
+    }
     const ringOf = new Map<string, Array<DartRec | HalfEdge>>();
     for (const r of rings) {
-        const plane = r.order.filter((y) => 'frag' in y || !isDetachedWire(y));
+        const all = r.order.filter((y) => 'frag' in y || !isDetachedWire(y));
+        const plane = all.filter((y) => !('frag' in y && wireOnly.has(y.frag)));
+        for (let i = 0; i < all.length; i++) {
+            const y = all[i];
+            if (!('frag' in y) || !wireOnly.has(y.frag)) continue;
+            const j = plane.indexOf(all.slice(0, i).reverse().find((x) => plane.includes(x)) ?? plane[plane.length - 1]);
+            const p = plane[j];
+            const q = plane[(j + 1) % plane.length];
+            if (!p || !q || !('frag' in p) || !('frag' in q) || !corners.has(`${keyOf(p.frag, p.forward)}|${keyOf(q.frag, q.forward)}`)) return false;
+        }
         for (const y of plane) if ('frag' in y) ringOf.set(keyOf(y.frag, y.forward), plane);
     }
     for (const a of absorbed) {
         for (const loop of a.loops) {
+            if (loop.every((d) => wireOnly.has(d.frag))) continue;
             for (let i = 0; i < loop.length; i++) {
                 const d = loop[i];
                 const dn = loop[(i + 1) % loop.length];
