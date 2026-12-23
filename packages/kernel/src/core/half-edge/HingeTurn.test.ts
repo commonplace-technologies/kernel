@@ -69,6 +69,44 @@ describe('a face of a sheet turned round its free edge', () => {
     });
 });
 
+describe('a face reaching past its hinge edge\'s line', () => {
+    // An L-shaped face of a sheet, beside a square, turned round the edge
+    // x = 2 at its inner corner: its foot reaches past that line (found by
+    // the tool fuzzer, seed 28: the wedge's start cap came out in pieces
+    // and the turn threw "the wedge has no face on the turned face").
+    function sheet(): { mesh: HalfEdgeMesh; ell: Face } {
+        const mesh = new HalfEdgeMesh();
+        const p = (x: number, y: number) => new Vector3(x, y, 0);
+        const a = mesh.addVertex(p(0, 0));
+        const b = mesh.makeEdgeVertex(a, p(1, 0)).vertex;
+        const c = mesh.makeEdgeVertex(b, p(3, 0)).vertex;
+        const d = mesh.makeEdgeVertex(c, p(3, 1)).vertex;
+        const e = mesh.makeEdgeVertex(d, p(2, 1)).vertex;
+        const f = mesh.makeEdgeVertex(e, p(2, 2)).vertex;
+        const g = mesh.makeEdgeVertex(f, p(1, 2)).vertex;
+        const h = mesh.makeEdgeVertex(g, p(0, 2)).vertex;
+        mesh.makeFaceEdge(h, a);
+        mesh.makeFaceEdge(b, g);
+        const ell = [...mesh.faces.values()].find((x) => mesh.getFaceVertices(x).some((v) => v.position.x > 2.5))!;
+        return { mesh, ell };
+    }
+
+    for (const up of [1, -1]) {
+        it(`is refused, the model unchanged (axis ${up > 0 ? '+y' : '-y'})`, () => {
+            const { mesh, ell } = sheet();
+            expect(faceHasNeighbor(mesh, ell)).toBe(true);
+            const a = new Vector3(2, up > 0 ? 1 : 2, 0);
+            const b = new Vector3(2, up > 0 ? 2 : 1, 0);
+            const axis = { origin: a, direction: b.clone().sub(a) };
+            const ends = { vertex: { position: b }, twin: { vertex: { position: a } } };
+            expect(hingeTurnRefusal(mesh, ell, axis, Math.PI / 2)).toMatch(/one side/);
+            const before = JSON.stringify(mesh.toJSON());
+            expect(() => turnSolidFaceOnEdge(mesh, ell, ends, axis, Math.PI / 2, 8)).toThrow(/one side/);
+            expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        });
+    }
+});
+
 describe('a face of a solid turned round its edge', () => {
     it('is a face with a neighbor', () => {
         const { mesh, top } = box();
