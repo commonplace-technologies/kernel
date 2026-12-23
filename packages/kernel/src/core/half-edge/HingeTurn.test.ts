@@ -192,14 +192,68 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         expect(computeSignedVolume(mesh)).toBeCloseTo(before + sweep / 2, 6);
     });
 
-    it('without the exact Boolean, or with a hole in the foot, it is refused', () => {
+    it('without the exact Boolean it is refused', () => {
         const mesh = new HalfEdgeMesh();
         addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
         expect(hingeTurnRefusal(mesh, topOfL(mesh), AXIS, Math.PI / 4)).toMatch(/one side/);
+    });
+
+    it('a square drawn on the foot stays where it is: what it sweeps is not cut', () => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
         const sq = [[2.3, 0.3], [2.7, 0.3], [2.7, 0.7], [2.3, 0.7]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 1)));
         for (let i = 0; i < 4; i++) sketchDrawSegment(mesh, sq[i], sq[(i + 1) % 4]);
         const top = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1)!;
-        expect(hingeTurnRefusal(mesh, top, AXIS, Math.PI / 4, carver)).toMatch(/one side/);
+        const sweep = Math.PI / 4;
+        expect(hingeTurnRefusal(mesh, top, AXIS, sweep, carver)).toBeNull();
+        turnSolidFaceOnEdge(mesh, top, ENDS1, AXIS, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Pappus: the foot takes sweep · ½ less the square's 0.16 · ½.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(3 + sweep - sweep * (0.5 - 0.08), 9);
+        // The square is still on the old top.
+        const square = [...mesh.faces.values()].filter((f) => mesh.getFaceVertices(f).length === 4
+            && mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 1) < 1e-9 && v.position.x > 2.29 && v.position.y < 0.71));
+        expect(square).toHaveLength(1);
+    });
+
+    it('a square pocket in the foot: the pocket keeps its walls; the wedge is cut round it', () => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const sq = [[2.3, 0.3], [2.7, 0.3], [2.7, 0.7], [2.3, 0.7]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 1)));
+        for (let i = 0; i < 4; i++) sketchDrawSegment(mesh, sq[i], sq[(i + 1) % 4]);
+        const top = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1)!;
+        subRegionOffset(mesh, top, top.innerLoops[0], -0.2);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(3 - 0.032, 9);
+        const before = computeSignedVolume(mesh);
+        const sweep = Math.PI / 9;
+        turnSolidFaceOnEdge(mesh, top, ENDS1, AXIS, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Pappus as for the drawn square, less what the foot beyond the
+        // pocket sweeps through it on its way under (empty already): in
+        // the plane across the hinge, radius above 0.7, x below 0.7, depth
+        // below 0.2, 0.4 long.
+        const a1 = Math.atan(2 / 7), a2 = Math.asin(0.2 / 0.7);
+        const inPocket = 0.4 * 0.5 * (0.49 * (Math.tan(a1) - a1) + 0.04 * (1 / Math.tan(a1) - 1 / Math.tan(a2)) - 0.49 * (a2 - a1));
+        expect(computeSignedVolume(mesh)).toBeCloseTo(before + sweep - sweep * (0.5 - 0.08) + inPocket, 9);
+    });
+
+    it('a sheet: the foot with a hole sinks with its hole', () => {
+        const mesh = new HalfEdgeMesh();
+        const vs = [mesh.addVertex(new Vector3(L[0][0], L[0][1], 1))];
+        for (let i = 1; i < L.length; i++) vs.push(mesh.makeEdgeVertex(vs[i - 1], new Vector3(L[i][0], L[i][1], 1)).vertex);
+        mesh.makeFaceEdge(vs[vs.length - 1], vs[0]);
+        const sq = [[2.3, 0.3], [2.7, 0.3], [2.7, 0.7], [2.3, 0.7]].map(([x, y]) => mesh.addVertex(new Vector3(x, y, 1)));
+        for (let i = 0; i < 4; i++) sketchDrawSegment(mesh, sq[i], sq[(i + 1) % 4]);
+        const island = [...mesh.faces.values()].find((f) => f.innerLoops.length === 0 && mesh.getFaceVertices(f).length === 4)!;
+        mesh.deleteEntities(new Set([island.id]));
+        const face = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1)!;
+        const sweep = Math.PI / 4;
+        turnSolidFaceOnEdge(mesh, face, ENDS1, AXIS, sweep, 8, carver);
+        expect(validateMesh(mesh)).toEqual([]);
+        // The turned L keeps its hole.
+        const n = new Vector3(Math.sin(sweep), 0, Math.cos(sweep));
+        const turned = [...mesh.faces.values()].filter((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.clone().sub(A1).dot(n)) < 1e-9));
+        expect(turned.map((f) => f.innerLoops.length)).toEqual([1]);
     });
 
     it('a comb: the part beside the hinge meets the line three times; two teeth sink', () => {
