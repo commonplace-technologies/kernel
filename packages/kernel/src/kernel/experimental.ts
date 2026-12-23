@@ -14,6 +14,8 @@ export type { NurbsSurfaceBicubic } from '../core/math/NurbsSurfaceMath';
 export { Model } from '../core/Model';
 export type { BodyId, EdgeId, FaceId, VertexId } from '../core/half-edge/EntityIdTypes';
 export { diff, loadModel, query, saveModel, tessellate } from '../core/modelApi';
+export { reconcile } from '../core/kernelMerge';
+export type { MergeOptions, MergePick, MergeRegion, MergeResult } from '../core/kernelMerge';
 export { redo, undo } from '../core/commands/ModelHistory';
 export type {
     BodyPointClass,
@@ -42,7 +44,7 @@ export type {
     TangentPlane,
 } from '../core/half-edge/KernelQueryGeometry';
 export { MESH_DOCUMENT_FORMAT, MESH_FORMAT_VERSION } from '../core/half-edge/MeshDocument';
-export type { MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
+export type { MergeConflict, MergeConflictKind, MergePicked, MeshDocument, MeshEdit, MeshLoadOptions, MeshLoadRefusal, MeshMerged, MeshSince, MeshTolerances } from '../core/half-edge/MeshDocument';
 export type {
     EdgePolyline,
     FaceAttributes,

@@ -71,6 +71,12 @@ export interface MeshDocument {
      * record of it.
      */
     readonly since?: MeshSince;
+    /**
+     * How a merge made the model ({@link MeshMerged}): kept in every save
+     * whose `since` reads from the merge's `ours`. Absent when no merge
+     * made it.
+     */
+    readonly merged?: MeshMerged;
     /** `HalfEdgeMesh.toJSON()`: vertices, half-edges and faces by id. */
     readonly mesh: {
         /** The saved vertices. */
@@ -104,6 +110,80 @@ export interface MeshSince {
      * could not be written down.
      */
     readonly edits?: readonly MeshEdit[];
+}
+
+/**
+ * How a merge made a model, kept in its saves ({@link MeshDocument.merged}):
+ * the three versions it read, who merged and when, every conflict a pick
+ * settled with the version not taken, and the edits run again.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MeshMerged {
+    /** The version both copies were edited from. */
+    readonly base: string;
+    /** The owner's copy's version. */
+    readonly ours: string;
+    /** The colleague's copy's version. */
+    readonly theirs: string;
+    /** The writer who merged: the name the kernel was loaded with, or the session's own tag. */
+    readonly by: string;
+    /** When, as an ISO 8601 time. */
+    readonly at: string;
+    /** Every conflict a pick settled, with the side it took; the other side's value is the version not taken. */
+    readonly picked: readonly MergePicked[];
+    /** The colleague's edits, run again on the owner's copy, oldest first. */
+    readonly ran: readonly MeshEdit[];
+}
+
+/**
+ * The kinds of {@link MergeConflict}: both sides changed one field of one
+ * thing (`changed-both`); one side changed what the other removed
+ * (`changed-removed`); both sides cut one face (`edited-both`); a corner
+ * lies off its face's carrier (`off-carrier`); the merged model fails the
+ * kernel's checks (`invalid`).
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export type MergeConflictKind = 'changed-both' | 'changed-removed' | 'edited-both' | 'off-carrier' | 'invalid';
+
+/**
+ * A place two copies disagree, with the version both started from and
+ * each side's.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MergeConflict {
+    /** What kind of disagreement it is. */
+    readonly kind: MergeConflictKind;
+    /** The face, edge or vertex it is on, when it is on one. */
+    readonly id?: string;
+    /** For `changed-both`, the field both changed, such as `position`. */
+    readonly field?: string;
+    /** The value in the version both started from. */
+    readonly base?: unknown;
+    /** The owner's value (`null` when removed). */
+    readonly ours?: unknown;
+    /** The colleague's value (`null` when removed). */
+    readonly theirs?: unknown;
+}
+
+/**
+ * A conflict a pick settled, and the side it took.
+ *
+ * @since 2026-Q4
+ * @stability experimental
+ * @experimental — stable-by target: 2027-Q2
+ */
+export interface MergePicked extends MergeConflict {
+    /** The side taken. */
+    readonly side: 'ours' | 'theirs';
 }
 
 /**
