@@ -106,6 +106,7 @@ import type { ParametricTrimCurve } from '../half-edge/ParametricTrim';
 import { TOLERANCES } from './KernelTolerances';
 import { ellipseBoundingBox, isEllipseCollapsed } from './EllipseMath';
 import { arcBoundingBox } from './ArcMath';
+import { boundsOfNodes, regionBounds } from './RegionBounds';
 import {
     CURVE_SURFACE_TANGENT_SIN, type Box3, type CurveEval, type QuadricOfRevolution, type SurfaceEval,
     arcCurve, arcParamOfAngle, bernsteinCurve, ellipseCurve, boxDiag, crossingSin, curvePlaneRoots,
@@ -705,17 +706,6 @@ function flatPlane(surf: SurfaceEval, band: number, bilinear = false): { n: Vect
     return pl;
 }
 
-function boundsOfNodes(surf: SurfaceEval): Box3 {
-    const b: Box3 = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
-    for (const nd of surf.nodes()) {
-        for (let k = 0; k < 3; k++) {
-            b.lo[k] = Math.min(b.lo[k], nd.box.lo[k]);
-            b.hi[k] = Math.max(b.hi[k], nd.box.hi[k]);
-        }
-    }
-    return b;
-}
-
 function boundsOfLoops(face: Face): Box3 {
     const b: Box3 = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] };
     const add = (p: Vector3) => {
@@ -935,10 +925,11 @@ function readFace(face: Face, opts: IntersectCurveFaceOptions): FaceModel | stri
     const outer = s.kind === 'trimmed-patch' ? uvLoop(face.outerLoop, uvh) : null;
     if (s.kind === 'trimmed-patch' && !outer) return 'The face boundary cannot be read.';
     const holes = readLoops(face.innerLoops, (st) => uvLoop(st, uvh));
+    const region: Region = { outer, holes: holes.loops, domain: { x0: surf.u0, x1: surf.u1, y0: surf.v0, y1: surf.v1 }, period: null };
+    let box: Box3 | undefined; // A piece's own stretch of the patch is boxed, not the whole patch, when asked (`RegionBounds.ts`).
     return {
         plane: null, surf, rails: null, quadric: null, railValue: null, uvOfPlanePoint: null, grid: g, gridSurf: surf,
-        region: { outer, holes: holes.loops, domain: { x0: surf.u0, x1: surf.u1, y0: surf.v0, y1: surf.v1 }, period: null },
-        space: 'uv', unreadable: holes.unreadable, bounds: boundsOfNodes(surf),
+        region, space: 'uv', unreadable: holes.unreadable, get bounds() { return (box ??= regionBounds(surf, region) ?? boundsOfNodes(surf)); },
     };
 }
 
