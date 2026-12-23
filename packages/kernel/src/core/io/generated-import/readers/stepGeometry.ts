@@ -9,6 +9,7 @@ import type { StepEntity, StepFile, StepValue } from '../../StepFile';
 import { partArgs } from '../../StepFile';
 import type { ImportNurbsCurve } from '../importNurbs';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
+import { UNIT_ZERO } from '../../../math/tolerances/basis';
 import { hypot3 } from '../../../math/hypot';
 import type { FaceSource } from '../../../half-edge/FaceSource';
 import { say, sentences } from '../../../messages/say';
@@ -106,6 +107,33 @@ export function expandKnots(entity: string, mults: readonly number[], values: re
     const knots: number[] = [];
     for (let i = 0; i < mults.length; i++) for (let j = 0; j < mults[i]; j++) knots.push(values[i]);
     return knots;
+}
+
+/**
+ * A B-spline curve whose first or last knot is written more than
+ * `degree + 1` times without the empty spans that makes: a writer can give
+ * the end knot twice a rounding apart, the pair even out of order (ABC
+ * 00069758: 8.7e-19 four times, then 0 three times), each with its own
+ * controls. The curve starts (ends) at the control its domain starts
+ * (ends) at; the ones past it shape nothing and are left out. As it is
+ * when neither end has a knot too many.
+ * @internal
+ */
+export function withoutEmptyEnds(c: ImportNurbsCurve): ImportNurbsCurve {
+    const { knots, degree } = c, n = knots.length, order = degree + 1;
+    const hair = UNIT_ZERO * (knots[n - 1] - knots[0]);
+    if (!(hair > 0)) return c;
+    let lead = 1, tail = 1;
+    while (lead < n && Math.abs(knots[lead] - knots[0]) <= hair) lead++;
+    while (tail < n && Math.abs(knots[n - 1 - tail] - knots[n - 1]) <= hair) tail++;
+    const a = Math.max(0, lead - order), b = Math.max(0, tail - order);
+    if ((!a && !b) || c.controls.length - a - b < order) return c;
+    const kept = knots.slice(a, n - b);
+    // The end's knots one value, the one nearest the curve's own spans.
+    if (a) kept.fill(Math.max(...knots.slice(0, lead)), 0, order);
+    if (b) kept.fill(Math.min(...knots.slice(n - tail)), kept.length - order);
+    const m = c.controls.length - b;
+    return { degree, knots: kept, controls: c.controls.slice(a, m), weights: c.weights.slice(a, m) };
 }
 
 /** Which knotless kind `type` (a curve or surface subtype) is, or null. */
@@ -330,7 +358,7 @@ export class StepGeometry {
         const rational = partArgs(e, 'RATIONAL_B_SPLINE_CURVE');
         const weights = rational ? this.nums(rational[0]) : pts.map(() => 1);
         if (knots.length !== pts.length + degree + 1) throw new StepUnsupported('B_SPLINE_CURVE', sentences(say('step-why.knots-for-points', { knots: knots.length, points: pts.length, degree })));
-        return { degree, knots, controls: pts, weights };
+        return withoutEmptyEnds({ degree, knots, controls: pts, weights });
     }
 }
 
