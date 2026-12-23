@@ -44,7 +44,7 @@ import { newHalfEdge } from './KernelJournal';
 import { Vector3 } from '../math/linear';
 import { newEntityId } from './EntityId';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
-import { pointOnArc } from '../math/ArcMath';
+import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
@@ -336,6 +336,7 @@ function mergeVertexInto(mesh: HalfEdgeMesh, from: Vertex, to: Vertex): void {
     mesh.spatialIndex.remove(from.id);
     mesh.vertices.delete(from.id);
     if (!to.halfEdge) to.halfEdge = from.halfEdge;
+    if ((from.tol ?? 0) > (to.tol ?? 0)) to.tol = from.tol; // the curves that ended at `from` end at `to` within its band (ADR-126)
 }
 
 /**
@@ -2000,13 +2001,12 @@ function joinArcOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, tol
     if (!((hi - lo) * R > tol)) return null;
     const full = (hi - lo) >= 2 * Math.PI - eps;
     const at = (θ: number): Vector3 => c.clone().addScaledVector(u, R * libm.cos(θ)).addScaledVector(v, R * libm.sin(θ));
-    const made: Vertex[] = [];
+    const made: Vertex[] = [], moved: [Vertex, Vector3][] = [];
     // The pieces of one half's edge (each a half running the way it runs).
     const pieces = new Map<HalfEdge, HalfEdge[]>([[target, [target]], [use, [use]]]);
-    const inside = (h: HalfEdge, θ: number): boolean => {
-        const [s, e] = arcSpan(h, c, n, u, v);
-        const t = wrapFrom(θ, s - eps);
-        return t > s + eps && t < e - eps;
+    const inside = (h: HalfEdge, θ: number): boolean => { // on the piece's own circle, as `splitEdge` reads it: a use's center may be `tol` off the target's
+        const a = h.curve as ArcCurve, d = wrapFrom((pointToArcAngle(a, at(θ)) - a.startAngle) * Math.sign(a.sweepAngle), -eps);
+        return d > eps && d < Math.abs(a.sweepAngle) - eps;
     };
     // Whether a piece can be split at θ: strictly inside its stretch, or,
     // for a whole circle, anywhere but at its vertex.
@@ -2040,14 +2040,14 @@ function joinArcOverlap(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, tol
             throw new EdgeUseRejection('not-coincident', /* internal */ 'no piece of each arc along the stretch');
         }
         // The use's ends exactly onto the target's.
-        const tEnds = [tPiece.twin!.vertex, tPiece.vertex];
         for (const w of [uPiece.twin!.vertex, uPiece.vertex]) {
-            const near = tEnds.reduce((b, x) => (x.position.distanceTo(w.position) < b.position.distanceTo(w.position) ? x : b));
-            w.position.copy(near.position);
+            const near = [tPiece.twin!.vertex, tPiece.vertex].reduce((b, x) => (x.position.distanceTo(w.position) < b.position.distanceTo(w.position) ? x : b));
+            moved.push([w, w.position.clone()]); w.position.copy(near.position);
         }
         return addEdgeUse(mesh, tPiece, uPiece);
     } catch (e) {
         if (!(e instanceof EdgeUseRejection)) throw e;
+        for (const [w, p] of moved.reverse()) w.position.copy(p); // a refused join leaves the use's ends where they were
         for (const x of made.reverse()) {
             if (mesh.vertices.get(x.id) !== x) continue;
             mesh.killVertex(x);

@@ -138,7 +138,8 @@ export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, part
  * other solid's face within the band, so each side's section is solved on
  * its own plane): in `mesh`, each end of `h`'s conic whose vertex is off
  * it within `band`, where every other edge at the vertex follows a move,
- * moves the vertex onto the end. The two halves' vertices were matched in
+ * moves the vertex onto the end; one off it by up to twice `band` keeps
+ * the gap as its tolerance. The two halves' vertices were matched in
  * the band already; the other side's are its own. The verb fuzzer (fuzz
  * hunt 2af00a2824): a quarter cylinder 1e-6 inside the end cap of a
  * larger one, its top edge 3e-7 off the larger wall; the cap's circle cut
@@ -154,8 +155,17 @@ function ownConicEndOntoVertex(mesh: HalfEdgeMesh, h: HalfEdge, band: number): n
     for (const e of ends) {
         const v = originOf(h).position.distanceToSquared(e) <= h.vertex.position.distanceToSquared(e) ? originOf(h) : h.vertex;
         const gap = v.position.distanceTo(e);
-        if (gap <= curveEndTolerance([v.position, e]) || gap > band) continue;
-        if (!othersStraight(mesh, v, h) || leavesCurvedFace(mesh, v, e)) { held.push([v, gap]); continue; }
+        if (gap <= curveEndTolerance([v.position, e]) || gap > 2 * band) continue;
+        // Past the band, the vertex and the end are each within it of
+        // the point they stand for, on either side of it: the vertex
+        // stays, the gap its tolerance (below), and nothing moves farther
+        // than the band. The verb fuzzer (fuzz hunt fb9ff3ce53, run 88):
+        // a box's upright corner edge 1e-6 outside a cylinder's end cap,
+        // within the weld; one box face's ellipse on the wall ended on the
+        // cap, 3.8e-6 (1.1 bands) from the vertex where the other face's
+        // line on the cap meets the cap's circle, and the exact engine
+        // refused in every frame.
+        if (gap > band || !othersStraight(mesh, v, h) || leavesCurvedFace(mesh, v, e)) { held.push([v, gap]); continue; }
         moveVertex(mesh, v, e);
         moved++;
     }

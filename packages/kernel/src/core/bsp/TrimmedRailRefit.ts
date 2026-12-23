@@ -112,7 +112,7 @@ import { collapsePointFaces } from './PointFaceCollapse';
 import { rerootLoops, setHalfEdgeFace, setLoopRoot, setOutgoing, threadBetween, threadLoops } from '../half-edge/LinkSplice';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
 import type { Writable } from '../math/Writable';
-import { emptyRefitReport } from './RefitReportStart';
+import { emptyRefitReport } from './RefitReportStart'; import { turnsFromRulingToSection } from './RefitStraightCorner';
 
 /** What the pass did, for tests and telemetry.
  * @internal */
@@ -1239,7 +1239,7 @@ function restoreCurves(
         const plain = (i: number): boolean => {
             const a = lp.hes[i], b = lp.hes[(i + 1) % n];
             return !!a.twin && !!b.twin && a.twin.face === b.twin.face && a.twin.face !== nf.face
-                && ringNext(b) === a.twin && ringNext(a.twin) === b && !nf.crossings.has(a.vertex);
+                && ringNext(b) === a.twin && ringNext(a.twin) === b && !nf.crossings.has(a.vertex) && !turnsFromRulingToSection(lp.uv[(i - 1 + n) % n], lp.uv[i], lp.uv[(i + 1) % n], PARAM_EPS);
         };
         let first = -1;
         for (let i = 0; i < n; i++) if (!plain(i)) { first = i; break; }

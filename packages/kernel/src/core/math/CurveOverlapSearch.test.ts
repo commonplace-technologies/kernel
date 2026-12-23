@@ -51,6 +51,19 @@ describe('mergeContactRuns', () => {
         expect(out[0].tangent).toBe(true);
     });
 
+    it('reads a run with one root not flagged tangent (a grazing crossing) as one contact', () => {
+        // A curve grazing another crosses it at an angle just past the tangent flag's; the roots beside it are flagged.
+        const run = [root(-5e-4, 1.3e-7), { ...root(0, 0), tangent: false }, root(6e-4, 1.8e-7)];
+        const out = mergeContactRuns(line.at, circle.at, run, tol, { A: line, B: circle, reach });
+        expect(out).toHaveLength(1);
+        expect(out[0].point.x).toBe(0);
+    });
+
+    it('keeps a run with no root flagged tangent as it is', () => {
+        const pair = [{ ...root(-5e-4, 1.3e-7), tangent: false }, { ...root(6e-4, 1.8e-7), tangent: false }];
+        expect(mergeContactRuns(line.at, circle.at, pair, tol, { A: line, B: circle, reach })).toHaveLength(2);
+    });
+
     it('keeps a pair as two without the curves to read', () => {
         const pair = [root(-5e-4, 1.3e-7), root(6e-4, 1.8e-7)];
         expect(mergeContactRuns(line.at, circle.at, pair, tol)).toHaveLength(2);

@@ -263,14 +263,19 @@ function partsAround(A: CurvePoints, B: CurvePoints, s: number, step: number, sp
 }
 
 /**
- * Every root of a run tangent, and each next one apart from the last
- * along both curves: neither curve stands still between them. A curve two
+ * A root of a run tangent, and each next one apart from the last along
+ * both curves: neither curve stands still between them. A curve two
  * surfaces share stands still through the span its trace gives a seam
  * crossing, and a root at each end of that span is one point read twice
- * with a vertex between, not a touch.
+ * with a vertex between, not a touch. Not every root need be tangent: a
+ * curve grazing another crosses it at an angle just past the tangent
+ * flag's, and the roots beside that crossing are flagged tangent while it
+ * is not (the verb fuzzer, fuzz hunt fb9ff3ce53, run 88: a loft wall's cut
+ * on a flat face within the tolerance of the face's edge over 1e-4, read as
+ * 3 to 9 roots that never settled).
  */
 function apartAlong(atA: (t: number) => Vector3, atB: (t: number) => Vector3, run: readonly CurveCrossing[], tol: number): boolean {
-    if (!run.every((r) => r.tangent)) return false;
+    if (!run.some((r) => r.tangent)) return false;
     for (let k = 0; k + 1 < run.length; k++) {
         const [p, q] = [run[k], run[k + 1]];
         for (const [at, t0, t1] of [[atA, p.tA, q.tA], [atB, p.tB, q.tB]] as const) {
@@ -285,7 +290,7 @@ function apartAlong(atA: (t: number) => Vector3, atB: (t: number) => Vector3, ru
  * Roots in a row, each joined to the next by a stretch where the curves
  * stay within `tol`, as one tangent contact at the root the curves meet
  * closest at: three or more spanning at most {@link CONTACT_RUN_TOLS}
- * tolerances; or, given the curves and a `reach`, two or more, every root
+ * tolerances; or, given the curves and a `reach`, two or more, one root
  * tangent and neither curve standing still between two ({@link apartAlong}),
  * where the curves part on both sides within `reach`.
  *

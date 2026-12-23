@@ -16,7 +16,7 @@ import { pointOnArc, pointToArcAngle, angleToParameter, arcsShareCircle } from '
 import type { Cutter, CurveCutter, CutterIntersection } from './Cutter';
 import { activeWeldTolerance } from './Cutter';
 import { isFreeformCurve, isSplittableFreeformCurve, pointOnFreeformEdgeInterior } from './CurvedEdgeGeometry';
-import { intersectCurves, type CurveRef } from '../math/CurveIntersection';
+import { crossingWithinEnds, intersectCurves, type CurveRef } from '../math/CurveIntersection';
 import { isFirstHalfOfPair } from './CanonicalHalfEdge';
 import { EDGE_INTERIOR_PARAM_MARGIN, ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
@@ -163,10 +163,14 @@ export function splitEdgesByCutter(
                 && !(isGeodesicCircleTrim(edge.curve) && edge.twin?.vertex !== edge.vertex)) continue;
             if (isFreeformCurve(edge.curve) && !isSplittableFreeformCurve(edge.curve)) continue;
 
-            const result = intersectCurves(cutterRef, { curve: edge.curve, start: a, end: b }, { tol, hostOf });
+            const edgeRef: CurveRef = { curve: edge.curve, start: a, end: b };
+            const result = intersectCurves(cutterRef, edgeRef, { tol, hostOf });
             // A trim whose host is gone has nothing to split against.
             if (result.kind !== 'ok') continue;
-            for (const c of result.crossings) hits.push({ edge, point: c.point, tCutter: c.tA });
+            // Two lines cross within `tol` of both as a length: the line ×
+            // line slack is a share of each segment, which reaches farther
+            // past a long edge's end than `tol` (and than the box below).
+            for (const c of result.crossings) if (crossingWithinEnds(cutterRef, edgeRef, c, tol)) hits.push({ edge, point: c.point, tCutter: c.tA });
             for (const o of result.overlaps) {
                 hits.push({ edge, point: o.points[0], tCutter: o.a[0] });
                 hits.push({ edge, point: o.points[1], tCutter: o.a[1] });

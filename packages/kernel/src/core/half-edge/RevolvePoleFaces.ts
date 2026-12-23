@@ -3,6 +3,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import type { FaceSurface } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { newellNormal } from './ShortCurvedLoop';
 import { walkLoopOrNull } from './DegeneracyErrors';
 import { fitRailToSamples, railIsPoint, railPoint, type RailCurveValue } from '../math/RailPairSurface';
 
@@ -53,10 +54,12 @@ export function poleFaceSurface(mesh: HalfEdgeMesh, face: Face): FaceSurface | n
     let extent = 0;
     for (const p of samples) extent = Math.max(extent, p.distanceTo(apex.position), p.distanceTo(origin));
     if (!(extent > 0)) return null;
-    // Flat: every rim sample in the plane of the apex and the rim's ends
-    // and middle.
-    const mid = samples[(POLE_RIM_SAMPLES - 1) / 2];
-    const n = new Vector3().subVectors(origin, apex.position).cross(new Vector3().subVectors(mid, apex.position));
+    // Flat: every rim sample in the plane of the face, its normal by
+    // Newell's method over the apex and the rim. Three points of it (the
+    // apex, the rim's start and middle) may lie on one line: a rim that
+    // runs from beside the apex, round, and back past it (fuzz hunt
+    // fedbaee906), which left a flat face a cone.
+    const n = newellNormal([apex.position, ...samples]);
     const band = TOLERANCES.derivedFollowRel * extent;
     if (n.lengthSq() > 0) {
         n.normalize();

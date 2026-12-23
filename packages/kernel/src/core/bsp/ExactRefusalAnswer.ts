@@ -18,6 +18,7 @@ import { SUB_TOLERANCE_DETAIL, subToleranceEdgeOn } from './OperandRepair';
 import { emptyRefitReport } from './RefitReportStart';
 import { fallbackFidelity } from './FallbackFidelity';
 import { isWholeOperandAnswer } from './ContainedOperand';
+import { beyondRefit } from './RefitReach';
 import type { BooleanOp } from './Recombine';
 
 /**
@@ -31,7 +32,8 @@ import type { BooleanOp } from './Recombine';
  *    surface is said as such (`OperandRepair.ts`), the same in every frame
  *    (fuzz hunt 4293349a53: a step of 7e-7 left by a jittered cylinder);
  *  - an engine not loaded yet is said as still loading;
- *  - unless the caller asked `exactOnly` (`fallback` null), the BSP engine
+ *  - unless the caller asked `exactOnly` (`asked` null) or an operand has
+ *    a face past the re-fit's reach (`RefitReach.ts`), the BSP engine
  *    with the curved re-fit: its answer is kept only where NOTHING is left
  *    faceted (`stillFacetedCount` zero, no rim left as chords): every
  *    curved face back on its own surface, every cut a curve on it, and
@@ -57,12 +59,14 @@ import type { BooleanOp } from './Recombine';
  */
 export function exactRefusalAnswer(
     op: BooleanOp, a: HalfEdgeMesh, b: HalfEdgeMesh, engine: BooleanEngineReport,
-    fallback: ((options: BooleanOptions) => BooleanResult) | null, options: BooleanOptions,
+    asked: ((options: BooleanOptions) => BooleanResult) | null, options: BooleanOptions,
     tally: Pick<BspEngineTally, 'fallback' | 'refused'>, contained: () => BooleanResult,
     swapped: { exact: () => BooleanResult | string | null; fallback: (options: BooleanOptions) => BooleanResult } | null = null,
     callerLinear: number | null = null,
 ): BooleanResult {
     const code = engine.exactRefusal;
+    // A crossing the exact engine has no curve for, on an operand with a face the re-fit cannot take in good time: the BSP engine is not asked (`RefitReach.ts`).
+    const fallback = asked && !(code === 'imprint:surface-kind-unsupported' && (beyondRefit(a) || beyondRefit(b))) ? asked : null;
     const policy = exactPolicyRefusal(code);
     if (policy) return policy;
     if (subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)) return { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL };

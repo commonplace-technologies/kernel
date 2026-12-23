@@ -490,6 +490,7 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
                 if (!fwd && !rev) continue;
                 const still = TOLERANCES.zeroVectorLength * scaleOf(c);
                 if ((corners.has(c.twin!.vertex) && a.distanceTo(fwd ? p : q) > still) || (corners.has(c.vertex) && b.distanceTo(fwd ? q : p) > still)) continue;
+                const was = [c.twin!.vertex.position.clone(), c.vertex.position.clone()];
                 c.twin!.vertex.position.copy(fwd ? p : q);
                 c.vertex.position.copy(fwd ? q : p);
                 try {
@@ -498,6 +499,9 @@ export function carrySheetsOntoResult(result: HalfEdgeMesh, parts: readonly Carr
                     break;
                 } catch (e) {
                     if (!(e instanceof ops.EdgeUseRejection)) throw e;
+                    // A refused join leaves the sheet's ends where they were.
+                    c.twin!.vertex.position.copy(was[0]);
+                    c.vertex.position.copy(was[1]);
                 }
             }
             if (joined) { attached++; break; }
