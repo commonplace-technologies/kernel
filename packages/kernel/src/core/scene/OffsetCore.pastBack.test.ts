@@ -54,10 +54,10 @@ async function flangedBlock(height: number): Promise<{ ctx: MeshHostContext; und
     return { ctx, under: faceWhere(ctx, (p) => near(p.z, 0.6) && p.x > 1 - 1e-9).id };
 }
 
-/** A unit block with `rect` drawn on its top; the context and the drawn face's id. */
-async function blockWithSquare(rect: Rect): Promise<{ ctx: MeshHostContext; square: string }> {
+/** A block `size` square and 1 tall with `rect` drawn on its top; the context and the drawn face's id. */
+async function blockWithSquare(rect: Rect, size = 1): Promise<{ ctx: MeshHostContext; square: string }> {
     const ctx = meshVerbContext(new HalfEdgeMesh());
-    addCuboidShell(activeMesh(ctx), { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+    addCuboidShell(activeMesh(ctx), { min: new Vector3(0, 0, 0), max: new Vector3(size, size, 1) });
     await drawRectangle(ctx, { corners: rect });
     const [x0, x1] = [Math.min(...rect.map((c) => c[0])), Math.max(...rect.map((c) => c[0]))];
     const [y0, y1] = [Math.min(...rect.map((c) => c[1])), Math.max(...rect.map((c) => c[1]))];
@@ -125,18 +125,31 @@ describe('Offset (push) — past the back of a thin part', () => {
         expect(await pushIn(past.ctx, past.top, 1.5)).toEqual({ code: 'too-far', unchanged: true });
     }, 60_000);
 
-    it('a plate pushed past its back into a rib under it, narrower than the grid, is not refused as past the back', async () => {
+    it('a plate pushed past its back is refused though a rib under it catches part of the push', async () => {
         // The rib, a soup part through the plate: full width (its faces cross the far end with no edge
-        // inside the plate's outline), and short (its edges do).
+        // inside the plate's outline), and short (its edges do). Narrower than the grid.
         for (const [y0, y1] of [[-1, 11], [2, 8]]) {
             const ctx = meshVerbContext(new HalfEdgeMesh());
             const mesh = activeMesh(ctx);
             const plate = addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(10, 10, 1) });
             addCuboidShell(mesh, { min: new Vector3(4.95, y0, -3), max: new Vector3(5.05, y1, 0.5) });
             const top = plate.find((f) => mesh.getFaceVertices(f, 'outer').every((v) => near(v.position.z, 1)))!;
-            const r = await pushFaceVerb(ctx, { faceId: top.id, distance: -2 });
-            expect(r.error?.message ?? '').not.toMatch(/through the solid|whole solid/);
+            expect(await pushIn(ctx, top.id, 2)).toEqual({ code: 'too-far', unchanged: true });
         }
+    }, 60_000);
+
+    it('a wall of a hollow block pushed past its inside is refused, though its corners land in the side walls', async () => {
+        // A 2 by 2 by 1 block hollowed from the top: walls and floor 0.2 thick.
+        const hollow = async () => {
+            const { ctx, square } = await blockWithSquare([[0.2, 0.2, 1], [1.8, 0.2, 1], [1.8, 1.8, 1], [0.2, 1.8, 1]], 2);
+            expect((await pushIn(ctx, square, 0.8)).code).toBe('ok');
+            return { ctx, wall: faceWhere(ctx, (p) => near(p.x, 2)).id };
+        };
+        const past = await hollow();
+        expect(await pushIn(past.ctx, past.wall, 0.3)).toEqual({ code: 'too-far', unchanged: true });
+        const short = await hollow();
+        expect((await pushIn(short.ctx, short.wall, 0.1)).code).toBe('ok');
+        expect(computeSignedVolume(activeMesh(short.ctx))).toBeCloseTo(4 - 0.8 * 1.6 * 1.6 - 0.2, 9);
     }, 60_000);
 
     it('on a round rod (curved wall), a square pushed past the far cap is refused; to it, a through hole', async () => {
