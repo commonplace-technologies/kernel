@@ -29,8 +29,7 @@ import { emptyRefitReport } from './RefitReportStart';
 import { carrySheetsOntoResult } from './SheetImprint';
 import type { AttachedSheetSplit } from '../half-edge/RadialEdgeOps';
 import './BooleanComposer'; // every committed push composes with the kernel's Boolean once the drill has loaded
-import { isRefittableRailWall } from '../half-edge/OffsetPlan';
-import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { beyondRefit } from './RefitReach';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
@@ -78,11 +77,7 @@ export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveR
 /** `op(mesh, tool)` exact first, the re-fitted BSP after; written into `mesh`, or why not. */
 function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference, sheetJoinWithin?: number): CarveRefusal | null {
     const report = emptyRefitReport();
-    // Past a face that is neither flat nor a rail wall only the exact
-    // engine runs: the re-fit takes patch walls too, but on an imported
-    // part the BSP can take half an hour (NIST CTC 01 AP242-e1: 1,857 s).
-    const beyondRefit = (m: HalfEdgeMesh): boolean => [...m.faces.values()]
-        .some((f) => f.surface.kind !== 'planar' && !isRefittableRailWall(f) && !flatFaceNormal(m, f));
+    // Past a face the re-fit cannot take in good time only the exact engine runs (`RefitReach.ts`).
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
     const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly, sheetJoinWithin });
     if (!cut.ok) return { emptied: cut.reason === 'empty-result', detail: cut.detail };
