@@ -90,18 +90,20 @@ export function tolerateChartEndMiss(curve: EdgeCurve, vA: Vertex, vB: Vertex, r
 /**
  * A face the imprint carries by value as a `trimmed-patch` (from a
  * `nurbs-surface-bicubic` face, whose corners no rule holds to the
- * surface): each corner off the patch by more than the on-surface band,
- * by no more than rounding ({@link CORNER_ROUNDING_BANDS} bands), records
- * that standoff as its tolerance, as {@link tolerateSplitOffPatch} does for a split (ABC
- * 00069950: a circle's corners 1.37e-11 off its NURBS cylinder, at a
- * band of 1.366e-11). Returns `s`.
+ * surface): each corner off the patch by more than the on-surface band
+ * records that standoff as its tolerance. A corner is where the face's
+ * edges end, so it may stand as far off as {@link tolerateSplitOffPatch}
+ * lets a point of those edges stand: rule 21's chord sag (ABC 00069950: a
+ * circle's corners 1.37e-11 off its NURBS cylinder, at a band of
+ * 1.366e-11; ABC 00062776: a corner 4.12e-11 off, at 1.53e-11, where the
+ * face's own edges run up to it 4.1e-11 off the patch). Returns `s`.
  * @internal
  */
 export function tolerateCornersOffPatch(f: Face, s: TrimmedPatchFaceSurface): TrimmedPatchFaceSurface {
     if (f.surface.kind !== 'nurbs-surface-bicubic') return s; // a trimmed patch already held its corners
     let scale = NaN;
     try { scale = gridScale(s.patch); } catch { return s; }
-    tolerateCorners(f, scale, (p) => projectToGrid(s.patch, p).dist);
+    tolerateCorners(f, scale, (p) => projectToGrid(s.patch, p).dist, undefined, TRIM_EDGE_SAG_REL * scale);
     return s;
 }
 
@@ -133,18 +135,18 @@ export function tolerateCornersOffRails(f: Face, s: TrimmedRailFaceSurface): Tri
 }
 
 /**
- * Each corner of `f` within {@link CORNER_ROUNDING_BANDS} bands of its
- * surface (at `dist`), or within its allowance in `ends`, takes its
- * standoff as tolerance.
+ * Each corner of `f` within `reach` of its surface (at `dist`; by default
+ * {@link CORNER_ROUNDING_BANDS} bands), or within its allowance in `ends`,
+ * takes its standoff as tolerance.
  */
-function tolerateCorners(f: Face, scale: number, dist: (p: Vector3) => number, ends?: ReadonlyMap<Vertex, number>): void {
+function tolerateCorners(f: Face, scale: number, dist: (p: Vector3) => number, ends?: ReadonlyMap<Vertex, number>, reach?: number): void {
     if (!(scale > 0)) return;
-    const band = TOLERANCES.railSurfaceIncidenceRel * scale;
+    const band = TOLERANCES.railSurfaceIncidenceRel * scale, cap = reach ?? CORNER_ROUNDING_BANDS * band;
     for (const start of [f.outerLoop, ...f.innerLoops]) {
         let h = start;
         for (let n = 0; h && n < CORNER_WALK_BOUND; n++) {
             const v = h.vertex, d = dist(v.position);
-            if (d > band && d <= Math.max(CORNER_ROUNDING_BANDS * band, ends?.get(v) ?? 0) && d > (v.tol ?? 0)) setVertexTolerance(v, d);
+            if (d > band && d <= Math.max(cap, ends?.get(v) ?? 0) && d > (v.tol ?? 0)) setVertexTolerance(v, d);
             h = h.next;
             if (h === start) break;
         }
@@ -152,9 +154,8 @@ function tolerateCorners(f: Face, scale: number, dist: (p: Vector3) => number, e
 }
 
 /**
- * How many on-surface bands off the patch a corner may stand and still
- * read as the import's rounding; one further off stays refused, as it was
- * (NIST FTC 07's NURBS corners at 3e-5 of the patch's size).
+ * How many on-surface bands off its rails a corner may stand and still
+ * read as rounding; one further off stays refused, as it was.
  */
 const CORNER_ROUNDING_BANDS = 2;
 
