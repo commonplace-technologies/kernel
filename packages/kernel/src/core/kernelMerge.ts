@@ -13,7 +13,7 @@ import { rerunSavedModels } from './verbs/ModelRerun';
 
 /**
  * Faces of the base joined edge to edge, and the conflicts on them (their
- * places in {@link MergeResult.conflicts}): the person merging picks a
+ * places in the result's `conflicts`): the person merging picks a
  * side once for each region.
  *
  * @since 2026-Q4
