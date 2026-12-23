@@ -94,6 +94,7 @@ import {
     interiorSamplePoint, shellBoundaryTest, shellClassifier, type SolidClassification, type SolidSide,
 } from './ExactSolidClassify';
 import { faceModel } from '../math/CurveSurfaceIntersection';
+import { isFlatFace } from './FlatFace';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { faceFaceCurves } from '../math/FaceIntersection';
 import { holdingFaceModels } from '../math/FaceModelHold';
@@ -498,9 +499,9 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 if (r.kind === 'not-loaded') return refuse('not-loaded', sentences(say('not-loaded#face-face-solver')));
                 if (r.kind === 'refused') return refuse('surface-unresolved', r.message);
                 for (const fc of inBand ? [] : r.curves) {
-                    // A curve that never leaves a point is a point contact (a
-                    // corner of one face touching the other): nothing to cut.
-                    if (isPointContact(fc, tol)) continue;
+                    // A curve that never leaves a point is a point contact (a corner of one face touching the other): nothing to cut.
+                    // Two flat faces crossing make a line, however short: a link of a cut across slivers (`dropPointPieces`).
+                    if (isPointContact(fc, tol) && !(!fc.tangent && isFlatFace(a, fa) && isFlatFace(b, fb))) continue;
                     // A tangent contact along an edge one face already has: that
                     // edge, imprinted on the other face (or nothing, where both
                     // have it). Its chart is ill-conditioned there (NIST FTC 08:
