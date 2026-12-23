@@ -147,3 +147,39 @@ describe.each(FRAMES)('a U whose arms its axis crosses — $name', (f: Frame) =>
         expect(computeSignedVolume(mesh) / f.s ** 3).toBeCloseTo(uVolume((degrees * Math.PI) / 180), 6);
     });
 });
+
+/**
+ * A U (x ∈ [0, 2], z ∈ [0, 3], its notch x ∈ [1, 2], z ∈ [1, 2], in the
+ * plane y = 0) turned about the line x = 2, along which both its prongs
+ * end: the outline meets the axis along two stretches, with the notch
+ * between them. Its solid of revolution is the outer run's less the
+ * notch's (a hollow inside it on a full turn): by Pappus's centroid
+ * theorem θ · (6 · 1 − 1 · ½). Before, the revolve built one shell whose
+ * stations each kept their own copy of the corners on the axis, joined by
+ * edges of no length, with the wrong volume.
+ */
+describe.each(FRAMES)('a U whose prongs end on its axis — $name', (f: Frame) => {
+    it.each([
+        { degrees: 90, shells: 1, up: 1 },
+        { degrees: 90, shells: 1, up: -1 },
+        { degrees: 200, shells: 1, up: 1 },
+        { degrees: 360, shells: 2, up: 1 },
+    ])('$degrees° (axis $up): built, $shells closed shell(s), the solid of revolution\'s volume', async ({ degrees, shells, up }) => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        const mesh = activeMesh(ctx);
+        const corners = [[0, 0, 0], [2, 0, 0], [2, 0, 1], [1, 0, 1], [1, 0, 2], [2, 0, 2], [2, 0, 3], [0, 0, 3]] as const;
+        const vs = corners.map(([x, y, z]) => mesh.addVertex(P(f, x, y, z)));
+        for (let i = 0; i < vs.length; i++) mesh.makeFaceEdge(vs[i], vs[(i + 1) % vs.length], i < vs.length - 1);
+        const profile = [...mesh.faces.values()].at(-1)!;
+        const [from, to] = up > 0 ? [P(f, 2, 0, 0), P(f, 2, 0, 3)] : [P(f, 2, 0, 3), P(f, 2, 0, 0)];
+        const r = await revolveVerb(ctx, {
+            profile: { kind: 'face', faceId: profile.id },
+            axis: { from: from.toArray() as [number, number, number], to: to.toArray() as [number, number, number] },
+            degrees,
+        });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(findSolidShells(mesh).solids.length).toBe(shells);
+        expect(computeSignedVolume(mesh) / f.s ** 3).toBeCloseTo(((degrees * Math.PI) / 180) * 5.5, 6);
+    });
+});
