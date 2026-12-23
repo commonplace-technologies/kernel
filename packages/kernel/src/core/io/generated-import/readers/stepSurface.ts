@@ -14,7 +14,7 @@
  * @internal
  */
 import type { ImportNurbsCurve } from '../importNurbs';
-import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
+import type { ImportNurbsSurface, ImportShellArc, Vec3 } from '../ImportIR';
 import type { StepEntity } from '../../StepFile';
 import { StepUnsupported, vec, type Frame, type StepGeometry } from './stepGeometry';
 import { UNIT_ZERO } from '../../../math/tolerances/basis';
@@ -25,6 +25,10 @@ import * as libm from '../../../math/fdlibm';
 
 const QUARTER = Math.PI / 2;
 const TWO_PI = 2 * Math.PI;
+/** The turn between neighbors of a Fibonacci lattice on the sphere. */
+const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+/** Directions tried for a sphere's axis (about 7° apart). */
+const SPHERE_AXIS_TRIES = 512;
 
 /**
  * Rational quadratic arcs of the unit circle from angle `a0` through
@@ -265,27 +269,160 @@ export function sphereAwayFromPoles(s: RevolvedSurface, points: readonly Vec3[],
 }
 
 /**
+ * A sphere's face one of whose trims runs through a pole of the file's
+ * frame partway along (ABC 00068847: a quarter sphere beside a fillet,
+ * its axis square to the edge both great circles end on): `θ` jumps half
+ * a turn there, which no trim in `(θ, m)` follows. The same sphere, taken
+ * about an axis its trims run clear of or end on:
+ * one that makes each trim a meridian or a parallel where there is one,
+ * which holds them exactly, else the one square to the face's middle that
+ * they stay farthest from ({@link sphereAroundPoint}). Left as it is when
+ * no trim runs through a pole, or the face is not on the inside of its
+ * loops within a quarter turn of their middle.
+ *
+ * `runs` holds each trim's points along the face's loops and its arc when
+ * it is one; `outward` says the loops run counter-clockwise seen from
+ * outside the sphere; `near` is how close to a pole is at it.
+ * @internal
+ */
+export function sphereOffThroughPoles(s: RevolvedSurface, runs: readonly SphereRun[], outward: boolean, near: number, seen: number): RevolvedSurface {
+    const r = s.meridianScale, o = s.frame.o;
+    if (!runs.some((q) => runsThroughPole(q, o, s.frame.z, r, near))) return s;
+    const dirs = runs.map((q) => q.points.map((p) => vec.unit(vec.sub(p, o)))), all = dirs.flat();
+    const sum = all.reduce((a, d) => vec.add(a, d), [0, 0, 0] as Vec3);
+    if (!(Math.hypot(...sum) > UNIT_ZERO)) return s;
+    const mid = vec.unit(sum);
+    if (!all.every((d) => vec.dot(d, mid) * r >= -near)) return s;
+    // The loops' turning about the middle: the face is the side of them the middle is on only when it agrees.
+    const turning = dirs.reduce((a, run) => run.reduce((b, d, i) => (i ? b + vec.dot(vec.cross(run[i - 1], d), mid) : b), a), 0);
+    if (!(outward ? turning > 0 : turning < 0)) return s;
+    const about = (z: Vec3): RevolvedSurface => {
+        const flat = vec.sub(mid, vec.mul(z, vec.dot(mid, z)));
+        const other: Vec3 = Math.abs(z[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+        // The face about θ = 0, the seam opposite.
+        const x = Math.hypot(...flat) > UNIT_ZERO ? vec.unit(flat) : vec.unit(vec.cross(z, other));
+        return new RevolvedSurface(s.type, { o, x, y: vec.cross(z, x), z }, s.meridian);
+    };
+    /** Neither pole of `z` lies inside the face: each is where a trim ends, or on the far side of the middle. */
+    const outside = (z: Vec3) => ([z, vec.mul(z, -1)]).every((w) => vec.dot(w, mid) * r <= near || dirs.some((run) => Math.hypot(...vec.sub(run[0], w)) * r <= seen));
+    const arcs = runs.flatMap((q) => (q.arc && q.arc.minor === undefined ? [q.arc] : []));
+    if (arcs.length === runs.length) {
+        const ends = dirs.map((run) => run[0]), normals = arcs.map((a) => vec.unit(a.normal));
+        for (const z of [...ends, ...normals]) {
+            const iso = arcs.every((a, k) => Math.hypot(...vec.cross(normals[k], z)) * r <= seen
+                || (Math.abs(vec.dot(normals[k], z)) * r <= seen && Math.hypot(...vec.sub(a.center, o)) <= seen));
+            if (iso && outside(z) && !runs.some((q) => runsThroughPole(q, o, z, r, near))) return about(z);
+        }
+    }
+    return sphereAroundPoint(s, vec.add(o, vec.mul(mid, r)), runs.flatMap((q) => q.points), near) ?? s;
+}
+
+/**
+ * One trim of a sphere's face, for {@link sphereOffThroughPoles}: points along it and its arc when it is one.
+ * @internal
+ */
+export interface SphereRun { points: readonly Vec3[]; arc?: ImportShellArc }
+
+/** Whether a trim passes within `near` of a pole (`o ± r·z`) other than where it ends. */
+function runsThroughPole(q: SphereRun, o: Vec3, z: Vec3, r: number, near: number): boolean {
+    const first = q.points[0], last = q.points[q.points.length - 1];
+    return [r, -r].some((h) => {
+        const pole = vec.add(o, vec.mul(z, h));
+        if ([first, last].some((p) => Math.hypot(...vec.sub(p, pole)) <= 2 * near)) return false;
+        const at = q.arc && q.arc.minor === undefined ? [...q.points, ...nearestOnArc(q.arc, pole)] : q.points;
+        return at.some((p) => Math.hypot(...vec.sub(p, pole)) <= near);
+    });
+}
+
+/** The point of a circular arc's circle nearest `p`, when it is on the arc. */
+function nearestOnArc(a: ImportShellArc, p: Vec3): Vec3[] {
+    const d = vec.sub(p, a.center), side = vec.cross(a.normal, a.refAxis);
+    const x = vec.dot(d, a.refAxis), y = vec.dot(d, side), rho = hypot2(x, y);
+    if (!(rho > 0)) return [];
+    const turn = (libm.atan2(y, x) - a.startAngle) * Math.sign(a.sweepAngle);
+    if (turn - 2 * Math.PI * Math.floor(turn / (2 * Math.PI)) > Math.abs(a.sweepAngle)) return [];
+    return [vec.add(a.center, vec.add(vec.mul(a.refAxis, (a.radius * x) / rho), vec.mul(side, (a.radius * y) / rho)))];
+}
+
+/**
  * A sphere's face round a point of it, from points along its rim (a dome
  * cut by another surface, its top marked by a VERTEX_LOOP): the sphere
  * taken with that point on its equator (x), its poles square to it where
  * they are farthest from the rim, so the face lies clear of them and of
- * the seam opposite the point. `null` when the rim strays past a quarter
- * turn from the point, or passes within `seen` of every choice of pole.
+ * the seam opposite the point. Where the rim strays past a quarter turn
+ * from the point or runs beside every such pole (a dome whose foot is a
+ * great circle, ABC 00066202), the axis is any one both of whose ends lie
+ * outside the face, farthest from its rim ({@link clearAxis}). `null` when
+ * the rim passes within `seen` of every choice of pole.
  * @internal
  */
 export function sphereAroundPoint(s: RevolvedSurface, point: Vec3, rim: readonly Vec3[], seen: number): RevolvedSurface | null {
     const x = vec.unit(vec.sub(point, s.frame.o));
     const dirs = rim.map((p) => vec.unit(vec.sub(p, s.frame.o)));
     const r = s.meridianScale;
-    if (!dirs.every((d) => vec.dot(d, x) * r > -seen)) return null;
     const other: Vec3 = Math.abs(x[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
     const a = vec.unit(vec.cross(x, other)), b = vec.cross(x, a);
     let z = a, best = -1;
-    for (let k = 0; k < STEP_TRIM_SAMPLES; k++) {
-        const w = (Math.PI * k) / STEP_TRIM_SAMPLES, c = vec.add(vec.mul(a, libm.cos(w)), vec.mul(b, libm.sin(w)));
-        const clear = Math.min(...dirs.map((d) => 1 - Math.abs(vec.dot(d, c))));
-        if (clear > best) { best = clear; z = c; }
+    if (dirs.every((d) => vec.dot(d, x) * r > -seen)) {
+        for (let k = 0; k < STEP_TRIM_SAMPLES; k++) {
+            const w = (Math.PI * k) / STEP_TRIM_SAMPLES, c = vec.add(vec.mul(a, libm.cos(w)), vec.mul(b, libm.sin(w)));
+            const clear = clearance(dirs, c);
+            if (clear > best) { best = clear; z = c; }
+        }
     }
-    if (Math.sqrt(2 * best) * r <= seen) return null;
-    return new RevolvedSurface(s.type, { o: s.frame.o, x, y: vec.cross(z, x), z }, s.meridian);
+    if (best < STEP_SPHERE_POLE_NEAR_REL) {
+        const wide = clearAxis(x, a, b, dirs);
+        if (wide && wide.clear > best) { best = wide.clear; z = wide.z; }
+    }
+    if (best * r <= seen) return null;
+    const flat = vec.unit(vec.sub(x, vec.mul(z, vec.dot(x, z))));
+    return new RevolvedSurface(s.type, { o: s.frame.o, x: flat, y: vec.cross(z, flat), z }, s.meridian);
+}
+
+/** How far (on the unit sphere) either end of the axis `z` is from the nearest of the chords joining `dirs` in order, and the last to the first. */
+function clearance(dirs: readonly Vec3[], z: Vec3): number {
+    let least = Infinity;
+    for (let i = 0; i < dirs.length; i++) {
+        const p = dirs[i], e = vec.sub(dirs[(i + 1) % dirs.length], p), len2 = vec.dot(e, e);
+        for (const h of [1, -1]) {
+            const d = vec.sub(vec.mul(z, h), p), t = len2 > 0 ? Math.min(1, Math.max(0, vec.dot(d, e) / len2)) : 0;
+            least = Math.min(least, Math.hypot(...vec.sub(d, vec.mul(e, t))));
+        }
+    }
+    return least;
+}
+
+/**
+ * The axis farthest from a face's rim (`dirs`, its loop's points in
+ * order) with neither end inside the face, which holds the direction `x`;
+ * `a`, `b` complete its frame. Tried over a Fibonacci lattice of
+ * directions; which side of the rim one is on is read in the
+ * stereographic projection from the point opposite `x`, where the face is
+ * the inside of its rim. `null` when every axis enters the face.
+ */
+function clearAxis(x: Vec3, a: Vec3, b: Vec3, dirs: readonly Vec3[]): { z: Vec3; clear: number } | null {
+    const project = (d: Vec3): [number, number] => { const h = 1 + vec.dot(d, x); return [vec.dot(d, a) / h, vec.dot(d, b) / h]; };
+    if (dirs.some((d) => 1 + vec.dot(d, x) <= UNIT_ZERO)) return null;
+    const rim = dirs.map(project);
+    const inside = (d: Vec3): boolean => {
+        if (1 + vec.dot(d, x) <= UNIT_ZERO) return false;
+        const [px, py] = project(d);
+        let odd = false;
+        for (let i = 0, j = rim.length - 1; i < rim.length; j = i++) {
+            const [ax, ay] = rim[i], [bx, by] = rim[j];
+            if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) odd = !odd;
+        }
+        return odd;
+    };
+    let found: { z: Vec3; clear: number } | null = null;
+    // Half the sphere's directions: an axis is the same either way up.
+    for (let k = 0; k < SPHERE_AXIS_TRIES; k++) {
+        const h = (k + 0.5) / SPHERE_AXIS_TRIES, w = Math.sqrt(1 - h * h), t = k * GOLDEN_ANGLE;
+        const z = vec.add(vec.mul(x, h), vec.add(vec.mul(a, w * libm.cos(t)), vec.mul(b, w * libm.sin(t))));
+        const clear = clearance(dirs, z);
+        if (found && clear <= found.clear) continue;
+        if (inside(z) || inside(vec.mul(z, -1))) continue;
+        found = { z, clear };
+    }
+    return found;
 }

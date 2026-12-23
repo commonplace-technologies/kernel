@@ -57,12 +57,12 @@ import { fitUvChain } from './stepUvFit';
 import { CONIC_EDGE_TYPES, conicEdge, reverseCurve } from './stepEdgeConics';
 import { bandSeamPair, meridianClear } from './stepBandSeam';
 import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRingTrims } from './stepRingSplit';
-import { cutHoledTorus } from './stepHoledTorus';
+import { cutHoledTorus } from './stepHoledTorus'; import { wholeSphereFace } from './stepWholeSphere';
 import { area2, flatOuterLoop } from './stepFlatLoops';
 import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
 import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, straight, trimSteps, wrapInto } from './stepTrimChains';
-import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles } from './stepSurface';
+import { arcAngle, arcNet, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles, sphereOffThroughPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { TOLERANCE_CAP_REL } from '../../../math/tolerances/halfEdge';
 import { tallyCylinderCone } from './stepCylinderCensus'; import { analyticOf, railsOf } from './stepTrimmedRail'; import { developableRailsOf } from './stepDevelopableRail';
@@ -174,6 +174,8 @@ export class StepBrep {
     /** Seam edges let go ({@link untwistSeams}): on no face. */
     private readonly dropped = new Set<number>();
     private sphere: RevolvedSurface | null = null;
+    /** The body's one face, a whole ring torus given by a `VERTEX_LOOP` alone, before it is cut into cells. */
+    private loneTorus: RevolvedSurface | null = null;
 
     private readonly g: StepGeometry;
     private readonly tol: number;
@@ -471,6 +473,14 @@ export class StepBrep {
         }
         if (vertexLoops.length && !tip) {
             if (revolved?.type === 'SPHERICAL_SURFACE' && bounds.length === 1) { this.wholeSphere(revolved, !sense); return; }
+            const md = revolved?.meridian;
+            if (revolved?.type === 'TOROIDAL_SURFACE' && bounds.length === 1 && md?.kind === 'circle' && md.rc > md.a) {
+                // The whole of a ring torus: cut into cells once every face is read (`stepHoledTorus.ts`).
+                this.curved.push({ index: this.faces.length, face: { surface: revolved, reversed: !sense, loops: [] } });
+                this.faces.push({ reversed: !sense, loops: [] });
+                this.curvedFaces++;
+                return;
+            }
             if (raw && bounds.length === 1) {
                 // The whole of a surface closed round with a pole at each end (a sphere's NURBS form): its seam and poles are made in the curved pass.
                 this.splines.push({ index: this.faces.length, face: { surfaceIds: [surface.id, basis.id], type: splineType, raw, reversed: !sense, loops: [], whole: true, form: swept?.form } });
@@ -539,6 +549,11 @@ export class StepBrep {
             const types = surface.parts?.map((p) => p.type) ?? [];
             const named = types.find((t) => t.endsWith('SURFACE_WITH_KNOTS')) ?? types.find((t) => t === 'B_SPLINE_SURFACE') ?? surface.type;
             throw new StepUnsupported(named);
+        }
+        // A trim through a pole partway along first: the sphere taken about an axis its trims are clear of, or end on.
+        if (revolved.type === 'SPHERICAL_SURFACE' && !cap) {
+            const runs = loops.flatMap((l) => l.trims).map((t) => ({ points: this.samples(t, revolved!).map((q) => q.p), arc: this.edges[t.edge].arc }));
+            revolved = sphereOffThroughPoles(revolved, runs, sense, this.poleTol() + this.fitTol(), this.measuredTol());
         }
         if (revolved.type === 'SPHERICAL_SURFACE' && !cap) revolved = sphereAwayFromPoles(revolved, loops.flatMap((l) => l.trims).flatMap((t) => this.samples(t, revolved!)).map((q) => q.p), this.poleTol() + this.fitTol(), this.measuredTol());
         // In the surface's (u, v) sense: a face against its surface runs its loops the other way there.
@@ -618,30 +633,14 @@ export class StepBrep {
         return Math.abs(turning(dense) - turning(out)) >= Math.PI ? dense : out;
     }
 
-    /** A whole sphere (a face bounded by one vertex): a seam meridian is made for it, as Rhino's sphere has. */
+    /** A whole sphere (a face bounded by one vertex), its seam meridian made for it (`stepWholeSphere.ts`). */
     private wholeSphere(s: RevolvedSurface, reversed: boolean): void {
         this.sphere = s;
-        const south = this.vertices.push(s.point(0, -Math.PI / 2)) - 1;
-        const north = this.vertices.push(s.point(0, Math.PI / 2)) - 1;
-        const f = s.frame;
-        const r = s.meridian.kind === 'circle' ? s.meridian.a : 0;
-        // The meridian at θ = 0, from the south pole to the north: an arc in the x–z plane.
-        const seam = this.curveOf(conicArc({ o: f.o, x: f.x, y: f.z, z: vec.mul(f.y, -1) }, r, r, -Math.PI / 2, Math.PI));
-        const e = this.edges.push(seam) - 1;
+        const [south, north] = [-Math.PI / 2, Math.PI / 2].map((m) => this.vertices.push(s.point(0, m)) - 1);
+        const { seam, face } = wholeSphereFace(s, south, north, this.edges.length, this.poleTol(), (n) => bicubic(n, this.poleTol()));
+        this.edges.push(this.curveOf(seam));
         this.edgeEnds.push([south, north]);
-        const up: ShellTrim = { edge: e, rev: false, sv: south, ev: north };
-        const down: ShellTrim = { edge: e, rev: true, sv: north, ev: south };
-        const pole = (w: number): ShellTrim => ({ edge: -1, rev: false, sv: w, ev: w });
-        const u = arcOf(0, TWO_PI), vArc = arcOf(-Math.PI / 2, Math.PI);
-        const nurbs = bicubic(s.nurbs(u, -Math.PI / 2, Math.PI / 2, vArc, this.poleTol()), this.poleTol());
-        const v0 = 0, v1 = vArc.n, u1 = u.n;
-        const line = (a: [number, number], b: [number, number]): TrimChain => [straight(a, b)];
-        this.faces.push({
-            reversed, closedU: true, closedV: false, nurbs,
-            at: (uu, vv) => s.point(arcAngle(u, uu), arcAngle(vArc, vv)),
-            loops: [{ outer: true, trims: [pole(south), up, pole(north), down] }],
-            trimChains: [[line([0, v0], [u1, v0]), line([u1, v0], [u1, v1]), line([u1, v1], [0, v1]), line([0, v1], [0, v0])]],
-        });
+        this.faces.push({ reversed, ...face });
         this.curvedFaces++;
     }
 
@@ -751,6 +750,7 @@ export class StepBrep {
         let fitTol = this.fitTol();
         this.untwistSeams(fitTol);
         // A face on a ring torus or a sphere bounded by holes alone (the whole surface less them): cut into cells that miss them.
+        if (this.faces.length === 1 && this.curved[0]?.face.loops.length === 0) this.loneTorus = this.curved[0].face.surface;
         const host = { vertices: this.vertices, edges: this.edges, edgeEnds: this.edgeEnds, edgeSource: this.edgeSource, faces: this.faces, curved: this.curved };
         for (const c of [...this.curved]) this.curvedFaces += cutHoledTorus(c, host, (t, s) => this.samples(t, s), this.measuredTol());
         // Bands beside a vertex already fixed first, so a run of them (a hole's wall, its chamfer, its fillet) is seamed along one meridian.
@@ -801,8 +801,8 @@ export class StepBrep {
      * solid (ADR-131 D4, ADR-028 R4), in the surface's own frame.
      */
     private revolution(): ImportShellRevolution | null {
-        if (this.faces.length !== 1) return null;
-        const s = this.sphere ?? (this.curved.length === 1 ? this.curved[0].face.surface : null);
+        if (this.faces.length !== 1 && !this.loneTorus) return null;
+        const s = this.sphere ?? this.loneTorus ?? (this.curved.length === 1 ? this.curved[0].face.surface : null);
         if (!s || s.meridian.kind !== 'circle') return null;
         if (s.type !== 'SPHERICAL_SURFACE' && s.type !== 'TOROIDAL_SURFACE') return null;
         const { rc, a } = s.meridian;
