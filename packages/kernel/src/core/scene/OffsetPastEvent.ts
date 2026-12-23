@@ -30,6 +30,7 @@ import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { hasCurvedFace } from '../half-edge/ExactCarve';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import '../half-edge/CurvedSurfaceBuilders'; // registers the extrude this stacks layers with
 import { contractEdge } from '../half-edge/SeamStubContract';
 import { facesAround } from './RuledStanding';
 import { TOLERANCES } from '../math/KernelTolerances';
