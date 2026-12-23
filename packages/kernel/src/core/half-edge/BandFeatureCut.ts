@@ -205,7 +205,10 @@ function offSegment(q: { u: number; v: number }, a: { u: number; v: number }, b:
  * (and that are not among `faces` themselves) along the curves' stretches
  * on them. Returns the features' faces after the cut, to be read as cut
  * with the band. Nothing is changed for a band whose stretches are not
- * all straight in its `(u, v)`.
+ * all straight in its `(u, v)`. With `only`, `curves` are that feature's
+ * own (the other solid meets the feature in them, as in the exact
+ * Boolean's imprint): each already runs across the feature, so it is not
+ * carried on round the band as a band's curve stopping at the rim is.
  * @internal
  */
 export function cutBandFeatures(
@@ -239,7 +242,7 @@ export function cutBandFeatures(
             const box = featureBox(mesh, feature, carried.rails);
             const cuts: ImprintCurve[] = [];
             for (const ic0 of curves) {
-                const ic = wholeTurn(ic0);
+                const ic = only ? ic0 : wholeTurn(ic0); // a band's curve stops at the feature's rim; the feature's own does not
                 const at = imprintCurvePoint(ic, mesh);
                 if (!at) continue;
                 const closed = ic.start.distanceTo(ic.end) <= activeWeldTolerance();

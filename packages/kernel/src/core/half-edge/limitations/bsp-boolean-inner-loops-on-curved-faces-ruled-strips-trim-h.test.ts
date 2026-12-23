@@ -9,7 +9,6 @@ import { tessellateMeshForBsp } from '../../bsp/TessellationGateway';
 import { emptyRefitReport, loadExactBooleanEngine, meshDifference, meshIntersection } from '../../bsp/MeshBoolean';
 import { momentSignedVolume } from '../ShellVolume';
 import { exactBoolean } from '../../bsp/ExactBoolean';
-import { withOperandWeld } from '../../bsp/BooleanScale';
 import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
 import { loadHostPatchImpl } from '../HostPatchCore';
 import { buildMonogonSolid } from '../DevelopedArcTrim.testutil';
@@ -345,25 +344,30 @@ describe('regression: holed curved faces — ruled strips trim, residual sub-cas
         expect(Math.abs(momentSignedVolume(result.mesh) - (Math.PI * 25 * 8 - taken)) / taken).toBeLessThan(1e-6);
     }, 240_000);
 
-    // LIVE (found 2026-12-23 with the drawn model, (#635)): a
-    // cutter whose top and bottom lie within the windows' height, so its
-    // faces cross the panes, is refused by the exact engine. Each case
-    // flips to `it` when it is cut exactly.
-    it.fails.each([
-        // Through two windows and the wall between them: `imprint:invalid`, a pane's edge left a `surface-trim` on another piece of the wall.
-        ['a bar through two windows and the wall between them', 8, [-7, -0.5, 3.5], [7, 0.5, 4.5]],
-        ['a box into one window and the wall beside it', 8, [3, -1, 3.5], [7, 1, 4.5]],
-        // Off the axis, through windows on both sides: `sew:unbalanced-seam`.
-        ['a bar off the axis through windows on both sides', 8, [-7, 2, 3.5], [7, 3, 4.5]],
-        // One window: `classify:seams-do-not-divide`.
-        ['a bar through one window and the wall opposite', 1, [-7, -0.5, 3.5], [7, 0.5, 4.5]],
-    ] as const)('LIVE: the exact engine cuts %s, the windows drawn as the app draws them', async (_, n, lo, hi) => {
+    // CLOSED 2026-12-23 (found the same day with the drawn model): a
+    // cutter whose top and bottom lie within the windows' height crosses
+    // the panes. Each pane is cut by its own curves, which already run
+    // across it; they were carried on round the band as a band's curve
+    // stopping at a window's rim is (`BandFeatureCut.wholeTurn`), so a
+    // bar's top cut the pane all the way across and its side not at all
+    // (`imprint:invalid`, `sew:unbalanced-seam`, or with one window
+    // `classify:seams-do-not-divide`).
+    it.each([
+        // The bar takes the part of the disc with |y| <= 0.5, 1 high.
+        ['a bar through two windows and the wall between them', 8, [-7, -0.5, 3.5], [7, 0.5, 4.5], 2 * (F(0.5) - F(-0.5))],
+        ['a box into one window and the wall beside it', 8, [3, -1, 3.5], [7, 1, 4.5], 2 * (Math.sqrt(24) - 3) + 2 * (F(5) - F(Math.sqrt(24)))],
+        ['a bar off the axis through windows on both sides', 8, [-7, 2, 3.5], [7, 3, 4.5], 2 * (F(3) - F(2))],
+        ['a bar through one window and the wall opposite', 1, [-7, -0.5, 3.5], [7, 0.5, 4.5], 2 * (F(0.5) - F(-0.5))],
+    ] as const)('CLOSED 2026-12-23 (drawn windows): the exact engine cuts %s, crossing the panes', async (_, n, lo, hi, taken) => {
         await Promise.all([loadDevelopedArcEvaluator(), loadHostPatchImpl(), loadCurveIntersectionSolver(), loadFaceIntersectionSolver(), loadExactBooleanEngine()]);
         const mesh = buildDrawnWrappedCylinder(n);
         const cutter = new HalfEdgeMesh();
         addCuboidShell(cutter, { min: new Vector3(...lo), max: new Vector3(...hi) });
-        const r = withOperandWeld([mesh, cutter], () => exactBoolean(mesh, cutter, 'difference'));
-        expect(r.kind === 'refused' ? `${r.stage}:${r.reason}` : r.kind).toBe('exact');
+        const result = meshDifference(mesh, cutter, { refitCurvedFaces: true, exactFirst: true });
+        if (!result.ok) throw new Error(result.detail);
+        expect(result.engine?.used).toBe('exact');
+        expect(validateMesh(result.mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(Math.abs(momentSignedVolume(result.mesh) - (Math.PI * 25 * 8 - taken)) / taken).toBeLessThan(1e-6);
     }, 240_000);
 
     it('BAD INPUT: window edges built as straight chords off the wall — the exact engine refuses, and so does the Boolean', async () => {
