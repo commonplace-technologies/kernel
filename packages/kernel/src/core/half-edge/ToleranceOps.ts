@@ -19,6 +19,7 @@ import { LINEAR_MAP_REL } from '../math/tolerances/scene';
 import { largestStretch } from '../math/LargestStretch';
 import { isEffectivelyPlanar } from './RuledSurface';
 import { hasRails } from './FaceSurface';
+import { isFlatFace } from './FlatFace';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 
 export { largestStretch } from '../math/LargestStretch';
@@ -88,7 +89,8 @@ export function mayBorderTolerantEdge(mesh: HalfEdgeMesh, h: HalfEdge): boolean 
     const s = face.surface;
     if (s.kind === 'planar' || s.kind === 'trimmed-patch') return true;
     if (hasRails(s) && (s.railA === h || s.railB === h || s.railA === h.twin || s.railB === h.twin)) return true;
-    if (s.kind === 'trimmed-rail') return developedArcImplOrNull()?.liesOnTrimmedRail(face, h) ?? false;
+    // A trimmed-rail region of a rail pair lying in one plane is flat (`FlatFace.isFlatFace`).
+    if (s.kind === 'trimmed-rail') return (developedArcImplOrNull()?.liesOnTrimmedRail(face, h) ?? false) || isFlatFace(mesh, face);
     return isEffectivelyPlanar(mesh, face);
 }
 
