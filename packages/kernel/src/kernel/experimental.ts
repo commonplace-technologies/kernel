@@ -212,6 +212,7 @@ export type { FoldSheetRefusal } from '../core/folding/FoldSheet';
 export type { FoldDriveOutcome } from '../core/folding/RigidFoldSolver';
 export type { MinBendRadius, PlainSheetMaterial } from '../core/folding/SheetPlate';
 export type { TightBend } from '../core/folding/TightBends';
+export type { BendTableRow } from '../core/folding/BendAllowance';
 export type { OpenSeam } from '../core/half-edge/JoinSeams';
 export type { VisibilityContext } from '../core/half-edge/KernelVisibility';
 export type { MassPropertiesOptions, MassPropertiesRecord, PrincipalMoments, Tensor3 } from '../core/half-edge/MassProperties';

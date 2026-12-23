@@ -17,7 +17,7 @@
 import { say } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { shiftPageCurve } from './PageCurves';
-import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, type SheetSide } from '../folding/BendAllowance';
+import { bendDeduction, dinKFactor, HEM_DEGREES, insideDepth, tableKFactor, type BendTableRow, type SheetSide } from '../folding/BendAllowance';
 import type { Pattern, PatternEdge, PatternIsland, PatternPiece, Point2 } from './Unfolding';
 import { hypot2 } from '../math/hypot';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
@@ -48,6 +48,11 @@ export interface PatternMaterial {
      * (`tightBends`), not refused.
      */
     readonly minBendRadius?: MinBendRadius;
+    /**
+     * The shop's bend table: a fold whose radius is in it takes its
+     * measured allowance (by angle), any other `kFactor`, then DIN 6935.
+     */
+    readonly bendTable?: readonly BendTableRow[];
 }
 
 /**
@@ -234,7 +239,7 @@ export function thickenPattern(pattern: Pattern, material: PatternMaterial): Thi
                 const theta = (Math.abs(deg) * Math.PI) / 180;
                 const d = insideDepth(material.side, t, Math.sign(deg));
                 if (theta >= hem && r + d > 0) return refuse('hem-mold-line', e.halfEdgeId);
-                deduction.set(e.halfEdgeId, theta === 0 ? 0 : bendDeduction(theta, r, t, K, d));
+                deduction.set(e.halfEdgeId, theta === 0 ? 0 : bendDeduction(theta, r, t, tableKFactor(material.bendTable, theta, r, t) ?? K, d));
                 foldTheta.set(e.halfEdgeId, theta);
             }
         }

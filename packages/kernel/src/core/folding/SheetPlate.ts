@@ -28,7 +28,7 @@ import { say } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import type { FoldSheet } from './FoldSheet';
 import { MOUNTAIN_SIGN } from './FoldSheet';
-import { bendAllowance, bendOffset, dinKFactor, type SheetSide } from './BendAllowance';
+import { bendAllowance, bendOffset, dinKFactor, isBendTable, tableKFactor, type BendTableRow, type SheetSide } from './BendAllowance';
 import { FOLD_FLAT_ANGLE } from '../math/tolerances/folding';
 import { hypot3 } from '../math/hypot';
 import * as libm from '../math/fdlibm';
@@ -82,6 +82,8 @@ export interface SheetMaterial {
     maxFold?: number;
     /** The smallest radius the material bends to, about an axis along its grain and across it. */
     minBendRadius?: MinBendRadius;
+    /** The shop's measured bends: a bend of a radius in it takes its allowance (`tableKFactor`). */
+    bendTable?: readonly BendTableRow[];
     /** Per-crease joints, by edge id. */
     creases?: ReadonlyMap<string, CreaseJoint>;
 }
@@ -113,6 +115,14 @@ export interface PlainSheetMaterial {
      * than that is reported (`tightBends`), not refused. Absent: no limit.
      */
     readonly minBendRadius?: MinBendRadius | undefined;
+    /**
+     * The shop's bend table: measured allowances by angle and radius. A
+     * bend whose radius is in the table takes its allowance from it (by
+     * straight-line interpolation in angle, the nearest row's past either
+     * end), unless its crease gives its own `kFactor`; any other bend reads
+     * `kFactor`, then DIN 6935.
+     */
+    readonly bendTable?: readonly BendTableRow[] | undefined;
     /** Creases that join their plates differently from the sheet. */
     readonly creases?: readonly {
         /** The crease's edge (either half's id). */
@@ -145,16 +155,19 @@ export function sheetMaterialFrom(plain: PlainSheetMaterial, edgeIdOf: (id: stri
 
 /**
  * How crease `crease` of `sheet` joins its plates under `material`: its
- * own override, else the sheet's. A bending panel's diagonal (ADR-123
- * phase 3) is a hinge: the panel bends as paper does.
+ * own override, else the sheet's. Given the bend's angle `theta`
+ * (radians), the K-factor the material's bend table states for it comes
+ * before the sheet's. A bending panel's diagonal (ADR-123 phase 3) is a
+ * hinge: the panel bends as paper does.
  * @internal
  */
-export function creaseJoint(sheet: FoldSheet, material: SheetMaterial, crease: number): { joint: PlateJoint; radius: number; kFactor: number } {
+export function creaseJoint(sheet: FoldSheet, material: SheetMaterial, crease: number, theta?: number): { joint: PlateJoint; radius: number; kFactor: number } {
     const c = sheet.creases[crease];
     const own = material.creases?.get(c.edgeId);
     const joint: PlateJoint = c.virtual ? 'hinge' : own?.joint ?? material.joint ?? 'bend';
     const radius = own?.radius ?? material.radius ?? 0;
-    const kFactor = own?.kFactor ?? material.kFactor ?? dinKFactor(radius, material.thickness);
+    const table = theta === undefined ? undefined : tableKFactor(material.bendTable, theta, radius, material.thickness);
+    const kFactor = own?.kFactor ?? table ?? material.kFactor ?? dinKFactor(radius, material.thickness);
     return { joint, radius, kFactor };
 }
 
@@ -327,7 +340,7 @@ function sideOf(positions: Float64Array, sheet: FoldSheet, crease: number, panel
  */
 export function sheetPlate(sheet: FoldSheet, positions: Float64Array, material: SheetMaterial): SheetPlateResult {
     const t = material.thickness;
-    if (!goodJoint(material) || !(t > 0 && Number.isFinite(t))
+    if (!goodJoint(material) || !(t > 0 && Number.isFinite(t)) || (material.bendTable && !isBendTable(material.bendTable))
         || (material.maxFold !== undefined && !(material.maxFold >= 0 && material.maxFold <= 180))) {
         return refuse('bad-material', sheet.panelIds[0] ?? '');
     }
@@ -362,7 +375,6 @@ export function sheetPlate(sheet: FoldSheet, positions: Float64Array, material: 
     const offsets = new Map<number, Vec3>(); // crease → translation from `out` to `in`
 
     for (const [k, c] of sheet.creases.entries()) {
-        const { joint, radius, kFactor } = jointOf(k);
         const a = sideOf(positions, sheet, k, c.out, normals[c.out]);
         const b = sideOf(positions, sheet, k, c.in, normals[c.in]);
         // The fold: `b.into` is `−a.into` flat, turned by θ towards the inside.
@@ -371,6 +383,7 @@ export function sheetPlate(sheet: FoldSheet, positions: Float64Array, material: 
         const lift = sub(b.into, scale(across, cos));
         const theta = libm.acos(cos);
         const folded = theta > FOLD_FLAT_ANGLE;
+        const { joint, radius, kFactor } = creaseJoint(sheet, material, k, theta);
         // The inside normal of `out`: towards where `in` turned; flat, the
         // mark's side (a valley closes the fronts), or none.
         const markSign = c.mark ? (c.mark.kind === 'mountain' ? MOUNTAIN_SIGN : -MOUNTAIN_SIGN) : 0;

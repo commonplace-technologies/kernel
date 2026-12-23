@@ -167,6 +167,7 @@
     "packages/kernel-stl/src/index.ts simplifyMesh": "experimental packages/kernel-stl/src/simplifyMeshApi.ts",
     "packages/kernel-stl/src/index.ts writeStl": "experimental packages/kernel-stl/src/stlApi.ts",
     "packages/kernel/src/api/kernel.ts IGeometryKernel": "public packages/kernel/src/core/IGeometryKernel.ts",
+    "packages/kernel/src/kernel/experimental.ts BendTableRow": "experimental packages/kernel/src/core/folding/BendAllowance.ts",
     "packages/kernel/src/kernel/experimental.ts BodyBecame": "experimental packages/kernel/src/core/verbs/VerbBecame.ts",
     "packages/kernel/src/kernel/experimental.ts BodyId": "experimental packages/kernel/src/core/half-edge/EntityIdTypes.ts",
     "packages/kernel/src/kernel/experimental.ts BodyPointClass": "experimental packages/kernel/src/core/half-edge/KernelQuery.ts",

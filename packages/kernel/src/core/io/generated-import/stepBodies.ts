@@ -191,8 +191,13 @@ export type StepBodiesResult =
 export interface StepReadControl extends ReadControl {
     /** Called with each body once it is final, and where it stands, before the read ends. */
     readonly onBody?: (body: StepBody, placements: StepBodyPlacement[]) => void;
-    /** Read each closed body that is a sheet-metal part as a sheet too (`StepBody.sheet`). Default true. */
-    readonly sheets?: boolean;
+    /**
+     * Read each closed body that is a sheet-metal part as a sheet too
+     * (`StepBody.sheet`). Default true. Given the shop's `kFactor` or
+     * `bendTable`, the sheet's flat pattern takes the shop's allowances
+     * (and its material carries them); otherwise DIN 6935's.
+     */
+    readonly sheets?: boolean | Pick<PlainSheetMaterial, 'kFactor' | 'bendTable'>;
 }
 
 /**
@@ -218,7 +223,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     const onBody = control?.onBody;
     const sheetNotes: LedgerEntry[] = [];
     const read1 = new Map<string, StepBody>();
-    const bodyOf = (b: BuiltDefinition, sheets: boolean, notes: LedgerEntry[]): StepBody => {
+    const bodyOf = (b: BuiltDefinition, sheets: NonNullable<StepReadControl['sheets']>, notes: LedgerEntry[]): StepBody => {
         let body = read1.get(b.id);
         if (!body) { body = stepBody(b, sheets, notes); read1.set(b.id, body); }
         return body;
@@ -226,7 +231,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     const checked = control
         ? await buildCheckedThreeDmStreamed(oracle, ticker, (b) => {
             if (!onBody || !b.mesh || !oracle.kept) return;
-            onBody(bodyOf(b, control?.sheets !== false, sheetNotes), placementsOf(oracle.kept, b.id));
+            onBody(bodyOf(b, control?.sheets ?? true, sheetNotes), placementsOf(oracle.kept, b.id));
         }, { objects: STEP_OBJECTS })
         : buildCheckedThreeDm(oracle, { objects: STEP_OBJECTS });
     if (!checked.kept) {
@@ -234,7 +239,7 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
     }
     const bodies: StepBody[] = [];
     for (const b of checked.built) {
-        if (b.status === 'built' && b.mesh) bodies.push(bodyOf(b, control?.sheets !== false, sheetNotes));
+        if (b.status === 'built' && b.mesh) bodies.push(bodyOf(b, control?.sheets ?? true, sheetNotes));
     }
     const built = new Set(bodies.map((b) => b.id));
     const placements = placementsOf(checked.kept, (id) => built.has(id));
@@ -248,14 +253,14 @@ export async function readStepBodies(bytes: Uint8Array, control?: StepReadContro
 }
 
 /** A built body, read as a sheet too where it is one; what that reading found goes in `notes`. */
-function stepBody(b: BuiltDefinition, sheets: boolean, notes: LedgerEntry[]): StepBody {
+function stepBody(b: BuiltDefinition, sheets: NonNullable<StepReadControl['sheets']>, notes: LedgerEntry[]): StepBody {
     const mesh = b.mesh!;
     const body = { id: b.id, name: b.name, model: modelOf(mesh), open: b.open === true };
-    if (!sheets || body.open) return body;
+    if (sheets === false || body.open) return body;
     const reading = readSheet(mesh);
     if (!reading.ok) return body;
     const thickness = reading.sheet.thickness;
-    const s = sheetFromPart(mesh, reading.sheet);
+    const s = sheetFromPart(mesh, reading.sheet, sheets === true ? undefined : sheets);
     if (!s.ok) {
         notes.push({ stage: 'build', effect: 'kept', subject: 'bodies', count: 1, reversible: 'exact', detail: sentences(say('ledger.read.nearly-sheet', { name: b.name, thickness })) });
         return body;

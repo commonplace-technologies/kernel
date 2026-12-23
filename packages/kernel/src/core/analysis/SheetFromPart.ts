@@ -13,7 +13,8 @@
  *   has them, and facing out of the part, so the plate lies behind them
  *   (`side: 'front'`).
  * - At each bend, each of the two flats is drawn on by half the bend
- *   allowance `BA = θ·(r + K·t)` along the bend's arc, `K` from DIN 6935
+ *   allowance `BA = θ·(r + K·t)` along the bend's arc, `K` from the shop's
+ *   bend table or K-factor when the host gives one, else DIN 6935
  *   (`dinKFactor`: the file does not say), so the two meet on one line,
  *   the crease, once each flat is moved by the translation that puts its
  *   line on its neighbor's. Translations are composed from the first flat
@@ -39,7 +40,7 @@ import { joinSeams } from '../half-edge/JoinSeams';
 import { kernelQuery } from '../half-edge/KernelQuery';
 import { readFoldSheet, type FoldSheet } from '../folding/FoldSheet';
 import { sheetMaterialFrom, sheetPlate, type PlainSheetMaterial } from '../folding/SheetPlate';
-import { dinKFactor } from '../folding/BendAllowance';
+import { dinKFactor, tableKFactor } from '../folding/BendAllowance';
 import { Matrix4 } from '../math/linear';
 import { hypot2, hypot3 } from '../math/hypot';
 import { SHEET_THICKNESS_SPREAD } from '../math/tolerances/sheetReading';
@@ -160,7 +161,7 @@ const isLine = (h: HalfEdge): boolean => !h.curve || h.curve.type === 'line';
  * `reading`. `mesh` is not changed.
  * @internal
  */
-export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading): SheetFromPartResult {
+export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading, shop?: Pick<PlainSheetMaterial, 'kFactor' | 'bendTable'>): SheetFromPartResult {
     const t = reading.thickness;
     const skin = new Set(reading.inside);
     const bendFaces = new Set(reading.bends.flatMap((b) => [b.insideFaceId, b.outsideFaceId]));
@@ -186,7 +187,8 @@ export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading): SheetF
         a.tangent = towards(a.radial, c.radial);
         c.tangent = towards(c.radial, a.radial);
         const theta = libm.acos(Math.min(1, Math.max(-1, dot(a.radial, c.radial))));
-        bends.push({ sides: [a, c], axis: b.axis, radius: b.radius, reach: (theta * (b.radius + dinKFactor(b.radius, t) * t)) / 2 });
+        const K = tableKFactor(shop?.bendTable, theta, b.radius, t) ?? shop?.kFactor ?? dinKFactor(b.radius, t);
+        bends.push({ sides: [a, c], axis: b.axis, radius: b.radius, reach: (theta * (b.radius + K * t)) / 2 });
     }
 
     // Each flat's translation, along the tree of bends from the first.
@@ -289,6 +291,8 @@ export function sheetFromPart(mesh: HalfEdgeMesh, reading: SheetReading): SheetF
         .filter((c) => Math.abs(c.radius - radius) > SHEET_THICKNESS_SPREAD * t);
     const material: PlainSheetMaterial = {
         thickness: t, side: 'front', joint: 'bend', radius,
+        ...(shop?.kFactor !== undefined ? { kFactor: shop.kFactor } : {}),
+        ...(shop?.bendTable?.length ? { bendTable: shop.bendTable } : {}),
         ...(own.length ? { creases: own } : {}),
     };
     const miss = plateMiss(mesh, reading, read.sheet, material);

@@ -135,6 +135,21 @@ describe('thickenPattern (ADR-135 D4, reading 2)', () => {
         expect(thick.folds[0].deduction).toBeCloseTo(bendDeduction(90 * DEG, 1, 2, 0.4, 1), 12);
     });
 
+    it('takes a fold\'s allowance from the shop\'s bend table, over kFactor, when its radius is in it', () => {
+        const pattern = unfoldFaces(bracket(50, 30, 90));
+        const fold = folds(pattern.islands[0].pieces)[0].e;
+        const d = insideDepth('front', 2, Math.sign(fold.foldDegrees!));
+        const bendTable = [{ degrees: 90, radius: 2, allowance: 4.4 }];
+        const thick = thickenPattern(pattern, { thickness: 2, side: 'front', radius: 2, kFactor: 0.45, bendTable });
+        expect(thick.ok).toBe(true);
+        if (!thick.ok) return;
+        // BD = 2·SB − BA, with the table's BA.
+        expect(thick.folds[0].deduction).toBeCloseTo(2 * (2 + d) * Math.tan(45 * DEG) - 4.4, 9);
+        // A table of another radius leaves the fold to kFactor.
+        const other = thickenPattern(pattern, { thickness: 2, side: 'front', radius: 2, kFactor: 0.45, bendTable: [{ degrees: 90, radius: 6, allowance: 12 }] });
+        expect(other.ok && other.folds[0].deduction).toBeCloseTo(bendDeduction(90 * DEG, 2, 2, 0.45, d), 9);
+    });
+
     it('refuses a closed hem off the inside skin, naming the fold', () => {
         // The 90° bracket's pattern with its fold records set to a closed hem.
         const base = unfoldFaces(bracket(50, 30, 90));

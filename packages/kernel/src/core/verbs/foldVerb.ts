@@ -218,6 +218,14 @@ export const foldParams = z.object({
                 })
                 .optional()
                 .describe('The smallest radius the material bends to (a sheet stock\'s minBendRadius): bends tighter than it are reported in tightBends, not refused. Which radius applies comes from the angle between the crease and `grain`; without a grain, the stricter.'),
+            bendTable: z
+                .array(z.object({
+                    degrees: z.number().gt(0).max(180).describe('The fold angle, degrees.'),
+                    radius: z.number().min(0).describe('The inside bend radius.'),
+                    allowance: z.number().positive().describe('The length the bend takes of the flat.'),
+                }))
+                .optional()
+                .describe('The shop\'s bend table, measured allowances by angle and radius: a bend whose radius is in it takes its allowance (by straight-line interpolation in angle, the nearest row\'s past either end), unless its crease gives its own kFactor; any other bend reads kFactor, then DIN 6935.'),
             creases: z
                 .array(z.object({
                     edgeId: z.string().min(1),
