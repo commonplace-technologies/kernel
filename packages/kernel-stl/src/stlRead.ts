@@ -103,7 +103,7 @@ export interface StlFitReport {
         /** Why no surfaces were fitted to it. */
         readonly reason: string;
     }[];
-    /** The farthest a vertex was moved onto its surfaces, in `units`. */
+    /** The farthest a vertex of a fitted body was moved onto its surfaces, in `units`. */
     readonly moved: number;
     /** Faces of the built bodies: flat, and curved (exact). */
     readonly built: {
@@ -207,6 +207,8 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     };
     const name = mesh.name ?? options.name ?? 'STL';
     const leftOver: number[] = [];
+    /** How far the fit moved a corner of each fitted component; one that comes in as its triangles moved none. */
+    const movedIn = new Map<number, number>();
     /** The fitted definitions, one shell each, with the component behind each. */
     const fitted: { def: ImportDefinition; instances: ImportIR['instances']; component: number }[] = [];
     if (control) await ticker.step('parse', 1, 1);
@@ -218,7 +220,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         const fitMesh = flipCaps(mesh, stlRoundingFloor(big, mesh.roundoff));
         const seg = segmentStl(fitMesh, tol, size || 1);
         const brep = buildStlBrep(fitMesh, seg, tol);
-        report.moved = brep.moved * toFile;
+        brep.shellComponent.forEach((c, i) => movedIn.set(c, brep.shellMoved[i]));
         for (const [c, reason] of brep.refused) { leftOver.push(c); report.unfitted.push({ component: c, reason }); }
         for (const shell of brep.shells) for (const f of shell.faces) {
             const r = seg.regions[f.region];
@@ -303,6 +305,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         bodies.push({ id: b.id, name: b.name, model: modelOf(b.mesh), open: b.open === true });
         const isFitted = c !== undefined && !b.oracleFacetedShells && !b.facetedShells;
         report.bodies.push({ bodyId: b.id, fitted: isFitted, tolerance: builtTol * toFile });
+        if (isFitted) report.moved = Math.max(report.moved, (movedIn.get(c!) ?? 0) * toFile);
         // The faces say where they came from, so a later writer does not call them exact.
         markFaceSources(b.mesh, isFitted ? { kind: 'fitted', gap: builtTol * METERS_PER_UNIT[stepUnit] } : { kind: 'faceted' });
         for (const f of b.mesh.faces.values()) {

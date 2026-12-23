@@ -73,7 +73,7 @@ export interface StlFitReport {
         /** Why no surfaces were fitted to it. */
         readonly reason: string;
     }[];
-    /** The farthest a vertex was moved onto its surfaces, in `units`. */
+    /** The farthest a vertex of a fitted body was moved onto its surfaces, in `units`. */
     readonly moved: number;
     /** Faces of the built bodies: flat, and curved (exact). */
     readonly built: {

@@ -7,7 +7,10 @@
  * - **Vertices** are moved onto every surface they lie on by the
  *   Gauss–Newton method (the minimum-norm step, damped, for two surfaces
  *   or three that meet at a tangent); a vertex that does not reach them all
- *   within the tolerance stops the shell.
+ *   within the tolerance stops the shell. Where surfaces meet at a tangent
+ *   their crossing can lie far along the contact from the file's corner,
+ *   so a corner the crossing would take farther than the tolerance stays
+ *   at the point nearest it within half the tolerance of every surface.
  * - **Edges** are the curves the two surfaces meet in. The chain's points
  *   are moved onto both surfaces the same way, with the midpoint of each
  *   mesh edge, and the curve is recognized from them: a line when they are
@@ -24,7 +27,7 @@ import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
 import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { STL_CONIC_REACH, STL_CONIC_SAG, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
+import { STL_CONIC_REACH, STL_CONIC_SAG, STL_CORNER_BAND, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { libm } from '@commonplace-technologies/kernel/step-support';
@@ -64,7 +67,7 @@ export interface StlBrep {
     vertices: V3[];
     edges: BrepEdge[];
     shells: BrepShell[];
-    /** The farthest a mesh vertex was moved onto its surfaces. */
+    /** The farthest a mesh vertex of a shell was moved onto its surfaces. */
     moved: number;
 }
 
@@ -94,7 +97,7 @@ const MAX_DEMOTION_ROUNDS = 8;
  * `refused`.
  * @internal
  */
-export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): StlBrep & { refused: Map<number, string>; shellComponent: number[] } {
+export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): StlBrep & { refused: Map<number, string>; shellComponent: number[]; shellMoved: number[] } {
     const { regions, regionOf } = seg;
     const regionAcross = (h: number): number => (m.twin[h] < 0 ? -1 : regionOf[Math.floor(m.twin[h] / 3)]);
     const isBoundary = (h: number) => regionAcross(h) !== regionOf[Math.floor(h / 3)];
@@ -168,11 +171,9 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         let id = vertexId.get(v);
         if (id !== undefined) return same(id);
         const p0 = vertexAt(m, v);
-        const p = ontoAll(surfacesAt(h), p0, tol, true);
-        if (!p) {
-            const surfs = surfacesAt(h);
-            throw new BrepRefusal(sentences(say('stl-fit.corner-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, p0)))) })), regionsAt(h));
-        }
+        const surfs = surfacesAt(h);
+        const p = placeCorner(surfs, p0, tol);
+        if (!p) throw new BrepRefusal(sentences(say('stl-fit.corner-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, p0)))) })), regionsAt(h));
         moved = Math.max(moved, dist(p, p0));
         id = vertices.length;
         vertices.push(p);
@@ -193,7 +194,9 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
     });
     const shells: BrepShell[] = [];
     const shellComponent: number[] = [];
+    const shellMoved: number[] = [];
     for (const [comp, regs] of [...comps].sort((a, b) => a[0] - b[0])) {
+        moved = 0;
         for (let round = 0; ; round++) {
             const mark = { v: vertices.length, e: edges.length, ids: new Map(vertexId), halves: new Map(edgeOfHalf), alias: new Map(alias), moved };
             const faces: BrepFace[] = [];
@@ -209,6 +212,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
             if (!faults.length) {
                 shells.push({ closed: m.closed[comp], faces });
                 shellComponent.push(comp);
+                shellMoved.push(moved);
                 break;
             }
             vertices.length = mark.v; edges.length = mark.e;
@@ -228,7 +232,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         }
     }
     for (const e of edges) { e.from = same(e.from); e.to = same(e.to); }
-    return { vertices, edges, shells, moved, refused, shellComponent };
+    return { vertices, edges, shells, moved: Math.max(0, ...shellMoved), refused, shellComponent, shellMoved };
 
     /** Region `r` as a face: its boundary cycles, each split into edges at its corners. */
     function faceOf(r: number): BrepFace {
@@ -368,6 +372,56 @@ function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number, anchored = fa
     const off = Math.max(...surfs.map((s) => Math.abs(signedDistance(s, x))));
     if (off < bestOff) { best = x; bestOff = off; }
     return bestOff <= tol ? best : null;
+}
+
+/**
+ * Where a corner the file has at `p0` goes on its surfaces: where they meet
+ * (by {@link ontoAll}, anchored), or, when that is farther than `tol` from
+ * `p0` (two of them meet at a tangent, and their crossing runs along the
+ * contact, or three planes meet at a shallow angle), the point nearest
+ * `p0` within half the tolerance of every surface, when it is nearer.
+ * Null when the corner reaches none of them within `tol`.
+ * @internal
+ */
+export function placeCorner(surfs: readonly FitSurface[], p0: V3, tol: number): V3 | null {
+    const met = ontoAll(surfs, p0, tol, true);
+    if (!met || dist(met, p0) <= tol) return met;
+    const near = intoBand(surfs, p0, STL_CORNER_BAND * tol);
+    return near && dist(near, p0) < dist(met, p0) ? near : met;
+}
+
+/**
+ * The point nearest `p` within `band` of every surface in `surfs`, or null
+ * when the steps do not get there: Gauss–Newton steps anchored at `p` (as
+ * {@link ontoAll}'s) onto the near edge of the band of each surface the
+ * point stands outside, an active set that only grows.
+ * @internal
+ */
+function intoBand(surfs: readonly FitSurface[], p: V3, band: number): V3 | null {
+    const active = new Set<number>();
+    let x = p;
+    for (let it = 0; it < 50; it++) {
+        const f = surfs.map((s) => signedDistance(s, x));
+        if (f.every((d) => Math.abs(d) <= band)) return x;
+        f.forEach((d, i) => { if (Math.abs(d) > band) active.add(i); });
+        const idx = [...active], k = idx.length;
+        const J = idx.map((i) => surfaceNormal(surfs[i], x));
+        const A = new Float64Array(k * k);
+        let trace = 0;
+        for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) { A[a * k + b] = dot(J[a], J[b]); if (a === b) trace += A[a * k + b]; }
+        const mu = trace * UNIT_ZERO ** 0.5;
+        for (let a = 0; a < k; a++) A[a * k + a] += mu;
+        // Each active surface's target is the band's edge on the side the point stands now.
+        const back = sub(p, x);
+        const y = solveDense(A, idx.map((i, a) => f[i] - Math.sign(f[i]) * band + dot(J[a], back)), k);
+        if (!y) return null;
+        let step: V3 = [0, 0, 0];
+        for (let a = 0; a < k; a++) step = add(step, scale(J[a], y[a]));
+        const next = sub(p, step);
+        if (dist(next, x) === 0) break;
+        x = next;
+    }
+    return surfs.every((s) => Math.abs(signedDistance(s, x)) <= band) ? x : null;
 }
 
 function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boolean): BrepCurve {
