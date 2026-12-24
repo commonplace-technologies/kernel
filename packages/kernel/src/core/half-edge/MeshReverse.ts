@@ -10,6 +10,9 @@ import { collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps } from '.
 import { collectVertexRing, isDetachedWire, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
+import { flatFaceNormal } from './FaceRegion';
+import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
+import { getPlanarityRel } from './useExactTopology';
 
 /**
  * Reverses the winding of a face's outer loop (and every inner loop,
@@ -209,6 +212,32 @@ function sheetRunAt(ring: readonly HalfEdge[], sheet: ReadonlySet<Face>): { run:
     return { run, rest };
 }
 
+/** Whether the detached wire `w`, straight, leaves the plane of every one of `faces`, all flat. */
+function leavesFacePlanes(mesh: HalfEdgeMesh, w: HalfEdge, faces: readonly Face[]): boolean {
+    if (!isDetachedWire(w) || w.curve.type !== 'line' || faces.length === 0) return false;
+    const u = w.twin!.vertex.position, d = w.vertex.position.clone().sub(u);
+    const band = planarityBand(scaleFor([u, w.vertex.position]), getPlanarityRel());
+    return faces.every((f) => {
+        const n = flatFaceNormal(mesh, f);
+        return n !== null && Math.abs(d.dot(n)) > band;
+    });
+}
+
+/** `ring` reversed, but for each run of edges of `kept`, which stays in its order. */
+function turnedRing(ring: readonly HalfEdge[], kept: ReadonlySet<HalfEdge>): HalfEdge[] {
+    if (kept.size === 0) return [...ring].reverse();
+    // (From an edge that turns, so that no run is cut in two.)
+    const k = Math.max(0, ring.findIndex((e) => !kept.has(e)));
+    const out: HalfEdge[] = [];
+    let run: HalfEdge[] = [];
+    for (const e of [...ring.slice(k), ...ring.slice(0, k)].reverse()) {
+        if (kept.has(e)) { run.unshift(e); continue; }
+        out.push(...run, e);
+        run = [];
+    }
+    return [...out, ...run];
+}
+
 /**
  * Steps 2–4 of {@link reverseFaceWinding}: turn over the sheet reached from `face`.
  *
@@ -312,7 +341,9 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
     // reversed threading below, but a detached wire's place does not,
     // so these rings are written reversed afterwards and the threading
     // through them read off them. Elsewhere the ring follows the
-    // threading as before.
+    // threading as before. A straight wire that leaves the sheet's plane
+    // is no part of what turns over: the wires of the ground a standing
+    // sheet's corner is on keep their order there, and past it.
     const reversedRings = new Map<Vertex, HalfEdge[]>();
     // ADR-110 D4 — the sheet's own fan at each of its corners (a fin's
     // corner on a box's edge has the box's fan too, which the flip
@@ -320,6 +351,8 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
     const sheetFanFrom = new Map<Vertex, HalfEdge>();
     {
         const queue: Vertex[] = [];
+        // The sheet's faces at each corner, carried along its wires.
+        const facesAt = new Map<Vertex, readonly Face[]>();
         for (const { outer, inners } of oldLoops.values()) {
             for (const loop of [outer, ...inners]) {
                 for (const e of loop) {
@@ -341,8 +374,14 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
             // face, which is not turned over.
             if (ring.some((e) => (e.face !== null && !component.has(e.face))
                 || (e.twin !== null && e.twin.face !== null && !component.has(e.twin.face)))) continue;
-            reversedRings.set(v, ring);
-            for (const e of ring) if (isDetachedWire(e)) queue.push(e.vertex);
+            const near = facesAt.get(v) ?? [...new Set(ring.flatMap((e) => [e.face, e.twin!.face]).filter((f) => f !== null))];
+            const off = new Set(ring.filter((e) => leavesFacePlanes(mesh, e, near)));
+            reversedRings.set(v, turnedRing(ring, off));
+            for (const e of ring) {
+                if (!isDetachedWire(e) || off.has(e)) continue;
+                if (!facesAt.has(e.vertex)) facesAt.set(e.vertex, near);
+                queue.push(e.vertex);
+            }
         }
     }
 
@@ -422,10 +461,10 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
     }
     writeRingFromThreading(touched); // ADR-109 phase 1
     // Each ring in its new order: a pinched corner's as built above, a
-    // corner wholly inside the sheet's reversed.
+    // corner wholly inside the sheet's as turned over.
     const rewrites: [Vertex, HalfEdge[], HalfEdge][] = [
         ...[...pinchedRings].map(([v, ring]): [Vertex, HalfEdge[], HalfEdge] => [v, ring, ring[0]]),
-        ...[...reversedRings].map(([v, ring]): [Vertex, HalfEdge[], HalfEdge] => [v, [...ring].reverse(), ring[0]]),
+        ...[...reversedRings].map(([v, ring]): [Vertex, HalfEdge[], HalfEdge] => [v, ring, ring[0]]),
     ];
     for (const [v, ring, start] of rewrites) {
         const n = ring.length;

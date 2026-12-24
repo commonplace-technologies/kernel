@@ -93,6 +93,7 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
     ],
     'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': [
         'planEntangledSync',
+        'planCells',
         'planEntangledSyncOn',
         'planMixedRing',
         'closedFanRing',
@@ -129,14 +130,14 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
 export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
     'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 19, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
-    'packages/kernel/src/core/arrangement/LoopFill.ts': 22,
+    'packages/kernel/src/core/arrangement/LoopFill.ts': 23,
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
     'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 45,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
     // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
-    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 51,
+    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 53,
     // `placeAcrossOpenings`' nothing-to-place and `carriesLoops`' test (not routed).
     'packages/kernel/src/core/arrangement/OpeningsTakenIn.ts': 3,
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
@@ -189,12 +190,13 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (offPlane === \'curved\') return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'B5', predicate: 'return null;', occurrence: 1 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'drawRank', code: 'C10', predicate: 'if (!ctx) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'for (const [fid, he] of ctx.fragToHe) if (!frags.has(fid) && halfEdgesOfEdge(he).length > 2) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'if (ctx.foreignHalfIds.has(heP.id) && ctx.foreignHalfIds.has(heP.twin!.id)) return null; // a solid\'s edge crossed', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'if (!split) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'if (!created.has(rec.cell.id)) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'if (!grew) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'if (he.face !== null && !ctx.foreignHalfIds.has(he.id) && halfEdgesOfEdge(he).length > 2) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planCells', code: 'C10', predicate: 'for (const [fid, he] of ctx.fragToHe) if (!frags.has(fid) && halfEdgesOfEdge(he).length > 2) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planCells', code: 'C10', predicate: 'if (ctx.foreignHalfIds.has(heP.id) && ctx.foreignHalfIds.has(heP.twin!.id)) return null; // a solid\'s edge crossed', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planCells', code: 'C10', predicate: 'if (!split) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planCells', code: 'C10', predicate: 'if (!created.has(rec.cell.id)) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planCells', code: 'C10', predicate: 'if (!grew) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planCells', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!rep) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: "if (ctx.voidForeignCells !== 'besideLids' && (he.face!.lid || he.twin!.face!.lid) && besideNew) return null;", occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (free === undefined || taken === undefined) return null;', occurrence: 0 },
@@ -204,6 +206,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!ring) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!order) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!rings) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (slot.start && slot.end?.length === 0 && b.some((h) => h.face || h.twin!.face)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (all.length !== outgoing.length) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 1 },
