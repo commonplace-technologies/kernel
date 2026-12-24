@@ -93,7 +93,7 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
  */
 export function closedBandAxisLimit(host: HalfEdgeMesh, face: Face, distance: number): number | null {
     const band = closedBand(host, face);
-    if (!band || band.frame.front * distance > -band.frame.radius) return null;
+    if (!band || band.frame.front * distance >= -band.frame.radius * (1 + APPROXIMATION_REL)) return null;
     return band.rims.every((h) => rimHeldSquare(host, h.twin?.face, band.axis)) ? Math.sign(distance) * band.frame.radius : null;
 }
 
