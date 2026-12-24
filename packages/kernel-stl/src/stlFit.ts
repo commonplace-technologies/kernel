@@ -131,10 +131,18 @@ function torusEstimates(s: FitSample): (FitSurface | null)[] {
         if (!Number.isFinite(best.err)) continue;
         // Golden-section search between the ladder's neighbors of the best.
         let a = best.r / 10 ** 0.2, b = best.r * 10 ** 0.2;
+        // Each step keeps one of its two trial radii as the next step's other, so it fits one offset, not two.
         const g = (Math.sqrt(5) - 1) / 2;
+        let x1 = b - g * (b - a), x2 = a + g * (b - a);
+        let f1 = coreFit(x1).err, f2 = coreFit(x2).err;
         for (let it = 0; it < TORUS_SECTION_STEPS; it++) {
-            const x1 = b - g * (b - a), x2 = a + g * (b - a);
-            if (coreFit(x1).err < coreFit(x2).err) b = x2; else a = x1;
+            if (f1 < f2) {
+                b = x2; x2 = x1; f2 = f1;
+                x1 = b - g * (b - a); f1 = coreFit(x1).err;
+            } else {
+                a = x1; x1 = x2; f1 = f2;
+                x2 = a + g * (b - a); f2 = coreFit(x2).err;
+            }
         }
         out.push(coreFit((a + b) / 2).surf);
     }
