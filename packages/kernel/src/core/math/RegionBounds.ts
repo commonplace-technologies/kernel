@@ -51,23 +51,25 @@ const meets = (r: Rect, s: Rect): boolean => r.x0 <= s.x1 && s.x0 <= r.x1 && r.y
  * subdivision's nodes the region reaches, split down
  * {@link REGION_BOX_DEPTH} levels where the outline crosses one. A node
  * no piece of the outline reaches lies wholly inside the region or wholly
- * outside it, read at its middle. `null` where the outline cannot be read
- * piece by piece.
+ * outside it, read at its middle. A node is tested only against the pieces
+ * its parent met: it lies inside its parent, so it meets no others. `null`
+ * where the outline cannot be read piece by piece.
  */
 function regionNodeBoxes(surf: SurfaceEval, region: Region): Box3[] | null {
     const rects = region.outer ? pieceRects(region.outer) : null;
     if (!rects) return null;
     const out: Box3[] = [];
-    const visit = (nd: SurfNode, depth: number): void => {
+    const visit = (nd: SurfNode, depth: number, near: Rect[]): void => {
         const r = { x0: nd.u0, x1: nd.u1, y0: nd.v0, y1: nd.v1 };
-        if (!rects.some((p) => meets(p, r))) {
+        const met = near.filter((p) => meets(p, r));
+        if (met.length === 0) {
             if (regionContains(region, (nd.u0 + nd.u1) / 2, (nd.v0 + nd.v1) / 2)) out.push(nd.box);
             return;
         }
         if (depth >= REGION_BOX_DEPTH) { out.push(nd.box); return; }
-        for (const c of nd.split()) visit(c, depth + 1);
+        for (const c of nd.split()) visit(c, depth + 1, met);
     };
-    for (const nd of surf.nodes()) visit(nd, 0);
+    for (const nd of surf.nodes()) visit(nd, 0, rects);
     return out.length > 0 ? out : null;
 }
 
