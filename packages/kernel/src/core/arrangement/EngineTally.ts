@@ -11,6 +11,8 @@
  *   face along one stretch of a curve (`ImprintStretch.splitStretch`).
  * - `draw:routed` / `draw:plain`: a straight draw, and whether any piece
  *   of it was a plain line (`drawPlainLine`).
+ * - `divide:plain`: a plain line divided a flat face (`PlainDivide.ts`;
+ *   counted under the test runner only).
  * - `erase:routed` / `erase:wire` / `erase:kill` / `erase:edges`: an
  *   erase, and whether the arrangement took it, it merged nothing
  *   (`BoundaryErase`: free wires only, or faces killed), or it went

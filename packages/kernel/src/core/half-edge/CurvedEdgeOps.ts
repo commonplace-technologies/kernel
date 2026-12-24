@@ -577,8 +577,14 @@ export function splitCurveAt(
         return pieces ? { t: te, first: pieces[0], second: pieces[1], firstAtOrigin, point: at(te) } : null;
     }
     if (isBezierKind(curve)) {
-        const [first, second] = splitBezierKindAt(curve, t, position);
-        return { t, first, second, firstAtOrigin };
+        // A point beside the curve (a crossing within the weld distance of a
+        // line that passes it) goes onto the curve, as on the curves below:
+        // the faces along the edge hold the curve, not the line.
+        const on = at(t);
+        const size = Math.max(at(0).distanceTo(at(1)), at(0).distanceTo(at(0.5)));
+        const point = on.distanceTo(position) > TOLERANCES.railSurfaceIncidenceRel * size ? on : null;
+        const [first, second] = splitBezierKindAt(curve, t, point ?? position);
+        return { t, first, second, firstAtOrigin, ...(point ? { point } : {}) };
     }
     if (curve.type === 'surface-intersection') {
         // ADR-108 K7 — the chart is sliced at the node solved onto both
