@@ -17,9 +17,9 @@
  * reach is refused, with nothing changed.
  * @internal
  */
+import { splitFaceAlong } from './FlatFaceSplit';
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { LINE_CURVE } from './EdgeCurve';
 import { makeQuadRuledSurface } from './FaceSurface';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { resolveRailBFlip } from './RuledSurface';
@@ -128,7 +128,7 @@ export function cutAlongRuling(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3, step
     const first = mesh.splitEdge(h, p.clone());
     let top = first;
     steps.forEach((step, i) => {
-        const chord = mesh.splitFaceAlongCurve(step.wall, top, bottoms[i], LINE_CURVE);
+        const chord = splitFaceAlong(mesh, step.wall, top, bottoms[i]);
         for (const part of [chord.face, chord.twin?.face]) {
             if (!part) continue;
             part.surface = makeQuadRuledSurface(mesh.getFaceHalfEdges(part, 'outer'));
