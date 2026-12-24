@@ -10,6 +10,13 @@
  *   OUT=<file> npm run bench:edits -- --small      # the timings as JSON, for compare-edits.mjs
  *   PROF='small: push face in' npm run bench:edits -- --small   # a CPU profile of that edit's first run
  *
+ * At scale a cut is timed two ways. "subtract box" subtracts the cutter
+ * from the whole model, as a host calling `subtract` on the model gets.
+ * "subtract box from its panel" copies out only the panel's solid
+ * (`copyPart`) and subtracts the cutter from that, as Modeler's Subtract
+ * does with the solids a person selected; its time should not follow the
+ * model's size.
+ *
  * Two checks need no stable machine, so a pull request can run them:
  *
  * - Locality. A local edit (a rectangle drawn on one panel, then pushed)
@@ -34,6 +41,8 @@ import { KernelJournal } from '../../packages/kernel/src/core/half-edge/KernelJo
 import { loadKernel, Model, draw, offset, subtract, develop, undo, redo } from '../../packages/kernel/src/kernel/index';
 import { modelOf } from '../../packages/kernel/src/core/Model';
 import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
+import { findDisjointFaceShells } from '../../packages/kernel/src/core/half-edge/DisjointShells';
+import { copyPart } from '../../packages/kernel/src/core/half-edge/PartCopy';
 import { add, facadeGrid, slabAndWall, type Panel, type ScaleModel, type V3 } from './scaleModels';
 
 /** Locality: time at the larger size over time at the smaller, above which an edit is flagged. */
@@ -207,6 +216,36 @@ async function editsOn(model: ScaleModel, tag: string, reps: number, withSubtrac
         await timed(key('undo'), () => undo(m));
         await timed(key('redo'), () => redo(m));
         if (withSubtract) {
+            // The panel's own solid: the shell with a vertex in the panel's plane near its origin.
+            const mesh = meshOf(m);
+            const host = findDisjointFaceShells(mesh).find((shell) => {
+                const f = mesh.faces.get(shell.values().next().value as string);
+                const v = f ? mesh.getFaceVertices(f)[0]?.position : undefined;
+                if (!v) return false;
+                const d = [v.x - p.o[0], v.y - p.o[1], v.z - p.o[2]];
+                return Math.abs(d[0] * p.n[0] + d[1] * p.n[1] + d[2] * p.n[2]) < 0.3 && Math.hypot(d[0], d[1], d[2]) < 12;
+            });
+            if (host) {
+                const local = await cutterFor(p);
+                await timed(key('subtract box from its panel'), async () => {
+                    // The shell's entities: its faces, their loops' half-edges and twins, and their vertices.
+                    const keep = new Set<string>();
+                    for (const id of host) {
+                        const f = mesh.faces.get(id);
+                        if (!f) continue;
+                        keep.add(id);
+                        const loops = [mesh.getFaceHalfEdges(f, 'outer')];
+                        for (let i = 0; i < f.innerLoops.length; i++) loops.push(mesh.getFaceHalfEdges(f, i));
+                        for (const h of loops.flat()) {
+                            keep.add(h.id); keep.add(h.vertex.id);
+                            if (h.twin) { keep.add(h.twin.id); keep.add(h.twin.vertex.id); }
+                        }
+                    }
+                    const part = copyPart(mesh, keep);
+                    if (!part) throw new Error('copyPart made no part');
+                    ok('subtract from panel', await subtract(modelOf(part), { other: local }));
+                });
+            } else console.log(`${tag}: no panel solid found under the cutter`);
             const cut = await cutterFor(p);
             await timed(key('subtract box'), async () => ok('subtract', await subtract(m, { other: cut })));
         }
@@ -221,7 +260,7 @@ const ms = (x: number): string => (x >= 1000 ? `${(x / 1000).toFixed(2)} s` : `$
 async function locality(sizes: [number, number], reps: number, withSubtract: boolean, out: string[]): Promise<number> {
     const tags = sizes.map((s) => `locality ${Math.round(s / 1000)}k`);
     for (let i = 0; i < 2; i++) await editsOn(facadeGrid(sizes[i]), tags[i], reps, withSubtract);
-    const edits = ['draw rectangle', 'push face in', 'undo', 'redo', ...(withSubtract ? ['subtract box'] : [])];
+    const edits = ['draw rectangle', 'push face in', 'undo', 'redo', ...(withSubtract ? ['subtract box from its panel', 'subtract box'] : [])];
     let flags = 0;
     out.push(`### Locality: façade grid, ${tags[0].slice(9)} vs ${tags[1].slice(9)} faces`, '');
     out.push(`An edit on one panel should cost about the same on a model ${Math.round(sizes[1] / sizes[0])}× larger. Flagged: ratio above ${LOCALITY_LIMIT}, or a local edit (${LOCAL_EDITS.join(', ')}) that reloads the model or resets the journal.`, '');
