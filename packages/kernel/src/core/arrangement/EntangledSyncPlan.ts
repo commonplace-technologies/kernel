@@ -253,8 +253,14 @@ function planEntangledSyncOn(
         const he = ctx.fragToHe.get(fid);
         return !!he && he.face !== null && he.face === he.twin!.face && ctx.planeFaceIds.has(he.face.id);
     };
-    const lineOrBridge = (fid: number) => !ctx.fragToHe.has(fid) || isBridge(fid);
-    const takenIn: AbsorbedFace[] = absorbOpenings(after, voidAfter, cycleClass, cellOfCycle, foreignDart, lineOrBridge, isBridge, frags, new Set([...mixed.keys(), ...splitVids]));
+    // Or a loose line, which divides an opening inside a face once a new line
+    // closes a part of it with the loose one.
+    const isLoose = (fid: number) => {
+        const he = ctx.fragToHe.get(fid);
+        return !!he && isDetachedWire(he);
+    };
+    const lineOrBridge = (fid: number) => !ctx.fragToHe.has(fid) || isBridge(fid) || isLoose(fid);
+    const takenIn: AbsorbedFace[] = absorbOpenings(after, voidAfter, cycleClass, cellOfCycle, foreignDart, lineOrBridge, isBridge, isLoose, frags, new Set([...mixed.keys(), ...splitVids]));
     // The vertices the change reaches: ends of new fragments, and every
     // vertex on a cycle that holds one or bounds a new or changed cell.
     const touched = new Set<number>();
@@ -610,10 +616,10 @@ function planMixedRing(
             const g = (to - 1 + iRing.length) % iRing.length;
             if (gap !== null && gap !== g) {
                 // A line in the opening the walls close under (an L's notch),
-                // loose or across it, lies in their corner and does not open it.
+                // new, loose or across it, lies in their corner and does not open it.
                 for (let k = gap; k !== g; k = (k + 1) % iRing.length) {
                     const h = oldHalf(iRing[(k + 1) % iRing.length]);
-                    if (faced[k] || !h || !(isDetachedWire(h) || onOneFace(h))) return null;
+                    if (faced[k] || (h && !isDetachedWire(h) && !onOneFace(h))) return null;
                 }
             } else {
                 gap = g;

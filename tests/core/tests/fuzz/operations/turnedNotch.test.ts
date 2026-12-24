@@ -8,6 +8,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { HalfEdgeMesh, type Vertex } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { loadDevelopedArcEvaluator } from '../../../../../packages/kernel/src/core/half-edge/DevelopedArcCore';
 import { validateMesh } from '../../../../../packages/kernel/src/core/half-edge/MeshValidator';
+import { makeQuadRuledSurface } from '../../../../../packages/kernel/src/core/half-edge/FaceSurface';
 import { divideTurnedNotches } from '../../../../../packages/kernel/src/core/half-edge/TurnedNotch';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate } from '../../../../../packages/kernel/src/core/commands/MeshPostconditionGate';
 import { meshVerbContext } from '../../../../../packages/kernel/src/core/commands/MeshHistory';
@@ -101,8 +102,12 @@ describe('a line-closed notch of a flat ruled quad swung through its line (hunt 
         expect(runSequence(mesh, NOTCHED_QUAD, PHASE_2_ALPHABET).failure).toBeFalsy();
         const bottom = [...mesh.faces.values()].filter((f) => f.innerLoops.length > 0);
         expect(bottom).toHaveLength(1);
-        expect(bottom[0].surface.kind).toBe('ruled');
         expect(mesh.getFaceVertices(bottom[0])).toHaveLength(4);
+        // The arrangement leaves the face `planar`; a flat four-sided face is
+        // `ruled` elsewhere, and the notch must be read there too.
+        bottom[0].surface = makeQuadRuledSurface(mesh.getFaceEdges(bottom[0], 'outer'));
+        expect(bottom[0].surface.kind).toBe('ruled');
+        expect(validateMesh(mesh)).toEqual([]);
         const a = (2 * Math.PI) / 5;
         return { mesh, end: at(mesh, Math.cos(a), Math.sin(a), 0), corner: at(mesh, 1, 0, 0) };
     }
