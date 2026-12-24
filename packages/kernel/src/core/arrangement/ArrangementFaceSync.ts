@@ -686,8 +686,9 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
     }
     // A segment between two points of a flat face's boundary that lies in
     // the face is a chord of it: the kernel splits the face, where a
-    // plane's sync would wind a face over part of it against it.
-    if (chordOfFlatFace(mesh, v1, v2)) return null;
+    // plane's sync would wind a face over part of it against it. The
+    // last try (`besideLids`) asks the plane after all.
+    if (voidForeignCells !== 'besideLids' && chordOfFlatFace(mesh, v1, v2)) return null;
     const tol = planeTolerance(mesh, [v1.position, v2.position]);
     const frames = wirePlaneCandidates(mesh, v1, v2, tol);
     if (Math.abs(v1.position.z) <= tol && Math.abs(v2.position.z) <= tol) frames.push(SKETCH_FRAME);
