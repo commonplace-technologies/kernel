@@ -432,6 +432,26 @@ function selfLoopInsideHalf(he: HalfEdge): HalfEdge {
     return isHole(he) ? twin : he;
 }
 
+/** The straight wires that lie along one straight edge of the cluster, ends and all, without being it. */
+function wiresOverClusterEdges(wires: readonly HalfEdge[], cluster: FaceCluster, tol: number): Set<HalfEdge> {
+    const out = new Set<HalfEdge>();
+    const lines = cluster.edges.filter(({ he }) => he.curve.type === 'line' && he.twin);
+    for (const w of wires) {
+        if (w.curve.type !== 'line' || !w.twin) continue;
+        const ends = [w.twin.vertex.position, w.vertex.position];
+        if (ends[0].distanceTo(ends[1]) <= tol) continue;
+        if (lines.some(({ he }) => ends.every((p) => nearSegment(p, he.twin!.vertex.position, he.vertex.position, tol)))) out.add(w);
+    }
+    return out;
+}
+
+function nearSegment(p: Vector3, a: Vector3, b: Vector3, tol: number): boolean {
+    const d = b.clone().sub(a);
+    const len2 = d.lengthSq();
+    const t = len2 > 0 ? Math.min(1, Math.max(0, p.clone().sub(a).dot(d) / len2)) : 0;
+    return a.clone().addScaledVector(d, t).distanceTo(p) <= tol;
+}
+
 /**
  * Adopt a coplanar face cluster: rebuild the arrangement from the
  * cluster's plane edges plus any void-resident wires (1:1 wireframe
@@ -479,6 +499,11 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
     const voidWires = collectVoidRegionWires(mesh, cluster);
     const voidIds = new Set(voidWires.map((h) => h.id));
     for (const he of collectFaceRegionWires(mesh, cluster)) if (!voidIds.has(he.id)) voidWires.push(he);
+    // One lying over an edge of the cluster, from another vertex at the same
+    // point (the line where a sheet standing through the plane crosses it),
+    // divides nothing there: it is left out, and stays as it is.
+    const overEdges = wiresOverClusterEdges(voidWires, cluster, Math.max(planeTol, arr.weldTolerance()));
+    voidWires.splice(0, voidWires.length, ...voidWires.filter((h) => !overEdges.has(h)));
     const ingest: Array<{ he: HalfEdge; kind: 'interior' | 'constraint' }> = [
         ...cluster.edges,
         ...voidWires.map((he) => ({ he, kind: 'interior' as const })),
