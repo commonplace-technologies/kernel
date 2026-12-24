@@ -87,16 +87,17 @@ import { say, sentences } from '../messages/say';
  */
 export class HingeTurnRejection extends Error {
     /**
-     * Where the turn is refused for going too far: the furthest sweep, in
-     * radians, with the sign of the sweep asked for, that is made (the
-     * turn stops there). Unset for any other refusal.
+     * Where the turn is refused for going too far: the sweeps, in radians,
+     * with the sign of the sweep asked for, that the turn can stop at,
+     * nearest first. Each is made. A turn has one: the furthest sweep that
+     * is made. Unset for any other refusal.
      */
-    readonly limit?: number;
+    readonly stops?: readonly number[];
 
-    constructor(message: string, limit?: number) {
+    constructor(message: string, stops?: readonly number[]) {
         super(message);
         this.name = 'HingeTurnRejection';
-        this.limit = limit;
+        this.stops = stops;
     }
 }
 
@@ -147,7 +148,7 @@ const HALF_TURN = 'a face of a solid turns up to 180° round that edge: further,
 const STOP_SHORT = 2 * TOLERANCES.tangentParallelism;
 
 /** A refusal for going too far, and the furthest sweep that would be made. */
-type TooFar = { why: string; limit: number };
+type TooFar = { why: string; stop: number };
 
 const TOO_FAR = 'a face turned into its solid stays inside it: this turn would come out through another of its faces.';
 
@@ -192,7 +193,7 @@ function inwardRefusal(
     if (!closedShell(mesh, face) || !drill) return 'a face of a solid turns outward, away from the solid; push it in to cut into it.';
     if (drill === 'loading') return sentences(say('loading#rail-sweep'));
     if (face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol) && sweep > Math.PI + TOLERANCES.tangentParallelism) {
-        return { why: HALF_TURN, limit: Math.PI };
+        return { why: HALF_TURN, stop: Math.PI };
     }
     return null;
 }
@@ -215,8 +216,8 @@ function pastHingeRefusal(
         // A solid's half turn builds: the part that rose comes down onto
         // the plane where the other part was, and the exact Boolean joins
         // it there. A sheet's would lie on itself, so it stops short.
-        const limit = landsByBoolean(mesh, face, carver) ? Math.PI : Math.PI - STOP_SHORT;
-        if (sweep > limit + TOLERANCES.tangentParallelism) return { why: HALF_TURN, limit };
+        const stop = landsByBoolean(mesh, face, carver) ? Math.PI : Math.PI - STOP_SHORT;
+        if (sweep > stop + TOLERANCES.tangentParallelism) return { why: HALF_TURN, stop };
     }
     // The parts are read on a copy.
     const copy = mesh.clone();
@@ -383,11 +384,11 @@ function hingeTurnCheck(
         if (back <= 0) back += 2 * Math.PI;
         // A solid's face turned onto the face beside it is joined there by
         // the exact Boolean; a sheet's would lie on it, so it stops short.
-        const limit = landsByBoolean(mesh, face, carver) ? back : back - STOP_SHORT;
-        if (sweep > limit + TOLERANCES.tangentParallelism) {
-            // The same sentence main returned in place, now with its limit.
+        const stop = landsByBoolean(mesh, face, carver) ? back : back - STOP_SHORT;
+        if (sweep > stop + TOLERANCES.tangentParallelism) {
+            // The same sentence main returned in place, now with its stop.
             const why = `a face of a solid turns up to ${Math.round((back * 180) / Math.PI)}° round that edge: further, it would turn back into the solid.`;
-            return { why, limit };
+            return { why, stop };
         }
     }
     return null;
@@ -634,7 +635,7 @@ export function turnSolidFaceOnEdge(
 ): Face[] {
     const check = hingeTurnCheck(mesh, face, axis, sweep, carver);
     if (typeof check === 'string') throw new HingeTurnRejection(check);
-    if (check) throw new HingeTurnRejection(check.why, check.limit);
+    if (check) throw new HingeTurnRejection(check.why, [check.stop]);
     const n = flatFaceNormal(mesh, face)!;
     const tol = relativeCoincidenceTolerance(scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position)));
     const crosses = !!face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol);
@@ -685,7 +686,7 @@ function turnParts(
     ];
     // A part turned into the solid stops where it would come out of it.
     const leaves = (angle: number) => parts.sinking.some((f) => leavesSolid(mesh, f, axis, angle, t, dir));
-    if (solid && leaves(sweep)) throw new HingeTurnRejection(TOO_FAR, furthestInside(leaves, sweep));
+    if (solid && leaves(sweep)) throw new HingeTurnRejection(TOO_FAR, [furthestInside(leaves, sweep)]);
     const ids = (fs: Face[]) => fs.filter((f) => !own.some((o) => o.id === f.id)).map((f) => f.id);
     const rising = ids(parts.rising), sinking = ids(parts.sinking);
     for (const id of rising) turnWhole(mesh, mesh.faces.get(id)!, axisEnds, axis, sweep, segments, false);

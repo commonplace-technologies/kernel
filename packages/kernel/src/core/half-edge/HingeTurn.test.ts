@@ -132,9 +132,9 @@ describe('a face reaching past its hinge edge\'s line', () => {
             turnSolidFaceOnEdge(mesh, ell, ends, { origin: a, direction: b.clone().sub(a) }, Math.PI * 1.1, 8);
             expect.unreachable();
         } catch (e) {
-            const limit = (e as HingeTurnRejection).limit!;
-            expect(limit).toBeLessThan(Math.PI);
-            expect(limit).toBeGreaterThan(Math.PI - 1e-5);
+            const stop = (e as HingeTurnRejection).stops![0];
+            expect(stop).toBeLessThan(Math.PI);
+            expect(stop).toBeGreaterThan(Math.PI - 1e-5);
         }
     });
 
@@ -194,7 +194,7 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
             turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, Math.PI * 1.1, 8, carver);
             expect.unreachable();
         } catch (e) {
-            expect((e as HingeTurnRejection).limit).toBe(Math.PI);
+            expect((e as HingeTurnRejection).stops).toEqual([Math.PI]);
         }
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
         turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, Math.PI, 8, carver);
@@ -346,16 +346,16 @@ describe('a face of a solid turned down into it (inward)', () => {
         expect((thrown as Error).message).toMatch(/come out through another of its faces/);
         expect(JSON.stringify(mesh.toJSON())).toBe(json);
         // The top's far edge, 2 from the hinge, reaches the bottom 1 below at 30°.
-        const limit = (thrown as HingeTurnRejection).limit!;
-        expect(limit).toBeLessThanOrEqual(Math.PI / 6);
-        expect(limit).toBeGreaterThan(Math.PI / 6 - 1e-5);
+        const stop = (thrown as HingeTurnRejection).stops![0];
+        expect(stop).toBeLessThanOrEqual(Math.PI / 6);
+        expect(stop).toBeGreaterThan(Math.PI / 6 - 1e-5);
         // Turned that far, it is made: the turned top meets the bottom along
         // its far edge, and the block in front of the swept arc stands apart
         // (solids touching along a line stay apart). The neck left between
         // them, under the turn's stop, is within the linear tolerance.
-        turnSolidFaceOnEdge(mesh, topOf1(mesh), ends, axis, limit, 8, carver);
+        turnSolidFaceOnEdge(mesh, topOf1(mesh), ends, axis, stop, 8, carver);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(computeSignedVolume(mesh)).toBeCloseTo(6 - limit * 2 * 3, 4);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(6 - stop * 2 * 3, 4);
     });
 
     it('without the exact Boolean it is refused as before; while it loads, it says so', () => {
@@ -450,7 +450,7 @@ describe('a face of a solid turned round its edge', () => {
             turnSolidFaceOnEdge(mesh, top, ENDS, OUT, back + 0.05, 12, carver);
             expect.unreachable();
         } catch (e) {
-            expect((e as HingeTurnRejection).limit).toBe(back);
+            expect((e as HingeTurnRejection).stops).toEqual([back]);
         }
         turnSolidFaceOnEdge(mesh, top, ENDS, OUT, back, 12, carver);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
