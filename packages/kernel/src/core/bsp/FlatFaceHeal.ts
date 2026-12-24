@@ -14,6 +14,8 @@ import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { isDetachedWire, removeFromRing } from '../half-edge/VertexRing';
 import { MergeController, type SourcePlane } from '../controller/MergeController';
 import { setOutgoing } from '../half-edge/LinkSplice';
+import { densifyLoop, newellNormal } from '../half-edge/ShortCurvedLoop';
+import type { Vector3 } from '../math/linear';
 import type { BooleanResult } from './MeshBoolean';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
@@ -80,8 +82,9 @@ export function healSeams(
         for (const f of [h.face, h.twin?.face]) {
             if (!f || byFace.has(f.id) || !flat(f)) continue;
             const corners = mesh.getFaceVertices(f);
-            const n = mesh.computePathNormal(corners);
-            if (!(n.lengthSq() > 0) || corners.length < 3) continue;
+            if (corners.length < 3) continue;
+            const n = outlineNormal(mesh, f, corners);
+            if (!(n.lengthSq() > 0)) continue;
             n.normalize();
             byFace.set(f.id, { normal: n, offset: n.dot(corners[0].position) });
         }
@@ -97,6 +100,18 @@ export function healSeams(
         if (rails && cur.length === loop.length && cur.every((h) => loop.includes(h))) f.surface = surface;
     }
     return before - mesh.faces.size;
+}
+
+/**
+ * The normal of flat face `f`: its corners', or where a side is curved the
+ * dense outline's. The corners of a segment cut off a disc or an ellipse
+ * whose straight side has a corner on it lie on one line, and their normal
+ * is rounding noise: a segment square to a wall was merged into the wall
+ * (DeepCAD 0069-00696927, cut by a cylinder with a slanted end).
+ */
+function outlineNormal(mesh: HalfEdgeMesh, f: Face, corners: Vertex[]): Vector3 {
+    const outline = mesh.getFaceHalfEdges(f, 'outer');
+    return outline.some((h) => h.curve.type !== 'line') ? newellNormal(densifyLoop(outline)) : mesh.computePathNormal(corners);
 }
 
 /**

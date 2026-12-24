@@ -205,10 +205,11 @@ describe('ADR-026 §G slice 4 — a push past where the outline keeps its shape'
         if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
         expectSwept(f, 1.25, r);
         // The exact engine's union (no BSP fallback since 2026-12-18) keeps
-        // the sweep's caps as their own faces beside the solid's: 10 faces,
-        // where the BSP engine's re-fit merged them into 7. The volume is
-        // the direct op's.
-        expect(r.mesh.faces.size).toBe(10);
+        // the sweep's foot cap as its own faces beside the solid's: 9 faces,
+        // where the BSP engine's re-fit merged them into 7. The top is one
+        // face: its two pieces are read off their curved outlines. The
+        // volume is the direct op's.
+        expect(r.mesh.faces.size).toBe(9);
         const direct = new HalfEdgeMesh();
         direct.fromJSON(f.mesh.toJSON());
         trimmedRailImplOrNull()!.offset.offset(direct, direct.faces.get(f.wall.id)!, 1.25);

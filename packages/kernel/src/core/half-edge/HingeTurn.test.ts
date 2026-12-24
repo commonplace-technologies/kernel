@@ -7,6 +7,7 @@ import { Box3, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell, addCurvedPolygonPrismShell, addPolygonPrismShell } from './CuboidBuilder';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
+import { findSolidShells } from './DisjointShells';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { faceHasNeighbor, HingeTurnRejection, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
 import { FRAMES, P, Z, type Frame } from './PlaneResolve.testutil';
@@ -333,29 +334,19 @@ describe('a face of a solid turned down into it (inward)', () => {
         expect(turned).toHaveLength(1);
     });
 
-    it('a turn that would come out through the bottom stops at the bottom: refused with how far it goes; the model is unchanged', () => {
+    it('a turn that comes out through the bottom cuts through: what the top sweeps is removed, as a push past a back removes it', () => {
         const { mesh, top, ends, axis } = block(1);
-        const json = JSON.stringify(mesh.toJSON());
-        let thrown: unknown;
-        try {
-            turnSolidFaceOnEdge(mesh, top, ends, axis, Math.PI / 3, 8, carver);
-        } catch (e) {
-            thrown = e;
-        }
-        expect(thrown).toBeInstanceOf(HingeTurnRejection);
-        expect((thrown as Error).message).toMatch(/come out through another of its faces/);
-        expect(JSON.stringify(mesh.toJSON())).toBe(json);
-        // The top's far edge, 2 from the hinge, reaches the bottom 1 below at 30°.
-        const stop = (thrown as HingeTurnRejection).stops![0];
-        expect(stop).toBeLessThanOrEqual(Math.PI / 6);
-        expect(stop).toBeGreaterThan(Math.PI / 6 - 1e-5);
-        // Turned that far, it is made: the turned top meets the bottom along
-        // its far edge, and the block in front of the swept arc stands apart
-        // (solids touching along a line stay apart). The neck left between
-        // them, under the turn's stop, is within the linear tolerance.
-        turnSolidFaceOnEdge(mesh, topOf1(mesh), ends, axis, stop, 8, carver);
+        const sweep = Math.PI / 3;
+        turnSolidFaceOnEdge(mesh, top, ends, axis, sweep, 8, carver);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(computeSignedVolume(mesh)).toBeCloseTo(6 - stop * 2 * 3, 4);
+        // Across the block (y, z), the top's sweep is a sector of radius 2
+        // about the hinge, 60° wide: to 30° it is the circle's sector, past
+        // it the bottom 1 below cuts it to a triangle. What is left is the
+        // wedge under the hinge, above the turned top, and the curved sliver
+        // past the arc in the front corner, standing apart: two solids. The
+        // sector is 4·(π/6)/2 = π/3, the triangle ½(cot 30° − cot 60°) = 1/√3.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(6 - 3 * (Math.PI / 3 + 1 / Math.sqrt(3)), 2);
+        expect(findSolidShells(mesh).solids).toHaveLength(2);
     });
 
     it('without the exact Boolean it is refused as before; while it loads, it says so', () => {

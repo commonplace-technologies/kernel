@@ -73,7 +73,7 @@ import type { CarverOrLoading, ExactCarver } from './ExactCarve';
 import { solidShellsKeepingIds } from './DisjointShells';
 import { withCurveGridsInPlace } from './CurveGridShare';
 import {
-    type Axis, closedShell, cutAlongHinge, hingeSide, lineStretches, leavesSolid, loopOf, loopSamples, offAxis, reachesPastHinge,
+    type Axis, closedShell, cutAlongHinge, hingeSide, lineStretches, loopOf, loopSamples, offAxis, reachesPastHinge,
 } from './HingeLine';
 import { setEdgeCurve } from './RadialRingCore';
 import { edgeCurveFromJSON, edgeCurveToJSON } from './EdgeCurve';
@@ -140,7 +140,6 @@ function centroid(mesh: HalfEdgeMesh, face: Face): Vector3 {
 
 const ONE_SIDE = 'a face turns round one of its edges only when all of it lies on one side of that edge\'s line.';
 
-/** A face turned down into its solid whose wedge would come out of it ({@link turnParts}). */
 /** A face reaching past its hinge line turned a half turn or more. */
 const HALF_TURN = 'a face of a solid turns up to 180° round that edge: further, it would turn back into the solid.';
 
@@ -150,41 +149,11 @@ const STOP_SHORT = 2 * TOLERANCES.tangentParallelism;
 /** A refusal for going too far, and the furthest sweep that would be made. */
 type TooFar = { why: string; stop: number };
 
-const TOO_FAR = 'a face turned into its solid stays inside it: this turn would come out through another of its faces.';
-
-/** Steps a turn is first read in, before the step where it goes too far is halved down. */
-const LIMIT_STEPS = 32;
-
-/**
- * The furthest sweep, short of `sweep`, at which `leaves` is false: read
- * in steps from no turn, the step where it first comes true halved down
- * (bisection) to within {@link STOP_SHORT}, the last sweep found false.
- */
-function furthestInside(leaves: (angle: number) => boolean, sweep: number): number {
-    let lo = 0;
-    let hi = sweep;
-    for (let k = 1; k <= LIMIT_STEPS; k++) {
-        const angle = (sweep * k) / LIMIT_STEPS;
-        if (leaves(angle)) {
-            hi = angle;
-            break;
-        }
-        lo = angle;
-    }
-    while (hi - lo > STOP_SHORT) {
-        const mid = (lo + hi) / 2;
-        if (leaves(mid)) hi = mid;
-        else lo = mid;
-    }
-    return lo;
-}
-
 /**
  * Why `face` may not turn into its own side (inward), or null. A face of
  * a solid turned into it cuts away the wedge it sweeps, by the exact
  * Boolean (`carver`); without it, and on a sheet, which has no inside,
- * it is refused. A turn whose wedge would come out of the solid is
- * refused when it is made ({@link turnSolidFaceOnEdge}).
+ * it is refused. A wedge that comes out of the solid cuts through it.
  */
 function inwardRefusal(
     mesh: HalfEdgeMesh, face: Face, axis: Axis, n: Vector3, sweep: number, tol: number, carver?: () => CarverOrLoading,
@@ -684,9 +653,9 @@ function turnParts(
         ...parts.rising.filter((f) => !once(f) || (solid && (crosses || sweep > Math.PI))).map((f) => ({ id: f.id, wedge: partWedge(mesh, f, axisEnds, axis, sweep, segments, drill), inward: false })),
         ...parts.sinking.filter((f) => solid || !once(f)).map((f) => ({ id: f.id, wedge: partWedge(mesh, f, axisEnds, axis, sweep, segments, drill), inward: true })),
     ];
-    // A part turned into the solid stops where it would come out of it.
-    const leaves = (angle: number) => parts.sinking.some((f) => leavesSolid(mesh, f, axis, angle, t, dir));
-    if (solid && leaves(sweep)) throw new HingeTurnRejection(TOO_FAR, [furthestInside(leaves, sweep)]);
+    // A part turned into the solid that comes out of it through another of
+    // its faces cuts through: what its wedge sweeps is removed, as a push
+    // past a back removes what it sweeps (decision 2026-12-24).
     const ids = (fs: Face[]) => fs.filter((f) => !own.some((o) => o.id === f.id)).map((f) => f.id);
     const rising = ids(parts.rising), sinking = ids(parts.sinking);
     for (const id of rising) turnWhole(mesh, mesh.faces.get(id)!, axisEnds, axis, sweep, segments, false);

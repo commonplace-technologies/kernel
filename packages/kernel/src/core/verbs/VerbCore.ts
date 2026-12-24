@@ -198,8 +198,8 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
      * with exactly a stop builds; one short of the first builds as it
      * always has; one between two stops, or past the last, is refused. A
      * host stops a drag at each stop, and a typed number at the nearest
-     * stop short of it (decisions 2026-12-23 and 2026-12-24: a push past
-     * the back stops at the back; on a stepped part each back is a stop).
+     * stop short of it (a push past the back of a whole lone part stops at
+     * its back; a round wall pushed past its axis stops at the axis).
      */
     readonly stops?: readonly number[];
     /**

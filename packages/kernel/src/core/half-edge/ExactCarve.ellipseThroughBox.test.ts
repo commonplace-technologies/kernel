@@ -41,7 +41,7 @@ const disc = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()].find((f) => 
 const AXES: [string, [number, number, number]][] = [['along x', [A, 0, 0]], ['at 30°', [A * Math.cos(Math.PI / 6), A * Math.sin(Math.PI / 6), 0]]];
 
 describe('an ellipse pushed through a box: an exact elliptic hole', () => {
-    for (const distance of [-THICK]) {
+    for (const distance of [-THICK, -2.5]) {
         it.each(AXES)(`pushed ${-distance} (axis %s): two whole ellipses and one wall, the exact volume, one undo step`, async (_, axis) => {
             const { ctx, mesh, top } = box();
             expect((await drawEllipse(ctx, { center: [5, 5, THICK], axis, secondRadius: B, hostFaceId: top.id })).error).toBeUndefined();
@@ -66,13 +66,4 @@ describe('an ellipse pushed through a box: an exact elliptic hole', () => {
             expect(JSON.stringify(mesh.toJSON())).toBe(before);
         }, T);
     }
-
-    it('pushed 2.5, past the bottom: refused too far, the model unchanged (decision 2026-12-23)', async () => {
-        const { ctx, mesh, top } = box();
-        expect((await drawEllipse(ctx, { center: [5, 5, THICK], axis: AXES[0][1], secondRadius: B, hostFaceId: top.id })).error).toBeUndefined();
-        const before = JSON.stringify(mesh.toJSON());
-        const r = await pushFaceVerb(ctx, { faceId: disc(mesh).id, distance: -2.5 });
-        expect(r.error?.code ?? 'ok').toBe('too-far');
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
-    }, T);
 });

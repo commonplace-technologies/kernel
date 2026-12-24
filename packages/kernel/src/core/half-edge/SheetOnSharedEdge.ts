@@ -470,7 +470,12 @@ export function healPassThrough(mesh: HalfEdgeMesh, v: Vertex): boolean {
     const faces = [a.face, a.twin.face].filter((f): f is Face => !!f);
     if (!mesh.killVertex(v)) return false;
     for (const f of faces) {
-        if (mesh.faces.has(f.id)) restoreSplitDowngrade(f, mesh.getFaceHalfEdges(f));
+        if (!mesh.faces.has(f.id)) continue;
+        const loop = mesh.getFaceHalfEdges(f);
+        if (restoreSplitDowngrade(f, loop)) continue;
+        // (A triangle with the point on one side has four edges and was
+        // described as a quad: it is a flat triangle again.)
+        if (loop.length < 4 && f.surface.kind === 'ruled') f.surface = { kind: 'planar' };
     }
     return true;
 }

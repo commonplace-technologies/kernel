@@ -133,6 +133,8 @@ export interface Adoption {
     planeFaceIds: Set<string>;
     /** before-cell content id → matched mesh face (identity carrier). */
     cellFace: Map<string, Face | null>;
+    /** Cells inside a face that another cell has (`cellFace`): parts of it that loose lines close, not divided yet. */
+    undivided?: ReadonlyMap<string, Face>;
     /**
      * Cluster mode (ADR-080 Phase 2, second slice): before-cell content
      * ids classified as VOID cells — bounded arrangement cells with no
@@ -656,6 +658,7 @@ function reconcile(
 
     const survivedFace = keptFaces(ctx.beforeStructure, ctx.cellFace, after, diff, ctx.keepLargestPiece ? plan.voidAfter : null, ctx.keepPiece?.(after));
 
+    const sources = ctx.undivided ? new Map([...ctx.cellFace, ...ctx.undivided]) : ctx.cellFace;
     const assignments: Array<{ rec: (typeof after.cells)[number]; face: Face; isNew: boolean }> = [];
     const keptFaceIds = new Set<string>();
     for (const rec of after.cells) {
@@ -667,7 +670,7 @@ function reconcile(
         // uncapped.
         if (plan.voidAfter.has(rec.cell.id)) continue;
         const existing = survivedFace.get(rec.cell.id) ?? joinedFace(ctx.beforeStructure, ctx.cellFace, rec.cell, diff);
-        const source = existing === null ? splitSourceFace(ctx.beforeStructure, ctx.cellFace, rec.cell) : null;
+        const source = existing === null ? splitSourceFace(ctx.beforeStructure, sources, rec.cell) : null;
         const face: Face = existing ?? newFace({
             id: newEntityId(),
             outerLoop: null,
@@ -683,7 +686,7 @@ function reconcile(
         assignments.push({ rec, face, isNew: existing === null });
     }
 
-    noteArrangementLineage(ctx.beforeStructure, ctx.cellFace, assignments, [...ctx.planeFaceIds].filter((fid) => !keptFaceIds.has(fid) && mesh.faces.has(fid)));
+    noteArrangementLineage(ctx.beforeStructure, sources, assignments, [...ctx.planeFaceIds].filter((fid) => !keptFaceIds.has(fid) && mesh.faces.has(fid)));
     for (const fid of ctx.planeFaceIds) {
         if (keptFaceIds.has(fid) || !mesh.faces.has(fid)) continue;
         mesh.spatialIndex.remove(fid);
