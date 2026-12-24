@@ -674,17 +674,25 @@ function planMixedRing(
                     gap = openings[0];
                 } else {
                     const hits: number[] = [];
+                    // A sheet standing on a plane edge's line touches the
+                    // plane only here: either opening beside the edge takes it.
+                    const beside: number[] = [];
+                    const sheet = b.some((h) => h.face || h.twin!.face);
                     for (const k of openings) {
                         const last = angleOf(iRing[k]);
                         const next = angleOf(iRing[(k + 1) % iRing.length]);
                         if (last === null || next === null) return null;
                         const span = iRing.length === 1 ? 2 * Math.PI : cw(last, next);
                         const t = cw(last, theta);
-                        if (t <= PARAM_RESOLUTION || Math.abs(t - span) <= PARAM_RESOLUTION) return null; // on a plane edge
-                        if (t < span) hits.push(k);
+                        if (t <= PARAM_RESOLUTION || Math.abs(t - span) <= PARAM_RESOLUTION) {
+                            if (!sheet) return null; // a wire on a plane edge
+                            beside.push(k);
+                        } else if (t < span) {
+                            hits.push(k);
+                        }
                     }
-                    if (hits.length !== 1) return null;
-                    gap = hits[0];
+                    if (hits.length !== 1 && beside.length === 0) return null;
+                    gap = hits.length === 1 ? hits[0] : beside[0];
                 }
             }
         }

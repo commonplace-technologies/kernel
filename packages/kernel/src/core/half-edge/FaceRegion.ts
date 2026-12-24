@@ -687,7 +687,7 @@ export function rebuildFaceRegion(
     for (const o of touchedOutgoing) {
         if (threaded.has(o)) continue;
         const v = o.twin!.vertex;
-        for (const m of threadCornerOfFace(mesh, v, face, bound, o)) threaded.add(m);
+        for (const m of threadCornerOfFace(mesh, v, face, bound, o).ring) threaded.add(m);
     }
 
     // 6. The loops: `.next` cycles of the face's half-edges now.

@@ -21,51 +21,88 @@ import { collectVertexRing, isDetachedWire, threadVertexFromRing, writeFanOrder 
  * Write the threading through `v` from the ring `from` is on, after giving a
  * vertex of its own to each sheet that stands between two edges of a loop of
  * `face` there. A sheet that shares an edge or a face with what stays keeps
- * its place. The ring's half-edges as they were are returned.
+ * its place. The ring's half-edges as they were are returned, and `rejoin`,
+ * which puts them back on `v` in that order.
  * @internal
  */
-export function threadCornerOfFace(mesh: HalfEdgeMesh, v: Vertex, face: Face, bound: number, from: HalfEdge): HalfEdge[] {
+export function threadCornerOfFace(
+    mesh: HalfEdgeMesh, v: Vertex, face: Face, bound: number, from: HalfEdge,
+): { ring: HalfEdge[]; rejoin: () => void } {
     const site = 'threadCornerOfFace';
     const whole = collectVertexRing(v, bound, site, from);
+    const was = v.halfEdge;
+    const corners: Vertex[] = [];
     let ring = whole;
-    for (const into of whole) {
-        if (into.twin!.face !== face || !ring.includes(into)) continue;
-        const between = standingBetween(ring, into, face);
-        if (between.length === 0) continue;
-        const parted = new Set(between);
-        if (between.some((x) => halfEdgesOfEdge(x).some((y) => !parted.has(y.twin!.vertex === v ? y : y.twin!)))) continue;
+    for (const sheet of touchingSheets(whole, face)) {
+        if (!sheet.some((x) => standsBetween(ring, x, face))) continue;
+        const parted = new Set(sheet);
+        if (sheet.some((x) => halfEdgesOfEdge(x).some((y) => !parted.has(y.twin!.vertex === v ? y : y.twin!)))) continue;
         ring = ring.filter((x) => !parted.has(x));
+        // Another opening of the corner takes the sheet, if there is one.
+        const gap = ring.findIndex((x) => !isDetachedWire(x) && x.twin!.face === null);
+        if (gap >= 0) {
+            ring.splice(gap + 1, 0, ...sheet);
+            writeRing(ring);
+            continue;
+        }
         const w = mesh.addVertex(v.position);
+        corners.push(w);
         if (v.tol !== undefined) w.tol = v.tol;
-        for (const x of between) retargetEnd(x.twin!, w);
-        writeRing(between);
+        for (const x of sheet) retargetEnd(x.twin!, w);
+        writeRing(sheet);
         writeRing(ring);
-        setOutgoing(w, between[0]);
+        setOutgoing(w, sheet[0]);
         if (v.halfEdge && parted.has(v.halfEdge)) setOutgoing(v, ring[0]);
     }
     threadVertexFromRing(v, bound, site, ring.includes(from) ? from : ring[0]);
-    return whole;
+    const rejoin = (): void => {
+        if (ring === whole) {
+            threadVertexFromRing(v, bound, site, from);
+            return;
+        }
+        for (const x of whole) retargetEnd(x.twin!, v);
+        writeRing(whole);
+        setOutgoing(v, was);
+        for (const w of corners) {
+            setOutgoing(w, null);
+            mesh.spatialIndex.remove(w.id);
+            mesh.vertices.delete(w.id);
+        }
+    };
+    return { ring: whole, rejoin };
 }
 
 /**
- * The half-edges of `ring` from the first to the last with a face beside
- * them, between `into` (the loop of `face` arrives along it) and the edge
- * the loop leaves along. Empty when there are none, or when a face passes
- * from one of them to the rest of the ring.
+ * The edges of `ring` with a face beside them, grouped by the faces that
+ * pass from one to the next at the vertex, without the group `face` is in.
+ * Each group is in ring order. The sheets can cross at the vertex, so the
+ * edges of one need not be neighbors in the ring.
  */
-function standingBetween(ring: readonly HalfEdge[], into: HalfEdge, face: Face): HalfEdge[] {
-    const at = ring.indexOf(into);
-    const between: HalfEdge[] = [];
-    for (let k = 1; k < ring.length; k++) {
-        const x = ring[(at + k) % ring.length];
-        if (x.face === face) break;
-        between.push(x);
+function touchingSheets(ring: readonly HalfEdge[], face: Face): HalfEdge[][] {
+    const edges = ring.filter((x) => !isDetachedWire(x));
+    const group = new Map<HalfEdge, number>(edges.map((x, i) => [x, x.face === face || x.twin!.face === face ? -1 : i]));
+    for (const x of edges) {
+        // (`face`'s own loop is not threaded here yet.)
+        const next = x.twin!.face && x.twin!.face !== face ? x.twin!.next : null;
+        const a = group.get(x)!, b = next ? group.get(next) : undefined;
+        if (b === undefined || a === b) continue;
+        const to = Math.min(a, b), was = Math.max(a, b);
+        for (const [y, g] of group) if (g === was) group.set(y, to);
     }
-    while (between.length > 0 && isDetachedWire(between[0])) between.shift();
-    while (between.length > 0 && isDetachedWire(between[between.length - 1])) between.pop();
-    const edges = between.filter((x) => !isDetachedWire(x));
-    const closed = edges.every((x, i) => x.twin!.face === edges[(i + 1) % edges.length].face);
-    return closed ? between : [];
+    const out = new Map<number, HalfEdge[]>();
+    for (const [x, g] of group) if (g >= 0) out.set(g, [...(out.get(g) ?? []), x]);
+    return [...out.values()];
+}
+
+/** Whether a loop of `face` arrives, at the last of its edges before `x` in `ring`, and has not left again. */
+function standsBetween(ring: readonly HalfEdge[], x: HalfEdge, face: Face): boolean {
+    const at = ring.indexOf(x);
+    for (let k = 1; k < ring.length; k++) {
+        const y = ring[(at - k + ring.length) % ring.length];
+        if (y.twin!.face === face) return true;
+        if (y.face === face) return false;
+    }
+    return false;
 }
 
 /** Write `ring` (outgoing half-edges in ring order) as one ring cycle, and the threading from it. */
