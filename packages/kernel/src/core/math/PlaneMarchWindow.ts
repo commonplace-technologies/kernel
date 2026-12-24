@@ -77,3 +77,23 @@ export function withMarchWindows<T>(fn: () => T): T {
         windowing--;
     }
 }
+
+/**
+ * Cells per side of one piece of a surface of many pieces that the finest
+ * march reaches before it stops trying to certify: at 128 per side a thread
+ * face of 470 pieces gets under 6 cells a piece, and its sections' branches
+ * join (ABC 00062180's box subtract).
+ */
+const MARCH_CELLS_PER_PIECE = 16;
+
+/**
+ * The marching resolutions for `surf`: `base`, doubled on until a piece of
+ * it gets {@link MARCH_CELLS_PER_PIECE} cells a side.
+ * @internal
+ */
+export function marchLevels(surf: SurfaceEval, base: readonly number[]): number[] {
+    const levels = [...base];
+    const want = MARCH_CELLS_PER_PIECE * Math.sqrt(surf.nodes().length);
+    while (levels[levels.length - 1] < want) levels.push(2 * levels[levels.length - 1]);
+    return levels;
+}

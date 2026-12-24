@@ -79,7 +79,10 @@ function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: 
     // Counter-clockwise about the conic's z from the curve's first end to its last.
     const [from, to] = sameSense ? [ta, tb] : [tb, ta];
     let span = ((to - from) % TWO_PI + TWO_PI) % TWO_PI;
-    if (whole || span * Math.max(ra, rb) <= tol) span = TWO_PI;
+    // Two vertices nearer than the file's uncertainty are still two: the run between them is the hair the file draws
+    // (ABC 00069183: 1.9e-8 m of a circle of radius 7.6 mm), unless rounding alone parts them: by angle and by length,
+    // as a hair of a large circle turns less than any angle worth telling (ABC 0007 00072932: 2.8e-6 m at radius 3.1 m).
+    if (whole || (span <= ANGULAR_RESOLUTION && span * Math.max(ra, rb) <= tol)) span = TWO_PI;
     if (!whole && span >= TWO_PI) throw new StepUnsupported(type, sentences(say('step-why.edge-whose-ends-meet-but')));
     let nurbs = conicArc(f, ra, rb, from, span);
     if (!sameSense) nurbs = reverseCurve(nurbs);

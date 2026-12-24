@@ -62,6 +62,11 @@ export function planEntangledSync(
     const tol = Math.max(ctx.planeTol, ctx.arr.weldTolerance());
     const liveFrags = ctx.arr.allFragments();
     const frags = new Map(liveFrags.map((f) => [f.id, f]));
+    // An edge that a face off the plane uses too (a wall standing on it,
+    // ADR-110) is not cut here: a plane edge cut is made again, and the
+    // wall would lose its use of it. The draw goes through a split of
+    // every use of it instead (`edgeCrossingSegment`).
+    for (const [fid, he] of ctx.fragToHe) if (!frags.has(fid) && halfEdgesOfEdge(he).length > 2) return null;
     // A constraint the draw crosses is split, the face off the plane with
     // it (`applyConstraintSplit`, when the plan runs). Until then each
     // child stands in for its piece of the parent: its half running the
@@ -161,14 +166,15 @@ function planEntangledSyncOn(
         // it closes is joined to the edge as a sheet. Not beside a
         // provisional lid (`Face.lid`, the eaves of a hip roof drawn
         // before its walls) where a new cell lies: the lid is taken out
-        // for the wall first (`routeAfterReorienting`).
+        // for the wall first (`routeAfterReorienting`), and this is let
+        // through only where that does not take the draw (`besideLids`).
         if (fwdForeign && ctx.foreignHalfIds.has(he.twin!.id)) {
             const besideNew = [true, false].some((fwd) => {
                 const cy = dartCycle.get(dartKeyOf(fid, fwd));
                 const cell = cy === undefined ? undefined : cellOfCycle.get(cy);
                 return cell !== undefined && diff.created.some((c) => c.id === cell);
             });
-            if ((he.face!.lid || he.twin!.face!.lid) && besideNew) return null;
+            if (ctx.voidForeignCells !== 'besideLids' && (he.face!.lid || he.twin!.face!.lid) && besideNew) return null;
             for (const fwd of [true, false]) {
                 const cy = dartCycle.get(dartKeyOf(fid, fwd));
                 const cell = cy === undefined ? undefined : cellOfCycle.get(cy);
@@ -373,8 +379,9 @@ function planeRing(after: ArrangementStructure, vid: number): DartRec[] | null {
  * joins it, or the one it points into (its constraint's direction, or its
  * edges' directions projected). Declines (`null`) on anything it cannot
  * decide: no opening, a closed fan off the plane, two free blocks in one
- * opening, a direction on a plane edge, more than one fan at the vertex,
- * an edge with more than one use.
+ * opening, a direction on a plane edge. The ring is one fan's: another fan
+ * at the vertex, joined through an edge with more uses (a wall's corner,
+ * ADR-110 D4), keeps its own.
  */
 function planMixedRing(
     ctx: Adoption,
@@ -439,7 +446,6 @@ function planMixedRing(
         const f = ctx.heToFrag.get(h.id);
         return f === undefined || hanging(f);
     });
-    if (offPlane.some((h) => halfEdgesOfEdge(h).length > 2)) return null;
     const joined = (x: HalfEdge, y: HalfEdge) => y.face !== null && x.twin!.next === y;
     if (offPlane.length === 0) {
         // Every edge at `w` lies in the plane, but a face off the plane may
@@ -569,7 +575,7 @@ function planMixedRing(
         if (cornered && faced.some((f) => f)) {
             iRing.forEach((d, k) => { if (faced[k]) cornered.add(stepCycle.get(dartKeyOf(d.frag, d.forward))!); });
         }
-        return closedFanRing(w, frame, iRing, faced, ring, offPlane, angleOf);
+        return closedFanRing(ctx, w, frame, iRing, faced, ring, offPlane, angleOf);
     }
     const cw = (from: number, to: number) => {
         const t = (from - to) % (2 * Math.PI);
@@ -853,19 +859,40 @@ function loopNormal(h: HalfEdge): Vector3 | null {
 }
 
 /**
+ * Whether `d` may lie in the face off the plane it runs along (`m` the
+ * face's normal): a wire already there, or a new line that meets nothing
+ * else in the face at its far end, so that it closes no loop there.
+ */
+function isWireInFace(ctx: Adoption, d: DartRec, m: Vector3): boolean {
+    const old = ctx.fragToHe.get(d.frag);
+    if (old) return old.face === null && old.twin!.face === null;
+    const far = ctx.vidToVertex.get(d.to);
+    if (!far?.halfEdge) return true;
+    let ring: HalfEdge[];
+    try {
+        ring = collectVertexRing(far, 4 * ctx.arr.fragmentCount + 4096, 'arrangementFaceSync/wire-in-face');
+    } catch {
+        return false;
+    }
+    return ring.every((h) => Math.abs(m.dot(h.vertex.position.clone().sub(far.position).normalize())) > FAN_DIRECTION_IN_PLANE);
+}
+
+/**
  * The ring at `w` where the fan off the plane is closed (a solid's corner,
  * every face around it off the plane): the plane's members there must all
  * be wires, since a face of the plane with a corner at `w` would be a
  * second fan at the vertex (ADR-034 property 4). They go in one block;
  * once they are detached the vertex sort places them in the fan, as on
  * the legacy route. `null` when a member has a face corner at `w`, is
- * curved, or lies in a sector's face: in its plane and inside its corner,
- * or in its plane at a corner that is not convex. A member in the plane of
+ * curved, or divides a sector's face: in its plane and inside its corner,
+ * or in its plane at a corner that is not convex, and not a wire in it
+ * (`isWireInFace`: a fin's top edge run from a box's corner into its top). A member in the plane of
  * a face but outside its convex corner (a sheet hinged on a box's edge,
  * its top edge running out past the box's corner in the plane of the
  * top) lies in no face.
  */
 function closedFanRing(
+    ctx: Adoption,
     w: Vertex,
     frame: PlaneFrame,
     iRing: readonly DartRec[],
@@ -892,11 +919,11 @@ function closedFanRing(
         m.normalize();
         const normal = b.face.outerLoop ? loopNormal(b.face.outerLoop) : null; // the face's own sense, not a hole's
         const convex = normal !== null && m.dot(normal) < 0;
-        for (const t of dirs) {
+        for (const [k, t] of dirs.entries()) {
             // Angular: a tilted frame at building scale leaves ~1e-9 of noise.
             if (Math.abs(m.dot(t)) > FAN_DIRECTION_IN_PLANE) continue;
             const inside = a.clone().cross(t).dot(m) >= 0 && t.clone().cross(out(b)).dot(m) >= 0;
-            if (!convex || inside) return null;
+            if ((!convex || inside) && !isWireInFace(ctx, iRing[k], m)) return null;
         }
     }
     return { vertex: w, order: [...iRing, ...offPlane], resort: true };

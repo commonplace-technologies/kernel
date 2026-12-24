@@ -80,6 +80,7 @@ import { validateMesh } from './MeshValidator';
 import { activeWeldTolerance } from './Cutter';
 import { snapCoincidentCylinders } from './CoincidentCylinderSnap';
 import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
+import { freeformPairsFirst } from './ImprintPairOrder';
 import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -94,6 +95,7 @@ import {
     interiorSamplePoint, shellBoundaryTest, shellClassifier, type SolidClassification, type SolidSide,
 } from './ExactSolidClassify';
 import { faceModel } from '../math/CurveSurfaceIntersection';
+import { isFlatFace } from './FlatFace';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { faceFaceCurves } from '../math/FaceIntersection';
 import { holdingFaceModels } from '../math/FaceModelHold';
@@ -459,6 +461,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const inFaces = new Map<Face, InFace>();
     const inFaceOf = (mesh: HalfEdgeMesh, face: Face): InFace => inFaces.get(face) ?? inFaces.set(face, preparedContainmentOnSurface(mesh, face)).get(face)!;
     const loopBoxes: LoopBoxes = new Map();
+    const laid: Parameters<typeof push>[][] = [];
     const push = (m: Map<Face, ImprintCurve[]>, f: Face, cs: readonly ImprintCurve[]): void => {
         if (cs.length === 0) return;
         const list = m.get(f);
@@ -470,103 +473,101 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const refused = holdingFaceModels((): SolidImprintResult | null => {
         // The pairs whose boxes overlap, in the all-pairs order (a sweep, not every pair).
         const near = overlappingBoxPairs(facesA.map((f) => boxes.get(f)!), facesB.map((f) => boxes.get(f)!), tol);
-        for (let i = 0; i < facesA.length; i++) {
-            const fa = facesA[i];
-            stats.pruned += facesB.length - near[i].length;
-            for (const j of near[i]) {
-                const fb = facesB[j];
-                stats.pairs++;
-                let r = faceFaceCurves(fa, fb, { faces: merged, overlap: 'exists' }), inBand = false;
-                // Two faces the solve read apart, on one surface in the imprint's band: flat, or curved (kept for its overlap only).
-                // Two faces the solve read as touching only along tangent curves are re-solved in their
-                // band too, and read as overlapping where that finds the overlap (ABC 00073076:
-                // a cutter's cap a few ulps off the plate's top, met along its rim arcs).
-                const tangentOnly = r.kind === 'intersection' && r.curves.length > 0 && r.curves.every((c) => c.tangent);
-                if (r.kind === 'intersection' && (r.curves.length === 0 || tangentOnly) && !r.overlap) {
-                    const band = coplanar(fa, fb), curved = band === null ? cosurface(fa, fb) : null;
-                    if (band !== null) {
-                        const w = faceFaceCurves(fa, fb, { faces: merged, tol: band, overlap: 'exists' });
-                        if (!tangentOnly || (w.kind === 'intersection' && w.overlap)) r = w;
-                    }
-                    else if (curved !== null) {
-                        const w = faceFaceCurves(fa, fb, { faces: merged, tol: curved, overlap: 'exists' }), missed = missedOverlap(fa, fb, w);
-                        if (missed) return refuse('imprint-refused', missed);
-                        if (w.kind === 'intersection' && w.overlap) r = w;
-                    }
-                    else if (fanInPlane(fa, fb)) inBand = true; // a flat face and a rail pair in its plane: an overlap, not tangent rulings
+        // Freeform pairs first, their curves laid in the all-pairs order (`ImprintPairOrder`).
+        for (const [k, i, j] of freeformPairsFirst(near, facesA, facesB, stats)) {
+            const fa = facesA[i], fb = facesB[j], put = (...p: Parameters<typeof push>): number => (laid[k] ??= []).push(p);
+            stats.pairs++;
+            let r = faceFaceCurves(fa, fb, { faces: merged, overlap: 'exists' }), inBand = false;
+            // Two faces the solve read apart, on one surface in the imprint's band: flat, or curved (kept for its overlap only).
+            // Two faces the solve read as touching only along tangent curves are re-solved in their
+            // band too, and read as overlapping where that finds the overlap (ABC 00073076:
+            // a cutter's cap a few ulps off the plate's top, met along its rim arcs).
+            const tangentOnly = r.kind === 'intersection' && r.curves.length > 0 && r.curves.every((c) => c.tangent);
+            if (r.kind === 'intersection' && (r.curves.length === 0 || tangentOnly) && !r.overlap) {
+                const band = coplanar(fa, fb), curved = band === null ? cosurface(fa, fb) : null;
+                if (band !== null) {
+                    const w = faceFaceCurves(fa, fb, { faces: merged, tol: band, overlap: 'exists' });
+                    if (!tangentOnly || (w.kind === 'intersection' && w.overlap)) r = w;
                 }
-                if (r.kind === 'not-loaded') return refuse('not-loaded', sentences(say('not-loaded#face-face-solver')));
-                if (r.kind === 'refused') return refuse('surface-unresolved', r.message);
-                for (const fc of inBand ? [] : r.curves) {
-                    // A curve that never leaves a point is a point contact (a
-                    // corner of one face touching the other): nothing to cut.
-                    if (isPointContact(fc, tol)) continue;
-                    // A tangent contact along an edge one face already has: that
-                    // edge, imprinted on the other face (or nothing, where both
-                    // have it). Its chart is ill-conditioned there (NIST FTC 08:
-                    // a cutter's cap tangent to a round along the round's rim).
-                    // So is a curve the solve could not certify: a carve's wall
-                    // ruled on a tolerant Bézier edge meets the host patch only
-                    // along the wall's own edge, where both surfaces hold the
-                    // line exactly, and the march reads that line as loops out
-                    // and back along it (ABC 00069438), which no imprint cuts.
-                    const edges = (fc.tangent || !fc.certified ? tangentContactAlongEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, loopBoxes) : null)
-                        // A curve solved near a tangency, within its band of
-                        // edges lying on the other face (√(2·tol·size): two
-                        // surfaces a band apart, curving away from each other).
-                        // ABC 00067529: a fillet tangent to the wall the push's
-                        // prism doubles, its rim on the prism wall to 1e-10, the
-                        // marched curve 1e-6 off it; the chart of such a curve
-                        // runs so close to the rim that no imprint can cut it.
-                        ?? contactNearSurfaceEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, contactBand, loopBoxes);
-                    if (edges) {
-                        for (const { curve, onto } of edges) {
-                            const pieces = clipToFacesOf(onto.mesh, curve, [onto], { sharpEnds: true, inFace: [inFaceOf(onto.mesh, onto.face)] }); // cut where it leaves the face, not a band past (a torus rim across a revolve's 30° pieces)
-                            stats.curves += pieces.length;
-                            push(onto.mesh === a ? onA : onB, onto.face, pieces);
-                        }
-                        continue;
-                    }
-                    const ic = imprintCurveOfFaceCurve(fc, fa, fb, merged);
-                    // No chart of the curve, but it runs along an edge a face already
-                    // has: that edge's own curve (a carve's cutter wall swept from
-                    // a `patch-intersection` edge meets the host along that edge).
-                    const along = ic ? null : tangentContactAlongEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, loopBoxes);
-                    if (along) {
-                        for (const { curve, onto } of along) {
-                            const pieces = clipToFacesOf(onto.mesh, curve, [onto], { sharpEnds: true, inFace: [inFaceOf(onto.mesh, onto.face)] });
-                            stats.curves += pieces.length;
-                            push(onto.mesh === a ? onA : onB, onto.face, pieces);
-                        }
-                        continue;
-                    }
-                    // No chart of the whole curve: its two loops, where it passes one point twice.
-                    const split = ic ? null : splitFaceCurveAtDoublePoint(fc, tol, ontoBothFaces(fa, fb, tol))?.map((l) => imprintCurveOfFaceCurve(l, fa, fb, merged));
-                    // No exact form, but a tangent contact that meets the inside of
-                    // both faces only along boundary both hold: nothing to cut.
-                    if (!ic && !split?.every((l) => l) && (fc.tangent || !fc.certified)
-                        && meetsBothOnlyOnLoops((t) => fc.point(t), [{ mesh: a, face: fa }, { mesh: b, face: fb }], tol, CONTACT_RUN_SAMPLES)) continue;
-                    if (!ic && !split?.every((l) => l)) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id}: a curve has no exact form to imprint.`);
-                    const loops = ic ? splitSelfTouching(ic, a, tol) ?? [ic] : split as ImprintCurve[];
-                    const pair = [{ mesh: a, face: fa }, { mesh: b, face: fb }];
-                    // Each stretch split where it touches a corner of either face (`ImprintTouchSplit`).
-                    const inPair = pair.map((s) => inFaceOf(s.mesh, s.face));
-                    const pieces = loops.flatMap((l) => clipToFacesOf(a, l, pair, { inFace: inPair })).flatMap((c) => splitAtTouchedCorners(a, c, pair, tol));
-                    stats.curves += pieces.length; // each face's own, and bridges to its corners (`ImprintEndBridge`)
-                    for (const [onX, s] of [[onA, pair[0]], [onB, pair[1]]] as const) push(onX, s.face, [...pieces, ...bridgesOnto(pieces, pair, s, merged, tol, inFaceOf(s.mesh, s.face))]);
+                else if (curved !== null) {
+                    const w = faceFaceCurves(fa, fb, { faces: merged, tol: curved, overlap: 'exists' }), missed = missedOverlap(fa, fb, w);
+                    if (missed) return refuse('imprint-refused', missed);
+                    if (w.kind === 'intersection' && w.overlap) r = w;
                 }
-                if (r.overlap || inBand) {
-                    const la = loopCurves(a, fa), lb = loopCurves(b, fb);
-                    if (!la || !lb) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id} overlap, and a loop holds a surface trim.`);
-                    stats.overlaps++;
-                    for (const [m, onX, f, l] of [[a, onA, fa, lb], [b, onB, fb, la]] as const) {
-                        const cs = overlapLoopOn(m, f, l, inFaces, tol);
-                        if (f.surface.kind !== 'planar') { for (const c of cs) fromOverlap.add(c); ringed.add(f); }
-                        push(onX, f, cs);
+                else if (fanInPlane(fa, fb)) inBand = true; // a flat face and a rail pair in its plane: an overlap, not tangent rulings
+            }
+            if (r.kind === 'not-loaded') return refuse('not-loaded', sentences(say('not-loaded#face-face-solver')));
+            if (r.kind === 'refused') return refuse('surface-unresolved', r.message);
+            for (const fc of inBand ? [] : r.curves) {
+                // A curve that never leaves a point is a point contact (a corner of one face touching the other): nothing to cut.
+                // Two flat faces crossing make a line, however short: a link of a cut across slivers (`dropPointPieces`).
+                if (isPointContact(fc, tol) && !(!fc.tangent && isFlatFace(a, fa) && isFlatFace(b, fb))) continue;
+                // A tangent contact along an edge one face already has: that
+                // edge, imprinted on the other face (or nothing, where both
+                // have it). Its chart is ill-conditioned there (NIST FTC 08:
+                // a cutter's cap tangent to a round along the round's rim).
+                // So is a curve the solve could not certify: a carve's wall
+                // ruled on a tolerant Bézier edge meets the host patch only
+                // along the wall's own edge, where both surfaces hold the
+                // line exactly, and the march reads that line as loops out
+                // and back along it (ABC 00069438), which no imprint cuts.
+                const edges = (fc.tangent || !fc.certified ? tangentContactAlongEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, loopBoxes) : null)
+                    // A curve solved near a tangency, within its band of
+                    // edges lying on the other face (√(2·tol·size): two
+                    // surfaces a band apart, curving away from each other).
+                    // ABC 00067529: a fillet tangent to the wall the push's
+                    // prism doubles, its rim on the prism wall to 1e-10, the
+                    // marched curve 1e-6 off it; the chart of such a curve
+                    // runs so close to the rim that no imprint can cut it.
+                    ?? contactNearSurfaceEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, contactBand, loopBoxes);
+                if (edges) {
+                    for (const { curve, onto } of edges) {
+                        const pieces = clipToFacesOf(onto.mesh, curve, [onto], { sharpEnds: true, inFace: [inFaceOf(onto.mesh, onto.face)] }); // cut where it leaves the face, not a band past (a torus rim across a revolve's 30° pieces)
+                        stats.curves += pieces.length;
+                        put(onto.mesh === a ? onA : onB, onto.face, pieces);
                     }
+                    continue;
+                }
+                const ic = imprintCurveOfFaceCurve(fc, fa, fb, merged);
+                // No chart of the curve, but it runs along an edge a face already
+                // has: that edge's own curve (a carve's cutter wall swept from
+                // a `patch-intersection` edge meets the host along that edge).
+                const along = ic ? null : tangentContactAlongEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, loopBoxes);
+                if (along) {
+                    for (const { curve, onto } of along) {
+                        const pieces = clipToFacesOf(onto.mesh, curve, [onto], { sharpEnds: true, inFace: [inFaceOf(onto.mesh, onto.face)] });
+                        stats.curves += pieces.length;
+                        put(onto.mesh === a ? onA : onB, onto.face, pieces);
+                    }
+                    continue;
+                }
+                // No chart of the whole curve: its two loops, where it passes one point twice.
+                const split = ic ? null : splitFaceCurveAtDoublePoint(fc, tol, ontoBothFaces(fa, fb, tol))?.map((l) => imprintCurveOfFaceCurve(l, fa, fb, merged));
+                // No exact form, but a tangent contact that meets the inside of
+                // both faces only along boundary both hold: nothing to cut.
+                if (!ic && !split?.every((l) => l) && (fc.tangent || !fc.certified)
+                    && meetsBothOnlyOnLoops((t) => fc.point(t), [{ mesh: a, face: fa }, { mesh: b, face: fb }], tol, CONTACT_RUN_SAMPLES)) continue;
+                if (!ic && !split?.every((l) => l)) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id}: a curve has no exact form to imprint.`);
+                const loops = ic ? splitSelfTouching(ic, a, tol) ?? [ic] : split as ImprintCurve[];
+                const pair = [{ mesh: a, face: fa }, { mesh: b, face: fb }];
+                // Each stretch split where it touches a corner of either face (`ImprintTouchSplit`).
+                const inPair = pair.map((s) => inFaceOf(s.mesh, s.face));
+                const pieces = loops.flatMap((l) => clipToFacesOf(a, l, pair, { inFace: inPair })).flatMap((c) => splitAtTouchedCorners(a, c, pair, tol));
+                stats.curves += pieces.length; // each face's own, and bridges to its corners (`ImprintEndBridge`)
+                for (const [onX, s] of [[onA, pair[0]], [onB, pair[1]]] as const) put(onX, s.face, [...pieces, ...bridgesOnto(pieces, pair, s, merged, tol, inFaceOf(s.mesh, s.face))]);
+            }
+            if (r.overlap || inBand) {
+                const la = loopCurves(a, fa), lb = loopCurves(b, fb);
+                if (!la || !lb) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id} overlap, and a loop holds a surface trim.`);
+                stats.overlaps++;
+                for (const [m, onX, f, l] of [[a, onA, fa, lb], [b, onB, fb, la]] as const) {
+                    const cs = overlapLoopOn(m, f, l, inFaces, tol);
+                    if (f.surface.kind !== 'planar') { for (const c of cs) fromOverlap.add(c); ringed.add(f); }
+                    put(onX, f, cs);
                 }
             }
         }
+        for (const l of laid) for (const p of l ?? []) push(...p);
         return null;
     });
     if (refused) return refused;

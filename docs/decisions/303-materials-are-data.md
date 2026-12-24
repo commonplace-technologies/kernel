@@ -61,4 +61,4 @@ around it, belong to the host.
 ## In the code
 
 - `packages/kernel/src/core/analysis/Material.ts`, `packages/kernel/src/core/analysis/MaterialStrain.ts`
-- `materials/plywood.json`, `materials/sheet-metal.json`, `materials/fabric.json`, `materials/membrane.json`
+- `materials/plywood.json`, `materials/sheet-metal.json`, `materials/fabric.json`, `materials/membrane.json`, `materials/paper.json`, `materials/plastics.json`

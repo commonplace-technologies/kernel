@@ -631,6 +631,12 @@ export const STL_SLIVER_WIDTH = 4;
 export const STL_CONIC_SAG = 4;
 
 /**
+ * The share of the fit tolerance an STL corner may stand off each of its surfaces when their crossing lies farther than the tolerance from the file's corner (`stlBrep`): where two of them meet at a tangent the crossing runs along the contact, and the corner stays at the point nearest the file's within this band of every surface. Basis: half, so that an edge's points on the crossing and its corner in the band stand within the tolerance of each other across the contact, as the STEP reader reads the trim at the fit tolerance.
+ * @internal
+ */
+export const STL_CORNER_BAND = 0.5;
+
+/**
  * How many times the reach of its own points a circle's radius or an ellipse's major axis may be for an STL edge to be read as it (`stlBrep`). Basis: past it the edge turns through under a hundredth of a radian, too little to tell a conic from any other gentle curve, and the spline on its surfaces is as exact.
  * @internal
  */
@@ -665,3 +671,9 @@ export const STL_ESTIMATE_REACH = 0.05;
  * @internal
  */
 export const PAPER_ANGLE_STEP = decades(APPROXIMATION_REL, -1); // 1e-7
+
+/**
+ * The share of the band an STL corner is aimed inside of (`stlBrep`): each step that brings a corner within {@link STL_CORNER_BAND} of its surfaces solves for the band on the surfaces' tangent planes, and aims this share inside its edge so that the surfaces' curvature over the step does not leave the corner a hair outside. Basis: a hundredth, far more than the curvature over a step of a tolerance's width on any surface the fitter accepts, and far less than the band.
+ * @internal
+ */
+export const STL_BAND_MARGIN = 0.01;

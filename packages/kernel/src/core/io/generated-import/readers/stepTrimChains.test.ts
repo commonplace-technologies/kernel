@@ -52,3 +52,23 @@ describe('offSurface', () => {
         expect(offSurface(plane, c, delta / 10, 0)).toBe(0);
     });
 });
+
+describe('invertOn past a side of the surface', () => {
+    // A flat sheet whose two directions run nearly together.
+    const sheet: ImportNurbsSurface = {
+        degreeU: 1, degreeV: 1, countU: 2, countV: 2, weights: [1, 1, 1, 1], knotsU: [0, 0, 1, 1], knotsV: [0, 0, 1, 1],
+        controls: [[0, 0, 0], [0.99, 0.1, 0], [1, 0, 0], [1.99, 0.1, 0]],
+    };
+
+    it('finds the nearest point of the side, not where a whole step cut at it stops (ABC 0007 00072779)', () => {
+        // 0.01 straight out from the middle of the side v = 1, then of v = 0.
+        for (const [p, v] of [[[1.49, 0.11, 0], 1], [[0.5, -0.01, 0], 0]] as [Vec3, number][]) {
+            for (const start of [undefined, [0.9, 0.5], [0.1, v]] as ([number, number] | undefined)[]) {
+                const r = invertOn(sheet, p, start);
+                expect(r.uv[0]).toBeCloseTo(0.5, 9);
+                expect(r.uv[1]).toBe(v);
+                expect(r.d).toBeCloseTo(0.01, 9);
+            }
+        }
+    });
+});

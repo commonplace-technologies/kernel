@@ -63,7 +63,8 @@ function unwrapped(l: SampledLoop): [number, number][] {
 /**
  * Two angles round a circle that miss every interval (each `[lo, hi]`,
  * narrower than a turn) by more than `clear`: the middles of the two
- * widest gaps between them, or a third and two thirds into the one gap.
+ * widest gaps between them, or a third and two thirds into the one gap
+ * (opposite each other when there is no interval).
  * `null` when the intervals leave no such gap.
  * @internal
  */
@@ -74,7 +75,7 @@ export function cutsBetween(intervals: readonly [number, number][], clear: numbe
         const last = merged[merged.length - 1];
         if (last && a <= last[1]) last[1] = Math.max(last[1], b); else merged.push([a, b]);
     }
-    if (!merged.length) return null;
+    if (!merged.length) return [0, Math.PI];
     const gaps: [number, number][] = merged.map(([, b], k) => [b, k + 1 < merged.length ? merged[k + 1][0] : merged[0][0] + TWO_PI]);
     const wide = gaps.filter(([a, b]) => b - a > 4 * clear).sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]));
     let cuts: number[];
@@ -97,15 +98,16 @@ function arcCurve(center: Vec3, refAxis: Vec3, y: Vec3, normal: Vec3, radius: nu
 /**
  * The cut of a face on a ring torus whose loops are all holes (each
  * winds neither round the axis nor round the tube, and runs clockwise in
- * `(θ, m)`, the face on its left), or `null` when it is not such a face
- * or no cut misses the holes. `tol` is the length two points are one
+ * `(θ, m)`, the face on its left) or that has none (the whole torus, given
+ * by a `VERTEX_LOOP` alone, ABC 00066202), or `null` when it is not such a
+ * face or no cut misses the holes. `tol` is the length two points are one
  * within; `vertexBase` and `edgeBase` are the indices the new vertices
  * and edges will take.
  * @internal
  */
 export function holedTorusCut(s: RevolvedSurface, loops: readonly SampledLoop[], tol: number, vertexBase: number, edgeBase: number): HoledTorusCut | null {
     const md = s.meridian;
-    if (md.kind !== 'circle' || !(md.rc > md.a) || !loops.length) return null;
+    if (md.kind !== 'circle' || !(md.rc > md.a)) return null;
     const f = s.frame;
     // The frame turns positively about its `z` (the arcs' `normal × refAxis` is their `y`).
     if (vec.dot(vec.cross(f.z, f.x), f.y) <= 0) return null;

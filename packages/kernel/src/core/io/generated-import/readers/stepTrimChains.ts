@@ -305,7 +305,12 @@ function newtonOn(s: ImportNurbsSurface, p: Vec3, u: number, v: number, closed: 
             }
             continue;
         }
-        const du = singular ? (a > c ? ru / a : 0) : (c * ru - b * rv) / det, dv = singular ? (c >= a ? rv / c : 0) : (a * rv - b * ru) / det;
+        let du = singular ? (a > c ? ru / a : 0) : (c * ru - b * rv) / det, dv = singular ? (c >= a ? rv / c : 0) : (a * rv - b * ru) / det;
+        // Held at a side the step would leave (`p` a hair past it): the nearest point there is found by a step along the
+        // side alone. The whole step, cut at the side, never settles on it (ABC 0007 00072779).
+        const outU = !closed[0] && ((u <= u0 && du < 0) || (u >= u1 && du > 0)), outV = !closed[1] && ((v <= v0 && dv < 0) || (v >= v1 && dv > 0));
+        if (outU && !outV && c > 0) dv = rv / c;
+        else if (outV && !outU && a > 0) du = ru / a;
         const nu = closed[0] ? wrapInto(u + du, u0, u1) : clampU(u + du), nv = closed[1] ? wrapInto(v + dv, v0, v1) : clampV(v + dv);
         const done = Math.abs(du) <= UNIT_ZERO * (u1 - u0) && Math.abs(dv) <= UNIT_ZERO * (v1 - v0)
             || (Math.abs(nu - u) <= UNIT_ZERO * (u1 - u0) && Math.abs(nv - v) <= UNIT_ZERO * (v1 - v0));
@@ -345,6 +350,16 @@ export function offSurface(s: ImportNurbsSurface, c: Pick<ShellEdgeCurve, 'domai
         if (r.d <= cap) worst = Math.max(worst, r.d);
     }
     return worst;
+}
+
+/**
+ * Points of a B-spline edge at the middle and quarters of each span between its knots; none for another edge.
+ * @internal
+ */
+export function spanPoints(c: Pick<ShellEdgeCurve, 'domain' | 'pointAt' | 'nurbs' | 'arc'>): Vec3[] {
+    if (!c.nurbs || c.arc) return [];
+    const [d0, d1] = c.domain, knots = [...new Set(c.nurbs.knots)].filter((k) => k >= d0 && k <= d1);
+    return knots.slice(1).flatMap((k, i) => [1, 2, 3].map((q) => c.pointAt(knots[i] + ((k - knots[i]) * q) / 4) as Vec3));
 }
 
 /**

@@ -47,7 +47,7 @@
 import { edgeStoresRadialRing } from '../half-edge/RadialRingCore';
 import { isBezierKind } from '../half-edge/EdgeCurve';
 import { Vector3 } from '../math/linear';
-import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { faceRegionWires } from '../half-edge/FaceRegion';
@@ -614,6 +614,9 @@ const SEED_SAMPLES = [0.5, 0.25, 0.75, 0.125, 0.875] as const;
  * the annulus face's cluster, where the sync's void-cell machinery
  * (diff-propagated void inheritance) decides its face-hood. Direct
  * containment always wins over hole containment for a given sample.
+ *
+ * Where two shells each have a face there (a box standing on another's
+ * top), the face holding more of the drawn vertices `ends` is the seed.
  * @internal
  */
 export function findSeedFace(
@@ -622,6 +625,7 @@ export function findSeedFace(
     p2: Vector3,
     planeTol: number,
     curveSamples?: readonly Vector3[],
+    ends?: readonly Vertex[],
 ): Face | null {
     const samples = curveSamples ?? SEED_SAMPLES.map((t) => new Vector3().lerpVectors(p1, p2, t));
     // A seed's plane carries both ends, so the line through them lies in
@@ -631,9 +635,9 @@ export function findSeedFace(
     const along = new Vector3().subVectors(p2, p1);
     for (const sample of samples) {
         const local = along.lengthSq() > 0 ? facesAlongRay(mesh, sample, along) : null;
-        const found = seedAmong(mesh, local ?? mesh.faces.values(), p1, p2, planeTol, sample);
+        const found = seedAmong(mesh, local ?? mesh.faces.values(), p1, p2, planeTol, sample, ends);
         if (local && CHECK_LOCAL_READS) {
-            const whole = seedAmong(mesh, mesh.faces.values(), p1, p2, planeTol, sample);
+            const whole = seedAmong(mesh, mesh.faces.values(), p1, p2, planeTol, sample, ends);
             if (whole !== found) throw new Error(`findSeedFace: the local read found ${found?.id ?? 'none'}, the whole mesh ${whole?.id ?? 'none'}`);
         }
         if (found) return found;
@@ -641,8 +645,10 @@ export function findSeedFace(
     return null;
 }
 
-function seedAmong(mesh: HalfEdgeMesh, faces: Iterable<Face>, p1: Vector3, p2: Vector3, planeTol: number, sample: Vector3): Face | null {
+function seedAmong(mesh: HalfEdgeMesh, faces: Iterable<Face>, p1: Vector3, p2: Vector3, planeTol: number, sample: Vector3, ends?: readonly Vertex[]): Face | null {
     let holeSeed: Face | null = null;
+    let seed: Face | null = null;
+    let held = -1;
     for (const face of faces) {
         if (!isClusterFlat(mesh, face)) continue;
         const anchor = faceAnchor(mesh, face);
@@ -655,13 +661,19 @@ function seedAmong(mesh: HalfEdgeMesh, faces: Iterable<Face>, p1: Vector3, p2: V
         if (Math.abs(planeDistance(frame, sample)) > planeTol) continue;
         const s = projectToPlane(frame, sample);
         if (faceContainsInFrame(mesh, face, frame, s)) {
-            return face;
+            if (!ends) return face;
+            // Two shells may have a face here: the one with the drawn ends.
+            const vs = mesh.getFaceVertices(face);
+            const n = ends.filter((v) => vs.includes(v)).length;
+            if (n > held) { seed = face; held = n; }
+            if (n === ends.length) return face;
+            continue;
         }
         if (holeSeed === null && faceHoleContainsInFrame(mesh, face, frame, s)) {
             holeSeed = face;
         }
     }
-    return holeSeed;
+    return seed ?? holeSeed;
 }
 
 /**

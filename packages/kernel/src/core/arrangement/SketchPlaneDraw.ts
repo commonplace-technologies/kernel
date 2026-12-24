@@ -36,7 +36,7 @@ import { planEntangledSync } from './EntangledSyncPlan';
 
 /** @internal */
 export function tryArrangementDraw(
-    mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, frame: PlaneFrame = SKETCH_FRAME, entangled = false, voidForeignCells = false,
+    mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, frame: PlaneFrame = SKETCH_FRAME, entangled = false, voidForeignCells: Adoption['voidForeignCells'] = false,
 ): HalfEdge[] | null {
     if (v1 === v2) return null; // legacy returns [] — keep its exact semantics
     const probeTol = planeTolerance(mesh, [v1.position, v2.position]);

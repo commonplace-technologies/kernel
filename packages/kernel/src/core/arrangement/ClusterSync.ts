@@ -27,6 +27,7 @@ import {
     curvedStructureOk,
     deriveConstraintSplit,
     planeTolerance,
+    ptNear2,
     ptSegDistSq2D,
     runSync,
     segSegDistSq2D,
@@ -187,7 +188,7 @@ export function tryClusterDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Half
     if (v1 === v2) return null;
     const planeTol = planeTolerance(mesh, [v1.position, v2.position]);
     if (planeTol <= 0) return null;
-    const seed = findSeedFace(mesh, v1.position, v2.position, planeTol);
+    const seed = findSeedFace(mesh, v1.position, v2.position, planeTol, undefined, [v1, v2]);
     if (!seed) return null;
     const cluster = collectCluster(mesh, seed, planeTol);
     if (!cluster) return null;
@@ -200,7 +201,7 @@ export function tryClusterDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Half
         const tol = Math.max(ctx.planeTol, ctx.arr.weldTolerance());
         const pa = projectToPlane(cluster.frame, v1.position);
         const pb = projectToPlane(cluster.frame, v2.position);
-        if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), box: boxAround([v1.position, v2.position], 0) })) return null;
+        if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), ends: [v1, v2], box: boxAround([v1.position, v2.position], 0) })) return null;
     }
 
     const a = projectToPlane(cluster.frame, v1.position);
@@ -505,6 +506,19 @@ function clusterStrayInterference(mesh: HalfEdgeMesh, ctx: Adoption, probe: Stra
 
 function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe, frame: PlaneFrame, tol: number): boolean {
     const seen = new Set<string>();
+    // Another shell's edge at a drawn end that has a vertex of the cluster
+    // (two boxes stacked corner on corner, a sheet along a solid's edge):
+    // the line starts from the cluster's own vertex, and the shells stay
+    // apart.
+    const ends = (probe.ends ?? []).map((v) => ({ v, at: projectToPlane(frame, v.position), mapped: ctx.vertexToVid.has(v.id) }));
+    /** The point `w`, of an edge ending or passing there and not at the cluster's own vertex, is at a drawn end. */
+    const besideEnd = (w: Pt, he: HalfEdge) => ends.some((e) => e.mapped && he.vertex !== e.v && he.twin!.vertex !== e.v && ptNear2(w, e.at, tol));
+    /** The edge `p q` of the plane meets the line at one drawn end only. */
+    const meetsAtEnd = (p: Pt, q: Pt, he: HalfEdge) => {
+        const met = ends.filter((e) => ptSegDistSq2D(e.at, p, q) <= tol * tol);
+        if (met.length !== 1 || !met[0].mapped || he.vertex === met[0].v || he.twin!.vertex === met[0].v) return false;
+        return [p, q].every((x) => !probe.near(x) || ptNear2(x, met[0].at, tol));
+    };
     for (const he of edges) {
         if (seen.has(he.id)) continue;
         const halves = halfEdgesOfEdge(he); // ADR-110: each edge once, every use
@@ -521,7 +535,7 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
             // Foreign coplanar edge near the drawn segment?
             const p2 = projectToPlane(frame, p);
             const q2 = projectToPlane(frame, q);
-            if (probe.segNear(p2, q2)) return true;
+            if (probe.segNear(p2, q2) && !meetsAtEnd(p2, q2, he)) return true;
         } else if (pOn || qOn) {
             // Off-plane edge touching the plane at one endpoint: fine at
             // mapped cluster vertices (corners carry side edges by
@@ -529,7 +543,7 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
             const vtx = pOn ? he.twin.vertex : he.vertex;
             if (!ctx.vertexToVid.has(vtx.id)) {
                 const w = projectToPlane(frame, vtx.position);
-                if (probe.near(w)) return true;
+                if (probe.near(w) && !besideEnd(w, he)) return true;
             }
         } else if ((dp > tol && dq < -tol) || (dp < -tol && dq > tol)) {
             const t = dp / (dp - dq);
@@ -541,7 +555,7 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
                     p.z + t * (q.z - p.z),
                 ),
             );
-            if (probe.near(w)) return true;
+            if (probe.near(w) && !besideEnd(w, he)) return true;
         }
     }
     return false;
@@ -554,6 +568,8 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
 interface StrayProbe {
     near(p: Pt): boolean;
     segNear(p: Pt, q: Pt): boolean;
+    /** The drawn ends, when a line is drawn. */
+    ends?: readonly [Vertex, Vertex];
     /** A world box holding the drawn geometry, when known: the edges read are those near it. */
     box?: { min: Vector3; max: Vector3 };
 }

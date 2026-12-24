@@ -1,7 +1,7 @@
 {
   "library": "Commonplace starter materials: plastics",
   "units": "meters; strains and angles are plain fractions and radians",
-  "note": "Planning values: a fabricator's own figures replace them. Cast acrylic cracks when folded cold, so the cold entry has no fold radius; line-bent over a strip heater it folds to an inside radius of at least twice its thickness (ACRYLITE Fabrication Tech Brief 7, Line Bending, CYRO Industries). Heat is a separate entry, not a temperature in the kernel. Twist tolerance 0.1 %, as plywood's.",
+  "note": "Planning values: a fabricator's own figures replace them. Cast acrylic cracks when folded cold, so the cold entry has no fold radius; line-bent over a strip heater it folds to an inside radius of at least twice its thickness (ACRYLITE Fabrication Tech Brief 7, Line Bending, CYRO Industries). Heat is a separate entry, not a temperature in the kernel. Twist tolerance 0.1 %, as plywood's. Polycarbonate (uncoated LEXAN sheet) is cold-curved no tighter than 100 times its thickness, and cold line-bent over sharp tool edges, usually to no more than 90°, with no radius stated: its fold radius is 0 (SABIC, LEXAN Sheet Processing Guide, Forming: Cold Curving, Table 3A, and Cold Line Bending).",
   "materials": [
     {
       "id": "acrylic-3",
@@ -64,6 +64,43 @@
       "thickness": 0.003,
       "kerf": 0.0002,
       "source": "Line bending: bend radius at least twice the sheet thickness (ACRYLITE Fabrication Tech Brief 7)"
+    },
+    {
+      "id": "polycarbonate-3",
+      "name": "Polycarbonate 3 mm (uncoated), 2440 × 1220 mm",
+      "direction": "none",
+      "stretch": {
+        "along": {
+          "tension": 0.001,
+          "compression": 0.001
+        },
+        "across": {
+          "tension": 0.001,
+          "compression": 0.001
+        }
+      },
+      "bend": {
+        "axisAlong": 0.3,
+        "axisAcross": 0.3
+      },
+      "fold": {
+        "axisAlong": 0,
+        "axisAcross": 0
+      },
+      "seams": [
+        {
+          "type": "butt",
+          "allowance": 0
+        }
+      ],
+      "stock": {
+        "form": "sheet",
+        "length": 2.44,
+        "width": 1.22
+      },
+      "thickness": 0.003,
+      "kerf": 0.0002,
+      "source": "LEXAN Sheet Processing Guide (SABIC): cold curving radius 300 mm at 3 mm (Table 3A); cold line bending with sharp tool edges, usually to 90° at most"
     }
   ]
 }

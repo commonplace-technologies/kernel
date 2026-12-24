@@ -38,10 +38,13 @@ const SEARCH = 24;
  * Cut a chain where the surface's image of it passes nearest each of
  * `points` (in order along it): the chain's run between consecutive
  * points. `null` when a point is farther than `tol` from the image, or
- * the points do not come in order.
+ * the points do not come in order. `lengths` are the runs' own: a run of no
+ * length on the image though its edge has one, within `tol` (an edge ending
+ * in a hair past its surface's side, ABC 0007 00075507), takes that much of
+ * the run beside it.
  * @internal
  */
-export function cutChain(chain: TrimChain, s: ImportNurbsSurface, points: readonly Vec3[], tol: number): TrimChain[] | null {
+export function cutChain(chain: TrimChain, s: ImportNurbsSurface, points: readonly Vec3[], tol: number, lengths?: readonly number[]): TrimChain[] | null {
     const S = (z: ImportBezier, t: number) => { const q = bezierPoint(z, t); return nurbsSurfacePoint(s, q[0], q[1]); };
     const ats: ChainAt[] = [];
     let from: ChainAt = { k: 0, t: 0 };
@@ -116,6 +119,19 @@ export function cutChain(chain: TrimChain, s: ImportNurbsSurface, points: readon
         if (z) cur.push(z);
     }
     out.push(cur);
+    out.forEach((c, i) => {
+        const want = lengths?.[i] ?? 0;
+        if (c.length || !(want > 0 && want <= tol)) return;
+        // Of the next run's start, or of the last one's end.
+        const next = out[i + 1]?.length ? out[i + 1] : null, beside = next ?? out[i - 1];
+        if (!beside?.length) return;
+        const z = next ? next[0] : beside[beside.length - 1], end = S(z, next ? 0 : 1);
+        if (dist(S(z, next ? 1 : 0), end) <= 2 * want) return;
+        let lo = 0, hi = 1;
+        for (let it = 0; it < 50; it++) { const m = (lo + hi) / 2; if (dist(S(z, next ? m : 1 - m), end) < want) lo = m; else hi = m; }
+        const [a, b] = splitBezier(z, next ? hi : 1 - hi);
+        if (next) { c.push(a); next[0] = b; } else { beside[beside.length - 1] = a; c.push(b); }
+    });
     if (out.some((c) => c.length === 0)) return null;
     return out;
 }

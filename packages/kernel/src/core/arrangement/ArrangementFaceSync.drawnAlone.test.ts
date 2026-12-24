@@ -7,12 +7,15 @@
  * lower half is closed the square, enclosed, goes (`EnclosedFace.ts`):
  * one closed octahedron.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { isMeshClosed, validateMesh } from '../half-edge/MeshValidator';
 import { FRAMES, OCTAHEDRON, censusOf, fullCensus, type Edge } from '../half-edge/HandDrawnSolids.testutil';
 import { sketchDrawSegment } from './ArrangementFaceSync';
+import { setEngineTally } from './EngineTally';
+
+afterEach(() => setEngineTally(null));
 
 const EQUATOR_FIRST: Edge[] = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 0], [4, 1], [4, 2], [4, 3], [5, 0], [5, 1], [5, 2], [5, 3]];
 
@@ -25,7 +28,10 @@ function draw(order: readonly Edge[], frame: (typeof FRAMES)[number]): HalfEdgeM
 
 describe('a face drawn on its own gives way when a solid closes around it', () => {
     it.each(FRAMES)('an octahedron drawn middle square first closes, the square gone ($name)', (frame) => {
+        const events: string[] = [];
+        setEngineTally((e) => events.push(e));
         const mesh = draw(EQUATOR_FIRST, frame);
+        expect(events.filter((e) => e.startsWith('draw:'))).toEqual(EQUATOR_FIRST.map(() => 'draw:routed'));
         expect(censusOf(mesh, OCTAHEDRON, frame)).toEqual(fullCensus(OCTAHEDRON));
         expect(isMeshClosed(mesh)).toBe(true);
         expect(validateMesh(mesh)).toEqual([]);

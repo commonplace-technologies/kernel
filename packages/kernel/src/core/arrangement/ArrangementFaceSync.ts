@@ -108,14 +108,14 @@ import { SKETCH_FRAME } from './CurveFrame';
 import { curvedArrangementReady } from './Curve2D';
 import { makeBezierEdgeWithCrossings } from '../half-edge/BezierCrossings';
 import type { BezierKindCurve } from '../half-edge/CurvedEdgeGeometry';
-import { edgeStoresRadialRing, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
+import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { buildPlaneFrame, faceContainsInFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
 import { enclosingFaceCandidates } from '../half-edge/FaceBoxIndex';
 import { facesWithForeignLoopMember, facesWithForeignLoopMemberScan } from '../half-edge/ForeignLoopMembers';
 import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
-import { planeTolerance } from './ArrangementSync';
+import { planeTolerance, type Adoption } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
 import { tryClusterDraw, tryClusterDrawCurve } from './ClusterSync';
@@ -233,6 +233,11 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     if (onWall) return onWall;
     const reoriented = routeAfterReorienting(mesh, v1, v2, session);
     if (reoriented) return reoriented;
+    // Last, the loops beside a lid no face replaces (the last edge of an
+    // octahedron drawn middle square first): wires, made sheets by
+    // `closingSheet`, the lid kept.
+    const besideLids = tryArrangementDraw(mesh, v1, v2, SKETCH_FRAME, false, 'besideLids') ?? tryWirePlaneDraw(mesh, v1, v2, 'besideLids');
+    if (besideLids !== null) return besideLids;
     session.legacyDraws++;
     return legacyRoute.draw(mesh, v1, v2, session);
 }
@@ -482,7 +487,7 @@ function edgeCrossingSegmentAmong(
     for (const he of halfEdges) {
         if (seen.has(he.id) || !he.twin) continue;
         for (const x of halfEdgesOfEdge(he)) seen.add(x.id);
-        if (he.curve.type !== 'line' || edgeStoresRadialRing(he)) continue;
+        if (he.curve.type !== 'line') continue;
         const a = he.twin.vertex;
         const b = he.vertex;
         if (a === v1 || a === v2 || b === v1 || b === v2) continue;
@@ -505,7 +510,9 @@ function edgeCrossingSegmentAmong(
         // is the arrangement's to cut, and it declined. An edge with a
         // face of the plane on one side only bounds the plane's faces
         // there: a segment crossing it leaves them (a line from inside a
-        // box's top out past its edge), and each piece may take a route.
+        // box's top out past its edge), and each piece may take a route. So
+        // may the pieces either side of a wall standing on the edge
+        // (ADR-110): the split gives each of its uses the new vertex (D6).
         const inPlane = (f: Face | null): boolean => {
             const n = f ? flatFaceNormal(mesh, f) : null;
             const o = f ? mesh.getFaceVertices(f)[0]?.position : undefined;
@@ -662,7 +669,7 @@ function uprightPlaneThrough(a: Vector3, b: Vector3): PlaneFrame {
  * in a face (a line into a floor from a wall's foot is the floor's), else
  * the first that takes it.
  */
-function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeignCells = false): HalfEdge[] | null {
+function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeignCells: Adoption['voidForeignCells'] = false): HalfEdge[] | null {
     if (v1 === v2) return null;
     // A straight edge drawn again changes nothing: it is the draw (a
     // plane's sync would re-derive the faces on it). Beside a curve
@@ -773,7 +780,7 @@ function chordOfFlatFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): boolean {
 function closeInTwoPlanes(
     mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex,
     a: { frame: PlaneFrame; entangled: boolean }, b: { frame: PlaneFrame; entangled: boolean },
-    voidForeignCells = false,
+    voidForeignCells: Adoption['voidForeignCells'] = false,
 ): HalfEdge[] | null {
     type Plane = { frame: PlaneFrame; entangled: boolean };
     // Both loops, the first plane's by its sync and the second's filled.
@@ -782,6 +789,9 @@ function closeInTwoPlanes(
         if (!routed) return null;
         const he = m.findHalfEdge(w1, w2);
         const made = he?.face ?? he?.twin?.face ?? null;
+        // Beside a lid both loops may be left to `closingSheet`, which
+        // makes a sheet of each.
+        if (!made && voidForeignCells === 'besideLids') return routed;
         const filled = he && made ? fillLoopInPlane(m, he, second.frame) : null;
         if (!made || !filled) return null;
         // Each judged against the faces it meets other than its sibling: the
@@ -797,7 +807,7 @@ function closeInTwoPlanes(
 
 /** The draw routed through `c`'s plane, its normal flipped if need be (as {@link tryWirePlaneDraw} does). */
 function routeInPlane(
-    mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, c: { frame: PlaneFrame; entangled: boolean }, voidForeignCells = false,
+    mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, c: { frame: PlaneFrame; entangled: boolean }, voidForeignCells: Adoption['voidForeignCells'] = false,
 ): HalfEdge[] | null {
     return tryArrangementDraw(mesh, v1, v2, c.frame, c.entangled, voidForeignCells)
         ?? (c.entangled ? tryArrangementDraw(mesh, v1, v2, buildPlaneFrame(c.frame.normal.clone().negate(), c.frame.origin), true, voidForeignCells) : null);

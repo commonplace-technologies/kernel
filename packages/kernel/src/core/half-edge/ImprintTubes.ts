@@ -448,6 +448,7 @@ export function dropPointPieces(
             for (const ic of list) {
                 if (ic.reseat) continue;
                 const chord = ic.start.distanceTo(ic.end);
+                if (ic.curve.type === 'line' && chord <= tol && linksChain(ic, list, tol)) { ic.link = true; continue; }
                 if (moved.has(ic) && chord <= tol) gone.add(ic);
                 else if (ic.curve.type === 'line' && chord <= 2 * tol && !linksCut(ic, list, face, meshes?.[side], tol)) gone.add(ic);
             }
@@ -469,6 +470,21 @@ export function dropPointPieces(
  * not lying along another piece (both ends within `tol` of one straight
  * piece: a stretch of that piece, which cuts it)?
  */
+/**
+ * Is the short line `ic` a link of a longer cut: at each end another
+ * straight piece ends and leads away from it by more than the band? A
+ * cut across a fan of sliver faces narrower than the band (an STL soup's
+ * triangles at an apex, Thingi10K 61201) is one piece per sliver, some
+ * shorter than the band; dropped as points, the slivers they cross stay
+ * uncut and joined across the other solid's boundary.
+ */
+function linksChain(ic: ImprintCurve, list: readonly ImprintCurve[], tol: number): boolean {
+    // Another straight piece ending at `p` whose other end is farther from `q` than its end at `p` is: it leads away.
+    const away = (p: Vector3, q: Vector3): boolean => list.some((x) => x !== ic && x.curve.type === 'line' && [[x.start, x.end], [x.end, x.start]].some(([e, o]) =>
+        e.distanceTo(p) <= tol && o.distanceTo(q) > e.distanceTo(q) + tol));
+    return away(ic.end, ic.start) && away(ic.start, ic.end);
+}
+
 function linksCut(ic: ImprintCurve, list: readonly ImprintCurve[], face: Face, mesh: HalfEdgeMesh | undefined, tol: number): boolean {
     const others = list.filter((x) => x !== ic);
     if (others.some((x) => x.curve.type === 'line' && [ic.start, ic.end].every((p) => offSegment(p, x.start, x.end) <= tol))) return false;

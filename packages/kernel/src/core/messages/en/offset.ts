@@ -222,6 +222,17 @@ export const OFFSET_EN = {
         note: 'what: through or emptied.',
         params: { what: 'text' },
     },
+    // A single face moved past the solid behind it: refused as its push is, in words of the move.
+    'offset/too-far-move#short': {
+        message: '.input {$what :string} .match $what through {{Too far: that move would go through the solid.}} * {{Too far: that move would remove the whole solid.}}',
+        note: 'what: through (only what stands on the face would be left) or emptied.',
+        params: { what: 'text' },
+    },
+    'offset/too-far-move': {
+        message: '.input {$what :string} .match $what through {{The solid behind the face is thinner than the move, so only what stands on the face would be left.}} * {{The solid behind the face is thinner than the move, so nothing would be left.}}',
+        note: 'what: through or emptied.',
+        params: { what: 'text' },
+    },
     // A wall on a sheet of curved paper pieces (OffsetWallDevelopableChain).
     'sheet.unselected#short': { message: 'Joined to unselected faces.' },
     'sheet.unselected': { message: 'A sheet of curved paper pieces takes a wall when the whole sheet is selected.', detail: 'Select every piece of it.' },
