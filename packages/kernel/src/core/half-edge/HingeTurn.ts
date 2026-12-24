@@ -141,9 +141,9 @@ const ONE_SIDE = 'a face turns round one of its edges only when all of it lies o
 
 /** A face turned down into its solid whose wedge would come out of it ({@link turnParts}). */
 /** A face reaching past its hinge line turned a half turn or more. */
-const HALF_TURN = 'a face of a solid turns less than 180° round that edge: further, it would turn back into the solid.';
+const HALF_TURN = 'a face of a solid turns up to 180° round that edge: further, it would turn back into the solid.';
 
-/** A turn refused for going too far stops this much short of where it is refused. */
+/** How closely the furthest sweep inside the solid is found, in radians. */
 const STOP_SHORT = 2 * TOLERANCES.tangentParallelism;
 
 /** A refusal for going too far, and the furthest sweep that would be made. */
@@ -157,8 +157,7 @@ const LIMIT_STEPS = 32;
 /**
  * The furthest sweep, short of `sweep`, at which `leaves` is false: read
  * in steps from no turn, the step where it first comes true halved down
- * (bisection) to within {@link STOP_SHORT}, and the turn stopped short of
- * that.
+ * (bisection) to within {@link STOP_SHORT}, the last sweep found false.
  */
 function furthestInside(leaves: (angle: number) => boolean, sweep: number): number {
     let lo = 0;
@@ -176,7 +175,7 @@ function furthestInside(leaves: (angle: number) => boolean, sweep: number): numb
         if (leaves(mid)) hi = mid;
         else lo = mid;
     }
-    return Math.max(0, lo - STOP_SHORT);
+    return lo;
 }
 
 /**
@@ -192,8 +191,8 @@ function inwardRefusal(
     const drill = carver?.() ?? null;
     if (!closedShell(mesh, face) || !drill) return 'a face of a solid turns outward, away from the solid; push it in to cut into it.';
     if (drill === 'loading') return sentences(say('loading#rail-sweep'));
-    if (face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol) && sweep >= Math.PI - TOLERANCES.tangentParallelism) {
-        return { why: HALF_TURN, limit: Math.PI - STOP_SHORT };
+    if (face.outerLoop && reachesPastHinge(face.outerLoop, axis, n, tol) && sweep > Math.PI + TOLERANCES.tangentParallelism) {
+        return { why: HALF_TURN, limit: Math.PI };
     }
     return null;
 }
@@ -212,8 +211,12 @@ function pastHingeRefusal(
     mesh: HalfEdgeMesh, face: Face, axis: Axis, t: Vector3, sweep: number, tol: number, carver?: () => CarverOrLoading,
 ): string | TooFar | null {
     const crosses = !!face.outerLoop && reachesPastHinge(face.outerLoop, axis, flatFaceNormal(mesh, face)!, tol);
-    if (crosses && sweep >= Math.PI - TOLERANCES.tangentParallelism) {
-        return { why: HALF_TURN, limit: Math.PI - STOP_SHORT };
+    if (crosses) {
+        // A solid's half turn builds: the part that rose comes down onto
+        // the plane where the other part was, and the exact Boolean joins
+        // it there. A sheet's would lie on itself, so it stops short.
+        const limit = landsByBoolean(mesh, face, carver) ? Math.PI : Math.PI - STOP_SHORT;
+        if (sweep > limit + TOLERANCES.tangentParallelism) return { why: HALF_TURN, limit };
     }
     // The parts are read on a copy.
     const copy = mesh.clone();
@@ -332,6 +335,16 @@ export function hingeTurnRefusal(
 }
 
 /** {@link hingeTurnRefusal}, with the furthest sweep made where the turn goes too far. */
+/**
+ * Can a turned part of `face` land on another face of its solid and be
+ * joined there: is the face on a closed solid, with the exact Boolean
+ * (`carver`) to hand?
+ */
+function landsByBoolean(mesh: HalfEdgeMesh, face: Face, carver?: () => CarverOrLoading): boolean {
+    const drill = carver?.() ?? null;
+    return !!drill && drill !== 'loading' && closedShell(mesh, face);
+}
+
 function hingeTurnCheck(
     mesh: HalfEdgeMesh,
     face: Face,
@@ -368,10 +381,13 @@ function hingeTurnCheck(
         // The angle from the face round to the face beside it, the way the turn goes.
         let back = libm.atan2(new Vector3().crossVectors(t, u).dot(dir), t.dot(u));
         if (back <= 0) back += 2 * Math.PI;
-        if (sweep >= back - TOLERANCES.tangentParallelism) {
+        // A solid's face turned onto the face beside it is joined there by
+        // the exact Boolean; a sheet's would lie on it, so it stops short.
+        const limit = landsByBoolean(mesh, face, carver) ? back : back - STOP_SHORT;
+        if (sweep > limit + TOLERANCES.tangentParallelism) {
             return {
-                why: `a face of a solid turns less than ${Math.round((back * 180) / Math.PI)}° round that edge: further, it would turn back into the solid.`,
-                limit: back - STOP_SHORT,
+                why: `a face of a solid turns up to ${Math.round((back * 180) / Math.PI)}° round that edge: further, it would turn back into the solid.`,
+                limit,
             };
         }
     }
@@ -627,7 +643,7 @@ export function turnSolidFaceOnEdge(
     const hinge = hingeEdge(mesh, face, axis.origin, dir, tol)!;
     const t = new Vector3().crossVectors(n, dir).normalize().multiplyScalar(hingeSide(hinge, n, dir));
     const inward = new Vector3().crossVectors(dir, t).dot(n) <= 0;
-    if (!inward && !crosses && lineStretches(mesh, face, axis, tol) <= 1) return turnWhole(mesh, face, axisEnds, axis, sweep, segments, false);
+    if (!inward && !crosses && lineStretches(mesh, face, axis, tol) <= 1 && !(sweep > Math.PI && closedShell(mesh, face) && carver)) return turnWhole(mesh, face, axisEnds, axis, sweep, segments, false);
     if (!closedShell(mesh, face)) return turnParts(mesh, face, axisEnds, axis, sweep, segments, n, tol, crosses, inward, carver);
     // On a solid a wedge cut out may come out of it, found only once it
     // is cut: the turn is made on a copy, and kept only if it holds.
@@ -665,7 +681,7 @@ function turnParts(
     // The wedges built on their own are read before anything moves.
     type Own = { id: string; wedge: HalfEdgeMesh; inward: boolean };
     const own: Own[] = [
-        ...parts.rising.filter((f) => !once(f)).map((f) => ({ id: f.id, wedge: partWedge(mesh, f, axisEnds, axis, sweep, segments, drill), inward: false })),
+        ...parts.rising.filter((f) => !once(f) || (solid && (crosses || sweep > Math.PI))).map((f) => ({ id: f.id, wedge: partWedge(mesh, f, axisEnds, axis, sweep, segments, drill), inward: false })),
         ...parts.sinking.filter((f) => solid || !once(f)).map((f) => ({ id: f.id, wedge: partWedge(mesh, f, axisEnds, axis, sweep, segments, drill), inward: true })),
     ];
     // A part turned into the solid stops where it would come out of it.
