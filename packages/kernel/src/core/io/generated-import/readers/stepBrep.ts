@@ -60,7 +60,7 @@ import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRin
 import { cutHoledTorus } from './stepHoledTorus'; import { wholeSphereFace } from './stepWholeSphere';
 import { area2, flatOuterLoop } from './stepFlatLoops';
 import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
-import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface'; import { bendTurn, revolutionNet } from './stepRevolution';
+import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface'; import { bendTurn, revolutionNet } from './stepRevolution'; import { NO_HAIRS, type StepHairs } from './stepHairEdges';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, spanPoints, straight, trimSteps, wrapInto } from './stepTrimChains';
 import { arcAngle, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles, sphereOffThroughPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
@@ -184,8 +184,8 @@ export class StepBrep {
     /** A body the caps refuse read with every gap as measured, for its fallback facets alone (`readStep`). */
     private readonly lenient: boolean;
     private readonly bodySize: number;
-    /** Each hair edge's vertex entities, by the one each is (`hairVertices`): set before the faces are read. */
-    hairs = new Map<number, number>();
+    /** The body's hair edges and its faces between two straight edges that are one (`hairsOf`): set before the faces are read. */
+    hairs: StepHairs = NO_HAIRS;
     constructor(g: StepGeometry, tol: number, radiansPer: number, lenient = false, bodySize = 0) {
         this.g = g;
         this.tol = tol;
@@ -197,7 +197,7 @@ export class StepBrep {
     get faceCount(): number { return this.faces.length; }
 
     private vertex(v0: StepValue | undefined): number {
-        const id = refId(v0) === null ? null : this.hairs.get(refId(v0)!) ?? refId(v0), v: StepValue | undefined = id === null ? v0 : { k: 'ref', id };
+        const id = refId(v0) === null ? null : this.hairs.vertices.get(refId(v0)!) ?? refId(v0), v: StepValue | undefined = id === null ? v0 : { k: 'ref', id };
         const hit = id !== null ? this.vertexOf.get(id) : undefined;
         if (hit !== undefined) return hit;
         const e = this.g.entity(v, 'VERTEX_POINT');
@@ -328,10 +328,10 @@ export class StepBrep {
         for (const oe of listOf(loopEntity.args[1])) {
             const o = this.g.entity(oe, 'ORIENTED_EDGE');
             if (o.type !== 'ORIENTED_EDGE') throw new StepUnsupported(o.type, sentences(say('step-why.expected-oriented-edge')));
-            const ec = this.g.entity(o.args[3], 'EDGE_CURVE'), [ha, hb] = [refId(ec.args[1]) ?? -1, refId(ec.args[2]) ?? -1].map((x) => this.hairs.get(x) ?? x);
+            const ec = this.g.entity(o.args[3], 'EDGE_CURVE'), [ha, hb] = [refId(ec.args[1]) ?? -1, refId(ec.args[2]) ?? -1].map((x) => this.hairs.vertices.get(x) ?? x);
             if (ha === hb && refId(ec.args[1]) !== refId(ec.args[2])) continue; // a hair edge: its vertices are one
-            const edge = this.edge(ec);
-            const rev = !bool(o.args[4]);
+            const one = this.hairs.edges.get(ec.id), edge = this.edge(one ? this.g.entity({ k: 'ref', id: one.edge }, 'EDGE_CURVE') : ec);
+            const rev = !bool(o.args[4]) !== !!one?.turned;
             const [s, t] = this.edgeEnds[edge];
             trims.push({ edge, rev, sv: rev ? t : s, ev: rev ? s : t });
         }

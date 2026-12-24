@@ -87,14 +87,19 @@ const SEAT_CORNER = 0.5;
 /** Samples per piece the crossings are looked for between. */
 const SCAN = 64;
 
-/** The crossings of one Bézier piece with `x = m` (in increasing `t`), or `null` when the line grazes it or passes through one of its ends. */
-function pieceCrossings(z: ImportBezier, dir: SeamDir, m: number, clear: number): { t: number; rising: boolean }[] | null {
+/**
+ * The crossings of one Bézier piece with `x = m` (in increasing `t`), or `null` when the line grazes it or passes
+ * through one of its ends. `short` for pieces shorter than {@link SCAN} clearances: there the samples either side of
+ * a clean crossing are near the line as well, and only one where the piece turns back is a graze.
+ */
+function pieceCrossings(z: ImportBezier, dir: SeamDir, m: number, clear: number, short: boolean): { t: number; rising: boolean }[] | null {
     const x = (t: number) => toFrame(dir, bezierPoint(z, t))[0] - m;
     const f = Array.from({ length: SCAN + 1 }, (_, i) => x(i / SCAN));
     if (Math.abs(f[0]) <= clear || Math.abs(f[SCAN]) <= clear) return null;
     const above = (y: number) => y >= 0;
     // Near the line at a sample without crossing it there: a graze, or two crossings too close to part.
-    for (let i = 1; i < SCAN; i++) if (Math.abs(f[i]) <= clear && above(f[i - 1]) === above(f[i + 1])) return null;
+    const turns = (i: number) => above(f[i]) !== above(f[i - 1]) || (Math.abs(f[i]) <= Math.abs(f[i - 1]) && Math.abs(f[i]) <= Math.abs(f[i + 1]));
+    for (let i = 1; i < SCAN; i++) if (Math.abs(f[i]) <= clear && above(f[i - 1]) === above(f[i + 1]) && (!short || turns(i))) return null;
     const out: { t: number; rising: boolean }[] = [];
     for (let i = 0; i < SCAN; i++) {
         if (above(f[i]) === above(f[i + 1])) continue;
@@ -275,11 +280,11 @@ function subChain(chain: TrimChain, k0: number, t0: number, k1: number, t1: numb
  * direction, the line and the seam each run from their crossing on to the
  * pole the face reaches, and each side's face runs along the pole between
  * them. `seat`: pieces lying on the seam are first seated on the side of it
- * the face is on ({@link seatedOnSeam}), for a frame known to read the face.
+ * the face is on ({@link seatedOnSeam}), for a frame known to read the face. `short` as for {@link pieceCrossings}.
  * @internal
  */
 export function cutTrimLoops(
-    loops: readonly TrimChain[][], dir: SeamDir, m: number, clear: number, seam?: { lo: number; hi: number }, poles: readonly number[] = [], seat = false,
+    loops: readonly TrimChain[][], dir: SeamDir, m: number, clear: number, seam?: { lo: number; hi: number }, poles: readonly number[] = [], seat = false, short = false,
 ): { crossings: SeamCrossing[]; faces: SeamCutFace[] } | null {
     if (seam && seat) loops = seatedOnSeam(loops, dir, seam, clear);
     const crossings: SeamCrossing[] = [];
@@ -287,7 +292,7 @@ export function cutTrimLoops(
     for (let li = 0; li < loops.length; li++) for (let ti = 0; ti < loops[li].length; ti++) {
         const chain = loops[li][ti];
         for (let k = 0; k < chain.length; k++) {
-            const c = pieceCrossings(chain[k], dir, m, clear);
+            const c = pieceCrossings(chain[k], dir, m, clear, short);
             if (!c) return null;
             for (const x of c) {
                 const p = toFrame(dir, bezierPoint(chain[k], x.t));
@@ -517,9 +522,11 @@ export function chooseSeamCut(
         if (reach[i][0] > end && end > -Infinity) tries.push((end + reach[i][0]) / 2);
         end = Math.max(end, reach[i][1]);
     }
-    for (const m of tries) {
+    // A line with no sample near it first; where none is (a rim in hundreds of short pieces round a thin wall, ABC
+    // 0007 00072172), one that crosses cleanly between them.
+    for (const short of [false, true]) for (const m of tries) {
         if (!(m > lo + clear && m < hi - clear)) continue;
-        const r = cutTrimLoops(loops, dir, m, clear, { lo, hi }, poles, seat);
+        const r = cutTrimLoops(loops, dir, m, clear, { lo, hi }, poles, seat, short);
         if (r) return { m, ...r };
     }
     return null;
