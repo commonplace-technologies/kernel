@@ -48,6 +48,14 @@ describe('regionBounds', () => {
         }
     });
 
+    it('is the same box however finely the outline is cut', () => {
+        const coarse = strip(0.45, 0.55), fine = strip(0.45, 0.55), n = 1024;
+        const sides = coarse.outer!.kind === 'path' ? coarse.outer!.pieces : [];
+        const at = (a: readonly [number, number], b: readonly [number, number], k: number) => (k === n ? b : [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n] as const);
+        fine.outer = { kind: 'path', pieces: sides.flatMap((s) => Array.from({ length: n }, (_, k) => ({ kind: 'seg' as const, a: at(s.a, s.b, k), b: at(s.a, s.b, k + 1) }))) };
+        expect(regionBounds(surf, fine)).toEqual(regionBounds(surf, coarse));
+    });
+
     it('declines a region whose outline is given only as a function', () => {
         const fn: Region = { outer: { kind: 'path', pieces: [{ kind: 'fn', at: () => [0, 0], a: [0, 0], b: [0, 0] }] }, holes: [], domain: null, period: null };
         expect(regionBounds(surf, fn)).toBeNull();
