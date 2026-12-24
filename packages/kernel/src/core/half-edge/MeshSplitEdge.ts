@@ -9,7 +9,7 @@ import { editLane, type EditLaneOps } from './EditLane';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
-import { LINE_CURVE, isArc } from './EdgeCurve';
+import { LINE_CURVE, isArc, isBezierKind } from './EdgeCurve';
 import { pointOnEllipse, pointToEllipseAngle, splitEllipseAtParameter } from '../math/EllipseMath';
 import { newHalfEdge } from './KernelJournal';
 import { hasRails } from './FaceSurface';
@@ -26,6 +26,7 @@ import { noteHalfEdgeSplit } from './FaceLineage';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { developedArcImplOrNull } from './DevelopedArcCore';
+import { bezierKindWithEnds } from '../math/BezierKindSplit';
 
 /** A ruled face whose rails are trims: the side wall of an Offset bump. */
 const isTrimWall = (f: Face): boolean =>
@@ -310,8 +311,18 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
     } else if (freeformSplit) {
         // `first` spans the curve's [0, t], `second` its [t, 1]; which
         // of them runs A..M depends on which end of the curve A is.
-        const curveAM = freeformSplit.firstAtOrigin ? freeformSplit.first : freeformSplit.second;
-        const curveMB = freeformSplit.firstAtOrigin ? freeformSplit.second : freeformSplit.first;
+        let curveAM = freeformSplit.firstAtOrigin ? freeformSplit.first : freeformSplit.second;
+        let curveMB = freeformSplit.firstAtOrigin ? freeformSplit.second : freeformSplit.first;
+        // A Bézier may end a hair off its vertex, inside the band its
+        // size allows (validator rule 31). A piece is smaller and its
+        // band narrower, so each piece's outer end goes to its vertex
+        // exactly; moving an end control point moves no point of the
+        // curve further than that hair (fuzz hunt bucket be4ae527ce).
+        if (isBezierKind(curveAM) && isBezierKind(curveMB)) {
+            const fwd = freeformSplit.firstAtOrigin;
+            curveAM = fwd ? bezierKindWithEnds(curveAM, A.position, M.position) : bezierKindWithEnds(curveAM, M.position, A.position);
+            curveMB = fwd ? bezierKindWithEnds(curveMB, M.position, B.position) : bezierKindWithEnds(curveMB, B.position, M.position);
+        }
         edge.curve = curveAM;
         newTwin.curve = curveAM;
         newEdge.curve = curveMB;

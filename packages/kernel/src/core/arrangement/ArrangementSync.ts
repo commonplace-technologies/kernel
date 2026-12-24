@@ -37,6 +37,8 @@ import { joinedFace, keptFaces, noteArrangementLineage, splitSourceFace } from '
 import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
+import { bezierKindWithEnds } from '../math/BezierKindSplit';
+import { isBezierKind, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
 import { MergeController } from '../controller/MergeController';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
@@ -587,7 +589,7 @@ function reconcile(
         const vb = vidToVertex.get(f.b);
         if (!va || !vb) continue; // unreachable given step 1
         const { h1 } = f.curve
-            ? mesh.createHalfEdgePair(va, vb, liftCurve(f.curve, ctx.frame ?? SKETCH_FRAME))
+            ? mesh.createHalfEdgePair(va, vb, endingAtVertices(liftCurve(f.curve, ctx.frame ?? SKETCH_FRAME), va, vb))
             : mesh.createHalfEdgePair(va, vb);
         fragToHe.set(f.id, h1);
     }
@@ -930,3 +932,17 @@ export function faceContainsXY(mesh: HalfEdgeMesh, face: Face, p: Pt): boolean {
     return true;
 }
 
+/**
+ * A Bézier lifted from the plane, its end control points at the vertices
+ * its edge joins. The plane takes in a vertex up to its tolerance off it
+ * and leaves the vertex where it was, while the curve is lifted onto the
+ * plane; a piece of a curve has a narrower end band than the whole had
+ * (validator rule 31), so its ends go to the vertices exactly (fuzz hunt
+ * bucket 1f17676818).
+ */
+function endingAtVertices(curve: EdgeCurve, va: Vertex, vb: Vertex): EdgeCurve {
+    if (!isBezierKind(curve)) return curve;
+    const first = curve.controls[0];
+    const forward = first.distanceToSquared(va.position) <= first.distanceToSquared(vb.position);
+    return forward ? bezierKindWithEnds(curve, va.position, vb.position) : bezierKindWithEnds(curve, vb.position, va.position);
+}
