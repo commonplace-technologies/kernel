@@ -40,7 +40,8 @@ import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
-import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, slideFrustum } from './OffsetPastEvent';
+import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum } from './OffsetPastEvent';
+import { fuseFrustum, slidePastEvent } from './SlidePastEvent';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
 import { say, sentences } from '../messages/say';
@@ -408,7 +409,7 @@ export function executeOffsetPlan(
                     past.event!.refuse();
                     return { committed: false, validated: false };
                 };
-                if (frustum && frustumHasRidge(frustum)) return grew({ committed: true, validated: false }, !fuseGrownPrism(mesh, target.id, plan.distance, shape));
+                if (frustum && frustumHasRidge(frustum)) return grew({ committed: true, validated: false }, !fuseFrustum(mesh, target.id, frustum, plan.distance));
                 if (frustum && !growFrustum(mesh, target, frustum)) return grew({ committed: true, validated: false }, true);
                 const top = frustum ? [] : mesh.extrudeFace(target, extrudeDistanceAlongOutward(mesh, target, plan.distance), made);
                 if (sheared) shearVertices(top, shear);
@@ -888,11 +889,9 @@ function slideFace(
         if (flatFaceNormal(mesh, face) && wallsStandSquare(mesh, face)) return 'carve-instead';
         const said = moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t);
         // Beside a leaning wall: the frustum the slide sweeps on past the event is carved or grown (`OffsetPastEvent`).
-        const frustum = past && flatFaceNormal(mesh, face) ? slideFrustum(mesh, face, plan, distance) : null;
-        if (frustum) {
-            past!.event = { frustum, refuse: () => refuseSaid(env, 'too-far', said) };
-            return 'carve-instead';
-        }
+        const event = past && flatFaceNormal(mesh, face) ? slidePastEvent(mesh, face, plan, distance, env, said) : null;
+        if (event === 'refused') return 'refused';
+        if (event) { past!.event = event; return 'carve-instead'; }
         return pastSlideReach(mesh, face, distance, said, env);
     }
     let valid = false;
