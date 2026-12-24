@@ -37,11 +37,23 @@ export function wireInWedge(w: HalfEdge, s: HalfEdge, p: HalfEdge, a: Vector3, b
     // straight edges tied are one line (outside).
     const tiedS = ang <= eps || ang >= 2 * Math.PI - eps;
     const side = tiedS ? s : ang >= span - eps ? p : null;
-    if (!side || (side.curve.type === 'line' && w.curve.type === 'line')) return false;
+    return side !== null && bendsIntoWedge(w, side, n, tiedS);
+}
+
+/**
+ * Whether the wire `w`, leaving along the wedge's side `side` (its first side
+ * counter-clockwise about `n` when `first`, else its last), bends into the
+ * wedge: read at a short distance, by secants. Two straight edges tied are
+ * one line (outside).
+ * @internal
+ */
+export function bendsIntoWedge(w: HalfEdge, side: HalfEdge, n: Vector3, first: boolean): boolean {
+    const eps = TOLERANCES.sinThetaDegeneracy;
+    if (side.curve.type === 'line' && w.curve.type === 'line') return false;
     const sw = secantLeaving(w), ss = secantLeaving(side);
     if (!sw || !ss) return false;
     const bent = ccwAngleAbout(ss, sw, n);
-    return tiedS ? bent > eps && bent < Math.PI : bent > Math.PI && bent < 2 * Math.PI - eps;
+    return first ? bent > eps && bent < Math.PI : bent > Math.PI && bent < 2 * Math.PI - eps;
 }
 
 /** Where the outgoing `h` heads a short way along: the secant to its point at {@link SECANT_PARAM}. */

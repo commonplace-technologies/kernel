@@ -9,6 +9,7 @@ import { Vector3 } from '../math/linear';
 import { TOLERANCES } from '../math/KernelTolerances';
 import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { ccwAngleAbout, isFanCoplanar, labeledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
+import { bendsIntoWedge } from './WedgeSide';
 
 /**
  * For the closed-fan sort: the wires of a closed fan whose face-bound
@@ -80,8 +81,10 @@ export function faceSectorsOfFan(
         const face = ordered[i].face;
         if (!face) return null;
         const plane = labeledFaceFrontNormal(mesh, face, v.position);
-        if (!plane) return null;
         const a = dir(ordered[i]);
+        // On a solid's edge, a face that is not flat holds no wire by its plane: a band below zero.
+        if (!plane && span === null) { sectors.push({ normal: perpendicularTo(a), band: -1, a, span: 0 }); continue; }
+        if (!plane) return null;
         sectors.push({ ...plane, a, span: ccwAngleAbout(a, dir(ordered[(i + 1) % N]), plane.normal) });
     }
     return sectors;
@@ -100,19 +103,35 @@ export function wireFaceSector(
     v: Vertex,
     w: HalfEdge,
     sectors: readonly { normal: Vector3; band: number; a: Vector3; span: number }[],
-): { at: number; key: number } | null {
+    darts?: readonly HalfEdge[],
+): { at: number; key: number; tied: boolean } | null {
     const IN_PLANE = TOLERANCES.sinThetaDegeneracy;
     const t = outgoingEdgeDirection(mesh, v, w).normalize();
     let at = -1;
     let key = 0;
+    let wasTied = false;
     for (let i = 0; i < sectors.length; i++) {
         const sec = sectors[i];
         if (!wireLiesInFacePlane(mesh, v, w, t, sec)) continue;
         const ang = ccwAngleAbout(sec.a, t, sec.normal);
-        if (!(ang > IN_PLANE && ang < sec.span - IN_PLANE)) continue;
+        const strict = ang > IN_PLANE && ang < sec.span - IN_PLANE;
+        // Leaving along a side of the wedge (`darts` given): inside where it bends into the wedge.
+        const TIE = TOLERANCES.tangentParallelism;
+        const first = ang <= TIE || ang >= 2 * Math.PI - TIE;
+        const side = first ? darts?.[i] : Math.abs(ang - sec.span) <= TIE ? darts?.[(i + 1) % darts.length] : undefined;
+        const tied = !strict && side !== undefined && bendsIntoWedge(w, side, sec.normal, first);
+        if (!strict && !tied) continue;
         if (at >= 0) return null;
         at = i;
-        key = ang;
+        // A tie with the wedge's first side read just past it, past its last side just short of it.
+        key = strict ? ang : ang > sec.span ? ang - 2 * Math.PI : ang;
+        wasTied = !strict;
     }
-    return at < 0 ? null : { at, key };
+    return at < 0 ? null : { at, key, tied: wasTied };
+}
+
+/** A unit vector square to `a`. */
+function perpendicularTo(a: Vector3): Vector3 {
+    const c = new Vector3().crossVectors(a, Math.abs(a.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0));
+    return c.normalize();
 }
