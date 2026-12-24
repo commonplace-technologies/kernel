@@ -43,7 +43,7 @@
 import { bool, listOf, num, partArgs, readStepFile, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '../../StepFile';
 import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportIR, type ImportInstance, type ImportLayer, type ImportLengthUnit, type ImportShell, type Vec3 } from '../ImportIR';
 import type { AdapterLedgerEntry } from '../ledger';
-import { hairsOf } from './stepHairEdges';
+import { hairsOf, hairsOfAll } from './stepHairEdges';
 import { StepBrep } from './stepBrep';
 import { pointsDiagonal, StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
@@ -267,14 +267,14 @@ function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, 
     if (e.type === 'SHELL_BASED_SURFACE_MODEL') {
         const readers = listOf(e.args[1]).map((sh) => {
             const reader = new StepBrep(g, tol, radians, lenient), faces = listOf(g.entity(sh, 'shell').args[1]);
-            reader.hairs = hairsOf(g, faces);
+            reader.hairs = hairsOfAll(g, faces);
             for (const fv of faces) read(reader, fv);
             return reader;
         });
         return { shells: readers.map((r) => r.shell()), readers };
     }
     const reader = new StepBrep(g, tol, radians, lenient), shells = [e.args[1], ...(e.type === 'BREP_WITH_VOIDS' ? listOf(e.args[2]) : [])];
-    reader.hairs = hairsOf(g, bodyFaces(g, e).map(([fv]) => fv));
+    reader.hairs = hairsOfAll(g, bodyFaces(g, e).map(([fv]) => fv));
     for (const sh of shells) {
         let shell = g.entity(sh, 'CLOSED_SHELL');
         let flip = false;

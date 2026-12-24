@@ -57,6 +57,17 @@ export function hairsOf(g: StepGeometry, faces: readonly StepValue[]): StepHairs
     return { vertices, edges: new Map([...edges.keys()].map((x) => [x, root(x)])), faces: flat };
 }
 
+/**
+ * {@link hairsOf} for all of a shell's or body's faces, read together. One
+ * of nothing but faces of no area keeps them (a splinter triangle of an STL
+ * file, Thingi10K 388569): left out, it would be a body of no faces.
+ * @internal
+ */
+export function hairsOfAll(g: StepGeometry, faces: readonly StepValue[]): StepHairs {
+    const hairs = hairsOf(g, faces);
+    return hairs.faces.size < faces.length ? hairs : { ...NO_HAIRS, vertices: hairs.vertices };
+}
+
 /** The two straight edges a face of one loop runs along between the same two vertices, `turned` when they are written opposite ways; `null` for any other face. */
 function straightPair(g: StepGeometry, fv: StepValue, vertices: ReadonlyMap<number, number>): { edges: [number, number]; turned: boolean } | null {
     const bounds = listOf(g.entity(fv, 'face').args[1]);
