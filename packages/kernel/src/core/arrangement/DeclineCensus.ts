@@ -132,7 +132,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 45,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
     // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
-    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 50,
+    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 51,
     // `placeAcrossOpenings`' nothing-to-place and `carriesLoops`' test (not routed).
     'packages/kernel/src/core/arrangement/OpeningsTakenIn.ts': 3,
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
@@ -209,7 +209,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (order.length !== iRing.length + offPlane.length) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if (faced.some((f) => f)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if (theta === null) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if (!convex || inside) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'closedFanRing', code: 'C10', predicate: 'if ((!convex || inside) && !isWireInFace(ctx, iRing[k], m)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (!f || f.curve) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (inFaces && !blocks.every((blk) => blk.every(isDetachedWire))) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (gap !== null && gap !== g) return null;', occurrence: 0 },
