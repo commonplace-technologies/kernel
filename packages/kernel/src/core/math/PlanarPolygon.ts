@@ -12,7 +12,8 @@
  *   (Gauss's area formula) in the plane, positive for a counter-clockwise
  *   polygon.
  * - {@link insideRingUv}: the crossing-number test (the even-odd rule) for
- *   a point in a polygon in the plane.
+ *   a point in a polygon in the plane; {@link insideLongRingUv} the same
+ *   test with the ring's edges binned, for many points of a long ring.
  *
  * Every function sums in the same order as the copies it replaced, so a
  * caller gets the same value to the bit.
@@ -102,6 +103,60 @@ export function shoelaceAreaUv(ring: readonly Pair[]): number {
 export function insideRingUv(u: number, v: number, ring: readonly Pair[]): boolean {
     let inside = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ui, vi] = ring[i];
+        const [uj, vj] = ring[j];
+        if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) inside = !inside;
+    }
+    return inside;
+}
+
+/** A ring's edges binned by the `v` they span: bin `k` lists every edge whose `v` span meets it (compressed rows). */
+type RingBins = { lo: number; hi: number; scale: number; start: Int32Array; edges: Int32Array } | null;
+
+const ringBins = new WeakMap<readonly Pair[], RingBins>();
+
+/** `null` for a ring with a coordinate that is not finite, which the plain test reads. */
+function binRing(ring: readonly Pair[]): RingBins {
+    let lo = Infinity, hi = -Infinity;
+    for (const [u, v] of ring) {
+        if (!Number.isFinite(u) || !Number.isFinite(v)) return null;
+        lo = Math.min(lo, v); hi = Math.max(hi, v);
+    }
+    const n = Math.max(1, Math.min(4096, ring.length >> 2)), scale = hi > lo ? n / (hi - lo) : 0;
+    const bin = (v: number): number => Math.min(n - 1, Math.max(0, Math.floor((v - lo) * scale)));
+    const start = new Int32Array(n + 1);
+    const span = (i: number): [number, number] => {
+        const a = ring[i][1], b = ring[i === 0 ? ring.length - 1 : i - 1][1];
+        return [bin(Math.min(a, b)), bin(Math.max(a, b))];
+    };
+    for (let i = 0; i < ring.length; i++) { const [k0, k1] = span(i); for (let k = k0; k <= k1; k++) start[k + 1]++; }
+    for (let k = 0; k < n; k++) start[k + 1] += start[k];
+    const edges = new Int32Array(start[n]), fill = start.slice(0, n);
+    for (let i = 0; i < ring.length; i++) { const [k0, k1] = span(i); for (let k = k0; k <= k1; k++) edges[fill[k]++] = i; }
+    return { lo, hi, scale, start, edges };
+}
+
+/**
+ * {@link insideRingUv}, with the answer to the bit, for many points of a
+ * long ring that does not change once asked: the ring's edges are binned
+ * once by the `v` they span, and a point reads only the edges of its bin.
+ * The crossing test counts an edge only where `v` lies within its span,
+ * and every such edge is in the point's bin; a point outside the ring's
+ * `v` range crosses none. A thread's trimmed patch has rings of thousands
+ * of points, each asked of every sample of every curve clipped to it (ABC
+ * 00069097: a push's union spent a third of its time here).
+ * @internal
+ */
+export function insideLongRingUv(u: number, v: number, ring: readonly Pair[]): boolean {
+    if (ring.length < 64) return insideRingUv(u, v, ring);
+    let b = ringBins.get(ring);
+    if (b === undefined) ringBins.set(ring, (b = binRing(ring)));
+    if (b === null) return insideRingUv(u, v, ring);
+    if (!(v >= b.lo && v <= b.hi)) return false;
+    const k = Math.min(b.start.length - 2, Math.max(0, Math.floor((v - b.lo) * b.scale)));
+    let inside = false;
+    for (let e = b.start[k]; e < b.start[k + 1]; e++) {
+        const i = b.edges[e], j = i === 0 ? ring.length - 1 : i - 1;
         const [ui, vi] = ring[i];
         const [uj, vj] = ring[j];
         if ((vi > v) !== (vj > v) && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) inside = !inside;

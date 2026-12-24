@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
-import { insideRingUv, newellUnitIndexed, newellVector, shoelaceArea, shoelaceAreaUv } from './PlanarPolygon';
+import { insideLongRingUv, insideRingUv, newellUnitIndexed, newellVector, shoelaceArea, shoelaceAreaUv } from './PlanarPolygon';
 
 describe('PlanarPolygon', () => {
     const square = [new Vector3(0, 0, 0), new Vector3(2, 0, 0), new Vector3(2, 2, 0), new Vector3(0, 2, 0)];
@@ -45,5 +45,27 @@ describe('PlanarPolygon', () => {
         expect(insideRingUv(1, -1, ring)).toBe(false);
         expect(insideRingUv(1, 1, [...ring].reverse())).toBe(true);
         expect(insideRingUv(1, 1, [])).toBe(false);
+    });
+
+    it('gives the same answer with the ring binned, at points on its corners and edges too', () => {
+        // A long star-shaped ring wound many times round, as a thread's trim is, with corners on a coarse grid
+        // so points share their v with corners and lie on edges.
+        let seed = 7;
+        const rand = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+        const ring: [number, number][] = [];
+        for (let i = 0; i < 3000; i++) {
+            const t = (i / 3000) * 2 * Math.PI, r = 0.3 + 0.2 * Math.round(rand() * 8) / 8;
+            ring.push([Math.round((0.5 + r * Math.cos(t)) * 64) / 64, Math.round((0.5 + r * Math.sin(37 * t) * 0.9) * 64) / 64]);
+        }
+        const flat: [number, number][] = Array.from({ length: 100 }, (_, i) => [i, 1]);
+        const odd: [number, number][] = [...ring.slice(0, 99), [Number.NaN, 0.5]];
+        let agree = 0;
+        for (let i = 0; i < 20000; i++) {
+            const u = i % 3 === 0 ? ring[i % ring.length][0] : Math.round(rand() * 80) / 64 - 0.1;
+            const v = i % 2 === 0 ? ring[(i * 7) % ring.length][1] : rand() * 1.2 - 0.1;
+            for (const r of [ring, flat, odd]) if (insideLongRingUv(u, v, r) === insideRingUv(u, v, r)) agree++;
+        }
+        expect(agree).toBe(60000);
+        expect(insideLongRingUv(0.5, Number.NaN, ring)).toBe(insideRingUv(0.5, Number.NaN, ring));
     });
 });
