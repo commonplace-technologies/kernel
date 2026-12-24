@@ -113,6 +113,7 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     const ctx = orRefused(() => adoptFaceCluster(mesh, cluster));
     if (!ctx) return null;
     ctx.adoptVertex = faceless;
+    ctx.splitEnds = split;
     ctx.keepLargestPiece = true;
     const starts = split && [...new Set([...ctx.vidToVertex.values(), ...split])].map((v) => [v, v.halfEdge] as const);
     const segIds: number[] = [];
