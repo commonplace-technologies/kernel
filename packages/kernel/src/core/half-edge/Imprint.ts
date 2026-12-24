@@ -1560,9 +1560,9 @@ function flatImprint(mesh: HalfEdgeMesh, face: Face, plan: FacePlan, tol: number
     const own = new Set([face]);
     const curves: FlatImprintCurve[] = [];
     for (const st of plan.stretches) {
-        const ends = [st.curve.start, st.curve.end].map((p) => vertexOnBoundary(mesh, [face], p, tol, own)?.position ?? null);
-        if (!ends[0] || !ends[1]) return null;
-        curves.push({ curve: st.curve.curve, start: ends[0], end: ends[1] });
+        const [vA, vB] = [st.curve.start, st.curve.end].map((p) => vertexOnBoundary(mesh, [face], p, tol, own));
+        if (!vA || !vB) return null; // The curve goes onto these vertices as in the cuts one by one: a conic's miss becomes the vertex's tolerance (fuzz hunt 13ba2c012f).
+        curves.push({ curve: vA === vB ? st.curve.curve : arcOntoEnds(st.curve.curve, vA, vB, tol), start: vA.position, end: vB.position });
     }
     for (const isl of plan.islands) curves.push({ curve: isl.curve.curve, start: isl.curve.start, end: isl.curve.end });
     return imprintFlatFace(mesh, face, curves);
