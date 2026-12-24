@@ -85,14 +85,15 @@ export interface SlideFrustum {
 /**
  * The stack of frustums `face` sweeps on its slide (`plan`) carried
  * `distance` on, or `null` where it is no solid or not the slide's: a
- * solid with a curved face (its carve is exact, not composed), a face with
- * holes or a curved edge, a side that is not flat, a corner that does not
+ * solid with a curved face pulled out (its fuse is not built) or with a
+ * notch that closes, a face with holes or a curved edge, a side that is not flat, a corner that does not
  * slide on a straight line, a corner the plan splits, or an outline that
  * runs through itself or shrinks to nothing.
  * @internal
  */
 export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number): SlideFrustum | null {
-    if (face.innerLoops.length > 0 || plan.splits.length > 0 || hasCurvedFace(mesh)) return null;
+    const curved = hasCurvedFace(mesh);
+    if (face.innerLoops.length > 0 || plan.splits.length > 0 || (curved && distance > 0)) return null;
     const normal = flatFaceNormal(mesh, face)?.normalize();
     if (!normal) return null;
     const edges = mesh.getFaceHalfEdges(face, 'outer');
@@ -110,7 +111,7 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
     }
     const tol = TOLERANCES.facePlanarity * Math.max(1, ...corners.map((p) => p.length()), Math.abs(distance));
     const notches = distance < 0 ? closingNotches(mesh, { corners, rates, sides, normal, tol }, distance, beside) : [];
-    if (!notches) return null;
+    if (!notches || (curved && notches.length > 0)) return null;
     const base = { corners, rates, sides, normal, reach: distance, notches, tol };
     const passed = new Set<string>(), taken = new Set<string>();
     const layers = frustumLayers(base, distance, passed, taken);

@@ -45,6 +45,18 @@ export interface PastEvent {
     readonly refuse: () => void;
 }
 
+/** The frustum of `past` cut out of a solid with a curved face by the exact Boolean, which keeps its curved faces; `false`, `host` as it was, where it is no answer. */
+function carveFrustumExactly(host: HalfEdgeMesh, past: PastEvent, travel: number, carver: () => ReturnType<typeof railSweepOrNull> | 'loading'): boolean {
+    const drill = carver();
+    const cutter = frustumSolid(past.frustum, travel);
+    const before = host.toJSON();
+    const cut = !!drill && drill !== 'loading' && !!cutter && drill.carveCutterExactly(host, cutter) === null;
+    if (cut && frustumCarveKeepsGoneFacesGone(past.frustum, host)) return true;
+    if (cut) host.fromJSON(before);
+    past.refuse();
+    return false;
+}
+
 /**
  * Translate every vertex in `vertices` by `shear` (ADR-095 amendment 2026-09-26).
  * @internal
@@ -126,7 +138,8 @@ export function carvePocketIntoSolid(
         : 'unused';
     if (flatOutline !== 'unused') return flatOutline;
     // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps, or the slide's refusal.
-    if (past && !(flat && !exactFlat && shear.lengthSq() === 0 && islands.length === 0 && distance < 0)) { past.refuse(); return false; }
+    if (past && !(flat && shear.lengthSq() === 0 && islands.length === 0 && distance < 0)) { past.refuse(); return false; }
+    if (past && exactFlat) return carveFrustumExactly(host, past, -cutterSpanInAir(host, face, nn, distance).depth, carver);
     let outline = corners;
     let beforeHeal: ReturnType<HalfEdgeMesh['toJSON']> | null = null;
     let rim: readonly RimHalf[] = []; // the healed face's edges, whose ids the cut's rim takes back
