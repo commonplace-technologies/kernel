@@ -14,12 +14,14 @@
  *
  * Read only where the push swept (`facesThePushSwept`), and only when the
  * shell did not cross there before it (a mesh read from a file that
- * already ran through itself is pushed as it was).
+ * already ran through itself is pushed as it was). An open sheet pushed
+ * through its own faces is cut the same way, less the faces it does not
+ * have (`sheetThroughItself`).
  *
  * @module
  */
 import type { Box3 } from '../math/linear';
-import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
 import { facesThePushSwept, putSolidsBack, sheetFacesThePushSwept } from '../half-edge/PushJoinsSolids';
 import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
@@ -30,6 +32,8 @@ import type { CarverOrLoading } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
 import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
 import { say, sentences } from '../messages/say';
+import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
+import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 
 /**
  * The most triangles the faces a push crossed may be read in for the push
@@ -119,13 +123,15 @@ export function pushThroughItself(
 
 /**
  * A push on an open sheet whose new walls run through the sheet's own
- * faces (an open box's end pushed in past its floor, tool soak seed 29,
- * 2026-12-24): the sheet has no inside for a Boolean to cut the slab from,
- * and the commit's imprint would close the part past the crossing into a
- * shell of its own, wound inside out. Refused, the mesh as it was, with
- * the code of a push that runs into another face (`reaches-far-wall`); a
- * sheet that already ran through itself there is pushed as it was. A
- * closed solid pushed the same way is cut by the slab (above).
+ * faces (an open box's end pushed in past a floor that leans up from it,
+ * tool soak seed 29, 2026-12-24): the sheet has no inside for a Boolean
+ * to cut the slab from. It is cut as a closed solid is, less the faces
+ * the sheet does not have: the sheet's faces are cut where the walls
+ * cross them, and what lies past them is removed ({@link cutPastSheet}).
+ * Where that leaves no such part, or a sheet still through itself, the
+ * push is refused, the mesh as it was, with the code of a push that runs
+ * into another face (`reaches-far-wall`). A sheet that already ran
+ * through itself there is pushed as it was.
  */
 function sheetThroughItself(
     mesh: HalfEdgeMesh,
@@ -143,10 +149,58 @@ function sheetThroughItself(
         restoreStart(mesh, after);
         return { kind: 'clear' };
     }
+    const startJSON = mesh.toJSON();
+    const startFaces = new Set(mesh.faces.keys());
+    restoreStart(mesh, after);
+    if (cutPastSheet(mesh, startJSON, startFaces, meet)) return { kind: 'rebuilt', top: mesh.faces.get(topId) ?? mesh.faces.get(input.faceId) };
+    restoreStart(mesh, input.startState);
     return {
         kind: 'refused', code: 'reaches-far-wall', message: sentences(say('reaches-far-wall')),
         detail: /* internal */ '(the push runs through a face of its own open sheet)',
     };
+}
+
+/**
+ * The push left as the sheet's own faces cut where its walls cross them,
+ * less what lies past them: the commit's imprint cuts the crossings, and
+ * the part past them closes into shells of their own, wound inside out
+ * (no solid winds that way): the part a closed solid's cut by the slab
+ * leaves out. Those shells go, with the edges and corners only they used.
+ * Only a shell the push made or cut is read (a face of it is not one the
+ * sheet had at the start, `startFaces`; `startJSON` is that start).
+ * `false` (the mesh in some state the caller restores) when the imprint
+ * is not loaded, no such shell is left, or the result is not valid or
+ * still crosses itself.
+ */
+function cutPastSheet(
+    mesh: HalfEdgeMesh,
+    startJSON: unknown,
+    startFaces: ReadonlySet<string>,
+    meet: NonNullable<ReturnType<typeof facesMeetImplOrNull>>,
+): boolean {
+    const impl = commitImprintImplOrNull();
+    if (!impl) return false;
+    impl.imprintCommitted(mesh, impl.subjectSince(mesh, startJSON));
+    const inside = findSolidShells(mesh).solids.filter((shell) =>
+        [...shell].some((id) => !startFaces.has(id))
+        && computeSignedVolume(solidPartOf(mesh, [shell])) < 0);
+    if (inside.length === 0) return false;
+    const gone = new Set(inside.flatMap((shell) => [...shell]));
+    const edges = new Set<string>();
+    const corners = new Set<Vertex>();
+    for (const id of gone) {
+        for (const h of mesh.getFaceHalfEdges(mesh.faces.get(id)!, 'all')) { edges.add(h.id); corners.add(h.vertex); }
+    }
+    mesh.deleteEntities(gone);
+    const loose = new Set<string>();
+    for (const id of edges) {
+        const h = mesh.halfEdges.get(id);
+        if (h && !h.face && !h.twin?.face) loose.add(h.id);
+    }
+    if (loose.size > 0) mesh.deleteEntities(loose);
+    const bare = new Set([...corners].filter((v) => mesh.vertices.has(v.id) && !v.halfEdge).map((v) => v.id));
+    if (bare.size > 0) mesh.deleteEntities(bare);
+    return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
 }
 
 /**

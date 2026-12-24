@@ -682,8 +682,13 @@ function drawFromCore(
         if (!one) return null;
         const { positions: P, triangles: T } = one;
         const out: FaceFill = { positions: [], normals: [], corners: new Map<number, string>(), wound: true };
-        const vertexOf = new Map<Vector3, string>();
-        for (const loop of loops) for (const he of loop) vertexOf.set(he.vertex.position, he.vertex.id);
+        // By place, as the sampler names them (`vertexAt`, the last of a
+        // loop's vertices at a place): a loop through one place twice on
+        // two vertices (a notch whose tip is on the outline's corner)
+        // names that corner once, the same in both drawings.
+        const vertexOf = new Map<string, string>();
+        const place = (p: Vector3): string => `${p.x},${p.y},${p.z}`;
+        for (const loop of loops) for (const he of loop) vertexOf.set(place(he.vertex.position), he.vertex.id);
         for (let t = 0; t + 2 < T.length; t += 3) {
             const a = P[T[t]], b = P[T[t + 1]], c = P[T[t + 2]];
             if (a.equals(b) || b.equals(c) || a.equals(c)) return undefined;
@@ -693,7 +698,7 @@ function drawFromCore(
             const len = n.length();
             const m = len > 0 ? n.divideScalar(len) : n.set(0, 0, 1);
             for (const p of [a, b, c]) {
-                out.corners!.set(out.positions.length / 3, vertexOf.get(p)!);
+                out.corners!.set(out.positions.length / 3, vertexOf.get(place(p))!);
                 out.positions.push(p.x, p.y, p.z);
                 out.normals.push(m.x, m.y, m.z);
             }

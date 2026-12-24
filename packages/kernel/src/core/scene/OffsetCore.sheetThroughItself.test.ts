@@ -1,12 +1,12 @@
 /**
  * An inward push on an open box (a solid with one face erased) whose walls
- * would run through the box's own floor: the floor leans up from the
- * pushed end, and the face pushed is the part of the end below a diagonal
- * line. A closed solid pushed so is cut by the slab the face sweeps
- * (#860); an open surface has no inside to cut, and the commit's imprint
- * used to close the part past the floor into a shell of its own, wound
- * inside out (Modeler's tool soak, seed 29, 2026-12-24; #1214). The push is
- * refused, the mesh as it was; pushed out, it is built.
+ * run through the box's own floor, the floor leaning up from the pushed
+ * end. A closed solid pushed so is cut by the slab the face sweeps (#860);
+ * the open box is cut the same way, less the face it does not have: its
+ * floor is notched where the walls cross it, and what lies past the floor
+ * is gone. The commit's imprint used to close that part into a shell of
+ * its own, wound inside out (Modeler's tool soak, seed 29, 2026-12-24;
+ * #1214).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meshVerbContext } from '../commands/MeshHistory';
@@ -16,13 +16,15 @@ import { misdrawnFaces } from '../half-edge/RenderedOrientation.testutil';
 import { loadKernel } from '../kernelLoad';
 import { eraseEntities } from '../verbs/eraseEntitiesVerb';
 import { draw, offset } from '../../kernel';
+import { PUSHED, SEED_29 } from './OffsetCore.sheetThroughItself.fixture.testutil';
 
 type P = [number, number, number];
+type Place = { x: number; y: number; z: number };
 
 beforeAll(async () => { await loadKernel(); }, 60_000);
 
-/** Face of `mesh` whose corners all satisfy `on`. */
-function faceWhere(mesh: HalfEdgeMesh, on: (p: { x: number; y: number; z: number }) => boolean, corners?: number): string {
+/** The one face of `mesh` whose corners all satisfy `on` (and number `corners`, when given). */
+function faceWhere(mesh: HalfEdgeMesh, on: (p: Place) => boolean, corners?: number): string {
     const found = [...mesh.faces.values()].filter((f) => {
         const vs = mesh.getFaceVertices(f);
         return vs.every((v) => on(v.position)) && (corners === undefined || vs.length === corners);
@@ -31,11 +33,21 @@ function faceWhere(mesh: HalfEdgeMesh, on: (p: { x: number; y: number; z: number
     return found[0].id;
 }
 
+/** Each face's corners, rounded, as a sorted list: the model's shape, ids aside. */
+function shape(mesh: HalfEdgeMesh, leave: (corners: Place[]) => boolean = () => false): string[] {
+    const r = (x: number) => Math.round(x * 1e6) / 1e6 + 0;
+    return [...mesh.faces.values()]
+        .map((f) => mesh.getFaceVertices(f).map((v) => v.position))
+        .filter((corners) => !leave(corners))
+        .map((corners) => corners.map((p) => `(${r(p.x)},${r(p.y)},${r(p.z)})`).sort().join(' '))
+        .sort();
+}
+
 /**
  * A sheared box: its end at y = 0 a square in x, z; its floor rising half
- * a unit in z for each unit in y. Its far end erased when `open`, and its
- * near end divided by a diagonal line, from the floor's corner up.
- * `face`: the triangle of the near end on the floor.
+ * a unit in z for each unit in y. Its far end erased when `open`, and a
+ * triangle drawn on its near end, its base along the floor. `face`: that
+ * triangle.
  */
 async function leaningBox(open: boolean) {
     const mesh = new HalfEdgeMesh();
@@ -43,22 +55,31 @@ async function leaningBox(open: boolean) {
     const end: [P, P, P, P] = [[0, 0, 0], [2, 0, 0], [2, 0, 2], [0, 0, 2]];
     expect((await draw.rectangle(ctx, { corners: end })).ok).toBe(true);
     const [square] = [...mesh.faces.keys()];
-    const raised = await offset(ctx, { mode: 'push', faceIds: [square], distance: 4, shear: [0, 0, 2] });
-    expect(raised.ok).toBe(true);
+    expect((await offset(ctx, { mode: 'push', faceIds: [square], distance: 4, shear: [0, 0, 2] })).ok).toBe(true);
     if (open) expect((await eraseEntities(ctx, { entityIds: [faceWhere(mesh, (p) => Math.abs(p.y - 4) < 1e-9)] })).ok).toBe(true);
-    expect((await draw.line(ctx, { points: [[0, 0, 0], [2, 0, 2]] })).ok).toBe(true);
-    const face = faceWhere(mesh, (p) => Math.abs(p.y) < 1e-9 && p.z <= p.x + 1e-9, 3);
+    expect((await draw.line(ctx, { points: [[0, 0, 0], [1, 0, 1], [2, 0, 0]] })).ok).toBe(true);
+    const face = faceWhere(mesh, (p) => Math.abs(p.y) < 1e-9 && p.z <= 1 - Math.abs(p.x - 1) + 1e-9, 3);
     return { mesh, ctx, face };
 }
 
-describe('Offset (push) of a face whose walls would run through its own floor', () => {
-    it('on an open box: refused, the mesh as it was', async () => {
-        const { mesh, ctx, face } = await leaningBox(true);
-        const before = JSON.stringify(mesh.toJSON());
-        const r = await offset(ctx, { mode: 'push', faceIds: [face], distance: -0.5 });
-        expect(r.ok).toBe(false);
-        expect(r.ok ? null : r.error?.code).toBe('reaches-far-wall');
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+/** Whether every corner is on the floor's side of the box or on it (z ≥ y / 2). */
+const aboveFloor = (mesh: HalfEdgeMesh) => [...mesh.vertices.values()].every((v) => v.position.z >= v.position.y / 2 - 1e-9);
+
+describe('Offset (push) of a face whose walls run through its own floor', () => {
+    it('on an open box: the closed box\'s cut, less the erased end', async () => {
+        const open = await leaningBox(true);
+        const r = await offset(open.ctx, { mode: 'push', faceIds: [open.face], distance: -0.5 });
+        expect(r.ok, JSON.stringify(r.ok ? null : r.error)).toBe(true);
+        expect(validateMesh(open.mesh)).toEqual([]);
+        expect(misdrawnFaces(open.mesh)).toEqual([]);
+        expect(aboveFloor(open.mesh)).toBe(true);
+
+        const closed = await leaningBox(false);
+        expect((await offset(closed.ctx, { mode: 'push', faceIds: [closed.face], distance: -0.5 })).ok).toBe(true);
+        expect(validateMesh(closed.mesh)).toEqual([]);
+        expect(misdrawnFaces(closed.mesh)).toEqual([]);
+        const farEnd = (corners: Place[]) => corners.every((p) => Math.abs(p.y - 4) < 1e-9);
+        expect(shape(open.mesh)).toEqual(shape(closed.mesh, farEnd));
     }, 60_000);
 
     it('on an open box pushed out: built, nothing drawn inside out', async () => {
@@ -69,11 +90,19 @@ describe('Offset (push) of a face whose walls would run through its own floor', 
         expect(misdrawnFaces(mesh)).toEqual([]);
     }, 60_000);
 
-    it('on the closed box: cut by the slab, nothing drawn inside out', async () => {
-        const { mesh, ctx, face } = await leaningBox(false);
-        const r = await offset(ctx, { mode: 'push', faceIds: [face], distance: -0.5 });
+    it('seed 29: a triangle on the floor at one corner only, its notch\'s tip on that corner', async () => {
+        const mesh = new HalfEdgeMesh();
+        mesh.fromJSON(SEED_29);
+        const ctx = meshVerbContext(mesh);
+        // The floor: z = 0 at y = -4.5, falling to the pushed end's lower corners.
+        const low = [...mesh.vertices.values()].reduce((a, v) => (v.position.z < a.position.z ? v : a)).position;
+        const slope = low.z / (low.y + 4.5);
+        const r = await offset(ctx, { mode: 'push', faceIds: [PUSHED], distance: -1.25 });
         expect(r.ok, JSON.stringify(r.ok ? null : r.error)).toBe(true);
         expect(validateMesh(mesh)).toEqual([]);
         expect(misdrawnFaces(mesh)).toEqual([]);
+        // Nothing is left below the floor.
+        expect([...mesh.vertices.values()].every((v) => v.position.z >= slope * (v.position.y + 4.5) - 1e-9)).toBe(true);
+        expect(mesh.faces.size).toBe(10);
     }, 60_000);
 });
