@@ -214,7 +214,9 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
 export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: Map<string, number> } = {}): string[] {
     const positions = [...mesh.vertices.values()].map((v) => v.position);
     if (positions.length === 0) return [];
-    const magnitude = Math.max(...positions.map((p) => Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z))));
+    // A loop, not a spread: a spread over every vertex overflows the call stack on a large model.
+    let magnitude = 0;
+    for (const p of positions) magnitude = Math.max(magnitude, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z));
     const scale = scaleFor(positions);
     const band = opts.band ?? relativeCoincidenceTolerance(scale, magnitude);
     // Two corners within the model's linear tolerance are one (the weld a Boolean reads its operands at).

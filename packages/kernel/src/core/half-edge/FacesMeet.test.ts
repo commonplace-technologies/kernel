@@ -23,6 +23,16 @@ const prism = (corners: Array<[number, number]>): HalfEdgeMesh => {
 describe('rule 45: faces that share no edge do not pass through each other', () => {
     beforeAll(async () => { await loadFacesMeet(); });
 
+    it('reads a model of 300,000 vertices without overflowing the call stack', { timeout: 60_000 }, () => {
+        // The model's magnitude was read with a spread over every vertex,
+        // which passes more arguments than the stack holds once a model has
+        // about 100,000 vertices: every push on such a model threw.
+        const m = new HalfEdgeMesh();
+        addCuboidShell(m, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+        for (let i = 0; i < 300_000; i++) m.addVertex({ x: 2 + (i % 1000), y: 2 + Math.floor(i / 1000), z: 0 }, { point: true });
+        expect(checkFacesMeet(m)).toEqual([]);
+    });
+
     it('passes a box, a cylinder, a sphere and an L-shaped prism', { timeout: 30_000 }, () => {
         const box = new HalfEdgeMesh();
         addCuboidShell(box, { min: new Vector3(0, 0, 0), max: new Vector3(1, 2, 3) });
