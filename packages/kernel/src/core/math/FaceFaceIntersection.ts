@@ -936,7 +936,7 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
             continue;
         }
         if (!inDomains(cx, r.x, 0)) {
-            const b = boundaryEnd(cx, x, r.x, h / 2 >= hMin);
+            const b0 = boundaryEnd(cx, x, r.x, h / 2 >= hMin), b = b0 && b0 !== 'nearer' && h / 2 >= hMin && b0.P.distanceTo(P) < hMin ? 'nearer' : b0; // an end where the walk stands: the step passed a stretch inside and out again (fuzz hunt fb9ff3ce53)
             if (b && b !== 'nearer') { nodes.push(b); return { nodes, end: 'boundary' }; }
             h /= 2; if (b === 'nearer') hCap = h; // held: the walk steps nearer the bound
             if (h < hMin) return { nodes, end: 'stalled' };

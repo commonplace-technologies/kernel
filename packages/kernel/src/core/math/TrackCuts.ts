@@ -120,7 +120,7 @@ export function trackCuts(t: Track, s0: number, s1: number): { cuts: number[]; s
     // The bounds of the pieces only a sampled split finds crossings of (`null`: anywhere).
     const unsolved: Array<PieceBounds | null> = [];
     const r = t.region;
-    const fns: Array<{ h: (s: number) => number; reach?: (lo: number, hi: number) => boolean }> = [];
+    const fns: Array<{ h: (s: number) => number; reach?: (lo: number, hi: number) => boolean; edge?: boolean }> = [];
     const cuts: number[] = [];
     const shifts = r.period === null ? [0] : [-r.period, 0, r.period];
     for (const loop of [...(r.outer ? [r.outer] : []), ...r.holes]) {
@@ -131,7 +131,7 @@ export function trackCuts(t: Track, s0: number, s1: number): { cuts: number[]; s
             else if (p.kind === 'seg') {
                 const ex = p.b[0] - p.a[0], ey = p.b[1] - p.a[1];
                 for (const sh of shifts) {
-                    fns.push({ h: (s) => { const q = t.q(s); return ex * (q[1] - p.a[1]) - ey * (q[0] - p.a[0] - sh); }, reach: pieceReach(p, sh, t.q) });
+                    fns.push({ h: (s) => { const q = t.q(s); return ex * (q[1] - p.a[1]) - ey * (q[0] - p.a[0] - sh); }, reach: pieceReach(p, sh, t.q), edge: true });
                 }
             } else if (p.kind === 'arc') {
                 for (const sh of shifts) {
@@ -142,6 +142,7 @@ export function trackCuts(t: Track, s0: number, s1: number): { cuts: number[]; s
                             return dx * dx + dy * dy - p.r * p.r;
                         },
                         reach: pieceReach(p, sh, t.q),
+                        edge: true,
                     });
                 }
             } else unsolved.push(pieceBox(p));
@@ -153,9 +154,10 @@ export function trackCuts(t: Track, s0: number, s1: number): { cuts: number[]; s
         if (r.period === null) fns.push({ h: (s) => t.q(s)[0] - d.x0 }, { h: (s) => t.q(s)[0] - d.x1 });
     }
     const may = t.mayBeInside;
-    for (const { h, reach } of fns) {
+    for (const { h, reach, edge } of fns) {
         const keep = reach && may ? (lo: number, hi: number) => reach(lo, hi) && may(lo, hi) : reach ?? may;
-        cuts.push(...signChanges(h, s0, s1, keep));
+        // A dip past a piece of the face's boundary is searched; one past the domain's box is not (a bound, not an edge).
+        cuts.push(...signChanges(h, s0, s1, keep, edge ? t.near : undefined));
     }
     return { cuts, sampled: unsolved.length > 0 && trackReaches(t.q, s0, s1, unsolved, shifts) };
 }
