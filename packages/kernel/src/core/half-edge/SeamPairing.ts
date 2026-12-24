@@ -117,7 +117,11 @@ const FACE_PROBE_TOLS = 10;
  * beside it): both meet the other only where their faces lie on it, and
  * each one's pieces there are classified with the rest of it (fuzz hunt run 92: two quarter wedges
  * touching along a box's edge, each against one of the box's faces, were
- * refused in one operand order and not the other).
+ * refused in one operand order and not the other). One shell pinched
+ * along the line (a 270-degree cylinder with a box cut from beside its
+ * axis: two edges on the axis, one between the wedge's flat sides and one
+ * between the notch's) is read the same way where the two edges' faces
+ * lie on the other unalike; a tie there is left to refuse.
  * @internal
  */
 export function alongOwnPartnered(
@@ -129,15 +133,16 @@ export function alongOwnPartnered(
     for (const h of lonely) {
         const f = h.face ?? h.twin?.face;
         if (!f) continue;
-        const p = partnered.find((x) => {
+        const along = (apart: boolean) => partnered.find((x) => {
             const g = x.face ?? x.twin?.face;
-            return !!g && !out.has(x) && !sameShell(f, g) && sameSeam(mesh, h, mesh, x, tol);
+            return !!g && !out.has(x) && x !== h && x !== h.twin && sameShell(f, g) !== apart && sameSeam(mesh, h, mesh, x, tol);
         });
+        const p = along(true) ?? along(false);
         if (!p) continue;
         // Which shell the other meets across the line is read off which edge's faces lie on it; on a tie, the one left over goes where the shells only touch.
         const onH = facesOnOther(mesh, h, onOther, tol), onP = facesOnOther(mesh, p, onOther, tol);
         if (onH !== onP) out.add(onH > onP ? p : h);
-        else if (!shellsOverlapAt(mesh, h, p, sameShell, tol)) out.add(h);
+        else if (!sameShell(f, p.face ?? p.twin!.face!) && !shellsOverlapAt(mesh, h, p, sameShell, tol)) out.add(h);
     }
     return out;
 }
