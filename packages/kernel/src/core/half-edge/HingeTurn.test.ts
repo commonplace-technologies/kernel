@@ -8,7 +8,7 @@ import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell, addCurvedPolygonPrismShell, addPolygonPrismShell } from './CuboidBuilder';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
-import { faceHasNeighbor, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
+import { faceHasNeighbor, HingeTurnRejection, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
 import { FRAMES, P, Z, type Frame } from './PlaneResolve.testutil';
 import { bulgedBox, holedBox } from './BendResolve.testutil';
 import { circle, cuboid, startOf } from './ImprintMonogon.testutil';
@@ -121,10 +121,21 @@ describe('a face reaching past its hinge edge\'s line', () => {
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     });
 
-    it('a half turn or more is refused', () => {
+    it('a sheet stops short of the half turn', () => {
         const { mesh, ell } = sheet();
         const a = new Vector3(2, 1, 0), b = new Vector3(2, 2, 0);
-        expect(hingeTurnRefusal(mesh, ell, { origin: a, direction: b.clone().sub(a) }, Math.PI)).toMatch(/less than 180°/);
+        expect(hingeTurnRefusal(mesh, ell, { origin: a, direction: b.clone().sub(a) }, Math.PI * 1.1)).toMatch(/up to 180°/);
+        // Refused, it says how far it goes. A sheet stops just short of the
+        // half turn, where the part that rose would lie on the sheet itself.
+        const ends = { vertex: { position: b }, twin: { vertex: { position: a } } };
+        try {
+            turnSolidFaceOnEdge(mesh, ell, ends, { origin: a, direction: b.clone().sub(a) }, Math.PI * 1.1, 8);
+            expect.unreachable();
+        } catch (e) {
+            const stop = (e as HingeTurnRejection).stops![0];
+            expect(stop).toBeLessThan(Math.PI);
+            expect(stop).toBeGreaterThan(Math.PI - 1e-5);
+        }
     });
 
     it('the tool soak\'s pentagon (seed 28): turned, valid', () => {
@@ -173,6 +184,29 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
         const turned = [...mesh.faces.values()].filter((f) => f.surface.kind === 'planar'
             && mesh.getFaceVertices(f).every((v) => Math.abs(v.position.clone().sub(A1).dot(new Vector3(Math.sin(sweep), 0, Math.cos(sweep)))) < 1e-9));
         expect(turned).toHaveLength(1);
+    });
+
+    it('the half turn builds: the top folds over onto the plane where the foot was; past it is refused at 180°', () => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const before = JSON.stringify(mesh.toJSON());
+        try {
+            turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, Math.PI * 1.1, 8, carver);
+            expect.unreachable();
+        } catch (e) {
+            expect((e as HingeTurnRejection).stops).toEqual([Math.PI]);
+        }
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        turnSolidFaceOnEdge(mesh, topOfL(mesh), ENDS1, AXIS, Math.PI, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Pappus: the half cylinder the part x in [1, 2] sweeps adds π · 1;
+        // the foot's takes π · ½.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(3 + Math.PI / 2, 9);
+        // One flat face lies in the plane z = 1 (the top, folded over onto
+        // where the foot was), facing down: no sliver, no edge across it.
+        const flat = [...mesh.faces.values()].filter((f) => f.surface.kind === 'planar'
+            && mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z - 1) < 1e-9));
+        expect(flat).toHaveLength(1);
     });
 
     it('with an arc across the line', () => {
@@ -271,6 +305,79 @@ describe('a face of a solid reaching past its hinge edge\'s line', () => {
     });
 });
 
+describe('a face of a solid turned down into it (inward)', () => {
+    beforeAll(async () => { await loadRailSweep(); });
+    const carver = () => railSweepOrNull() ?? 'loading' as const;
+    // A 3 × 2 × h block; its top turned down round its back edge y = 2.
+    function block(h: number): { mesh: HalfEdgeMesh; top: Face; ends: typeof ENDS; axis: { origin: Vector3; direction: Vector3 } } {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, new Box3(new Vector3(0, 0, 0), new Vector3(3, 2, h)));
+        const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > h - 1e-9))!;
+        const a = new Vector3(0, 2, h), b = new Vector3(3, 2, h);
+        return { mesh, top, ends: { vertex: { position: a }, twin: { vertex: { position: b } } }, axis: { origin: a, direction: b.clone().sub(a) } };
+    }
+
+    const topOf1 = (mesh: HalfEdgeMesh) => [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > 1 - 1e-9))!;
+
+    it('cuts away the wedge the top sweeps: one solid, the turned top a face of it', () => {
+        const { mesh, top, ends, axis } = block(2);
+        const sweep = Math.PI / 6;
+        expect(hingeTurnRefusal(mesh, top, axis, sweep, carver)).toBeNull();
+        turnSolidFaceOnEdge(mesh, top, ends, axis, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The wedge: a sector of radius 2 and angle 30°, 3 long.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(12 - sweep * 2 * 3, 9);
+        const n = new Vector3(0, -Math.sin(sweep), Math.cos(sweep));
+        const turned = [...mesh.faces.values()].filter((f) => f.surface.kind === 'planar'
+            && mesh.getFaceVertices(f).every((v) => Math.abs(v.position.clone().sub(axis.origin).dot(n)) < 1e-9));
+        expect(turned).toHaveLength(1);
+    });
+
+    it('a turn that would come out through the bottom stops at the bottom: refused with how far it goes; the model is unchanged', () => {
+        const { mesh, top, ends, axis } = block(1);
+        const json = JSON.stringify(mesh.toJSON());
+        let thrown: unknown;
+        try {
+            turnSolidFaceOnEdge(mesh, top, ends, axis, Math.PI / 3, 8, carver);
+        } catch (e) {
+            thrown = e;
+        }
+        expect(thrown).toBeInstanceOf(HingeTurnRejection);
+        expect((thrown as Error).message).toMatch(/come out through another of its faces/);
+        expect(JSON.stringify(mesh.toJSON())).toBe(json);
+        // The top's far edge, 2 from the hinge, reaches the bottom 1 below at 30°.
+        const stop = (thrown as HingeTurnRejection).stops![0];
+        expect(stop).toBeLessThanOrEqual(Math.PI / 6);
+        expect(stop).toBeGreaterThan(Math.PI / 6 - 1e-5);
+        // Turned that far, it is made: the turned top meets the bottom along
+        // its far edge, and the block in front of the swept arc stands apart
+        // (solids touching along a line stay apart). The neck left between
+        // them, under the turn's stop, is within the linear tolerance.
+        turnSolidFaceOnEdge(mesh, topOf1(mesh), ends, axis, stop, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(6 - stop * 2 * 3, 4);
+    });
+
+    it('without the exact Boolean it is refused as before; while it loads, it says so', () => {
+        const { mesh, top, axis } = block(2);
+        expect(hingeTurnRefusal(mesh, top, axis, Math.PI / 6)).toMatch(/turns outward/);
+        expect(hingeTurnRefusal(mesh, top, axis, Math.PI / 6, () => 'loading')).toMatch(/loading/);
+    });
+
+    it('a face reaching past its hinge line, turned the other way: the part beside the hinge sinks, the foot rises', () => {
+        const L = [[1, 0], [3, 0], [3, 1], [2, 1], [2, 2], [1, 2]];
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, L.map(([x, y]) => new Vector3(x, y, 0)), 1);
+        const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > 0.5))!;
+        const a = new Vector3(2, 2, 1), b = new Vector3(2, 1, 1);
+        const sweep = Math.PI / 4;
+        turnSolidFaceOnEdge(mesh, top, { vertex: { position: b }, twin: { vertex: { position: a } } }, { origin: a, direction: b.clone().sub(a) }, sweep, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Pappus: the part beside the hinge (2 × 1, centroid ½ off) takes sweep · 1; the foot adds sweep · ½.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(3 - sweep + sweep / 2, 9);
+    });
+});
+
 describe('a face meeting its hinge line along two stretches (a U whose prongs end on it)', () => {
     beforeAll(async () => { await loadRailSweep(); });
     const carver = () => railSweepOrNull() ?? 'loading' as const;
@@ -330,8 +437,24 @@ describe('a face of a solid turned round its edge', () => {
 
     it('back into the solid is refused (past 270° on a box)', () => {
         const { mesh, top } = box();
-        expect(hingeTurnRefusal(mesh, top, OUT, (275 * Math.PI) / 180)).toMatch(/less than 270°/);
+        expect(hingeTurnRefusal(mesh, top, OUT, (275 * Math.PI) / 180)).toMatch(/up to 270°/);
         expect(hingeTurnRefusal(mesh, top, OUT, (265 * Math.PI) / 180)).toBeNull();
+    });
+
+    it('turned onto the face beside it (270° on a box) it builds, by the exact Boolean; past it is refused at 270°', async () => {
+        await loadRailSweep();
+        const carver = () => railSweepOrNull() ?? 'loading' as const;
+        const { mesh, top } = box();
+        const back = 1.5 * Math.PI;
+        try {
+            turnSolidFaceOnEdge(mesh, top, ENDS, OUT, back + 0.05, 12, carver);
+            expect.unreachable();
+        } catch (e) {
+            expect((e as HingeTurnRejection).stops).toEqual([back]);
+        }
+        turnSolidFaceOnEdge(mesh, top, ENDS, OUT, back, 12, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(2 + back, 9);
     });
 
     it('round a line that is not one of its edges is refused', () => {
