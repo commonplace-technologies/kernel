@@ -152,6 +152,25 @@ describe('Offset (push) — past the back of a thin part', () => {
         expect(computeSignedVolume(activeMesh(short.ctx))).toBeCloseTo(4 - 0.8 * 1.6 * 1.6 - 0.2, 9);
     }, 60_000);
 
+    it('a refused push says how far it can go: the first back it breaks out through, and a push of that much builds', async () => {
+        const cases: Array<[string, () => Promise<{ ctx: MeshHostContext; id: string }>, number, number]> = [
+            ['flange', async () => { const f = await flangedBlock(1); return { ctx: f.ctx, id: f.under }; }, 0.5, 0.4],
+            ['hole', async () => { const b = await blockWithSquare(SQUARE); return { ctx: b.ctx, id: b.square }; }, 1.5, 1],
+            ['hollow wall', async () => {
+                const { ctx, square } = await blockWithSquare([[0.2, 0.2, 1], [1.8, 0.2, 1], [1.8, 1.8, 1], [0.2, 1.8, 1]], 2);
+                expect((await pushIn(ctx, square, 0.8)).code).toBe('ok');
+                return { ctx, id: faceWhere(ctx, (p) => near(p.x, 2)).id };
+            }, 0.3, 0.2],
+        ];
+        for (const [what, make, depth, back] of cases) {
+            const past = await make();
+            const r = await pushFaceVerb(past.ctx, { faceId: past.id, distance: -depth });
+            expect([what, r.error?.code, r.error?.limit]).toEqual([what, 'too-far', expect.closeTo(-back, 9)]);
+            const at = await make();
+            expect([what, (await pushIn(at.ctx, at.id, -(r.error?.limit ?? 0))).code]).toEqual([what, 'ok']);
+        }
+    }, 120_000);
+
     it('on a round rod (curved wall), a square pushed past the far cap is refused; to it, a through hole', async () => {
         const rod = async () => {
             const ctx = meshVerbContext(new HalfEdgeMesh());

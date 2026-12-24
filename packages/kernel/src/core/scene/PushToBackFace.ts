@@ -111,6 +111,18 @@ function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, 
     return { covers, within, grid };
 }
 
+/**
+ * A push past the back (decision 2026-12-23: it stops at the back):
+ * whether it would take the whole part (`emptied`) or go through a part of
+ * it (`through`), and the depth of the first back it breaks out through,
+ * the furthest it can go.
+ * @internal
+ */
+export interface PastBack {
+    what: 'emptied' | 'through';
+    back: number;
+}
+
 /** How many points a side of {@link pushedPastBack}'s grid over the face holds. */
 const PAST_BACK_GRID = 12;
 
@@ -119,9 +131,10 @@ const PAST_BACK_GRID = 12;
  * Does pushing flat `face` in by `distance` (negative), slanted by
  * `shear`, carry it out through the back of the solid behind it (decision
  * 2026-12-23: a flange or a thin plate on a part is refused `too-far` as
- * a lone plate is)? `'emptied'` when the push would take the whole part
- * (the lone plate), `'through'` when it goes through a part of the solid,
- * `null` when it stays in material (a pocket, a boss pushed into the block
+ * a lone plate is)? Its `what` is `'emptied'` when the push would take
+ * the whole part (the lone plate), `'through'` when it goes through a
+ * part of the solid; its `back`, the depth of the first back it breaks
+ * out through (along the face's normal, a sheared push too). `null` when it stays in material (a pocket, a boss pushed into the block
  * below it), lands on the back within the approximation tolerance, breaks
  * out only through a face that does not face along the push (a sloping
  * top), or cannot be read (a point the classifier refuses: the carve
@@ -136,7 +149,7 @@ const PAST_BACK_GRID = 12;
  * joins, a rib under a plate (decision 2026-12-23).
  * @internal
  */
-export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): 'emptied' | 'through' | null {
+export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): PastBack | null {
     if (!(distance < 0) || !isFlatFace(mesh, face)) return null;
     const solids = findSolidShells(mesh).solids;
     const shell = solids.find((s) => s.has(face.id));
@@ -189,12 +202,15 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
             return d > tol && d < reach ? [{ d, covers: footprint(mesh, f, m, at, tol).within }] : [];
         });
     const start = (p: Vector3) => p.clone().sub(carry);
-    const through = ends.some((p) => !inMaterial.has(p)
-        && backs.some((b) => b.covers(start(p).addScaledVector(carry, b.d / reach))));
-    if (!through) return null;
+    let back = Infinity;
+    for (const p of ends) {
+        if (inMaterial.has(p)) continue;
+        for (const b of backs) if (b.d < back && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
+    }
+    if (back === Infinity) return null;
     // Nothing of the part in front of the face or outside its outline: all of it goes (the lone plate).
     const whole = !(shear && shear.lengthSq() > 0) && pointsOf(shell).every((p) => depth(p) >= -tol && seen.covers(p));
-    return whole ? 'emptied' : 'through';
+    return { what: whole ? 'emptied' : 'through', back };
 }
 
 /** Is `p` within `tol` of `ring`'s boundary? */
