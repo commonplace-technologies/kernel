@@ -43,12 +43,14 @@ import { frustumCarveKeepsGoneFacesGone, frustumNotchesEmpty, frustumSolid, type
 export interface PastEvent {
     readonly frustum: SlideFrustum;
     readonly refuse: () => void;
+    /** The cutter `travel` deep where it is not the whole frustum: less what stands in the face, which keeps its ground. */
+    readonly solid?: (travel: number) => HalfEdgeMesh | null;
 }
 
 /** The frustum of `past` cut out of a solid with a curved face by the exact Boolean, which keeps its curved faces; `false`, `host` as it was, where it is no answer. */
 function carveFrustumExactly(host: HalfEdgeMesh, past: PastEvent, travel: number, carver: () => ReturnType<typeof railSweepOrNull> | 'loading'): boolean {
     const drill = carver();
-    const cutter = frustumSolid(past.frustum, travel);
+    const cutter = past.solid ? past.solid(travel) : frustumSolid(past.frustum, travel);
     const before = host.toJSON();
     const cut = !!drill && drill !== 'loading' && !!cutter && drill.carveCutterExactly(host, cutter) === null;
     if (cut && frustumCarveKeepsGoneFacesGone(past.frustum, host)) return true;
@@ -130,7 +132,7 @@ export function carvePocketIntoSolid(
     // A curved wall whose only cutter folds is refused before the cutter's span is measured.
     if (!flat && nn.lengthSq() > 0 && refusedFoldedCarve(host, face, nn, said)) return false;
     const exactFlat = flat && hasCurvedFace(host); // R1: carved exactly or refused, flush (no heal)
-    const islands = flat && !exactFlat && distance < 0 ? islandOutlines(host, face) : []; // a pin in the face keeps its ground
+    const islands = flat && !exactFlat && distance < 0 && !past?.solid ? islandOutlines(host, face) : []; // a pin in the face keeps its ground
     // R1 (`ExactCarve.ts`): curved faces kept; a curved outline on a flat solid carved flush, else composed; rail-wall windows re-fit (E2).
     const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
     const flatOutline = flat && !exactFlat && distance < 0 && nn.lengthSq() > 0 && hasCurvedOutline(host, face)
@@ -192,7 +194,7 @@ export function carvePocketIntoSolid(
                 ? leaningWallFarCorners(host, face, start, nn, Math.sign(distance) * sweep)
                 : null;
             if (past) {
-                leaned = frustumSolid(past.frustum, Math.sign(distance) * sweep);
+                leaned = past.solid ? past.solid(Math.sign(distance) * sweep) : frustumSolid(past.frustum, Math.sign(distance) * sweep);
                 if (!leaned) { past.refuse(); return false; }
             } else if (far) {
                 leaned = new HalfEdgeMesh();

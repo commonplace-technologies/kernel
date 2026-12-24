@@ -88,9 +88,10 @@ export interface SlideFrustum {
  * The stack of frustums `face` sweeps on its slide (`plan`) carried
  * `distance` on, or `null` where it is no solid or not the slide's: a
  * solid with a curved face pulled out (its fuse is not built) or with a
- * notch that closes, a face with holes or a curved edge, a side that is not flat, a corner that does not
+ * notch that closes, a face with a curved outline, a side that is not flat, a corner that does not
  * slide on a straight line, a corner the plan splits, or an outline that
- * runs through itself or shrinks to nothing.
+ * runs through itself or shrinks to nothing. The face's holes are not in
+ * it: whoever cuts or grows it answers for them (`pushHoledFacePast`).
  *
  * With `toLine`, the stack up to where the outline narrows to a line or a
  * point within `distance` instead (`reach` is that distance), and `null`
@@ -100,7 +101,7 @@ export interface SlideFrustum {
  */
 export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number, toLine = false): SlideFrustum | null {
     const curved = hasCurvedFace(mesh);
-    if (face.innerLoops.length > 0 || plan.splits.length > 0 || (curved && distance > 0 && !toLine)) return null;
+    if (plan.splits.length > 0 || (curved && distance > 0 && !toLine && face.innerLoops.length === 0)) return null;
     const normal = flatFaceNormal(mesh, face)?.normalize();
     if (!normal) return null;
     const edges = mesh.getFaceHalfEdges(face, 'outer');
@@ -240,7 +241,11 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
     const layers: Layer[] = [];
     let t = 0;
     const dir = Math.sign(travel);
-    for (let guard = 0; guard <= 4 * w.corners.length; guard++) {
+    // Each turn but the last drops a corner or puts a side on its next plane: a round wall read from
+    // triangles is many planes, one beyond the other. Twice over, for the turns that settle in two.
+    let events = w.corners.length;
+    for (let { sides } = w; sides.length > 0; sides = sides.flatMap((s) => (s.next ? [s.next.side] : []))) events += sides.length;
+    for (let turn = 0; turn <= 2 * events; turn++) {
         // The first edge to shrink to nothing: edge i ends at corner i, starts at corner i − 1. Or the first side to end.
         let first = Infinity;
         for (let i = 0; i < ring.length; i++) {
@@ -334,10 +339,31 @@ function settle(at: readonly Corner[], normal: Vector3, tol: number): { ring: Co
         const rate = cornerRate(ring[m].side, ring[(m + 1) % ring.length].side, normal);
         // Two sides back on one another with no line between them: the run between goes in a later turn, or no outline is left.
         if (rate) ring[m] = { ...ring[m], rate };
+        else if (dropLevelStep(ring, m, tol)) ridge = true; // the levels either side differ, as at a ridge
         else if (!doublesBack(ring, m, tol)) return null;
         i = 0;
     }
     return ring.length < 3 ? 'nothing' : { ring, ridge };
+}
+
+/**
+ * A notch or a bump in a straight run whose two walls shrink to nothing at
+ * one distance, corner `i` where the first of them went: its floor has come
+ * level with the run either side, two sides in one plane, and past there
+ * that plane alone bounds the face. Makes the four edges left of them one
+ * in `ring`; `false`, `ring` as it was, where `i` is no such corner.
+ */
+function dropLevelStep(ring: Corner[], i: number, tol: number): boolean {
+    const n = ring.length, at = (k: number) => (i + k + n) % n;
+    // Edge k ends at corner k. The run, the floor, the other wall and the run; or the run, the other wall, the floor and the run.
+    for (const [before, wall, after] of [[0, 2, 3], [-2, -1, 1]].map((ks) => ks.map(at))) {
+        const gone = ring[wall].p.distanceTo(ring[(wall - 1 + n) % n].p) <= tol;
+        if (n < 6 || !gone || ring[before].side.n.dot(ring[after].side.n) < TOLERANCES.coplanarNormalDot) continue;
+        const keep = ring.filter((_, k) => ![0, 1, 2].some((s) => (before + s) % n === k));
+        ring.splice(0, n, ...keep);
+        return true;
+    }
+    return false;
 }
 
 /** Whether the outline runs back along itself at corner `i`, or has no length there: `settle` takes that corner next. */
@@ -608,7 +634,9 @@ function outlineKeepsItsTurn(near: readonly Vector3[], far: readonly Vector3[], 
 
 function segmentsMeet(p: P, q: P, r: P, s: P): boolean {
     const o = (a: P, b: P, c: P) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    return o(r, s, p) * o(r, s, q) <= 0 && o(p, q, r) * o(p, q, s) <= 0;
+    // Two pieces of one straight run are on each other's line, and meet only where their extents do.
+    const apart = [0, 1].some((k) => Math.max(p[k], q[k]) < Math.min(r[k], s[k]) || Math.max(r[k], s[k]) < Math.min(p[k], q[k]));
+    return !apart && o(r, s, p) * o(r, s, q) <= 0 && o(p, q, r) * o(p, q, s) <= 0;
 }
 
 function distanceToSegment(q: P, a: P, b: P): number {

@@ -1,0 +1,69 @@
+/**
+ * A flat face with a hole in it pushed past a leaning neighbor
+ * (`pushHoledFacePast`): the solid is the one the face without the hole
+ * gives, less the hole, which is cut on through what is grown and stops at
+ * the leaning wall where that wall crosses it.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Vector3 } from '../math/linear';
+import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import { meshVerbContext } from '../commands/MeshHistory';
+import { _resetMeshPostconditionGate, setMeshPostconditionGate } from '../commands/MeshPostconditionGate';
+import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
+import { computeMassProperties } from '../half-edge/MassProperties';
+import { validateMesh } from '../half-edge/MeshValidator';
+import { loadKernel } from '../kernelLoad';
+import { subtract, unite } from './combineVerb';
+import { cuboid } from './cuboidVerb';
+import { pushFaceVerb } from './offsetVerb';
+
+beforeAll(async () => { await loadKernel(); }, 60_000);
+beforeEach(() => { setMeshPostconditionGate(true); });
+afterEach(() => { _resetMeshPostconditionGate(); });
+
+/** A block 6 × 3 × 4 with one top edge chamfered: x + z = 9 on the chamfer. */
+const CHAMFERED: [number, number][] = [[0, 0], [6, 0], [6, 3], [5, 4], [0, 4]];
+const DEPTH = 3, TOP = 4;
+
+/** The block with a pin 1 across at x 2..3, y 1..2, from z = `from` on up past its top, cut out of it or joined to it. */
+async function block(shape: 'square' | 'round', combine: typeof subtract | typeof unite, from: number): Promise<HalfEdgeMesh> {
+    const mesh = new HalfEdgeMesh(), pin = new HalfEdgeMesh();
+    addPolygonPrismShell(mesh, CHAMFERED.map(([x, z]) => new Vector3(x, 0, z)), -DEPTH);
+    if (shape === 'square') addPolygonPrismShell(pin, [[2, 1], [3, 1], [3, 2], [2, 2]].map(([x, y]) => new Vector3(x, y, from)), 9);
+    else expect((await cuboid(meshVerbContext(pin), { base: { kind: 'sector', center: [2.5, 1.5, from], rim: [3, 1.5, from], normal: [0, 0, 1], sweepDegrees: 360 }, height: 9 })).ok).toBe(true);
+    expect((await combine(meshVerbContext(mesh), { other: pin })).ok).toBe(true);
+    return mesh;
+}
+const topOf = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()]
+    .find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z - TOP) < 1e-9))!;
+/** The block without the pin, its top moved by `d`. */
+const plain = (d: number): number => {
+    const top = TOP + d;
+    return DEPTH * (top <= 3 ? 6 * top : 18 + ((6 + 9 - top) / 2) * (top - 3));
+};
+const AREA = { square: 1, round: Math.PI / 4 };
+
+async function pushed(mesh: HalfEdgeMesh, distance: number): Promise<number> {
+    expect(topOf(mesh).innerLoops).toHaveLength(1);
+    const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: topOf(mesh).id, distance });
+    expect(r.error).toBeUndefined();
+    expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+    return computeMassProperties(mesh).volume!;
+}
+
+describe.each(['square', 'round'] as const)('push a chamfered block\'s top with a %s hole in it', (shape) => {
+    // Pushed out 3, the chamfer's plane runs over the hole, which it opens at z = 6.5 on the axis.
+    it.each([[-0.5, 3.5], [-1.2, 2.8], [-2, 2], [0.5, 4.5], [1.5, 5.5], [3, 6.5]])('through, by %d', async (d, height) => {
+        expect(await pushed(await block(shape, subtract, -1), d)).toBeCloseTo(plain(d) - AREA[shape] * height, 9);
+    }, 60_000);
+
+    it.each([[-1.2, 0.3], [-2, 0], [3, 4]])('1.5 deep, by %d', async (d, deep) => {
+        expect(await pushed(await block(shape, subtract, 2.5), d)).toBeCloseTo(plain(d) - AREA[shape] * deep, 9);
+    }, 60_000);
+});
+
+describe.each(['square', 'round'] as const)('push a chamfered block\'s top with a %s pin standing in it', (shape) => {
+    it.each([-1.2, -2])('by %d: the pin stays, and stands on the pushed face', async (d) => {
+        expect(await pushed(await block(shape, unite, 2.5), d)).toBeCloseTo(plain(d) + AREA[shape] * (7.5 - d), 9);
+    }, 60_000);
+});

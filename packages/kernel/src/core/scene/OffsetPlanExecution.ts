@@ -19,7 +19,6 @@ import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type F
 import { PatchPushRejection, pushPatch } from '../half-edge/PatchPush';
 import { PlaneResolveRejection, applyPlaneMove, isPlaneResolveRejection, planPlaneMove, planeMoveLimitAt, planeMoveReaches, reindexPlaneMove, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { collectShellFaces } from '../half-edge/ShellParts';
-import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from '../half-edge/DisjointShells';
 import { carveDevelopedDiscThroughHost, extrudeFaceSubRegionBump } from '../half-edge/SubRegionExtrude';
 import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -41,7 +40,8 @@ import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum } from './OffsetPastEvent';
-import { fuseFrustum, slidePastEvent } from './SlidePastEvent';
+import { fuseFrustum, pushHoledFacePast, slidePastEvent } from './SlidePastEvent';
+import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
 import { say, sentences } from '../messages/say';
@@ -55,39 +55,6 @@ import { say, sentences } from '../messages/say';
  */
 export function canMoveFaceInPlace(face: Face): boolean {
     return !isIntrinsicDiscFace(face) && face.surface.kind !== 'host-patch';
-}
-
-/**
- * The other closed solids of `mesh` a corner of `face` also bounds: a
- * solid that touches the face's own along an edge or at a corner (a
- * stored radial ring). Moving the face in place moves its corners, so it
- * would drag such a solid's corner with them and change a body the push
- * never touched. Empty when there is none. A sheet joined to the solid's
- * edge is not one: it is carried with the move (ADR-110 Q6).
- * @internal
- */
-function solidsSharingCorners(mesh: HalfEdgeMesh, face: Face): Set<string>[] {
-    if (!face.outerLoop) return [];
-    const shell = new Set(collectShellFaces(face.outerLoop));
-    const outside = new Set<string>();
-    for (const f of facesAround(mesh.getFaceVertices(face, 'outer'))) if (!shell.has(f)) outside.add(f.id);
-    if (outside.size === 0) return [];
-    return findSolidShells(mesh).solids.filter((s) => !s.has(face.id) && [...outside].some((id) => s.has(id)));
-}
-
-/**
- * Gives `face`'s side of `mesh` corners and edges of its own where it
- * shares them with the closed solids `others`: those solids are drawn
- * afresh beside everything else (ids kept, but for their shared corners
- * and edges). Nothing moves. Returns the face as the mesh now holds it
- * (`null` if it is gone).
- * @internal
- */
-function separateSolids(mesh: HalfEdgeMesh, face: Face, others: readonly Set<string>[]): Face | null {
-    const own = sketchPartOf(mesh, others);
-    if (!own) return face;
-    mesh.fromJSON(meshUnionOfParts(own, [solidPartOf(mesh, others)]).toJSON());
-    return mesh.faces.get(face.id) ?? null;
 }
 
 /** The previews {@link curvedSlidePreview} made. */
@@ -566,8 +533,10 @@ export function executeOffsetPlan(
                 refuse(env, 'curved-pull-unsupported', sentences(say('curved-pull-unsupported#cone-tip')));
                 return { committed: false, validated: false };
             }
-            // Curved / holed / exotic inward — composer pocket, either
-            // sign. NOT the Q2-rejectable wall-cross.
+            // A holed flat face past the first event of its slide beside a leaning wall: the straight prism is not what the slide sweeps.
+            const holed = sheared || !canMoveFaceInPlace(face) || face.innerLoops.length === 0 ? null : pushHoledFacePast(mesh, face, planFaceExtend(mesh, face), plan.distance, env);
+            if (holed !== null) return { committed: holed, validated: false, top: null };
+            // Curved / holed / exotic inward: composer pocket, either sign. NOT the Q2-rejectable wall-cross.
             return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
         }
         case 'disc-reoffset': {
@@ -883,6 +852,8 @@ function slideFace(
         const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
         if (pushed !== 'unused') return pushed ? 'done' : 'refused';
     } else if (limit) {
+        const holed = pushHoledFacePast(mesh, face, plan, distance, env);
+        if (holed !== null) return holed ? 'done' : 'refused';
         // Walls square to a flat face: the slide is the prism the face sweeps, so past
         // the first face or edge it would close up, the carve or the grown prism goes on
         // with the same solid.
@@ -905,6 +876,8 @@ function slideFace(
         if (!valid) applyPlaneMove(plan, 0);
     }
     if (!valid) {
+        const holed = limit ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
+        if (holed !== null) return holed ? 'done' : 'refused';
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder, or the ring it shrinks by (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';

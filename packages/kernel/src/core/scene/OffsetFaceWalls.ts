@@ -3,6 +3,7 @@
  * plane, and whether all of them stand square to the face, so that sliding
  * the face (every face beside it holding its plane) translates its outline.
  */
+import { cylinderOf } from '../half-edge/CylinderHold';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
@@ -27,6 +28,22 @@ export function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
     if (!n || !at) return true;
     const d = n.dot(at);
     return face.innerLoops.every((_, i) => mesh.getFaceVertices(face, i).every((v) => Math.abs(n.dot(v.position) - d) <= TOLERANCES.facePlanarity));
+}
+
+/**
+ * Whether the wall across each edge of one loop of flat `face` is square to
+ * it: flat, or a cylinder whose rulings run along the face's normal.
+ * @internal
+ */
+export function edgesStandSquare(mesh: HalfEdgeMesh, face: Face, loop: 'outer' | number): boolean {
+    const n = offsetFaceNormal(mesh, face);
+    return mesh.getFaceHalfEdges(face, loop).every((h) => {
+        const wall = h.twin?.face;
+        const m = wall && loopsInOnePlane(mesh, wall) ? flatFaceNormal(mesh, wall) : null;
+        if (m) return Math.abs(m.clone().normalize().dot(n)) <= TOLERANCES.planeResolveAgreement;
+        const c = wall && !flatFaceNormal(mesh, wall) ? cylinderOf(mesh, wall) : null;
+        return !!c && c.axis.clone().normalize().cross(n).length() <= TOLERANCES.planeResolveAgreement;
+    });
 }
 
 /**
