@@ -297,8 +297,13 @@ function partsAround(A: CurvePoints, B: CurvePoints, s: number, step: number, sp
  * on a flat face within the tolerance of the face's edge over 1e-4, read as
  * 3 to 9 roots that never settled).
  */
-function apartAlong(atA: (t: number) => Vector3, atB: (t: number) => Vector3, run: readonly CurveCrossing[], tol: number): boolean {
-    if (!run.some((r) => r.tangent)) return false;
+function apartAlong(atA: (t: number) => Vector3, atB: (t: number) => Vector3, all: readonly CurveCrossing[], tol: number): boolean {
+    if (!all.some((r) => r.tangent)) return false;
+    // A root within `tol` of the last one kept is that root read again, not a curve standing still (fuzz hunt
+    // fb9ff3ce53: a plane section touching a face's edge, 15 roots over 22 tolerances, two of them 5e-7 apart).
+    const run: CurveCrossing[] = [];
+    for (const r of all) if (run.length === 0 || r.point.distanceTo(run[run.length - 1].point) > tol) run.push(r);
+    if (run.length < 2) return false;
     for (let k = 0; k + 1 < run.length; k++) {
         const [p, q] = [run[k], run[k + 1]];
         for (const [at, t0, t1] of [[atA, p.tA, q.tA], [atB, p.tB, q.tB]] as const) {
