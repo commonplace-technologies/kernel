@@ -86,7 +86,7 @@ import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { alongOwnPartnered, pairAcrossTwoBands, pairSeams, splitAtLonelyChords } from './SeamPairing';
 import {
-    CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, tangentContactAlongEdges, type LoopBoxes,
+    CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, retracesItself, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
 import { clipToFacesOf, imprintCurveOfFaceCurve, loopCurves, onImprintEdgeInterior, splitEdgeForImprint, type ImprintCurve, type ImprintSkipReason } from './Imprint';
 import { meetsBothOnlyOnLoops } from './ContactAlongLoops';
@@ -510,8 +510,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 // ruled on a tolerant Bézier edge meets the host patch only
                 // along the wall's own edge, where both surfaces hold the
                 // line exactly, and the march reads that line as loops out
-                // and back along it (ABC 00069438), which no imprint cuts.
-                const edges = (fc.tangent || !fc.certified ? tangentContactAlongEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, loopBoxes) : null)
+                // and back along it (ABC 00069438), which no imprint cuts (nor one certified, where there is no edge).
+                const edges = (fc.tangent || !fc.certified || retracesItself(fc, tol) ? tangentContactAlongEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, loopBoxes) : null)
                     // A curve solved near a tangency, within its band of
                     // edges lying on the other face (√(2·tol·size): two
                     // surfaces a band apart, curving away from each other).
@@ -519,7 +519,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                     // prism doubles, its rim on the prism wall to 1e-10, the
                     // marched curve 1e-6 off it; the chart of such a curve
                     // runs so close to the rim that no imprint can cut it.
-                    ?? contactNearSurfaceEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, contactBand, loopBoxes);
+                    ?? contactNearSurfaceEdges(fc, { mesh: a, face: fa }, { mesh: b, face: fb }, merged, tol, contactBand, loopBoxes) ?? (retracesItself(fc, tol) ? [] : null);
                 if (edges) {
                     for (const { curve, onto } of edges) {
                         const pieces = clipToFacesOf(onto.mesh, curve, [onto], { sharpEnds: true, inFace: [inFaceOf(onto.mesh, onto.face)] }); // cut where it leaves the face, not a band past (a torus rim across a revolve's 30° pieces)

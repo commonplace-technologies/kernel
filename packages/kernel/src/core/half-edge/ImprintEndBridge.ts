@@ -37,6 +37,8 @@ import { cachedFaceModel } from '../math/FaceModelCache';
 import { projectToSurface } from '../math/SurfaceProjection';
 import { boxDiag } from '../math/CurveSurfaceSolve';
 
+/** Welds within which a cut's end is its face's corner solved a hair short. */
+const CORNER_HAIR_WELDS = 4;
 /** Samples of a bridge read against the other face's surface. */
 const BRIDGE_SAMPLES = 8;
 /** Samples of an edge's curve searched for a point's parameter. */
@@ -118,7 +120,7 @@ export function bridgesOnto(
             // The stretch of the edge on `onto` that holds the end, and its
             // nearer end on `onto`'s outline: where the cut should have ended.
             let v: Vector3 | null = null;
-            for (const q of clipToFacesOf(from.mesh, window, [onto], inOnto ? { inFace: [inOnto] } : {})) {
+            for (const q of clipToFacesOf(from.mesh, window, [onto], { sharpEnds: true, ...(inOnto ? { inFace: [inOnto] } : {}) })) {
                 const [s0, s1] = [nearestParam(at, q.start).t, nearestParam(at, q.end).t].sort((x, y) => x - y);
                 if (!(s0 < pe.t && pe.t < s1)) continue;
                 for (const x of [q.start, q.end]) {
@@ -127,11 +129,14 @@ export function bridgesOnto(
                     if (gap > tol && gap <= band && onOutline && (!v || gap < v.distanceTo(e))) v = x;
                 }
             }
-            // Where the edge ends at the outline (a corner of its own face),
-            // the cut's end is that corner solved a hair short, and the corner
-            // already ends the edge: a bridge there is a sliver seam the other
-            // operand has no edge for (ABC 00061028: 1.8e-7, `unpartnered`).
-            if (!v || edges.some((h) => h.vertex.position.distanceTo(v!) <= tol)) continue;
+            // Where the edge ends at the outline (a corner of its own face)
+            // within a few welds of the cut's end, the cut's end is that
+            // corner solved a hair short, and the corner already ends the
+            // edge: a bridge there is a sliver seam the other operand has no
+            // edge for (ABC 00061028: 1.8e-7, `unpartnered`). Farther, the
+            // solve ended short along a grazing stretch, and the bridge is
+            // the rest of the cut (fuzz hunt fb9ff3ce53: 14 welds).
+            if (!v || (v.distanceTo(e) <= CORNER_HAIR_WELDS * tol && edges.some((h) => h.vertex.position.distanceTo(v!) <= tol))) continue;
             const pv = nearestParam(at, v);
             const [a, b, p0, p1] = pe.t <= pv.t ? [pe.t, pv.t, e, v] : [pv.t, pe.t, v, e];
             const bridge = sliceImprintCurve(lc, a, b, p0, p1, from.mesh);
