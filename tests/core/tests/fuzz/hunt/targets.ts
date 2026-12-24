@@ -3,6 +3,7 @@
  * (`HuntTarget.ts` says what it must provide).
  */
 import type { HuntTarget } from './HuntTarget';
+import { DRAW_HUNT_TARGETS } from '../draw-soak/huntTargets';
 import { FOLD_HUNT_TARGETS } from '../fold-soak/huntTargets';
 import { VERB_HUNT_TARGETS } from '../verb-soak/huntTargets';
 import { KERNEL_HUNT_TARGETS } from './kernelTargets';
@@ -16,6 +17,7 @@ export const HUNT_TARGETS: HuntTarget[] = [
     ...(KERNEL_HUNT_TARGETS as HuntTarget[]),
     ...(VERB_HUNT_TARGETS as HuntTarget[]),
     ...(FOLD_HUNT_TARGETS as HuntTarget[]),
+    ...(DRAW_HUNT_TARGETS as HuntTarget[]),
     ...(process.env.FUZZ_HUNT_SELFTEST === '1' ? [SELF_TEST_TARGET as HuntTarget] : []),
 ];
 

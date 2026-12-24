@@ -351,14 +351,19 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     // its ring between two of the loop's edges, gets a corner of its own.)
     const rejoinSheets: (() => void)[] = [];
     if (held === null) {
+        // (A host's hole runs along the other halves: a sheet standing
+        // there is off the hole too.)
+        const outer = nest ? loop.map((h) => h.twin!) : [];
+        setHalfEdgeFace(outer, nest?.host ?? null);
         for (const h of loop) rejoinSheets.push(threadCornerOfFace(mesh, h.twin!.vertex, face, bound, h).rejoin);
+        for (const h of outer) rejoinSheets.push(threadCornerOfFace(mesh, h.twin!.vertex, nest!.host, bound, h).rejoin);
     } else {
         for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
     }
     // (Its host's hole now, before the loops are checked: a hole meeting
     // another of the host's at a corner joins it in one cycle.)
     const hostLoops = nest ? [...nest.host.innerLoops] : null;
-    const punched = nest !== null && punchJoined(mesh, nest.host, loop[0].twin!);
+    const punched = nest !== null && punchJoined(mesh, nest.host, loop);
     // (The cell's outline may run out along a wire to an island and back:
     // the wire lies in the new face, so the island's outline is a loop of
     // its own, and a hole of the face, as an island a wire joins to the
@@ -367,8 +372,8 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     setInnerLoops(face, [...face.innerLoops, ...joined.roots]);
     if ((nest && !punched) || !joined.closed || !loopHoldsOnly(face, free, loop.length) || holes.some((hl) => !loopHoldsOnly(face, hl[0], hl.length))
         || !neighborsThreadAlone(new Set(all), face, bound)) {
-        if (punched) {
-            setInnerLoops(nest!.host, hostLoops!);
+        if (nest) {
+            setInnerLoops(nest.host, hostLoops!);
             setHalfEdgeFace(loop.map((h) => h.twin!), null);
         }
         // A corner's ring holds a face off the plane between two of the
@@ -411,9 +416,18 @@ function resortRings(mesh: HalfEdgeMesh, halves: readonly HalfEdge[]): void {
 /**
  * Punch the cycle at `start` into `host` as a hole, listed once: a hole
  * the cycle joined at a corner is the same cycle, its root dropped.
- * `false` if the cycle does not close.
+ * `false`, nothing punched, if the cycle does not close, or runs off
+ * `loop`'s other halves onto a sheet that only touches the hole's corner.
  */
-function punchJoined(mesh: HalfEdgeMesh, host: Face, start: HalfEdge): boolean {
+function punchJoined(mesh: HalfEdgeMesh, host: Face, loop: readonly HalfEdge[]): boolean {
+    const start = loop[0].twin!;
+    const outer = new Set(loop.map((h) => h.twin!));
+    let x: HalfEdge | null = start;
+    for (let k = 0; k < mesh.loopWalkBound(); k++) {
+        if (!x || (x.face !== host && !outer.has(x))) return false;
+        x = x.next;
+        if (x === start) break;
+    }
     try {
         mesh.punchHole(host, start);
     } catch {
