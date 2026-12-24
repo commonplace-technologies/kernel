@@ -205,8 +205,10 @@ export function makeFaceEdge(
         // typed, the mesh untouched.
         // Or a straight line between two of a flat face's vertices that crosses one of its loops (a patch's rail bulging across it: found by a fuzz run).
         // Or one that passes a corner too close for that test to see and runs on outside the face: the two pieces would be wound against each other.
+        // Or one to the tip of loose lines that leave the face across its edge on their way back to it: they become part of the new loops, which would cross themselves.
         const slit = !!splitHost && editLane().chordLeavesFlatFace(mesh, splitHost, v1, v2);
         if (splitHost && (slit || editLane().segmentCrossesFlatFaceLoop(mesh, splitHost, v1, v2)
+            || editLane().wireRunCrossesFlatFaceLoop(mesh, splitHost, v1, v2)
             || editLane().chordFoldsFlatFace(mesh, splitHost, v1, v2))) {
             throw new NonManifoldRejection({
                 ok: false,
