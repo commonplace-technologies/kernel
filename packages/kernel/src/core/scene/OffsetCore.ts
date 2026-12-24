@@ -332,7 +332,8 @@ export function faceOffsetStep(
     }
     // Pushed past the far end of the whole part behind the face (a lone plate): too far; the refusal says where the far
     // end is, and a host stops the push there (decision 2026-12-21). Past any other back the push keeps going (2026-12-24).
-    const past = pushed && input.startState ? pushedPastBack(mesh, pushed, input.distance, input.shear, solids) : null;
+    // A `−1` void is left to the plan, which refuses a push through its far wall in its own words (ADR-014 Q2).
+    const past = pushed && input.startState && input.operandSign() !== '-1' ? pushedPastBack(mesh, pushed, input.distance, input.shear, solids) : null;
     if (past) {
         const said = offsetSaid('offset/too-far', { what: past.what }, env.formatDistance);
         refuse(env, 'too-far', said.message, /* internal */ `(pushed ${-input.distance}, past the back: ${past.what} at ${past.back})`, past.stops.map((d) => -d));
