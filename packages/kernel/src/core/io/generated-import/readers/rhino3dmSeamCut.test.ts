@@ -222,6 +222,26 @@ describe('chooseSeamCut between holes', () => {
     });
 });
 
+describe('chooseSeamCut through a rim in many short pieces', () => {
+    it('cuts between two whole rims of 440 pieces each, their samples nearer the line than its clearance (ABC 0007 00072172)', () => {
+        const N = 440;
+        /** The rim at `v` round the closed direction, from `u = 2` on over the seam, in one trim; backward when `back`. */
+        const rim = (v: number, back: boolean): TrimChain[] => {
+            const at = (k: number) => (2.003 + (4 * k) / N) % 4;
+            const pieces = Array.from({ length: N }, (_, k) => {
+                const a = at(k), b = at(k + 1);
+                return b > a ? [[a, b]] : [[a, 4], [0, b]];
+            }).flat().filter(([a, b]) => b - a > 1e-9);
+            const run = back ? [...pieces].reverse().map(([a, b]) => [b, a]) : pieces;
+            return [run.flatMap(([a, b]) => seg([a, v], [b, v]))];
+        };
+        const cut = chooseSeamCut([rim(0, false), rim(0.005, true)], 'u', 0, 4, 2);
+        expect(cut).not.toBeNull();
+        expect(cut!.faces.map((f) => f.side).sort()).toEqual([0, 1]);
+        for (const f of cut!.faces) expectOnSide(f.loops, f.side, 0, cut!.m, 4);
+    });
+});
+
 describe('cutTrimLoops on a face turned over against its surface', () => {
     // Its loops run clockwise in (u, v): the band's outline the other way round.
     const turnedBand = poly([[0, 0], [0, 1], [4, 1], [4, 0]]);

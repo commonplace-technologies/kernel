@@ -81,6 +81,7 @@ export const IMPORT_EN = {
     'ledger.read.nurbs-exact': { message: "Built exactly, each from its surface's own control points, weights and knots, and checked." },
     'ledger.read.shells-exact': { message: 'Built from their own topology: their faces share their edges, flat faces stay flat, NURBS faces stay exact, and each closes where it closed in the file.' },
     'ledger.read.shells-faceted': { message: 'Were refused by the shell builder or the model checker, and came in whole as flat faces and facets instead.' },
+    'ledger.read.shell-faces-faceted': { message: 'Were refused by the model checker, and came in as facets instead; the rest of their shells are exact.' },
     'ledger.read.shell-faces-lost': { message: 'Were faces of shells that came in as flat faces and facets, but could not be cut into facets, and were left out.' },
     'ledger.read.nurbs-lost': { message: 'Were refused by the NURBS face builder or the model checker, and were left out.' },
     'ledger.read.edges-cut': { message: 'Were shared by more than two faces; the faces were separated there, each with its own edge.' },

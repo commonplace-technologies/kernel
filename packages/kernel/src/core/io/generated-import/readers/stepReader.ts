@@ -43,7 +43,7 @@
 import { bool, listOf, num, partArgs, readStepFile, refId, SI_PREFIX, str, type StepEntity, type StepFile, type StepValue } from '../../StepFile';
 import { METERS_PER_UNIT, namedLengthUnit, type ImportDefinition, type ImportFace, type ImportIR, type ImportInstance, type ImportLayer, type ImportLengthUnit, type ImportShell, type Vec3 } from '../ImportIR';
 import type { AdapterLedgerEntry } from '../ledger';
-import { hairVertices } from './stepHairEdges';
+import { hairsOf } from './stepHairEdges';
 import { StepBrep } from './stepBrep';
 import { pointsDiagonal, StepGeometry, StepUnsupported, type Frame } from './stepGeometry';
 import type { Writable } from '../../../math/Writable';
@@ -262,19 +262,19 @@ function uncertaintyOf(file: StepFile, ctx: StepEntity): number {
 function readBrep(g: StepGeometry, e: StepEntity, tol: number, radians: number, lenient: boolean, skip?: ReadonlySet<number>): { shells: ImportShell[]; readers: StepBrep[] } {
     const read = (reader: StepBrep, fv: StepValue, flip?: boolean): void => {
         const id = refId(fv);
-        if (!(skip && id !== null && skip.has(id))) reader.face(fv, flip);
+        if (!(id !== null && (skip?.has(id) || reader.hairs.faces.has(id)))) reader.face(fv, flip);
     };
     if (e.type === 'SHELL_BASED_SURFACE_MODEL') {
         const readers = listOf(e.args[1]).map((sh) => {
             const reader = new StepBrep(g, tol, radians, lenient), faces = listOf(g.entity(sh, 'shell').args[1]);
-            reader.hairs = hairVertices(g, faces);
+            reader.hairs = hairsOf(g, faces);
             for (const fv of faces) read(reader, fv);
             return reader;
         });
         return { shells: readers.map((r) => r.shell()), readers };
     }
     const reader = new StepBrep(g, tol, radians, lenient), shells = [e.args[1], ...(e.type === 'BREP_WITH_VOIDS' ? listOf(e.args[2]) : [])];
-    reader.hairs = hairVertices(g, shells.flatMap((sh) => { const x = g.entity(sh, 'CLOSED_SHELL'); return listOf((x.type === 'ORIENTED_CLOSED_SHELL' ? g.entity(x.args[2], 'CLOSED_SHELL') : x).args[1]); }));
+    reader.hairs = hairsOf(g, bodyFaces(g, e).map(([fv]) => fv));
     for (const sh of shells) {
         let shell = g.entity(sh, 'CLOSED_SHELL');
         let flip = false;
@@ -320,9 +320,11 @@ function readBrepLeavingOut(g: StepGeometry, e: StepEntity, tol: number, radians
     for (const [fv, flip] of faces) {
         const id = refId(fv);
         if (id === null) return undefined;
+        const hairs = hairsOf(g, [fv]);
+        if (hairs.faces.size) continue; // between two edges that are one: the body's read leaves it out
         try {
             const reader = new StepBrep(g, tol, radians, false, bodySize);
-            reader.hairs = hairVertices(g, [fv]);
+            reader.hairs = hairs;
             reader.face(fv, flip);
             reader.shell();
         } catch {
@@ -367,9 +369,11 @@ function bodySizeOf(g: StepGeometry, faces: readonly [StepValue, boolean][], tol
 function laidAlone(g: StepGeometry, faces: readonly [StepValue, boolean][], tol: number, radians: number, bodySize: number, lost: { n: number; of: number }): ImportFace[] {
     const out: ImportFace[] = [];
     for (const [fv, flip] of faces) {
+        const hairs = hairsOf(g, [fv]);
+        if (hairs.faces.size) continue; // no area to lay
         try {
             const reader = new StepBrep(g, tol, radians, true, bodySize);
-            reader.hairs = hairVertices(g, [fv]);
+            reader.hairs = hairs;
             reader.face(fv, flip);
             const h = reader.shell();
             for (const f of sampledFallback(h)) out.push(f);

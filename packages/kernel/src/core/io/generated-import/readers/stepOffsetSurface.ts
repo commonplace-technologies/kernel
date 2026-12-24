@@ -18,19 +18,24 @@ import { say, sentences } from '../../../messages/say';
 
 /**
  * The unit normal `S_u × S_v` of `s` at `(u, v)`, by differences inside its
- * domain; where it vanishes (a pole) the normal a hair in from it.
+ * domain; where it vanishes (a pole) the normal a hair in from it. A pole's
+ * controls may agree only to the file's last digit: a difference no longer
+ * than the points' rounding has no direction, and counts as none.
  * @internal
  */
 export function nurbsUnitNormal(s: ImportNurbsSurface, u: number, v: number): Vec3 {
     const [u0, u1, v0, v1] = nurbsDomain(s);
-    const hu = STEP_INVERT_DIFF_REL * (u1 - u0), hv = STEP_INVERT_DIFF_REL * (v1 - v0);
     for (let k = 0; k < 4; k++) {
-        // Toward the middle at each try, so a pole's normal is the limit of its neighbors'.
+        // Toward the middle at each try, so a pole's normal is the limit of its neighbors'; beside a pole the
+        // differences are short, so they are taken over a longer step.
+        const step = k === 0 ? STEP_INVERT_DIFF_REL : NURBS_DIFFERENCE_STEP, hu = step * (u1 - u0), hv = step * (v1 - v0);
         const pull = k * NURBS_DIFFERENCE_STEP * (u1 - u0), pullV = k * NURBS_DIFFERENCE_STEP * (v1 - v0);
         const uu = u + (u < (u0 + u1) / 2 ? pull : -pull), vv = v + (v < (v0 + v1) / 2 ? pullV : -pullV);
         const ua = Math.max(u0, uu - hu), ub = Math.min(u1, uu + hu), va = Math.max(v0, vv - hv), vb = Math.min(v1, vv + hv);
-        const Su = vec.mul(vec.sub(nurbsSurfacePoint(s, ub, vv), nurbsSurfacePoint(s, ua, vv)), 1 / (ub - ua));
-        const Sv = vec.mul(vec.sub(nurbsSurfacePoint(s, uu, vb), nurbsSurfacePoint(s, uu, va)), 1 / (vb - va));
+        const P = nurbsSurfacePoint(s, ub, vv);
+        const du = vec.sub(P, nurbsSurfacePoint(s, ua, vv)), dv = vec.sub(nurbsSurfacePoint(s, uu, vb), nurbsSurfacePoint(s, uu, va));
+        if (Math.min(Math.hypot(...du), Math.hypot(...dv)) <= UNIT_ZERO * Math.hypot(...P)) continue;
+        const Su = vec.mul(du, 1 / (ub - ua)), Sv = vec.mul(dv, 1 / (vb - va));
         const n = vec.cross(Su, Sv), l = Math.hypot(...n);
         if (l > UNIT_ZERO * Math.hypot(...Su) * Math.hypot(...Sv)) return vec.mul(n, 1 / l);
     }
