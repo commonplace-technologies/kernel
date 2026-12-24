@@ -348,8 +348,10 @@ export function faceOffsetStep(
         return { ...applied, applied: false, committed: false };
     }
     if (through.kind === 'rebuilt') applied.top = through.top;
-    // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads.
-    if (through.kind === 'loading' || (applied.executed && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
+    // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads. A push straight
+    // in only shrinks its solid, so it runs into nothing: a solid that already touched it stays apart (decision 2026-12-19).
+    const grows = input.distance > 0 || input.shear.lengthSq() > 0;
+    if (through.kind === 'loading' || (applied.executed && grows && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
         restoreStart(mesh, input.startState);
         refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
         return { ...applied, applied: false, committed: false };
