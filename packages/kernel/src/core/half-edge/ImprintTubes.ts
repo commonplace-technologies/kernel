@@ -592,6 +592,18 @@ export function dropCoveredPieces(
                     const px = imprintCurveSamples(x, mesh, COVER_SAMPLES);
                     if (px && px.every(on)) { covered.set(face, (covered.get(face) ?? new Set()).add(x)); break; }
                 }
+                // No one cover, but the other operand's edges laid by an overlap, end to end, run along all of it: the
+                // face's section along two of its edges meeting at a corner, solved as one conic (fuzz hunt fb9ff3ce53).
+                if (!covered.get(face)?.has(x) && conic) {
+                    // (Not a copy of the piece end to end: that one is read above, or kept.)
+                    const same = (y: ImprintCurve) => { const b = 2 * tol + (y.tube ?? 0); return Math.min(Math.max(y.start.distanceTo(x.start), y.end.distanceTo(x.end)), Math.max(y.start.distanceTo(x.end), y.end.distanceTo(x.start))) <= b; };
+                    const ys = list.filter((y) => y !== x && edges.has(y) && !y.reseat && !same(y) && reaches(y.start) && reaches(y.end));
+                    const under = (p: Vector3) => ys.filter((y) => { const py = polyline(y), band = tol + (y.tube ?? 0); return !!py && (offPolyline(p, py) <= band || offCurveNear(p, y, py, mesh) <= band); });
+                    const px = ys.length > 1 ? imprintCurveSamples(x, mesh, COVERING_SAMPLES) : null, used = new Set<ImprintCurve>();
+                    // The edges used make one path along the piece: each end of one meets another's, or its edge holds an end of the piece.
+                    const ends = () => [...used].every((y) => [y.start, y.end].every((p) => under(x.start).includes(y) || under(x.end).includes(y) || [...used].some((z) => z !== y && [z.start, z.end].some((q) => p.distanceTo(q) <= 2 * tol + (y.tube ?? 0) + (z.tube ?? 0)))));
+                    if (px && px.every((p) => { const u = under(p); u.forEach((y) => used.add(y)); return u.length > 0; }) && used.size > 1 && ends()) covered.set(face, (covered.get(face) ?? new Set()).add(x));
+                }
             }
         }
     });
