@@ -121,9 +121,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
-      # Four workers: a hosted runner has four cores. It is several times
-      # slower than the machine the suite was tuned on, so a test with no
-      # timeout of its own gets 30 s, not vitest's 5 s.
+      # Four workers: a hosted runner has four cores. A test with no
+      # timeout of its own gets 30 s (vitest.config.ts), not vitest's 5 s.
       # A pull request that changes only packages beside the kernel runs
       # the test files that change can affect (plan 132 W9,
       # scripts/kernel/affected-tests.mjs); anything else, the merge queue
@@ -137,10 +136,10 @@ jobs:
       - name: Tests
         run: |
           if [ "$(head -1 "$RUNNER_TEMP/tests.txt")" = all ]; then
-            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4
+            npx vitest run --maxWorkers=4 --shard=$SHARD/4
           elif [ -s "$RUNNER_TEMP/tests.txt" ]; then
             mapfile -t files < "$RUNNER_TEMP/tests.txt"
-            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
+            npx vitest run --maxWorkers=4 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
           else
             echo "No test file can be affected by this change."
           fi
@@ -181,10 +180,10 @@ jobs:
       - name: Tests
         run: |
           if [ "$(head -1 "$RUNNER_TEMP/tests.txt")" = all ]; then
-            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4
+            npx vitest run --maxWorkers=4 --shard=$SHARD/4
           elif [ -s "$RUNNER_TEMP/tests.txt" ]; then
             mapfile -t files < "$RUNNER_TEMP/tests.txt"
-            npx vitest run --maxWorkers=4 --testTimeout=30000 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
+            npx vitest run --maxWorkers=4 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
           else
             echo "No test file can be affected by this change."
           fi
