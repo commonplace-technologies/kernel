@@ -2,10 +2,10 @@
 // Write config/test-durations.json (seconds per test file, which the CI
 // shards are split by: config/vitestSequencer.ts).
 //
-// Best from the CI logs of one run's four `test shard` jobs, since a
+// Best from the CI logs of one run's `test shard` jobs, since a
 // runner's times are what the shards are balanced on:
 //
-//   npm run test:durations -- shard-1.log shard-2.log shard-3.log shard-4.log
+//   npm run test:durations -- shard-1.log … shard-6.log
 //
 // Each log line `✓ tests/… (N tests) 1234ms` gives a file's test time; each
 // shard's `Duration … (transform …, setup …, import …)` line gives the time

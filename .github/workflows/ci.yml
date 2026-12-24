@@ -97,18 +97,19 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
-  # The tests, split by file into four shards that run side by side. On
-  # one hosted runner the suite took about 29 minutes (December 2026, 1,357
-  # files, about 111 worker-minutes); in four shards the longest takes
-  # about 10, held up by the slowest single file, which a shard cannot
-  # split. The `test` and `test (highest three)` jobs below gather the
-  # shards under the check names the ruleset and the readers know.
+  # The tests, split by file into six shards that run side by side (about
+  # 215 worker-minutes in December 2026, 1,800 files). Hosted runners
+  # differ in speed: the same shard of four took 12 to 13 minutes on some
+  # and up to 22 on others, so the slowest of a run's shards set the wait
+  # however evenly the files were split. Six shards cut every shard's work
+  # by a third. The `test` and `test (highest three)` jobs below gather
+  # the shards under the check names the ruleset and the readers know.
   test-shard:
-    name: test shard ${{ matrix.shard }}/4
+    name: test shard ${{ matrix.shard }}/6
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -136,10 +137,10 @@ jobs:
       - name: Tests
         run: |
           if [ "$(head -1 "$RUNNER_TEMP/tests.txt")" = all ]; then
-            npx vitest run --maxWorkers=4 --shard=$SHARD/4
+            npx vitest run --maxWorkers=4 --shard=$SHARD/6
           elif [ -s "$RUNNER_TEMP/tests.txt" ]; then
             mapfile -t files < "$RUNNER_TEMP/tests.txt"
-            npx vitest run --maxWorkers=4 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
+            npx vitest run --maxWorkers=4 --shard=$SHARD/6 --passWithNoTests "${files[@]}"
           else
             echo "No test file can be affected by this change."
           fi
@@ -148,12 +149,12 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
 
   test-shard-highest:
-    name: test (highest three) shard ${{ matrix.shard }}/4
+    name: test (highest three) shard ${{ matrix.shard }}/6
     if: github.event_name != 'merge_group'
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -180,10 +181,10 @@ jobs:
       - name: Tests
         run: |
           if [ "$(head -1 "$RUNNER_TEMP/tests.txt")" = all ]; then
-            npx vitest run --maxWorkers=4 --shard=$SHARD/4
+            npx vitest run --maxWorkers=4 --shard=$SHARD/6
           elif [ -s "$RUNNER_TEMP/tests.txt" ]; then
             mapfile -t files < "$RUNNER_TEMP/tests.txt"
-            npx vitest run --maxWorkers=4 --shard=$SHARD/4 --passWithNoTests "${files[@]}"
+            npx vitest run --maxWorkers=4 --shard=$SHARD/6 --passWithNoTests "${files[@]}"
           else
             echo "No test file can be affected by this change."
           fi
