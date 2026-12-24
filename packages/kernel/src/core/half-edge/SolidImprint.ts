@@ -498,7 +498,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
             }
             if (r.kind === 'not-loaded') return refuse('not-loaded', sentences(say('not-loaded#face-face-solver')));
             if (r.kind === 'refused') return refuse('surface-unresolved', r.message);
-            for (const fc of inBand ? [] : r.curves) {
+            const cuts: ImprintCurve[] = []; for (const fc of inBand ? [] : r.curves) { // `cuts`: the pair's so far (`ImprintEndBridge`)
                 // A curve that never leaves a point is a point contact (a corner of one face touching the other): nothing to cut.
                 // Two flat faces crossing make a line, however short: a link of a cut across slivers (`dropPointPieces`).
                 if (isPointContact(fc, tol) && !(!fc.tangent && isFlatFace(a, fa) && isFlatFace(b, fb))) continue;
@@ -553,8 +553,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 // Each stretch split where it touches a corner of either face (`ImprintTouchSplit`).
                 const inPair = pair.map((s) => inFaceOf(s.mesh, s.face));
                 const pieces = loops.flatMap((l) => clipToFacesOf(a, l, pair, { inFace: inPair })).flatMap((c) => splitAtTouchedCorners(a, c, pair, tol));
-                stats.curves += pieces.length; // each face's own, and bridges to its corners (`ImprintEndBridge`)
-                for (const [onX, s] of [[onA, pair[0]], [onB, pair[1]]] as const) put(onX, s.face, [...pieces, ...bridgesOnto(pieces, pair, s, merged, tol, inFaceOf(s.mesh, s.face))]);
+                stats.curves += pieces.length; cuts.push(...pieces); // each face's own, and bridges to its corners and between cuts (`ImprintEndBridge`)
+                for (const [onX, s] of [[onA, pair[0]], [onB, pair[1]]] as const) put(onX, s.face, [...pieces, ...bridgesOnto(pieces, pair, s, merged, tol, inFaceOf(s.mesh, s.face), cuts)]);
             }
             if (r.overlap || inBand) {
                 const la = loopCurves(a, fa), lb = loopCurves(b, fb);

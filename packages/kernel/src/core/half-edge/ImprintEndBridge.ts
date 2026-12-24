@@ -83,12 +83,14 @@ function onSurface(ic: ImprintCurve, side: SolidImprintFace, faces: ReadonlyMap<
  * to where it reaches `onto`'s outline, at most √(tol · size) away (`size`
  * the other face's extent), when every point of it lies on `onto`'s
  * surface. `inOnto`, when given, is `onto`'s containment read already
- * (the imprint's pass reads each face's once).
+ * (the imprint's pass reads each face's once). `earlier`: the pair's cuts
+ * laid before `pieces`; an end of one within the band along the same edge
+ * is bridged to as the outline is.
  * @internal
  */
 export function bridgesOnto(
     pieces: readonly ImprintCurve[], pair: readonly SolidImprintFace[], onto: SolidImprintFace,
-    faces: ReadonlyMap<string, Face>, tol: number, inOnto?: (p: Vector3) => 'inside' | 'outside' | 'indeterminate',
+    faces: ReadonlyMap<string, Face>, tol: number, inOnto?: (p: Vector3) => 'inside' | 'outside' | 'indeterminate', earlier: readonly ImprintCurve[] = [],
 ): ImprintCurve[] {
     const from = pair.find((s) => s.face !== onto.face);
     if (!from || pieces.length === 0) return [];
@@ -119,7 +121,7 @@ export function bridgesOnto(
             if (!window) continue;
             // The stretch of the edge on `onto` that holds the end, and its
             // nearer end on `onto`'s outline: where the cut should have ended.
-            let v: Vector3 | null = null;
+            let v: Vector3 | null = null, toCut = false;
             for (const q of clipToFacesOf(from.mesh, window, [onto], { sharpEnds: true, ...(inOnto ? { inFace: [inOnto] } : {}) })) {
                 const [s0, s1] = [nearestParam(at, q.start).t, nearestParam(at, q.end).t].sort((x, y) => x - y);
                 if (!(s0 < pe.t && pe.t < s1)) continue;
@@ -127,6 +129,16 @@ export function bridgesOnto(
                     const gap = x.distanceTo(e);
                     const onOutline = outline.some((h) => h.vertex.position.distanceTo(x) <= tol || onImprintEdgeInterior(onto.mesh, h, x, tol));
                     if (gap > tol && gap <= band && onOutline && (!v || gap < v.distanceTo(e))) v = x;
+                }
+                // No outline between: the pair's curve crosses the edge and
+                // comes back within the band, an earlier cut of the pair ending
+                // there, both solved short along the graze (fuzz hunt
+                // fb9ff3ce53: a frustum's wall 9e-8 past a box's edge over
+                // 8e-4). The stretch between the two ends joins them, laid
+                // once, by the later cut.
+                for (const c2 of v ? [] : earlier) for (const x of pieces.includes(c2) ? [] : [c2.start, c2.end]) {
+                    const tx = nearestParam(at, x).t, gap = x.distanceTo(e);
+                    if (gap > tol && gap <= band && tx > s0 && tx < s1 && at(tx).distanceTo(x) <= tol && (!v || gap < v.distanceTo(e))) { v = x; toCut = true; }
                 }
             }
             // Where the edge ends at the outline (a corner of its own face)
@@ -136,7 +148,7 @@ export function bridgesOnto(
             // edge for (ABC 00061028: 1.8e-7, `unpartnered`). Farther, the
             // solve ended short along a grazing stretch, and the bridge is
             // the rest of the cut (fuzz hunt fb9ff3ce53: 14 welds).
-            if (!v || (v.distanceTo(e) <= CORNER_HAIR_WELDS * tol && edges.some((h) => h.vertex.position.distanceTo(v!) <= tol))) continue;
+            if (!v || (!toCut && v.distanceTo(e) <= CORNER_HAIR_WELDS * tol && edges.some((h) => h.vertex.position.distanceTo(v!) <= tol))) continue;
             const pv = nearestParam(at, v);
             const [a, b, p0, p1] = pe.t <= pv.t ? [pe.t, pv.t, e, v] : [pv.t, pe.t, v, e];
             const bridge = sliceImprintCurve(lc, a, b, p0, p1, from.mesh);
