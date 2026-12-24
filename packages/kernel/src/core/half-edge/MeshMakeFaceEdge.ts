@@ -8,7 +8,6 @@
 import { drawingLinesOnSurface } from './LinesOnSurface';
 import { editLane } from './EditLane';
 import { isArc } from './EdgeCurve';
-import { makeArcEdge } from './MeshCurvedEdges';
 import { makeDigonLineEdge } from './MeshSurfaceTrimEdges';
 import { isBezierKind } from './CurvedEdgeGeometry';
 import { NonManifoldRejection } from './NonManifoldRejection';

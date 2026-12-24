@@ -10,7 +10,7 @@ import type { EdgeCurve, ArcCurve, BezierCurve, RationalBezierCubic } from './Ed
 import { isArc, normalizeArcBasis } from './EdgeCurve';
 import { hasRails } from './FaceSurface';
 import { pointIsOnEdgeInterior, splitEdgesByCutter } from './MeshEdgeSplit';
-import { pointOnArc, splitArcAtParameter, arcsShareCircle, pointToArcAngle, angleToParameter } from '../math/ArcMath';
+import { pointOnArc, arcsShareCircle, pointToArcAngle, angleToParameter } from '../math/ArcMath';
 import { getPlanarityRel } from './useExactTopology';
 import { scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
