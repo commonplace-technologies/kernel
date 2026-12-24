@@ -132,7 +132,7 @@ describe('a hole wall pushed past the plate around it (DeepCAD 0092-00926715)', 
     });
 
     it('a shrinking push past the reach is still refused, the model unchanged', async () => {
-        // Pulled out past its radius, the hole would close: no whole cylinder describes that.
+        // Pulled out past its radius, the hole would close past its axis: no ring describes that.
         const { ctx, mesh, wall } = await plateWithHole();
         const before = JSON.stringify(mesh.toJSON());
         const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: 3 * R });

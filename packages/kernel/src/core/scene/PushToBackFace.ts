@@ -4,17 +4,21 @@
  * its sweep taking every bit of the part, deletes the part, as stopping at
  * the back face does in other push tools. A push past the back is still
  * refused `too-far`: it would leave nothing, or turn the part
- * inside out.
+ * inside out. A push past the back of a thin part of a solid (a flange, a
+ * tab, the floor under a hole) is refused the same way (decision
+ * 2026-12-23): pushed exactly to its back it cuts through, past it it is
+ * {@link pushedPastBack}.
  * @module
  */
 import { Vector3 } from '../math/linear';
 import { hypot2 } from '../math/hypot';
-import { APPROXIMATION_REL } from '../math/tolerances/basis';
+import { ANGULAR_RESOLUTION_SQ, APPROXIMATION_REL } from '../math/tolerances/basis';
 import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
 import { findSolidShells } from '../half-edge/DisjointShells';
 import { isFlatFace } from '../half-edge/FlatFace';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { offsetFaceNormal } from '../half-edge/OffsetFaceBoundary';
+import { shellClassifier } from '../half-edge/ExactSolidClassify';
 
 /**
  * The ids of the part `face` bounds (its faces, half-edges and corners),
@@ -67,6 +71,12 @@ export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: numb
 
     // Seen along the push, every point lies in the face: in its outline, and in no hole of it (a cup's floor
     // lies under its rim's hole, and the rim's sweep leaves it).
+    const seen = footprint(mesh, face, n, origin, tol);
+    return points.every((p) => seen.covers(p)) ? ids : null;
+}
+
+/** `face` seen along its normal `n`: its plane's axes, and whether a point's shadow lies in the face (or within `tol` of its edges). */
+function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, tol: number) {
     const loop = (selector: 'outer' | number): Vector3[] => mesh.getFaceHalfEdges(face, selector)
         .flatMap((h) => (h.curve.type === 'line' ? [h.vertex.position] : edgeDrawPolyline(h, mesh).slice(1)));
     const u = new Vector3(1, 0, 0);
@@ -76,10 +86,138 @@ export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: numb
     const flat = (p: Vector3): [number, number] => [p.clone().sub(origin).dot(a), p.clone().sub(origin).dot(b)];
     const ring = loop('outer').map(flat);
     const holes = face.innerLoops.map((_, i) => loop(i).map(flat));
-    return points.every((p) => {
+    const covers = (p: Vector3): boolean => {
         const q = flat(p);
         return insideOrOn(ring, q, tol) && holes.every((hole) => onBoundary(hole, q, tol) || !insideOrOn(hole, q, tol));
-    }) ? ids : null;
+    };
+    /** Does `p`'s shadow lie strictly inside the face, at least `tol` from its edges and out of its holes? */
+    const within = (p: Vector3): boolean => strictly(flat(p));
+    const strictly = (q: [number, number]): boolean => !onBoundary(ring, q, tol) && insideOrOn(ring, q, tol)
+        && holes.every((hole) => !insideOrOn(hole, q, tol));
+    /** Points of the face's plane strictly inside it, on a `k` × `k` grid over its box. */
+    const grid = (k: number): Vector3[] => {
+        const xs = ring.map((q) => q[0]);
+        const ys = ring.map((q) => q[1]);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        const out: Vector3[] = [];
+        for (let i = 0; i < k; i++) {
+            for (let j = 0; j < k; j++) {
+                const q: [number, number] = [x0 + ((i + 0.5) / k) * (x1 - x0), y0 + ((j + 0.5) / k) * (y1 - y0)];
+                if (strictly(q)) out.push(origin.clone().addScaledVector(a, q[0]).addScaledVector(b, q[1]));
+            }
+        }
+        return out;
+    };
+    return { covers, within, grid };
+}
+
+/**
+ * A push past the back (decision 2026-12-23: it stops at the back):
+ * whether it would take the whole part (`emptied`) or go through a part of
+ * it (`through`), the depth of the first back it breaks out through
+ * (the furthest it can go without stopping on a back), and every back it
+ * can stop on (decision 2026-12-24: on a stepped part, each back is a stop).
+ * @internal
+ */
+export interface PastBack {
+    what: 'emptied' | 'through';
+    back: number;
+    /** The depth of every back the push's sweep lands on, nearest first: `back`, and the deeper ones (a stepped part). */
+    stops: number[];
+}
+
+/** How many points a side of {@link pushedPastBack}'s grid over the face holds. */
+const PAST_BACK_GRID = 12;
+
+
+/**
+ * Does pushing flat `face` in by `distance` (negative), slanted by
+ * `shear`, carry it out through the back of the solid behind it (decision
+ * 2026-12-23: a flange or a thin plate on a part is refused `too-far` as
+ * a lone plate is)? Its `what` is `'emptied'` when the push would take
+ * the whole part (the lone plate), `'through'` when it goes through a
+ * part of the solid; its `back`, the depth of the first back it breaks
+ * out through (along the face's normal, a sheared push too). `null` when it stays in material (a pocket, a boss pushed into the block
+ * below it), lands on the back within the approximation tolerance, breaks
+ * out only through a face that does not face along the push (a sloping
+ * top), or cannot be read (a point the classifier refuses: the carve
+ * answers as before).
+ *
+ * The push breaks out through the back when a point of a grid over the
+ * face, carried to the push's far end (a hair short of it), lies in no
+ * closed solid (outside each one's box, or classified outside it by ray
+ * parity, `shellClassifier`), and on its way there crosses a back face: a
+ * flat face square to the push and facing along it. Material elsewhere at
+ * the far end does not keep the push: the walls a wall of a hollow block
+ * joins, a rib under a plate (decision 2026-12-23).
+ * @internal
+ */
+export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): PastBack | null {
+    if (!(distance < 0) || !isFlatFace(mesh, face)) return null;
+    const solids = findSolidShells(mesh).solids;
+    const shell = solids.find((s) => s.has(face.id));
+    if (!shell) return null;
+    const n = offsetFaceNormal(mesh, face).clone().normalize();
+    const origin = mesh.getFaceVertices(face, 'outer')[0].position;
+    const box = mesh.boundingBox();
+    const tol = APPROXIMATION_REL * (box ? box.max.clone().sub(box.min).length() : 1);
+    // A hair short of the far end: a push that lands on the back cuts through.
+    const reach = -distance - 4 * tol;
+    if (!(reach > tol)) return null;
+    const seen = footprint(mesh, face, n, origin, tol);
+    const carry = n.clone().multiplyScalar(-reach).add(shear ?? new Vector3());
+    const ends = seen.grid(PAST_BACK_GRID).map((p) => p.add(carry));
+    if (ends.length === 0) return null;
+    const depth = (p: Vector3) => -p.clone().sub(origin).dot(n);
+    // Each solid's points (corners, curved edges sampled) and the box they span, grown by the tolerance.
+    const pointsOf = (ids: ReadonlySet<string>): Vector3[] => [...ids].flatMap((id) => {
+        const f = mesh.faces.get(id);
+        return f ? mesh.getFaceHalfEdges(f, 'outer').flatMap((h) => (h.curve.type === 'line' ? [h.vertex.position] : edgeDrawPolyline(h, mesh))) : [];
+    });
+    const inMaterial = new Set<Vector3>();
+    for (const ids of solids) {
+        const faces = [...ids].map((id) => mesh.faces.get(id)).filter((f): f is Face => !!f);
+        // A curved face may bulge past its edges: its solid's box is read from the mesh's own measure.
+        const curved = faces.some((f) => !isFlatFace(mesh, f));
+        const pts = pointsOf(ids);
+        const lo = new Vector3(Infinity, Infinity, Infinity);
+        const hi = new Vector3(-Infinity, -Infinity, -Infinity);
+        for (const p of pts) { lo.min(p); hi.max(p); }
+        const inBox = (p: Vector3) => curved || (p.x >= lo.x - tol && p.y >= lo.y - tol && p.z >= lo.z - tol && p.x <= hi.x + tol && p.y <= hi.y + tol && p.z <= hi.z + tol);
+        const near = ends.filter((p) => !inMaterial.has(p) && inBox(p));
+        if (near.length === 0) continue;
+        const side = shellClassifier(mesh, { faces });
+        for (const p of near) {
+            const c = side(p);
+            if (c.kind !== 'classified') return null;
+            if (c.side !== 'out') inMaterial.add(p);
+        }
+    }
+    // The push breaks out through the back where an end lies in no solid and its way there crosses a
+    // back face: a flat face square to the push, facing along it, between the face and the far end.
+    const backs = solids.flatMap((ids) => [...ids]).map((id) => mesh.faces.get(id))
+        .filter((f): f is Face => !!f && f !== face && isFlatFace(mesh, f))
+        .flatMap((f) => {
+            const m = offsetFaceNormal(mesh, f).clone().normalize();
+            if (m.clone().cross(n).lengthSq() > ANGULAR_RESOLUTION_SQ || m.dot(n) > 0) return [];
+            const at = mesh.getFaceVertices(f, 'outer')[0].position;
+            const d = depth(at);
+            return d > tol ? [{ d, covers: footprint(mesh, f, m, at, tol).within }] : [];
+        });
+    const start = (p: Vector3) => p.clone().sub(carry);
+    // Every back a part of the face's sweep lands on is a stop: a push of exactly that much builds.
+    const met = backs.filter((b) => ends.some((p) => b.covers(start(p).addScaledVector(carry, b.d / reach)))).map((b) => b.d).sort((x, y) => x - y);
+    const stops = met.filter((d, i) => i === 0 || d - met[i - 1] > 4 * tol);
+    if (stops.some((d) => Math.abs(d + distance) <= 4 * tol)) return null;
+    let back = Infinity;
+    for (const p of ends) {
+        if (inMaterial.has(p)) continue;
+        for (const b of backs) if (b.d < back && b.d < reach && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
+    }
+    if (back === Infinity) return null;
+    // Nothing of the part in front of the face or outside its outline: all of it goes (the lone plate).
+    const whole = !(shear && shear.lengthSq() > 0) && pointsOf(shell).every((p) => depth(p) >= -tol && seen.covers(p));
+    return { what: whole ? 'emptied' : 'through', back, stops };
 }
 
 /** Is `p` within `tol` of `ring`'s boundary? */

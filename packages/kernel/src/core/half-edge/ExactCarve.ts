@@ -845,11 +845,12 @@ export function pushCylinderWallPastReach(
     refuse: (code: string, message: string, detail: string) => void,
 ): boolean | 'unused' {
     if (flatFaceNormal(host, face)) return 'unused';
-    // One closed band (a hole cut exactly as tall as its plate): the cylinder of the pushed radius.
+    // One closed band (a hole cut exactly as tall as its plate): the cylinder of the pushed radius, or the ring it shrinks by.
     const band = closedBandPastReach(host, face, distance);
     if (band) {
         const drill = loadedCarver(carver, refuse);
         if (!drill) return false;
+        if (band.hollow && drill.carveCutterExactly(band.cylinder, band.hollow) !== null) return 'unused';
         const why = band.carve ? drill.carveCutterExactly(host, band.cylinder) : drill.fuseSolidExactly(host, band.cylinder);
         if (why === null) return true;
         if (!why.emptied) return 'unused';

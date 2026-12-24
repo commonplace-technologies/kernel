@@ -106,6 +106,37 @@ describe('a line across an opening takes the arrangement route', () => {
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
 
+        it(`from the face's outline to an end of a line across the mouth: a wire in the face (${frame.name})`, () => {
+            for (const [x, y] of [[1.2, 0.3], [1.8, 0.3]] as const) {
+                const mesh = new HalfEdgeMesh();
+                const { cap, inner } = buildWindowedBox(mesh, frame);
+                expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+                sketchDrawSegment(mesh, at(mesh, 1.2, 0.3, 1), at(mesh, 1.8, 0.7, 1));
+                const faces = mesh.faces.size;
+                const [a, b] = [at(mesh, 0, 0, 1), at(mesh, x, y, 1)];
+                const events = routed(mesh, a, b);
+                expect(events).toContain('draw:routed');
+                expect(events).not.toContain('draw:legacy');
+                expect(mesh.faces.size).toBe(faces);
+                expect(isDetachedWire(mesh.findHalfEdge(a, b)!)).toBe(true);
+                expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+            }
+        });
+
+        it(`from both ends of a line across an L's notch, into the notch (${frame.name})`, () => {
+            const mesh = buildPrism(L_FOOTPRINT, frame);
+            const [a, b] = [at(mesh, 3, 1, 1), at(mesh, 1, 3, 1)];
+            sketchDrawSegment(mesh, a, b);
+            for (const [from, x, y] of [[b, 1.5, 2], [a, 2, 1.5]] as const) {
+                const tip = mesh.addVertex(inFrame(frame, x, y, 1));
+                const events = routed(mesh, from, tip);
+                expect(events).toContain('draw:routed');
+                expect(events).not.toContain('draw:legacy');
+                expect(isDetachedWire(mesh.findHalfEdge(from, tip)!)).toBe(true);
+            }
+            expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+        });
+
         for (const [name, footprint, from, to] of [
             ['across an L\'s notch', L_FOOTPRINT, [3, 1], [1, 3]],
             ['across a U\'s slot', U_FOOTPRINT, [2, 3], [1, 3]],

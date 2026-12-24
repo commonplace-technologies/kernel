@@ -24,6 +24,7 @@ import { carveDevelopedDiscThroughHost, extrudeFaceSubRegionBump } from '../half
 import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
+import { closedBandAxisLimit } from '../half-edge/ClosedBandPastReach';
 import { pushCylinderWallPastReach, seamedFace } from '../half-edge/ExactCarve';
 import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
 import { cylinderWallSweep } from '../half-edge/CylinderWallSweep';
@@ -833,7 +834,8 @@ export function executeOffsetPlan(
 /** Past its slide's reach a cylinder wall is cut or fused by its offset ring (`pushCylinderWallPastReach`), as a flat face is carved or grown; else `said`. */
 function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: OffsetSaid, env: OffsetNoticeEnv): 'done' | 'refused' {
     const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
-    if (pushed === 'unused') refuseSaid(env, 'too-far', said);
+    const axis = pushed === 'unused' ? closedBandAxisLimit(mesh, face, distance) : null;
+    if (pushed === 'unused') refuseSaid(env, 'too-far', axis === null ? said : moveRefusal(new PlaneResolveRejection('edge-collapses', OUT_OF_RANGE), env.formatDistance, axis));
     return pushed === true ? 'done' : 'refused';
 }
 
@@ -903,7 +905,7 @@ function slideFace(
         if (!valid) applyPlaneMove(plan, 0);
     }
     if (!valid) {
-        // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder (`closedBandPastReach`), else too far.
+        // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder, or the ring it shrinks by (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';
         return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, reach), env);

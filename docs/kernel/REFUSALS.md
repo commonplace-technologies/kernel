@@ -18,6 +18,7 @@ interface VerbError<C extends string> {
     message: string;   // a sentence to show the user
     kind: RefusalKind; // which part of the call the reason lies in
     violations?: readonly string[]; // postcondition-refused: the validator rules broken
+    stops?: readonly number[]; // too-far: every amount the call can stop at, nearest first
     cause?: string;    // threw, non-manifold: the internal tag or text, for bug reports
 }
 ```
@@ -122,6 +123,14 @@ Offset's `distance` and `vector`, Revolve's `degrees`, Fillet's `radius`
 building it finds: an amount too large (`too-far`), a fold
 that locks, a result the postcondition gate refuses. To know the result
 of a particular amount, run the verb.
+
+A push that would break out through the back of the part, or of a thin
+part of it (a flange, a plate, the floor under a drawn square), is refused
+`too-far` with `stops`: every back the push can land on, nearest first (on
+a stepped part, each back). A push of exactly a stop builds: it removes the
+flange or cuts the hole through. One between two stops, or past the last, is
+refused. A host stops a drag at each stop, and a typed number at the nearest
+stop short of it.
 
 | | `canRun` | the verb |
 |---|---|---|

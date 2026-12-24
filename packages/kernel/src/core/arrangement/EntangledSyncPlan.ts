@@ -423,10 +423,11 @@ function planMixedRing(
     const oldHalf = (d: DartRec): HalfEdge | null => (ctx.fragToHe.has(d.frag) ? dartHalfEdge(ctx.fragToHe, d) : null);
     const cellOfCycle = new Map<number, string>();
     for (const rec of after.cells) for (const c of [rec.outerCycle, ...rec.holeCycles]) cellOfCycle.set(c, rec.cell.id);
-    // A line already across an opening: both halves on the face that took it in.
+    // A line already across an opening: both halves on the face that took it
+    // in, or a loose line lying in it.
     const onOneFace = (h: HalfEdge) => h.face !== null && h.face === h.twin!.face && ctx.planeFaceIds.has(h.face.id);
     const across = (corners: ReadonlyArray<readonly [number, number]>) => {
-        const perm = placeAcrossOpenings(iRing.length, corners, (k) => cellOfCycle.get(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!), (k) => { const h = oldHalf(iRing[k]); return h === null || onOneFace(h); }, absorbed);
+        const perm = placeAcrossOpenings(iRing.length, corners, (k) => cellOfCycle.get(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!), (k) => { const h = oldHalf(iRing[k]); return h === null || onOneFace(h) || isDetachedWire(h); }, absorbed);
         if (!perm) return;
         const covered = new Set(perm.covered);
         faced = perm.order.map((k) => (covered.has(k) ? false : perm.moved.includes(k) ? true : faced[k]));

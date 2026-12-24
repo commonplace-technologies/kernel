@@ -54,7 +54,7 @@ import { stateThicknessLoss } from './OffsetFaceSet';
 import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { pushThroughItself } from './OffsetThroughItself';
-import { partEmptiedByPush } from './PushToBackFace';
+import { partEmptiedByPush, pushedPastBack } from './PushToBackFace';
 import { rodPushedToAxis, rodSweepToAxis, type RodWall } from './PushPastAxis';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
@@ -322,6 +322,14 @@ export function faceOffsetStep(
         restoreStart(mesh, input.startState);
         const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, gone, input.metadata));
         return { applied: true, executed: true, top: null, committed };
+    }
+    // Pushed past the back of the part, or of a thin part of it (a flange): too far, as a lone plate is; the refusal
+    // says where the back is, and a host stops the push there (decisions 2026-12-23).
+    const past = pushed && input.startState ? pushedPastBack(mesh, pushed, input.distance, input.shear) : null;
+    if (past) {
+        const said = offsetSaid('offset/too-far', { what: past.what }, env.formatDistance);
+        refuse(env, 'too-far', said.message, /* internal */ `(pushed ${-input.distance}, past the back: ${past.what} at ${past.back})`, past.stops.map((d) => -d));
+        return { applied: false, executed: false, committed: false };
     }
     const applied: FaceOffsetApplied = input.faceId && input.startState
         ? applyFaceOffset(mesh, { ...input, faceId: input.faceId }, env) : { applied: true, executed: false };

@@ -1,9 +1,10 @@
 /**
  * A push through a plate that other solids overlap (a soup's parts, as an
  * STL holds them: Thingi10K 36092, a plate with two walls standing through
- * its edges). The carve cuts the walls where they run through the plate, so
- * they are what the push left behind the face's plane, and the push
- * commits, as it did before only the pushed solid was read for that. A
+ * its edges). A push past the plate's back is refused `too-far`, as a
+ * plate's push past its back is (decision 2026-12-23), though the walls
+ * would catch it at the plate's edges; pushed exactly to the back, the
+ * carve cuts the walls where they run through the plate and leaves them. A
  * solid the carve leaves as it was is still not read: the box beside the
  * plate, which the cut never reaches, does not keep a push that empties the
  * plate from being refused `too-far`.
@@ -43,18 +44,32 @@ function plateWith(others: (mesh: HalfEdgeMesh) => void): { ctx: MeshHostContext
 }
 
 describe('Offset (push) — through a plate, other solids in the model', () => {
-    it('walls running through the plate are cut and left: the push commits', async () => {
+    it('walls running through the plate do not keep a push past its back from being refused', async () => {
+        const walls = (mesh: HalfEdgeMesh) => {
+            box(mesh, [-0.5, -0.5, -3], [0.5, 10.5, 5]);
+            box(mesh, [9.5, -0.5, -3], [10.5, 10.5, 5]);
+        };
+        const past = plateWith(walls);
+        const r = await pushFaceVerb(past.ctx, { faceId: past.top, distance: -3 });
+        expect(r.error?.code ?? 'ok').toBe('too-far');
+        // Pushed exactly to its back: the plate between the walls is cut away, and the walls left.
+        const exact = plateWith(walls);
+        const e = await pushFaceVerb(exact.ctx, { faceId: exact.top, distance: -1 });
+        expect(e.error?.code ?? 'ok').toBe('ok');
+    }, 60_000);
+
+    it('past the bottom of the plate and the walls, the push is refused too far', async () => {
         const { ctx, top } = plateWith((mesh) => {
             box(mesh, [-0.5, -0.5, -0.5], [0.5, 10.5, 5]);
             box(mesh, [9.5, -0.5, -0.5], [10.5, 10.5, 5]);
         });
         const r = await pushFaceVerb(ctx, { faceId: top, distance: -3 });
-        expect(r.ok ? 'ok' : r.error.code).toBe('ok');
+        expect(r.error?.code ?? 'ok').toBe('too-far');
     }, 60_000);
 
     it('a box the cut never reaches does not count: the push is refused', async () => {
         const { ctx, top } = plateWith((mesh) => { box(mesh, [20, 0, -5], [21, 10, 5]); });
         const r = await pushFaceVerb(ctx, { faceId: top, distance: -3 });
-        expect(r.ok ? 'ok' : r.error.code).toBe('too-far');
+        expect(r.error?.code ?? 'ok').toBe('too-far');
     }, 60_000);
 });
