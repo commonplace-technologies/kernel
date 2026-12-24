@@ -160,16 +160,20 @@ export function tangentContactAlongEdges(
  * √(2·band·radius) off it (ABC 00067529: a fillet's rim on the push's
  * prism wall to 1e-10, the marched curve 1e-6 off the rim). Each edge
  * taken lies on the other surface within `tol`, so what is imprinted is
- * exact; an edge on that surface the curve does not reach is left.
+ * exact; an edge on that surface the curve does not reach is left. Two
+ * flat faces have no tangency to misplace: their band is the narrower
+ * {@link flatCrossingBand}, to the side of a straight edge only
+ * ({@link besideLine}).
  * `null` where the curve strays past `band` of every such edge, or,
  * unless both faces have the edges, runs along edges of either face
  * within `tol` (the curve is then placed as it stands).
  * @internal
  */
 export function contactNearSurfaceEdges(
-    fc: FaceFaceCurve, A: SolidImprintFace, B: SolidImprintFace, faces: ReadonlyMap<string, Face>, tol: number, band: number,
+    fc: FaceFaceCurve, A: SolidImprintFace, B: SolidImprintFace, faces: ReadonlyMap<string, Face>, tol: number, tangentBand: number,
     cache?: LoopBoxes,
 ): Array<{ curve: ImprintCurve; onto: SolidImprintFace }> | null {
+    const flatBand = flatCrossingBand(A.face, B.face, faces, tol), band = Math.min(tangentBand, flatBand);
     const pts = Array.from({ length: CONTACT_SAMPLES + 1 }, (_, i) => fc.point(i / CONTACT_SAMPLES));
     const nearCurve = (p: Vector3): boolean => {
         for (let i = 1; i < pts.length; i++) if (segDistance(p, pts[i - 1], pts[i]) <= band) return true;
@@ -182,7 +186,7 @@ export function contactNearSurfaceEdges(
         const holders: number[][] = [];
         for (const p of pts) {
             const ks = loop.flatMap((e, k) => {
-                return inBox(boxes[k], p) && edgeHolds(from.mesh, e, p, band) ? [k] : [];
+                return inBox(boxes[k], p) && (flatBand < Infinity && e.curve.type === 'line' ? besideLine(e, p, band, tol) : edgeHolds(from.mesh, e, p, band)) ? [k] : [];
             });
             if (ks.length === 0) return null;
             holders.push(ks);
@@ -216,6 +220,33 @@ export function contactNearSurfaceEdges(
     if (!from || !onto || !edges) return null;
     const curves = loopCurves(from.mesh, from.face);
     return curves ? edges.map((k) => ({ curve: curves[k], onto })) : null;
+}
+
+/**
+ * How far off the line two flat faces cross in an edge may lie that both
+ * planes hold within `tol`: `2·tol / sin θ`, for planes at an angle θ.
+ * `Infinity` where either face is not flat, or the two are parallel. Read
+ * with a tangency's √(2·tol·size) instead (6 mm on a part of 195 mm), a
+ * line running 4 mm past the end of an edge was taken for that edge, and
+ * the face was left uncut there (DeepCAD 0069-00696927: the slanted end of
+ * a cutter in the plane of a step's slanted floor, across the step's wall).
+ */
+function flatCrossingBand(a: Face, b: Face, faces: ReadonlyMap<string, Face>, tol: number): number {
+    const [p, q] = [a, b].map((f) => {
+        const m = cachedFaceModel(f, { faces }, faceModel);
+        return typeof m === 'string' ? undefined : m.plane;
+    });
+    if (!p || !q) return Infinity;
+    const sin = p.n.clone().cross(q.n).length() / (p.n.length() * q.n.length());
+    return sin > 0 ? (2 * tol) / sin : Infinity;
+}
+
+/** Is `p` within `band` of the straight edge of `h` to its side, and no more than `tol` past either of its ends? */
+function besideLine(h: HalfEdge, p: Vector3, band: number, tol: number): boolean {
+    const a = h.twin!.vertex.position, along = h.vertex.position.clone().sub(a), length = along.length();
+    if (!(length > 0)) return a.distanceTo(p) <= tol;
+    const s = p.clone().sub(a).dot(along.divideScalar(length));
+    return s >= -tol && s <= length + tol && along.multiplyScalar(s).add(a).distanceTo(p) <= band;
 }
 
 /** Samples of an edge read for the point of it nearest a curve's sample ({@link crossesApart}). */

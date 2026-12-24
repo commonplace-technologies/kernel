@@ -107,7 +107,7 @@ import { flatRailPair } from '../math/PlaneRailSection';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { loopUV, railsAreClosed, uvSignedArea } from './TrimmedRail';
 import { densifyLoop, isAdmissibleLoopLength, newellNormal } from './ShortCurvedLoop';
-import { imprintEllipseMonogon, imprintMonogon, monogonOrNull } from './ImprintMonogon';
+import { adoptHolesInside, imprintEllipseMonogon, imprintMonogon, monogonOrNull } from './ImprintMonogon';
 import { imprintDevelopedCircle } from './DevelopedArcTrim';
 import { railPairOfFace } from './RailPairOfFace';
 import { turnLike } from './BandSplitSense';
@@ -907,30 +907,6 @@ function attachRing(
     return [island, first.h1, second.h1];
 }
 
-/**
- * The holes of `host` that a new island (`attachRing`, `closeWireRing`)
- * closes around go with it (NIST FTC 06: a section imprinted around a bore
- * the cut made first holds the bore). Holes clear of it, and its own hole
- * in `host`, stay. Called once the island has its surface: a curved piece
- * read as its corners' plane holds nothing off it (a sphere's cap circle
- * stayed with the host inside a box's cut around the dome).
- */
-function adoptHolesInside(mesh: HalfEdgeMesh, host: Face, island: Face): void {
-    if (host.innerLoops.length < 2) return;
-    const keep: HalfEdge[] = [];
-    let moved = false;
-    for (const root of host.innerLoops) {
-        if (root.twin?.face === island || containment(mesh, root.vertex.position, island) !== 'inside') { keep.push(root); continue; }
-        island.innerLoops.push(root);
-        let e: HalfEdge | null = root;
-        for (let k = 0; e && k <= mesh.loopWalkBound(); k++) { e.face = island; e = e.next; if (e === root) break; }
-        moved = true;
-    }
-    if (!moved) return;
-    host.innerLoops = keep;
-    for (const f of [host, island]) invalidateFaceSimpleCache(mesh, f);
-}
-
 /** Does the closed chain `pts` on a grid host's surface run like the host's outer loop in `(u, v)`? */
 function gridRunsLikeHost(g: GridHost, pts: readonly Vector3[]): boolean {
     const a = gridPatchImplOrNull()?.ringArea(g.patch, pts) ?? 0;
@@ -1515,6 +1491,7 @@ function applyPlan(
         const r = host.kind !== 'flat' ? null : c.type === 'arc' ? monogonOrNull(() => imprintMonogon(mesh, piece, isl.curve.start, c, { kind: 'planar' })) : c.type === 'ellipse' ? imprintEllipseMonogon(mesh, piece, isl.curve.start, c, tol) : null;
         if (r) { // a whole circle or ellipse: one edge, not two halves
             settle(r.disc);
+            adoptHolesInside(mesh, piece, r.disc);
             out.edges.push(r.discEdge);
             continue;
         }
