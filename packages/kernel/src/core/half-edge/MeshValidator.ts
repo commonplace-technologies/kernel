@@ -31,7 +31,7 @@ import { checkSurfaceIntersectionEdges } from './SurfaceIntersectionCore';
 import { checkRowEdges } from './RowEdge';
 import { checkGluedSeams } from './GluedSeamRule';
 import { collectVertexFans, loadRadialRing, meshStoresRadialRing, radialEdgeOpsOrNull, radialRingImplOrNull } from './RadialRingCore';
-import { classifyRuling, RULE7C_PARAMS, rulingLengthTolerance } from '../analysis/RulingClassifier';
+import { classifyRuling, RULE7C_PARAMS, rulingLengthTolerance, spanRatioRounding, spanRatiosAgree } from '../analysis/RulingClassifier';
 import { Vector3 } from '../math/linear';
 import { getCollinearOverlap, getSegmentIntersection, segmentPairWeld } from '../math/MathUtils';
 import { selfCrossingOuterLoops } from './SelfCrossingLoop';
@@ -60,20 +60,9 @@ import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
 import { facesMeetImplOrNull } from './FacesMeetCore';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
-import { FACE_PLANARITY, LOOP_BOX_PAD_REL, RULED_SCALE_RATIO_TOLERANCE, ZERO_LENGTH } from '../math/tolerances/halfEdge';
+import { FACE_PLANARITY, LOOP_BOX_PAD_REL, ZERO_LENGTH } from '../math/tolerances/halfEdge';
 import { surfaceTrimHostScale } from './MeshSurfaceTrimEdges';
 import { checkStoredSenses } from './SelfLoopSense';
-
-/**
- * Rule 7c's converging check: how far one span ratio `|ΔB| / |ΔA|` may
- * drift from the first. A ratio of lengths, dimensionless (ADR-083 D1).
- *
- * This and {@link LOOP_AABB_PAD_REL} split the old `RULED_INVARIANT_TOL`
- * (1e-6 world units, used ×10 here and as rule 8e's pad); rule 7c's
- * LENGTH checks read `rulingLengthTolerance` (1e-6 × the rails' extent)
- * since ADR-083 Wave 1.
- */
-const RULED_SCALE_RATIO_TOL = RULED_SCALE_RATIO_TOLERANCE;
 
 /**
  * Rule 8e's broad-phase AABB pad, as a fraction of the face's extent
@@ -879,15 +868,18 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
             // scale > 0 across all valid pairs. Use adjacent pairs to
             // avoid compounding numerical error.
             let referenceScale: number | null = null;
+            let referenceRounding = 0;
             let violated = false;
             for (let i = 0; i < N - 1; i++) {
                 const aSpan = aSamples[i].distanceTo(aSamples[i + 1]);
                 const bSpan = bSamples[i].distanceTo(bSamples[i + 1]);
                 if (aSpan < lengthTol) continue; // rail A locally degenerate
                 const scale = bSpan / aSpan;
+                const rounding = spanRatioRounding(scale, aSpan, bSpan, lengthTol);
                 if (referenceScale === null) {
                     referenceScale = scale;
-                } else if (Math.abs(scale - referenceScale) > RULED_SCALE_RATIO_TOL) {
+                    referenceRounding = rounding;
+                } else if (!spanRatiosAgree(scale, rounding, referenceScale, referenceRounding)) {
                     errors.push(
                         `Face ${faceId}: ruled(converging) invariant violated: ` +
                         `scale ${scale.toFixed(6)} != reference ${referenceScale.toFixed(6)}`
