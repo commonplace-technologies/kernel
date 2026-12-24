@@ -15,6 +15,7 @@
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
+import { setOuterLoop, setOutgoing } from '../half-edge/LinkSplice';
 import { registerFlatFaceSplit } from '../half-edge/FlatFaceSplit';
 import { adoptFaceCluster } from './ClusterAdoption';
 import { validateClusterSync } from './ClusterSync';
@@ -80,7 +81,7 @@ export function setClearChords(on: boolean): boolean {
 }
 
 /** @internal */
-export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly FlatImprintCurve[], keepRight = false): FlatImprintResult | null {
+export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly FlatImprintCurve[], split?: readonly [Vertex, Vertex]): FlatImprintResult | null {
     if (!routed) return null;
     if (curves.length === 0) return null;
     const pts = curves.flatMap((c) => [c.start, c.end]);
@@ -113,8 +114,9 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     if (!ctx) return null;
     ctx.adoptVertex = faceless;
     ctx.keepLargestPiece = true;
+    const starts = split && [...new Set([...ctx.vidToVertex.values(), ...split])].map((v) => [v, v.halfEdge] as const);
     const segIds: number[] = [];
-    if (keepRight) {
+    if (split) {
         const a = projectToPlane(cluster.frame, curves[0].start);
         const b = projectToPlane(cluster.frame, curves[0].end);
         ctx.keepPiece = (after) => cellAlong(ctx.arr, after, segIds[0], { x: a.x - b.x, y: a.y - b.y });
@@ -138,6 +140,9 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
         return null;
     }
     tallyEngine('imprint:arrangement');
+    // Each vertex starts its ring where it did, as the split by region
+    // leaves it: later cuts read a ring from its start.
+    for (const [v, h] of starts ?? []) if (h && mesh.halfEdges.get(h.id) === h && h.twin?.vertex === v) setOutgoing(v, h);
     const edges: HalfEdge[] = [];
     const seen = new Set<string>();
     for (const [k, id] of segIds.entries()) {
@@ -213,7 +218,7 @@ function splitAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve:
         return null;
     }
     const root = face.outerLoop;
-    const made = imprintFlatFace(mesh, face, [{ curve, start: a.position, end: b.position }], true);
+    const made = imprintFlatFace(mesh, face, [{ curve, start: a.position, end: b.position }], [a, b]);
     tallyEngine(made ? 'split:arrangement' : 'split:region');
     if (!made) return null;
     const one = made.edges.length === 1 ? made.edges[0] : null;
@@ -222,7 +227,7 @@ function splitAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve:
     // Outlines start where the split by region leaves them: where they did,
     // or at the curve for a piece that lost its start to the other.
     const startAt = (f: Face, he: HalfEdge | null) => {
-        if (he && he.face === f && f.outerLoop !== he && mesh.getFaceHalfEdges(f, 'outer').includes(he)) f.outerLoop = he;
+        if (he && he.face === f && f.outerLoop !== he && mesh.getFaceHalfEdges(f, 'outer').includes(he)) setOuterLoop(f, he);
     };
     if (h.face && h.twin?.face && h.face !== h.twin.face) {
         startAt(h.face, h);
