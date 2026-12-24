@@ -114,13 +114,16 @@ function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, 
 /**
  * A push past the back (decision 2026-12-23: it stops at the back):
  * whether it would take the whole part (`emptied`) or go through a part of
- * it (`through`), and the depth of the first back it breaks out through,
- * the furthest it can go.
+ * it (`through`), the depth of the first back it breaks out through
+ * (the furthest it can go without stopping on a back), and every back it
+ * can stop on (decision 2026-12-24: on a stepped part, each back is a stop).
  * @internal
  */
 export interface PastBack {
     what: 'emptied' | 'through';
     back: number;
+    /** The depth of every back the push's sweep lands on, nearest first: `back`, and the deeper ones (a stepped part). */
+    stops: number[];
 }
 
 /** How many points a side of {@link pushedPastBack}'s grid over the face holds. */
@@ -199,18 +202,22 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
             if (m.clone().cross(n).lengthSq() > ANGULAR_RESOLUTION_SQ || m.dot(n) > 0) return [];
             const at = mesh.getFaceVertices(f, 'outer')[0].position;
             const d = depth(at);
-            return d > tol && d < reach ? [{ d, covers: footprint(mesh, f, m, at, tol).within }] : [];
+            return d > tol ? [{ d, covers: footprint(mesh, f, m, at, tol).within }] : [];
         });
     const start = (p: Vector3) => p.clone().sub(carry);
+    // Every back a part of the face's sweep lands on is a stop: a push of exactly that much builds.
+    const met = backs.filter((b) => ends.some((p) => b.covers(start(p).addScaledVector(carry, b.d / reach)))).map((b) => b.d).sort((x, y) => x - y);
+    const stops = met.filter((d, i) => i === 0 || d - met[i - 1] > 4 * tol);
+    if (stops.some((d) => Math.abs(d + distance) <= 4 * tol)) return null;
     let back = Infinity;
     for (const p of ends) {
         if (inMaterial.has(p)) continue;
-        for (const b of backs) if (b.d < back && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
+        for (const b of backs) if (b.d < back && b.d < reach && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
     }
     if (back === Infinity) return null;
     // Nothing of the part in front of the face or outside its outline: all of it goes (the lone plate).
     const whole = !(shear && shear.lengthSq() > 0) && pointsOf(shell).every((p) => depth(p) >= -tol && seen.covers(p));
-    return { what: whole ? 'emptied' : 'through', back };
+    return { what: whole ? 'emptied' : 'through', back, stops };
 }
 
 /** Is `p` within `tol` of `ring`'s boundary? */

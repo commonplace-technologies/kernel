@@ -312,7 +312,7 @@ export function faceOffsetStep(
     const past = pushed && input.startState ? pushedPastBack(mesh, pushed, input.distance, input.shear) : null;
     if (past) {
         const said = offsetSaid('offset/too-far', { what: past.what }, env.formatDistance);
-        refuse(env, 'too-far', said.message, /* internal */ `(pushed ${-input.distance}, past the back: ${past.what} at ${past.back})`, -past.back);
+        refuse(env, 'too-far', said.message, /* internal */ `(pushed ${-input.distance}, past the back: ${past.what} at ${past.back})`, -past.back, past.stops.map((d) => -d));
         return { applied: false, executed: false, committed: false };
     }
     const applied: FaceOffsetApplied = input.faceId && input.startState
