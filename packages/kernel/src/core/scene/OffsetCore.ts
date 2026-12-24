@@ -53,6 +53,7 @@ import { type OffsetNoticeEnv, restoreStart, offsetMinDistance, refuse, refuseSa
 import { stateThicknessLoss } from './OffsetFaceSet';
 import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
+import { closedShell } from '../half-edge/HingeLine';
 import { pushThroughItself } from './OffsetThroughItself';
 import { partEmptiedByPush, pushedPastBack } from './PushToBackFace';
 import { findSolidShells } from '../half-edge/DisjointShells';
@@ -298,6 +299,8 @@ export function faceOffsetStep(
     const before = input.faceId && input.startState ? pushStartBox(mesh, input.faceId) : undefined;
     // Decision: a lone twisted face's slab is its copy moved one way.
     const pushed = input.faceId ? mesh.faces.get(input.faceId) : undefined;
+    // A face of a sheet has no inside: pushed either way, it grows a solid.
+    const onSolid = !!pushed && closedShell(mesh, pushed);
     const lean = pushed && input.startState ? loneSheetLean(mesh, pushed) : null;
     // A rod's wall pushed in to its axis removes what it sweeps; past the axis, too far (decisions 2026-12-23, 2026-12-24).
     const rod = pushed && input.startState ? rodPushedToAxis(mesh, pushed, input.distance, input.shear) : null;
@@ -349,8 +352,9 @@ export function faceOffsetStep(
     }
     if (through.kind === 'rebuilt') applied.top = through.top;
     // A push that runs into another solid joins it (decision 2026-11-25); not while the Boolean loads. A push straight
-    // in only shrinks its solid, so it runs into nothing: a solid that already touched it stays apart (decision 2026-12-19).
-    const grows = input.distance > 0 || input.shear.lengthSq() > 0;
+    // into a solid only shrinks it, so it runs into nothing: a solid that already touched it stays apart (decision
+    // 2026-12-19). A sheet's face grows a solid whichever way it goes.
+    const grows = input.distance > 0 || input.shear.lengthSq() > 0 || !onSolid;
     if (through.kind === 'loading' || (applied.executed && grows && input.faceId && joinSolidsThePushMet(mesh, applied.top?.id ?? input.faceId, carver, before).refused)) {
         restoreStart(mesh, input.startState);
         refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
