@@ -68,4 +68,16 @@ describe.each(FRAMES)('regions round the corner of a sheet through their plane (
         expect(groundAreas(mesh, place)).toEqual(['18.0000', '24.0000']);
         expect(validateMesh(mesh)).toEqual([]);
     });
+
+    it('another sheet on an edge of the plane at that corner stays on it', () => {
+        const mesh = drawAll(place, [
+            ...loop([4, 4, 0], [5, 4, 0], [5, 5, 0], [4, 5, 0]),
+            ...loop([4, 4, 0], [4, 6.632747685671118, 1.438276615812609], [4, 4.39815702328617, 1.3570081004945758]),
+            // Stands on the square's diagonal, one edge of three faces.
+            ...loop([4, 4, 0], [6, 6, 0], [6, 6, -2], [4, 4, -2]),
+            ...loop([2, 1, 0], [5, 1, 0], [5, 5, 0], [2, 5, 0]),
+        ]);
+        expect(validateMesh(mesh)).toEqual([]);
+        expect(groundAreas(mesh, place)).toEqual(['0.5000', '0.5000', '11.0000']);
+    });
 });
