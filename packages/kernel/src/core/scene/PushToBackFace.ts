@@ -10,7 +10,7 @@
  * {@link pushedPastBack}.
  * @module
  */
-import { Vector3 } from '../math/linear';
+import { Box3, Vector3 } from '../math/linear';
 import { hypot2 } from '../math/hypot';
 import { ANGULAR_RESOLUTION_SQ, APPROXIMATION_REL } from '../math/tolerances/basis';
 import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
@@ -119,17 +119,18 @@ function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, 
 }
 
 /**
- * A push past the back (decision 2026-12-23: it stops at the back):
- * whether it would take the whole part (`emptied`) or go through a part of
- * it (`through`), the depth of the first back it breaks out through
- * (the furthest it can go without stopping on a back), and every back it
- * can stop on (decision 2026-12-24: on a stepped part, each back is a stop).
+ * A push past the back of the whole part behind the face (the lone plate),
+ * which is refused (decision 2026-12-21): `what` is `'emptied'`, `back` the
+ * depth of the part's far end, and `stops` the depths a push can land on to
+ * take the part away (its far end). A push past any other back keeps going
+ * (decision 2026-12-24), so `'through'` is never returned now; the word is
+ * kept for the message it selects.
  * @internal
  */
 export interface PastBack {
     what: 'emptied' | 'through';
     back: number;
-    /** The depth of every back the push's sweep lands on, nearest first: `back`, and the deeper ones (a stepped part). */
+    /** The depths a push of which removes the part: its far end. */
     stops: number[];
 }
 
@@ -139,24 +140,23 @@ const PAST_BACK_GRID = 12;
 
 /**
  * Does pushing flat `face` in by `distance` (negative), slanted by
- * `shear`, carry it out through the back of the solid behind it (decision
- * 2026-12-23: a flange or a thin plate on a part is refused `too-far` as
- * a lone plate is)? Its `what` is `'emptied'` when the push would take
- * the whole part (the lone plate), `'through'` when it goes through a
- * part of the solid; its `back`, the depth of the first back it breaks
- * out through (along the face's normal, a sheared push too). `null` when it stays in material (a pocket, a boss pushed into the block
- * below it), lands on the back within the approximation tolerance, breaks
- * out only through a face that does not face along the push (a sloping
- * top), or cannot be read (a point the classifier refuses: the carve
+ * `shear`, carry the whole part behind it out past its far end? Such a
+ * push is refused `too-far` (decision 2026-12-21: exactly to the back
+ * removes the part, past it is refused). A push past any other back keeps
+ * going and cuts through, removing what it sweeps (decision 2026-12-24:
+ * a window typed deeper than its wall, a flange pushed past its top, a
+ * block's side past a slot): `null`. `null` too when the push stays in
+ * material, lands on the back within the approximation tolerance, is
+ * slanted, or cannot be read (a point the classifier refuses: the carve
  * answers as before).
  *
  * The push breaks out through the back when a point of a grid over the
  * face, carried to the push's far end (a hair short of it), lies in no
  * closed solid (outside each one's box, or classified outside it by ray
  * parity, `shellClassifier`), and on its way there crosses a back face: a
- * flat face square to the push and facing along it. Material elsewhere at
- * the far end does not keep the push: the walls a wall of a hollow block
- * joins, a rib under a plate (decision 2026-12-23).
+ * flat face square to the push and facing along it. It takes the whole
+ * part when every point of the part lies behind the face and within its
+ * outline, and the push reaches the part's far end.
  * @internal
  */
 export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3, shells: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): PastBack | null {
@@ -225,9 +225,28 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
         for (const b of backs) if (b.d < back && b.d < reach && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
     }
     if (back === Infinity) return null;
-    // Nothing of the part in front of the face or outside its outline: all of it goes (the lone plate).
-    const whole = !(shear && shear.lengthSq() > 0) && pointsOf(shell).every((p) => depth(p) >= -tol && seen.covers(p));
-    return { what: whole ? 'emptied' : 'through', back, stops };
+    // Only a push that would take the whole part past its far end is refused (the lone plate: decision
+    // 2026-12-21). Anything else past a back keeps going: it cuts through and removes what it sweeps
+    // (decision 2026-12-24: a window typed deeper than its wall, a flange pushed past its top).
+    const part = pointsOf(shell);
+    const far = Math.max(...part.map(depth));
+    const whole = !(shear && shear.lengthSq() > 0) && reach >= far - 4 * tol && part.every((p) => depth(p) >= -tol && seen.covers(p));
+    // Another solid in the push's way (walls standing through a plate's edges) leaves the carve to answer: it cuts
+    // them and leaves them, as before the decision of 2026-12-23.
+    if (!whole || inMaterial.size > 0 || otherSolidInSweep(mesh, solids, shell, face, carry, tol)) return null;
+    return { what: 'emptied', back: far, stops: stops.filter((d) => d >= far - 4 * tol) };
+}
+
+/** Does a closed solid other than `shell` reach into the box the push of `face` by `carry` sweeps? */
+function otherSolidInSweep(mesh: HalfEdgeMesh, solids: readonly ReadonlySet<string>[], shell: ReadonlySet<string>, face: Face, carry: Vector3, tol: number): boolean {
+    const corners = mesh.getFaceVertices(face, 'outer').map((v) => v.position);
+    const swept = new Box3().setFromPoints([...corners, ...corners.map((p) => p.clone().add(carry))]).expandByScalar(-tol);
+    return solids.some((ids) => ids !== shell && [...ids].some((id) => {
+        const f = mesh.faces.get(id);
+        if (!f) return false;
+        const box = new Box3().setFromPoints(mesh.getFaceVertices(f, 'outer').map((v) => v.position));
+        return box.intersectsBox(swept);
+    }));
 }
 
 /** Is `p` within `tol` of `ring`'s boundary? */

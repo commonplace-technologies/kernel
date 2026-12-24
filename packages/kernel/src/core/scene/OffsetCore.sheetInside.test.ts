@@ -9,9 +9,7 @@
  * and the push was refused `cannot-build` (nightly verb soak,
  * seed 22). The sheet is now cut by the cutter, as a Boolean difference
  * cuts it. Model: the soak's mesh before the push
- * (`OffsetCore.sheetInside.fixture.testutil.ts`). The soak pushed 1.5,
- * past the far side; that is now refused `too-far` (decision 2026-12-23),
- * so the cut is pushed exactly to the far side, 0.5.
+ * (`OffsetCore.sheetInside.fixture.testutil.ts`).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
@@ -43,19 +41,12 @@ describe('Offset (push) — through a solid with a sheet inside it', () => {
         const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
         activeMesh(ctx).fromJSON(fixture.mesh);
         const before = computeSignedVolume(activeMesh(ctx));
-        const r = await pushFaceVerb(ctx, { faceId: fixture.faceId, distance: -0.5 });
+        const r = await pushFaceVerb(ctx, { faceId: fixture.faceId, distance: fixture.distance });
         expect(r.ok).toBe(true);
         const after = activeMesh(ctx);
         expect(validateMesh(after, '+1', { expectClosed: true })).toEqual([]);
         // The pushed triangle (legs 3 and 0.5, area 0.75) swept through the prism's 0.5 depth.
         expect(before - computeSignedVolume(after)).toBeCloseTo(0.375, 9);
-    }, 60_000);
-
-    it('pushed past the far side, as the soak did, the triangle is refused too far', async () => {
-        const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
-        activeMesh(ctx).fromJSON(fixture.mesh);
-        const r = await pushFaceVerb(ctx, { faceId: fixture.faceId, distance: fixture.distance });
-        expect(r.error?.code ?? 'ok').toBe('too-far');
     }, 60_000);
 
     // A whole side pushed through empties the prism: refused, as on the prism's other side. The
@@ -65,7 +56,7 @@ describe('Offset (push) — through a solid with a sheet inside it', () => {
             const ctx: MeshHostContext = meshVerbContext(new HalfEdgeMesh());
             activeMesh(ctx).fromJSON(fixture.mesh);
             const r = await pushFaceVerb(ctx, { faceId: side, distance: -1.5 });
-            expect(r.error?.code ?? 'ok').toBe('too-far');
+            expect(r.ok ? 'ok' : r.error.code).toBe('too-far');
         }
     }, 60_000);
 });
