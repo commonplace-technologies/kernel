@@ -328,6 +328,7 @@ export function carvePocketIntoSolid(
         }
     } catch (err) {
         if (beforeHeal) host.fromJSON(beforeHeal);
+        if (past) { past.refuse(); return false; }
         refuse(env, 
             'cannot-build', sentences(say('cannot-build#composer')),
             err instanceof Error ? err.message : String(err),

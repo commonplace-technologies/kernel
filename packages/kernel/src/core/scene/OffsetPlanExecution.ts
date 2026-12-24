@@ -12,6 +12,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { closedBandReach } from '../half-edge/ClosedBandReach';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
+import { BENT_FLAT_FACE_REASON } from '../half-edge/analyzeVertexMoveInvariants';
 import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
 import { isIntrinsicDiscFace, isIntrinsicPatchFace } from '../half-edge/HostPatchCore';
 import { offsetFaceNormal, type OffsetPlan } from '../half-edge/OffsetPlan';
@@ -31,7 +32,7 @@ import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { FreeformShiftRejection, freeformSheetSlab, isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
-import { loopsInOnePlane, wallsStandSquare } from './OffsetFaceWalls';
+import { loopsInOnePlane, unevenFaceLeansBeside, wallsStandSquare } from './OffsetFaceWalls';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
@@ -294,6 +295,11 @@ export function executeOffsetPlan(
     // face bounded by it and a fixed parallel edge stays planar; any
     // other neighbor is checked (`refuseIfShearBends`).
     const sheared = shear.lengthSq() > 0;
+    const pushes = plan.kind === 'grow' || plan.kind === 'translate' || plan.kind === 'composer-carve' || plan.kind === 'through-cut';
+    if (pushes && !sheared && canMoveFaceInPlace(face) && flatFaceNormal(mesh, face) && unevenFaceLeansBeside(mesh, face)) {
+        refuse(env, 'cannot-build', BENT_FLAT_FACE_REASON, /* internal */ '(a face beside it stands too far off its plane to hold it)');
+        return { committed: false, validated: false };
+    }
     switch (plan.kind) {
         case 'reject':
             refuse(env, 'zero-distance', plan.reason);

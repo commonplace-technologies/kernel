@@ -4,9 +4,14 @@
  * the face (every face beside it holding its plane) translates its outline.
  */
 import { cylinderOf } from '../half-edge/CylinderHold';
+import { outlinePlane, roundedFacePlane } from '../half-edge/FaceFlatness';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Vector3 } from '../math/linear';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
+import { faceFrame } from '../half-edge/PlaneResolveFrames';
+import { getPlanarityRel } from '../half-edge/useExactTopology';
+import * as libm from '../math/fdlibm';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { facesAround } from './RuledStanding';
 
@@ -31,6 +36,20 @@ export function loopsInOnePlane(mesh: HalfEdgeMesh, face: Face): boolean {
 }
 
 /**
+ * Whether the plane of `wall` runs along `n`; `null` where it has none. One
+ * whose corners stand off its plane by rounding does where a plane along `n`
+ * fits them as well: it leans by no more, over its height, than they stand off.
+ */
+function standsSquare(mesh: HalfEdgeMesh, wall: Face, n: Vector3): boolean | null {
+    const m = loopsInOnePlane(mesh, wall) ? flatFaceNormal(mesh, wall) : null;
+    if (m) return Math.abs(m.clone().normalize().dot(n)) <= TOLERANCES.planeResolveAgreement;
+    const rounded = wall.innerLoops.length === 0 && !flatFaceNormal(mesh, wall) ? roundedFacePlane(mesh, wall) : null;
+    if (!rounded) return null;
+    const heights = mesh.getFaceVertices(wall, 'outer').map((v) => v.position.dot(n));
+    return Math.abs(rounded.n.dot(n)) * (Math.max(...heights) - Math.min(...heights)) <= 2 * rounded.off;
+}
+
+/**
  * Whether the wall across each edge of one loop of flat `face` is square to
  * it: flat, or a cylinder whose rulings run along the face's normal.
  * @internal
@@ -39,8 +58,8 @@ export function edgesStandSquare(mesh: HalfEdgeMesh, face: Face, loop: 'outer' |
     const n = offsetFaceNormal(mesh, face);
     return mesh.getFaceHalfEdges(face, loop).every((h) => {
         const wall = h.twin?.face;
-        const m = wall && loopsInOnePlane(mesh, wall) ? flatFaceNormal(mesh, wall) : null;
-        if (m) return Math.abs(m.clone().normalize().dot(n)) <= TOLERANCES.planeResolveAgreement;
+        const square = wall && standsSquare(mesh, wall, n);
+        if (typeof square === 'boolean') return square;
         const c = wall && !flatFaceNormal(mesh, wall) ? cylinderOf(mesh, wall) : null;
         return !!c && c.axis.clone().normalize().cross(n).length() <= TOLERANCES.planeResolveAgreement;
     });
@@ -57,8 +76,26 @@ export function wallsStandSquare(mesh: HalfEdgeMesh, face: Face): boolean {
     const corners = [...mesh.getFaceVertices(face, 'outer'), ...face.innerLoops.flatMap((_, i) => mesh.getFaceVertices(face, i))];
     for (const f of facesAround(corners)) {
         if (f === face) continue;
-        const m = loopsInOnePlane(mesh, f) ? flatFaceNormal(mesh, f) : null;
-        if (!m || Math.abs(m.clone().normalize().dot(n)) > TOLERANCES.planeResolveAgreement) return false;
+        if (!standsSquare(mesh, f, n)) return false;
     }
     return true;
+}
+
+/**
+ * Whether a face around `face`'s corners is `planar` but too uneven to hold a
+ * plane (`roundedFacePlane`), and leans off square to `face`: no push can keep
+ * that one flat, since sliding `face` turns it and a straight prism leaves a
+ * step in it. A square one, uneven or not, the prism runs along.
+ * @internal
+ */
+export function unevenFaceLeansBeside(mesh: HalfEdgeMesh, face: Face): boolean {
+    const n = offsetFaceNormal(mesh, face);
+    const fold = libm.sin(getPlanarityRel()); // the lean a wall may have and count as square (`OffsetWallCutter`)
+    for (const f of facesAround([...mesh.getFaceVertices(face, 'outer'), ...face.innerLoops.flatMap((_, i) => mesh.getFaceVertices(face, i))])) {
+        if (f === face || f.surface.kind !== 'planar' || faceFrame(mesh, f) !== null) continue;
+        if (mesh.getFaceHalfEdges(f, 'all').some((h) => h.curve && h.curve.type !== 'line')) continue;
+        const m = outlinePlane(mesh, f, Infinity)?.n;
+        if (m && Math.abs(m.dot(n)) >= fold) return true;
+    }
+    return false;
 }

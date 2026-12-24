@@ -36,6 +36,7 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from '../half-edge/HalfEdgeMesh';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { roundedFacePlane } from '../half-edge/FaceFlatness';
 import { type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { hasCurvedFace } from '../half-edge/ExactCarve';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
@@ -52,8 +53,11 @@ import { hypot2 } from '../math/hypot';
 /** A plane `n · p = d`, `n` of unit length. */
 interface Plane { readonly n: Vector3; readonly d: number }
 
-/** The plane of a face beside, and at signed distance `t` the edge (`ends`) where the face ends and one across the pushed face goes on. */
-interface Side extends Plane { readonly face: string; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side } }
+/**
+ * The plane of a face beside, how far off it the face's corners stand along the pushed face (`off`, 0 where not given),
+ * and at signed distance `t` the edge (`ends`) where the face ends and one across the pushed face goes on.
+ */
+interface Side extends Plane { readonly face: string; readonly off?: number; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side } }
 
 /**
  * One frustum of the stack: the outline at signed distance `t0`, where its corners are at `t1`, and
@@ -77,11 +81,15 @@ export interface SlideFrustum {
     readonly reach: number;
     readonly layers: readonly Layer[];
     readonly gone: readonly Plane[];
+    /** Where faces beside stand off their planes, the corners of the solid the outline runs past: none may be left (a fin of the slack's thickness). */
+    readonly passed?: readonly Vector3[];
     /** The outline narrows to a line (or a point) at `reach`: the solid ends there, and nothing of the face is left. */
     readonly toLine?: true;
     /** The notches of the outline that close into holes on the way, each the frustums it runs through. */
     readonly notches: readonly SlideFrustum[];
     readonly tol: number;
+    /** How far beyond `tol` a corner of a face beside may stand from where the frustums' sides put it ({@link slackOf}). */
+    readonly slack: number;
 }
 
 /**
@@ -120,7 +128,7 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
     const tol = TOLERANCES.facePlanarity * Math.max(1, ...corners.map((p) => p.length()), Math.abs(distance));
     const notches = distance < 0 ? closingNotches(mesh, { corners, rates, sides, normal, tol }, distance, beside) : [];
     if (!notches || (curved && notches.length > 0)) return null;
-    const base = { corners, rates, sides, normal, reach: distance, notches, tol };
+    const base = { corners, rates, sides, normal, reach: distance, notches, tol, slack: slackOf(sides) };
     const passed = new Set<string>(), taken = new Set<string>();
     const end: { at?: number } = {};
     const layers = frustumLayers(base, distance, passed, taken, toLine ? end : undefined);
@@ -128,21 +136,25 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
     const frustum = { ...base, layers, gone: [] as Plane[], ...(end.at === undefined ? {} : { reach: end.at, toLine: true as const }) };
     for (const f of [...beside, ...[...taken].map((id) => mesh.faces.get(id)!)]) {
         if (f === face || passed.has(f.id)) continue;
-        const n = flatFaceNormal(mesh, f)?.normalize();
+        const own = besidePlane(mesh, f);
         const ring = mesh.getFaceVertices(f, 'outer');
-        if (!n || !ring.every((v) => insideFrustum(frustum, v.position))) continue;
+        if (!own || !ring.every((v) => insideFrustum(frustum, v.position, frustum.slack))) continue;
         // Gone, the face beyond it takes its place beside the face. One parallel to the face (the
         // low top past a step) bounds nothing: the face meets that part of its solid, and the
         // frustum's side goes on in the plane it had, as a square wall does. One across it (the
-        // top past a chamfer) bounds it from there on: the plane gone must not come back.
-        const beyond = mesh.getFaceHalfEdges(f, 'outer').map((h) => h.twin?.face).filter((g): g is Face => !!g && !beside.has(g));
+        // top past a chamfer) bounds it from there on: the plane gone must not come back. One the
+        // frustums have already passed is behind them.
+        const beyond = mesh.getFaceHalfEdges(f, 'outer').map((h) => h.twin?.face).filter((g): g is Face => !!g && !beside.has(g) && !passed.has(g.id));
         if (beyond.every((g) => {
-            const m = flatFaceNormal(mesh, g)?.normalize();
+            const m = besidePlane(mesh, g)?.n;
             return !!m && Math.abs(m.dot(normal)) >= TOLERANCES.coplanarNormalDot;
         })) continue;
-        frustum.gone.push({ n, d: n.dot(ring[0].position) });
+        frustum.gone.push(own);
     }
-    return frustum;
+    if (base.slack === 0) return frustum;
+    const ends: Vector3[] = [];
+    for (let at of sides) for (; at.next && passed.has(at.face); at = at.next.side) ends.push(...at.next.ends);
+    return { ...frustum, passed: ends };
 }
 
 /**
@@ -151,9 +163,10 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
  * flat face across the pushed one beyond it, not one `beside` it already, that face's plane to go on in.
  */
 function sideOf(mesh: HalfEdgeMesh, f: Face, normal: Vector3, from: Vector3, depth: number, dir: number, beside: ReadonlySet<Face>): Side | null {
-    const n = flatFaceNormal(mesh, f)?.normalize();
-    if (!n) return null;
-    const side = { n, d: n.dot(mesh.getFaceVertices(f, 'outer')[0].position), face: f.id };
+    const plane = besidePlane(mesh, f);
+    if (!plane) return null;
+    const lean = plane.n.dot(normal);
+    const side = { n: plane.n, d: plane.d, face: f.id, off: plane.off / Math.sqrt(Math.max(TOLERANCES.planeResolveMinDet, 1 - lean * lean)) };
     if (f.innerLoops.length > 0) return side;
     const at = (v: Vertex) => v.position.clone().sub(from).dot(normal);
     const end = Math.max(...mesh.getFaceVertices(f, 'outer').map((v) => at(v) * dir));
@@ -161,13 +174,29 @@ function sideOf(mesh: HalfEdgeMesh, f: Face, normal: Vector3, from: Vector3, dep
     if (end <= depth * dir + near) return side;
     for (const h of mesh.getFaceHalfEdges(f, 'outer')) {
         const [a, b, g] = [h.vertex, h.twin?.vertex, h.twin?.face];
-        if (!b || !g || beside.has(g) || at(a) * dir < end - near || at(b) * dir < end - near) continue;
-        const m = flatFaceNormal(mesh, g)?.normalize();
+        if (!b || !g || beside.has(g) || Math.min(at(a) * dir, at(b) * dir) < end - near - 2 * side.off) continue;
+        const m = besidePlane(mesh, g)?.n;
         if (!m || Math.abs(m.dot(normal)) >= TOLERANCES.coplanarNormalDot) continue;
         const beyond = sideOf(mesh, g, normal, from, end * dir, dir, beside);
         if (beyond) return { ...side, next: { t: end * dir, ends: [a.position.clone(), b.position.clone()], side: beyond } };
     }
     return side;
+}
+
+/**
+ * How far a corner of the faces beside may stand from where the planes put it: each corner moves along its planes from
+ * where it is, so it is out by what the corner it left and the one it reaches stand off the two planes that meet there.
+ */
+function slackOf(sides: readonly Side[]): number {
+    let most = 0;
+    for (const s of sides) for (let at: Side | undefined = s; at; at = at.next?.side) most = Math.max(most, at.off ?? 0);
+    return 4 * most;
+}
+
+/** The plane a flat face beside the pushed one holds, and how far off it the face's corners stand; `null` for a face that is not flat. */
+function besidePlane(mesh: HalfEdgeMesh, f: Face): Plane & { readonly off: number } | null {
+    const n = flatFaceNormal(mesh, f)?.normalize();
+    return n ? { n, d: n.dot(mesh.getFaceVertices(f, 'outer')[0].position), off: 0 } : roundedFacePlane(mesh, f);
 }
 
 /**
@@ -197,7 +226,7 @@ function closingNotches(mesh: HalfEdgeMesh, w: { corners: Vector3[]; rates: Vect
                     corners: ring.map((k) => corners[k]),
                     rates: ring.map((k) => rates[k]),
                     sides: ring.map((_, k): Side => (k === 0 ? { ...sides[i], next: mouth } : sides[ring[k - 1]])),
-                    normal, reach: distance, notches: [], gone: [], tol,
+                    normal, reach: distance, notches: [], gone: [], tol, slack: slackOf(sides),
                 };
                 const layers = frustumLayers(notch, distance);
                 if (!layers) return null;
@@ -226,7 +255,7 @@ function floorEdge(mesh: HalfEdgeMesh, side: Side, from: Vector3, runs: readonly
     return undefined;
 }
 
-type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | 'tol'>;
+type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | 'tol' | 'slack'>;
 
 /**
  * The frustums from the face to signed distance `travel`, each edge event
@@ -257,10 +286,11 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
             const { next } = c.side;
             if (!next || (next.t - t) * dir < -w.tol) continue;
             const [e, f] = [c, b].map((x) => x.p.clone().addScaledVector(x.rate, next.t - t));
-            if (sameEnds([e, f], next.ends, w.tol)) first = Math.min(first, Math.max(0, (next.t - t) * dir));
+            if (sameEnds([e, f], next.ends, w.tol + w.slack)) first = Math.min(first, Math.max(0, (next.t - t) * dir));
         }
         const step = Math.max(0, Math.min(first, Math.abs(travel - t)));
         const at = ring.map((c) => ({ ...c, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
+        if (w.slack > 0) meetTheEnds(at, t + dir * step, w);
         // Two edges gone at one distance: the second takes no layer of its own.
         const layer: Layer | undefined = step > w.tol || layers.length === 0 ? { t0: t, t1: t + dir * step, near: ring.map((c) => c.p), far: at.map((c) => c.p.clone()) } : undefined;
         if (layer) layers.push(layer);
@@ -281,7 +311,7 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
         if (first === Infinity) return null;
         for (let i = 0; i < ring.length; i++) {
             const j = (i - 1 + ring.length) % ring.length, { side } = ring[i];
-            if (!side.next || Math.abs(side.next.t - t) > w.tol || !sameEnds([ring[i].p, ring[j].p], side.next.ends, w.tol)) continue;
+            if (!side.next || Math.abs(side.next.t - t) > w.tol || !sameEnds([ring[i].p, ring[j].p], side.next.ends, w.tol + w.slack)) continue;
             passed?.add(side.face); taken?.add(side.next.side.face);
             ring[i].side = side.next.side;
             for (const k of [j, i]) {
@@ -296,6 +326,21 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
 
 /** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in. */
 interface Corner { readonly p: Vector3; rate: Vector3; side: Side }
+
+/** Where the faces beside stand off their planes, puts the corners of each edge that reaches the end of its face at `t` on that end, so no sliver is left between. */
+function meetTheEnds(at: { p: Vector3; readonly side: Side }[], t: number, w: Wavefront): void {
+    const ends = at.map(({ p, side: { next } }, i) => {
+        const from = at[(i - 1 + at.length) % at.length].p;
+        if (!next || Math.abs(next.t - t) > w.tol + w.slack || !sameEnds([p, from], next.ends, w.tol + w.slack)) return null;
+        const [a, b] = next.ends;
+        return p.distanceTo(a) + from.distanceTo(b) <= p.distanceTo(b) + from.distanceTo(a) ? [a, b] : [b, a];
+    });
+    ends.forEach((e, i) => {
+        if (!e) return;
+        at[i].p = e[0].clone();
+        at[(i - 1 + at.length) % at.length].p = e[1].clone();
+    });
+}
 
 /** Whether two points are the two `ends`, either way round. */
 function sameEnds([a, b]: readonly Vector3[], [p, q]: readonly Vector3[], tol: number): boolean {
@@ -387,10 +432,10 @@ function outlineAt(f: SlideFrustum, t: number): Vector3[] {
     return layer.near.map((p, i) => p.clone().lerp(layer.far[i], s));
 }
 
-/** Whether `p` is inside the frustums or on their boundary, to their tolerance. */
-function insideFrustum(f: SlideFrustum, p: Vector3): boolean {
+/** Whether `p` is inside the frustums or on their boundary, to their tolerance and `slack` more. */
+function insideFrustum(f: SlideFrustum, p: Vector3, slack = 0): boolean {
     const t = p.clone().sub(f.corners[0]).dot(f.normal);
-    if ((t * Math.sign(f.reach)) < -f.tol || Math.abs(t) > Math.abs(f.reach) + f.tol) return false;
+    if ((t * Math.sign(f.reach)) < -f.tol - slack || Math.abs(t) > Math.abs(f.reach) + f.tol + slack) return false;
     const ring = outlineAt(f, Math.sign(f.reach) * Math.min(Math.abs(f.reach), Math.max(0, t * Math.sign(f.reach))));
     const [u, w] = planeFrame(f.normal);
     const q = [p.dot(u), p.dot(w)] as const;
@@ -398,7 +443,7 @@ function insideFrustum(f: SlideFrustum, p: Vector3): boolean {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
         const [a, b] = [pts[i], pts[j]];
-        if (distanceToSegment(q, a, b) <= f.tol) return true;
+        if (distanceToSegment(q, a, b) <= f.tol + slack) return true;
         if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
     }
     return inside;
@@ -406,19 +451,22 @@ function insideFrustum(f: SlideFrustum, p: Vector3): boolean {
 
 /**
  * Whether the result left no face in the plane of a face the frustums
- * swallowed, inside them: the face went away, as its slide takes it.
+ * swallowed, inside them, and no corner they ran past: the face went away,
+ * as its slide takes it.
  * @internal
  */
 export function frustumCarveKeepsGoneFacesGone(f: SlideFrustum, result: HalfEdgeMesh): boolean {
+    if (f.passed && [...result.vertices.values()].some((v) => f.passed!.some((p) => p.distanceTo(v.position) <= f.tol))) return false;
     if (f.gone.length === 0) return true;
     for (const face of result.faces.values()) {
-        const n = flatFaceNormal(result, face)?.normalize();
+        const n = besidePlane(result, face)?.n;
         if (!n) continue;
         const ring = result.getFaceVertices(face, 'outer').map((v) => v.position);
         const middle = ring.reduce((s, p) => s.add(p), new Vector3()).divideScalar(ring.length);
         for (const g of f.gone) {
-            if (Math.abs(Math.abs(n.dot(g.n)) - 1) > 1 - TOLERANCES.coplanarNormalDot) continue;
-            if (ring.some((p) => Math.abs(g.n.dot(p) - g.d) > f.tol)) continue;
+            // Where the faces beside stand off their planes, what is left of one is turned by as much: its corners alone say.
+            if (f.slack === 0 && Math.abs(Math.abs(n.dot(g.n)) - 1) > 1 - TOLERANCES.coplanarNormalDot) continue;
+            if (ring.some((p) => Math.abs(g.n.dot(p) - g.d) > f.tol + f.slack)) continue;
             if (insideFrustum(f, middle)) return false;
         }
     }
