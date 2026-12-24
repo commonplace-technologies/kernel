@@ -7,15 +7,17 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadKernel } from '../kernelLoad';
 import { Vector3 } from '../math/linear';
+import { setClearChords } from '../arrangement/ImprintArrangement';
 import { setEngineTally } from '../arrangement/EngineTally';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { LINE_CURVE, type ArcCurve, type EdgeCurve } from './EdgeCurve';
 import { splitFaceAlong } from './FlatFaceSplit';
 import { validateMesh } from './MeshValidator';
+import { segmentCrossesFlatFaceLoop, segmentLeavesFlatFace } from './HoleBridge';
 import { isDetachedWire } from './VertexRing';
 
 beforeAll(async () => { await loadKernel(); }, 30000);
-afterEach(() => setEngineTally(null));
+afterEach(() => { setEngineTally(null); setClearChords(true); });
 
 type P = readonly [number, number];
 const OUTLINE: P[] = [[0, 0], [6, 0], [6, 4], [3, 4], [3, 6], [0, 6]];
@@ -75,6 +77,7 @@ describe('a flat face split through its plane', () => {
         ['along an arc beside an edge', [6, 0], [6, 4], arc([6, 0], [6, 4], -1)],
     ];
     it.each(cases)('%s: as the split by region', (_name, a, b, curve) => {
+        setClearChords(false);
         const one = sheet();
         const events: string[] = [];
         setEngineTally((e) => events.push(e));
@@ -90,6 +93,7 @@ describe('a flat face split through its plane', () => {
     });
 
     it('two lines from the outline to the hole divide the face at the second', () => {
+        setClearChords(false);
         const run = (split: (m: HalfEdgeMesh, f: Face, a: Vertex, b: Vertex) => HalfEdge) => {
             const { mesh, face, v } = sheet();
             const first = split(mesh, face, v([0, 0]), v([1, 1]));
@@ -101,5 +105,55 @@ describe('a flat face split through its plane', () => {
         const plane = run(splitFaceAlong);
         expect(plane).toHaveLength(3); // the pane in the hole, and the two parts
         expect(plane).toEqual(run((m, f, a, b) => m.splitFace(f, a, b)));
+    });
+
+    // A clear chord (`ClearChord.ts`) is spliced without the arrangement:
+    // on random sheets, cut again and again between random corners, every
+    // cut gives what the arrangement gives.
+    it('a clear chord gives what the arrangement gives', () => {
+        let seed = 7;
+        const rand = (n: number) => {
+            seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+            return (seed >>> 8) % n;
+        };
+        const events: string[] = [];
+        for (let round = 0; round < 60; round++) {
+            // A star-shaped outline on a grid, some corners in line, round a hole.
+            const outline: P[] = [];
+            const n = 6 + rand(8);
+            for (let i = 0; i < n; i++) {
+                const t = (2 * Math.PI * i) / n;
+                const r = 5 + rand(6);
+                outline.push([Math.round(r * Math.cos(t)), Math.round(r * Math.sin(t))]);
+            }
+            const hole: P[] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+            const cuts = Array.from({ length: 8 }, () => [rand(n + 4), rand(n + 4)] as const);
+            const run = (clear: boolean): string[] => {
+                setClearChords(clear);
+                const mesh = new HalfEdgeMesh();
+                const rings = [outline, hole].map((ps) => {
+                    const vs = ps.map((p) => mesh.addVertex(at(p)));
+                    vs.forEach((a, i) => mesh.makeFaceEdge(a, vs[(i + 1) % vs.length]));
+                    return vs;
+                });
+                const kept = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1)!;
+                const corners = rings.flat();
+                const out: string[] = [];
+                for (const [i, j] of cuts) {
+                    if (i === j || mesh.findHalfEdge(corners[i], corners[j])) continue;
+                    const face = [...mesh.faces.values()].find((f) => [i, j].every((k) => mesh.getFaceVertices(f, 'all').includes(corners[k])));
+                    // A line that leaves the face is not the split's to make.
+                    if (!face || segmentCrossesFlatFaceLoop(mesh, face, corners[i], corners[j]) || segmentLeavesFlatFace(mesh, face, corners[i], corners[j])) continue;
+                    if (clear) setEngineTally((e) => events.push(e));
+                    splitFaceAlong(mesh, face, corners[i], corners[j]);
+                    setEngineTally(null);
+                    expect(validateMesh(mesh)).toEqual([]);
+                    out.push(facesOf(mesh, kept).join(' | '));
+                }
+                return out;
+            };
+            expect(run(true), `round ${round}`).toEqual(run(false));
+        }
+        expect(events.filter((e) => e === 'split:clear').length).toBeGreaterThan(100);
     });
 });

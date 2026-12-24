@@ -23,6 +23,7 @@ import { collectCluster, planeDistance, projectToPlane } from './PlanarClusters'
 import { curveTo2D } from './CurveFrame';
 import { isClosedCurve, type Curve2D } from './Curve2D';
 import { tallyEngine } from './EngineTally';
+import { isClearChord } from './ClearChord';
 import { ArrangementRejection } from './ArrangementRejection';
 import { storeSelfLoopSense } from '../half-edge/SelfLoopSense';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
@@ -62,6 +63,19 @@ let routed = true;
 export function setFlatImprintRoute(on: boolean): boolean {
     const was = routed;
     routed = on;
+    return was;
+}
+
+let clearChords = true;
+
+/**
+ * @internal Test switch (off: a clear chord goes through the arrangement
+ * like any other line), so a test can compare the two. Returns the
+ * previous setting.
+ */
+export function setClearChords(on: boolean): boolean {
+    const was = clearChords;
+    clearChords = on;
     return was;
 }
 
@@ -194,6 +208,10 @@ function cellAlong(arr: Arrangement2D, after: ArrangementStructure, segId: numbe
  * side), as `HalfEdgeMesh.splitFace` leaves it.
  */
 function splitAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve): HalfEdge | null {
+    if (clearChords && curve.type === 'line' && isClearChord(mesh, face, a, b)) {
+        tallyEngine('split:clear');
+        return null;
+    }
     const root = face.outerLoop;
     const made = imprintFlatFace(mesh, face, [{ curve, start: a.position, end: b.position }], true);
     tallyEngine(made ? 'split:arrangement' : 'split:region');
