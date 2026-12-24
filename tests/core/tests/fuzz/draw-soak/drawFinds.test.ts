@@ -158,13 +158,82 @@ const FINDS: ({ name: string } & Drawing)[] = [
             { op: 'lines', points: [[-1, 4, 2], [0, 4, -1]] },
         ],
     },
+    {
+        name: "a triangle at a corner of a standing sheet whose foot runs into it, beside a loose line",
+        faces: 2,
+        steps: [
+            { op: 'lines', points: [[0, 0, 0], [1, 0.5, 0], [1, 0.5, 2], [0, 0, 0]] },
+            { op: 'lines', points: [[-1, 0, 0], [4, 0, 0], [0, 4, 0], [0, 0, 0]] },
+        ],
+    },
+    {
+        name: "a line into a face, from a corner that another sheet only touches it with",
+        faces: 8,
+        steps: [
+            { op: 'lines', points: [[0, 0, 0], [6, 0, 0], [6, 0, 0], [5, 0, 0], [5, 1, 0], [4, 1, 0], [4, 0, 0]] },
+            { op: 'lines', points: [[4, 0, 0], [8, 2, 0], [4, -1, 1], [4, 0, 0]] },
+            { op: 'lines', points: [[4.61877, 0.25961, -0.1991], [5.64019, 0.89017, 0.2803], [5.85631, 0.77883, -0.5973], [4.83489, 0.14827, -1.0767], [4.61877, 0.25961, -0.1991]] },
+            { op: 'lines', points: [[3, 0, 0], [6, 0, 0], [6, 4, 0], [3, 4, 0], [3, 0, 0]] },
+            { op: 'lines', points: [[4, 0, 0], [7, 4, 0]] },
+        ],
+    },
+    {
+        name: "a sheet's corner, on an edge of another sheet, with an arc between them",
+        faces: 5,
+        steps: [
+            { op: 'lines', points: [[0, 2, 1], [2, 2, 1], [0, 0, 1], [0, 0, 0], [0, 0, 0]] },
+            { op: 'lines', points: [[1, 2, 1], [4, 3.4382, 2.4382], [0.4394, 5.1122, 4.1122], [1, 2, 1]] },
+            { op: 'lines', points: [[3.1224, -0.4794, 1], [6.6328, 1.4382, 1], [5.1946, 4.071, 1], [1.6842, 2.1534, 1], [3.1224, -0.4794, 1]] },
+            { op: 'arc', start: [1, 2, 1], through: [3.0355, 1.4027, 0.4027], end: [3.6328, 3.4382, 2.4382] },
+            { op: 'lines', points: [[1, 2, 1], [2, 2, 1], [2, 3, 2], [1, 3, 2], [1, 2, 1]] },
+        ],
+    },
+    {
+        name: "an arc that ends just off a corner of another sheet",
+        faces: 2,
+        steps: [
+            { op: 'lines', points: [[0, 3, 0], [0.8776, 3.8776, 0], [-0.5606, 2.4394, 3], [-1.4382, 1.5618, 0], [0, 3, 0]] },
+            { op: 'lines', points: [[-0.14015, 2.85985, 0.778], [0.29865, 3.29865, 1], [-0.42045, 2.57955, 1], [-0.85925, 2.14075, 1], [-0.14015, 2.85985, 0.778]] },
+            { op: 'lines', points: [[-1, 2.85985, 0.778], [0, 2.85985, 0.778]] },
+            { op: 'arc', start: [0, 2, 0.8], through: [0, 0, 0], end: [-0.14, 2.85985, 0.778] },
+        ],
+    },
+    {
+        name: "a square between two corners where sheets meet, open on the side of the line",
+        faces: 11,
+        steps: [
+            { op: 'lines', points: [[3, 0, 0], [3.796314, 2.714016, 0]] },
+            { op: 'lines', points: [[3, 0, 0], [7, 4, 0]] },
+            { op: 'lines', points: [[1, 4, 0], [5, 4, 0], [5, 3, 0], [1, 3, 0], [1, 4, 0]] },
+            { op: 'lines', points: [[1, 3, 0], [4.51033, 4.917702, 0], [2.357008, 2.601843, 0], [1, 3, 0]] },
+            { op: 'lines', points: [[1, 1, 0], [2, 1.5, 0], [0.8, -0.1, -4], [-0.2, -0.6, -4], [1, 1, 0]] },
+            { op: 'lines', points: [[1, 1, 0], [2.7, 1.6, -1]] },
+            { op: 'lines', points: [[1, 3, 0], [1, 6.591599, -0.316889]] },
+            { op: 'lines', points: [[1, 1, 0], [2, 1, 0], [2, 4, 0], [1, 4, 0], [1, 1, 0]] },
+        ],
+    },
+    {
+        name: "a line between two edges of sheets, where neither sheet holds it",
+        faces: 16,
+        steps: [
+            { op: 'lines', points: [[3, 3, 0], [4.755165, 3.958851, 0.958851], [5.714016, 2.203686, -0.796314], [3.958851, 1.244835, -1.755165], [3, 3, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [5, 4, 0], [5, 7, 0], [3, 4, 0]] },
+            { op: 'lines', points: [[2, 3, 0], [7, 3, 0], [7, 0, 0], [2, 0, 0], [2, 3, 0]] },
+            { op: 'lines', points: [[3, 3, 0], [5, 3, 0], [5, 1, 0], [3, 1, 0], [3, 3, 0]] },
+            { op: 'lines', points: [[5, 3, 0], [6.755165, 3.958851, 0], [8.672867, 0.448521, 0], [6.917702, -0.51033, 0], [5, 3, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [4, 4, 0], [6, 6, 0], [3, 4, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [4.755165, 4.958851, 0], [5.714016, 3.203686, 0], [3.958851, 2.244835, 0], [3, 4, 0]] },
+            { op: 'lines', points: [[3.958851, 2.244835, 0], [3.958851, 4.244835, -4]] },
+        ],
+    },
 ];
 
 describe('drawings the draw fuzzer found', () => {
     beforeAll(async () => { await loadKernel(); await loadCurveIntersectionSolver(); });
 
-    it.each(FINDS)('$name', ({ steps }) => {
-        const { failure } = runDrawing({ steps });
+    it.each(FINDS)('$name', ({ steps, faces }) => {
+        const { failure, mesh } = runDrawing({ steps });
         expect(failure).toBeNull();
+        if (faces !== undefined) expect(mesh.faces.size).toBe(faces);
     });
 });

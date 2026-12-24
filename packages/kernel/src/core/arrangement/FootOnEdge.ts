@@ -31,6 +31,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdge
 import { collectVertexRing, isDetachedWire, threadedSuccessor, writeFanOrder } from '../half-edge/VertexRing';
 import { collectVertexFans, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
+import { resortFan } from '../half-edge/VertexFanSort';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { curveTo2D } from './CurveFrame';
 import { projectToCurve } from './Curve2D';
@@ -65,6 +66,7 @@ export function feetEndingOnEdges(
     const others = planeEdges.filter((he) => !footHalf.has(he.id));
     const tol = Math.max(planeTol, activeWeldTolerance());
     const seen = new Set<Vertex>();
+    const only: { v: Vertex; feet: HalfEdge[] }[] = [];
     for (const he of new Set(footHalf.values())) {
         for (const v of [he.vertex, he.twin!.vertex]) {
             if (seen.has(v)) continue;
@@ -75,12 +77,23 @@ export function feetEndingOnEdges(
             } catch {
                 continue;
             }
-            // Only feet meet the vertex.
-            if (ring.length === 0 || !ring.every((x) => footHalf.has(x.id))) continue;
-            if (!others.some((e) => liesOn(e, v, frame, planeTol, tol))) continue;
-            for (const x of ring) out.add(footHalf.get(x.id)!);
+            // Only feet, and edges that leave the plane, meet the vertex.
+            const feet = ring.filter((x) => footHalf.has(x.id));
+            if (feet.length === 0 || !ring.every((x) => footHalf.has(x.id) || Math.abs(planeDistance(frame, x.vertex.position)) > planeTol)) continue;
+            if (!others.some((e) => liesOn(e, v, frame, planeTol, tol))) {
+                only.push({ v, feet });
+                continue;
+            }
+            for (const x of feet) out.add(footHalf.get(x.id)!);
         }
     }
+    // Sheets standing at one point, each on a vertex of its own: the plane
+    // reads the one with the most feet there.
+    only.sort((a, b) => b.feet.length - a.feet.length);
+    only.forEach(({ v, feet }, i) => {
+        if (!only.slice(0, i).some((o) => o.v.position.distanceTo(v.position) <= tol)) return;
+        for (const x of feet) out.add(footHalf.get(x.id)!);
+    });
     return out;
 }
 
@@ -194,6 +207,67 @@ export function separateFeetAtCorners(
         });
     }
     return () => { for (const u of undo.reverse()) u(); };
+}
+
+/**
+ * Whether an edge of a face lies in the plane at `v`: the foot of a sheet standing there.
+ * @internal
+ */
+export function endsFoot(mesh: HalfEdgeMesh, v: Vertex, frame: PlaneFrame, planeTol: number): boolean {
+    return collectVertexFans(v, mesh.loopWalkBound(), 'endsFoot').flat().some((x) =>
+        (x.face !== null || x.twin!.face !== null) && Math.abs(planeDistance(frame, x.vertex.position)) <= planeTol);
+}
+
+/**
+ * Part the sheets off the plane from every corner of `loop`, a loop about
+ * to be filled, where they share the corner with lines of the plane: those
+ * lines move to a new vertex at the same point, in the order they have in
+ * the plane. A sheet only touches the new face there (ADR-034 property 5).
+ * Leaves a corner alone where a face or an edge is shared across the cut.
+ * Returns what puts every corner back, or `null` if none was parted.
+ * @internal
+ */
+export function partSheetsAtCorners(
+    mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, planeTol: number, bound: number,
+): (() => void) | null {
+    const undo: Array<() => void> = [];
+    const onLoop = new Set(loop.flatMap((h) => [h, h.twin!]));
+    const inPlane = (p: Vertex): boolean => Math.abs(planeDistance(frame, p.position)) <= planeTol;
+    const faceInPlane = (f: Face): boolean => mesh.getFaceVertices(f).every(inPlane);
+    for (const v of new Set(loop.map((h) => h.vertex))) {
+        const fans = collectVertexFans(v, bound, 'partSheetsAtCorners');
+        const ring = fans.find((fan) => fan.some((x) => onLoop.has(x))) ?? [];
+        const stays = new Set(ring.filter((x) => {
+            const faces = [x.face, x.twin!.face].filter((f): f is Face => f !== null);
+            return !onLoop.has(x) && (faces.length > 0 ? !faces.some(faceInPlane) : !inPlane(x.vertex));
+        }));
+        if (![...stays].some((x) => x.face !== null || x.twin!.face !== null)) continue;
+        if (ring.some((x) => {
+            const n = threadedSuccessor(x);
+            return x.twin!.face !== null && n !== null && stays.has(n) !== stays.has(x);
+        })) continue;
+        if ([...stays].some((x) => halfEdgesOfEdge(x).some((y) => !stays.has(y.twin!.vertex === v ? y : y.twin!)))) continue;
+        const moved = ring.filter((x) => !stays.has(x));
+        const others = fans.filter((fan) => fan !== ring).flat();
+        const was = v.halfEdge;
+        const w = mesh.addVertex(v.position);
+        if (v.tol !== undefined) w.tol = v.tol;
+        for (const x of [...moved, ...others]) retargetEnd(x.twin!, w);
+        writeRing(ring.filter((x) => stays.has(x)));
+        writeRing(moved);
+        if (was && !stays.has(was)) setOutgoing(v, ring.find((x) => stays.has(x))!);
+        setOutgoing(w, moved[0]);
+        resortFan(mesh, w, moved);
+        undo.push(() => {
+            for (const x of [...moved, ...others]) retargetEnd(x.twin!, v);
+            writeRing(ring);
+            setOutgoing(v, was);
+            setOutgoing(w, null);
+            mesh.spatialIndex.remove(w.id);
+            mesh.vertices.delete(w.id);
+        });
+    }
+    return undo.length > 0 ? () => { for (const u of undo.reverse()) u(); } : null;
 }
 
 /** Write `ring` (outgoing half-edges in ring order) as one ring cycle, and the threading from it. */
