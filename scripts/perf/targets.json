@@ -1,0 +1,8 @@
+{
+    "about": "Speed targets the owner agreed on 24 December 2026, shown in the nightly edit-speed table (compare-edits.mjs --targets). The first rule whose pattern matches an edit's key sets its target, in ms. The 1 s target is set at 50,000 faces; the nightly's 10k and 20k edits are held to it too.",
+    "rules": [
+        { "pattern": "^curved: ", "ms": 500, "why": "curved edits, a first step" },
+        { "pattern": "^small: ", "ms": 100, "why": "everyday flat edits" },
+        { "pattern": "(@\\d+k|locality \\d+k): ", "ms": 1000, "why": "edits on a large model" }
+    ]
+}
