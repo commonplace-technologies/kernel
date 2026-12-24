@@ -25,7 +25,8 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { availableParallelism, homedir } from 'node:os';
+import { availableParallelism, homedir, totalmem } from 'node:os';
+import { getHeapStatistics } from 'node:v8';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -115,7 +116,11 @@ async function runSuite(suite) {
             done(queue.length > 0 ? worker(nodeArgs) : undefined);
         });
     });
-    if (queue.length) await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, () => worker()));
+    if (queue.length) {
+        const mb = (b) => Math.round(b / 2 ** 20);
+        process.stderr.write(`${suite}: ${Math.min(jobs, queue.length)} workers; memory ${mb(totalmem())} MB, ${mb(process.constrainedMemory?.() ?? 0)} MB constrained; Node's default heap ${mb(getHeapStatistics().heap_size_limit)} MB\n`);
+        await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, () => worker()));
+    }
     // Each solo case alone: no other case shares the machine's memory with it.
     alone = true;
     for (const id of solo) {
