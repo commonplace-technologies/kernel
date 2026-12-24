@@ -35,6 +35,10 @@ export default defineConfig({
         environment: 'node',
         globals: true,
         include: ['packages/*/src/**/*.test.ts', 'tests/**/*.test.ts'],
+        // 30 s for a test with no limit of its own, here and on CI alike:
+        // a hosted runner is several times slower than a laptop, and many
+        // geometry tests take longer than vitest's 5 s default.
+        testTimeout: 30_000,
         // CI shards split by recorded run time, longest files first
         // (config/vitestSequencer.ts).
         sequence: { sequencer: DurationSequencer },
