@@ -150,10 +150,13 @@ const M4 = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], F4 = [0, 0,
  * `keep(lo, hi)`: whether a change sampled between `lo` and `hi` is wanted;
  * one it rejects is not bisected and not returned (it still counts when two
  * resolutions are compared).
+ *
+ * `touch(s)`: whether the point at `s` is within tolerance of the zero set.
+ * Given, a dip the samples step over is searched too (`grazes`).
  * @internal
  */
 export function signChanges(
-    h: (s: number) => number, s0: number, s1: number, keep?: (lo: number, hi: number) => boolean,
+    h: (s: number) => number, s0: number, s1: number, keep?: (lo: number, hi: number) => boolean, touch?: (s: number) => boolean,
 ): number[] {
     const narrowed: Array<{ lo: number; hi: number; from: boolean }> = [];
     const run = (n: number): number[] => {
@@ -184,13 +187,62 @@ export function signChanges(
         return out;
     };
     const narrowedOnly = (cuts: number[]): number[] => (keep ? cuts.filter((c) => !Number.isNaN(c)) : cuts);
-    let prev = run(16);
-    for (let n = 32; n <= 256; n *= 2) {
-        const cur = run(n);
-        if (cur.length === prev.length) return narrowedOnly(cur);
-        prev = cur;
+    let prev = run(16), n = 16;
+    for (let m = 32; m <= 256; m *= 2) {
+        const cur = run(m);
+        if (cur.length === prev.length) { prev = cur; n = m; break; }
+        prev = cur; n = m;
     }
-    return narrowedOnly(prev);
+    if (!touch) return narrowedOnly(prev);
+    return [...narrowedOnly(prev), ...grazes(h, s0, s1, n, touch, keep)].sort((a, b) => a - b);
+}
+
+/**
+ * The crossings of a dip the samples step over: where three samples have
+ * an extremum on one side and the parabola through them reaches the other,
+ * the extremum is found by golden-section search, and a dip past zero
+ * that `touch` does not call a touch is two crossings, bisected either
+ * side (a section grazing inside a face's edge for a few thousandths of
+ * its length: fuzz hunt fb9ff3ce53).
+ */
+function grazes(
+    h: (s: number) => number, s0: number, s1: number, n: number, touch: (s: number) => boolean, keep?: (lo: number, hi: number) => boolean,
+): number[] {
+    const out: number[] = [];
+    const at = (i: number) => s0 + ((s1 - s0) * i) / n;
+    const bisect = (lo: number, hi: number, from: boolean): number => {
+        for (let k = 0; k < 200; k++) {
+            const m = (lo + hi) / 2;
+            if (m <= lo || m >= hi) break;
+            if ((h(m) > 0) === from) lo = m; else hi = m;
+        }
+        return (lo + hi) / 2;
+    };
+    for (let i = 1; i < n; i++) {
+        const a = h(at(i - 1)), b = h(at(i)), c = h(at(i + 1));
+        const side = b > 0;
+        if ((a > 0) !== side || (c > 0) !== side) continue;
+        const sg = side ? 1 : -1;
+        if (!(sg * b < sg * a && sg * b <= sg * c)) continue;
+        const curv = a + c - 2 * b;
+        if (sg * curv <= 0) continue;
+        const vertex = b - ((c - a) * (c - a)) / (8 * curv);
+        if (sg * vertex > 0.25 * sg * b) continue;
+        // Golden-section search for the extremum on [s(i − 1), s(i + 1)].
+        let lo = at(i - 1), hi = at(i + 1);
+        const g = (Math.sqrt(5) - 1) / 2;
+        let x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = sg * h(x1), f2 = sg * h(x2);
+        for (let k = 0; k < 60 && x2 > x1; k++) {
+            if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = sg * h(x1); }
+            else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = sg * h(x2); }
+        }
+        const xm = f1 < f2 ? x1 : x2;
+        const hm = h(xm);
+        if (hm === 0 || (hm > 0) === side || touch(xm)) continue;
+        if (keep && !keep(at(i - 1), at(i + 1))) continue;
+        out.push(bisect(at(i - 1), xm, side), bisect(xm, at(i + 1), !side));
+    }
+    return out;
 }
 
 /**
