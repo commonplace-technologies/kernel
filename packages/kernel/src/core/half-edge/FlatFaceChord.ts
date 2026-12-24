@@ -71,7 +71,7 @@ export function chordEndOffRailSurface(mesh: HalfEdgeMesh, face: Face, v1: Verte
  * (`SheetOnSharedEdge.ts`), and since ADR-109 phase 4 its closing side no
  * longer shares a face through its lines (they are detached wires), so
  * that gesture no longer reaches this test. What does is a line run off a
- * face along a slit, which `makeFaceEdge` refuses.
+ * face along a slit, which `makeFaceEdge` draws as a loose line.
  *
  * The test: each end of the chord is a vertex of the face's simple
  * loops (outer or inner), or lies within the kernel's planarity band
@@ -130,9 +130,11 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
  * along with its other tests. A split from such an end runs along the
  * side, and the piece holding the side runs back along itself (validator
  * rule 43; fuzz hunt bucket b0bbe82b7a, a wire's tip standing on the far
- * corner of a flat Bézier patch's end ruling).
+ * corner of a flat Bézier patch's end ruling). `makeFaceEdge` refuses it:
+ * drawn as a loose line, it would lie along the side.
+ * @internal
  */
-function chordEndOnStraightSide(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
+export function chordEndOnStraightSide(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
     const extent = scaleFor([...mesh.getFaceVertices(face, 'outer'), v1, v2].map((v) => v.position));
     return [v1, v2].some((v) => !onLoops.has(v) && onStraightSide(mesh, face, v, extent));

@@ -8,7 +8,7 @@
  * @internal
  */
 export { checkManifoldInput } from './NonManifoldSanitizer';
-export { chordEndOffRailSurface, chordFoldsFlatFace, chordLeavesFlatFace, chordLeavesTwistedRailFace } from './FlatFaceChord';
+export { chordEndOffRailSurface, chordEndOnStraightSide, chordFoldsFlatFace, chordLeavesFlatFace, chordLeavesTwistedRailFace } from './FlatFaceChord';
 export { chordLeavesCurvedRailFace, chordLeavesTrimmedRailSurface } from './TrimmedRailChord';
 export { wireRunCrossesFlatFaceLoop } from './WireRunCrossing';
 export { duplicateEntitiesMapped } from './DuplicateEntities';

@@ -182,35 +182,29 @@ export function makeFaceEdge(
     //     the loop it closes); in a solid, the sanitizer refuses it.
     if (!skipFaceDetection) {
         const commonFace = mesh.findCommonFace(v1, v2);
-        const splitHost = commonFace && chordHost(mesh, commonFace, v1, v2);
-        // A flat face can be shared through a wire threaded into it (a
-        // slit) with its tip off the face; a chord from that tip back to
-        // the face is not a chord of the face, and splitting along it
-        // would bend the face or fold it over itself. Until ADR-110
-        // phase 4 the sanitizer refused it as a third face on a solid's
-        // edge (its `face-split-chord` arm, `manifold-edge`). That arm
-        // is retired: a fin closed on a solid's edge no longer reaches
-        // here (its lines from a closed corner are detached wires, so
-        // they share no face), and is joined to the edge as a new use
-        // (`SheetOnSharedEdge`). What still reaches here is a line run
-        // off a face along a slit (seen in the ADR-080 3D corpus: a line
-        // laid over a hole's rim from a slit's tip), which the wire path
-        // would thread into the face's loop and corrupt; it is refused,
-        // typed, the mesh untouched.
-        // Or a straight line between two of a flat face's vertices that crosses one of its loops (a patch's rail bulging across it: found by a fuzz run).
+        const holder = commonFace && chordHost(mesh, commonFace, v1, v2);
+        // Two vertices can share a flat face through a loose line of its
+        // region whose tip is off the face: the line between them is no chord
+        // of the face, and splitting along it would bend the face or fold it
+        // over itself. It is a loose line too (step 3).
+        const leaves = !!holder && editLane().chordLeavesFlatFace(mesh, holder, v1, v2);
+        const alongSide = leaves && editLane().chordEndOnStraightSide(mesh, holder, v1, v2);
+        const splitHost = leaves && !alongSide ? null : holder;
+        // Refused, typed, the mesh untouched:
+        // A line to a tip lying on a side of the face, with no corner there to start a split from.
+        // A straight line between two of a flat face's vertices that crosses one of its loops (a patch's rail bulging across it: found by a fuzz run).
         // Or one that passes a corner too close for that test to see and runs on outside the face: the two pieces would be wound against each other.
         // Or one to the tip of loose lines that leave the face across its edge on their way back to it: they become part of the new loops, which would cross themselves.
-        const slit = !!splitHost && editLane().chordLeavesFlatFace(mesh, splitHost, v1, v2);
-        if (splitHost && (slit || editLane().segmentCrossesFlatFaceLoop(mesh, splitHost, v1, v2)
+        if (splitHost && (alongSide || editLane().segmentCrossesFlatFaceLoop(mesh, splitHost, v1, v2)
             || editLane().wireRunCrossesFlatFaceLoop(mesh, splitHost, v1, v2)
             || editLane().chordFoldsFlatFace(mesh, splitHost, v1, v2))) {
             throw new NonManifoldRejection({
                 ok: false,
                 tag: 'unspecified-non-manifold',
                 reason: /* internal */ `makeFaceEdge: the chord from vertex ${v1.id} to vertex ${v2.id} leaves face ` +
-                    `${splitHost.id}, ${slit ? 'which the two share only through a line threaded into it' : 'crossing its edge'}.`,
-                userMessage: `This line would run off the face it starts in, ${slit ? 'along a line already drawn into that face' : 'across its edge'}, and the model can't place it there. ` +
-                    `${slit ? 'Draw it from a corner of the face, or erase the line it starts on' : 'Draw it inside the face'}. Tag: unspecified-non-manifold`,
+                    `${splitHost.id}, ${alongSide ? 'from a point on its side that is no corner of it' : 'crossing its edge'}.`,
+                userMessage: `This line would run off the face it starts in, ${alongSide ? 'along a line already drawn into that face' : 'across its edge'}, and the model can't place it there. ` +
+                    `${alongSide ? 'Draw it from a corner of the face, or erase the line it starts on' : 'Draw it inside the face'}. Tag: unspecified-non-manifold`,
             });
         }
         if (splitHost) {
