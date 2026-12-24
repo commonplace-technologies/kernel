@@ -5,6 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../ImportIR';
 import { assembleShell, type ShellEdgeCurve, type ShellTrim } from './brepShell';
+import { chainCrosses } from './brepShellTrims';
+import { shellProblem } from '../oracle';
 import { withoutOwnSeams } from './shellSeams';
 
 const line = (a: number[], b: number[]): ShellEdgeCurve => ({
@@ -135,6 +137,54 @@ describe('assembleShell', () => {
             const gap = Math.max(Math.hypot(...at(s).map((x, i) => x - P[a][i])), Math.hypot(...at(e).map((x, i) => x - P[b][i])));
             expect(gap).toBeLessThanOrEqual(t.tolerance);
         });
+    });
+    it('pays in its tolerance for a trim\'s end off its corner where the edge comes back to it', () => {
+        // The square (1, 1)–(3, 3) on the flat patch again, its first corner written twice with a hair of an edge
+        // between: out along `u` by 4e-4 and back. The hair's trim starts 8e-4 out, closed halfway to the one before it:
+        // every point of it is then on the edge, but its start is 4e-4 from the corner it leaves (ABC 00067825).
+        const knots = [0, 0, 0, 0, 1, 1, 1, 1];
+        const controls: Vec3[][] = [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => [(4 * i) / 3, (4 * j) / 3, 0] as Vec3));
+        const nurbs = { degreeU: 3 as const, degreeV: 3 as const, countU: 4, countV: 4, controls: controls.flat(), weights: Array(16).fill(1), knotsU: knots, knotsV: knots };
+        const P: Vec3[] = [[1, 1, 0], [3, 1, 0], [3, 3, 0], [1, 3, 0], [1, 1, 0]];
+        const ends: [number, number][] = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]];
+        const uv = (p: Vec3): Vec3 => [p[0] / 4, p[1] / 4, 0];
+        const seg = (a: Vec3, b: Vec3) => ({
+            controls: [0, 1, 2, 3].map((k) => [a[0] + ((b[0] - a[0]) * k) / 3, a[1] + ((b[1] - a[1]) * k) / 3, 0]) as [Vec3, Vec3, Vec3, Vec3],
+            weights: [1, 1, 1, 1] as [number, number, number, number],
+        });
+        const out = 4e-4, far: Vec3 = [1 + out / 0.75, 1, 0];
+        const hair: ShellEdgeCurve = {
+            domain: [0, 1], pointAt: (t) => [1 + 4 * out * t * (1 - t), 1, 0], isLinear: () => false,
+            nurbs: { degree: 3, knots, controls: [P[4], far, far, P[0]], weights: [1, 1, 1, 1] },
+        };
+        const chains = ends.map(([a, b], k) => [seg(k === 4 ? [(1 + 2 * out) / 4, 0.25, 0] : uv(P[a]), uv(P[b]))]);
+        const r = assembleShell({
+            faces: [{
+                reversed: false, nurbs, at: (u, v) => [4 * u, 4 * v, 0],
+                loops: [{ outer: true, trims: ends.map(([a, b], k) => ({ edge: k, rev: false, sv: a, ev: b })) }],
+                trimChains: [chains],
+            }],
+            edges: ends.map(([a, b], k) => (k === 4 ? hair : line(P[a], P[b]))), edgeEnds: ends, vertices: P, tol: 1e-6, fitTol: 1e-3,
+        });
+        expect(r).not.toBeNull();
+        expect(shellProblem(r!.shell, 1e-6)).toBeNull();
+    });
+});
+
+describe('chainCrosses', () => {
+    const loop = (...p: [number, number][]) => p.map((a, i) => {
+        const b = p[(i + 1) % p.length];
+        return {
+            controls: [0, 1, 2, 3].map((k) => [a[0] + ((b[0] - a[0]) * k) / 3, a[1] + ((b[1] - a[1]) * k) / 3, 0]) as [Vec3, Vec3, Vec3, Vec3],
+            weights: [1, 1, 1, 1] as [number, number, number, number],
+        };
+    });
+
+    it('tells a loop that crosses itself from one that does not', () => {
+        expect(chainCrosses(loop([0, 0], [1, 0], [1, 1], [0, 1]))).toBe(false);
+        expect(chainCrosses(loop([0, 0], [1, 0], [0, 1], [0.9, 0.95]))).toBe(true);
+        // A hook a hundredth long, back across the side before it.
+        expect(chainCrosses(loop([0, 0], [1, 0], [1, 1], [0.5, 1], [0.507, 1.01], [0.51, 0.985], [0, 0.98]))).toBe(true);
     });
 });
 

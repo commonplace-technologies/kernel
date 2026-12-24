@@ -20,6 +20,7 @@ import { imprintCurvePoint } from './ImprintCurvePoint';
 import { edgeHolds, tubeOf } from './ImprintTubes';
 import { paddedCurveBox } from './FaceBounds';
 import type { Vector3 } from '../math/linear';
+import { stretchCrossesFace } from './StretchAlongEdges';
 
 /** Samples per piece checked against the face's edges. */
 const SAMPLES = 8;
@@ -31,7 +32,7 @@ function meet(h: HalfEdge, g: HalfEdge): boolean {
 }
 
 /** Every half-edge on the face's loops. */
-function loopEdges(face: Face): HalfEdge[] {
+function loopEdges(face: Pick<Face, 'outerLoop' | 'innerLoops'>): HalfEdge[] {
     const out: HalfEdge[] = [];
     for (const root of [face.outerLoop, ...face.innerLoops]) {
         let h: HalfEdge | null = root;
@@ -57,6 +58,7 @@ export function dropPiecesAlongBoundary(mesh: HalfEdgeMesh, onFace: Map<Face, Im
         // imprint moves it off the curves it cuts (`moveSeamOffCurves`), and
         // a piece along it is then cut where it lies.
         const edges = loopEdges(face).filter((h) => h.twin?.face !== face);
+        const loops = [face.outerLoop, ...face.innerLoops].map((root) => loopEdges({ outerLoop: root, innerLoops: [] }).filter((h) => h.twin?.face !== face));
         // Each edge's curve inside a box grown by `tol`: a point outside it
         // is off the edge's interior, so only its ends are asked (ABC
         // 00066881: a face of 2,221 edges, every one solved for every sample).
@@ -92,7 +94,8 @@ export function dropPiecesAlongBoundary(mesh: HalfEdgeMesh, onFace: Map<Face, Im
                 if (now.length === 0) return true;
                 last = now;
             }
-            return false;
+            // Within the band of the boundary all the way, yet from one side of a sliver to the other (`stretchCrossesFace`).
+            return stretchCrossesFace(loops, at, Math.max(...last.map((k) => reach[k])));
         });
         dropped += list.length - kept.length;
         if (kept.length !== list.length) onFace.set(face, kept);

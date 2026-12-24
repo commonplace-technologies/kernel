@@ -41,7 +41,10 @@
  * regions nest (`RevolveNesting.ts`) into the face's solid of revolution.
  * A run of the outline's straight edges lying along the axis is one place
  * (a face turned about one of its own edges, whose line also crosses the
- * face: an L turned about its inner corner's edge).
+ * face: an L turned about its inner corner's edge). A face the axis does
+ * not cross but lies along in two stretches or more (a U whose prongs end
+ * on it) is planned the same way: its runs nest, the notch's inside the
+ * outline's, and the notch's solid is taken away.
  *
  * Still refused, with a sentence (plan §8): an axis that passes through a
  * face out of the face's plane (every point of the face would sweep

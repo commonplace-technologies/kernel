@@ -31,6 +31,19 @@ import { snapWallsToCutterSides } from './OffsetWallSnap';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
 import * as libm from '../math/fdlibm';
+import { frustumCarveKeepsGoneFacesGone, frustumSolid, type SlideFrustum } from './OffsetPastEvent';
+
+/**
+ * A face carved past the first event of its slide beside a leaning wall:
+ * the frustum the slide sweeps (the only cutter tried: the straight prism
+ * would leave spikes of the leaning walls), and the slide's own refusal for
+ * where it is no answer.
+ * @internal
+ */
+export interface PastEvent {
+    readonly frustum: SlideFrustum;
+    readonly refuse: () => void;
+}
 
 /**
  * Translate every vertex in `vertices` by `shear` (ADR-095 amendment 2026-09-26).
@@ -57,7 +70,9 @@ export function onCurvedRailWall(mesh: HalfEdgeMesh, face: Face): boolean {
  * ADR-078 fast-follow: `distance` is now an explicit parameter (the
  * `OffsetPlan`'s signed distance) rather than read from the tool's live
  * distance, so a scripted or headless offset (the Offset verb) carves at
- * the depth it asks for. Refusals go to `env.notify`.
+ * the depth it asks for. Refusals go to `env.notify`. `past`: the face
+ * is pushed past the first event of its slide beside a leaning wall, and
+ * carved by the frustum the slide sweeps or refused as the slide is.
  * @internal
  */
 export function carvePocketIntoSolid(
@@ -66,6 +81,7 @@ export function carvePocketIntoSolid(
     distance: number,
     shear: Vector3,
     env: OffsetNoticeEnv,
+    past?: PastEvent,
 ): boolean {
     // The cutter's outline is the face's DENSIFIED outer boundary, not
     // its corners: a corner outline chords every arc (the pocket would
@@ -109,6 +125,8 @@ export function carvePocketIntoSolid(
         ? carveFlatFaceExactly(host, face, -cutterSpanInAir(host, face, nn, distance).depth, shear.lengthSq() > 0, carver, said)
         : 'unused';
     if (flatOutline !== 'unused') return flatOutline;
+    // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps, or the slide's refusal.
+    if (past && !(flat && !exactFlat && shear.lengthSq() === 0 && islands.length === 0 && distance < 0)) { past.refuse(); return false; }
     let outline = corners;
     let beforeHeal: ReturnType<HalfEdgeMesh['toJSON']> | null = null;
     let rim: readonly RimHalf[] = []; // the healed face's edges, whose ids the cut's rim takes back
@@ -138,6 +156,7 @@ export function carvePocketIntoSolid(
             }
         }
     }
+    if (past && (beforeHeal || span.lift !== 0)) { if (beforeHeal) host.fromJSON(beforeHeal); past.refuse(); return false; }
     const slantPerUnit = shear.clone().divideScalar(reach);
     const start = outline.map((c) => c.clone().addScaledVector(nn, span.lift).addScaledVector(slantPerUnit, -span.lift));
     const sweep = span.lift + span.depth;
@@ -156,10 +175,13 @@ export function carvePocketIntoSolid(
         if (sweptMesh.faces.size === 0) {
             addPolygonPrismShell(sweptMesh, start, Math.sign(distance) * sweep);
             // A wall beside the face that leans off the push by less than a fold: the cutter's wall lies in it.
-            const far = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && islands.length === 0
+            const far = past ? null : flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && islands.length === 0
                 ? leaningWallFarCorners(host, face, start, nn, Math.sign(distance) * sweep)
                 : null;
-            if (far) {
+            if (past) {
+                leaned = frustumSolid(past.frustum, Math.sign(distance) * sweep);
+                if (!leaned) { past.refuse(); return false; }
+            } else if (far) {
                 leaned = new HalfEdgeMesh();
                 leaned.fromJSON(sweptMesh.toJSON());
                 moveFarCorners(leaned, start, nn, Math.sign(distance) * sweep, far);
@@ -239,7 +261,7 @@ export function carvePocketIntoSolid(
     // (`snapWallsToCutterSides`: a wall's corners a hair off its plane). None valid: the first cutter's answer stands.
     const straightPush = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && !plain && distance < 0;
     let unsnap: (() => void) | null = null;
-    const cutters: (() => HalfEdgeMesh | null)[] = [
+    const cutters: (() => HalfEdgeMesh | null)[] = past ? [() => leaned] : [
         () => leaned ?? sweptMesh,
         () => (leaned ? sweptMesh : null),
         () => (straightPush ? wallFollowingCutter(host, face, nn, -sweep) : null),
@@ -288,6 +310,7 @@ export function carvePocketIntoSolid(
         );
         return false;
     }
+    if (result?.mesh && past && !frustumCarveKeepsGoneFacesGone(past.frustum, result.mesh)) { past.refuse(); return false; }
     if (!result?.mesh) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 

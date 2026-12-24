@@ -65,7 +65,7 @@
  * (`HalfEdgeMesh.makeBezierEdge`) is the one-stretch case and stays eager.
  * @internal
  */
-import { stretchAlongEdges } from './StretchAlongEdges';
+import { stretchAlongEdges, stretchCrossesFace } from './StretchAlongEdges';
 import {
     CHART_REFINE_DEPTH, CHART_SAMPLES, onStretch, stretchSamples, surfaceIntersectionAlong,
 } from './SurfaceIntersectionAlong';
@@ -118,7 +118,7 @@ import { collectVertexRing, isDetachedWire, writeRingFromThreading } from './Ver
 import { cornersOffPlane, faceHoldingWire, flatFaceNormal, outlineFlatness } from './FaceRegion';
 import { weldCornerOntoEdge, weldOpenCorners } from './FaceWeld';
 import { edgePieceHolding } from './SplitPiece';
-import { straightCopyAt } from './StraightCopy';
+import { linkEnds, nearestSideFirst, sidesApart, straightCopyAt, vertexNearestAt, wireOnlyVertex } from './StraightCopy';
 import { closedArcRailsSameSense } from './ClosedRailSense';
 import { BAND_CUT_SAMPLES, bandTurns, chainSamples, segStart, type BandChainSeg } from './BandChain';
 import { relocateClosedBandSeam } from './ClosedBandSeamRelocation';
@@ -170,6 +170,7 @@ export interface ImprintCurve {
      * face's boundary runs along that edge.
      */
     tube?: number;
+    link?: boolean; // a short link of a longer cut across slivers (`ImprintTubes.linksChain`), laid between two vertices of its own
 }
 
 /** The skip reasons, in order. */
@@ -529,15 +530,15 @@ function vertexOnBoundary(
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
             for (const h of loop.edges) {
-                const d = h.vertex.position.distanceTo(p); // ADR-309 D2: the vertex's own band adds, as in the sew.
-                if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p))) bestV = h.vertex;
+                const d = h.vertex.position.distanceTo(p); // ADR-309 D2: the vertex's own band adds, as in the sew. Only a vertex on the side holding `p` (`vertexNearestAt`).
+                if (d <= Math.max(bestD, tol + vertexBand(h.vertex)) && (!bestV || d < bestV.position.distanceTo(p)) && vertexNearestAt(loop.edges, h.vertex, p)) bestV = h.vertex;
             }
         }
     }
     if (bestV) return bestV;
     for (const f of faces) {
         for (const loop of loopsOf(mesh, f)) {
-            for (const h of loop.edges) {
+            for (const h of nearestSideFirst(loop.edges, p)) {
                 if (!clearOfEnds(h, p, tol)) continue; // ADR-309 D2: the end, as the sew reads it. An imported edge holds what lies in its tube (ADR-041(b)).
                 if (!onEdgeInterior(mesh, h, p, tol, edgeTube(h)) && !(edgeTolerance(h) > 0 && onEdgeInterior(mesh, h, p, tol, Math.max(edgeTube(h), outlineFlatness(mesh, f, tol))))) continue;
                 protectNeighbor(mesh, h, own);
@@ -658,6 +659,7 @@ interface Cut {
     t: number;
     point: Vector3;
     outer: boolean;
+    side?: HalfEdge; // the straight edge crossed, where one is (`sidesApart`)
 }
 
 /**
@@ -685,7 +687,7 @@ function cutsOf(
             if (r.kind !== 'ok') return unreadCrossingsSkip(r.reason);
             // A crossing past either segment's end by more than the tolerance (or the curve's or edge's tube) is none.
             const within = Math.max(tol, ic.tube ?? 0, edgeTube(h));
-            for (const c of r.crossings) if (crossingWithinEnds(ref, edge, c, within)) cuts.push({ t: c.tA, point: c.point.clone(), outer: loop.outer });
+            for (const c of r.crossings) if (crossingWithinEnds(ref, edge, c, within)) cuts.push({ t: c.tA, point: c.point.clone(), outer: loop.outer, side: h });
             for (const o of r.overlaps) {
                 along.push([o.a[0], o.a[1]]);
                 cuts.push({ t: o.a[0], point: o.points[0].clone(), outer: loop.outer });
@@ -694,11 +696,11 @@ function cutsOf(
         }
     }
     cuts.sort((x, y) => x.t - y.t);
-    // One crossing per point (a vertex is met by two of its edges).
+    // One crossing per point (a vertex is met by two of its edges), but not two sides of a sliver crossed apart (`sidesApart`).
     const merged: Cut[] = [];
     for (const c of cuts) {
         const prev = merged.at(-1);
-        if (prev && prev.point.distanceTo(c.point) <= tol) { prev.outer = prev.outer && c.outer; continue; }
+        if (prev && prev.point.distanceTo(c.point) <= tol && !sidesApart(prev.side, c.side, prev.point, c.point, tol)) { prev.outer = prev.outer && c.outer; continue; }
         merged.push(c);
     }
     return { cuts: merged, along };
@@ -752,7 +754,7 @@ function planCurve(
     const cuts = found.cuts, endTol = Math.max(tol, ic.tube ?? 0); // an end read off a tolerant edge meets the boundary in its tube (ADR-126)
     const params: Array<{ t: number; point: Vector3; cut: Cut | null }> = [];
     const addEnd = (t: number, p: Vector3): void => {
-        const near = cuts.find((c) => c.point.distanceTo(p) <= endTol) ?? endOnLoop(mesh, face, p, t, endTol, pl ? cornersOffPlane(mesh, face, pl, tol) : 0);
+        const near = cuts.filter((c) => c.point.distanceTo(p) <= endTol).sort((x, y) => x.point.distanceTo(p) - y.point.distanceTo(p))[0] ?? endOnLoop(mesh, face, p, t, endTol, pl ? cornersOffPlane(mesh, face, pl, tol) : 0);
         params.push({ t, point: near ? near.point : p.clone(), cut: near ?? null });
     };
     addEnd(0, ic.start);
@@ -779,7 +781,7 @@ function planCurve(
         // not a cut.
         if (alongLoops(mesh, face, mid, (k) => at(a.t + (b.t - a.t) * k), [a.point, b.point], tol, ic.tube ?? 0)) { plan.skipped.push('on-boundary'); continue; }
         const kindOf = (p: { cut: Cut | null }): EndKind => (!p.cut ? 'free' : p.cut.outer ? 'outer' : 'hole');
-        if (a.cut && b.cut && a.point.distanceTo(b.point) <= tol) {
+        if (a.cut && b.cut && a.point.distanceTo(b.point) <= tol && !sidesApart(a.cut.side, b.cut.side, a.point, b.point, tol)) {
             // A loop that meets the boundary once. Round a closed band it
             // divides the band in two (`splitBand`: two bands, or two
             // trimmed pieces); elsewhere it only touches the boundary.
@@ -801,7 +803,7 @@ function planCurve(
         }
         const piece = sliceImprintCurve(ic, a.t, b.t, a.point, b.point, mesh);
         if (!piece) { plan.skipped.push('curve-unsplittable'); continue; }
-        plan.stretches.push({ curve: ic.tube === undefined ? piece : { ...piece, tube: ic.tube }, inside: mid, ends: [kindOf(a), kindOf(b)] });
+        plan.stretches.push({ curve: ic.tube === undefined && !ic.link ? piece : { ...piece, tube: ic.tube, link: ic.link }, inside: mid, ends: [kindOf(a), kindOf(b)] });
     }
     if (!any) plan.skipped.push('outside-face');
 }
@@ -824,11 +826,11 @@ export function endOnLoop(mesh: HalfEdgeMesh, face: Face, p: Vector3, t: number,
     return undefined;
 }
 
-/** Does the stretch from `ends[0]` to `ends[1]` through `mid` lie along the face's boundary (`stretchAlongEdges`), its eighths (`at`) on it too (a host's revolve-push soak, seed 25: a line tangent to an arc, within the band at its middle, 1.7e-5 off at its end)? */
+/** Does the stretch from `ends[0]` to `ends[1]` through `mid` lie along the face's boundary (`stretchAlongEdges`), its eighths (`at`) on it too (Modeler revolve-push soak seed 25: a line tangent to an arc, within the band at its middle, 1.7e-5 off at its end), and not across the face (`stretchCrossesFace`)? */
 function alongLoops(mesh: HalfEdgeMesh, face: Face, mid: Vector3, at: (k: number) => Vector3, ends: readonly Vector3[], tol: number, tube = 0): boolean {
-    const own = (h: HalfEdge) => edgeTube(h) + tube, edges = loopsOf(mesh, face).flatMap((l) => l.edges);
+    const own = (h: HalfEdge) => edgeTube(h) + tube, loops = loopsOf(mesh, face).map((l) => l.edges), edges = loops.flat();
     const near = (h: HalfEdge, p: Vector3) => h.vertex.position.distanceTo(p) <= tol || onEdgeInterior(mesh, h, p, tol, own(h));
-    return stretchAlongEdges(edges, mid, ends, near, (h, p) => near(h, p) || originOf(h).position.distanceTo(p) <= tol) && [1, 2, 3, 5, 6, 7].every((k) => edges.some((h) => near(h, at(k / 8))));
+    return stretchAlongEdges(edges, mid, ends, near, (h, p) => near(h, p) || originOf(h).position.distanceTo(p) <= tol) && [1, 2, 3, 5, 6, 7].every((k) => edges.some((h) => near(h, at(k / 8)))) && !stretchCrossesFace(loops, at, tol);
 }
 
 /** Is `p` within `tol` of an edge of the face's loops, or inside its tube? For many points of an unchanging face: an edge is skipped off its curve's box grown by its band (`paddedCurveBox`). */
@@ -942,16 +944,6 @@ function pieceHolding(mesh: HalfEdgeMesh, pieces: readonly Face[], p: Vector3): 
 }
 
 // ─── Wires lying in a face (ADR-109) ─────────────────────────────────
-
-/** Every outgoing half-edge at `v` is a detached wire (or `v` has none). */
-function wireOnlyVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
-    if (!v.halfEdge) return true;
-    try {
-        return collectVertexRing(v, mesh.loopWalkBound(), 'imprint').every(isDetachedWire);
-    } catch {
-        return false;
-    }
-}
 
 /**
  * Whether `v` is joined to some face's loop: it is on a loop, or a run of
@@ -1451,8 +1443,9 @@ function applyPlan(
     rest.sort((x, y) => Number(y.ends.some((e) => e !== 'free')) - Number(x.ends.some((e) => e !== 'free')));
     for (const st of rest) {
         const piece = pieceHolding(mesh, pieces, st.inside) ?? pieces[0];
-        // A stretch with both ends free no longer than the tolerance is a point: skipped without making its vertex (ABC 00067941).
-        if (!st.petal && st.ends[0] === 'free' && st.ends[1] === 'free' && st.curve.start.distanceTo(st.curve.end) <= tol) {
+        // A stretch with both ends free no longer than the tolerance is a point: skipped without making its vertex (ABC 00067941); a link (`link`) is not.
+        const link = !st.petal && st.ends[0] === 'free' && st.ends[1] === 'free' && st.curve.link === true;
+        if (!st.petal && !link && st.ends[0] === 'free' && st.ends[1] === 'free' && st.curve.start.distanceTo(st.curve.end) <= tol) {
             out.skipped.push(skip('on-boundary'));
             continue;
         }
@@ -1473,8 +1466,8 @@ function applyPlan(
             out.skipped.push(skip('on-boundary'));
             continue;
         }
-        const vA = endVertex(st.ends[0], st.curve.start, piece);
-        const vB = endVertex(st.ends[1], st.curve.end, piece);
+        const [vA, vB] = link ? linkEnds(mesh, made, st.curve, tol, (p) => { const v = mesh.addVertex(p.clone()); fresh.add(v); made.push(v); return v; })
+            : [endVertex(st.ends[0], st.curve.start, piece), endVertex(st.ends[1], st.curve.end, piece)];
         if (vA && vA === vB && st.petal) {
             // Two edges, through the loop's own half-way point (as an
             // island's ring is): a wire out to it, then the chord back.

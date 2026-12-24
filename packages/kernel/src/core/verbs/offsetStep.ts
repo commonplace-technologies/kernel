@@ -24,6 +24,9 @@ import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
 import { edgeChainOffsetDistanceTo } from '../half-edge/EdgeChainOffset';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import { planeMoveLimitAt } from '../half-edge/PlaneResolve';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { facesAround } from '../scene/RuledStanding';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
 import { initLiveComposer } from '../half-edge/LiveComposer';
 import { edgeOf } from '../half-edge/RadialRingCore';
@@ -341,6 +344,31 @@ function one(list: readonly string[], what: string, mode: string): string {
     return list[0];
 }
 
+/** Whether `face` and every face around its corners is flat. */
+function flatAllAround(mesh: HalfEdgeMesh, face: Face): boolean {
+    const corners = [...mesh.getFaceVertices(face, 'outer'), ...face.innerLoops.flatMap((_, i) => mesh.getFaceVertices(face, i))];
+    return [...facesAround(corners)].every((f) => !!flatFaceNormal(mesh, f));
+}
+
+/** Push `face` by `distance`, slanted by `shear`. */
+function pushOne(mesh: HalfEdgeMesh, sign: '+1' | '-1', env: OffsetStepEnv, face: Face, distance: number, shear: Vector3): OffsetStepOutcome {
+    const faceId = face.id;
+    const step = faceOffsetStep(mesh, {
+        faceId,
+        distance,
+        shear,
+        // Marked as a restore point (as the tool's is), so the step's
+        // restores to it write back only what changed.
+        startState: snapshotForRestore(mesh),
+        operandSign: () => sign,
+        metadata: faceOffsetMetadata(mesh, face, distance, sign),
+    }, env);
+    if (!step.committed) return { committed: false, ids: [] };
+    // The face moved in place keeps its id; else what the executor made, or nothing.
+    const ids = step.top === undefined ? [faceId] : step.top ? [step.top.id] : [];
+    return { committed: true, ids };
+}
+
 function dispatch(
     mesh: HalfEdgeMesh,
     sign: '+1' | '-1',
@@ -351,22 +379,7 @@ function dispatch(
     switch (checked.mode) {
         case 'push': {
             const { face, shear } = checked;
-            const distance = need(params.distance, 'distance', checked.mode);
-            const faceId = face.id;
-            const step = faceOffsetStep(mesh, {
-                faceId,
-                distance,
-                shear,
-                // Marked as a restore point (as the tool's is), so the step's
-                // restores to it write back only what changed.
-                startState: snapshotForRestore(mesh),
-                operandSign: () => sign,
-                metadata: faceOffsetMetadata(mesh, face, distance, sign),
-            }, env);
-            if (!step.committed) return { committed: false, ids: [] };
-            // The face moved in place keeps its id; else what the executor made, or nothing.
-            const ids = step.top === undefined ? [faceId] : step.top ? [step.top.id] : [];
-            return { committed: true, ids };
+            return pushOne(mesh, sign, env, face, need(params.distance, 'distance', checked.mode), shear);
         }
         case 'inset': {
             const distance = need(params.distance, 'distance', checked.mode);
@@ -377,12 +390,19 @@ function dispatch(
         case 'wall': {
             const { mode, faces, plans } = checked;
             const distance = need(params.distance, 'distance', mode);
-            const step = faceSetOffsetStep(mesh, {
-                faces: plans.wall ? plans.wall.faces : faces,
-                distance,
-                mode,
-                range: faceSetRange(plans, mode),
-            }, env);
+            const input = { faces: plans.wall ? plans.wall.faces : faces, distance, mode, range: faceSetRange(plans, mode) };
+            // One face moved past where a face or edge beside it closes up, or where its slide is no
+            // solid: it goes on as a push of it does (owner decision 2026-12-23: a move, as a push,
+            // keeps going past a step or a groove, the faces beside holding their planes). Flat faces
+            // beside only: past a curved wall's reach a push carves the prism the face sweeps, which
+            // leaves what the wall curves away from, where a move would trim the wall.
+            if (mode === 'move' && faces.length === 1 && flatAllAround(mesh, faces[0])) {
+                const quiet = { ...env, notify: undefined, warn: undefined };
+                if (!planeMoveLimitAt(input.range, distance) && faceSetOffsetStep(mesh, input, quiet).committed) return { committed: true, ids: [faces[0].id] };
+                const face = mesh.faces.get(faces[0].id);
+                if (face) return pushOne(mesh, sign, env, face, distance, new Vector3());
+            }
+            const step = faceSetOffsetStep(mesh, input, env);
             // The faces stay selected: the wall keeps them, the move carries them.
             return { committed: step.committed, ids: step.committed ? faces.map((f) => f.id) : [] };
         }
