@@ -92,7 +92,7 @@ export function spanAlongSharedRuling(
 ): { u: number; v: number; s: number; t: number; point: Vector3 } | null {
     const oneRuling = trusted || (Math.abs(b.u - a.u) <= ONE_RULING && Math.abs(b.s - a.s) <= ONE_RULING);
     const band = (oneRuling ? ON_SURFACE_REL : NEAR_LINE_REL) * pair.scale;
-    if (!oneRuling && !endsOnOneRuling(pair, a, b, band)) return null;
+    if (!oneRuling && !endsOnOneRulingOnce(pair, a, b, band)) return null;
     const u = trusted ? a.u : a.u + lambda * (b.u - a.u);
     const s = trusted ? a.s : a.s + lambda * (b.s - a.s);
     const v = a.v + lambda * (b.v - a.v), t = a.t + lambda * (b.t - a.t);
@@ -120,4 +120,23 @@ const NEAR_LINE_REL = APPROXIMATION_REL;
 function endsOnOneRuling(pair: RuledPair, a: OnBoth, b: OnBoth, band: number): boolean {
     const at = railPairPoint(pair.s1, b.u, b.v);
     return railPairPoint(pair.s1, a.u, b.v).distanceTo(at) <= band && railPairPoint(pair.s2, a.s, b.t).distanceTo(at) <= band;
+}
+
+/**
+ * {@link endsOnOneRuling}'s answer for the span last asked. A curve is read
+ * a span at a time, at many `lambda` along each, and the answer does not
+ * depend on `lambda`: asked again for the same pair, ends and band, it is
+ * the one kept (the same arguments give the same bits). A pair is read as
+ * fixed for its life (`prepareRuledPair` keeps what it measured of its rails).
+ */
+let lastEnds: { pair: RuledPair; a: OnBoth; b: OnBoth; band: number; on: boolean } | null = null;
+
+function endsOnOneRulingOnce(pair: RuledPair, a: OnBoth, b: OnBoth, band: number): boolean {
+    const l = lastEnds;
+    if (l && l.pair === pair && l.band === band
+        && l.a.u === a.u && l.a.v === a.v && l.a.s === a.s && l.a.t === a.t
+        && l.b.u === b.u && l.b.v === b.v && l.b.s === b.s && l.b.t === b.t) return l.on;
+    const on = endsOnOneRuling(pair, a, b, band);
+    lastEnds = { pair, a: { u: a.u, v: a.v, s: a.s, t: a.t }, b: { u: b.u, v: b.v, s: b.s, t: b.t }, band, on };
+    return on;
 }

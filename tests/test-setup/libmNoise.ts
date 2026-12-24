@@ -46,5 +46,9 @@ vi.mock('../../packages/kernel/src/core/math/fdlibm', async (importOriginal) => 
     };
     const out: Record<string, unknown> = {};
     for (const [name, fn] of Object.entries(real)) out[name] = typeof fn === 'function' ? wrap(name, fn as (...a: number[]) => number) : fn;
+    // `sinCos` answers in an array: each half moved as `sin` and `cos` move.
+    const sinCos = new Float64Array(2);
+    const noisySin = out.sin as (x: number) => number, noisyCos = out.cos as (x: number) => number;
+    out.sinCos = (x: number): Float64Array => { sinCos[0] = noisySin(x); sinCos[1] = noisyCos(x); return sinCos; };
     return out;
 });

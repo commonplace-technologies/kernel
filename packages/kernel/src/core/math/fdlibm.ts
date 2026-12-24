@@ -435,6 +435,35 @@ export function cos(x: number): number {
 }
 
 /**
+ * sin x and cos x from one argument reduction, each to the bit what
+ * {@link sin} and {@link cos} give. A point on a circle reads both, and
+ * the reduction is most of the cost of each past π/4. The answer is
+ * `[sin x, cos x]` in an array the next call overwrites: read it at once.
+ * @internal
+ */
+export function sinCos(x: number): Float64Array {
+    const ix = hiWord(x) & 0x7fffffff;
+    if (ix <= 0x3fe921fb) {
+        SIN_COS[0] = ix < 0x3e500000 ? x : kernelSin(x, 0, 0); // |x| < 2^-26
+        SIN_COS[1] = ix < 0x3e46a09e ? 1.0 : kernelCos(x, 0); // |x| < 2^-27·√2
+        return SIN_COS;
+    }
+    if (ix >= 0x7ff00000) { SIN_COS[0] = SIN_COS[1] = NaN; return SIN_COS; }
+    const n = remPio2(x);
+    const sk = kernelSin(RED[0], RED[1], 1), ck = kernelCos(RED[0], RED[1]);
+    switch (n & 3) {
+        case 0: SIN_COS[0] = sk; SIN_COS[1] = ck; break;
+        case 1: SIN_COS[0] = ck; SIN_COS[1] = -sk; break;
+        case 2: SIN_COS[0] = -sk; SIN_COS[1] = -ck; break;
+        default: SIN_COS[0] = -ck; SIN_COS[1] = sk;
+    }
+    return SIN_COS;
+}
+
+/** {@link sinCos}'s answer: `[sin x, cos x]`. */
+const SIN_COS = new Float64Array(2);
+
+/**
  * tan x, the same to the bit in every engine.
  * @internal
  */
