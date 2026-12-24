@@ -293,12 +293,17 @@ export function facesShareClusterPlane(mesh: HalfEdgeMesh, seed: Face, other: Fa
  * Returns `null` (→ caller falls back to the legacy path) on any
  * impurity: arc edges, twinless halves, broken loops, or a loop dart
  * whose `.face` is not the walked face (foreign threading).
+ *
+ * With `alone`, the cluster is `seed` by itself, its outline and holes
+ * held as a wall holds an edge: enough for an edit inside the face that
+ * ends at its own vertices, at the cost of that face, not of its plane.
  * @internal
  */
 export function collectCluster(
     mesh: HalfEdgeMesh,
     seed: Face,
     planeTol: number,
+    alone = false,
 ): FaceCluster | null {
     const outer = mesh.getFaceVertices(seed, 'outer');
     const curvedSeed = faceHasCurvedEdge(mesh, seed);
@@ -354,7 +359,7 @@ export function collectCluster(
                     const g = twin.face;
                     if (g === f) {
                         edges.push({ he: h, kind: 'interior' }); // slit
-                    } else if (g && isIncluded(g) && !edgeStoresRadialRing(h)) {
+                    } else if (g && !alone && isIncluded(g) && !edgeStoresRadialRing(h)) {
                         // ADR-110: the cluster reads only this face's use of
                         // an edge (its twin); an edge that carries another
                         // face (a wall standing on the line between two

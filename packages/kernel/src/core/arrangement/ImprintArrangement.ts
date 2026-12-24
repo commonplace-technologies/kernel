@@ -71,7 +71,7 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     const pts = curves.flatMap((c) => [c.start, c.end]);
     const planeTol = planeTolerance(mesh, pts);
     if (!(planeTol > 0)) return null;
-    const cluster = collectCluster(mesh, face, planeTol);
+    const cluster = collectCluster(mesh, face, planeTol, true);
     const normal = flatFaceNormal(mesh, face);
     if (!cluster || !cluster.faceIds.has(face.id) || !normal) return null;
     // An edge where three or more faces meet (a fin on a wall, ADR-110)
@@ -193,7 +193,7 @@ function cellAlong(arr: Arrangement2D, after: ArrangementStructure, segId: numbe
  * side), as `HalfEdgeMesh.splitFace` leaves it.
  */
 function splitAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve): HalfEdge | null {
-    const roots = [...mesh.faces.values()].map((f) => [f, f.outerLoop] as const);
+    const root = face.outerLoop;
     const made = imprintFlatFace(mesh, face, [{ curve, start: a.position, end: b.position }], true);
     tallyEngine(made ? 'split:arrangement' : 'split:region');
     if (!made) return null;
@@ -209,7 +209,7 @@ function splitAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve:
         startAt(h.face, h);
         startAt(h.twin.face, h.twin);
     }
-    for (const [f, root] of roots) if (mesh.faces.get(f.id) === f) startAt(f, root);
+    if (mesh.faces.get(face.id) === face) startAt(face, root);
     return h;
 }
 registerFlatFaceSplit(splitAlong);
