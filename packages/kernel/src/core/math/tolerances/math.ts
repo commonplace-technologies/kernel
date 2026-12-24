@@ -258,3 +258,12 @@ export const EXACT_PERMANENT_MAX = 1 / EXACT_PERMANENT_MIN;
  * @internal
  */
 export const EXACT_Z_DIFFERENCE_MAX = 1 / UNIT_ROUNDOFF ** 5;
+
+/**
+ * Least step in a rail pair's normalized `(u, v)` between two feet of one
+ * point that makes them feet on two sheets of a surface whose rulings
+ * cross, not one foot refined twice. Dimensionless. RailPairEval. Basis:
+ * `decades(PARAM_RESOLUTION, 6)`.
+ * @internal
+ */
+export const RAIL_PAIR_OTHER_SHEET_STEP = decades(PARAM_RESOLUTION, 6); // 1e-3
