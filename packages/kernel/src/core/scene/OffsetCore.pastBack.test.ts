@@ -204,6 +204,17 @@ describe('Offset (push) — past the back of a thin part', () => {
         expect(computeSignedVolume(activeMesh(deepest.ctx))).toBeCloseTo(2.8 - 0.56, 9);
     }, 120_000);
 
+    it('a block side pushed past a slot behind part of it is refused as going through, not as removing the whole solid', async () => {
+        // A unit block with a slot open to its top and front, 0.1 in from its side x = 0.
+        const { ctx, square } = await blockWithSquare([[0.1, 0, 1], [0.3, 0, 1], [0.3, 0.3, 1], [0.1, 0.3, 1]]);
+        expect((await pushIn(ctx, square, 0.3)).code).toBe('ok');
+        const side = faceWhere(ctx, (p) => near(p.x, 0)).id;
+        const r = await pushFaceVerb(ctx, { faceId: side, distance: -0.2 });
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.message).toBe('Too far: that push would go through the solid.');
+        expect(r.error?.stops?.map((d) => Math.round(d * 1e9) / 1e9)).toEqual([-0.1, -1]);
+    }, 60_000);
+
     it('on a round rod (curved wall), a square pushed past the far cap is refused; to it, a through hole', async () => {
         const rod = async () => {
             const ctx = meshVerbContext(new HalfEdgeMesh());

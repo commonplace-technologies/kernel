@@ -225,8 +225,12 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
         for (const b of backs) if (b.d < back && b.d < reach && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
     }
     if (back === Infinity) return null;
-    // Nothing of the part in front of the face or outside its outline: all of it goes (the lone plate).
-    const whole = !(shear && shear.lengthSq() > 0) && pointsOf(shell).every((p) => depth(p) >= -tol && seen.covers(p));
+    // Nothing of the part in front of the face or outside its outline, and the first back it breaks out
+    // through is the part's far end: all of it goes (the lone plate). A nearer back (a slot behind part of
+    // a block's side) is a push through the solid, not one that takes all of it.
+    const part = pointsOf(shell);
+    const far = Math.max(...part.map(depth));
+    const whole = !(shear && shear.lengthSq() > 0) && back >= far - 4 * tol && part.every((p) => depth(p) >= -tol && seen.covers(p));
     return { what: whole ? 'emptied' : 'through', back, stops };
 }
 
