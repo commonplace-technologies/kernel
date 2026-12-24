@@ -202,7 +202,7 @@ async function small(reps: number): Promise<void> {
             ok('unite y', await unite(m6, { other: cy }));
         });
         const mesh6 = meshOf(m6);
-        const piece = [...mesh6.faces.values()].find((f) => f.surface.kind !== 'plane'
+        const piece = [...mesh6.faces.values()].find((f) => f.surface.kind === 'trimmed-rail'
             && mesh6.getFaceVertices(f, 'outer').every((v) => Math.abs(Math.hypot(v.position.x, v.position.y) - 5) < 1e-6)
             && mesh6.getFaceVertices(f, 'outer').some((v) => v.position.z > 9));
         if (!piece) throw new Error('no upper piece of the big wall');
