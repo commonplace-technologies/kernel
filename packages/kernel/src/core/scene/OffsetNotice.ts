@@ -16,9 +16,7 @@ export interface OffsetNotice {
     code: string;
     message: string;
     detail?: string;
-    /** For `too-far`: the furthest the step can go, signed as its distance (`VerbError.limit`). */
-    limit?: number;
-    /** For `too-far`: every amount the step can stop at past `limit` too (`VerbError.stops`). */
+    /** For `too-far`: every amount the step can stop at, nearest first, signed as its distance (`VerbError.stops`). */
     stops?: number[];
 }
 

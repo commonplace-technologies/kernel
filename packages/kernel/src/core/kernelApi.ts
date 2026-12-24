@@ -723,7 +723,7 @@ export type VerbResult<T = undefined, C extends string = string> = VerbResultImp
  * A verb's refusal: a stable `code` (one of the verb's
  * {@link RefusalCode}s), a sentence a host can show as it stands, for
  * a refused postcondition the validator rules broken, and for `too-far`
- * the furthest the call can go (`limit`).
+ * every amount the call can stop at (`stops`).
  *
  * @since 2026-Q4
  * @stability experimental

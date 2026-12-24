@@ -310,7 +310,7 @@ export function faceOffsetStep(
             return { applied: true, executed: true, top: null, committed };
         }
         if (removed === 'loading') refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
-        else refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod.radius }, env.formatDistance), -rod.radius);
+        else refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod.radius }, env.formatDistance), [-rod.radius]);
         return { applied: false, executed: false, committed: false };
     }
     // Pushed exactly onto the part's back: the part is deleted (decision 2026-12-21).

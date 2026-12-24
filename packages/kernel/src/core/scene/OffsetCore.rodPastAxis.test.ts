@@ -2,7 +2,7 @@
  * A round rod's wall pushed in to its axis or past it (decisions
  * 2026-12-23, 2026-12-24): exactly to the axis, what the wall sweeps
  * through is removed (the rod, or the wedge of a wall part of the way
- * round); past it, refused `too-far` with the radius as its `limit`; short
+ * round); past it, refused `too-far` with the radius as its `stops`; short
  * of it, still carved. The rod's
  * wall held as a NURBS patch is in `CylinderWallSweep.test.ts`.
  */
@@ -87,7 +87,7 @@ describe('a round rod\'s wall pushed in to its axis or past it', () => {
         ['a round pin standing on a block (its wall all the way round)', roundPinOnBlock, R],
         ['a pin standing on a block (a third of its wall)', pinOnBlock, R],
         ['a boss of three quarters of a turn', threeQuarterBoss, 1],
-    ] as const)('%s: past the axis, refused too far, the radius its limit', async (_, make, radius) => {
+    ] as const)('%s: past the axis, refused too far, the radius its one stop', async (_, make, radius) => {
         for (const k of [1.01, 1.5, 4.5]) {
             const ctx = verbContext(make());
             const mesh = activeMesh(ctx);
@@ -96,7 +96,8 @@ describe('a round rod\'s wall pushed in to its axis or past it', () => {
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe('too-far');
             // The farthest push, signed as the call's distance: a host stops the drag there.
-            expect(Math.abs((r.error?.limit ?? 0) / -radius - 1)).toBeLessThan(1e-12);
+            expect(r.error?.stops?.length).toBe(1);
+            expect(Math.abs((r.error?.stops?.[0] ?? 0) / -radius - 1)).toBeLessThan(1e-12);
             expect(r.error?.message).toMatch(/^That push would take the round wall past its axis: it can go at most /);
             expect(JSON.stringify(mesh.toJSON())).toBe(before);
         }

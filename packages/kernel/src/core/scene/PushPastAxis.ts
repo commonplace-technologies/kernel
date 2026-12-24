@@ -6,8 +6,8 @@
  * rod for a wall that runs all the way round, the wedge between the wall
  * and the axis for a wall that runs part of the way (a part whose whole
  * round side it is goes with it), as a flange pushed exactly to its back
- * is removed. A push past the axis is refused `too-far`, its `limit` the
- * radius.
+ * is removed. A push past the axis is refused `too-far`, its one stop (`stops`)
+ * the radius.
  * @module
  */
 import { APPROXIMATION_REL, ANGULAR_RESOLUTION } from '../math/tolerances/basis';

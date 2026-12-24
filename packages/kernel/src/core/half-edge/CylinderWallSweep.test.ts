@@ -163,7 +163,7 @@ describe('cylinderWallSweep', () => {
         expect(computeSignedVolume(after)).toBeCloseTo(before + sector, 3);
     });
 
-    it('pushed in past its axis: refused too far, the radius its limit (decision 2026-12-24)', async () => {
+    it('pushed in past its axis: refused too far, the radius its one stop (decision 2026-12-24)', async () => {
         const { mesh, wall } = quarterRod();
         const before = JSON.stringify(mesh.toJSON());
         for (const d of [1.5 * R, 4.5 * R]) {
@@ -173,7 +173,8 @@ describe('cylinderWallSweep', () => {
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe('too-far');
             expect(r.error?.message).toContain('past its axis');
-            expect(r.error?.limit).toBeCloseTo(-R, 9);
+            expect(r.error?.stops).toHaveLength(1);
+            expect(r.error?.stops?.[0]).toBeCloseTo(-R, 9);
             expect(JSON.stringify(activeMesh(ctx).toJSON())).toBe(before);
         }
     });
