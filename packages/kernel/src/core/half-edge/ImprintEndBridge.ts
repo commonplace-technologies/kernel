@@ -118,7 +118,7 @@ export function bridgesOnto(
             // The stretch of the edge on `onto` that holds the end, and its
             // nearer end on `onto`'s outline: where the cut should have ended.
             let v: Vector3 | null = null;
-            for (const q of clipToFacesOf(from.mesh, window, [onto], inOnto ? { inFace: [inOnto] } : {})) {
+            for (const q of clipToFacesOf(from.mesh, window, [onto], { sharpEnds: true, ...(inOnto ? { inFace: [inOnto] } : {}) })) {
                 const [s0, s1] = [nearestParam(at, q.start).t, nearestParam(at, q.end).t].sort((x, y) => x - y);
                 if (!(s0 < pe.t && pe.t < s1)) continue;
                 for (const x of [q.start, q.end]) {
