@@ -1,0 +1,139 @@
+# Edit speed: the everyday edits (draw, push, undo, redo, subtract) timed
+# through the public verbs (scripts/perf/edit-bench.ts).
+#
+# On a pull request, two checks that need no steady machine:
+# - locality: each edit on one panel of a 2k-face and of a 20k-face model;
+#   an edit whose time grows more than 3× is doing work in proportion to
+#   the model;
+# - work counters: a draw or a push on one panel that reloads the whole
+#   model (HalfEdgeMesh.fromJSON) or resets the journal.
+# Both are report-only: the job writes its table to the run summary and
+# passes. It becomes a gate only by an owner's decision (set PERF_STRICT=1).
+#
+# Nightly, a before/after on one machine: main now against main 24 hours
+# ago, three rounds each, taken in turn so the machine's drift falls on
+# both. An edit is flagged slower only when its median is more than 1.3×
+# and every "after" run is slower than every "before" run. The table goes
+# to the run summary and to the one open `perf-nightly` issue, so it can be
+# read without the run's artifacts. A flag never turns the run red.
+#
+# Runners: GitHub-hosted, as every job of this repository.
+name: Edit speed
+
+on:
+  pull_request:
+    paths:
+      - 'packages/kernel/src/**'
+      - 'scripts/perf/**'
+      - '.github/workflows/perf.yml'
+  schedule:
+    # Daily at 10:00 UTC, before the fuzz soak at 12:00.
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+    inputs:
+      before:
+        description: 'Commit to compare main with (default: main 24 hours ago)'
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  locality:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Locality and work counters (report only)
+        run: npm run bench:edits -- --small --reps 5 --locality
+
+  nightly:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Check out the commit to compare with
+        id: before
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: |
+          before="${BEFORE:-$(git rev-list -1 --before='24 hours ago' HEAD)}"
+          echo "sha=$before" >> "$GITHUB_OUTPUT"
+          git worktree add "$RUNNER_TEMP/before" "$before"
+          # The same bench measures both commits: an older commit may not have it yet.
+          cp scripts/perf/edit-bench.ts scripts/perf/edit-bench.mjs scripts/perf/scaleModels.ts "$RUNNER_TEMP/before/scripts/perf/"
+          (cd "$RUNNER_TEMP/before" && npm ci --no-audit --no-fund)
+
+      - name: Run both, in turn
+        env:
+          BEFORE_DIR: ${{ runner.temp }}/before
+          OUT_DIR: ${{ runner.temp }}/edits
+        run: |
+          mkdir -p "$OUT_DIR"
+          bench() { (cd "$1" && OUT="$OUT_DIR/$2.json" node scripts/perf/edit-bench.mjs --small --reps 6 --locality --scale 10000 > "$OUT_DIR/$2.log" 2>&1); }
+          for round in 1 2 3; do
+            if [ $((round % 2)) = 1 ]; then bench "$BEFORE_DIR" "before-$round"; bench . "after-$round"
+            else bench . "after-$round"; bench "$BEFORE_DIR" "before-$round"; fi
+          done
+
+      - name: Compare
+        env:
+          OUT_DIR: ${{ runner.temp }}/edits
+          BEFORE_SHA: ${{ steps.before.outputs.sha }}
+        run: |
+          list() { ls "$OUT_DIR"/$1-*.json | paste -sd, -; }
+          {
+            echo "## Edit speed: ${GITHUB_SHA:0:7} against ${BEFORE_SHA:0:7}"
+            echo
+            if [ "$BEFORE_SHA" = "$GITHUB_SHA" ]; then echo "No commit in the last 24 hours: both sides are one commit, so this run measures the machine's noise."; echo; fi
+            node scripts/perf/compare-edits.mjs --before "$(list before)" --after "$(list after)"
+          } > "$OUT_DIR/report.md"
+          cat "$OUT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the runs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edit-speed
+          path: ${{ runner.temp }}/edits
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Log the report on the perf-nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUT_DIR: ${{ runner.temp }}/edits
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="$(cat "$OUT_DIR/report.md")"$'\n\n'"Run: $RUN_URL"
+          gh label create perf-nightly --repo "$GITHUB_REPOSITORY" --color C5DEF5 \
+            --description "The nightly edit-speed log (one comment per run)" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label perf-nightly --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label perf-nightly \
+              --title "Nightly edit speed log" --body "$body"
+          fi
