@@ -4,8 +4,7 @@
  * to nothing: a stepped shaft's lower wall pushed in past the radius of
  * the step above it (DeepCAD 0047-00477826), a counterbore pulled out
  * past the radius of the hole below it (DeepCAD 0080-00801107). The push
- * keeps going, as a flat face's does past its first event (the owner's
- * choice of 2026-12-23): the faces beside the wall hold their planes, the
+ * keeps going, as a flat face's does past its first event: the faces beside the wall hold their planes, the
  * one that shrank to nothing goes away, and the ring the wall sweeps is
  * cut out of the solid or joined onto it. A rim held by a slanted face (a
  * countersink) has no such ring, and stays refused.

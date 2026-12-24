@@ -23,8 +23,7 @@
  * Where the push shrinks the circle (a boss pushed in, a hole pulled out)
  * past an edge beside it that shrinks to nothing (the floor of a
  * counterbore, the rim of a tube round a bore), the slide keeps going as
- * a flat face's does past its first event (the owner's choice of
- * 2026-12-23: neighboring faces hold their surfaces, a face that shrinks
+ * a flat face's does past its first event (neighboring faces hold their surfaces, a face that shrinks
  * to nothing goes away): what the wall sweeps is the ring between the
  * pushed radius and its own, between its rims, cut out of the solid or
  * joined onto it. That is the slide carried on only where both rims are
