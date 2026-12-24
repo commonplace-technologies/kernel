@@ -1,5 +1,5 @@
 /**
- * The model of Modeler's tool soak, seed 29 (2026-12-24), before its
+ * The model of a host modeler's tool soak, seed 29 (2026-12-24), before its
  * gesture 18: a twisted box with one end erased (an open sheet) whose
  * other end is divided by a line, the triangle `PUSHED` on the box's
  * leaning floor at one corner only.
