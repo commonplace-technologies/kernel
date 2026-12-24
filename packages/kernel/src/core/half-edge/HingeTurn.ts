@@ -385,10 +385,9 @@ function hingeTurnCheck(
         // the exact Boolean; a sheet's would lie on it, so it stops short.
         const limit = landsByBoolean(mesh, face, carver) ? back : back - STOP_SHORT;
         if (sweep > limit + TOLERANCES.tangentParallelism) {
-            return {
-                why: `a face of a solid turns up to ${Math.round((back * 180) / Math.PI)}° round that edge: further, it would turn back into the solid.`,
-                limit,
-            };
+            // The same sentence main returned in place, now with its limit.
+            const why = `a face of a solid turns up to ${Math.round((back * 180) / Math.PI)}° round that edge: further, it would turn back into the solid.`;
+            return { why, limit };
         }
     }
     return null;
