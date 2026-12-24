@@ -77,6 +77,8 @@ export interface SlideFrustum {
     readonly reach: number;
     readonly layers: readonly Layer[];
     readonly gone: readonly Plane[];
+    /** The outline narrows to a line (or a point) at `reach`: the solid ends there, and nothing of the face is left. */
+    readonly toLine?: true;
     /** The notches of the outline that close into holes on the way, each the frustums it runs through. */
     readonly notches: readonly SlideFrustum[];
     readonly tol: number;
@@ -89,11 +91,16 @@ export interface SlideFrustum {
  * notch that closes, a face with holes or a curved edge, a side that is not flat, a corner that does not
  * slide on a straight line, a corner the plan splits, or an outline that
  * runs through itself or shrinks to nothing.
+ *
+ * With `toLine`, the stack up to where the outline narrows to a line or a
+ * point within `distance` instead (`reach` is that distance), and `null`
+ * where it does not; pulled out on a solid with a curved face too, since
+ * it is fused on whole.
  * @internal
  */
-export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number): SlideFrustum | null {
+export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number, toLine = false): SlideFrustum | null {
     const curved = hasCurvedFace(mesh);
-    if (face.innerLoops.length > 0 || plan.splits.length > 0 || (curved && distance > 0)) return null;
+    if (face.innerLoops.length > 0 || plan.splits.length > 0 || (curved && distance > 0 && !toLine)) return null;
     const normal = flatFaceNormal(mesh, face)?.normalize();
     if (!normal) return null;
     const edges = mesh.getFaceHalfEdges(face, 'outer');
@@ -114,9 +121,10 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
     if (!notches || (curved && notches.length > 0)) return null;
     const base = { corners, rates, sides, normal, reach: distance, notches, tol };
     const passed = new Set<string>(), taken = new Set<string>();
-    const layers = frustumLayers(base, distance, passed, taken);
-    if (!layers) return null;
-    const frustum = { ...base, layers, gone: [] as Plane[] };
+    const end: { at?: number } = {};
+    const layers = frustumLayers(base, distance, passed, taken, toLine ? end : undefined);
+    if (!layers || (toLine && end.at === undefined)) return null;
+    const frustum = { ...base, layers, gone: [] as Plane[], ...(end.at === undefined ? {} : { reach: end.at, toLine: true as const }) };
     for (const f of [...beside, ...[...taken].map((id) => mesh.faces.get(id)!)]) {
         if (f === face || passed.has(f.id)) continue;
         const n = flatFaceNormal(mesh, f)?.normalize();
@@ -225,8 +233,9 @@ type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | '
  * outline runs through itself, shrinks below a triangle, or its two sides at
  * a corner left meet in no line across the face. The faces whose planes the
  * frustums leave for the ones beyond go in `passed`, the ones beyond in `taken`.
+ * With `end`, an outline that shrinks to nothing ends the stack there, and `end.at` says where.
  */
-function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken?: Set<string>): Layer[] | null {
+function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken?: Set<string>, end?: { at?: number }): Layer[] | null {
     let ring: Corner[] = w.corners.map((p, i) => ({ p: p.clone(), rate: w.rates[i].clone(), side: w.sides[i] }));
     const layers: Layer[] = [];
     let t = 0;
@@ -254,6 +263,12 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
         const settled = settle(at, w.normal, w.tol);
         if (!settled) return null;
         const last = layers[layers.length - 1];
+        if (settled === 'nothing') {
+            if (!end) return null;
+            end.at = t;
+            last.ridge = true;
+            return layers;
+        }
         if (settled.ridge) last.ridge = true;
         ring = settled.ring;
         if (!outlineKeepsItsTurn(w.corners, dropCoincident(ring.map((c) => c.p), w.tol), w.normal, w.tol)) return null;
@@ -296,15 +311,15 @@ function cornerRate(a: Plane, b: Plane, normal: Vector3): Vector3 | null {
 
 /**
  * The outline with each edge shrunk to nothing left out, and each run out
- * along a line and back (`ridge`: an arm that has narrowed to it); `null`
- * where less than a triangle is left, or a corner left cannot move on.
+ * along a line and back (`ridge`: an arm that has narrowed to it); `'nothing'`
+ * where less than a triangle is left, `null` where a corner left cannot move on.
  */
-function settle(at: readonly Corner[], normal: Vector3, tol: number): { ring: Corner[]; ridge: boolean } | null {
+function settle(at: readonly Corner[], normal: Vector3, tol: number): { ring: Corner[]; ridge: boolean } | 'nothing' | null {
     const ring = [...at];
     let ridge = false;
     for (let i = 0; i < ring.length;) {
         const n = ring.length;
-        if (n < 3) return null;
+        if (n < 3) return 'nothing';
         const [j, k] = [(i - 1 + n) % n, (i + 1) % n];
         const [u, v] = [ring[i].p.clone().sub(ring[j].p), ring[k].p.clone().sub(ring[i].p)];
         const [short, long] = u.length() <= v.length() ? [u, v] : [v, u];
@@ -322,7 +337,7 @@ function settle(at: readonly Corner[], normal: Vector3, tol: number): { ring: Co
         else if (!doublesBack(ring, m, tol)) return null;
         i = 0;
     }
-    return ring.length < 3 ? null : { ring, ridge };
+    return ring.length < 3 ? 'nothing' : { ring, ridge };
 }
 
 /** Whether the outline runs back along itself at corner `i`, or has no length there: `settle` takes that corner next. */
@@ -413,12 +428,12 @@ function surfaceArea(mesh: HalfEdgeMesh): number {
 
 /**
  * The solid of the frustums carried to signed distance `travel` (past
- * `reach`: a cutter that comes out past a far wall), on its own; `null`
- * where it is no solid that far.
+ * `reach`: a cutter that comes out past a far wall; one that narrows to a
+ * line ends there), on its own; `null` where it is no solid that far.
  * @internal
  */
 export function frustumSolid(f: SlideFrustum, travel: number): HalfEdgeMesh | null {
-    const layers = frustumLayers(f, travel);
+    const layers = f.toLine ? f.layers : frustumLayers(f, travel);
     if (!layers) return null;
     if (layers.some((l) => l.ridge)) return ridgedSolid(f, layers);
     const mesh = new Mesh();
