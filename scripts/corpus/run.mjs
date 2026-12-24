@@ -14,7 +14,8 @@
 // cores); each case is held to CORPUS_CASE_SECONDS (default 1800: a hosted runner takes up to twice as long as a desktop machine), and a
 // case past it has its process stopped and its steps count as `timeout`.
 // CORPUS_SHARD=<i>/<n> runs every n-th case of each suite from the i-th.
-// CORPUS_SEMI_SPACE_MB sets each worker's young-generation semispace (default 64).
+// CORPUS_SEMI_SPACE_MB sets each worker's young-generation semispace (default 64), and
+// CORPUS_HEAP_MB its heap (default 4096).
 //
 // A suite's record (test-models/corpus/<suite>/record.json) holds each
 // case's step outcomes on the last run that wrote it. The run fails when a
@@ -25,7 +26,8 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { availableParallelism, homedir } from 'node:os';
+import { availableParallelism, homedir, totalmem } from 'node:os';
+import { getHeapStatistics } from 'node:v8';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +37,12 @@ const SUITES = join(ROOT, 'test-models/corpus');
 const env = process.env;
 const cacheRoot = resolve(env.CORPUS_CACHE ?? join(homedir(), '.cache', 'kernel-corpus'));
 const jobs = Math.max(1, Number(env.CORPUS_JOBS) || availableParallelism());
+// Each worker's heap (CORPUS_HEAP_MB), set rather than left to Node. Node derives its default from
+// the machine, and two kinds of hosted runner with the same 16 GB gave different ones (December
+// 2026: 4,144 MB on Azure, 2,096 MB on AWS), so on AWS cases ran out of heap and ran again alone
+// at the end: an ABC shard took 107 minutes against about 70. 4 GB is what the Azure runners give,
+// and four workers of 4 GB fit their 16 GB.
+const heapMb = Number(env.CORPUS_HEAP_MB) || 4096;
 const caseMs = 1000 * (Number(env.CORPUS_CASE_SECONDS) || 1800);
 // A case the manifest marks `solo`, or whose process died under it, runs alone, after the rest, in its own process with this much heap.
 const soloHeapMb = Number(env.CORPUS_SOLO_HEAP_MB) || 8192;
@@ -115,7 +123,11 @@ async function runSuite(suite) {
             done(queue.length > 0 ? worker(nodeArgs) : undefined);
         });
     });
-    if (queue.length) await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, () => worker()));
+    if (queue.length) {
+        const mb = (b) => Math.round(b / 2 ** 20);
+        process.stderr.write(`${suite}: ${Math.min(jobs, queue.length)} workers of ${heapMb} MB heap; memory ${mb(totalmem())} MB (Node's default heap here ${mb(getHeapStatistics().heap_size_limit)} MB)\n`);
+        await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, () => worker([`--max-old-space-size=${heapMb}`])));
+    }
     // Each solo case alone: no other case shares the machine's memory with it.
     alone = true;
     for (const id of solo) {
