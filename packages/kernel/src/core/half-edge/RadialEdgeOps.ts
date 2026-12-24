@@ -1607,21 +1607,20 @@ export interface CoverComponent {
  * Rule 14's counts on the cover (ADR-110 D5), over the CLOSED components
  * only: each fan a vertex, each use an edge. Attached sheets (open
  * components joined to the rest through an edge with more than one use)
- * are carried, not counted (D7). `holes(f)` is a face's hole count.
+ * are carried, not counted (D7). So are loose lines, which are open too:
+ * a hole that one joins to the outline counts as a hole here, where the
+ * plain count takes the line and leaves out the hole.
  *
  * @internal
  */
-export function coverShellCounts(
-    mesh: HalfEdgeMesh,
-    holes: (f: Face) => number,
-): { V: number; E: number; F: number; H: number; C: number; G: number } {
+export function coverShellCounts(mesh: HalfEdgeMesh): { V: number; E: number; F: number; H: number; C: number; G: number } {
     const bound = mesh.loopWalkBound();
     let V = 0, E = 0, F = 0, H = 0, C = 0;
     for (const c of coverComponents(mesh)) {
         if (!c.closed || c.faces.length === 0) continue;
         C++;
         F += c.faces.length;
-        for (const f of c.faces) H += holes(f);
+        for (const f of c.faces) H += f.innerLoops.length;
         E += c.halves.length / 2;
         const inCycle = new Set<HalfEdge>();
         for (const h of c.halves) {

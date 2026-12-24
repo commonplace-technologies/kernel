@@ -87,6 +87,7 @@ import { tallyEngine } from './EngineTally';
 import { removeEnclosedFaces } from '../half-edge/EnclosedFace';
 import { newDrawSession, type DrawSession } from './DrawSession';
 import { coincidesWithEnd, crossingsOnSharedFace, resolveCoincidentEndpoints } from '../half-edge/CoincidentVertices';
+import { fillDividedOpenings } from '../half-edge/DividedOpening';
 import { closeSheetOnSharedEdges, resolveCoincidentEdgeEndpoints, type SheetOnSharedEdge, type SheetOptions } from '../half-edge/SheetOnSharedEdge';
 import { collectVertexRing } from '../half-edge/VertexRing';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
@@ -156,7 +157,9 @@ export function sketchDrawSegment(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): H
 export function sketchDrawSegmentReport(
     mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, opts: SheetOptions = {},
 ): { drawn: HalfEdge[]; sheet: SheetOnSharedEdge | null } {
-    return closingSheet(mesh, drawSegmentRouted(mesh, v1, v2), opts);
+    const out = closingSheet(mesh, drawSegmentRouted(mesh, v1, v2), opts);
+    fillDividedOpenings(mesh, out.drawn, opts);
+    return out;
 }
 
 function drawSegmentRouted(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge[] {

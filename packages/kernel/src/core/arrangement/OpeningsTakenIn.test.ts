@@ -178,22 +178,23 @@ describe('a line across an opening takes the arrangement route', () => {
         it(`across the mouth and two lines from it to the outline: the same faces in every order (${frame.name})`, () => {
             const first = drawn([1, 2, 0]);
             const faces = facesOf(first.mesh);
-            expect(faces).toHaveLength(11); // the two joins divide the face
+            // The two joins divide the face, and the opening between the two
+            // parts fills on both sides of the line across it.
+            expect(faces).toHaveLength(13);
             for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 0, 1], [2, 1, 0]]) {
                 expect(facesOf(drawn(order).mesh), order.join()).toEqual(faces);
             }
         });
 
-        it(`across the mouth, then a line from each end of it to the outline: the face divides (${frame.name})`, () => {
+        it(`across the mouth, then a line from each end of it to the outline: the face divides and the opening fills (${frame.name})`, () => {
             for (const order of [[0, 1, 3], [0, 3, 1], [1, 0, 3], [3, 0, 1]]) {
                 const { mesh, line } = drawn(order);
-                expect(mesh.faces.size, order.join()).toBe(11);
-                expect(line(0).face, order.join()).toBe(line(0).twin!.face);
-                for (const k of [1, 3]) expect(line(k).face, order.join()).not.toBe(line(k).twin!.face);
+                expect(mesh.faces.size, order.join()).toBe(13);
+                for (const k of [0, 1, 3]) expect(line(k).face, order.join()).not.toBe(line(k).twin!.face);
             }
         });
 
-        it(`any of those lines erased leaves what the others draw (${frame.name})`, () => {
+        it(`any of those lines erased merges the faces beside it and leaves the rest (${frame.name})`, () => {
             for (const gone of [0, 1, 2]) {
                 const { mesh, line } = drawn([0, 1, 2]);
                 const events: string[] = [];
@@ -202,7 +203,9 @@ describe('a line across an opening takes the arrangement route', () => {
                 setEngineTally(null);
                 expect(events, `line ${gone}`).toContain('erase:routed');
                 expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
-                expect(facesOf(mesh), `line ${gone}`).toEqual(facesOf(drawn([0, 1, 2].filter((k) => k !== gone)).mesh));
+                // One face fewer: the two parts of the opening are one, or
+                // the two parts of the face round it.
+                expect(mesh.faces.size, `line ${gone}`).toBe(12);
             }
         });
 

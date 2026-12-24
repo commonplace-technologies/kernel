@@ -609,11 +609,11 @@ function planMixedRing(
         if (to >= 0) {
             const g = (to - 1 + iRing.length) % iRing.length;
             if (gap !== null && gap !== g) {
-                // A loose line in the opening the walls close under (an L's
-                // notch) lies in their corner and does not open it.
+                // A line in the opening the walls close under (an L's notch),
+                // loose or across it, lies in their corner and does not open it.
                 for (let k = gap; k !== g; k = (k + 1) % iRing.length) {
                     const h = oldHalf(iRing[(k + 1) % iRing.length]);
-                    if (faced[k] || !h || !isDetachedWire(h)) return null;
+                    if (faced[k] || !h || !(isDetachedWire(h) || onOneFace(h))) return null;
                 }
             } else {
                 gap = g;

@@ -59,7 +59,7 @@ import { cleanupOrphanVertex, detachFreed, detachFreeWires, faceLoopHalves, face
 import { deletePair, demoteFaceToWires, unthreadWirePair } from '../half-edge/WireSurgery';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { tryArrangementErase } from '../arrangement/ArrangementFaceSync';
-import { facesShareClusterPlane } from '../arrangement/PlanarClusters';
+import { collectCluster, facesShareClusterPlane } from '../arrangement/PlanarClusters';
 import { planeTolerance } from '../arrangement/ArrangementSync';
 import { bridgedHoleLoops, unbridgeLoops } from '../half-edge/HoleBridge';
 import { flatFaceNormal, rebuildFaceRegion } from '../half-edge/FaceRegion';
@@ -127,8 +127,10 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
         }
         // A selection that mixes the two: the merges first, each through
         // the arrangement, then the rest, which merges nothing. Removing
-        // them together from the plane gives the same faces.
-        const parts = splitByMerge(mesh, ids);
+        // them together from the plane gives the same faces. So does one
+        // whose merges are in more than one sheet (a line across the panes
+        // of a divided opening and on across the face round it).
+        const parts = splitByMerge(mesh, ids) ?? splitBySheet(mesh, ids);
         if (parts) {
             // The per-op postcondition runs once the whole set is erased,
             // as `eraseEdgeByEdge` runs it: the merges alone can leave a
@@ -139,8 +141,8 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
             let merged: EraseEdgesResult;
             let rest: EraseEdgesResult;
             try {
-                merged = eraseEdgeSet(mesh, parts.merge, keepUnhealed);
-                rest = eraseEdgeSet(mesh, new Set([...parts.kill].filter((id) => mesh.halfEdges.has(id))), keepUnhealed);
+                merged = eraseEdgeSet(mesh, parts.first, keepUnhealed);
+                rest = eraseEdgeSet(mesh, new Set([...parts.rest].filter((id) => mesh.halfEdges.has(id))), keepUnhealed);
             } finally {
                 HalfEdgeMesh.debugEdgeConstructionValidator = hook;
             }
@@ -197,13 +199,16 @@ function wireEndsInsideEdge(mesh: HalfEdgeMesh): boolean {
     });
 }
 
+/** An erase taken in two: `first`, then what is left of `rest`. */
+interface EraseParts { first: Set<string>; rest: Set<string> }
+
 /**
  * `ids` split into the edges that need a merge (two faces on one plane,
  * or one face on both sides) and those that merge nothing (an edge with
  * more than two uses among them: every face on it goes), when it holds
  * both; `null` otherwise.
  */
-function splitByMerge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): { merge: Set<string>; kill: Set<string> } | null {
+function splitByMerge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): EraseParts | null {
     const merge = new Set<string>();
     const kill = new Set<string>();
     for (const id of ids) {
@@ -212,7 +217,25 @@ function splitByMerge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): { merge: Se
         const a = he.face, b = he.twin?.face;
         (a && b && !edgeStoresRadialRing(he) && (a === b || facesAreCoplanarFlat(mesh, a, b)) ? merge : kill).add(id);
     }
-    return merge.size > 0 && kill.size > 0 ? { merge, kill } : null;
+    return merge.size > 0 && kill.size > 0 ? { first: merge, rest: kill } : null;
+}
+
+/**
+ * `ids` split into the edges of one sheet of flat faces, joined by edges
+ * with two uses, and the rest, when it holds both; `null` otherwise.
+ */
+function splitBySheet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): EraseParts | null {
+    const faceOf = (id: string) => mesh.halfEdges.get(id)?.face ?? null;
+    const seed = [...ids].map(faceOf).find((f) => f !== null);
+    const sheet = seed && collectCluster(mesh, seed, planeTolerance(mesh, []));
+    if (!sheet) return null;
+    const first = new Set<string>();
+    const rest = new Set<string>();
+    for (const id of ids) {
+        const f = faceOf(id);
+        (f && sheet.faceIds.has(f.id) ? first : rest).add(id);
+    }
+    return first.size > 0 && rest.size > 0 ? { first, rest } : null;
 }
 
 /**
