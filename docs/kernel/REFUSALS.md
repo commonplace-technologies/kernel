@@ -18,7 +18,6 @@ interface VerbError<C extends string> {
     message: string;   // a sentence to show the user
     kind: RefusalKind; // which part of the call the reason lies in
     violations?: readonly string[]; // postcondition-refused: the validator rules broken
-    limit?: number;    // too-far: the furthest the call can go, signed as its amount
     stops?: readonly number[]; // too-far: every amount the call can stop at, nearest first
     cause?: string;    // threw, non-manifold: the internal tag or text, for bug reports
 }
@@ -127,12 +126,11 @@ of a particular amount, run the verb.
 
 A push that would break out through the back of the part, or of a thin
 part of it (a flange, a plate, the floor under a drawn square), is refused
-`too-far` with `limit` set to the push that lands on that back. A call with
-exactly `limit` builds: it removes the flange or cuts the hole through.
-`stops` lists every back the push can land on, nearest first: `limit`, and
-on a stepped part each deeper back too. A push of any stop builds; one
-between two stops is refused. A host stops a drag at each stop, and a typed
-number at the nearest stop short of it.
+`too-far` with `stops`: every back the push can land on, nearest first (on
+a stepped part, each back). A push of exactly a stop builds: it removes the
+flange or cuts the hole through. One between two stops, or past the last, is
+refused. A host stops a drag at each stop, and a typed number at the nearest
+stop short of it.
 
 | | `canRun` | the verb |
 |---|---|---|

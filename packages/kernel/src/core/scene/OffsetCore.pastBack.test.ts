@@ -171,10 +171,9 @@ describe('Offset (push) — past the back of a thin part', () => {
         for (const [what, make, depth, back] of cases) {
             const past = await make();
             const r = await pushFaceVerb(past.ctx, { faceId: past.id, distance: -depth });
-            expect([what, r.error?.code, r.error?.limit]).toEqual([what, 'too-far', expect.closeTo(-back, 9)]);
-            expect([what, r.error?.stops?.[0]]).toEqual([what, r.error?.limit]);
+            expect([what, r.error?.code, r.error?.stops?.[0]]).toEqual([what, 'too-far', expect.closeTo(-back, 9)]);
             const at = await make();
-            expect([what, (await pushIn(at.ctx, at.id, -(r.error?.limit ?? 0))).code]).toEqual([what, 'ok']);
+            expect([what, (await pushIn(at.ctx, at.id, -(r.error?.stops?.[0] ?? 0))).code]).toEqual([what, 'ok']);
         }
     }, 120_000);
 
@@ -192,7 +191,6 @@ describe('Offset (push) — past the back of a thin part', () => {
         const past = await stepped();
         const r = await pushFaceVerb(past.ctx, { faceId: past.square, distance: -1.5 });
         expect(r.error?.code).toBe('too-far');
-        expect(r.error?.limit).toBeCloseTo(-0.4, 9);
         expect(r.error?.stops?.map((d) => Math.round(d * 1e9) / 1e9)).toEqual([-0.4, -1]);
         const between = await stepped();
         expect(await pushIn(between.ctx, between.square, 0.7)).toEqual({ code: 'too-far', unchanged: true });
