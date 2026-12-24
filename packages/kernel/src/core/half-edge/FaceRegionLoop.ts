@@ -1,10 +1,13 @@
 /**
  * Loops of a face region (`FaceRegion.ts`) read as polylines: their
- * points as drawn, their vector area, and whether a cycle runs round a
- * closed band.
+ * points as drawn, their vector area, whether they lie in one plane, and
+ * whether a cycle runs round a closed band.
  * @internal
  */
 import { Vector3 } from '../math/linear';
+import { pointOnArc } from '../math/ArcMath';
+import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
+import { getPlanarityRel } from './useExactTopology';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { tessellateHalfEdge, sampleHalfEdgeUniform } from './EdgeTessellation';
 import { deviationOf } from './RenderDeviation';
@@ -89,4 +92,35 @@ export function signedLoopArea(mesh: HalfEdgeMesh, face: Face, normal: Vector3):
     const whole = new Map<HalfEdge, number>();
     for (const root of [face.outerLoop, ...face.innerLoops]) if (root && root.next === root) whole.set(root, area([root]));
     return (loop) => (loop.length === 1 ? whole.get(loop[0]) : undefined) ?? area(loop);
+}
+
+/**
+ * Whether `w` is an arc whose middle is off the plane of the flat face
+ * `face` (its normal from `normalOf`): no part of the face, wherever its
+ * ends are.
+ * @internal
+ */
+export function arcLeavesPlane(w: HalfEdge, face: Face, normalOf: () => Vector3 | null): boolean {
+    if (w.curve.type !== 'arc' || !face.outerLoop) return false;
+    const n = normalOf();
+    if (!n) return false;
+    const origin = face.outerLoop.vertex.position;
+    const band = planarityBand(Math.max(2 * w.curve.radius, scaleFor([origin, w.vertex.position])), getPlanarityRel());
+    return Math.abs(pointOnArc(w.curve, 0.5).sub(origin).dot(n)) > band;
+}
+
+/**
+ * Whether a loop, as drawn, lies in one plane (the scale-relative planarity band).
+ * @internal
+ */
+export function outlineIsFlat(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
+    const pts = densifiedLoop(mesh, loop);
+    if (pts.length < 3) return true;
+    const n = vectorArea2(pts);
+    if (!(n.lengthSq() > 0)) return true;
+    n.normalize();
+    const o = pts[0];
+    const band = planarityBand(scaleFor(pts), getPlanarityRel());
+    for (const p of pts) if (Math.abs(p.clone().sub(o).dot(n)) > band) return false;
+    return true;
 }

@@ -39,7 +39,6 @@
  *
  * @module
  */
-import { arcLeavesPlane, outlineIsFlat } from './FlatFace';
 import { tallyEngine } from '../arrangement/EngineTally';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
@@ -49,7 +48,7 @@ import {
     isDetachedWire,
     threadedSuccessor,
 } from './VertexRing';
-import { densifiedLoop, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
+import { arcLeavesPlane, densifiedLoop, outlineIsFlat, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
 import { holeSample, mayHoldHole } from './FaceRegionHoles';
 import { wireInWedge } from './WedgeSide';
 import { threadCornerOfFace } from './PartedCorner';

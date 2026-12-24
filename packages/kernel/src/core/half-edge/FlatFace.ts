@@ -10,11 +10,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import { pointOnArc } from '../math/ArcMath';
-import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
-import { getPlanarityRel } from './useExactTopology';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { densifiedLoop, vectorArea2 } from './FaceRegionLoop';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -115,33 +111,3 @@ export function loopTrace(mesh: HalfEdgeMesh, edges: readonly HalfEdge[]): Vecto
     return out;
 }
 
-/**
- * Whether `w` is an arc whose middle is off the plane of the flat face
- * `face` (its normal from `normalOf`): no part of the face, wherever its
- * ends are.
- * @internal
- */
-export function arcLeavesPlane(w: HalfEdge, face: Face, normalOf: () => Vector3 | null): boolean {
-    if (w.curve.type !== 'arc' || !face.outerLoop) return false;
-    const n = normalOf();
-    if (!n) return false;
-    const origin = face.outerLoop.vertex.position;
-    const band = planarityBand(Math.max(2 * w.curve.radius, scaleFor([origin, w.vertex.position])), getPlanarityRel());
-    return Math.abs(pointOnArc(w.curve, 0.5).sub(origin).dot(n)) > band;
-}
-
-/**
- * Whether a loop, as drawn, lies in one plane (the scale-relative planarity band).
- * @internal
- */
-export function outlineIsFlat(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
-    const pts = densifiedLoop(mesh, loop);
-    if (pts.length < 3) return true;
-    const n = vectorArea2(pts);
-    if (!(n.lengthSq() > 0)) return true;
-    n.normalize();
-    const o = pts[0];
-    const band = planarityBand(scaleFor(pts), getPlanarityRel());
-    for (const p of pts) if (Math.abs(p.clone().sub(o).dot(n)) > band) return false;
-    return true;
-}
