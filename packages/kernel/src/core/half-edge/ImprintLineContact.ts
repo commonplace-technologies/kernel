@@ -174,7 +174,13 @@ function facesTangentAt(a: HalfEdgeMesh, facesA: readonly Face[], b: HalfEdgeMes
  * seams with no partner, read in one order as a touch at a point and in
  * the other as a refusal, while other frames read no touch at all. The
  * touch is kept and not shared (decided 2026-12-19): each contact's other
- * side is the face the edge lies in. Returns `[]` where any seam is no
+ * side is the face the edge lies in. Likewise a wire of that operand
+ * with a loose end, lying inside one of its faces where a face of the
+ * other is tangent to it: an edge of the other's laid along the touch,
+ * which the cuts then took out of the other (a closed band's seam, gone
+ * once the band was cut open: a cylinder's wall touching a wedge's flat
+ * side along the seam's ruling, fuzz hunt fb9ff3ce53). Its sides are the
+ * two faces, and the wire is taken out. Returns `[]` where any seam is no
  * such touch.
  * @internal
  */
@@ -183,13 +189,21 @@ export function edgeLineContacts(
 ): LineContact[] {
     if ((lonelyA.length > 0) === (lonelyB.length > 0)) return [];
     const [own, lonely, other] = lonelyA.length > 0 ? [a, lonelyA, b] : [b, lonelyB, a];
-    const out: LineContact[] = [];
+    const out: LineContact[] = [], stubs: HalfEdge[] = [];
     for (const h of lonely) {
+        if (hasLooseEnd(h)) {
+            const mine = faceUnder(own, h, tol), theirs = faceUnder(other, h, tol);
+            if (!mine || !theirs || !sampleHalfEdgeUniform(h, 4, own).slice(1, -1).every((p) => facesTangentAt(other, [theirs], own, mine, p))) return [];
+            out.push(own === a ? { a: { face: mine }, b: { face: theirs } } : { a: { face: theirs }, b: { face: mine } });
+            stubs.push(h);
+            continue;
+        }
         if (isDetachedWire(h) || !h.face || !h.twin?.face) return [];
         const face = faceUnder(other, h, tol);
         if (!face || !sampleHalfEdgeUniform(h, 4, own).slice(1, -1).every((p) => facesTangentAt(own, [h.face!, h.twin!.face!], other, face, p))) return [];
         out.push(own === a ? { a: { edge: h }, b: { face } } : { a: { face }, b: { edge: h } });
     }
+    removeWires(own, stubs);
     return out;
 }
 
