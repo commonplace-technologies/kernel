@@ -29,6 +29,7 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire, threadedSuccessor, writeFanOrder } from '../half-edge/VertexRing';
+import { collectVertexFans, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { curveTo2D } from './CurveFrame';
@@ -144,12 +145,13 @@ export function separateFeetAtCorners(
         const out = loop[(i + 1) % loop.length];
         const v = into.vertex;
         if (out.twin!.vertex !== v) continue;
-        let ring: HalfEdge[];
+        let fans: HalfEdge[][];
         try {
-            ring = collectVertexRing(v, bound, 'separateFeetAtCorners');
+            fans = collectVertexFans(v, bound, 'separateFeetAtCorners');
         } catch {
             continue;
         }
+        const ring = fans.find((fan) => fan.includes(into.twin!)) ?? [];
         const a = ring.indexOf(into.twin!);
         const b = ring.indexOf(out);
         if (a < 0 || b < 0 || (a + 1) % ring.length === b) continue;
@@ -164,6 +166,11 @@ export function separateFeetAtCorners(
             const n = threadedSuccessor(x);
             return x.twin!.face !== null && n !== null && feet.has(n) !== feet.has(x);
         })) continue;
+        // (The corner's other fans share edges with this one: a sheet on an
+        // edge between two faces of the plane. Each use of an edge ends at
+        // one vertex, so they go with the plane's edges, never with a foot.)
+        const others = fans.filter((fan) => fan !== ring).flat();
+        if ([...feet].some((x) => halfEdgesOfEdge(x).some((y) => !feet.has(y.twin!.vertex === v ? y : y.twin!)))) continue;
         // (The plane's edges move to the new vertex: the face standing on
         // the foot keeps its corner, so a commit's imprint, which reads the
         // faces at new vertices, does not take it for something drawn.)
@@ -172,13 +179,13 @@ export function separateFeetAtCorners(
         const was = v.halfEdge;
         const w = mesh.addVertex(v.position);
         if (v.tol !== undefined) w.tol = v.tol;
-        for (const x of moved) retargetEnd(x.twin!, w);
+        for (const x of [...moved, ...others]) retargetEnd(x.twin!, w);
         writeRing(feetHere);
         writeRing(moved);
         if (was && !feet.has(was)) setOutgoing(v, feetHere[0]);
         setOutgoing(w, moved[0]);
         undo.push(() => {
-            for (const x of moved) retargetEnd(x.twin!, v);
+            for (const x of [...moved, ...others]) retargetEnd(x.twin!, v);
             writeRing(ring);
             setOutgoing(v, was);
             setOutgoing(w, null);
