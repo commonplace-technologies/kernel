@@ -140,6 +140,9 @@ jobs:
           # Each bucket's case in the log, one line each: a session that cannot
           # fetch artifacts can still replay a find from the job log.
           node -e 'for (const b of require("./triage/buckets.json").buckets) console.log("hunt-case", b.id, JSON.stringify({ target: (b.shrunk ?? b.smallest).target, case: (b.shrunk ?? b.smallest).case }))'
+          # Every failing case by bucket, target, seed and index, so a rerun on
+          # the same seed can tell new finds from cases the other run never drew.
+          node -e 'const fs = require("fs"), path = require("path"); for (const d of fs.readdirSync("shards")) for (const f of fs.readdirSync(path.join("shards", d))) if (/^shard-\d+\.json$/.test(f)) for (const x of JSON.parse(fs.readFileSync(path.join("shards", d, f), "utf8")).finds ?? []) console.log("hunt-find", x.bucket, x.target, x.seed, x.index)'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
