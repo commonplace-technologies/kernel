@@ -40,7 +40,7 @@ import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
 
 /**
- * Each loop a legacy draw closed, filled from the arrangement of a plane
+ * Each loop a plain line closed, filled from the arrangement of a plane
  * through the drawn piece: the plane of wires or faces its ends share
  * ({@link wirePlaneCandidates}), or the ground. A piece whose sides both
  * have a face, or a loop no plane takes, is left as it is.

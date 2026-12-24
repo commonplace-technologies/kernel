@@ -124,7 +124,7 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
  */
 export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
-    'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 18, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
+    'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 19, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
     'packages/kernel/src/core/arrangement/LoopFill.ts': 22,
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 10,
@@ -136,7 +136,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // `placeAcrossOpenings`' nothing-to-place and `carriesLoops`' test (not routed).
     'packages/kernel/src/core/arrangement/OpeningsTakenIn.ts': 3,
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
-    'packages/kernel/src/core/arrangement/ClusterSync.ts': 28,
+    'packages/kernel/src/core/arrangement/ClusterSync.ts': 29,
     // `facesShareClusterPlane`'s three (an erase heal's plane test, a pure predicate, not routed).
     'packages/kernel/src/core/arrangement/PlanarClusters.ts': 33,
     'packages/kernel/src/core/arrangement/Arrangement2D.ts': 15,
@@ -181,7 +181,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'A3', predicate: 'if (v1 === v2) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'A3', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (closing.length > 2) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (chordOfFlatFace(mesh, v1, v2)) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: "if (voidForeignCells !== 'besideLids' && chordOfFlatFace(mesh, v1, v2)) return null;", occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'C10', predicate: 'if (offPlane === \'curved\') return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'tryWirePlaneDraw', code: 'B5', predicate: 'return null;', occurrence: 1 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts', fn: 'drawRank', code: 'C10', predicate: 'if (!ctx) return null;', occurrence: 0 },
@@ -269,7 +269,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'B5', predicate: 'if (Math.abs(planeDistance(cluster.frame, v1.position)) > planeTol) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'B5', predicate: 'if (Math.abs(planeDistance(cluster.frame, v2.position)) > planeTol) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'PROP', predicate: 'if (!ctx) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'D2', predicate: 'if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), ends: [v1, v2], box: boxAround([v1.position, v2.position], 0) })) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'D2', predicate: 'if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), ends: [v1, v2], onOneFace, box: boxAround([v1.position, v2.position], 0) })) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'D3', predicate: 'if (ctx.arr.hasUnweldedNearCoincidence(a, b, activeWeldTolerance())) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'E11', predicate: 'if (!result) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryClusterErase', code: 'A4', predicate: 'if (planeTol <= 0) return null;', occurrence: 0 },

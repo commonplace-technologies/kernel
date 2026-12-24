@@ -20,7 +20,7 @@ import { markPresence, type PresenceMark } from '../half-edge/PresenceMark';
 import type { Vector3 } from '../math/linear';
 import { SnapshotCommand } from '../commands/MeshCommands';
 import { operandExtentOf, toleranceContext } from '../ToleranceContext';
-import { LegacyDrawRejection, sketchDrawSegment, sketchDrawSegmentReport } from '../arrangement/ArrangementFaceSync';
+import { DrawRejection, sketchDrawSegment, sketchDrawSegmentReport } from '../arrangement/ArrangementFaceSync';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import {
     drawSheetFromTemplate,
@@ -77,7 +77,7 @@ export function drawRectangleAsSheet(mesh: HalfEdgeMesh, rect: RectangleCorners)
         // The trial is a probe on a copy: a side the legacy cutter refuses
         // there means the rectangle is not one sheet on the edge, and it is
         // drawn as before (fuzz hunt, revolve beside a box).
-        if (e instanceof LegacyDrawRejection) return null;
+        if (e instanceof DrawRejection) return null;
         throw e;
     }
     if (!sheet || !trial.faces.has(sheet.face.id) || trial.faces.size !== mesh.faces.size + 1) return null;

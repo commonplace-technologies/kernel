@@ -20,6 +20,8 @@ import type { Pt } from './predicates';
 import type { ArcCurve, BezierCurve, EdgeCurve } from '../half-edge/EdgeCurve';
 import { intersectGeoms, projectToCurve, type Curve2D } from './Curve2D';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
+import { isDetachedWire } from '../half-edge/VertexRing';
+import { facesAroundBoth } from '../half-edge/CoincidentVertices';
 import { collectCluster, findSeedFace, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { refuse } from './ArrangementRejection';
 import { dartKey } from './DartCycle';
@@ -201,7 +203,8 @@ export function tryClusterDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Half
         const tol = Math.max(ctx.planeTol, ctx.arr.weldTolerance());
         const pa = projectToPlane(cluster.frame, v1.position);
         const pb = projectToPlane(cluster.frame, v2.position);
-        if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), ends: [v1, v2], box: boxAround([v1.position, v2.position], 0) })) return null;
+        const onOneFace = [...facesAroundBoth(mesh, v1, v2)].some((f) => cluster.faceIds.has(f.id));
+        if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), ends: [v1, v2], onOneFace, box: boxAround([v1.position, v2.position], 0) })) return null;
     }
 
     const a = projectToPlane(cluster.frame, v1.position);
@@ -516,7 +519,9 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
     /** The edge `p q` of the plane meets the line at one drawn end only. */
     const meetsAtEnd = (p: Pt, q: Pt, he: HalfEdge) => {
         const met = ends.filter((e) => ptSegDistSq2D(e.at, p, q) <= tol * tol);
-        if (met.length !== 1 || !met[0].mapped || he.vertex === met[0].v || he.twin!.vertex === met[0].v) return false;
+        if (met.length !== 1 || !met[0].mapped) return false;
+        // At the cluster's own vertex only a loose line, lying outside it.
+        if ((he.vertex === met[0].v || he.twin!.vertex === met[0].v) && !isDetachedWire(he)) return false;
         return [p, q].every((x) => !probe.near(x) || ptNear2(x, met[0].at, tol));
     };
     for (const he of edges) {
@@ -525,6 +530,11 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
         for (const x of halves) seen.add(x.id);
         if (halves.some((x) => ctx.heToFrag.has(x.id))) continue; // ingested cluster edge
         if (!he.twin) return true; // half-open edge: corrupt input — never route
+        // The boundary of a face off the cluster, where the line's ends share
+        // a face of the cluster: the line passes over it (another shell lying
+        // against this one) and does not cut it, as `crossingsOnSharedFace`
+        // has it.
+        if (probe.onOneFace && halves.some((x) => x.face) && !(ctx.vertexToVid.has(he.vertex.id) && ctx.vertexToVid.has(he.twin.vertex.id))) continue;
         const p = he.twin.vertex.position;
         const q = he.vertex.position;
         const dp = planeDistance(frame, p);
@@ -570,6 +580,8 @@ interface StrayProbe {
     segNear(p: Pt, q: Pt): boolean;
     /** The drawn ends, when a line is drawn. */
     ends?: readonly [Vertex, Vertex];
+    /** The drawn ends share a face of the cluster. */
+    onOneFace?: boolean;
     /** A world box holding the drawn geometry, when known: the edges read are those near it. */
     box?: { min: Vector3; max: Vector3 };
 }

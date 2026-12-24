@@ -53,9 +53,14 @@ for (const body of read.bodies) {
   a flat face). There a point can move farther. By default the tolerance is
   a millionth of the mesh's size, and never less than the rounding of the
   file's own 32-bit numbers, which is how closely a CAD program's STL
-  export holds its surfaces. A scanned or smoothed mesh needs a wider
-  `tolerance`, in the file's unit. `report.moved` says how far the farthest
-  corner moved: compare it with the tolerance.
+  export holds its surfaces. An ASCII file that prints its numbers to six
+  or seven digits (OpenSCAD prints six) holds them only that closely, and
+  is fitted to the rounding of its last digit; where a piece does not fit
+  at that, it is fitted again at the 32-bit rounding, and that reading is
+  kept unless it leaves more pieces as triangles. `report.bodies` gives
+  the tolerance each body was fitted to. A scanned or smoothed mesh needs
+  a wider `tolerance`, in the file's unit. `report.moved` says how far the
+  farthest corner moved: compare it with the tolerance.
 - Spheres and tori are read exactly, but they are not paper surfaces: a
   paper surface bends one way only, and these curve two ways. Planes,
   cylinders and cones are paper surfaces.

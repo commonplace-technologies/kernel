@@ -72,4 +72,36 @@ describe.each(Object.entries(RADIAL_FRAMES))('a line from a point two shells sha
         expect([...low].every((id) => mesh.getFaceVertices(mesh.faces.get(id)!).length === 4)).toBe(true);
         expect(validateMesh(mesh, undefined, RULES)).toEqual([]);
     });
+
+    // Another box lies against the wall drawn on, in the wall's plane: the
+    // line passes over its edges and does not cut them.
+    it.each([
+        ['over a box lying against the wall', [0, 0], [2, 1]],
+        ['over two corners of it', [0, 0], [2, 2]],
+        ['along an edge of it, past both ends', [0, 0.5], [2, 0.5]],
+    ] as const)('%s', (_case, a, b) => {
+        const mesh = new HalfEdgeMesh();
+        const wall = addBox(mesh, f, 0, 0, 2, 2);
+        const against = new Set<string>();
+        addOrientedCuboidShell(mesh, [at(f, 0.5, -1, 0.5), at(f, 1.5, -1, 0.5), at(f, 1.5, 0, 0.5), at(f, 0.5, 0, 0.5)], f.s);
+        for (const id of mesh.faces.keys()) if (!wall.has(id)) against.add(id);
+        drawRouted(mesh, resolveDrawVertex(mesh, at(f, a[0], 0, a[1])), resolveDrawVertex(mesh, at(f, b[0], 0, b[1])));
+        expect(mesh.faces.size).toBe(13);
+        expect([...against].every((id) => mesh.faces.has(id) && mesh.getFaceVertices(mesh.faces.get(id)!).length === 4)).toBe(true);
+        expect(validateMesh(mesh, undefined, RULES)).toEqual([]);
+    });
+
+    it('along the whole edge of a box standing on the face, between the face\'s own points', () => {
+        const mesh = new HalfEdgeMesh();
+        const own = [0, 1].map((y) => {
+            if (y === 0) addBox(mesh, f, 0, 0, 2, 1);
+            const side = mesh.findHalfEdge(mesh.findVertexAt(at(f, 0, y, 1))!, mesh.findVertexAt(at(f, 2, y, 1))!)!;
+            return mesh.splitEdge(side, at(f, 1, y, 1));
+        });
+        const upper = addBox(mesh, f, 0, 1, 1, 1);
+        drawRouted(mesh, own[0], own[1]);
+        expect(mesh.faces.size).toBe(13);
+        expect([...upper].every((id) => mesh.getFaceVertices(mesh.faces.get(id)!).length === 4)).toBe(true);
+        expect(validateMesh(mesh, undefined, RULES)).toEqual([]);
+    });
 });

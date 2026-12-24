@@ -8,11 +8,11 @@
 export interface DrawSession {
     /** Inside `routeAfterReorienting`: no second reorientation. */
     reorienting: boolean;
-    /** Straight draws handed to the legacy cutter, counted for `crossingSplitRoutes` and `routeAfterReorienting`. */
-    legacyDraws: number;
+    /** Straight draws no route took (`drawPlainLine`), counted for `crossingSplitRoutes` and `routeAfterReorienting`. */
+    plainDraws: number;
 }
 
 /** @internal */
 export function newDrawSession(): DrawSession {
-    return { reorienting: false, legacyDraws: 0 };
+    return { reorienting: false, plainDraws: 0 };
 }

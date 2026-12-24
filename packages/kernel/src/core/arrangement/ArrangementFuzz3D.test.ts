@@ -74,7 +74,7 @@ import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { loadKernel } from '../kernelLoad';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
 import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
-import { sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 
 // Deterministic entity ids (the Phase-0 finding: the kernel cascade is
 // uuid-order-sensitive; pinned ids make every replay of a script identical).
@@ -554,7 +554,7 @@ function runScript(script: Script3D, mode: 'legacy' | 'synced'): RunResult {
     const mesh = new HalfEdgeMesh();
     if (mode === 'synced') enableEdgeConstructionValidation();
     const spy =
-        mode === 'synced' ? vi.spyOn(legacyRoute, 'draw') : null;
+        mode === 'synced' ? vi.spyOn(plainRoute, 'draw') : null;
     let lastRouted: boolean | null = null;
 
     const noteChi = (label: string, delta: number, lo: number, hi: number, routed: boolean | null) => {

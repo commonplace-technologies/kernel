@@ -140,6 +140,18 @@ export function coincidesWithEnd(v: Vertex, a: Vertex, b: Vertex): boolean {
 }
 
 /**
+ * The faces around both `v1` and `v2`.
+ * @internal
+ */
+export function facesAroundBoth(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Set<Face> {
+    const shared = new Set<Face>();
+    const around1 = facesAround(mesh, v1);
+    if (around1.size === 0) return shared;
+    for (const f of facesAround(mesh, v2)) if (around1.has(f)) shared.add(f);
+    return shared;
+}
+
+/**
  * The crossings a line from `v1` to `v2` is chained through, when the two
  * ends share a face: those on that face's boundary (and wires with no
  * face). A crossing with ANOTHER shell's edge (a box standing on, or
@@ -153,10 +165,7 @@ export function coincidesWithEnd(v: Vertex, a: Vertex, b: Vertex): boolean {
  * @internal
  */
 export function crossingsOnSharedFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, crossings: Vertex[]): Vertex[] {
-    const around1 = facesAround(mesh, v1);
-    if (around1.size === 0) return crossings;
-    const shared = new Set<Face>();
-    for (const f of facesAround(mesh, v2)) if (around1.has(f)) shared.add(f);
+    const shared = facesAroundBoth(mesh, v1, v2);
     if (shared.size === 0) return crossings;
     return crossings.filter((x) => {
         const faces = facesAround(mesh, x);

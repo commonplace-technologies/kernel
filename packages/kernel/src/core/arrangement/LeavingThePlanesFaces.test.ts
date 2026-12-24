@@ -33,7 +33,7 @@ for (const [what, a, b, counts] of [
         setEngineTally((e) => events.push(e));
         sketchDrawSegment(mesh, v1, v2);
         expect(events).toContain('draw:routed');
-        expect(events).not.toContain('draw:legacy');
+        expect(events).not.toContain('draw:plain');
         expect(validateMesh(mesh)).toEqual([]);
         expect(computeEulerPoincareCounts(mesh)).toMatchObject(counts);
     });

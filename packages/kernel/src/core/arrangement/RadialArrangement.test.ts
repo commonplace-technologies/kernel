@@ -25,7 +25,7 @@ function drawRouted(mesh: HalfEdgeMesh, a: Vertex, b: Vertex): void {
     sketchDrawSegment(mesh, a, b);
     setEngineTally(null);
     expect(events).toContain('draw:routed');
-    expect(events).not.toContain('draw:legacy');
+    expect(events).not.toContain('draw:plain');
 }
 
 const EVERY_RULE = {

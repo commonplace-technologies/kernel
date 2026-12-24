@@ -1,7 +1,7 @@
 /**
  * The faces with a loop (outer or inner) holding a half-edge whose face is
- * not the face: what validator rule 3 rejects, and what a legacy draw
- * (`ArrangementFaceSync.legacyDraw`) reads before and after each segment
+ * not the face: what validator rule 3 rejects, and what a plain line
+ * (`ArrangementFaceSync.drawPlainLine`) reads before and after each segment
  * to refuse one that made such a face.
  *
  * Read off the whole mesh, that walked every face's loops twice per

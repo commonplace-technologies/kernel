@@ -31,7 +31,7 @@ it("a diagonal of a box's top across a wire in it goes through the top's plane",
     setEngineTally((e) => events.push(e));
     const drawn = sketchDrawSegment(mesh, corner(mesh, new Vector3(1.7, 0.2, 0.9)), corner(mesh, new Vector3(0.3, 1, 0.9)));
     expect(events).toContain('draw:routed');
-    expect(events).not.toContain('draw:legacy');
+    expect(events).not.toContain('draw:plain');
     expect(validateMesh(mesh)).toEqual([]);
     // Split at the wire's crossing, the diagonal cuts the top in two.
     expect(drawn.length).toBe(2);

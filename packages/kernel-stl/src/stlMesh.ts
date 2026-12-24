@@ -17,7 +17,7 @@
 import { cross, len, scale, sub, type V3 } from './stlMath';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/step-support';
-import { stlDigitsRoundoff, stlWeld } from '@commonplace-technologies/kernel/step-support';
+import { STL_PRINTED_DIGITS, stlDigitsRoundoff, stlPrintedRoundoff, stlWeld } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlMesh {
@@ -65,11 +65,13 @@ function significantDigits(word: string): number {
 /**
  * The corners of an STL file's triangles, nine numbers a triangle, binary
  * or ASCII (a facet of more than three corners as a fan), the solid's
- * name, and the unit roundoff of the file's numbers. Throws on a file that
- * is neither.
+ * name, and the unit roundoff of the file's numbers; for an ASCII file
+ * that prints them to a fixed width of six digits or more, also the
+ * roundoff that width states (`printedRoundoff`, coarser than float32).
+ * Throws on a file that is neither.
  * @internal
  */
-export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name?: string; roundoff: number } {
+export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name?: string; roundoff: number; printedRoundoff?: number } {
     if (isBinaryStl(bytes)) {
         const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const n = dv.getUint32(80, true);
@@ -86,20 +88,30 @@ export function readStlCorners(bytes: Uint8Array): { corners: Float64Array; name
     const pts: number[] = [];
     let facet: number[] = [];
     let digits = 0;
+    // How many numbers state each count of significant digits: a file that prints to a fixed width fills it.
+    const widths: number[] = [];
     for (const line of text.split(/\r?\n/)) {
         const w = line.trim().split(/\s+/);
         if (w[0] === 'vertex') {
             const xyz = [+w[1], +w[2], +w[3]];
             if (!xyz.every(Number.isFinite)) throw new Error(`An STL vertex line does not hold three numbers: "${line.trim()}".`);
             facet.push(...xyz);
-            for (let k = 1; k <= 3; k++) digits = Math.max(digits, significantDigits(w[k]));
+            for (let k = 1; k <= 3; k++) {
+                const d = significantDigits(w[k]);
+                digits = Math.max(digits, d);
+                widths[d] = (widths[d] ?? 0) + 1;
+            }
         } else if (w[0] === 'endloop') {
             for (let k = 1; k + 1 < facet.length / 3; k++) pts.push(...facet.slice(0, 3), ...facet.slice(3 * k, 3 * k + 6));
             facet = [];
         }
     }
     const name = head[1].trim();
-    return { corners: Float64Array.from(pts), roundoff: stlDigitsRoundoff(digits), ...(name ? { name } : {}) };
+    // Most numbers printed to one width of at least six digits: the exporter rounded them there.
+    const filled = digits >= STL_PRINTED_DIGITS && 2 * (widths[digits] ?? 0) > widths.reduce((n, k) => n + (k ?? 0), 0);
+    const big = pts.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    const printed = filled && big > 0 ? stlPrintedRoundoff(digits, big) : undefined;
+    return { corners: Float64Array.from(pts), roundoff: stlDigitsRoundoff(digits), ...(printed !== undefined ? { printedRoundoff: printed } : {}), ...(name ? { name } : {}) };
 }
 
 /**

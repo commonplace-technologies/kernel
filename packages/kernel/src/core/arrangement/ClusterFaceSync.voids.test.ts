@@ -44,7 +44,7 @@ import { loadKernel } from '../kernelLoad';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
 import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
-import { sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 import { collectCluster, collectVoidRegionWires, findSeedFace } from './PlanarClusters';
 
 // The through-cut in the fixture routes through the polyhedral composer.
@@ -106,7 +106,7 @@ function drawRouted(
     a: [number, number, number],
     b: [number, number, number],
 ) {
-    const spy = vi.spyOn(legacyRoute, 'draw');
+    const spy = vi.spyOn(plainRoute, 'draw');
     try {
         const chain = draw(mesh, a, b);
         expect(spy, `draw ${JSON.stringify(a)}→${JSON.stringify(b)} fell back to legacy`).not
@@ -298,7 +298,7 @@ describe('ADR-080 Phase 2 slice 2 — void-carrying clusters (arrangement route)
         const m2 = mesh.splitEdge(north, new Vector3(0.5, 2, 1));
         expectClean(mesh, 'after boundary pre-splits');
 
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         try {
             const chain = sketchDrawSegment(mesh, m1, m2);
             expect(spy).not.toHaveBeenCalled();

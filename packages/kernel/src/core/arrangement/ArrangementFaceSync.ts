@@ -74,7 +74,7 @@
  *
  * # Where the parts live (plan 080 A4)
  *
- * This file is the draw router: the entry points, `legacyDraw`, and the
+ * This file is the draw router: the entry points, `drawPlainLine`, and the
  * routes that call back into the router (reorientation, crossing splits,
  * the wire-plane and two-plane routes). The rest, by job:
  * `SketchPlaneDraw.ts` and `ClusterSync.ts` (the plane and cluster
@@ -136,7 +136,7 @@ import { reverseFreeSheet } from '../half-edge/MeshReverse';
  * inserted through the arrangement sync and faces derive from the
  * cell-diff. Otherwise the edges it crosses are split and each piece
  * between crossings is routed again; a piece that crosses nothing is the
- * kernel's own edge (`legacyRoute`).
+ * kernel's own edge (`plainRoute`).
  *
  * Returns the chain of half-edges from `v1` to `v2` (one per crossing
  * span).
@@ -170,7 +170,7 @@ function drawSegmentRouted(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge
         windFreeFacesAway(mesh, out);
         return out;
     });
-    tallyEngine(session.legacyDraws > 0 ? 'draw:legacy' : 'draw:routed');
+    tallyEngine(session.plainDraws > 0 ? 'draw:plain' : 'draw:routed');
     // A plane's route orders a corner's wires in its own plane; a corner
     // whose wires are not in one plane is ordered round its cone.
     for (const h of drawn) {
@@ -238,8 +238,8 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // `closingSheet`, the lid kept.
     const besideLids = tryArrangementDraw(mesh, v1, v2, SKETCH_FRAME, false, 'besideLids') ?? tryWirePlaneDraw(mesh, v1, v2, 'besideLids');
     if (besideLids !== null) return besideLids;
-    session.legacyDraws++;
-    return legacyRoute.draw(mesh, v1, v2, session);
+    session.plainDraws++;
+    return plainRoute.draw(mesh, v1, v2, session);
 }
 
 /**
@@ -261,7 +261,7 @@ function liveEndAt(mesh: HalfEdgeMesh, through: Vertex, drawn: readonly HalfEdge
 }
 
 /**
- * A straight draw handed to the legacy cutter that left a face's loop
+ * A straight draw no arrangement route took that left a face's loop
  * holding a half-edge of another face (validator rule 3). The draw is
  * refused and its command rolls the mesh back: what the production
  * postcondition gate already does to it, said where it happens (ADR-080
@@ -271,15 +271,15 @@ function liveEndAt(mesh: HalfEdgeMesh, through: Vertex, drawn: readonly HalfEdge
  * line where the faces of two overlapping solids cross, is one.
  * @internal
  */
-export class LegacyDrawRejection extends Error {
+export class DrawRejection extends Error {
     /** The draw verbs' refusal code (`verbCodes.ts`). */
     readonly reason = 'edge-unplaceable';
     /** What the cutter left: the face whose loop holds another face's half-edge. */
     readonly detail: string;
     constructor(detail: string) {
         super(sentences(say('edge-unplaceable')));
-        this.name = 'LegacyDrawRejection';
-        this.detail = /* internal */ `legacy draw refused: ${detail}`;
+        this.name = 'DrawRejection';
+        this.detail = /* internal */ `draw refused: ${detail}`;
     }
 }
 
@@ -299,13 +299,15 @@ function weldsToEnd(v: Vertex, a: Vertex, b: Vertex): boolean {
 /**
  * A draw no route takes (ADR-080 W23): the edges it crosses are split
  * where it crosses them and each piece is drawn on a route again; a piece
- * that crosses nothing and no route takes is one kernel edge, its planar
- * face detection off. A flat loop the edge closes is filled from the
- * arrangement of a plane it lies in ({@link fillDrawnLoops}), or left as
- * lines; a loop that is not flat is still detected (an n-gon that folds,
- * ADR-003).
+ * that crosses nothing and no route takes is a plain line, one kernel edge
+ * with its planar face detection off. A flat loop the line closes is filled
+ * from the arrangement of a plane it lies in ({@link fillDrawnLoops}), or
+ * left as lines; a loop that is not flat is still detected (an n-gon that
+ * folds, ADR-003). Adding the line never divides a flat face (plan 080 P7:
+ * the arrangement alone decides flat faces, checked under vitest); it may
+ * divide a curved one.
  */
-function legacyDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSession = newDrawSession()): HalfEdge[] {
+function drawPlainLine(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSession = newDrawSession()): HalfEdge[] {
     const before = foreignLoopFaces(mesh);
     const crossings = crossingsOnSharedFace(
         mesh, v1, v2,
@@ -327,16 +329,26 @@ function legacyDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSes
         }
     } else {
         // (`allowDigon`: beside a curved edge between the same ends.)
+        const faces = mesh.faces.size;
         drawn = withoutPlanarFaceDetection(() => [mesh.makeFaceEdge(v1, v2, false, true)]);
+        if (CHECK_LOCAL_READS && mesh.faces.size > faces && dividesFlatFace(mesh, drawn[0])) {
+            throw new Error('drawPlainLine: the line divided a flat face that no arrangement route took');
+        }
         fillDrawnLoops(mesh, drawn);
     }
     if ([...foreignLoopFaces(mesh)].some((id) => !before.has(id))) {
         // Named as a walk of every face finds it first.
         for (const id of facesWithForeignLoopMemberScan(mesh)) {
-            if (!before.has(id)) throw new LegacyDrawRejection(/* internal */ `face ${id}'s loop holds another face's half-edge`);
+            if (!before.has(id)) throw new DrawRejection(/* internal */ `face ${id}'s loop holds another face's half-edge`);
         }
     }
     return drawn;
+}
+
+/** Does the edge of `he` lie between two flat faces? */
+function dividesFlatFace(mesh: HalfEdgeMesh, he: HalfEdge): boolean {
+    const a = he.face, b = he.twin!.face;
+    return a !== null && b !== null && a !== b && flatFaceNormal(mesh, a) !== null && flatFaceNormal(mesh, b) !== null;
 }
 
 registerPlanarLoopFill(fillDrawnLoops);
@@ -363,7 +375,7 @@ function foreignLoopFaces(mesh: HalfEdgeMesh): Set<string> {
  * the same way round as its floor, the base of a pyramid the faces below it
  * replace). The plan is read off the mesh holding the segment as a bare
  * edge, then rolled back; it is applied and the segment routed, and kept
- * only when that routes with no legacy draw and puts a face beside the
+ * only when that routes with no plain line and puts a face beside the
  * segment (`tryOnMesh`). `null`, the mesh as it was, otherwise.
  */
 function routeAfterReorienting(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSession): HalfEdge[] | null {
@@ -382,12 +394,12 @@ function routeAfterReorienting(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, sessi
                 const f = m.faces.get(id);
                 if (!f || !reverseFreeSheet(m, f)) return null;
             }
-            const drawnBefore = session.legacyDraws;
+            const drawnBefore = session.plainDraws;
             session.reorienting = true;
             try {
                 const drawn = drawSegmentOnRoute(m, w1, w2, session);
                 const he = m.findHalfEdge(w1, w2);
-                if (session.legacyDraws !== drawnBefore || !he || (!he.face && !he.twin!.face)) return null;
+                if (session.plainDraws !== drawnBefore || !he || (!he.face && !he.twin!.face)) return null;
                 const replaced = lidHalves.every((ids) => ids.some((id) => {
                     const f = m.halfEdges.get(id)?.face;
                     return f !== null && f !== undefined && !before.has(f.id);
@@ -395,7 +407,7 @@ function routeAfterReorienting(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, sessi
                 return replaced ? drawn : null;
             } finally {
                 session.reorienting = false;
-                session.legacyDraws = drawnBefore;
+                session.plainDraws = drawnBefore;
             }
         };
         return tryOnMesh(mesh, [v1, v2], (m, [w1, w2]) => apply(m, w1, w2));
@@ -421,27 +433,27 @@ function routeAfterReorienting(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, sessi
  * a draw as declined, or routed (ADR-080 W23).
  * @internal
  */
-export const legacyRoute: { draw: (mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session?: DrawSession) => HalfEdge[] } = { draw: legacyDraw };
+export const plainRoute: { draw: (mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session?: DrawSession) => HalfEdge[] } = { draw: drawPlainLine };
 
 /**
  * Whether splitting the edge the segment crosses in space
  * ({@link splitEdgeCrossingSegment}) lets every piece of the draw take a
- * route, tried on the mesh and rolled back. A piece the legacy cutter would
- * take, starting from the split point, is left to the legacy cutter
+ * route, tried on the mesh and rolled back. A piece that would be drawn as a
+ * plain line, starting from the split point, is left to `drawPlainLine`
  * whole, as before (it threads the split point itself).
  */
 function crossingSplitRoutes(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSession): boolean {
     // Most draws cross no edge in space: say so before copying the mesh.
     if (!edgeCrossingSegment(mesh, v1, v2)) return false;
-    const before = session.legacyDraws;
+    const before = session.plainDraws;
     const routed = probeOnMesh(mesh, [v1, v2], (m, [c1, c2]) => {
         const at = splitEdgeCrossingSegment(m, c1, c2);
         if (!at) return null;
         drawSegmentOnRoute(m, c1, at, session);
         drawSegmentOnRoute(m, at, c2, session);
-        return session.legacyDraws === before;
+        return session.plainDraws === before;
     });
-    session.legacyDraws = before;
+    session.plainDraws = before;
     return routed === true;
 }
 
@@ -627,7 +639,7 @@ export function sketchDrawCurve(
         const clusterRouted = tryClusterDrawCurve(mesh, v1, v2, curve);
         if (clusterRouted !== null) return clusterRouted;
     }
-    // ADR-080 W23: as a legacy line draw, no planar face detection; the
+    // ADR-080 W23: as for a plain line, no planar face detection; the
     // arrangement fills the loops the curve closes.
     return drawFilledFromArrangement(mesh, () => (curve.type === 'arc'
         ? mesh.makeArcEdgeWithCrossings(v1, v2, curve, allowDigon)
@@ -686,14 +698,15 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
     }
     // A segment between two points of a flat face's boundary that lies in
     // the face is a chord of it: the kernel splits the face, where a
-    // plane's sync would wind a face over part of it against it.
-    if (chordOfFlatFace(mesh, v1, v2)) return null;
+    // plane's sync would wind a face over part of it against it. The
+    // last try (`besideLids`) asks the plane after all.
+    if (voidForeignCells !== 'besideLids' && chordOfFlatFace(mesh, v1, v2)) return null;
     const tol = planeTolerance(mesh, [v1.position, v2.position]);
     const frames = wirePlaneCandidates(mesh, v1, v2, tol);
     if (Math.abs(v1.position.z) <= tol && Math.abs(v2.position.z) <= tol) frames.push(SKETCH_FRAME);
     // A segment with nothing at its ends off its line closes no loop in
     // any plane: it is drawn in the upright plane through it (a free line
-    // in space). One lying on a face is the face's: the legacy route's.
+    // in space). One lying on a face is the face's: the plain line's.
     else if (frames.length === 0 && v1.position.distanceTo(v2.position) > tol && !segmentOnAnyFace(mesh, v1.position, v2.position, tol)) {
         frames.push(uprightPlaneThrough(v1.position, v2.position));
     }
@@ -701,7 +714,7 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
     for (const frame of frames) {
         // A loop drawn on a face out of the plane (a window on a curved
         // wall) is that face's hole, which the plane's arrangement cannot
-        // see: the legacy route nests it (ADR-006 H2). A segment with one
+        // see: the plain line nests it (ADR-006 H2). A segment with one
         // end on such a face only touches it.
         // On a flat face out of the plane, the segment lies on the line the
         // two planes share: the face's own plane takes it, not this one.

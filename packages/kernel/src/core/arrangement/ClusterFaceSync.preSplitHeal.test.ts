@@ -23,11 +23,11 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { eraseEdges } from '../controller/EraseController';
 import { resolveDrawVertex } from '../controller/DrawCommit';
-import { sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 
 /** Draw asserting the gesture ROUTED (never reached legacy). */
 function drawRouted(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge[] {
-    const spy = vi.spyOn(legacyRoute, 'draw');
+    const spy = vi.spyOn(plainRoute, 'draw');
     try {
         const chain = sketchDrawSegment(mesh, v1, v2);
         expect(spy, 'gesture fell back to legacy').not.toHaveBeenCalled();
