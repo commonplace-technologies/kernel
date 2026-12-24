@@ -691,7 +691,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         ({ partners, lonelyA, lonelyB } = pair());
     }
     // A sliver's end the other operand cut along and this one read as its own boundary: split there (`SeamPairing.ts`).
-    if (lonelyA.length + lonelyB.length > 0 && splitAtLonelyChords(b, lonelyA, tol) + splitAtLonelyChords(a, lonelyB, tol) + snapTolerantCorners(a, lonelyA, b, lonelyB, tol) + snapTolerantCorners(b, lonelyB, a, lonelyA, tol) > 0) {
+    if (lonelyA.length + lonelyB.length > 0 && splitAtLonelyChords(b, lonelyA, tol) + splitAtLonelyChords(a, lonelyB, tol) + splitAlongSeams(a, b, lonelyB, tol, cutsA) + splitAlongSeams(b, a, lonelyA, tol, cutsB) + snapTolerantCorners(a, lonelyA, b, lonelyB, tol) + snapTolerantCorners(b, lonelyB, a, lonelyA, tol) > 0) {
         [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
         ({ partners, lonelyA, lonelyB } = pair());
     }
