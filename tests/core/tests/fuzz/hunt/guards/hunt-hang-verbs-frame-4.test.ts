@@ -21,4 +21,4 @@ it("hunt bucket hang-verbs-frame: verbs/frame hang (a curve sharing a stretch wi
     // beside the other longest files of its shard, the replay takes from 2.5
     // to almost 7 minutes, past the five it had; making the case itself
     // faster is the real fix.
-}, 600_000);
+}, 300_000);
