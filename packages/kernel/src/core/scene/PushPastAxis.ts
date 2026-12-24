@@ -11,6 +11,7 @@
  * @module
  */
 import { APPROXIMATION_REL, ANGULAR_RESOLUTION } from '../math/tolerances/basis';
+import { RENDER_DEVIATION_REL } from '../math/tolerances/halfEdge';
 import { Vector3 } from '../math/linear';
 import * as libm from '../math/fdlibm';
 import { addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
@@ -191,7 +192,8 @@ export function rodSweepToAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): Ha
                 addCurvedPolygonPrismShell(m, corners, curves, signed, { reverseWinding });
                 const reach = Math.max(...[...m.vertices.values()].map((v) => v.position.clone().sub(center).dot(axis)));
                 if (reach < height / 2) continue;
-                if (Math.abs(computeSignedVolume(m) / expected - 1) <= 1e-3) return m;
+                // The volume is read off its chords: within their sag of the sweep.
+                if (Math.abs(computeSignedVolume(m) / expected - 1) <= RENDER_DEVIATION_REL) return m;
             } catch {
                 // That orientation does not close: try the next.
             }
