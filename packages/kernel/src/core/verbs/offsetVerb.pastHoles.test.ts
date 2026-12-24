@@ -9,6 +9,8 @@ import { Vector3 } from '../math/linear';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate } from '../commands/MeshPostconditionGate';
+import type { ArcCurve } from '../half-edge/EdgeCurve';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeMassProperties } from '../half-edge/MassProperties';
 import { validateMesh } from '../half-edge/MeshValidator';
@@ -95,5 +97,50 @@ describe('push the flat side of a round bar\'s segment, with a pin standing in i
         const above = segment(BORE, 0.05);
         const expected = LENGTH * (segment(RADIUS, 1.4) - (Math.PI * BORE ** 2 - above)) + 0.6 * (PIN_TOP + 1.4) - above;
         expect(computeMassProperties(mesh).volume!).toBeCloseTo(expected, 6);
+    }, 60_000);
+});
+
+// Both were built before, wrong: the straight prism or shaft let go of the wall that leans.
+describe('push a face with a hole where a wall that leans cannot be held', () => {
+    const refused = async (mesh: HalfEdgeMesh, faceId: string, distance: number): Promise<string | undefined> => {
+        const before = JSON.stringify(mesh.toJSON());
+        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId, distance });
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        return r.error?.code;
+    };
+
+    // A tube's end, its outer rim chamfered 1 × 1 (ABC-0007 00071409): the prism left the chamfer standing round the cut.
+    it('a tube\'s end in past the chamfer round it: refused', async () => {
+        const mesh = new HalfEdgeMesh();
+        const tip = new HalfEdgeMesh(), bore = new HalfEdgeMesh();
+        for (const [m, radius, z, height] of [[mesh, 4, 0, 5], [tip, 4, 5, 1], [bore, 2, -1, 9]] as const) {
+            expect((await cuboid(meshVerbContext(m), { base: { kind: 'sector', center: [0, 0, z], rim: [radius, 0, z], normal: [0, 0, 1], sweepDegrees: 360 }, height })).ok).toBe(true);
+        }
+        // The tip's upper rim drawn in to radius 3 makes its wall the chamfer.
+        const rim = [...tip.halfEdges.values()].find((h) => h.curve.type === 'arc' && h.vertex.position.z === 6)!;
+        rim.vertex.position.multiply(new Vector3(0.75, 0.75, 1));
+        setEdgeCurve(rim, { ...(rim.curve as ArcCurve), radius: 3 });
+        expect((await unite(meshVerbContext(mesh), { other: tip })).ok).toBe(true);
+        expect((await subtract(meshVerbContext(mesh), { other: bore })).ok).toBe(true);
+        expect(computeMassProperties(mesh).volume!).toBeCloseTo(Math.PI * (16 * 5 + 37 / 3 - 4 * 6), 6);
+        const end = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z - 6) < 1e-9))!;
+        expect(await refused(mesh, end.id, -2)).toBe('too-far');
+    }, 60_000);
+
+    // A frame whose opening is beveled (ABC-0007 00075056): pulled out by 2 the bevels run past the frame's edge, 1 away.
+    it('a frame out past where its beveled opening takes the whole face: refused', async () => {
+        const mesh = new HalfEdgeMesh(), opening = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, [[0, 0], [8, 0], [8, 2], [0, 2]].map(([x, z]) => new Vector3(x, 0, z)), -8);
+        // Square through the frame, 45 degrees at the front.
+        addPolygonPrismShell(opening, [[2, 2], [6, 2], [6, 6], [2, 6]].map(([x, y]) => new Vector3(x, y, -1)), 5);
+        expect((await subtract(meshVerbContext(mesh), { other: opening })).ok).toBe(true);
+        for (const v of mesh.vertices.values()) {
+            const { x, y, z } = v.position;
+            if (z === 2 && x > 0 && x < 8 && y > 0 && y < 8) v.position.set(4 + (x - 4) * 1.5, 4 + (y - 4) * 1.5, z);
+        }
+        const front = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => v.position.z === 2))!;
+        expect(front.innerLoops).toHaveLength(1);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(await refused(mesh, front.id, 4)).toBe('reaches-far-wall');
     }, 60_000);
 });
