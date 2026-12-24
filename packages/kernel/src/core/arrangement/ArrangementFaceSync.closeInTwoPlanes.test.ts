@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
-import { sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 import {
     CLOSED_STRICT, FRAMES, HOUSE, OCTAHEDRON, OPEN_STRICT,
     type Edge, type Solid,
@@ -27,7 +27,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 function draw(solid: Solid, order: readonly Edge[], frame = FRAMES[0]): { mesh: HalfEdgeMesh; lastLegacy: number; legacy: number } {
     const mesh = new HalfEdgeMesh();
     const vs = solid.points.map((p) => mesh.addVertex(new Vector3(p[0], p[1], p[2]).applyMatrix4(frame.m)));
-    const spy = vi.spyOn(legacyRoute, 'draw');
+    const spy = vi.spyOn(plainRoute, 'draw');
     let lastLegacy = 0;
     order.forEach(([a, b], k) => {
         const before = spy.mock.calls.length;

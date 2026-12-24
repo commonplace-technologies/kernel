@@ -26,7 +26,7 @@ import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { eraseEdges } from '../controller/EraseController';
 import { resolveDrawVertex, commitCircle } from '../controller/DrawCommit';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
-import { sketchDrawCurve, sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawCurve, sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 import { makeBezierEdgeWithCrossings } from '../half-edge/BezierCrossings';
 import { kernelLine } from '../half-edge/KernelLine.testutil';
 
@@ -211,7 +211,7 @@ describe('ADR-108 K6 — curves on the sketch plane', () => {
         mesh.makeCircleEdge(new Vector3(0, 0, 0), 1, new Vector3(0, 0, 1));
         const a = resolveDrawVertex(mesh, new Vector3(-2, 0.4, 0));
         const b = resolveDrawVertex(mesh, new Vector3(2, 0.4, 0));
-        const legacyLine = vi.spyOn(legacyRoute, 'draw');
+        const legacyLine = vi.spyOn(plainRoute, 'draw');
         sketchDrawSegment(mesh, a, b);
         expect(legacyLine).not.toHaveBeenCalled();
         expect(strict(mesh)).toEqual([]);
@@ -374,7 +374,7 @@ describe('ADR-108 K6 — curves on a solid\'s face', () => {
         expect([...mesh.halfEdges.values()].some((h) => h.curve.type === 'arc' && h.twin!.vertex === h.vertex)).toBe(true);
         const a = resolveDrawVertex(mesh, new Vector3(1, -1, 1));
         const b = resolveDrawVertex(mesh, new Vector3(1, 1, 1));
-        const legacyLine = vi.spyOn(legacyRoute, 'draw');
+        const legacyLine = vi.spyOn(plainRoute, 'draw');
         sketchDrawSegment(mesh, a, b);
         expect(legacyLine).not.toHaveBeenCalled();
         expect(strict(mesh, '+1')).toEqual([]);
