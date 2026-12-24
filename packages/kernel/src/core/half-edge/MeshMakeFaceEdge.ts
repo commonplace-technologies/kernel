@@ -132,32 +132,11 @@ export function makeFaceEdge(
         return existing;
     }
 
-    // 2. ADR-108 K9 row 2 — a line across an opening of a flat face,
-    //    from one vertex of the opening's boundary to another, divides
-    //    the opening: neither side is face, and neither becomes face
-    //    (`HoleBridge.ts`). Before mesh, a line across a hole's mouth
-    //    was refused by the sanitizer below, and a line across an
-    //    opening that is part of the outline (an L-shaped face's notch)
-    //    went to `splitFace`, which made a second face over the opening
-    //    wound against the first.
-    if (!skipFaceDetection) {
-        const bridge = editLane().planHoleBridge(mesh, v1, v2);
-        if (bridge) {
-            const h = editLane().bridgeHole(mesh, v1, v2, bridge);
-            mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/bridgeHole');
-            return h;
-        }
-        // A line inside the face joining such a divided opening to
-        // another of its loops (`HoleBridge.planLoopJoin`).
-        const join = editLane().planLoopJoin(mesh, v1, v2);
-        if (join) {
-            const h = editLane().joinLoops(mesh, v1, v2, join);
-            mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/joinLoops');
-            return h;
-        }
-    }
-
-    // 2b. Check if v1 and v2 share a common face — if so, do a proper
+    // A line across an opening of a flat face (ADR-108 K9 row 2) is drawn
+    // through the plane's arrangement (`OpeningsTakenIn`). One that comes
+    // here directly is no chord of the face: step 2 passes it by, and the
+    // sanitizer refuses it.
+    // 2. Check if v1 and v2 share a common face — if so, do a proper
     //     DCEL face split. Not when the line runs outside a flat common
     //     face on both of its sides: it is not a chord of that face, and
     //     the split would make a face over the opening it crosses. Such
@@ -240,12 +219,6 @@ export function makeFaceEdge(
         for (const [v, w] of [[v1, v2], [v2, v1]] as const) {
             const divided = editLane().dividedFaceAt(mesh, v);
             if (!divided) continue;
-            const arrival = editLane().planDividedVertexWire(mesh, v, w, divided);
-            if (arrival) {
-                const h = editLane().threadDividedVertexWire(mesh, v, w, arrival);
-                mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/dividedVertexWire');
-                return v === v1 ? h : h.twin!;
-            }
             // ADR-108 §8, re-tested after ADR-109: a line from it that
             // lies in no face is a detached wire, placed by the ring
             // and threaded into nothing, so the face's two corners

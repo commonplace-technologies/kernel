@@ -408,9 +408,9 @@ function bridgeWouldSplitUmbrella(
  * space (a chord of a curved face across a window in it, through the
  * solid or the recess): it is a detached wire, in both rings and in no
  * face loop, like the corner-to-corner line of K9 row 1. A line lying in
- * a flat face's plane across its opening is the bridge's
- * (`HoleBridge.planHoleBridge`), which runs first; when the bridge
- * declines it, this keeps the refusal.
+ * a flat face's plane across its opening is drawn through the plane's
+ * arrangement (`OpeningsTakenIn`), before this; one that comes here
+ * directly keeps the refusal.
  */
 function detachedAcrossOpening(
     mesh: HalfEdgeMesh,
@@ -533,8 +533,8 @@ function leavesOnNoFace(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, faces: Set<un
  * rejection.
  *
  * Since ADR-108 K9 row 2 (2026-10-04) a straight line across an opening
- * of a FLAT face never reaches here: `HoleBridge.planHoleBridge` divides
- * the opening first (`HalfEdgeMesh.makeFaceEdge` step 2). Since the
+ * of a FLAT face is not drawn here: the plane's arrangement divides the
+ * opening first (`arrangement/OpeningsTakenIn.ts`). Since the
  * re-test after ADR-109 (2026-10-16) a line that leaves every face at
  * both closed corners is a detached wire instead ({@link detachedAcrossOpening}).
  * What is left runs along a face: a line across an opening in a curved

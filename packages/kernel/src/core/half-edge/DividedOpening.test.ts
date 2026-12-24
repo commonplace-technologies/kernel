@@ -9,6 +9,7 @@ import { loadKernel } from '../kernelLoad';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { Vector3 } from '../math/linear';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
+import { setEngineTally } from '../arrangement/EngineTally';
 import { resolveDrawVertex } from '../controller/DrawCommit';
 import { replayFuzz3D } from './limitations/shared.testutil';
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
@@ -31,7 +32,11 @@ const frame = (): HalfEdgeMesh => replayFuzz3D([0, 0], [4, 5, 1], [{ op: 'rect',
 function draw(mesh: HalfEdgeMesh, lines: readonly Line[]): void {
     const at = (p: P) => resolveDrawVertex(mesh, new Vector3(p[0], p[1], 1));
     for (const [a, b] of lines) {
+        const tally: string[] = [];
+        setEngineTally((e) => tally.push(e));
         sketchDrawSegment(mesh, at(a), at(b));
+        setEngineTally(null);
+        expect(tally).toContain('draw:routed');
     }
     expect(validateMesh(mesh)).toEqual([]);
 }

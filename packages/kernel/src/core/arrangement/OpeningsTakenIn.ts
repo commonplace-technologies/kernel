@@ -46,6 +46,8 @@ const keyOf = (frag: number, forward: boolean): string => `${frag}:${forward ? 1
  * taken in, and holds both the line's sides. A line already across, whose
  * two openings a new line leaves to different faces, stays with the
  * largest of them; a new line between two such openings is left as a wire.
+ * A loose line (`isLoose`) counts as one across only inside the face: with
+ * the plane outside every face beyond it, it closes a sheet beside the face.
  * @internal
  */
 export function absorbOpenings(
@@ -56,6 +58,7 @@ export function absorbOpenings(
     foreignDart: ReadonlySet<string>,
     lineOrBridge: (frag: number) => boolean,
     isBridge: (frag: number) => boolean,
+    isLoose: (frag: number) => boolean,
     frags: ReadonlyMap<number, FragmentRec>,
     shared: ReadonlySet<number>,
 ): AbsorbedFace[] {
@@ -113,7 +116,12 @@ export function absorbOpenings(
         for (const d of after.cycles[rec.outerCycle]) {
             if (foreignDart.has(key(d))) continue;
             const other = voidOf(rev(d));
-            if (other === undefined) continue; // the plane outside every face
+            if (other === undefined) { // the plane outside every face
+                // Loose lines past a face's outline close a sheet beside the
+                // face, not a part of an opening in it.
+                if (isLoose(d.frag)) blocked.add(rec.cell.id);
+                continue;
+            }
             if (!parent.has(other)) {
                 blocked.add(rec.cell.id); // a face on the line's other side
                 continue;

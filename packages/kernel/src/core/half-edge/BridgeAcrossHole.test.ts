@@ -307,16 +307,38 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
                     }
                 });
 
-                it(`a line from an end of the line across the mouth to a line drawn from the mouth's rim is still refused (${route})`, () => {
-                    // It would close a loop in the opening with the rim, which
-                    // the corner it starts at cannot be told apart for.
-                    const mesh = tunneledBox();
-                    draw(mesh, vertexAt(mesh, ...WINDOW[0]), vertexAt(mesh, ...WINDOW[2]));
-                    const tip = mesh.addVertex(inFrame(frame, 1.6, 0.4, 1));
-                    draw(mesh, vertexAt(mesh, ...WINDOW[1]), tip);
-                    const json = JSON.stringify(mesh.toJSON());
-                    expect(() => draw(mesh, vertexAt(mesh, ...WINDOW[0]), tip)).toThrow(/runs to something already drawn/);
-                    expect(JSON.stringify(mesh.toJSON())).toBe(json);
+                it(`a line across the mouth and two that meet inside it: three holes, in every drawing order (${route})`, () => {
+                    const TIP: [number, number] = [1.6, 0.4];
+                    const LINES = [[WINDOW[0], WINDOW[2]], [WINDOW[1], TIP], [WINDOW[0], TIP]] as const;
+                    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+                        const drawn = () => {
+                            const mesh = tunneledBox();
+                            const tip = mesh.addVertex(inFrame(frame, ...TIP, 1));
+                            const end = (p: [number, number]) => (p === TIP ? tip : vertexAt(mesh, ...p));
+                            for (const k of order) draw(mesh, end(LINES[k][0]), end(LINES[k][1]));
+                            const lines = LINES.map(([a, b]) => mesh.findHalfEdge(end(a), end(b))!);
+                            return { mesh, lines };
+                        };
+                        const { mesh, lines } = drawn();
+                        const label = `order ${order}`;
+                        expect(counts(mesh), label).toBe('V17 E27 F10 H4 C1 G3');
+                        expect(validateMesh(mesh, '+1', STRICT), label).toEqual([]);
+                        for (const h of lines) {
+                            expect(h.face, label).toBeTruthy();
+                            expect(h.face, label).toBe(h.twin!.face);
+                        }
+                        expect(lines[0].face!.innerLoops.length, label).toBe(3);
+                        // Without the line across, the other two still divide the
+                        // mouth; without one of the two, the last is loose.
+                        for (const [k, left] of [[0, 'V17 E26 F10 H3 C1 G2'], [1, 'V17 E26 F10 H3 C1 G2'], [2, 'V17 E26 F10 H3 C1 G2']] as const) {
+                            const one = drawn();
+                            erase(one.mesh, new Set([one.lines[k].id]));
+                            expect(counts(one.mesh), `${label}, line ${k} erased`).toBe(left);
+                            expect(validateMesh(one.mesh, '+1', STRICT), `${label}, line ${k} erased`).toEqual([]);
+                        }
+                        erase(mesh, new Set(lines.map((h) => h.id)));
+                        expect(counts(mesh), `${label}, all erased`).toBe(TUNNELED_BOX);
+                    }
                 });
 
                 it(`control: from the middle of the mouth's rim onto the cap is a line on the cap (${route})`, () => {

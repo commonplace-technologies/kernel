@@ -18,6 +18,8 @@ import { ellipseParameterOfPoint } from '../../../../../packages/kernel/src/core
 import { sampleHalfEdgeAtParameters } from '../../../../../packages/kernel/src/core/half-edge/EdgeTessellation';
 import { isFirstHalfOfPair } from '../../../../../packages/kernel/src/core/half-edge/CanonicalHalfEdge';
 import type { FuzzOp } from '../FuzzOp';
+import { segmentLeavesFlatFace } from '../../../../../packages/kernel/src/core/half-edge/HoleBridge';
+import { sketchDrawSegment } from '../../../../../packages/kernel/src/core/arrangement/ArrangementFaceSync';
 import { ringNext } from '../../../../../packages/kernel/src/core/half-edge/VertexRing';
 import { consistentArcs, reconcileArcs } from '../../../../../packages/kernel/src/core/commands/CurveReconciler';
 import { facesAroundVertex } from '../../../../../packages/kernel/src/core/half-edge/PlaneResolve';
@@ -141,8 +143,16 @@ const makeFaceEdgeOp: FuzzOp<{ aIdx: number; bIdx: number }> = {
             // corner of a closed shell to another through the solid, which
             // waits on ADR-109) leaves the mesh untouched: an answer, not a
             // kernel failure.
-            if (err instanceof NonManifoldRejection) return;
-            throw err;
+            if (!(err instanceof NonManifoldRejection)) throw err;
+            // A line across an opening of a flat face is drawn through the
+            // plane's arrangement (`OpeningsTakenIn.ts`), as the tools draw it.
+            const face = mesh.findCommonFace(a, b);
+            if (!face || !segmentLeavesFlatFace(mesh, face, a, b)) return;
+            try {
+                sketchDrawSegment(mesh, a, b);
+            } catch (again) {
+                if (!(again instanceof NonManifoldRejection)) throw again;
+            }
         }
     },
 };

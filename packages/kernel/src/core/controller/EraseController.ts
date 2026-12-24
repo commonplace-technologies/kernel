@@ -513,7 +513,7 @@ function eraseOne(
         // ADR-108 K9 row 2 — a line drawn across an opening of the face:
         // its two halves are on two different loops of the face (two holes,
         // or the outline and a hole). Erasing it joins them back into the
-        // loop it divided (the inverse of `bridgeHole`): E −1, H −1.
+        // loop it divided (the inverse of drawing it): E −1, H −1.
         const holes = he.next === twin || twin.next === he ? null : bridgedHoleLoops(mesh, host, he);
         if (holes) {
             unbridgeLoops(mesh, host, he, holes);

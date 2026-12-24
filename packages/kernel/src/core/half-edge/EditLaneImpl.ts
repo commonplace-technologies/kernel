@@ -15,9 +15,7 @@ export { duplicateEntitiesMapped } from './DuplicateEntities';
 export { reorientSheetsToClose, orientSheetsAlongSkewLoop } from './SheetReorientation';
 export { imprintMonogon } from './ImprintMonogon';
 export {
-    bridgeHole, dividedFaceAt, dividedVertexWireInNoFace, joinLoops, planDividedVertexWire, planHoleBridge, planLoopJoin,
-    segmentLeavesFlatFace, segmentCrossesFlatFaceLoop, flatFaceHoldingSegment, threadDividedVertexWire,
-} from './HoleBridge';
+    dividedFaceAt, dividedVertexWireInNoFace,     segmentLeavesFlatFace, segmentCrossesFlatFaceLoop, flatFaceHoldingSegment, } from './HoleBridge';
 export { noteClosingFace } from './ShellClosure';
 export { planFlatRegions } from './FlatRegionMerge';
 export { MergeController } from '../controller/MergeController';

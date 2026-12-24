@@ -40,30 +40,28 @@
  * ordinary draw path fills it with a face (the line drawn across a deleted
  * pane re-makes two panes): that is unchanged.
  *
+ * **Who draws it.** The plane's arrangement does
+ * (`arrangement/OpeningsTakenIn.ts`): the line across, and a line joining a
+ * divided opening to another loop of the face. This module holds the tests
+ * the edit code asks of a flat face (does a line leave it, cross one of its
+ * loops, lie in it) and the inverse, {@link unbridgeLoops}, which joins the
+ * two loops again when the line is erased.
+ *
  * **Placing new edges at an end.** The line has the face on both sides (in
  * two of its loops), so at each end the face has two corners that the fan
- * sort cannot tell apart, although the line points into the opening. So new
- * edges at such an end are placed here, not by the sort: a line joining the
- * divided opening to another loop of the face ({@link planLoopJoin}), a line
- * into the face to a free point or to loose lines ({@link
- * planDividedVertexWire}), and a line in no face (through the tunnel, into
- * space, or in the opening: {@link dividedVertexWireInNoFace}), which is
- * detached. Any other is refused by `makeFaceEdge` step 2c: a line to lines
- * that reach a face, which would close a loop at the divided corner. A line
- * across an opening of a curved face that runs along the opening is refused
- * by the sanitizer.
- *
- * Kernel-internal: called by `HalfEdgeMesh.makeFaceEdge` before
- * `splitFace` and before the sanitizer.
+ * sort cannot tell apart, although the line points into the opening. A line
+ * that comes to `HalfEdgeMesh.makeFaceEdge` directly and starts there is
+ * kept only when it lies in no face (through the tunnel, into space, or in
+ * the opening: {@link dividedVertexWireInNoFace}), detached. Any other is
+ * refused by `makeFaceEdge` step 2c.
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { arcTangentAt, pointOnArc } from '../math/ArcMath';
-import { pointInFaceTrimmedTriState } from './PointLocation';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
-import { hasRails, makeQuadRuledSurface } from './FaceSurface';
+import { hasRails } from './FaceSurface';
 import { collectVertexRing, releaseFromRing, ringNext, writeRingFromThreading } from './VertexRing';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from './RadialRingCore';
 import { isCurvedFaceForFanSort } from './CurvedFanSort';
@@ -72,24 +70,7 @@ import { deviationOf } from './RenderDeviation';
 import { planarityBand } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
-import { linkEdgePairAtVertex } from './VertexFanSort';
 import { newellVector as newell } from '../math/PlanarPolygon';
-import * as libm from '../math/fdlibm';
-
-/**
- * Where a line across an opening goes: the face, the loop both ends are on
- * (`-1` for the outline, else the index into `innerLoops`), and the loop
- * half-edge arriving at each end that the line is spliced after.
- * @internal
- */
-export interface HoleBridgePlan {
-    face: Face;
-    loopIndex: number;
-    /** The loop half-edge arriving at `v1`. */
-    arrivalAt1: HalfEdge;
-    /** The loop half-edge arriving at `v2`. */
-    arrivalAt2: HalfEdge;
-}
 
 /** The half-edges of a closed `.next` cycle from `start`, or `null` if it does not close. */
 function cycleOf(mesh: HalfEdgeMesh, start: HalfEdge | null): HalfEdge[] | null {
@@ -165,22 +146,6 @@ function insideRing(p: Vector3, ring: readonly Vector3[], n: Vector3): boolean {
         if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
     }
     return inside;
-}
-
-/** The distance from `p` to the nearest point of the closed polyline `ring`. */
-function ringDistance(p: Vector3, ring: readonly Vector3[]): number {
-    let best = Infinity;
-    const ab = new Vector3();
-    const ap = new Vector3();
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const a = ring[j];
-        ab.subVectors(ring[i], a);
-        ap.subVectors(p, a);
-        const len2 = ab.lengthSq();
-        const t = len2 > 0 ? Math.min(1, Math.max(0, ap.dot(ab) / len2)) : 0;
-        best = Math.min(best, ap.addScaledVector(ab, -t).length());
-    }
-    return best;
 }
 
 /**
@@ -420,165 +385,6 @@ export function flatFaceHoldingSegment(
     return candidates().find((f) => f !== host && segmentLiesInFlatFace(mesh, f, v1, v2)) ?? host;
 }
 
-/** The run of `loop` from `from` (inclusive) round to `to` (inclusive). */
-function runOf(loop: readonly HalfEdge[], from: HalfEdge, to: HalfEdge): HalfEdge[] | null {
-    const i0 = loop.indexOf(from);
-    const i1 = loop.indexOf(to);
-    if (i0 < 0 || i1 < 0) return null;
-    const out: HalfEdge[] = [];
-    for (let k = i0; ; k = (k + 1) % loop.length) {
-        out.push(loop[k]);
-        if (k === i1) break;
-        if (out.length > loop.length) return null;
-    }
-    return out;
-}
-
-/** No vertex visited twice. */
-function vertexSimple(run: readonly HalfEdge[]): boolean {
-    const seen = new Set<Vertex>();
-    for (const h of run) {
-        if (seen.has(h.vertex)) return false;
-        seen.add(h.vertex);
-    }
-    return true;
-}
-
-/**
- * The plan for a straight line from `v1` to `v2` across an opening of a
- * flat face, or `null` when the line is not one (see the module comment).
- * @internal
- */
-export function planHoleBridge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HoleBridgePlan | null {
-    if (v1 === v2 || !v1.halfEdge || !v2.halfEdge) return null;
-    const around2 = facesAround(mesh, v2);
-    const found: HoleBridgePlan[] = [];
-    for (const face of facesAround(mesh, v1)) {
-        if (!around2.has(face)) continue;
-        // Cheap topological screen first: some loop of the face visits both.
-        const loops: { index: number; edges: HalfEdge[] }[] = [];
-        const outline = cycleOf(mesh, face.outerLoop);
-        if (!outline) continue;
-        loops.push({ index: -1, edges: outline });
-        for (let i = 0; i < face.innerLoops.length; i++) {
-            const ring = cycleOf(mesh, face.innerLoops[i]);
-            if (!ring) return null;
-            loops.push({ index: i, edges: ring });
-        }
-        const candidates = loops.filter((l) => l.edges.some((h) => h.vertex === v1) && l.edges.some((h) => h.vertex === v2));
-        if (candidates.length === 0) continue;
-        if (!segmentLeavesFlatFace(mesh, face, v1, v2)) continue;
-        // Outside the face at its middle is not enough: a line that leaves
-        // the opening through one of the face's loops runs on inside the
-        // face, and cutting the loop at its ends would hang the rest of the
-        // face off it (an outline crossing the hole it made). It is no line
-        // across an opening; `makeFaceEdge` refuses it as a line crossing
-        // the face's edge.
-        if (segmentCrossesFlatFaceLoop(mesh, face, v1, v2)) continue;
-        const plane = flatPlane(mesh, face)!;
-        const [left, right] = sideProbes(v1.position, v2.position, plane.normal);
-        for (const { index, edges } of candidates) {
-            const otherLoopVertices = new Set<Vertex>();
-            for (const l of loops) if (l.index !== index) for (const h of l.edges) otherLoopVertices.add(h.vertex);
-            for (const p1 of edges.filter((h) => h.vertex === v1)) {
-                for (const p2 of edges.filter((h) => h.vertex === v2)) {
-                    // Cycle A: the line v1 → v2, then the loop from p2.next round to p1.
-                    // Cycle B: the line v2 → v1, then the loop from p1.next round to p2.
-                    const runA = runOf(edges, p2.next!, p1);
-                    const runB = runOf(edges, p1.next!, p2);
-                    if (!runA || !runB || runA.length + runB.length !== edges.length) continue;
-                    const ringA = [v1.position, ...densified(mesh, runA)];
-                    const ringB = [v2.position, ...densified(mesh, runB)];
-                    const areaA = newell(ringA).dot(plane.normal);
-                    const areaB = newell(ringB).dot(plane.normal);
-                    // Each opening side is clockwise about the face; on the
-                    // outline, the other side is the new outline (counter-
-                    // clockwise).
-                    const openA = areaA < 0;
-                    const openB = areaB < 0;
-                    if (index >= 0 ? !(openA && openB) : openA === openB) continue;
-                    const sides: { run: HalfEdge[]; ring: Vector3[] }[] = [];
-                    if (openA) sides.push({ run: runA, ring: ringA });
-                    if (openB) sides.push({ run: runB, ring: ringB });
-                    // An opening side closes off empty space with faces beyond
-                    // it: a simple ring, every half-edge with a face across it,
-                    // and none of them a wire of this loop (its twin on the same
-                    // loop: a slit, or a bridge the loop runs out and back along).
-                    // A wire hanging off the ring into the face (both halves in
-                    // one run) rides along with its side; a wire whose halves the
-                    // cut would separate (one in each run) means the line crosses
-                    // it, and is declined.
-                    const sideOk = (run: HalfEdge[], other: HalfEdge[]) => {
-                        const inRun = new Set(run);
-                        const otherSet = new Set(other);
-                        const wires = run.filter((h) => h.twin && inRun.has(h.twin));
-                        const ring = run.filter((h) => !(h.twin && inRun.has(h.twin)));
-                        // A hanging wire is a dead end in the face: none of its
-                        // vertices is on another loop of the face (a wire the
-                        // legacy draw threaded from the outline to a ring is not).
-                        if (wires.some((h) => otherLoopVertices.has(h.vertex) || otherLoopVertices.has(h.twin!.vertex))) {
-                            return false;
-                        }
-                        return vertexSimple(ring)
-                            && ring.every((h) => h.twin?.face && !otherSet.has(h.twin));
-                    };
-                    if (!sides.every(({ run }) => sideOk(run, run === runA ? runB : runA))) continue;
-                    // On the outline, the part closed off lies inside what stays
-                    // the outline (a wire threaded into the wrong face's loop can
-                    // otherwise make the two cycles look like an outline and a
-                    // hole beside it).
-                    // Every corner of it off the outline lies inside, clear
-                    // of the outline's edges: one lying on an edge (a corner
-                    // moved onto the face's far side) would leave a hole
-                    // touching the outline at a point that is no vertex of
-                    // it (fuzz hunt bucket eadf787efa). The face is not
-                    // divided there; the line goes on to the other paths.
-                    if (index < 0) {
-                        const kept = openA ? ringB : ringA;
-                        const keptVertices = new Set((openA ? runB : runA).map((h) => h.vertex));
-                        const probes = (openA ? runA : runB).filter((h) => h.vertex !== v1 && h.vertex !== v2 && !keptVertices.has(h.vertex));
-                        const clear = TOLERANCES.facePlanarity * plane.extent;
-                        if (probes.length === 0 || !probes.every((h) => insideRing(h.vertex.position, kept, plane.normal)
-                            && ringDistance(h.vertex.position, kept) > clear)) continue;
-                    }
-                    // A hair either side of the line lies in an opening side,
-                    // or (on the outline) outside the new outline.
-                    const inOpening = (p: Vector3) => sides.some(({ ring }) => insideRing(p, ring, plane.normal));
-                    const outsideKept = (p: Vector3) => {
-                        if (index >= 0) return false;
-                        const kept = openA ? ringB : ringA;
-                        return !insideRing(p, kept, plane.normal);
-                    };
-                    if (!(inOpening(left) || outsideKept(left)) || !(inOpening(right) || outsideKept(right))) continue;
-                    found.push({ face, loopIndex: index, arrivalAt1: p1, arrivalAt2: p2 });
-                }
-            }
-        }
-    }
-    // More than one way of cutting the loop can qualify when an end is
-    // visited twice by it (a mouth joined to the outline at that corner):
-    // each leaves one side of the line in the outline and closes the other
-    // off as a hole, and every one that passes the checks above describes
-    // the same face. Take the first, in loop order.
-    if (found.length === 0) return null;
-    // The opening must be empty: a line lying inside another face the two
-    // ends share (a pane in the hole) is a chord of that face.
-    const plan = found[0];
-    for (const other of facesAround(mesh, v1)) {
-        if (other === plan.face || !around2.has(other)) continue;
-        const otherPlane = flatPlane(mesh, other);
-        if (otherPlane) {
-            const [l, r] = sideProbes(v1.position, v2.position, otherPlane.normal);
-            if (insideFlatFace(mesh, other, otherPlane.normal, l) !== false
-                || insideFlatFace(mesh, other, otherPlane.normal, r) !== false) return null;
-            continue;
-        }
-        const mid = v1.position.clone().add(v2.position).multiplyScalar(0.5);
-        if (pointInFaceTrimmedTriState(mesh, mid, other) !== 'outside') return null;
-    }
-    return plan;
-}
-
 /**
  * Name each hole of `face` by a half-edge arriving at a vertex its outline
  * does not pass through, where it has one. The validator's containment
@@ -593,48 +399,6 @@ function nameHolesOffOutline(mesh: HalfEdgeMesh, face: Face): void {
         if (!onOutline.has(start.vertex)) return start;
         return cycleOf(mesh, start)?.find((h) => !onOutline.has(h.vertex)) ?? start;
     });
-}
-
-/**
- * Splice a straight edge from `v1` to `v2` into the planned loop, cutting it
- * in two (see the module comment). Returns the half-edge from `v1` to `v2`.
- * @internal
- */
-export function bridgeHole(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, plan: HoleBridgePlan): HalfEdge {
-    const { face, loopIndex, arrivalAt1, arrivalAt2 } = plan;
-    const plane = flatPlane(mesh, face);
-    const leave1 = arrivalAt1.next!;
-    const leave2 = arrivalAt2.next!;
-    const { h1, h2 } = mesh.createHalfEdgePair(v1, v2);
-    // Cycle A: v1 → v2 along the line, then the loop from v2 round to v1.
-    arrivalAt1.next = h1;
-    h1.prev = arrivalAt1;
-    h1.next = leave2;
-    leave2.prev = h1;
-    // Cycle B: v2 → v1 along the line, then the loop from v1 round to v2.
-    arrivalAt2.next = h2;
-    h2.prev = arrivalAt2;
-    h2.next = leave1;
-    leave1.prev = h2;
-    writeRingFromThreading([arrivalAt1, h1, arrivalAt2, h2]); // ADR-109: the ring follows the threading
-    h1.face = face;
-    h2.face = face;
-    if (loopIndex >= 0) {
-        face.innerLoops[loopIndex] = h1;
-        face.innerLoops.push(h2);
-    } else {
-        // The counter-clockwise cycle stays the outline.
-        const area = (h: HalfEdge) => newell(densified(mesh, cycleOf(mesh, h)!)).dot(plane!.normal);
-        const [kept, opening] = area(h1) > 0 ? [h1, h2] : [h2, h1];
-        face.outerLoop = kept;
-        face.innerLoops.push(opening);
-        nameHolesOffOutline(mesh, face);
-        if (face.surface.kind === 'planar' || face.surface.kind === 'ruled') {
-            face.surface = makeQuadRuledSurface(mesh.getFaceEdges(face, 'outer'));
-        }
-    }
-    face.isSimpleCache = null;
-    return h1;
 }
 
 /**
@@ -691,134 +455,13 @@ export function unbridgeLoops(mesh: HalfEdgeMesh, face: Face, he: HalfEdge, loop
 }
 
 /**
- * Where a line inside a flat face, joining an opening divided by
- * {@link bridgeHole} to another loop of the face, goes: the face, the two
- * loops (`-1` is the outline) and the arrival on each that the line is
- * spliced after.
- * @internal
- */
-export interface LoopJoinPlan {
-    face: Face;
-    loop1: number;
-    loop2: number;
-    arrivalAt1: HalfEdge;
-    arrivalAt2: HalfEdge;
-}
-
-/** Is `dir` strictly inside the face's corner at the vertex `arrival` arrives at, about `normal`? */
-function inCorner(arrival: HalfEdge, dir: Vector3, normal: Vector3): boolean {
-    const v = arrival.vertex.position;
-    const leave = arrival.next!.vertex.position.clone().sub(v);
-    const back = arrival.twin!.vertex.position.clone().sub(v);
-    // The face lies to the left of its half-edges: its corner sweeps
-    // counter-clockwise about `normal` from the leaving edge round to the
-    // arriving one (reversed).
-    const angle = (from: Vector3, to: Vector3) => {
-        const a = libm.atan2(from.clone().cross(to).dot(normal), from.dot(to));
-        return a <= 0 ? a + 2 * Math.PI : a;
-    };
-    const sweep = angle(leave, back);
-    const at = angle(leave, dir);
-    return at > 0 && at < sweep && at < 2 * Math.PI;
-}
-
-/**
- * The plan for a straight line inside a flat face from `v1` to `v2` that
- * joins two loops of it, at least one of them part of an opening divided by
- * {@link bridgeHole} (a hole that shares an edge with another loop of the
- * face). `null` otherwise: an ordinary line from the outline to a hole's
- * ring keeps the draw path it has always had.
- *
- * Why it is needed: at a vertex of the line across an opening the face has
- * two corners, one on each side of that line, and both reach over the face
- * around it (see the module comment: the line sits in the face's sector).
- * The legacy draw path and the ADR-080 cluster sync cannot place a new edge
- * at such a vertex; this joins it to the first loop whose corner holds the
- * line, which gives the same face either way.
- * @internal
- */
-export function planLoopJoin(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): LoopJoinPlan | null {
-    if (v1 === v2 || !v1.halfEdge || !v2.halfEdge) return null;
-    const around2 = facesAround(mesh, v2);
-    for (const face of facesAround(mesh, v1)) {
-        if (!around2.has(face) || face.innerLoops.length === 0) continue;
-        const loops: { index: number; edges: HalfEdge[] }[] = [];
-        const outline = cycleOf(mesh, face.outerLoop);
-        if (!outline) continue;
-        loops.push({ index: -1, edges: outline });
-        for (let i = 0; i < face.innerLoops.length; i++) {
-            const ring = cycleOf(mesh, face.innerLoops[i]);
-            if (!ring) return null;
-            loops.push({ index: i, edges: ring });
-        }
-        const loopOf = new Map<HalfEdge, number>();
-        for (const l of loops) for (const h of l.edges) loopOf.set(h, l.index);
-        const divided = new Set<number>();
-        for (const l of loops) {
-            for (const h of l.edges) {
-                const other = h.twin ? loopOf.get(h.twin) : undefined;
-                if (other !== undefined && other !== l.index) {
-                    divided.add(l.index);
-                    divided.add(other);
-                }
-            }
-        }
-        if (divided.size === 0) continue;
-        const ends1 = loops.filter((l) => l.edges.some((h) => h.vertex === v1));
-        const ends2 = loops.filter((l) => l.edges.some((h) => h.vertex === v2));
-        if (!ends1.some((l) => divided.has(l.index)) && !ends2.some((l) => divided.has(l.index))) continue;
-        const plane = flatPlane(mesh, face);
-        if (!plane) continue;
-        const [left, right] = sideProbes(v1.position, v2.position, plane.normal);
-        if (insideFlatFace(mesh, face, plane.normal, left) !== true
-            || insideFlatFace(mesh, face, plane.normal, right) !== true) continue;
-        const d12 = v2.position.clone().sub(v1.position);
-        const d21 = d12.clone().negate();
-        for (const l1 of ends1) {
-            for (const l2 of ends2) {
-                if (l1.index === l2.index) continue;
-                const p1s = l1.edges.filter((h) => h.vertex === v1 && inCorner(h, d12, plane.normal));
-                const p2s = l2.edges.filter((h) => h.vertex === v2 && inCorner(h, d21, plane.normal));
-                if (p1s.length !== 1 || p2s.length !== 1) continue;
-                return { face, loop1: l1.index, loop2: l2.index, arrivalAt1: p1s[0], arrivalAt2: p2s[0] };
-            }
-        }
-    }
-    return null;
-}
-
-/**
- * Add a straight edge from `v1` to `v2` joining the two planned loops. ADR-109
- * phase 4: it is a wire lying in the face (a bridge), in the vertex rings
- * and in no face loop, so it goes into each end's ring in the planned
- * corner of the face (between the arrival's twin and the loop's way out of
- * that corner) and the face's loops are untouched; the Euler count skips
- * the loop it joins to the other (`FaceRegion.effectiveHoleCount`), as it
- * counted the two as one while the line was threaded. Returns the
- * half-edge from `v1` to `v2`.
- * @internal
- */
-export function joinLoops(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, plan: LoopJoinPlan): HalfEdge {
-    const { face, arrivalAt1, arrivalAt2 } = plan;
-    const { h1, h2 } = mesh.createHalfEdgePair(v1, v2);
-    const t1 = arrivalAt1.twin!;
-    const t2 = arrivalAt2.twin!;
-    h1.rotationNext = t1.rotationNext;
-    t1.rotationNext = h1;
-    h2.rotationNext = t2.rotationNext;
-    t2.rotationNext = h2;
-    face.isSimpleCache = null;
-    return h1;
-}
-
-/**
  * The flat face that has two corners at `v` because a line drawn across one
  * of its openings ends there (an edge at `v` whose halves are on two
  * different loops of the face), or `null`. At such a vertex the line sits
  * in the face's sector of the rotation although it points into the
  * opening, so the fan sort cannot place a new edge there (see the module
- * comment); new edges at it go through {@link planDividedVertexWire} or
- * are refused.
+ * comment); a new edge at it is detached when it lies in no face
+ * ({@link dividedVertexWireInNoFace}) and refused otherwise.
  * @internal
  */
 export function dividedFaceAt(mesh: HalfEdgeMesh, v: Vertex): Face | null {
@@ -836,33 +479,6 @@ export function dividedFaceAt(mesh: HalfEdgeMesh, v: Vertex): Face | null {
             h = next;
             if (++steps > maxSteps) break;
         } while (h !== start);
-    }
-    return null;
-}
-
-/**
- * Where a straight wire from a divided vertex `v` (see {@link dividedFaceAt})
- * to a vertex `w` inside the face goes: the loop half-edge arriving at `v`
- * whose corner of the face holds the wire. `w` is free, or the end of loose
- * wires only ({@link isLooseWireEnd}). `null` otherwise, or when the wire
- * does not run into the face from `v`.
- * @internal
- */
-export function planDividedVertexWire(mesh: HalfEdgeMesh, v: Vertex, w: Vertex, face: Face): HalfEdge | null {
-    if (!isLooseWireEnd(mesh, w, v)) return null;
-    const plane = flatPlane(mesh, face);
-    if (!plane) return null;
-    const band = TOLERANCES.facePlanarity * plane.extent;
-    if (Math.abs(w.position.clone().sub(plane.origin).dot(plane.normal)) > band) return null;
-    const [left, right] = sideProbes(v.position, w.position, plane.normal);
-    if (insideFlatFace(mesh, face, plane.normal, left) !== true
-        || insideFlatFace(mesh, face, plane.normal, right) !== true) return null;
-    const dir = w.position.clone().sub(v.position);
-    for (const start of [face.outerLoop, ...face.innerLoops]) {
-        const loop = cycleOf(mesh, start);
-        if (!loop) return null;
-        const at = loop.find((h) => h.vertex === v && inCorner(h, dir, plane.normal));
-        if (at) return at;
     }
     return null;
 }
@@ -888,34 +504,6 @@ export function dividedVertexWireInNoFace(mesh: HalfEdgeMesh, v: Vertex, w: Vert
     const [left, right] = sideProbes(v.position, w.position, plane.normal);
     return insideFlatFace(mesh, face, plane.normal, left) === false
         && insideFlatFace(mesh, face, plane.normal, right) === false;
-}
-
-/**
- * Add a wire from `v` to the free vertex `w`, lying in the face's corner
- * after `arrival`: ADR-109 phase 4, a wire drawn in a face is in the vertex
- * rings and in no face loop, so it goes into `v`'s ring between
- * `arrival.twin` and the loop's way out of that corner (`arrival.next`),
- * which is that corner's sector, and the face's loops are untouched. The
- * fan sort is not asked: it cannot tell the face's two corners at `v`
- * apart (see the module comment). Returns the half-edge from `v` to `w`.
- * @internal
- */
-export function threadDividedVertexWire(mesh: HalfEdgeMesh, v: Vertex, w: Vertex, arrival: HalfEdge): HalfEdge {
-    const face = arrival.face!;
-    const out = arrival.twin!;
-    const { h1, h2 } = mesh.createHalfEdgePair(v, w);
-    h1.rotationNext = out.rotationNext;
-    out.rotationNext = h1;
-    if (w.halfEdge) {
-        // The end of loose wires: the ring at `w` holds wires only, so the
-        // sort places the new one among them.
-        linkEdgePairAtVertex(mesh, w, h2, h1, true);
-    } else {
-        h2.rotationNext = h2;
-        w.halfEdge = h2;
-    }
-    face.isSimpleCache = null;
-    return h1;
 }
 
 /**
