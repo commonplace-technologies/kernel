@@ -14,6 +14,7 @@ import { isBezierKind } from './CurvedEdgeGeometry';
 import { NonManifoldRejection } from './NonManifoldRejection';
 import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { linkEdgePairAtVertex } from './VertexFanSort';
+import { splitFaceByLine } from './FlatFaceSplit';
 
 /**
  * Euler Operator: Make Face Edge (MFE).
@@ -115,7 +116,7 @@ export function makeFaceEdge(
         // and on the top: the chord is the top's.
         const sharedFace = common && editLane().flatFaceHoldingSegment(mesh, common, () => mesh.facesContainingBoth(v1, v2), v1, v2);
         if (sharedFace) {
-            const chord = mesh.splitFace(sharedFace, v1, v2);
+            const chord = splitFaceByLine(mesh, sharedFace, v1, v2);
             mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/splitFace(curved-existing)');
             return chord;
         }
@@ -218,7 +219,7 @@ export function makeFaceEdge(
             });
         }
         if (splitHost) {
-            const chord = mesh.splitFace(splitHost, v1, v2);
+            const chord = splitFaceByLine(mesh, splitHost, v1, v2);
             mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/splitFace');
             return chord;
         }

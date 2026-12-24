@@ -13,7 +13,8 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
-import type { EdgeCurve } from '../half-edge/EdgeCurve';
+import { LINE_CURVE, type EdgeCurve } from '../half-edge/EdgeCurve';
+import { registerFlatFaceSplit } from '../half-edge/FlatFaceSplit';
 import { adoptFaceCluster } from './ClusterAdoption';
 import { validateClusterSync } from './ClusterSync';
 import { curvedStructureOk, planeTolerance, runSync } from './ArrangementSync';
@@ -25,6 +26,7 @@ import { ArrangementRejection } from './ArrangementRejection';
 import { storeSelfLoopSense } from '../half-edge/SelfLoopSense';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import type { Pt } from './predicates';
+import type { Arrangement2D, ArrangementStructure } from './Arrangement2D';
 
 /**
  * One curve to cut into a flat face: a stretch between its ends, or a closed curve (`start` = `end`).
@@ -63,7 +65,7 @@ export function setFlatImprintRoute(on: boolean): boolean {
 }
 
 /** @internal */
-export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly FlatImprintCurve[]): FlatImprintResult | null {
+export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly FlatImprintCurve[], keepRight = false): FlatImprintResult | null {
     if (!routed) return null;
     if (curves.length === 0) return null;
     const pts = curves.flatMap((c) => [c.start, c.end]);
@@ -97,6 +99,11 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     ctx.adoptVertex = faceless;
     ctx.keepLargestPiece = true;
     const segIds: number[] = [];
+    if (keepRight) {
+        const a = projectToPlane(cluster.frame, curves[0].start);
+        const b = projectToPlane(cluster.frame, curves[0].end);
+        ctx.keepPiece = (after) => cellAlong(ctx.arr, after, segIds[0], { x: a.x - b.x, y: a.y - b.y });
+    }
     const result = runSync(
         mesh,
         ctx,
@@ -155,6 +162,41 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     const wires = edges.filter((he) => !he.face && !he.twin?.face);
     return { edges, pieces, wires };
 }
+
+/** The cell whose boundary runs along segment `segId` in direction `dir`. */
+function cellAlong(arr: Arrangement2D, after: ArrangementStructure, segId: number, dir: Pt): string | undefined {
+    const [f] = arr.fragmentsOwnedBy(segId);
+    const p = f && arr.vertexPosition(f.a);
+    const q = f && arr.vertexPosition(f.b);
+    if (!p || !q) return undefined;
+    const forward = (q.x - p.x) * dir.x + (q.y - p.y) * dir.y > 0;
+    return after.cells.find((r) => after.cycles[r.outerCycle].some((d) => d.frag === f.id && d.forward === forward))?.cell.id;
+}
+
+/**
+ * {@link imprintFlatFace} for one straight line between two of the face's
+ * vertices. The face stays with the piece on the line's right (its twin's
+ * side), as `HalfEdgeMesh.splitFace` leaves it.
+ */
+function splitAlongLine(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex): boolean {
+    const roots = [...mesh.faces.values()].map((f) => [f, f.outerLoop] as const);
+    const made = imprintFlatFace(mesh, face, [{ curve: LINE_CURVE, start: a.position, end: b.position }], true);
+    tallyEngine(made ? 'split:arrangement' : 'split:region');
+    if (!made) return false;
+    // Outlines start where the split by region leaves them: where they did,
+    // or at the line for the pieces that lost their start to the other.
+    const h = mesh.findHalfEdge(a, b);
+    if (h?.face && h.twin?.face && h.face !== h.twin.face) {
+        h.face.outerLoop = h;
+        h.twin.face.outerLoop = h.twin;
+    }
+    for (const [f, root] of roots) {
+        if (root?.face !== f || f.outerLoop === root || mesh.faces.get(f.id) !== f) continue;
+        if (mesh.getFaceHalfEdges(f, 'outer').includes(root)) f.outerLoop = root;
+    }
+    return true;
+}
+registerFlatFaceSplit(splitAlongLine);
 
 /** A vertex no face uses: the only kind a free end of a curve is welded to. */
 function faceless(v: Vertex): boolean {
