@@ -5,6 +5,7 @@
  * turned stays inside the solid it is a face of.
  * @internal
  */
+import { splitFaceAlong } from './FlatFaceSplit';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
@@ -229,7 +230,7 @@ export function cutAlongHinge(mesh: HalfEdgeMesh, face: Face, axis: Axis, t: Vec
         const owner = pieces.find((f) => corners(f).has(a) && corners(f).has(b) && insideFace(mesh, f, mid, t, dir));
         if (!owner) continue;
         const before = new Set(mesh.faces.keys());
-        mesh.splitFace(owner, a, b);
+        splitFaceAlong(mesh, owner, a, b);
         pieces.push(...[...mesh.faces.values()].filter((f) => !before.has(f.id)));
     }
     const rising: Face[] = [];

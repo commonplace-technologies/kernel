@@ -31,6 +31,7 @@
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { splitFaceAlong } from './FlatFaceSplit';
 import { meshUnionOfParts } from './DisjointShells';
 import { PlaneResolveRejection, faceFrames, facesAroundVertex } from './PlaneResolve';
 import type { FaceFrame } from './PlaneResolveFrames';
@@ -429,7 +430,7 @@ function cutStrips(
         const to = cornerOn(mesh, p.after, p.corners[n - 1], tol, face);
         const host = p.run[0].neighbor.face;
         if (!host) throw overlap([neighborId]);
-        const chord = mesh.splitFace(host, to, from); // the side its twin bounds keeps the id: the rest
+        const chord = splitFaceAlong(mesh, host, to, from); // the side its twin bounds keeps the id: the rest
         const strip = p.run[0].neighbor.face;
         if (!strip || !chord.face || !chord.twin?.face || p.run.some((s) => s.neighbor.face !== strip)) throw overlap([neighborId]);
         strips.add(strip);

@@ -97,7 +97,8 @@ export function noteArrangementLineage(
  * structure's void cells; `Adoption.keepLargestPiece`), a cell whose
  * geometry did not change keeps its face first, and each other
  * before-cell's face goes to the largest non-void after-cell whose
- * interior point it holds.
+ * interior point it holds; the after-cell `first`, when given, goes
+ * before any larger one (`Adoption.keepPiece`).
  * @internal
  */
 export function keptFaces(
@@ -106,6 +107,7 @@ export function keptFaces(
     after: ArrangementStructure,
     diff: CellDiff,
     largest: ReadonlySet<string> | null,
+    first?: string,
 ): Map<string, Face> {
     const out = new Map<string, Face>();
     const given = new Set<string>();
@@ -122,6 +124,7 @@ export function keptFaces(
             if (out.has(a.cell.id) || largest.has(a.cell.id)) continue;
             const rep = interiorPoint(a.cell);
             if (!rep || !cellContains(r.cell, rep)) continue;
+            if (a.cell.id === first) { best = a.cell; break; }
             if (!best || a.cell.area > best.area) best = a.cell;
         }
         if (best) out.set(best.id, face);

@@ -79,6 +79,8 @@ export interface Adoption {
     adoptVertex?: (v: Vertex) => boolean;
     /** A divided face stays with its largest piece, as the imprint keeps it (plan 080 P5); default: the cell diff's survivor. */
     keepLargestPiece?: boolean;
+    /** With `keepLargestPiece`: the after-cell that keeps its face whatever its size (plan 080 P8). */
+    keepPiece?: (after: ArrangementStructure) => string | undefined;
     /**
      * The plane's frame: a cluster's, or a sketch plane other than z = 0
      * (ADR-080 Phase 3, {@link tryWirePlaneDraw}). `null` ⇒ the z=0
@@ -650,7 +652,7 @@ function reconcile(
         setHalfEdgeFace([he, he.twin!].filter((h) => !ctx.foreignHalfIds.has(h.id)), null);
     }
 
-    const survivedFace = keptFaces(ctx.beforeStructure, ctx.cellFace, after, diff, ctx.keepLargestPiece ? plan.voidAfter : null);
+    const survivedFace = keptFaces(ctx.beforeStructure, ctx.cellFace, after, diff, ctx.keepLargestPiece ? plan.voidAfter : null, ctx.keepPiece?.(after));
 
     const assignments: Array<{ rec: (typeof after.cells)[number]; face: Face; isNew: boolean }> = [];
     const keptFaceIds = new Set<string>();
