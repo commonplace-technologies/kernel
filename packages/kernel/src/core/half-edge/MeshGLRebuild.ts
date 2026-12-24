@@ -9,6 +9,7 @@
 import { editLane } from './EditLane';
 import { newFace, newHalfEdge } from './KernelJournal';
 import { newEntityId } from './EntityId';
+import { LINE_CURVE } from './EdgeCurve';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
@@ -670,7 +671,9 @@ function makeHalfEdge(vertexTo: Vertex): HalfEdge {
         rotationNext: null,
         radialNext: null,
         face: null,
-        curve: { type: 'line' },
+        // The one straight curve a load reads every straight edge as: a mesh
+        // built here then settles (`settleAsLoaded`) without writing every edge.
+        curve: LINE_CURVE,
     });
 }
 
