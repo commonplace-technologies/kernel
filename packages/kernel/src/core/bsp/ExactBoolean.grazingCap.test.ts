@@ -1,7 +1,8 @@
 /**
  * An oblique cone frustum standing on a plane that a cylinder lying along
  * y touches from above, the cylinder cut off at y = 1 and y = 1.5 (fuzz
- * hunt d51db0e2ea, kernel issue 631). The two meet in a lens 4e-5 thick
+ * hunt d51db0e2ea,
+ * https://github.com/commonplace-technologies/kernel/issues/631). The two meet in a lens 4e-5 thick
  * at most, and the cone's wall crosses each end cap's rim at about 9
  * degrees. Three crossings were each read a different way, and the exact
  * Boolean refused:
