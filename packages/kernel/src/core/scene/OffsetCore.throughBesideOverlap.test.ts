@@ -1,10 +1,12 @@
 /**
  * A push through a plate that other solids overlap (a soup's parts, as an
  * STL holds them: Thingi10K 36092, a plate with two walls standing through
- * its edges). A push past the plate's back is refused `too-far`, as a
- * plate's push past its back is (decision 2026-12-23), though the walls
- * would catch it at the plate's edges; pushed exactly to the back, the
- * carve cuts the walls where they run through the plate and leaves them. A
+ * its edges). The walls catch the push past the plate's back at its
+ * edges, so only part of the face comes out the back and the push keeps
+ * going, carving the walls where the plate's sweep crosses them (decision
+ * 2026-12-24: a push stops at a back only when the whole face would come
+ * out); pushed exactly to the back, the carve cuts the walls where they run
+ * through the plate and leaves them. A
  * solid the carve leaves as it was is still not read: the box beside the
  * plate, which the cut never reaches, does not keep a push that empties the
  * plate from being refused `too-far`.
@@ -44,14 +46,14 @@ function plateWith(others: (mesh: HalfEdgeMesh) => void): { ctx: MeshHostContext
 }
 
 describe('Offset (push) — through a plate, other solids in the model', () => {
-    it('walls running through the plate do not keep a push past its back from being refused', async () => {
+    it('walls running through the plate catch a push past its back, which keeps going', async () => {
         const walls = (mesh: HalfEdgeMesh) => {
             box(mesh, [-0.5, -0.5, -3], [0.5, 10.5, 5]);
             box(mesh, [9.5, -0.5, -3], [10.5, 10.5, 5]);
         };
         const past = plateWith(walls);
         const r = await pushFaceVerb(past.ctx, { faceId: past.top, distance: -3 });
-        expect(r.error?.code ?? 'ok').toBe('too-far');
+        expect(r.error?.code ?? 'ok').toBe('ok');
         // Pushed exactly to its back: the plate between the walls is cut away, and the walls left.
         const exact = plateWith(walls);
         const e = await pushFaceVerb(exact.ctx, { faceId: exact.top, distance: -1 });

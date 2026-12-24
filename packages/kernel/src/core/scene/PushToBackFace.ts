@@ -115,7 +115,18 @@ function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, 
         }
         return out;
     };
-    return { covers, within, grid };
+    /** Does the segment `p`–`q` (in the plane's axes) properly cross the outline, or a hole's edge? */
+    const crosses = (p: [number, number], q: [number, number]): boolean => [ring, ...holes].some((r) => r.some((c, i) => {
+        const d = r[(i + 1) % r.length];
+        const side = (o: [number, number], x: [number, number], y: [number, number]) => (x[0] - o[0]) * (y[1] - o[1]) - (x[1] - o[1]) * (y[0] - o[0]);
+        const s1 = side(p, q, c);
+        const s2 = side(p, q, d);
+        const s3 = side(c, d, p);
+        const s4 = side(c, d, q);
+        const eps = tol * Math.max(1, Math.hypot(q[0] - p[0], q[1] - p[1]), Math.hypot(d[0] - c[0], d[1] - c[1]));
+        return ((s1 > eps && s2 < -eps) || (s1 < -eps && s2 > eps)) && ((s3 > eps && s4 < -eps) || (s3 < -eps && s4 > eps));
+    }));
+    return { covers, within, grid, flat, crosses };
 }
 
 /**
@@ -182,6 +193,8 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
         return f ? mesh.getFaceHalfEdges(f, 'outer').flatMap((h) => (h.curve.type === 'line' ? [h.vertex.position] : edgeDrawPolyline(h, mesh))) : [];
     });
     const inMaterial = new Set<Vector3>();
+    // Ends strictly inside a solid (not on its boundary): material the push keeps going in.
+    let landsIn = false;
     for (const ids of solids) {
         const faces = [...ids].map((id) => mesh.faces.get(id)).filter((f): f is Face => !!f);
         // A curved face may bulge past its edges: its solid's box is read from the mesh's own measure.
@@ -198,6 +211,7 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
             const c = side(p);
             if (c.kind !== 'classified') return null;
             if (c.side !== 'out') inMaterial.add(p);
+            if (c.side === 'in') landsIn = true;
         }
     }
     // The push breaks out through the back where an end lies in no solid and its way there crosses a
@@ -225,13 +239,60 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
         for (const b of backs) if (b.d < back && b.d < reach && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
     }
     if (back === Infinity) return null;
-    // Nothing of the part in front of the face or outside its outline, and the first back it breaks out
-    // through is the part's far end: all of it goes (the lone plate). A nearer back (a slot behind part of
-    // a block's side) is a push through the solid, not one that takes all of it.
+    // Only part of the face comes out the back (a slot behind part of a block's side, a hollow block's wall
+    // whose rim lands in the side walls, a square across a step, a plate with a rib under it): the push
+    // keeps going (decision 2026-12-24, issue 1242). It stops only where the whole face would come out.
+    if (landsIn || sectionCrossesFootprint(mesh, solids, face, seen, origin, n, carry, tol)) return null;
+    // Nothing of the part in front of the face or outside its outline, and the push reaches the part's far
+    // end: all of it goes (the lone plate). Short of the far end (past a nearer back) it goes through the solid.
     const part = pointsOf(shell);
     const far = Math.max(...part.map(depth));
-    const whole = !(shear && shear.lengthSq() > 0) && back >= far - 4 * tol && part.every((p) => depth(p) >= -tol && seen.covers(p));
+    const whole = !(shear && shear.lengthSq() > 0) && reach >= far - 4 * tol && part.every((p) => depth(p) >= -tol && seen.covers(p));
     return { what: whole ? 'emptied' : 'through', back, stops };
+}
+
+/**
+ * Does a flat face of a solid cross the push's far end strictly inside the
+ * face's outline? A boundary there means material there, however thin (a
+ * rib narrower than {@link pushedPastBack}'s grid). Each face's outline is
+ * cut by the far end's plane into segments (crossings paired along their
+ * line, even–odd); a segment counts when an end of it lies strictly in the
+ * face's shadow or it properly crosses the outline.
+ */
+function sectionCrossesFootprint(
+    mesh: HalfEdgeMesh, solids: readonly ReadonlySet<string>[], face: Face,
+    seen: ReturnType<typeof footprint>, origin: Vector3, n: Vector3, carry: Vector3, tol: number,
+): boolean {
+    // The far end's plane: the face's plane carried along the push.
+    const at = origin.clone().add(carry);
+    const level = (p: Vector3) => p.clone().sub(at).dot(n);
+    const flat = seen.flat;
+    for (const ids of solids) {
+        for (const id of ids) {
+            const f = mesh.faces.get(id);
+            if (!f || f === face || !isFlatFace(mesh, f)) continue;
+            for (const selector of ['outer', ...f.innerLoops.map((_, i) => i)] as const) {
+                const ring = mesh.getFaceHalfEdges(f, selector).map((h) => h.vertex.position);
+                const cuts: Vector3[] = [];
+                for (let i = 0; i < ring.length; i++) {
+                    const p = ring[i];
+                    const q = ring[(i + 1) % ring.length];
+                    const lp = level(p);
+                    const lq = level(q);
+                    if ((lp > tol && lq < -tol) || (lp < -tol && lq > tol)) cuts.push(p.clone().lerp(q, lp / (lp - lq)));
+                }
+                if (cuts.length < 2) continue;
+                // Pair the crossings along their common line.
+                const dir = cuts[cuts.length - 1].clone().sub(cuts[0]);
+                if (dir.lengthSq() === 0) continue;
+                cuts.sort((x, y) => x.dot(dir) - y.dot(dir));
+                for (let i = 0; i + 1 < cuts.length; i += 2) {
+                    if (seen.within(cuts[i]) || seen.within(cuts[i + 1]) || seen.crosses(flat(cuts[i]), flat(cuts[i + 1]))) return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 
 /** Is `p` within `tol` of `ring`'s boundary? */

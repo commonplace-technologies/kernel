@@ -125,7 +125,7 @@ describe('Offset (push) — past the back of a thin part', () => {
         expect(await pushIn(past.ctx, past.top, 1.5)).toEqual({ code: 'too-far', unchanged: true });
     }, 60_000);
 
-    it('a plate pushed past its back is refused though a rib under it catches part of the push', async () => {
+    it('a plate pushed past its back keeps going where a rib under it catches part of the push (decision 2026-12-24)', async () => {
         // The rib, a soup part through the plate: full width (its faces cross the far end with no edge
         // inside the plate's outline), and short (its edges do). Narrower than the grid.
         for (const [y0, y1] of [[-1, 11], [2, 8]]) {
@@ -134,39 +134,26 @@ describe('Offset (push) — past the back of a thin part', () => {
             const plate = addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(10, 10, 1) });
             addCuboidShell(mesh, { min: new Vector3(4.95, y0, -3), max: new Vector3(5.05, y1, 0.5) });
             const top = plate.find((f) => mesh.getFaceVertices(f, 'outer').every((v) => near(v.position.z, 1)))!;
-            expect(await pushIn(ctx, top.id, 2)).toEqual({ code: 'too-far', unchanged: true });
+            expect(await pushIn(ctx, top.id, 2)).toEqual({ code: 'ok', unchanged: false });
+            // The plate goes; the push carves the rib (3.5 tall) where it crosses the plate's sweep (z −1 to 0.5, y 0 to 10).
+            expect(computeSignedVolume(activeMesh(ctx))).toBeCloseTo(0.1 * (y1 - y0) * 3.5 - 0.1 * (Math.min(y1, 10) - Math.max(y0, 0)) * 1.5, 9);
         }
     }, 60_000);
 
-    it('a wall of a hollow block pushed past its inside is refused, though its corners land in the side walls', async () => {
+    it('a wall of a hollow block pushed past its inside keeps going: its corners land in the side walls (decision 2026-12-24)', async () => {
         // A 2 by 2 by 1 block hollowed from the top: walls and floor 0.2 thick.
-        const hollow = async () => {
-            const { ctx, square } = await blockWithSquare([[0.2, 0.2, 1], [1.8, 0.2, 1], [1.8, 1.8, 1], [0.2, 1.8, 1]], 2);
-            expect((await pushIn(ctx, square, 0.8)).code).toBe('ok');
-            return { ctx, wall: faceWhere(ctx, (p) => near(p.x, 2)).id };
-        };
-        const past = await hollow();
-        expect(await pushIn(past.ctx, past.wall, 0.3)).toEqual({ code: 'too-far', unchanged: true });
-        // Its stops: the wall's inside, and the far wall's outside (the whole block goes, as a part pushed to its back does).
-        const stops = await hollow();
-        const r = await pushFaceVerb(stops.ctx, { faceId: stops.wall, distance: -0.3 });
-        expect(r.error?.stops?.map((d) => Math.round(d * 1e9) / 1e9)).toEqual([-0.2, -2]);
-        expect((await pushIn(stops.ctx, stops.wall, 2)).code).toBe('ok');
-        expect(activeMesh(stops.ctx).faces.size).toBe(0);
-        const short = await hollow();
-        expect((await pushIn(short.ctx, short.wall, 0.1)).code).toBe('ok');
-        expect(computeSignedVolume(activeMesh(short.ctx))).toBeCloseTo(4 - 0.8 * 1.6 * 1.6 - 0.2, 9);
+        const { ctx, square } = await blockWithSquare([[0.2, 0.2, 1], [1.8, 0.2, 1], [1.8, 1.8, 1], [0.2, 1.8, 1]], 2);
+        expect((await pushIn(ctx, square, 0.8)).code).toBe('ok');
+        const wall = faceWhere(ctx, (p) => near(p.x, 2)).id;
+        expect(await pushIn(ctx, wall, 0.3)).toEqual({ code: 'ok', unchanged: false });
+        // The wall goes and the box opens on that side: less the 0.3 slab, give back what the hollow already took of it.
+        expect(computeSignedVolume(activeMesh(ctx))).toBeCloseTo(4 - 0.8 * 1.6 * 1.6 - 0.3 * 2 + 0.1 * 1.6 * 0.8, 9);
     }, 60_000);
 
     it('a refused push says how far it can go: the first back it breaks out through, and a push of that much builds', async () => {
         const cases: Array<[string, () => Promise<{ ctx: MeshHostContext; id: string }>, number, number]> = [
             ['flange', async () => { const f = await flangedBlock(1); return { ctx: f.ctx, id: f.under }; }, 0.5, 0.4],
             ['hole', async () => { const b = await blockWithSquare(SQUARE); return { ctx: b.ctx, id: b.square }; }, 1.5, 1],
-            ['hollow wall', async () => {
-                const { ctx, square } = await blockWithSquare([[0.2, 0.2, 1], [1.8, 0.2, 1], [1.8, 1.8, 1], [0.2, 1.8, 1]], 2);
-                expect((await pushIn(ctx, square, 0.8)).code).toBe('ok');
-                return { ctx, id: faceWhere(ctx, (p) => near(p.x, 2)).id };
-            }, 0.3, 0.2],
         ];
         for (const [what, make, depth, back] of cases) {
             const past = await make();
@@ -177,7 +164,7 @@ describe('Offset (push) — past the back of a thin part', () => {
         }
     }, 120_000);
 
-    it('a stepped part: each back is a stop, a push of any stop builds, and one between them is refused', async () => {
+    it('a stepped part: a push between its backs keeps going, through the thin half and into the thick one (decision 2026-12-24)', async () => {
         // A 2 by 2 block 1 tall, its x < 1 half thinned from below to 0.4; a square drawn across the step.
         const stepped = async () => {
             const ctx = meshVerbContext(new HalfEdgeMesh());
@@ -188,12 +175,15 @@ describe('Offset (push) — past the back of a thin part', () => {
             const square = faceWhere(ctx, (p) => near(p.z, 1) && p.x > 0.5 - 1e-9 && p.x < 1.5 + 1e-9 && p.y > 0.6 - 1e-9 && p.y < 1.4 + 1e-9);
             return { ctx, square: square.id };
         };
+        // Past both backs the whole square comes out: refused, and both backs are stops.
         const past = await stepped();
         const r = await pushFaceVerb(past.ctx, { faceId: past.square, distance: -1.5 });
         expect(r.error?.code).toBe('too-far');
         expect(r.error?.stops?.map((d) => Math.round(d * 1e9) / 1e9)).toEqual([-0.4, -1]);
+        // Between them: through the thin half (0.5 · 0.8 · 0.4), a pocket 0.7 deep in the thick half (0.5 · 0.8 · 0.7).
         const between = await stepped();
-        expect(await pushIn(between.ctx, between.square, 0.7)).toEqual({ code: 'too-far', unchanged: true });
+        expect(await pushIn(between.ctx, between.square, 0.7)).toEqual({ code: 'ok', unchanged: false });
+        expect(computeSignedVolume(activeMesh(between.ctx))).toBeCloseTo(2.8 - 0.16 - 0.28, 9);
         // Volume before: 4 − 0.6 · 2 = 2.8. At the first back: the thin half through (0.5 · 0.8 · 0.4), the thick half
         // a pocket 0.4 deep (0.5 · 0.8 · 0.4). At the deepest: through both (0.5 · 0.8 · 0.4 + 0.5 · 0.8 · 1).
         const first = await stepped();
@@ -204,15 +194,19 @@ describe('Offset (push) — past the back of a thin part', () => {
         expect(computeSignedVolume(activeMesh(deepest.ctx))).toBeCloseTo(2.8 - 0.56, 9);
     }, 120_000);
 
-    it('a block side pushed past a slot behind part of it is refused as going through, not as removing the whole solid', async () => {
-        // A unit block with a slot open to its top and front, 0.1 in from its side x = 0.
+    it('a block side pushed past a slot behind part of it keeps going: the slot opens through the side (decision 2026-12-24)', async () => {
+        // A unit block with a slot 0.2 by 0.3 by 0.3, open to its top and front, 0.1 in from its side x = 0.
         const { ctx, square } = await blockWithSquare([[0.1, 0, 1], [0.3, 0, 1], [0.3, 0.3, 1], [0.1, 0.3, 1]]);
         expect((await pushIn(ctx, square, 0.3)).code).toBe('ok');
         const side = faceWhere(ctx, (p) => near(p.x, 0)).id;
-        const r = await pushFaceVerb(ctx, { faceId: side, distance: -0.2 });
+        expect(await pushIn(ctx, side, 0.2)).toEqual({ code: 'ok', unchanged: false });
+        expect(computeSignedVolume(activeMesh(ctx))).toBeCloseTo(1 - 0.018 - 0.2 + 0.1 * 0.3 * 0.3, 9);
+        // Past the far side the whole face comes out: refused, the slot's wall and the far side its stops.
+        const past = await blockWithSquare([[0.1, 0, 1], [0.3, 0, 1], [0.3, 0.3, 1], [0.1, 0.3, 1]]);
+        expect((await pushIn(past.ctx, past.square, 0.3)).code).toBe('ok');
+        const r = await pushFaceVerb(past.ctx, { faceId: faceWhere(past.ctx, (p) => near(p.x, 0)).id, distance: -1.5 });
         expect(r.error?.code).toBe('too-far');
-        expect(r.error?.message).toBe('Too far: that push would go through the solid.');
-        expect(r.error?.stops?.map((d) => Math.round(d * 1e9) / 1e9)).toEqual([-0.1, -1]);
+        expect(r.error?.message).toBe('Too far: that push would remove the whole solid.');
     }, 60_000);
 
     it('on a round rod (curved wall), a square pushed past the far cap is refused; to it, a through hole', async () => {
