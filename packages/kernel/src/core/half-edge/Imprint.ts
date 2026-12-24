@@ -1561,10 +1561,7 @@ function flatImprint(mesh: HalfEdgeMesh, face: Face, plan: FacePlan, tol: number
     const curves: FlatImprintCurve[] = [];
     for (const st of plan.stretches) {
         const [vA, vB] = [st.curve.start, st.curve.end].map((p) => vertexOnBoundary(mesh, [face], p, tol, own));
-        if (!vA || !vB) return null;
-        // The curve put onto the vertices its ends were matched to, as the cuts one by one put it (`arcOntoEnds`): a
-        // vertex off a conic, within the band, takes the miss as its tolerance (fuzz hunt 13ba2c012f, a cylinder's
-        // circle ending 7e-7 short of a jittered box's top edge, where the edge was split).
+        if (!vA || !vB) return null; // The curve goes onto these vertices as in the cuts one by one: a conic's miss becomes the vertex's tolerance (fuzz hunt 13ba2c012f).
         curves.push({ curve: vA === vB ? st.curve.curve : arcOntoEnds(st.curve.curve, vA, vB, tol), start: vA.position, end: vB.position });
     }
     for (const isl of plan.islands) curves.push({ curve: isl.curve.curve, start: isl.curve.start, end: isl.curve.end });
