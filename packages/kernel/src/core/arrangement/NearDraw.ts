@@ -14,6 +14,7 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { type Pt } from './predicates';
 import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
+import { collectVertexFans } from '../half-edge/RadialRingCore';
 import { projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 
@@ -169,10 +170,9 @@ function verticesNearDrawLocal(
         const bound = mesh.halfEdges.size + 1;
         while (queue.length > 0) {
             const x = queue.pop()!;
-            const start = x.halfEdge!;
-            let h: HalfEdge | null = start;
-            let k = 0;
-            do {
+            // (Every fan: sheets that share an edge at `x` can each have
+            // a ring of their own there.)
+            for (const h of collectVertexFans(x, bound, 'verticesNearDraw').flat()) {
                 if (h.twin) {
                     const y = h.vertex;
                     if (onPlane(y)) {
@@ -203,9 +203,7 @@ function verticesNearDrawLocal(
                         } while (g && g !== loop && steps <= bound);
                     }
                 }
-                h = h.rotationNext;
-                k++;
-            } while (h && h !== start && k < bound);
+            }
         }
         pieces.push(piece);
     };

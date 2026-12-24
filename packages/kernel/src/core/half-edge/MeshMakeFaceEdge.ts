@@ -8,7 +8,7 @@
 import { drawingLinesOnSurface } from './LinesOnSurface';
 import { editLane } from './EditLane';
 import { isArc } from './EdgeCurve';
-import { makeDigonLineEdge } from './MeshSurfaceTrimEdges';
+import { atFace, makeDigonLineEdge } from './MeshSurfaceTrimEdges';
 import { isBezierKind } from './CurvedEdgeGeometry';
 import { NonManifoldRejection } from './NonManifoldRejection';
 import type { Face, HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
@@ -159,15 +159,17 @@ export function makeFaceEdge(
         // Wire-context curved edge. With `allowDigon`, build a
         // parallel-line digon (the fix); otherwise preserve
         // the historical "return existing" semantics.
-        if (allowDigon
+        const cornered = atFace(mesh, v1) || atFace(mesh, v2);
+        if (allowDigon && !cornered
             && !existing.face
             && !(existing.twin && existing.twin.face)) {
             const digon = makeDigonLineEdge(mesh, v1, v2, existing);
             mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/digon');
             return digon;
         }
-        // (Beside a face: a line of its own, made below like any other.)
-        if (!beside || !allowDigon) return existing;
+        // (Beside a face, or from a corner of one: a line of its own, made
+        // below like any other.)
+        if (!(beside || cornered) || !allowDigon) return existing;
     }
 
     // A line across an opening of a flat face (ADR-108 K9 row 2) is drawn

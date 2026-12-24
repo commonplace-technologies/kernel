@@ -3,7 +3,7 @@
  * reconcile (`ArrangementFaceSync`).
  * @internal
  */
-import type { Arrangement2D, DartRec } from './Arrangement2D';
+import type { Arrangement2D, ArrangementStructure, DartRec } from './Arrangement2D';
 import { interiorSamples, type Curve2D } from './Curve2D';
 import type { Pt } from './predicates';
 
@@ -30,14 +30,16 @@ export function reverseDartKey(d: DartRec): string {
  * islands and wires lie inside the cell. It is read on the curves, not only
  * at the vertices: a circle split by a bridge's end has two vertices, and
  * an island may lie left of both while the arc between them bulges past it.
+ * So does a cycle some darts were left out of (`parted`: the foot of a sheet
+ * standing on the plane), which can join an island the same way.
  * @internal
  */
-export function cycleStart(cyc: readonly DartRec[], keys: ReadonlySet<string>, outerOf: Arrangement2D | null): number {
+export function cycleStart(cyc: readonly DartRec[], keys: ReadonlySet<string>, outerOf: Arrangement2D | null, parted = false): number {
     const first = cyc.findIndex((d) => !keys.has(reverseDartKey(d)));
     if (!outerOf || first < 0) return first;
     let best = -1;
     let bx = Infinity, by = Infinity;
-    let slit = false;
+    let slit = parted;
     const consider = (i: number, q: Pt): void => {
         if (best < 0 || q.x < bx || (q.x === bx && q.y < by)) { best = i; bx = q.x; by = q.y; }
     };
@@ -62,4 +64,30 @@ function curveLeftmostCandidates(c: Curve2D): Pt[] {
     const k = Math.ceil((lo - Math.PI) / (2 * Math.PI));
     const th = Math.PI + 2 * Math.PI * k;
     return th < hi ? [{ x: c.cx - c.r, y: c.cy }] : [];
+}
+
+/**
+ * The darts leaving `vid` in the plane's ring order (clockwise:
+ * next(rev(dᵢ)) = dᵢ₊₁), or `null` when the cycles do not close one ring
+ * there.
+ * @internal
+ */
+export function planeRing(after: ArrangementStructure, vid: number): DartRec[] | null {
+    const rot = new Map<string, DartRec>();
+    const outgoing: DartRec[] = [];
+    for (const cyc of after.cycles) {
+        for (let i = 0; i < cyc.length; i++) {
+            const nxt = cyc[(i + 1) % cyc.length];
+            if (nxt.from !== vid) continue;
+            outgoing.push(nxt);
+            rot.set(reverseDartKey(cyc[i]), nxt);
+        }
+    }
+    const all: DartRec[] = [];
+    for (let cur: DartRec | undefined = outgoing[0]; cur && all.length < outgoing.length;) {
+        all.push(cur);
+        cur = rot.get(dartKey(cur));
+        if (cur && cur.frag === all[0].frag && cur.forward === all[0].forward) break;
+    }
+    return all.length === outgoing.length ? all : null;
 }

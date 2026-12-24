@@ -39,6 +39,7 @@
  *
  * @module
  */
+import { arcLeavesPlane } from './FlatFace';
 import { tallyEngine } from '../arrangement/EngineTally';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
@@ -117,7 +118,7 @@ export function flatFaceNormal(mesh: HalfEdgeMesh, face: Face): Vector3 | null {
  */
 export function wireInFaceAt(mesh: HalfEdgeMesh, w: HalfEdge, face: Face): boolean {
     const t = w.twin;
-    if (!t) return false;
+    if (!t || arcLeavesPlane(w, face, () => tracedNormal(face, () => flatFaceNormal(mesh, face)))) return false;
     const u = t.vertex;
     const view = tracedRing(u, () => collectVertexRing(u, mesh.loopWalkBound(), 'wireInFaceAt', w));
     const threaded = view.threaded;

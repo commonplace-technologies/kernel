@@ -16,6 +16,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { Vector3 } from '../math/linear';
 import type { HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { cellContains, interiorPoint, type ArrangementStructure, type CellDiff, type DartRec, type FragmentRec } from './Arrangement2D';
+import { planeRing } from './DartCycle';
 import { type Pt } from './predicates';
 import { SKETCH_FRAME } from './CurveFrame';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
@@ -162,12 +163,14 @@ function planEntangledSyncOn(
 ): SyncPlan | null {
 
     const voidAfter = new Set<string>(refused);
+    const partsOfFaces = new Set<string>();
     for (const s of diff.survived) if (ctx.voidCellIds.has(s.before.id)) voidAfter.add(s.after.id);
     for (const c of diff.created) {
         const rep = interiorPoint(c);
         if (!rep) return null;
         const container = ctx.beforeStructure.cells.find((r) => cellContains(r.cell, rep));
         if (container && ctx.voidCellIds.has(container.cell.id)) voidAfter.add(c.id);
+        else if (container && ctx.cellFace.get(container.cell.id)) partsOfFaces.add(c.id);
     }
 
     const dartCycle = new Map<string, number>();
@@ -214,6 +217,10 @@ function planEntangledSyncOn(
         const cell = taken === undefined ? undefined : cellOfCycle.get(taken);
         if (cell !== undefined && created.has(cell)) voidAfter.add(cell);
     }
+
+    // A part of a face the draw divides is a face: were it left empty, the
+    // face would lose it.
+    if (diff.created.some((c) => voidAfter.has(c.id) && partsOfFaces.has(c.id))) return null;
 
     const cycleClass = new Map<number, 'face' | 'void'>();
     for (const rec of after.cells) {
@@ -319,13 +326,15 @@ function planEntangledSyncOn(
         for (let i = 0; i < n; i++) {
             const d = cyc[i];
             if (!held(d)) continue;
+            // (Past a constraint that runs out to another loop of the cell
+            // and back: the face's loop goes on where the cycle is back.)
+            const at = cyc[(i + 1) % n].from;
+            if (touched.has(at) || !mixed.has(at)) continue;
             let j = 1;
-            while (j < n && !held(cyc[(i + j) % n])) j++;
+            while (j < n && !(cyc[(i + j) % n].from === at && held(cyc[(i + j) % n]))) j++;
             if (j >= n) continue;
             const dn = cyc[(i + j) % n];
-            if (touched.has(dn.from) || !mixed.has(dn.from)) continue;
-            if (j > 1 && cyc[(i + 1) % n].from !== dn.from) continue;
-            if (dartHalfEdge(ctx.fragToHe, d).next !== dartHalfEdge(ctx.fragToHe, dn)) touched.add(dn.from);
+            if (dartHalfEdge(ctx.fragToHe, d).next !== dartHalfEdge(ctx.fragToHe, dn)) touched.add(at);
         }
     });
 
@@ -371,31 +380,6 @@ function planEntangledSyncOn(
         mixedVids: new Set([...mixed.keys(), ...splitVids]),
         ...(absorbed.length ? { absorbed } : {}),
     };
-}
-
-/**
- * The darts leaving `vid` in the plane's ring order (clockwise:
- * next(rev(dᵢ)) = dᵢ₊₁), or `null` when the cycles do not close one ring
- * there.
- */
-function planeRing(after: ArrangementStructure, vid: number): DartRec[] | null {
-    const rot = new Map<string, DartRec>();
-    const outgoing: DartRec[] = [];
-    for (const cyc of after.cycles) {
-        for (let i = 0; i < cyc.length; i++) {
-            const nxt = cyc[(i + 1) % cyc.length];
-            if (nxt.from !== vid) continue;
-            outgoing.push(nxt);
-            rot.set(dartKeyOf(cyc[i].frag, !cyc[i].forward), nxt);
-        }
-    }
-    const all: DartRec[] = [];
-    for (let cur: DartRec | undefined = outgoing[0]; cur && all.length < outgoing.length;) {
-        all.push(cur);
-        cur = rot.get(dartKeyOf(cur.frag, cur.forward));
-        if (cur && cur.frag === all[0].frag && cur.forward === all[0].forward) break;
-    }
-    return all.length === outgoing.length ? all : null;
 }
 
 /**
@@ -762,6 +746,24 @@ function planMixedRing(
         const n = oldHalf(iRing[(k + 1) % iRing.length]);
         const slot = inGap[k];
         if (h && n && joined(h, n) && (slot.start || slot.end || slot.free.length)) return null;
+    }
+    // Nor does a sheet stand between two of them with only loose lines of
+    // the plane there: it only touches the face off the plane, which would
+    // thread through it.
+    for (let k = 0; k < iRing.length; k++) {
+        const h = oldHalf(iRing[k]);
+        if (!h || !h.twin!.face) continue;
+        let sheet = false;
+        for (let j = k; j < k + iRing.length && !faced[j % iRing.length]; j++) {
+            sheet ||= inGap[j % iRing.length].free.some((b) => b.some((x) => x.face || x.twin!.face));
+            const n = oldHalf(iRing[(j + 1) % iRing.length]);
+            // (A face of the plane there is what the change makes of it.)
+            if (n && joined(h, n)) {
+                if (sheet && !ctx.planeFaceIds.has(n.face!.id)) return null;
+                break;
+            }
+            if (n && !isDetachedWire(n)) break;
+        }
     }
     return { vertex: w, order };
 }

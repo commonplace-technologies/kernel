@@ -10,6 +10,9 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
+import { pointOnArc } from '../math/ArcMath';
+import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
+import { getPlanarityRel } from './useExactTopology';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
@@ -111,3 +114,17 @@ export function loopTrace(mesh: HalfEdgeMesh, edges: readonly HalfEdge[]): Vecto
     return out;
 }
 
+/**
+ * Whether `w` is an arc whose middle is off the plane of the flat face
+ * `face` (its normal from `normalOf`): no part of the face, wherever its
+ * ends are.
+ * @internal
+ */
+export function arcLeavesPlane(w: HalfEdge, face: Face, normalOf: () => Vector3 | null): boolean {
+    if (w.curve.type !== 'arc' || !face.outerLoop) return false;
+    const n = normalOf();
+    if (!n) return false;
+    const origin = face.outerLoop.vertex.position;
+    const band = planarityBand(Math.max(2 * w.curve.radius, scaleFor([origin, w.vertex.position])), getPlanarityRel());
+    return Math.abs(pointOnArc(w.curve, 0.5).sub(origin).dot(n)) > band;
+}
