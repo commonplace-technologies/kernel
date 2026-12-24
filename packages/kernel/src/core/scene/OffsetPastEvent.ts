@@ -46,6 +46,7 @@ import { meshGLToHalfEdge } from '../half-edge/MeshGLConverter';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { composeAssemblySyncIfReady } from '../half-edge/LiveComposer';
 import { contractEdge } from '../half-edge/SeamStubContract';
+import { edgeEndsOn, openingRates, type EdgeEnd, type EdgeEnds } from './OffsetCornerEvent';
 import { facesAround } from './RuledStanding';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { hypot2 } from '../math/hypot';
@@ -61,9 +62,10 @@ interface Side extends Plane { readonly face: string; readonly off?: number; rea
 
 /**
  * One frustum of the stack: the outline at signed distance `t0`, where its corners are at `t1`, and
- * whether an arm of it has narrowed to a line there (`ridge`: its far outline runs out along the line and back).
+ * whether an arm of it has narrowed to a line there (`ridge`: its far outline runs out along the line and back),
+ * or a corner of it opened into edges at `t0` (`opened`: near corners coincide).
  */
-interface Layer { readonly t0: number; readonly t1: number; readonly near: readonly Vector3[]; readonly far: readonly Vector3[]; ridge?: boolean }
+interface Layer { readonly t0: number; readonly t1: number; readonly near: readonly Vector3[]; readonly far: readonly Vector3[]; ridge?: boolean; readonly opened?: boolean }
 
 /**
  * The solid a flat face sweeps on its slide carried on past its first
@@ -81,7 +83,7 @@ export interface SlideFrustum {
     readonly reach: number;
     readonly layers: readonly Layer[];
     readonly gone: readonly Plane[];
-    /** Where faces beside stand off their planes, the corners of the solid the outline runs past: none may be left (a fin of the slack's thickness). */
+    /** The corners of the solid a corner of the outline runs past, and where faces beside stand off their planes those of each face passed: none may be left (a fin of the slack's thickness). */
     readonly passed?: readonly Vector3[];
     /** The outline narrows to a line (or a point) at `reach`: the solid ends there, and nothing of the face is left. */
     readonly toLine?: true;
@@ -90,6 +92,8 @@ export interface SlideFrustum {
     readonly tol: number;
     /** How far beyond `tol` a corner of a face beside may stand from where the frustums' sides put it ({@link slackOf}). */
     readonly slack: number;
+    /** Where the edges its corners slide along end. */
+    readonly ends?: EdgeEnds<Side>;
 }
 
 /**
@@ -126,12 +130,15 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
         sides.push(side);
     }
     const tol = TOLERANCES.facePlanarity * Math.max(1, ...corners.map((p) => p.length()), Math.abs(distance));
+    const live: { mesh: HalfEdgeMesh | null } = { mesh }, dir = Math.sign(distance);
+    const ends = edgeEndsOn<Side>(live, normal, corners[0], dir, (f, t) => (f === face ? null : sideOf(mesh, f, normal, corners[0], t, dir, beside)));
     const notches = distance < 0 ? closingNotches(mesh, { corners, rates, sides, normal, tol }, distance, beside) : [];
     if (!notches || (curved && notches.length > 0)) return null;
-    const base = { corners, rates, sides, normal, reach: distance, notches, tol, slack: slackOf(sides) };
-    const passed = new Set<string>(), taken = new Set<string>();
+    const base = { corners, rates, sides, normal, reach: distance, notches, tol, slack: slackOf(sides), ends };
+    const passed = new Set<string>(), taken = new Set<string>(), opened: Vector3[] = [];
     const end: { at?: number } = {};
-    const layers = frustumLayers(base, distance, passed, taken, toLine ? end : undefined);
+    const layers = frustumLayers(base, distance, passed, taken, toLine ? end : undefined, opened);
+    live.mesh = null;
     if (!layers || (toLine && end.at === undefined)) return null;
     const frustum = { ...base, layers, gone: [] as Plane[], ...(end.at === undefined ? {} : { reach: end.at, toLine: true as const }) };
     for (const f of [...beside, ...[...taken].map((id) => mesh.faces.get(id)!)]) {
@@ -151,10 +158,9 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
         })) continue;
         frustum.gone.push(own);
     }
-    if (base.slack === 0) return frustum;
-    const ends: Vector3[] = [];
-    for (let at of sides) for (; at.next && passed.has(at.face); at = at.next.side) ends.push(...at.next.ends);
-    return { ...frustum, passed: ends };
+    if (base.slack === 0 && opened.length === 0) return frustum;
+    for (let at of base.slack === 0 ? [] : sides) for (; at.next && passed.has(at.face); at = at.next.side) opened.push(...at.next.ends);
+    return { ...frustum, passed: opened };
 }
 
 /**
@@ -255,7 +261,7 @@ function floorEdge(mesh: HalfEdgeMesh, side: Side, from: Vector3, runs: readonly
     return undefined;
 }
 
-type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | 'tol' | 'slack'>;
+type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | 'tol' | 'slack' | 'ends'>;
 
 /**
  * The frustums from the face to signed distance `travel`, each edge event
@@ -263,12 +269,16 @@ type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | '
  * outline runs through itself, shrinks below a triangle, or its two sides at
  * a corner left meet in no line across the face. The faces whose planes the
  * frustums leave for the ones beyond go in `passed`, the ones beyond in `taken`.
+ * The corners of the solid where a corner of the outline opens go in `opened`.
  * With `end`, an outline that shrinks to nothing ends the stack there, and `end.at` says where.
  */
-function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken?: Set<string>, end?: { at?: number }): Layer[] | null {
-    let ring: Corner[] = w.corners.map((p, i) => ({ p: p.clone(), rate: w.rates[i].clone(), side: w.sides[i] }));
+function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken?: Set<string>, end?: { at?: number }, opened?: Vector3[]): Layer[] | null {
+    let ring: Corner[] = w.corners.map((p, i, all) => ({
+        p: p.clone(), rate: w.rates[i].clone(), side: w.sides[i],
+        hand: Math.sign(p.clone().sub(all[(i - 1 + all.length) % all.length]).dot(w.normal.clone().cross(w.sides[i].n))),
+    }));
     const layers: Layer[] = [];
-    let t = 0;
+    let t = 0, justOpened = false;
     const dir = Math.sign(travel);
     // Each turn but the last drops a corner or puts a side on its next plane: a round wall read from
     // triangles is many planes, one beyond the other. Twice over, for the turns that settle in two.
@@ -282,17 +292,19 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
             const dp = c.p.clone().sub(b.p), dr = c.rate.clone().sub(b.rate);
             const rr = dr.lengthSq();
             const s = rr === 0 ? Infinity : -dp.dot(dr) / rr;
-            if (s * dir > -w.tol && dp.clone().addScaledVector(dr, s).length() <= w.tol) first = Math.min(first, Math.abs(s));
+            if (!c.fresh && s * dir > -w.tol && dp.clone().addScaledVector(dr, s).length() <= w.tol) first = Math.min(first, Math.abs(s));
+            for (const e of endsAhead(ring, i, t, dir, w)) first = Math.min(first, (e.t - t) * dir);
             const { next } = c.side;
             if (!next || (next.t - t) * dir < -w.tol) continue;
             const [e, f] = [c, b].map((x) => x.p.clone().addScaledVector(x.rate, next.t - t));
             if (sameEnds([e, f], next.ends, w.tol + w.slack)) first = Math.min(first, Math.max(0, (next.t - t) * dir));
         }
         const step = Math.max(0, Math.min(first, Math.abs(travel - t)));
-        const at = ring.map((c) => ({ ...c, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
+        const at = ring.map((c): Corner => ({ ...c, fresh: false, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
+        for (const [i, c] of at.entries()) c.p = endAt(at, i, t + dir * step, dir, w)?.at.clone() ?? c.p;
         if (w.slack > 0) meetTheEnds(at, t + dir * step, w);
         // Two edges gone at one distance: the second takes no layer of its own.
-        const layer: Layer | undefined = step > w.tol || layers.length === 0 ? { t0: t, t1: t + dir * step, near: ring.map((c) => c.p), far: at.map((c) => c.p.clone()) } : undefined;
+        const layer: Layer | undefined = step > w.tol || layers.length === 0 ? { t0: t, t1: t + dir * step, near: ring.map((c) => c.p), far: at.map((c) => c.p.clone()), opened: justOpened } : undefined;
         if (layer) layers.push(layer);
         t += dir * step;
         const settled = settle(at, w.normal, w.tol);
@@ -309,6 +321,7 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
         if (!outlineKeepsItsTurn(w.corners, dropCoincident(ring.map((c) => c.p), w.tol), w.normal, w.tol)) return null;
         if (Math.abs(travel - t) <= w.tol) return layers;
         if (first === Infinity) return null;
+        const open = ring.map((_, i) => endAt(ring, i, t, dir, w));
         for (let i = 0; i < ring.length; i++) {
             const j = (i - 1 + ring.length) % ring.length, { side } = ring[i];
             if (!side.next || Math.abs(side.next.t - t) > w.tol || !sameEnds([ring[i].p, ring[j].p], side.next.ends, w.tol + w.slack)) continue;
@@ -319,13 +332,48 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
                 if (!rate) return null;
                 ring[k].rate = rate;
             }
+            open[i] = open[j] = null;
+        }
+        justOpened = false;
+        for (let i = ring.length - 1; i >= 0; i--) {
+            const e = open[i], { hand } = ring[i];
+            const rates = e && opening(ring, i, e, dir, w);
+            if (!e || !rates) continue;
+            ring[i].rate = rates[0];
+            ring.splice(i + 1, 0, ...e.between.map((side, k): Corner => ({ p: e.at.clone(), rate: rates[k + 1], side, hand, fresh: true })));
+            for (const s of e.between) taken?.add(s.face);
+            opened?.push(e.at);
+            events += e.between.length + 1;
+            justOpened = true;
         }
     }
     return null;
 }
 
-/** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in. */
-interface Corner { readonly p: Vector3; rate: Vector3; side: Side }
+/** The ends of the edge corner `i` of the outline slides along where the outline opens. */
+const openEnds = (ring: readonly Corner[], i: number, dir: number, w: Wavefront): EdgeEnd<Side>[] =>
+    (w.ends?.(ring[i].side.face, ring[(i + 1) % ring.length].side.face) ?? []).filter((e) => opening(ring, i, e, dir, w) !== null);
+
+/** The rates of the corners that corner `i` of the outline opens into at `e`; `null` where it goes on as it is. */
+function opening(ring: readonly Corner[], i: number, e: EdgeEnd<Side>, dir: number, w: Wavefront): Vector3[] | null {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    // With the solid left of one edge and right of the other, the outline goes straight on through one of the two faces.
+    return a.hand === b.hand ? openingRates(a.side, e.between, b.side, w.normal, dir * a.hand, (x, y) => cornerRate(x, y, w.normal)) : null;
+}
+
+/** The ends ahead of corner `i` of the outline at `t`. */
+function endsAhead(ring: readonly Corner[], i: number, t: number, dir: number, w: Wavefront): EdgeEnd<Side>[] {
+    const { p, rate } = ring[i];
+    return openEnds(ring, i, dir, w).filter((e) => (e.t - t) * dir > w.tol && p.clone().addScaledVector(rate, e.t - t).distanceTo(e.at) <= w.tol + w.slack);
+}
+
+/** The end corner `i` of the outline is at, at `t`. */
+const endAt = (ring: readonly Corner[], i: number, t: number, dir: number, w: Wavefront): EdgeEnd<Side> | null =>
+    openEnds(ring, i, dir, w).find((e) => Math.abs(e.t - t) <= w.tol && ring[i].p.distanceTo(e.at) <= w.tol + w.slack) ?? null;
+
+/** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in, `hand` 1 where that
+ * edge has the solid on its left (seen against the way the face faces) and -1 on its right, `fresh` while it has no length yet. */
+interface Corner { p: Vector3; rate: Vector3; side: Side; readonly hand: number; fresh?: boolean }
 
 /** Where the faces beside stand off their planes, puts the corners of each edge that reaches the end of its face at `t` on that end, so no sliver is left between. */
 function meetTheEnds(at: { p: Vector3; readonly side: Side }[], t: number, w: Wavefront): void {
@@ -509,7 +557,7 @@ function surfaceArea(mesh: HalfEdgeMesh): number {
 export function frustumSolid(f: SlideFrustum, travel: number): HalfEdgeMesh | null {
     const layers = f.toLine ? f.layers : frustumLayers(f, travel);
     if (!layers) return null;
-    if (layers.some((l) => l.ridge)) return ridgedSolid(f, layers);
+    if (layers.some((l) => l.ridge || l.opened)) return ridgedSolid(f, layers);
     const mesh = new Mesh();
     try {
         addPolygonPrismShell(mesh, f.corners, layers[0].t1);
@@ -541,7 +589,7 @@ export function growFrustum(mesh: HalfEdgeMesh, face: Face, f: SlideFrustum): bo
  * {@link growFrustum} does not build: {@link frustumSolid} is fused on instead.
  * @internal
  */
-export const frustumHasRidge = (f: SlideFrustum): boolean => f.layers.some((l) => l.ridge);
+export const frustumHasRidge = (f: SlideFrustum): boolean => f.layers.some((l) => l.ridge || l.opened);
 
 /**
  * The stack built from its outlines: each side of each layer a flat polygon,
