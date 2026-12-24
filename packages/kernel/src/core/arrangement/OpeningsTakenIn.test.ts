@@ -17,6 +17,8 @@ import { isDetachedWire } from '../half-edge/VertexRing';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { sketchDrawSegment } from './ArrangementFaceSync';
 import { setEngineTally } from './EngineTally';
+import { eraseEdges } from '../controller/EraseController';
+import { resolveDrawVertex } from '../controller/DrawCommit';
 
 beforeAll(async () => {
     await loadKernel(); await loadRailSweep();
@@ -48,6 +50,26 @@ describe('a line across an opening takes the arrangement route', () => {
             const line = mesh.findHalfEdge(a, b)!;
             expect(line.face).toBe(line.twin!.face);
             expect(line.face!.innerLoops).toHaveLength(2);
+            expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+        });
+
+        it.each([
+            ['corner to corner', [1.2, 0.3], [1.8, 0.7]],
+            ['between points of two rim edges', [1.4, 0.3], [1.6, 0.7]],
+        ] as const)(`erased across a tunnel's mouth, %s, gives the mouth back (${frame.name})`, (_case, p, q) => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const count = () => [mesh.vertices.size, mesh.halfEdges.size / 2, mesh.faces.size];
+            const before = count();
+            const [a, b] = [p, q].map(([x, y]) => resolveDrawVertex(mesh, inFrame(frame, x, y, 1)));
+            sketchDrawSegment(mesh, a, b);
+            const events: string[] = [];
+            setEngineTally((e) => events.push(e));
+            eraseEdges(mesh, new Set([mesh.findHalfEdge(a, b)!.id]));
+            setEngineTally(null);
+            expect(events).toContain('erase:routed');
+            expect(count()).toEqual(before);
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
 

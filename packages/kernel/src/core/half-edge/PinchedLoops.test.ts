@@ -24,7 +24,7 @@ import { loadPinchedLoops, pinchedLoopsImplOrNull, registerPinchedLoopsImpl } fr
 import { addCuboidShell, addOrientedCuboidShell } from './CuboidBuilder';
 import { loadKernel } from '../kernelLoad';
 import { subRegionOffset } from './SubRegionExtrude';
-import { legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { kernelLine } from './KernelLine.testutil';
 
@@ -192,7 +192,7 @@ describe.each(FRAMES)('a line that closes a triangle on a top folded through a c
         const b = P([3, 3, 2]);
         const mouth = [...m.halfEdges.values()].find((h) => h.vertex.position.distanceTo(b) < 1e-6 * k
             && h.twin!.vertex.position.distanceTo(a) < 1e-6 * k)!;
-        legacyEraseEdges(m, new Set([mouth.id]));
+        eraseEdgeByEdge(m, new Set([mouth.id]));
         const before = [m.vertices.size, m.halfEdges.size / 2, m.faces.size];
         expect(validateMesh(m)).toEqual([]);
 

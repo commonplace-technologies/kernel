@@ -607,8 +607,16 @@ function planMixedRing(
         if (from >= 0) gap = from;
         if (to >= 0) {
             const g = (to - 1 + iRing.length) % iRing.length;
-            if (gap !== null && gap !== g) return null;
-            gap = g;
+            if (gap !== null && gap !== g) {
+                // A loose line in the opening the walls close under (an L's
+                // notch) lies in their corner and does not open it.
+                for (let k = gap; k !== g; k = (k + 1) % iRing.length) {
+                    const h = oldHalf(iRing[(k + 1) % iRing.length]);
+                    if (faced[k] || !h || !isDetachedWire(h)) return null;
+                }
+            } else {
+                gap = g;
+            }
         }
         if (gap === null) {
             if (openings.length === 1) {

@@ -31,7 +31,7 @@ import {
     disableEdgeConstructionValidation,
 } from '../half-edge/DevEdgeConstructionValidation';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment } from './ArrangementFaceSync';
 import {
     buildPlaneFrame,
@@ -488,7 +488,7 @@ describe('ADR-080 Phase 2 — the legacy erase, called directly', () => {
             weld(mesh, 0, 0, 1),
             weld(mesh, 2, 2, 1),
         );
-        const result = legacyEraseEdges(mesh, new Set([chain[0].id]));
+        const result = eraseEdgeByEdge(mesh, new Set([chain[0].id]));
         expect(result.facesMerged).toBe(1);
         expect(mesh.faces.size).toBe(6);
         expectClean(mesh, 'legacy erase');

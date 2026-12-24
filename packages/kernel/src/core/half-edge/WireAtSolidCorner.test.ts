@@ -34,7 +34,7 @@ import { FRAMES, type Frame } from './ConcavePrismFixtures.testutil';
 import { TUNNELED_BOX, buildWindowedBox, counts, inFrame } from './InscribedThroughCut.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { kernelLine } from './KernelLine.testutil';
 
 beforeAll(async () => {
@@ -111,7 +111,7 @@ describe('lines drawn from a tunnel\'s mouth go where they lie', () => {
 
                 it(`two lines through the open rim, either side of the wall, stay free; erasing one is clean (${route})`, () => {
                     const draw = drawOn(arrangement);
-                    const erase = arrangement ? eraseEdges : legacyEraseEdges;
+                    const erase = arrangement ? eraseEdges : eraseEdgeByEdge;
                     const mesh = tunneledBox();
                     draw(mesh, [1.8, 0.3], [0.6, 0.3]);
                     // The stroke ran along the mouth's rim, so erasing it
@@ -173,7 +173,7 @@ describe('two lines through a vertex in the middle of an open rim (legacy path)'
                     expect(h.face).toBeNull();
                     expect(h.twin!.face).toBeNull();
                 }
-                legacyEraseEdges(mesh, new Set([mesh.findHalfEdge(mid, outside)!.id]));
+                eraseEdgeByEdge(mesh, new Set([mesh.findHalfEdge(mid, outside)!.id]));
                 expect(strict(mesh)).toEqual([]);
                 expect(labeled(mesh)).toHaveLength(0);
             }

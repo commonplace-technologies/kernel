@@ -34,7 +34,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { isEffectivelyPlanar } from '../half-edge/RuledSurface';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
-import { eraseEdges, legacyEraseEdges } from './EraseController';
+import { eraseEdges, eraseEdgeByEdge } from './EraseController';
 import { MEKR } from '../half-edge/EulerOperators';
 import { effectiveH } from '../half-edge/FaceRegion.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
@@ -192,7 +192,7 @@ describe('bridge erase — ring restore (seed 63971458 root-cause family)', () =
 
         // Erase the bridge — pre-fix this ran the simple wire splice and
         // left the ring orphaned (seed 63971458's runaway-loop family).
-        const result = legacyEraseEdges(mesh, new Set([bridge.id]));
+        const result = eraseEdgeByEdge(mesh, new Set([bridge.id]));
 
         expect(result.edgesErased).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
@@ -216,7 +216,7 @@ describe('bridge erase — ring restore (seed 63971458 root-cause family)', () =
 
         const ids = edgesOnSegment3D(mesh, [4, 4, 1], [4.5, 4.5, 1]);
         expect(ids.size).toBeGreaterThan(0);
-        legacyEraseEdges(mesh, ids);
+        eraseEdgeByEdge(mesh, ids);
 
         expect(validateMesh(mesh).length).toBe(before);
         expect(holeCount(mesh)).toBe(1); // untouched

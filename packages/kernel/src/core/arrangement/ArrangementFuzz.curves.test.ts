@@ -10,7 +10,7 @@
  *   (a) the standalone `Arrangement2D` (`insertSegment` / `insertCurve`):
  *       the oracle — faces derived as bounded 2-cells;
  *   (b) the legacy kernel, called directly: `makeFaceEdgeWithCrossings`,
- *       `makeArcEdgeWithCrossings`, `legacyEraseEdges`;
+ *       `makeArcEdgeWithCrossings`, `eraseEdgeByEdge`;
  *   (c) the routed kernel (the per-op validator armed):
  *       `sketchDrawSegment`, `sketchDrawCurve`, `eraseEdges` — measured
  *       twice: with the arrangement taking curves (K6) and without (the
@@ -25,7 +25,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import {
     enableEdgeConstructionValidation,
     disableEdgeConstructionValidation,
@@ -210,7 +210,7 @@ function replayKernel(script: Script, routed: boolean): { s: Summary; threw: str
                 const src = script[st.draw];
                 if (src.op === 'erase') continue;
                 const ids = edgesOnStroke(mesh, src);
-                if (ids.size > 0) (routed ? eraseEdges : legacyEraseEdges)(mesh, ids);
+                if (ids.size > 0) (routed ? eraseEdges : eraseEdgeByEdge)(mesh, ids);
             }
         }
         return { s: kernelSummary(mesh), threw: null, declinedArcs: spy.mock.calls.length };

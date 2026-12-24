@@ -62,7 +62,7 @@ describe('one erase: off the sketch plane, and mixed selections', () => {
             expect(eraseEdges(mesh, new Set([bar.id]))).toEqual({ edgesErased: 1, facesMerged: 1, facesDeleted: 0 });
         });
         expect(counts['erase:routed']).toBe(1);
-        expect(counts['erase:legacy']).toBeUndefined();
+        expect(counts['erase:edges']).toBeUndefined();
         // (0, 1) and (4, 1) are healed; (2, 3) keeps its wire.
         expect([mesh.vertices.size, mesh.halfEdges.size / 2, mesh.faces.size]).toEqual([6, 6, 1]);
         expect(validateMesh(mesh)).toEqual([]);
@@ -77,7 +77,7 @@ describe('one erase: off the sketch plane, and mixed selections', () => {
                 const r = eraseEdges(mesh, new Set(wireFirst ? [wire, bar] : [bar, wire]));
                 expect(r).toEqual({ edgesErased: 2, facesMerged: 1, facesDeleted: 0 });
             });
-            expect(counts['erase:legacy']).toBeUndefined();
+            expect(counts['erase:edges']).toBeUndefined();
             // The outline's own corners only: the rectangle.
             expect([mesh.vertices.size, mesh.halfEdges.size / 2, mesh.faces.size]).toEqual([4, 4, 1]);
             expect(validateMesh(mesh)).toEqual([]);

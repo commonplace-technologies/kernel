@@ -6,7 +6,7 @@
  *
  *   (a) the standalone `Arrangement2D` (faces DERIVED as bounded 2-cells);
  *   (b) the legacy kernel path — `HalfEdgeMesh.makeFaceEdgeWithCrossings`
- *       for draws, `legacyEraseEdges` (EraseController) for
+ *       for draws, `eraseEdgeByEdge` (EraseController) for
  *       erases
  *
  * and compares bounded-face COUNT and the multiset of net face AREAS
@@ -36,7 +36,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import {
     enableEdgeConstructionValidation,
     disableEdgeConstructionValidation,
@@ -221,7 +221,7 @@ function replayKernel(script: Script): { summary: FaceSummary; threw: string | n
                 const src = script[step.draw];
                 if (src.op !== 'draw') continue;
                 const ids = kernelEdgesOnSegment(mesh, src.a, src.b);
-                if (ids.size > 0) legacyEraseEdges(mesh, ids);
+                if (ids.size > 0) eraseEdgeByEdge(mesh, ids);
             }
         }
         return { summary: kernelFaceSummary(mesh), threw: null };

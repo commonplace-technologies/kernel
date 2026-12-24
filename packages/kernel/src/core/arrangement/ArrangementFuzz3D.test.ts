@@ -10,7 +10,7 @@
  * heal-erases — replayed against BOTH substrates:
  *
  *   (a) legacy — the legacy `makeFaceEdgeWithCrossings` /
- *       `legacyEraseEdges` cascade, called directly;
+ *       `eraseEdgeByEdge` cascade, called directly;
  *   (b) routed — `sketchDrawSegment` + the D4 cluster sync routes, with
  *       the per-op validator ARMED so every accepted sync op is
  *       `validateMesh`-clean by construction (a violation throws).
@@ -73,7 +73,7 @@ import {
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { loadKernel } from '../kernelLoad';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 
 // Deterministic entity ids (the Phase-0 finding: the kernel cascade is
@@ -638,7 +638,7 @@ function runScript(script: Script3D, mode: 'legacy' | 'synced'): RunResult {
                     const src = script.steps[step.draw];
                     if (src.op !== 'draw') break;
                     const ids = edgesOnSegment3D(mesh, src.a, src.b);
-                    if (ids.size > 0) (mode === 'legacy' ? legacyEraseEdges : eraseEdges)(mesh, ids);
+                    if (ids.size > 0) (mode === 'legacy' ? eraseEdgeByEdge : eraseEdges)(mesh, ids);
                     noteChi(`step ${i} erase`, chi(mesh) - chiBefore, -2, 1, null);
                     break;
                 }

@@ -4,7 +4,7 @@
  * cells that remain.
  *
  * `tryArrangementErase` declines what it cannot route; `EraseController`
- * then erases by its legacy path (plan 080 A5 retires it).
+ * then kills the faces at the edges, which merges nothing.
  *
  * Split out of `ArrangementFaceSync.ts` (plan 080 A4); the sync contract
  * is described there.
@@ -14,9 +14,13 @@ import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { cellContains, interiorPoint, type Cell, type CellDiff } from './Arrangement2D';
 import { edgeStoresRadialRing, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
-import { collectCluster } from './PlanarClusters';
+import { buildPlaneFrame, collectCluster } from './PlanarClusters';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { planEntangledSync } from './EntangledSyncPlan';
 import type { EraseEdgesResult } from '../controller/EraseController';
-import { EMPTY_ID_SET, planeTolerance, runSync, sketchValidate } from './ArrangementSync';
+import { MergeController } from '../controller/MergeController';
+import { refreshFlatSurface } from '../controller/EraseSurgery';
+import { EMPTY_ID_SET, curvedStructureOk, planeTolerance, runSync, sketchValidate } from './ArrangementSync';
 import { adoptFaceCluster, adoptSketchPlane } from './ClusterAdoption';
 import { validateClusterSync } from './ClusterSync';
 
@@ -62,7 +66,7 @@ export function tryArrangementErase(
     if (!ctx) {
         // ADR-080 Phase 2 (first slice): not a pure sketch plane — try
         // the coplanar-cluster route (interior cluster edges only).
-        return tryClusterErase(mesh, targets, keepUnhealed);
+        return tryClusterErase(mesh, targets, keepUnhealed) ?? tryAcrossOpeningErase(mesh, targets, keepUnhealed);
     }
 
     const fragIds = new Set<number>();
@@ -70,7 +74,7 @@ export function tryArrangementErase(
         const fid = ctx.heToFrag.get(he.id);
         // Off the sketch plane (or not managed by it): the edge's own
         // faces may still be one plane's cluster (plan 080 P4).
-        if (fid === undefined) return tryClusterErase(mesh, targets, keepUnhealed);
+        if (fid === undefined) return tryClusterErase(mesh, targets, keepUnhealed) ?? tryAcrossOpeningErase(mesh, targets, keepUnhealed);
         fragIds.add(fid);
     }
 
@@ -117,6 +121,52 @@ function classifyEraseDiff(
         else facesDeleted++;
     }
     return { edgesErased, facesMerged, facesDeleted };
+}
+
+/**
+ * The erase of lines drawn across an opening of a flat face (a tunnel's
+ * mouth, an L's notch), which the face has on both sides: taken out of the
+ * face's plane as a draw there puts them in, with the walls that close
+ * under the opening ({@link planEntangledSync}).
+ */
+function tryAcrossOpeningErase(mesh: HalfEdgeMesh, targets: HalfEdge[], keepUnhealed: Vertex | null): EraseEdgesResult | null {
+    const face = targets[0].face;
+    if (!face || targets.some((he) => he.face !== face || he.twin?.face !== face)) return null;
+    const normal = flatFaceNormal(mesh, face);
+    if (!normal) return null;
+    const pts = targets.flatMap((he) => [he.vertex.position, he.twin!.vertex.position]);
+    for (const n of [normal, normal.clone().negate()]) {
+        const ctx = adoptSketchPlane(mesh, pts, buildPlaneFrame(n, pts[0]), true, true);
+        if (!ctx?.anchors) continue;
+        const fragIds = new Set<number>();
+        for (const he of targets) {
+            const fid = ctx.heToFrag.get(he.id);
+            if (fid !== undefined) fragIds.add(fid);
+        }
+        if (fragIds.size !== targets.length) return null;
+        // The walls' edges in the plane stay as they are: their ends heal on
+        // the mesh, below.
+        const keep = new Set(ctx.arr.allFragments().flatMap((f) => (ctx.constraintFragIds.has(f.id) ? [f.a, f.b] : [])));
+        const keepVid = keepUnhealed ? ctx.vertexToVid.get(keepUnhealed.id) : undefined;
+        if (keepVid !== undefined) keep.add(keepVid);
+        const ends = new Set(targets.flatMap((he) => [he.vertex.id, he.twin!.vertex.id]));
+        const result = runSync(
+            mesh, ctx, 'arrangementFaceSync/opening-erase',
+            (arr) => arr.removeFragments(fragIds, keep),
+            (after, diff) => (curvedStructureOk(ctx.arr, after) ? planEntangledSync(ctx, after, diff, []) : null),
+        );
+        if (!result) continue;
+        // An end in the middle of a rim edge goes with the line: the edge's
+        // two pieces are one again (`mergeCollinearEdges` keeps a corner).
+        // The rim is a hole of the face, so no rail of the face is on it:
+        // the face is read as planar until the points are gone (ADR-002).
+        if (keepUnhealed) ends.delete(keepUnhealed.id);
+        if (mesh.faces.has(face.id)) face.surface = { kind: 'planar' };
+        new MergeController(mesh).mergeCollinearEdges(ends);
+        refreshFlatSurface(mesh, face);
+        return { edgesErased: fragIds.size, facesMerged: 0, facesDeleted: 0 };
+    }
+    return null;
 }
 
 /**
