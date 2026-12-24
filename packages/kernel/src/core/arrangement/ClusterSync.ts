@@ -22,6 +22,7 @@ import { intersectGeoms, projectToCurve, type Curve2D } from './Curve2D';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { isDetachedWire } from '../half-edge/VertexRing';
 import { facesAroundBoth } from '../half-edge/CoincidentVertices';
+import { facesAroundVertexRegion } from '../half-edge/FaceRegion';
 import { collectCluster, findSeedFace, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { refuse } from './ArrangementRejection';
 import { dartKey } from './DartCycle';
@@ -185,6 +186,19 @@ function curveProbe(c2: Curve2D, ends: readonly [Pt, Pt], tol: number): StrayPro
 // draws that each split the same edge once are also handled — only the
 // single-insert same-edge double-split defers.
 
+/**
+ * Do `v1` and `v2` lie in one face of the cluster, reading a vertex that
+ * ends a loose line in a face as lying in that face (ADR-109)? A frame
+ * inset draws its spokes one by one: the second spoke runs from a corner
+ * to the end of the first, which lies in the face and is on no face's loop
+ * (fuzz hunt bucket 7d1ad5a6a1, second cause).
+ */
+function inOneClusterFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, faceIds: ReadonlySet<string>): boolean {
+    const site = 'tryClusterDraw';
+    const around1 = new Set(facesAroundVertexRegion(mesh, v1, site).filter((f) => faceIds.has(f.id)));
+    return around1.size > 0 && facesAroundVertexRegion(mesh, v2, site).some((f) => around1.has(f));
+}
+
 /** @internal */
 export function tryClusterDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge[] | null {
     if (v1 === v2) return null;
@@ -203,7 +217,7 @@ export function tryClusterDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Half
         const tol = Math.max(ctx.planeTol, ctx.arr.weldTolerance());
         const pa = projectToPlane(cluster.frame, v1.position);
         const pb = projectToPlane(cluster.frame, v2.position);
-        const onOneFace = [...facesAroundBoth(mesh, v1, v2)].some((f) => cluster.faceIds.has(f.id));
+        const onOneFace = [...facesAroundBoth(mesh, v1, v2)].some((f) => cluster.faceIds.has(f.id)) || inOneClusterFace(mesh, v1, v2, cluster.faceIds);
         if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), ends: [v1, v2], onOneFace, box: boxAround([v1.position, v2.position], 0) })) return null;
     }
 
