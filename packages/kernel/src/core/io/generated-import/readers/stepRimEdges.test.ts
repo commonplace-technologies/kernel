@@ -6,6 +6,8 @@
  *
  * - ABC 00069183: an arc between two vertices 1.9e-5 mm apart, nearer than
  *   the file's uncertainty, taken for a whole circle whose vertices differ.
+ * - ABC 0007 00072932: an arc 2.8e-6 m long that turns 8.8e-7 of a radian,
+ *   taken for the same by its angle alone.
  * - ABC 00065144: a B-spline rim on its cylinder at the points measured and
  *   off it between them, by more than the reader then allowed its trim.
  * - ABC 0007 00079561: a B-spline strip 5 µm across, nearer than the reader
@@ -58,6 +60,11 @@ async function volume(bytes: Uint8Array): Promise<number> {
 describe('a rim edge the reader left its faces out for', () => {
     it('an arc shorter than the file\'s uncertainty is that arc, not a circle that fails to close', async () => {
         const got = await volume(halfRod([1, 1 + 1.9e-5 / R], '1.E-03'));
+        expect(Math.abs(got / (ROD / 2) - 1)).toBeLessThan(1e-6);
+    }, 60_000);
+
+    it('an arc longer than the file\'s uncertainty is that arc, however small its angle', async () => {
+        const got = await volume(halfRod([1, 1 + 8e-7], '1.E-07'));
         expect(Math.abs(got / (ROD / 2) - 1)).toBeLessThan(1e-6);
     }, 60_000);
 
