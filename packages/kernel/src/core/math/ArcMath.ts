@@ -17,11 +17,11 @@ export type { ArcCurve };
  * @internal
  */
 export function pointOnArc(arc: ArcCurve, t: number): Vector3 {
-    const angle = arc.startAngle + t * arc.sweepAngle;
+    const sc = libm.sinCos(arc.startAngle + t * arc.sweepAngle), sn = sc[0], cs = sc[1];
     // The binormal into scratch: one allocation per point, the result.
     return new Vector3()
-        .addScaledVector(arc.refAxis, libm.cos(angle))
-        .addScaledVector(ARC_BINORMAL.crossVectors(arc.normal, arc.refAxis), libm.sin(angle))
+        .addScaledVector(arc.refAxis, cs)
+        .addScaledVector(ARC_BINORMAL.crossVectors(arc.normal, arc.refAxis), sn)
         .multiplyScalar(arc.radius)
         .add(arc.center);
 }

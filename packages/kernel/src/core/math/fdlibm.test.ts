@@ -633,3 +633,19 @@ describe('libm: near the engine on many arguments', () => {
         expect(worst).toBeLessThanOrEqual(2);
     });
 });
+
+describe('libm: sinCos', () => {
+    it('gives the bits sin and cos give, on every branch of the reduction', () => {
+        const args = [0, -0, 1e-300, -1e-300, 2 ** -27, 2 ** -26, 0.5, Math.PI / 4, -Math.PI / 4, 0.7853981633974484, 1, 2, 3, 4, 5, 6, 7,
+            Math.PI, -Math.PI, 2 * Math.PI, 1e5, -1e5, 3e8, 1e22, -1e300, Number.MAX_VALUE, Infinity, -Infinity, NaN];
+        let x = 0.123456789;
+        for (let i = 0; i < 20000; i++) {
+            x = (x * 1103515245 + 12345) % 2147483647;
+            args.push((x / 2147483647 - 0.5) * (i % 4 === 0 ? 1e3 : 20));
+        }
+        for (const a of args) {
+            const sc = libm.sinCos(a);
+            expect(Object.is(sc[0], libm.sin(a)) && Object.is(sc[1], libm.cos(a)), `sinCos(${a})`).toBe(true);
+        }
+    });
+});

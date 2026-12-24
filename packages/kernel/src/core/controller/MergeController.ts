@@ -249,6 +249,12 @@ export class MergeController {
         // Process vertices. Be careful about iterator invalidation if we start deleting things.
         // We'll process them one by one. If deleted, it's fine.
 
+        // The model's linear tolerance, read once for the pass and kept
+        // while a kill leaves the box of every vertex as it was
+        // (`passTolerance`): a fresh `vertexBounds` after each kill walks
+        // every vertex, and a Boolean's merge over all its vertices went
+        // quadratic in the result's size.
+        this.passBox = null;
         for (const v of verticesToCheck) {
             // Check existence (might have been deleted in previous iter)
             if (!this.mesh.vertices.has(v.id)) continue;
@@ -279,15 +285,49 @@ export class MergeController {
                 if (this.wouldLeaveTwoEdgeLoop(v)) continue;
                 // Merge!
                 mergeDebug(`MergeController: Merging collinear vertex ${v.id}`);
+                const count = this.mesh.vertices.size;
+                const moves = this.mesh.journal.positionWrites;
                 if (this.mesh.killVertex(v)) {
                     mergedCount++;
+                    this.keepPassBox(v, count, moves);
                 }
             }
         }
 
+        this.passBox = null;
         if (mergedCount > 0) {
             mergeDebug(`MergeController: Merged ${mergedCount} collinear vertices.`);
         }
+    }
+
+    /**
+     * The box of every vertex's position for one `mergeCollinearEdges`
+     * pass, and the linear tolerance it gives; null until first asked and
+     * after a kill that may have moved a side of it.
+     */
+    private passBox: { min: Vector3; max: Vector3; tol: number } | null = null;
+
+    /** The model's linear tolerance (ADR-083) over the box of every vertex, as `vertexBounds` reads it now. */
+    private passTolerance(): number {
+        if (!this.passBox) {
+            const b = this.mesh.vertexBounds();
+            this.passBox = { min: b.min.clone(), max: b.max.clone(), tol: boxLinearTolerance(b.min, b.max) };
+        }
+        return this.passBox.tol;
+    }
+
+    /**
+     * After `killVertex(v)`: the box of the vertices left is the one kept
+     * when `v` alone went, no position was written, and `v` held no side of
+     * the box. Otherwise the next ask reads the box again.
+     */
+    private keepPassBox(v: Vertex, count: number, moves: number): void {
+        const b = this.passBox;
+        if (!b) return;
+        const p = v.position;
+        if (this.mesh.vertices.size !== count - 1 || this.mesh.journal.positionWrites !== moves
+            || p.x <= b.min.x || p.y <= b.min.y || p.z <= b.min.z
+            || p.x >= b.max.x || p.y >= b.max.y || p.z >= b.max.z) this.passBox = null;
     }
 
     /** Is `v` on a loop of exactly three edges (on either side of its edges)? */
@@ -397,8 +437,7 @@ export class MergeController {
         if (len2 === 0) return false;
         const t = toV.dot(chord) / len2;
         if (t <= 0 || t >= 1) return false;
-        const b = this.mesh.vertexBounds();
-        const tol = boxLinearTolerance(b.min, b.max);
+        const tol = this.passTolerance();
         return toV.addScaledVector(chord, -t).lengthSq() <= tol * tol;
     }
 

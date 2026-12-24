@@ -359,14 +359,38 @@ function hermite(p0: number, p1: number, m0: number, m1: number, t: number, h: n
     return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * h * m1;
 }
 
+/**
+ * The cosine and sine of each node's `ψ` and of its ruling's angle `ψ + β`,
+ * read once per table (`libm`'s, so the same bits as reading them at each
+ * use): a point read off the development asks for them at every node it
+ * scans.
+ */
+interface NodeAngles { cosPsi: Float64Array; sinPsi: Float64Array; cosRuling: Float64Array; sinRuling: Float64Array }
+const nodeAngleTables = new WeakMap<TorsalTable, NodeAngles>();
+
+function nodeAngles(t: TorsalTable): NodeAngles {
+    let a = nodeAngleTables.get(t);
+    if (a) return a;
+    a = { cosPsi: new Float64Array(t.n), sinPsi: new Float64Array(t.n), cosRuling: new Float64Array(t.n), sinRuling: new Float64Array(t.n) };
+    for (let i = 0; i < t.n; i++) {
+        let sc = libm.sinCos(t.psi[i]);
+        a.sinPsi[i] = sc[0]; a.cosPsi[i] = sc[1];
+        sc = libm.sinCos(t.psi[i] + t.beta[i]);
+        a.sinRuling[i] = sc[0]; a.cosRuling[i] = sc[1];
+    }
+    nodeAngleTables.set(t, a);
+    return a;
+}
+
 /** `X(u)` and `ψ(u)` for `u ∈ [0, 1]`, by Hermite between table nodes. */
 function frameAt(t: TorsalTable, u: number): { x: number; y: number; psi: number } {
     const steps = t.n - 1;
     const h = 1 / steps;
     const i = Math.min(steps - 1, Math.max(0, Math.floor(u * steps)));
     const s = (u - i * h) / h;
-    const c0 = libm.cos(t.psi[i]), s0 = libm.sin(t.psi[i]);
-    const c1 = libm.cos(t.psi[i + 1]), s1 = libm.sin(t.psi[i + 1]);
+    const na = nodeAngles(t);
+    const c0 = na.cosPsi[i], s0 = na.sinPsi[i];
+    const c1 = na.cosPsi[i + 1], s1 = na.sinPsi[i + 1];
     return {
         x: hermite(t.x[i], t.x[i + 1], t.speed[i] * c0, t.speed[i + 1] * c1, s, h),
         y: hermite(t.y[i], t.y[i + 1], t.speed[i] * s0, t.speed[i + 1] * s1, s, h),
@@ -640,10 +664,8 @@ export function undevelopTorsal(
     let best: { u: number; v: number } | null = null;
     for (const k of ks) {
         const q = dev.closed ? applyPeriod(t, p, -k) : p;
-        const nodeF = (i: number) => {
-            const a = t.psi[i] + t.beta[i];
-            return libm.cos(a) * (q.y - t.y[i]) - libm.sin(a) * (q.x - t.x[i]);
-        };
+        const na = nodeAngles(t);
+        const nodeF = (i: number) => na.cosRuling[i] * (q.y - t.y[i]) - na.sinRuling[i] * (q.x - t.x[i]);
         const exact = (u: number) => {
             const f = frameAt(t, u);
             const a = f.psi + local(t.rails, u).beta;
