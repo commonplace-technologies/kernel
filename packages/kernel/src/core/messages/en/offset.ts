@@ -212,6 +212,12 @@ export const OFFSET_EN = {
         note: 'limit: the rod\'s radius, the farthest push in.',
         params: { limit: 'distance' },
     },
+    'offset/hole-past-axis#short': { message: 'Too far: at most {$limit :distance}.', params: { limit: 'distance' } },
+    'offset/hole-past-axis': {
+        message: 'That push would take the hole\'s wall past its axis: it can go at most {$limit :distance} this way, which fills the hole.',
+        note: 'limit: the hole\'s radius, the farthest push out.',
+        params: { limit: 'distance' },
+    },
     'offset/too-far#short': {
         message: '.input {$what :string} .match $what through {{Too far: that push would go through the solid.}} * {{Too far: that push would remove the whole solid.}}',
         note: 'what: through (only what stands on the face would be left) or emptied.',

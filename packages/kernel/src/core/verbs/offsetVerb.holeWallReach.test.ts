@@ -136,8 +136,14 @@ describe('a hole wall pushed past the plate around it (DeepCAD 0092-00926715)', 
         const { ctx, mesh, wall } = await plateWithHole();
         const before = JSON.stringify(mesh.toJSON());
         const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: 3 * R });
-        expect(r.ok).toBe(false);
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.stops).toHaveLength(1);
+        expect(r.error?.stops?.[0]).toBeCloseTo(R, 9);
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        // The stop it names fills the plate back in.
+        const filled = await pushFaceVerb(ctx, { faceId: wall.id, distance: r.error!.stops![0] });
+        expect(filled.error).toBeUndefined();
+        expect(computeMassProperties(mesh).volume).toBeCloseTo(SIZE * SIZE * THICK, 6);
     });
 
     it('the reach, halved on the moved part, is the one halving with the whole check finds', async () => {

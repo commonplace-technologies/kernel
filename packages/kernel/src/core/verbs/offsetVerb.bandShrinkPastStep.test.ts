@@ -125,8 +125,14 @@ describe('a round wall pushed so its circle shrinks past a step beside it', () =
         const before = JSON.stringify(mesh.toJSON());
         const r = await pushFaceVerb(ctx, { faceId: band(mesh, 2).id, distance: 3 });
         expect(r.error?.code).toBe('too-far');
-        expect(r.error?.message).toMatch(/must be under 2\b(?!\.\d*[1-9])/);
+        expect(r.error?.message).toMatch(/hole's wall past its axis: it can go at most 2\b(?!\.\d*[1-9]).* which fills the hole\./);
+        expect(r.error?.stops).toHaveLength(1);
+        expect(r.error?.stops?.[0]).toBeCloseTo(2, 9);
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        // The stop it names builds: the hole is filled.
+        const filled = await pushFaceVerb(ctx, { faceId: band(mesh, 2).id, distance: r.error!.stops![0] });
+        expect(filled.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 
     it('a wall whose rim a countersink holds is still refused, the model unchanged', async () => {

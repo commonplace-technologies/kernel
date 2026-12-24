@@ -12,7 +12,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { openEditCheck } from '../half-edge/ScopedValidation';
 import { closedBandReach } from '../half-edge/ClosedBandReach';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
-import { OUT_OF_RANGE } from '../half-edge/OffsetSaid';
+import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
 import { isIntrinsicDiscFace, isIntrinsicPatchFace } from '../half-edge/HostPatchCore';
 import { offsetFaceNormal, type OffsetPlan } from '../half-edge/OffsetPlan';
 import { isOffsetSurgeryFallback, offsetSurface, removeSlabPushedThrough, type FaceTranslation } from '../half-edge/OffsetSurface';
@@ -836,7 +836,7 @@ export function executeOffsetPlan(
 function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: OffsetSaid, env: OffsetNoticeEnv): 'done' | 'refused' {
     const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
     const axis = pushed === 'unused' ? closedBandAxisLimit(mesh, face, distance) : null;
-    if (pushed === 'unused') refuseSaid(env, 'too-far', axis === null ? said : moveRefusal(new PlaneResolveRejection('edge-collapses', OUT_OF_RANGE), env.formatDistance, axis));
+    if (pushed === 'unused') refuseSaid(env, 'too-far', axis === null ? said : offsetSaid('offset/hole-past-axis', { limit: axis }, env.formatDistance), axis === null ? undefined : [axis]);
     return pushed === true ? 'done' : 'refused';
 }
 
