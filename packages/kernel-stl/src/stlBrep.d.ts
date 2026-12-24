@@ -10,7 +10,9 @@
  *   within the tolerance stops the shell. Where surfaces meet at a tangent
  *   their crossing can lie far along the contact from the file's corner,
  *   so a corner the crossing would take farther than the tolerance stays
- *   at the point nearest it within half the tolerance of every surface.
+ *   at the point nearest it within half the tolerance of every surface,
+ *   found by an active-set method that solves each linearized step's
+ *   quadratic program exactly.
  * - **Edges** are the curves the two surfaces meet in. The chain's points
  *   are moved onto both surfaces the same way, with the midpoint of each
  *   mesh edge, and the curve is recognized from them: a line when they are
@@ -23,7 +25,8 @@
  *   two surfaces meet at a tangent and cross far along the contact from
  *   the file's edge, its points stay by the file's (as a corner does) and
  *   the midpoints that slid are left out, when the edge they give is a
- *   line or a circle on both surfaces; otherwise it runs on the crossing.
+ *   line, a circle, or a spline split at points held the same way, that
+ *   lies on both surfaces; otherwise it runs on the crossing.
  * @internal
  */
 import { type StlMesh } from './stlMesh';
