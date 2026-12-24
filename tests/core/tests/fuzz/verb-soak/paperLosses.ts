@@ -58,6 +58,9 @@ export function paperByFace(meshes: ReadonlyMap<string, HalfEdgeMesh>): PaperMap
     return out;
 }
 
+/** The surface kind a {@link NotPaper} names. */
+const kindOf = (n: NotPaper): string => n.what.slice(0, n.what.indexOf(' '));
+
 /**
  * The faces not paper in `now` that were paper in `was`, or not there. A
  * new face that is not paper is taken for a piece of one that already was
@@ -67,7 +70,10 @@ export function paperByFace(meshes: ReadonlyMap<string, HalfEdgeMesh>): PaperMap
  * by half its diagonal, for a curved face's bulge), or when the step
  * removed such a face from the same mesh. The box alone missed a torus
  * face pushed out farther than that: its offset is a torus, and a piece
- * of it the push cut off lay past the box (fuzz hunt b13963747a).
+ * of it the push cut off lay past the box (fuzz hunt b13963747a). A
+ * face the step `made` from such a face, of the same surface kind, is its
+ * copy: the far side of an Offset wall on a torus face is a torus too
+ * (fuzz hunt bb7cc704c4).
  * @internal
  */
 export function paperLosses(was: PaperMap, now: PaperMap, became?: VerbBecame): string[] {
@@ -80,11 +86,14 @@ export function paperLosses(was: PaperMap, now: PaperMap, became?: VerbBecame): 
         if (!now.has(key)) replaced.add(meshOf(key));
     }
     // Face ids are the kernel's, one per face whatever mesh holds it.
-    const lostBefore = new Set<string>();
-    for (const [key, n] of was) if (n) lostBefore.add(key.slice(key.indexOf('/') + 1));
+    const lostBefore = new Map<string, string>();
+    for (const [key, n] of was) if (n) lostBefore.set(key.slice(key.indexOf('/') + 1), kindOf(n));
+    const kindByFace = new Map<string, string>();
+    for (const [key, n] of now) if (n) kindByFace.set(key.slice(key.indexOf('/') + 1), kindOf(n));
     const pieceOfLoss = new Set<string>();
     for (const f of became?.faces ?? []) {
         if (f.kind === 'split' && f.from.some((id) => lostBefore.has(id))) pieceOfLoss.add(f.face);
+        if (f.kind === 'made' && f.from.some((id) => lostBefore.get(id) === kindByFace.get(f.face))) pieceOfLoss.add(f.face);
     }
     const out: string[] = [];
     for (const [key, n] of now) {
