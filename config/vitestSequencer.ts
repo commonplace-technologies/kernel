@@ -14,14 +14,25 @@
  * run, plus the time every file takes to load. A file missing from it (a
  * new test) counts as the median file. When
  * the shards drift apart, refresh the file:
- * `npm run test:durations` with the CI logs of one run's four test shards
- * (scripts/test-durations/write.mjs).
+ * `npm run test:durations` with the CI logs of a few runs' test shards
+ * (scripts/test-durations/write.mjs). The first shard warns when many
+ * files have no time ({@link STALE_FILES}), since the split is then a
+ * guess for a large part of the run: in December 2026, 334 files without
+ * a time took a fifth of the run's worker time and set the slowest shard
+ * minutes apart from the fastest.
  */
 import { readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
 
 const DURATIONS_FILE = resolve(__dirname, 'test-durations.json');
+
+/**
+ * How many test files may lack a recorded time before the first shard
+ * warns: about one file in twenty of the full suite. A pull request's
+ * run of the files its change can affect stays under it.
+ */
+const STALE_FILES = 90;
 
 interface Durations {
     /** Seconds each file's tests took. */
@@ -43,7 +54,7 @@ export class DurationSequencer extends BaseSequencer {
     private fallback = 0;
     private perFile = 1;
 
-    private seconds(spec: TestSpecification): number {
+    private recorded(): Map<string, number> {
         if (!this.durations) {
             const read = readDurations();
             this.durations = new Map(Object.entries(read.files));
@@ -51,8 +62,16 @@ export class DurationSequencer extends BaseSequencer {
             const all = [...this.durations.values()].sort((a, b) => a - b);
             this.fallback = all.length > 0 ? all[Math.floor(all.length / 2)] : 0;
         }
-        const key = relative(this.ctx.config.root, spec.moduleId).split('\\').join('/');
-        return (this.durations.get(key) ?? this.fallback) + this.perFile;
+        return this.durations;
+    }
+
+    /** The file's path from the root, with forward slashes: its key in the durations file. */
+    private key(spec: TestSpecification): string {
+        return relative(this.ctx.config.root, spec.moduleId).split('\\').join('/');
+    }
+
+    private seconds(spec: TestSpecification): number {
+        return (this.recorded().get(this.key(spec)) ?? this.fallback) + this.perFile;
     }
 
     /** Longest first, ties by path, so every shard computes the same split. */
@@ -65,6 +84,7 @@ export class DurationSequencer extends BaseSequencer {
 
     override async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
         const { index, count } = this.ctx.config.shard!;
+        if (index === 1) this.warnIfStale(files);
         const load = new Array<number>(count).fill(0);
         const mine: TestSpecification[] = [];
         for (const spec of this.longestFirst(files)) {
@@ -74,6 +94,15 @@ export class DurationSequencer extends BaseSequencer {
             if (least === index - 1) mine.push(spec);
         }
         return mine;
+    }
+
+    /** Warns, as a GitHub Actions annotation on CI, when many files have no recorded time. */
+    private warnIfStale(files: TestSpecification[]): void {
+        const recorded = this.recorded();
+        const untimed = files.filter((spec) => !recorded.has(this.key(spec))).length;
+        if (untimed <= STALE_FILES) return;
+        const message = `${untimed} of ${files.length} test files have no time in config/test-durations.json, so the shards are split by a guess for them. Refresh it with npm run test:durations (scripts/test-durations/write.mjs).`;
+        console.warn(process.env.GITHUB_ACTIONS ? `::warning file=config/test-durations.json::${message}` : message);
     }
 
     override async sort(files: TestSpecification[]): Promise<TestSpecification[]> {

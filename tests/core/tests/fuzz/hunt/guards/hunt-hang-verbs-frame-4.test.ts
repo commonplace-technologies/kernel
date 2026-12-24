@@ -15,4 +15,8 @@ const CASE_TWO_CONTACT_STRETCHES: unknown = {"steps":[{"op":"box","root":true,"a
 
 it("hunt bucket hang-verbs-frame: verbs/frame hang (a curve sharing a stretch with a circle from both its ends)", async () => {
     await expectCleanReplay("verbs/frame", "hang-verbs-frame", CASE_TWO_CONTACT_STRETCHES);
-}, 300_000);
+    // Ten minutes, still under the eleven the hang took. On a hosted runner,
+    // beside the other longest files of its shard, the replay takes from 2.5
+    // to almost 7 minutes, past the five it had; making the case itself
+    // faster is the real fix.
+}, 600_000);

@@ -7,9 +7,13 @@
 //
 //   npm run test:durations -- shard-1.log shard-2.log shard-3.log shard-4.log
 //
-// Each log line `✓ src/… (N tests) 1234ms` gives a file's test time; each
+// Each log line `✓ tests/… (N tests) 1234ms` gives a file's test time; each
 // shard's `Duration … (transform …, setup …, import …)` line gives the time
 // spent loading files, spread evenly over them as `perFileSeconds`.
+//
+// Hosted runners differ in speed from run to run (the same file can take
+// half again as long), so the shard logs of several runs give steadier
+// times: pass them all, and each file gets its median.
 //
 // Or from the JSON report of a full local run (its file times cover the
 // tests only; the run's remaining worker time, elapsed × workers − the
@@ -29,6 +33,11 @@ if (inputs.length === 0) {
 }
 
 const files = {};
+const median = (xs) => {
+    const s = [...xs].sort((a, b) => a - b);
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
 let perFileSeconds;
 if (inputs.length === 1 && inputs[0].endsWith('.json')) {
     const { startTime, testResults } = JSON.parse(readFileSync(inputs[0], 'utf8'));
@@ -38,14 +47,20 @@ if (inputs.length === 1 && inputs[0].endsWith('.json')) {
     perFileSeconds = Math.max(0, (elapsed * 4 - sum) / testResults.length) / 1000;
 } else {
     let loading = 0;
+    let seen = 0;
+    const times = {};
     for (const log of inputs) {
         const text = readFileSync(log, 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
-        for (const m of text.matchAll(/[✓×❯↓] ((?:packages\/[^/\s]+\/src|tests)\/\S+\.test\.ts) \([^)]*\)(?: (\d+)ms)?/g)) files[m[1]] = Number(m[2] ?? 0) / 1000;
+        for (const m of text.matchAll(/[✓×❯↓] ((?:packages\/[^/\s]+\/src|tests)\/\S+\.test\.ts) \([^)]*\)(?: (\d+)ms)?/g)) {
+            (times[m[1]] ??= []).push(Number(m[2] ?? 0) / 1000);
+            seen++;
+        }
         for (const m of text.matchAll(/Duration\s+[\d.]+s\s+\(transform ([\d.]+)(m?s), setup ([\d.]+)(m?s), import ([\d.]+)(m?s)/g)) {
             for (const [v, u] of [[m[1], m[2]], [m[3], m[4]], [m[5], m[6]]]) loading += u === 'ms' ? Number(v) / 1000 : Number(v);
         }
     }
-    perFileSeconds = loading / Math.max(1, Object.keys(files).length);
+    for (const [f, ts] of Object.entries(times)) files[f] = median(ts);
+    perFileSeconds = loading / Math.max(1, seen);
 }
 // Only files this checkout has (a log of a merge run can name a file that
 // a later change removed).
