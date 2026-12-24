@@ -38,7 +38,8 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { Session } from 'node:inspector';
 import { HalfEdgeMesh } from '../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { KernelJournal } from '../../packages/kernel/src/core/half-edge/KernelJournal';
-import { loadKernel, Model, draw, offset, subtract, develop, undo, redo } from '../../packages/kernel/src/kernel/index';
+import { loadKernel, Model, draw, offset, subtract, unite, develop, sweep, undo, redo } from '../../packages/kernel/src/kernel/index';
+import { Vector3 } from '../../packages/kernel/src/core/math/linear';
 import { modelOf } from '../../packages/kernel/src/core/Model';
 import { meshOf } from '../../packages/kernel/src/core/half-edge/ModelTable';
 import { findDisjointFaceShells } from '../../packages/kernel/src/core/half-edge/DisjointShells';
@@ -185,6 +186,41 @@ async function small(reps: number): Promise<void> {
         await timed('curved: push sheet to slab', async () => ok('push sheet', await offset(m5, { mode: 'push', faceIds: [sheetFace], distance: 0.05 })));
         const window = await boxModel([1.2, -1, 0.6], [1.8, 2, 1.4]);
         await timed('curved: subtract window', async () => ok('curved subtract', await subtract(m5, { other: window })));
+
+        // Three cylinders on crossing axes united, then the big wall's upper piece pushed out:
+        // the union merges many pieces, and the push moves a curved wall where two curved neighbors meet it.
+        const cylinder3 = async (center: V3, rim: V3, normal: V3): Promise<Model> => {
+            const c = new Model();
+            ok('cylinder', await draw.cuboid(c, { base: { kind: 'sector', center, rim, normal, sweepDegrees: 360 }, height: 20 }));
+            return c;
+        };
+        const m6 = await cylinder3([0, 0, -10], [5, 0, -10], [0, 0, 1]);
+        const cx = await cylinder3([-10, 0, 0], [-10, 0, 4.5], [1, 0, 0]);
+        const cy = await cylinder3([0, -10, 0], [4, -10, 0], [0, 1, 0]);
+        await timed('curved: unite three crossing cylinders', async () => {
+            ok('unite x', await unite(m6, { other: cx }));
+            ok('unite y', await unite(m6, { other: cy }));
+        });
+        const mesh6 = meshOf(m6);
+        const piece = [...mesh6.faces.values()].find((f) => f.surface.kind === 'trimmed-rail'
+            && mesh6.getFaceVertices(f, 'outer').every((v) => Math.abs(Math.hypot(v.position.x, v.position.y) - 5) < 1e-6)
+            && mesh6.getFaceVertices(f, 'outer').some((v) => v.position.z > 9));
+        if (!piece) throw new Error('no upper piece of the big wall');
+        await timed('curved: push a wall where two curved walls meet it', async () => ok('push wall', await offset(m6, { mode: 'push', faceIds: [piece.id], distance: 0.3 })));
+
+        // A circle swept up a line, round a quarter arc tighter than its radius, and along a line:
+        // overlapping pieces, united before the sweep commits.
+        const m7 = new Model();
+        const mesh7 = meshOf(m7);
+        const [v0, v1, v2, v3] = [[0, 0, 0], [0, 0, 2], [1, 0, 3], [3, 0, 3]].map(([x, y, z]) => mesh7.addVertex(new Vector3(x, y, z)));
+        const path = [mesh7.makeFaceEdge(v0, v1, true).id];
+        path.push(mesh7.makeArcEdge(v1, v2, {
+            type: 'arc', center: new Vector3(1, 0, 2), normal: new Vector3(0, 1, 0), radius: 1,
+            startAngle: 0, sweepAngle: Math.PI / 2, refAxis: new Vector3(-1, 0, 0),
+        }, true).id);
+        path.push(mesh7.makeFaceEdge(v2, v3, true).id);
+        const profile = mesh7.makeCircleEdge(new Vector3(0, 0, 0), 1.5, new Vector3(0, 0, 1)).face.id;
+        await timed('curved: sweep past a tight turn', async () => ok('sweep', await sweep(m7, { profileFaceId: profile, pathEdgeIds: path })));
     }
 }
 
