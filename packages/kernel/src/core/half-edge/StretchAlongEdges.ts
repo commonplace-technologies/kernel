@@ -39,3 +39,46 @@ export function stretchAlongEdges(
     }
     return false;
 }
+
+/**
+ * Where `p` lies along `loop`: the length run from the loop's first edge
+ * to the foot of `p` on the edge nearest it, how far `p` is off that
+ * edge, and the loop's length, each edge measured as its chord.
+ */
+function runTo(loop: readonly HalfEdge[], p: Vector3): { s: number; off: number; total: number } {
+    let at = 0, best = { s: 0, off: Infinity };
+    for (const h of loop) {
+        const a = originOf(h).position, b = h.vertex.position;
+        const len = a.distanceTo(b);
+        const t = len > 0 ? Math.min(1, Math.max(0, p.clone().sub(a).dot(b.clone().sub(a)) / (len * len))) : 0;
+        const off = p.distanceTo(a.clone().lerp(b, t));
+        if (off < best.off) best = { s: at + t * len, off };
+        at += len;
+    }
+    return { ...best, total: at };
+}
+
+/**
+ * Does the stretch `at(0)` to `at(1)` cross its face rather than run along
+ * its boundary: on a loop both its ends lie on within `band`, is the way
+ * round the loop between their feet more than twice the stretch's length
+ * and the band? A stretch across a sliver near its apex lies within the
+ * band of both long sides all the way, so every test of nearness reads it
+ * as along, yet it leaves one side for the other (Thingi10K 61201: a fan
+ * of sliver triangles cut 0.008 to 0.015 from their apex, 4e-5 to 8e-5
+ * wide there, at a band of 4.5e-5). The way round is the chord length of
+ * the loop's edges.
+ * @internal
+ */
+export function stretchCrossesFace(loops: readonly (readonly HalfEdge[])[], at: (k: number) => Vector3, band: number): boolean {
+    let length = 0;
+    for (let k = 1; k <= 8; k++) length += at((k - 1) / 8).distanceTo(at(k / 8));
+    let way = Infinity;
+    for (const loop of loops) {
+        const a = runTo(loop, at(0)), b = runTo(loop, at(1));
+        if (a.off > band || b.off > band) continue;
+        const d = Math.abs(a.s - b.s);
+        way = Math.min(way, d, a.total - d);
+    }
+    return way < Infinity && way > 2 * (length + band);
+}

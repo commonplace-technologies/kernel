@@ -7,7 +7,12 @@
  * - **Vertices** are moved onto every surface they lie on by the
  *   Gauss–Newton method (the minimum-norm step, damped, for two surfaces
  *   or three that meet at a tangent); a vertex that does not reach them all
- *   within the tolerance stops the shell.
+ *   within the tolerance stops the shell. Where surfaces meet at a tangent
+ *   their crossing can lie far along the contact from the file's corner,
+ *   so a corner the crossing would take farther than the tolerance stays
+ *   at the point nearest it within half the tolerance of every surface,
+ *   found by an active-set method that solves each linearized step's
+ *   quadratic program exactly.
  * - **Edges** are the curves the two surfaces meet in. The chain's points
  *   are moved onto both surfaces the same way, with the midpoint of each
  *   mesh edge, and the curve is recognized from them: a line when they are
@@ -16,7 +21,12 @@
  *   least eigenvector of the conic's design matrix), and otherwise a cubic
  *   B-spline through them, each span a Hermite cubic whose tangents are
  *   the curve's own (the cross product of the two normals), split until
- *   every span's middle lies within the tolerance of the curve.
+ *   every span's middle lies within the tolerance of the curve. Where the
+ *   two surfaces meet at a tangent and cross far along the contact from
+ *   the file's edge, its points stay by the file's (as a corner does) and
+ *   the midpoints that slid are left out, when the edge they give is a
+ *   line, a circle, or a spline split at points held the same way, that
+ *   lies on both surfaces; otherwise it runs on the crossing.
  * @internal
  */
 import { heNext, vertexAt, type StlMesh } from './stlMesh';
@@ -24,7 +34,7 @@ import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
 import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { STL_CONIC_REACH, STL_CONIC_SAG, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
+import { STL_BAND_MARGIN, STL_CONIC_REACH, STL_CONIC_SAG, STL_CORNER_BAND, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { libm } from '@commonplace-technologies/kernel/step-support';
@@ -64,7 +74,7 @@ export interface StlBrep {
     vertices: V3[];
     edges: BrepEdge[];
     shells: BrepShell[];
-    /** The farthest a mesh vertex was moved onto its surfaces. */
+    /** The farthest a mesh vertex of a shell was moved onto its surfaces. */
     moved: number;
 }
 
@@ -94,7 +104,7 @@ const MAX_DEMOTION_ROUNDS = 8;
  * `refused`.
  * @internal
  */
-export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): StlBrep & { refused: Map<number, string>; shellComponent: number[] } {
+export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): StlBrep & { refused: Map<number, string>; shellComponent: number[]; shellMoved: number[] } {
     const { regions, regionOf } = seg;
     const regionAcross = (h: number): number => (m.twin[h] < 0 ? -1 : regionOf[Math.floor(m.twin[h] / 3)]);
     const isBoundary = (h: number) => regionAcross(h) !== regionOf[Math.floor(h / 3)];
@@ -168,11 +178,9 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         let id = vertexId.get(v);
         if (id !== undefined) return same(id);
         const p0 = vertexAt(m, v);
-        const p = ontoAll(surfacesAt(h), p0, tol, true);
-        if (!p) {
-            const surfs = surfacesAt(h);
-            throw new BrepRefusal(sentences(say('stl-fit.corner-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, p0)))) })), regionsAt(h));
-        }
+        const surfs = surfacesAt(h);
+        const p = placeCorner(surfs, p0, tol);
+        if (!p) throw new BrepRefusal(sentences(say('stl-fit.corner-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, p0)))) })), regionsAt(h));
         moved = Math.max(moved, dist(p, p0));
         id = vertices.length;
         vertices.push(p);
@@ -193,7 +201,9 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
     });
     const shells: BrepShell[] = [];
     const shellComponent: number[] = [];
+    const shellMoved: number[] = [];
     for (const [comp, regs] of [...comps].sort((a, b) => a[0] - b[0])) {
+        moved = 0;
         for (let round = 0; ; round++) {
             const mark = { v: vertices.length, e: edges.length, ids: new Map(vertexId), halves: new Map(edgeOfHalf), alias: new Map(alias), moved };
             const faces: BrepFace[] = [];
@@ -209,6 +219,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
             if (!faults.length) {
                 shells.push({ closed: m.closed[comp], faces });
                 shellComponent.push(comp);
+                shellMoved.push(moved);
                 break;
             }
             vertices.length = mark.v; edges.length = mark.e;
@@ -228,7 +239,7 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         }
     }
     for (const e of edges) { e.from = same(e.from); e.to = same(e.to); }
-    return { vertices, edges, shells, moved, refused, shellComponent };
+    return { vertices, edges, shells, moved: Math.max(0, ...shellMoved), refused, shellComponent, shellMoved };
 
     /** Region `r` as a face: its boundary cycles, each split into edges at its corners. */
     function faceOf(r: number): BrepFace {
@@ -293,32 +304,74 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         const across = regionAcross(run[0]);
         const sA = regions[r].surface, sB = across >= 0 ? regions[across].surface : null;
         const surfs = sB ? [sA, sB] : [sA];
-        // Points along the chain, on both surfaces: vertices and mesh-edge midpoints.
-        const pts: V3[] = [vertices[from]];
-        for (let i = 0; i + 1 < vs.length; i++) {
-            const a = vertexAt(m, vs[i]), b = vertexAt(m, vs[i + 1]);
-            const mid = ontoAll(surfs, scale(add(a, b), 0.5), tol);
-            if (!mid) throw new BrepRefusal(sentences(say('stl-fit.edge-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, a)))) })), [r, across]);
-            pts.push(mid);
-            if (i + 1 < vs.length - 1) {
-                const p = ontoAll(surfs, b, tol);
-                if (!p) throw new BrepRefusal(sentences(say('stl-fit.edge-off#between')), [r, across]);
-                moved = Math.max(moved, dist(p, b));
-                pts.push(p);
+        // Points along the chain, on both surfaces: vertices and mesh-edge midpoints. `held`: where the two surfaces
+        // meet at a tangent and cross far along the contact from the file's edge, its points stay by the file's.
+        const chain = (held: boolean): { pts: V3[]; far: number; slid: boolean; dropped: V3[] } => {
+            const pts: V3[] = [vertices[from]];
+            const dropped: V3[] = [];
+            let far = 0, slid = false;
+            for (let i = 0; i + 1 < vs.length; i++) {
+                const a = vertexAt(m, vs[i]), b = vertexAt(m, vs[i + 1]);
+                const q = scale(add(a, b), 0.5);
+                const mid = ontoAll(surfs, q, tol);
+                if (!mid) throw new BrepRefusal(sentences(say('stl-fit.edge-off', { surfaces: surfaceTerms(surfs), off: Math.max(...surfs.map((x) => Math.abs(signedDistance(x, a)))) })), [r, across]);
+                // A side's middle stands off a curved surface by the side's sag: moved onto both surfaces it may go
+                // that far and the tolerance. Farther, beside an end that slides as far, it has slid along the
+                // contact and says nothing of where the file has the edge; the side's ends do.
+                const slides = (v: V3) => { const e = ontoAll(surfs, v, tol); return !e || dist(e, v) > tol; };
+                if (held && dist(mid, q) > tol + Math.max(...surfs.map((x) => Math.abs(signedDistance(x, q)))) && (slides(a) || slides(b))) { slid = true; dropped.push(q); }
+                else pts.push(mid);
+                if (i + 1 < vs.length - 1) {
+                    const p = held ? onSeam(surfs, b, tol) : ontoAll(surfs, b, tol);
+                    if (!p) throw new BrepRefusal(sentences(say('stl-fit.edge-off#between')), [r, across]);
+                    far = Math.max(far, dist(p, b));
+                    pts.push(p);
+                }
             }
+            pts.push(vertices[to]);
+            return { pts, far, slid: slid || far > tol, dropped };
+        };
+        // Points nearer each other than the tolerance say nothing apart: a spline span between them would be a
+        // hair long, too short for a trim to be cut at (a mesh vertex beside a corner).
+        const curveOf = (pts: V3[], held = false): BrepCurve => {
+            const spaced = [pts[0]];
+            for (let i = 1; i < pts.length - 1; i++) if (dist(pts[i], spaced[spaced.length - 1]) > STL_CONIC_SAG * tol) spaced.push(pts[i]);
+            while (spaced.length > 1 && dist(spaced[spaced.length - 1], pts[pts.length - 1]) <= STL_CONIC_SAG * tol) spaced.pop();
+            spaced.push(pts[pts.length - 1]);
+            const on = spaced.length >= 2 ? spaced : pts;
+            // A spline split at held points is kept only where it lies on both surfaces along its whole length: between
+            // points off the crossing the surfaces' tangents can turn a span far off them.
+            const kept = held ? recognizeCurve(on, surfs, tol, from === to, (q) => onSeam(surfs, q, tol)) : null;
+            return kept && (kept.type !== 'bspline' || splineOff(kept, surfs) <= tol) ? kept : recognizeCurve(on, surfs, tol, from === to);
+        };
+        const heldOnSurfaces = (curve: BrepCurve, at: readonly V3[]): boolean => {
+            // A spline's spans were split at points held by the file's as its own are: it is one where it lies on
+            // both surfaces along its whole length.
+            if (curve.type === 'bspline') return splineOff(curve, surfs) <= tol;
+            if (curve.type !== 'line' && curve.type !== 'circle') return false;
+            const near = (q: V3): V3 => {
+                if (curve.type === 'circle') return add(curve.center, scale(unit(sub(sub(q, curve.center), scale(curve.normal, dot(sub(q, curve.center), curve.normal)))), curve.radius));
+                const a = vertices[from], d = sub(vertices[to], a), l2 = dot(d, d);
+                return l2 > 0 ? add(a, scale(d, Math.min(1, Math.max(0, dot(sub(q, a), d) / l2)))) : a;
+            };
+            return at.every((q) => surfs.every((sf) => Math.abs(signedDistance(sf, near(q))) <= tol));
+        };
+        let c = chain(true);
+        let curve: BrepCurve | null = null;
+        if (vs[0] === vs[vs.length - 1] || !c.pts.every((p) => dist(p, vertices[from]) <= tol)) {
+            curve = curveOf(c.pts, c.slid);
+            // A seam held by the file's points is one only where it stays on both surfaces: a line or a circle beside
+            // the sides whose middles it left out, a spline (split at held points too) along its whole length.
+            // Otherwise it runs on the crossing as the surfaces have it.
+            if (c.slid && !heldOnSurfaces(curve, c.dropped)) { c = chain(false); curve = null; }
         }
-        pts.push(vertices[to]);
+        moved = Math.max(moved, c.far);
+        const pts = c.pts;
         if (vs[0] !== vs[vs.length - 1] && pts.every((p) => dist(p, vertices[from]) <= tol)) {
             if (to !== from) alias.set(to, from);
             return -1;
         }
-        // Points nearer each other than the tolerance say nothing apart: a spline span between them would be a
-        // hair long, too short for a trim to be cut at (a mesh vertex beside a corner).
-        const spaced = [pts[0]];
-        for (let i = 1; i < pts.length - 1; i++) if (dist(pts[i], spaced[spaced.length - 1]) > STL_CONIC_SAG * tol) spaced.push(pts[i]);
-        while (spaced.length > 1 && dist(spaced[spaced.length - 1], pts[pts.length - 1]) <= STL_CONIC_SAG * tol) spaced.pop();
-        spaced.push(pts[pts.length - 1]);
-        const curve = recognizeCurve(spaced.length >= 2 ? spaced : pts, surfs, tol, from === to);
+        curve ??= curveOf(pts);
         // A spline that halving its spans did not bring onto both surfaces (where they part between two of the
         // chain's points, or meet too shallow for a split to find the edge) would be refused by the reader with
         // the whole shell: the region is refused here, so the smaller one goes back to its facets.
@@ -370,7 +423,84 @@ function ontoAll(surfs: readonly FitSurface[], p: V3, tol: number, anchored = fa
     return bestOff <= tol ? best : null;
 }
 
-function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boolean): BrepCurve {
+/**
+ * Where a corner the file has at `p0` goes on its surfaces: where they meet
+ * (by {@link ontoAll}, anchored), or, when that is farther than `tol` from
+ * `p0` (two of them meet at a tangent, and their crossing runs along the
+ * contact, or three planes meet at a shallow angle), the point nearest
+ * `p0` within half the tolerance of every surface, when it is nearer.
+ * Null when the corner reaches none of them within `tol`.
+ * @internal
+ */
+export function placeCorner(surfs: readonly FitSurface[], p0: V3, tol: number): V3 | null {
+    const met = ontoAll(surfs, p0, tol, true);
+    if (!met || dist(met, p0) <= tol) return met;
+    const near = intoBand(surfs, p0, STL_CORNER_BAND * tol);
+    return near && dist(near, p0) < dist(met, p0) ? near : met;
+}
+
+/** An edge's point: as a corner is placed, but from where the file has it, not anchored there. @internal */
+function onSeam(surfs: readonly FitSurface[], q: V3, tol: number): V3 | null {
+    const met = ontoAll(surfs, q, tol);
+    if (!met || dist(met, q) <= tol) return met;
+    const near = intoBand(surfs, q, STL_CORNER_BAND * tol);
+    return near && dist(near, q) < dist(met, q) ? near : met;
+}
+
+/**
+ * The point nearest `p` within `band` of every surface in `surfs`, or null
+ * when the steps do not get there. Each step linearizes the surfaces at the
+ * last point and solves the small quadratic program exactly: the nearest
+ * point to `p` inside every linearized band, by an active-set method that
+ * enumerates every active set (the bands the point lies on the edge of,
+ * at most three in space) and keeps the nearest candidate inside them all. Where two surfaces nearly coincide or
+ * meet at a tangent, holding the point on the edge of both bands would
+ * send it far along their contact; the nearest point inside both rarely
+ * needs to.
+ * @internal
+ */
+function intoBand(surfs: readonly FitSurface[], p: V3, band: number): V3 | null {
+    const k = surfs.length;
+    // Aim a hair inside the band, so curvature between the linearized step and the surface does not leave the
+    // point just outside it.
+    const inner = band * (1 - STL_BAND_MARGIN);
+    let x = p;
+    for (let it = 0; it < 20; it++) {
+        const f = surfs.map((s) => signedDistance(s, x));
+        if (f.every((d) => Math.abs(d) <= band)) return x;
+        const J = surfs.map((s) => surfaceNormal(s, x));
+        const model = (i: number, y: V3) => f[i] + dot(J[i], sub(y, x));
+        let best: V3 | null = null, bestD = Infinity;
+        const pick: number[] = [], side: number[] = [];
+        const visit = (from: number): void => {
+            const n = pick.length;
+            // The nearest point to p on the planes `J_i·(y − x) = side_i·inner − f_i` of the picked bands.
+            let y: V3 | null = p;
+            if (n) {
+                const A = new Float64Array(n * n);
+                for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) A[a * n + b] = dot(J[pick[a]], J[pick[b]]);
+                const lam = solveDense(A, pick.map((i, a) => side[a] * inner - model(i, p)), n);
+                if (lam) { let q: V3 = p; for (let a = 0; a < n; a++) q = add(q, scale(J[pick[a]], lam[a])); y = q; } else y = null;
+            }
+            if (y) {
+                const d = dist(y, p);
+                if (d < bestD && surfs.every((_, i) => Math.abs(model(i, y!)) <= inner + band * STL_BAND_MARGIN)) { best = y; bestD = d; }
+            }
+            if (n === 3) return;
+            for (let i = from; i < k; i++) for (const sg of [-1, 1]) {
+                pick.push(i); side.push(sg);
+                visit(i + 1);
+                pick.pop(); side.pop();
+            }
+        };
+        visit(0);
+        if (!best || dist(best, x) === 0) break;
+        x = best;
+    }
+    return surfs.every((s) => Math.abs(signedDistance(s, x)) <= band) ? x : null;
+}
+
+function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boolean, place?: (q: V3) => V3 | null): BrepCurve {
     const a = pts[0], b = pts[pts.length - 1];
     // Line: every point within tol of the chord.
     let sag = Infinity;
@@ -455,7 +585,7 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
             return { type: 'ellipse', center, normal: n, x: xDir, major: ellipse.a, minor: ellipse.b };
         }
     }
-    return hermiteSpline(pts, surfs, tol);
+    return hermiteSpline(pts, surfs, tol, place);
 }
 
 /** The farthest a cubic B-spline in Bézier form stands off any of the surfaces, at eight points a span. */
@@ -532,9 +662,11 @@ const SPAN_CHECKS = [0.125, 0.25, 0.5, 0.75, 0.875];
  * each span the Hermite cubic with the curve's own unit tangent at each end
  * (the cross product of the normals; the chord's direction where they are
  * parallel), scaled to the chord. A span whose middle strays past half of
- * `tol` from either surface is split at the curve's own midpoint.
+ * `tol` from either surface is split at the curve's own midpoint, moved
+ * onto both surfaces by `place` (onto their crossing, unless the caller
+ * holds the edge's points by the file's).
  */
-function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number): BrepCurve {
+function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number, place: (q: V3) => V3 | null = (q) => ontoAll(surfs, q, tol)): BrepCurve {
     const tangentAt = (p: V3, toward: V3): V3 => {
         // The surfaces' crossing direction, where it agrees with the chord: where they meet tangent (a fillet
         // running into a wall) their normals' cross product is a small vector pointing anywhere.
@@ -568,7 +700,7 @@ function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number): BrepCurve {
             knots.push(knots[knots.length - 1] + chord);
             return;
         }
-        const onCurve = ontoAll(surfs, mid, tol);
+        const onCurve = place(mid);
         if (onCurve) {
             span(p, onCurve, depth + 1);
             span(onCurve, q, depth + 1);
