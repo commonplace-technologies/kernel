@@ -33,7 +33,7 @@ import { UNIT_ZERO } from '../math/tolerances/basis';
 import { newFace } from '../half-edge/KernelJournal';
 import { dartHalfEdge, planeTolerance } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
-import { separateFeetAtCorners } from './FootOnEdge';
+import { endsFoot, partSheetsAtCorners, separateFeetAtCorners } from './FootOnEdge';
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops } from '../half-edge/LinkSplice';
 import { collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
@@ -249,7 +249,7 @@ export function fillLoopInPlane(
     // face any way).
     const flipped = buildPlaneFrame(frame.normal.clone().negate(), frame.origin);
     const ok = (f: PlaneFrame) => !against || f.normal.dot(against) > AGAINST_IN_PLANE_COS;
-    const held: PlaneFrame[] = [];
+    const held: Held = { frames: [], corners: [] };
     for (const f of [frame, flipped]) {
         const face = ok(f) ? fillLoopInFrame(mesh, he, f, curved, wires, held) : null;
         if (face) return face;
@@ -257,15 +257,28 @@ export function fillLoopInPlane(
     // (Refused only at a corner's ring: a sheet that passes through the
     // plane at a corner of the loop, and only touches the new face there,
     // is parted from the plane's edges as a foot is, and the loop tried again.)
-    for (const f of [...held]) {
+    for (const f of [...held.frames]) {
         const face = fillLoopInFrame(mesh, he, f, curved, wires, null);
         if (face) return face;
+    }
+    // (Refused by a sheet at a corner: its foot runs from there into the
+    // cell, or the lines there are in the ring in the order they have about
+    // the sheet, not in the plane. The sheet only touches the new face too.)
+    for (const { frame: f, loop, planeTol } of held.corners) {
+        const back = partSheetsAtCorners(mesh, loop, f, planeTol, mesh.loopWalkBound());
+        if (!back) continue;
+        const face = fillLoopInFrame(mesh, he, f, curved, wires, null, true);
+        if (face) return face;
+        back();
     }
     return null;
 }
 
-/** {@link fillLoopInPlane} about one normal. A frame refused only by a corner's ring goes in `held`; `null` parts sheets passing through. */
-function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: PlaneFrame[] | null): Face | null {
+/** The frames a fill was refused in: by a corner's ring (`frames`), or by a sheet at a corner of `loop` (`corners`). */
+interface Held { frames: PlaneFrame[]; corners: { frame: PlaneFrame; loop: HalfEdge[]; planeTol: number }[] }
+
+/** {@link fillLoopInPlane} about one normal. A frame a sheet at a corner refuses goes in `held`; `null` parts sheets passing through. `parted`: the sheets at the loop's corners have corners of their own. */
+function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: Held | null, parted = false): Face | null {
     const free = !he.face ? he : !he.twin!.face ? he.twin! : null;
     if (!free) return null;
     const ctx = adoptSketchPlane(mesh, [free.vertex.position, free.twin!.vertex.position], frame, true, true, true);
@@ -298,12 +311,18 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     // A wire into the cell from its outline (both of its sides on the
     // cycle) is a wire lying in the new face, not part of its loop.
     const keys = new Set(cycles[ci].map(dartKey));
-    if (!curved && !wires && cycles[ci].some((d) => keys.has(reverseDartKey(d)))) return null; // a slit
+    const slits = cycles[ci].filter((d) => keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(ctx.fragToHe, d));
+    const standing = slits.some((h) => h.face !== null || h.twin!.face !== null);
+    if (!curved && !wires && slits.length > 0 && !standing) return null;
     const loop = cycles[ci].filter((d) => !keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(ctx.fragToHe, d));
     if (!loop.includes(free) || loop.length < 1) return null;
-    // (Not an edge of a face off the plane standing on it: a fin.)
-    if (cycles[ci].some((d) => keys.has(reverseDartKey(d)) && dartHalfEdge(ctx.fragToHe, d).face !== null)) return null;
     if (loop.some((h) => h.face !== null)) return null;
+    // (Not an edge of a face off the plane standing on it: a fin. One that
+    // runs in from a corner is parted there.)
+    if (standing) {
+        held?.corners.push({ frame, loop, planeTol: ctx.planeTol });
+        return null;
+    }
     const corners = new Set(loop.map((h) => h.vertex));
     const onCycle = new Set(cycles[ci].map((d) => dartHalfEdge(ctx.fragToHe, d).vertex));
     const onHoles = new Set(rec.holeCycles.flatMap((hc) => cycles[hc].map((d) => dartHalfEdge(ctx.fragToHe, d).vertex)));
@@ -311,6 +330,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     // cell, on no edge of it, meets the new face only there: it stays apart.)
     for (const w of ctx.anchors ?? []) {
         if (curved && !ctx.vertexToVid.has(w.id)) continue;
+        if (parted && endsFoot(mesh, w, frame, ctx.planeTol)) continue;
         if (!(curved ? onCycle : corners).has(w) && !onHoles.has(w) && cellContains(rec.cell, projectToPlane(frame, w.position))) return null;
     }
     // (Not a sliver face detection refuses. A curved edge's cell has the
@@ -331,7 +351,10 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
         const inFace = new Set(cycles[ci].filter((d) => keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(ctx.fragToHe, d)));
         const walk = walkCandidateLoop(mesh, free);
         const onLoop = new Set(loop), onWalk = new Set(walk);
-        if (!walk || !loop.every((h) => onWalk.has(h)) || !walk.every((h) => onLoop.has(h) || inFace.has(h))) return null;
+        if (!walk || !loop.every((h) => onWalk.has(h)) || !walk.every((h) => onLoop.has(h) || inFace.has(h))) {
+            held?.corners.push({ frame, loop, planeTol: ctx.planeTol });
+            return null;
+        }
     }
     // (A rulable quad is ruled, as the sync and face detection make it.)
     const quad = loop.length === 4 && mesh.canBeRuledQuad(loopFrom(loop, free));
@@ -394,7 +417,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
         for (const back of rejoinSheets.reverse()) back();
         for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
         rejoinFeet();
-        held?.push(frame);
+        held?.frames.push(frame);
         return null;
     }
     mesh.indexFace(face);

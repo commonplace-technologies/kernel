@@ -22,6 +22,7 @@
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { isFlatFace } from './FlatFace';
 import { pointInFaceTrimmedTriState } from './PointLocation';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from './RadialRingCore';
 
@@ -65,7 +66,8 @@ function facesAround(mesh: HalfEdgeMesh, v: Vertex): Set<Face> {
 /**
  * The two vertices a straight line from `v1` to `v2` is drawn between when
  * either position holds more than one vertex: a pair sharing a face if any
- * (the given vertex kept where it can be), else at each end the vertex one
+ * (one that holds the line first, then the given vertex kept where it can
+ * be), else at each end the vertex one
  * of whose faces holds the line's midpoint. `[v1, v2]` unchanged when
  * neither end has a coincident vertex or nothing better is found.
  * @internal
@@ -76,17 +78,17 @@ export function resolveCoincidentEndpoints(mesh: HalfEdgeMesh, v1: Vertex, v2: V
     if (at1.length === 1 && at2.length === 1) return [v1, v2];
     const faces = new Map<Vertex, Set<Face>>();
     for (const v of [...at1, ...at2]) faces.set(v, facesAround(mesh, v));
-    const shareAFace = (a: Vertex, b: Vertex) => {
-        const fb = faces.get(b)!;
-        for (const f of faces.get(a)!) if (fb.has(f)) return true;
-        return false;
-    };
+    const mid = v1.position.clone().add(v2.position).multiplyScalar(0.5);
     let best: [Vertex, Vertex] | null = null;
     let bestScore = -1;
     for (const a of at1) {
         for (const b of at2) {
-            if (a === b || !shareAFace(a, b)) continue;
-            const score = (a === v1 ? 1 : 0) + (b === v2 ? 1 : 0);
+            const shared = a === b ? [] : [...faces.get(a)!].filter((f) => faces.get(b)!.has(f));
+            if (shared.length === 0) continue;
+            // (A face the line lies in, before one it runs outside of: the
+            // notch of a face, filled by a sheet with corners of its own.)
+            const holds = shared.some((f) => pointInFaceTrimmedTriState(mesh, mid, f) === 'inside');
+            const score = (holds ? 4 : 0) + (a === v1 ? 1 : 0) + (b === v2 ? 1 : 0);
             if (score > bestScore) {
                 best = [a, b];
                 bestScore = score;
@@ -94,7 +96,6 @@ export function resolveCoincidentEndpoints(mesh: HalfEdgeMesh, v1: Vertex, v2: V
         }
     }
     if (best) return best;
-    const mid = v1.position.clone().add(v2.position).multiplyScalar(0.5);
     const holdsLine = (v: Vertex) => [...faces.get(v)!].some((f) => pointInFaceTrimmedTriState(mesh, mid, f) === 'inside');
     const pick = (at: Vertex[], given: Vertex) => (holdsLine(given) ? given : at.find(holdsLine) ?? given);
     const a = pick(at1, v1);
@@ -124,6 +125,24 @@ export function drawnVertexAt(drawn: readonly HalfEdge[], corner: Vertex): Verte
         }
     }
     return other ?? corner;
+}
+
+/**
+ * An end of the line from `v1` to `v2` that is a corner of another sheet,
+ * touching the inside of a flat face the line lies in, that face being
+ * around the other end: the line starts on that face, and the corner only
+ * touches it, so the line takes a point of its own there (a point touch is
+ * kept as two points, ADR-034 property 5). `null` when neither end is one.
+ * @internal
+ */
+export function endTouchingFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Vertex | null {
+    const mid = v1.position.clone().add(v2.position).multiplyScalar(0.5);
+    const inside = (p: Vector3, f: Face) => pointInFaceTrimmedTriState(mesh, p, f) === 'inside';
+    for (const [touching, other] of [[v1, v2], [v2, v1]]) {
+        const own = facesAround(mesh, touching);
+        if ([...facesAround(mesh, other)].some((f) => !own.has(f) && isFlatFace(mesh, f) && inside(touching.position, f) && inside(mid, f))) return touching;
+    }
+    return null;
 }
 
 /**

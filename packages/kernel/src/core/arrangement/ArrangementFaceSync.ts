@@ -86,7 +86,9 @@ import { say, sentences } from '../messages/say';
 import { tallyEngine } from './EngineTally';
 import { removeEnclosedFaces } from '../half-edge/EnclosedFace';
 import { newDrawSession, type DrawSession } from './DrawSession';
-import { coincidesWithEnd, crossingsOnSharedFace, resolveCoincidentEndpoints } from '../half-edge/CoincidentVertices';
+import { coincidesWithEnd, crossingsOnSharedFace, endTouchingFace, resolveCoincidentEndpoints } from '../half-edge/CoincidentVertices';
+import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
+import { leavesOnNoFace } from '../half-edge/NonManifoldSanitizer';
 import { fillDividedOpenings } from '../half-edge/DividedOpening';
 import { closeSheetOnSharedEdges, resolveCoincidentEdgeEndpoints, type SheetOnSharedEdge, type SheetOptions } from '../half-edge/SheetOnSharedEdge';
 import { collectVertexRing } from '../half-edge/VertexRing';
@@ -336,7 +338,7 @@ function drawPlainLine(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: Draw
     } else {
         // (`allowDigon`: beside a curved edge between the same ends.)
         const shared = CHECK_LOCAL_READS ? sharedFlatFaceAreas(mesh, v1, v2) : null;
-        drawn = withoutPlanarFaceDetection(() => [mesh.makeFaceEdge(v1, v2, false, true)]);
+        drawn = withoutPlanarFaceDetection(() => [plainEdge(mesh, v1, v2)]);
         if (shared) checkPlainDivide(mesh, drawn[0], shared);
         fillDrawnLoops(mesh, drawn);
     }
@@ -347,6 +349,31 @@ function drawPlainLine(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: Draw
         }
     }
     return drawn;
+}
+
+/**
+ * The kernel edge of a plain line. A corner of another sheet that only
+ * touches the face the line lies in lends it no vertex. A line that lies on
+ * no face at either end is a wire, whatever sheets meet there: the plane
+ * fills the loops it closes (`fillDrawnLoops`).
+ */
+function plainEdge(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge {
+    try {
+        return mesh.makeFaceEdge(v1, v2, false, true);
+    } catch (e) {
+        if (!(e instanceof NonManifoldRejection)) throw e;
+        const touching = endTouchingFace(mesh, v1, v2);
+        if (touching) {
+            const own = mesh.addVertex(touching.position);
+            return mesh.makeFaceEdge(touching === v1 ? own : v1, touching === v2 ? own : v2, false, true);
+        }
+        if (!leavesOnNoFace(mesh, v1, v2, facesAtCorner(mesh, v1)) || !leavesOnNoFace(mesh, v2, v1, facesAtCorner(mesh, v2))) throw e;
+        return mesh.makeFaceEdge(v1, v2, true, true);
+    }
+}
+
+function facesAtCorner(mesh: HalfEdgeMesh, v: Vertex): Set<Face> {
+    return new Set(collectVertexRing(v, mesh.loopWalkBound(), 'arrangementFaceSync/plainEdge').flatMap((h) => (h.face ? [h.face] : [])));
 }
 
 registerPlanarLoopFill(fillDrawnLoops);

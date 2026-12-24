@@ -490,8 +490,9 @@ export function leavesEveryFaceAt(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, fac
  * end lying on one of the faces (a raw end on a hole's rim: the line runs
  * over the opening, and the threaded path is what the ADR-080 corpus pins
  * there).
+ * @internal
  */
-function leavesOnNoFace(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, faces: Set<unknown>): boolean {
+export function leavesOnNoFace(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, faces: Set<unknown>): boolean {
     const d = to.position.clone().sub(v.position);
     const len = d.length();
     if (!(len > 0)) return false;

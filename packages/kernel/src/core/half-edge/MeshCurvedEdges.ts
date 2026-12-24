@@ -199,6 +199,11 @@ export function makeArcEdgeWithCrossings(
         const last = chain[chain.length - 1];
         if (last.vertex === hit.vertex) continue;
         const t = arcParameterOfVertex(arc, hit.vertex, hit.tCutter);
+        // (Farther off the arc than it is from an end of it along the arc:
+        // a corner beside that end, not on the way. The piece between the
+        // two would miss the corner by more than its own length.)
+        const along = Math.min(t, 1 - t) * Math.abs(arc.sweepAngle) * arc.radius;
+        if (along < pointOnArc(arc, t).distanceTo(hit.vertex.position)) continue;
         chain.push({ vertex: hit.vertex, t });
         toleranceForCrossingOffArc(arc, hit.vertex, t);
     }
