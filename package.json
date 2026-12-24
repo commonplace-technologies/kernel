@@ -53,7 +53,8 @@
     "check:docs": "node scripts/limitations-index.mjs --check && node scripts/spelling/us-spelling.mjs --check && tsx --tsconfig config/tsconfig.app.json scripts/kernel/mcp-reference.ts --check",
     "docs:mcp": "tsx --tsconfig config/tsconfig.app.json scripts/kernel/mcp-reference.ts",
     "bench:draw": "node scripts/perf/draw-scale.mjs",
-    "bench:boolean": "node scripts/perf/boolean-scale.mjs"
+    "bench:boolean": "node scripts/perf/boolean-scale.mjs",
+    "bench:edits": "node scripts/perf/edit-bench.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
