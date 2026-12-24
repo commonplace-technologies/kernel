@@ -47,7 +47,7 @@ import {
     triangulateGridRegion,
 } from '../math/GridRegionTrim';
 import type { UvPoint, UvTriangle } from '../math/RuledStripTrim';
-import { insideRingUv as uvInRing, shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
+import { insideLongRingUv, insideRingUv as uvInRing, shoelaceAreaUv as ringArea } from '../math/PlanarPolygon';
 import { uvBentPolyline } from './TrimmedPatchUvChords';
 import { nearLoopsOf } from './TrimmedPatchNearLoops';
 import { edgeReader, newEdgeReads, unitIn, type EdgeReads } from './TrimmedPatchEdgeReads';
@@ -992,8 +992,8 @@ function prepareContains(face: Face): (point: Vector3) => 'inside' | 'outside' |
         if (rings === undefined) rings = faceRings(face, g);
         const rs = (near ??= nearLoopsOf(face))(point) ? (fine === undefined ? (fine = faceRings(face, g, RESIDUAL_REL * scale)) : fine) ?? rings : rings;
         if (!rs) return 'indeterminate';
-        if (!uvInRing(x, y, rs[0])) return 'outside';
-        for (let i = 1; i < rs.length; i++) if (uvInRing(x, y, rs[i])) return 'outside';
+        if (!insideLongRingUv(x, y, rs[0])) return 'outside';
+        for (let i = 1; i < rs.length; i++) if (insideLongRingUv(x, y, rs[i])) return 'outside';
         return 'inside';
     };
 }
