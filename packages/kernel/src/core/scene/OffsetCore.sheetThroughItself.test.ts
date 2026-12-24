@@ -5,7 +5,7 @@
  * the open box is cut the same way, less the face it does not have: its
  * floor is notched where the walls cross it, and what lies past the floor
  * is gone. The commit's imprint used to close that part into a shell of
- * its own, wound inside out (#1214: Modeler's tool soak, seed 29,
+ * its own, wound inside out (#1214: a host modeler's tool soak, seed 29,
  * 2026-12-24).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
