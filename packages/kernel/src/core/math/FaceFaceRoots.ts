@@ -218,6 +218,21 @@ function grazes(
         }
         return (lo + hi) / 2;
     };
+    // The extremum on [lo, hi] by golden-section search: a dip past zero there that is no touch is two crossings.
+    const dip = (lo: number, hi: number, side: boolean): void => {
+        const sg = side ? 1 : -1, [l0, h0] = [lo, hi];
+        const g = (Math.sqrt(5) - 1) / 2;
+        let x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = sg * h(x1), f2 = sg * h(x2);
+        for (let k = 0; k < 60 && x2 > x1; k++) {
+            if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = sg * h(x1); }
+            else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = sg * h(x2); }
+        }
+        const xm = f1 < f2 ? x1 : x2;
+        const hm = h(xm);
+        if (hm === 0 || (hm > 0) === side || touch(xm)) return;
+        if (keep && !keep(l0, h0)) return;
+        out.push(bisect(l0, xm, side), bisect(xm, h0, !side));
+    };
     for (let i = 1; i < n; i++) {
         const a = h(at(i - 1)), b = h(at(i)), c = h(at(i + 1));
         const side = b > 0;
@@ -228,19 +243,13 @@ function grazes(
         if (sg * curv <= 0) continue;
         const vertex = b - ((c - a) * (c - a)) / (8 * curv);
         if (sg * vertex > 0.25 * sg * b) continue;
-        // Golden-section search for the extremum on [s(i − 1), s(i + 1)].
-        let lo = at(i - 1), hi = at(i + 1);
-        const g = (Math.sqrt(5) - 1) / 2;
-        let x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), f1 = sg * h(x1), f2 = sg * h(x2);
-        for (let k = 0; k < 60 && x2 > x1; k++) {
-            if (f1 < f2) { hi = x2; x2 = x1; f2 = f1; x1 = hi - g * (hi - lo); f1 = sg * h(x1); }
-            else { lo = x1; x1 = x2; f1 = f2; x2 = lo + g * (hi - lo); f2 = sg * h(x2); }
-        }
-        const xm = f1 < f2 ? x1 : x2;
-        const hm = h(xm);
-        if (hm === 0 || (hm > 0) === side || touch(xm)) continue;
-        if (keep && !keep(at(i - 1), at(i + 1))) continue;
-        out.push(bisect(at(i - 1), xm, side), bisect(xm, at(i + 1), !side));
+        dip(at(i - 1), at(i + 1), side);
+    }
+    // At an end of the span, nearer zero than the sample beside it, the dip may lie between the two (fuzz hunt
+    // d51db0e2ea: a cone's section by a cylinder's end cap, 4.3e-5 inside its rim over a ninth of the first step).
+    for (const [e, f] of [[0, 1], [n, n - 1]] as const) {
+        const a = h(at(e)), b = h(at(f));
+        if (n > 1 && (a > 0) === (b > 0) && Math.abs(a) < Math.abs(b)) dip(Math.min(at(e), at(f)), Math.max(at(e), at(f)), a > 0);
     }
     return out;
 }
