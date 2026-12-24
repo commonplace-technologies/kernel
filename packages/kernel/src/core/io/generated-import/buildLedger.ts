@@ -89,6 +89,9 @@ export function buildLedger(ir: ImportIR, oracle: OracleReport, built: BuiltDefi
     const facetedShells = built.reduce((n, b) => n + (b.facetedShells ?? 0), 0);
     if (facetedShells) L.push({ stage: 'build', effect: 'changed', subject: 'shells', count: facetedShells, reversible: 'from-source',
         detail: sentences(say('ledger.read.shells-faceted')) });
+    const facetedFaces = built.reduce((n, b) => n + (b.facetedFaces ?? 0), 0);
+    if (facetedFaces) L.push({ stage: 'build', effect: 'changed', subject: 'faceted faces', count: facetedFaces, reversible: 'from-source',
+        detail: sentences(say('ledger.read.shell-faces-faceted')) });
     const lostShellFaces = built.reduce((n, b) => n + (b.lostFaces ?? 0), 0);
     if (lostShellFaces) L.push({ stage: 'build', effect: 'lost', subject: 'faces', count: lostShellFaces, reversible: 'from-source',
         detail: sentences(say('ledger.read.shell-faces-lost')) });

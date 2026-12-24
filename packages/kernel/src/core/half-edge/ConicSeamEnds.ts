@@ -26,6 +26,7 @@ import { ellipseFromArc, pointOnEllipse } from '../math/EllipseMath';
 import { setVertexTolerance } from './ToleranceOps';
 import { distanceToRailSurface } from './RailSurfaceDistance';
 import { arcOntoVertices } from './ArcOntoEnds';
+import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 
 interface Pair { a: HalfEdge; b: HalfEdge }
 
@@ -35,6 +36,18 @@ const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 function conicEnds(c: EdgeCurve): [Vector3, Vector3] | null {
     const e = c.type === 'ellipse' ? c : c.type === 'arc' ? ellipseFromArc(c) : null;
     return e ? [pointOnEllipse(e, 0), pointOnEllipse(e, 1)] : null;
+}
+
+/**
+ * A charted curve's two ends: where two surfaces touch, the solve's point
+ * (the vertex) is off both by about the square root of its error, the
+ * chart's end on both (fuzz hunt fb9ff3ce53: two crossing cylinders
+ * touching at a point, the chart's end 5e-9 off the vertex).
+ */
+function chartEnds(c: EdgeCurve): [Vector3, Vector3] | null {
+    if (c.type !== 'surface-intersection') return null;
+    const p = surfaceIntersectionImplOrNull()?.pointsAt(c, [0, 1]);
+    return p?.length === 2 ? [p[0], p[1]] : null;
 }
 
 /** Curves whose ends follow a moved vertex: a line, and a Bézier through step 4d (`seatBezierEnds`). */
@@ -111,7 +124,7 @@ export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, part
             moved += ownConicEndOntoVertex(a, p.a, band) + ownConicEndOntoVertex(b, p.b, band);
             continue;
         }
-        const ends = conicEnds(c);
+        const ends = conicEnds(c) ?? chartEnds(c);
         if (!ends) continue;
         if (originOf(p.a) === p.a.vertex) continue; // a whole circle: no end to move
         for (const e of ends) {
@@ -148,7 +161,7 @@ export function conicSeamEndsOntoVertices(a: HalfEdgeMesh, b: HalfEdgeMesh, part
  * Returns how many ends it moved.
  */
 function ownConicEndOntoVertex(mesh: HalfEdgeMesh, h: HalfEdge, band: number): number {
-    const ends = conicEnds(h.curve);
+    const ends = conicEnds(h.curve) ?? chartEnds(h.curve);
     if (!ends || originOf(h) === h.vertex) return 0;
     let moved = 0;
     const held: Array<[Vertex, number]> = [];

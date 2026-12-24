@@ -850,6 +850,7 @@ export function pushCylinderWallPastReach(
     if (band) {
         const drill = loadedCarver(carver, refuse);
         if (!drill) return false;
+        for (const trim of band.trims) if (drill.carveCutterExactly(band.cylinder, trim) !== null) return 'unused';
         if (band.hollow && drill.carveCutterExactly(band.cylinder, band.hollow) !== null) return 'unused';
         const why = band.carve ? drill.carveCutterExactly(host, band.cylinder) : drill.fuseSolidExactly(host, band.cylinder);
         if (why === null) return true;

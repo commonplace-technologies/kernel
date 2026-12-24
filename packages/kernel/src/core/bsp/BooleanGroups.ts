@@ -111,12 +111,13 @@ export function separateGroups(a: HalfEdgeMesh, b: HalfEdgeMesh): BooleanGroup[]
     const shells = shellBoxes(a, b);
     if (!shells) return null;
     const { sa, sb, grown } = shells;
-    // Union-find over the shells, joined where their grown boxes meet.
+    // Union-find over the shells, joined where their grown boxes meet and
+    // the shells reach; a pair already joined is not read again.
     const parent = grown.map((_, i) => i);
     const find = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
     for (let i = 0; i < grown.length; i++) {
         for (let j = i + 1; j < grown.length; j++) {
-            if (grown[i].intersectsBox(grown[j]) && shells.reach(i, j)) parent[find(i)] = find(j);
+            if (find(i) !== find(j) && grown[i].intersectsBox(grown[j]) && shells.reach(i, j)) parent[find(i)] = find(j);
         }
     }
     const clusters = new Map<number, number[]>();

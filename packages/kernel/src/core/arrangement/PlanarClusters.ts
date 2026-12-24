@@ -44,7 +44,7 @@
  *   shells): excluded from the cluster by the normal-agreement check,
  *   handled as foreign geometry by the sync's interference gate.
  */
-import { edgeStoresRadialRing } from '../half-edge/RadialRingCore';
+import { collectVertexFans, edgeStoresRadialRing } from '../half-edge/RadialRingCore';
 import { isBezierKind } from '../half-edge/EdgeCurve';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
@@ -293,12 +293,17 @@ export function facesShareClusterPlane(mesh: HalfEdgeMesh, seed: Face, other: Fa
  * Returns `null` (→ caller falls back to the legacy path) on any
  * impurity: arc edges, twinless halves, broken loops, or a loop dart
  * whose `.face` is not the walked face (foreign threading).
+ *
+ * With `alone`, the cluster is `seed` by itself, its outline and holes
+ * held as a wall holds an edge: enough for an edit inside the face that
+ * ends at its own vertices, at the cost of that face, not of its plane.
  * @internal
  */
 export function collectCluster(
     mesh: HalfEdgeMesh,
     seed: Face,
     planeTol: number,
+    alone = false,
 ): FaceCluster | null {
     const outer = mesh.getFaceVertices(seed, 'outer');
     const curvedSeed = faceHasCurvedEdge(mesh, seed);
@@ -354,7 +359,7 @@ export function collectCluster(
                     const g = twin.face;
                     if (g === f) {
                         edges.push({ he: h, kind: 'interior' }); // slit
-                    } else if (g && isIncluded(g) && !edgeStoresRadialRing(h)) {
+                    } else if (g && !alone && isIncluded(g) && !edgeStoresRadialRing(h)) {
                         // ADR-110: the cluster reads only this face's use of
                         // an edge (its twin); an edge that carries another
                         // face (a wall standing on the line between two
@@ -584,9 +589,28 @@ export function collectFaceRegionWires(mesh: HalfEdgeMesh, cluster: FaceCluster)
             if (Math.abs(planeDistance(cluster.frame, a.position)) > cluster.planeTol) continue;
             if (Math.abs(planeDistance(cluster.frame, b.position)) > cluster.planeTol) continue;
             if (!insideSomeFace(a.position) || !insideSomeFace(b.position)) continue;
+            if (leavesPlaneAt(a) || leavesPlaneAt(b)) continue;
             wires.push(he);
         }
         return wires;
+    };
+    // An end that also carries an edge off the plane (a line down from the
+    // wire's tip, or a face): the sync rewrites the ring of every vertex it
+    // adopts from the plane's edges alone, and would drop that edge from it
+    // (fuzz hunt bucket 8f2232579e: a line through the tip split the wire,
+    // the line down kept a ring of its own). Such a wire is foreign
+    // geometry, as a wire with an end on the loop is.
+    const offPlane = new Map<Vertex, boolean>();
+    const leavesPlaneAt = (v: Vertex): boolean => {
+        let off = offPlane.get(v);
+        if (off !== undefined) return off;
+        off = false;
+        for (const h of collectVertexFans(v, mesh.loopWalkBound(), 'collectFaceRegionWires').flat()) {
+            if (h.face !== null || h.twin?.face !== null
+                || Math.abs(planeDistance(cluster.frame, h.vertex.position)) > cluster.planeTol) { off = true; break; }
+        }
+        offPlane.set(v, off);
+        return off;
     };
     const wires = among(near ?? mesh.halfEdges.values());
     if (near && CHECK_LOCAL_READS) {

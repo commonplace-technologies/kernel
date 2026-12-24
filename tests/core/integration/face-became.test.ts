@@ -146,6 +146,18 @@ describe('became: what happened to each face an edit touched', () => {
         for (const l of made) for (const id of l.from) expect(ids(b)).toContain(id);
     });
 
+    it('a wall keeps the face and makes its far side from it; the rims are made from nothing', async () => {
+        const a = await box([0, 0, 0], [4, 4, 4]);
+        const top = faceAt(a, 'z', 4);
+        const r = await offset(meshVerbContext(a), { mode: 'wall', faceIds: [top], edgeIds: [], vertexIds: [], distance: -1 });
+        expect(r.ok).toBe(true);
+        const copy = faceAt(a, 'z', 3);
+        const made = r.became.faces.filter((l) => l.kind === 'made');
+        expect(made).toHaveLength(5);
+        expect(byFace(made).get(copy)).toEqual({ face: copy, kind: 'made', from: [top] });
+        for (const l of made) if (l.face !== copy) expect(l.from).toEqual([]);
+    });
+
     it('a refusal has nothing in became', async () => {
         const a = await box([0, 0, 0], [4, 4, 4]);
         const r = await subtract(meshVerbContext(a), { other: a });

@@ -30,6 +30,7 @@ import { carryCurve } from '../math/CarryCurve';
 import type { CurvedFoldRecord } from '../half-edge/CurvedFoldRecord';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import type { IGeometryKernel } from '../IGeometryKernel';
+import { splitFaceAlong } from '../half-edge/FlatFaceSplit';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { collectVertexRing } from '../half-edge/VertexRingWalk';
 import { pointOnArc } from '../math/ArcMath';
@@ -339,7 +340,7 @@ function splitBetween(mesh: HalfEdgeMesh, a: Vertex, b: Vertex): void {
     for (const h of collectVertexRing(a, mesh.halfEdges.size + 1, 'curvedFoldVerb')) {
         const f = h.face;
         if (f && loopOf(mesh, f).some((x) => x.vertex === b)) {
-            mesh.splitFace(f, a, b);
+            splitFaceAlong(mesh, f, a, b);
             return;
         }
     }

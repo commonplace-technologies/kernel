@@ -27,17 +27,22 @@
  * to nothing goes away): what the wall sweeps is the ring between the
  * pushed radius and its own, between its rims, cut out of the solid or
  * joined onto it. That is the slide carried on only where both rims are
- * held by flat faces square to the axis, whose planes the ring keeps; a
- * cone or a slanted face at a rim (a countersink) would lean the ring's
- * end, and the slide's refusal stands. A hole pulled out by exactly its
+ * held by flat faces, whose planes the ring keeps; a cone at a rim (a
+ * countersink) would lean the ring's end, and the slide's refusal stands.
+ *
+ * A rim on a flat face that slants across the axis is an ellipse. The
+ * cylinder is then built longer than the wall and trimmed by that face's
+ * plane (`trims`), whichever way the push goes.
+ *
+ * A hole pulled out by exactly its
  * radius is filled between its rims; past its axis no wall is left to
  * push, and the push is refused with that radius as its limit
  * (`closedBandAxisLimit`).
  * @internal
  */
-import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
-import type { Vector3 } from '../math/linear';
-import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
+import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
+import { Vector3 } from '../math/linear';
+import { addPolygonPrismShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { faceFrame } from './PlaneResolveFrames';
 import { flatFaceNormal } from './FaceRegion';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
@@ -47,12 +52,13 @@ import './CurvedSurfaceBuilders';
  * How a closed band past its reach is pushed: the cylinder to cut out of
  * the solid (`carve`) or to join onto it, less the cylinder `hollow` on
  * its axis where the push shrinks the circle (the ring the wall sweeps),
+ * and less each of `trims` (what lies beyond a slanted rim's plane),
  * or `null` when `face` is no closed cylinder band, or a shrinking push
- * has no ring that carries the slide on (a rim not held by a flat face
- * square to the axis, a boss taken to its axis, a hole past it).
+ * has no ring that carries the slide on (a rim not held by a flat face,
+ * a boss taken to its axis, a hole past it).
  * @internal
  */
-export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: number): { cylinder: HalfEdgeMesh; hollow?: HalfEdgeMesh; carve: boolean } | null {
+export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: number): { cylinder: HalfEdgeMesh; hollow?: HalfEdgeMesh; trims: HalfEdgeMesh[]; carve: boolean } | null {
     const band = distance !== 0 ? closedBand(host, face) : null;
     if (!band) return null;
     const { loop, rims, frame, axis } = band;
@@ -62,26 +68,34 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
     const grows = radius > frame.radius + near;
     const fills = frame.front < 0 && Math.abs(radius) <= near;
     if (!grows && !fills && !(radius > near && radius < frame.radius - near)) return null;
-    if (!grows && !rims.every((h) => rimHeldSquare(host, h.twin?.face, axis))) return null;
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const h of loop) {
-        const t = h.vertex.position.clone().sub(frame.base).dot(axis);
-        lo = Math.min(lo, t);
-        hi = Math.max(hi, t);
-    }
-    const length = hi - lo;
-    if (!(length > APPROXIMATION_REL * frame.radius)) return null;
+    const planes = rims.map((h) => rimPlane(host, h, axis));
+    if (!planes.every((plane, k) => plane || (grows && rims[k].curve.type === 'arc'))) return null;
+    // Where each rim's plane crosses the axis (an arc's circle is square to it), and how far a slanted one runs along the pushed cylinder either side of that.
+    const outer = Math.max(radius, frame.radius);
+    const ends = rims.map((h, k) => {
+        const plane = planes[k];
+        const n = plane && !plane.square ? plane.normal : null;
+        const p = h.vertex.position.clone().sub(frame.base);
+        const at = n ? p.dot(n) / axis.dot(n) : p.dot(axis);
+        return { at, n, reach: n ? 2 * outer * Math.sqrt(Math.max(0, 1 - axis.dot(n) ** 2)) / Math.abs(axis.dot(n)) + outer : 0 };
+    }).sort((a, b) => a.at - b.at);
+    if (!(ends[1].at - ends[0].at > APPROXIMATION_REL * frame.radius)) return null;
+    const lo = ends[0].at - ends[0].reach;
+    const length = ends[1].at + ends[1].reach - lo;
     const seam = loop[0].vertex.position.clone().sub(frame.base);
     seam.addScaledVector(axis, -seam.dot(axis));
     if (seam.lengthSq() === 0) return null;
     const at = frame.base.clone().addScaledVector(axis, lo);
-    const cylinder = solidCylinder(at, Math.max(radius, frame.radius), axis, seam, length);
+    const cylinder = solidCylinder(at, outer, axis, seam, length);
     const whole = grows || fills;
     const hollow = whole ? null : solidCylinder(at, radius, axis, seam, length);
     if (!cylinder || (!whole && !hollow)) return null;
+    const trims: HalfEdgeMesh[] = [];
+    for (const [k, end] of ends.entries()) {
+        if (end.n) trims.push(beyondPlane(frame.base.clone().addScaledVector(axis, end.at), end.n, k === 0 ? axis.clone().negate() : axis, 4 * (length + outer)));
+    }
     // A hole grows when pushed in (against its front), a boss when pulled out; a boss shrinks pushed in, a hole pulled out.
-    return { cylinder, ...(hollow ? { hollow } : {}), carve: distance < 0 };
+    return { cylinder, ...(hollow ? { hollow } : {}), trims, carve: distance < 0 };
 }
 
 /**
@@ -94,17 +108,17 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
 export function closedBandAxisLimit(host: HalfEdgeMesh, face: Face, distance: number): number | null {
     const band = closedBand(host, face);
     if (!band || band.frame.front * distance >= -band.frame.radius * (1 + APPROXIMATION_REL)) return null;
-    return band.rims.every((h) => rimHeldSquare(host, h.twin?.face, band.axis)) ? Math.sign(distance) * band.frame.radius : null;
+    return band.rims.every((h) => rimPlane(host, h, band.axis)) ? Math.sign(distance) * band.frame.radius : null;
 }
 
-/** `face` read as one closed cylinder band: its outline, the two whole circles of it that are its rims, its frame and unit axis; `null` when it is none. */
+/** `face` read as one closed cylinder band: its outline, the two whole circles (or, across a slanted face, ellipses) of it that are its rims, its frame and unit axis; `null` when it is none. */
 function closedBand(host: HalfEdgeMesh, face: Face) {
     if (face.innerLoops.length > 0) return null;
     const loop = host.getFaceHalfEdges(face, 'outer');
     // Its seam: one edge walked both ways in its own outline.
     if (!loop.some((h) => h.twin?.face === face)) return null;
     const rims = loop.filter((h) => h.twin?.face !== face);
-    if (rims.length !== 2 || !rims.every((h) => h.curve.type === 'arc' && Math.abs(h.curve.sweepAngle) >= 2 * Math.PI - ANGULAR_RESOLUTION)) return null;
+    if (rims.length !== 2 || !rims.every((h) => (h.curve.type === 'arc' || h.curve.type === 'ellipse') && Math.abs(h.curve.sweepAngle) >= 2 * Math.PI - ANGULAR_RESOLUTION)) return null;
     const frame = faceFrame(host, face);
     if (frame?.kind !== 'cone' || frame.slope !== 0) return null;
     return { loop, rims, frame, axis: frame.axis.clone().normalize() };
@@ -124,9 +138,22 @@ function solidCylinder(at: Vector3, radius: number, axis: Vector3, seam: Vector3
     return cylinder;
 }
 
-/** Whether `face`, beside a rim, is flat and square to `axis`: the ring the wall sweeps then ends in its plane, as the slide would. */
-function rimHeldSquare(host: HalfEdgeMesh, face: Face | null | undefined, axis: Vector3): boolean {
-    const n = face ? flatFaceNormal(host, face) : null;
-    return !!n && n.lengthSq() > 0 && Math.abs(Math.abs(n.clone().normalize().dot(axis)) - 1) <= ANGULAR_RESOLUTION;
+/** The plane of the flat face that holds a rim (its unit normal, and whether it is square to `axis`): what the wall sweeps then ends in it, as the slide would. `null` when no flat face does. */
+function rimPlane(host: HalfEdgeMesh, rim: HalfEdge, axis: Vector3): { normal: Vector3; square: boolean } | null {
+    const n = rim.twin?.face ? flatFaceNormal(host, rim.twin.face) : null;
+    if (!n || n.lengthSq() === 0) return null;
+    const normal = n.clone().normalize();
+    const lean = Math.abs(normal.dot(axis));
+    return lean > ANGULAR_RESOLUTION ? { normal, square: Math.abs(lean - 1) <= ANGULAR_RESOLUTION } : null;
 }
 
+/** A block of `size` with one face in the plane through `at` square to `normal`, on the side `toward` points to. */
+function beyondPlane(at: Vector3, normal: Vector3, toward: Vector3, size: number): HalfEdgeMesh {
+    const out = normal.clone().multiplyScalar(Math.sign(normal.dot(toward)));
+    const u = new Vector3().crossVectors(out, toward).normalize().multiplyScalar(size / 2);
+    const v = new Vector3().crossVectors(out, u);
+    const block = new HalfEdgeMesh();
+    const corner = (a: number, b: number) => at.clone().addScaledVector(u, a).addScaledVector(v, b);
+    addPolygonPrismShell(block, [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], size);
+    return block;
+}

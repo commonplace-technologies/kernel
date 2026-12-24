@@ -21,7 +21,9 @@
  * as the same line drawn across that face would. The face as a point set
  * is the outline less its other holes, as before the line was drawn.
  *
- * Flat faces only; only holes that share a vertex with the outline (a hole
+ * Flat faces only, `planar` or a flat `ruled` quad (a line across the notch
+ * of a pentagon leaves a four-sided outline, which is ruled: hunt bucket
+ * 5c60bc4c5d); only holes that share a vertex with the outline (a hole
  * standing alone that turns has crossed an edge, which the Move refuses).
  *
  * @internal
@@ -45,8 +47,8 @@ function loopOf(mesh: HalfEdgeMesh, root: HalfEdge): HalfEdge[] {
 
 /** Does a hole of `face` that shares a vertex with its outline run the outline's way? */
 function hasTurnedNotch(mesh: HalfEdgeMesh, face: Face): boolean {
-    if (face.innerLoops.length === 0 || face.surface.kind !== 'planar' || !face.outerLoop) return false;
-    const normal = flatFaceNormal(mesh, face);
+    if (face.innerLoops.length === 0 || !face.outerLoop) return false;
+    const normal = flatFaceNormal(mesh, face); // null unless planar, or ruled and flat
     if (!normal) return false;
     const outer = loopOf(mesh, face.outerLoop);
     if (outer.length === 0) return false;

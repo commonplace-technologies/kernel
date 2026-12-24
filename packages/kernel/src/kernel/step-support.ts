@@ -41,7 +41,7 @@ export { parametricCurveOf } from '../core/half-edge/CurvedEdgeOps';
 export { developedArcImplOrNull, registerDevelopedArcImpl } from '../core/half-edge/DevelopedArcCore';
 export { arcHalfEdgeWalksForward } from '../core/half-edge/DevelopedArcHost';
 export { DEVELOPED_ARC_IMPL } from '../core/half-edge/DevelopedArcTrim';
-export { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '../core/half-edge/DisjointShells';
+export { findSolidShells, meshUnionOfParts, shellsHaveAnyOverlap, solidShellsKeepingIds } from '../core/half-edge/DisjointShells';
 export type { ArcCurve, BezierCurve, EdgeCurve, RationalBezierCubic, SurfaceTrim } from '../core/half-edge/EdgeCurve';
 export { sampleHalfEdgeAtParameters, selfLoopArcForward, tessellateFaceBoundaryAllLoops, tessellateHalfEdge } from '../core/half-edge/EdgeTessellation';
 export { faceFillTriangles } from '../core/half-edge/FaceFillTriangles';

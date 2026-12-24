@@ -37,6 +37,8 @@ import { joinedFace, keptFaces, noteArrangementLineage, splitSourceFace } from '
 import { boxCoincidenceTolerance } from '../math/ScaleRelativeTolerance';
 import { orient2d, signedAreaSign, type Pt } from './predicates';
 import { arcRunsCounterClockwise, liftCurve, SKETCH_FRAME } from './CurveFrame';
+import { bezierKindWithEnds } from '../math/BezierKindSplit';
+import { isBezierKind, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
 import { MergeController } from '../controller/MergeController';
 import { setEdgeCurve } from '../half-edge/RadialRingCore';
@@ -79,6 +81,8 @@ export interface Adoption {
     adoptVertex?: (v: Vertex) => boolean;
     /** A divided face stays with its largest piece, as the imprint keeps it (plan 080 P5); default: the cell diff's survivor. */
     keepLargestPiece?: boolean;
+    /** With `keepLargestPiece`: the after-cell that keeps its face whatever its size (plan 080 P8). */
+    keepPiece?: (after: ArrangementStructure) => string | undefined;
     /**
      * The plane's frame: a cluster's, or a sketch plane other than z = 0
      * (ADR-080 Phase 3, {@link tryWirePlaneDraw}). `null` ⇒ the z=0
@@ -585,7 +589,7 @@ function reconcile(
         const vb = vidToVertex.get(f.b);
         if (!va || !vb) continue; // unreachable given step 1
         const { h1 } = f.curve
-            ? mesh.createHalfEdgePair(va, vb, liftCurve(f.curve, ctx.frame ?? SKETCH_FRAME))
+            ? mesh.createHalfEdgePair(va, vb, endingAtVertices(liftCurve(f.curve, ctx.frame ?? SKETCH_FRAME), va, vb))
             : mesh.createHalfEdgePair(va, vb);
         fragToHe.set(f.id, h1);
     }
@@ -650,7 +654,7 @@ function reconcile(
         setHalfEdgeFace([he, he.twin!].filter((h) => !ctx.foreignHalfIds.has(h.id)), null);
     }
 
-    const survivedFace = keptFaces(ctx.beforeStructure, ctx.cellFace, after, diff, ctx.keepLargestPiece ? plan.voidAfter : null);
+    const survivedFace = keptFaces(ctx.beforeStructure, ctx.cellFace, after, diff, ctx.keepLargestPiece ? plan.voidAfter : null, ctx.keepPiece?.(after));
 
     const assignments: Array<{ rec: (typeof after.cells)[number]; face: Face; isNew: boolean }> = [];
     const keptFaceIds = new Set<string>();
@@ -928,3 +932,17 @@ export function faceContainsXY(mesh: HalfEdgeMesh, face: Face, p: Pt): boolean {
     return true;
 }
 
+/**
+ * A Bézier lifted from the plane, its end control points at the vertices
+ * its edge joins. The plane takes in a vertex up to its tolerance off it
+ * and leaves the vertex where it was, while the curve is lifted onto the
+ * plane; a piece of a curve has a narrower end band than the whole had
+ * (validator rule 31), so its ends go to the vertices exactly (fuzz hunt
+ * bucket 1f17676818).
+ */
+function endingAtVertices(curve: EdgeCurve, va: Vertex, vb: Vertex): EdgeCurve {
+    if (!isBezierKind(curve)) return curve;
+    const first = curve.controls[0];
+    const forward = first.distanceToSquared(va.position) <= first.distanceToSquared(vb.position);
+    return forward ? bezierKindWithEnds(curve, va.position, vb.position) : bezierKindWithEnds(curve, vb.position, va.position);
+}

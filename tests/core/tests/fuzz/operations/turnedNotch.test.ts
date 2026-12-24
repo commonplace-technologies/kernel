@@ -81,3 +81,45 @@ describe('a line-closed notch swung through its line (hunt bucket fd76763fb5)', 
         expect(validateMesh(mesh)).toEqual([]);
     });
 });
+
+// Fuzz hunt bucket 5c60bc4c5d: the same on a pentagonal prism's bottom,
+// where the line across the notch leaves a four-sided outline, which is a
+// flat `ruled` quad, not `planar`. The notch must be read there too.
+const NOTCHED_QUAD: FuzzSequenceItem[] = [
+    { opName: 'addPolygonPrismShell', args: { n: 5, radius: 1, height: 1, cx: 0, cy: 0, cz: 0 } },
+    { opName: 'splitEdge', args: { edgeIdx: 685, pos: [0, 0, 0] } },
+    { opName: 'moveVertex', args: { vertexIdx: 167, pos: [0, 0, 0] } },
+    { opName: 'makeFaceEdge', args: { aIdx: 14, bIdx: 1 } },
+];
+
+describe('a line-closed notch of a flat ruled quad swung through its line (hunt bucket 5c60bc4c5d)', () => {
+    beforeAll(async () => { await loadDevelopedArcEvaluator(); });
+    afterEach(() => _resetMeshPostconditionGate());
+
+    function notchedQuad(): { mesh: HalfEdgeMesh; end: Vertex; corner: Vertex } {
+        const mesh = new HalfEdgeMesh();
+        expect(runSequence(mesh, NOTCHED_QUAD, PHASE_2_ALPHABET).failure).toBeFalsy();
+        const bottom = [...mesh.faces.values()].filter((f) => f.innerLoops.length > 0);
+        expect(bottom).toHaveLength(1);
+        expect(bottom[0].surface.kind).toBe('ruled');
+        expect(mesh.getFaceVertices(bottom[0])).toHaveLength(4);
+        const a = (2 * Math.PI) / 5;
+        return { mesh, end: at(mesh, Math.cos(a), Math.sin(a), 0), corner: at(mesh, 1, 0, 0) };
+    }
+
+    it('Move of a line end along its side divides the bottom along the line, and the model is valid', async () => {
+        const { mesh, end, corner } = notchedQuad();
+        const faces = mesh.faces.size;
+        // Along the side toward (1, 0, 0), 0.7 of the way: past where the
+        // line runs through the notch's inner corner at the origin.
+        const d = corner.position.clone().sub(end.position).multiplyScalar(0.7);
+        setMeshPostconditionGate(true);
+        const r = await transformEntities(meshVerbContext(mesh), { entityIds: [end.id], matrix: translation(d.x, d.y, 0) });
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh)).toEqual([]);
+        expect(mesh.faces.size).toBe(faces + 1);
+        const atZ0 = [...mesh.faces.values()].filter((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z) < 1e-12));
+        expect(atZ0.every((f) => f.innerLoops.length === 0)).toBe(true);
+        expect(atZ0.map((f) => mesh.getFaceVertices(f).length).sort()).toEqual([3, 4]);
+    });
+});

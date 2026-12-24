@@ -7,7 +7,8 @@
  * `fuzz-nightly.yml`), which stops each property at its first failure,
  * the hunt runs every case it draws and keeps every failure, sorted into
  * root-cause buckets (`signature.ts`). It draws batches from each target
- * in turn, a new seed per batch, until 80% of its time is spent, then
+ * in turn, a new seed per batch (more than one batch for a target
+ * faster than its slice), until 80% of its time is spent, then
  * shrinks one case per bucket (`shrink.ts`) with the rest.
  *
  * Environment:
@@ -19,6 +20,10 @@
  *   FUZZ_HUNT_BATCH         cases per batch (default 100)
  *   FUZZ_HUNT_BATCH_SECONDS  a batch ends early past this (default 180), so a
  *                           slow target (seconds a case) does not starve the rest
+ *   FUZZ_HUNT_SLICE_SECONDS  each target's least time in a round (default 5): a
+ *                           target whose batch ends sooner draws more batches,
+ *                           so fast kernel targets are not held to the slow
+ *                           verb targets' case count
  *   FUZZ_HUNT_TARGETS       comma-separated target names (default: all)
  *   FUZZ_HUNT_SHRINK_SECONDS  cap per bucket on shrinking (default 120)
  *   FUZZ_HUNT_GENERATOR     the generators' version (the workflow passes the
@@ -107,6 +112,7 @@ describe.runIf(OUT)('fuzz hunt', () => {
         const batch = Math.max(1, num('FUZZ_HUNT_BATCH', 100));
         const batchMs = num('FUZZ_HUNT_BATCH_SECONDS', 180) * 1000;
         const shrinkCapMs = num('FUZZ_HUNT_SHRINK_SECONDS', 120) * 1000;
+        const sliceMs = num('FUZZ_HUNT_SLICE_SECONDS', 5) * 1000;
         const only = (process.env.FUZZ_HUNT_TARGETS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
         const targets = only.length ? HUNT_TARGETS.filter((t) => only.includes(t.name)) : HUNT_TARGETS;
         if (targets.length === 0) throw new Error(`fuzz hunt: FUZZ_HUNT_TARGETS matched no target (${only.join(', ')})`);
@@ -149,43 +155,52 @@ describe.runIf(OUT)('fuzz hunt', () => {
             if (size < b.smallest.size) b.smallest = example;
         };
 
-        // Hunt: batches from each target in turn, a new seed per batch.
+        // Hunt: batches from each target in turn, a new seed per batch. A
+        // target keeps drawing batches until it has had its slice of the
+        // round: one batch of a verb target takes minutes, one of a kernel
+        // target a fraction of a second, and equal case counts left the
+        // kernel targets under 1% of the hunt's time.
         for (let round = 0; Date.now() < huntUntil; round++) {
             for (const t of targets) {
-                if (Date.now() >= huntUntil) break;
-                const seed = batchSeed(baseSeed, shard, round, t.name);
-                const cases = fc.sample(t.arbitrary(), { seed, numRuns: batch });
-                const s = stats[t.name];
-                s.batches++;
-                const batchUntil = Date.now() + batchMs;
-                for (let index = 0; index < cases.length; index++) {
-                    const c = cases[index];
-                    writeFileSync(inflightPath, JSON.stringify({ target: t.name, seed, index, case: c, startedAt: new Date().toISOString() }));
-                    const t0 = Date.now();
-                    let f: HuntFailure | null;
-                    try {
-                        f = await t.run(c);
-                    } catch (err) {
-                        // A target must return its findings; a throw is a harness
-                        // fault, but it is still kept, as its own bucket.
-                        s.harnessErrors++;
-                        f = {
-                            kind: 'harness-threw', step: -1, op: t.name,
-                            errors: [err instanceof Error ? err.message : String(err)],
-                            stack: err instanceof Error ? err.stack : undefined, severity: 'crash',
-                        };
+                const sliceUntil = Date.now() + sliceMs;
+                for (let sub = 0; sub === 0 || Date.now() < sliceUntil; sub++) {
+                    if (Date.now() >= huntUntil) break;
+                    // The first batch keeps the seed it had before slices, so old
+                    // runs' cases rebuild the same way.
+                    const seed = sub === 0 ? batchSeed(baseSeed, shard, round, t.name) : batchSeed(baseSeed, shard, round, t.name, sub);
+                    const cases = fc.sample(t.arbitrary(), { seed, numRuns: batch });
+                    const s = stats[t.name];
+                    s.batches++;
+                    const batchUntil = Date.now() + batchMs;
+                    for (let index = 0; index < cases.length; index++) {
+                        const c = cases[index];
+                        writeFileSync(inflightPath, JSON.stringify({ target: t.name, seed, index, case: c, startedAt: new Date().toISOString() }));
+                        const t0 = Date.now();
+                        let f: HuntFailure | null;
+                        try {
+                            f = await t.run(c);
+                        } catch (err) {
+                            // A target must return its findings; a throw is a harness
+                            // fault, but it is still kept, as its own bucket.
+                            s.harnessErrors++;
+                            f = {
+                                kind: 'harness-threw', step: -1, op: t.name,
+                                errors: [err instanceof Error ? err.message : String(err)],
+                                stack: err instanceof Error ? err.stack : undefined, severity: 'crash',
+                            };
+                        }
+                        const ms = Date.now() - t0;
+                        s.cases++;
+                        s.ms += ms;
+                        s.slowestMs = Math.max(s.slowestMs, ms);
+                        if (f) {
+                            s.failing++;
+                            record(t, seed, index, c, f);
+                        }
+                        if (Date.now() >= huntUntil || Date.now() >= batchUntil) break;
                     }
-                    const ms = Date.now() - t0;
-                    s.cases++;
-                    s.ms += ms;
-                    s.slowestMs = Math.max(s.slowestMs, ms);
-                    if (f) {
-                        s.failing++;
-                        record(t, seed, index, c, f);
-                    }
-                    if (Date.now() >= huntUntil || Date.now() >= batchUntil) break;
+                    save('hunting');
                 }
-                save('hunting');
             }
         }
         rmSync(inflightPath, { force: true });

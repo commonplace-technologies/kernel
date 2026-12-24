@@ -54,6 +54,7 @@ import { selfLoopArcForward } from './EdgeTessellation';
 import { Matrix4, Vector3 } from '../math/linear';
 import { carryCurve } from '../math/CarryCurve';
 import { newEntityId } from './EntityId';
+import { noteFaceMade } from './FaceLineage';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { makeQuadRuledSurface } from './FaceSurface';
 import { reverseFaceWindingByComponent } from './CuboidBuilder';
@@ -729,6 +730,7 @@ export function buildOffsetWall(mesh: HalfEdgeMesh, plan: OffsetWallPlan, distan
             ...(face.kind !== undefined ? { kind: face.kind } : {}),
         });
         mesh.faces.set(copy.id, copy);
+        noteFaceMade(copy, [face.id]);
         for (const he of mesh.getFaceHalfEdges(face, 'all')) {
             const c = image.get(he)!;
             c.face = copy;

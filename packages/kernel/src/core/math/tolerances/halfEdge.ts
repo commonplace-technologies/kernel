@@ -424,7 +424,8 @@ export const LOOP_BOX_PAD_REL = APPROXIMATION_REL; // 1e-6
 
 /**
  * Validator rule 7c's agreement of a ruled face's rail scale ratios;
- * dimensionless; `MeshValidator`. Basis: 10 × {@link APPROXIMATION_REL}: each ratio is of two fitted rail lengths, so they agree to the fit band (plan 041 P3, class 7 D3; the same value, 1e-5).
+ * dimensionless; `RulingClassifier.spanRatiosAgree` (widened there to
+ * what rounding can move a ratio of short spans). Basis: 10 × {@link APPROXIMATION_REL}: each ratio is of two fitted rail lengths, so they agree to the fit band (plan 041 P3, class 7 D3; the same value, 1e-5).
  * @internal
  */
 export const RULED_SCALE_RATIO_TOLERANCE = 10 * APPROXIMATION_REL;

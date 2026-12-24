@@ -97,7 +97,7 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
     if (surface.kind !== 'planar') {
         if (!hasRails(surface)) return false;
         if (surface.railA.curve.type !== 'line' || surface.railB.curve.type !== 'line') {
-            return chordEndOffRailSurface(mesh, face, v1, v2);
+            return chordEndOffRailSurface(mesh, face, v1, v2) || chordEndOnStraightSide(mesh, face, v1, v2);
         }
     }
     const verts = mesh.getFaceVertices(face, 'outer');
@@ -113,23 +113,45 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
     const offPlane = (p: Vector3): number => Math.abs(normal.x * (p.x - origin.x)
         + normal.y * (p.y - origin.y) + normal.z * (p.z - origin.z));
     for (const v of verts) if (offPlane(v.position) > band) return false; // not flat
-    const straight = mesh.getFaceHalfEdges(face, 'all').filter((h) => h.curve.type === 'line');
-    // "On a side" is coincidence, read at the kernel's linear tolerance,
-    // not at the planarity band: that band is 1% of the extent, so with it
-    // a wire's tip well inside the face, a hundredth of the sheet from a
-    // side, read as on that side and its closing line was refused.
-    const onSide = getLinearRel() * bandScale(extent);
     for (const v of [v1, v2]) {
         if (onLoops.has(v)) continue;
         if (offPlane(v.position) > band) return true;
-        // An end on a side of the face, between its corners, is not a
-        // corner the split can start from. The point-in-face test cannot
-        // say which side of the boundary it is on: its answer there
-        // turned on where the loop starts.
-        if (straight.some((h) => onSegment(v.position, h.twin!.vertex.position, h.vertex.position, onSide))) return true;
+        if (onStraightSide(mesh, face, v, extent)) return true;
         if (pointInFaceTrimmedTriState(mesh, v.position, face, band) === 'outside') return true;
     }
     return false;
+}
+
+/**
+ * Does an end of the chord `v1 → v2` that is not a vertex of `face`'s
+ * loops lie on a straight side of the face (its corners included)? Read
+ * for a face on a rail pair with a curved rail, whose straight sides are
+ * its end rulings: {@link chordLeavesFlatFace} reads it for a flat face
+ * along with its other tests. A split from such an end runs along the
+ * side, and the piece holding the side runs back along itself (validator
+ * rule 43; fuzz hunt bucket b0bbe82b7a, a wire's tip standing on the far
+ * corner of a flat Bézier patch's end ruling).
+ */
+function chordEndOnStraightSide(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
+    const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
+    const extent = scaleFor([...mesh.getFaceVertices(face, 'outer'), v1, v2].map((v) => v.position));
+    return [v1, v2].some((v) => !onLoops.has(v) && onStraightSide(mesh, face, v, extent));
+}
+
+/**
+ * Whether `v` lies on a straight side of `face`, corners included. An end
+ * on a side is not a corner the split can start from, and the
+ * point-in-face test cannot say which side of the boundary it is on: its
+ * answer there turned on where the loop starts. "On a side" is
+ * coincidence, read at the kernel's linear tolerance, not at the
+ * planarity band: that band is 1% of the extent, so with it a wire's tip
+ * well inside the face, a hundredth of the sheet from a side, read as on
+ * that side and its closing line was refused.
+ */
+function onStraightSide(mesh: HalfEdgeMesh, face: Face, v: Vertex, extent: number): boolean {
+    const onSide = getLinearRel() * bandScale(extent);
+    return mesh.getFaceHalfEdges(face, 'all').some((h) => h.curve.type === 'line'
+        && onSegment(v.position, h.twin!.vertex.position, h.vertex.position, onSide));
 }
 
 /**

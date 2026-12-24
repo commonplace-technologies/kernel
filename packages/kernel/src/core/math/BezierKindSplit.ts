@@ -93,3 +93,16 @@ export function bezierKindPiece<T extends BezierKind>(curve: T, lo: number, hi: 
     }
     return piece as T;
 }
+
+/**
+ * A copy of a Bézier-kind curve with its end control points at `start`
+ * and `end` and every other control point and weight as they were.
+ * @internal
+ */
+export function bezierKindWithEnds(curve: BezierKind, start: Vector3, end: Vector3): BezierKind {
+    const controls = curve.controls.map((p) => p.clone());
+    controls[0] = start.clone();
+    controls[controls.length - 1] = end.clone();
+    const weights = bezierWeights(curve);
+    return bezierOfKind(curve.type, controls, weights ? [...weights] : null);
+}

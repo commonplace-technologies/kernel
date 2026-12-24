@@ -3,7 +3,9 @@
  * shell at a time (`ShellwiseBoolean.ts`). `layeredWall` is IFC
  * example-project-location: a wall of three material layers less an opening
  * box. `paneledWall` is IFC wall-elemented-case: panels set side by side
- * less an opening. Both were refused whole (`imprint:unpartnered`).
+ * less an opening. Both were refused whole (`imprint:unpartnered`); now
+ * that a seam two touching shells both hold on one line is paired once
+ * (`SeamPairing.alongOwnPartnered`), both are exact whole as well.
  * `overlappingWalls` is IFC duplex-apartment rooms-and-spaces: walls and
  * slabs standing in each other, two of them copied twice, less an opening
  * (refused whole as `sew:seam-sense`); its overlapping shells are joined
@@ -41,10 +43,11 @@ function operands(name: string): [HalfEdgeMesh, HalfEdgeMesh] {
 const volume = (m: HalfEdgeMesh): number => computeMassProperties(m).volume!;
 
 describe('a difference from an operand of solids touching face to face', () => {
-    for (const name of ['layeredWall', 'paneledWall', 'overlappingWalls']) {
-        it(`${name}: refused whole, exact a shell at a time, with the BSP engine's volume`, () => {
+    for (const [name, whole] of [['layeredWall', 'exact'], ['paneledWall', 'exact'], ['overlappingWalls', 'refused']] as const) {
+        it(`${name}: ${whole} whole, exact a shell at a time, with the BSP engine's volume`, () => {
             const [a, b] = operands(name);
-            expect(withOperandWeld([a, b], () => exactBoolean(a, b, 'difference')).kind).toBe('refused');
+            const all = withOperandWeld([a, b], () => exactBoolean(a, b, 'difference'));
+            expect(all.kind).toBe(whole);
             const each = withOperandWeld([a, b], () => exactShellByShell(a, b, 'difference', exactBoolean));
             if (!each) throw new Error('a shell was refused');
             expect(validateMesh(each, '+1', { expectClosed: true })).toEqual([]);
@@ -52,6 +55,10 @@ describe('a difference from an operand of solids touching face to face', () => {
             const bsp = meshDifference(a2, b2);
             if (!bsp.ok) throw new Error('the BSP engine refused');
             expect(Math.abs(volume(each) - volume(bsp.mesh))).toBeLessThan(1e-9 * volume(a));
+            if (all.kind === 'exact') {
+                expect(validateMesh(all.mesh, '+1', { expectClosed: true })).toEqual([]);
+                expect(Math.abs(volume(all.mesh) - volume(bsp.mesh))).toBeLessThan(1e-9 * volume(a));
+            }
         }, 120_000);
     }
 });
