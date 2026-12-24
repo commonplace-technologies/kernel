@@ -131,21 +131,6 @@ export function shellFaces(mesh: HalfEdgeMesh, face: Face): Face[] {
 }
 
 /**
- * How many separate shells `mesh` holds.
- * @internal
- */
-export function shellCount(mesh: HalfEdgeMesh): number {
-    const seen = new Set<Face>();
-    let count = 0;
-    for (const f of mesh.faces.values()) {
-        if (seen.has(f)) continue;
-        count++;
-        for (const g of shellFaces(mesh, f)) seen.add(g);
-    }
-    return count;
-}
-
-/**
  * Is every edge of every face joined to `face`, through edges, between two faces: is it a face of a closed shell?
  * @internal
  */

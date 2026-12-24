@@ -8,7 +8,7 @@ import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { addCuboidShell, addCurvedPolygonPrismShell, addPolygonPrismShell } from './CuboidBuilder';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
 import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
-import { faceHasNeighbor, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
+import { faceHasNeighbor, HingeTurnRejection, hingeTurnRefusal, revolveFaceWithHoles, turnSolidFaceOnEdge } from './HingeTurn';
 import { FRAMES, P, Z, type Frame } from './PlaneResolve.testutil';
 import { bulgedBox, holedBox } from './BendResolve.testutil';
 import { circle, cuboid, startOf } from './ImprintMonogon.testutil';
@@ -125,6 +125,16 @@ describe('a face reaching past its hinge edge\'s line', () => {
         const { mesh, ell } = sheet();
         const a = new Vector3(2, 1, 0), b = new Vector3(2, 2, 0);
         expect(hingeTurnRefusal(mesh, ell, { origin: a, direction: b.clone().sub(a) }, Math.PI)).toMatch(/less than 180°/);
+        // Refused, it says how far it goes: just short of the half turn.
+        const ends = { vertex: { position: b }, twin: { vertex: { position: a } } };
+        try {
+            turnSolidFaceOnEdge(mesh, ell, ends, { origin: a, direction: b.clone().sub(a) }, Math.PI * 1.1, 8);
+            expect.unreachable();
+        } catch (e) {
+            const limit = (e as HingeTurnRejection).limit!;
+            expect(limit).toBeLessThan(Math.PI);
+            expect(limit).toBeGreaterThan(Math.PI - 1e-5);
+        }
     });
 
     it('the tool soak\'s pentagon (seed 28): turned, valid', () => {
@@ -283,6 +293,8 @@ describe('a face of a solid turned down into it (inward)', () => {
         return { mesh, top, ends: { vertex: { position: a }, twin: { vertex: { position: b } } }, axis: { origin: a, direction: b.clone().sub(a) } };
     }
 
+    const topOf1 = (mesh: HalfEdgeMesh) => [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z > 1 - 1e-9))!;
+
     it('cuts away the wedge the top sweeps: one solid, the turned top a face of it', () => {
         const { mesh, top, ends, axis } = block(2);
         const sweep = Math.PI / 6;
@@ -297,11 +309,29 @@ describe('a face of a solid turned down into it (inward)', () => {
         expect(turned).toHaveLength(1);
     });
 
-    it('a wedge that would come out through the bottom is refused as too far; the model is unchanged', () => {
+    it('a turn that would come out through the bottom stops at the bottom: refused with how far it goes; the model is unchanged', () => {
         const { mesh, top, ends, axis } = block(1);
         const json = JSON.stringify(mesh.toJSON());
-        expect(() => turnSolidFaceOnEdge(mesh, top, ends, axis, Math.PI / 3, 8, carver)).toThrow(/come out through another of its faces/);
+        let thrown: unknown;
+        try {
+            turnSolidFaceOnEdge(mesh, top, ends, axis, Math.PI / 3, 8, carver);
+        } catch (e) {
+            thrown = e;
+        }
+        expect(thrown).toBeInstanceOf(HingeTurnRejection);
+        expect((thrown as Error).message).toMatch(/come out through another of its faces/);
         expect(JSON.stringify(mesh.toJSON())).toBe(json);
+        // The top's far edge, 2 from the hinge, reaches the bottom 1 below at 30°.
+        const limit = (thrown as HingeTurnRejection).limit!;
+        expect(limit).toBeLessThan(Math.PI / 6);
+        expect(limit).toBeGreaterThan(Math.PI / 6 - 1e-5);
+        // Turned that far, it is made: the turned top meets the bottom along
+        // its far edge, and the block in front of the swept arc stands apart
+        // (solids touching along a line stay apart). The neck left between
+        // them, under the turn's stop, is within the linear tolerance.
+        turnSolidFaceOnEdge(mesh, topOf1(mesh), ends, axis, limit, 8, carver);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(6 - limit * 2 * 3, 4);
     });
 
     it('without the exact Boolean it is refused as before; while it loads, it says so', () => {
