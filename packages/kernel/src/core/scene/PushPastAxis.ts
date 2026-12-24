@@ -19,6 +19,7 @@ import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { faceFrame } from '../half-edge/PlaneResolveFrames';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { patchOnCylinder } from '../half-edge/CylinderWallSweep';
 
 /**
@@ -35,7 +36,9 @@ export interface RodWall {
  * The rod whose wall `face` is, when pushing it by `distance` (negative:
  * in) reaches its axis: `face` is a right circular cylinder's wall (a
  * `ruled` or `trimmed-rail` one, or a NURBS patch recognized as one)
- * facing away from its axis, and the push is square to it. `atAxis` when
+ * facing away from its axis, whose sides lie on flat faces through the
+ * axis or on walls of the same cylinder (not a rounded corner), and the
+ * push is square to it. `atAxis` when
  * the push is the radius, within the approximation tolerance of it (the
  * push stops at the axis); else the push is past it. `null` when the push
  * stops short of the axis, or `face` is no such wall.
@@ -44,10 +47,40 @@ export interface RodWall {
 export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): (RodWall & { atAxis: boolean }) | null {
     if (!(distance < 0) || (shear && shear.lengthSq() > 0)) return null;
     const rod = rodWall(mesh, face);
-    if (!rod) return null;
+    if (!rod || !endsOnItsAxis(mesh, face, rod)) return null;
     const near = APPROXIMATION_REL * rod.radius;
     if (-distance < rod.radius - near) return null;
     return { ...rod, atAxis: -distance <= rod.radius + near };
+}
+
+/**
+ * Is `face` a rod's round side: its sides (straight edges along the axis)
+ * lie on flat faces through the axis (a boss cut along its axis) or on
+ * walls of the same cylinder (a rod's wall in several pieces), or it has
+ * none (a wall all the way round)? A rounded corner or a tab's round end
+ * meets flat faces tangent to it instead: its axis runs inside the part,
+ * and it is no rod.
+ */
+function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
+    const near = APPROXIMATION_REL * rod.radius;
+    for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
+        if (h.curve.type !== 'line') continue;
+        const along = h.vertex.position.clone().sub(h.twin!.vertex.position);
+        if (!(along.length() > 0) || Math.abs(Math.abs(along.normalize().dot(rod.axis)) - 1) > ANGULAR_RESOLUTION) continue;
+        const other = h.twin?.face;
+        if (!other) return false;
+        if (other === face) continue;
+        const n = flatFaceNormal(mesh, other);
+        if (n) {
+            if (Math.abs(n.clone().normalize().dot(rod.origin.clone().sub(h.vertex.position))) > near) return false;
+            continue;
+        }
+        const wall = rodWall(mesh, other);
+        if (!wall || Math.abs(wall.radius - rod.radius) > near || Math.abs(Math.abs(wall.axis.dot(rod.axis)) - 1) > ANGULAR_RESOLUTION) return false;
+        const off = wall.origin.clone().sub(rod.origin);
+        if (off.addScaledVector(rod.axis, -off.dot(rod.axis)).length() > near) return false;
+    }
+    return true;
 }
 
 /** The cylinder `face` lies on when it faces away from its axis, else `null`. */

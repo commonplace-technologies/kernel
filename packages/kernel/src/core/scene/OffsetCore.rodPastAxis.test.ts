@@ -129,6 +129,20 @@ describe('a round rod\'s wall pushed in to its axis or past it', () => {
         expect(activeMesh(ctx).faces.size).toBe(0);
     }, 120_000);
 
+    it('a rounded corner is no rod: pushed in past its axis, the rule leaves it to the push', async () => {
+        // A 2 × 2 × 1 block whose corner at (2, 2) is rounded, radius 0.5: the round face meets
+        // flat faces tangent to it, its axis inside the block.
+        const m = new HalfEdgeMesh();
+        addCurvedPolygonPrismShell(m, [new Vector3(0, 0, 0), new Vector3(2, 0, 0), new Vector3(2, 1.5, 0), new Vector3(1.5, 2, 0), new Vector3(0, 2, 0)], [
+            { type: 'line' }, { type: 'line' },
+            { type: 'arc', center: [1.5, 1.5, 0], normal: [0, 0, 1], radius: 0.5, startAngle: 0, sweepAngle: Math.PI / 2, refAxis: [1, 0, 0] },
+            { type: 'line' }, { type: 'line' },
+        ], 1);
+        const ctx = verbContext(m);
+        const r = await pushFaceVerb(ctx, { faceId: roundWall(activeMesh(ctx)).id, distance: -1 });
+        expect(r.error?.message ?? '').not.toMatch(/past its axis/);
+    }, 120_000);
+
     it('short of its axis, the boss is still carved to the smaller radius', async () => {
         const ctx = verbContext(threeQuarterBoss());
         const r = await pushFaceVerb(ctx, { faceId: roundWall(activeMesh(ctx)).id, distance: -0.9 });
