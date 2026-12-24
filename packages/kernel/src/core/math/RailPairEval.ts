@@ -345,8 +345,22 @@ export function projectToRailPairBySearch(
             outTie = tie;
         }
     }
+    // A walk's foot is refined from where the walk is, too: on a face
+    // whose rulings cross, one point of space is on the surface twice,
+    // and the coarse sweep may find the other sheet. That other foot
+    // gives way to the one the walk reached when both are on the surface
+    // as nearly (fuzz hunt bucket 381836fe61). A foot of the same sheet
+    // is left as the sweep refined it.
+    if (near && out) {
+        const r = refineProjection(s, p, Math.min(1, Math.max(0, near.u)), Math.min(1, Math.max(0, near.v)));
+        const tie = Math.abs(r.u - near.u) + Math.abs(r.v - near.v);
+        if (r.dist <= out.dist + tieBand && tie < outTie && Math.abs(r.u - out.u) + Math.abs(r.v - out.v) > OTHER_SHEET_STEP) out = r;
+    }
     return out!;
 }
+
+/** Least step in `(u, v)` between two feet of one point that makes them feet on two sheets of a surface, not one foot refined twice. */
+const OTHER_SHEET_STEP = 1e-3;
 
 /**
  * {@link projectToRailPair} from a known nearby `(u, v)`: the Gauss–Newton
