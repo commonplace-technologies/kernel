@@ -163,19 +163,27 @@ describe('cylinderWallSweep', () => {
         expect(computeSignedVolume(after)).toBeCloseTo(before + sector, 3);
     });
 
-    it('pushed in to its axis or past it: refused too far, the radius named as the limit (decision 2026-12-23)', async () => {
+    it('pushed in past its axis: refused too far, the radius its limit (decision 2026-12-24)', async () => {
         const { mesh, wall } = quarterRod();
         const before = JSON.stringify(mesh.toJSON());
-        for (const d of [R, 1.5 * R, 4.5 * R]) {
+        for (const d of [1.5 * R, 4.5 * R]) {
             const ctx = meshVerbContext(new HalfEdgeMesh());
             activeMesh(ctx).fromJSON(mesh.toJSON());
             const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: -d });
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe('too-far');
-            expect(r.error?.message).toContain('the push must be under');
-            expect(r.error?.limit).toBeLessThan(0);
-            expect(r.error?.limit).toBeGreaterThan(-R);
+            expect(r.error?.message).toContain('past its axis');
+            expect(r.error?.limit).toBeCloseTo(-R, 9);
             expect(JSON.stringify(activeMesh(ctx).toJSON())).toBe(before);
         }
+    });
+
+    it('pushed in exactly to its axis: the rod, whose whole round side it is, is removed (decision 2026-12-24)', async () => {
+        const { mesh, wall } = quarterRod();
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        activeMesh(ctx).fromJSON(mesh.toJSON());
+        const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: -R });
+        expect(r.error).toBeUndefined();
+        expect(activeMesh(ctx).faces.size).toBe(0);
     });
 });

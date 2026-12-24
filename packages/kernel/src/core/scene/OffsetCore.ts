@@ -55,7 +55,7 @@ import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { pushThroughItself } from './OffsetThroughItself';
 import { partEmptiedByPush } from './PushToBackFace';
-import { rodPushedPastAxis } from './PushPastAxis';
+import { rodPushedToAxis, rodSweepToAxis, type RodWall } from './PushPastAxis';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
@@ -298,10 +298,19 @@ export function faceOffsetStep(
     // Decision: a lone twisted face's slab is its copy moved one way.
     const pushed = input.faceId ? mesh.faces.get(input.faceId) : undefined;
     const lean = pushed && input.startState ? loneSheetLean(mesh, pushed) : null;
-    // A rod's wall pushed in to its axis or past it: too far (decision 2026-12-23).
-    const rod = pushed && input.startState ? rodPushedPastAxis(mesh, pushed, input.distance, input.shear) : null;
+    // A rod's wall pushed in to its axis removes what it sweeps; past the axis, too far (decisions 2026-12-23, 2026-12-24).
+    const rod = pushed && input.startState ? rodPushedToAxis(mesh, pushed, input.distance, input.shear) : null;
     if (rod) {
-        refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod.radius }, env.formatDistance, 'move.too-far#short'), -rod.limit);
+        const removed = rod.atAxis ? removeToAxis(mesh, pushed!, rod) : 'past';
+        if (removed === 'removed') {
+            env.stampSince?.(input.startState);
+            const cut = snapshotForRestore(mesh);
+            restoreStart(mesh, input.startState);
+            const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, cut, input.metadata));
+            return { applied: true, executed: true, top: null, committed };
+        }
+        if (removed === 'loading') refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
+        else refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod.radius }, env.formatDistance), -rod.radius);
         return { applied: false, executed: false, committed: false };
     }
     // Pushed exactly onto the part's back: the part is deleted (decision 2026-12-21).
@@ -491,4 +500,18 @@ function commitFrameInset(mesh: HalfEdgeMesh, startState: unknown, env: OffsetSt
     const committed = env.execute(new StateChangeCommand(mesh, startState, after, sentences(say('step.frame-inset'))));
     const face = faceId === undefined ? undefined : mesh.faces.get(faceId);
     return { applied: true, committed, ...(face ? { face } : {}) };
+}
+
+/** Carve out what a rod's wall sweeps on its way to the axis; a part it empties is deleted. Why not, `mesh` untouched. */
+function removeToAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): 'removed' | 'loading' | 'past' {
+    const sweep = rodSweepToAxis(mesh, face, rod);
+    if (!sweep) return 'past';
+    const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading';
+    if (drill === 'loading') return 'loading';
+    if (!drill) return 'past';
+    const why = drill.carveCutterExactly(mesh, sweep);
+    if (why === null) return 'removed';
+    if (!why.emptied) return 'past';
+    mesh.deleteEntities(new Set([...mesh.faces.keys(), ...mesh.halfEdges.keys(), ...mesh.vertices.keys()]));
+    return 'removed';
 }
