@@ -1,14 +1,15 @@
 /**
- * Plan 080 P5: the imprint of a flat face through its plane's
- * arrangement, called by the imprint (`half-edge/Imprint.ts`) for each
- * flat face it has planned; `null` leaves the mesh as it was and the
- * imprint cuts stretch by stretch. Every curve the imprint
- * planned on the face goes into the face's cluster arrangement in one
- * mutation, so curves that cross each other are cut where they cross;
- * the face's pieces derive from the cells (`runSync`), with the cluster
- * gates every other flat edit has (`validateClusterSync`). Ends on the
- * face's loops are vertices of the mesh before this runs (the imprint
- * makes them), so no edge the face shares with another is split here.
+ * Edits inside one flat face through an arrangement of that face (plan
+ * 080): the imprint's cuts (`half-edge/Imprint.ts`, P5), every curve it
+ * planned on the face in one mutation, so curves that cross each other are
+ * cut where they cross; and the split along one line or curve (P8,
+ * `half-edge/FlatFaceSplit.ts`). The face's pieces derive from the cells
+ * (`runSync`), with the cluster gates every other flat edit has
+ * (`validateClusterSync`). The ends on the face's loops are vertices of
+ * the mesh before this runs, so no edge the face shares with another is
+ * split here, and the faces beside it in its plane are not read. `null`
+ * leaves the mesh as it was: the imprint then cuts stretch by stretch,
+ * and the split goes by region (`HalfEdgeMesh.splitFace`).
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
