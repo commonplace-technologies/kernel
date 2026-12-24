@@ -144,7 +144,7 @@ function sheetThroughItself(
         return { kind: 'clear' };
     }
     return {
-        kind: 'refused', code: 'reaches-far-wall', message: sentences(say('reaches-far-wall#open-surface')),
+        kind: 'refused', code: 'reaches-far-wall', message: sentences(say('reaches-far-wall')),
         detail: /* internal */ '(the push runs through a face of its own open sheet)',
     };
 }
