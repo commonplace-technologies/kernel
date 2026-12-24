@@ -248,11 +248,23 @@ export function fillLoopInPlane(
     // face any way).
     const flipped = buildPlaneFrame(frame.normal.clone().negate(), frame.origin);
     const ok = (f: PlaneFrame) => !against || f.normal.dot(against) > AGAINST_IN_PLANE_COS;
-    return (ok(frame) ? fillLoopInFrame(mesh, he, frame, curved, wires) : null)
-        ?? (ok(flipped) ? fillLoopInFrame(mesh, he, flipped, curved, wires) : null);
+    const held: PlaneFrame[] = [];
+    for (const f of [frame, flipped]) {
+        const face = ok(f) ? fillLoopInFrame(mesh, he, f, curved, wires, held) : null;
+        if (face) return face;
+    }
+    // (Refused only at a corner's ring: a sheet that passes through the
+    // plane at a corner of the loop, and only touches the new face there,
+    // is parted from the plane's edges as a foot is, and the loop tried again.)
+    for (const f of [...held]) {
+        const face = fillLoopInFrame(mesh, he, f, curved, wires, null);
+        if (face) return face;
+    }
+    return null;
 }
 
-function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires = false): Face | null {
+/** {@link fillLoopInPlane} about one normal. A frame refused only by a corner's ring goes in `held`; `null` parts sheets passing through. */
+function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: PlaneFrame[] | null): Face | null {
     const free = !he.face ? he : !he.twin!.face ? he.twin! : null;
     if (!free) return null;
     const ctx = adoptSketchPlane(mesh, [free.vertex.position, free.twin!.vertex.position], frame, true, true, true);
@@ -329,7 +341,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     mesh.faces.set(face.id, face);
     // (A foot of a face standing on the plane, between two of the loop's
     // edges at a corner, leaves that corner: `FootOnEdge.ts`.)
-    const rejoinFeet = separateFeetAtCorners(mesh, loop, frame, ctx.planeTol, mesh.loopWalkBound());
+    const rejoinFeet = separateFeetAtCorners(mesh, loop, frame, ctx.planeTol, mesh.loopWalkBound(), held === null);
     setHalfEdgeFace([...loop, ...holes.flat()], face);
     resortRings(mesh, [...loop, ...holes.flat()]);
     const bound = mesh.loopWalkBound();
@@ -368,6 +380,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
         }
         for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
         rejoinFeet();
+        held?.push(frame);
         return null;
     }
     mesh.indexFace(face);

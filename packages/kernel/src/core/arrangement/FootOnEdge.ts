@@ -108,11 +108,13 @@ function liesOn(e: HalfEdge, v: Vertex, frame: PlaneFrame, planeTol: number, tol
  * the new face and the face standing on the foot. The face standing there only touches the plane's
  * faces at that point, and a point touch is kept as two points, never
  * shared (ADR-034 property 5). Changes nothing at a corner where any face
- * passes from a foot to another edge. Returns what puts every corner back.
+ * passes from a foot to another edge. With `through`, a sheet that passes
+ * through the plane at the corner counts as a foot too, with the loose line
+ * where it crosses the plane. Returns what puts every corner back.
  * @internal
  */
 export function separateFeetAtCorners(
-    mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, planeTol: number, bound: number,
+    mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, planeTol: number, bound: number, through = false,
 ): () => void {
     const undo: Array<() => void> = [];
     const onLoop = new Set<HalfEdge>();
@@ -128,7 +130,12 @@ export function separateFeetAtCorners(
         const faces = [x.face, x.twin!.face].filter((f): f is Face => f !== null);
         return faces.length > 0 && !faces.some(faceInPlane) && inPlane(x.vertex) && inPlane(x.twin!.vertex);
     };
-    const isFoot = (x: HalfEdge): boolean => !onLoop.has(x) && footEdge(x);
+    // (`through`: an edge out of the plane, and a loose line, as well.)
+    const leaves = (x: HalfEdge): boolean => {
+        const faces = [x.face, x.twin!.face].filter((f): f is Face => f !== null);
+        return faces.length === 0 ? isDetachedWire(x) : !faces.some(faceInPlane) && !(inPlane(x.vertex) && inPlane(x.twin!.vertex));
+    };
+    const isFoot = (x: HalfEdge): boolean => !onLoop.has(x) && (footEdge(x) || (through && leaves(x)));
     // (A loop running along a foot would divide a face of the plane by
     // something that only touches it.)
     if (loop.some(footEdge)) return () => {};
@@ -147,6 +154,8 @@ export function separateFeetAtCorners(
         const b = ring.indexOf(out);
         if (a < 0 || b < 0 || (a + 1) % ring.length === b) continue;
         const feet = new Set(ring.filter(isFoot));
+        // (Only loose lines there: nothing stands at the corner.)
+        if (![...feet].some((x) => x.face !== null || x.twin!.face !== null)) continue;
         const between: HalfEdge[] = [];
         for (let k = (a + 1) % ring.length; k !== b; k = (k + 1) % ring.length) between.push(ring[k]);
         if (!between.every((x) => feet.has(x))) continue;
