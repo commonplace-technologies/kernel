@@ -25,6 +25,7 @@ import { edgeDrawPolyline } from '../half-edge/CurvedEdgeGeometry';
 import { edgeChainOffsetDistanceTo } from '../half-edge/EdgeChainOffset';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { planeMoveLimitAt } from '../half-edge/PlaneResolve';
+import { offsetSaid } from '../half-edge/OffsetSaid';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { facesAround } from '../scene/RuledStanding';
 import { offsetFaceNormal } from '../half-edge/OffsetPlan';
@@ -350,6 +351,26 @@ function flatAllAround(mesh: HalfEdgeMesh, face: Face): boolean {
     return [...facesAround(corners)].every((f) => !!flatFaceNormal(mesh, f));
 }
 
+/** `env` with a push's too-far refusal said of a move: a move that goes on as a push refuses as one (decision 2026-12-23). */
+function inWordsOfAMove(env: OffsetStepEnv): OffsetStepEnv {
+    const reword = (to?: (n: OffsetNotice) => void) => to && ((n: OffsetNotice) => to(movesWords(n)));
+    return { ...env, notify: reword(env.notify), warn: reword(env.warn) };
+}
+
+/** A push's too-far sentences, said of a move; any other notice as it is. */
+function movesWords(n: OffsetNotice): OffsetNotice {
+    if (n.code !== 'too-far') return n;
+    for (const what of ['through', 'emptied'] as const) {
+        const push = offsetSaid('offset/too-far', { what }, String);
+        if (n.message !== push.message) continue;
+        const move = offsetSaid('offset/too-far-move', { what }, String);
+        // The full sentence may carry the carve's own reason after it.
+        const detail = n.detail?.startsWith(push.detail) ? move.detail + n.detail.slice(push.detail.length) : n.detail;
+        return { ...n, message: move.message, detail };
+    }
+    return n;
+}
+
 /** Push `face` by `distance`, slanted by `shear`. */
 function pushOne(mesh: HalfEdgeMesh, sign: '+1' | '-1', env: OffsetStepEnv, face: Face, distance: number, shear: Vector3): OffsetStepOutcome {
     const faceId = face.id;
@@ -400,7 +421,7 @@ function dispatch(
                 const quiet = { ...env, notify: undefined, warn: undefined };
                 if (!planeMoveLimitAt(input.range, distance) && faceSetOffsetStep(mesh, input, quiet).committed) return { committed: true, ids: [faces[0].id] };
                 const face = mesh.faces.get(faces[0].id);
-                if (face) return pushOne(mesh, sign, env, face, distance, new Vector3());
+                if (face) return pushOne(mesh, sign, inWordsOfAMove(env), face, distance, new Vector3());
             }
             const step = faceSetOffsetStep(mesh, input, env);
             // The faces stay selected: the wall keeps them, the move carries them.

@@ -42,4 +42,15 @@ describe('a face moved past the crest of a groove beside it', () => {
         expect(computeSignedVolume(moved)).toBeLessThan(computeSignedVolume(host));
         expect(computeSignedVolume(moved)).toBeCloseTo(computeSignedVolume(pushed), 9);
     }, 120_000);
+
+    it('refused past the whole solid, says so of the move', async () => {
+        const host = await groovedBox();
+        let top = -Infinity;
+        for (const v of host.vertices.values()) top = Math.max(top, v.position.z);
+        const face = [...host.faces.values()].find((f) => host.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z - top) < 1e-9))!;
+        const r = await offsetVerb(meshVerbContext(host), offsetParams.parse({ mode: 'move', faceIds: [face.id], distance: -4 }));
+        expect(r.ok).toBe(false);
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.message).toBe('Too far: that move would remove the whole solid.');
+    }, 120_000);
 });
