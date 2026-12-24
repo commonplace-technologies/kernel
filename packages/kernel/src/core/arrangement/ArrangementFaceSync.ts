@@ -119,7 +119,8 @@ import { TANGENT_PARALLELISM } from '../math/tolerances/shared';
 import { planeTolerance, type Adoption } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
-import { tryClusterDraw, tryClusterDrawCurve } from './ClusterSync';
+import { checkPlainDivide, sharedFlatFaceAreas } from './PlainDivide';
+import { tryClusterDraw, tryClusterDrawCurve, tryFaceDraw } from './ClusterSync';
 import { fillDrawnLoops, fillLoopInPlane, noteIfClosing, wirePlaneCandidates } from './LoopFill';
 import { probeOnMesh, tryOnMesh } from '../half-edge/LiveSpeculation';
 import { tryArrangementDraw, tryArrangementDrawCurve } from './SketchPlaneDraw';
@@ -241,6 +242,8 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // `closingSheet`, the lid kept.
     const besideLids = tryArrangementDraw(mesh, v1, v2, SKETCH_FRAME, false, 'besideLids') ?? tryWirePlaneDraw(mesh, v1, v2, 'besideLids');
     if (besideLids !== null) return besideLids;
+    const inFace = tryFaceDraw(mesh, v1, v2);
+    if (inFace !== null) return inFace;
     session.plainDraws++;
     return plainRoute.draw(mesh, v1, v2, session);
 }
@@ -306,9 +309,9 @@ function weldsToEnd(v: Vertex, a: Vertex, b: Vertex): boolean {
  * with its planar face detection off. A flat loop the line closes is filled
  * from the arrangement of a plane it lies in ({@link fillDrawnLoops}), or
  * left as lines; a loop that is not flat is still detected (an n-gon that
- * folds, ADR-003). Adding the line never divides a flat face (plan 080 P7:
- * the arrangement alone decides flat faces, checked under vitest); it may
- * divide a curved one.
+ * folds, ADR-003). A line across a curved face divides it here; one across
+ * a flat face does only where no route may rewrite the face
+ * (`PlainDivide.ts`, which checks the parts under vitest).
  */
 function drawPlainLine(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: DrawSession = newDrawSession()): HalfEdge[] {
     const before = foreignLoopFaces(mesh);
@@ -332,11 +335,9 @@ function drawPlainLine(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: Draw
         }
     } else {
         // (`allowDigon`: beside a curved edge between the same ends.)
-        const faces = mesh.faces.size;
+        const shared = CHECK_LOCAL_READS ? sharedFlatFaceAreas(mesh, v1, v2) : null;
         drawn = withoutPlanarFaceDetection(() => [mesh.makeFaceEdge(v1, v2, false, true)]);
-        if (CHECK_LOCAL_READS && mesh.faces.size > faces && dividesFlatFace(mesh, drawn[0])) {
-            throw new Error('drawPlainLine: the line divided a flat face that no arrangement route took');
-        }
+        if (shared) checkPlainDivide(mesh, drawn[0], shared);
         fillDrawnLoops(mesh, drawn);
     }
     if ([...foreignLoopFaces(mesh)].some((id) => !before.has(id))) {
@@ -346,12 +347,6 @@ function drawPlainLine(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session: Draw
         }
     }
     return drawn;
-}
-
-/** Does the edge of `he` lie between two flat faces? */
-function dividesFlatFace(mesh: HalfEdgeMesh, he: HalfEdge): boolean {
-    const a = he.face, b = he.twin!.face;
-    return a !== null && b !== null && a !== b && flatFaceNormal(mesh, a) !== null && flatFaceNormal(mesh, b) !== null;
 }
 
 registerPlanarLoopFill(fillDrawnLoops);

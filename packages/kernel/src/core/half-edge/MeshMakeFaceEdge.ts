@@ -11,9 +11,42 @@ import { isArc } from './EdgeCurve';
 import { makeDigonLineEdge } from './MeshSurfaceTrimEdges';
 import { isBezierKind } from './CurvedEdgeGeometry';
 import { NonManifoldRejection } from './NonManifoldRejection';
-import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
+import type { Face, HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { splitFaceAlong } from './FlatFaceSplit';
+
+/**
+ * The face the straight segment `v1 → v2` is a chord of, given one face
+ * `common` both ends lie on: `common`, another face holding both, or
+ * `null` when the segment lies in none of them (it is then a line of its
+ * own).
+ */
+function chordHost(mesh: HalfEdgeMesh, common: Face, v1: Vertex, v2: Vertex): Face | null {
+    // A line outside the face at its middle that still crosses one of
+    // its loops (a rail bulging across it) is no line beside the face:
+    // it goes on to the crossing's refusal below.
+    const host = editLane().segmentLeavesFlatFace(mesh, common, v1, v2)
+        && !editLane().segmentCrossesFlatFaceLoop(mesh, common, v1, v2)
+        // Two faces can share both vertices; split the one the
+        // line lies in, if another does.
+        ? mesh.facesContainingBoth(v1, v2).find((f) => !editLane().segmentLeavesFlatFace(mesh, f, v1, v2)) ?? null
+        // A curved face and a flat one can share both (two points
+        // of a cylinder's rim): a line through the flat face is its
+        // chord, not the curved face's.
+        : editLane().flatFaceHoldingSegment(mesh, common, () => mesh.facesContainingBoth(v1, v2), v1, v2);
+    // A twisted quad shared only through a wire whose tip is off it:
+    // the line is no chord of the face, and is drawn as a line. So is
+    // a straight line that runs under a curved wall between two points
+    // of its boundary: it does not divide the wall (a split along it
+    // left a piece whose boundary is off the wall's surface, validator
+    // rule 21, fuzz hunt bucket 20604ae0d6), as the same line across
+    // the wall before its outline was cut does not. A line drawn ON the
+    // wall (`withLinesOnSurface`) is divided along and made the wall's
+    // surface trim by its caller.
+    return host && (editLane().chordLeavesTwistedRailFace(mesh, host, v1, v2)
+        || (!drawingLinesOnSurface() && (editLane().chordLeavesTrimmedRailSurface(host, v1, v2)
+            || editLane().chordLeavesCurvedRailFace(mesh, host, v1, v2)))) ? null : host;
+}
 
 /**
  * Euler Operator: Make Face Edge (MFE).
@@ -113,7 +146,11 @@ export function makeFaceEdge(
         const common = mesh.findCommonFace(v1, v2);
         // Both ends of an arc piece of a cylinder's rim are on the wall
         // and on the top: the chord is the top's.
-        const sharedFace = common && editLane().flatFaceHoldingSegment(mesh, common, () => mesh.facesContainingBoth(v1, v2), v1, v2);
+        const holder = common && chordHost(mesh, common, v1, v2);
+        // Under an arch that is the face's edge, the straight line between
+        // the same two ends runs outside the face: no chord of it.
+        const sharedFace = holder && editLane().segmentLeavesFlatFace(mesh, holder, v1, v2) ? null : holder;
+        const beside = common !== null && sharedFace === null;
         if (sharedFace) {
             const chord = splitFaceAlong(mesh, sharedFace, v1, v2);
             mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/splitFace(curved-existing)');
@@ -129,7 +166,8 @@ export function makeFaceEdge(
             mesh.debugValidateAfterEdgeConstruction('makeFaceEdge/digon');
             return digon;
         }
-        return existing;
+        // (Beside a face: a line of its own, made below like any other.)
+        if (!beside || !allowDigon) return existing;
     }
 
     // A line across an opening of a flat face (ADR-108 K9 row 2) is drawn
@@ -144,30 +182,7 @@ export function makeFaceEdge(
     //     the loop it closes); in a solid, the sanitizer refuses it.
     if (!skipFaceDetection) {
         const commonFace = mesh.findCommonFace(v1, v2);
-        // A line outside the face at its middle that still crosses one of
-        // its loops (a rail bulging across it) is no line beside the face:
-        // it goes on to the crossing's refusal below.
-        const host = commonFace && editLane().segmentLeavesFlatFace(mesh, commonFace, v1, v2)
-            && !editLane().segmentCrossesFlatFaceLoop(mesh, commonFace, v1, v2)
-            // Two faces can share both vertices; split the one the
-            // line lies in, if another does.
-            ? mesh.facesContainingBoth(v1, v2).find((f) => !editLane().segmentLeavesFlatFace(mesh, f, v1, v2)) ?? null
-            // A curved face and a flat one can share both (two points
-            // of a cylinder's rim): a line through the flat face is its
-            // chord, not the curved face's.
-            : commonFace && editLane().flatFaceHoldingSegment(mesh, commonFace, () => mesh.facesContainingBoth(v1, v2), v1, v2);
-        // A twisted quad shared only through a wire whose tip is off it:
-        // the line is no chord of the face, and is drawn as a line. So is
-        // a straight line that runs under a curved wall between two points
-        // of its boundary: it does not divide the wall (a split along it
-        // left a piece whose boundary is off the wall's surface, validator
-        // rule 21, fuzz hunt bucket 20604ae0d6), as the same line across
-        // the wall before its outline was cut does not. A line drawn ON the
-        // wall (`withLinesOnSurface`) is divided along and made the wall's
-        // surface trim by its caller.
-        const splitHost = host && (editLane().chordLeavesTwistedRailFace(mesh, host, v1, v2)
-            || (!drawingLinesOnSurface() && (editLane().chordLeavesTrimmedRailSurface(host, v1, v2)
-                || editLane().chordLeavesCurvedRailFace(mesh, host, v1, v2)))) ? null : host;
+        const splitHost = commonFace && chordHost(mesh, commonFace, v1, v2);
         // A flat face can be shared through a wire threaded into it (a
         // slit) with its tip off the face; a chord from that tip back to
         // the face is not a chord of the face, and splitting along it

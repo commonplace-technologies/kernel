@@ -1,0 +1,48 @@
+{
+  "description": "The same line where the face is a hair (1e-8) off flat, so a trimmed-rail face: a piece left the surface.",
+  "discoveredAt": "2026-12-24",
+  "meshStartJSON": {
+    "vertices": [],
+    "halfEdges": [],
+    "faces": []
+  },
+  "sequence": [
+    {
+      "opName": "addVertex",
+      "args": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "opName": "makeDevelopableBezierFace",
+      "args": {
+        "regime": "conic",
+        "originX": 0,
+        "originY": 0.20350131392478943,
+        "originZ": 0,
+        "offsetY": 0.5,
+        "offsetZ": 0.5,
+        "apexX": 0,
+        "apexY": 0,
+        "apexZ": -9.753084562191816e-09,
+        "conicScale": 0.5086026787757874,
+        "twist": 0.10000000149011612
+      }
+    },
+    {
+      "opName": "makeFaceEdge",
+      "args": {
+        "aIdx": 929,
+        "bIdx": 77
+      }
+    }
+  ],
+  "expectedFailure": {
+    "kind": "invariant-violation",
+    "opIndex": 2,
+    "opName": "makeFaceEdge",
+    "errorMatch": "trimmed-rail boundary leaves the face's surface"
+  }
+}

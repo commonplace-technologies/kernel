@@ -22,8 +22,9 @@ import { intersectGeoms, projectToCurve, type Curve2D } from './Curve2D';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { collectVertexRing, isDetachedWire } from '../half-edge/VertexRing';
 import { facesAroundBoth } from '../half-edge/CoincidentVertices';
-import { facesAroundVertexRegion } from '../half-edge/FaceRegion';
-import { collectCluster, findSeedFace, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
+import { segmentLiesInFlatFace } from '../half-edge/HoleBridge';
+import { facesAroundVertexRegion, flatFaceNormal } from '../half-edge/FaceRegion';
+import { collectCluster, findSeedFace, planeDistance, projectToPlane, type FaceCluster, type PlaneFrame } from './PlanarClusters';
 import { refuse } from './ArrangementRejection';
 import { dartKey } from './DartCycle';
 import {
@@ -208,6 +209,30 @@ export function tryClusterDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Half
     if (!seed) return null;
     const cluster = collectCluster(mesh, seed, planeTol);
     if (!cluster) return null;
+    return drawInCluster(mesh, cluster, planeTol, v1, v2);
+}
+
+/**
+ * A line inside one flat face, divided by the arrangement of that face
+ * alone, its outline and holes held fixed. The last route: the plane's
+ * faces around it could not be read as one cluster (a third sheet stands
+ * on an edge between two of them), which this line does not touch.
+ * @internal
+ */
+export function tryFaceDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge[] | null {
+    const planeTol = planeTolerance(mesh, [v1.position, v2.position]);
+    if (v1 === v2 || planeTol <= 0) return null;
+    for (const face of mesh.facesContainingBoth(v1, v2)) {
+        if (flatFaceNormal(mesh, face) === null || !segmentLiesInFlatFace(mesh, face, v1, v2)) continue;
+        const cluster = collectCluster(mesh, face, planeTol, true);
+        const drawn = cluster && drawInCluster(mesh, cluster, planeTol, v1, v2);
+        if (drawn) return drawn;
+    }
+    return null;
+}
+
+/** The line drawn in one plane's cluster of faces, or `null` where the cluster declines it. */
+function drawInCluster(mesh: HalfEdgeMesh, cluster: FaceCluster, planeTol: number, v1: Vertex, v2: Vertex): HalfEdge[] | null {
     if (Math.abs(planeDistance(cluster.frame, v1.position)) > planeTol) return null;
     if (Math.abs(planeDistance(cluster.frame, v2.position)) > planeTol) return null;
 

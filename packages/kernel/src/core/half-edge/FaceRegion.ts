@@ -107,12 +107,11 @@ export function flatFaceNormal(mesh: HalfEdgeMesh, face: Face): Vector3 | null {
  *   `SharedLineEnd.ts`.
  * - Otherwise the sector `w` sits in must be `face`'s: the first threaded
  *   half-edge after `w` in the ring leaves along `face`'s loop.
- * - At a CLOSED fan (every sector a face — a corner of a solid, or a
- *   vertex inside a flat sheet divided into faces), `w` must also lie in
- *   `face`'s plane, strictly inside its wedge at `u`. The vertex sort
- *   places a wire through the solid (ADR-108 K9 row 1) in SOME sector of
- *   a closed fan; this keeps it out of that face's region. A face that is
- *   not flat is judged by its sector alone (no wire runs through a solid
+ * - At a CLOSED fan (every sector a face: a corner of a solid, a vertex
+ *   inside a divided flat sheet), or where two open fans meet (a wall at
+ *   a floor's corner), `w` must also lie in `face`'s plane, strictly inside
+ *   its wedge at `u`: the vertex sort places a wire through the solid
+ *   (ADR-108 K9 row 1) in SOME sector. A face that is not flat is judged by its sector alone (no wire runs through a solid
  *   at a curved or folded face: the sanitizer refuses it there).
  * @internal
  */
@@ -126,9 +125,9 @@ export function wireInFaceAt(mesh: HalfEdgeMesh, w: HalfEdge, face: Face): boole
     if (!threaded.some((e) => e.face === face || e.twin?.face === face)) return threaded.length === 0 ? inPlane(face) : wireEndsOnOtherSheet(mesh, w, face, threaded, inPlane);
     const s = threadedSuccessor(w);
     if (!s || s === w || s.face !== face) return false;
-    // An open fan: the sort placed the wire in the gap or in the face it
-    // lies in (the flat-fan and open-corner sorts), so the sector decides.
-    if (threaded.some((e) => e.face === null)) return true;
+    // One open fan: the sort placed the wire in the gap or in the face it lies
+    // in, so the sector decides. With two, its sector need not be its own.
+    if (threaded.filter((e) => e.face === null).length === 1) return true;
     return wireLiesInWedge(mesh, w, s, view, face);
 }
 
@@ -146,9 +145,9 @@ function wireInFacePlane(mesh: HalfEdgeMesh, w: HalfEdge, face: Face): boolean {
 }
 
 /**
- * At a closed fan: does `w` lie in `face`'s plane, strictly inside the
- * wedge from `s` (the face's loop leaving `u`) counter-clockwise to the
- * half-edge whose twin arrives at `u` along the face's loop?
+ * At a closed fan, or two open ones: does `w` lie in `face`'s plane,
+ * strictly inside the wedge from `s` (the face's loop leaving `u`) counter-
+ * clockwise to the half-edge whose twin arrives at `u` along that loop?
  */
 function wireLiesInWedge(mesh: HalfEdgeMesh, w: HalfEdge, s: HalfEdge, ring: RingView, face: Face): boolean {
     const n = tracedNormal(face, () => flatFaceNormal(mesh, face));
