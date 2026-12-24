@@ -712,9 +712,9 @@ function reconcile(
          * walk order. An outer cycle with slits starts on the outline
          * (`cycleStart`).
          */
-        const assignCycle = (cyc: DartRec[], outer = false): { anchor: HalfEdge | null; simple: HalfEdge[] } => {
+        const assignCycle = (cyc: DartRec[], outer = false, parted = false): { anchor: HalfEdge | null; simple: HalfEdge[] } => {
             const keys = new Set(cyc.map(dartKey));
-            const startIdx = cycleStart(cyc, keys, outer ? ctx.arr : null);
+            const startIdx = cycleStart(cyc, keys, outer ? ctx.arr : null, parted);
             const rotated = startIdx <= 0 ? cyc : [...cyc.slice(startIdx), ...cyc.slice(0, startIdx)];
             let anchor: HalfEdge | null = null;
             const simple: HalfEdge[] = [];
@@ -747,7 +747,12 @@ function reconcile(
             toIndex.push(face);
             continue;
         }
-        const outer = assignCycle(own(after.cycles[rec.outerCycle]), true);
+        const outerCycle = own(after.cycles[rec.outerCycle]);
+        // (The foot of a sheet standing on the plane can join the outline to
+        // an island as a wire does: without its halves they are two loops.)
+        const parted = outerCycle.length < after.cycles[rec.outerCycle].length;
+        if (parted) facesWithSlits.add(face);
+        const outer = assignCycle(outerCycle, true, parted);
         setOuterLoop(face, outer.anchor);
 
         for (let k = 0; k < rec.holeCycles.length; k++) {

@@ -267,6 +267,20 @@ export function arcLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2
 }
 
 /**
+ * Does `arc`, whose ends are on the flat face `face`, leave the face's
+ * plane? Then it is no chord of the face: `splitFace` would bound both of
+ * its parts by a curve off their plane. `false` for a face that is not
+ * flat.
+ * @internal
+ */
+export function arcLeavesFacePlane(mesh: HalfEdgeMesh, face: Face, arc: ArcCurve): boolean {
+    const plane = flatPlane(mesh, face);
+    if (!plane) return false;
+    const band = TOLERANCES.facePlanarity * Math.max(plane.extent, 2 * arc.radius);
+    return [0.25, 0.5, 0.75].some((t) => Math.abs(pointOnArc(arc, t).sub(plane.origin).dot(plane.normal)) > band);
+}
+
+/**
  * Does a straight segment from `v1` to `v2`, both in the plane of the face
  * `face`, cross one of its loops between its ends? Then it is not a
  * chord of the face: part of it runs outside (a rail of a flat patch

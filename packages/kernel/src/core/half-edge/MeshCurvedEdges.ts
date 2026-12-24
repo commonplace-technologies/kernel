@@ -15,12 +15,12 @@ import { getPlanarityRel } from './useExactTopology';
 import { scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { densifyLoop, newellNormal } from './ShortCurvedLoop';
-import { collectVertexFans } from './RadialRingCore';
+import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { ARC_PARAM_AGREEMENT, CURVE_END_PARAM_INSET } from '../math/tolerances/halfEdge';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
-import { makeDigonArcEdge } from './MeshSurfaceTrimEdges';
+import { atFace, makeDigonArcEdge } from './MeshSurfaceTrimEdges';
 import { linkEdgePairAtVertex } from './VertexFanSort';
-import { arcLeavesFlatFace } from './HoleBridge';
+import { arcLeavesFacePlane, arcLeavesFlatFace } from './HoleBridge';
 import { splitFaceAlong } from './FlatFaceSplit';
 import { chordEndOffRailSurface } from './FlatFaceChord';
 import { curveEndTolerance } from './CurveEndChecks';
@@ -608,6 +608,8 @@ export function makeArcEdge(
         if (existing.face || (existing.twin && existing.twin.face)) {
             return existing;
         }
+        // Two curves in different planes bound no flat face.
+        if ((isArc(curve) && !edgeInArcPlane(existing, curve)) || [v1, v2].some((v) => atFace(mesh, v))) return arcBesideWire(mesh, v1, v2, curve);
         return makeDigonArcEdge(mesh, v1, v2, existing, curve);
     }
 
@@ -625,7 +627,7 @@ export function makeArcEdge(
             && (f.surface.kind === 'trimmed-rail' || hasRails(f.surface))
             && chordEndOffRailSurface(mesh, f, v1, v2);
         const leaves = (f: Face): boolean => isArc(curve)
-            && (offCurved(f) || arcLeavesFlatFace(mesh, f, v1, v2, curve));
+            && (offCurved(f) || arcLeavesFacePlane(mesh, f, curve) || arcLeavesFlatFace(mesh, f, v1, v2, curve));
         const first = mesh.findCommonFace(v1, v2);
         const commonFace = first && leaves(first)
             ? mesh.facesContainingBoth(v1, v2).find((f) => !leaves(f)) ?? null
@@ -732,15 +734,19 @@ function arcBesideJoiningEdge(
             }
         }
         for (const h of between) {
+            // (An edge other faces share too takes its next face from the
+            // fill, which keeps their order round it.)
+            if (edgeStoresRadialRing(h)) continue;
             for (const open of [h, h.twin!]) {
                 const across = open.twin?.face;
                 if (open.face || !across || !holdsPlane(across)) continue;
                 if (!pts.every((p) => mesh.pointInFaceTrimmedTriState(p, across) === 'outside')) continue;
-                // Between the arc and the edge is outside the face too:
-                // the arc is on the open side, not round the face.
+                // Between the arc and the edge is outside the face too,
+                // close to either as well: the arc is on the open side,
+                // not round the face.
                 const along = sampleHalfEdgeAtParameters(h, ts);
                 if (along.length !== pts.length
-                    || !pts.every((p, i) => mesh.pointInFaceTrimmedTriState(p.clone().add(along[i]).multiplyScalar(0.5), across) === 'outside')) continue;
+                    || !pts.every((p, i) => [0.1, 0.5, 0.9].every((t) => mesh.pointInFaceTrimmedTriState(p.clone().lerp(along[i], t), across) === 'outside'))) continue;
                 // The two-edge face goes on the open half's side: the
                 // digon builder folds the twin of the edge it is given.
                 const faced = open.twin!;
@@ -757,9 +763,30 @@ function arcBesideJoiningEdge(
     // each end the vertex sort chooses, which at a solid's corner can
     // join the loops of the faces either side of the joining edge
     // (tool fuzzer pin `circle-wider-than-box-face`).
+    return arcBesideWire(mesh, v1, v2, curve);
+}
+
+/** A detached wire along `curve`, beside the edge already joining `v1` and `v2`. */
+function arcBesideWire(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, curve: EdgeCurve): HalfEdge {
     const { h1, h2 } = mesh.createHalfEdgePair(v1, v2, curve);
     linkEdgePairAtVertex(mesh, v1, h1, h2, true);
     linkEdgePairAtVertex(mesh, v2, h2, h1, true);
     mesh.debugValidateAfterEdgeConstruction('makeArcEdge/beside-wire');
     return h1;
+}
+
+/**
+ * Whether the edge `h` lies in the plane of `arc`. A short arc stays near
+ * a plane it only crosses, so of an arc its whole circle must lie there.
+ */
+function edgeInArcPlane(h: HalfEdge, arc: ArcCurve): boolean {
+    const n = arc.normal.clone().normalize();
+    if (isArc(h.curve)) {
+        const tilt = h.curve.normal.clone().normalize().cross(n).length();
+        const band = planarityBand(2 * Math.max(arc.radius, h.curve.radius), getPlanarityRel());
+        return Math.abs(h.curve.center.clone().sub(arc.center).dot(n)) + h.curve.radius * tilt <= band;
+    }
+    const pts = sampleHalfEdgeAtParameters(h, [0.25, 0.5, 0.75]);
+    const band = planarityBand(Math.max(2 * arc.radius, scaleFor(pts)), getPlanarityRel());
+    return pts.every((p) => Math.abs(p.clone().sub(arc.center).dot(n)) <= band);
 }

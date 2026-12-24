@@ -19,7 +19,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { tessellateSurfaceTrim } from './EdgeTessellation';
 import { storeSelfLoopSense } from './SelfLoopSense';
 import { densifyLoop } from './ShortCurvedLoop';
-import { setEdgeCurve } from './RadialRingCore';
+import { collectVertexFans, setEdgeCurve } from './RadialRingCore';
 import { attachWiresAt, detachFreeWires, writeRingFromThreading } from './VertexRing';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { TRIM_ON_SURFACE_REL, UV_ZERO_SQ, ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
@@ -413,6 +413,18 @@ function makeDigonArcEdgeThreaded(
     mesh.indexFace(face);
 
     return a1;
+}
+
+/**
+ * Whether an edge at `v` has a face on either side. A two-edge face is not
+ * spliced in there by hand: the face at the corner can stand between the
+ * two edges in the ring. The second edge is drawn as a wire, and the loop
+ * is filled from its plane's arrangement.
+ *
+ * @internal
+ */
+export function atFace(mesh: HalfEdgeMesh, v: Vertex): boolean {
+    return collectVertexFans(v, mesh.loopWalkBound(), 'atFace').flat().some((h) => h.face !== null || h.twin?.face != null);
 }
 
 /**

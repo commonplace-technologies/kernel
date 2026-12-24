@@ -48,7 +48,7 @@ import {
     isDetachedWire,
     threadedSuccessor,
 } from './VertexRing';
-import { densifiedLoop, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
+import { arcLeavesPlane, densifiedLoop, outlineIsFlat, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
 import { holeSample, mayHoldHole } from './FaceRegionHoles';
 import { wireInWedge } from './WedgeSide';
 import { threadCornerOfFace } from './PartedCorner';
@@ -117,7 +117,7 @@ export function flatFaceNormal(mesh: HalfEdgeMesh, face: Face): Vector3 | null {
  */
 export function wireInFaceAt(mesh: HalfEdgeMesh, w: HalfEdge, face: Face): boolean {
     const t = w.twin;
-    if (!t) return false;
+    if (!t || arcLeavesPlane(w, face, () => tracedNormal(face, () => flatFaceNormal(mesh, face)))) return false;
     const u = t.vertex;
     const view = tracedRing(u, () => collectVertexRing(u, mesh.loopWalkBound(), 'wireInFaceAt', w));
     const threaded = view.threaded;
@@ -958,19 +958,6 @@ function orientationHost(mesh: HalfEdgeMesh, face: Face): Face | null {
     if (hasRails(s) || s.kind === 'trimmed-rail') return railHostOf(face);
     if (s.kind === 'host-patch') return railHostOf(mesh.faces.get(s.hostFaceId));
     return null;
-}
-
-/** Whether a loop, as drawn, lies in one plane (the scale-relative planarity band). */
-function outlineIsFlat(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
-    const pts = densifiedLoop(mesh, loop);
-    if (pts.length < 3) return true;
-    const n = vectorArea2(pts);
-    if (!(n.lengthSq() > 0)) return true;
-    n.normalize();
-    const o = pts[0];
-    const band = planarityBand(scaleFor(pts), getPlanarityRel());
-    for (const p of pts) if (Math.abs(p.clone().sub(o).dot(n)) > band) return false;
-    return true;
 }
 
 /** A wire already met by a trace (its twin is on a cycle). */
