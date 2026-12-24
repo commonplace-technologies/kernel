@@ -364,7 +364,9 @@ export function projectToRailPairBySearch(
     // the surface (fuzz hunt 13ba2c012f: a Skin from a vertical edge to a
     // box's top edge, read 4.3e-6 off its own rail). Only when the point is
     // not already on the surface: each rail's nearest sample, refined along
-    // it.
+    // it, taken only where it puts the point on the surface. A point near
+    // a face whose rulings cross keeps the foot the sweep found (a Skin
+    // folding over its rail reads its normal there, `RadialAngles`).
     if (out!.dist > tieBand) {
         for (const rail of [s.railA, s.railB]) {
             let bu = 0, bd = Infinity;
@@ -373,7 +375,7 @@ export function projectToRailPairBySearch(
                 if (d < bd) { bd = d; bu = i / COARSE_SAMPLES; }
             }
             const r = refineProjection(s, p, bu, rail === s.railA ? 0 : 1);
-            if (r.dist < out!.dist - tieBand) out = r;
+            if (r.dist <= tieBand && r.dist < out!.dist - tieBand) out = r;
         }
     }
     return out!;
