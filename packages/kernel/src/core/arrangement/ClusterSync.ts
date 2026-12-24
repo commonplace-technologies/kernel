@@ -20,7 +20,7 @@ import type { Pt } from './predicates';
 import type { ArcCurve, BezierCurve, EdgeCurve } from '../half-edge/EdgeCurve';
 import { intersectGeoms, projectToCurve, type Curve2D } from './Curve2D';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
-import { isDetachedWire } from '../half-edge/VertexRing';
+import { collectVertexRing, isDetachedWire } from '../half-edge/VertexRing';
 import { facesAroundBoth } from '../half-edge/CoincidentVertices';
 import { collectCluster, findSeedFace, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { refuse } from './ArrangementRejection';
@@ -520,8 +520,11 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
     const meetsAtEnd = (p: Pt, q: Pt, he: HalfEdge) => {
         const met = ends.filter((e) => ptSegDistSq2D(e.at, p, q) <= tol * tol);
         if (met.length !== 1 || !met[0].mapped) return false;
-        // At the cluster's own vertex only a loose line, lying outside it.
-        if ((he.vertex === met[0].v || he.twin!.vertex === met[0].v) && !isDetachedWire(he)) return false;
+        // At the cluster's own vertex only a loose line, lying outside it,
+        // or a line of a sheet standing there (the panes of a divided
+        // opening), whose fan the cluster's edges are not in.
+        const out = he.vertex === met[0].v ? he.twin! : he.twin!.vertex === met[0].v ? he : null;
+        if (out && !isDetachedWire(he) && collectVertexRing(met[0].v, 4 * ctx.arr.fragmentCount + 4096, 'strayAmong', out).some((x) => ctx.heToFrag.has(x.id))) return false;
         return [p, q].every((x) => !probe.near(x) || ptNear2(x, met[0].at, tol));
     };
     for (const he of edges) {

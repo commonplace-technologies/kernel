@@ -76,10 +76,11 @@ describe('erasing a line across a tunnel’s mouth with the edge beside it break
         disableEdgeConstructionValidation();
         expect(validateMesh(m)).toEqual([]);
         expect(edgesOn(m, P(1, 6, 1), P(3, 14 / 3, 1)).size).toBe(0);
-        // The top (4 × 5 less the 1 × 2 mouth) is whole again, whatever
-        // the other two lines still divide.
+        // The top (4 × 5) is whole again, whatever the other two lines
+        // still divide: with the mouth shared by two faces of it, the parts
+        // of the mouth filled (ruled 2026-12-24), and stay filled.
         const top = [...m.faces.values()].filter((f) => m.getFaceVertices(f).every((v) => v.position.z === 1));
         const area = top.reduce((s, f) => s + computeFaceSurfaceArea(m, f), 0);
-        expect(area).toBeCloseTo(18, 9);
+        expect(area).toBeCloseTo(20, 9);
     });
 });

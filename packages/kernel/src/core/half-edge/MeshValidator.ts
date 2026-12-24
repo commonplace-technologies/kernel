@@ -54,7 +54,7 @@ import { isDetachedWire, threadedSuccessor } from './VertexRing';
 import { checkRationalEdgeWeights, checkZeroLengthLines, checkZeroAreaFaces, loopSignedVolume6, validationStopped } from './DegeneracyRules';
 import { walkLoopStrict } from './DegeneracyErrors';
 import { cornerBoxCenter, isRuledQuad, momentSignedVolume, quadSignedVolume6 } from './ShellVolume';
-import { effectiveHoleCount, meshEffectiveHoleCount } from './FaceRegion';
+import { meshEffectiveHoleCount } from './FaceRegion';
 import { everyHalfEdgeTwoFaced, firstOpenBoundary } from './ValidatorRuleScope';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { coincidentFacesImplOrNull } from './CoincidentFacesCore';
@@ -2617,7 +2617,7 @@ export function computeEulerPoincareCounts(mesh: HalfEdgeMesh): EulerPoincareCou
     // On a mesh with one use per edge that is the count below, unchanged.
     if (meshStoresRadialRing(mesh)) {
         const ops = radialEdgeOpsOrNull();
-        if (ops) return ops.coverShellCounts(mesh, (f) => effectiveHoleCount(mesh, f));
+        if (ops) return ops.coverShellCounts(mesh);
     }
     const isolated = isolatedVertices(mesh);
     const V = mesh.vertices.size - isolated.size;
@@ -2644,7 +2644,7 @@ export function computeEulerPoincareCounts(mesh: HalfEdgeMesh): EulerPoincareCou
         // only, ADR-110 ruling 5 as amended 2026-11-25: kept) is counted on its
         // cover too, each fan a vertex.
         if (ops && (ops.edgeTouchingShellsWithoutRing(mesh) || ops.shellPinchedAtVertex(mesh))) {
-            return ops.coverShellCounts(mesh, (f) => effectiveHoleCount(mesh, f));
+            return ops.coverShellCounts(mesh);
         }
     }
 

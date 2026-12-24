@@ -544,8 +544,16 @@ export function closeSheetOnSharedEdges(
         }
         if (loop) break;
     }
-    if (!loop) return null;
+    return loop && sheetOnLoop(mesh, loop, opts);
+}
 
+/**
+ * Put a sheet on the flat loop `loop` of wires, shared edges and free
+ * sides (each one's origin the previous one's end): steps 1 and 2 of the
+ * module note, with the loop known. `null` when a wire of it is threaded.
+ * @internal
+ */
+export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
     const verts = loop.map(origin);
     const band = planeBand(verts.map((v) => v.position));
     const copies = new Map<Vertex, Vertex>();
