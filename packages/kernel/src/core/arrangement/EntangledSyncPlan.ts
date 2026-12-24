@@ -59,6 +59,31 @@ export function planEntangledSync(
     diff: CellDiff,
     ends: ReadonlyArray<readonly [Vertex, Pt]>,
 ): SyncPlan | null {
+    const plan = planCells(ctx, after, diff, ends);
+    if (plan || !ctx.undivided) return plan;
+    // A part of a face that loose lines close (`Adoption.undivided`) cannot
+    // be made a face where a wall's foot bounds it and the wall has the half
+    // it would take: read as a void then, like any cell with no face. Not
+    // where a face of the plane has the cell's side of an edge with more than
+    // two uses: that side would be left with no face.
+    for (const rec of ctx.beforeStructure.cells) {
+        if (!ctx.undivided.has(rec.cell.id)) continue;
+        for (const d of [rec.outerCycle, ...rec.holeCycles].flatMap((c) => ctx.beforeStructure.cycles[c])) {
+            const he = dartHalfEdge(ctx.fragToHe, d);
+            if (he.face !== null && !ctx.foreignHalfIds.has(he.id) && halfEdgesOfEdge(he).length > 2) return null;
+        }
+        ctx.voidCellIds.add(rec.cell.id);
+    }
+    ctx.undivided = undefined;
+    return planCells(ctx, after, diff, ends);
+}
+
+function planCells(
+    ctx: Adoption,
+    after: ArrangementStructure,
+    diff: CellDiff,
+    ends: ReadonlyArray<readonly [Vertex, Pt]>,
+): SyncPlan | null {
     const tol = Math.max(ctx.planeTol, ctx.arr.weldTolerance());
     const liveFrags = ctx.arr.allFragments();
     const frags = new Map(liveFrags.map((f) => [f.id, f]));
@@ -649,17 +674,25 @@ function planMixedRing(
                     gap = openings[0];
                 } else {
                     const hits: number[] = [];
+                    // A sheet standing on a plane edge's line touches the
+                    // plane only here: either opening beside the edge takes it.
+                    const beside: number[] = [];
+                    const sheet = b.some((h) => h.face || h.twin!.face);
                     for (const k of openings) {
                         const last = angleOf(iRing[k]);
                         const next = angleOf(iRing[(k + 1) % iRing.length]);
                         if (last === null || next === null) return null;
                         const span = iRing.length === 1 ? 2 * Math.PI : cw(last, next);
                         const t = cw(last, theta);
-                        if (t <= PARAM_RESOLUTION || Math.abs(t - span) <= PARAM_RESOLUTION) return null; // on a plane edge
-                        if (t < span) hits.push(k);
+                        if (t <= PARAM_RESOLUTION || Math.abs(t - span) <= PARAM_RESOLUTION) {
+                            if (!sheet) return null; // a wire on a plane edge
+                            beside.push(k);
+                        } else if (t < span) {
+                            hits.push(k);
+                        }
                     }
-                    if (hits.length !== 1) return null;
-                    gap = hits[0];
+                    if (hits.length !== 1 && beside.length === 0) return null;
+                    gap = hits.length === 1 ? hits[0] : beside[0];
                 }
             }
         }
@@ -676,6 +709,8 @@ function planMixedRing(
             if (slot.end) return null;
             slot.end = b;
         } else {
+            // (No sheet inside one block whose faces join both edges.)
+            if (slot.start && slot.end?.length === 0 && b.some((h) => h.face || h.twin!.face)) return null;
             slot.free.push(b);
         }
     }
@@ -703,7 +738,9 @@ function planMixedRing(
             // there place it.
             if (faced.some((f) => f) || offPlane.some((h) => h.face || h.twin!.face)) {
                 if (iRing.length !== 1 || faced[0]) return null;
-                return placeLoneMember(w, frame, ring, iRing[0], angleOf(iRing[0]), joined);
+                // (Among the edges that stay: a plane edge the line cut
+                // leaves the ring with the pieces' parent.)
+                return placeLoneMember(w, frame, offPlane, iRing[0], angleOf(iRing[0]), joined);
             }
             return { vertex: w, order: [...iRing, ...ring.filter((h) => offPlane.includes(h))], resort: true };
         }

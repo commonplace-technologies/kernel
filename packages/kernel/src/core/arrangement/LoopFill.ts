@@ -11,7 +11,8 @@
  * @internal
  */
 import { CHECK_LOCAL_READS, halfEdgesAt, inMeshOrder } from '../half-edge/LocalReach';
-import { collectVertexRing, threadVertexFromRing } from '../half-edge/VertexRing';
+import { threadVertexFromRing } from '../half-edge/VertexRing';
+import { threadCornerOfFace } from '../half-edge/PartedCorner';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { noteClosingFace } from '../half-edge/ShellClosure';
 import { newEntityId } from '../half-edge/EntityId';
@@ -35,7 +36,7 @@ import { adoptSketchPlane } from './ClusterAdoption';
 import { separateFeetAtCorners } from './FootOnEdge';
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops } from '../half-edge/LinkSplice';
-import { edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
 
@@ -346,7 +347,14 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     resortRings(mesh, [...loop, ...holes.flat()]);
     const bound = mesh.loopWalkBound();
     const all = [...new Set(loop.map((h) => h.vertex)), ...holes.flatMap((hl) => hl.map((h) => h.vertex))];
-    for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
+    // (Tried again: a sheet that only touches the loop's corner, standing in
+    // its ring between two of the loop's edges, gets a corner of its own.)
+    const rejoinSheets: (() => void)[] = [];
+    if (held === null) {
+        for (const h of loop) rejoinSheets.push(threadCornerOfFace(mesh, h.twin!.vertex, face, bound, h).rejoin);
+    } else {
+        for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
+    }
     // (Its host's hole now, before the loops are checked: a hole meeting
     // another of the host's at a corner joins it in one cycle.)
     const hostLoops = nest ? [...nest.host.innerLoops] : null;
@@ -378,6 +386,7 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
             if (t.face) continue;
             clearThreading([h, t]);
         }
+        for (const back of rejoinSheets.reverse()) back();
         for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
         rejoinFeet();
         held?.push(frame);
@@ -471,7 +480,7 @@ function loopHoldsOnly(face: Face, root: HalfEdge, bound: number): boolean {
 function neighborsThreadAlone(corners: ReadonlySet<Vertex>, face: Face, bound: number): boolean {
     const around = new Set<Face>();
     for (const v of corners) {
-        for (const h of collectVertexRing(v, bound, 'fillLoopInPlane')) {
+        for (const h of collectVertexFans(v, bound, 'fillLoopInPlane').flat()) {
             if (h.face && h.face !== face) around.add(h.face);
             if (h.twin?.face && h.twin.face !== face) around.add(h.twin.face);
         }

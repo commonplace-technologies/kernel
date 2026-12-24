@@ -327,8 +327,8 @@ export function faceOffsetStep(
         const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, gone, input.metadata));
         return { applied: true, executed: true, top: null, committed };
     }
-    // Pushed past the back of the part, or of a thin part of it (a flange): too far, as a lone plate is; the refusal
-    // says where the back is, and a host stops the push there (decisions 2026-12-23).
+    // Pushed past the far end of the whole part behind the face (a lone plate): too far; the refusal says where the far
+    // end is, and a host stops the push there (decision 2026-12-21). Past any other back the push keeps going (2026-12-24).
     const past = pushed && input.startState ? pushedPastBack(mesh, pushed, input.distance, input.shear, solids) : null;
     if (past) {
         const said = offsetSaid('offset/too-far', { what: past.what }, env.formatDistance);

@@ -48,6 +48,8 @@ const ALLOWED = new Map<string, [number, string]>([
     ['core/half-edge/MeshReverse.ts > reverseSheetFrom', [1,
         'threads a turned sheet\'s boundary by turning about a vertex through the sheet\'s NEW face loops; '
         + 'the ring is stale there until it is written from that threading.']],
+    ['core/half-edge/PartedCorner.ts > touchingSheets', [1,
+        'which edges at a corner a sheet\'s own faces join: the other side of each face\'s corner, read off its loop.']],
     ['core/half-edge/HalfEdgeMeshIO.ts > settleLoadedMesh', [1,
         'load step 5a: whether a free wire in an older document is still threaded.']],
     ['core/half-edge/MeshClone.ts > cloneMeshInto', [1,

@@ -69,20 +69,22 @@ export interface AddedEdge {
  * face's loop through the other's.
  *
  * Declines when the face-bound darts span exactly one plane (the
- * flat-fan path handles those), when they do not form exactly one
+ * flat-fan path handles those; with `declineFlat` false it is taken, for
+ * sheets in different planes whose darts lie in one), when they do not form exactly one
  * chain with one gap, when a face is not planar, when a wire lies in
  * more than one face's wedge and neither rule above picks one, or when
  * several wires in the gap cannot be ordered across it.
  *
  * @internal
  */
-function sortNonCoplanarOpenFan(
+export function sortNonCoplanarOpenFan(
     mesh: HalfEdgeMesh,
     v: Vertex,
     faceBound: HalfEdge[],
     wireOnly: HalfEdge[],
     ring: readonly HalfEdge[] = [],
     added?: AddedEdge,
+    declineFlat = true,
 ): HalfEdge[] | null {
     if (faceBound.length < 2) return null;
     const dir = (e: HalfEdge) => outgoingEdgeDirection(mesh, v, e).normalize();
@@ -98,7 +100,7 @@ function sortNonCoplanarOpenFan(
             if (c.lengthSq() > SPANNING_SIN_SQ) span = c.normalize();
         }
     }
-    if (span && isFanCoplanar(mesh, v, faceBound, span)) return null;
+    if (declineFlat && span && isFanCoplanar(mesh, v, faceBound, span)) return null;
 
     // (2) The chain, from labels only: open (a chain from each dart a gap
     //     ends at to the one the next gap starts at; several at a pinch) or

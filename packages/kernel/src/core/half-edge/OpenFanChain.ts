@@ -39,6 +39,49 @@ export function openFanChain(faceBound: readonly HalfEdge[], cwMap: ReadonlyMap<
 }
 
 /**
+ * The face-bound darts of a fan where several open sheets meet (each touches
+ * the others at this vertex only), one sheet's chain after another, or `null`
+ * when the sectors do not divide the darts into two or more open chains. The
+ * darts of two sheets can alternate by angle: a floor's corner on the side of
+ * an upright sheet.
+ * @internal
+ */
+export function openFanChains(faceBound: readonly HalfEdge[], cwMap: ReadonlyMap<HalfEdge, HalfEdge>): HalfEdge[][] | null {
+    const members = new Set(faceBound);
+    const led = new Set<HalfEdge>();
+    for (const e of faceBound) {
+        const n = cwMap.get(e);
+        if (n && members.has(n)) led.add(n);
+    }
+    const chains: HalfEdge[][] = [];
+    const seen = new Set<HalfEdge>();
+    for (const start of faceBound) {
+        if (led.has(start)) continue;
+        const chain: HalfEdge[] = [];
+        for (let e: HalfEdge | undefined = start; e && members.has(e) && !seen.has(e); e = cwMap.get(e)) {
+            chain.push(e);
+            seen.add(e);
+        }
+        chains.push(chain);
+    }
+    return chains.length > 1 && seen.size === faceBound.length ? chains : null;
+}
+
+/**
+ * Does the cyclic `order` keep every sector of every chain: no dart of
+ * another chain between two darts of one?
+ * @internal
+ */
+export function orderKeepsChains(order: readonly HalfEdge[], chains: readonly (readonly HalfEdge[])[]): boolean {
+    const bound = new Set(chains.flat());
+    const sub = order.filter((e) => bound.has(e));
+    return chains.every((chain) => {
+        const k = sub.indexOf(chain[0]);
+        return k >= 0 && chain.every((e, i) => sub[(k + i) % sub.length] === e);
+    });
+}
+
+/**
  * Does the cyclic `order` keep every sector of `chain` (each dart followed
  * by the next, among the chain's darts)?
  * @internal

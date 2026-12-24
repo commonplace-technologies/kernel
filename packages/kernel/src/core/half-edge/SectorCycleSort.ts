@@ -10,11 +10,11 @@ import { Vector3 } from '../math/linear';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { lineFanNormal } from './DegeneracyErrors';
 import { fanProjector } from './FanAngularOrder';
-import { chainThenWires, openFanChain, orderKeepsChain } from './OpenFanChain';
+import { chainThenWires, openFanChain, openFanChains, orderKeepsChain, orderKeepsChains } from './OpenFanChain';
 import { compareByAtan2, compareCcwFrom } from '../math/ExactAngularOrder';
 import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { computeTangentBasis, incidentFaceCornerArea, incidentPlanarFaceNormal, isFanCoplanar, orientFanNormalByIncidentLoops, outgoingEdgeDirection, outwardConeAxis } from './FanGeometry';
-import { tryOpenBoundaryFanSort, type AddedEdge } from './OpenFanSort';
+import { sortNonCoplanarOpenFan, tryOpenBoundaryFanSort, type AddedEdge } from './OpenFanSort';
 import { flatFaceNormal } from './FaceRegion';
 import { faceSectorsOfFan, placeWiresAtSolidCorner, wireFaceSector } from './SolidCornerWires';
 
@@ -434,8 +434,17 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
         // threaded into each other; where it does not, the chain
         // decides and the wires go in its gap.
         const chain = openFanChain(faceBound, cwMap);
+        // Sheets that only touch here are a chain each. Their darts can
+        // lie in one plane and alternate in it (a floor's corner on an
+        // upright sheet's side), so the order is read off the faces.
+        const chains = chain ? null : openFanChains(faceBound, cwMap);
+        const ring = [...edges];
         const keepChain = () => {
             if (chain && !orderKeepsChain(edges, chain)) edges.splice(0, edges.length, ...chainThenWires(edges, chain));
+            if (chains && !orderKeepsChains(edges, chains)) {
+                const order = sortNonCoplanarOpenFan(mesh, v, faceBound, wireOnly, ring, added, false) ?? chainThenWires(edges, chains.flat());
+                edges.splice(0, edges.length, ...order);
+            }
         };
         if (tryOpenBoundaryFanSort(mesh, v, edges, faceBound, wireOnly, added)) {
             keepChain();

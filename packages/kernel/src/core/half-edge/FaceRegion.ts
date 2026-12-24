@@ -46,12 +46,12 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import {
     collectVertexRing,
     isDetachedWire,
-    threadVertexFromRing,
     threadedSuccessor,
 } from './VertexRing';
 import { densifiedLoop, signedLoopArea, vectorArea2, wrapsBand } from './FaceRegionLoop';
 import { holeSample, mayHoldHole } from './FaceRegionHoles';
 import { wireInWedge } from './WedgeSide';
+import { threadCornerOfFace } from './PartedCorner';
 import { wireEndsOnOtherSheet } from './SharedLineEnd';
 import { hasRails, makeQuadRuledSurface } from './FaceSurface';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
@@ -687,8 +687,7 @@ export function rebuildFaceRegion(
     for (const o of touchedOutgoing) {
         if (threaded.has(o)) continue;
         const v = o.twin!.vertex;
-        for (const m of collectVertexRing(v, bound, 'rebuildFaceRegion', o)) threaded.add(m);
-        threadVertexFromRing(v, bound, 'rebuildFaceRegion', o);
+        for (const m of threadCornerOfFace(mesh, v, face, bound, o).ring) threaded.add(m);
     }
 
     // 6. The loops: `.next` cycles of the face's half-edges now.
