@@ -12,6 +12,7 @@
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { PlaneResolveRejection, planeMoveLimitAt, type PlaneMovePlan } from '../half-edge/PlaneResolve';
+import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
 import { findSolidShells } from '../half-edge/DisjointShells';
 import { hasCurvedFace, innerLoopShaft, standingLoops } from '../half-edge/ExactCarve';
 import { fuseGrownPrism } from '../half-edge/GrownFaceOverlap';
@@ -19,6 +20,7 @@ import { moveRefusal } from '../half-edge/OffsetRefusalText';
 import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
 import { Vector3 } from '../math/linear';
 import { say, sentences } from '../messages/say';
+import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
 import { edgesStandSquare } from './OffsetFaceWalls';
@@ -71,6 +73,7 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
     const standing = standingLoops(mesh, face);
     const holesSquare = face.innerLoops.every((_, i) => edgesStandSquare(mesh, face, i));
     if (edgesStandSquare(mesh, face, 'outer') && (distance < 0 || holesSquare)) return null;
+    if (distance < 0 && !limit && holesSquare && roundWallsCloseIn(mesh, face)) return null;
     const said = limit && moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t);
     const refused = (): false => {
         if (said) refuseSaid(env, 'too-far', said);
@@ -88,6 +91,23 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
     if (fuseFrustum(mesh, face.id, event.frustum, distance) && frustumCarveKeepsGoneFacesGone(event.frustum, mesh)) return true;
     mesh.fromJSON(before);
     return refused();
+}
+
+/**
+ * Whether every wall around `face`'s outline that does not stand square to it is a round one that closes in under it
+ * (the flat side of a round bar's segment, ABC 00066815): the straight prism then cuts what the slide does, its sides
+ * out in the air past the wall. A flat wall that leans is the frustums' to answer for.
+ */
+function roundWallsCloseIn(mesh: HalfEdgeMesh, face: Face): boolean {
+    const n = flatFaceNormal(mesh, face)!.normalize();
+    return mesh.getFaceHalfEdges(face, 'outer').every((h) => {
+        const wall = h.twin?.face;
+        if (!wall) return false;
+        const m = flatFaceNormal(mesh, wall)?.normalize() ?? curvedFaceNormalAt(mesh, wall, h.vertex.position)?.normalize();
+        if (!m) return false;
+        const lean = m.dot(n);
+        return Math.abs(lean) <= TOLERANCES.planeResolveAgreement || (lean < 0 && !flatFaceNormal(mesh, wall));
+    });
 }
 
 /** The frustums `travel` on as one solid, less a shaft through each of `loops`, inner loops of the face; `null` where it cannot be built. */

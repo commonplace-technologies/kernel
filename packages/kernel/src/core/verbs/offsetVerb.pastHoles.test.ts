@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
-import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { meshVerbContext } from '../commands/MeshHistory';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate } from '../commands/MeshPostconditionGate';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
@@ -65,5 +65,35 @@ describe.each(['square', 'round'] as const)('push a chamfered block\'s top with 
 describe.each(['square', 'round'] as const)('push a chamfered block\'s top with a %s pin standing in it', (shape) => {
     it.each([-1.2, -2])('by %d: the pin stays, and stands on the pushed face', async (d) => {
         expect(await pushed(await block(shape, unite, 2.5), d)).toBeCloseTo(plain(d) + AREA[shape] * (7.5 - d), 9);
+    }, 60_000);
+});
+
+describe('push the flat side of a round bar\'s segment, with a pin standing in it, down into a bore', () => {
+    // The bar runs along y, radius 2; what is left of it is z ≤ −1, and a round bore, 0.15 in radius about z = −1.45, runs through it (ABC 00066815).
+    const LENGTH = 3, RADIUS = 2, PIN_TOP = 1, BORE = 0.15;
+    /** The part of a circle of `radius` past a chord `h` from its center. */
+    const segment = (radius: number, h: number): number => radius ** 2 * Math.acos(h / radius) - h * Math.sqrt(radius ** 2 - h ** 2);
+    const box = (x: number, y: [number, number], z: [number, number]): HalfEdgeMesh => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, [[-x, z[0]], [x, z[0]], [x, z[1]], [-x, z[1]]].map(([a, c]) => new Vector3(a, y[0], c)), y[0] - y[1]);
+        return mesh;
+    };
+    it('the bar\'s wall keeps its radius, and the bore opens', async () => {
+        const mesh = new HalfEdgeMesh(), bore = new HalfEdgeMesh();
+        // Its round wall in two halves, from one edge of the flat side down to z = −2 and up to the other.
+        const arc = (startAngle: number) => ({ type: 'arc', center: [0, 0, 0], normal: [0, -1, 0], radius: RADIUS, startAngle, sweepAngle: -Math.PI / 3, refAxis: [0, 0, -1] }) as const;
+        const corners = [[Math.sqrt(3), -1], [0, -RADIUS], [-Math.sqrt(3), -1]].map(([x, z]) => new Vector3(x, 0, z));
+        addCurvedPolygonPrismShell(mesh, corners, [arc(Math.PI / 3), arc(0), { type: 'line' }], LENGTH);
+        expect((await cuboid(meshVerbContext(bore), { base: { kind: 'sector', center: [0, -1, -1.45], rim: [BORE, -1, -1.45], normal: [0, 1, 0], sweepDegrees: 360 }, height: 5 })).ok).toBe(true);
+        expect((await subtract(meshVerbContext(mesh), { other: bore })).ok).toBe(true);
+        expect((await unite(meshVerbContext(mesh), { other: box(0.3, [1, 2], [-1.1, PIN_TOP]) })).ok).toBe(true);
+        const side = [...mesh.faces.values()].find((f) => f.innerLoops.length === 1 && mesh.getFaceHalfEdges(f, 'outer').every((h) => h.curve.type === 'line') && mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z + 1) < 1e-9))!;
+        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: side.id, distance: -0.4 });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The part of the bore above the pushed face is still there under the pin.
+        const above = segment(BORE, 0.05);
+        const expected = LENGTH * (segment(RADIUS, 1.4) - (Math.PI * BORE ** 2 - above)) + 0.6 * (PIN_TOP + 1.4) - above;
+        expect(computeMassProperties(mesh).volume!).toBeCloseTo(expected, 6);
     }, 60_000);
 });
