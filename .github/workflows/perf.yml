@@ -17,6 +17,11 @@
 # to the run summary and to the one open `perf-nightly` issue, so it can be
 # read without the run's artifacts. A flag never turns the run red.
 #
+# The same rounds also time a fixed reference commit
+# (scripts/perf/reference.json). A slowdown made of small steps never
+# crosses 1.3× in one day; against the reference it adds up, and the
+# nightly comments give the trend since that commit.
+#
 # Runners: GitHub-hosted, as every job of this repository.
 name: Edit speed
 
@@ -60,7 +65,7 @@ jobs:
   nightly:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     permissions:
       contents: read
       issues: write
@@ -86,29 +91,48 @@ jobs:
           cp scripts/perf/edit-bench.ts scripts/perf/edit-bench.mjs scripts/perf/scaleModels.ts "$RUNNER_TEMP/before/scripts/perf/"
           (cd "$RUNNER_TEMP/before" && npm ci --no-audit --no-fund)
 
-      - name: Run both, in turn
+      - name: Check out the reference commit
+        id: reference
+        run: |
+          reference=$(node -p "require('./scripts/perf/reference.json').commit")
+          echo "sha=$reference" >> "$GITHUB_OUTPUT"
+          git worktree add "$RUNNER_TEMP/reference" "$reference"
+          cp scripts/perf/edit-bench.ts scripts/perf/edit-bench.mjs scripts/perf/scaleModels.ts "$RUNNER_TEMP/reference/scripts/perf/"
+          (cd "$RUNNER_TEMP/reference" && npm ci --no-audit --no-fund)
+
+      - name: Run all three, in turn
         env:
           BEFORE_DIR: ${{ runner.temp }}/before
+          REFERENCE_DIR: ${{ runner.temp }}/reference
           OUT_DIR: ${{ runner.temp }}/edits
         run: |
           mkdir -p "$OUT_DIR"
-          bench() { (cd "$1" && OUT="$OUT_DIR/$2.json" node scripts/perf/edit-bench.mjs --small --reps 6 --locality --scale 10000 > "$OUT_DIR/$2.log" 2>&1); }
+          bench() { (cd "$1" && OUT="$OUT_DIR/$2.json" node scripts/perf/edit-bench.mjs --small --reps 6 --locality --scale 10000 > "$OUT_DIR/$2.log" 2>&1) || echo "::warning::edit bench failed on $2 (see its log in the artifact)"; }
           for round in 1 2 3; do
-            if [ $((round % 2)) = 1 ]; then bench "$BEFORE_DIR" "before-$round"; bench . "after-$round"
-            else bench . "after-$round"; bench "$BEFORE_DIR" "before-$round"; fi
+            case $round in
+              1) bench "$BEFORE_DIR" "before-$round"; bench . "after-$round"; bench "$REFERENCE_DIR" "reference-$round" ;;
+              2) bench . "after-$round"; bench "$REFERENCE_DIR" "reference-$round"; bench "$BEFORE_DIR" "before-$round" ;;
+              3) bench "$REFERENCE_DIR" "reference-$round"; bench "$BEFORE_DIR" "before-$round"; bench . "after-$round" ;;
+            esac
           done
 
       - name: Compare
         env:
           OUT_DIR: ${{ runner.temp }}/edits
           BEFORE_SHA: ${{ steps.before.outputs.sha }}
+          REFERENCE_SHA: ${{ steps.reference.outputs.sha }}
         run: |
-          list() { ls "$OUT_DIR"/$1-*.json | paste -sd, -; }
+          list() { ls "$OUT_DIR"/$1-*.json 2>/dev/null | paste -sd, -; }
+          compare() { if [ -n "$(list "$1")" ] && [ -n "$(list after)" ]; then node scripts/perf/compare-edits.mjs --before "$(list "$1")" --after "$(list after)"; else echo "No complete runs to compare: see the logs in the run's artifact."; fi; }
           {
             echo "## Edit speed: ${GITHUB_SHA:0:7} against ${BEFORE_SHA:0:7}"
             echo
             if [ "$BEFORE_SHA" = "$GITHUB_SHA" ]; then echo "No commit in the last 24 hours: both sides are one commit, so this run measures the machine's noise."; echo; fi
-            node scripts/perf/compare-edits.mjs --before "$(list before)" --after "$(list after)"
+            compare before
+            echo
+            echo "### Since the reference, ${REFERENCE_SHA:0:7} ($(node -p "require('./scripts/perf/reference.json').date"))"
+            echo
+            compare reference
           } > "$OUT_DIR/report.md"
           cat "$OUT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
 

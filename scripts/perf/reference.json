@@ -1,0 +1,5 @@
+{
+    "commit": "ccc3d98b609097cb9e950e560807a65fe183ce59",
+    "date": "2026-12-24",
+    "why": "Main when the edit bench was added. The nightly times this commit beside main on the same machine, so a slowdown made of small steps still shows. Move it forward only on purpose, and say why here."
+}
