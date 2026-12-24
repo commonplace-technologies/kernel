@@ -6,6 +6,8 @@
  * refinement makes them one vertex: a bridge there is a sliver seam the
  * other operand has no edge for (ABC 00061028's push, refused
  * `imprint:unpartnered` after an earlier change: a 1.8e-7 bridge to a cutter's corner).
+ * Farther short than a few welds, the solve ended early along a grazing
+ * stretch and the bridge is laid (fuzz hunt fb9ff3ce53).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -51,5 +53,14 @@ describe('bridgesOnto', () => {
     it('lays no bridge where the edge ends at the outline, at its own face\'s corner', () => {
         const s = setting(3 * TOL);
         expect(bridgesOnto([s.piece], s.pair, s.onto, s.faces, TOL)).toEqual([]);
+    });
+
+    it('lays one where the cut ends farther short of that corner (a grazing solve)', () => {
+        const s = setting(20 * TOL);
+        const bridges = bridgesOnto([s.piece], s.pair, s.onto, s.faces, TOL);
+        expect(bridges.length).toBe(1);
+        const ends = [bridges[0].start, bridges[0].end];
+        expect(ends.some((p) => p.distanceTo(s.piece.end) <= TOL)).toBe(true);
+        expect(ends.some((p) => p.distanceTo(new Vector3(0.5, 1, 0)) <= TOL)).toBe(true);
     });
 });
