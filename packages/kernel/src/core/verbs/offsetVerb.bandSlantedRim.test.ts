@@ -106,16 +106,18 @@ describe('a round wall with a rim on a slanted face, pushed past the reach of it
         band(mesh, 5, 0.5);
     });
 
-    it('a shaft under a sloped shoulder is still refused past it, the model unchanged', async () => {
-        // The ring's sloped end lies in the shoulder: the exact Boolean declines that cut.
+    it('a shaft under a sloped shoulder pushed in past the shaft on it: the shoulder turns to face down', async () => {
+        // Radius 2 up to the slope, radius 1 on from there to z 6. The ring that goes has its sloped end in the shoulder.
         const mesh = await cylinder(5, 2, 0, 6);
         const above = new HalfEdgeMesh();
         addPolygonPrismShell(above, [new Vector3(0, 0, 4), new Vector3(10, 0, 2), new Vector3(10, 0, 9), new Vector3(0, 0, 9)], -10);
         expect((await subtract(meshVerbContext(mesh), { other: above })).ok).toBe(true);
         expect((await unite(meshVerbContext(mesh), { other: await cylinder(5, 1, 1, 5) })).ok).toBe(true);
-        const before = JSON.stringify(mesh.toJSON());
+        expect(volume(mesh)).toBeCloseTo(Math.PI * (4 * 3 + 3), 6);
         const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: band(mesh, 5, 2).id, distance: -1.5 });
-        expect(r.error?.code).toBe('too-far');
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(volume(mesh)).toBeCloseTo(Math.PI * (0.25 * 3 + 3), 6);
+        band(mesh, 5, 0.5);
     });
 });

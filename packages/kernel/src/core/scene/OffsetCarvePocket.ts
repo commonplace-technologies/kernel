@@ -26,7 +26,7 @@ import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/I
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
-import { wallFollowingCutter } from './OffsetWallCutter';
+import { wallFollowingCutter, wallsMissPrism } from './OffsetWallCutter';
 import { snapWallsToCutterSides } from './OffsetWallSnap';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
@@ -272,12 +272,21 @@ export function carvePocketIntoSolid(
     // comes out invalid, the straight prism, then the cutter whose sides are the walls themselves (a mesh read from
     // triangles, each wall leaning its own way), then the straight prism with the walls put on its sides
     // (`snapWallsToCutterSides`: a wall's corners a hair off its plane). None valid: the first cutter's answer stands.
+    // Where the first cutter's sides miss a wall, the walls' own cutter goes first: the other would leave the wall standing as a thin shell.
     const straightPush = flat && !beforeHeal && span.lift === 0 && shear.lengthSq() === 0 && !plain && distance < 0;
     let unsnap: (() => void) | null = null;
+    let following: HalfEdgeMesh | null = null; // the walls' own cutter, while it has not been tried
     const cutters: (() => HalfEdgeMesh | null)[] = past ? [() => leaned] : [
+        () => {
+            following = straightPush ? wallFollowingCutter(host, face, nn, -sweep) : null;
+            if (!following || !wallsMissPrism(following, leaned ?? sweptMesh, nn, -sweep)) return null;
+            const first = following;
+            following = null;
+            return first;
+        },
         () => leaned ?? sweptMesh,
         () => (leaned ? sweptMesh : null),
-        () => (straightPush ? wallFollowingCutter(host, face, nn, -sweep) : null),
+        () => following,
         () => {
             unsnap = straightPush && !leaned ? snapWallsToCutterSides(host, face, nn) : null;
             if (!unsnap) return null;
@@ -304,7 +313,7 @@ export function carvePocketIntoSolid(
             first ??= { result: tried };
         }
         // The walls go back where they were unless the carve on them is the answer.
-        if (unsnap && answered !== cutters[3]) { (unsnap as () => void)(); solid = solidBefore; }
+        if (unsnap && answered !== cutters[cutters.length - 1]) { (unsnap as () => void)(); solid = solidBefore; }
         if (!first) throw new Error('no cutter could be built');
         if ('error' in first) throw first.error;
         result = first.result;

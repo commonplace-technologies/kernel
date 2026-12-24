@@ -7,8 +7,9 @@
  * by up to 4e-4 (Thingi10K 43932's walls lean about 1.5e-4 rad over a
  * height of 2.8). A square hole runs through boss and plate, so the top is
  * pushed by the composer. A prism on the top's outline, its sides flat,
- * missed the feet of the walls by more than the weld, and the exact
- * Boolean refused the carve (`cannot-build`). The cutter's sides
+ * misses the feet of the walls by more than the weld: the exact Boolean
+ * refuses the carve (`cannot-build`), or makes it and leaves the walls
+ * standing as a shell under 1e-3 thick. The cutter's sides
  * are now the walls themselves down to the plate, and straight down the
  * push below it: the boss goes, and a pocket half its height deep is cut
  * into the plate under its foot.
@@ -20,7 +21,7 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadBooleanComposer } from '../bsp/BooleanComposer.testutil';
 import { applyFaceOffset, type OffsetNotice } from './OffsetCore';
 import { planOffset } from '../half-edge/OffsetPlan';
-import { wallFollowingCutter } from './OffsetWallCutter';
+import { wallFollowingCutter, wallsMissPrism } from './OffsetWallCutter';
 
 beforeAll(async () => {
     await loadBooleanComposer();
@@ -143,5 +144,30 @@ describe('Push into a face whose walls are triangles each leaning its own way', 
         expect(before - computeSignedVolume(mesh)).toBeCloseTo(removed, 1);
         // Nothing is left above the plate's top but the hole's rim.
         for (const v of mesh.vertices.values()) expect(v.position.z).toBeLessThan(FOOT + 1e-9);
+    });
+
+    it.each([0.1, 0.9])('leaves no thin shell of the wall standing, %d into the plate', (deep) => {
+        const { mesh, top } = boss();
+        const result = applyFaceOffset(mesh, { faceId: top.id, distance: FOOT - TOP - deep, shear: new Vector3(), startState: mesh.toJSON(), operandSign: () => '+1' }, {
+            notify: () => {},
+            formatDistance: String,
+        });
+        expect(result.applied).toBe(true);
+        for (const v of mesh.vertices.values()) expect(v.position.z).toBeLessThan(FOOT + 1e-9);
+    });
+
+    it('reads a wall that misses the prism, and one that lies on it', () => {
+        const { mesh, top } = boss();
+        const nn = new Vector3(0, 0, 1);
+        const cutter = wallFollowingCutter(mesh, top, nn, -2.5)!;
+        expect(wallsMissPrism(cutter, cutter, nn, -2.5)).toBe(false);
+        for (const v of mesh.vertices.values()) { // the foot put straight under the top
+            const k = Math.round(Math.atan2(v.position.y, v.position.x) * SIDES / (2 * Math.PI));
+            const a = (2 * Math.PI * k) / SIDES;
+            if (v.position.z === FOOT && Math.hypot(v.position.x, v.position.y) < 10) v.position.set(RADIUS * Math.cos(a), RADIUS * Math.sin(a), FOOT);
+        }
+        const straight = wallFollowingCutter(mesh, top, nn, -2.5)!;
+        expect(wallsMissPrism(straight, straight, nn, -2.5)).toBe(false);
+        expect(wallsMissPrism(cutter, straight, nn, -2.5)).toBe(true);
     });
 });
