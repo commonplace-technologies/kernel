@@ -587,14 +587,11 @@ export function executeOffsetPlan(
             }
         }
 
-        case 'through-cut':
+        case 'through-cut': {
             // Planar straight inward past the opposing wall. ADR-014
             // Q2: a `−1` void refuses an offset through its far wall.
             if (opts.operandSign() === '-1') {
-                refuse(env, 
-                    'through-void-wall', sentences(say('through-void-wall', { through: 'opposite' })),
-                    /* internal */ 'A void\'s walls follow its authored size.',
-                );
+                refuse(env, 'through-void-wall', sentences(say('through-void-wall', { through: 'opposite' })), /* internal */ 'A void\'s walls follow its authored size.');
                 return { committed: false, validated: false };
             }
             if (face.surface.kind === 'tangent-developable') {
@@ -603,13 +600,16 @@ export function executeOffsetPlan(
                 // carve the strip's surface into facets, so anything
                 // short of the whole slab is refused.
                 if (removeSlabPushedThrough(mesh, face)) return { committed: true, validated: false, top: null };
-                refuse(env, 
-                    'through-unsupported', sentences(say('through-unsupported')),
-                    /* internal */ '(a Tangent Developable top is carved only as a whole slab)',
-                );
+                refuse(env, 'through-unsupported', sentences(say('through-unsupported')), /* internal */ '(a Tangent Developable top is carved only as a whole slab)');
                 return { committed: false, validated: false };
             }
-            return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
+            // Beside a leaning wall the prism would leave spikes of it: the slide, or the frustum it sweeps on past its first event.
+            const past: { event?: PastEvent } = {};
+            const leans = !sheared && canMoveFaceInPlace(face) && flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
+            const slid = leans ? slideFace(mesh, face, plan.distance, expectClosed, env, past) : null;
+            if (slid === 'done' || slid === 'refused') return { committed: slid === 'done', validated: false };
+            return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event), validated: false, top: null };
+        }
 
         case 'disc-through-cut': {
             // ADR-026 4c-8 — a circle on a curved wall pushed through:

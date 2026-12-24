@@ -19,7 +19,7 @@ import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadKernel } from '../kernelLoad';
-import { unite } from '../kernelApi';
+import { subtract, unite } from '../kernelApi';
 import { pushFaceParams, pushFaceVerb } from './offsetVerb';
 
 beforeAll(async () => { await loadKernel(); }, 60_000);
@@ -239,5 +239,56 @@ describe('push past an arm of the face narrowing to nothing', () => {
         const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.z) < 1e-9), 1.5);
         expect(r.error?.code).toBe('too-far');
         expect(mesh.toJSON()).toEqual(before);
+    }, 60_000);
+});
+
+/** A block 4 × 3 × 4 with its edge along (4, z 4) cut off by the chamfer x + z = 6, and a slot 1 wide through the chamfer, its wall at x 3 and its floor at z 1.5 below the chamfer's lower edge. */
+async function slottedChamfer(): Promise<HalfEdgeMesh> {
+    const mesh = prism([[0, 0], [4, 0], [4, 2], [2, 4], [0, 4]]);
+    const slot = new HalfEdgeMesh();
+    addPolygonPrismShell(slot, [new Vector3(3, 1, 1.5), new Vector3(5, 1, 1.5), new Vector3(5, 2, 1.5), new Vector3(3, 2, 1.5)], 4);
+    expect((await subtract(meshVerbContext(mesh), { other: slot })).ok).toBe(true);
+    return mesh;
+}
+const chamfer = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.x + v.position.z - 6) < 1e-9))!;
+
+describe('push of a chamfer past the floor of a slot through it', () => {
+    for (const turned of [false, true]) {
+        it(`the notch the slot makes closes into a window${turned ? ', turned off the axes' : ''}`, async () => {
+            const mesh = await slottedChamfer();
+            const face = chamfer(mesh);
+            if (turned) {
+                const m = new Matrix4().makeRotationAxis(new Vector3(1, 2, 3).normalize(), 0.7);
+                for (const v of mesh.vertices.values()) v.position.applyMatrix4(m);
+                for (const f of mesh.faces.values()) mesh.reindexFace(f);
+            }
+            const before = computeSignedVolume(mesh);
+            const r = await push(mesh, face, -Math.SQRT1_2);
+            expect(r.error).toBeUndefined();
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            // The wedge between x + z = 6 and 5, 3 deep, less what the slot had taken of it.
+            expect(before - computeSignedVolume(mesh)).toBeCloseTo(2.5 * 3 - 0.875, 6);
+            expect([...mesh.faces.values()].filter((f) => f.innerLoops.length === 1)).toHaveLength(1);
+        }, 60_000);
+    }
+
+    it('short of the floor it still slides, the same solid as before', async () => {
+        const mesh = await slottedChamfer();
+        const before = computeSignedVolume(mesh);
+        const r = await push(mesh, chamfer(mesh), -0.4 * Math.SQRT1_2);
+        expect(r.ok).toBe(true);
+        // From x + z = 6 to 5.6: the wedge, less the slot's strip over x 3 to 4.
+        expect(before - computeSignedVolume(mesh)).toBeCloseTo(((2.4 ** 2 - 2 ** 2) / 2) * 3 - 0.4, 9);
+    }, 60_000);
+
+    it('a post standing in the slot is refused, the model unchanged', async () => {
+        const mesh = await slottedChamfer();
+        const post = new HalfEdgeMesh();
+        addPolygonPrismShell(post, [new Vector3(3.3, 1.4, 1), new Vector3(3.6, 1.4, 1), new Vector3(3.6, 1.6, 1), new Vector3(3.3, 1.6, 1)], 1.2);
+        expect((await unite(meshVerbContext(mesh), { other: post })).ok).toBe(true);
+        const before = JSON.stringify(mesh.toJSON());
+        const r = await push(mesh, chamfer(mesh), -Math.SQRT1_2);
+        expect(r.error?.code).toBe('too-far');
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
     }, 60_000);
 });

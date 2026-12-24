@@ -38,8 +38,9 @@ export interface RodWall {
  * in) reaches its axis: `face` is a right circular cylinder's wall (a
  * `ruled` or `trimmed-rail` one, or a NURBS patch recognized as one)
  * facing away from its axis, whose sides lie on flat faces through the
- * axis or on walls of the same cylinder (not a rounded corner), and the
- * push is square to it. `atAxis` when
+ * axis or on walls of the same cylinder (not a rounded corner), or which
+ * runs more than half a turn whatever its sides lie on (a knob with a
+ * pointer), and the push is square to it. `atAxis` when
  * the push is the radius, within the approximation tolerance of it (the
  * push stops at the axis); else the push is past it. `null` when the push
  * stops short of the axis, or `face` is no such wall.
@@ -48,7 +49,7 @@ export interface RodWall {
 export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): (RodWall & { atAxis: boolean }) | null {
     if (!(distance < 0) || (shear && shear.lengthSq() > 0)) return null;
     const rod = rodWall(mesh, face);
-    if (!rod || !endsOnItsAxis(mesh, face, rod)) return null;
+    if (!rod || !(endsOnItsAxis(mesh, face, rod) || pastHalfTurn(mesh, face, rod))) return null;
     const near = APPROXIMATION_REL * rod.radius;
     if (-distance < rod.radius - near) return null;
     return { ...rod, atAxis: -distance <= rod.radius + near };
@@ -82,6 +83,21 @@ function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
         if (off.addScaledVector(rod.axis, -off.dot(rod.axis)).length() > near) return false;
     }
     return true;
+}
+
+/**
+ * Does the wall run more than half a turn? Then no shift moves it: it is
+ * pushed in by its concentric offset (`concentricWallPrism`), which
+ * shrinks to nothing at the axis. A wall of half a turn or less is shifted
+ * whole, and its push has no end at the axis.
+ */
+function pastHalfTurn(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
+    let turned = 0;
+    for (const { curve } of mesh.getFaceHalfEdges(face, 'outer')) {
+        if (curve.type === 'arc' && Math.abs(Math.abs(curve.normal.dot(rod.axis)) - 1) <= ANGULAR_RESOLUTION) turned += Math.abs(curve.sweepAngle);
+    }
+    // Both rims were counted.
+    return turned / 2 > Math.PI + ANGULAR_RESOLUTION;
 }
 
 /** The cylinder `face` lies on when it faces away from its axis, else `null`. */

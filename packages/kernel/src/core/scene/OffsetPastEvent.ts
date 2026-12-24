@@ -24,7 +24,13 @@
  * plane gone must not come back: where the result has a face in that plane inside the frustums, they
  * ran on through solid the face's true path leaves alone, and the push is
  * refused as before. So too where a corner of the outline would run through
- * an edge of it (a split event), which the stack does not follow.
+ * an edge of it (a split event), which the stack does not follow, but for
+ * one: pushed in, a notch in the outline whose mouth closes (the face
+ * passes below the floor of a slot across it) becomes a hole in the face.
+ * The outline then runs across the mouth from the start, and the notch is a
+ * stack of its own (`notches`), its mouth going on in the floor's plane. No
+ * material may stand in it ({@link frustumNotchesEmpty}): what the stack
+ * takes there is the slot's own air.
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
@@ -36,7 +42,8 @@ import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import '../half-edge/CurvedSurfaceBuilders'; // registers the extrude this stacks layers with
 import { triangulateRings } from '../half-edge/CollinearRuns';
 import { meshGLToHalfEdge } from '../half-edge/MeshGLConverter';
-import { validateMesh } from '../half-edge/MeshValidator';
+import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
+import { composeAssemblySyncIfReady } from '../half-edge/LiveComposer';
 import { contractEdge } from '../half-edge/SeamStubContract';
 import { facesAround } from './RuledStanding';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -70,20 +77,23 @@ export interface SlideFrustum {
     readonly reach: number;
     readonly layers: readonly Layer[];
     readonly gone: readonly Plane[];
+    /** The notches of the outline that close into holes on the way, each the frustums it runs through. */
+    readonly notches: readonly SlideFrustum[];
     readonly tol: number;
 }
 
 /**
  * The stack of frustums `face` sweeps on its slide (`plan`) carried
  * `distance` on, or `null` where it is no solid or not the slide's: a
- * solid with a curved face (its carve is exact, not composed), a face with
- * holes or a curved edge, a side that is not flat, a corner that does not
+ * solid with a curved face pulled out (its fuse is not built) or with a
+ * notch that closes, a face with holes or a curved edge, a side that is not flat, a corner that does not
  * slide on a straight line, a corner the plan splits, or an outline that
  * runs through itself or shrinks to nothing.
  * @internal
  */
 export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number): SlideFrustum | null {
-    if (face.innerLoops.length > 0 || plan.splits.length > 0 || hasCurvedFace(mesh)) return null;
+    const curved = hasCurvedFace(mesh);
+    if (face.innerLoops.length > 0 || plan.splits.length > 0 || (curved && distance > 0)) return null;
     const normal = flatFaceNormal(mesh, face)?.normalize();
     if (!normal) return null;
     const edges = mesh.getFaceHalfEdges(face, 'outer');
@@ -100,7 +110,9 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
         sides.push(side);
     }
     const tol = TOLERANCES.facePlanarity * Math.max(1, ...corners.map((p) => p.length()), Math.abs(distance));
-    const base = { corners, rates, sides, normal, reach: distance, tol };
+    const notches = distance < 0 ? closingNotches(mesh, { corners, rates, sides, normal, tol }, distance, beside) : [];
+    if (!notches || (curved && notches.length > 0)) return null;
+    const base = { corners, rates, sides, normal, reach: distance, notches, tol };
     const passed = new Set<string>(), taken = new Set<string>();
     const layers = frustumLayers(base, distance, passed, taken);
     if (!layers) return null;
@@ -147,6 +159,62 @@ function sideOf(mesh: HalfEdgeMesh, f: Face, normal: Vector3, from: Vector3, dep
         if (beyond) return { ...side, next: { t: end * dir, ends: [a.position.clone(), b.position.clone()], side: beyond } };
     }
     return side;
+}
+
+/**
+ * The notches of the outline whose mouths close within `distance`, taken out of `w` (its corners, rates and
+ * sides) and given back as frustums of their own. A notch runs between two edges in one face; its mouth closes where its two
+ * ends reach the ends of an edge of that face parallel to the pushed one, where a floor across the pushed face
+ * begins. `null` where a notch that closes has no frustums to `distance`.
+ */
+function closingNotches(mesh: HalfEdgeMesh, w: { corners: Vector3[]; rates: Vector3[]; sides: Side[]; normal: Vector3; tol: number }, distance: number, beside: ReadonlySet<Face>): SlideFrustum[] | null {
+    const out: SlideFrustum[] = [];
+    const { corners, rates, sides, normal, tol } = w;
+    for (let again = true; again;) {
+        again = false;
+        const n = corners.length;
+        for (let i = 0; i < n && !again; i++) {
+            // Edge i ends at corner i, where the notch starts; edge j starts at the corner before it, where the notch ends.
+            for (let span = 2; span < n - 1 && !again; span++) {
+                const j = (i + span) % n, end = (j - 1 + n) % n;
+                if (sides[i].face !== sides[j].face) continue;
+                // The other way round, the rest of the outline runs between the same two edges.
+                if (corners[end].clone().sub(corners[i]).dot(corners[i].clone().sub(corners[(i - 1 + n) % n])) <= 0) continue;
+                const mouth = floorEdge(mesh, sides[i], corners[0], [[corners[i], rates[i]], [corners[end], rates[end]]], normal, distance, tol, beside);
+                if (!mouth) continue;
+                // Turned round, so the notch is wound as the outline is.
+                const ring = Array.from({ length: span }, (_, k) => (end - k + n) % n);
+                const notch = {
+                    corners: ring.map((k) => corners[k]),
+                    rates: ring.map((k) => rates[k]),
+                    sides: ring.map((_, k): Side => (k === 0 ? { ...sides[i], next: mouth } : sides[ring[k - 1]])),
+                    normal, reach: distance, notches: [], gone: [], tol,
+                };
+                const layers = frustumLayers(notch, distance);
+                if (!layers) return null;
+                out.push({ ...notch, layers });
+                const keep = corners.map((_, k) => !ring.includes(k));
+                for (const list of [corners, rates, sides] as unknown[][]) list.splice(0, n, ...list.filter((_, k) => keep[k]));
+                again = true;
+            }
+        }
+    }
+    return out;
+}
+
+/** The edge of the face of `side` that both corners (each where it is and its rate) reach the ends of at once within `distance`, and the flat face across the pushed one beyond it. */
+function floorEdge(mesh: HalfEdgeMesh, side: Side, from: Vector3, runs: readonly (readonly [Vector3, Vector3])[], normal: Vector3, distance: number, tol: number, beside: ReadonlySet<Face>): Side['next'] {
+    for (const h of mesh.getFaceHalfEdges(mesh.faces.get(side.face)!, 'outer')) {
+        const [a, b, g] = [h.vertex.position, h.twin?.vertex.position, h.twin?.face];
+        if (!b || !g || beside.has(g)) continue;
+        const t = a.clone().sub(from).dot(normal);
+        if (Math.abs(b.clone().sub(from).dot(normal) - t) > tol || t * Math.sign(distance) <= tol || Math.abs(t) >= Math.abs(distance)) continue;
+        const [p, q] = runs.map(([at, rate]) => at.clone().addScaledVector(rate, t));
+        const n = flatFaceNormal(mesh, g)?.normalize();
+        if (!n || Math.abs(n.dot(normal)) >= TOLERANCES.coplanarNormalDot || !sameEnds([p, q], [a, b], tol)) continue;
+        return { t, ends: [a.clone(), b.clone()], side: { n, d: n.dot(a), face: g.id } };
+    }
+    return undefined;
 }
 
 type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | 'tol'>;
@@ -314,6 +382,33 @@ export function frustumCarveKeepsGoneFacesGone(f: SlideFrustum, result: HalfEdge
         }
     }
     return true;
+}
+
+/**
+ * Whether no material of `solid` stands in a notch that closes into a hole
+ * on the way: the frustums then take only air there, and the walls of the
+ * notch hold their planes as the slide keeps them. `false` too while the
+ * composer has not loaded.
+ * @internal
+ */
+export function frustumNotchesEmpty(f: SlideFrustum, solid: HalfEdgeMesh): boolean {
+    return f.notches.every((notch) => {
+        const air = frustumSolid(notch, notch.reach);
+        const left = air && composeAssemblySyncIfReady([solid], [{ mesh: air }])?.mesh;
+        // A layer of the tolerance on its walls is no material.
+        return !!air && !!left && Math.abs(computeSignedVolume(solid) - computeSignedVolume(left)) <= f.tol * surfaceArea(air);
+    });
+}
+
+function surfaceArea(mesh: HalfEdgeMesh): number {
+    let area = 0;
+    for (const face of mesh.faces.values()) {
+        const ps = mesh.getFaceVertices(face, 'outer').map((v) => v.position);
+        const sum = new Vector3();
+        for (let i = 1; i + 1 < ps.length; i++) sum.add(ps[i].clone().sub(ps[0]).cross(ps[i + 1].clone().sub(ps[0])));
+        area += sum.length() / 2;
+    }
+    return area;
 }
 
 /**
