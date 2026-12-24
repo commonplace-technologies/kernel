@@ -13,7 +13,7 @@
     "packages/kernel/src/core/half-edge/FaceSurface.ts": 1123,
     "packages/kernel/src/core/half-edge/HalfEdgeMesh.ts": 2559,
     "packages/kernel/src/core/half-edge/Imprint.ts": 2174,
-    "packages/kernel/src/core/half-edge/MeshValidator.ts": 2897,
+    "packages/kernel/src/core/half-edge/MeshValidator.ts": 2896,
     "packages/kernel/src/core/half-edge/PlaneResolve.ts": 1209,
     "packages/kernel/src/core/half-edge/RadialEdgeOps.ts": 2216,
     "packages/kernel/src/core/half-edge/RuledSurface.ts": 1267,

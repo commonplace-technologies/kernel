@@ -101,6 +101,19 @@ describe('ADR-108 K9 row 2 — a line across an opening that is part of a flat f
                 }
             });
 
+            it('a wire drawn into the notch from an end of the line leaves the drawing valid', () => {
+                // Rule 8d read the notch's loop at its first corner, which
+                // the wire can make an end of the line: a corner of the
+                // outline, neither inside nor outside it.
+                const mesh = buildPrism(L_FOOTPRINT, frame);
+                const ends = [vertexAt(mesh, frame, 3, 1, 1), vertexAt(mesh, frame, 1, 3, 1)];
+                sketchDrawSegment(mesh, ends[0], ends[1]);
+                for (const [v, x, y] of [[ends[1], 1.5, 2], [ends[0], 2, 1.5]] as const) {
+                    sketchDrawSegment(mesh, v, mesh.addVertex(at(frame, x, y, 1)));
+                    expect(validateMesh(mesh, '+1', { expectClosed: true, ...RULES })).toEqual([]);
+                }
+            });
+
             it('erasing the line keeps a wire beside it at its corners in their rings', () => {
                 // Found 2026-10-19 (3D fuzz seed 63971448): the erase joined
                 // the loops back and wrote the corners' rings from the
