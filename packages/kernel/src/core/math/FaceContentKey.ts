@@ -23,12 +23,14 @@ const MAX_HOST_DEPTH = 4;
 const MAX_VALUE_DEPTH = 8;
 /** A key longer than this is not kept. */
 const MAX_KEY_VALUES = 50_000;
+/** An array at least this long, met again in one key, is written as where it was first written ({@link KeyWriter.written}). */
+const MIN_ARRAY_WRITTEN_ONCE = 16;
 
 // ─── The key ─────────────────────────────────────────────────────────
 
 /** Marks on the key: they keep two different shapes from reading as the same list. */
 const M = {
-    face: 'F', faceSeen: 'F*', edge: 'E', loop: 'L', loopEnd: 'L.', open: 'L?', vec: 'V', arr: 'A', obj: '{', objEnd: '}',
+    face: 'F', faceSeen: 'F*', edge: 'E', loop: 'L', loopEnd: 'L.', open: 'L?', vec: 'V', arr: 'A', obj: '{', objEnd: '}', again: 'R',
 } as const;
 
 /**
@@ -42,6 +44,20 @@ export class KeyWriter {
     protected count = 0;
     protected hostDepth = 0;
     protected readonly seen = new Set<Face>();
+    /**
+     * The objects and long arrays already written by value, by the order
+     * they were first written: met again, each is written as that number.
+     * A patch-intersection edge carries both its faces' surfaces, one
+     * object shared by every edge on them (`sharedGridJSON`): written out
+     * at each edge, a face between two large B-spline surfaces (ABC 0007
+     * 73794: nets of 4 × 807 control points) ran every key past
+     * {@link MAX_KEY_VALUES}, so no face model was kept and each lookup
+     * wrote its key again. `null` in a writer whose keys must agree
+     * between a mesh and a copy of it, where the same values may be
+     * shared otherwise: every value is written each time. A writer used
+     * for more than one key clears it between them.
+     */
+    protected readonly written: Map<object, number> | null = new Map<object, number>();
 
     push(x: unknown): void {
         if (this.count >= MAX_KEY_VALUES) { this.ok = false; return; }
@@ -66,6 +82,11 @@ export class KeyWriter {
             return;
         }
         if (depth >= MAX_VALUE_DEPTH || typeof x !== 'object' || ArrayBuffer.isView(x)) { this.ok = false; return; }
+        if (this.written && (!Array.isArray(x) || x.length >= MIN_ARRAY_WRITTEN_ONCE)) {
+            const at = this.written.get(x);
+            if (at !== undefined) { this.push(M.again); this.push(at); return; }
+            this.written.set(x, this.written.size);
+        }
         if (Array.isArray(x)) {
             this.push(M.arr); this.push(x.length);
             // By index: an array iterator a call made a large share of a
@@ -217,6 +238,7 @@ export class ContentDigest extends KeyWriter {
         this.count = 0;
         this.hostDepth = 0;
         this.seen.clear();
+        this.written?.clear();
         this.a = 0x811c9dc5;
         this.b = 0x3c6ef372;
         return this;

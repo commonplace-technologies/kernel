@@ -33,6 +33,7 @@ import type { GridSurfaceValue } from '../math/GridSurface';
 import { FLOAT64_EPSILON } from '../math/tolerances/basis';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { editLane } from './EditLane';
+import { KERNEL_SELF_CHECKS } from '../hostEnvironment';
 
 /** The sagitta allowance of a `trimmed-rail` face's chord edges (validator
  * rule 21(c)), as a fraction of its surface's scale. */
@@ -119,10 +120,34 @@ function netOf(g: GridSurfaceValue): ControlNet | null {
     return null;
 }
 
+/**
+ * Each net's box, or `null` when it has none (a weight not positive, no
+ * control points), by the net: a record is never written after it is
+ * assigned (`JournaledFaceGrid.ts`), and an edge between two B-spline faces
+ * carries both nets, shared by every edge on them. Boxing a face walked
+ * both nets at each of its edges, at every kept-box check (ABC 0007
+ * 00073794: nets of 4 × 807 points, a push spent most of its time here).
+ */
+const NET_BOX = new WeakMap<ControlNet, Float64Array | null>();
+
+function readNetBox(net: ControlNet): Float64Array | null {
+    if (!net.controls.length) return null;
+    for (const w of net.weights) if (!(w > 0)) return null;
+    const b = new Float64Array([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]);
+    for (const p of net.controls) growBox(b, p);
+    return b;
+}
+
 function growBoxByNet(box: Float64Array, net: ControlNet): boolean {
-    for (const w of net.weights) if (!(w > 0)) return false;
-    for (const p of net.controls) growBox(box, p);
-    return net.controls.length > 0;
+    let b = NET_BOX.get(net);
+    if (b === undefined) NET_BOX.set(net, b = readNetBox(net));
+    else if (KERNEL_SELF_CHECKS && String(b) !== String(readNetBox(net))) throw new Error('A control net was written after it was boxed.');
+    if (!b) return false;
+    for (let i = 0; i < 3; i++) {
+        if (b[i] < box[i]) box[i] = b[i];
+        if (b[i + 3] > box[i + 3]) box[i + 3] = b[i + 3];
+    }
+    return true;
 }
 
 /**

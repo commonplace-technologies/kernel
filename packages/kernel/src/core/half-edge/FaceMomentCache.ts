@@ -181,6 +181,8 @@ function faceMomentKey(mesh: HalfEdgeMesh, face: Face): string | null {
 class ValueDigest extends KeyWriter {
     private a = 0;
     private b = 0;
+    /** A copy's faces may share their records otherwise than the mesh's do: every value is written, each time. */
+    protected override readonly written = null;
 
     begin(): this {
         this.ok = true;
