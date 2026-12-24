@@ -9,8 +9,10 @@ import { expectCleanReplay } from '../guard';
 // within the tolerance of it for 7% of its length from each end. The
 // stretch the curves share was searched for only beside a lone contact, so
 // these two contacts read as thousands of tangent crossings that never
-// settled: two minutes a pair, eleven minutes the push. About a minute and a
-// half now, most of it the smaller first try beside each contact.
+// settled: two minutes a pair, eleven minutes the push. The smaller first
+// try beside each contact then ran to its budget, 20 s a pair, before the
+// stretch was searched for; it now gives up once its crossings pile up
+// inside the stretch: about a minute in all.
 const CASE_TWO_CONTACT_STRETCHES: unknown = {"steps":[{"op":"box","root":true,"at":[2,6,1],"size":[4,2,3],"turn":0,"jitter":0},{"op":"cylinder","root":true,"at":[3,0,0],"radius":2,"height":5,"axis":1,"wedge":3,"jitter":2},{"op":"sweep","size":2,"path":[[-3,3,0],[-3,0,-1],[3,-2,3]],"circle":true},{"op":"loft","size":[3,2,4],"top":[0,-2,1],"turn":0,"circle":true},{"op":"combine","kind":"subtract","a":56,"b":19},{"op":"cylinder","root":true,"at":[0,6,0],"radius":3,"height":3,"axis":0,"wedge":0,"jitter":2},{"op":"combine","kind":"subtract","a":55,"b":4},{"op":"offset","mode":"wall","face":400,"steps":6,"reach":3},{"op":"push","face":366,"steps":-5,"reach":3}]};
 
 it("hunt bucket hang-verbs-frame: verbs/frame hang (a curve sharing a stretch with a circle from both its ends)", async () => {

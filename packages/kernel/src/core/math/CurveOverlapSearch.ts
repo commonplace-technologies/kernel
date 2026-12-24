@@ -192,6 +192,29 @@ export function findOverlaps(A: CurvePoints, B: CurvePoints, tol: number, partin
 }
 
 /**
+ * Crossings inside a shared stretch, at least this many and more than
+ * twice as many as at the resolution before, are a stretch read as
+ * crossings ({@link pilesUpInside}). A first solve beside a contact that
+ * settles finds at most 3 there at any resolution; one that never does,
+ * 9 to 30 at the second and four times as many at each after.
+ */
+const PILED_UP_ROOTS = 8;
+
+/**
+ * Whether the crossings of a resolution (`roots`, after `previous`) pile up
+ * inside one of the `stretches` the curves share: finer with every
+ * resolution and never settling. A first solve beside a contact gives up
+ * there rather than run its budget out, which took 20 s a pair beside a
+ * loft's rim (fuzz hunt hang-verbs-frame); the parting is tried next either way.
+ * @internal
+ */
+export function pilesUpInside(stretches: readonly CurveOverlap[], roots: readonly CurveCrossing[], previous: readonly CurveCrossing[]): boolean {
+    const inside = (r: CurveCrossing) => stretches.some((o) => r.tA > o.a[0] + PARAM_RESOLUTION && r.tA < o.a[1] - PARAM_RESOLUTION);
+    const now = roots.filter(inside).length;
+    return now >= PILED_UP_ROOTS && now > 2 * previous.filter(inside).length;
+}
+
+/**
  * A run of roots read as one touch at once spans at most this many
  * tolerances; a longer run, or a pair, is one touch only where the curves are seen to
  * part on both sides of it ({@link partsAround}).

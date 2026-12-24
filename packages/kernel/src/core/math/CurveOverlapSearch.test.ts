@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
 import type { CurveCrossing } from './CurveIntersection';
-import { findOverlaps, mergeContactRuns, projectOnto, togetherBeside } from './CurveOverlapSearch';
+import { findOverlaps, mergeContactRuns, pilesUpInside, projectOnto, togetherBeside } from './CurveOverlapSearch';
 
 /**
  * A curve along x that stands still at x = 1 for t in [0.556, 0.59], as a
@@ -108,5 +108,28 @@ describe('findOverlaps, parting', () => {
     it('reads the curves together beside a contact only outside a stretch already found', () => {
         expect(togetherBeside(bowed, line, 0, tol)).toBe(true);
         expect(togetherBeside(bowed, line, 0, tol, [{ a: [0, edge], b: [0, edge], points: [bowed.at(0), bowed.at(edge)] }])).toBe(false);
+    });
+});
+
+describe('pilesUpInside', () => {
+    // The first solve beside a contact on the loft's rim (fuzz hunt
+    // hang-verbs-frame): 7, 18, 75, 280 crossings at four resolutions, all
+    // but the two at the stretch's ends inside it.
+    const stretch = [{ a: [0, 0.08] as [number, number], b: [0.9, 1] as [number, number], points: [new Vector3(), new Vector3()] as [Vector3, Vector3] }];
+    const at = (tA: number): CurveCrossing => ({ point: new Vector3(tA, 0, 0), tA, tB: 0, tangent: false, gap: 0 });
+    const inside = (n: number) => Array.from({ length: n }, (_, k) => at(0.08 * (k + 1) / (n + 1)));
+
+    it('gives up where the crossings inside a shared stretch more than double', () => {
+        expect(pilesUpInside(stretch, [at(0), ...inside(16), at(0.08)], [at(0), ...inside(5), at(0.08)])).toBe(true);
+    });
+
+    it('keeps going below the count, or where they do not double', () => {
+        expect(pilesUpInside(stretch, inside(3), inside(1))).toBe(false);
+        expect(pilesUpInside(stretch, inside(16), inside(9))).toBe(false);
+    });
+
+    it('counts only the crossings inside, not at its ends or outside it', () => {
+        const ends = [at(0), at(0.08), ...Array.from({ length: 12 }, (_, k) => at(0.5 + k / 100))];
+        expect(pilesUpInside(stretch, ends, [])).toBe(false);
     });
 });

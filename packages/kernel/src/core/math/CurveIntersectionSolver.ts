@@ -59,7 +59,7 @@ import {
 import { PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis';
 import { DISTINCT_ROOT_PARAM, FIRST_FLATNESS_REL, NEWTON_FD_STEP, PARAM_STEP_STALL, ROUNDING_ZERO } from './tolerances/math';
 import { CENTRAL_DIFF_STEP } from './tolerances/shared';
-import { findOverlaps, mergeContactRuns, oneTouch, projectOnto, sameCrossings, togetherBeside, touchReach } from './CurveOverlapSearch';
+import { findOverlaps, mergeContactRuns, oneTouch, pilesUpInside, projectOnto, sameCrossings, togetherBeside, touchReach } from './CurveOverlapSearch';
 import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
@@ -1366,7 +1366,7 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
     const all = unionBox([boxA, boxB]);
     const extent = all.max.clone().sub(all.min).length();
     const contactReach = touchReach(tol, extent), together = (c: CurveCrossing, d: CurveCrossing) => oneTouch(A, B, c, d, tol, contactReach);
-    const settle = (overlaps: CurveOverlap[], contacts: ReadonlyArray<{ s: number; t: number }>, maxPairs = MAX_PAIRS): CurveIntersectionResult | null => {
+    const settle = (overlaps: CurveOverlap[], contacts: ReadonlyArray<{ s: number; t: number }>, maxPairs = MAX_PAIRS, giveUpAt?: CurveOverlap[]): CurveIntersectionResult | null => {
         let eps = Math.max(FIRST_FLATNESS_REL * extent, tol);
         let previous: CurveCrossing[] | null = null;
         for (let level = 0; level < MAX_LEVELS; level++) {
@@ -1374,6 +1374,7 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
             // A curve read off its chords that often has no crossings to settle at a finer resolution.
             if (roots === 'misses') return unsupported('unresolved-topology');
             if (!roots) break;
+            if (previous && giveUpAt && pilesUpInside(giveUpAt, roots, previous)) break;
             if (previous && sameCrossings(previous, roots, tol, together)) {
                 return { kind: 'ok', method: 'subdivision', crossings: roots, overlaps };
             }
@@ -1383,16 +1384,15 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         return null;
     };
     const first = findOverlaps(A, B, tol);
-    // Together beside a contact (outside every stretch already found), the curves may share a
-    // stretch from it to where they part: a smaller budget first, then the parting.
+    // Together beside a contact (outside every stretch already found), the curves may share a stretch from it to
+    // where they part: a smaller budget first, given up once its crossings pile up in that stretch, then the parting.
     const beside = first.contacts.some((c) => togetherBeside(A, B, c.s, tol, first.overlaps));
-    const found = settle(first.overlaps, first.contacts, beside ? BESIDE_PAIRS : MAX_PAIRS);
+    const parted = beside ? findOverlaps(A, B, tol, true) : null;
+    const found = settle(first.overlaps, first.contacts, beside ? BESIDE_PAIRS : MAX_PAIRS, parted?.overlaps);
     if (found) return found;
-    // Crossings that never settle may be a shared stretch read as many
-    // tangent crossings: once more, with the stretch found where it parts.
-    const parted = findOverlaps(A, B, tol, true);
-    if (parted.overlaps.length > first.overlaps.length) {
-        const again = settle(parted.overlaps, parted.contacts);
+    const { overlaps: shared, contacts: partings } = parted ?? findOverlaps(A, B, tol, true);
+    if (shared.length > first.overlaps.length) {
+        const again = settle(shared, partings);
         if (again) return again;
     }
     // No stretch found: the full budget the smaller one held back.
