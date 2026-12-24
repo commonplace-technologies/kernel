@@ -98,12 +98,11 @@ export function arcParam(arc: Arc, phi: number): number {
     const psi = rel - k * arc.delta;
     if (psi <= 0) return k;
     if (psi >= arc.delta) return k + 1;
-    let lo = 0, hi = 1;
-    for (let i = 0; i < 64; i++) {
-        const m = (lo + hi) / 2;
-        if (localAngle(arc, m) < psi) lo = m; else hi = m;
-    }
-    return k + (lo + hi) / 2;
+    // The rational quadratic of a circular arc of half angle h (middle weight cos h) runs through its angle with
+    // the tangent of the half angle: tan((ψ − h)/2) = (2s − 1)·tan(h/2), inverted here in closed form.
+    const h = arc.delta / 2;
+    const s = (1 + libm.tan((psi - h) / 2) / libm.tan(h / 2)) / 2;
+    return k + Math.min(1, Math.max(0, s));
 }
 
 /**
