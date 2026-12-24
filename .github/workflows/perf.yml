@@ -20,7 +20,14 @@
 # The same rounds also time a fixed reference commit
 # (scripts/perf/reference.json). A slowdown made of small steps never
 # crosses 1.3× in one day; against the reference it adds up, and the
-# nightly comments give the trend since that commit.
+# nightly comments give the trend since that commit. An edit more than
+# 1.15× slower than the reference (every run slower) two nights running
+# opens a `perf-regression` issue that lists the commits to bisect.
+#
+# A second nightly job times reading, importing, cutting and pushing the
+# NIST parts and the OpenCASCADE-written STEP files
+# (scripts/quality/measure.mjs) on main and on main 24 hours earlier, two
+# rounds each, taken in turn, and adds its table to the same issue.
 #
 # Runners: GitHub-hosted, as every job of this repository.
 name: Edit speed
@@ -123,7 +130,7 @@ jobs:
           REFERENCE_SHA: ${{ steps.reference.outputs.sha }}
         run: |
           list() { ls "$OUT_DIR"/$1-*.json 2>/dev/null | paste -sd, -; }
-          compare() { if [ -n "$(list "$1")" ] && [ -n "$(list after)" ]; then node scripts/perf/compare-edits.mjs --before "$(list "$1")" --after "$(list after)"; else echo "No complete runs to compare: see the logs in the run's artifact."; fi; }
+          compare() { local side=$1; shift; if [ -n "$(list "$side")" ] && [ -n "$(list after)" ]; then node scripts/perf/compare-edits.mjs --before "$(list "$side")" --after "$(list after)" "$@"; else echo "No complete runs to compare: see the logs in the run's artifact."; fi; }
           {
             echo "## Edit speed: ${GITHUB_SHA:0:7} against ${BEFORE_SHA:0:7}"
             echo
@@ -132,7 +139,9 @@ jobs:
             echo
             echo "### Since the reference, ${REFERENCE_SHA:0:7} ($(node -p "require('./scripts/perf/reference.json').date"))"
             echo
-            compare reference
+            compare reference --slower 1.15 --flagged-out "$OUT_DIR/reference-flagged.json"
+            echo
+            echo "<!-- perf-nightly reference-flagged: $(cat "$OUT_DIR/reference-flagged.json" 2>/dev/null || echo '[]') after: $GITHUB_SHA -->"
           } > "$OUT_DIR/report.md"
           cat "$OUT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
 
@@ -155,9 +164,108 @@ jobs:
           gh label create perf-nightly --repo "$GITHUB_REPOSITORY" --color C5DEF5 \
             --description "The nightly edit-speed log (one comment per run)" 2>/dev/null || true
           issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label perf-nightly --state open --json number --jq '.[0].number // empty')
+          # Last night's edits flagged against the reference, from the issue's newest marker.
+          last=""
           if [ -n "$issue" ]; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/issues/comments?sort=created&direction=desc&per_page=50" \
+              --jq "[.[] | select(.issue_url | endswith(\"/issues/$issue\")) | .body | select(contains(\"perf-nightly reference-flagged\"))][0] // \"\"")
             gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
           else
             gh issue create --repo "$GITHUB_REPOSITORY" --label perf-nightly \
               --title "Nightly edit speed log" --body "$body"
+          fi
+          # Two nights running: open (or add to) a perf-regression issue.
+          previous=$(printf '%s' "$last" | sed -n 's/.*perf-nightly reference-flagged: \(\[.*\]\) after: \([0-9a-f]*\).*/\1/p')
+          both=$(node -e 'const [a, b] = process.argv.slice(1).map((s) => { try { return JSON.parse(s); } catch { return []; } }); console.log(a.filter((k) => b.includes(k)).join("\n"))' \
+            "${previous:-[]}" "$(cat "$OUT_DIR/reference-flagged.json" 2>/dev/null || echo '[]')")
+          if [ -n "$both" ]; then
+            # The first night's slowdown landed in the 24 hours before it: list both nights' merges.
+            commits=$(git log --first-parent --oneline --no-decorate --since='50 hours ago' "$GITHUB_SHA" | head -80)
+            text="More than 1.15× slower than the reference commit, in every run, two nights running:"$'\n\n'"$(printf '%s\n' "$both" | sed 's/^/- /')"$'\n\n'"Commits in the two nights, to bisect:"$'\n\n```\n'"$commits"$'\n```\n\n'"Run: $RUN_URL"
+            gh label create perf-regression --repo "$GITHUB_REPOSITORY" --color D93F0B \
+              --description "An edit got slower two nights running (nightly edit speed)" 2>/dev/null || true
+            open=$(gh issue list --repo "$GITHUB_REPOSITORY" --label perf-regression --state open --json number --jq '.[0].number // empty')
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "$text"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --label perf-regression --label performance \
+                --title "Nightly edit speed: slower than the reference two nights running" --body "$text"
+            fi
+          fi
+
+  import:
+    # Read, import, cut and push on fixed external models, before and after.
+    needs: nightly
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check out the commit to compare with
+        id: before
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: |
+          before="${BEFORE:-$(git rev-list -1 --before='24 hours ago' HEAD)}"
+          echo "sha=$before" >> "$GITHUB_OUTPUT"
+          git worktree add "$RUNNER_TEMP/before" "$before"
+          (cd "$RUNNER_TEMP/before" && npm ci --no-audit --no-fund)
+      - name: Fetch NIST's test parts
+        run: node scripts/corpus/fetch.mjs nist
+      - name: Measure both, in turn
+        env:
+          BEFORE_DIR: ${{ runner.temp }}/before
+          OUT_DIR: ${{ runner.temp }}/measures
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          mkdir -p "$OUT_DIR"
+          measure() { (cd "$1" && node scripts/quality/measure.mjs --out "$OUT_DIR/$2.json" > "$OUT_DIR/$2.log" 2>&1) || echo "::warning::quality measure failed on $2 (see its log in the artifact)"; }
+          measure "$BEFORE_DIR" before-1; measure . after-1
+          measure . after-2; measure "$BEFORE_DIR" before-2
+      - name: Compare
+        env:
+          OUT_DIR: ${{ runner.temp }}/measures
+          BEFORE_SHA: ${{ steps.before.outputs.sha }}
+        run: |
+          list() { ls "$OUT_DIR"/$1-*.json 2>/dev/null | paste -sd, -; }
+          {
+            echo "## Import, cut and push on external models: ${GITHUB_SHA:0:7} against ${BEFORE_SHA:0:7}"
+            echo
+            if [ -n "$(list before)" ] && [ -n "$(list after)" ]; then
+              node scripts/perf/compare-measures.mjs --before "$(list before)" --after "$(list after)"
+            else
+              echo "No complete runs to compare: see the logs in the run's artifact."
+            fi
+          } > "$OUT_DIR/report.md"
+          cat "$OUT_DIR/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the runs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: import-speed
+          path: ${{ runner.temp }}/measures
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Log the report on the perf-nightly issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUT_DIR: ${{ runner.temp }}/measures
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="$(cat "$OUT_DIR/report.md")"$'\n\n'"Run: $RUN_URL"
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label perf-nightly --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label perf-nightly --title "Nightly edit speed log" --body "$body"
           fi
