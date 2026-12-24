@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../commands/MeshPostconditionGate';
 import { Vector3 } from '../math/linear';
+import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { exactBoolean } from '../bsp/ExactBoolean';
 import { loadExactCarve } from '../bsp/TrimmedRailDrill';
 import { addCuboidShell, addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
@@ -17,6 +18,7 @@ import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadKernel } from '../kernelLoad';
 import { pushFaceVerb } from '../verbs/offsetVerb';
+import { rodPushedPastAxis } from './PushPastAxis';
 import { activeMesh } from '../verbs/VerbCore';
 
 const R = 0.5;
@@ -81,6 +83,21 @@ describe('a round rod\'s wall pushed in past its axis', () => {
             expect(r.error?.message).toMatch(/^At that distance the round wall would reach its axis, and no rod would be left: the push must be under 0?\.?\d+/);
             expect(JSON.stringify(mesh.toJSON())).toBe(before);
         }
+    }, 120_000);
+
+    it.each([
+        ['a pin standing on a block', pinOnBlock, R],
+        ['a boss of three quarters of a turn', threeQuarterBoss, 1],
+    ] as const)('%s: pushed exactly to the farthest push (the radius less twice the approximation tolerance), it builds', async (_, make, radius) => {
+        const ctx = verbContext(make());
+        const wall = roundWall(activeMesh(ctx));
+        // The limit the refusal reads (the wall's own radius, to its last bit).
+        const limit = rodPushedPastAxis(activeMesh(ctx), wall, -2 * radius)!.limit;
+        expect(Math.abs(limit / (radius * (1 - 2 * APPROXIMATION_REL)) - 1)).toBeLessThan(1e-12);
+        expect(rodPushedPastAxis(activeMesh(ctx), wall, -limit)).toBeNull();
+        const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: -limit });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(activeMesh(ctx), '+1', { expectClosed: true })).toEqual([]);
     }, 120_000);
 
     it('short of its axis, the boss is still carved to the smaller radius', async () => {
