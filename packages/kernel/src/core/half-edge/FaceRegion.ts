@@ -39,7 +39,7 @@
  *
  * @module
  */
-import { arcLeavesPlane } from './FlatFace';
+import { arcLeavesPlane, outlineIsFlat } from './FlatFace';
 import { tallyEngine } from '../arrangement/EngineTally';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
@@ -959,19 +959,6 @@ function orientationHost(mesh: HalfEdgeMesh, face: Face): Face | null {
     if (hasRails(s) || s.kind === 'trimmed-rail') return railHostOf(face);
     if (s.kind === 'host-patch') return railHostOf(mesh.faces.get(s.hostFaceId));
     return null;
-}
-
-/** Whether a loop, as drawn, lies in one plane (the scale-relative planarity band). */
-function outlineIsFlat(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
-    const pts = densifiedLoop(mesh, loop);
-    if (pts.length < 3) return true;
-    const n = vectorArea2(pts);
-    if (!(n.lengthSq() > 0)) return true;
-    n.normalize();
-    const o = pts[0];
-    const band = planarityBand(scaleFor(pts), getPlanarityRel());
-    for (const p of pts) if (Math.abs(p.clone().sub(o).dot(n)) > band) return false;
-    return true;
 }
 
 /** A wire already met by a trace (its twin is on a cycle). */
