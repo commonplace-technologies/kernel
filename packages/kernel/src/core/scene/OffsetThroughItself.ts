@@ -21,7 +21,7 @@
 import type { Box3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
-import { facesThePushSwept, putSolidsBack } from '../half-edge/PushJoinsSolids';
+import { facesThePushSwept, putSolidsBack, sheetFacesThePushSwept } from '../half-edge/PushJoinsSolids';
 import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
@@ -65,8 +65,9 @@ export function pushThroughItself(
     apply: (sheet: HalfEdgeMesh, input: FaceOffsetInput, env: OffsetNoticeEnv) => FaceOffsetApplied,
 ): ThroughItself {
     const meet = facesMeetImplOrNull();
-    const swept = meet && facesThePushSwept(mesh, topId, startBox);
-    if (!meet || !swept) return { kind: 'clear' };
+    if (!meet) return { kind: 'clear' };
+    const swept = facesThePushSwept(mesh, topId, startBox);
+    if (!swept) return sheetThroughItself(mesh, input, topId, startBox, meet);
     const met = new Map<string, number>();
     const crossings = meet.checkFacesMeet(mesh, { faces: swept, met });
     if (crossings.length === 0) return { kind: 'clear' };
@@ -114,6 +115,38 @@ export function pushThroughItself(
     }
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
     return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
+}
+
+/**
+ * A push on an open sheet whose new walls run through the sheet's own
+ * faces (an open box's end pushed in past its floor, tool soak seed 29,
+ * 2026-12-24): the sheet has no inside for a Boolean to cut the slab from,
+ * and the commit's imprint would close the part past the crossing into a
+ * shell of its own, wound inside out. Refused, the mesh as it was, with
+ * the code of a push that runs into another face (`reaches-far-wall`); a
+ * sheet that already ran through itself there is pushed as it was. A
+ * closed solid pushed the same way is cut by the slab (above).
+ */
+function sheetThroughItself(
+    mesh: HalfEdgeMesh,
+    input: FaceOffsetInput,
+    topId: string,
+    startBox: Box3,
+    meet: NonNullable<ReturnType<typeof facesMeetImplOrNull>>,
+): ThroughItself {
+    const swept = sheetFacesThePushSwept(mesh, topId, startBox);
+    if (!swept || meet.checkFacesMeet(mesh, { faces: swept }).length === 0) return { kind: 'clear' };
+    const after = snapshotForRestore(mesh);
+    restoreStart(mesh, input.startState);
+    const before = new Set([...swept].filter((id) => mesh.faces.has(id)));
+    if (meet.checkFacesMeet(mesh, { faces: before }).length > 0) {
+        restoreStart(mesh, after);
+        return { kind: 'clear' };
+    }
+    return {
+        kind: 'refused', code: 'reaches-far-wall', message: sentences(say('reaches-far-wall#open-surface')),
+        detail: /* internal */ '(the push runs through a face of its own open sheet)',
+    };
 }
 
 /**

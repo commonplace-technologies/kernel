@@ -80,19 +80,35 @@ function shellBox(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): Box3 {
  * sheet joined at an edge is not part of it), and only it is walked.
  */
 function closedShellFaces(mesh: HalfEdgeMesh, faceId: string): Set<string> | null {
+    const shell = shellFaces(mesh, faceId, true);
+    return shell?.closed ? shell.faces : null;
+}
+
+/**
+ * The faces of the shell holding `faceId`, read face to face across twin
+ * pairs, and whether it is closed; `null` when the mesh has no such face.
+ * `closedOnly` stops the walk at the first edge with no face across (the
+ * faces then are not the whole shell).
+ */
+function shellFaces(mesh: HalfEdgeMesh, faceId: string, closedOnly = false): { faces: Set<string>; closed: boolean } | null {
     const first = mesh.faces.get(faceId);
     if (!first) return null;
     const faces = new Set<string>([faceId]);
     const stack = [first];
+    let closed = true;
     while (stack.length > 0) {
         const f = stack.pop()!;
         for (const h of mesh.getFaceHalfEdges(f, 'all')) {
             const across = h.twin?.face;
-            if (!across || !mesh.faces.has(across.id)) return null;
+            if (!across || !mesh.faces.has(across.id)) {
+                if (closedOnly) return { faces, closed: false };
+                closed = false;
+                continue;
+            }
             if (!faces.has(across.id)) { faces.add(across.id); stack.push(across); }
         }
     }
-    return faces;
+    return { faces, closed };
 }
 
 /**
@@ -258,7 +274,21 @@ export function putSolidsBack(
  */
 export function facesThePushSwept(mesh: HalfEdgeMesh, faceId: string, startBox: Box3): Set<string> | null {
     const own = closedShellFaces(mesh, faceId);
-    if (!own) return null;
+    return own && facesOfShellInBox(mesh, own, faceId, startBox);
+}
+
+/**
+ * The faces of the open sheet holding `faceId` that meet what its push
+ * swept, as {@link facesThePushSwept} reads them for a closed shell.
+ * `null` when the shell holding the face is closed.
+ * @internal
+ */
+export function sheetFacesThePushSwept(mesh: HalfEdgeMesh, faceId: string, startBox: Box3): Set<string> | null {
+    const own = shellFaces(mesh, faceId);
+    return own && !own.closed ? facesOfShellInBox(mesh, own.faces, faceId, startBox) : null;
+}
+
+function facesOfShellInBox(mesh: HalfEdgeMesh, own: ReadonlySet<string>, faceId: string, startBox: Box3): Set<string> {
     const box = shellBox(mesh, new Set([faceId])).union(startBox);
     box.expandByScalar(activeWeldTolerance() * Math.max(1, box.getSize(new Vector3()).length()));
     return new Set(facesMeetingBox(mesh, box).filter((f) => own.has(f.id)).map((f) => f.id));

@@ -38,6 +38,11 @@ export const WALLS_EN = {
     'bump-unsupported#piece-circle-runs': { message: 'This piece of a circle runs along the foot of a raised or recessed circle, so it cannot be raised or recessed.' },
     'bump-unsupported#piece-circle-measured': { message: 'This piece of a circle could not be measured on its wall.' },
     'reaches-far-wall#push-runs-into': { message: 'That push runs into another face.', detail: 'Try a smaller distance.' },
+    // A push on an open surface whose walls would pass through the same surface (OffsetThroughItself).
+    'reaches-far-wall#open-surface': {
+        message: 'Pushing this face of an open surface would run its walls through the same surface, which is not supported.',
+        detail: 'Close the surface into a solid, and the push cuts through it.',
+    },
     'bump-unsupported#raised-recessed-piece': { message: 'A raised or recessed piece of a circle cannot be cut through the wall.', detail: 'Try a smaller distance.' },
     'bump-unsupported#face-offset-way': { message: 'That face cannot be offset this way: a tapered push of a piece of a circle on a curved wall is not supported.' },
     'crosses-edge#circle-touches-edge': { message: 'The circle touches an edge on the wall.' },
