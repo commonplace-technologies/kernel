@@ -56,11 +56,8 @@ export function giveFaceIds(mesh: HalfEdgeMesh, renames: ReadonlyMap<Face, strin
         }
     }
     if (done.size === 0) return done;
-    const order = [...mesh.faces.values()];
     for (const [face] of done) mesh.spatialIndex.remove(face.id);
-    for (const [face] of done) face.id = renames.get(face)!;
-    mesh.faces.clear();
-    for (const f of order) mesh.faces.set(f.id, f);
+    renameInOrder(mesh.faces, done, (face) => renames.get(face)!);
     for (const [face] of done) mesh.reindexFace(face);
     return done;
 }
@@ -82,11 +79,26 @@ export function giveHalfEdgeIds(mesh: HalfEdgeMesh, renames: ReadonlyMap<HalfEdg
         done.set(h, id);
     }
     if (done.size === 0) return 0;
-    const order = [...mesh.halfEdges.values()];
     for (const [h] of done) mesh.spatialIndex.remove(h.id);
-    for (const [h, id] of done) h.id = id;
-    mesh.halfEdges.clear();
-    for (const h of order) mesh.halfEdges.set(h.id, h);
+    renameInOrder(mesh.halfEdges, done, (h) => done.get(h)!);
     for (const [h] of done) mesh.reindexEdgePair(h);
     return done.size;
+}
+
+/**
+ * Give each entity in `renamed` (all in `map`) the id `idOf` names,
+ * keeping the map's order. A `Map` keeps the order keys were entered in,
+ * so the entries from the first entity renamed on are taken out and
+ * entered again in the order they stood: the entries before it are not
+ * touched, and the map is never cleared. A clear would tell every reader
+ * of the mesh's change journal to read everything (`JournalMap.clear`), so
+ * that undo, redo and a preview's restore would each reload the whole
+ * model; entries taken out and entered again are journaled one by one.
+ */
+function renameInOrder<E extends { id: string }>(map: Map<string, E>, renamed: ReadonlyMap<E, unknown>, idOf: (e: E) => string): void {
+    const tail: E[] = [];
+    for (const e of map.values()) if (tail.length > 0 || renamed.has(e)) tail.push(e);
+    for (const e of tail) map.delete(e.id);
+    for (const [e] of renamed) e.id = idOf(e);
+    for (const e of tail) map.set(e.id, e);
 }
