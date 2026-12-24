@@ -30,39 +30,25 @@
 
 import { Vector3 } from '../../math/linear';
 import { meshGLToHalfEdge, OpenBoundaryRejection, orientSoupPositive } from '../../half-edge/MeshGLConverter';
-import { HalfEdgeMesh, type Face, type Vertex } from '../../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Vertex } from '../../half-edge/HalfEdgeMesh';
 import { storeFoldSteps } from './storeFoldSteps';
 import { validateMesh } from '../../half-edge/MeshValidator';
-import { attemptShell, emptyFacePairs, withoutFaces } from './emptyFacePairs';
-import { splitPinchedCorners } from '../../half-edge/BrepPinchedCorner';
-import { buildBrepShell, isBrepShellRefusal, type BrepEdgeUse, type BrepShellSpec } from '../../half-edge/BrepShellBuilder';
-import { normalizeArcBasis, type ArcCurve } from '../../half-edge/EdgeCurve';
-import { reverseParamTrim, transposeParamTrim } from '../../half-edge/ParametricTrim';
-import type { FaceSurface, NurbsSurfaceBicubicFaceSurface, NurbsSurfaceFaceSurface } from '../../half-edge/FaceSurface';
-import type { RecognizedSurface } from '../../half-edge/RecognizedSurface';
-import type { FaceSource } from '../../half-edge/FaceSource';
-import type { NurbsSurface, NurbsSurfaceBicubic } from '../../math/NurbsSurfaceMath';
-import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportShell, type ImportShellArc, type ImportShellBezierRail, type ImportSurfaceFace, type Vec3 } from './ImportIR';
-import { MAX_IMPORT_DEGREE, transposeNurbsSurface } from './importNurbs';
+import { buildBrepShell, isBrepShellRefusal } from '../../half-edge/BrepShellBuilder';
+import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { newellNormal, projectionAxes } from './oracle';
-import { IMPORT_WELD_REL, IO_LENGTH_FLOOR, RAIL_EDGE_ON_SURFACE } from '../../math/tolerances/io';
+import { IMPORT_WELD_REL, IO_LENGTH_FLOOR } from '../../math/tolerances/io';
 import { validateImportShells, withoutHollow } from './importShellMeasure';
-import { TOLERANCES } from '../../math/KernelTolerances';
-import { railPairScale } from '../../math/RailPairScale';
-import { projectToRailPair } from '../../math/RailPairEval';
-import { sampleHalfEdgeUniform } from '../../half-edge/EdgeTessellation';
 import { joinSourcePoints } from './weld';
-import { shellEdgeTolerances, withEdgeTolerances } from './shellEdgeTolerance';
-import { kernelTrim } from './kernelTrim';
 import { twiceStatedFaces } from './twiceStatedFaces';
 import { mendFoldedEdges, unfoldFlatPatches } from './foldedTriangles';
 import { triangulateRings } from './ringTriangulation';
-import { buildRevolvedShell, trialRevolvedShell, type RevolvedShellSpec } from '../../half-edge/RevolvedShell';
+import { buildRevolvedShell } from '../../half-edge/RevolvedShell';
 import { twinGridSurfaces } from '../../half-edge/GridSurfaceTwins';
 // Registers the face builders `HalfEdgeMesh`'s facade calls (`CurvedSurfaceBuildersCore.ts`).
 import '../../half-edge/CurvedSurfaceBuilders';
 import { hypot3 } from '../../math/hypot';
 import { facetTracker, fallbackLost, sampledFallback } from './sampledFallback';
+import { trialRevolution, trialShell, type TriedShell } from './trialShell';
 export { fallbackLost } from './sampledFallback';
 
 /** @internal */
@@ -116,6 +102,8 @@ export interface BuiltDefinition {
     revolvedShells?: number;
     /** Shells the kernel or the validator refused, built from their fallback faces instead. */
     facetedShells?: number;
+    /** Faces of shells the model checker refused, built from their fallback faces instead, the rest of the shell exact (`withoutNamedFaces`). */
+    facetedFaces?: number;
     /** Shells the oracle refused before the build, built from their fallback faces (`ImportDefinition.oracleFacetedShells`). */
     oracleFacetedShells?: number;
     /**
@@ -551,20 +539,29 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         const surfaces = input.surfaces ?? [];
         // Each shell tried on its own first; one that does not build joins the polygons as its fallback.
         const shells: TriedShell[] = [];
-        let facetedShells = 0;
+        let facetedShells = 0, facetedFaces = 0;
         let lostFaces = input.fallbackLostFaces ?? 0;
         let nothing = 0; // faces of shells that enclose nothing (`trialShell`)
         const fallback: ImportDefinition['faces'] = [];
         for (const h of input.shells ?? []) {
             const ok = !opts.allowOpen ? null : (h.revolution ? trialRevolution(h.revolution, scale) : null) ?? trialShell(h, scale);
             if (ok && 'nothing' in ok) nothing += ok.nothing;
-            else if (ok) shells.push(ok);
+            else if (ok) {
+                shells.push(ok);
+                const left = 'spec' in ok ? ok.left : undefined;
+                if (!left) continue;
+                const laid = sampledFallback(h).filter((f) => f.shellFace !== undefined && left.has(f.shellFace));
+                for (const f of laid) fallback.push(f);
+                const built = new Set(laid.map((f) => f.shellFace)).size;
+                facetedFaces += built;
+                lostFaces += left.size - built;
+            }
             else { facetedShells++; lostFaces += fallbackLost(h); for (const f of sampledFallback(h)) fallback.push(f); }
         }
         const def: ImportDefinition = fallback.length ? { ...input, faces: [...input.faces, ...fallback] } : input;
         const weldTol = Math.max((opts.sourceTolerance ?? 0) * scale, IMPORT_WELD_REL * diagonal(def) * scale, IO_LENGTH_FLOOR);
         const shellFaces = (input.shells ?? []).reduce((n, h) => n + h.faces.length, 0);
-        const base = { id: def.id, name: def.name ?? def.id, sourceFaces: input.faces.length + surfaces.length + shellFaces, validatorErrors: [] as string[], ...(lostFaces ? { lostFaces } : {}), ...(input.oracleFacetedShells ? { oracleFacetedShells: input.oracleFacetedShells } : {}) };
+        const base = { id: def.id, name: def.name ?? def.id, sourceFaces: input.faces.length + surfaces.length + shellFaces, validatorErrors: [] as string[], ...(lostFaces ? { lostFaces } : {}), ...(facetedFaces ? { facetedFaces } : {}), ...(input.oracleFacetedShells ? { oracleFacetedShells: input.oracleFacetedShells } : {}) };
         if (def.faces.length === 0 && surfaces.length === 0 && shells.length === 0) return { ...base, status: 'refused', reason: nothing ? 'encloses-nothing' : 'empty' };
         if (surfaces.length && !opts.allowOpen) {
             return { ...base, status: 'refused', reason: 'open-shell', detail: /* internal */ `${surfaces.length} NURBS faces stand free` };
@@ -607,156 +604,6 @@ function diagonal(d: ImportDefinition): number {
         lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]);
     }
     return Number.isFinite(lo[0]) ? hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
-}
-
-/** A shell's kernel spec, in meters; turned over when `flip`. */
-function shellSpec(h: ImportShell, scale: number, flip: boolean, useRails: (f: ImportShell['faces'][number]) => boolean = () => false): BrepShellSpec {
-    const v = (p: Vec3) => new Vector3(p[0] * scale, p[1] * scale, p[2] * scale);
-    const circle = (a: ImportShellArc): ArcCurve => normalizeArcBasis({
-        type: 'arc', center: v(a.center), radius: a.radius * scale, normal: new Vector3(...a.normal), refAxis: new Vector3(...a.refAxis),
-        startAngle: a.startAngle, sweepAngle: a.sweepAngle,
-    });
-    // ADR-134 D5: the cylinder or cone the source names, in meters; and where the surface came from, its gap in meters.
-    const recognized = ({ analytic: a, source: s }: ImportShell['faces'][number]): { recognized?: RecognizedSurface; source?: FaceSource } => ({ ...(a ? { recognized: {
-        type: a.type, origin: v(a.origin), axis: new Vector3(...a.axis), x: new Vector3(...a.x), radius: a.radius * scale, semiAngle: a.semiAngle,
-    } } : {}), ...(s ? { source: s.gap === undefined ? { kind: s.kind } : { kind: s.kind, gap: s.gap * scale } } : {}) });
-    return {
-        vertices: h.vertices.map(v),
-        edges: h.edges.map((e) => ({
-            from: e.from, to: e.to,
-            // A cubic, or a piece along a surface of degree above 3 at that degree (ADR-127).
-            ...(e.bezier ? { curve: e.bezier.controls.length === 4 ? {
-                type: 'rational-bezier-cubic' as const,
-                controls: e.bezier.controls.map(v) as [Vector3, Vector3, Vector3, Vector3],
-                weights: [...e.bezier.weights] as [number, number, number, number],
-            } : {
-                type: 'rational-bezier-general' as const,
-                controls: e.bezier.controls.map(v),
-                weights: [...e.bezier.weights],
-            } } : {}),
-            // An ellipse exactly (ADR-131 S5): its semi-axes as vectors, in meters.
-            ...(e.arc?.minor !== undefined ? { curve: {
-                type: 'ellipse' as const, center: v(e.arc.center),
-                axisU: new Vector3(...e.arc.refAxis).multiplyScalar(e.arc.radius * scale),
-                axisV: new Vector3(...e.arc.normal).cross(new Vector3(...e.arc.refAxis)).multiplyScalar(e.arc.minor * scale),
-                startAngle: e.arc.startAngle, sweepAngle: e.arc.sweepAngle,
-            } } : e.arc ? { curve: normalizeArcBasis({
-                type: 'arc' as const, center: v(e.arc.center), radius: e.arc.radius * scale,
-                normal: new Vector3(...e.arc.normal), refAxis: new Vector3(...e.arc.refAxis),
-                startAngle: e.arc.startAngle, sweepAngle: e.arc.sweepAngle,
-            }) } : {}),
-        })),
-        faces: h.faces.map((f) => {
-            // ADR-134 D1: the cut ruled face between its rails (a cut paper face between Bézier rails), its loops its edges (turned over: the rails exchanged).
-            if (f.rails && useRails(f)) {
-                const [a, b]: (ImportShellArc | ImportShellBezierRail)[] = flip ? [f.rails.b, f.rails.a] : [f.rails.a, f.rails.b];
-                const rail = (r: ImportShellArc | ImportShellBezierRail) => ('bezier' in r ? { type: 'bezier-cubic' as const, controls: r.bezier.map(v) as [Vector3, Vector3, Vector3, Vector3] } : circle(r));
-                const loops = f.loops.map((l) => {
-                    const uses = l.map((x): BrepEdgeUse => (x >= 0 ? { edge: x, reversed: false } : { edge: -x - 1, reversed: true }));
-                    return flip ? [...uses].reverse().map((u) => ({ edge: u.edge, reversed: !u.reversed })) : uses;
-                });
-                const t = 'tangent' in f.rails ? f.rails.tangent : undefined; // its front read off its loops, either way
-                if (t) return { surface: { kind: 'tangent-developable' as const, directrix: { type: 'bezier-cubic' as const, controls: t.directrix.map(v) as [Vector3, Vector3, Vector3, Vector3] }, rulingRange: [t.sRange[0], t.sRange[1]] as const }, loops, ...recognized(f) };
-                return { surface: { kind: 'trimmed-rail' as const, rails: { railA: rail(a), railB: rail(b) }, sourceKind: 'bezier' in a ? 'developable-bezier' as const : 'ruled' as const }, loops, ...recognized(f) };
-            }
-            const n = f.surface ? kernelNurbs(flip ? transposeNurbsSurface(f.surface.nurbs) : f.surface.nurbs, scale) : null;
-            // Above 3 × 3 the surface is held at its own degrees, only ever under a trimmed patch (ADR-127).
-            const nurbs: NurbsSurfaceBicubicFaceSurface | NurbsSurfaceFaceSurface | null = !n ? null
-                : n.degreeU === 3 && n.degreeV === 3 ? { kind: 'nurbs-surface-bicubic', surface: n as NurbsSurfaceBicubic }
-                    : { kind: 'nurbs-surface', surface: n };
-            // A trimmed NURBS face ("Sew and trim", part 2): the region of its
-            // surface its loops bound, each use carrying its trim curve.
-            const surface: FaceSurface = !nurbs ? { kind: 'planar' }
-                : f.trims || nurbs.kind === 'nurbs-surface' ? { kind: 'trimmed-patch', patch: nurbs, reversed: false }
-                    : nurbs;
-            // Turned over: each loop the other way round (its uses reversed, in reverse order), each trim with it, `u` and `v` exchanged.
-            const loops = f.loops.map((l, li) => {
-                const trims = f.trims?.[li];
-                const uses = l.map((x, k): BrepEdgeUse => ({
-                    ...(x >= 0 ? { edge: x, reversed: false } : { edge: -x - 1, reversed: true }),
-                    ...(trims ? { paramTrim: kernelTrim(trims[k], scale, f.surface?.nurbs) } : {}),
-                }));
-                return flip ? [...uses].reverse().map((u) => ({
-                    edge: u.edge, reversed: !u.reversed,
-                    ...(u.paramTrim ? { paramTrim: transposeParamTrim(reverseParamTrim(u.paramTrim)) } : {}),
-                })) : uses;
-            });
-            return { surface, loops, ...(f.ruled ? { ruled: true } : {}), ...(f.tip ? { tip: true } : {}), ...recognized(f) };
-        }),
-    };
-}
-
-function kernelNurbs(n: ImportSurfaceFace['nurbs'], scale: number): NurbsSurface {
-    return {
-        degreeU: n.degreeU, degreeV: n.degreeV, uCount: n.countU, vCount: n.countV,
-        controls: n.controls.map((c) => new Vector3(c[0] * scale, c[1] * scale, c[2] * scale)),
-        weights: [...n.weights], knotsU: [...n.knotsU], knotsV: [...n.knotsV],
-    };
-}
-
-/**
- * Build a shell on its own and validate it: closed and outward when it
- * closes (turned over when it came in inside out), open otherwise. The
- * spec that builds, `nothing` for a shell whose faces all lie on each
- * other in pairs (`emptyFacePairs`), or null.
- */
-function trialShell(h: ImportShell, scale: number): { spec: BrepShellSpec; nurbs: number; split?: number; emptyFaces?: number } | { nothing: number } | null {
-    const held = (f: ImportShell['faces'][number]) => !f.surface // bicubic, or (ADR-127) above 3 in a direction and trimmed
-        || (f.surface.nurbs.degreeU === 3 && f.surface.nurbs.degreeV === 3)
-        || (!!f.trims && f.surface.nurbs.degreeU <= MAX_IMPORT_DEGREE && f.surface.nurbs.degreeV <= MAX_IMPORT_DEGREE && (f.surface.nurbs.degreeU > 3 || f.surface.nurbs.degreeV > 3));
-    if (!h.faces.every(held)) return null;
-    // ADR-134 D1: with the cylinder and cone faces on their rails first, then (when that does not build) as trimmed patches.
-    // A face beside a tolerant edge stays a trimmed patch (rule 35: no tolerant edge borders a cut ruled face).
-    const tols = h.faces.some((f) => f.rails) ? shellEdgeTolerances(h) : [];
-    const exact = (f: ImportShell['faces'][number]) => f.loops.every((l) => l.every((x) => tols[x >= 0 ? x : -x - 1] === undefined));
-    const loose = new Set<ImportShell['faces'][number]>(); // on their rails only to their edges' sag: a cut's new corner would stand off them
-    const tries = [(f: ImportShell['faces'][number]) => exact(f) && !loose.has(f), () => false];
-    for (let t = h.faces.some((f) => f.rails && exact(f)) ? 0 : 1; t < tries.length; t++) {
-        const useRails = tries[t];
-        for (const flip of [false, true]) {
-            // ADR-126 H0/H3; a corner that faces meet at in more than one fan parted, a corner each (`splitPinchedCorners`).
-            const parted = splitPinchedCorners(withEdgeTolerances(shellSpec(h, scale, flip, useRails), h, scale, flip));
-            let spec = parted.spec;
-            // Rule 24 on: a face left `planar` off flat (a cone tip whose surface could not be read, NIST STC 07 e3) is refused, so the shell falls back to its facets.
-            let a = attemptShell(spec);
-            // Two faces lying on each other that bound only each other (`emptyFacePairs`) are left out, and the rest built again;
-            // a shell of nothing else (ABC 00062345's Keel: two faces, a sliver 3e-5 mm wide) has no solid to build.
-            const empty = typeof a === 'object' && a.errors.length ? emptyFacePairs(spec, a.r.faces.map((f) => f.id), a.errors) : null;
-            if (empty?.size === spec.faces.length) return { nothing: empty.size };
-            if (empty?.size) a = attemptShell(spec = withoutFaces(spec, empty));
-            if (a === 'refused') break;
-            if (a === 'inside-out') continue;
-            if (a.errors.length) break; // rule 10: the sign just above
-            const kept = h.faces.filter((_, i) => !empty?.has(i)), { mesh, r } = a;
-            const off = kept.filter((f, i) => f.rails && useRails(f) && !edgesOnRails(mesh, r.faces[i]));
-            if (off.length) { for (const f of off) loose.add(f); tries.splice(t + 1, 0, useRails); break; }
-            const nurbs = kept.filter((f) => f.surface && !(f.rails && useRails(f))).length;
-            return { spec, nurbs, ...(parted.split ? { split: parted.split } : {}), ...(empty?.size ? { emptyFaces: empty.size } : {}) };
-        }
-    }
-    return null;
-}
-
-/** Every edge of a cut ruled face lies on its rails as its corners must (rule 21), not only within a chord's sag,
- *  and the face across it holds the edge as closely (its trim's tube: a cut's corner on the edge is found on that face too). */
-function edgesOnRails(mesh: HalfEdgeMesh, face: Face): boolean {
-    if (face.surface.kind !== 'trimmed-rail') return true;
-    const rails = face.surface.rails, tol = RAIL_EDGE_ON_SURFACE * TOLERANCES.railSurfaceIncidenceRel * railPairScale(rails);
-    return mesh.getFaceHalfEdges(face).every((h) => (h.twin?.paramTrim?.tolerance ?? 0) <= tol && sampleHalfEdgeUniform(h, 9, mesh).every((p) => projectToRailPair(rails, p).dist <= tol));
-}
-
-/** A shell that built on its own: from its faces, or as a revolved solid. */
-type TriedShell = { spec: BrepShellSpec; nurbs: number; split?: number; emptyFaces?: number } | { revolved: RevolvedShellSpec; reverse: boolean; nurbs: 0 };
-
-/** A whole sphere or torus (ADR-131 D4) in meters, tried as the kernel's revolved solid. */
-function trialRevolution(r: NonNullable<ImportShell['revolution']>, scale: number): TriedShell | null {
-    const revolved: RevolvedShellSpec = {
-        center: new Vector3(r.center[0] * scale, r.center[1] * scale, r.center[2] * scale),
-        axis: new Vector3(...r.axis).normalize(), refAxis: new Vector3(...r.refAxis).normalize(),
-        ring: r.ring * scale, radius: r.radius * scale,
-    };
-    const ok = trialRevolvedShell(revolved);
-    return ok ? { revolved, reverse: ok.reverse, nurbs: 0 } : null;
 }
 
 /** Add a definition's shells to what its polygons and surfaces built. */

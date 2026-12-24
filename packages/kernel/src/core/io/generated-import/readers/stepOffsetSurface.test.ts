@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ImportNurbsSurface, Vec3 } from '../ImportIR';
 import { nurbsSurfacePoint } from '../importNurbs';
-import { netSize, offsetNurbs } from './stepOffsetSurface';
+import { netSize, nurbsUnitNormal, offsetNurbs } from './stepOffsetSurface';
 import { STEP_OFFSET_FIT_REL } from '../../../math/tolerances/io';
 
 const R = 5, H = 10, d = 0.5;
@@ -52,6 +52,29 @@ describe('offsetNurbs', () => {
             expect(error).toBeLessThanOrEqual(tol);
             // Along the rulings the offset is a line: one cubic piece.
             expect(surface.countV).toBe(4);
+        }
+    });
+
+    it('fits the offset of a patch closing to a pole whose controls agree only to the last digit (ABC 0007 00072172)', () => {
+        // An eighth of a sphere: a quarter circle in v, from the equator to the pole, turned a quarter round z in u.
+        const r = 0.01, c: Vec3 = [0.1, -0.2, 0.3], w = [1, Math.SQRT1_2, 1];
+        const arc = [[1, 0], [1, 1], [0, 1]], controls: Vec3[] = [], weights: number[] = [];
+        for (const [i, [x, y]] of arc.entries()) for (const [j, [rho, z]] of arc.entries()) {
+            const jitter = j === 2 ? (i - 1) * 2 ** -55 : 0;
+            controls.push([c[0] + r * rho * x + jitter, c[1] + r * rho * y - jitter, c[2] + r * z]);
+            weights.push(w[i] * w[j]);
+        }
+        const eighth: ImportNurbsSurface = { degreeU: 2, degreeV: 2, countU: 3, countV: 3, controls, weights, knotsU: [0, 0, 0, 1, 1, 1], knotsV: [0, 0, 0, 1, 1, 1] };
+        // The rows differ at the pole, by rounding alone.
+        expect(controls[2]).not.toEqual(controls[8]);
+        // The normal at the pole is the sphere's, whichever way round it is come to.
+        for (const u of [0, 0.3, 0.7, 1]) expect(nurbsUnitNormal(eighth, u, 1)[2]).toBeGreaterThan(1 - 1e-6);
+        const by = 0.0025, tol = 1e-6;
+        const { surface, error } = offsetNurbs(eighth, by, tol);
+        expect(error).toBeLessThanOrEqual(tol);
+        for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) {
+            const p = nurbsSurfacePoint(surface, i / 40, j / 40);
+            expect(Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - (r + by))).toBeLessThanOrEqual(2 * tol);
         }
     });
 });

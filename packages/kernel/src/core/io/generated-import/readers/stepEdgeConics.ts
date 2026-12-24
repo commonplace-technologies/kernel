@@ -18,8 +18,8 @@ import type { StepEntity } from '../../StepFile';
 import { StepUnsupported, vec, type Frame, type StepGeometry } from './stepGeometry';
 import { conicThroughVertices } from './stepConicFit';
 import { conicArc } from './stepSurface';
-import { ANGULAR_RESOLUTION } from '../../../math/tolerances/basis';
-import { hypot3 } from '../../../math/hypot';
+import { ANGULAR_RESOLUTION, UNIT_ZERO } from '../../../math/tolerances/basis';
+import { hypot2, hypot3 } from '../../../math/hypot';
 import { say, sentences } from '../../../messages/say';
 import * as libm from '../../../math/fdlibm';
 
@@ -28,6 +28,12 @@ const TWO_PI = 2 * Math.PI;
 const HYPERBOLA_PIECE = 1;
 /** The most pieces one run is cut into: any finite run (|u| < 711) needs fewer. */
 const HYPERBOLA_MAX_PIECES = 2048;
+
+/**
+ * How many times its vertices' own distance from the file's conic a refitted run may stray from it. An arc up to three
+ * quarters of a turn strays by little more than its ends do; one whose ends nearly meet, by its radius over their gap.
+ */
+const REFIT_STRAY = 4;
 
 const dist = (a: Vec3, b: Vec3) => hypot3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const at = (f: Frame, x: number, y: number): Vec3 => vec.add(vec.add(f.o, vec.mul(f.x, x)), vec.mul(f.y, y));
@@ -73,7 +79,24 @@ export function conicEdge(g: StepGeometry, basis: StepEntity, pa: Vec3, pb: Vec3
 
 function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: number, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, tol: number, off: (d: number) => void): ConicRun {
     // The conic through the edge's vertices where they lie a hair off it (each one's distance measured).
-    const { f, ra, rb } = conicThroughVertices(type, frame, ra0, rb0, pa, pb, whole, off);
+    let gap = 0;
+    const fit = conicThroughVertices(type, frame, ra0, rb0, pa, pb, whole, (d) => { gap = Math.max(gap, d); off(d); });
+    const run = runOn(type, fit.f, fit.ra, fit.rb, pa, pb, whole, sameSense, tol);
+    const ends = (n: ImportNurbsCurve) => Math.max(dist(n.controls[0], pa), dist(n.controls[n.controls.length - 1], pb));
+    if (whole || strayFrom(run.nurbs, frame, ra0, rb0) <= REFIT_STRAY * gap + UNIT_ZERO * Math.max(ra0, rb0)) {
+        off(ends(run.nurbs));
+        return run;
+    }
+    // Its ends near each other, a hair at the vertices turns the whole circle (ABC 00067615: 1e-6 m over a gap of
+    // 8e-5 m lifts the far side 1e-4 m off the plane the circle lies in): the file's own conic, its ends drawn to
+    // the vertices, and so no arc.
+    const { nurbs } = runOn(type, frame, ra0, rb0, pa, pb, whole, sameSense, tol);
+    off(ends(nurbs));
+    return { nurbs: { ...nurbs, controls: [pa, ...nurbs.controls.slice(1, -1), pb] } };
+}
+
+/** The run from `pa` to `pb` on the conic itself. */
+function runOn(type: 'CIRCLE' | 'ELLIPSE', f: Frame, ra: number, rb: number, pa: Vec3, pb: Vec3, whole: boolean, sameSense: boolean, tol: number): { nurbs: ImportNurbsCurve; arc: ImportShellArc } {
     const angleOf = (p: Vec3) => { const d = vec.sub(p, f.o); return libm.atan2(vec.dot(d, f.y) / rb, vec.dot(d, f.x) / ra); };
     const ta = angleOf(pa), tb = angleOf(pb);
     // Counter-clockwise about the conic's z from the curve's first end to its last.
@@ -86,9 +109,20 @@ function ellipseRun(type: 'CIRCLE' | 'ELLIPSE', frame: Frame, ra0: number, rb0: 
     if (!whole && span >= TWO_PI) throw new StepUnsupported(type, sentences(say('step-why.edge-whose-ends-meet-but')));
     let nurbs = conicArc(f, ra, rb, from, span);
     if (!sameSense) nurbs = reverseCurve(nurbs);
-    off(Math.max(dist(nurbs.controls[0], pa), dist(nurbs.controls[nurbs.controls.length - 1], pb)));
     const arc: ImportShellArc = { center: f.o, normal: f.z, refAxis: f.x, radius: ra, startAngle: sameSense ? from : from + span, sweepAngle: sameSense ? span : -span, ...(type === 'ELLIPSE' ? { minor: rb } : {}) };
     return { nurbs, arc };
+}
+
+/** How far a run on a refitted conic strays from the file's own, at its pieces' ends (to first order for an ellipse). */
+function strayFrom(n: ImportNurbsCurve, f: Frame, ra: number, rb: number): number {
+    let worst = 0;
+    for (let i = 0; i < n.controls.length; i += 2) {
+        const d = vec.sub(n.controls[i], f.o), x = vec.dot(d, f.x), y = vec.dot(d, f.y);
+        const level = hypot2(x / ra, y / rb);
+        const flat = level > 0 ? Math.abs(level - 1) * hypot2(x, y) / level : Math.min(ra, rb);
+        worst = Math.max(worst, hypot2(flat, vec.dot(d, f.z)));
+    }
+    return worst;
 }
 
 /** `ua` and `ub` in the edge's order, checked against the curve's own direction. */

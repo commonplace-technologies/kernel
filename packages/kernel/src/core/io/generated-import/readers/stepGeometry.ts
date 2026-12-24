@@ -105,8 +105,30 @@ export function expandKnots(entity: string, mults: readonly number[], values: re
     }
     if (total !== count + degree + 1) throw new StepUnsupported(entity, sentences(say('step-why.knots-for-control-points', { knots: total, count, degree })));
     const knots: number[] = [];
-    for (let i = 0; i < mults.length; i++) for (let j = 0; j < mults[i]; j++) knots.push(values[i]);
+    const at = apartKnots(mults, values, degree);
+    for (let i = 0; i < mults.length; i++) for (let j = 0; j < mults[i]; j++) knots.push(at[i]);
     return knots;
+}
+
+/**
+ * The knot values with those a writer rounded onto each other set apart. A
+ * file states each knot once with its multiplicity, so a value stated more
+ * than once in a row was several knots (ABC 0007 00072779: knots 1e-7
+ * apart, all those under 1e-6 written as 0, 22 of them). Inside the
+ * domain, past `degree` in all, they part the shape there and leave the
+ * controls between shaping nothing; they are spaced evenly between the
+ * knots either side. A run at an end is left to {@link withoutEmptyEnds}.
+ */
+function apartKnots(mults: readonly number[], values: readonly number[], degree: number): readonly number[] {
+    let out: number[] | null = null;
+    for (let i = 1, j = 1; i < values.length; i = j) {
+        let m = mults[i];
+        for (j = i + 1; j < values.length && values[j] === values[i]; j++) m += mults[j];
+        if (j - i < 2 || m <= degree || j === values.length || !(values[i - 1] < values[i] && values[i] < values[j])) continue;
+        out ??= [...values];
+        for (let k = i; k < j; k++) out[k] = values[i - 1] + ((values[j] - values[i - 1]) * (k - i + 1)) / (j - i + 1);
+    }
+    return out ?? values;
 }
 
 /**

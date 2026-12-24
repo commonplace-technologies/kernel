@@ -54,7 +54,139 @@ export function shellReachReader(distance: number): (p: ShellRef, q: ShellRef) =
         if (!soup) soups.set(s, soup = readSoup(emitCoreSoup(s.mesh, OWN_SIZE_DEVIATION, s.faces), distance / 2));
         return soup;
     };
-    return (p, q) => shellsReach(p, q, distance, soupOf(p), soupOf(q));
+    const outlines = new Map<ShellRef, ShellOutline>();
+    const outlineOf = (s: ShellRef): ShellOutline => {
+        let o = outlines.get(s);
+        if (!o) outlines.set(s, o = readOutline(s));
+        return o;
+    };
+    return (p, q) => {
+        const op = outlineOf(p), oq = outlineOf(q);
+        if (cornersWithin(op.corners, oq.corners, distance)) return true;
+        if (cornerOverFlat(op.corners, oq.flats, distance) || cornerOverFlat(oq.corners, op.flats, distance)) return true;
+        return shellsReach(p, q, distance, soupOf(p), soupOf(q));
+    };
+}
+
+/**
+ * What a shell's corners and flat faces say before its soup is read: its
+ * corners (points on it, and in its soup at any sag), and each face that
+ * is a plane bounded by straight edges, as its polygon (which its soup
+ * tiles).
+ */
+interface ShellOutline {
+    corners: Vector3[];
+    flats: FlatPolygon[];
+}
+
+/** A flat face with straight edges: its unit normal, its loops, and the box of its outer loop. */
+interface FlatPolygon {
+    normal: Vector3;
+    loops: Vector3[][];
+    lo: Vector3;
+    hi: Vector3;
+}
+
+function readOutline(s: ShellRef): ShellOutline {
+    const seen = new Set<string>();
+    const corners: Vector3[] = [];
+    const flats: FlatPolygon[] = [];
+    for (const id of s.faces) {
+        const f = s.mesh.faces.get(id);
+        if (!f) continue;
+        const loops: Vector3[][] = [];
+        let straight = !f.surface || f.surface.kind === 'planar';
+        for (const loop of [f.outerLoop, ...f.innerLoops]) {
+            const at: Vector3[] = [];
+            let h = loop;
+            for (let i = 0; h && i <= s.mesh.halfEdges.size; i++) {
+                if (!seen.has(h.vertex.id)) { seen.add(h.vertex.id); corners.push(h.vertex.position); }
+                at.push(h.vertex.position);
+                if (h.curve.type !== 'line') straight = false;
+                h = h.next;
+                if (h === loop) break;
+            }
+            loops.push(at);
+        }
+        const flat = straight && loops[0]?.length >= 3 ? flatPolygon(loops) : null;
+        if (flat) flats.push(flat);
+    }
+    return { corners, flats };
+}
+
+/** A straight-edged planar face's polygon, by Newell's normal of its outer loop; `null` where that has no length. */
+function flatPolygon(loops: Vector3[][]): FlatPolygon | null {
+    const outer = loops[0];
+    const normal = new Vector3();
+    const lo = outer[0].clone(), hi = outer[0].clone();
+    for (let i = 0; i < outer.length; i++) {
+        const a = outer[i], b = outer[(i + 1) % outer.length];
+        normal.x += (a.y - b.y) * (a.z + b.z);
+        normal.y += (a.z - b.z) * (a.x + b.x);
+        normal.z += (a.x - b.x) * (a.y + b.y);
+        lo.min(a); hi.max(a);
+    }
+    if (!(normal.length() > 0)) return null;
+    return { normal: normal.normalize(), loops, lo, hi };
+}
+
+/**
+ * Whether a corner lies within `distance` of a flat face of the other
+ * shell, over its polygon: its foot on the face's plane falls inside the
+ * outer loop and outside every hole (crossings counted in the plane the
+ * normal's largest component leaves). The face's triangles tile that
+ * polygon, so its soup would say the same.
+ */
+function cornerOverFlat(corners: readonly Vector3[], flats: readonly FlatPolygon[], distance: number): boolean {
+    if (!(distance > 0)) return false;
+    const off = new Vector3();
+    for (const flat of flats) {
+        const { normal: n, loops, lo, hi } = flat;
+        const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+        const [i, j] = az >= ax && az >= ay ? ['x', 'y'] as const : ax >= ay ? ['y', 'z'] as const : ['z', 'x'] as const;
+        for (const c of corners) {
+            if (c.x < lo.x - distance || c.y < lo.y - distance || c.z < lo.z - distance) continue;
+            if (c.x > hi.x + distance || c.y > hi.y + distance || c.z > hi.z + distance) continue;
+            if (!(Math.abs(n.dot(off.subVectors(c, loops[0][0]))) <= distance)) continue;
+            const u = c[i], v = c[j];
+            let inside = false;
+            for (const loop of loops) {
+                for (let k = 0, m = loop.length - 1; k < loop.length; m = k++) {
+                    const a = loop[k], b = loop[m];
+                    if ((a[j] > v) !== (b[j] > v) && u < a[i] + ((v - a[j]) / (b[j] - a[j])) * (b[i] - a[i])) inside = !inside;
+                }
+            }
+            if (inside) return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Whether a corner of one shell lies within `distance` of a corner of the
+ * other: the two shells then reach, as their soups would say (each soup
+ * holds its shell's corners), without either soup read. Panels of a façade
+ * a few centimeters apart are joined so, corner to corner. The corners of
+ * `q` are binned in cells `distance` wide, and each corner of `p` reads
+ * the cells next to its own.
+ */
+function cornersWithin(p: readonly Vector3[], q: readonly Vector3[], distance: number): boolean {
+    if (!(distance > 0) || p.length === 0 || q.length === 0) return false;
+    const cell = (v: number) => Math.floor(v / distance);
+    const bins = new Map<string, Vector3[]>();
+    for (const v of q) {
+        const key = `${cell(v.x)},${cell(v.y)},${cell(v.z)}`;
+        const bin = bins.get(key);
+        if (bin) bin.push(v); else bins.set(key, [v]);
+    }
+    const d2 = distance * distance;
+    for (const v of p) {
+        const x = cell(v.x), y = cell(v.y), z = cell(v.z);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+            for (const w of bins.get(`${x + i},${y + j},${z + k}`) ?? []) if (v.distanceToSquared(w) <= d2) return true;
+        }
+    }
+    return false;
 }
 
 function readSoup(soup: CoreSoup, pad: number): ShellSoup {

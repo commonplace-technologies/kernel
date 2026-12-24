@@ -8,7 +8,7 @@
  */
 import { loadExactBooleanEngine, meshDifference, meshIntersection, meshUnion, type BooleanResult } from '@commonplace-technologies/kernel/step-support';
 import { emptyRefitReport } from '@commonplace-technologies/kernel/step-support';
-import { meshUnionOfParts, shellsHaveAnyOverlap, splitDisjointShells } from '@commonplace-technologies/kernel/step-support';
+import { findSolidShells, meshUnionOfParts, shellsHaveAnyOverlap, solidShellsKeepingIds } from '@commonplace-technologies/kernel/step-support';
 import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import type { CurveSet } from './ifcSweptDisk';
 import type { SweptDiskMemo } from './ifcSweptDiskBuild';
@@ -189,7 +189,8 @@ function release(ir: ImportIR): (input: ImportDefinition) => void {
  */
 function cutEachShell(host: HalfEdgeMesh, cutter: HalfEdgeMesh, refitReport: ReturnType<typeof emptyRefitReport>): BooleanResult | null {
     if (!shellsHaveAnyOverlap(cutter)) return null;
-    const pieces = splitDisjointShells(cutter);
+    // Copies with their curves: a piece rebuilt from triangles would cut a faceted hole, and call it exact.
+    const pieces = solidShellsKeepingIds(cutter, findSolidShells(cutter).solids);
     if (pieces.length < 2) return null;
     let mesh = host, made = false;
     for (const piece of pieces) {

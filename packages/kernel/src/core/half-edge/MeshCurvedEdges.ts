@@ -10,7 +10,7 @@ import type { EdgeCurve, ArcCurve, BezierCurve, RationalBezierCubic } from './Ed
 import { isArc, normalizeArcBasis } from './EdgeCurve';
 import { hasRails } from './FaceSurface';
 import { pointIsOnEdgeInterior, splitEdgesByCutter } from './MeshEdgeSplit';
-import { pointOnArc, splitArcAtParameter, arcsShareCircle, pointToArcAngle, angleToParameter } from '../math/ArcMath';
+import { pointOnArc, arcsShareCircle, pointToArcAngle, angleToParameter } from '../math/ArcMath';
 import { getPlanarityRel } from './useExactTopology';
 import { scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
@@ -21,6 +21,7 @@ import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { makeDigonArcEdge } from './MeshSurfaceTrimEdges';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { arcLeavesFlatFace } from './HoleBridge';
+import { splitFaceAlong } from './FlatFaceSplit';
 import { chordEndOffRailSurface } from './FlatFaceChord';
 import { curveEndTolerance } from './CurveEndChecks';
 
@@ -561,7 +562,7 @@ function makeFreeformEdge(
             // Out of the face's plane: not in mesh face.
             if (curve.controls.some(off)) continue;
             if (where.every((w) => w === 'inside')) {
-                const he = mesh.splitFace(face, v1, v2, curve);
+                const he = splitFaceAlong(mesh, face, v1, v2, curve);
                 for (const f of [he.face, he.twin?.face]) {
                     if (!f) continue;
                     const edges = mesh.getFaceHalfEdges(f);
@@ -641,7 +642,7 @@ export function makeArcEdge(
             // ruling slot ("rulings must be straight"). The curve is
             // twin-shared (same object reference) by
             // `createHalfEdgePair`.
-            const he = mesh.splitFace(commonFace, v1, v2, curve);
+            const he = splitFaceAlong(mesh, commonFace, v1, v2, curve);
             mesh.debugValidateAfterEdgeConstruction('makeArcEdge/splitFace');
             return he;
         }
@@ -725,7 +726,7 @@ function arcBesideJoiningEdge(
         for (const face of mesh.facesContainingBoth(v1, v2)) {
             if (!holdsPlane(face)) continue;
             if (pts.every((p) => mesh.pointInFaceTrimmedTriState(p, face) === 'inside')) {
-                const he = mesh.splitFace(face, v1, v2, curve);
+                const he = splitFaceAlong(mesh, face, v1, v2, curve);
                 mesh.debugValidateAfterEdgeConstruction('makeArcEdge/beside');
                 return he;
             }
