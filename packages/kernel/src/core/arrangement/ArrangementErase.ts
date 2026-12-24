@@ -131,9 +131,11 @@ function classifyEraseDiff(
  * walls that close under the opening ({@link planEntangledSync}).
  */
 function tryAcrossOpeningErase(mesh: HalfEdgeMesh, targets: HalfEdge[], keepUnhealed: Vertex | null): EraseEdgesResult | null {
-    const faces = new Set(targets.flatMap((he) => [he.face, he.twin?.face ?? null]));
+    // A line that ends a face (nothing on its other side) merges nothing.
+    if (targets.some((he) => !he.face || !he.twin?.face)) return null;
+    const faces = new Set(targets.flatMap((he) => [he.face!, he.twin!.face!]));
     const [first] = faces;
-    const normal = first && flatFaceNormal(mesh, first);
+    const normal = flatFaceNormal(mesh, first);
     if (!normal) return null;
     const pts = targets.flatMap((he) => [he.vertex.position, he.twin!.vertex.position]);
     for (const n of [normal, normal.clone().negate()]) {
@@ -162,7 +164,7 @@ function tryAcrossOpeningErase(mesh: HalfEdgeMesh, targets: HalfEdge[], keepUnhe
         // The rim is a hole of the face, so no rail of the face is on it:
         // the face is read as planar until the points are gone (ADR-002).
         if (keepUnhealed) ends.delete(keepUnhealed.id);
-        const kept = [...faces].filter((f): f is Face => f !== null && mesh.faces.has(f.id));
+        const kept = [...faces].filter((f) => mesh.faces.has(f.id));
         for (const f of kept) f.surface = { kind: 'planar' };
         new MergeController(mesh).mergeCollinearEdges(ends);
         for (const f of kept) refreshFlatSurface(mesh, f);
