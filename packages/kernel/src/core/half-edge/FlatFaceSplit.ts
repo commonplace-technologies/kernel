@@ -1,5 +1,5 @@
 /**
- * The split of a flat face by a straight line between two of its vertices,
+ * The split of a flat face by a line or curve between two of its vertices,
  * through its plane's arrangement (plan 080 P8). A curved face, a plane
  * the arrangement declines and a mesh used before the arrangement has
  * loaded are split by region (`HalfEdgeMesh.splitFace`).
@@ -28,9 +28,9 @@ export function splitFlatFace(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vert
 }
 
 /**
- * {@link splitFlatFace} along a straight line, or the split by region.
+ * {@link splitFlatFace}, or the split by region.
  * @internal
  */
-export function splitFaceByLine(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex): HalfEdge {
-    return (mesh.findHalfEdge(a, b) ? null : splitFlatFace(mesh, face, a, b)) ?? mesh.splitFace(face, a, b);
+export function splitFaceAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve = LINE_CURVE): HalfEdge {
+    return splitFlatFace(mesh, face, a, b, curve) ?? mesh.splitFace(face, a, b, curve);
 }
