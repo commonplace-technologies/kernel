@@ -21,7 +21,7 @@ import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { isDetachedWire } from '../half-edge/VertexRing';
 import { arcFromThreePoints } from '../math/ArcMath';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
-import { sketchDrawCurve, sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawCurve, sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 
 type P = [number, number, number];
 
@@ -68,7 +68,7 @@ function areas(mesh: HalfEdgeMesh): number[] {
  * with the legacy cutter called directly.
  */
 function both(script: (mesh: HalfEdgeMesh, d: Draw) => void) {
-    const spy = vi.spyOn(legacyRoute, 'draw');
+    const spy = vi.spyOn(plainRoute, 'draw');
     const on = new HalfEdgeMesh();
     script(on, draw);
     const legacyCalls = spy.mock.calls.length;
@@ -114,7 +114,7 @@ describe('ADR-080 Phase 3 — the arrangement on any plane', () => {
         it(`${name}: a loop drawn from a free line in space takes no legacy draw`, () => {
             const m = new HalfEdgeMesh();
             const pts = square(o, u, v, 2.5);
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             draw(m, pts[0], pts[1]);
             expect(m.faces.size).toBe(0);
             expect(m.halfEdges.size).toBe(2);
@@ -250,7 +250,7 @@ describe('ADR-080 Phase 3, step 2 — a plane that meets faces off it at a verte
             it(`${name}: a wall on an edge of the ground face, ${order}: two faces sharing the edge`, () => {
                 const m = new HalfEdgeMesh();
                 drawLoop(m, first.map(at));
-                const spy = vi.spyOn(legacyRoute, 'draw');
+                const spy = vi.spyOn(plainRoute, 'draw');
                 drawLoop(m, second.map(at));
                 const legacy = spy.mock.calls.length;
                 spy.mockRestore();
@@ -281,7 +281,7 @@ describe('ADR-080 Phase 3, step 2 — a plane that meets faces off it at a verte
                 drawLoop(m, first.map(at));
                 drawLoop(m, second.map(at));
                 const wallFace = [...m.faces.values()].find((f) => m.getFaceVertices(f).some((v) => v.position.distanceTo(new Vector3(...at([2.1, 0, 1.9]))) < 1e-9))!;
-                const spy = vi.spyOn(legacyRoute, 'draw');
+                const spy = vi.spyOn(plainRoute, 'draw');
                 draw(m, at([1.1, -0.5, 0]), at([3.1, 2.0, 0]));
                 const legacy = spy.mock.calls.length;
                 spy.mockRestore();
@@ -325,7 +325,7 @@ describe('ADR-080 Phase 3, step 2 — a plane that meets faces off it at a verte
             drawLoop(m, ([[0, 0, 0], [3, 0, 0], [3, 0, 2], [0, 0, 2]] as P[]).map(at));
             drawLoop(m, ([[0, 0, 0], [3, 0, 0], [3, 1, 2], [0, 1, 2]] as P[]).map(at));
             expect(m.faces.size).toBe(2);
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             drawLoop(m, ([[5, -1, 0], [7, -1, 0], [7, 2, 0], [5, 2, 0]] as P[]).map(at));
             const legacy = spy.mock.calls.length;
             spy.mockRestore();
@@ -345,7 +345,7 @@ describe('ADR-080 Phase 3, step 2 — a plane that meets faces off it at a verte
         const tilt: P = [d.x, d.y, -1];
         const down: P = [0, 0, -1.5];
         draw(m, [0, 0, 0], [0, 0, 1.2]); // the wire up
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         drawLoop(m, [[0, 0, 0], tilt, down]);
         expect(spy).not.toHaveBeenCalled();
         spy.mockRestore();
@@ -393,7 +393,7 @@ describe("ADR-080 Phase 3, step 2 — a draw from a solid's corner", () => {
 
     it('a line out of the corner takes no legacy draw', () => {
         const m = box();
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         draw(m, [2, 2, 2], [3, 3.5, 2.5]);
         const legacy = spy.mock.calls.length;
         spy.mockRestore();
@@ -462,7 +462,7 @@ describe('ADR-080 Phase 3 — the part of the plane a draw can reach', () => {
 
     it('a square far from two stacked wires takes no legacy draw', () => {
         const m = stacked();
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         drawLoop(m, [[0, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0]]);
         const legacy = spy.mock.calls.length;
         spy.mockRestore();
@@ -472,7 +472,7 @@ describe('ADR-080 Phase 3 — the part of the plane a draw can reach', () => {
 
     it('a square round the stacked wires still declines', () => {
         const m = stacked();
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         drawLoop(m, [[-8, -8, 0], [0, -8, 0], [0, 0, 0], [-8, 0, 0]]);
         const legacy = spy.mock.calls.length;
         spy.mockRestore();
@@ -502,7 +502,7 @@ describe('ADR-080 Phase 3, step 2 — two blocks off the plane in one opening', 
 
     it('a triangle cornered between them takes no legacy draw', () => {
         const m = fins();
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         draw(m, [0, 0, 0], [0, 2, 0]);
         draw(m, [0, 2, 0], [2, 0, 0]);
         const legacy = spy.mock.calls.length;
@@ -530,7 +530,7 @@ describe('ADR-080 Phase 3, step 2 — a wire square to the plane at a vertex wit
         draw(m, [0, 0, 0], [0, 0, 1]);
         draw(m, [0, 0, 0], [-2, 0, 0]);
         draw(m, [0, 0, 0], [2, 0, 0]);
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         draw(m, [0, 0, 0], [0, 2, 0]);
         draw(m, [0, 2, 0], [2, 0, 0]);
         const legacy = spy.mock.calls.length;
@@ -557,7 +557,7 @@ describe('ADR-080 Phase 3, step 2 — a line standing up from inside a face', ()
     it('takes no legacy draw and leaves the face whole', () => {
         const m = new HalfEdgeMesh();
         drawLoop(m, [[0, 0, 0], [3, 0, 0], [3, 2, 0], [0, 2, 0]]);
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         draw(m, [1, 1, 0], [1, 1, 2]);
         const legacy = spy.mock.calls.length;
         spy.mockRestore();
@@ -591,7 +591,7 @@ describe('ADR-080 Phase 3, step 2 — an edge drawn again, and a chord beside an
         const m = new HalfEdgeMesh();
         drawLoop(m, [at(0, 0), at(3, 0), at(3, 2), at(0, 2)]);
         const edges = m.halfEdges.size;
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         const drawn = draw(m, at(3, 0), at(3, 2));
         const legacy = spy.mock.calls.length;
         spy.mockRestore();
@@ -613,7 +613,7 @@ describe('ADR-080 Phase 3, step 2 — an edge drawn again, and a chord beside an
             sketchDrawCurve(m, vs[i], vs[(i + 1) % 3], arc, true);
         }
         expect(m.faces.size).toBe(1);
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         draw(m, p[0], p[1]);
         const legacy = spy.mock.calls.length;
         spy.mockRestore();
@@ -640,7 +640,7 @@ describe("ADR-080 Phase 3, step 2 — ground drawn against the edge of a box sun
             const m = new HalfEdgeMesh();
             addOrientedCuboidShell(m, [at([0, 0, 0]), at([2, 0, 0]), at([2, 2, 0]), at([0, 2, 0])], -1);
             expect(m.faces.size).toBe(6);
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             const c = ([[2, 0.5, 0], [4, 0.5, 0], [4, 1.5, 0], [2, 1.5, 0]] as P[]).map((p) => resolveDrawVertex(m, at(p)));
             for (let i = 0; i < 4; i++) sketchDrawSegment(m, c[i], c[(i + 1) % 4]);
             const legacy = spy.mock.calls.length;
@@ -669,7 +669,7 @@ describe('ADR-080 Phase 3, step 2 — a line on the ground from a point that onl
             sketchDrawSegment(m, o, resolveDrawVertex(m, at([1, 0.2, 1])));
             sketchDrawSegment(m, o, resolveDrawVertex(m, at([-1, 0.3, 1])));
             sketchDrawSegment(m, resolveDrawVertex(m, at([0, 2, 0])), resolveDrawVertex(m, at([1, 2, 0])));
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             sketchDrawSegment(m, o, resolveDrawVertex(m, at([0, 2, 0])));
             const legacy = spy.mock.calls.length;
             spy.mockRestore();
@@ -695,7 +695,7 @@ describe("ADR-080 Phase 3, step 2 — a line out from a box's corner along the l
         it(`${name}: the line is a wire, with no legacy draw`, () => {
             const m = new HalfEdgeMesh();
             addOrientedCuboidShell(m, [at([0, 0, 0]), at([2, 0, 0]), at([2, 2, 0]), at([0, 2, 0])], 2);
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             sketchDrawSegment(m, resolveDrawVertex(m, at([2, 0, 2])), resolveDrawVertex(m, at([2, -1.5, 2])));
             const legacy = spy.mock.calls.length;
             spy.mockRestore();
@@ -722,7 +722,7 @@ describe('ADR-080 Phase 3, step 2 — a line on the ground through the foot of a
             const foot = resolveDrawVertex(m, at([1, 0, 0]));
             sketchDrawSegment(m, foot, resolveDrawVertex(m, at([1, 0.2, 1.5])));
             sketchDrawSegment(m, resolveDrawVertex(m, at([0, 1, 0])), resolveDrawVertex(m, at([0, 2, 0])));
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             const drawn = sketchDrawSegment(m, resolveDrawVertex(m, at([0, 0, 0])), resolveDrawVertex(m, at([2, 0, 0])));
             const legacy = spy.mock.calls.length;
             spy.mockRestore();
@@ -755,7 +755,7 @@ describe('ADR-080 Phase 3, step 2 — a line leaving a point of a face off the p
                 for (let i = 0; i < loop.length; i++) sketchDrawSegment(m, loop[i], loop[(i + 1) % loop.length]);
                 sketchDrawSegment(m, loop[1], resolveDrawVertex(m, at([-0.5, 0.3, 0.6])));
                 const faces = m.faces.size;
-                const spy = vi.spyOn(legacyRoute, 'draw');
+                const spy = vi.spyOn(plainRoute, 'draw');
                 sketchDrawSegment(m, loop[1], resolveDrawVertex(m, at(tip)));
                 const legacy = spy.mock.calls.length;
                 spy.mockRestore();
@@ -821,7 +821,7 @@ describe('ADR-080 Phase 3, step 2 — a plane an arc stands on', () => {
             const c = resolveDrawVertex(m, at([2, 2, 0]));
             const d = resolveDrawVertex(m, at([0, 2, 0]));
             const e = resolveDrawVertex(m, at([1, -1, 0]));
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             sketchDrawSegment(m, a, e);
             sketchDrawSegment(m, e, b);
             sketchDrawSegment(m, b, c);
@@ -858,7 +858,7 @@ describe('ADR-080 Phase 3, step 2 — a loop that would touch a solid only at a 
             expect(m.faces.size).toBe(6);
             const edges = m.halfEdges.size / 2;
             const pts = ([[2, 1.3, 1.6], [1.4, 2, 1.7]] as P[]).map((p) => resolveDrawVertex(m, at(p)));
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             sketchDrawSegment(m, top[2], pts[0]);
             sketchDrawSegment(m, pts[0], pts[1]);
             sketchDrawSegment(m, pts[1], top[2]);
@@ -892,7 +892,7 @@ describe('ADR-080 Phase 3, step 2 — a fin drawn on a solid\'s edge that lies i
             for (let i = 0; i < 4; i++) sketchDrawSegment(m, box[i], top[i]);
             expect(m.faces.size).toBe(6);
             const apex = resolveDrawVertex(m, at([2, 2, 0.5]));
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             sketchDrawSegment(m, top[2], apex);
             sketchDrawSegment(m, apex, box[2]);
             const legacy = spy.mock.calls.length;
@@ -923,7 +923,7 @@ describe('ADR-080 Phase 3, step 2 — a line to a point inside a floor where a w
             const p = resolveDrawVertex(m, at([2, 1.5, 0]));
             const top = resolveDrawVertex(m, at([2.3, 1.2, 3]));
             sketchDrawSegment(m, p, top);
-            const spy = vi.spyOn(legacyRoute, 'draw');
+            const spy = vi.spyOn(plainRoute, 'draw');
             sketchDrawSegment(m, c[0], p);
             const legacy = spy.mock.calls.length;
             spy.mockRestore();

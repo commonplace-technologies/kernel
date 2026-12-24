@@ -34,7 +34,7 @@ import { refusalsCovering } from './VerbCore';
  * the face it starts in along a slit, a fan it would make non-manifold,
  * …); the policy's own tag is the error's `cause`. And `edge-unplaceable`:
  * an edge no face can take, which the drawing path's last resort would
- * have threaded into two faces' loops (`LegacyDrawRejection`). Every draw
+ * have threaded into two faces' loops (`DrawRejection`). Every draw
  * verb that makes edges can meet them.
  */
 const NON_MANIFOLD = ['non-manifold', 'edge-unplaceable'] as const;

@@ -14,7 +14,7 @@ import * as fc from 'fast-check';
 import { NonManifoldRejection } from '../../../../../packages/kernel/src/core/half-edge/NonManifoldSanitizer';
 import type { Face, HalfEdgeMesh } from '../../../../../packages/kernel/src/core/half-edge/HalfEdgeMesh';
 import { addPolygonPrismShell } from '../../../../../packages/kernel/src/core/half-edge/CuboidBuilder';
-import { LegacyDrawRejection, sketchDrawSegment } from '../../../../../packages/kernel/src/core/arrangement/ArrangementFaceSync';
+import { DrawRejection, sketchDrawSegment } from '../../../../../packages/kernel/src/core/arrangement/ArrangementFaceSync';
 import type { FuzzOp } from '../FuzzOp';
 
 /** Flat, straight-edged faces with 3–8 corners and no holes: what a box can stand on. */
@@ -85,7 +85,7 @@ export const drawFromSharedCornerOp: FuzzOp<{ faceIdx: number; i: number; j: num
         try {
             sketchDrawSegment(mesh, atA[pick % atA.length], b);
         } catch (err) {
-            if (!(err instanceof NonManifoldRejection) && !(err instanceof LegacyDrawRejection)) throw err;
+            if (!(err instanceof NonManifoldRejection) && !(err instanceof DrawRejection)) throw err;
             mesh.fromJSON(before);
         }
     },

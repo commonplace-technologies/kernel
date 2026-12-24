@@ -48,7 +48,7 @@ import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { loadKernel } from '../kernelLoad';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
 import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
-import { sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 import { loadRailSweep } from '../scene/railSweepLoader';
 
 // The tunneled fixture (guardrail (b)) routes a through-cut via the composer.
@@ -148,7 +148,7 @@ function topFace(mesh: HalfEdgeMesh): Face {
 
 /** Draw asserting the gesture ROUTED (never reached legacy). */
 function drawRouted(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): HalfEdge[] {
-    const spy = vi.spyOn(legacyRoute, 'draw');
+    const spy = vi.spyOn(plainRoute, 'draw');
     try {
         const chain = sketchDrawSegment(mesh, v1, v2);
         expect(spy, 'gesture fell back to legacy').not.toHaveBeenCalled();
@@ -331,7 +331,7 @@ describe('ADR-080 Phase 2 slice 3 — boundary T-splits (arrangement route)', ()
         // on a NON-holed face the legacy result is validateMesh-clean.
         const mesh = new HalfEdgeMesh();
         makeCuboid(mesh);
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         try {
             // Both feet on the south boundary edge (y=0), interior to it.
             sketchDrawSegment(mesh, raw(mesh, 0.5, 0, 1), raw(mesh, 1.5, 0, 1));
@@ -450,7 +450,7 @@ describe('ADR-080 Phase 2 slice 3 — adversarial + the legacy erase', () => {
         // vertex yet lands within `planeTol` — the short-edge ambiguity.
         raw(mesh, 1e6, 1e6, 1e6);
 
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         const chain = sketchDrawSegment(mesh, raw(mesh, 1e-4, 0, 1), raw(mesh, 1, 1, 1));
         // It DEFERRED to legacy (the ambiguity bail fired) rather than
         // guessing a sub-tolerance boundary split.

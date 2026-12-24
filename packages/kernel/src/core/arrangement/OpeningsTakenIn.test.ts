@@ -44,7 +44,7 @@ describe('a line across an opening takes the arrangement route', () => {
             const [a, b] = [at(mesh, 1.2, 0.3, 1), at(mesh, 1.8, 0.7, 1)];
             const events = routed(mesh, a, b);
             expect(events).toContain('draw:routed');
-            expect(events).not.toContain('draw:legacy');
+            expect(events).not.toContain('draw:plain');
             const line = mesh.findHalfEdge(a, b)!;
             expect(line.face).toBe(line.twin!.face);
             expect(line.face!.innerLoops).toHaveLength(2);
@@ -59,7 +59,7 @@ describe('a line across an opening takes the arrangement route', () => {
             sketchDrawSegment(mesh, at(mesh, 0, 0, 1), a);
             const events = routed(mesh, a, at(mesh, 1.8, 0.7, 1));
             expect(events).toContain('draw:routed');
-            expect(events).not.toContain('draw:legacy');
+            expect(events).not.toContain('draw:plain');
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
 
@@ -73,7 +73,7 @@ describe('a line across an opening takes the arrangement route', () => {
             sketchDrawSegment(mesh, mesh.addVertex(inFrame(frame, 1.3, 0.6, 1)), tip);
             const events = routed(mesh, a, tip);
             expect(events).toContain('draw:routed');
-            expect(events).not.toContain('draw:legacy');
+            expect(events).not.toContain('draw:plain');
             expect(isDetachedWire(mesh.findHalfEdge(a, tip)!)).toBe(true);
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
@@ -87,7 +87,7 @@ describe('a line across an opening takes the arrangement route', () => {
             const tip = mesh.addVertex(inFrame(frame, 0.8, 0.1, 1));
             const events = routed(mesh, a, tip);
             expect(events).toContain('draw:routed');
-            expect(events).not.toContain('draw:legacy');
+            expect(events).not.toContain('draw:plain');
             expect(isDetachedWire(mesh.findHalfEdge(a, tip)!)).toBe(true);
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
@@ -101,7 +101,7 @@ describe('a line across an opening takes the arrangement route', () => {
             const tip = mesh.addVertex(inFrame(frame, 1.5, 0.6, 1));
             const events = routed(mesh, a, tip);
             expect(events).toContain('draw:routed');
-            expect(events).not.toContain('draw:legacy');
+            expect(events).not.toContain('draw:plain');
             expect(isDetachedWire(mesh.findHalfEdge(a, tip)!)).toBe(true);
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
@@ -116,7 +116,7 @@ describe('a line across an opening takes the arrangement route', () => {
                 const [a, b] = [at(mesh, 0, 0, 1), at(mesh, x, y, 1)];
                 const events = routed(mesh, a, b);
                 expect(events).toContain('draw:routed');
-                expect(events).not.toContain('draw:legacy');
+                expect(events).not.toContain('draw:plain');
                 expect(mesh.faces.size).toBe(faces);
                 expect(isDetachedWire(mesh.findHalfEdge(a, b)!)).toBe(true);
                 expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
@@ -131,7 +131,7 @@ describe('a line across an opening takes the arrangement route', () => {
                 const tip = mesh.addVertex(inFrame(frame, x, y, 1));
                 const events = routed(mesh, from, tip);
                 expect(events).toContain('draw:routed');
-                expect(events).not.toContain('draw:legacy');
+                expect(events).not.toContain('draw:plain');
                 expect(isDetachedWire(mesh.findHalfEdge(from, tip)!)).toBe(true);
             }
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
@@ -147,7 +147,7 @@ describe('a line across an opening takes the arrangement route', () => {
                     const [a, b] = [at(mesh, from[0], from[1], z), at(mesh, to[0], to[1], z)];
                     const events = routed(mesh, a, b);
                     expect(events, `z = ${z}`).toContain('draw:routed');
-                    expect(events, `z = ${z}`).not.toContain('draw:legacy');
+                    expect(events, `z = ${z}`).not.toContain('draw:plain');
                     const line = mesh.findHalfEdge(a, b)!;
                     expect(line.face, `z = ${z}`).toBe(line.twin!.face);
                     expect(line.face!.innerLoops, `z = ${z}`).toHaveLength(1);

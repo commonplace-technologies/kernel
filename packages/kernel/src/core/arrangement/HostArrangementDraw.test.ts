@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Vertex } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
-import { sketchDrawSegment, legacyRoute } from './ArrangementFaceSync';
+import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 import { cylinderWall, frustumWall, surfaceAt, type Wall } from '../bsp/TessellationGateway.hostPatch.testutil';
 
 beforeAll(async () => { await loadHostPatchImpl(); });
@@ -25,7 +25,7 @@ describe('a window drawn on a curved wall', () => {
         const { mesh, host } = make();
         const corners: Vertex[] = ([[0.2, 0.3], [0.2, 0.7], [0.35, 0.7], [0.35, 0.3]] as const)
             .map(([u, v]) => mesh.addVertex(surfaceAt(host, u, v)));
-        const spy = vi.spyOn(legacyRoute, 'draw');
+        const spy = vi.spyOn(plainRoute, 'draw');
         const faces = mesh.faces.size;
         for (let i = 0; i < 4; i++) sketchDrawSegment(mesh, corners[i], corners[(i + 1) % 4]);
         expect(spy).not.toHaveBeenCalled();

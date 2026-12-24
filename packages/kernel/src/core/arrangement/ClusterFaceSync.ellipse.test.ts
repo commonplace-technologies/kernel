@@ -105,7 +105,7 @@ describe('a flat face holding an ellipse goes through the arrangement', () => {
             const b = mesh.splitEdge(bEdge, new Vector3(4, 1, 1));
             const chain = sketchDrawSegment(mesh, a, b);
             expect(events).toContain('draw:routed');
-            expect(events).not.toContain('draw:legacy');
+            expect(events).not.toContain('draw:plain');
             expect(validateMesh(mesh)).toEqual([]);
             // The line cuts the top and the ellipse's disc in two each.
             expect(mesh.faces.size).toBe(facesBefore + 2);

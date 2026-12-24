@@ -9,8 +9,8 @@
  *   system (`FaceRegion.rebuildFaceRegion`).
  * - `imprint-stretch:flat` / `imprint-stretch:curved`: the imprint split one
  *   face along one stretch of a curve (`ImprintStretch.splitStretch`).
- * - `draw:routed` / `draw:legacy`: a straight draw, and whether any piece
- *   of it reached `legacyDraw`.
+ * - `draw:routed` / `draw:plain`: a straight draw, and whether any piece
+ *   of it was a plain line (`drawPlainLine`).
  * - `erase:routed` / `erase:wire` / `erase:kill` / `erase:legacy`: an
  *   erase, and whether the arrangement took it, it merged nothing
  *   (`BoundaryErase`: free wires only, or faces killed), or it reached
