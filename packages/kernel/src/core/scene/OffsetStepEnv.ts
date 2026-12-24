@@ -67,12 +67,13 @@ export function refuse(env: OffsetNoticeEnv, code: string, message: string, deta
 }
 
 /**
- * Refuse with a short sentence and the full one behind it.
+ * Refuse with a short sentence and the full one behind it, and for
+ * `too-far` every amount the step can stop at (`stops`).
  * @internal
  */
-export function refuseSaid(env: OffsetNoticeEnv, code: string, said: OffsetSaid): void {
+export function refuseSaid(env: OffsetNoticeEnv, code: string, said: OffsetSaid, stops?: number[]): void {
     console.warn(`Offset: ${said.detail}`);
-    env.notify?.({ level: 'warning', code, message: said.message, detail: said.detail });
+    env.notify?.({ level: 'warning', code, message: said.message, detail: said.detail, ...(stops?.length ? { stops } : {}) });
 }
 
 /**
