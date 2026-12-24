@@ -290,12 +290,14 @@ export function adoptSketchPlane(
         // (sync-authored planes and legacy CCW faces).
         const cyc = beforeStructure.cycles[rec.outerCycle];
         const keys = new Set(cyc.map(dartKey));
-        let candidate: Face | null = null;
+        // (No face is an answer too: a face wound the other way has none on
+        // this side but where a neighbor wound with it shares an edge.)
+        let candidate: Face | null | undefined;
         let unanimous = true;
         for (const d of cyc) {
             if (keys.has(reverseDartKey(d))) continue; // slit dart
             const he = dartHalfEdge(fragToHe, d);
-            if (candidate === null) candidate = he.face;
+            if (candidate === undefined) candidate = he.face;
             else if (candidate !== he.face) {
                 unanimous = false;
                 break;
@@ -331,12 +333,19 @@ export function adoptSketchPlane(
     // Each constraint's ends, for a draw that splits it (step 2).
     const constraintEndpoints = new Map<number, [number, number]>();
     for (const f of arr.allFragments()) if (constraintFragIds.has(f.id)) constraintEndpoints.set(f.id, [f.a, f.b]);
+    // (But for a cell inside a face another cell has: loose lines close a
+    // part of that face the draws so far left undivided. The part is a face
+    // of its own once the plane is written.)
     const voidCellIds = new Set<string>();
+    const undivided = new Map<string, Face>();
     if (entangled) {
         for (const rec of beforeStructure.cells) {
             if (cellFace.get(rec.cell.id)) continue;
             const darts = [rec.outerCycle, ...rec.holeCycles].flatMap((c) => beforeStructure.cycles[c]);
             const foreign = darts.some((d) => foreignHalfIds.has(dartHalfEdge(fragToHe, d).id));
+            const rep = emptyCells ? null : interiorPoint(rec.cell);
+            const over = rep && [...claimed].map((fid) => mesh.faces.get(fid)!).find((f) => faceContainsInFrame(mesh, f, frame, rep));
+            if (over) { undivided.set(rec.cell.id, over); continue; }
             // `emptyCells`: a loop with no face on its side, to be filled
             // ({@link fillLoopInPlane}); not a void.
             if (!foreign && emptyCells) continue;
@@ -360,6 +369,7 @@ export function adoptSketchPlane(
         vertexToVid,
         planeFaceIds,
         cellFace,
+        undivided: undivided.size > 0 ? undivided : undefined,
         voidCellIds,
         beforeStructure,
         anchors: anchors.size > 0 ? anchors : undefined,
@@ -652,12 +662,12 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
         // Fast path: unanimous `he.face` over the non-slit outer darts.
         const cyc = beforeStructure.cycles[rec.outerCycle];
         const keys = new Set(cyc.map(dartKey));
-        let candidate: Face | null = null;
+        let candidate: Face | null | undefined; // (`null`: no face there)
         let unanimous = true;
         for (const d of cyc) {
             if (keys.has(reverseDartKey(d))) continue; // slit dart
             const half = dartHalfEdge(fragToHe, d);
-            if (candidate === null) candidate = half.face;
+            if (candidate === undefined) candidate = half.face;
             else if (candidate !== half.face) {
                 unanimous = false;
                 break;
