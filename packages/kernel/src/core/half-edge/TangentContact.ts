@@ -96,6 +96,19 @@ export function isPointContact(fc: FaceFaceCurve, tol: number): boolean {
 }
 
 /**
+ * An open curve that runs out and back along itself, each sample within
+ * `tol` of its mirror (`s` and `1 − s`) and not all within `tol` of its
+ * start (a short cut is not one): a tangent contact the march read as a
+ * curve leaving an edge and coming back, which cuts nothing.
+ * @internal
+ */
+export function retracesItself(fc: FaceFaceCurve, tol: number): boolean {
+    if (fc.closed || isPointContact(fc, tol)) return false;
+    for (let i = 0; i < CONTACT_SAMPLES / 2; i++) if (fc.point(i / CONTACT_SAMPLES).distanceTo(fc.point(1 - i / CONTACT_SAMPLES)) > tol) return false;
+    return true;
+}
+
+/**
  * Does the edge lie on `side`'s surface (within `tol`)?
  * @internal
  */

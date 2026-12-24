@@ -8,7 +8,7 @@
  * planes, and one the face passes goes away (owner decision 2026-12-23).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { Vector3 } from '../math/linear';
+import { Matrix4, Vector3 } from '../math/linear';
 import { meshVerbContext } from '../commands/MeshHistory';
 import {
     _resetMeshPostconditionGate,
@@ -19,6 +19,7 @@ import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadKernel } from '../kernelLoad';
+import { unite } from '../kernelApi';
 import { pushFaceParams, pushFaceVerb } from './offsetVerb';
 
 beforeAll(async () => { await loadKernel(); }, 60_000);
@@ -108,15 +109,13 @@ describe('push past a chamfer beside it', () => {
         }
     }, 60_000);
 
-    it('is refused where carrying the chamfer on would cut a block standing beyond it', async () => {
-        // The face's top corner runs on along the top once the chamfer is gone, under the block:
-        // the frustum would cut the block along the chamfer's plane, which its path never does.
+    it('carves on in the plane of the top once past the chamfer, leaving a block that stands on it', async () => {
         const mesh = prism([[0, 0], [4, 0], [4, 2], [3, 3], [2.7, 3], [2.7, 4], [0, 4]]);
-        const before = mesh.toJSON();
         const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.x - 4) < 1e-9), -1.5);
-        expect(r.ok).toBe(false);
-        expect(r.error?.code).toBe('too-far');
-        expect(mesh.toJSON()).toEqual(before);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The block above z = 3 whole, over a base cut back to x = 2.5.
+        expect(computeSignedVolume(mesh)).toBeCloseTo((2.5 * 3 + 2.7) * 3, 9);
     }, 60_000);
 });
 
@@ -164,5 +163,81 @@ describe('pull past an edge of the face shrinking away', () => {
         // Up to z = 0.5 the cut top, 4 − (0.5 − z)² / 2; above it the whole 2 × 2.
         expect(computeSignedVolume(mesh)).toBeCloseTo(before + (2 - 0.125 / 6) + 2, 9);
         expect([...mesh.vertices.values()].some((v) => v.position.distanceTo(new Vector3(2, 2, 1)) < 1e-9)).toBe(true);
+    }, 60_000);
+});
+
+describe('push past an arm of the face narrowing to nothing', () => {
+    /** A slab under the outline `top` at z = 0, 1 thick, `shift` moving its lower corners. */
+    function slab(top: [number, number][], shift: (p: Vector3) => void): HalfEdgeMesh {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, top.map(([x, y]) => new Vector3(x, y, 0)), -1);
+        for (const v of mesh.vertices.values()) if (v.position.z < -0.5) shift(v.position);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        return mesh;
+    }
+    const TURN = new Matrix4().makeRotationAxis(new Vector3(1, 2, 3).normalize(), 0.7);
+    /** `mesh` turned off the axes, and its face at the middle `at`. */
+    function turned(mesh: HalfEdgeMesh, at: (c: Vector3) => boolean): Face {
+        const face = faceAt(mesh, at);
+        for (const v of mesh.vertices.values()) v.position.applyMatrix4(TURN);
+        for (const f of mesh.faces.values()) mesh.reindexFace(f);
+        return face;
+    }
+    // An L: its foot runs out from x = 1 to 4, and the foot's far wall leans in over it, meeting y = 0 at z = 1.
+    const foot = () => slab([[0, 0], [4, 0], [4, 1], [1, 1], [1, 3], [0, 3]], (p) => { if (p.y === 1) p.y = 2; });
+    // A bar with a tab across its middle, one side of the tab leaning in to meet the other at z = 1.
+    const tab = () => slab([[0, 0], [5, 0], [5, 1], [3, 1], [3, 3], [2, 3], [2, 1], [0, 1]], (p) => { if (p.x === 3) p.x = 4; });
+
+    for (const square of [true, false]) {
+        const say = square ? '' : ', turned off the axes';
+        const pick = (mesh: HalfEdgeMesh) => (square ? faceAt : turned)(mesh, (c) => Math.abs(c.z) < 1e-9);
+
+        it(`pulled out: the foot of an L ends in a ridge, the leg goes on${say}`, async () => {
+            const mesh = foot();
+            const before = computeSignedVolume(mesh);
+            const r = await push(mesh, pick(mesh), 1.5);
+            expect(r.ok).toBe(true);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(computeSignedVolume(mesh)).toBeCloseTo(before + 3 * 0.5 + 3 * 1.5, 9);
+        }, 60_000);
+
+        it(`pulled out: a tab ends in a ridge, the bar goes on with one flat side again${say}`, async () => {
+            const mesh = tab();
+            const before = computeSignedVolume(mesh);
+            const r = await push(mesh, pick(mesh), 1.5);
+            expect(r.ok).toBe(true);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(computeSignedVolume(mesh)).toBeCloseTo(before + 2 * 0.5 + 5 * 1.5, 9);
+        }, 60_000);
+
+        it(`pulled out to the ridge itself${say}`, async () => {
+            const mesh = tab();
+            const before = computeSignedVolume(mesh);
+            const r = await push(mesh, pick(mesh), 1);
+            expect(r.ok).toBe(true);
+            expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+            expect(computeSignedVolume(mesh)).toBeCloseTo(before + 2 * 0.5 + 5, 9);
+        }, 60_000);
+    }
+
+    it('pushed in: past the lower edge of a wedge beside a bar, only the bar is left', async () => {
+        // The bar 5 × 1 × 2, and on its side a wedge 1 wide at the top that ends in an edge at z = −1.
+        const mesh = slab([[0, 0], [5, 0], [5, 1], [0, 1]], (p) => { p.z = -2; });
+        const wedge = new HalfEdgeMesh();
+        addPolygonPrismShell(wedge, [[2, 0], [2, -1], [3, 0]].map(([x, z]) => new Vector3(x, 1, z)), -2);
+        expect((await unite(meshVerbContext(mesh), { other: wedge })).ok).toBe(true);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(11, 9);
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.z) < 1e-9), -1.5);
+        expect(r.ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(2.5, 9);
+    }, 60_000);
+
+    it('a face that narrows to nothing whole is still refused, the model unchanged', async () => {
+        const mesh = slab([[0, 0], [5, 0], [5, 1], [0, 1]], (p) => { if (p.y === 1) p.y = 2; });
+        const before = mesh.toJSON();
+        const r = await push(mesh, faceAt(mesh, (c) => Math.abs(c.z) < 1e-9), 1.5);
+        expect(r.error?.code).toBe('too-far');
+        expect(mesh.toJSON()).toEqual(before);
     }, 60_000);
 });
