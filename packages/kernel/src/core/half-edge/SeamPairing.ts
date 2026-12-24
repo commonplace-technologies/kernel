@@ -11,6 +11,7 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { edgeHolds, tubeOf } from './ImprintTubes';
 import { frontNormalNear } from './RadialAngles';
 import { vertexBand } from './TouchBand';
+import { shellClassifier } from './ExactSolidClassify';
 
 const originOf = (h: HalfEdge) => h.twin!.vertex;
 
@@ -19,7 +20,7 @@ const originOf = (h: HalfEdge) => h.twin!.vertex;
  * (`twin`), not through a vertex they share: two solids touching along a
  * line, each with its own edge there, are two shells.
  */
-function faceShells(mesh: HalfEdgeMesh): (x: Face, y: Face) => boolean {
+function faceShells(mesh: HalfEdgeMesh): ((x: Face, y: Face) => boolean) & { facesOf: (x: Face) => Face[] } {
     const label = new Map<Face, number>();
     let n = 0;
     for (const start of mesh.faces.values()) {
@@ -35,7 +36,8 @@ function faceShells(mesh: HalfEdgeMesh): (x: Face, y: Face) => boolean {
         }
         n++;
     }
-    return (x, y) => label.get(x) === label.get(y);
+    const same = (x: Face, y: Face): boolean => label.get(x) === label.get(y);
+    return Object.assign(same, { facesOf: (x: Face) => [...mesh.faces.values()].filter((g) => same(x, g)) });
 }
 
 /**
@@ -59,6 +61,44 @@ function facesOnOther(mesh: HalfEdgeMesh, e: HalfEdge, onOther: (p: Vector3) => 
     return n;
 }
 
+/**
+ * Points just inside `e`'s shell beside it: on each of its two faces a
+ * little in from the edge's midpoint (as {@link facesOnOther} probes), and
+ * half as far again in, behind the face.
+ */
+function insideBeside(mesh: HalfEdgeMesh, e: HalfEdge, tol: number): Vector3[] {
+    const out: Vector3[] = [];
+    for (const x of [e, e.twin]) {
+        if (!x?.face) continue;
+        const pts = sampleHalfEdgeUniform(x, 3, mesh);
+        if (pts.length < 3) continue;
+        const mid = pts[Math.floor(pts.length / 2)], t = pts[pts.length - 1].clone().sub(pts[0]);
+        const front = frontNormalNear(mesh, x.face, mid);
+        if (!front || !(t.lengthSq() > 0)) continue;
+        const left = front.clone().cross(t).normalize();
+        out.push(mid.clone().addScaledVector(left, FACE_PROBE_TOLS * tol).addScaledVector(front, -FACE_PROBE_TOLS * tol / 2));
+    }
+    return out;
+}
+
+/**
+ * Whether the shells of `h` and `p` (two edges of `mesh` on one line) share
+ * volume beside it: a point just inside either lies inside the other.
+ * Shells that only touch along the line do not.
+ */
+function shellsOverlapAt(mesh: HalfEdgeMesh, h: HalfEdge, p: HalfEdge, shells: ReturnType<typeof faceShells>, tol: number): boolean {
+    for (const [x, y] of [[h, p], [p, h]] as const) {
+        const f = y.face ?? y.twin?.face;
+        if (!f) return true;
+        const inY = shellClassifier(mesh, { faces: shells.facesOf(f) });
+        for (const q of insideBeside(mesh, x, tol)) {
+            const r = inY(q);
+            if (r.kind !== 'classified' || r.side !== 'out') return true;
+        }
+    }
+    return false;
+}
+
 /** How many imprint tolerances in from an edge {@link facesOnOther} probes a face. */
 const FACE_PROBE_TOLS = 10;
 
@@ -72,7 +112,12 @@ const FACE_PROBE_TOLS = 10;
  * shell meets it only along the line, and its pieces there are classified
  * with the rest of that shell (DeepCAD 0048-00482104: a plank touching a
  * board's edge, the board's face pushed). Where both edges' faces lie on
- * the other alike, neither is dropped and the seam stays unpaired.
+ * the other alike, the one left over is dropped where the two shells
+ * only touch along the line (neither holds a point just inside the other
+ * beside it): both meet the other only where their faces lie on it, and
+ * each one's pieces there are classified with the rest of it (fuzz hunt run 92: two quarter wedges
+ * touching along a box's edge, each against one of the box's faces, were
+ * refused in one operand order and not the other).
  * @internal
  */
 export function alongOwnPartnered(
@@ -89,9 +134,10 @@ export function alongOwnPartnered(
             return !!g && !out.has(x) && !sameShell(f, g) && sameSeam(mesh, h, mesh, x, tol);
         });
         if (!p) continue;
-        // Which shell the other meets across the line is read off which edge's faces lie on it; a tie stays unpaired.
+        // Which shell the other meets across the line is read off which edge's faces lie on it; on a tie, the one left over goes where the shells only touch.
         const onH = facesOnOther(mesh, h, onOther, tol), onP = facesOnOther(mesh, p, onOther, tol);
         if (onH !== onP) out.add(onH > onP ? p : h);
+        else if (!shellsOverlapAt(mesh, h, p, sameShell, tol)) out.add(h);
     }
     return out;
 }
