@@ -35,6 +35,9 @@ import { arcOntoVertices } from '../half-edge/ArcOntoEnds';
 import { pointOnArc } from '../math/ArcMath';
 import { curveEndTolerance } from '../half-edge/CurveEndChecks';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { gridScale } from '../math/GridSurface';
+import { setVertexTolerance } from '../half-edge/ToleranceOps';
 
 /** Curves that follow a moved end: a line, and a Bézier through its end control (`curveEndsOntoMapped`). */
 const FOLLOWS = new Set<EdgeCurve['type']>(['line', 'bezier-cubic', 'rational-bezier-cubic']);
@@ -169,6 +172,10 @@ export function seamVerticesOntoBothSides(
             if (g < 0.5 * bestGap && curvesFollow(atVa, va, p)) { best = p; bestGap = g; }
         }
         if (best !== va.position) { va.position.copy(best); moved.add(va); }
+        // Off a patch past its band at every point offered (two surfaces met at a grazing angle): the
+        // vertex keeps the gap as its own tolerance (ADR-126 D8), as one an imprint solved a hair off does.
+        const onBand = (host: Host): number => (host.kind === 'grid' ? TOLERANCES.railSurfaceIncidenceRel * gridScale(host.grid!.patch) : Infinity);
+        if (faces.some((host) => gapTo(host, va.position) > onBand(host))) setVertexTolerance(va, Math.max(va.tol ?? 0, bestGap));
     }
     return moved;
 }

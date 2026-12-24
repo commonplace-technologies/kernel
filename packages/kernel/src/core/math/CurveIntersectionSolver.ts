@@ -614,7 +614,6 @@ const MIN_PIECE_DT = UNIT_ZERO;
  */
 const MAX_MISSES = 256;
 
-
 /** Finite-difference step for the Newton Jacobian, in parameter. */
 const FD_STEP = NEWTON_FD_STEP;
 /** Newton iterations. */
@@ -652,6 +651,7 @@ interface Evaluable {
 
 interface Ctx {
     hostOf: (id: string) => Face | null;
+    /** The solve's tolerance (`surfaceIntersectionEvaluable` reads it). */ tol?: number;
 }
 
 type EvaluableOrRefusal = Evaluable | CurveIntersectionUnsupportedReason;
@@ -672,7 +672,7 @@ const EVALUATORS: {
     'bezier-general': (ref) => bezierEvaluable(ref.curve.controls, null),
     'rational-bezier-general': (ref) => bezierEvaluable(ref.curve.controls, ref.curve.weights),
     'surface-trim': (ref, ctx) => trimEvaluable(ref.curve, ctx),
-    'surface-intersection': (ref) => surfaceIntersectionEvaluable(ref.curve),
+    'surface-intersection': (ref, ctx) => surfaceIntersectionEvaluable(ref.curve, ctx.tol ?? 0),
     'patch-intersection': (ref) => patchIntersectionEvaluable(ref.curve),
     'trim-rim': (ref) => rowEvaluable(ref.curve),
 };
@@ -953,15 +953,15 @@ function railHullBox(host: Face, ctx: Ctx): Box | null {
     return unionBox(boxes);
 }
 
-function surfaceIntersectionEvaluable(curve: SurfaceIntersectionCurve): EvaluableOrRefusal {
-    // The chart's nodes alone are a coarse reading; only the lazy
-    // evaluator puts every point on both surfaces.
+function surfaceIntersectionEvaluable(curve: SurfaceIntersectionCurve, tol: number): EvaluableOrRefusal {
+    // The chart's nodes alone are a coarse reading; only the lazy evaluator puts every point on both surfaces.
     const impl = surfaceIntersectionImplOrNull();
     if (!impl) return 'evaluator-not-loaded';
     // Counted per curve: the pieces a curve starts from are shared between solves (`curvePieces`), and split through the first evaluator.
-    const miss = () => { missesOf.set(curve, (missesOf.get(curve) ?? 0) + 1); };
-    const before = missesOf.get(curve) ?? 0;
-    return { ...sampledEvaluable((t) => impl.pointsAt(curve, [t], miss)[0], curve), misses: () => (missesOf.get(curve) ?? 0) - before };
+    // Not a point within `tol` of an end of the curve, so within `tol` of the curve: a chart is ill-conditioned where its two surfaces touch at its end (fuzz hunt run 88, frame case 10).
+    let off = false, ends: Vector3[] | null = null;
+    const near = (p: Vector3) => (ends ??= impl.pointsAt(curve, [0, 1])).some((e) => p.distanceTo(e) <= tol), before = missesOf.get(curve) ?? 0;
+    return { ...sampledEvaluable((t) => { off = false; const p = impl.pointsAt(curve, [t], () => { off = true; })[0]; if (off && !near(p)) missesOf.set(curve, (missesOf.get(curve) ?? 0) + 1); return p; }, curve), misses: () => (missesOf.get(curve) ?? 0) - before };
 }
 
 /** Points of each surface-intersection curve read off a chord so far ({@link Evaluable.misses}). */
@@ -1559,7 +1559,7 @@ export const CURVE_INTERSECTION_SOLVER: CurveIntersectionSolver = {
             if (conics) return conics;
         }
 
-        const ctx: Ctx = { hostOf };
+        const ctx: Ctx = { hostOf, tol };
         try {
             // Trims on one host: in its (u, v), or its development.
             if (ca.type === 'surface-trim' && cb.type === 'surface-trim' && ca.hostFaceId === cb.hostFaceId) {
