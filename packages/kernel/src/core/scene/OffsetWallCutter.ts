@@ -11,8 +11,10 @@
  * composer's weld, and the exact Boolean refuses the carve (Thingi10K 43932,
  * 1519470).
  *
- * When the composer refuses that prism, the carve is tried again with this
- * cutter, which takes the walls themselves. Its start cap is the face; its
+ * Where the composer takes that prism all the same, it leaves the wall
+ * standing as a shell as thin as the miss. So this cutter, which takes the
+ * walls themselves, goes before a prism whose sides miss a wall
+ * ({@link wallsMissPrism}), and after one the composer refuses. Its start cap is the face; its
  * sides, down to where the walls end, are copies of the host's wall faces,
  * so they lie on the host bit for bit; below the walls each side runs
  * straight down the push to a flat far cap. Where an edge of the outline has
@@ -169,6 +171,42 @@ export function wallFollowingCutter(host: HalfEdgeMesh, face: Face, nn: Vector3,
     if (!(Math.sign(capArea) === Math.sign(faceArea) && Math.abs(capArea) > Math.abs(faceArea) / 2 && Math.abs(capArea) < Math.abs(faceArea) * 2)) return null;
     if (selfCrosses(capRing, nn)) return null;
     return closedMesh(loops, positions);
+}
+
+/**
+ * Whether a corner of the walls `cutter` ({@link wallFollowingCutter}) is made
+ * of lies off the sides of `prism`, the cutter on the outline of the same push
+ * by `travel` along unit `nn`, by more than the weld. Each corner is measured
+ * against the prism's section at its own depth.
+ * @internal
+ */
+export function wallsMissPrism(cutter: HalfEdgeMesh, prism: HalfEdgeMesh, nn: Vector3, travel: number): boolean {
+    const weld = activeWeldTolerance();
+    const top = Math.max(...[...prism.vertices.values()].map((v) => v.position.dot(nn)));
+    const sides = [...prism.faces.values()].map((f) => prism.getFaceVertices(f).map((v) => v.position));
+    const sections = new Map<number, [Vector3, Vector3][]>(); // walls end at a few depths, many corners at each
+    const sectionAt = (level: number): [Vector3, Vector3][] => {
+        const known = sections.get(level);
+        if (known) return known;
+        const cut: [Vector3, Vector3][] = [];
+        for (const side of sides) {
+            const ends: Vector3[] = [];
+            side.forEach((a, i) => {
+                const b = side[(i + 1) % side.length];
+                const [da, db] = [a.dot(nn) - level, b.dot(nn) - level];
+                if (da > 0 !== db > 0) ends.push(a.clone().lerp(b, da / (da - db)));
+            });
+            if (ends.length === 2) cut.push([ends[0], ends[1]]);
+        }
+        sections.set(level, cut);
+        return cut;
+    };
+    for (const { position } of cutter.vertices.values()) {
+        const level = position.dot(nn);
+        if (level > top - weld || level < top + travel + weld) continue; // on a cap
+        if (!sectionAt(level).some(([a, b]) => distanceToRing(position, [a, b]) <= weld)) return true;
+    }
+    return false;
 }
 
 function curved(h: HalfEdge): boolean {

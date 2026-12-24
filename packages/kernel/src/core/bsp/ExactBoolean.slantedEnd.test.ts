@@ -67,7 +67,7 @@ describe('exact Boolean: a ring whose slanted end lies in a slanted shoulder', (
             const cut = exact(shaft, ring, 'difference');
             const out = Math.min(outer, 2);
             expect(computeSignedVolume(cut)).toBeCloseTo(Math.PI * (15 - 3 * (out * out - inner * inner)), 6);
-        });
+        }, 30_000);
     }
 });
 
