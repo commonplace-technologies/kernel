@@ -399,7 +399,7 @@ export function executeOffsetPlan(
                 }
                 const made: { topFace?: Face } = {}, before = new Set(mesh.faces.keys());
                 const base = mesh.getFaceVertices(target, 'outer')[0]?.position.clone();
-                // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps (`OffsetPastEvent`).
+                // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps (`OffsetPastEvent`), fused on whole where an arm ends in a ridge.
                 const frustum = past.event?.frustum, atStart = frustum ? joined ?? mesh.toJSON() : null;
                 const shape = frustum ? () => frustumSolid(frustum, plan.distance) : undefined;
                 const grew = (r: FaceOffsetExecution, declined = false): FaceOffsetExecution => {
@@ -408,7 +408,6 @@ export function executeOffsetPlan(
                     past.event!.refuse();
                     return { committed: false, validated: false };
                 };
-                // An arm that narrows to a ridge on the way: the solid swept is fused on whole.
                 if (frustum && frustumHasRidge(frustum)) return grew({ committed: true, validated: false }, !fuseGrownPrism(mesh, target.id, plan.distance, shape));
                 if (frustum && !growFrustum(mesh, target, frustum)) return grew({ committed: true, validated: false }, true);
                 const top = frustum ? [] : mesh.extrudeFace(target, extrudeDistanceAlongOutward(mesh, target, plan.distance), made);
