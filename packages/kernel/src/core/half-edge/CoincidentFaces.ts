@@ -690,7 +690,10 @@ function coplanarCandidates(
     for (const [key, g] of groups) {
         const axis = (['y', 'z', 'x'] as const)[flats[g[0]].axis];
         const order = [...g].sort((a, b) => lo[a][axis] - lo[b][axis]);
-        sweep.set(key, { axis, order, mins: order.map((i) => lo[i][axis]), widest: Math.max(...order.map((i) => hi[i][axis] - lo[i][axis])) });
+        // A loop, not a spread: one plane can hold most of a large model's faces.
+        let widest = -Infinity;
+        for (const i of order) widest = Math.max(widest, hi[i][axis] - lo[i][axis]);
+        sweep.set(key, { axis, order, mins: order.map((i) => lo[i][axis]), widest });
     }
     // Boxes that share area: they meet within the band on every axis, and
     // overlap by more than it on two (faces in one plane that only share
