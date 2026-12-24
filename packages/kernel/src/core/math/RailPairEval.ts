@@ -357,6 +357,27 @@ export function projectToRailPairBySearch(
         const tie = Math.abs(r.u - near.u) + Math.abs(r.v - near.v);
         if (r.dist <= out.dist + tieBand && tie < outTie && Math.abs(r.u - out.u) + Math.abs(r.v - out.v) > RAIL_PAIR_OTHER_SHEET_STEP) out = r;
     }
+    // A foot on a rail (`v = 0` or `v = 1`) can lie outside the basin of
+    // the ruling closest to `p`: where a ruling lies in a plane the
+    // surface touches, a point on a rail in that plane reads within a hair
+    // of that ruling, and Gauss–Newton stops there, at a local minimum off
+    // the surface (fuzz hunt 13ba2c012f: a Skin from a vertical edge to a
+    // box's top edge, read 4.3e-6 off its own rail). Only when the point is
+    // not already on the surface: each rail's nearest sample, refined along
+    // it, taken only where it puts the point on the surface. A point near
+    // a face whose rulings cross keeps the foot the sweep found (a Skin
+    // folding over its rail reads its normal there, `RadialAngles`).
+    if (out!.dist > tieBand) {
+        for (const rail of [s.railA, s.railB]) {
+            let bu = 0, bd = Infinity;
+            for (let i = 0; i <= COARSE_SAMPLES; i++) {
+                const d = railPoint(rail, i / COARSE_SAMPLES).distanceTo(p);
+                if (d < bd) { bd = d; bu = i / COARSE_SAMPLES; }
+            }
+            const r = refineProjection(s, p, bu, rail === s.railA ? 0 : 1);
+            if (r.dist <= tieBand && r.dist < out!.dist - tieBand) out = r;
+        }
+    }
     return out!;
 }
 
