@@ -192,6 +192,14 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     /** For Fold's `contact`: the faces that would pass through each other, by id. */
     readonly touchingFaceIds?: readonly string[];
     /**
+     * For `too-far`: the furthest the call can go, signed as the call's
+     * own amount: a distance in model units for a push or a move, an angle
+     * in radians for a turn. A call with exactly `limit` builds, so a host
+     * stops a drag or a typed number there (decision 2026-12-23: a push
+     * past the back stops at the back).
+     */
+    readonly limit?: number;
+    /**
      * For `threw`: the tag of what threw inside the kernel, or its internal
      * text when it had no tag. For bug reports; not a refusal code and not
      * for people to read, and it may change in any release.
@@ -253,13 +261,16 @@ export class VerbOperandError extends Error {
     readonly internal: string | undefined;
     /** For Fold's `contact`: the faces that would pass through each other; the result carries them as `touchingFaceIds`. */
     readonly touchingFaceIds: readonly string[] | undefined;
-    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string, touchingFaceIds?: readonly string[]) {
+    /** For `too-far`: the furthest the call can go; the result carries it as `limit`. */
+    readonly limit: number | undefined;
+    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string, touchingFaceIds?: readonly string[], limit?: number) {
         super(isSaid(message) ? sentences(message) : message);
         this.name = 'VerbOperandError';
         this.code = isSaid(message) ? message.code : code;
         this.said = isSaid(message) ? message : null;
         this.internal = internal;
         this.touchingFaceIds = touchingFaceIds;
+        this.limit = limit;
     }
 }
 
@@ -362,6 +373,7 @@ function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
         return {
             ...said,
             ...(error.touchingFaceIds?.length ? { touchingFaceIds: error.touchingFaceIds } : {}),
+            ...(error.limit === undefined ? {} : { limit: error.limit }),
             ...(error.internal === undefined ? {} : { cause: error.internal }),
         };
     }

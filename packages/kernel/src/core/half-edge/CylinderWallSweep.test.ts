@@ -173,6 +173,8 @@ describe('cylinderWallSweep', () => {
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe('too-far');
             expect(r.error?.message).toContain('the push must be under');
+            expect(r.error?.limit).toBeLessThan(0);
+            expect(r.error?.limit).toBeGreaterThan(-R);
             expect(JSON.stringify(activeMesh(ctx).toJSON())).toBe(before);
         }
     });

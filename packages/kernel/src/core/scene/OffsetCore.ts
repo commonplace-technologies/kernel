@@ -301,7 +301,7 @@ export function faceOffsetStep(
     // A rod's wall pushed in to its axis or past it: too far (decision 2026-12-23).
     const rod = pushed && input.startState ? rodPushedPastAxis(mesh, pushed, input.distance, input.shear) : null;
     if (rod) {
-        refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod.radius }, env.formatDistance, 'move.too-far#short'));
+        refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod.radius }, env.formatDistance, 'move.too-far#short'), -rod.limit);
         return { applied: false, executed: false, committed: false };
     }
     // Pushed exactly onto the part's back: the part is deleted (decision 2026-12-21).

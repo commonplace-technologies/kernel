@@ -80,6 +80,8 @@ describe('a round rod\'s wall pushed in past its axis', () => {
             const r = await pushFaceVerb(ctx, { faceId: roundWall(mesh).id, distance: -k * radius });
             expect(r.ok).toBe(false);
             expect(r.error?.code).toBe('too-far');
+            // The farthest push, signed as the call's distance: a host stops the drag there.
+            expect(Math.abs((r.error?.limit ?? 0) / (-radius * (1 - 2 * APPROXIMATION_REL)) - 1)).toBeLessThan(1e-12);
             expect(r.error?.message).toMatch(/^At that distance the round wall would reach its axis, and no rod would be left: the push must be under 0?\.?\d+/);
             expect(JSON.stringify(mesh.toJSON())).toBe(before);
         }
