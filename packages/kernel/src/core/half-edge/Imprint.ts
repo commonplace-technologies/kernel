@@ -1931,10 +1931,9 @@ const CLIP_SAMPLES = 32;
  * the midpoint between each two neighboring places it meets a loop of one
  * of `on` (`cutsOf`). A closed curve is not clipped: the grid alone.
  */
-function clipParams(ic: ImprintCurve, on: ReadonlyArray<{ mesh: HalfEdgeMesh; face: Face }>, tol: number): number[] {
+function clipParams(ic: ImprintCurve, on: ReadonlyArray<{ mesh: HalfEdgeMesh; face: Face }>, tol: number, ts: number[] = []): number[] {
     const grid = Array.from({ length: CLIP_SAMPLES + 1 }, (_, i) => i / CLIP_SAMPLES);
     if (ic.curve.type !== 'line' && ic.start.distanceTo(ic.end) <= tol) return grid;
-    const ts: number[] = [];
     for (const o of on) {
         const found = cutsOf(o.mesh, o.face, ic, tol);
         if (typeof found !== 'string') for (const c of found.cuts) if (c.t > 0 && c.t < 1) ts.push(c.t);
@@ -1987,7 +1986,7 @@ export function clipToFacesOf(
     // a face shorter than the grid's step (a notch of the face the curve
     // crosses, ABC 00061495: 1/42 of a section across a fillet's trimmed
     // patch) lies between two crossings, and is tested there.
-    const params = clipParams(ic, on, tol);
+    const crossings: number[] = [], params = clipParams(ic, on, tol, crossings); // and where it meets each face's loops (`onCut`)
     const last = params.length - 1;
     // Each grid point's containment read once, for both tests below (a
     // carve's cutter walls on a side patch, ABC 00060821: the sharp test
@@ -2023,24 +2022,24 @@ export function clipToFacesOf(
         }
         return inLo ? lo : hi;
     };
-    // The crossing found, put on the exact one (K1 against the face's
-    // edges) when one is within a sample of it.
+    // The crossing found, put on the exact one (K1 against the face's edges) when one is within a sample of
+    // it. The loose test's end too: up to a band outside, which at a grazing angle is many bands along the
+    // curve, where the other face's crossing is not (fuzz hunt d51db0e2ea: 2.9e-5 at 9 degrees).
     const exact = opts.sharpEnds && on.length === 1 ? cutsOf(on[0].mesh, on[0].face, ic, tol) : null;
     const onCut = (t: number): number => {
-        if (!exact || typeof exact === 'string') return t;
         let best = t, gap = 1 / CLIP_SAMPLES;
-        for (const c of exact.cuts) if (Math.abs(c.t - t) < gap) { gap = Math.abs(c.t - t); best = c.t; }
+        for (const c of exact && typeof exact !== 'string' ? exact.cuts.map((x) => x.t) : crossings) if (Math.abs(c - t) < gap) { gap = Math.abs(c - t); best = c; }
         return best;
     };
     const startOf = (i: number, j: number): number | null => {
-        if (!opts.sharpEnds) return i === 0 ? 0 : edgeAt(params[i - 1], params[i]);
+        if (!opts.sharpEnds) return i === 0 ? 0 : onCut(edgeAt(params[i - 1], params[i]));
         for (let k = i; k <= j; k++) {
             if (sharpAt[k]) return k === 0 ? 0 : onCut(edgeAt(params[k - 1], params[k], sharp));
         }
         return null;
     };
     const endOf = (i: number, j: number): number => {
-        if (!opts.sharpEnds) return j === last ? 1 : edgeAt(params[j + 1], params[j]);
+        if (!opts.sharpEnds) return j === last ? 1 : onCut(edgeAt(params[j + 1], params[j]));
         for (let k = j; k >= i; k--) {
             if (sharpAt[k]) return k === last ? 1 : onCut(edgeAt(params[k + 1], params[k], sharp));
         }
