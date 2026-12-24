@@ -71,9 +71,10 @@ export interface Adoption {
     /**
      * The draw's last try (plan 080 A1, was a module global): a new cell a
      * face of the plane could not have is left void by
-     * {@link planEntangledSyncOn}.
+     * {@link planEntangledSyncOn}. `besideLids`: beside a provisional lid
+     * too, once taking the lid out has not taken the draw.
      */
-    voidForeignCells?: boolean;
+    voidForeignCells?: boolean | 'besideLids';
     /** Which unmapped mesh vertex a new arrangement vertex may take (default any; the imprint: faceless only, plan 080 P5). */
     adoptVertex?: (v: Vertex) => boolean;
     /** A divided face stays with its largest piece, as the imprint keeps it (plan 080 P5); default: the cell diff's survivor. */

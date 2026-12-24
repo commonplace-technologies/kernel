@@ -161,14 +161,15 @@ function planEntangledSyncOn(
         // it closes is joined to the edge as a sheet. Not beside a
         // provisional lid (`Face.lid`, the eaves of a hip roof drawn
         // before its walls) where a new cell lies: the lid is taken out
-        // for the wall first (`routeAfterReorienting`).
+        // for the wall first (`routeAfterReorienting`), and this is let
+        // through only where that does not take the draw (`besideLids`).
         if (fwdForeign && ctx.foreignHalfIds.has(he.twin!.id)) {
             const besideNew = [true, false].some((fwd) => {
                 const cy = dartCycle.get(dartKeyOf(fid, fwd));
                 const cell = cy === undefined ? undefined : cellOfCycle.get(cy);
                 return cell !== undefined && diff.created.some((c) => c.id === cell);
             });
-            if ((he.face!.lid || he.twin!.face!.lid) && besideNew) return null;
+            if (ctx.voidForeignCells !== 'besideLids' && (he.face!.lid || he.twin!.face!.lid) && besideNew) return null;
             for (const fwd of [true, false]) {
                 const cy = dartCycle.get(dartKeyOf(fid, fwd));
                 const cell = cy === undefined ? undefined : cellOfCycle.get(cy);

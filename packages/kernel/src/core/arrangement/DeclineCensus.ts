@@ -191,7 +191,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'if (!grew) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSync', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!rep) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if ((he.face!.lid || he.twin!.face!.lid) && besideNew) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: "if (ctx.voidForeignCells !== 'besideLids' && (he.face!.lid || he.twin!.face!.lid) && besideNew) return null;", occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (free === undefined || taken === undefined) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (cycleClass.get(free) === \'face\' || cycleClass.get(taken) === \'face\') return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (cycleClass.get(taken) === \'face\' && !slit) return null; // a face here would take the other face\'s half', occurrence: 0 },
