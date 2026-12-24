@@ -124,15 +124,16 @@ function classifyEraseDiff(
 }
 
 /**
- * The erase of lines drawn across an opening of a flat face (a tunnel's
- * mouth, an L's notch), which the face has on both sides: taken out of the
- * face's plane as a draw there puts them in, with the walls that close
- * under the opening ({@link planEntangledSync}).
+ * The erase of lines of a flat face with an opening that lines divide (a
+ * tunnel's mouth, an L's notch): the lines across it, which one face has
+ * on both sides, and the lines beside it, between two faces of the plane.
+ * They are taken out of the plane as a draw there puts them in, with the
+ * walls that close under the opening ({@link planEntangledSync}).
  */
 function tryAcrossOpeningErase(mesh: HalfEdgeMesh, targets: HalfEdge[], keepUnhealed: Vertex | null): EraseEdgesResult | null {
-    const face = targets[0].face;
-    if (!face || targets.some((he) => he.face !== face || he.twin?.face !== face)) return null;
-    const normal = flatFaceNormal(mesh, face);
+    const faces = new Set(targets.flatMap((he) => [he.face, he.twin?.face ?? null]));
+    const [first] = faces;
+    const normal = first && flatFaceNormal(mesh, first);
     if (!normal) return null;
     const pts = targets.flatMap((he) => [he.vertex.position, he.twin!.vertex.position]);
     for (const n of [normal, normal.clone().negate()]) {
@@ -143,7 +144,7 @@ function tryAcrossOpeningErase(mesh: HalfEdgeMesh, targets: HalfEdge[], keepUnhe
             const fid = ctx.heToFrag.get(he.id);
             if (fid !== undefined) fragIds.add(fid);
         }
-        if (fragIds.size !== targets.length) return null;
+        if (fragIds.size !== targets.length || [...fragIds].some((id) => ctx.constraintFragIds.has(id))) return null;
         // The walls' edges in the plane stay as they are: their ends heal on
         // the mesh, below.
         const keep = new Set(ctx.arr.allFragments().flatMap((f) => (ctx.constraintFragIds.has(f.id) ? [f.a, f.b] : [])));
@@ -161,10 +162,11 @@ function tryAcrossOpeningErase(mesh: HalfEdgeMesh, targets: HalfEdge[], keepUnhe
         // The rim is a hole of the face, so no rail of the face is on it:
         // the face is read as planar until the points are gone (ADR-002).
         if (keepUnhealed) ends.delete(keepUnhealed.id);
-        if (mesh.faces.has(face.id)) face.surface = { kind: 'planar' };
+        const kept = [...faces].filter((f): f is Face => f !== null && mesh.faces.has(f.id));
+        for (const f of kept) f.surface = { kind: 'planar' };
         new MergeController(mesh).mergeCollinearEdges(ends);
-        refreshFlatSurface(mesh, face);
-        return { edgesErased: fragIds.size, facesMerged: 0, facesDeleted: 0 };
+        for (const f of kept) refreshFlatSurface(mesh, f);
+        return classifyEraseDiff(result.diff, fragIds.size, ctx.voidCellIds, result.plan.voidAfter);
     }
     return null;
 }

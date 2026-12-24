@@ -145,6 +145,67 @@ describe('a line across an opening takes the arrangement route', () => {
             }
         });
 
+        // The faces of the mesh by their corners, each loop from its first
+        // corner on, for comparing meshes built from the same box.
+        const facesOf = (mesh: HalfEdgeMesh) => {
+            const index = new Map([...mesh.vertices.values()].map((v, i) => [v, i]));
+            return [...mesh.faces.values()].map((f) => [mesh.getFaceVertices(f, 'outer'), ...f.innerLoops.map((_, k) => mesh.getFaceVertices(f, k))].map((loop) => {
+                const ids = loop.map((v) => index.get(v)!);
+                const k = ids.indexOf(Math.min(...ids));
+                return [...ids.slice(k), ...ids.slice(0, k)].join(' ');
+            }).sort().join(' / ')).sort();
+        };
+        const linesBeside = [
+            [[1.2, 0.3], [1.8, 0.7]],
+            [[0, 0], [1.2, 0.3]],
+            [[0, 3], [1.2, 0.7]],
+            [[3, 3], [1.8, 0.7]],
+        ] as const;
+        const drawn = (order: readonly number[]) => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const ends = (k: number) => linesBeside[k].map(([x, y]) => at(mesh, x, y, 1));
+            for (const k of order) {
+                const events = routed(mesh, ends(k)[0], ends(k)[1]);
+                expect(events, `line ${k} of ${order.join()}`).toContain('draw:routed');
+                expect(events, `line ${k} of ${order.join()}`).not.toContain('draw:plain');
+                expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+            }
+            return { mesh, line: (k: number) => mesh.findHalfEdge(ends(k)[0], ends(k)[1])! };
+        };
+
+        it(`across the mouth and two lines from it to the outline: the same faces in every order (${frame.name})`, () => {
+            const first = drawn([1, 2, 0]);
+            const faces = facesOf(first.mesh);
+            expect(faces).toHaveLength(11); // the two joins divide the face
+            for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 0, 1], [2, 1, 0]]) {
+                expect(facesOf(drawn(order).mesh), order.join()).toEqual(faces);
+            }
+        });
+
+        it(`across the mouth, then a line from each end of it to the outline: the face divides (${frame.name})`, () => {
+            for (const order of [[0, 1, 3], [0, 3, 1], [1, 0, 3], [3, 0, 1]]) {
+                const { mesh, line } = drawn(order);
+                expect(mesh.faces.size, order.join()).toBe(11);
+                expect(line(0).face, order.join()).toBe(line(0).twin!.face);
+                for (const k of [1, 3]) expect(line(k).face, order.join()).not.toBe(line(k).twin!.face);
+            }
+        });
+
+        it(`any of those lines erased leaves what the others draw (${frame.name})`, () => {
+            for (const gone of [0, 1, 2]) {
+                const { mesh, line } = drawn([0, 1, 2]);
+                const events: string[] = [];
+                setEngineTally((e) => events.push(e));
+                eraseEdges(mesh, new Set([line(gone).id]));
+                setEngineTally(null);
+                expect(events, `line ${gone}`).toContain('erase:routed');
+                expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+                expect(facesOf(mesh), `line ${gone}`).toEqual(facesOf(drawn([0, 1, 2].filter((k) => k !== gone)).mesh));
+            }
+        });
+
         it(`from both ends of a line across an L's notch, into the notch (${frame.name})`, () => {
             const mesh = buildPrism(L_FOOTPRINT, frame);
             const [a, b] = [at(mesh, 3, 1, 1), at(mesh, 1, 3, 1)];

@@ -76,7 +76,7 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
     ],
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': [
         'tryArrangementErase',
-        // Plan 080 P7: a line across an opening.
+        // Plan 080 P7: a line across an opening, or beside one that lines divide.
         'tryAcrossOpeningErase',
         'tryClusterErase',
     ],
@@ -129,7 +129,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 19, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
     'packages/kernel/src/core/arrangement/LoopFill.ts': 22,
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
-    'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
+    'packages/kernel/src/core/arrangement/ArrangementErase.ts': 13,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
     'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 45,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
@@ -274,9 +274,8 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'D2', predicate: 'if (clusterStrayInterference(mesh, ctx, { ...segmentProbe(pa, pb, tol), ends: [v1, v2], onOneFace, box: boxAround([v1.position, v2.position], 0) })) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'D3', predicate: 'if (ctx.arr.hasUnweldedNearCoincidence(a, b, activeWeldTolerance())) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterSync.ts', fn: 'tryClusterDraw', code: 'E11', predicate: 'if (!result) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryAcrossOpeningErase', code: 'C10', predicate: 'if (!face || targets.some((he) => he.face !== face || he.twin?.face !== face)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryAcrossOpeningErase', code: 'C10', predicate: 'if (!normal) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryAcrossOpeningErase', code: 'C10', predicate: 'if (fragIds.size !== targets.length) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryAcrossOpeningErase', code: 'C10', predicate: 'if (fragIds.size !== targets.length || [...fragIds].some((id) => ctx.constraintFragIds.has(id))) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryAcrossOpeningErase', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryClusterErase', code: 'A4', predicate: 'if (planeTol <= 0) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ArrangementErase.ts', fn: 'tryClusterErase', code: 'B1', predicate: 'if (!seed) return null; // free-wire targets → legacy handles fine', occurrence: 0 },

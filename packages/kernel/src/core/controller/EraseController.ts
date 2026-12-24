@@ -151,7 +151,7 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
                 facesDeleted: merged.facesDeleted + rest.facesDeleted,
             };
         }
-        if (CHECK_LOCAL_READS && [...ids].some((id) => needsFlatMerge(mesh, mesh.halfEdges.get(id)))) {
+        if (CHECK_LOCAL_READS && [...ids].some((id) => needsFlatMerge(mesh, mesh.halfEdges.get(id))) && !wireEndsInsideEdge(mesh)) {
             throw new Error('eraseEdges: an edge with one flat plane on both sides that no arrangement route took');
         }
         tallyEngine('erase:edges');
@@ -171,6 +171,30 @@ function needsFlatMerge(mesh: HalfEdgeMesh, he: HalfEdge | undefined): boolean {
     const a = he?.face, b = he?.twin?.face;
     if (!he || !a || !b || edgeStoresRadialRing(he)) return false;
     return a === b ? flatFaceNormal(mesh, a) !== null : facesAreCoplanarFlat(mesh, a, b);
+}
+
+/**
+ * Does a loose line end inside a straight edge that has no vertex there? A
+ * draw between raw points leaves one (a tool resolves its ends first,
+ * `resolveDrawVertex`): the arrangement cannot read that plane, and the
+ * erase goes edge by edge.
+ */
+function wireEndsInsideEdge(mesh: HalfEdgeMesh): boolean {
+    const tol = planeTolerance(mesh, []);
+    const ends = new Set([...mesh.halfEdges.values()].filter(isDetachedWire).map((h) => h.vertex));
+    return [...mesh.halfEdges.values()].some((h) => {
+        if (h.curve.type !== 'line' || !h.twin) return false;
+        const a = h.twin.vertex.position;
+        const d = h.vertex.position.clone().sub(a);
+        const len = d.length();
+        if (!(len > 2 * tol)) return false;
+        d.divideScalar(len);
+        return [...ends].some((v) => {
+            const x = v.position.clone().sub(a);
+            const t = x.dot(d);
+            return t > tol && t < len - tol && x.addScaledVector(d, -t).length() <= tol;
+        });
+    });
 }
 
 /**

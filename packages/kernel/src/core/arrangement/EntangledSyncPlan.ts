@@ -249,11 +249,12 @@ function planEntangledSyncOn(
 
     // A new line, or one already across an opening (both halves on the
     // face that took the opening in).
-    const lineOrBridge = (fid: number) => {
+    const isBridge = (fid: number) => {
         const he = ctx.fragToHe.get(fid);
-        return !he || (he.face !== null && he.face === he.twin!.face && ctx.planeFaceIds.has(he.face.id));
+        return !!he && he.face !== null && he.face === he.twin!.face && ctx.planeFaceIds.has(he.face.id);
     };
-    const takenIn: AbsorbedFace[] = absorbOpenings(after, voidAfter, cycleClass, cellOfCycle, foreignDart, lineOrBridge, frags, new Set([...mixed.keys(), ...splitVids]));
+    const lineOrBridge = (fid: number) => !ctx.fragToHe.has(fid) || isBridge(fid);
+    const takenIn: AbsorbedFace[] = absorbOpenings(after, voidAfter, cycleClass, cellOfCycle, foreignDart, lineOrBridge, isBridge, frags, new Set([...mixed.keys(), ...splitVids]));
     // The vertices the change reaches: ends of new fragments, and every
     // vertex on a cycle that holds one or bounds a new or changed cell.
     const touched = new Set<number>();

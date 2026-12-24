@@ -23,6 +23,8 @@ export interface AbsorbedFace {
     cell: string;
     /** The openings' after-cells. */
     voids: string[];
+    /** Openings across a line from those, with another face beside them: left as they are. */
+    beside: string[];
     /** The face's loops: the boundary of the face and its openings, then each opening reversed. */
     loops: DartRec[][];
 }
@@ -38,6 +40,12 @@ const keyOf = (frag: number, forward: boolean): string => `${frag}:${forward ? 1
  * the line has the face on both sides (ADR-108 K9 row 2, as `HoleBridge`
  * leaves it): the face's loops are the boundary of the face and its
  * openings together, and each opening reversed.
+ *
+ * An opening that two faces border (a line from the outline to the mouth
+ * on either side of it) is left as it is: the opening across the line is
+ * taken in, and holds both the line's sides. A line already across, whose
+ * two openings a new line leaves to different faces, stays with the
+ * largest of them; a new line between two such openings is left as a wire.
  * @internal
  */
 export function absorbOpenings(
@@ -47,6 +55,7 @@ export function absorbOpenings(
     cellOfCycle: ReadonlyMap<number, string>,
     foreignDart: ReadonlySet<string>,
     lineOrBridge: (frag: number) => boolean,
+    isBridge: (frag: number) => boolean,
     frags: ReadonlyMap<number, FragmentRec>,
     shared: ReadonlySet<number>,
 ): AbsorbedFace[] {
@@ -59,34 +68,31 @@ export function absorbOpenings(
     const rev = (d: DartRec): DartRec => ({ frag: d.frag, forward: !d.forward, from: d.to, to: d.from });
     const key = (d: DartRec) => keyOf(d.frag, d.forward);
     const byFace = new Map<string, string[]>();
-    const taker = new Map<string, string>();
+    const around = new Map<string, ReadonlySet<string>>(); // the faces that border an opening
     for (const rec of after.cells) {
         if (!voidAfter.has(rec.cell.id) || rec.holeCycles.length > 0) continue;
         const cyc = after.cycles[rec.outerCycle];
         if (!cyc.some((d) => !foreignDart.has(key(d)))) continue; // an opening as it was
-        let face: string | null = null;
+        const faces = new Set<string>();
         let ok = true;
         for (const d of cyc) {
             if (frags.get(d.frag)?.curve) { ok = false; break; }
             if (foreignDart.has(key(d))) {
                 const c = cycleOfDart.get(key(rev(d)));
                 if (c === undefined || cycleClass.get(c) !== 'face') { ok = false; break; }
-                const f = cellOfCycle.get(c)!;
-                if (face !== null && face !== f) { ok = false; break; }
-                face = f;
+                faces.add(cellOfCycle.get(c)!);
             } else if (!lineOrBridge(d.frag) && cycleOfDart.get(key(rev(d))) !== cycleOfDart.get(key(d))) {
                 // (a wire dangling in the opening, with both halves on its cycle, may stay)
                 ok = false;
                 break;
             }
         }
-        if (!ok || face === null) continue;
-        taker.set(rec.cell.id, face);
+        if (!ok || faces.size === 0) continue;
+        around.set(rec.cell.id, faces);
     }
-    // Openings that share a new line are taken in together, by one face:
-    // the line's halves go to that face's loops, on both sides. A new
-    // line between two faces' openings, or with a face on its other
-    // side, is left as it was.
+    // Openings that share a line are taken in together, by one face: the
+    // line's halves go to that face's loops, on both sides. A new line
+    // with a face on its other side is left as it was.
     const voidOf = (d: DartRec) => {
         const c = cycleOfDart.get(key(d));
         return c === undefined ? undefined : cellOfCycle.get(c);
@@ -103,7 +109,7 @@ export function absorbOpenings(
         parent.set(rec.cell.id, rec.cell.id);
     }
     for (const rec of after.cells) {
-        if (!taker.has(rec.cell.id)) continue;
+        if (!around.has(rec.cell.id)) continue;
         for (const d of after.cycles[rec.outerCycle]) {
             if (foreignDart.has(key(d))) continue;
             const other = voidOf(rev(d));
@@ -115,16 +121,33 @@ export function absorbOpenings(
             parent.set(root(other), root(rec.cell.id));
         }
     }
-    const takers = new Map<string, Set<string | undefined>>();
-    for (const v of parent.keys()) {
-        const r = root(v);
-        if (!takers.has(r)) takers.set(r, new Set());
-        takers.get(r)!.add(blocked.has(v) ? undefined : taker.get(v));
-    }
-    for (const [v, face] of taker) {
-        const all = takers.get(root(v))!;
-        if (all.size !== 1 || !all.has(face)) continue;
-        byFace.set(face, [...(byFace.get(face) ?? []), v]);
+    const groups = new Map<string, string[]>();
+    for (const v of parent.keys()) groups.set(root(v), [...(groups.get(root(v)) ?? []), v]);
+    const areaOf = new Map(after.cells.map((r) => [r.cell.id, r.cell.area]));
+    const outerOf = new Map(after.cells.map((r) => [r.cell.id, after.cycles[r.outerCycle]]));
+    const besideOf = new Map<string, string[]>();
+    for (const group of groups.values()) {
+        if (!group.every((v) => around.has(v) && !blocked.has(v))) continue;
+        const only = (v: string, f: string) => around.get(v)!.size === 1 && around.get(v)!.has(f);
+        // The lines on an opening's edge (one dangling in it has both halves there).
+        const across = (v: string) => outerOf.get(v)!.filter((d) => !foreignDart.has(key(d)) && voidOf(rev(d)) !== v);
+        const held = (d: DartRec, f: string) => {
+            const other = voidOf(rev(d));
+            return other !== undefined && only(other, f);
+        };
+        // The face is the only one round at least one side of every line.
+        const able = [...new Set(group.flatMap((v) => [...around.get(v)!]))]
+            .filter((f) => group.some((v) => only(v, f)) && group.every((v) => only(v, f) || across(v).every((d) => held(d, f))));
+        // One that borders every opening takes them. Failing that, lines
+        // already across stay with the largest of the faces.
+        let faces = able.filter((f) => group.every((v) => around.get(v)!.has(f)));
+        if (faces.length === 0 && group.every((v) => across(v).every((d) => isBridge(d.frag)))) {
+            faces = able.sort((a, b) => areaOf.get(b)! - areaOf.get(a)! || (a < b ? -1 : 1)).slice(0, 1);
+        }
+        if (faces.length !== 1) continue;
+        const [face] = faces;
+        byFace.set(face, [...(byFace.get(face) ?? []), ...group.filter((v) => only(v, face))]);
+        besideOf.set(face, [...(besideOf.get(face) ?? []), ...group.filter((v) => !only(v, face))]);
     }
     const out: AbsorbedFace[] = [];
     for (const [cell, voids] of byFace) {
@@ -178,7 +201,7 @@ export function absorbOpenings(
             const rec = after.cells.find((r) => r.cell.id === v)!;
             loops.push(after.cycles[rec.outerCycle].slice().reverse().map(rev));
         }
-        out.push({ cell, voids, loops });
+        out.push({ cell, voids, beside: besideOf.get(cell)!, loops });
     }
     return out;
 }
@@ -213,7 +236,7 @@ export function placeAcrossOpenings(
         // the plane outside every face (past an L's notch).
         const under = [from, ...between].map(sectorCell);
         const taker = absorbed.find((a) => under.some((c) => c !== undefined && a.voids.includes(c))
-            && under.every((c) => c === undefined || a.voids.includes(c)));
+            && under.every((c) => c === undefined || a.voids.includes(c) || a.beside.includes(c)));
         if (!taker) continue;
         // The openings' loops turn the other way round the corner: the
         // members keep their order in the ring reversed.
