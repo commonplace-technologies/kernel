@@ -55,6 +55,7 @@ import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { pushThroughItself } from './OffsetThroughItself';
 import { partEmptiedByPush, pushedPastBack } from './PushToBackFace';
+import { findSolidShells } from '../half-edge/DisjointShells';
 import { rodPushedToAxis, rodSweepToAxis, type RodWall } from './PushPastAxis';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
@@ -314,7 +315,10 @@ export function faceOffsetStep(
         return { applied: false, executed: false, committed: false };
     }
     // Pushed exactly onto the part's back: the part is deleted (decision 2026-12-21).
-    const emptied = pushed && input.startState ? partEmptiedByPush(mesh, pushed, input.distance, input.shear) : null;
+    // The model's closed shells, read at most once for both checks below (the mesh does not change between them).
+    let shells: Set<string>[] | undefined;
+    const solids = (): readonly ReadonlySet<string>[] => (shells ??= findSolidShells(mesh).solids);
+    const emptied = pushed && input.startState ? partEmptiedByPush(mesh, pushed, input.distance, input.shear, solids) : null;
     if (emptied) {
         mesh.deleteEntities(emptied);
         env.stampSince?.(input.startState);
@@ -325,7 +329,7 @@ export function faceOffsetStep(
     }
     // Pushed past the back of the part, or of a thin part of it (a flange): too far, as a lone plate is; the refusal
     // says where the back is, and a host stops the push there (decisions 2026-12-23).
-    const past = pushed && input.startState ? pushedPastBack(mesh, pushed, input.distance, input.shear) : null;
+    const past = pushed && input.startState ? pushedPastBack(mesh, pushed, input.distance, input.shear, solids) : null;
     if (past) {
         const said = offsetSaid('offset/too-far', { what: past.what }, env.formatDistance);
         refuse(env, 'too-far', said.message, /* internal */ `(pushed ${-input.distance}, past the back: ${past.what} at ${past.back})`, past.stops.map((d) => -d));

@@ -30,9 +30,9 @@ import { shellClassifier } from '../half-edge/ExactSolidClassify';
  * Else `null`. Within the approximation tolerance of the part's size.
  * @internal
  */
-export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): Set<string> | null {
+export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3, solids: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): Set<string> | null {
     if (!(distance < 0) || (shear && shear.lengthSq() > 0) || !isFlatFace(mesh, face)) return null;
-    const shell = findSolidShells(mesh).solids.find((s) => s.has(face.id));
+    const shell = solids().find((s) => s.has(face.id));
     if (!shell) return null;
 
     // Standing alone: every half-edge at the shell's corners runs between two of its faces.
@@ -86,13 +86,20 @@ function footprint(mesh: HalfEdgeMesh, face: Face, n: Vector3, origin: Vector3, 
     const flat = (p: Vector3): [number, number] => [p.clone().sub(origin).dot(a), p.clone().sub(origin).dot(b)];
     const ring = loop('outer').map(flat);
     const holes = face.innerLoops.map((_, i) => loop(i).map(flat));
+    // The outline's box, grown past the tolerance: a point outside it is neither in the outline nor
+    // within `tol` of it, so the tests below answer it without a walk of the outline.
+    let [bx0, bx1, by0, by1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const q of ring) { bx0 = Math.min(bx0, q[0]); bx1 = Math.max(bx1, q[0]); by0 = Math.min(by0, q[1]); by1 = Math.max(by1, q[1]); }
+    const pad = 2 * tol;
+    const outOfBox = (q: [number, number]): boolean => q[0] < bx0 - pad || q[0] > bx1 + pad || q[1] < by0 - pad || q[1] > by1 + pad;
     const covers = (p: Vector3): boolean => {
         const q = flat(p);
+        if (outOfBox(q)) return false;
         return insideOrOn(ring, q, tol) && holes.every((hole) => onBoundary(hole, q, tol) || !insideOrOn(hole, q, tol));
     };
     /** Does `p`'s shadow lie strictly inside the face, at least `tol` from its edges and out of its holes? */
     const within = (p: Vector3): boolean => strictly(flat(p));
-    const strictly = (q: [number, number]): boolean => !onBoundary(ring, q, tol) && insideOrOn(ring, q, tol)
+    const strictly = (q: [number, number]): boolean => !outOfBox(q) && !onBoundary(ring, q, tol) && insideOrOn(ring, q, tol)
         && holes.every((hole) => !insideOrOn(hole, q, tol));
     /** Points of the face's plane strictly inside it, on a `k` × `k` grid over its box. */
     const grid = (k: number): Vector3[] => {
@@ -152,9 +159,9 @@ const PAST_BACK_GRID = 12;
  * joins, a rib under a plate (decision 2026-12-23).
  * @internal
  */
-export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): PastBack | null {
+export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3, shells: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): PastBack | null {
     if (!(distance < 0) || !isFlatFace(mesh, face)) return null;
-    const solids = findSolidShells(mesh).solids;
+    const solids = shells();
     const shell = solids.find((s) => s.has(face.id));
     if (!shell) return null;
     const n = offsetFaceNormal(mesh, face).clone().normalize();
@@ -202,7 +209,10 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
             if (m.clone().cross(n).lengthSq() > ANGULAR_RESOLUTION_SQ || m.dot(n) > 0) return [];
             const at = mesh.getFaceVertices(f, 'outer')[0].position;
             const d = depth(at);
-            return d > tol ? [{ d, covers: footprint(mesh, f, m, at, tol).within }] : [];
+            if (!(d > tol)) return [];
+            // The face's outline is read only once a point is tested against it.
+            let within: ((p: Vector3) => boolean) | null = null;
+            return [{ d, covers: (p: Vector3) => (within ??= footprint(mesh, f, m, at, tol).within)(p) }];
         });
     const start = (p: Vector3) => p.clone().sub(carry);
     // Every back a part of the face's sweep lands on is a stop: a push of exactly that much builds.
