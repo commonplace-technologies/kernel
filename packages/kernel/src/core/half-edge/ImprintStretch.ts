@@ -6,6 +6,7 @@
 import type { EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { linkEdgePairAtVertex } from './VertexFanSort';
+import { splitFlatFace } from './FlatFaceSplit';
 import { tallyEngine } from '../arrangement/EngineTally';
 
 /**
@@ -14,6 +15,8 @@ import { tallyEngine } from '../arrangement/EngineTally';
  * @internal
  */
 export function splitStretch(mesh: HalfEdgeMesh, face: Face, vA: Vertex, vB: Vertex, curve: EdgeCurve): HalfEdge {
+    const h = splitFlatFace(mesh, face, vA, vB, curve);
+    if (h) return h;
     tallyEngine(face.surface.kind === 'planar' ? 'imprint-stretch:flat' : 'imprint-stretch:curved');
     return mesh.splitFaceAlongCurve(face, vA, vB, curve);
 }

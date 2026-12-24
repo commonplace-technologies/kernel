@@ -13,7 +13,7 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import type { Vector3 } from '../math/linear';
-import { LINE_CURVE, type EdgeCurve } from '../half-edge/EdgeCurve';
+import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { registerFlatFaceSplit } from '../half-edge/FlatFaceSplit';
 import { adoptFaceCluster } from './ClusterAdoption';
 import { validateClusterSync } from './ClusterSync';
@@ -94,7 +94,7 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
         if (!c2) return null;
         inserts.push(isClosedCurve(c2) ? { kind: 'curve', c: c2 } : { kind: 'curve', c: c2, ends: [a, b] });
     }
-    const ctx = adoptFaceCluster(mesh, cluster);
+    const ctx = orRefused(() => adoptFaceCluster(mesh, cluster));
     if (!ctx) return null;
     ctx.adoptVertex = faceless;
     ctx.keepLargestPiece = true;
@@ -104,24 +104,20 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
         const b = projectToPlane(cluster.frame, curves[0].end);
         ctx.keepPiece = (after) => cellAlong(ctx.arr, after, segIds[0], { x: a.x - b.x, y: a.y - b.y });
     }
-    const result = runSync(
+    let planned = false;
+    const result = orRefused(() => runSync(
         mesh,
         ctx,
         'arrangementFaceSync/imprint-flat',
         (arr) => {
             for (const ins of inserts) segIds.push(ins.kind === 'segment' ? arr.insertSegment(ins.a, ins.b) : arr.insertCurve(ins.c, ins.ends));
         },
-        // A plane the arrangement refuses (before the mesh is touched) is
-        // left to the per-stretch cut, which may still make it.
         (after, d) => {
-            try {
-                return curvedStructureOk(ctx.arr, after) ? validateClusterSync(ctx, after, d) : null;
-            } catch (e) {
-                if (e instanceof ArrangementRejection) return null;
-                throw e;
-            }
+            const plan = curvedStructureOk(ctx.arr, after) ? validateClusterSync(ctx, after, d) : null;
+            planned = plan !== null;
+            return plan;
         },
-    );
+    ), () => !planned);
     if (!result) {
         tallyEngine('imprint:declined');
         return null;
@@ -163,9 +159,27 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     return { edges, pieces, wires };
 }
 
+/**
+ * `edit`, or `null` where the arrangement refuses the plane before the
+ * mesh is touched (`untouched`): it is left to the per-stretch cut, which
+ * may still make it.
+ */
+function orRefused<T>(edit: () => T, untouched: () => boolean = () => true): T | null {
+    try {
+        return edit();
+    } catch (e) {
+        if (e instanceof ArrangementRejection && untouched()) return null;
+        throw e;
+    }
+}
+
 /** The cell whose boundary runs along segment `segId` in direction `dir`. */
 function cellAlong(arr: Arrangement2D, after: ArrangementStructure, segId: number, dir: Pt): string | undefined {
     const [f] = arr.fragmentsOwnedBy(segId);
+    if (!f) {
+        const [span] = arr.curveChain(segId);
+        return after.cells.find((r) => after.cycles[r.outerCycle].some((d) => span && d.frag === span.frag && d.forward !== span.forward))?.cell.id;
+    }
     const p = f && arr.vertexPosition(f.a);
     const q = f && arr.vertexPosition(f.b);
     if (!p || !q) return undefined;
@@ -174,29 +188,31 @@ function cellAlong(arr: Arrangement2D, after: ArrangementStructure, segId: numbe
 }
 
 /**
- * {@link imprintFlatFace} for one straight line between two of the face's
+ * {@link imprintFlatFace} for one curve between two of the face's
  * vertices. The face stays with the piece on the line's right (its twin's
  * side), as `HalfEdgeMesh.splitFace` leaves it.
  */
-function splitAlongLine(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex): boolean {
+function splitAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve): HalfEdge | null {
     const roots = [...mesh.faces.values()].map((f) => [f, f.outerLoop] as const);
-    const made = imprintFlatFace(mesh, face, [{ curve: LINE_CURVE, start: a.position, end: b.position }], true);
+    const made = imprintFlatFace(mesh, face, [{ curve, start: a.position, end: b.position }], true);
     tallyEngine(made ? 'split:arrangement' : 'split:region');
-    if (!made) return false;
+    if (!made) return null;
+    const one = made.edges.length === 1 ? made.edges[0] : null;
+    const h = one ? (one.vertex === b ? one : one.twin!) : made.edges.find((x) => x.twin?.vertex === a) ?? made.edges.map((x) => x.twin!).find((x) => x.twin?.vertex === a) ?? null;
+    if (!h) throw new Error(`splitAlong: no edge leaves ${a.id}`);
     // Outlines start where the split by region leaves them: where they did,
-    // or at the line for the pieces that lost their start to the other.
-    const h = mesh.findHalfEdge(a, b);
-    if (h?.face && h.twin?.face && h.face !== h.twin.face) {
-        h.face.outerLoop = h;
-        h.twin.face.outerLoop = h.twin;
+    // or at the curve for a piece that lost its start to the other.
+    const startAt = (f: Face, he: HalfEdge | null) => {
+        if (he && he.face === f && f.outerLoop !== he && mesh.getFaceHalfEdges(f, 'outer').includes(he)) f.outerLoop = he;
+    };
+    if (h.face && h.twin?.face && h.face !== h.twin.face) {
+        startAt(h.face, h);
+        startAt(h.twin.face, h.twin);
     }
-    for (const [f, root] of roots) {
-        if (root?.face !== f || f.outerLoop === root || mesh.faces.get(f.id) !== f) continue;
-        if (mesh.getFaceHalfEdges(f, 'outer').includes(root)) f.outerLoop = root;
-    }
-    return true;
+    for (const [f, root] of roots) if (mesh.faces.get(f.id) === f) startAt(f, root);
+    return h;
 }
-registerFlatFaceSplit(splitAlongLine);
+registerFlatFaceSplit(splitAlong);
 
 /** A vertex no face uses: the only kind a free end of a curve is welded to. */
 function faceless(v: Vertex): boolean {

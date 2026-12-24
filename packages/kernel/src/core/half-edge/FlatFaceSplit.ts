@@ -5,9 +5,10 @@
  * loaded are split by region (`HalfEdgeMesh.splitFace`).
  * @internal
  */
+import { LINE_CURVE, type EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 
-type FlatFaceSplit = (mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex) => boolean;
+type FlatFaceSplit = (mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve) => HalfEdge | null;
 let flatFaceSplit: FlatFaceSplit | null = null;
 
 /** @internal The arrangement registers its split when it loads. */
@@ -16,15 +17,20 @@ export function registerFlatFaceSplit(split: FlatFaceSplit): void {
 }
 
 /**
- * Split `face` along the line from `a` to `b`, and return the half-edge
- * that leaves `a` along it. The face stays with the piece on the line's
- * right; the other is a new face.
+ * Split `face` along `curve` (a straight line by default) from `a` to `b`,
+ * and return the half-edge that leaves `a` along it, or `null` with the
+ * mesh as it was: the face is left to the split by region. The face stays
+ * with the piece on the curve's right; the other is a new face.
+ * @internal
+ */
+export function splitFlatFace(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve = LINE_CURVE): HalfEdge | null {
+    return flatFaceSplit?.(mesh, face, a, b, curve) ?? null;
+}
+
+/**
+ * {@link splitFlatFace} along a straight line, or the split by region.
  * @internal
  */
 export function splitFaceByLine(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex): HalfEdge {
-    if (flatFaceSplit && !mesh.findHalfEdge(a, b) && flatFaceSplit(mesh, face, a, b)) {
-        const h = mesh.findHalfEdge(a, b);
-        if (h) return h;
-    }
-    return mesh.splitFace(face, a, b);
+    return (mesh.findHalfEdge(a, b) ? null : splitFlatFace(mesh, face, a, b)) ?? mesh.splitFace(face, a, b);
 }
