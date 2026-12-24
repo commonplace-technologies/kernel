@@ -15,7 +15,11 @@
  *    false.
  *
  * No vertex moves farther than the tolerance: by default a millionth of
- * the mesh's size (never less than the file's own float32 rounding).
+ * the mesh's size (never less than the file's own float32 rounding). An
+ * ASCII file printed to six digits or more was rounded there, and is fitted
+ * at its digits' rounding; where that leaves a piece as triangles, it is
+ * fitted again at float32's, and that reading kept unless it leaves more
+ * pieces as triangles.
  * @internal
  */
 import { buildCheckedThreeDm, buildCheckedThreeDmStreamed, checkThreeDm, loadShellEvaluator } from '@commonplace-technologies/kernel/step-support';
@@ -169,9 +173,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     const ticker = new ReadTicker(control);
     if (control) await ticker.step('parse', 0, 1);
     const unit = options.units ?? 'mm';
-    let mesh: StlMesh;
+    let read: ReturnType<typeof readStlCorners>, mesh: StlMesh;
     try {
-        const read = readStlCorners(bytes);
+        read = readStlCorners(bytes);
         // Inches and feet are fitted and written in millimeters (STEP states them by conversion).
         const k = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT[unit] / METERS_PER_UNIT.mm;
         if (k !== 1) for (let i = 0; i < read.corners.length; i++) read.corners[i] *= k;
@@ -179,6 +183,31 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     } catch (e) {
         return { ok: false, ...refusalFields('unreadable', e instanceof Error ? e.message : String(e)), ledger: [] };
     }
+    // A file printed to six digits or more was rounded there, past float32 (a wall of an OpenSCAD part stands off its
+    // plane by up to half a unit in the sixth digit): it is fitted at the rounding its digits state, which at
+    // float32's would split each surface into pieces or leave it as triangles. That reading is given up as soon as
+    // it moves a corner farther than its tolerance; where it is given up, or leaves a piece as triangles, the file is
+    // fitted again at float32's rounding, and that reading kept unless it leaves more pieces as triangles (its
+    // triangles are joined into flat faces at a narrower band).
+    const printed = read.printedRoundoff;
+    const wide = printed !== undefined && printed > read.roundoff && options.fit !== false && options.tolerance === undefined;
+    let result = wide ? await readMesh(indexStl(read.corners, read.name ?? options.name, printed), unit, options, control, ticker, true) : undefined;
+    if (!result) result = await readMesh(mesh, unit, options, control, ticker);
+    else if (!result.ok || result.report.unfitted.length) {
+        const tight = await readMesh(mesh, unit, options, control, ticker);
+        if (tight.ok && (!result.ok || tight.report.unfitted.length <= result.report.unfitted.length)) result = tight;
+    }
+    if (result.ok) for (const b of result.bodies) control?.onBody?.(b, result.placements.filter((p) => p.bodyId === b.id));
+    return result;
+}
+
+/**
+ * {@link readStlBodies} past the parse: the indexed mesh fitted and built, its bodies not yet handed to `onBody`.
+ * With `withinTolerance`, nothing is built when the fit moves a corner farther than its tolerance: `undefined`.
+ */
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, withinTolerance: true): Promise<StlReadResult | undefined>;
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker): Promise<StlReadResult>;
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, withinTolerance = false): Promise<StlReadResult | undefined> {
     if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', sentences(say('unreadable#stl-no-area'))), ledger: [] };
     const stepUnit = STEP_UNIT[unit] ?? 'mm';
     const toFile = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit];
@@ -220,6 +249,7 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         const fitMesh = flipCaps(mesh, stlRoundingFloor(big, mesh.roundoff));
         const seg = segmentStl(fitMesh, tol, size || 1);
         const brep = buildStlBrep(fitMesh, seg, tol);
+        if (withinTolerance && brep.shellMoved.some((m) => m > tol)) return undefined;
         brep.shellComponent.forEach((c, i) => movedIn.set(c, brep.shellMoved[i]));
         for (const [c, reason] of brep.refused) { leftOver.push(c); report.unfitted.push({ component: c, reason }); }
         for (const shell of brep.shells) for (const f of shell.faces) {
@@ -319,7 +349,6 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     }
     const built = new Set(bodies.map((b) => b.id));
     const placements = placementsOf(checked.kept, (id) => built.has(id));
-    for (const b of bodies) control?.onBody?.(b, placements.filter((p) => p.bodyId === b.id));
     return { ok: true, bodies, placements, unit, tolerance: builtTol * toFile, report, ledger: checked.ledger };
 }
 

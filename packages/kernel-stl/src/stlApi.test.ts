@@ -11,6 +11,7 @@ import { readStl, writeStl } from './stlApi';
 import { readStep } from '../../kernel-step/src/stepApi';
 import { binaryStl, box, cylinder, sphere, torus } from './stlShapes.testutil';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
+import { flatFaceNormal } from '../../kernel/src/core/half-edge/FaceRegion';
 
 /** Triangles in an STL file, binary or ASCII. */
 const trianglesIn = (bytes: Uint8Array): number => (new TextDecoder().decode(bytes.slice(0, 6)) === 'solid '
@@ -19,12 +20,12 @@ const trianglesIn = (bytes: Uint8Array): number => (new TextDecoder().decode(byt
 
 type Tri = Parameters<typeof binaryStl>[0][number];
 
-/** The same triangles as ASCII STL. */
-const asciiStl = (tris: Tri[]): Uint8Array => {
+/** The same triangles as ASCII STL, each number printed by `print`. */
+const asciiStl = (tris: Tri[], print: (x: number) => string = String): Uint8Array => {
     const lines = ['solid part'];
     for (const t of tris) {
         lines.push('  facet normal 0 0 0', '    outer loop');
-        for (const p of t) lines.push(`      vertex ${p[0]} ${p[1]} ${p[2]}`);
+        for (const p of t) lines.push(`      vertex ${p.map(print).join(' ')}`);
         lines.push('    endloop', '  endfacet');
     }
     lines.push('endsolid part');
@@ -126,6 +127,44 @@ describe('readStl: caps', () => {
         expect(r.ok && r.report.unfitted).toEqual([]);
         expect(r.ok && r.report.faces).toMatchObject({ plane: 8, facet: 0 });
         expect(volume / 2.1e-6 - 1).toBeCloseTo(0, 6);
+    });
+});
+
+describe('readStl: printed precision', () => {
+    it('fits a block printed to six digits at that precision: one flat face a side', async () => {
+        // A block 60 x 40 x 10 mm, turned 0.3 rad and set away from the origin, its sides each a grid of triangles,
+        // printed to six significant digits as OpenSCAD writes ASCII STL: every corner off its true point by up to
+        // half a unit in the sixth digit, several times float32's rounding there. Fitted at float32's, each side
+        // came in as several planes.
+        const [c, s] = [Math.cos(0.3), Math.sin(0.3)];
+        const at = (x: number, y: number, z: number): Tri[number] => [100 + c * x - s * y, 150 + s * x + c * y, -70 + z];
+        const quad = (o: number[], u: number[], v: number[], nu: number, nv: number): Tri[] => {
+            const p = (i: number, j: number) => at(o[0] + (u[0] * i) / nu + (v[0] * j) / nv, o[1] + (u[1] * i) / nu + (v[1] * j) / nv, o[2] + (u[2] * i) / nu + (v[2] * j) / nv);
+            const out: Tri[] = [];
+            for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) out.push([p(i, j), p(i + 1, j), p(i + 1, j + 1)], [p(i, j), p(i + 1, j + 1), p(i, j + 1)]);
+            return out;
+        };
+        const tris: Tri[] = [
+            ...quad([0, 0, 0], [0, 40, 0], [60, 0, 0], 4, 6), ...quad([0, 0, 10], [60, 0, 0], [0, 40, 0], 6, 4),
+            ...quad([0, 0, 0], [60, 0, 0], [0, 0, 10], 6, 2), ...quad([60, 40, 0], [-60, 0, 0], [0, 0, 10], 6, 2),
+            ...quad([0, 40, 0], [0, -40, 0], [0, 0, 10], 4, 2), ...quad([60, 0, 0], [0, 40, 0], [0, 0, 10], 4, 2),
+        ];
+        const { r, volume } = await volumeOf(asciiStl(tris, (x) => x.toPrecision(6)));
+        expect(r.ok && r.report.unfitted).toEqual([]);
+        expect(r.ok && r.report.faces).toMatchObject({ plane: 6, facet: 0 });
+        expect(volume / 24e-6 - 1).toBeCloseTo(0, 4);
+        for (const b of r.ok ? r.bodies : []) {
+            const mesh = meshOf(b.model);
+            for (const f of mesh.faces.values()) expect(flatFaceNormal(mesh, f)).not.toBeNull();
+        }
+    });
+    it('fits a cylinder printed to six digits as one cylinder and two caps', async () => {
+        // Fitted at float32's rounding, it came in as 12 cylinders and 26 planes.
+        const tris = cylinder(10, 20, 64, 4).map((t) => t.map(([x, y, z]) => [150 + x, 150 + y, z - 70] as Tri[number]) as Tri);
+        const { r, volume } = await volumeOf(asciiStl(tris, (x) => x.toPrecision(6)));
+        expect(r.ok && r.report.unfitted).toEqual([]);
+        expect(r.ok && r.report.faces).toMatchObject({ plane: 2, cylinder: 1, facet: 0 });
+        expect(volume).toBeGreaterThan(0);
     });
 });
 

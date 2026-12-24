@@ -39,4 +39,15 @@ describe('readStlCorners', () => {
         expect(readStlCorners(ascii('0.30000000000000004 0 0')).roundoff).toBe(Number.EPSILON / 2);
         expect(readStlCorners(ascii('50000.07123456 0 0')).roundoff).toBeLessThan(1e-12);
     });
+    it('reads the rounding of numbers printed to six digits, past float32, only when they fill that width', () => {
+        const tri = (a: string, b: string, c: string) => new TextEncoder().encode(`solid s\nfacet normal 0 0 1\nouter loop\nvertex ${a}\nvertex ${b}\nvertex ${c}\nendloop\nendfacet\nendsolid s\n`);
+        // Six digits, largest 204.314: half a unit in its third decimal, relative to it.
+        const six = readStlCorners(tri('204.314 1.00000 0.500000', '12.3456 7.00000 0.500000', '3.14159 2.71828 0.500000'));
+        expect(six.roundoff).toBe(FLOAT32_UNIT_ROUNDOFF);
+        expect(six.printedRoundoff).toBeCloseTo(5e-4 / 204.314, 12);
+        // Round numbers beside one six-digit number state nothing about their rounding.
+        expect(readStlCorners(ascii('204.314 0 0')).printedRoundoff).toBeUndefined();
+        // A narrower width, filled, is taken as written by hand.
+        expect(readStlCorners(tri('12.34 12.34 12.34', '10.25 0.125 3.375', '1.250 2.500 3.750')).printedRoundoff).toBeUndefined();
+    });
 });
