@@ -28,7 +28,7 @@ import { refuse } from './ArrangementRejection';
 import { dartKey, reverseDartKey } from './DartCycle';
 import { curvedStructureOk, dartHalfEdge, faceContainsXY, planeTolerance, ptNear2, type Adoption } from './ArrangementSync';
 import { edgesForLocalScan, verticesNearDraw, verticesNearDrawRemembered } from './NearDraw';
-import { feetEndingOnEdges } from './FootOnEdge';
+import { feetEndingOnEdges, type SplitPoints } from './FootOnEdge';
 
 /**
  * Whether `curve` is an arc whose plane crosses `frame`'s (it then meets
@@ -46,12 +46,13 @@ function arcLeavesPlane(curve: EdgeCurve, frame: PlaneFrame): boolean {
  * + 1:1 wireframe correspondence + face↔cell identity matching.
  * Returns `null` (→ caller falls back to the legacy path) on any
  * violation — the gate is deliberately conservative; a `null` here is
- * never an error, just "not this substrate's case".
+ * never an error, just "not this substrate's case". `split`: what to do
+ * with a point two vertices with lines of the plane stand at.
  * @internal
  */
 export function adoptSketchPlane(
     mesh: HalfEdgeMesh, extraPts: readonly Vector3[], frame: PlaneFrame = SKETCH_FRAME, entangled = false, local = false,
-    emptyCells = false, reach: readonly Vector3[] = [],
+    emptyCells = false, reach: readonly Vector3[] = [], split?: SplitPoints,
 ): Adoption | null {
     const planeTol = planeTolerance(mesh, extraPts);
     const inPlane = (v: Vertex) => Math.abs(planeDistance(frame, v.position)) <= planeTol;
@@ -183,7 +184,7 @@ export function adoptSketchPlane(
     // that lies on another plane edge, which the arrangement would node
     // there (`FootOnEdge.ts`): they divide no face of the plane.
     if (emptyCells && entangled) {
-        const feet = feetEndingOnEdges(planeEdges, planeFaceIds, halvesRead, frame, planeTol, maxSteps);
+        const feet = feetEndingOnEdges(planeEdges, planeFaceIds, halvesRead, frame, planeTol, maxSteps, split);
         if (feet.size > 0) {
             for (const he of feet) for (const x of halvesRead(he)) planeEdgeIds.delete(x.id);
             planeEdges.splice(0, planeEdges.length, ...planeEdges.filter((he) => !feet.has(he)));
@@ -239,7 +240,12 @@ export function adoptSketchPlane(
     const vertexToVid = new Map<string, number>();
     const registerVid = (vid: number, v: Vertex): boolean => {
         const existingV = vidToVertex.get(vid);
-        if (existingV && existingV !== v) return false;
+        if (existingV && existingV !== v) {
+            if (split) split.found = true;
+            if (!split?.read) return false;
+            vertexToVid.set(v.id, vid);
+            return true;
+        }
         const existingId = vertexToVid.get(v.id);
         if (existingId !== undefined && existingId !== vid) return false;
         vidToVertex.set(vid, v);

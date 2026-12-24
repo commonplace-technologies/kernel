@@ -334,7 +334,9 @@ function planEntangledSyncOn(
             while (j < n && !(cyc[(i + j) % n].from === at && held(cyc[(i + j) % n]))) j++;
             if (j >= n) continue;
             const dn = cyc[(i + j) % n];
-            if (dartHalfEdge(ctx.fragToHe, d).next !== dartHalfEdge(ctx.fragToHe, dn)) touched.add(at);
+            // (Wound against the plane so far: the loose lines there turn with it.)
+            const h = dartHalfEdge(ctx.fragToHe, d);
+            if (h.face === null || h.next !== dartHalfEdge(ctx.fragToHe, dn)) touched.add(at);
         }
     });
 

@@ -82,6 +82,7 @@ import { flatFaceNormal } from './FaceRegion';
 import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { pointInLoopDropAxis } from './PointInLoop2D';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
+import { candidateLoopFoldsBack } from './FoldedBackLoop';
 import { faceOnWireLoop } from './WireLoopFace';
 import { seatSheetSidesAtCorners } from './SheetCornerRing';
 import type { ArcCurve } from './EdgeCurve';
@@ -545,7 +546,8 @@ export function closeSheetOnSharedEdges(
         for (const h of [d, d.twin]) {
             if (!loopable(h)) continue;
             const found = findLoop(mesh, h, opts.afterSheet === true);
-            if (found && (!loop || found.length < loop.length)) loop = found;
+            // (A loop that runs out along an edge and back bounds no sheet.)
+            if (found && !candidateLoopFoldsBack(found) && (!loop || found.length < loop.length)) loop = found;
         }
         if (loop) break;
     }

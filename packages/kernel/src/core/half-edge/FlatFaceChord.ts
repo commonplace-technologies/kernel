@@ -27,15 +27,24 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
  */
 export function chordEndOffRailSurface(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
+    return pointsOffRailSurface(mesh, face, [v1, v2].filter((v) => !onLoops.has(v)).map((v) => v.position));
+}
+
+/**
+ * Whether one of `points` lies off the surface of `face`, a face on a
+ * rail pair (or a trimmed piece of one), by more than the planarity band.
+ * @internal
+ */
+export function pointsOffRailSurface(mesh: HalfEdgeMesh, face: Face, points: readonly Vector3[]): boolean {
+    if (points.length === 0) return false;
     const verts = mesh.getFaceVertices(face, 'outer');
     if (verts.length < 2) return false;
     const band = planarityBand(scaleFor(verts.map((v) => v.position)), getPlanarityRel());
-    for (const v of [v1, v2]) {
-        if (onLoops.has(v)) continue;
+    for (const p of points) {
         const s = face.surface;
         const off = s.kind === 'trimmed-rail'
-            ? projectToRailPair(s.rails, v.position).dist
-            : distanceToRailSurface(mesh, face, v.position) ?? 0;
+            ? projectToRailPair(s.rails, p).dist
+            : distanceToRailSurface(mesh, face, p) ?? 0;
         if (off > band) return true;
     }
     return false;

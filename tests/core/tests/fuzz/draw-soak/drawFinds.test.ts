@@ -226,6 +226,130 @@ const FINDS: ({ name: string } & Drawing)[] = [
             { op: 'lines', points: [[3.958851, 2.244835, 0], [3.958851, 4.244835, -4]] },
         ],
     },
+    {
+        name: "a square through a point where a standing sheet and loose lines have corners of their own",
+        faces: 10,
+        steps: [
+            { op: 'lines', points: [[4, 0, 0], [4, 4, -3]] },
+            { op: 'lines', points: [[4, 0, 0], [5, 0.5, 0], [7.9, 2.7, 3], [4, 0, 0]] },
+            { op: 'lines', points: [[4, 1, 0], [7, -3, 0]] },
+            { op: 'lines', points: [[3, 1, 0], [6, 1, 0], [3, -1, 0], [3, 1, 0]] },
+            { op: 'lines', points: [[7, -3, 0], [7, -1, 0], [7, -1, 1], [7, -3, 1], [7, -3, 0]] },
+            { op: 'lines', points: [[0, 1, 0], [1, 1, 0], [2, 2, 0], [0, 1, 0]] },
+            { op: 'lines', points: [[4, 0, 0], [6, -4, 0]] },
+            { op: 'lines', points: [[1, 3, 0], [5, 3, 0], [5, -1, 0], [1, -1, 0], [1, 3, 0]] },
+        ],
+    },
+    {
+        name: "a square with a loose line ending inside it, beside a sheet that touches a corner",
+        faces: 7,
+        steps: [
+            { op: 'lines', points: [[2, 4, 0], [4, 4, 0], [2, 6, 0], [2, 4, 0]] },
+            { op: 'lines', points: [[2, 6, 0], [4, 6, 0], [4, 10, 0], [2, 10, 0], [2, 6, 0]] },
+            { op: 'lines', points: [[4, 6, 0], [6, 7, 0], [5.7, 6.6, -1], [4, 6, 0]] },
+            { op: 'lines', points: [[2, 6, 0], [2.7, 6.1, -1]] },
+            { op: 'lines', points: [[3, 4, 0], [3, 7, -3]] },
+            { op: 'lines', points: [[2, 6, 0], [5, 3, 0]] },
+            { op: 'lines', points: [[6, 7, 0], [8, 7, 0], [8, 6, 0], [6, 6, 0], [6, 7, 0]] },
+            { op: 'lines', points: [[3, 6, 0], [7, 6, 0], [7, 2, 0], [3, 2, 0], [3, 6, 0]] },
+        ],
+    },
+    {
+        name: "a sheet that closes a loop through a point where another sheet stands",
+        faces: 7,
+        steps: [
+            { op: 'lines', points: [[2, 0, 0], [2, 2, 0], [2, 2, 2], [2, 0, 0]] },
+            { op: 'lines', points: [[2, 0, 0], [2.877583, 0.479426, 0], [0.95988, 3.989756, 0], [0.082298, 3.51033, 0], [2, 0, 0]] },
+            { op: 'lines', points: [[4, 2, 0], [7, 2, 0], [7, 6, 0], [4, 2, 0]] },
+            { op: 'lines', points: [[2, 4, 0], [4.632748, 5.438277, 0], [5.112173, 4.560694, 0], [2.479426, 3.122417, 0], [2, 4, 0]] },
+            { op: 'lines', points: [[0, 0, 0], [6, 0, 0], [6, -3, 0], [0, -3, 0], [0, 0, 0]] },
+            { op: 'lines', points: [[0, 0, 0], [1, 1, -3]] },
+            { op: 'lines', points: [[0, 0, 0], [1, -4, 0]] },
+            { op: 'lines', points: [[0, 0, 0], [2, 0, 0], [2, -2, -2], [0, -2, -2], [0, 0, 0]] },
+        ],
+    },
+    {
+        name: "a sheet along the edges of two sheets that touch at a corner",
+        faces: 10,
+        steps: [
+            { op: 'lines', points: [[2, 3, 0], [5, 4.5, 0], [5.9, 5.7, 3], [2.9, 4.2, 3], [2, 3, 0]] },
+            { op: 'lines', points: [[2, 3, 0], [3, 4, 0], [5, 6, 3], [2, 3, 0]] },
+            { op: 'lines', points: [[2, 3, 0], [6, 4, 0]] },
+            { op: 'lines', points: [[6, 4, 0], [10, 4, 0], [10, 7, 0], [6, 7, 0], [6, 4, 0]] },
+            { op: 'lines', points: [[0.244835, 2.041149, 0], [5.51033, 4.917702, 0], [6.469181, 3.162537, 0], [1.203686, 0.285984, 0], [0.244835, 2.041149, 0]] },
+            { op: 'lines', points: [[6, 4, 0], [9, 3, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [6, 4, 0], [6, 7, 3], [3, 4, 0]] },
+            { op: 'lines', points: [[2, 1, 1], [5, 1, 1], [5, 5, 5], [2, 5, 5], [2, 1, 1]] },
+        ],
+    },
+    {
+        name: "a loop of wires and an arc that leaves their plane",
+        steps: [
+            { op: 'arc', start: [1, 2, 0], through: [0, 0, 0], end: [1, 6, 0] },
+            { op: 'lines', points: [[1, 2, 0], [1, 6, 0], [0, 0, 1], [1, 2, 0]] },
+        ],
+    },
+    {
+        name: "loose lines of another plane at a corner of a face wound the other way",
+        steps: [
+            { op: 'lines', points: [[1, 1, 0], [1, 2, 0], [0, 4, 0], [0, 3, 0], [1, 2, 0]] },
+            { op: 'lines', points: [[1, 2, 0], [0, 2, 1]] },
+            { op: 'lines', points: [[0, 2, 0], [3, 2, 0], [0, 0, 0], [0, 0, 0], [0, 2, 0]] },
+            { op: 'lines', points: [[0, 2, 0], [2, 2, 0], [0, 3, 0], [0, 0, 0], [0, 0, 0]] },
+        ],
+    },
+    {
+        name: "an arc between two corners of a flat quad, off its plane",
+        faces: 2,
+        steps: [
+            { op: 'lines', points: [[0, 0, 0], [0, 0, 0], [1, 0, 1.5], [1, -1, 0], [0, -1, 1]] },
+            { op: 'lines', points: [[0, -1, 1], [2, 1, 1]] },
+            { op: 'arc', start: [2, 1, 1], through: [1, 0, 1.5], end: [0, -1, 1] },
+        ],
+    },
+    {
+        name: "a loop that runs out along an edge and back",
+        faces: 8,
+        steps: [
+            { op: 'lines', points: [[0, -1, 2], [5, 4, 2], [5, 4, 0], [0, -1, 0], [0, -1, 2]] },
+            { op: 'lines', points: [[0, -0.5, 2], [2, 0, 2], [0, 1, 2], [0, 0, 2], [1, 0, 2]] },
+            { op: 'arc', start: [2, 1, 0], through: [2.5973, 1.5973, 2.0355], end: [4.6328, 3.6328, 1.4382] },
+            { op: 'lines', points: [[1, 0, 2], [5, 0, 2], [3, 4, 2], [1, 0, 2]] },
+        ],
+    },
+    {
+        name: "an arc into a face filled from its other side, loose lines at its corners",
+        faces: 7,
+        steps: [
+            { op: 'lines', points: [[0, 4, 0], [1, 1, 0]] },
+            { op: 'lines', points: [[-1.7552, 0, -0.9588], [2.6328, 1, 1.4382], [0, 0, 0], [0, 0, 1], [0, 0, 0]] },
+            { op: 'lines', points: [[2, 1, 0], [0, 3, 0], [0, 0, -1], [1.7, 0.6, -1], [2, 1, 0]] },
+            { op: 'lines', points: [[0, 4, 0], [2, 5, 0]] },
+            { op: 'lines', points: [[0, 2, 0], [4, 2, 0], [4, 0, 0], [0, 0, 0], [0, 2, 0]] },
+            { op: 'lines', points: [[1, 1.5, 0], [3, 1.5, 0], [3, 0.5, 0], [1, 0.5, 0], [1, 1.5, 0]] },
+            { op: 'arc', start: [3, 1, 0], through: [4.5, 2.5, 0], end: [6, 1, 0] },
+            { op: 'arc', start: [6, 1, 0], through: [4.5, -0.5, 0], end: [3, 1, 0] },
+        ],
+    },
+    {
+        name: "an arc that meets a line in another sheet's plane",
+        faces: 2,
+        steps: [
+            { op: 'lines', points: [[0, 1, 0], [1, 2.9176, 1.9176], [3, 0.2848, -0.7152], [0, -1.6328, -2.6328], [0, 1, 0]] },
+            { op: 'lines', points: [[0, 1, 0], [2, 1, 0]] },
+            { op: 'arc', start: [1, 0, 0], through: [1, 2, 0], end: [0, 1, 0] },
+        ],
+    },
+    {
+        name: "an arc along one side of a flat quad",
+        faces: 4,
+        steps: [
+            { op: 'lines', points: [[0, 2, 0], [5, 3, 1], [0, 7, 5], [0, 7, 5], [3, 3, 1]] },
+            { op: 'lines', points: [[0, 3, 1], [6, 3, 1], [3, 5, 1], [3, 0, 1]] },
+            { op: 'lines', points: [[0, 0, 0], [5, 3, 1], [0, 0, 0], [0, 3, 1]] },
+            { op: 'arc', start: [3, 3, 1], through: [4, 4, 1], end: [5, 3, 1] },
+        ],
+    },
 ];
 
 describe('drawings the draw fuzzer found', () => {

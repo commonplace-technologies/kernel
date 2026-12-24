@@ -11,7 +11,7 @@
  * @internal
  */
 import { CHECK_LOCAL_READS, halfEdgesAt, inMeshOrder } from '../half-edge/LocalReach';
-import { threadVertexFromRing } from '../half-edge/VertexRing';
+import { collectVertexRing, isDetachedWire, threadVertexFromRing, writeFanOrder } from '../half-edge/VertexRing';
 import { threadCornerOfFace } from '../half-edge/PartedCorner';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { noteClosingFace } from '../half-edge/ShellClosure';
@@ -31,12 +31,13 @@ import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { newFace } from '../half-edge/KernelJournal';
-import { dartHalfEdge, planeTolerance } from './ArrangementSync';
+import { dartHalfEdge, planeTolerance, type Adoption } from './ArrangementSync';
 import { adoptSketchPlane } from './ClusterAdoption';
-import { endsFoot, partSheetsAtCorners, separateFeetAtCorners } from './FootOnEdge';
+import { endsFoot, gatherLines, isSolidCorner, partSheetsAtCorners, separateFeetAtCorners, type Settle, type SplitPoints } from './FootOnEdge';
 import { cellCutsThroughSolid } from './CrossSection';
-import { clearThreading, setHalfEdgeFace, setInnerLoops } from '../half-edge/LinkSplice';
+import { clearThreading, setHalfEdgeFace, setInnerLoops, setOuterLoop } from '../half-edge/LinkSplice';
 import { collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { densifiedLoop, outlineIsFlat, vectorArea2 } from '../half-edge/FaceRegionLoop';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
 
@@ -108,7 +109,10 @@ function fillFreeLoop(mesh: HalfEdgeMesh, side: HalfEdge, alone = false): Face |
         if (!r || r === t || r.rotationNext !== t) return undefined;
         ids.add(h.id); ids.add(t.id); ids.add(h.vertex.id);
     }
-    if (!candidateLoopIsPlanar(mesh, loop)) return undefined;
+    // (With its arcs: one between two corners may leave their plane. The
+    // rails of a ruled wall may.)
+    const quad = loop.length === 4 && mesh.canBeRuledQuad(loop);
+    if (!candidateLoopIsPlanar(mesh, loop) || (!quad && !outlineIsFlat(mesh, loop))) return undefined;
     if (!alone && !nothingNear(mesh, loop, ids)) return undefined;
     if (loopIsDegenerate(mesh, loop)) return null;
     // A loop that crosses itself (a corner drawn past the side it came
@@ -236,8 +240,9 @@ export function wirePlaneCandidates(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, 
  * the cell of the plane's arrangement that half bounds, when that cell has
  * no face, no hole and nothing inside it, and every half-edge round it has
  * no face (the other half of each may: a face off the plane). The face is
- * planar, on the side the free halves run. `null`, the mesh untouched,
- * otherwise.
+ * planar, on the side the free halves run. `null` otherwise, the mesh
+ * untouched but for loose lines gathered on one of two vertices at a point
+ * ({@link gatherLines}).
  * @internal
  */
 export function fillLoopInPlane(
@@ -249,7 +254,7 @@ export function fillLoopInPlane(
     // face any way).
     const flipped = buildPlaneFrame(frame.normal.clone().negate(), frame.origin);
     const ok = (f: PlaneFrame) => !against || f.normal.dot(against) > AGAINST_IN_PLANE_COS;
-    const held: Held = { frames: [], corners: [] };
+    const held: Held = { frames: [], corners: [], slits: [] };
     for (const f of [frame, flipped]) {
         const face = ok(f) ? fillLoopInFrame(mesh, he, f, curved, wires, held) : null;
         if (face) return face;
@@ -271,25 +276,84 @@ export function fillLoopInPlane(
         if (face) return face;
         back();
     }
+    // (Refused by a loose line that ends inside the cell: it lies in the new face.)
+    for (const f of held.slits) {
+        const face = fillLoopInFrame(mesh, he, f, curved, true, null);
+        if (face) return face;
+    }
     return null;
 }
 
-/** The frames a fill was refused in: by a corner's ring (`frames`), or by a sheet at a corner of `loop` (`corners`). */
-interface Held { frames: PlaneFrame[]; corners: { frame: PlaneFrame; loop: HalfEdge[]; planeTol: number }[] }
+/** The frames a fill was refused in: by a corner's ring (`frames`), by a sheet at a corner of `loop` (`corners`), or by a loose line that runs into the cell (`slits`). */
+interface Held { frames: PlaneFrame[]; slits: PlaneFrame[]; corners: { frame: PlaneFrame; loop: HalfEdge[]; planeTol: number }[] }
 
-/** {@link fillLoopInPlane} about one normal. A frame a sheet at a corner refuses goes in `held`; `null` parts sheets passing through. `parted`: the sheets at the loop's corners have corners of their own. */
-function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: Held | null, parted = false): Face | null {
-    const free = !he.face ? he : !he.twin!.face ? he.twin! : null;
-    if (!free) return null;
-    const ctx = adoptSketchPlane(mesh, [free.vertex.position, free.twin!.vertex.position], frame, true, true, true);
-    if (!ctx) return null;
+/**
+ * The plane round `free`. Where two vertices stand at a point of it, the
+ * loop is read as if they were one, and its loose lines there gathered on
+ * one of them ({@link gatherLines}); `settle` ends that when the fill is done.
+ */
+function adoptForFill(mesh: HalfEdgeMesh, free: HalfEdge, frame: PlaneFrame, settle: Settle[]): Adoption | null {
+    const adopt = (split: SplitPoints) => adoptSketchPlane(
+        mesh, [free.vertex.position, free.twin!.vertex.position], frame, true, true, true, [], split);
+    const split = { read: false, found: false };
+    const ctx = adopt(split);
+    if (!split.found) return ctx;
+    const asOne = adopt({ read: true, found: false });
+    const rec = asOne && cellBeside(asOne, free);
+    if (!asOne || !rec || asOne.cellFace.get(rec.cell.id)) return ctx;
+    // (Not an edge that runs into the cell, both its sides on the cycle.)
+    const cycle = asOne.beforeStructure.cycles[rec.outerCycle];
+    const keys = new Set(cycle.map(dartKey));
+    const loop = cycle.filter((d) => !keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(asOne.fragToHe, d));
+    // (The loop closes on vertices of its own already, an edge of another
+    // sheet lying along one of its edges: nothing to gather.)
+    const own = walkCandidateLoop(mesh, free);
+    const spots = new Set(loop.map((h) => asOne.vertexToVid.get(h.vertex.id)));
+    if (own && own.length === loop.length && own.every((h) => !h.face && spots.has(asOne.vertexToVid.get(h.vertex.id)))) return ctx;
+    // (Nor for a loop beside a solid's edge, read in place of its own there.)
+    const gathered = loop.some((h) => isFold(mesh, h)) ? null : gatherLines(mesh, asOne, loop, frame);
+    if (!gathered) return ctx;
+    settle.push(gathered);
+    return adopt({ read: false, found: false });
+}
+
+/** Whether two faces of different planes meet at `h`'s edge. */
+function isFold(mesh: HalfEdgeMesh, h: HalfEdge): boolean {
+    if (!h.face || !h.twin!.face) return false;
+    const a = flatFaceNormal(mesh, h.face), b = flatFaceNormal(mesh, h.twin!.face);
+    return !a || !b || a.dot(b) < -AGAINST_IN_PLANE_COS;
+}
+
+/** The cell of `ctx` whose outline runs along `free`. */
+function cellBeside(ctx: Adoption, free: HalfEdge) {
     const fid = ctx.heToFrag.get(free.id);
-    if (fid === undefined) return null;
+    if (fid === undefined) return undefined;
     const forward = ctx.fragToHe.get(fid) === free;
     const { cycles, cells } = ctx.beforeStructure;
     const ci = cycles.findIndex((cyc) => cyc.some((d) => d.frag === fid && d.forward === forward));
-    if (ci < 0) return null;
-    const rec = cells.find((r) => r.outerCycle === ci);
+    return ci < 0 ? undefined : cells.find((r) => r.outerCycle === ci);
+}
+
+/** {@link fillLoopInPlane} about one normal. A frame a sheet at a corner refuses goes in `held`; `null` parts sheets passing through. `parted`: the sheets at the loop's corners have corners of their own. */
+function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: Held | null, parted = false): Face | null {
+    const settle: Settle[] = [];
+    const face = fillCellBeside(mesh, he, frame, curved, wires, held, parted, settle);
+    for (const one of settle) one(face !== null);
+    return face;
+}
+
+/** {@link fillLoopInFrame}; the lines it gathered at a corner are settled by the caller (`settle`). */
+function fillCellBeside(
+    mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: Held | null, parted: boolean,
+    settle: Settle[],
+): Face | null {
+    const free = !he.face ? he : !he.twin!.face ? he.twin! : null;
+    if (!free) return null;
+    const ctx = adoptForFill(mesh, free, frame, settle);
+    if (!ctx) return null;
+    const { cycles } = ctx.beforeStructure;
+    const rec = cellBeside(ctx, free);
+    const ci = rec?.outerCycle ?? -1;
     if (!rec || ctx.cellFace.get(rec.cell.id) || (!curved && rec.holeCycles.length > 0)) return null;
     // Its holes. One with a face on both sides of every edge (a solid's
     // cap inside a circle drawn round it, the cap's rim also the wall's)
@@ -313,7 +377,12 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     const keys = new Set(cycles[ci].map(dartKey));
     const slits = cycles[ci].filter((d) => keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(ctx.fragToHe, d));
     const standing = slits.some((h) => h.face !== null || h.twin!.face !== null);
-    if (!curved && !wires && slits.length > 0 && !standing) return null;
+    if (!curved && !wires && slits.length > 0 && !standing) {
+        // (An opening in a face stays open, a line hanging into it or not.)
+        const around = cycles[ci].map((d) => dartHalfEdge(ctx.fragToHe, d).twin!);
+        if (!around.some((t) => t.face && !mesh.getFaceHalfEdges(t.face).includes(t))) held?.slits.push(frame);
+        return null;
+    }
     const loop = cycles[ci].filter((d) => !keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(ctx.fragToHe, d));
     if (!loop.includes(free) || loop.length < 1) return null;
     if (loop.some((h) => h.face !== null)) return null;
@@ -343,19 +412,21 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     // other halves take the pane.)
     const nest = holes.length === 0 && loop.every((h) => !h.twin!.face) ? holeRoutingHostOf(mesh, loop) : null;
     if (nest && !nest.runsWithHost) return null;
+    // (A free loop meeting a solid only at a corner stays lines: ADR-110 ruling 5.)
+    if (!nest && loop.every((h) => !h.twin!.face) && loop.some((h) => isSolidCorner(mesh, h.vertex))) return null;
     // (A loop with no face across it winds as its corners' rings walk it,
     // as face detection's walk winds it: wound the other way, a wire off
     // the face at a corner reads as in it, and an edge drawn there later
     // goes in. A loop beside a face winds against that face.)
+    const inFace = new Set(slits);
     if (loop.every((h) => !h.twin!.face)) {
-        const inFace = new Set(cycles[ci].filter((d) => keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(ctx.fragToHe, d)));
         const walk = walkCandidateLoop(mesh, free);
         const onLoop = new Set(loop), onWalk = new Set(walk);
         if (!walk || !loop.every((h) => onWalk.has(h)) || !walk.every((h) => onLoop.has(h) || inFace.has(h))) {
             held?.corners.push({ frame, loop, planeTol: ctx.planeTol });
             return null;
         }
-    }
+    } else turnLooseRings(mesh, loop, inFace);
     // (A rulable quad is ruled, as the sync and face detection make it.)
     const quad = loop.length === 4 && mesh.canBeRuledQuad(loopFrom(loop, free));
     const face: Face = newFace({
@@ -392,7 +463,13 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     // its own, and a hole of the face, as an island a wire joins to the
     // outline stays.)
     const joined = joinedIslands(loop, free);
-    setInnerLoops(face, [...face.innerLoops, ...joined.roots]);
+    // (The free side may be the island's: the outline is the loop that
+    // runs counter-clockwise.)
+    const roots = [free, ...joined.roots];
+    const outline = joined.closed && roots.length > 1
+        ? roots.find((root) => vectorArea2(densifiedLoop(mesh, loopOf(root))).dot(frame.normal) > 0) ?? free : free;
+    if (outline !== free) setOuterLoop(face, outline);
+    setInnerLoops(face, [...face.innerLoops, ...roots.filter((root) => root !== outline)]);
     if ((nest && !punched) || !joined.closed || !loopHoldsOnly(face, free, loop.length) || holes.some((hl) => !loopHoldsOnly(face, hl[0], hl.length))
         || !neighborsThreadAlone(new Set(all), face, bound)) {
         if (nest) {
@@ -467,6 +544,25 @@ function punchJoined(mesh: HalfEdgeMesh, host: Face, loop: readonly HalfEdge[]):
     return true;
 }
 
+/**
+ * Turn round the ring of each corner of `loop` where only loose lines meet
+ * and the ring runs the other way about the plane than the loop does: a
+ * line off the new face there would read as lying in it. `inFace` holds
+ * the lines that do lie in it. (Such a ring has no side of its own; the
+ * loop winds against the face beside it.)
+ */
+function turnLooseRings(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], inFace: ReadonlySet<HalfEdge>): void {
+    const bound = mesh.loopWalkBound();
+    loop.forEach((h, i) => {
+        const ring = collectVertexRing(h.vertex, bound, 'fillLoopInPlane', h.twin!);
+        if (ring.length < 3 || ring.some((r) => r.face || r.twin!.face)) return;
+        const next = ring.indexOf(loop[(i + 1) % loop.length]);
+        if (next < 0 || ring.slice(1, next).every((r) => inFace.has(r))) return;
+        if (!ring.slice(next + 1).every((r) => inFace.has(r))) return;
+        writeFanOrder(ring, new Set(ring.filter(isDetachedWire)));
+    });
+}
+
 /** `loop` (a face loop in order) rotated to start at `first`. */
 function loopFrom(loop: readonly HalfEdge[], first: HalfEdge): HalfEdge[] {
     const i = loop.indexOf(first);
@@ -500,6 +596,13 @@ function joinedIslands(loop: readonly HalfEdge[], outline: HalfEdge): { closed: 
         roots.push(h);
     }
     return { closed, roots };
+}
+
+/** The half-edges of the closed `.next` walk from `root`. */
+function loopOf(root: HalfEdge): HalfEdge[] {
+    const out = [root];
+    for (let h = root.next!; h !== root; h = h.next!) out.push(h);
+    return out;
 }
 
 /** Does the `.next` walk from `root` close within `bound` steps, every half of it on `face`? */
