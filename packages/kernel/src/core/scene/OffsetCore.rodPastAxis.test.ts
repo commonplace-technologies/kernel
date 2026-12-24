@@ -52,6 +52,17 @@ function threeQuarterBoss(): HalfEdgeMesh {
     return m;
 }
 
+/** A knob of radius 1, 0.5 tall, with a pointer whose tip is 3 from the axis: its wall runs 240 degrees, its two sides on the pointer's faces, which miss the axis (DeepCAD 0003-00036078). */
+function knobWithPointer(): HalfEdgeMesh {
+    const m = new HalfEdgeMesh();
+    const a = Math.PI / 3;
+    addCurvedPolygonPrismShell(m, [new Vector3(Math.cos(a), Math.sin(a), 0), new Vector3(Math.cos(a), -Math.sin(a), 0), new Vector3(3, 0, 0)], [
+        { type: 'arc', center: [0, 0, 0], normal: [0, 0, 1], radius: 1, startAngle: a, sweepAngle: (4 / 3) * Math.PI, refAxis: [1, 0, 0] },
+        { type: 'line' }, { type: 'line' },
+    ], 0.5);
+    return m;
+}
+
 function verbContext(mesh: HalfEdgeMesh): MeshHostContext {
     const ctx = meshVerbContext(new HalfEdgeMesh());
     activeMesh(ctx).fromJSON(mesh.toJSON());
@@ -87,6 +98,7 @@ describe('a round rod\'s wall pushed in to its axis or past it', () => {
         ['a round pin standing on a block (its wall all the way round)', roundPinOnBlock, R],
         ['a pin standing on a block (a third of its wall)', pinOnBlock, R],
         ['a boss of three quarters of a turn', threeQuarterBoss, 1],
+        ['a knob with a pointer (its wall two thirds of a turn, its sides on faces that miss the axis)', knobWithPointer, 1],
     ] as const)('%s: past the axis, refused too far, the radius its one stop', async (_, make, radius) => {
         for (const k of [1.01, 1.5, 4.5]) {
             const ctx = verbContext(make());
@@ -120,6 +132,22 @@ describe('a round rod\'s wall pushed in to its axis or past it', () => {
         const mesh = activeMesh(ctx);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(Math.abs(computeSignedVolume(mesh) / (BLOCK + (2 / 3) * PIN) - 1)).toBeLessThan(1e-6);
+    }, 120_000);
+
+    it('a knob with a pointer pushed exactly to its axis: the wedge its wall sweeps goes, the pointer stays', async () => {
+        const ctx = verbContext(knobWithPointer());
+        const v0 = computeSignedVolume(activeMesh(ctx));
+        const near = verbContext(knobWithPointer());
+        // Short of the axis the same cut stops a hair short: the two run into each other.
+        expect((await pushFaceVerb(near, { faceId: roundWall(activeMesh(near)).id, distance: -0.999 })).error).toBeUndefined();
+        const r = await pushFaceVerb(ctx, { faceId: roundWall(activeMesh(ctx)).id, distance: -1 });
+        expect(r.error).toBeUndefined();
+        const mesh = activeMesh(ctx);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The triangles from the axis to the pointer's sides: area 2 · ½ · 3 · sin 60°.
+        expect(computeSignedVolume(mesh)).toBeCloseTo(3 * Math.sin(Math.PI / 3) * 0.5, 9);
+        expect(v0).toBeGreaterThan(computeSignedVolume(mesh));
+        expect(Math.abs(computeSignedVolume(activeMesh(near)) - computeSignedVolume(mesh))).toBeLessThan(1e-5);
     }, 120_000);
 
     it('a boss whose whole round side the wall is, pushed exactly to its axis: the boss is removed', async () => {
