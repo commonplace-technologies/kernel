@@ -54,7 +54,33 @@ function sharedRailSides(pair: RuledPair, n: OnBoth): [0 | 1, 0 | 1] | null {
  * @internal
  */
 export function onSharedRail(pair: RuledPair, n: OnBoth): boolean {
-    return sharedRailSides(pair, n) !== null;
+    const sides = sharedRailSides(pair, n);
+    if (sides === null) return false;
+    // Only rails that lie on one another make `g` zero along them. Two
+    // rails that merely touch (tangent rims meeting at one point, fuzz hunt
+    // bucket fb9ff3ce53) or cross there leave the root the curve's own.
+    const r1 = sides[0] === 0 ? pair.s1.railA : pair.s1.railB;
+    const r2 = sides[1] === 0 ? pair.s2.railA : pair.s2.railB;
+    const band = ON_SURFACE_REL * pair.scale;
+    const step1 = railPoint(r1, n.u).distanceTo(railPoint(r1, n.u + RAIL_STEP));
+    const step2 = railPoint(r2, n.s).distanceTo(railPoint(r2, n.s + RAIL_STEP));
+    const w = RAIL_STEP * (1 + 2 * step1 / Math.max(step2, band));
+    return [n.u - RAIL_STEP, n.u + RAIL_STEP].some((u) => u >= 0 && u <= 1 && distanceToRail(r2, railPoint(r1, u), n.s - w, n.s + w) <= band);
+}
+
+/** The step along a rail, in its parameter, at which {@link onSharedRail} asks whether two rails stay together. */
+const RAIL_STEP = 1 / 512;
+
+/** The distance from `p` to the nearest point of rail `r` with parameter in `[lo, hi]`, by golden-section search. */
+function distanceToRail(r: RuledPair['s1']['railA'], p: Vector3, lo: number, hi: number): number {
+    const g = (Math.sqrt(5) - 1) / 2;
+    const d = (s: number): number => railPoint(r, s).distanceTo(p);
+    let a = lo, b = hi;
+    for (let i = 0; i < 80 && b - a > ONE_RULING; i++) {
+        const c = b - g * (b - a), e = a + g * (b - a);
+        if (d(c) < d(e)) b = e; else a = c;
+    }
+    return d((a + b) / 2);
 }
 
 /**
