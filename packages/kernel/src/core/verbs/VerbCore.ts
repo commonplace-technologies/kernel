@@ -193,8 +193,9 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     readonly touchingFaceIds?: readonly string[];
     /**
      * For `too-far`: the furthest the call can go, signed as the call's
-     * own amount: a distance in model units for a push or a move, an angle
-     * in radians for a turn. A call with exactly `limit` builds, so a host
+     * own amount and in its unit: a distance in model units for a push or a
+     * move, an angle in degrees for a turn. A call with exactly `limit`
+     * builds, so a host
      * stops a drag or a typed number there (decision 2026-12-23: a push
      * past the back stops at the back).
      */
