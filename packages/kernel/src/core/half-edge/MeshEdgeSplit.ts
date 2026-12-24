@@ -15,7 +15,7 @@ import { hasRails } from './FaceSurface';
 import { pointOnArc, pointToArcAngle, angleToParameter, arcsShareCircle } from '../math/ArcMath';
 import type { Cutter, CurveCutter, CutterIntersection } from './Cutter';
 import { activeWeldTolerance } from './Cutter';
-import { isFreeformCurve, isSplittableFreeformCurve, pointOnFreeformEdgeInterior } from './CurvedEdgeGeometry';
+import { isBezierKind, isFreeformCurve, isSplittableFreeformCurve, nearestOnHalfEdgeCurve, pointOnFreeformEdgeInterior } from './CurvedEdgeGeometry';
 import { crossingWithinEnds, intersectCurves, type CurveRef } from '../math/CurveIntersection';
 import { isFirstHalfOfPair } from './CanonicalHalfEdge';
 import { EDGE_INTERIOR_PARAM_MARGIN, ZERO_LENGTH_REL } from '../math/tolerances/halfEdge';
@@ -220,8 +220,11 @@ export function splitEdgesByCutter(
         }
         if (!targetEdge) continue;
 
-        // 3c. Split.
-        const v = mesh.splitEdge(targetEdge, hit.point);
+        // 3c. Split. A Bézier is split on the curve, not at a point beside
+        //     it (a crossing within the weld distance of a line that passes
+        //     it): the faces along the edge hold the curve, not the line.
+        const on = isBezierKind(targetEdge.curve) ? nearestOnHalfEdgeCurve(targetEdge, hit.point, mesh) : null;
+        const v = mesh.splitEdge(targetEdge, on?.point ?? hit.point);
         out.push({ vertex: v, tCutter: hit.tCutter, preExisting: false });
         seenVertexIds.add(v.id);
     }
