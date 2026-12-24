@@ -40,7 +40,7 @@ import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
-import { frustumCarveKeepsGoneFacesGone, frustumSolid, growFrustum, slideFrustum } from './OffsetPastEvent';
+import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, slideFrustum } from './OffsetPastEvent';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
 import { say, sentences } from '../messages/say';
@@ -408,6 +408,8 @@ export function executeOffsetPlan(
                     past.event!.refuse();
                     return { committed: false, validated: false };
                 };
+                // An arm that narrows to a ridge on the way: the solid swept is fused on whole.
+                if (frustum && frustumHasRidge(frustum)) return grew({ committed: true, validated: false }, !fuseGrownPrism(mesh, target.id, plan.distance, shape));
                 if (frustum && !growFrustum(mesh, target, frustum)) return grew({ committed: true, validated: false }, true);
                 const top = frustum ? [] : mesh.extrudeFace(target, extrudeDistanceAlongOutward(mesh, target, plan.distance), made);
                 if (sheared) shearVertices(top, shear);
