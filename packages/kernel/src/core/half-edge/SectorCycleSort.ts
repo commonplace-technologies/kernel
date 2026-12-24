@@ -464,7 +464,7 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
         // For each wire, find which sector contains it. A sector
         // [i] is the CCW turn from ordered[i] to ordered[(i+1) % N].
         const N = ordered.length;
-        const buckets: { wire: HalfEdge; angle: number }[][] = Array.from({ length: N }, () => []);
+        const buckets: { wire: HalfEdge; angle: number; tied?: boolean }[][] = Array.from({ length: N }, () => []);
         // At a corner of a solid, place each wire in the face it lies
         // in (`placeWiresAtSolidCorner`); the tangent-plane angle below
         // is exact only for a fan that spans one plane.
@@ -490,10 +490,10 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
         const onEdge = atCorner || wireOnly.length === 0 ? null : faceSectorsOfFan(mesh, v, ordered, true);
         const byFace = new Set<HalfEdge>();
         for (const w of atCorner ? [] : wireOnly) {
-            const inFace = onEdge ? wireFaceSector(mesh, v, w, onEdge) : null;
+            const inFace = onEdge ? wireFaceSector(mesh, v, w, onEdge, ordered) : null;
             if (inFace) {
                 byFace.add(w);
-                buckets[inFace.at].push({ wire: w, angle: 0 });
+                buckets[inFace.at].push({ wire: w, angle: inFace.key, tied: inFace.tied });
                 continue;
             }
             // The first sector whose CCW turn reaches past the wire
@@ -526,7 +526,9 @@ export function sectorCycleSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
             const sec = onEdge && buckets[i].every((b) => byFace.has(b.wire)) ? onEdge[i] : null;
             const along = sec ? fanProjector(mesh, v, sec.a, new Vector3().crossVectors(sec.normal, sec.a)) : projected;
             const p0 = along(ordered[i]);
-            buckets[i].sort((p, q) => compareCcwFrom(p0, along(p.wire), along(q.wire)));
+            // A wire tied with a side of the wedge sorts by its angle there (`wireFaceSector`).
+            const byKey = sec !== null && buckets[i].some((b) => b.tied);
+            buckets[i].sort((p, q) => (byKey ? p.angle - q.angle : compareCcwFrom(p0, along(p.wire), along(q.wire))));
         }
         // Interleave.
         if (!atCorner) {
