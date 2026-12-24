@@ -47,7 +47,7 @@ import {
 import { addCuboidShell } from '../half-edge/CuboidBuilder';
 import { loadKernel } from '../kernelLoad';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 import { loadRailSweep } from '../scene/railSweepLoader';
 
@@ -472,7 +472,7 @@ describe('ADR-080 Phase 2 slice 3 — adversarial + the legacy erase', () => {
         const m1 = mesh.splitEdge(south, new Vector3(1, 0, 1));
         const m2 = mesh.splitEdge(north, new Vector3(1, 2, 1));
         const chain = sketchDrawSegment(mesh, m1, m2);
-        const result = legacyEraseEdges(mesh, new Set([chain[0].id]));
+        const result = eraseEdgeByEdge(mesh, new Set([chain[0].id]));
         expect(result.facesMerged).toBe(1);
         expect(mesh.faces.size).toBe(6);
         expectClean(mesh, 'legacy boundary chord erase');

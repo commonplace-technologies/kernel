@@ -43,7 +43,7 @@ import { isDetachedWire } from '../half-edge/VertexRing';
 import { loadKernel } from '../kernelLoad';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { subRegionOffset } from '../half-edge/SubRegionExtrude';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment, plainRoute } from './ArrangementFaceSync';
 import { collectCluster, collectVoidRegionWires, findSeedFace } from './PlanarClusters';
 
@@ -622,7 +622,7 @@ describe('ADR-080 Phase 2 slice 2 — the legacy erase, called directly', () => 
             weld(mesh, 2, 2, 1),
         );
         const before = facesAtZ(mesh, 1).length;
-        const result = legacyEraseEdges(mesh, new Set([chain[0].id]));
+        const result = eraseEdgeByEdge(mesh, new Set([chain[0].id]));
         expect(result.edgesErased).toBe(1);
         expect(facesAtZ(mesh, 1).length).toBeLessThanOrEqual(before);
     });

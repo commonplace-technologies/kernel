@@ -24,7 +24,7 @@ import { HalfEdgeMesh, type Vertex } from './HalfEdgeMesh';
 import { computeEulerPoincareCounts, computeSignedVolume, validateMesh } from './MeshValidator';
 import { FRAMES, L_FOOTPRINT, U_FOOTPRINT, buildPrism, footprintArea, type Footprint, type Frame } from './ConcavePrismFixtures.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { NonManifoldRejection } from './NonManifoldRejection';
 
 const RULES = { checkCoplanarFold: true, checkLoopMembership: true, checkFaceLiveness: true };
@@ -59,7 +59,7 @@ describe('ADR-108 K9 row 2 — a line across an opening that is part of a flat f
             for (const arrangement of [false, true]) {
                 const route = arrangement ? 'arrangement route' : 'legacy path';
                 const draw = arrangement ? sketchDrawSegment : legacyDraw;
-                const erase = arrangement ? eraseEdges : legacyEraseEdges;
+                const erase = arrangement ? eraseEdges : eraseEdgeByEdge;
                 for (const c of CASES) {
                     it(`${c.name}, on the solid's top and bottom: the opening is a hole of the face, nothing is filled (${route})`, () => {
                         for (const z of [1, 0]) {
@@ -121,7 +121,7 @@ describe('ADR-108 K9 row 2 — a line across an opening that is part of a flat f
                 // drawn into the opening beside it) was dropped from it.
                 for (const arrangement of [false, true]) {
                     const draw = arrangement ? sketchDrawSegment : legacyDraw;
-                    const erase = arrangement ? eraseEdges : legacyEraseEdges;
+                    const erase = arrangement ? eraseEdges : eraseEdgeByEdge;
                     const mesh = buildPrism(L_FOOTPRINT, frame);
                     const a = vertexAt(mesh, frame, 3, 1, 1);
                     const b = vertexAt(mesh, frame, 1, 3, 1);

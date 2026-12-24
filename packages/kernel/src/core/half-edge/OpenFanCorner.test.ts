@@ -22,7 +22,7 @@ import { faceOfWire } from './FaceRegion.testutil';
 import { addPolygonPrismShell } from './CuboidBuilder';
 import { FRAMES, type Frame } from './ConcavePrismFixtures.testutil';
 import { inFrame } from './InscribedThroughCut.testutil';
-import { legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 
 type P = [number, number];
@@ -89,7 +89,7 @@ describe('a wire drawn at the corner of an open shell goes where it lies', () =>
                 const vc = corner(mesh, [0, 0]);
                 const vm = midpoint(mesh, [2, 3]);
                 sketchDrawSegment(mesh, vc, vm);
-                legacyEraseEdges(mesh, new Set([mesh.findHalfEdge(vc, vm)!.id]));
+                eraseEdgeByEdge(mesh, new Set([mesh.findHalfEdge(vc, vm)!.id]));
                 // The midpoint heals away with the line.
                 expect(counts(mesh)).toEqual([8, 12, 6]);
                 expect(strict(mesh, true)).toEqual([]);

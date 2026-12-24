@@ -115,7 +115,7 @@ describe('a flat face holding an ellipse goes through the arrangement', () => {
             events.length = 0;
             eraseEdges(mesh, new Set(chain.map((h) => h.id)));
             expect(events).toContain('erase:routed');
-            expect(events).not.toContain('erase:legacy');
+            expect(events).not.toContain('erase:edges');
             expect(validateMesh(mesh)).toEqual([]);
             expect(mesh.faces.size).toBe(facesBefore);
         });

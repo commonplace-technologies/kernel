@@ -11,10 +11,10 @@
  *   face along one stretch of a curve (`ImprintStretch.splitStretch`).
  * - `draw:routed` / `draw:plain`: a straight draw, and whether any piece
  *   of it was a plain line (`drawPlainLine`).
- * - `erase:routed` / `erase:wire` / `erase:kill` / `erase:legacy`: an
+ * - `erase:routed` / `erase:wire` / `erase:kill` / `erase:edges`: an
  *   erase, and whether the arrangement took it, it merged nothing
- *   (`BoundaryErase`: free wires only, or faces killed), or it reached
- *   `legacyEraseEdges`. With `erase:legacy`, `erase:legacy:<kinds>`
+ *   (`BoundaryErase`: free wires only, or faces killed), or it went
+ *   edge by edge (`eraseEdgeByEdge`). With `erase:edges`, `erase:edges:<kinds>`
  *   names the kinds of edge asked for (`wire`, `open`, `angled`,
  *   `coplanar`, `same-face`, `curved`, `radial`, `nonflat-face`), joined
  *   by `+`.

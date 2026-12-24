@@ -23,7 +23,7 @@ import { faceFillTriangles } from './FaceFillTriangles';
 import { FRAMES } from './ConcavePrismFixtures.testutil';
 import { TUNNELED_BOX, buildWindowedBox, counts, inFrame, tunneledVolume } from './InscribedThroughCut.testutil';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { isDetachedWire } from './VertexRing';
 import { loadRailSweep } from '../scene/railSweepLoader';
 
@@ -117,7 +117,7 @@ describe('ADR-108 K9 row 2 — a line across a tunnel\'s mouth divides the mouth
             for (const arrangement of [false, true]) {
                 const route = arrangement ? 'arrangement route' : 'legacy path';
                 const draw = arrangement ? sketchDrawSegment : legacyDraw;
-                const erase = arrangement ? eraseEdges : legacyEraseEdges;
+                const erase = arrangement ? eraseEdges : eraseEdgeByEdge;
 
                 it(`corner to opposite corner: two holes sharing the line; the solid, its soup and its fill unchanged (${route})`, () => {
                     for (const [a, b] of [[0, 2], [1, 3], [2, 0]]) {

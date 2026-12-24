@@ -26,7 +26,7 @@ import { KEF } from './EulerOperators';
 import { addCuboidShell } from './CuboidBuilder';
 import { rebuildFaceRegion } from './FaceRegion';
 import { isDetachedWire } from './VertexRing';
-import { legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment } from '../arrangement/ArrangementFaceSync';
 import { faceHasDoubleSidedEdge } from './MeshKill';
 
@@ -179,7 +179,7 @@ describe('killEdge keeps every loop of the faces it merges', () => {
         for (let i = 0; i < 4; i++) sketchDrawSegment(mesh, v(pane[i]), v(pane[(i + 1) % 4]));
         expect(counts(mesh)).toEqual([12, 16, 7]);
 
-        const result = legacyEraseEdges(mesh, new Set([mesh.findHalfEdge(v([2, 1]), v([3, 1]))!.id]));
+        const result = eraseEdgeByEdge(mesh, new Set([mesh.findHalfEdge(v([2, 1]), v([3, 1]))!.id]));
 
         expect(result.facesMerged).toBe(1);
         expect(counts(mesh)).toEqual([12, 15, 6]);

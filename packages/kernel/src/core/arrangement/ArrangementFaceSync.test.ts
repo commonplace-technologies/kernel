@@ -29,7 +29,7 @@ import {
 } from '../half-edge/DevEdgeConstructionValidation';
 import { MeshHistory } from '../commands/MeshHistory';
 import { SnapshotCommand } from '../commands/MeshCommands';
-import { eraseEdges, legacyEraseEdges } from '../controller/EraseController';
+import { eraseEdges, eraseEdgeByEdge } from '../controller/EraseController';
 import { sketchDrawSegment } from './ArrangementFaceSync';
 
 function expectClean(mesh: HalfEdgeMesh, label: string) {
@@ -365,11 +365,11 @@ describe('ArrangementFaceSync — the legacy cutter, called directly', () => {
         expect(faceAreas(viaWrapper)).toEqual(faceAreas(direct));
     });
 
-    it('legacyEraseEdges keeps the legacy classification untouched', () => {
+    it('eraseEdgeByEdge keeps the legacy classification untouched', () => {
         const mesh = new HalfEdgeMesh();
         drawRect(mesh, 0, 0, 4, 2, legacyDraw);
         const boundary = [...mesh.halfEdges.values()].find((h) => h.face !== null)!;
-        const result = legacyEraseEdges(mesh, new Set([boundary.id]));
+        const result = eraseEdgeByEdge(mesh, new Set([boundary.id]));
         expect(result.facesDeleted).toBe(1);
         expect(mesh.faces.size).toBe(0);
         expectClean(mesh, 'legacy erase');

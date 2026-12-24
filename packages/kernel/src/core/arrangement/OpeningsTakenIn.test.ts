@@ -17,6 +17,8 @@ import { isDetachedWire } from '../half-edge/VertexRing';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { sketchDrawSegment } from './ArrangementFaceSync';
 import { setEngineTally } from './EngineTally';
+import { eraseEdges } from '../controller/EraseController';
+import { resolveDrawVertex } from '../controller/DrawCommit';
 
 beforeAll(async () => {
     await loadKernel(); await loadRailSweep();
@@ -48,6 +50,26 @@ describe('a line across an opening takes the arrangement route', () => {
             const line = mesh.findHalfEdge(a, b)!;
             expect(line.face).toBe(line.twin!.face);
             expect(line.face!.innerLoops).toHaveLength(2);
+            expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+        });
+
+        it.each([
+            ['corner to corner', [1.2, 0.3], [1.8, 0.7]],
+            ['between points of two rim edges', [1.4, 0.3], [1.6, 0.7]],
+        ] as const)(`erased across a tunnel's mouth, %s, gives the mouth back (${frame.name})`, (_case, p, q) => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const count = () => [mesh.vertices.size, mesh.halfEdges.size / 2, mesh.faces.size];
+            const before = count();
+            const [a, b] = [p, q].map(([x, y]) => resolveDrawVertex(mesh, inFrame(frame, x, y, 1)));
+            sketchDrawSegment(mesh, a, b);
+            const events: string[] = [];
+            setEngineTally((e) => events.push(e));
+            eraseEdges(mesh, new Set([mesh.findHalfEdge(a, b)!.id]));
+            setEngineTally(null);
+            expect(events).toContain('erase:routed');
+            expect(count()).toEqual(before);
             expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
         });
 
@@ -120,6 +142,67 @@ describe('a line across an opening takes the arrangement route', () => {
                 expect(mesh.faces.size).toBe(faces);
                 expect(isDetachedWire(mesh.findHalfEdge(a, b)!)).toBe(true);
                 expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+            }
+        });
+
+        // The faces of the mesh by their corners, each loop from its first
+        // corner on, for comparing meshes built from the same box.
+        const facesOf = (mesh: HalfEdgeMesh) => {
+            const index = new Map([...mesh.vertices.values()].map((v, i) => [v, i]));
+            return [...mesh.faces.values()].map((f) => [mesh.getFaceVertices(f, 'outer'), ...f.innerLoops.map((_, k) => mesh.getFaceVertices(f, k))].map((loop) => {
+                const ids = loop.map((v) => index.get(v)!);
+                const k = ids.indexOf(Math.min(...ids));
+                return [...ids.slice(k), ...ids.slice(0, k)].join(' ');
+            }).sort().join(' / ')).sort();
+        };
+        const linesBeside = [
+            [[1.2, 0.3], [1.8, 0.7]],
+            [[0, 0], [1.2, 0.3]],
+            [[0, 3], [1.2, 0.7]],
+            [[3, 3], [1.8, 0.7]],
+        ] as const;
+        const drawn = (order: readonly number[]) => {
+            const mesh = new HalfEdgeMesh();
+            const { cap, inner } = buildWindowedBox(mesh, frame);
+            expect(subRegionOffset(mesh, cap, inner, -1.5 * frame.scale).path).toBe('through-cut');
+            const ends = (k: number) => linesBeside[k].map(([x, y]) => at(mesh, x, y, 1));
+            for (const k of order) {
+                const events = routed(mesh, ends(k)[0], ends(k)[1]);
+                expect(events, `line ${k} of ${order.join()}`).toContain('draw:routed');
+                expect(events, `line ${k} of ${order.join()}`).not.toContain('draw:plain');
+                expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+            }
+            return { mesh, line: (k: number) => mesh.findHalfEdge(ends(k)[0], ends(k)[1])! };
+        };
+
+        it(`across the mouth and two lines from it to the outline: the same faces in every order (${frame.name})`, () => {
+            const first = drawn([1, 2, 0]);
+            const faces = facesOf(first.mesh);
+            expect(faces).toHaveLength(11); // the two joins divide the face
+            for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 0, 1], [2, 1, 0]]) {
+                expect(facesOf(drawn(order).mesh), order.join()).toEqual(faces);
+            }
+        });
+
+        it(`across the mouth, then a line from each end of it to the outline: the face divides (${frame.name})`, () => {
+            for (const order of [[0, 1, 3], [0, 3, 1], [1, 0, 3], [3, 0, 1]]) {
+                const { mesh, line } = drawn(order);
+                expect(mesh.faces.size, order.join()).toBe(11);
+                expect(line(0).face, order.join()).toBe(line(0).twin!.face);
+                for (const k of [1, 3]) expect(line(k).face, order.join()).not.toBe(line(k).twin!.face);
+            }
+        });
+
+        it(`any of those lines erased leaves what the others draw (${frame.name})`, () => {
+            for (const gone of [0, 1, 2]) {
+                const { mesh, line } = drawn([0, 1, 2]);
+                const events: string[] = [];
+                setEngineTally((e) => events.push(e));
+                eraseEdges(mesh, new Set([line(gone).id]));
+                setEngineTally(null);
+                expect(events, `line ${gone}`).toContain('erase:routed');
+                expect(validateMesh(mesh, '+1', RULES)).toEqual([]);
+                expect(facesOf(mesh), `line ${gone}`).toEqual(facesOf(drawn([0, 1, 2].filter((k) => k !== gone)).mesh));
             }
         });
 

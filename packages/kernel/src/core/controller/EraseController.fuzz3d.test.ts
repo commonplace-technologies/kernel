@@ -11,7 +11,7 @@ import { replayFuzz3D, type Fuzz3DStep } from '../half-edge/limitations/shared.t
 // region, and after each piece, where the next piece's erase puts the
 // face right: each threw "boundary is not simple" or "innerLoops[0]
 // winding is same-direction as outer". It now runs once the set is
-// erased (`legacyEraseEdges`), and every script ends valid.
+// erased (`eraseEdgeByEdge`), and every script ends valid.
 const CASES = [
     {
         seed: 63971448,

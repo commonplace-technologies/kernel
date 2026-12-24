@@ -62,7 +62,8 @@ import { tryArrangementErase } from '../arrangement/ArrangementFaceSync';
 import { facesShareClusterPlane } from '../arrangement/PlanarClusters';
 import { planeTolerance } from '../arrangement/ArrangementSync';
 import { bridgedHoleLoops, unbridgeLoops } from '../half-edge/HoleBridge';
-import { rebuildFaceRegion } from '../half-edge/FaceRegion';
+import { flatFaceNormal, rebuildFaceRegion } from '../half-edge/FaceRegion';
+import { CHECK_LOCAL_READS } from '../half-edge/LocalReach';
 import { releaseOrphanedSurfaceTrims } from '../half-edge/OrphanedSurfaceTrims';
 import { edgeStoresRadialRing, halfEdgesOfEdge, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { faceHasDoubleSidedEdge } from '../half-edge/MeshKill';
@@ -130,7 +131,7 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
         const parts = splitByMerge(mesh, ids);
         if (parts) {
             // The per-op postcondition runs once the whole set is erased,
-            // as `legacyEraseEdges` runs it: the merges alone can leave a
+            // as `eraseEdgeByEdge` runs it: the merges alone can leave a
             // face that the rest's erase puts right (a line taken in
             // pieces, 3D corpus seed 63971448 (#919)).
             const hook = HalfEdgeMesh.debugEdgeConstructionValidator;
@@ -150,9 +151,12 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
                 facesDeleted: merged.facesDeleted + rest.facesDeleted,
             };
         }
-        tallyEngine('erase:legacy');
-        if (engineTallyOn()) tallyEngine(`erase:legacy:${legacyEraseKinds(mesh, ids)}`);
-        return legacyEraseEdges(mesh, ids, keepUnhealed);
+        if (CHECK_LOCAL_READS && [...ids].some((id) => needsFlatMerge(mesh, mesh.halfEdges.get(id))) && !wireEndsInsideEdge(mesh)) {
+            throw new Error('eraseEdges: an edge with one flat plane on both sides that no arrangement route took');
+        }
+        tallyEngine('erase:edges');
+        if (engineTallyOn()) tallyEngine(`erase:edges:${erasedKinds(mesh, ids)}`);
+        return eraseEdgeByEdge(mesh, ids, keepUnhealed);
     }
     tallyEngine('erase:routed');
     routed.facesDeleted += releaseOrphanedSurfaceTrims(mesh).facesRemoved;
@@ -160,10 +164,44 @@ function eraseEdgeSet(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed
 }
 
 /**
+ * Has the edge one flat plane on both sides: two faces on it to merge, or
+ * one face whose two loops it divides (a line across an opening)?
+ */
+function needsFlatMerge(mesh: HalfEdgeMesh, he: HalfEdge | undefined): boolean {
+    const a = he?.face, b = he?.twin?.face;
+    if (!he || !a || !b || edgeStoresRadialRing(he)) return false;
+    return a === b ? flatFaceNormal(mesh, a) !== null : facesAreCoplanarFlat(mesh, a, b);
+}
+
+/**
+ * Does a loose line end inside a straight edge that has no vertex there? A
+ * draw between raw points leaves one (a tool resolves its ends first,
+ * `resolveDrawVertex`): the arrangement cannot read that plane, and the
+ * erase goes edge by edge.
+ */
+function wireEndsInsideEdge(mesh: HalfEdgeMesh): boolean {
+    const tol = planeTolerance(mesh, []);
+    const ends = new Set([...mesh.halfEdges.values()].filter(isDetachedWire).map((h) => h.vertex));
+    return [...mesh.halfEdges.values()].some((h) => {
+        if (h.curve.type !== 'line' || !h.twin) return false;
+        const a = h.twin.vertex.position;
+        const d = h.vertex.position.clone().sub(a);
+        const len = d.length();
+        if (!(len > 2 * tol)) return false;
+        d.divideScalar(len);
+        return [...ends].some((v) => {
+            const x = v.position.clone().sub(a);
+            const t = x.dot(d);
+            return t > tol && t < len - tol && x.addScaledVector(d, -t).length() <= tol;
+        });
+    });
+}
+
+/**
  * `ids` split into the edges that need a merge (two faces on one plane,
- * or one face on both sides) and those that merge nothing, when it holds
- * both; `null` otherwise, or when an edge is neither (more than two uses,
- * no twin).
+ * or one face on both sides) and those that merge nothing (an edge with
+ * more than two uses among them: every face on it goes), when it holds
+ * both; `null` otherwise.
  */
 function splitByMerge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): { merge: Set<string>; kill: Set<string> } | null {
     const merge = new Set<string>();
@@ -171,18 +209,17 @@ function splitByMerge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): { merge: Se
     for (const id of ids) {
         const he = mesh.halfEdges.get(id);
         if (!he) continue;
-        if (!he.twin || edgeStoresRadialRing(he)) return null;
-        const a = he.face, b = he.twin.face;
-        (a && b && (a === b || facesAreCoplanarFlat(mesh, a, b)) ? merge : kill).add(id);
+        const a = he.face, b = he.twin?.face;
+        (a && b && !edgeStoresRadialRing(he) && (a === b || facesAreCoplanarFlat(mesh, a, b)) ? merge : kill).add(id);
     }
     return merge.size > 0 && kill.size > 0 ? { merge, kill } : null;
 }
 
 /**
  * The kinds of edge `ids` names, for the engine tally of an erase that
- * reached {@link legacyEraseEdges} (plan 080 P4 retires it kind by kind).
+ * reached {@link eraseEdgeByEdge}.
  */
-function legacyEraseKinds(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): string {
+function erasedKinds(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): string {
     const kinds = new Set<string>();
     const tol = planeTolerance(mesh, []);
     const flat = (f: Face) => f.surface.kind === 'planar' || isEffectivelyPlanar(mesh, f);
@@ -202,13 +239,14 @@ function legacyEraseKinds(mesh: HalfEdgeMesh, ids: ReadonlySet<string>): string 
 }
 
 /**
- * The legacy erase: each edge by its own classification (`eraseOne`), the
- * path {@link eraseEdges} takes when the arrangement declines. Exported so
- * tests can compare the two routes directly (ADR-080 W22 removed the
- * switch that chose between them); W23 retires it.
+ * The erase one edge at a time, each by its own classification
+ * (`eraseOne`): the path {@link eraseEdges} takes for an edge with more
+ * than two uses, and for whatever else the arrangement declines. No edge
+ * that merges flat faces comes here (plan 080 P7, checked under vitest).
+ * Exported so tests can compare the two routes directly.
  * @internal
  */
-export function legacyEraseEdges(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed: Vertex | null = null): EraseEdgesResult {
+export function eraseEdgeByEdge(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed: Vertex | null = null): EraseEdgesResult {
     // The per-op postcondition runs once, when the whole set
     // is erased, as `MergeController.mergeCoplanarFaces` runs it once a
     // chain of merges is done: a coplanar merge can leave the merged face
@@ -220,7 +258,7 @@ export function legacyEraseEdges(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, k
     HalfEdgeMesh.debugEdgeConstructionValidator = null;
     let result: EraseEdgesResult;
     try {
-        result = legacyEraseEdgesUnhooked(mesh, ids, keepUnhealed);
+        result = eraseEdgeByEdgeUnhooked(mesh, ids, keepUnhealed);
     } finally {
         HalfEdgeMesh.debugEdgeConstructionValidator = hook;
     }
@@ -228,7 +266,7 @@ export function legacyEraseEdges(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, k
     return result;
 }
 
-function legacyEraseEdgesUnhooked(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed: Vertex | null): EraseEdgesResult {
+function eraseEdgeByEdgeUnhooked(mesh: HalfEdgeMesh, ids: ReadonlySet<string>, keepUnhealed: Vertex | null): EraseEdgesResult {
     const result: EraseEdgesResult = { edgesErased: 0, facesMerged: 0, facesDeleted: 0 };
     const merge = new MergeController(mesh);
 
