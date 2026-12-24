@@ -31,7 +31,7 @@ import { snapWallsToCutterSides } from './OffsetWallSnap';
 import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import { say, sentences } from '../messages/say';
 import * as libm from '../math/fdlibm';
-import { frustumCarveKeepsGoneFacesGone, frustumSolid, type SlideFrustum } from './OffsetPastEvent';
+import { frustumCarveKeepsGoneFacesGone, frustumNotchesEmpty, frustumSolid, type SlideFrustum } from './OffsetPastEvent';
 
 /**
  * A face carved past the first event of its slide beside a leaning wall:
@@ -310,7 +310,7 @@ export function carvePocketIntoSolid(
         );
         return false;
     }
-    if (result?.mesh && past && !frustumCarveKeepsGoneFacesGone(past.frustum, result.mesh)) { past.refuse(); return false; }
+    if (result?.mesh && past && !(frustumNotchesEmpty(past.frustum, solid.shells) && frustumCarveKeepsGoneFacesGone(past.frustum, result.mesh))) { past.refuse(); return false; }
     if (!result?.mesh) {
         if (beforeHeal) host.fromJSON(beforeHeal);
         refuse(env, 
