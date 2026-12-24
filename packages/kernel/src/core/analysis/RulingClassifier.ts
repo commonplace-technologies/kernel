@@ -20,6 +20,8 @@ import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform, sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { RULING_CLASSIFY_TOL } from '../math/tolerances/other';
+import { UNIT_ZERO } from '../math/tolerances/basis';
+import { RULED_SCALE_RATIO_TOLERANCE } from '../math/tolerances/halfEdge';
 import { hypot3 } from '../math/hypot';
 
 /**
@@ -114,6 +116,7 @@ export function classifyRuling(face: Face, sampleCount: number = 5): RulingKind 
     //    happens to have constant span ratios (e.g., two same-radius
     //    arcs with skew normals).
     let referenceScale: number | null = null;
+    let referenceRounding = 0;
     let isConverging = true;
     // Rail B shorter than the length tolerance at every span is a point
     // (a fan onto the apex: a faceted revolve's facet whose profile edge
@@ -128,9 +131,11 @@ export function classifyRuling(face: Face, sampleCount: number = 5): RulingKind 
         if (bSpan >= lengthTol) railBHasLength = true;
         if (aSpan < lengthTol) continue; // rail A locally degenerate
         const scale = bSpan / aSpan;
+        const rounding = spanRatioRounding(scale, aSpan, bSpan, lengthTol);
         if (referenceScale === null) {
             referenceScale = scale;
-        } else if (Math.abs(scale - referenceScale) > CLASSIFY_TOL * 10) {
+            referenceRounding = rounding;
+        } else if (!spanRatiosAgree(scale, rounding, referenceScale, referenceRounding)) {
             isConverging = false;
             break;
         }
@@ -143,7 +148,7 @@ export function classifyRuling(face: Face, sampleCount: number = 5): RulingKind 
     // (found by the tool fuzzer: an arc rail against a line rail, scale ~35,
     // off by 3e-5 between a 1/8 and a 1/4 span).
     if (isConverging && referenceScale !== null
-        && !spanRatioConstantAt(railA, railB, RULE7C_PARAMS, referenceScale, lengthTol)) {
+        && !spanRatioConstantAt(railA, railB, RULE7C_PARAMS, referenceScale, referenceRounding, lengthTol)) {
         isConverging = false;
     }
 
@@ -183,6 +188,7 @@ function spanRatioConstantAt(
     railB: HalfEdge,
     params: readonly number[],
     scale: number,
+    scaleRounding: number,
     lengthTol: number,
 ): boolean {
     let a, b;
@@ -192,12 +198,52 @@ function spanRatioConstantAt(
     } catch {
         return false;
     }
+    // Rule 7c measures each ratio against the grid's first one, not
+    // against `scale`: check both, so that a face this calls converging
+    // is one the rule accepts (two ratios each within the band of
+    // `scale` can be twice the band apart).
+    let first: number | null = null;
+    let firstRounding = 0;
     for (let i = 0; i < params.length - 1; i++) {
         const aSpan = a[i].distanceTo(a[i + 1]);
         if (aSpan < lengthTol) continue;
-        if (Math.abs(b[i].distanceTo(b[i + 1]) / aSpan - scale) > CLASSIFY_TOL * 10) return false;
+        const bSpan = b[i].distanceTo(b[i + 1]);
+        const ratio = bSpan / aSpan;
+        const rounding = spanRatioRounding(ratio, aSpan, bSpan, lengthTol);
+        if (!spanRatiosAgree(ratio, rounding, scale, scaleRounding)) return false;
+        if (first === null) {
+            first = ratio;
+            firstRounding = rounding;
+        } else if (!spanRatiosAgree(ratio, rounding, first, firstRounding)) return false;
     }
     return true;
+}
+
+/**
+ * How far rounding alone can move a span ratio |B span| / |A span|: each
+ * sampled point is good to {@link UNIT_ZERO} of the rails' extent (read
+ * off `lengthTol`, which is `CLASSIFY_LENGTH_REL` of it), so the ratio is
+ * good to that over each span, relative. A span shorter than `lengthTol`
+ * counts as `lengthTol` long. Fuzz hunt bucket 3fd562e47e: a 1.15e-5
+ * span of a 9.2e-5 rail against an 8-long rail, ratio 86,957, whose
+ * ratios differ by 1.2e-5 from rounding, more than the fit band.
+ * @internal
+ */
+export function spanRatioRounding(ratio: number, aSpan: number, bSpan: number, lengthTol: number): number {
+    const pointRounding = lengthTol * (UNIT_ZERO / CLASSIFY_LENGTH_REL);
+    return Math.abs(ratio) * pointRounding * (1 / Math.max(aSpan, lengthTol) + 1 / Math.max(bSpan, lengthTol));
+}
+
+/**
+ * Do two span ratios of a ruled face agree, as the converging
+ * classification and validator rule 7c read them? Within
+ * {@link RULED_SCALE_RATIO_TOLERANCE} (the fit band), or within what
+ * rounding can move the two (`spanRatioRounding` of each), whichever is
+ * wider.
+ * @internal
+ */
+export function spanRatiosAgree(ratio: number, rounding: number, reference: number, referenceRounding: number): boolean {
+    return Math.abs(ratio - reference) <= Math.max(RULED_SCALE_RATIO_TOLERANCE, rounding + referenceRounding);
 }
 
 /**
