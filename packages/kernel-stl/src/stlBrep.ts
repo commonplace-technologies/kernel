@@ -10,7 +10,9 @@
  *   within the tolerance stops the shell. Where surfaces meet at a tangent
  *   their crossing can lie far along the contact from the file's corner,
  *   so a corner the crossing would take farther than the tolerance stays
- *   at the point nearest it within half the tolerance of every surface.
+ *   at the point nearest it within half the tolerance of every surface,
+ *   found by an active-set method that solves each linearized step's
+ *   quadratic program exactly.
  * - **Edges** are the curves the two surfaces meet in. The chain's points
  *   are moved onto both surfaces the same way, with the midpoint of each
  *   mesh edge, and the curve is recognized from them: a line when they are
@@ -23,7 +25,8 @@
  *   two surfaces meet at a tangent and cross far along the contact from
  *   the file's edge, its points stay by the file's (as a corner does) and
  *   the midpoints that slid are left out, when the edge they give is a
- *   line or a circle on both surfaces; otherwise it runs on the crossing.
+ *   line, a circle, or a spline split at points held the same way, that
+ *   lies on both surfaces; otherwise it runs on the crossing.
  * @internal
  */
 import { heNext, vertexAt, type StlMesh } from './stlMesh';
@@ -31,7 +34,7 @@ import { demoteRegion, type StlSegmentation } from './stlSegment';
 import { add, cross, dist, dot, eigenVector3, fitCircle2, len, perpendicular, scale, solveDense, sub, symmetricEigen, unit, type V3 } from './stlMath';
 import { signedDistance, surfaceNormal, type FitSurface } from './stlSurface';
 import { UNIT_ZERO } from '@commonplace-technologies/kernel/step-support';
-import { STL_CONIC_REACH, STL_CONIC_SAG, STL_CORNER_BAND, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
+import { STL_BAND_MARGIN, STL_CONIC_REACH, STL_CONIC_SAG, STL_CORNER_BAND, STL_EDGE_OFF_REL, STL_SMOOTH_COS } from '@commonplace-technologies/kernel/step-support';
 import { hypot2 } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { libm } from '@commonplace-technologies/kernel/step-support';
@@ -330,14 +333,21 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         };
         // Points nearer each other than the tolerance say nothing apart: a spline span between them would be a
         // hair long, too short for a trim to be cut at (a mesh vertex beside a corner).
-        const curveOf = (pts: V3[]): BrepCurve => {
+        const curveOf = (pts: V3[], held = false): BrepCurve => {
             const spaced = [pts[0]];
             for (let i = 1; i < pts.length - 1; i++) if (dist(pts[i], spaced[spaced.length - 1]) > STL_CONIC_SAG * tol) spaced.push(pts[i]);
             while (spaced.length > 1 && dist(spaced[spaced.length - 1], pts[pts.length - 1]) <= STL_CONIC_SAG * tol) spaced.pop();
             spaced.push(pts[pts.length - 1]);
-            return recognizeCurve(spaced.length >= 2 ? spaced : pts, surfs, tol, from === to);
+            const on = spaced.length >= 2 ? spaced : pts;
+            // A spline split at held points is kept only where it lies on both surfaces along its whole length: between
+            // points off the crossing the surfaces' tangents can turn a span far off them.
+            const kept = held ? recognizeCurve(on, surfs, tol, from === to, (q) => onSeam(surfs, q, tol)) : null;
+            return kept && (kept.type !== 'bspline' || splineOff(kept, surfs) <= tol) ? kept : recognizeCurve(on, surfs, tol, from === to);
         };
         const heldOnSurfaces = (curve: BrepCurve, at: readonly V3[]): boolean => {
+            // A spline's spans were split at points held by the file's as its own are: it is one where it lies on
+            // both surfaces along its whole length.
+            if (curve.type === 'bspline') return splineOff(curve, surfs) <= tol;
             if (curve.type !== 'line' && curve.type !== 'circle') return false;
             const near = (q: V3): V3 => {
                 if (curve.type === 'circle') return add(curve.center, scale(unit(sub(sub(q, curve.center), scale(curve.normal, dot(sub(q, curve.center), curve.normal)))), curve.radius));
@@ -349,10 +359,10 @@ export function buildStlBrep(m: StlMesh, seg: StlSegmentation, tol: number): Stl
         let c = chain(true);
         let curve: BrepCurve | null = null;
         if (vs[0] === vs[vs.length - 1] || !c.pts.every((p) => dist(p, vertices[from]) <= tol)) {
-            curve = curveOf(c.pts);
-            // A spline's spans are split onto the surfaces' crossing, so a seam held by the file's points is one only
-            // as a line or a circle, and only one that stays on both surfaces beside the sides whose middles it left
-            // out: otherwise it runs on the crossing as the surfaces have it.
+            curve = curveOf(c.pts, c.slid);
+            // A seam held by the file's points is one only where it stays on both surfaces: a line or a circle beside
+            // the sides whose middles it left out, a spline (split at held points too) along its whole length.
+            // Otherwise it runs on the crossing as the surfaces have it.
             if (c.slid && !heldOnSurfaces(curve, c.dropped)) { c = chain(false); curve = null; }
         }
         moved = Math.max(moved, c.far);
@@ -439,39 +449,58 @@ function onSeam(surfs: readonly FitSurface[], q: V3, tol: number): V3 | null {
 
 /**
  * The point nearest `p` within `band` of every surface in `surfs`, or null
- * when the steps do not get there: Gauss–Newton steps anchored at `p` (as
- * {@link ontoAll}'s) onto the near edge of the band of each surface the
- * point stands outside, an active set that only grows.
+ * when the steps do not get there. Each step linearizes the surfaces at the
+ * last point and solves the small quadratic program exactly: the nearest
+ * point to `p` inside every linearized band, by an active-set method that
+ * enumerates every active set (the bands the point lies on the edge of,
+ * at most three in space) and keeps the nearest candidate inside them all. Where two surfaces nearly coincide or
+ * meet at a tangent, holding the point on the edge of both bands would
+ * send it far along their contact; the nearest point inside both rarely
+ * needs to.
  * @internal
  */
 function intoBand(surfs: readonly FitSurface[], p: V3, band: number): V3 | null {
-    const active = new Set<number>();
+    const k = surfs.length;
+    // Aim a hair inside the band, so curvature between the linearized step and the surface does not leave the
+    // point just outside it.
+    const inner = band * (1 - STL_BAND_MARGIN);
     let x = p;
-    for (let it = 0; it < 50; it++) {
+    for (let it = 0; it < 20; it++) {
         const f = surfs.map((s) => signedDistance(s, x));
         if (f.every((d) => Math.abs(d) <= band)) return x;
-        f.forEach((d, i) => { if (Math.abs(d) > band) active.add(i); });
-        const idx = [...active], k = idx.length;
-        const J = idx.map((i) => surfaceNormal(surfs[i], x));
-        const A = new Float64Array(k * k);
-        let trace = 0;
-        for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) { A[a * k + b] = dot(J[a], J[b]); if (a === b) trace += A[a * k + b]; }
-        const mu = trace * UNIT_ZERO ** 0.5;
-        for (let a = 0; a < k; a++) A[a * k + a] += mu;
-        // Each active surface's target is the band's edge on the side the point stands now.
-        const back = sub(p, x);
-        const y = solveDense(A, idx.map((i, a) => f[i] - Math.sign(f[i]) * band + dot(J[a], back)), k);
-        if (!y) return null;
-        let step: V3 = [0, 0, 0];
-        for (let a = 0; a < k; a++) step = add(step, scale(J[a], y[a]));
-        const next = sub(p, step);
-        if (dist(next, x) === 0) break;
-        x = next;
+        const J = surfs.map((s) => surfaceNormal(s, x));
+        const model = (i: number, y: V3) => f[i] + dot(J[i], sub(y, x));
+        let best: V3 | null = null, bestD = Infinity;
+        const pick: number[] = [], side: number[] = [];
+        const visit = (from: number): void => {
+            const n = pick.length;
+            // The nearest point to p on the planes `J_i·(y − x) = side_i·inner − f_i` of the picked bands.
+            let y: V3 | null = p;
+            if (n) {
+                const A = new Float64Array(n * n);
+                for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) A[a * n + b] = dot(J[pick[a]], J[pick[b]]);
+                const lam = solveDense(A, pick.map((i, a) => side[a] * inner - model(i, p)), n);
+                if (lam) { let q: V3 = p; for (let a = 0; a < n; a++) q = add(q, scale(J[pick[a]], lam[a])); y = q; } else y = null;
+            }
+            if (y) {
+                const d = dist(y, p);
+                if (d < bestD && surfs.every((_, i) => Math.abs(model(i, y!)) <= inner + band * STL_BAND_MARGIN)) { best = y; bestD = d; }
+            }
+            if (n === 3) return;
+            for (let i = from; i < k; i++) for (const sg of [-1, 1]) {
+                pick.push(i); side.push(sg);
+                visit(i + 1);
+                pick.pop(); side.pop();
+            }
+        };
+        visit(0);
+        if (!best || dist(best, x) === 0) break;
+        x = best;
     }
     return surfs.every((s) => Math.abs(signedDistance(s, x)) <= band) ? x : null;
 }
 
-function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boolean): BrepCurve {
+function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boolean, place?: (q: V3) => V3 | null): BrepCurve {
     const a = pts[0], b = pts[pts.length - 1];
     // Line: every point within tol of the chord.
     let sag = Infinity;
@@ -556,7 +585,7 @@ function recognizeCurve(pts: V3[], surfs: FitSurface[], tol: number, closed: boo
             return { type: 'ellipse', center, normal: n, x: xDir, major: ellipse.a, minor: ellipse.b };
         }
     }
-    return hermiteSpline(pts, surfs, tol);
+    return hermiteSpline(pts, surfs, tol, place);
 }
 
 /** The farthest a cubic B-spline in Bézier form stands off any of the surfaces, at eight points a span. */
@@ -633,9 +662,11 @@ const SPAN_CHECKS = [0.125, 0.25, 0.5, 0.75, 0.875];
  * each span the Hermite cubic with the curve's own unit tangent at each end
  * (the cross product of the normals; the chord's direction where they are
  * parallel), scaled to the chord. A span whose middle strays past half of
- * `tol` from either surface is split at the curve's own midpoint.
+ * `tol` from either surface is split at the curve's own midpoint, moved
+ * onto both surfaces by `place` (onto their crossing, unless the caller
+ * holds the edge's points by the file's).
  */
-function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number): BrepCurve {
+function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number, place: (q: V3) => V3 | null = (q) => ontoAll(surfs, q, tol)): BrepCurve {
     const tangentAt = (p: V3, toward: V3): V3 => {
         // The surfaces' crossing direction, where it agrees with the chord: where they meet tangent (a fillet
         // running into a wall) their normals' cross product is a small vector pointing anywhere.
@@ -669,7 +700,7 @@ function hermiteSpline(pts: V3[], surfs: FitSurface[], tol: number): BrepCurve {
             knots.push(knots[knots.length - 1] + chord);
             return;
         }
-        const onCurve = ontoAll(surfs, mid, tol);
+        const onCurve = place(mid);
         if (onCurve) {
             span(p, onCurve, depth + 1);
             span(onCurve, q, depth + 1);

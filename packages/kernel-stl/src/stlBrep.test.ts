@@ -31,6 +31,18 @@ describe('placeCorner', () => {
         expect(dist(p, p0)).toBeLessThanOrEqual(tol);
     });
 
+    it('keeps a corner near the file where two walls meet at a shallow angle on either side of it', () => {
+        // Two walls a degree and a half apart, the file's corner within the tolerance of each, on opposite sides:
+        // they cross tens of tolerances away, and a point within half the tolerance of both lies a step from the file's.
+        const tilt = 0.0273;
+        const a: FitSurface = { type: 'plane', origin: [0, 0.326 * tol, 0], normal: [0, 1, 0] };
+        const nb: V3 = [0, Math.cos(tilt), Math.sin(tilt)];
+        const b: FitSurface = { type: 'plane', origin: [0, -0.668 * tol * nb[1], -0.668 * tol * nb[2]], normal: nb };
+        const p = placeCorner([a, b, end], p0, tol)!;
+        expect(dist(p, p0)).toBeLessThanOrEqual(tol);
+        for (const s of [a, b, end]) expect(Math.abs(signedDistance(s, p))).toBeLessThanOrEqual(tol / 2);
+    });
+
     it('puts a corner where its surfaces cross when that is near the file', () => {
         const side: FitSurface = { type: 'plane', origin: [0, 3e-5, 0], normal: [0, 1, 0] };
         const p = placeCorner([floor, side, end], p0, tol)!;

@@ -671,3 +671,9 @@ export const STL_ESTIMATE_REACH = 0.05;
  * @internal
  */
 export const PAPER_ANGLE_STEP = decades(APPROXIMATION_REL, -1); // 1e-7
+
+/**
+ * The share of the band an STL corner is aimed inside of (`stlBrep`): each step that brings a corner within {@link STL_CORNER_BAND} of its surfaces solves for the band on the surfaces' tangent planes, and aims this share inside its edge so that the surfaces' curvature over the step does not leave the corner a hair outside. Basis: a hundredth, far more than the curvature over a step of a tolerance's width on any surface the fitter accepts, and far less than the band.
+ * @internal
+ */
+export const STL_BAND_MARGIN = 0.01;
