@@ -79,6 +79,8 @@ export interface Adoption {
     voidForeignCells?: boolean | 'besideLids';
     /** Which unmapped mesh vertex a new arrangement vertex may take (default any; the imprint: faceless only, plan 080 P5). */
     adoptVertex?: (v: Vertex) => boolean;
+    /** The ends of the curve a split adds: a new arrangement vertex there is that one, whatever other sheet has a corner at the same point. */
+    splitEnds?: readonly Vertex[];
     /** A divided face stays with its largest piece, as the imprint keeps it (plan 080 P5); default: the cell diff's survivor. */
     keepLargestPiece?: boolean;
     /** With `keepLargestPiece`: the after-cell that keeps its face whatever its size (plan 080 P8). */
@@ -527,8 +529,9 @@ function reconcile(
         const p = arr.vertexPosition(vid);
         if (!p) continue;
         const pos = ctx.frame ? planePointToWorld(ctx.frame, p) : new Vector3(p.x, p.y, 0);
+        const end = ctx.splitEnds?.find((x) => !vertexToVid.has(x.id) && x.position.distanceTo(pos) <= weldTol);
         const existing = mesh.findVertexAt(pos, weldTol);
-        const v = existing && !vertexToVid.has(existing.id) && (ctx.adoptVertex?.(existing) ?? true) ? existing : mesh.addVertex(pos);
+        const v = end ?? (existing && !vertexToVid.has(existing.id) && (ctx.adoptVertex?.(existing) ?? true) ? existing : mesh.addVertex(pos));
         vidToVertex.set(vid, v);
         vertexToVid.set(v.id, vid);
     }
