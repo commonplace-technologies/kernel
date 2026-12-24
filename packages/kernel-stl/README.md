@@ -47,8 +47,10 @@ for (const body of read.bodies) {
 - `readStl` reads binary and ASCII STL. STL has no unit: the numbers are read
   as millimeters unless you pass `unit` (`mm`, `cm`, `m`, `in` or `ft`).
 - Corners move onto their surfaces by no more than the tolerance, except
+  where the file itself puts a point off its surface by more than the
+  tolerance (a curved face's straight facets cutting across the curve), or
   along a seam where two surfaces meet at a tangent (a fillet running into
-  a flat face), where a point can move farther. By default the tolerance is
+  a flat face). There a point can move farther. By default the tolerance is
   a millionth of the mesh's size, and never less than the rounding of the
   file's own 32-bit numbers, which is how closely a CAD program's STL
   export holds its surfaces. A scanned or smoothed mesh needs a wider
