@@ -67,5 +67,5 @@ describe('PlanarPolygon', () => {
         }
         expect(agree).toBe(60000);
         expect(insideLongRingUv(0.5, Number.NaN, ring)).toBe(insideRingUv(0.5, Number.NaN, ring));
-    });
+    }, 30_000); // 60,000 reads of a 3,000-corner ring by the unbinned reference: about 5.7 s on a small machine, past the 5 s default
 });
