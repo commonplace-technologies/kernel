@@ -92,6 +92,12 @@ function planesAt(mesh: HalfEdgeMesh, line: HalfEdge): Plane[] {
 
 const holds = (pl: Plane, q: Vector3): boolean => Math.abs(q.clone().sub(pl.p).dot(pl.n)) <= pl.band;
 
+/** Is `f` flat and parallel to `pl`? */
+function inPlane(mesh: HalfEdgeMesh, f: Face, pl: Plane): boolean {
+    const n = flatFaceNormal(mesh, f);
+    return !!n && Math.abs(n.dot(pl.n)) > 1 - PAR;
+}
+
 /** Do the parts of the opening round `line` in `pl` fill? Fills them. */
 function fillAround(mesh: HalfEdgeMesh, line: HalfEdge, pl: Plane, opts: SheetOptions): boolean {
     const parts: HalfEdge[][] = [];
@@ -99,19 +105,24 @@ function fillAround(mesh: HalfEdgeMesh, line: HalfEdge, pl: Plane, opts: SheetOp
     const seen = new Set<string>();
     const key = (h: HalfEdge) => `${origin(h).id} ${h.vertex.id}`;
     const queue: HalfEdge[] = [line, line.twin!];
+    // The line may have its first face already, from its own draw. The lines
+    // drawn before it that bound that face are lines across the opening too.
+    const panes = isBridge(line) ? [] : facesAroundEdge(line).filter((f) => inPlane(mesh, f, pl));
+    const across = (h: HalfEdge): boolean => h === line || h === line.twin
+        || ((!h.face || !h.twin!.face) && facesAroundEdge(h).some((f) => panes.includes(f)));
     while (queue.length > 0) {
         const start = queue.pop()!;
         if (seen.has(key(start))) continue;
-        const loop = partFrom(mesh, start, pl, line);
+        const loop = partFrom(mesh, start, pl, across);
         if (!loop) {
             // The part has a face already, or is no opening.
-            if (start === line || start === line.twin) continue;
-            return false;
+            if (start !== line && start !== line.twin) return false;
+            for (const f of facesRound(mesh, start, pl)) rim.add(f);
+            continue;
         }
         for (const h of loop) {
             seen.add(key(h));
-            // (The line may have its first face already, from its own draw.)
-            if (h === line || h === line.twin) continue;
+            if (across(h)) continue;
             const beside = facesBeside(mesh, h, pl);
             if (beside.kind === 'rim') rim.add(beside.face);
             else queue.push(h.twin!);
@@ -142,6 +153,17 @@ function fillAround(mesh: HalfEdgeMesh, line: HalfEdge, pl: Plane, opts: SheetOp
     return true;
 }
 
+/** The plane's faces round the one on the left of `h`, when it has one: a part of the opening that is filled already. */
+function facesRound(mesh: HalfEdgeMesh, h: HalfEdge, pl: Plane): Face[] {
+    const out: Face[] = [];
+    const pane = facesBeside(mesh, h, pl).kind === 'left' ? facesAroundEdge(h).find((f) => inPlane(mesh, f, pl)) : undefined;
+    if (!pane) return out;
+    for (const x of mesh.getFaceHalfEdges(pane, 'outer')) {
+        for (const f of facesAroundEdge(x)) if (f !== pane && inPlane(mesh, f, pl)) out.push(f);
+    }
+    return out;
+}
+
 /** What the plane's faces do beside `h`: a face on its right only (the rim of an opening on its left), on its left, or neither. */
 function facesBeside(mesh: HalfEdgeMesh, h: HalfEdge, pl: Plane): { kind: 'rim'; face: Face } | { kind: 'left' | 'line' | 'other' } {
     if (isBridge(h) || isDetachedWire(h)) return { kind: 'line' };
@@ -164,7 +186,7 @@ function facesBeside(mesh: HalfEdgeMesh, h: HalfEdge, pl: Plane): { kind: 'rim';
  * the opening, or an edge of the solid with a face of the plane on its
  * other side.
  */
-function partFrom(mesh: HalfEdgeMesh, start: HalfEdge, pl: Plane, line: HalfEdge): HalfEdge[] | null {
+function partFrom(mesh: HalfEdgeMesh, start: HalfEdge, pl: Plane, across: (h: HalfEdge) => boolean): HalfEdge[] | null {
     const bound = mesh.loopWalkBound();
     const loop: HalfEdge[] = [];
     const seen = new Set<Vertex>();
@@ -174,7 +196,7 @@ function partFrom(mesh: HalfEdgeMesh, start: HalfEdge, pl: Plane, line: HalfEdge
         const beside = facesBeside(mesh, h, pl);
         if (beside.kind === 'left' || beside.kind === 'other') return null;
         // (An edge of an open sheet fills from its plane's arrangement.)
-        if (beside.kind === 'rim' && h !== line && h !== line.twin && (!h.face || !h.twin!.face)) return null;
+        if (beside.kind === 'rim' && !across(h) && (!h.face || !h.twin!.face)) return null;
         seen.add(h.vertex);
         loop.push(h);
         const next = leftmost(h, pl, bound);

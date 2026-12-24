@@ -90,6 +90,23 @@ describe('a line across an opening several faces share', () => {
         }
     });
 
+    it('a bent bar, two lines that meet in the opening: the same as a straight one, in every order', () => {
+        const BENT: Line[] = [[[1, 2.5], [2, 2.2]], [[2, 2.2], [3, 2.5]]];
+        for (const [i, j] of [[0, 3], [0, 2]]) {
+            for (const lines of orders([JOINTS[i], JOINTS[j], ...BENT])) {
+                const mesh = frame();
+                draw(mesh, lines);
+                expect(panes(mesh)).toHaveLength(2);
+                expect(topFaces(mesh)).toHaveLength(4);
+            }
+        }
+        for (const lines of orders([JOINTS[0], ...BENT])) {
+            const mesh = frame();
+            draw(mesh, lines);
+            expect(panes(mesh)).toEqual([]);
+        }
+    }, 60000);
+
     it('a bar and a post: three parts fill', () => {
         for (const lines of [[...JOINTS, BAR, POST], [BAR, POST, ...JOINTS], [JOINTS[0], BAR, JOINTS[1], POST, JOINTS[2], JOINTS[3]]]) {
             const mesh = frame();
