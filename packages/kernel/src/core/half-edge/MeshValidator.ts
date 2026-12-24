@@ -1690,10 +1690,9 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
             }
         }
 
-        // 8d: each inner loop lies inside the outer loop (planar only). Uses vertex[0] of the inner loop as the sample point; the
-        // inner loop is expected to be topologically disconnected from
-        // the outer loop boundary, so any of its vertices is strictly
-        // inside or strictly outside the outer polygon.
+        // 8d: each inner loop lies inside the outer loop (planar only). Read at
+        // a vertex of it that is not on the outer loop: a line across a notch
+        // (ADR-108 K9 row 2) has its ends on both, neither inside nor outside.
         if (outerPlanar) {
             // A longer outer loop with a CURVED edge is read through its
             // dense boundary too: its corner polygon cuts each arc off at
@@ -1757,10 +1756,10 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                 }
                 const innerVerts = innerLoopEdges[li].map(e => e.vertex);
                 if (innerVerts.length < 3) continue;
-                const sample = innerVerts[0].position;
-                if (!insideOuter(sample)) {
+                const sample = innerVerts.find((v) => !outerVerts.includes(v));
+                if (sample && !insideOuter(sample.position)) {
                     errors.push(
-                        `Face ${faceId}: innerLoops[${li}] vertex ${innerVerts[0].id} falls outside ` +
+                        `Face ${faceId}: innerLoops[${li}] vertex ${sample.id} falls outside ` +
                         `outer loop (inner loop must be contained in the face)`
                     );
                 }
