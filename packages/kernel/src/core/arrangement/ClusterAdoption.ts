@@ -188,6 +188,15 @@ export function adoptSketchPlane(
             for (const he of feet) for (const x of halvesRead(he)) planeEdgeIds.delete(x.id);
             planeEdges.splice(0, planeEdges.length, ...planeEdges.filter((he) => !feet.has(he)));
         }
+        // So are the loose lines over an edge of the plane from other
+        // vertices (where a sheet standing through the plane crosses it).
+        const loose = planeEdges.filter((he) => halvesRead(he).every((x) => x.face === null));
+        const held = planeEdges.filter((he) => halvesRead(he).some((x) => x.face !== null));
+        const over = wiresOverEdges(loose, held, planeTol);
+        if (over.size > 0) {
+            for (const he of over) for (const x of halvesRead(he)) planeEdgeIds.delete(x.id);
+            planeEdges.splice(0, planeEdges.length, ...planeEdges.filter((he) => !over.has(he)));
+        }
     }
 
     // ADR-080 Phase 3, step 2 — a plane edge a face off the plane has
@@ -432,15 +441,15 @@ function selfLoopInsideHalf(he: HalfEdge): HalfEdge {
     return isHole(he) ? twin : he;
 }
 
-/** The straight wires that lie along one straight edge of the cluster, ends and all, without being it. */
-function wiresOverClusterEdges(wires: readonly HalfEdge[], cluster: FaceCluster, tol: number): Set<HalfEdge> {
+/** The straight `wires` that lie along one straight edge of `edges`, ends and all, without being it. */
+function wiresOverEdges(wires: readonly HalfEdge[], edges: readonly HalfEdge[], tol: number): Set<HalfEdge> {
     const out = new Set<HalfEdge>();
-    const lines = cluster.edges.filter(({ he }) => he.curve.type === 'line' && he.twin);
+    const lines = edges.filter((he) => he.curve.type === 'line' && he.twin);
     for (const w of wires) {
         if (w.curve.type !== 'line' || !w.twin) continue;
         const ends = [w.twin.vertex.position, w.vertex.position];
         if (ends[0].distanceTo(ends[1]) <= tol) continue;
-        if (lines.some(({ he }) => ends.every((p) => nearSegment(p, he.twin!.vertex.position, he.vertex.position, tol)))) out.add(w);
+        if (lines.some((he) => he !== w && he !== w.twin && ends.every((p) => nearSegment(p, he.twin!.vertex.position, he.vertex.position, tol)))) out.add(w);
     }
     return out;
 }
@@ -502,7 +511,7 @@ export function adoptFaceCluster(mesh: HalfEdgeMesh, cluster: FaceCluster): Adop
     // One lying over an edge of the cluster, from another vertex at the same
     // point (the line where a sheet standing through the plane crosses it),
     // divides nothing there: it is left out, and stays as it is.
-    const overEdges = wiresOverClusterEdges(voidWires, cluster, Math.max(planeTol, arr.weldTolerance()));
+    const overEdges = wiresOverEdges(voidWires, cluster.edges.map(({ he }) => he), Math.max(planeTol, arr.weldTolerance()));
     voidWires.splice(0, voidWires.length, ...voidWires.filter((h) => !overEdges.has(h)));
     const ingest: Array<{ he: HalfEdge; kind: 'interior' | 'constraint' }> = [
         ...cluster.edges,
