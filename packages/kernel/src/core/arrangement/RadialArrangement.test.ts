@@ -7,11 +7,26 @@
  * wall stands on (which splits every use of that edge, D6), leave every
  * rule clean and the wall attached.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { collectRadialRing, edgeStoresRadialRing } from '../half-edge/RadialRingCore';
 import { RADIAL_FRAMES, at, boxWithInnerWall } from '../half-edge/RadialFixtures.testutil';
+import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Vertex } from '../half-edge/types';
 import { sketchDrawSegment } from './ArrangementFaceSync';
+import { setEngineTally } from './EngineTally';
+
+afterEach(() => setEngineTally(null));
+
+/** Draws `a b`, every piece of it on an arrangement route (none left to the legacy cutter). */
+function drawRouted(mesh: HalfEdgeMesh, a: Vertex, b: Vertex): void {
+    const events: string[] = [];
+    setEngineTally((e) => events.push(e));
+    sketchDrawSegment(mesh, a, b);
+    setEngineTally(null);
+    expect(events).toContain('draw:routed');
+    expect(events).not.toContain('draw:legacy');
+}
 
 const EVERY_RULE = {
     checkRotationClosure: true,
@@ -22,7 +37,7 @@ const EVERY_RULE = {
     checkComplexCounts: true,
 } as const;
 
-const wallUses = (mesh: import('../half-edge/HalfEdgeMesh').HalfEdgeMesh) =>
+const wallUses = (mesh: HalfEdgeMesh) =>
     [...mesh.halfEdges.values()].filter((h) => h.radialNext).length;
 
 describe('the sketch plane (z = 0): a floor under an inner wall', () => {
@@ -33,7 +48,7 @@ describe('the sketch plane (z = 0): a floor under an inner wall', () => {
         const before = mesh.faces.size;
         const a = mesh.addVertex(at(f, 0.2, 0.2, 0));
         const b = mesh.addVertex(at(f, 0.6, 0.8, 0));
-        sketchDrawSegment(mesh, a, b);
+        drawRouted(mesh, a, b);
         expect(validateMesh(mesh, undefined, EVERY_RULE)).toEqual([]);
         expect(mesh.faces.size).toBe(before);
         for (const h of shared) expect(collectRadialRing(h, mesh.loopWalkBound(), 'test').length).toBe(3);
@@ -44,7 +59,7 @@ describe('the sketch plane (z = 0): a floor under an inner wall', () => {
         const stored = wallUses(mesh);
         const a = mesh.addVertex(at(f, 0.5, 0.5, 0));
         const b = mesh.addVertex(at(f, 1.5, 0.5, 0));
-        sketchDrawSegment(mesh, a, b);
+        drawRouted(mesh, a, b);
         expect(validateMesh(mesh, undefined, EVERY_RULE)).toEqual([]);
         // The ring edge is now two pieces, each with its three faces.
         expect(wallUses(mesh)).toBe(stored + 3);
@@ -58,10 +73,22 @@ for (const [frame, f] of Object.entries(RADIAL_FRAMES)) {
             const stored = wallUses(mesh);
             const a = mesh.addVertex(at(f, 0.5, 0.5, 1));
             const b = mesh.addVertex(at(f, 1.5, 0.5, 1));
-            sketchDrawSegment(mesh, a, b);
+            drawRouted(mesh, a, b);
             expect(validateMesh(mesh, undefined, EVERY_RULE)).toEqual([]);
             expect(wallUses(mesh)).toBe(stored + 3);
             expect([...mesh.halfEdges.values()].filter(edgeStoresRadialRing).length).toBeGreaterThan(stored);
+        });
+
+        it('a line from edge to edge of the top, over the wall, divides both faces beside it', () => {
+            const { mesh } = boxWithInnerWall(f);
+            const stored = wallUses(mesh);
+            const faces = mesh.faces.size;
+            const a = mesh.splitEdge(mesh.findHalfEdge(mesh.findVertexAt(at(f, 0, 0, 1))!, mesh.findVertexAt(at(f, 0, 1, 1))!)!, at(f, 0, 0.5, 1));
+            const b = mesh.splitEdge(mesh.findHalfEdge(mesh.findVertexAt(at(f, 2, 0, 1))!, mesh.findVertexAt(at(f, 2, 1, 1))!)!, at(f, 2, 0.5, 1));
+            sketchDrawSegment(mesh, a, b);
+            expect(validateMesh(mesh, undefined, EVERY_RULE)).toEqual([]);
+            expect(wallUses(mesh)).toBe(stored + 3);
+            expect(mesh.faces.size).toBe(faces + 2);
         });
     });
 }

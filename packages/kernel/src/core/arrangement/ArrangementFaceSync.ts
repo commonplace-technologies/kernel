@@ -108,7 +108,7 @@ import { SKETCH_FRAME } from './CurveFrame';
 import { curvedArrangementReady } from './Curve2D';
 import { makeBezierEdgeWithCrossings } from '../half-edge/BezierCrossings';
 import type { BezierKindCurve } from '../half-edge/CurvedEdgeGeometry';
-import { edgeStoresRadialRing, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
+import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { buildPlaneFrame, faceContainsInFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
@@ -482,7 +482,7 @@ function edgeCrossingSegmentAmong(
     for (const he of halfEdges) {
         if (seen.has(he.id) || !he.twin) continue;
         for (const x of halfEdgesOfEdge(he)) seen.add(x.id);
-        if (he.curve.type !== 'line' || edgeStoresRadialRing(he)) continue;
+        if (he.curve.type !== 'line') continue;
         const a = he.twin.vertex;
         const b = he.vertex;
         if (a === v1 || a === v2 || b === v1 || b === v2) continue;
@@ -505,7 +505,9 @@ function edgeCrossingSegmentAmong(
         // is the arrangement's to cut, and it declined. An edge with a
         // face of the plane on one side only bounds the plane's faces
         // there: a segment crossing it leaves them (a line from inside a
-        // box's top out past its edge), and each piece may take a route.
+        // box's top out past its edge), and each piece may take a route. So
+        // may the pieces either side of a wall standing on the edge
+        // (ADR-110): the split gives each of its uses the new vertex (D6).
         const inPlane = (f: Face | null): boolean => {
             const n = f ? flatFaceNormal(mesh, f) : null;
             const o = f ? mesh.getFaceVertices(f)[0]?.position : undefined;

@@ -62,6 +62,11 @@ export function planEntangledSync(
     const tol = Math.max(ctx.planeTol, ctx.arr.weldTolerance());
     const liveFrags = ctx.arr.allFragments();
     const frags = new Map(liveFrags.map((f) => [f.id, f]));
+    // An edge that a face off the plane uses too (a wall standing on it,
+    // ADR-110) is not cut here: a plane edge cut is made again, and the
+    // wall would lose its use of it. The draw goes through a split of
+    // every use of it instead (`edgeCrossingSegment`).
+    for (const [fid, he] of ctx.fragToHe) if (!frags.has(fid) && halfEdgesOfEdge(he).length > 2) return null;
     // A constraint the draw crosses is split, the face off the plane with
     // it (`applyConstraintSplit`, when the plan runs). Until then each
     // child stands in for its piece of the parent: its half running the
@@ -373,8 +378,9 @@ function planeRing(after: ArrangementStructure, vid: number): DartRec[] | null {
  * joins it, or the one it points into (its constraint's direction, or its
  * edges' directions projected). Declines (`null`) on anything it cannot
  * decide: no opening, a closed fan off the plane, two free blocks in one
- * opening, a direction on a plane edge, more than one fan at the vertex,
- * an edge with more than one use.
+ * opening, a direction on a plane edge. The ring is one fan's: another fan
+ * at the vertex, joined through an edge with more uses (a wall's corner,
+ * ADR-110 D4), keeps its own.
  */
 function planMixedRing(
     ctx: Adoption,
@@ -439,7 +445,6 @@ function planMixedRing(
         const f = ctx.heToFrag.get(h.id);
         return f === undefined || hanging(f);
     });
-    if (offPlane.some((h) => halfEdgesOfEdge(h).length > 2)) return null;
     const joined = (x: HalfEdge, y: HalfEdge) => y.face !== null && x.twin!.next === y;
     if (offPlane.length === 0) {
         // Every edge at `w` lies in the plane, but a face off the plane may
