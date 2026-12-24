@@ -61,9 +61,9 @@ export interface OffsetStepEnv extends OffsetNoticeEnv {
  * Refuse with a sentence; the detail goes to the developer console only.
  * @internal
  */
-export function refuse(env: OffsetNoticeEnv, code: string, message: string, detail?: string): void {
+export function refuse(env: OffsetNoticeEnv, code: string, message: string, detail?: string, stops?: number[]): void {
     console.warn(`Offset: ${message}${detail ? ' ' + detail : ''}`);
-    env.notify?.({ level: 'warning', code, message });
+    env.notify?.({ level: 'warning', code, message, ...(stops?.length ? { stops } : {}) });
 }
 
 /**

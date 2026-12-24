@@ -192,6 +192,17 @@ export interface VerbError<C extends string = string> extends Refusal<C> {
     /** For Fold's `contact`: the faces that would pass through each other, by id. */
     readonly touchingFaceIds?: readonly string[];
     /**
+     * For `too-far`: every amount the call can stop at, nearest first,
+     * signed as the call's own amount and in its unit: a distance in model
+     * units for a push or a move, an angle in degrees for a turn. A call
+     * with exactly a stop builds; one short of the first builds as it
+     * always has; one between two stops, or past the last, is refused. A
+     * host stops a drag at each stop, and a typed number at the nearest
+     * stop short of it (decisions 2026-12-23 and 2026-12-24: a push past
+     * the back stops at the back; on a stepped part each back is a stop).
+     */
+    readonly stops?: readonly number[];
+    /**
      * For `threw`: the tag of what threw inside the kernel, or its internal
      * text when it had no tag. For bug reports; not a refusal code and not
      * for people to read, and it may change in any release.
@@ -253,13 +264,16 @@ export class VerbOperandError extends Error {
     readonly internal: string | undefined;
     /** For Fold's `contact`: the faces that would pass through each other; the result carries them as `touchingFaceIds`. */
     readonly touchingFaceIds: readonly string[] | undefined;
-    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string, touchingFaceIds?: readonly string[]) {
+    /** For `too-far`: every amount the call can stop at; the result carries them as `stops`. */
+    readonly stops: readonly number[] | undefined;
+    constructor(message: string | Said, code: string = 'invalid-operands', internal?: string, touchingFaceIds?: readonly string[], stops?: readonly number[]) {
         super(isSaid(message) ? sentences(message) : message);
         this.name = 'VerbOperandError';
         this.code = isSaid(message) ? message.code : code;
         this.said = isSaid(message) ? message : null;
         this.internal = internal;
         this.touchingFaceIds = touchingFaceIds;
+        this.stops = stops;
     }
 }
 
@@ -362,6 +376,7 @@ function errorOfThrow(error: unknown, opts: RenderOptions = {}): UnkindedError {
         return {
             ...said,
             ...(error.touchingFaceIds?.length ? { touchingFaceIds: error.touchingFaceIds } : {}),
+            ...(error.stops?.length ? { stops: error.stops } : {}),
             ...(error.internal === undefined ? {} : { cause: error.internal }),
         };
     }

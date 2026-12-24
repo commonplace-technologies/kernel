@@ -300,7 +300,7 @@ export function offsetStep(ctx: MeshVerbContext, params: OffsetParams, checked: 
     const outcome = toleranceContext.withOperand(offsetOperandExtent(mesh, params), () => dispatch(mesh, sign, env, params, checked));
     if (!outcome.committed && env.refusal) {
         const r = env.refusal;
-        throw new VerbOperandError(r.detail ?? r.message, r.code);
+        throw new VerbOperandError(r.detail ?? r.message, r.code, undefined, undefined, r.stops);
     }
     return outcome;
 }
