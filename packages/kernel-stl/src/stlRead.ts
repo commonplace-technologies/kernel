@@ -185,13 +185,15 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     }
     // A file printed to six digits or more was rounded there, past float32 (a wall of an OpenSCAD part stands off its
     // plane by up to half a unit in the sixth digit): it is fitted at the rounding its digits state, which at
-    // float32's would split each surface into pieces or leave it as triangles. Where that leaves a piece as
-    // triangles, it is fitted again at float32's rounding, and that reading kept unless it leaves more pieces as
-    // triangles (the triangles are joined into flat faces at its narrower band).
+    // float32's would split each surface into pieces or leave it as triangles. That reading is given up as soon as
+    // it moves a corner farther than its tolerance; where it is given up, or leaves a piece as triangles, the file is
+    // fitted again at float32's rounding, and that reading kept unless it leaves more pieces as triangles (its
+    // triangles are joined into flat faces at a narrower band).
     const printed = read.printedRoundoff;
     const wide = printed !== undefined && printed > read.roundoff && options.fit !== false && options.tolerance === undefined;
-    let result = await readMesh(wide ? indexStl(read.corners, read.name ?? options.name, printed) : mesh, unit, options, control, ticker);
-    if (wide && (!result.ok || result.report.unfitted.length)) {
+    let result = wide ? await readMesh(indexStl(read.corners, read.name ?? options.name, printed), unit, options, control, ticker, true) : undefined;
+    if (!result) result = await readMesh(mesh, unit, options, control, ticker);
+    else if (!result.ok || result.report.unfitted.length) {
         const tight = await readMesh(mesh, unit, options, control, ticker);
         if (tight.ok && (!result.ok || tight.report.unfitted.length <= result.report.unfitted.length)) result = tight;
     }
@@ -199,8 +201,13 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     return result;
 }
 
-/** {@link readStlBodies} past the parse: the indexed mesh fitted and built, its bodies not yet handed to `onBody`. */
-async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker): Promise<StlReadResult> {
+/**
+ * {@link readStlBodies} past the parse: the indexed mesh fitted and built, its bodies not yet handed to `onBody`.
+ * With `withinTolerance`, nothing is built when the fit moves a corner farther than its tolerance: `undefined`.
+ */
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, withinTolerance: true): Promise<StlReadResult | undefined>;
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker): Promise<StlReadResult>;
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, withinTolerance = false): Promise<StlReadResult | undefined> {
     if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', sentences(say('unreadable#stl-no-area'))), ledger: [] };
     const stepUnit = STEP_UNIT[unit] ?? 'mm';
     const toFile = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit];
@@ -242,6 +249,7 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
         const fitMesh = flipCaps(mesh, stlRoundingFloor(big, mesh.roundoff));
         const seg = segmentStl(fitMesh, tol, size || 1);
         const brep = buildStlBrep(fitMesh, seg, tol);
+        if (withinTolerance && brep.shellMoved.some((m) => m > tol)) return undefined;
         brep.shellComponent.forEach((c, i) => movedIn.set(c, brep.shellMoved[i]));
         for (const [c, reason] of brep.refused) { leftOver.push(c); report.unfitted.push({ component: c, reason }); }
         for (const shell of brep.shells) for (const f of shell.faces) {
