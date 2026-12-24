@@ -106,6 +106,28 @@ function withoutRunIds(x: unknown): unknown {
     return x;
 }
 
+/**
+ * A saved form with its carrier table in id order. The table is keyed by
+ * id, and the order a sync writes it in depends on whether it read the
+ * model whole (after a load, or an undo that reloaded the model) or only
+ * what the edit wrote: an edit undone between two others leaves the same
+ * carriers in another order, which a second run cannot draw again.
+ */
+function carriersInIdOrder(x: unknown): unknown {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return x;
+    const out: Form = { ...(x as Form) };
+    for (const k of ['carriers', 'carrierOfFace', 'carrierOfHalfEdge']) {
+        const records = out[k];
+        if (Array.isArray(records)) out[k] = [...records].sort((a, b) => byId(a, b));
+    }
+    return out;
+}
+
+function byId(a: unknown, b: unknown): number {
+    const ia = String((a as Form | null)?.id), ib = String((b as Form | null)?.id);
+    return ia < ib ? -1 : ia > ib ? 1 : 0;
+}
+
 function isPoint(x: unknown): x is Point {
     return Array.isArray(x) && x.length === 3 && x.every((c) => typeof c === 'number' && Number.isFinite(c));
 }
@@ -192,7 +214,7 @@ export async function rerunSavedModels(base: MeshDocument, mine: MeshDocument, y
             } finally {
                 restore();
             }
-            if (ok && same(withoutRunIds(saveMesh(mesh).mesh), withoutRunIds(yourForm))) { reproduced = true; break; }
+            if (ok && same(carriersInIdOrder(withoutRunIds(saveMesh(mesh).mesh)), carriersInIdOrder(withoutRunIds(yourForm)))) { reproduced = true; break; }
         }
         if (!reproduced) return fail('not-reproduced');
     }
