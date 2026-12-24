@@ -9,7 +9,6 @@ import { splitFaceAlong } from './FlatFaceSplit';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
-import { shellClassifier } from './ExactSolidClassify';
 
 /**
  * A line: a point on it and its direction.
@@ -71,41 +70,6 @@ export function hingeSide(h: HalfEdge, n: Vector3, dir: Vector3): number {
     const [a, b] = sampleHalfEdgeAtParameters(h, [0, 1]);
     const inward = new Vector3().crossVectors(n, b.clone().sub(a));
     return inward.dot(new Vector3().crossVectors(n, dir)) >= 0 ? 1 : -1;
-}
-
-/** Points across a face, a side of its box: a grid laid on it, those inside it kept. */
-const FACE_GRID = 10;
-
-/**
- * Would `part` (a face of a solid, in the plane across `t` and along
- * `dir`), turned round `axis` through `sweep`, come out of its solid,
- * through another of its faces? Its outline's samples and a grid across
- * it, turned, are classified against the solid it is a face of: one
- * outside, and it would. (A point the classifier cannot place is taken
- * to be in: the Boolean decides there.)
- * @internal
- */
-export function leavesSolid(mesh: HalfEdgeMesh, part: Face, axis: Axis, sweep: number, t: Vector3, dir: Vector3): boolean {
-    const outline = part.outerLoop ? loopSamples(part.outerLoop) : [];
-    const at = (p: Vector3) => [p.clone().sub(axis.origin).dot(t), p.clone().sub(axis.origin).dot(dir)];
-    const box = outline.map(at);
-    const lo = [Math.min(...box.map((q) => q[0])), Math.min(...box.map((q) => q[1]))];
-    const hi = [Math.max(...box.map((q) => q[0])), Math.max(...box.map((q) => q[1]))];
-    const grid: Vector3[] = [];
-    for (let i = 0; i < FACE_GRID; i++) {
-        for (let j = 0; j < FACE_GRID; j++) {
-            const u = lo[0] + ((i + 0.5) / FACE_GRID) * (hi[0] - lo[0]);
-            const v = lo[1] + ((j + 0.5) / FACE_GRID) * (hi[1] - lo[1]);
-            const p = axis.origin.clone().addScaledVector(t, u).addScaledVector(dir, v);
-            if (insideFace(mesh, part, p, t, dir)) grid.push(p);
-        }
-    }
-    const inSolid = shellClassifier(mesh, { faces: shellFaces(mesh, part) });
-    const turn = (p: Vector3) => p.clone().sub(axis.origin).applyAxisAngle(dir, sweep).add(axis.origin);
-    return [...outline, ...grid].some((p) => {
-        const c = inSolid(turn(p));
-        return c.kind === 'classified' && c.side === 'out';
-    });
 }
 
 /**
