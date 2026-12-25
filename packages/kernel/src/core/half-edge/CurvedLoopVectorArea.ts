@@ -66,6 +66,12 @@ export function loopExtrudeNormal(mesh: HalfEdgeMesh, verts: Vertex[], edges: Ha
         // rulings with no area. The band's own vector area names its side.
         const n = curvedLoopVectorArea(edges);
         if (n) normal = n.normalize();
+        // Still nothing, and not a closed band (whose seam runs along it
+        // both ways): a loop no wider than the resolution anywhere. An arc's
+        // plane normal lies in such a strip along its short sides (a fillet's
+        // ellipse and its copy 3e-11 apart), and the walls on those sides
+        // came out with no area (bucket 9288e9a557): it has no side to move.
+        else if (!edges.some((be) => be.twin && edges.includes(be.twin))) return new Vector3();
     }
     if (!isUnitLengthNormal(normal.lengthSq())) {
         // Digon/monogon fallback: use an arc edge's plane normal

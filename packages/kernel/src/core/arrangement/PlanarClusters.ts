@@ -385,6 +385,14 @@ export function collectCluster(
         // they did while threaded into its loop.
         for (const w of faceRegionWires(mesh, f)) {
             if (w.curve.type !== 'line' && w.curve.type !== 'arc' && w.curve.type !== 'ellipse' && !isPlanarBezierKind(w.curve.type)) return null;
+            // A wire from a corner of a face open there (a lone sheet's) is in
+            // its region whichever way it leaves it, the plane's or not. The
+            // plane's arrangement would read one off the plane at its foot in
+            // the plane, a line it does not have: a fillet arc across that foot
+            // split the wire there and bent it onto the face (fuzz hunt bucket
+            // 3a1558905d). Such a face is not the plane's to rebuild.
+            if (Math.abs(planeDistance(frame, w.vertex.position)) > planeTol
+                || Math.abs(planeDistance(frame, w.twin!.vertex.position)) > planeTol) return null;
             loopDartIds.add(w.id);
             if (pairSeen.has(w.id)) continue;
             pairSeen.add(w.id);
