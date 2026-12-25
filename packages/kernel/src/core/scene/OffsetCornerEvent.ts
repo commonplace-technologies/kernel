@@ -16,33 +16,41 @@
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { facesAround } from './RuledStanding';
 
 /**
- * Where an edge between two sides ends: the signed distance it is met at, the corner there, and the sides from there on between the two, in order.
+ * Where an edge between two sides ends: the signed distance it is met at, the corner there, the sides from there on between the two, in order, and the edges from there on between those (`null` where two of them meet in none): each for one unit along the normal, and where it ends, with the faces there.
  * @internal
  */
-export interface EdgeEnd<S> { readonly t: number; readonly at: Vector3; readonly between: readonly S[] }
+export interface EdgeEnd<S> { readonly t: number; readonly at: Vector3; readonly between: readonly S[]; readonly along: readonly (Vector3 | null)[]; readonly far: readonly ({ readonly at: Vector3; readonly faces: readonly string[] } | null)[] }
 
 /**
- * The ends of the edges the faces `a` and `b` share, on the way of a push.
+ * The corners the faces `a` and `b` share, on the way of a push, from which other faces go on between them.
  * @internal
  */
 export type EdgeEnds<S> = (a: string, b: string) => readonly EdgeEnd<S>[];
 
-/** The faces around `v` from `a`, met across its edge `h` with `b`, the other way round to `b`; `null` where that fan is open. */
-function facesBetween(h: HalfEdge, v: Vertex, a: Face, b: Face): Face[] | null {
-    const out: Face[] = [];
-    let at: HalfEdge | null = h;
-    for (let face: Face | null = a, steps = 0; steps < 64; steps++) {
-        // The other edge of `face` at `v`, and the face across it.
-        const other: HalfEdge | null | undefined = at!.vertex === v ? at!.next : at!.prev;
-        at = other?.twin ?? null;
-        face = at?.face ?? null;
-        if (!face || face === a) return null;
-        if (face === b) return out;
-        out.push(face);
+/**
+ * The runs of faces around the end of `h` that come between its face `a` and `b`, met from `a` across edges that go on
+ * from there (`goesOn`), in order from `a`. Where `b` itself does not go on, its plane does: it may then cut the run
+ * short, so each shorter run follows the longer.
+ */
+function facesBetween(h: HalfEdge, b: Face, goesOn: (edge: HalfEdge) => boolean): { faces: Face[]; edges: (HalfEdge | null)[] }[] {
+    const v = h.vertex, a = h.face;
+    for (const start of [h, h.next]) {
+        const out: Face[] = [], edges: (HalfEdge | null)[] = [];
+        for (let at: HalfEdge | null = start, steps = 0; at && (goesOn(at) || out.length > 0) && steps < 64; steps++) {
+            const twin: HalfEdge | null = at.twin, face: Face | null = twin?.face ?? null;
+            if (!twin || !face || face === a) break;
+            if (face === b) return goesOn(at) ? [{ faces: out, edges: [...edges, at] }] : out.map((_, k) => ({ faces: out.slice(0, out.length - k), edges: [...edges.slice(0, out.length - k), null] }));
+            if (!goesOn(at)) break;
+            out.push(face);
+            edges.push(at);
+            // The other edge of `face` at `v`.
+            at = twin.vertex === v ? twin.next : twin.prev;
+        }
     }
-    return null;
+    return [];
 }
 
 /**
@@ -51,7 +59,7 @@ function facesBetween(h: HalfEdge, v: Vertex, a: Face, b: Face): Face[] | null {
  * it is cleared: the frustums are built again once the push has cut the mesh.
  * @internal
  */
-export function edgeEndsOn<S>(live: { mesh: HalfEdgeMesh | null }, normal: Vector3, from: Vector3, dir: number, sideOf: (face: Face, t: number) => S | null): EdgeEnds<S> {
+export function edgeEndsOn<S>(live: { mesh: HalfEdgeMesh | null }, normal: Vector3, from: Vector3, dir: number, tol: number, sideOf: (face: Face, t: number) => S | null): EdgeEnds<S> {
     const known = new Map<string, readonly EdgeEnd<S>[]>();
     const depth = (v: Vertex): number => v.position.clone().sub(from).dot(normal);
     return (a, b) => {
@@ -60,12 +68,26 @@ export function edgeEndsOn<S>(live: { mesh: HalfEdgeMesh | null }, normal: Vecto
         if (had || !live.mesh) return had ?? [];
         const [fa, fb] = [live.mesh.faces.get(a), live.mesh.faces.get(b)];
         const out: EdgeEnd<S>[] = [];
-        for (const h of fa && fb && fa !== fb ? live.mesh.getFaceHalfEdges(fa, 'outer') : []) {
-            if (h.twin?.face !== fb) continue;
-            const [p, q] = [h.vertex, h.twin!.vertex];
-            const v = (depth(p) - depth(q)) * dir > 0 ? p : q;
-            const between = facesBetween(h, v, fa!, fb!)?.map((f) => sideOf(f, depth(v)));
-            if (between && between.length > 0 && between.every((s) => s !== null)) out.push({ t: depth(v), at: v.position.clone(), between: between as S[] });
+        const read = (from: Face, to: Face, turned: boolean): void => {
+            for (const h of live.mesh!.getFaceHalfEdges(from, 'outer')) {
+                const v = h.vertex, t = depth(v);
+                const far = (e: HalfEdge): Vertex => (e.vertex === v ? e.prev!.vertex : e.vertex);
+                const goesOn = (e: HalfEdge): boolean => (depth(far(e)) - t) * dir > tol;
+                for (const { faces, edges } of facesBetween(h, to, goesOn)) {
+                    if (faces.length === 0) continue;
+                    const between = faces.map((f) => sideOf(f, t));
+                    const along = edges.map((e) => e && far(e).position.clone().sub(v.position).divideScalar(depth(far(e)) - t));
+                    const ends = edges.map((e) => e && { at: far(e).position.clone(), faces: [...facesAround([far(e)])].map((f) => f.id) });
+                    if (turned) for (const list of [between, along, ends]) list.reverse();
+                    if (between.every((s) => s !== null)) out.push({ t, at: v.position.clone(), between: between as S[], along, far: ends });
+                }
+            }
+        };
+        if (fa && fb && fa !== fb) {
+            read(fa, fb, false);
+            read(fb, fa, true);
+            const there = new Set(live.mesh.getFaceVertices(fb, 'outer'));
+            for (const v of live.mesh.getFaceVertices(fa, 'outer')) if (there.has(v)) out.push({ t: depth(v), at: v.position.clone(), between: [], along: [], far: [] });
         }
         known.set(key, out);
         return out;
@@ -75,17 +97,18 @@ export function edgeEndsOn<S>(live: { mesh: HalfEdgeMesh | null }, normal: Vecto
 /**
  * The rates of the corners the outline takes where the sides `between` come
  * in between `a` and `b`, the first of them the old corner's own: `null`
- * where an edge between two of them would not grow. `grow` is the way the
- * face goes along `normal`, 1 or -1, times 1 where the outline has the solid
- * on its left and -1 where on its right.
+ * where an edge between two of them would not grow. A push in has the solid
+ * these faces bound on the left of the outline, seen against `normal`, and
+ * one out has it on the right: the rates are for each unit along `normal`,
+ * so the sign is one for both.
  * @internal
  */
-export function openingRates<S extends { readonly n: Vector3 }>(a: S, between: readonly S[], b: S, normal: Vector3, grow: number, rateOf: (a: S, b: S) => Vector3 | null): Vector3[] | null {
+export function openingRates<S extends { readonly n: Vector3 }>(a: S, { between, along }: Pick<EdgeEnd<S>, 'between' | 'along'>, b: S, normal: Vector3, rateOf: (a: S, b: S) => Vector3 | null): Vector3[] | null {
     const sides = [a, ...between, b], rates: Vector3[] = [];
     for (let k = 0; k + 1 < sides.length; k++) {
-        const rate = rateOf(sides[k], sides[k + 1]);
+        const rate = along[k]?.clone() ?? rateOf(sides[k], sides[k + 1]);
         if (!rate) return null;
-        if (k > 0 && rate.clone().sub(rates[k - 1]).dot(normal.clone().cross(sides[k].n)) * grow <= TOLERANCES.planeResolveMinDet) return null;
+        if (k > 0 && rate.clone().sub(rates[k - 1]).dot(normal.clone().cross(sides[k].n)) >= -TOLERANCES.planeResolveMinDet) return null;
         rates.push(rate);
     }
     return rates;
