@@ -75,6 +75,7 @@ import { TOLERANCES } from './KernelTolerances';
 import { FLOAT64_EPSILON } from './tolerances/basis';
 import { commonApex, overlapPoint, traceParallel } from './RuledRuledParallel';
 import { circularHeldRoot, circularRailPair, type CircularRailPair } from './RailPairCircular';
+import { endsOnSharedRuling, sharedRulingEnd } from './RuledSharedRulingEnd';
 
 /** Rulings are parallel under this `sin²`. */
 const PARALLEL_SINSQ = TOLERANCES.ruledIntersectionParallelSinSq;
@@ -777,7 +778,8 @@ function traceAt(pair: RuledPair, n: number): LevelTrace {
             const node = rawOnSpan(pair, inside, outside, hold, m);
             if (node && isInside(node) && agrees(pair, node)) { lo = m; last = node; } else hi = m;
         }
-        // Which bound did it reach?
+        const shared = sharedRulingEnd(pair, inside, outside, hold, last, (m) => { const n = rawOnSpan(pair, inside, outside, hold, m); return n && agrees(pair, n) ? n : null; }); // on a ruling both surfaces share (`RuledSharedRulingEnd.ts`)
+        if (shared) return shared; // Which bound did it reach?
         const bounds: Array<{ d: number; end: RuledIntersectionEnd; set: (x: RawNode) => void }> = [
             { d: Math.abs(last.v), end: { kind: 'rail', surface: 0, rail: 'A' }, set: (x) => { x.v = 0; } },
             { d: Math.abs(1 - last.v), end: { kind: 'rail', surface: 0, rail: 'B' }, set: (x) => { x.v = 1; } },
@@ -814,9 +816,8 @@ function traceAt(pair: RuledPair, n: number): LevelTrace {
             run = [];
             startEnd = null;
         };
-        // A grid node can sit on a rail itself (the curve reaches the rail
-        // exactly on a grid line). The clipped end is then that node: it
-        // takes the node's place, with no zero-length span between them.
+        // A grid node can sit on a rail itself (the curve reaches the rail exactly on a grid line). The clipped end
+        // is then that node: it takes the node's place, with no zero-length span between them.
         const same = (p: RawNode, q: RawNode): boolean =>
             Math.abs(p.u - q.u) <= PARAM_EPS && Math.abs(p.s - q.s) <= PARAM_EPS;
         for (let k = 0; k < nodes.length; k++) {
@@ -898,12 +899,11 @@ function traceAt(pair: RuledPair, n: number): LevelTrace {
         }
     }
 
-    // Every span must be solvable at its middle, and the surfaces must
-    // meet well everywhere on the curve.
+    // Every span must be solvable at its middle, and the surfaces must meet well everywhere on the curve (but at an end on a ruling both share).
     for (const br of out.branches) {
         for (let k = 0; k < br.nodes.length; k++) {
             const sine = meetingSine(pair, br.nodes[k]);
-            if (sine < NEAR_TANGENT_SIN) { out.tangentAt = br.nodes[k]; return out; }
+            if (sine < NEAR_TANGENT_SIN && !endsOnSharedRuling(br.nodes[k])) { out.tangentAt = br.nodes[k]; return out; }
             if (k === br.nodes.length - 1 || br.seams.has(k)) continue;
             const a = br.nodes[k], b = br.nodes[k + 1];
             const hold = holdFor(a, b);
@@ -911,7 +911,7 @@ function traceAt(pair: RuledPair, n: number): LevelTrace {
             for (const lambda of watch ? [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875] : [0.5]) {
                 const mid = rawOnSpan(pair, a, b, hold, lambda);
                 if (!mid || !agrees(pair, mid)) { out.unsettled = true; continue; }
-                if (meetingSine(pair, mid) < NEAR_TANGENT_SIN) { out.tangentAt = mid; return out; }
+                if (meetingSine(pair, mid) < NEAR_TANGENT_SIN && !endsOnSharedRuling(a) && !endsOnSharedRuling(b)) { out.tangentAt = mid; return out; }
             }
         }
     }
