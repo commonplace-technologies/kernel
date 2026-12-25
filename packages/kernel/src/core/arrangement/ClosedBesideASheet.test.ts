@@ -1,6 +1,6 @@
 /**
  * Flat regions closed beside, or across, a sheet drawn before, which once
- * stayed without a face (issue 1291; found by drawing thousands of random
+ * stayed without a face (found by drawing thousands of random
  * sheets and shrinking what lost one). One case for each cause.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
