@@ -10,7 +10,7 @@
 export { checkManifoldInput } from './NonManifoldSanitizer';
 export { chordEndOffRailSurface, chordEndOnStraightSide, chordFoldsFlatFace, chordLeavesFlatFace, chordLeavesTwistedRailFace } from './FlatFaceChord';
 export { chordLeavesCurvedRailFace, chordLeavesTrimmedRailSurface } from './TrimmedRailChord';
-export { wireRunCrossesFlatFaceLoop } from './WireRunCrossing';
+export { chordMeetsLooseLines, wireRunCrossesFlatFaceLoop } from './WireRunCrossing';
 export { duplicateEntitiesMapped } from './DuplicateEntities';
 export { reorientSheetsToClose, orientSheetsAlongSkewLoop } from './SheetReorientation';
 export { imprintMonogon } from './ImprintMonogon';

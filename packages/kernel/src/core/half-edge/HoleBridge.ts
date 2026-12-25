@@ -154,8 +154,9 @@ function insideRing(p: Vector3, ring: readonly Vector3[], n: Vector3): boolean {
  * `planar` nor a rail pair, or any boundary point (curved edges densified)
  * off its outline's plane by more than `TOLERANCES.facePlanarity` of the
  * face's extent. A ruled face between two curves in one plane lies in it.
+ * @internal
  */
-function flatPlane(mesh: HalfEdgeMesh, face: Face): { normal: Vector3; origin: Vector3; extent: number } | null {
+export function flatPlane(mesh: HalfEdgeMesh, face: Face): { normal: Vector3; origin: Vector3; extent: number } | null {
     if (face.surface.kind !== 'planar' && !hasRails(face.surface)) return null;
     const outline = cycleOf(mesh, face.outerLoop);
     if (!outline) return null;
