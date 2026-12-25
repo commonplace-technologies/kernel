@@ -50,19 +50,34 @@ function standsSquare(mesh: HalfEdgeMesh, wall: Face, n: Vector3): boolean | nul
 }
 
 /**
+ * Whether flat `f` faces the way `n` (of unit length) does: beside a pushed face, the plane that face goes on in.
+ * @internal
+ */
+export function facesAlike(mesh: HalfEdgeMesh, f: Face, n: Vector3): boolean {
+    return (flatFaceNormal(mesh, f)?.normalize().dot(n) ?? 0) >= TOLERANCES.coplanarNormalDot;
+}
+
+/**
+ * Whether each of `walls` is flat, or a cylinder, and runs along `n`.
+ * @internal
+ */
+export function facesStandSquare(mesh: HalfEdgeMesh, walls: readonly Face[], n: Vector3): boolean {
+    return walls.every((wall) => {
+        const square = standsSquare(mesh, wall, n);
+        if (typeof square === 'boolean') return square;
+        const c = flatFaceNormal(mesh, wall) ? null : cylinderOf(mesh, wall);
+        return !!c && c.axis.clone().normalize().cross(n).length() <= TOLERANCES.planeResolveAgreement;
+    });
+}
+
+/**
  * Whether the wall across each edge of one loop of flat `face` is square to
  * it: flat, or a cylinder whose rulings run along the face's normal.
  * @internal
  */
 export function edgesStandSquare(mesh: HalfEdgeMesh, face: Face, loop: 'outer' | number): boolean {
     const n = offsetFaceNormal(mesh, face);
-    return mesh.getFaceHalfEdges(face, loop).every((h) => {
-        const wall = h.twin?.face;
-        const square = wall && standsSquare(mesh, wall, n);
-        if (typeof square === 'boolean') return square;
-        const c = wall && !flatFaceNormal(mesh, wall) ? cylinderOf(mesh, wall) : null;
-        return !!c && c.axis.clone().normalize().cross(n).length() <= TOLERANCES.planeResolveAgreement;
-    });
+    return mesh.getFaceHalfEdges(face, loop).every((h) => !!h.twin?.face && facesStandSquare(mesh, [h.twin.face], n));
 }
 
 /**

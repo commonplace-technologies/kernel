@@ -125,6 +125,14 @@ export const offsetCheckParams = z
                 '`push` only: a slant — the moved face is also translated by this vector in its own plane, so the '
                 + 'walls lean. Only its part in the face\'s plane is used. Flat straight-edged faces only.',
             ),
+        sides: z
+            .enum(['straight', 'follow'])
+            .optional()
+            .describe(
+                '`push` only, and not with `shear`: what becomes of the sides of the push beside a face that leans off the pushed one. '
+                + '`follow`: that face holds its plane, and the pushed face widens or narrows along it. `straight`: the sides go straight along the '
+                + 'push. Left out, the sides of a whole face follow and those of a part of a face go straight.',
+            ),
         toward: vec3
             .optional()
             .describe('`chain` only: a point on the side to offset to, in the chain\'s plane; `distance` is then taken as a length.'),
@@ -143,6 +151,7 @@ export const offsetCheckParams = z
         if (needs.faces === 'one' && p.faceIds.length !== 1) say(/* internal */ `\`${p.mode}\` takes exactly one face in \`faceIds\`.`, 'faceIds');
         if (needs.faces === 'some' && p.faceIds.length === 0) say(/* internal */ `\`${p.mode}\` takes one or more faces in \`faceIds\`.`, 'faceIds');
         if (needs.edges === 'some' && p.edgeIds.length === 0) say(/* internal */ '`chain` takes its edges in `edgeIds`.', 'edgeIds');
+        if (p.sides && (p.mode !== 'push' || p.shear)) say(/* internal */ '`sides` is for a `push` without `shear`.', 'sides');
         if (p.mode === 'group' && p.edgeIds.length + p.vertexIds.length === 0) say(/* internal */ '`group` takes loose edges or loose vertices.', 'edgeIds');
         if (p.mode === 'ladder' && p.edgeIds.length + p.vertexIds.length !== 1) {
             say(/* internal */ '`ladder` takes exactly one vertex (`vertexIds`) or one edge (`edgeIds`).', 'edgeIds');

@@ -41,7 +41,7 @@ import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
-import { fuseFrustum, pushHoledFacePast, slidePastEvent } from './SlidePastEvent';
+import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent } from './SlidePastEvent';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -300,6 +300,11 @@ export function executeOffsetPlan(
         refuse(env, 'cannot-build', BENT_FLAT_FACE_REASON, /* internal */ '(a face beside it stands too far off its plane to hold it)');
         return { committed: false, validated: false };
     }
+    const followed = pushes && !sheared && opts.sides === 'follow' && opts.operandSign() === '+1' ? pushPartFollowing(mesh, face, plan.distance, env) : null;
+    if (followed !== null) return { committed: followed, validated: false, top: null };
+    // Asked for straight beside a wall that leans: the prism the face sweeps, not its slide.
+    const straight = pushes && !sheared && opts.sides === 'straight' && !!flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
+    if (straight && (plan.kind === 'translate' || plan.kind === 'composer-carve')) return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
     switch (plan.kind) {
         case 'reject':
             refuse(env, 'zero-distance', plan.reason);
@@ -333,7 +338,7 @@ export function executeOffsetPlan(
             const joined = touching.length > 0 ? mesh.toJSON() : null;
             const pushed = joined ? separateSolids(mesh, face, touching) : face;
             if (!pushed) { mesh.fromJSON(joined!); return { committed: false, validated: false }; }
-            const inPlace = canMoveFaceInPlace(pushed);
+            const inPlace = !straight && canMoveFaceInPlace(pushed);
             // A ruled face beside it the move would twist off paper, or move
             // out from under its holes: the segment below instead.
             const standing = inPlace ? ruledStandingAround(mesh, mesh.getFaceVertices(pushed, 'outer')) : null;
@@ -581,7 +586,7 @@ export function executeOffsetPlan(
             }
             // Beside a leaning wall the prism would leave spikes of it: the slide, or the frustum it sweeps on past its first event.
             const past: { event?: PastEvent } = {};
-            const leans = !sheared && canMoveFaceInPlace(face) && flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
+            const leans = !straight && !sheared && canMoveFaceInPlace(face) && flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
             const slid = leans ? slideFace(mesh, face, plan.distance, expectClosed, env, past) : null;
             if (slid === 'done' || slid === 'refused') return { committed: slid === 'done', validated: false };
             return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event), validated: false, top: null };
@@ -971,6 +976,8 @@ export interface FaceOffsetPolicy {
     operandSign: () => '+1' | '-1';
     /** The mesh before the offset, put back when an executor fails part way. */
     startState?: unknown;
+    /** What a square push does beside a face that leans off it; left out, a whole face's sides follow and a part's go straight. */
+    sides?: 'straight' | 'follow';
 }
 
 /**

@@ -33,7 +33,7 @@
  * takes there is the slot's own air.
  */
 import { Vector3 } from '../math/linear';
-import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from '../half-edge/HalfEdgeMesh';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { outlinePlane, roundedFacePlane } from '../half-edge/FaceFlatness';
@@ -47,6 +47,7 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { composeAssemblySyncIfReady } from '../half-edge/LiveComposer';
 import { contractEdge } from '../half-edge/SeamStubContract';
 import { edgeEndsOn, openingRates, type EdgeEnd, type EdgeEnds } from './OffsetCornerEvent';
+import { facesAlike } from './OffsetFaceWalls';
 import { facesAround } from './RuledStanding';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { hypot2 } from '../math/hypot';
@@ -56,9 +57,10 @@ interface Plane { readonly n: Vector3; readonly d: number }
 
 /**
  * The plane of a face beside, how far off it the face's corners stand along the pushed face (`off`, 0 where not given),
- * and at signed distance `t` the edge (`ends`) where the face ends and one across the pushed face goes on.
+ * and at signed distance `t` the edge (`ends`) where the face ends and one across the pushed face goes on. `cut`: no
+ * face's, the upright side where the pushed face goes on past its edge ({@link cutSide}).
  */
-interface Side extends Plane { readonly face: string; readonly off?: number; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side } }
+interface Side extends Plane { readonly face: string; readonly off?: number; readonly cut?: true; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side } }
 
 /**
  * One frustum of the stack: the outline at signed distance `t0`, where its corners are at `t1`, and
@@ -115,25 +117,32 @@ export interface SlideFrustum {
  * point within `distance` instead (`reach` is that distance), and `null`
  * where it does not; pulled out on a solid with a curved face too, since
  * it is fused on whole.
+ *
+ * With no `plan`, `face` is a part of a flat face: its edges where the flat face goes on are cut straight along the push.
  * @internal
  */
-export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number, toLine = false): SlideFrustum | null {
+export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, toLine = false): SlideFrustum | null {
     const curved = hasCurvedFace(mesh);
-    if (plan.splits.length > 0 || (curved && distance > 0 && !toLine && face.innerLoops.length === 0)) return null;
+    if ((plan && plan.splits.length > 0) || (curved && distance > 0 && !toLine && face.innerLoops.length === 0)) return null;
     const normal = flatFaceNormal(mesh, face)?.normalize();
     if (!normal) return null;
     const edges = mesh.getFaceHalfEdges(face, 'outer');
     if (edges.length < 3 || edges.some((h) => h.curve && h.curve.type !== 'line')) return null;
     const beside = facesAround(edges.map((h) => h.vertex));
-    const moves = new Map(plan.vertices.map((m) => [m.vertex, m]));
+    const moves = new Map(plan?.vertices.map((m) => [m.vertex, m]));
     const corners: Vector3[] = [], rates: Vector3[] = [], sides: Side[] = [];
     for (const h of edges) {
         const m = moves.get(h.vertex);
-        const side = h.twin?.face && sideOf(mesh, h.twin.face, normal, h.vertex.position, 0, Math.sign(distance), beside);
-        if (!m || m.path || !side) return null;
+        const side = (!plan && cutSide(mesh, h, normal)) || (h.twin?.face && sideOf(mesh, h.twin.face, normal, h.vertex.position, 0, Math.sign(distance), beside));
+        if ((plan && (!m || m.path)) || !side) return null;
         corners.push(h.vertex.position.clone());
-        rates.push(m.rate.clone());
+        if (m) rates.push(m.rate.clone());
         sides.push(side);
+    }
+    if (!plan) for (const [i, side] of sides.entries()) {
+        const rate = cornerRate(side, sides[(i + 1) % sides.length], normal);
+        if (!rate) return null;
+        rates.push(rate);
     }
     const tol = TOLERANCES.facePlanarity * Math.max(1, ...corners.map((p) => p.length()), Math.abs(distance));
     const live: { mesh: HalfEdgeMesh | null } = { mesh }, dir = Math.sign(distance);
@@ -147,7 +156,7 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
     if (!layers || (toLine && end.at === undefined)) return null;
     const frustum = { ...base, layers, gone: [] as GonePlane[], ...(end.at === undefined ? {} : { reach: end.at, toLine: true as const }) };
     for (const f of [...beside, ...[...taken].map((id) => mesh.faces.get(id)!)]) {
-        if (f === face || passed.has(f.id)) continue;
+        if (f === face || passed.has(f.id) || (!plan && facesAlike(mesh, f, normal))) continue;
         const own = besidePlane(mesh, f);
         const ring = mesh.getFaceVertices(f, 'outer');
         if (!own || !ring.every((v) => insideFrustum(frustum, v.position, frustum.slack))) continue;
@@ -218,6 +227,13 @@ function sideOf(mesh: HalfEdgeMesh, f: Face, normal: Vector3, from: Vector3, dep
         if (beyond) return { ...side, next: { t: end * dir, ends: [a.position.clone(), b.position.clone()], side: beyond } };
     }
     return side;
+}
+
+/** The side along the push from edge `h` of the pushed face, where the face across `h` goes on in its plane; `null` elsewhere. */
+function cutSide(mesh: HalfEdgeMesh, h: HalfEdge, normal: Vector3): Side | null {
+    if (!h.twin?.face || !facesAlike(mesh, h.twin.face, normal)) return null;
+    const n = h.vertex.position.clone().sub(h.prev!.vertex.position).cross(normal).normalize();
+    return { n, d: n.dot(h.vertex.position), face: `cut:${h.id}`, cut: true };
 }
 
 /**
@@ -339,7 +355,7 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
             const { next } = c.side;
             if (!next || (next.t - t) * dir < -w.tol) continue;
             const [e, f] = [c, b].map((x) => x.p.clone().addScaledVector(x.rate, next.t - t));
-            if (sameEnds([e, f], next.ends, w.tol + w.slack)) first = Math.min(first, Math.max(0, (next.t - t) * dir));
+            if (reachesEnd(ring, i, [e, f], next.ends, w.tol + w.slack)) first = Math.min(first, Math.max(0, (next.t - t) * dir));
         }
         const step = Math.max(0, Math.min(first, Math.abs(travel - t)));
         const at = ring.map((c): Corner => ({ ...c, fresh: false, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
@@ -403,7 +419,7 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
 /** Puts edge `i` of the outline on the plane beyond where its side ends at `t`: `true` where it did, `false` (and nothing changed) where a corner of it then meets no line. */
 function takeNext(ring: Corner[], i: number, t: number, w: Wavefront, { passed, taken }: Noted): boolean | undefined {
     const n = ring.length, j = (i - 1 + n) % n, { side } = ring[i];
-    if (!side.next || Math.abs(side.next.t - t) > w.tol || !sameEnds([ring[i].p, ring[j].p], side.next.ends, w.tol + w.slack)) return undefined;
+    if (!side.next || Math.abs(side.next.t - t) > w.tol || !reachesEnd(ring, i, [ring[i].p, ring[j].p], side.next.ends, w.tol + w.slack)) return undefined;
     const beyond = side.next.side;
     const rates = [cornerRate(ring[j].side, beyond, w.normal), cornerRate(beyond, ring[(i + 1) % n].side, w.normal)];
     if (!rates[0] || !rates[1]) return false;
@@ -551,6 +567,13 @@ function meetTheEnds(at: { p: Vector3; readonly side: Side }[], t: number, w: Wa
 /** Whether two points are the two `ends`, either way round. */
 function sameEnds([a, b]: readonly Vector3[], [p, q]: readonly Vector3[], tol: number): boolean {
     return (a.distanceTo(p) <= tol && b.distanceTo(q) <= tol) || (a.distanceTo(q) <= tol && b.distanceTo(p) <= tol);
+}
+
+/** Whether edge `i` of the outline, its corners now at `at`, is the edge `ends` its side ends in, or the part of it up to a side cut straight. */
+function reachesEnd(ring: readonly Corner[], i: number, at: readonly [Vector3, Vector3], ends: readonly [Vector3, Vector3], tol: number): boolean {
+    if (sameEnds(at, ends, tol)) return true;
+    const n = ring.length, cut = [ring[(i + 1) % n].side.cut, ring[(i - 1 + n) % n].side.cut];
+    return at.every((p, k) => ends.some((e) => e.distanceTo(p) <= tol) || (!!cut[k] && onSegment(p, ends[0], ends[1], tol)));
 }
 
 /** How a corner between two sides moves for each unit along `normal`: on the line they meet in, or straight on in the plane they share; `null` for neither. */
