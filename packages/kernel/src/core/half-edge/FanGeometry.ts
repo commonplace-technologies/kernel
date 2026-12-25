@@ -444,6 +444,22 @@ export function incidentFaceCornerArea(mesh: HalfEdgeMesh, face: Face): { area: 
 }
 
 /**
+ * The normal of a flat face at `v` among `edges`' faces, or `null`: the
+ * plane to sort a fan in where every chord there lies on one line (an arc
+ * leaving along a straight side has its chord on that side, not its
+ * tangent).
+ * @internal
+ */
+export function flatFaceNormalOfFan(mesh: HalfEdgeMesh, v: Vertex, edges: readonly HalfEdge[]): Vector3 | null {
+    for (const e of edges) {
+        const f = e.face ?? e.twin?.face ?? null;
+        const n = f && f.surface.kind === 'planar' ? incidentPlanarFaceNormal(mesh, v, f) : null;
+        if (n) return n;
+    }
+    return null;
+}
+
+/**
  * Helper for `sectorCycleSortAndRelink` (ADR-053 step 2). Compute a
  * (tangentU, tangentV) basis on the tangent plane at v, using the
  * same normal-resolution discipline as the legacy path so wire
@@ -481,8 +497,10 @@ export function computeTangentBasis(mesh: HalfEdgeMesh, v: Vertex, edges: HalfEd
             if (refSet) break;
         }
     }
-    // Edges on one line: a plane through the line, not +Z.
-    if (!refSet) normal.copy(lineFanNormal(edges.map((e) => outgoingEdgeDirection(mesh, v, e))));
+    // Chords on one line: the plane of a flat face there, where one is (an
+    // arc leaving along a line has its chord on the line, not its
+    // tangent); else a plane through the line, not +Z.
+    if (!refSet) normal.copy(flatFaceNormalOfFan(mesh, v, edges) ?? lineFanNormal(edges.map((e) => outgoingEdgeDirection(mesh, v, e))));
     else normal.normalize();
     orientFanNormalByIncidentLoops(mesh, v, edges, normal);
     const up = new Vector3(0, 0, 1);
