@@ -41,6 +41,7 @@ import { closeSeams } from './soupSeams';
 import { validateImportShells, withoutHollow } from './importShellMeasure';
 import { joinSourcePoints } from './weld';
 import { twiceStatedFaces } from './twiceStatedFaces';
+import { wedgePairs } from './wedgePairs';
 import { mendFoldedEdges, unfoldFlatPatches } from './foldedTriangles';
 import { triangulateRings } from './ringTriangulation';
 import { buildRevolvedShell } from '../../half-edge/RevolvedShell';
@@ -360,9 +361,15 @@ function splitAtSharedEdges(s: Soup): { pieces: number[][]; cutEdges: number } {
         if (first === undefined) firstOfFace.set(f, t); else unite(first, t);
     }
     let cutEdges = 0;
-    for (const ts of edgeTris.values()) {
+    for (const [key, ts] of edgeTris) {
         if (ts.length === 2) unite(ts[0], ts[1]);
-        else if (ts.length > 2) cutEdges++;
+        else if (ts.length > 2) {
+            // Solids touching along the edge: each one's wedge stays whole ({@link wedgePairs}).
+            const [a, b] = key.split('|').map(Number);
+            const pairs = wedgePairs(s.positions, s.tris, ts, a, b);
+            if (pairs) for (const [t, u] of pairs) unite(t, u);
+            else cutEdges++;
+        }
     }
     const byRoot = new Map<number, number[]>();
     for (let t = 0; t < triCount; t++) {
@@ -411,6 +418,21 @@ function splitVertexFans(s: Soup): number {
         const e = key(s.tris[t * 3 + k], s.tris[t * 3 + ((k + 1) % 3)]);
         uses.set(e, (uses.get(e) ?? 0) + 1);
     }
+    // Triangles at an edge more than two use, paired where solids touch along it ({@link wedgePairs}).
+    const edgeTris = new Map<string, number[]>();
+    for (let t = 0; t < triCount; t++) for (let k = 0; k < 3; k++) {
+        const e = key(s.tris[t * 3 + k], s.tris[t * 3 + ((k + 1) % 3)]);
+        if ((uses.get(e) ?? 0) <= 2) continue;
+        let ts = edgeTris.get(e);
+        if (!ts) edgeTris.set(e, (ts = []));
+        ts.push(t);
+    }
+    const paired = new Map<string, Map<number, number>>();
+    for (const [e, ts] of edgeTris) {
+        const [a, b] = e.split('|').map(Number);
+        const pairs = wedgePairs(s.positions, s.tris, ts, a, b);
+        if (pairs) paired.set(e, pairs);
+    }
     const around = new Map<number, number[]>();
     for (let t = 0; t < triCount; t++) for (let k = 0; k < 3; k++) {
         const v = s.tris[t * 3 + k];
@@ -437,6 +459,11 @@ function splitVertexFans(s: Soup): number {
         const parent = new Map<number, number>(ts.map((t) => [t, t]));
         const find = (x: number): number => { while (parent.get(x) !== x) x = parent.get(x)!; return x; };
         for (const list of byOther.values()) if (list.length === 2) parent.set(find(list[0]), find(list[1]));
+        for (const t of ts) for (let k = 0; k < 3; k++) {
+            const w = tris[t * 3 + k];
+            const u = w === v ? undefined : paired.get(key(v, w))?.get(t);
+            if (u !== undefined && parent.has(u)) parent.set(find(t), find(u));
+        }
         const fans = new Map<number, number[]>();
         for (const t of ts) {
             const r = find(t);
