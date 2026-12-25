@@ -51,23 +51,16 @@ export function drawWithLiftedFeet(
         const drawn = tryOnMesh(mesh, [v1, v2], (m, [a, b]) => {
             const feet = ids.map((id) => m.halfEdges.get(id)!);
             const ends = (h: HalfEdge): [Vertex, Vertex] => [h.twin!.vertex, h.vertex];
-            let plan = planLift(m, m.faces.get(face.id)!, feet);
-            while (plan && 'shared' in plan) {
-                partUse(m, plan.shared, ops);
-                plan = planLift(m, m.faces.get(face.id)!, feet);
-            }
+            const plan = planLift(m, m.faces.get(face.id)!, feet);
             if (!plan) return null;
-            const seats = feet.map((h) => ({ h, ends: ends(h) }));
-            const { joined } = plan;
+            const seats = [...feet, ...plan.joined].map((h) => ({ h, ends: ends(h) }));
             const setDown = lift(m, plan, ops);
-            for (const { ends: [p, q] } of seats) if (draw(m, p, q).length !== 1) return null;
+            for (const { ends: [p, q] } of seats.slice(0, feet.length)) if (draw(m, p, q).length !== 1) return null;
             const faces = m.faces.size;
             const out = draw(m, a, b);
             if (m.faces.size <= faces) return null;
             setDown();
             for (const { h, ends: [p, q] } of seats) ops.addEdgeUse(m, m.findHalfEdge(p, q)!, h, true);
-            // (By its edge: plane faces only the sheet linked have corners of their own now.)
-            for (const [h, on] of joined) ops.addEdgeUse(m, on, h, true);
             return out;
         });
         if (drawn) return drawn;
@@ -108,8 +101,7 @@ interface LiftPlan {
     corners: Map<Vertex, Set<HalfEdge>>;
     /** The corners at an end of a foot, or of a use taken off. */
     ends: Set<Vertex>;
-    /** The uses to take off, each with a half of the plane's own use of its edge. */
-    joined: Array<[HalfEdge, HalfEdge]>;
+    joined: HalfEdge[];
     host: Face;
     n: Vector3;
 }
@@ -118,11 +110,10 @@ interface LiftPlan {
  * Plan the lift of the sheets standing on `feet` off the plane of `host`.
  * A sheet that has a use of an edge between two faces of the plane beside
  * the foot (the floor divided there before) is lifted off that edge too, so
- * at its other end as well. `shared`: an edge use holding a face of the plane
- * and one of a sheet, to be parted first (the plan starts again). `null` where
- * a face is shared between the plane and a sheet.
+ * at its other end as well. `null` where a face or a use is shared between
+ * the plane and a sheet.
  */
-function planLift(mesh: HalfEdgeMesh, host: Face, feet: readonly HalfEdge[]): LiftPlan | { shared: HalfEdge } | null {
+function planLift(mesh: HalfEdgeMesh, host: Face, feet: readonly HalfEdge[]): LiftPlan | null {
     const n = flatFaceNormal(mesh, host)!;
     const p0 = mesh.getFaceVertices(host)[0].position;
     const tol = planeTolerance(mesh, feet.map((h) => h.vertex.position));
@@ -143,17 +134,14 @@ function planLift(mesh: HalfEdgeMesh, host: Face, feet: readonly HalfEdge[]): Li
         plan.corners.set(v, up);
         for (const x of all) {
             const next = threadedSuccessor(x);
-            if (x.twin!.face === null || next === null || up.has(next) === up.has(x)) continue;
-            const shared = [x, next].find((y) => y.face && y.twin!.face && flat(y.face) !== flat(y.twin!.face));
-            return shared ? { shared } : null;
+            if (x.twin!.face !== null && next !== null && up.has(next) !== up.has(x)) return null;
         }
         for (const x of up) {
             // (The whole foot: a sheet half lifted would cut the plane.)
             if (x.face) for (const p of mesh.getFaceVertices(x.face)) if (inPlane(p)) reached.add(p);
-            const on = joined.has(x) ? undefined : halfEdgesOfEdge(x).find((y) => !stands(y));
-            if (!on) continue;
+            if (joined.has(x) || !halfEdgesOfEdge(x).some((y) => !stands(y))) continue;
             joined.add(x).add(x.twin!);
-            plan.joined.push([x, on]);
+            plan.joined.push(x);
             for (const p of [x.vertex, x.twin!.vertex]) {
                 plan.ends.add(p);
                 reached.add(p);
@@ -161,15 +149,6 @@ function planLift(mesh: HalfEdgeMesh, host: Face, feet: readonly HalfEdge[]): Li
         }
     }
     return plan;
-}
-
-/** Give the two faces on the use of `h` a use of the edge each. */
-function partUse(mesh: HalfEdgeMesh, h: HalfEdge, ops: RadialEdgeOpsImpl): void {
-    const t = h.twin!;
-    const members = edgeStoresRadialRing(h) ? collectRadialRing(h, mesh.loopWalkBound(), 'partUse') : [h, t];
-    const ends = [t.vertex, h.vertex];
-    const { h1, h2 } = mesh.createHalfEdgePair(t.vertex, h.vertex, h.curve);
-    ops.pairAs(mesh, members, { pairs: [], alone: [[h, h2], [t, h1]], drop: [] }, ends);
 }
 
 /**
@@ -180,8 +159,8 @@ function partUse(mesh: HalfEdgeMesh, h: HalfEdge, ops: RadialEdgeOpsImpl): void 
 function lift(mesh: HalfEdgeMesh, plan: LiftPlan, ops: RadialEdgeOpsImpl): () => void {
     // (Read before the uses go: a joined edge may be all that links two fans.)
     const fansAt = new Map([...plan.corners.keys()].map((v) => [v, collectVertexFans(v, mesh.loopWalkBound(), 'lift')]));
-    const off = new Set(plan.joined.flatMap(([x]) => [x, x.twin!]));
-    for (const [x] of plan.joined) {
+    const off = new Set(plan.joined.flatMap((x) => [x, x.twin!]));
+    for (const x of plan.joined) {
         const ring = collectRadialRing(x, mesh.loopWalkBound(), 'lift');
         ops.linkRing([x]);
         ops.linkRing(ring.filter((y) => !off.has(y)));
