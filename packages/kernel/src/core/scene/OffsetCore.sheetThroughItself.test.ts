@@ -15,6 +15,7 @@ import { validateMesh } from '../half-edge/MeshValidator';
 import { misdrawnFaces } from '../half-edge/RenderedOrientation.testutil';
 import { loadKernel } from '../kernelLoad';
 import { eraseEntities } from '../verbs/eraseEntitiesVerb';
+import { deleteFacesAndLeftovers } from '../half-edge/SheetCaps';
 import { draw, offset } from '../../kernel';
 import { PUSHED, SEED_29 } from './OffsetCore.sheetThroughItself.fixture.testutil';
 
@@ -50,14 +51,16 @@ function shape(mesh: HalfEdgeMesh, leave: (corners: Place[]) => boolean = () => 
  * the top's middle, or when `flush` at the top's corner over the side
  * x = 2, the triangle's side on that side wall. `face`: that triangle.
  */
-async function leaningBox(open: boolean, flush = false) {
+async function leaningBox(open: boolean, flush = false, sideless = false) {
     const mesh = new HalfEdgeMesh();
     const ctx = meshVerbContext(mesh);
     const end: [P, P, P, P] = [[0, 0, 0], [2, 0, 0], [2, 0, 2], [0, 0, 2]];
     expect((await draw.rectangle(ctx, { corners: end })).ok).toBe(true);
     const [square] = [...mesh.faces.keys()];
     expect((await offset(ctx, { mode: 'push', faceIds: [square], distance: 4, shear: [0, 0, 2] })).ok).toBe(true);
-    if (open) expect((await eraseEntities(ctx, { entityIds: [faceWhere(mesh, (p) => Math.abs(p.y - 4) < 1e-9)] })).ok).toBe(true);
+    // Sideless: its side at x = 0 taken out with the far end (and the edge between them), so the opening is not flat.
+    if (sideless) deleteFacesAndLeftovers(mesh, new Set([faceWhere(mesh, (p) => Math.abs(p.y - 4) < 1e-9), faceWhere(mesh, (p) => Math.abs(p.x) < 1e-9)]));
+    else if (open) expect((await eraseEntities(ctx, { entityIds: [faceWhere(mesh, (p) => Math.abs(p.y - 4) < 1e-9)] })).ok).toBe(true);
     const line: P[] = flush ? [[0, 0, 0], [2, 0, 2]] : [[0, 0, 0], [1, 0, 1], [2, 0, 0]];
     expect((await draw.line(ctx, { points: line })).ok).toBe(true);
     const below = (p: Place) => p.z <= (flush ? p.x : 1 - Math.abs(p.x - 1)) + 1e-9;
@@ -99,6 +102,20 @@ describe('Offset (push) of a face whose walls run through its own floor', () => 
         expect((await offset(closed.ctx, { mode: 'push', faceIds: [closed.face], distance })).ok).toBe(true);
         const farEnd = (corners: Place[]) => corners.every((p) => Math.abs(p.y - 4) < 1e-9);
         expect(shape(open.mesh)).toEqual(shape(closed.mesh, farEnd));
+    }, 60_000);
+
+    // The opening runs round the far end and a side wall: it is capped by triangles between its corners.
+    it.each([-0.5, -3.5])('on a box open at its far end and a side, its pocket\'s wall on the other side wall (%f): the closed box\'s cut, less those', async (distance) => {
+        const open = await leaningBox(true, true, true);
+        const r = await offset(open.ctx, { mode: 'push', faceIds: [open.face], distance });
+        expect(r.ok, JSON.stringify(r.ok ? null : r.error)).toBe(true);
+        expect(validateMesh(open.mesh)).toEqual([]);
+        expect(misdrawnFaces(open.mesh)).toEqual([]);
+
+        const closed = await leaningBox(false, true);
+        expect((await offset(closed.ctx, { mode: 'push', faceIds: [closed.face], distance })).ok).toBe(true);
+        const gone = (corners: Place[]) => corners.every((p) => Math.abs(p.y - 4) < 1e-9) || corners.every((p) => Math.abs(p.x) < 1e-9);
+        expect(shape(open.mesh)).toEqual(shape(closed.mesh, gone));
     }, 60_000);
 
     it('on an open box pushed out: built, nothing drawn inside out', async () => {

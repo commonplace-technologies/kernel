@@ -26,10 +26,14 @@ export interface SheetCap {
 }
 
 /**
- * Caps every open loop of the sheet that holds `faceId`, in place.
- * `null` (the mesh unchanged) when the sheet has no open loop, or a loop
- * is not closed, not flat, or bounds a hole in a face (a free loop that a
- * face also holds as an inner loop is a hole, not an opening).
+ * Caps every open loop of the sheet that holds `faceId`, in place: a flat
+ * loop by one face, one that is not flat by triangles between its corners
+ * (ear clipping). `null` (the mesh unchanged) when the sheet has no open
+ * loop, or a loop is not closed or bounds a hole in a face (a free loop a
+ * face also holds as an inner loop), or a loop that is not flat passes through
+ * a corner twice, crosses itself or spans no area seen in its own plane;
+ * `null` with the mesh in some state the caller restores when a loop's
+ * triangles do not come out as cut.
  * @internal
  */
 export function capSheetLoops(mesh: HalfEdgeMesh, faceId: string): SheetCap[] | null {
@@ -62,15 +66,146 @@ export function capSheetLoops(mesh: HalfEdgeMesh, faceId: string): SheetCap[] | 
         if (h !== start || loop.length < 3) return null;
         loops.push(loop);
     }
-    const caps = loops.map((loop) => flatLoop(loop.map((h) => h.vertex)));
-    if (caps.some((c) => !c)) return null;
-    for (const loop of loops) {
-        closeBottomFromNullFaceLoop(mesh, loop[0]);
-        const cap = loop[0].face!;
-        cap.surface = { kind: 'planar' };
-        mesh.reindexFace(cap);
+    const flat = loops.map((loop) => flatLoop(loop.map((h) => h.vertex)));
+    // A loop that does not lie flat is capped by triangles between its corners (ear clipping); one that
+    // spans no area (its corners on a line or a point) cannot be.
+    if (loops.some((loop, i) => !cappable(mesh, loop.map((h) => h.vertex), !!flat[i]))) return null;
+    const caps: SheetCap[] = [];
+    for (let i = 0; i < loops.length; i++) {
+        const loop = loops[i];
+        const cap = flat[i];
+        if (cap) {
+            closeBottomFromNullFaceLoop(mesh, loop[0]);
+            const face = loop[0].face!;
+            face.surface = { kind: 'planar' };
+            mesh.reindexFace(face);
+            caps.push(cap);
+            continue;
+        }
+        const ears = earCap(mesh, loop);
+        if (!ears) return null;
+        caps.push(...ears);
     }
-    return caps as SheetCap[];
+    return caps;
+}
+
+/**
+ * Whether the loop through `corners` can be capped: a flat one by one
+ * face; one that is not flat by triangles, so it must pass through no
+ * corner twice, not cross itself seen in the plane of its Newell normal,
+ * span an area there, and be cut into triangles by ear clipping.
+ */
+function cappable(mesh: HalfEdgeMesh, corners: readonly Vertex[], flat: boolean): boolean {
+    if (flat) return true;
+    if (new Set(corners).size !== corners.length) return false;
+    const ps = corners.map((v) => v.position);
+    return !crossesItself(ps) && spansArea(ps) && earChords(ps, joined(mesh, corners)) !== null;
+}
+
+/** Whether corners `i` and `j` of `corners` are already joined by an edge (a chord there would be a second edge). */
+function joined(mesh: HalfEdgeMesh, corners: readonly Vertex[]): (i: number, j: number) => boolean {
+    return (i, j) => mesh.findHalfEdge(corners[i], corners[j]) !== null;
+}
+
+/** Whether two sides of the closed polygon `ps` that share no corner cross, seen in the plane of its Newell normal. */
+function crossesItself(ps: readonly Vector3[]): boolean {
+    const q = inPlane(ps);
+    const side = (a: readonly number[], b: readonly number[], c: readonly number[]) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    const n = q.length;
+    for (let i = 0; i < n; i++) {
+        const a = q[i], b = q[(i + 1) % n];
+        for (let j = i + 2; j < n; j++) {
+            if ((j + 1) % n === i) continue;
+            const c = q[j], d = q[(j + 1) % n];
+            if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+        }
+    }
+    return false;
+}
+
+/** The corners `ps`, in two coordinates across the plane of their Newell normal. */
+function inPlane(ps: readonly Vector3[]): (readonly [number, number])[] {
+    const n = newellNormal(ps).normalize();
+    const u = Math.abs(n.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+    u.sub(n.clone().multiplyScalar(u.dot(n))).normalize();
+    const w = n.clone().cross(u);
+    return ps.map((p) => [p.dot(u), p.dot(w)] as const);
+}
+
+/** Does the closed polygon `ps` enclose any area (its vector area, by Newell's method, above the planarity tolerance)? */
+function spansArea(ps: readonly Vector3[]): boolean {
+    const n = newellNormal(ps);
+    const size = Math.max(...ps.map((p) => p.distanceTo(ps[0])));
+    return n.length() > FACE_PLANARITY * Math.max(size, 1);
+}
+
+function newellNormal(ps: readonly Vector3[]): Vector3 {
+    const n = new Vector3();
+    for (let i = 0; i < ps.length; i++) {
+        const a = ps[i];
+        const b = ps[(i + 1) % ps.length];
+        n.x += (a.y - b.y) * (a.z + b.z);
+        n.y += (a.z - b.z) * (a.x + b.x);
+        n.z += (a.x - b.x) * (a.y + b.y);
+    }
+    return n;
+}
+
+/**
+ * Caps the open `loop` (half-edges with no face, in order) by triangles
+ * between its own corners, found by ear clipping in the plane the loop
+ * lies nearest (its Newell normal): the loop closed as one face, then
+ * split along each chord. The caps, one per triangle; `null` (the mesh in
+ * some state the caller restores) when the splits do not leave triangles.
+ */
+function earCap(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): SheetCap[] | null {
+    const corners = loop.map((h) => h.vertex);
+    const chords = earChords(corners.map((v) => v.position), joined(mesh, corners));
+    if (!chords) return null;
+    // The loop closed as one face, then split along each chord, in the face that holds both its ends.
+    closeBottomFromNullFaceLoop(mesh, loop[0]);
+    for (const [i, j] of chords) {
+        const face = [...new Set(loop.map((h) => h.face))].find((f) => f && mesh.getFaceVertices(f).includes(corners[i]) && mesh.getFaceVertices(f).includes(corners[j]));
+        if (!face) return null;
+        mesh.splitFace(face, corners[i], corners[j]);
+    }
+    if (loop.some((h) => !h.face || mesh.getFaceVertices(h.face).length !== 3)) return null;
+    const caps: SheetCap[] = [];
+    const faces = new Set(loop.map((h) => h.face!));
+    for (const face of faces) {
+        face.surface = { kind: 'planar' };
+        mesh.reindexFace(face);
+        const tri = mesh.getFaceVertices(face).map((v) => v.position.clone());
+        caps.push({ point: tri[0].clone(), normal: newellNormal(tri).normalize(), corners: tri });
+    }
+    return caps;
+}
+
+/**
+ * The chords (pairs of corner indices) that cut the closed polygon `ps`
+ * into triangles by ear clipping, seen in the plane of its Newell normal;
+ * `null` when no ear is left before the end (the polygon crosses itself
+ * in that view).
+ */
+function earChords(ps: readonly Vector3[], taken: (i: number, j: number) => boolean = () => false): [number, number][] | null {
+    const q = inPlane(ps);
+    const cross = (a: number, b: number, c: number) => (q[b][0] - q[a][0]) * (q[c][1] - q[a][1]) - (q[b][1] - q[a][1]) * (q[c][0] - q[a][0]);
+    const left = ps.map((_, i) => i);
+    const chords: [number, number][] = [];
+    while (left.length > 3) {
+        let cut = -1;
+        for (let k = 0; k < left.length && cut < 0; k++) {
+            const a = left[(k + left.length - 1) % left.length], b = left[k], c = left[(k + 1) % left.length];
+            if (cross(a, b, c) <= 0 || taken(a, c)) continue;
+            const inside = left.some((p) => p !== a && p !== b && p !== c && cross(a, b, p) >= 0 && cross(b, c, p) >= 0 && cross(c, a, p) >= 0);
+            if (!inside) cut = k;
+        }
+        if (cut < 0) return null;
+        const a = left[(cut + left.length - 1) % left.length], c = left[(cut + 1) % left.length];
+        chords.push([a, c]);
+        left.splice(cut, 1);
+    }
+    return chords;
 }
 
 /**
@@ -86,6 +221,18 @@ export function capPieces(mesh: HalfEdgeMesh, caps: readonly SheetCap[], keep?: 
         if (caps.some((cap) => corners.every((p) => inCap(cap, p)))) out.add(f.id);
     }
     return out;
+}
+
+/**
+ * Whether the flat face `faceId` of `mesh` lies in the plane of one of the
+ * caps: a piece of a cap the push carried past the cap's own outline.
+ * @internal
+ */
+export function inCapPlane(mesh: HalfEdgeMesh, caps: readonly SheetCap[], faceId: string): boolean {
+    const f = mesh.faces.get(faceId);
+    if (!f || f.surface.kind !== 'planar') return false;
+    const corners = mesh.getFaceVertices(f).map((v) => v.position);
+    return caps.some((cap) => corners.every((p) => Math.abs(offPlane(cap, p)) <= FACE_PLANARITY));
 }
 
 /**

@@ -277,6 +277,12 @@ export const UNDERLAY_DEGENERATE = UNIT_ZERO; // 1e-12
 export const IMPORT_WELD_REL = RESOLUTION_REL;
 
 /**
+ * The widest seam of an imported open sheet that is closed as one (`soupSeams.closeSeams`): its two sides within the model's linear tolerance are one side (ADR-126); relative to the definition's diagonal. APPROXIMATION_REL.
+ * @internal
+ */
+export const IMPORT_SEAM_REL = APPROXIMATION_REL;
+
+/**
  * The least plausible model diagonal of an import; length in meters (`oracle`'s `extent` check). Not on the basis: a plausibility bound in meters, not a model-unit band.
  * @internal
  */
