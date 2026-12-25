@@ -129,6 +129,14 @@ export function halfEdgesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3)
         if (!h || found.has(h)) continue;
         for (const x of halfEdgesOfEdge(h)) found.add(x);
     }
+    for (const h of curvedNearBox(mesh, min, max)) {
+        if (!found.has(h)) for (const x of halfEdgesOfEdge(h)) found.add(x);
+    }
+    return inMeshOrder(found);
+}
+
+/** The curved half-edges whose hull box meets the box, from the kept boxes or, without them, off every one. */
+function curvedNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): readonly HalfEdge[] {
     const kept = curvedHalfEdgesNearBox(mesh, min, max);
     const walked = kept && !CHECK_LOCAL_READS ? null : curvedNearBoxWalk(mesh, min, max);
     if (kept && walked) {
@@ -137,13 +145,10 @@ export function halfEdgesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3)
             throw new Error(`halfEdgesNearBox: the kept curve boxes found ${a.size} curved half-edges, the walk ${b.size}`);
         }
     }
-    for (const h of kept ?? walked ?? []) {
-        if (!found.has(h)) for (const x of halfEdgesOfEdge(h)) found.add(x);
-    }
-    return inMeshOrder(found);
+    return kept ?? walked ?? [];
 }
 
-/** The curved half-edges {@link halfEdgesNearBox} keeps, read off every one. */
+/** The curved half-edges {@link curvedNearBox} keeps, read off every one. */
 function curvedNearBoxWalk(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): HalfEdge[] {
     const out: HalfEdge[] = [];
     for (const h of mesh.curvedHalfEdges()) {
@@ -214,16 +219,22 @@ export function facesAlongRay(mesh: HalfEdgeMesh, origin: Vector3, dir: Vector3)
 const RAY_STEPS = 4096;
 
 /**
- * Every vertex the index places in a cell the box meets, and every end of
- * an edge it places there, in the mesh's order. A superset.
+ * Every vertex the index places in a cell the box meets, every end of an
+ * edge it places there, and both ends of every curved edge whose hull box
+ * meets the box (an arc can bulge into the box past the cells the index
+ * holds it in), in the mesh's order. A superset.
  * @internal
  */
 export function verticesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): Vertex[] | null {
     if (!localReadable(mesh)) return null;
     const box = cellBoxNear(mesh, min, max);
     if (box === null) return null;
-    if (box === 'empty') return [];
     const found = new Set<Vertex>();
+    for (const h of curvedNearBox(mesh, min, max)) {
+        found.add(h.vertex);
+        if (h.twin) found.add(h.twin.vertex);
+    }
+    if (box === 'empty') return inMeshOrder(found);
     // Read the ids, not the items `queryBox` would make of them: an item
     // kept as its id is made only if its entity is there (a vertex; a
     // half-edge with a twin), which the lookups below ask as well.
