@@ -576,7 +576,9 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         if ('fail' in soup) return { ...base, status: 'refused', reason: 'triangulation-failed', detail: soup.fail };
         // An open sheet's seams within the linear tolerance are closed: its sides are one side by the kernel's
         // measure. The soup as welded is kept, for where a piece so closed is refused and was not before.
-        const asWelded = opts.allowOpen ? { ...soup, tris: [...soup.tris], triFace: [...soup.triFace], triPlane: [...soup.triPlane] } : null;
+        // A source that names its corners (`ImportFace.ids`: FOLD) says which are one: its cuts stay open.
+        const named = def.faces.every((f) => f.ids !== undefined);
+        const asWelded = opts.allowOpen && !named ? { ...soup, tris: [...soup.tris], triFace: [...soup.triFace], triPlane: [...soup.triPlane] } : null;
         const closed = asWelded ? closeSeams(soup, Math.max(weldTol, IMPORT_SEAM_REL * diagonal(def) * scale)) : 0;
         if (def.faces.some((f) => f.sampled)) soup.sampled = new Set(def.faces.flatMap((f, k) => (f.sampled ? [k] : [])));
         const weld = { weldBand: weldTol, weldedPoints: soup.welded };

@@ -43,8 +43,9 @@ describe('closeOverLeftOutTriangles', () => {
         expect(closed.split).toBe(1);
         expect(closed.faces).toHaveLength(5);
         expect(closed.faces[2].outer).toEqual([O, M, X, Z]);
-        // Without the pass the mesh is open along O–X; with it, closed.
-        expect(build(faces.slice(0, 5)).open).toBe(true);
+        // Without the pass the build closes the seam O–X itself (a corner on a side, within the
+        // linear tolerance: `closedSeams`); with it, the mesh comes in closed.
+        expect(build(faces.slice(0, 5))).toMatchObject({ open: false, closedSeams: 1 });
         expect(build(closed.faces.map((f) => f.outer)).open).toBe(false);
     });
 
@@ -65,7 +66,8 @@ describe('closeOverLeftOutTriangles', () => {
         const closed = closeOverLeftOutTriangles({ id: 'd', faces: faces.map((outer) => ({ outer })) }, new Set([4, 5]), tol);
         expect(closed.joined).toBe(2);
         expect(closed.faces).toHaveLength(4);
-        expect(build(faces.slice(0, 4)).open).toBe(true);
+        // Without the pass the build joins the copies itself (within the linear tolerance: `closedSeams`).
+        expect(build(faces.slice(0, 4))).toMatchObject({ open: false, closedSeams: 1 });
         const b = build(closed.faces.map((f) => f.outer));
         expect(b.open).toBe(false);
         expect(b.mesh!.faces.size).toBe(4);
