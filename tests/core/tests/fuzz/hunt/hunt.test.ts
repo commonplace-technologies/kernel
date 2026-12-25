@@ -122,10 +122,15 @@ describe.runIf(OUT)('fuzz hunt', () => {
         const buckets = new Map<string, Bucket>();
         const stats: Record<string, { cases: number; failing: number; batches: number; ms: number; slowestMs: number; harnessErrors: number }> = {};
         const meta = { commit: headCommit(), generator: process.env.FUZZ_HUNT_GENERATOR ?? 'local', baseSeed, shard, shards, budgetMs, batch, startedAt: new Date(started).toISOString() };
+        // Every failing case by where it was drawn, so two runs on one seed
+        // can be compared case by case (a case rebuilds from its target,
+        // seed and index).
+        const finds: Array<{ bucket: string; target: string; seed: number; index: number }> = [];
         const save = (phase: string) => writeAtomic(out, {
             meta: { ...meta, phase, elapsedMs: Date.now() - started },
             stats,
             buckets: [...buckets.values()],
+            finds,
         });
 
         for (const t of targets) {
@@ -138,6 +143,7 @@ describe.runIf(OUT)('fuzz hunt', () => {
             const id = bucketId(key);
             const size = JSON.stringify(c).length;
             const example: Example = { target: t.name, seed, index, case: c, size };
+            finds.push({ bucket: id, target: t.name, seed, index });
             const b = buckets.get(id);
             if (!b) {
                 buckets.set(id, {

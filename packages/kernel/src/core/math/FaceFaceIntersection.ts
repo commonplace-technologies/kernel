@@ -876,10 +876,10 @@ function boundaryEnd(cx: MarchCtx, x: X4, x1: X4, nearer = false): Node4 | 'near
         }
     }
     if (!best) return null;
-    // Solved from the step's crossing and from points before it: where the curve dips past the bound and back, the crossing can fall to the dip's far root; the first ahead along the step, if another point, is the curve's (fuzz hunt fb9ff3ce53).
+    // Solved from the step's crossing and from points before it: where the curve dips past the bound and back, the crossing can fall to the dip's far root; the first ahead along the step, if another point, is the curve's; and where the crossing's own solve fails (a curve along the bound), an earlier start's root ends the walk (fuzz hunt fb9ff3ce53).
     const p0 = evAt(cx, x).PA, d1 = evAt(cx, x1).PA.sub(p0), ahead = (q: { P: Vector3 }) => q.P.clone().sub(p0).dot(d1), at = (l: number) => ({ u: x.u + l * (x1.u - x.u), v: x.v + l * (x1.v - x.v), s: x.s + l * (x1.s - x.s), t: x.t + l * (x1.t - x.t) });
     const roots = [1, 0.75, 0.5, 0.25].map((f) => newton(cx, withCoord(at(best.lam * f), best.i, best.bound), { fix: best.i })).map((q) => (q && q.res <= cx.tol && inDomains(cx, q.x, PARAM_EPS) ? q : null));
-    const r = roots[0] && roots.filter((q): q is NonNullable<typeof q> => !!q && ahead(q) >= 0 && q.P.distanceTo(roots[0]!.P) > Math.sqrt(cx.tol * cx.scale)).reduce((m, q) => (ahead(q) < ahead(m) ? q : m), roots[0]);
+    const first = roots.find((q) => !!q), r = first && roots.filter((q): q is NonNullable<typeof q> => !!q && ahead(q) >= 0 && q.P.distanceTo(first.P) > Math.sqrt(cx.tol * cx.scale)).reduce((m, q) => (ahead(q) < ahead(m) ? q : m), first);
     if (!r) return null;
     // A long last span must run along the curve, or Newton-Raphson reached another root on the bound (across a cylinder's seam, 64 degrees off the curve: fuzz hunt fb9ff3ce53), while the walk can still step nearer (a root far past the step, as between nearly tangent lofts, is left as it was).
     const d = r.P.clone().sub(p0), turned = (y: X4) => { const T = tangentOf(evAt(cx, y)); return !!T && Math.abs(T.dot(d)) < MAX_TURN_COS * d.length(); };
