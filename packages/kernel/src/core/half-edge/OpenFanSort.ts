@@ -17,7 +17,7 @@ import { hasRails } from './FaceSurface';
 import { editLane } from './EditLane';
 import { compareByAtan2 } from '../math/ExactAngularOrder';
 import type { Face, HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
-import { ccwAngleAbout, computeTangentBasis, isFanCoplanar, labeledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
+import { ccwAngleAbout, computeTangentBasis, incidentPlanarFaceNormal, isFanCoplanar, labeledFaceFrontNormal, outgoingEdgeDirection, wireLiesInFacePlane } from './FanGeometry';
 import * as libm from '../math/fdlibm';
 
 /**
@@ -285,7 +285,16 @@ export function tryOpenBoundaryFanSort(
             }
         }
     }
-    if (faceNormal.lengthSq() < UNIT_ZERO) return false;
+    let ownBasis: { tangentU: Vector3; tangentV: Vector3 } | null = null;
+    if (faceNormal.lengthSq() < UNIT_ZERO) {
+        // (An arc and its chord: one chord direction. The face's own plane.)
+        const own = faceBound.map((e) => e.face ?? e.twin?.face).find((f) => f != null);
+        const normal = own ? incidentPlanarFaceNormal(mesh, v, own) : null;
+        if (!normal) return false;
+        faceNormal.copy(normal);
+        const tangentU = outgoingEdgeDirection(mesh, v, faceBound[0]).normalize();
+        ownBasis = { tangentU, tangentV: new Vector3().crossVectors(normal, tangentU) };
+    }
     faceNormal.normalize();
 
     // (2) Classify wires. Out-of-plane := |unit-tangent · normal| >
@@ -359,7 +368,7 @@ export function tryOpenBoundaryFanSort(
     // hand-rolled chord-normal (whose sign is arbitrary) does not. The
     // projection is non-degenerate for in-plane darts, so mesh order
     // agrees with the legacy path for them.
-    const { tangentU, tangentV } = computeTangentBasis(mesh, v, edges);
+    const { tangentU, tangentV } = ownBasis ?? computeTangentBasis(mesh, v, edges);
     const angleOf = (edge: HalfEdge): number => {
         const vec = outgoingEdgeDirection(mesh, v, edge);
         return libm.atan2(vec.dot(tangentV), vec.dot(tangentU));
@@ -412,7 +421,7 @@ export function tryOpenBoundaryFanSort(
         };
         for (const w of shallowWires) (inFaceSector(w) ? outOfPlaneWires : inPlaneDarts).push(w);
     }
-    if (outOfPlaneWires.length === 0) return false;
+    if (outOfPlaneWires.length === 0 && !(ownBasis && shallowWires.length > 0)) return false;
     inPlaneDarts.sort(byExactAngle);
 
     // (4) Find a boundary gap — a CCW-adjacent in-plane pair whose

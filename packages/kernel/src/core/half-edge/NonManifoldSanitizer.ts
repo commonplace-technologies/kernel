@@ -388,11 +388,15 @@ function bridgeWouldSplitUmbrella(
     // it as a wire that is in both vertex rings and in no face loop (a
     // detached wire), so no face is touched. A wire at a vertex is not a
     // second fan of faces. A segment lying on a face at an end, or at a
-    // curved face, keeps the refusal, as does an open fan: such a wire
-    // belongs in the open fan's gap, where a loop it closes is a face.
+    // curved face, keeps the refusal, as does a line from a closed fan to
+    // an open one.
     if (walk1.closedBarWires && walk2.closedBarWires
         && leavesOnNoFace(mesh, v1, v2, faces1)
         && leavesOnNoFace(mesh, v2, v1, faces2)) return { verdict: 'detach' };
+    // Where three or more sheets meet at each end and leave a gap at both,
+    // neither end is a corner of a solid: the line stands in the gaps, as
+    // it does where fewer sheets meet.
+    if (!walk1.closedBarWires && !walk2.closedBarWires) return { verdict: 'allow' };
     return {
         verdict: 'reject',
         tag: 'manifold-vertex-fan',

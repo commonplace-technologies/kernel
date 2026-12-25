@@ -266,9 +266,12 @@ export function curvedFanOrder(
         // wire is in the one it falls in.
         if (seen.has(face) && chain.length > 1 && !isCurvedFaceForFanSort(face)) return null;
         seen.add(face);
-        const n = isCurvedFaceForFanSort(face)
-            ? curvedFrontNormalAt(ctx, face, v.position)
-            : ctx.planeNormal(face);
+        // (A ruled face with its whole outline in one plane is flat: its
+        // plane, read with its arcs. Its corners alone can wind the other
+        // way, an arc between two of them reaching past the others.)
+        const flat = !isCurvedFaceForFanSort(face) || (face.surface.kind !== 'trimmed-rail' && hasRails(face.surface));
+        const n = (flat ? ctx.planeNormal(face) : null)
+            ?? (isCurvedFaceForFanSort(face) ? curvedFrontNormalAt(ctx, face, v.position) : null);
         if (!n) return null;
         const a = ctx.dir(chain[i]);
         let span: number;

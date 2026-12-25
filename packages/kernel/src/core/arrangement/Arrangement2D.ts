@@ -1443,12 +1443,11 @@ export function cellContains(cell: Cell, p: Pt): boolean {
  * Method: at the cell's lexicographically-minimal outer-cycle vertex `v`
  * (an extreme, hence convex, corner), take the cycle wedge (u, v, w) with
  * positive orientation. If no other boundary point of the cell lies inside
- * triangle (u, v, w), the midpoint of the diagonal u–w is interior (the
- * classic ear/diagonal lemma — in an arrangement, no edge can cross the
- * triangle without a vertex inside, because u–v and v–w are real edges).
+ * triangle (u, v, w), its centroid is interior (ear/diagonal lemma: no
+ * edge can cross it without a vertex inside, u–v and v–w being real edges).
+ * Not the midpoint of u–w: in a triangular cell that diagonal is a side.
  * Otherwise recurse on the deepest contained vertex q: midpoint of v–q.
- * Falls back to shrinking toward `v` if the float midpoint lands on the
- * boundary (denormal-scale slivers).
+ * Falls back to shrinking toward `v`, then to the next convex corner.
  * @internal
  */
 export function interiorPoint(cell: Cell): Pt | null {
@@ -1461,12 +1460,13 @@ export function interiorPoint(cell: Cell): Pt | null {
     const blockers: Pt[] = [...pts];
     for (const h of cell.holes) blockers.push(...h);
 
-    // Occurrences of the lexicographic-min vertex with a strictly convex wedge.
+    // Convex corners, the lexicographic-min vertex first (it can be straight but for rounding).
     let minP = pts[0];
     for (const p of pts) if (p.x < minP.x || (p.x === minP.x && p.y < minP.y)) minP = p;
-    for (let i = 0; i < n; i++) {
+    const atMin = (p: Pt): boolean => p.x === minP.x && p.y === minP.y;
+    const corners = [...pts.keys()].sort((i, j) => Number(atMin(pts[j])) - Number(atMin(pts[i])) || i - j);
+    for (const i of corners) {
         const v = pts[i];
-        if (v.x !== minP.x || v.y !== minP.y) continue;
         const u = pts[(i - 1 + n) % n];
         const w = pts[(i + 1) % n];
         if (orient2d(u, v, w) <= 0) continue; // degenerate/reflex occurrence (slit wedge)
@@ -1490,7 +1490,7 @@ export function interiorPoint(cell: Cell): Pt | null {
 
         let cand: Pt = q
             ? { x: (v.x + q.x) / 2, y: (v.y + q.y) / 2 }
-            : { x: (u.x + w.x) / 2, y: (u.y + w.y) / 2 };
+            : { x: (u.x + v.x + w.x) / 3, y: (u.y + v.y + w.y) / 3 };
         // Float midpoints can land on boundary in degenerate configurations —
         // shrink toward the convex corner until strictly interior.
         for (let k = 0; k < 48; k++) {

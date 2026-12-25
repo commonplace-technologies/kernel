@@ -36,7 +36,7 @@ import { adoptSketchPlane } from './ClusterAdoption';
 import { endsFoot, gatherLines, isSolidCorner, partSheetsAtCorners, separateFeetAtCorners, type Settle, type SplitPoints } from './FootOnEdge';
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops, setOuterLoop } from '../half-edge/LinkSplice';
-import { collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { collectRadialRing, collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
 import { densifiedLoop, outlineIsFlat, vectorArea2 } from '../half-edge/FaceRegionLoop';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
@@ -486,7 +486,7 @@ function fillCellBeside(
     if (outline !== free) setOuterLoop(face, outline);
     setInnerLoops(face, [...face.innerLoops, ...roots.filter((root) => root !== outline)]);
     if ((nest && !punched) || !joined.closed || !loopHoldsOnly(face, free, loop.length) || holes.some((hl) => !loopHoldsOnly(face, hl[0], hl.length))
-        || !neighborsThreadAlone(new Set(all), face, bound)) {
+        || !neighborsThreadAlone(new Set(all), face, bound) || pairsFacesApart(mesh, [...loop, ...holes.flat()])) {
         if (nest) {
             setInnerLoops(nest.host, hostLoops!);
             setHalfEdgeFace(loop.map((h) => h.twin!), null);
@@ -526,6 +526,23 @@ function resortRings(mesh: HalfEdgeMesh, halves: readonly HalfEdge[]): void {
     for (const h of halves) {
         if (edgeStoresRadialRing(h)) requireRadialEdgeOps('fillLoopInPlane').resortEdgeRing(mesh, h);
     }
+}
+
+/**
+ * Whether the two faces of one of `halves`' edges are no neighbors about
+ * it, another face of the edge standing between them (validator rule 29):
+ * the edge has a free side at each of two faces, and the loop took the
+ * one across. The sheet made of the loop instead pairs the faces again
+ * (`SheetOnSharedEdge`). The rings are sorted first: the new face's angle
+ * is read off its loop, which is threaded by now.
+ */
+function pairsFacesApart(mesh: HalfEdgeMesh, halves: readonly HalfEdge[]): boolean {
+    resortRings(mesh, halves);
+    return halves.filter((h) => edgeStoresRadialRing(h) && h.twin!.face).some((h) => {
+        const ring = collectRadialRing(h, mesh.loopWalkBound(), 'fillLoopInPlane');
+        const i = ring.indexOf(h), j = ring.indexOf(h.twin!);
+        return i >= 0 && j >= 0 && (i + 1) % ring.length !== j && (j + 1) % ring.length !== i;
+    });
 }
 
 /**
