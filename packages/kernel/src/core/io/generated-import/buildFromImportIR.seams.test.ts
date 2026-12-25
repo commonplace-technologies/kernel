@@ -1,0 +1,61 @@
+/**
+ * `buildDefinitions(ir, { allowOpen: true })` closes a seam whose two sides
+ * lie within the linear tolerance of each other (`closeSeams`): a corner
+ * written twice a hair apart, or a corner of one side lying on a side of
+ * the other (a T-junction). A wider gap is left open.
+ */
+import { describe, expect, it } from 'vitest';
+import { buildDefinitions } from './buildFromImportIR';
+import type { ImportFace, ImportIR, Vec3 } from './ImportIR';
+import { validateMesh } from '../../half-edge/MeshValidator';
+
+const ir = (faces: ImportFace[]): ImportIR => ({
+    irVersion: 1, units: { unit: 'm', basis: 'test' }, format: 'test', instances: [], notLoaded: [],
+    definitions: [{ id: 'd', name: 'Part', faces }],
+});
+const quad = (...p: Vec3[]): ImportFace => ({ outer: p });
+
+/** A unit box, every face wound outward, the top's corner at (1, 1, 1) given as `corner`. */
+const box = (corner: Vec3): ImportFace[] => [
+    quad([0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]),
+    quad([0, 0, 1], [1, 0, 1], corner, [0, 1, 1]),
+    quad([0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]),
+    quad([1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]),
+    quad([1, 1, 0], [0, 1, 0], [0, 1, 1], [1, 1, 1]),
+    quad([0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]),
+];
+
+/** A unit box whose front (y = 0) is two faces, split at x = 0.5: their corners there lie on the top's and bottom's sides. */
+const splitFront: ImportFace[] = [
+    quad([0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]),
+    quad([0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]),
+    quad([0, 0, 0], [0.5, 0, 0], [0.5, 0, 1], [0, 0, 1]),
+    quad([0.5, 0, 0], [1, 0, 0], [1, 0, 1], [0.5, 0, 1]),
+    quad([1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]),
+    quad([1, 1, 0], [0, 1, 0], [0, 1, 1], [1, 1, 1]),
+    quad([0, 1, 0], [0, 0, 0], [0, 0, 1], [0, 1, 1]),
+];
+
+const openSides = (b: ReturnType<typeof buildDefinitions>[number]): number => [...b.mesh!.halfEdges.values()].filter((h) => !h.face).length;
+
+describe('buildDefinitions — seams within the linear tolerance', () => {
+    it('closes a corner written twice, 3e-7 apart (the box\'s diagonal is 1.7, its linear tolerance 1.7e-6)', () => {
+        const [b] = buildDefinitions(ir(box([1, 1, 1 + 3e-7])), { allowOpen: true });
+        expect(b).toMatchObject({ status: 'built', open: false });
+        expect(b.closedSeams).toBeGreaterThan(0);
+        expect(validateMesh(b.mesh!, '+1', { expectClosed: true })).toEqual([]);
+    });
+
+    it('closes a seam with a corner on the other side\'s edge', () => {
+        const [b] = buildDefinitions(ir(splitFront), { allowOpen: true });
+        expect(b).toMatchObject({ status: 'built', open: false });
+        expect(validateMesh(b.mesh!, '+1', { expectClosed: true })).toEqual([]);
+    });
+
+    it('leaves a gap wider than the tolerance open', () => {
+        const [b] = buildDefinitions(ir(box([1, 1, 1 + 1e-3])), { allowOpen: true });
+        expect(b).toMatchObject({ status: 'built', open: true });
+        expect(b.closedSeams).toBeUndefined();
+        expect(openSides(b)).toBeGreaterThan(0);
+    });
+});

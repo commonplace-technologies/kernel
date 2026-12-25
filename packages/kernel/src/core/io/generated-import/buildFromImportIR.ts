@@ -36,7 +36,8 @@ import { validateMesh } from '../../half-edge/MeshValidator';
 import { buildBrepShell, isBrepShellRefusal } from '../../half-edge/BrepShellBuilder';
 import { METERS_PER_UNIT, type ImportDefinition, type ImportIR, type ImportSurfaceFace, type Vec3 } from './ImportIR';
 import { newellNormal, projectionAxes } from './oracle';
-import { IMPORT_WELD_REL, IO_LENGTH_FLOOR } from '../../math/tolerances/io';
+import { IMPORT_SEAM_REL, IMPORT_WELD_REL, IO_LENGTH_FLOOR } from '../../math/tolerances/io';
+import { closeSeams } from './soupSeams';
 import { validateImportShells, withoutHollow } from './importShellMeasure';
 import { joinSourcePoints } from './weld';
 import { twiceStatedFaces } from './twiceStatedFaces';
@@ -112,6 +113,8 @@ export interface BuiltDefinition {
      * for (`fallbackLost`): read, but not built.
      */
     lostFaces?: number;
+    /** Corners of an open sheet's seams joined or put on a side, closing seams within the linear tolerance (`closeSeams`). */
+    closedSeams?: number;
     /** The band its points were welded at, in meters, and how many distinct points were welded onto another. */
     weldBand?: number;
     weldedPoints?: number;
@@ -571,6 +574,10 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
         if (def.faces.length === 0) return finish({ ...base, status: 'built', mesh: new HalfEdgeMesh(), builtFaces: 0, open: false });
         const soup = toSoup(def, scale, weldTol);
         if ('fail' in soup) return { ...base, status: 'refused', reason: 'triangulation-failed', detail: soup.fail };
+        // An open sheet's seams within the linear tolerance are closed: its sides are one side by the kernel's
+        // measure. The soup as welded is kept, for where a piece so closed is refused and was not before.
+        const asWelded = opts.allowOpen ? { ...soup, tris: [...soup.tris], triFace: [...soup.triFace], triPlane: [...soup.triPlane] } : null;
+        const closed = asWelded ? closeSeams(soup, Math.max(weldTol, IMPORT_SEAM_REL * diagonal(def) * scale)) : 0;
         if (def.faces.some((f) => f.sampled)) soup.sampled = new Set(def.faces.flatMap((f, k) => (f.sampled ? [k] : [])));
         const weld = { weldBand: weldTol, weldedPoints: soup.welded };
         const soft = (b: BuiltDefinition): BuiltDefinition => {
@@ -590,12 +597,20 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
             ? (triFace) => new Uint32Array(triFace)
             : fallback.length || tagged ? (triFace) => Uint32Array.from(triFace, groupOf) : null;
         if (!opts.allowOpen) return { ...soft(buildClosed(base, soup, weldTol, groups)), ...weld, ...(facetedShells ? { facetedShells } : {}) };
-        return { ...finish(soft(buildPieces(base, soup, weldTol, groups))), ...weld };
+        const pieces = buildPieces(base, soup, weldTol, groups);
+        const unclosed = closed && asWelded && refusedFaces(pieces) > 0 ? buildPieces(base, asWelded, weldTol, groups) : null;
+        const kept = unclosed && refusedFaces(unclosed) < refusedFaces(pieces) ? unclosed : pieces;
+        return { ...finish(soft(kept)), ...weld, ...(kept === pieces && closed ? { closedSeams: closed } : {}) };
     } finally { opts.built?.(input); } })();
     if (b.mesh) b.mesh.fitSpatialIndex(); // built edit by edit, its index has its first cells
     return b;
 }
 
+
+/** The faces of the pieces a build refused. */
+function refusedFaces(b: BuiltDefinition): number {
+    return (b.refusedPieces ?? []).reduce((n, p) => n + p.faces, 0);
+}
 
 /** The diagonal of a definition's faces' box, in the IR's units. */
 function diagonal(d: ImportDefinition): number {

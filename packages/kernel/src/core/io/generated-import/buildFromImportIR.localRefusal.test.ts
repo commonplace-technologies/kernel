@@ -64,11 +64,13 @@ describe('buildDefinitions — open pieces are refused locally', () => {
         // a region stated twice, then a face refused for an edge running
         // back along itself (rule 43), each found only once the one
         // before is left out. Counting every rebuild, not every leave-out,
-        // ran out of rounds and refused the whole part.
+        // ran out of rounds and refused the whole part. With its seams
+        // closed (two corners within the linear tolerance joined), the face
+        // that ran back along itself is read as a second statement too.
         const faces = JSON.parse(readFileSync(new URL('./buildFromImportIR.leaveOuts.fixture.json', import.meta.url), 'utf-8')) as ImportFace[];
         const [b] = buildDefinitions(ir(faces), { allowOpen: true });
         expect(b.status).toBe('built');
-        expect(b).toMatchObject({ twiceStated: 1, refusedPieces: [expect.objectContaining({ reason: 'validator', faces: 1 })] });
+        expect(b).toMatchObject({ twiceStated: 2, refusedPieces: [], closedSeams: 2 });
         expect(validateMesh(b.mesh!, '+1')).toEqual([]);
     });
 });
