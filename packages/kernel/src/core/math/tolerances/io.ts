@@ -282,6 +282,7 @@ export const IMPORT_WELD_REL = RESOLUTION_REL;
  */
 export const IMPORT_SEAM_REL = APPROXIMATION_REL;
 
+
 /**
  * The least plausible model diagonal of an import; length in meters (`oracle`'s `extent` check). Not on the basis: a plausibility bound in meters, not a model-unit band.
  * @internal
