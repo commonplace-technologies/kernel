@@ -19,7 +19,6 @@ import {
     isDetachedWire,
     releaseFromRing,
     removeDeletedFromCycle,
-    removeFromRing,
     VertexRingCorruption,
     writeFanOrder,
     writeRingFromThreading,
@@ -27,6 +26,7 @@ import {
     spliceRings,
 } from '../half-edge/VertexRing';
 import { rebuildFaceRegion } from '../half-edge/FaceRegion';
+import { leaveOtherFans } from './LooseLineFans';
 import { rootIslandLoops } from './RootIslandLoops';
 import { newEntityId } from '../half-edge/EntityId';
 import { Box3, Vector3 } from '../math/linear';
@@ -624,17 +624,8 @@ function reconcile(
     // every vertex the plane shares with geometry off it (the ring, below).
     const skip = plan.skipDarts;
     const mixedVids = plan.mixedVids;
-    // (A loose line that stood in another fan of its corner, among the edges
-    // of a sheet there, leaves that fan's ring first.)
-    for (const d of cyclesToThread.flat()) {
-        const h = dartHalfEdge(fragToHe, d);
-        if (mixedVids?.has(d.from) || !isDetachedWire(h) || !h.rotationNext) continue;
-        const fan = collectVertexRing(h.twin!.vertex, ringBound, 'arrangementFaceSync/reconcile', h).filter((x) => !isDetachedWire(x));
-        if (fan.length === 0 || fan.some((x) => ctx.heToFrag.has(x.id))) continue;
-        // (Only where the plane has a fan there that the other is linked to.)
-        const all = collectVertexFans(h.twin!.vertex, ringBound, 'arrangementFaceSync/reconcile').flat();
-        if (all.some((x) => !isDetachedWire(x) && ctx.heToFrag.has(x.id))) removeFromRing(h);
-    }
+    leaveOtherFans(mesh, cyclesToThread.map((cyc) => cyc.map((d) => dartHalfEdge(fragToHe, d))), ctx.heToFrag,
+        (h) => mixedVids?.has(vertexToVid.get(h.twin!.vertex.id)!) === true);
     for (const cyc of cyclesToThread) {
         for (let i = 0; i < cyc.length; i++) {
             const d = cyc[i];
