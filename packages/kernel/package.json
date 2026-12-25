@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel",
-  "version": "0.2.0-pre.0",
+  "version": "0.2.0-pre.1",
   "description": "A modeling kernel for architecture based on paper surfaces: flat, ruled and developable faces that can be cut from sheet and laid flat exactly.",
   "keywords": [
     "architecture",
