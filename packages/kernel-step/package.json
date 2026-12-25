@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-step",
-  "version": "0.2.0-pre.0",
+  "version": "0.2.0",
   "description": "STEP interop for @commonplace-technologies/kernel: place catalog parts in an architectural model, send parts to fabrication.",
   "private": true,
   "license": "Apache-2.0",
@@ -32,7 +32,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.0-pre.0"
+    "@commonplace-technologies/kernel": "0.2.0"
   },
   "dependencies": {
     "earcut": "3.0.2"

@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-fold",
-  "version": "0.2.0-pre.0",
+  "version": "0.2.0",
   "description": "FOLD (.fold) import and export for @commonplace-technologies/kernel: crease patterns and fold sequences in and out.",
   "keywords": [
     "origami",
@@ -38,7 +38,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.0-pre.0"
+    "@commonplace-technologies/kernel": "0.2.0"
   },
   "dependencies": {
     "earcut": "3.0.2"

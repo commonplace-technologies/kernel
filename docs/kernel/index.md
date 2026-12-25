@@ -44,7 +44,7 @@ npm run example:kernel:step   # STEP interop
 These pages are for someone building their own modeler, a viewer, a
 fabrication tool or a script on the kernel. For what the kernel is and how
 it works without the code, read [How the kernel works, in plain
-language](HOW_IT_WORKS.md). Everything in 0.1 is
+language](HOW_IT_WORKS.md). Everything in 0.2 is
 experimental: names and signatures can change between releases.
 
 ## Guides

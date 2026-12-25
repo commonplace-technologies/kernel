@@ -2,7 +2,7 @@
 
 An interop add-on for `@commonplace-technologies/kernel`, the modeling kernel
 for architecture based on paper surfaces: FOLD import and export.
-Experimental in 0.1.
+Experimental in 0.2.
 
 [What to expect from kernel-fold](https://github.com/commonplace-technologies/kernel/blob/main/src/kernel-fold/EXPECTATIONS.md)
 says, in plain terms, what the package reads and writes, what it changes or
