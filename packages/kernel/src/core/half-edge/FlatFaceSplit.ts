@@ -7,6 +7,7 @@
  */
 import { LINE_CURVE, type EdgeCurve } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { turnLooseRingsToFace } from './LooseRingTurn';
 
 type FlatFaceSplit = (mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve) => HalfEdge | null;
 let flatFaceSplit: FlatFaceSplit | null = null;
@@ -32,5 +33,8 @@ export function splitFlatFace(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vert
  * @internal
  */
 export function splitFaceAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve = LINE_CURVE): HalfEdge {
-    return splitFlatFace(mesh, face, a, b, curve) ?? mesh.splitFace(face, a, b, curve);
+    const split = splitFlatFace(mesh, face, a, b, curve);
+    if (split) return split;
+    turnLooseRingsToFace(mesh, face, a, b);
+    return mesh.splitFace(face, a, b, curve);
 }

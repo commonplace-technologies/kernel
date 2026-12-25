@@ -22,6 +22,7 @@
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { editLane } from './EditLane';
 import { isFlatFace } from './FlatFace';
 import { pointInFaceTrimmedTriState } from './PointLocation';
 import { collectVertexFans, facesAroundEdge, isRingCorruption } from './RadialRingCore';
@@ -183,12 +184,13 @@ export function facesAroundBoth(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): Set
  * (found by the coincident-shell fuzz property, ADR-108 K9 row 4). The
  * shells stay separate, as they are wherever else they touch, and the
  * live compositor shows them welded. Ends that share no face keep every
- * crossing, as before.
+ * crossing, as before; so do ends that share only flat faces the line runs
+ * outside of (two corners of a face that bends round the ones between).
  * @internal
  */
 export function crossingsOnSharedFace(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, crossings: Vertex[]): Vertex[] {
     const shared = facesAroundBoth(mesh, v1, v2);
-    if (shared.size === 0) return crossings;
+    if ([...shared].every((f) => editLane().segmentLeavesFlatFace(mesh, f, v1, v2))) return crossings;
     return crossings.filter((x) => {
         const faces = facesAround(mesh, x);
         if (faces.size === 0) return true;
