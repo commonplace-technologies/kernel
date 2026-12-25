@@ -42,6 +42,7 @@ import { densifiedLoop, outlineIsFlat, vectorArea2 } from '../half-edge/FaceRegi
 import { pointInLoop2D } from '../half-edge/PointInLoop2D';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
+import { takesSheet } from '../half-edge/SheetOnSharedEdge';
 
 /**
  * Each loop a plain line closed, filled from the arrangement of a plane
@@ -110,7 +111,7 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
                         if (!(e instanceof ArrangementRejection)) throw e;
                     }
                     const loop = held.apart![0];
-                    if (loop && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)) return loop;
+                    if (loop && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)) return loop;
                 }
             }
         }

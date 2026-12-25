@@ -606,20 +606,28 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, 
     // other way; free halves left over are deleted.
     const n = members.length;
     const runsAB = (h: HalfEdge): boolean => (incoming.has(h) ? h.vertex === same.vertex : h.vertex === B);
-    let broken = fold && !selfLoop && foldsAgain(mesh, members, runsAB);
+    let broken = false;
     for (let i = 0; i < n && !broken; i++) {
         const t = members[i].twin;
         const j = t ? members.indexOf(t) : -1;
         if (j >= 0 && (i + 1) % n !== j && (j + 1) % n !== i) broken = true;
     }
     let repair: UsePairing | null = null;
+    const free = [...allHalves, ...incoming].filter((h) => !h.face);
+    const shell = use.face && ut.face ? [...ring, use] : ring;
+    if (!broken && fold && !selfLoop && foldsAgain(mesh, members, runsAB)) {
+        // (Not needed, only better: a closed shell stays as it is.)
+        repair = pairUsesAgain(members, free, runsAB, mesh);
+        if (repair && opensAClosedShell(mesh, shell, repair)) repair = null;
+    }
     if (broken) {
-        const free = [...allHalves, ...incoming].filter((h) => !h.face);
         repair = selfLoop ? null : pairUsesAgain(members, free, runsAB, fold ? mesh : null);
+        // (Nor by the wish to go on flat.)
+        if (repair && fold && opensAClosedShell(mesh, shell, repair)) repair = pairUsesAgain(members, free, runsAB);
         // The use's own two faces count as much as the edge's: a solid
         // edge laid onto a sheet's (a sheet through a box, the crossing
         // joined from the sheet's side) is parted the same way.
-        if (repair && opensAClosedShell(mesh, use.face && ut.face ? [...ring, use] : ring, repair)) {
+        if (repair && opensAClosedShell(mesh, shell, repair)) {
             throw new EdgeUseRejection(
                 'overlapping-use',
                 /* internal */ 'pairing the faces again would open the closed shell on the edge',

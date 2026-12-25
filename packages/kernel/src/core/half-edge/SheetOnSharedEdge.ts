@@ -140,6 +140,8 @@ export interface SheetOptions {
      * @internal
      */
     oneFaced?: boolean;
+    /** Another sheet may pass through the loop. @internal */
+    crossed?: boolean;
 }
 
 const MAX_LOOP_EDGES = 64;
@@ -362,7 +364,23 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
     // A face already running through the region the loop would fill (a
     // wall across a box an earlier wall crosses): the two would cross with
     // no edge between them (`SheetCrossesFace`).
-    return !faceMeetsSheetInside(mesh, poly, pl.p, pl.n, band, TOLERANCES.sheetInsideProbeRel * scale);
+    return opts.crossed === true || !faceMeetsSheetInside(mesh, poly, pl.p, pl.n, band, TOLERANCES.sheetInsideProbeRel * scale);
+}
+
+/**
+ * Whether a flat loop of loose lines and edges with faces may be a sheet of
+ * its own, by {@link acceptLoop}'s rules when all its faced edges have two
+ * faces; any other loop may.
+ * @internal
+ */
+export function takesSheet(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
+    // (A line across an opening, the same face on both its sides, stays the opening's.)
+    if (loop.some((h) => h.face !== null && h.face === h.twin!.face)) return false;
+    if (loop.every(isWire) || loop.some(isOneFaced)) return true;
+    const pts = loop.map((h) => origin(h).position);
+    const band = planeBand(pts);
+    const plane = planeOf(pts, band);
+    return plane !== null && acceptLoop(mesh, loop, plane, band, { crossed: true });
 }
 
 /**
