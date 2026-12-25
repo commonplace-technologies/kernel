@@ -8,6 +8,7 @@
 import { Vector3 } from '../math/linear';
 import { projectToRailPair } from '../math/RailPairEval';
 import { bandScale, planarityBand } from '../math/ScaleRelativeTolerance';
+import { flatFaceNormal } from './FaceRegion';
 import { hasRails } from './FaceSurface';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { pointInFaceTrimmedTriState } from './PointLocation';
@@ -110,11 +111,11 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
         }
     }
     const verts = mesh.getFaceVertices(face, 'outer');
-    if (verts.length < 3) return false;
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
     if (onLoops.has(v1) && onLoops.has(v2)) return false;
-    const normal = mesh.computePathNormal(verts);
-    if (normal.lengthSq() === 0) return false;
+    // (A face between two arcs has two corners: its plane is read off the arcs.)
+    const normal = verts.length < 3 ? flatFaceNormal(mesh, face) : mesh.computePathNormal(verts);
+    if (!normal || normal.lengthSq() === 0) return false;
     normal.normalize();
     const extent = scaleFor([...verts, v1, v2].map((v) => v.position));
     const band = planarityBand(extent, getPlanarityRel());
