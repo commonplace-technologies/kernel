@@ -1447,8 +1447,7 @@ export function cellContains(cell: Cell, p: Pt): boolean {
  * edge can cross it without a vertex inside, u–v and v–w being real edges).
  * Not the midpoint of u–w: in a triangular cell that diagonal is a side.
  * Otherwise recurse on the deepest contained vertex q: midpoint of v–q.
- * Falls back to shrinking toward `v` if the float midpoint lands on the
- * boundary (denormal-scale slivers).
+ * Falls back to shrinking toward `v`, then to the next convex corner.
  * @internal
  */
 export function interiorPoint(cell: Cell): Pt | null {
@@ -1461,12 +1460,13 @@ export function interiorPoint(cell: Cell): Pt | null {
     const blockers: Pt[] = [...pts];
     for (const h of cell.holes) blockers.push(...h);
 
-    // Occurrences of the lexicographic-min vertex with a strictly convex wedge.
+    // Convex corners, the lexicographic-min vertex first (it can be straight but for rounding).
     let minP = pts[0];
     for (const p of pts) if (p.x < minP.x || (p.x === minP.x && p.y < minP.y)) minP = p;
-    for (let i = 0; i < n; i++) {
+    const atMin = (p: Pt): boolean => p.x === minP.x && p.y === minP.y;
+    const corners = [...pts.keys()].sort((i, j) => Number(atMin(pts[j])) - Number(atMin(pts[i])) || i - j);
+    for (const i of corners) {
         const v = pts[i];
-        if (v.x !== minP.x || v.y !== minP.y) continue;
         const u = pts[(i - 1 + n) % n];
         const w = pts[(i + 1) % n];
         if (orient2d(u, v, w) <= 0) continue; // degenerate/reflex occurrence (slit wedge)

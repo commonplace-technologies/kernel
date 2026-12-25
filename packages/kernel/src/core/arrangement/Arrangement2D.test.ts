@@ -7,8 +7,8 @@
  * collinear overlaps, and near-degenerate slivers.
  */
 import { describe, it, expect } from 'vitest';
-import { Arrangement2D, cellContains, interiorPoint } from './Arrangement2D';
-import { orient2d, signedAreaSign } from './predicates';
+import { Arrangement2D, cellContains, interiorPoint, type Cell } from './Arrangement2D';
+import { orient2d, signedAreaSign, type Pt } from './predicates';
 
 const P = (x: number, y: number) => ({ x, y });
 
@@ -257,5 +257,30 @@ describe('Arrangement2D — cells derived from the segment set', () => {
         expect(diff.survived.filter((s) => !s.changed)).toHaveLength(0);
         expect(diff.survived.length + diff.created.length).toBe(2);
         expect(diff.survived.length + diff.killed.length).toBe(1);
+    });
+});
+
+describe('interiorPoint', () => {
+    const cell = (outer: Pt[]): Cell => ({ id: 'c', outer, holes: [] }) as unknown as Cell;
+
+    it('is inside a triangle, not on one of its sides', () => {
+        const c = cell([{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 0, y: 2 }]);
+        const p = interiorPoint(c)!;
+        expect(cellContains(c, p)).toBe(true);
+        expect(p.x > 0.1 && p.y > 0.1 && p.x + p.y < 1.9).toBe(true);
+    });
+
+    it('is found where the first corner is straight but for rounding', () => {
+        const c = cell([
+            { x: 0, y: 0 },
+            { x: 0.759678399254365, y: 1.012904532339154 },
+            { x: 0.759678399254365, y: 2.012904532339154 },
+            { x: -1.240321600745635, y: 2.012904532339154 },
+            { x: -1.240321600745635, y: 0.012904532339153896 },
+            { x: -1.2403216007456348, y: -0.5686136856871986 },
+            { x: -0.04585053088712576, y: 0.08392883382288119 },
+        ]);
+        const p = interiorPoint(c);
+        expect(p !== null && cellContains(c, p)).toBe(true);
     });
 });
