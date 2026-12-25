@@ -7,7 +7,7 @@
  * found no foot from the 8 nearest. Every point on the flank must find
  * its foot.
  *
- * The fixture (gzipped JSON) is the flank's patch.
+ * The fixture (gzipped JSON, in base64) is the flank's patch.
  */
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -23,7 +23,7 @@ beforeAll(async () => {
 
 describe('projecting onto a thread flank winding many turns', () => {
     it('finds the foot of every point on the flank, unseeded', () => {
-        const patch = JSON.parse(gunzipSync(readFileSync(new URL('./SurfaceProjection.threadFlank.fixture.json.gz', import.meta.url))).toString('utf-8'));
+        const patch = JSON.parse(gunzipSync(Buffer.from(readFileSync(new URL('./SurfaceProjection.threadFlank.fixture.b64', import.meta.url), 'utf-8'), 'base64')).toString('utf-8'));
         const S = gridSurfaceEval(gridSurfaceFromJSON(patch) as GridSurfaceValue);
         let seed = 12345;
         const next = (): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
