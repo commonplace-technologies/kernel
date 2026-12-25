@@ -120,14 +120,14 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
     return best;
 }
 
-/** Whether `loop` lies in an opening of a face of `frame`'s plane: it runs only through corners of the face, whose outline comes back to one (a joint; a notch is no opening), or in a hole of it. That stays open. */
+/** Whether `loop` lies in an opening of a face of `frame`'s plane: it runs only through corners of the face, or in a hole of it. That stays open. */
 function opensAFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
     const inPlane = (f: Face): boolean => mesh.getFaceVertices(f).every((v) => Math.abs(planeDistance(frame, v.position)) <= tol);
     const beside = new Set(loop.flatMap((h) => halfEdgesOfEdge(h).map((x) => x.face)));
     for (const f of beside) {
         if (!f || !inPlane(f)) continue;
         const at = mesh.getFaceVertices(f, 'all');
-        if (new Set(at).size < at.length && loop.every((h) => at.includes(h.vertex))) return true;
+        if (loop.every((h) => at.includes(h.vertex))) return true;
     }
     const probe = projectToPlane(frame, loop[0].vertex.position.clone().lerp(loop[0].twin!.vertex.position, 0.5));
     return [...mesh.faces.values()].some((f) => f.innerLoops.length > 0 && inPlane(f) && f.innerLoops.some((root) =>

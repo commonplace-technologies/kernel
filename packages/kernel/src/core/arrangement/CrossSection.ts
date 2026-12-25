@@ -18,9 +18,8 @@
  * triangle is drawn through) reaches over it from both sides there and
  * nowhere else: the loop is its own face, through the wall.
  */
-import type { HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import type { HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { collectVertexRing } from '../half-edge/VertexRing';
-import { edgeStoresRadialRing } from '../half-edge/RadialRingCore';
 import { cellContains, type Cell } from './Arrangement2D';
 import type { Pt } from './predicates';
 import { planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
@@ -70,14 +69,6 @@ export function cellCutsThroughSolid(
     const below = new Set<Vertex>();
     const cos = libm.cos(PROBE_TURN);
     const sin = libm.sin(PROBE_TURN);
-    // (The edge of a sheet passing through the plane: no solid's, whose
-    // faces the plane meets only on the cell's outline.)
-    const ofSheetThrough = (h: HalfEdge): boolean => {
-        const on = h.face && h.twin!.face ? null : h.face ?? h.twin!.face;
-        if (!on || edgeStoresRadialRing(h)) return false;
-        const offs = mesh.getFaceVertices(on).map((p) => planeDistance(frame, p.position));
-        return Math.min(...offs) < -tol && Math.max(...offs) > tol;
-    };
     for (const v of corners) {
         const at = projectToPlane(frame, v.position);
         const level = planeDistance(frame, v.position);
@@ -90,7 +81,7 @@ export function cellCutsThroughSolid(
         for (const h of ring) {
             const w = h.vertex.position;
             const off = planeDistance(frame, w) - level;
-            if (Math.abs(off) <= tol || ofSheetThrough(h)) continue;
+            if (Math.abs(off) <= tol) continue;
             const q = projectToPlane(frame, w);
             const len = hypot2(q.x - at.x, q.y - at.y);
             // (Straight up from the corner: over no cell.)
