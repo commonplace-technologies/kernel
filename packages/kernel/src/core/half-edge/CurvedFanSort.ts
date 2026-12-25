@@ -42,6 +42,7 @@ import { scaleFor, planarityBand } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 import { incidentFaceCornerArea } from './FanGeometry';
 import * as libm from '../math/fdlibm';
+import { bendsIntoWedge } from './WedgeSide';
 
 /** A wire standing further off every candidate surface than this (sin 45°) is not placed here. */
 const MAX_OFF_SURFACE = Math.SQRT1_2;
@@ -297,9 +298,16 @@ export function curvedFanOrder(
         for (const sec of sectors) {
             const off = Math.abs(t.dot(sec.normal));
             if (off > MAX_OFF_SURFACE) continue;
-            const ang = ccwAngle(sec.a, t, sec.normal);
+            let ang = ccwAngle(sec.a, t, sec.normal);
             if (!Number.isFinite(ang)) continue;
-            if (!(ang > SLACK && ang < sec.span - SLACK)) continue;
+            // Along a side of the wedge, closer than the tangent's own lean
+            // off the face can tell: in it when it bends in.
+            const near = Math.max(SLACK, 2 * off);
+            const tie = ang <= near || ang >= TWO_PI - near ? 'first' : Math.abs(ang - sec.span) <= near ? 'last' : null;
+            if (tie) {
+                if (!bendsIntoWedge(w, tie === 'first' ? chain[sec.at] : chain[(sec.at + 1) % chain.length], sec.normal, tie === 'first')) continue;
+                ang = tie === 'first' ? Math.max(ang < Math.PI ? ang : 0, SLACK) : Math.min(ang, sec.span - SLACK);
+            } else if (!(ang > SLACK && ang < sec.span - SLACK)) continue;
             if (!best || off < best.off) {
                 if (best) second = best.off;
                 best = { at: sec.at, off, key: ang };

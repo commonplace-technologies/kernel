@@ -41,7 +41,7 @@ export function placeWiresAtSolidCorner(
     if (!sectors) return null;
     const placed: { at: number; key: number }[] = [];
     for (const w of wireOnly) {
-        const p = wireFaceSector(mesh, v, w, sectors);
+        const p = wireFaceSector(mesh, v, w, sectors, ordered);
         if (!p) return null;
         placed.push(p);
     }
@@ -55,8 +55,8 @@ export function placeWiresAtSolidCorner(
  * from `ordered[i]` counter-clockwise to `ordered[i + 1]` in it. A fan
  * whose darts lie on one line (a vertex in the middle of a solid's
  * edge) is taken only with `onOneLine`. `null` when the darts span
- * exactly one plane, or when a sector has no face or a face that is
- * not flat.
+ * exactly one plane and every face lies in it, or when a sector has no
+ * face or a face that is not flat.
  *
  * @internal
  */
@@ -74,7 +74,9 @@ export function faceSectorsOfFan(
             if (c.lengthSq() > TOLERANCES.tangentParallelism) span = c.normalize();
         }
     }
-    if (span ? isFanCoplanar(mesh, v, [...ordered], span) : !onOneLine) return null;
+    // Darts in one plane with a face out of it (a face square to the plane the others share at an edge of the solid): its wedge is in its own plane, not the darts'.
+    const across = (n: Vector3) => ordered.some((e) => { const p = e.face ? labeledFaceFrontNormal(mesh, e.face, v.position) : null; return p !== null && new Vector3().crossVectors(p.normal, n).lengthSq() > TOLERANCES.tangentParallelism; });
+    if (span ? isFanCoplanar(mesh, v, [...ordered], span) && !across(span) : !onOneLine) return null;
     const N = ordered.length;
     const sectors: { normal: Vector3; band: number; a: Vector3; span: number }[] = [];
     for (let i = 0; i < N; i++) {
