@@ -777,7 +777,11 @@ function planMixedRing(
             if (n && !isDetachedWire(n)) break;
         }
     }
-    return { vertex: w, order };
+    // Nor does a face of the plane.
+    const split = splitOffPlaneCorners(ctx, ring, iRing, faced, oldHalf, joined);
+    if (split.length === 0) return { vertex: w, order };
+    for (const k of split) cornered?.add(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!);
+    return null;
 }
 
 /**

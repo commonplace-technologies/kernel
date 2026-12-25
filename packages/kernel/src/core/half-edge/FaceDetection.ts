@@ -67,7 +67,7 @@ import { FACE_PLANARITY_REL, planarityBand, scaleFor } from '../math/ScaleRelati
 import { degenerateLoopAreaFloorSq } from './DegenerateLoopFloor';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { isDetachedWire, threadVertexFromRing, threadedSuccessor } from './VertexRing';
-import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption, edgeStoresRadialRing } from './RadialRingCore';
+import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption, edgeStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
 import { LEGACY_LOOP_AREA_FLOOR_SQ, UNIT_NORMAL_LENGTH_SQ_BAND } from '../math/tolerances/halfEdge';
@@ -948,10 +948,10 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // wires (in no `.next` chain) is threaded now that it bounds a
         // face. Recorded before the labels change what is detached.
         const wasDetached = faceLoop.some(isDetachedWire);
-        for (const e of faceLoop) {
-            e.face = newFace;
-        }
+        for (const e of faceLoop) e.face = newFace;
         if (wasDetached) threadLoopFromRing(mesh, faceLoop);
+        // An edge other uses share takes the new face into its ring.
+        for (const e of faceLoop) if (edgeStoresRadialRing(e)) requireRadialEdgeOps('detectFace').resortAndPair(mesh, e);
         // Indexed once the loop is threaded: before, a loop found through
         // detached wires has no `.next` chain to walk.
         mesh.indexFace(newFace);

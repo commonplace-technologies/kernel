@@ -39,6 +39,8 @@ export function checkPlainDivide(mesh: HalfEdgeMesh, he: HalfEdge, before: Share
     const a = he.face, b = he.twin!.face;
     if (a === null || b === null || a === b || flatFaceNormal(mesh, a) === null || flatFaceNormal(mesh, b) === null) return;
     tallyEngine('divide:plain');
+    // (A line drawn along an edge between two faces is that edge: it divides neither.)
+    if (before.areas.has(a.id) && before.areas.has(b.id)) return;
     const was = before.areas.get(a.id) ?? before.areas.get(b.id);
     if (was === undefined) return;
     // (Loose lines of the face can close more than two parts with the new
