@@ -594,24 +594,23 @@ function parallelRulings(s1: RailPairValue, s2: RailPairValue, A: Side, B: Side,
             roots.push({ u, s, tangent: !(Math.abs(ra[0] * rb[1] - ra[1] * rb[0]) > TANGENT_SIN * sp) });
         }
     }
-    const out: Source[] = [];
-    for (const { u, s, tangent } of roots) {
-        const a1 = railPoint(s1.railA, u).dot(d), b1 = railPoint(s1.railB, u).dot(d);
-        const a2 = railPoint(s2.railA, s).dot(d), b2 = railPoint(s2.railB, s).dot(d);
-        const lo = Math.max(Math.min(a1, b1), Math.min(a2, b2)), hi = Math.min(Math.max(a1, b1), Math.max(a2, b2));
-        if (!(hi - lo > tol)) continue;
-        const vOf = (x: number) => (lo + x * (hi - lo) - a1) / (b1 - a1);
-        const tOf = (x: number) => (lo + x * (hi - lo) - a2) / (b2 - a2);
-        const point = (x: number) => railPairPoint(s1, u, vOf(x));
-        out.push({
-            point,
-            qA: (x) => [A.wrapU(u), vOf(x)],
-            qB: (x) => [B.wrapU(s), tOf(x)],
-            closed: false, certified: true, tangent,
-            form: (x0, x1) => ({ kind: 'ruling', start: point(x0), end: point(x1) }),
-        });
-    }
-    return out;
+    return roots.flatMap(({ u, s, tangent }) => rulingSource(s1, s2, A, B, u, s, d, tangent, tol) ?? []);
+}
+
+/** Ruling `u` of `s1` and `s` of `s2`, on one line along `d`, as a curve over the overlap of their extents; `null` where it is no longer than `tol`. */
+function rulingSource(s1: RailPairValue, s2: RailPairValue, A: Side, B: Side, u: number, s: number, d: Vector3, tangent: boolean, tol: number): Source | null {
+    const a1 = railPoint(s1.railA, u).dot(d), b1 = railPoint(s1.railB, u).dot(d);
+    const a2 = railPoint(s2.railA, s).dot(d), b2 = railPoint(s2.railB, s).dot(d);
+    const lo = Math.max(Math.min(a1, b1), Math.min(a2, b2)), hi = Math.min(Math.max(a1, b1), Math.max(a2, b2));
+    if (!(hi - lo > tol)) return null;
+    const vOf = (x: number) => (lo + x * (hi - lo) - a1) / (b1 - a1), tOf = (x: number) => (lo + x * (hi - lo) - a2) / (b2 - a2);
+    const point = (x: number) => railPairPoint(s1, u, vOf(x));
+    return { point, qA: (x) => [A.wrapU(u), vOf(x)], qB: (x) => [B.wrapU(s), tOf(x)], closed: false, certified: true, tangent, form: (x0, x1) => ({ kind: 'ruling', start: point(x0), end: point(x1) }) };
+}
+
+/** The end rulings of the two faces that lie on one line (two twisted boxes sharing an edge's line: fuzz hunt fb9ff3ce53), each a curve; the ruled trace sees no crossing there, the march pieces of it. */
+function sharedEndRulings(s1: RailPairValue, s2: RailPairValue, A: Side, B: Side, tol: number): Source[] {
+    return [0, 1].flatMap((u) => { const p0 = railPoint(s1.railA, u), d = railPoint(s1.railB, u).sub(p0).normalize(); return [0, 1].flatMap((s) => (!(A.surf?.closedU && u === 1) && !(B.surf?.closedU && s === 1) && [railPoint(s2.railA, s), railPoint(s2.railB, s)].every((q) => q.sub(p0).cross(d).length() <= tol) ? rulingSource(s1, s2, A, B, u, s, d, false, tol) ?? [] : [])); });
 }
 
 /**
@@ -675,8 +674,9 @@ function solveRails(A: Side, B: Side, tol: number, stats: { residuals: number },
     // no branch found is no answer, and the march solves the pair (ABC 00068452: a cylinder and a swept cutter
     // wall, 3° apart). The pair's largest angle does not bound the angle at the crossing (two sails whose
     // rulings tilt under 1° where they meet, far apart elsewhere), so any trace with no branch defers.
-    if (tr.branches.length === 0) return null;
-    const curves: FaceFaceCurve[] = [];
+    const shared = sharedEndRulings(s1, s2, A, B, tol);
+    if (tr.branches.length === 0 && shared.length === 0) return null;
+    const curves: FaceFaceCurve[] = shared.flatMap((src) => emit(A, B, src, tracks(src), tol));
     for (const br of tr.branches) {
         if (br.nodes.length < 2) continue;
         const src = branchSource(pair, br, A, B);
