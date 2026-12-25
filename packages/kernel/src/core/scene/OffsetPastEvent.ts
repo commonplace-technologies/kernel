@@ -36,7 +36,7 @@ import { Vector3 } from '../math/linear';
 import type { Face, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { HalfEdgeMesh as Mesh } from '../half-edge/HalfEdgeMesh';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
-import { roundedFacePlane } from '../half-edge/FaceFlatness';
+import { outlinePlane, roundedFacePlane } from '../half-edge/FaceFlatness';
 import { type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { hasCurvedFace } from '../half-edge/ExactCarve';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
@@ -68,6 +68,11 @@ interface Side extends Plane { readonly face: string; readonly off?: number; rea
  */
 interface Layer { readonly t0: number; readonly t1: number; readonly near: readonly Vector3[]; readonly far: readonly Vector3[]; ridge?: boolean; readonly opened?: boolean; parts?: readonly (readonly Layer[])[] }
 
+type Segment = readonly [Vector3, Vector3];
+
+/** The plane of a face the frustums swallow, and for one that is a side to the end the edges they leave it by ({@link edgesLeftBy}). */
+interface GonePlane extends Plane { readonly widens?: readonly Segment[]; readonly stops?: readonly Segment[] }
+
 /**
  * The solid a flat face sweeps on its slide carried on past its first
  * event: its corners in loop order, the plane beside each edge (edge `i`
@@ -83,9 +88,9 @@ export interface SlideFrustum {
     readonly normal: Vector3;
     readonly reach: number;
     readonly layers: readonly Layer[];
-    readonly gone: readonly Plane[];
-    /** The corners of the solid a corner of the outline runs past, and where faces beside stand off their planes those of each face passed: none may be left (a fin of the slack's thickness). */
-    readonly passed?: readonly Vector3[];
+    readonly gone: readonly GonePlane[];
+    /** The corners of the solid a corner of the outline runs past, and where faces beside stand off their planes those of each face passed, each with the normals of the faces there that the frustums leave: no other face may be left at one (a fin of the slack's thickness). */
+    readonly passed?: readonly { readonly at: Vector3; readonly kept: readonly Vector3[] }[];
     /** The outline narrows to a line (or a point) at `reach`: the solid ends there, and nothing of the face is left. */
     readonly toLine?: true;
     /** The notches of the outline that close into holes on the way, each the frustums it runs through. */
@@ -132,16 +137,15 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
     }
     const tol = TOLERANCES.facePlanarity * Math.max(1, ...corners.map((p) => p.length()), Math.abs(distance));
     const live: { mesh: HalfEdgeMesh | null } = { mesh }, dir = Math.sign(distance);
-    const ends = edgeEndsOn<Side>(live, normal, corners[0], dir, (f, t) => (f === face ? null : sideOf(mesh, f, normal, corners[0], t, dir, beside)));
+    const ends = edgeEndsOn<Side>(live, normal, corners[0], dir, tol, (f, t) => (f === face ? null : sideOf(mesh, f, normal, corners[0], t, dir, beside)));
     const notches = distance < 0 ? closingNotches(mesh, { corners, rates, sides, normal, tol }, distance, beside) : [];
     if (!notches || (curved && notches.length > 0)) return null;
     const base = { corners, rates, sides, normal, reach: distance, notches, tol, slack: slackOf(sides), ends };
-    const passed = new Set<string>(), taken = new Set<string>(), opened: Vector3[] = [];
+    const passed = new Set<string>(), taken = new Set<string>(), held = new Set<string>(), opened: Vector3[] = [];
     const end: { at?: number } = {};
-    const layers = frustumLayers(base, distance, passed, taken, toLine ? end : undefined, opened);
-    live.mesh = null;
+    const layers = frustumLayers(base, distance, passed, taken, toLine ? end : undefined, opened, held);
     if (!layers || (toLine && end.at === undefined)) return null;
-    const frustum = { ...base, layers, gone: [] as Plane[], ...(end.at === undefined ? {} : { reach: end.at, toLine: true as const }) };
+    const frustum = { ...base, layers, gone: [] as GonePlane[], ...(end.at === undefined ? {} : { reach: end.at, toLine: true as const }) };
     for (const f of [...beside, ...[...taken].map((id) => mesh.faces.get(id)!)]) {
         if (f === face || passed.has(f.id)) continue;
         const own = besidePlane(mesh, f);
@@ -157,11 +161,21 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
             const m = besidePlane(mesh, g)?.n;
             return !!m && Math.abs(m.dot(normal)) >= TOLERANCES.coplanarNormalDot;
         })) continue;
-        frustum.gone.push(own);
+        const leaves = held.has(f.id) ? edgesLeftBy(mesh, f, own.n, base, held) : null;
+        if (leaves?.stops.length === 0) continue;
+        frustum.gone.push({ ...own, ...leaves });
     }
+    live.mesh = null;
     if (base.slack === 0 && opened.length === 0) return frustum;
     for (let at of base.slack === 0 ? [] : sides) for (; at.next && passed.has(at.face); at = at.next.side) opened.push(...at.next.ends);
-    return { ...frustum, passed: opened };
+    const kept = new Map(opened.map((p): [string, Vector3[]] => [cornerKey(p), []]));
+    for (const f of mesh.faces.values()) {
+        const ring = mesh.getFaceVertices(f, 'outer').map((v) => v.position);
+        if (!ring.some((p) => kept.has(cornerKey(p))) || f === face || passed.has(f.id) || (!held.has(f.id) && ring.every((p) => insideFrustum(frustum, p, frustum.slack)))) continue;
+        const n = besidePlane(mesh, f)?.n;
+        if (n) for (const p of ring) kept.get(cornerKey(p))?.push(n);
+    }
+    return { ...frustum, passed: opened.map((at) => ({ at, kept: kept.get(cornerKey(at))! })) };
 }
 
 /**
@@ -278,7 +292,7 @@ function floorEdge(mesh: HalfEdgeMesh, side: Side, from: Vector3, runs: readonly
     return undefined;
 }
 
-type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | 'tol' | 'slack' | 'ends'>;
+type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | 'tol' | 'slack' | 'ends' >;
 
 /**
  * The frustums from the face to signed distance `travel`, each edge event
@@ -286,11 +300,11 @@ type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | '
  * outline runs through itself, shrinks below a triangle, or its two sides at
  * a corner left meet in no line across the face. The faces whose planes the
  * frustums leave for the ones beyond go in `passed`, the ones beyond in `taken`.
- * The corners of the solid where a corner of the outline opens go in `opened`.
+ * The corners of the solid where a corner of the outline opens go in `opened`, the faces in whose planes its last sides lie in `held`.
  * With `end`, an outline that shrinks to nothing ends the stack there, and `end.at` says where.
  */
-function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken?: Set<string>, end?: { at?: number }, opened?: Vector3[]): Layer[] | null {
-    return followOutline(w, startingOutline(w), 0, travel, { passed, taken, end, opened });
+function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken?: Set<string>, end?: { at?: number }, opened?: Vector3[], held?: Set<string>): Layer[] | null {
+    return followOutline(w, startingOutline(w), 0, travel, { passed, taken, end, opened, held });
 }
 
 const startingOutline = (w: Pick<Wavefront, 'corners' | 'rates' | 'sides' | 'normal'>): Corner[] => w.corners.map((p, i, all) => ({
@@ -299,11 +313,11 @@ const startingOutline = (w: Pick<Wavefront, 'corners' | 'rates' | 'sides' | 'nor
 }));
 
 /** What {@link frustumLayers} notes on the way. */
-interface Noted { readonly passed?: Set<string>; readonly taken?: Set<string>; readonly end?: { at?: number }; readonly opened?: Vector3[] }
+interface Noted { readonly passed?: Set<string>; readonly taken?: Set<string>; readonly end?: { at?: number }; readonly opened?: Vector3[]; readonly held?: Set<string> }
 
 /** The frustums from the outline `ring` at signed distance `t` on ({@link frustumLayers}). */
 function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, noted: Noted): Layer[] | null {
-    const { passed, taken, end, opened } = noted;
+    const { taken, end, opened, held } = noted;
     const layers: Layer[] = [];
     let justOpened = false;
     const dir = Math.sign(travel);
@@ -329,12 +343,13 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
         }
         const step = Math.max(0, Math.min(first, Math.abs(travel - t)));
         const at = ring.map((c): Corner => ({ ...c, fresh: false, p: c.p.clone().addScaledVector(c.rate, dir * step) }));
-        for (const [i, c] of at.entries()) c.p = endAt(at, i, t + dir * step, dir, w)?.at.clone() ?? c.p;
+        for (const [i, c] of at.entries()) c.p = endAt(at, i, t + dir * step, w)?.at.clone() ?? c.p;
         if (w.slack > 0) meetTheEnds(at, t + dir * step, w);
         // Two edges gone at one distance: the second takes no layer of its own.
         const layer: Layer | undefined = step > w.tol || layers.length === 0 ? { t0: t, t1: t + dir * step, near: ring.map((c) => c.p), far: at.map((c) => c.p.clone()), opened: justOpened } : undefined;
         if (layer) layers.push(layer);
         t += dir * step;
+        for (let i = 0; i < at.length; i++) takeNext(at, i, t, w, noted);
         const settled = settle(at, w.normal, w.tol);
         if (!settled) return null;
         const last = layers[layers.length - 1];
@@ -361,26 +376,19 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
             return layers;
         }
         if (!outlineKeepsItsTurn(w.corners, dropCoincident(ring.map((c) => c.p), w.tol), w.normal, w.tol)) return null;
-        if (Math.abs(travel - t) <= w.tol) return layers;
-        if (first === Infinity) return null;
-        const open = ring.map((_, i) => endAt(ring, i, t, dir, w));
-        for (let i = 0; i < ring.length; i++) {
-            const j = (i - 1 + ring.length) % ring.length, { side } = ring[i];
-            if (!side.next || Math.abs(side.next.t - t) > w.tol || !sameEnds([ring[i].p, ring[j].p], side.next.ends, w.tol + w.slack)) continue;
-            passed?.add(side.face); taken?.add(side.next.side.face);
-            ring[i].side = side.next.side;
-            for (const k of [j, i]) {
-                const rate = cornerRate(ring[k].side, ring[(k + 1) % ring.length].side, w.normal);
-                if (!rate) return null;
-                ring[k].rate = rate;
-            }
-            open[i] = open[j] = null;
+        if (Math.abs(travel - t) <= w.tol) {
+            for (const c of ring) held?.add(c.side.face);
+            return layers;
         }
+        if (first === Infinity) return null;
+        for (let i = 0; i < ring.length; i++) if (takeNext(ring, i, t, w, noted) === false) return null;
+        const open = ring.map((_, i) => endAt(ring, i, t, w));
         justOpened = false;
         for (let i = ring.length - 1; i >= 0; i--) {
-            const e = open[i], { hand } = ring[i];
-            const rates = e && opening(ring, i, e, dir, w);
+            const e = open[i];
+            const rates = e && opening(ring, i, e, w);
             if (!e || !rates) continue;
+            const hand = handOpened(ring, i, e, w)!;
             ring[i].rate = rates[0];
             ring.splice(i + 1, 0, ...e.between.map((side, k): Corner => ({ p: e.at.clone(), rate: rates[k + 1], side, hand, fresh: true })));
             for (const s of e.between) taken?.add(s.face);
@@ -390,6 +398,19 @@ function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, 
         }
     }
     return null;
+}
+
+/** Puts edge `i` of the outline on the plane beyond where its side ends at `t`: `true` where it did, `false` (and nothing changed) where a corner of it then meets no line. */
+function takeNext(ring: Corner[], i: number, t: number, w: Wavefront, { passed, taken }: Noted): boolean | undefined {
+    const n = ring.length, j = (i - 1 + n) % n, { side } = ring[i];
+    if (!side.next || Math.abs(side.next.t - t) > w.tol || !sameEnds([ring[i].p, ring[j].p], side.next.ends, w.tol + w.slack)) return undefined;
+    const beyond = side.next.side;
+    const rates = [cornerRate(ring[j].side, beyond, w.normal), cornerRate(beyond, ring[(i + 1) % n].side, w.normal)];
+    if (!rates[0] || !rates[1]) return false;
+    passed?.add(side.face); taken?.add(beyond.face);
+    ring[i] = { ...ring[i], side: beyond, rate: rates[1] };
+    ring[j] = { ...ring[j], rate: rates[0] };
+    return true;
 }
 
 /** The outlines `ring` parts in at one level, those with less than a triangle left out: itself alone where no corner of it crosses an edge. `null` where one cannot go on. */
@@ -470,29 +491,46 @@ function partAt(ring: readonly Corner[], dir: number, w: Wavefront): [Corner[], 
     return null;
 }
 
-/** The ends of the edge corner `i` of the outline slides along where the outline opens. */
-const openEnds = (ring: readonly Corner[], i: number, dir: number, w: Wavefront): EdgeEnd<Side>[] =>
-    (w.ends?.(ring[i].side.face, ring[(i + 1) % ring.length].side.face) ?? []).filter((e) => opening(ring, i, e, dir, w) !== null);
+/** The ends corner `i` of the outline, at `t`, comes to where the outline opens, or where the edge to a corner beside it runs out as well but for the slack. */
+const openEnds = (ring: readonly Corner[], i: number, t: number, w: Wavefront): EdgeEnd<Side>[] => (w.ends?.(ring[i].side.face, ring[(i + 1) % ring.length].side.face) ?? []).filter((e) => {
+    const comes = (c: Corner): boolean => c.p.clone().addScaledVector(c.rate, e.t - t).distanceTo(e.at) <= w.tol + w.slack;
+    return comes(ring[i]) && (e.between.length > 0 ? opening(ring, i, e, w) !== null : w.slack > 0 && [1, ring.length - 1].some((k) => comes(ring[(i + k) % ring.length])));
+});
+
+/**
+ * The hand of the sides that `e` brings in at corner `i` of the outline, `null` where the corner stays between its two
+ * sides. It opens where the sides between cut it off: the outline turns one way through them all, the solid on one hand
+ * of it. Where they stand out past the corner instead, or the solid is on one hand before it and on the other after, the
+ * two sides go straight on, but for one that runs out: whose edge with the first beside it ends where its own edge in the
+ * outline does.
+ */
+function handOpened(ring: readonly Corner[], i: number, { between, far }: EdgeEnd<Side>, w: Pick<Wavefront, 'normal' | 'tol'>): number | null {
+    const n = ring.length, turn = (a: Side, b: Side): number => a.n.clone().cross(b.n).dot(w.normal);
+    const [before, a, b, after] = [-1, 0, 1, 2].map((k) => ring[(i + k + n) % n]), sides = [a.side, ...between, b.side];
+    const whole = Math.sign(turn(a.side, b.side));
+    if (a.hand === b.hand && sides.slice(1).every((next, k) => turn(sides[k], next) * whole >= -TOLERANCES.planeResolveMinDet)) return a.hand;
+    const runsOut = ({ side }: Corner, beyond: Corner, end: EdgeEnd<Side>['far'][number]): boolean => !!end
+        && (end.faces.includes(beyond.side.face) || !!side.next?.ends.some((p) => p.distanceTo(end.at) <= w.tol));
+    return runsOut(a, before, far[0]) ? a.hand : runsOut(b, after, far[far.length - 1]) ? b.hand : null;
+}
 
 /** The rates of the corners that corner `i` of the outline opens into at `e`; `null` where it goes on as it is. */
-function opening(ring: readonly Corner[], i: number, e: EdgeEnd<Side>, dir: number, w: Wavefront): Vector3[] | null {
+function opening(ring: readonly Corner[], i: number, e: EdgeEnd<Side>, w: Wavefront): Vector3[] | null {
     const a = ring[i], b = ring[(i + 1) % ring.length];
-    // With the solid left of one edge and right of the other, the outline goes straight on through one of the two faces.
-    return a.hand === b.hand ? openingRates(a.side, e.between, b.side, w.normal, dir * a.hand, (x, y) => cornerRate(x, y, w.normal)) : null;
+    if (e.between.length === 0 || handOpened(ring, i, e, w) === null) return null;
+    return openingRates(a.side, e, b.side, w.normal, (x, y) => cornerRate(x, y, w.normal));
 }
 
 /** The ends ahead of corner `i` of the outline at `t`. */
 function endsAhead(ring: readonly Corner[], i: number, t: number, dir: number, w: Wavefront): EdgeEnd<Side>[] {
-    const { p, rate } = ring[i];
-    return openEnds(ring, i, dir, w).filter((e) => (e.t - t) * dir > w.tol && p.clone().addScaledVector(rate, e.t - t).distanceTo(e.at) <= w.tol + w.slack);
+    return openEnds(ring, i, t, w).filter((e) => (e.t - t) * dir > w.tol);
 }
 
 /** The end corner `i` of the outline is at, at `t`. */
-const endAt = (ring: readonly Corner[], i: number, t: number, dir: number, w: Wavefront): EdgeEnd<Side> | null =>
-    openEnds(ring, i, dir, w).find((e) => Math.abs(e.t - t) <= w.tol && ring[i].p.distanceTo(e.at) <= w.tol + w.slack) ?? null;
+const endAt = (ring: readonly Corner[], i: number, t: number, w: Wavefront): EdgeEnd<Side> | null =>
+    openEnds(ring, i, t, w).find((e) => Math.abs(e.t - t) <= w.tol) ?? null;
 
-/** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in, `hand` 1 where that
- * edge has the solid on its left (seen against the way the face faces) and -1 on its right, `fresh` while it has no length yet. */
+/** A corner of the moving outline: where it is, its move for each unit the face goes, and the side its edge from the corner before lies in, `hand` 1 where that edge has the solid on its left (seen against the way the face faces) and -1 on its right, `fresh` while that edge has no length yet. */
 interface Corner { p: Vector3; rate: Vector3; side: Side; readonly hand: number; fresh?: boolean }
 
 /** Where the faces beside stand off their planes, puts the corners of each edge that reaches the end of its face at `t` on that end, so no sliver is left between. */
@@ -587,6 +625,8 @@ function doublesBack(ring: readonly Corner[], i: number, tol: number): boolean {
     return u.dot(v) < 0 && u.clone().cross(v).length() <= tol * Math.max(u.length(), v.length());
 }
 
+const cornerKey = (p: Vector3): string => p.toArray().join();
+
 /** `ps` with each corner that coincides with the one before it left out. */
 function dropCoincident(ps: readonly Vector3[], tol: number): Vector3[] {
     return ps.filter((p, i) => p.distanceTo(ps[(i - 1 + ps.length) % ps.length]) > tol);
@@ -623,13 +663,55 @@ function insideFrustum(f: SlideFrustum, p: Vector3, slack = 0): boolean {
 }
 
 /**
+ * The edges by which the outline leaves `face` (outward normal `n`), one of its sides to the end, but for those it
+ * shares with other sides (`held`). At `widens` its plane stays the outline's: the solid widens there on a push in (the
+ * cut goes on into it in that plane) and falls away on a push out (the wall grown stands free of it). At `stops` it is
+ * the other way round, and what stands past there is not the plane's.
+ */
+function edgesLeftBy(mesh: HalfEdgeMesh, face: Face, n: Vector3, { normal, corners, reach }: Pick<SlideFrustum, 'normal' | 'corners' | 'reach'>, held: ReadonlySet<string>): { widens: Segment[]; stops: Segment[] } {
+    const dir = Math.sign(reach), beyondReach = (v: Vertex): boolean => v.position.clone().sub(corners[0]).dot(normal) * dir >= Math.abs(reach);
+    const widens: Segment[] = [], stops: Segment[] = [];
+    for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
+        const from = h.prev!.vertex, g = h.twin?.face, along = h.vertex.position.clone().sub(from.position).normalize();
+        if ((g && held.has(g.id)) || (beyondReach(h.vertex) && beyondReach(from)) || along.clone().cross(n).dot(normal) * dir < -TOLERANCES.planeResolveMinDet) continue;
+        const beyond = g && besidePlane(mesh, g)?.n;
+        (beyond && along.cross(beyond).dot(n) * dir < -TOLERANCES.planeResolveMinDet ? widens : stops).push([from.position.clone(), h.vertex.position.clone()]);
+    }
+    return { widens, stops };
+}
+
+/** Whether two segments run along one another for more than `tol`. */
+function segmentsOverlap([a, b]: Segment, [c, d]: Segment, tol: number): boolean {
+    const long = a.distanceTo(b);
+    if (long <= tol) return false;
+    const u = b.clone().sub(a).divideScalar(long), [s, t] = [c, d].map((p) => p.clone().sub(a).dot(u));
+    if (c.distanceTo(a.clone().addScaledVector(u, s)) > tol || d.distanceTo(a.clone().addScaledVector(u, t)) > tol) return false;
+    return Math.min(long, Math.max(s, t)) - Math.max(0, Math.min(s, t)) > tol;
+}
+
+/** Whether at each corner the frustums ran past, all that is left are faces they leave there, or a wall in the plane of one: no two back to back, which is a fin. */
+function cornersPassedAreGone(f: SlideFrustum, passed: NonNullable<SlideFrustum['passed']>, result: HalfEdgeMesh): boolean {
+    const there = passed.map((): Vector3[] => []);
+    for (const face of result.faces.values()) {
+        const ring = result.getFaceVertices(face, 'outer');
+        const at = passed.flatMap((p, k) => (ring.some((v) => p.at.distanceTo(v.position) <= f.tol) ? [k] : []));
+        const n = at.length > 0 ? besidePlane(result, face)?.n : undefined;
+        for (const k of at) {
+            if (!n || !passed[k].kept.some((m) => Math.abs(m.dot(n)) >= TOLERANCES.coplanarNormalDot) || there[k].some((m) => m.dot(n) <= -TOLERANCES.coplanarNormalDot)) return false;
+            there[k].push(n);
+        }
+    }
+    return true;
+}
+
+/**
  * Whether the result left no face in the plane of a face the frustums
  * swallowed, inside them, and no corner they ran past: the face went away,
  * as its slide takes it.
  * @internal
  */
 export function frustumCarveKeepsGoneFacesGone(f: SlideFrustum, result: HalfEdgeMesh): boolean {
-    if (f.passed && [...result.vertices.values()].some((v) => f.passed!.some((p) => p.distanceTo(v.position) <= f.tol))) return false;
+    if (f.passed && !cornersPassedAreGone(f, f.passed, result)) return false;
     if (f.gone.length === 0) return true;
     for (const face of result.faces.values()) {
         const n = besidePlane(result, face)?.n;
@@ -640,7 +722,10 @@ export function frustumCarveKeepsGoneFacesGone(f: SlideFrustum, result: HalfEdge
             // Where the faces beside stand off their planes, what is left of one is turned by as much: its corners alone say.
             if (f.slack === 0 && Math.abs(Math.abs(n.dot(g.n)) - 1) > 1 - TOLERANCES.coplanarNormalDot) continue;
             if (ring.some((p) => Math.abs(g.n.dot(p) - g.d) > f.tol + f.slack)) continue;
-            if (insideFrustum(f, middle)) return false;
+            if (!insideFrustum(f, middle)) continue;
+            // A bar joined to part of the face's width is cut on in its plane: that wall starts where the face ended on the bar.
+            const along = (edges: readonly Segment[] = []): boolean => ring.some((q, i) => edges.some((e) => segmentsOverlap([ring[(i - 1 + ring.length) % ring.length], q], e, f.tol + f.slack)));
+            if (!along(g.widens) || along(g.stops)) return false;
         }
     }
     return true;
@@ -730,7 +815,8 @@ function ridgedSolid(f: SlideFrustum, layers: readonly Layer[]): HalfEdgeMesh | 
         const k = points.findIndex((q) => q.distanceTo(p) <= f.tol);
         return k >= 0 ? k : points.push(p) - 1;
     };
-    const tris: number[] = [];
+    // The plane each triangle was filled in: sides that lean on past one another by a twist's little stay apart.
+    const tris: number[] = [], within: number[] = [], planes: Plane[] = [];
     const between = (a: number, b: number, level: readonly number[]): number[] => {
         const ab = points[b].clone().sub(points[a]);
         const along = (k: number) => points[k].clone().sub(points[a]).dot(ab) / ab.lengthSq();
@@ -741,12 +827,15 @@ function ridgedSolid(f: SlideFrustum, layers: readonly Layer[]): HalfEdgeMesh | 
     const fill = (ring: readonly number[], out: Vector3): boolean => {
         const loop = ring.filter((k, i) => k !== ring[(i - 1 + ring.length) % ring.length]);
         if (loop.length < 3) return true;
+        let plane = planes.findIndex(({ n, d }) => n.dot(out) > 0 && loop.every((k) => Math.abs(n.dot(points[k]) - d) <= f.tol + f.slack));
+        if (plane < 0) plane = planes.push({ n: out, d: out.dot(points[loop[0]]) }) - 1;
         const [u, w] = planeFrame(out);
         const got = triangulateRings([loop], points, (i) => ({ x: points[i].dot(u), y: points[i].dot(w) }));
         for (let i = 0; got && i < got.length; i += 3) {
             const [a, b, c] = [got[i], got[i + 1], got[i + 2]];
             const turn = points[b].clone().sub(points[a]).cross(points[c].clone().sub(points[a])).dot(out);
             tris.push(a, ...(turn > 0 ? [b, c] : [c, b]));
+            within.push(plane);
         }
         return !!got;
     };
@@ -774,7 +863,11 @@ function ridgedSolid(f: SlideFrustum, layers: readonly Layer[]): HalfEdgeMesh | 
     };
     if (!stack(layers, [])) return null;
     try {
-        const mesh = meshGLToHalfEdge({ numProp: 3, vertProperties: new Float64Array(points.flatMap((p) => p.toArray())), triVerts: new Uint32Array(tris) }, { mergeCoplanar: true });
+        const soup = { numProp: 3 as const, vertProperties: new Float64Array(points.flatMap((p) => p.toArray())), triVerts: new Uint32Array(tris) };
+        let mesh = meshGLToHalfEdge(soup, { mergeCoplanar: true });
+        // Joined, two sides a twist's little apart make one that is not flat: each plane's own triangles only, then.
+        const flat = (face: Face): boolean => (outlinePlane(mesh, face, f.tol)?.off ?? Infinity) <= f.tol + f.slack;
+        if (![...mesh.faces.values()].every(flat)) mesh = meshGLToHalfEdge(soup, { mergeCoplanar: true, mergeWithin: new Uint32Array(within) });
         return validateMesh(mesh, '+1', { expectClosed: true }).length === 0 ? mesh : null;
     } catch {
         return null;
