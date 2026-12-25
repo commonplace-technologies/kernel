@@ -38,8 +38,10 @@ export function threadCornerOfFace(
         const parted = new Set(sheet);
         if (sheet.some((x) => halfEdgesOfEdge(x).some((y) => !parted.has(y.twin!.vertex === v ? y : y.twin!)))) continue;
         ring = ring.filter((x) => !parted.has(x));
-        // Another opening of the corner takes the sheet, if there is one.
-        const gap = ring.findIndex((x) => !isDetachedWire(x) && x.twin!.face === null);
+        // Another opening of the corner takes the sheet, if there is one: not
+        // one inside the face's own sector (between other sheets standing
+        // there), where the sheet would stand between its edges again.
+        const gap = ring.findIndex((x, i) => !isDetachedWire(x) && x.twin!.face === null && !faceSectorAfter(ring, i, face));
         if (gap >= 0) {
             ring.splice(gap + 1, 0, ...sheet);
             writeRing(ring);
@@ -92,6 +94,16 @@ function touchingSheets(ring: readonly HalfEdge[], face: Face): HalfEdge[][] {
     const out = new Map<number, HalfEdge[]>();
     for (const [x, g] of group) if (g >= 0) out.set(g, [...(out.get(g) ?? []), x]);
     return [...out.values()];
+}
+
+/** Whether the sector after `ring[i]` is `face`'s: a loop of it arrives at `ring[i]` or the last of its edges before, and has not left again. */
+function faceSectorAfter(ring: readonly HalfEdge[], i: number, face: Face): boolean {
+    for (let k = 0; k < ring.length; k++) {
+        const y = ring[(i - k + ring.length) % ring.length];
+        if (y.twin!.face === face) return true;
+        if (y.face === face) return false;
+    }
+    return false;
 }
 
 /** Whether a loop of `face` arrives, at the last of its edges before `x` in `ring`, and has not left again. */

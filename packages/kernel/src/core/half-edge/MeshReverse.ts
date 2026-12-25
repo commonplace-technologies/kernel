@@ -176,7 +176,22 @@ export function reverseFreeSheet(mesh: HalfEdgeMesh, face: Face, acrossCorners =
         if (fans[0].some((out) => touchesFaceOutside(out, sheet)) && !(acrossCorners && sheetRunAt(fans[0], sheet))) return false;
     }
     reverseSheetFrom(mesh, face);
+    // A surface carried by value faces the way its own parameters say, not
+    // the way the loop runs: turned with the loops (a ruled face's rails are
+    // its half-edges, and follow them).
+    for (const f of sheet) f.surface = turnedOverByValue(f.surface);
     return true;
+}
+
+/**
+ * `s` facing the other way, where it is carried by value: a rail pair's
+ * side is read off which rail is first, a trimmed patch's off its flag.
+ * Any other kind is returned as it is.
+ */
+function turnedOverByValue(s: Face['surface']): Face['surface'] {
+    if (s.kind === 'trimmed-rail') return { ...s, rails: { railA: s.rails.railB, railB: s.rails.railA } };
+    if (s.kind === 'trimmed-patch') return { ...s, reversed: !s.reversed };
+    return s;
 }
 
 /** Whether `out` or its twin bounds a face that is not in `sheet`. */
