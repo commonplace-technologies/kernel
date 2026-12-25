@@ -22,7 +22,8 @@
 //   4. Separately installed packages work together: a STEP file written,
 //      read, its body edited by a kernel verb, written as STL and read back.
 //   5. The same program, bundled for the browser by esbuild and by Vite,
-//      runs in headless Chromium.
+//      runs in headless Chromium. Every entry, minified, is read by the import
+//      scan of Vite 7 and older, whatever names the minifier gives (`of`).
 //   6. tsc type-checks the program and an import of every entry against
 //      the shipped declarations, under `strict` with library checking on,
 //      once with `"moduleResolution": "nodenext"` and once with `"bundler"`.
@@ -38,7 +39,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const SCOPE = '@commonplace-technologies';
@@ -62,6 +63,8 @@ const locked = (name) => lock[`node_modules/${name}`]?.version ?? fail(`${name} 
 const TOOLS = [
     `typescript@${locked('typescript')}`, `esbuild@${locked('esbuild')}`, `vite@${locked('vite')}`,
     `@types/node@${locked('@types/node')}`, 'playwright-core@1.63.0',
+    // The import scan bundled into Vite 5 to 7 (Vite 8 has a later one).
+    'es-module-lexer@1.7.0',
 ];
 
 const work = mkdtempSync(join(tmpdir(), 'kernel-clean-install-'));
@@ -70,6 +73,38 @@ mkdirSync(project);
 const npm = (...a) => execFileSync('npm', [...a, '--no-audit', '--no-fund', '--loglevel=error'], { cwd: project, stdio: 'inherit' });
 const run = (file, ...a) => execFileSync(file, a, { cwd: project, stdio: 'inherit' });
 const bin = (name) => join(project, 'node_modules/.bin', name);
+
+/**
+ * es-module-lexer before 2.1 takes a variable named `of` for the keyword and
+ * the `/` after it for the start of a regular expression, and can then stop at
+ * valid code: a page's Vite build fails (kernel issue
+ * https://github.com/commonplace-technologies/kernel/issues/1311). Which
+ * constant a minifier names `of` depends on the whole page, so each constant
+ * that is divided is tried under that name. In a minified bundle this large a
+ * name of two or three letters is a module's; one letter is a function's own.
+ */
+async function scanEveryEntry(specifiers) {
+    const { init, parse } = await import(pathToFileURL(join(project, 'node_modules/es-module-lexer/dist/lexer.js')).href);
+    await init;
+    const reads = (code) => { try { parse(code); return true; } catch { return false; } };
+    if (reads('for(let n=0;n<of/2;n++)if(g(n/of).d(g(1-n/of))>t)f(")")')) fail('es-module-lexer reads `of/2` now: this scan checks nothing');
+    writeFileSync(join(project, 'every-entry.mjs'), `${specifiers.map((e, i) => `import * as e${i} from '${e}';`).join('\n')}\nwindow.entries = [${specifiers.map((_, i) => `e${i}`).join(', ')}];\n`);
+    run(bin('esbuild'), 'every-entry.mjs', '--bundle', '--minify', '--format=esm', '--platform=browser', '--target=es2022', '--splitting', '--outdir=every-entry', '--log-level=error');
+    const broken = [];
+    let tried = 0;
+    for (const file of readdirSync(join(project, 'every-entry'))) {
+        const code = readFileSync(join(project, 'every-entry', file), 'utf8');
+        const divided = (name) => new RegExp(`(?<![\\w$.])${name}/(?=[\\w$(.])`, 'g');
+        for (const name of new Set([...code.matchAll(divided('([A-Za-z_$][\\w$]{1,2})'))].map((m) => m[1]))) {
+            tried++;
+            const at = divided(name.replaceAll('$', '\\$'));
+            if (!reads(code.replace(at, 'of/'))) broken.push(code.slice(Math.max(0, code.search(at) - 60), code.search(at) + 40));
+        }
+    }
+    if (tried === 0) fail('found no divided constant in the minified entries');
+    if (broken.length > 0) fail(`a page built with Vite 7 or older can fail on these divisions; multiply instead (0.5 * SAMPLES):\n${broken.join('\n')}`);
+    log(`Vite's import scan reads all ${specifiers.length} entries with any of ${tried} divided constants named \`of\``);
+}
 
 try {
     // What to install: one spec per package.
@@ -223,6 +258,7 @@ together().then((r) => { window.__result = { ok: true, ...r }; }, (e) => { windo
     writeFileSync(join(project, 'index.html'), '<!doctype html><meta charset="utf-8"><title>clean install</title><script type="module" src="./browser.mjs"></script>\n');
     run(bin('esbuild'), 'browser.mjs', '--bundle', '--format=esm', '--platform=browser', '--splitting', '--outdir=web-esbuild', '--log-level=error');
     writeFileSync(join(project, 'web-esbuild/index.html'), '<!doctype html><meta charset="utf-8"><script type="module" src="./browser.js"></script>\n');
+    await scanEveryEntry(entries.filter((e) => !e.three && !e.json && !e.specifier.startsWith(`${SCOPE}/kernel-mcp`)).map((e) => e.specifier));
     writeFileSync(join(project, 'vite.config.mjs'), "export default { logLevel: 'error', build: { outDir: 'web-vite', target: 'es2022' } };\n");
     run(bin('vite'), 'build');
     if (browser) {
