@@ -609,6 +609,8 @@ function planMixedRing(
     const openings = iRing.map((_, k) => k).filter((k) => inFaces || !faced[k]);
 
     const inGap: Array<{ start: HalfEdge[] | null; free: HalfEdge[][]; end: HalfEdge[] | null }> = iRing.map(() => ({ start: null, free: [], end: null }));
+    // The sectors, first to last, one block's faces close from edge to edge.
+    const closedUnder: Array<readonly [number, number]> = [];
     for (const b of blocks) {
         const s = b[0];
         const e = b[b.length - 1];
@@ -688,6 +690,7 @@ function planMixedRing(
             if (slot.start || slot.end || slot.free.length) return null;
             slot.start = b;
             slot.end = [];
+            closedUnder.push([gap, (to - 1 + iRing.length) % iRing.length]);
         } else if (from >= 0) {
             if (slot.start) return null;
             slot.start = b;
@@ -695,9 +698,14 @@ function planMixedRing(
             if (slot.end) return null;
             slot.end = b;
         } else {
-            // (No sheet inside one block whose faces join both edges.)
-            if (slot.start && slot.end?.length === 0 && b.some((h) => h.face || h.twin!.face)) return null;
             slot.free.push(b);
+        }
+    }
+    // No sheet stands inside one block whose faces join both edges, in any
+    // sector of the opening they close (loose lines can divide it).
+    for (const [at, last] of closedUnder) {
+        for (let k = at, done = false; !done; done = k === last, k = (k + 1) % iRing.length) {
+            if (inGap[k].free.some((b) => b.some((h) => h.face || h.twin!.face))) return null;
         }
     }
     // More than one free block in one sector: they keep the order they
@@ -767,7 +775,11 @@ function planMixedRing(
             if (n && !isDetachedWire(n)) break;
         }
     }
-    return { vertex: w, order };
+    // Nor does a face of the plane.
+    const split = splitOffPlaneCorners(ctx, ring, iRing, faced, oldHalf, joined);
+    if (split.length === 0) return { vertex: w, order };
+    for (const k of split) cornered?.add(stepCycle.get(dartKeyOf(iRing[k].frag, iRing[k].forward))!);
+    return null;
 }
 
 /**

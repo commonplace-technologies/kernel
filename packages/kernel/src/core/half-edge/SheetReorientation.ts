@@ -36,7 +36,8 @@
  */
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { collectVertexFans } from './RadialRingCore';
+import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
+import { tryOnMesh } from './LiveSpeculation';
 import { candidateLoopIsPlanar, walkCandidateLoop } from './FaceDetection';
 import { threadVertexFromRing } from './VertexRing';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
@@ -74,7 +75,12 @@ export function reorientSheetsToClose(mesh: HalfEdgeMesh, h1: HalfEdge, redetect
     // No flat loop, or the shortest closes as things lie: face detection
     // as usual.
     if (!plan || (plan.sheets.length === 0 && plan.lids.length === 0)) return false;
+    if (!plan.lids.some((f) => sharesAnEdge(mesh, f))) return turnAndDetect(mesh, h1, plan, redetect);
+    return tryOnMesh(mesh, [], () => (turnAndDetect(mesh, h1, plan, redetect) ? true : null)) === true;
+}
 
+/** Carry out `plan` and run `redetect`; `false`, and everything put back, when no face came to lie beside `h1`. */
+function turnAndDetect(mesh: HalfEdgeMesh, h1: HalfEdge, plan: Plan, redetect: () => void): boolean {
     // A lid comes out first: its loop is left as the outline of the faces
     // around it, which the loop being closed then shares.
     const taken: TakenLid[] = [];
@@ -96,7 +102,7 @@ export function reorientSheetsToClose(mesh: HalfEdgeMesh, h1: HalfEdge, redetect
         turned.push(f);
     }
     redetect();
-    if (h1.face !== null || h2.face !== null) return true;
+    if (h1.face !== null || h1.twin?.face) return true;
     putBack();
     return false;
 }
@@ -120,6 +126,21 @@ export function closeBesideCornerLids(mesh: HalfEdgeMesh, drawn: readonly HalfEd
     const lids = new Set<Face>();
     for (const h of drawn) for (const v of [h.vertex, h.twin!.vertex]) for (const f of lidsAtCorner(v)) lids.add(f);
     if (lids.size === 0) return false;
+    if (![...lids].some((f) => sharesAnEdge(mesh, f))) return closeWithoutLids(mesh, drawn, lids, fill);
+    return tryOnMesh(mesh, [], () => (closeWithoutLids(mesh, drawn, lids, fill) ? true : null)) === true;
+}
+
+/**
+ * Does `lid` lie on an edge three or more faces share? Such a lid cannot
+ * be put back on its loop alone ({@link restoreLid}): the edge's ring closed
+ * without it when it was taken out. The whole try is rolled back instead.
+ */
+function sharesAnEdge(mesh: HalfEdgeMesh, lid: Face): boolean {
+    return lid.outerLoop !== null && mesh.getFaceHalfEdges(lid).some(edgeStoresRadialRing);
+}
+
+/** {@link closeBesideCornerLids} with the lids found: taken out, `fill` run, and put back when it closed nothing. */
+function closeWithoutLids(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], lids: ReadonlySet<Face>, fill: () => void): boolean {
     const taken: TakenLid[] = [];
     for (const lid of lids) {
         if (!mesh.faces.has(lid.id) || !lid.outerLoop) continue;

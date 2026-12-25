@@ -408,9 +408,10 @@ function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, cu
     for (const one of settle.reverse()) one(face ? 'filled' : 'undo');
     if (face || settle.length === 0) return face;
     // (Refused with the lines gathered or a ring turned: as they stand, the
-    // loop may close. If not, the lines stay gathered for the next one.)
+    // loop may close. If not, the lines stay gathered for the next one; but
+    // not on a vertex a sheet was parted from, which goes when it is put back.)
     face = fillCellBeside(mesh, he, frame, curved, wires, held, parted, null);
-    if (!face) {
+    if (!face && !parted) {
         const again: Settle[] = [];
         adoptForFill(mesh, he.face ? he.twin! : he, frame, again);
         for (const one of again) one('open');

@@ -97,7 +97,7 @@ import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { withShellClosure } from '../half-edge/ShellClosure';
 import { windFreeFacesAway } from '../half-edge/FreeFaceWinding';
-import { closeBesideCornerLids, planReorientation, reorientingMayApply } from '../half-edge/SheetReorientation';
+import { closeBesideCornerLids, planReorientation, reorientSheetsToClose, reorientingMayApply } from '../half-edge/SheetReorientation';
 import { tryHostArrangementDraw } from './HostArrangementDraw';
 import { CHECK_LOCAL_READS, boxAround, halfEdgesNearBox } from '../half-edge/LocalReach';
 import { Vector3 } from '../math/linear';
@@ -686,6 +686,9 @@ export function sketchDrawCurve(
     allowDigon: boolean = true,
 ): HalfEdge[] {
     const drawn = drawCurveRouted(mesh, v1, v2, curve, allowDigon);
+    // A piece left a line between two sheets wound against each other (the
+    // pieces beside it closed them, one each): one is turned over.
+    for (const h of drawn) reorientSheetsToClose(mesh, h, () => fillDrawnLoops(mesh, [h], true));
     closeWithOwnCorners(mesh, drawn, {});
     return drawn;
 }

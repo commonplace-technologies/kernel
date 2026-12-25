@@ -137,7 +137,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     'packages/kernel/src/core/arrangement/ClusterAdoption.ts': 45,
     'packages/kernel/src/core/arrangement/SketchPlaneDraw.ts': 19,
     // Plan 080 P8: the rings planned with the openings a face takes in, or without them.
-    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 55,
+    'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts': 56,
     // `placeAcrossOpenings`' nothing-to-place and `carriesLoops`' test (not routed).
     'packages/kernel/src/core/arrangement/OpeningsTakenIn.ts': 3,
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
@@ -207,10 +207,11 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!ring) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!order) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planEntangledSyncOn', code: 'C10', predicate: 'if (!rings) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (slot.start && slot.end?.length === 0 && b.some((h) => h.face || h.twin!.face)) return null;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (inGap[k].free.some((b) => b.some((h) => h.face || h.twin!.face))) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (all.length !== outgoing.length) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 1 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 2 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (ring.filter((h) => ctx.heToFrag.has(h.id)).length !== before) return null; // more than one fan', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (theta === null) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (!convex || inside) return null;', occurrence: 0 },
