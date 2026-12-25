@@ -14,7 +14,6 @@
  * @module
  */
 import { hypot3 } from '../../math/hypot';
-import { IMPORT_WEDGE_TIE } from '../../math/tolerances/io';
 import * as libm from '../../math/fdlibm';
 
 type V = [number, number, number];
@@ -31,10 +30,9 @@ const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] 
  * `positions`) that all use the edge from point `a` to point `b`: each
  * triangle's partner, the other side of the wedge of inside it bounds,
  * as its winding says (the inside behind each triangle's front, its
- * corners counterclockwise seen from the front). Two triangles that leave
- * the edge within {@link IMPORT_WEDGE_TIE} of each other are read first as
- * lying on each other (solids touching face to face there), not as a
- * wedge that thin. `null` when the count is odd, or neither pairing of
+ * corners counterclockwise seen from the front). `null` when the count is
+ * odd, two triangles leave the edge at one angle (faces lying on each
+ * other, which the build reads as a region stated twice), or neither pairing of
  * neighbors gives every pair an inside between its two triangles (the
  * windings do not say).
  * @internal
@@ -69,23 +67,8 @@ export function wedgePairs(positions: ArrayLike<number>, tris: ArrayLike<number>
         read.push({ t, angle, inward });
     }
     read.sort((x, y) => x.angle - y.angle);
-    // A wedge thinner than the tie is a fold, which the validator refuses: touching is read first.
-    return pairOff(tiesClosedFirst(read)) ?? pairOff(read);
-}
-
-/**
- * `read` (sorted by angle) with each two neighbors that leave the edge
- * within {@link IMPORT_WEDGE_TIE} of each other ordered so that the one
- * that closes a wedge comes first: they lie on each other, solids touching
- * face to face there.
- */
-function tiesClosedFirst(read: readonly Read[]): Read[] {
-    const out = [...read];
-    for (let i = 0; i + 1 < out.length; i++) {
-        const p = out[i], q = out[i + 1];
-        if (p.inward > 0 && q.inward < 0 && q.angle - p.angle <= IMPORT_WEDGE_TIE) [out[i], out[i + 1]] = [q, p];
-    }
-    return out;
+    for (let i = 1; i < read.length; i++) if (read[i].angle === read[i - 1].angle) return null;
+    return pairOff(read);
 }
 
 /** Each triangle's partner, pairing neighbors round the edge so that every pair holds inside between them; else `null`. */

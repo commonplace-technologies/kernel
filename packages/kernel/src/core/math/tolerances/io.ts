@@ -18,7 +18,7 @@
  */
 
 import { TOLERANCES } from '../KernelTolerances';
-import { ANGULAR_RESOLUTION, APPROXIMATION_REL, FLOAT32_UNIT_ROUNDOFF, FLOAT64_EPSILON, PARAM_RESOLUTION, REFERENCE_SIZE, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ, decades } from './basis';
+import { APPROXIMATION_REL, FLOAT32_UNIT_ROUNDOFF, FLOAT64_EPSILON, PARAM_RESOLUTION, REFERENCE_SIZE, RESOLUTION_REL, UNIT_ZERO, UNIT_ZERO_SQ, decades } from './basis';
 import { RENDER_DEVIATION_REL } from './halfEdge';
 import * as libm from '../fdlibm';
 
@@ -282,15 +282,6 @@ export const IMPORT_WELD_REL = RESOLUTION_REL;
  */
 export const IMPORT_SEAM_REL = APPROXIMATION_REL;
 
-/**
- * Two triangles at an edge more than two share that leave it within this
- * angle (radians) are read first as lying on each other when the
- * triangles are paired into solids' wedges (`wedgePairs`): solids
- * touching face to face, their faces read a hair apart, not a wedge that
- * thin (a fold). 1000 × ANGULAR_RESOLUTION.
- * @internal
- */
-export const IMPORT_WEDGE_TIE = 1000 * ANGULAR_RESOLUTION;
 
 /**
  * The least plausible model diagonal of an import; length in meters (`oracle`'s `extent` check). Not on the basis: a plausibility bound in meters, not a model-unit band.

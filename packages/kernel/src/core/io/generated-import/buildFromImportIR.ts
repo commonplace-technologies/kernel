@@ -85,6 +85,8 @@ export interface BuiltDefinition {
     refusedPieces?: RefusedPiece[];
     /** `allowOpen`: edges shared by more than two faces, where it was cut. */
     cutEdges?: number;
+    /** `allowOpen`: edges shared by four or six faces where solids touch, kept apart along them (`wedgePairs.ts`). */
+    touchingEdges?: number;
     /** Faces of a shell left out in pairs that lay on each other and bounded only each other (`emptyFacePairs`). */
     emptyFaces?: number;
     /** Corners where parts touched, or a shell's faces met in more than one fan (`splitPinchedCorners`), each given a vertex. */
@@ -340,7 +342,7 @@ function orientConsistently(
 }
 
 /** Triangles of a soup, grouped into pieces joined only across edges two triangles share. */
-function splitAtSharedEdges(s: Soup): { pieces: number[][]; cutEdges: number } {
+function splitAtSharedEdges(s: Soup, pair: boolean): { pieces: number[][]; cutEdges: number; touchingEdges: number } {
     const triCount = s.tris.length / 3;
     const edgeTris = new Map<string, number[]>();
     for (let t = 0; t < triCount; t++) for (let k = 0; k < 3; k++) {
@@ -360,15 +362,14 @@ function splitAtSharedEdges(s: Soup): { pieces: number[][]; cutEdges: number } {
         const first = firstOfFace.get(f);
         if (first === undefined) firstOfFace.set(f, t); else unite(first, t);
     }
-    let cutEdges = 0;
+    let cutEdges = 0, touchingEdges = 0;
     for (const [key, ts] of edgeTris) {
         if (ts.length === 2) unite(ts[0], ts[1]);
         else if (ts.length > 2) {
             // Solids touching along the edge: each one's wedge stays whole ({@link wedgePairs}).
             const [a, b] = key.split('|').map(Number);
-            const pairs = wedgePairs(s.positions, s.tris, ts, a, b);
-            if (pairs) for (const [t, u] of pairs) unite(t, u);
-            else cutEdges++;
+            const pairs = pair ? wedgePairs(s.positions, s.tris, ts, a, b) : null;
+            if (pairs) { for (const [t, u] of pairs) unite(t, u); touchingEdges++; } else cutEdges++;
         }
     }
     const byRoot = new Map<number, number[]>();
@@ -378,7 +379,7 @@ function splitAtSharedEdges(s: Soup): { pieces: number[][]; cutEdges: number } {
         if (!p) byRoot.set(r, (p = []));
         p.push(t);
     }
-    return { pieces: [...byRoot.values()], cutEdges };
+    return { pieces: [...byRoot.values()], cutEdges, touchingEdges };
 }
 
 /** One piece as its own soup, with its own copy of every vertex it uses. */
@@ -410,7 +411,7 @@ function pieceSoup(s: Soup, tris: number[]): Soup {
  * or meet only along an edge more than two faces share, come apart there.
  * Returns how many vertex copies were made.
  */
-function splitVertexFans(s: Soup): number {
+function splitVertexFans(s: Soup, pair = true): number {
     const triCount = s.tris.length / 3;
     const uses = new Map<string, number>();
     const key = (a: number, b: number) => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -430,7 +431,7 @@ function splitVertexFans(s: Soup): number {
     const paired = new Map<string, Map<number, number>>();
     for (const [e, ts] of edgeTris) {
         const [a, b] = e.split('|').map(Number);
-        const pairs = wedgePairs(s.positions, s.tris, ts, a, b);
+        const pairs = pair ? wedgePairs(s.positions, s.tris, ts, a, b) : null;
         if (pairs) paired.set(e, pairs);
     }
     const around = new Map<number, number[]>();
@@ -626,8 +627,16 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
             ? (triFace) => new Uint32Array(triFace)
             : fallback.length || tagged ? (triFace) => Uint32Array.from(triFace, groupOf) : null;
         if (!opts.allowOpen) return { ...soft(buildClosed(base, soup, weldTol, groups)), ...weld, ...(facetedShells ? { facetedShells } : {}) };
-        const pieces = buildPieces(base, soup, weldTol, groups);
-        const unclosed = closed && asWelded && refusedFaces(pieces) > 0 ? buildPieces(base, asWelded, weldTol, groups) : null;
+        // Where solids touching along edges were paired ({@link wedgePairs}) and the build so leaves out
+        // more faces than with those edges cut (a part stated in pieces that share inner faces), it is cut.
+        const build = (s: Soup) => {
+            const paired = buildPieces(base, s, weldTol, groups);
+            if (!paired.touchingEdges) return paired;
+            const cut = buildPieces(base, s, weldTol, groups, false);
+            return facesNotBuilt(cut) < facesNotBuilt(paired) ? cut : paired;
+        };
+        const pieces = build(soup);
+        const unclosed = closed && asWelded && refusedFaces(pieces) > 0 ? build(asWelded) : null;
         const kept = unclosed && refusedFaces(unclosed) < refusedFaces(pieces) ? unclosed : pieces;
         return { ...finish(soft(kept)), ...weld, ...(kept === pieces && closed ? { closedSeams: closed } : {}) };
     } finally { opts.built?.(input); } })();
@@ -639,6 +648,11 @@ export function buildDefinition(input: ImportDefinition, opts: BuildDefinitionsO
 /** The faces of the pieces a build refused. */
 function refusedFaces(b: BuiltDefinition): number {
     return (b.refusedPieces ?? []).reduce((n, p) => n + p.faces, 0);
+}
+
+/** The source faces a build did not build: refused, or left out as a region stated twice. */
+function facesNotBuilt(b: BuiltDefinition): number {
+    return refusedFaces(b) + (b.twiceStated ?? 0);
 }
 
 /** The diagonal of a definition's faces' box, in the IR's units. */
@@ -757,15 +771,15 @@ function buildClosed(base: Base, soup: Soup, weldTol: number, groups: MergeGroup
  */
 const LOCAL_LEAVE_OUTS = 3;
 
-function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: MergeGroups): BuiltDefinition {
-    const { pieces, cutEdges } = splitAtSharedEdges(soup);
+function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: MergeGroups, pair = true): BuiltDefinition {
+    const { pieces, cutEdges, touchingEdges } = splitAtSharedEdges(soup, pair);
     let kept: Soup = { positions: [], tris: [], triFace: [], triPlane: [] };
     const refusedPieces: RefusedPiece[] = [];
     let flippedFaces = 0, inverted = 0, open = false, keptPieces = 0, splitCorners = 0, twiceStated = 0;
     const facesIn = (p: Soup) => new Set(p.triFace).size;
     for (const tris of pieces) {
         const p = pieceSoup(soup, tris);
-        splitCorners += splitVertexFans(p);
+        splitCorners += splitVertexFans(p, pair);
         const oriented = orientConsistently(p, { allowOpen: true });
         if ('reason' in oriented) { refusedPieces.push({ ...oriented, faces: facesIn(p) }); continue; }
         if (oriented.open) {
@@ -797,7 +811,7 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
         keptPieces++;
     }
     let unfolded = 0;
-    const pieceInfo = () => ({ pieces: pieces.length, refusedPieces, cutEdges, splitCorners, ...(twiceStated ? { twiceStated } : {}), ...(unfolded ? { unfolded } : {}) });
+    const pieceInfo = () => ({ pieces: pieces.length, refusedPieces, cutEdges, ...(touchingEdges ? { touchingEdges } : {}), splitCorners, ...(twiceStated ? { twiceStated } : {}), ...(unfolded ? { unfolded } : {}) });
     if (keptPieces === 0) {
         const first = refusedPieces[0];
         return { ...base, ...pieceInfo(), status: 'refused', reason: first.reason, detail: first.detail };
@@ -854,7 +868,7 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
             const left: number[] = [];
             for (let t = 0; t < kept.tris.length / 3; t++) if (!twice.has(t)) left.push(t);
             kept = pieceSoup(kept, left);
-            splitCorners += splitVertexFans(kept);
+            splitCorners += splitVertexFans(kept, pair);
             // One side kept of a sheet written both sides is open.
             open ||= hasBorder(kept);
             unmerged = new Set();
@@ -877,7 +891,7 @@ function buildPieces(base: Base, soup: Soup, weldTol: number, mergeGroups: Merge
         for (let t = 0; t < kept.tris.length / 3; t++) if (!bad.has(t)) left.push(t);
         kept = pieceSoup(kept, left);
         // A corner the left-out triangles held two sheets together at comes apart; what is left around them is open.
-        splitCorners += splitVertexFans(kept);
+        splitCorners += splitVertexFans(kept, pair);
         open ||= hasBorder(kept);
         unmerged = new Set();
     }
