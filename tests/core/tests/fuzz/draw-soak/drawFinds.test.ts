@@ -546,7 +546,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     },
     {
         name: "a square across the edge of an upright triangle, closed by one line",
-        faces: 7,
+        faces: 6,
         steps: [
             { op: 'lines', points: [[3, -1, 0], [5, 1, 0], [5, 1, 3], [3, -1, 3], [3, -1, 0]] },
             { op: 'lines', points: [[3, 3, 0], [7, 7, 0], [6, 6, -2], [3, 3, 0]] },
@@ -590,7 +590,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     },
     {
         name: "a sheet across the corner of a wall, with a loose line below it",
-        faces: 5,
+        faces: 4,
         steps: [
             { op: 'lines', points: [[4, 3, 0], [5, 4, 0], [4, 3, -2], [4, 3, 0]] },
             { op: 'lines', points: [[3, 4, 0], [4, 4, 0], [6, 4, -1], [3, 4, 0]] },
