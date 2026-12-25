@@ -366,7 +366,8 @@ describe('ADR-080 Phase 3, step 2 — a plane that meets faces off it at a verte
             return p.x > 1 ? 'x' : 'y';
         };
         const names = ring.map(name);
-        const i = names.findIndex((n) => n === 'x' || n === 'y');
+        const ground = (n: string) => n === 'x' || n === 'y';
+        const i = names.findIndex((n, k) => ground(n) && ground(names[(k + 1) % names.length]));
         const around = [names[(i + names.length - 1) % names.length], names[(i + 2) % names.length]];
         expect(names).toHaveLength(5);
         expect(new Set(around)).toEqual(new Set(['up', 'tilt']));

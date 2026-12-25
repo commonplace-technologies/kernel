@@ -130,7 +130,7 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
 export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
     'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 19, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
-    'packages/kernel/src/core/arrangement/LoopFill.ts': 24,
+    'packages/kernel/src/core/arrangement/LoopFill.ts': 28,
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,

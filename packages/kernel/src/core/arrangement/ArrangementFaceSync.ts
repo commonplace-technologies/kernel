@@ -82,6 +82,7 @@
  * into an arrangement), `EntangledSyncPlan.ts`, `LoopFill.ts`, and
  * `ArrangementSync.ts` (the sync core every route shares).
  */
+import { drawWithLiftedFeet } from './LiftedFeet';
 import { say, sentences } from '../messages/say';
 import { tallyEngine } from './EngineTally';
 import { removeEnclosedFaces } from '../half-edge/EnclosedFace';
@@ -90,7 +91,7 @@ import { coincidesWithEnd, crossingsOnSharedFace, endTouchingFace, resolveCoinci
 import { NonManifoldRejection } from '../half-edge/NonManifoldRejection';
 import { leavesOnNoFace } from '../half-edge/NonManifoldSanitizer';
 import { fillDividedOpenings } from '../half-edge/DividedOpening';
-import { closeSheetOnSharedEdges, resolveCoincidentEdgeEndpoints, type SheetOnSharedEdge, type SheetOptions } from '../half-edge/SheetOnSharedEdge';
+import { closeSheetOnSharedEdges, resolveCoincidentEdgeEndpoints, sheetOnLoop, type SheetOnSharedEdge, type SheetOptions } from '../half-edge/SheetOnSharedEdge';
 import { collectVertexRing } from '../half-edge/VertexRing';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -123,7 +124,7 @@ import { adoptSketchPlane } from './ClusterAdoption';
 import { cellCutsThroughSolid } from './CrossSection';
 import { checkPlainDivide, sharedFlatFaceAreas } from './PlainDivide';
 import { tryClusterDraw, tryClusterDrawCurve, tryFaceDraw } from './ClusterSync';
-import { fillDrawnLoops, fillLoopInPlane, noteIfClosing, wirePlaneCandidates } from './LoopFill';
+import { fillDrawnLoops, fillLoopInPlane, loopNeedingCorners, noteIfClosing, wirePlaneCandidates } from './LoopFill';
 import { probeOnMesh, tryOnMesh } from '../half-edge/LiveSpeculation';
 import { tryArrangementDraw, tryArrangementDrawCurve } from './SketchPlaneDraw';
 import { resortFreeWireCorner } from '../half-edge/FreeWireCorner';
@@ -160,7 +161,9 @@ export function sketchDrawSegment(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): H
 export function sketchDrawSegmentReport(
     mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, opts: SheetOptions = {},
 ): { drawn: HalfEdge[]; sheet: SheetOnSharedEdge | null } {
+    const again = mesh.findHalfEdge(v1, v2) !== null;
     const out = closingSheet(mesh, drawSegmentRouted(mesh, v1, v2), opts);
+    if (!again && opts.join !== false) out.sheet = closeWithOwnCorners(mesh, out.drawn, opts) ?? out.sheet;
     fillDividedOpenings(mesh, out.drawn, opts);
     return out;
 }
@@ -211,6 +214,10 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
         if (open.length > 0) fillDrawnLoops(mesh, open);
         return planeRouted;
     }
+    // A line that divides a face together with the foot of a sheet standing
+    // in it: the sheet lifted off, the face divided, the sheet set back.
+    const lifted = drawWithLiftedFeet(mesh, v1, v2, (m, a, b) => drawSegmentOnRoute(m, a, b, newDrawSession()));
+    if (lifted !== null) return lifted;
     // Last, the plane with no face where one would need a half that a
     // face off the plane has: wires, made a sheet by `closingSheet`.
     const routedVoid = tryArrangementDraw(mesh, v1, v2, SKETCH_FRAME, false, true) ?? tryWirePlaneDraw(mesh, v1, v2, true);
@@ -598,7 +605,11 @@ function closingSheet(
     // octahedron drawn middle square first closes the two lower faces
     // either side of it): a second pass looks for the other one. A face
     // the sheets enclose then goes (`removeEnclosedFaces`).
-    const sheet = closeSheetOnSharedEdges(mesh, drawn, opts);
+    const open = drawn.filter((h) => mesh.halfEdges.get(h.id) === h);
+    let sheet = closeSheetOnSharedEdges(mesh, drawn, opts);
+    if (!sheet && opts.join !== false && open.length > 0) {
+        sheet = closeSheetOnSharedEdges(mesh, open, { ...opts, oneFaced: true });
+    }
     if (!sheet) return { drawn, sheet: null };
     const after = afterSheet(mesh, drawn, sheet);
     const second = closeSheetOnSharedEdges(mesh, after, { ...opts, afterSheet: true });
@@ -608,6 +619,23 @@ function closingSheet(
         if (mesh.faces.get(s.face.id) === s.face) removed += removeEnclosedFaces(mesh, s.face).length;
     }
     return { sheet, drawn: removed > 0 ? result.filter((h) => mesh.halfEdges.get(h.id) === h) : result };
+}
+
+/**
+ * The last look: a loop through `drawn` that only something else meeting it
+ * at a corner kept open gets corners of its own there and is a sheet, joined
+ * along the edges it shares. One on each side of each piece at most. The
+ * first sheet made, or `null`.
+ */
+function closeWithOwnCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], opts: SheetOptions): SheetOnSharedEdge | null {
+    let first: SheetOnSharedEdge | null = null;
+    for (let k = 0; k < 2 * drawn.length; k++) {
+        const loop = loopNeedingCorners(mesh, drawn.filter((h) => mesh.halfEdges.get(h.id) === h));
+        const sheet = loop && sheetOnLoop(mesh, loop, { ...opts, oneFaced: true });
+        if (!sheet) break;
+        first ??= sheet;
+    }
+    return first;
 }
 
 /** `drawn` after `sheet` was made: a drawn shared edge is the sheet's use now. */
@@ -655,6 +683,14 @@ export function sketchDrawCurve(
     v2: Vertex,
     curve: ArcCurve | BezierKindCurve,
     allowDigon: boolean = true,
+): HalfEdge[] {
+    const drawn = drawCurveRouted(mesh, v1, v2, curve, allowDigon);
+    closeWithOwnCorners(mesh, drawn, {});
+    return drawn;
+}
+
+function drawCurveRouted(
+    mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, curve: ArcCurve | BezierKindCurve, allowDigon: boolean,
 ): HalfEdge[] {
     if (v1 !== v2 && curvedArrangementReady()) {
         const routed = tryArrangementDrawCurve(mesh, v1, v2, curve);

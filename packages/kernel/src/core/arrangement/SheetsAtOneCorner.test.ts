@@ -74,7 +74,7 @@ describe('lines and sheets that share a corner', () => {
             [[4, 0, 0], [7, 0, 0], [5, -2, -2], [4, 0, 0]],
             [[5, -1, 0], [5, 1, 0]],
             [[4, 1, 0], [4, -1, 0]]);
-        expect(areas(mesh)).toEqual([1, 2, 4.243, 9, 12]);
+        expect(areas(mesh)).toEqual([1, 1, 2, 4.243, 8, 12]);
     });
 
     it('a line across a face through the corner of an upright sheet that stands on it (1238)', () => {
