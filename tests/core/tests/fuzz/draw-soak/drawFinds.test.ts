@@ -405,6 +405,50 @@ const FINDS: ({ name: string } & Drawing)[] = [
             { op: 'lines', points: [[3, 2, 0], [6, 2, 0], [6, 6, 0], [3, 6, 0], [3, 2, 0]] },
         ],
     },
+    {
+        name: "a line between two corners where three sheets meet and leave a gap",
+        faces: 6,
+        steps: [
+            { op: 'arc', start: [-1, 2, 2], through: [2, 4, 2], end: [1, 3, 2] },
+            { op: 'lines', points: [[2, 0, 0], [1, 5, 0], [1, 0, 0]] },
+            { op: 'lines', points: [[0, 0, 2], [4, 7, 2]] },
+            { op: 'lines', points: [[1, 0, 2], [1, 7, 2], [0, 0, 0], [1, 3, 2]] },
+            { op: 'lines', points: [[1, 0, 0], [4, 6, 1.5], [1, 3, 0]] },
+            { op: 'lines', points: [[1, 3, 2], [4, 6, 2], [2, 4, 0], [1, 3, 0], [1, 3, 2]] },
+        ],
+    },
+    {
+        name: "a line whose arrangement has a triangle outside the drawing",
+        faces: 7,
+        steps: [
+            { op: 'lines', points: [[0, 4, 0], [1, 3, 0], [2, 0, 0], [0, 4, 0]] },
+            { op: 'lines', points: [[-2, 0.1, 0], [2, 3, 0], [0, 0, 0], [-1, 1, 0]] },
+            { op: 'lines', points: [[0, 0, 1], [0, 0, 0]] },
+            { op: 'lines', points: [[0, 1, 0], [1, 4, 0]] },
+        ],
+    },
+    {
+        name: "a line across half a disc, two arcs and a loose line at its corner",
+        steps: [
+            { op: 'arc', start: [7, 0, 0], through: [5.5, 1.5, 0], end: [4, 0, 0] },
+            { op: 'lines', points: [[4, 0, 0], [0, 0, 1]] },
+            { op: 'lines', points: [[8, 0, 0], [4, 0, 0]] },
+            { op: 'arc', start: [3, 0, 0], through: [3.5, 0.5, 0], end: [4, 0, 0] },
+            { op: 'arc', start: [4, 0, 0], through: [3.5, -0.5, 0], end: [3, 0, 0] },
+            { op: 'lines', points: [[4.5, 0, 0], [0, 4, 0]] },
+        ],
+    },
+    {
+        name: "a new face beside a sheet that already shares its edge",
+        faces: 6,
+        steps: [
+            { op: 'lines', points: [[1, 0, 0], [2.04, 1, 0.52], [0.12239999999999995, 1, -0.4388], [1, 0, 0]] },
+            { op: 'lines', points: [[3, 1, 0], [0, -1, 0]] },
+            { op: 'lines', points: [[1, 0, 0], [1, 3, 0], [0, 0, -1], [1, 0, 0]] },
+            { op: 'lines', points: [[0, 0, 0], [4, 0, 0], [0, 1, 0], [0, 0, 0]] },
+            { op: 'lines', points: [[1, 0, 0], [2, 1, 0]] },
+        ],
+    },
 ];
 
 describe('drawings the draw fuzzer found', () => {
