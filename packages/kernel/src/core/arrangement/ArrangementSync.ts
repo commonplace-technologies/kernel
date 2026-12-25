@@ -19,10 +19,12 @@ import {
     isDetachedWire,
     releaseFromRing,
     removeDeletedFromCycle,
+    removeFromRing,
     VertexRingCorruption,
     writeFanOrder,
     writeRingFromThreading,
     writeVertexRingFromThreading,
+    spliceRings,
 } from '../half-edge/VertexRing';
 import { rebuildFaceRegion } from '../half-edge/FaceRegion';
 import { rootIslandLoops } from './RootIslandLoops';
@@ -41,7 +43,7 @@ import { bezierKindWithEnds } from '../math/BezierKindSplit';
 import { isBezierKind, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
 import { MergeController } from '../controller/MergeController';
-import { setEdgeCurve } from '../half-edge/RadialRingCore';
+import { collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps, setEdgeCurve } from '../half-edge/RadialRingCore';
 import { unlinkDeadUses } from '../half-edge/DeadUseRings';
 import { faceLoops2D, faceHasCurvedEdge, planePointToWorld, type PlaneFrame } from './PlanarClusters';
 import { refuse } from './ArrangementRejection';
@@ -561,6 +563,9 @@ function reconcile(
     const ringBound = mesh.loopWalkBound();
     const isDead = (h: HalfEdge) => deadHalves.has(h);
     const ringDone = new Set<HalfEdge>();
+    // Loose lines off the plane whose whole fan is replaced: they join the
+    // plane's new edges at that corner (step 3).
+    const leftAlone = new Map<Vertex, HalfEdge[]>();
     for (const h of deadHalves) {
         if (ringDone.has(h)) continue;
         const v = h.twin!.vertex;
@@ -575,6 +580,8 @@ function reconcile(
         }
         for (const m of members) ringDone.add(m);
         removeDeletedFromCycle(members, isDead);
+        const rest = members.filter((m) => !isDead(m));
+        if (rest.length > 0 && rest.length < members.length && rest.every((m) => isDetachedWire(m) && !ctx.heToFrag.has(m.id))) leftAlone.set(v, rest);
         if (v.halfEdge && isDead(v.halfEdge)) setOutgoing(v, members.find((m) => !isDead(m)) ?? v.halfEdge);
     }
     unlinkDeadUses(deadHalves, ringBound, 'arrangementSync/reconcile');
@@ -617,6 +624,17 @@ function reconcile(
     // every vertex the plane shares with geometry off it (the ring, below).
     const skip = plan.skipDarts;
     const mixedVids = plan.mixedVids;
+    // (A loose line that stood in another fan of its corner, among the edges
+    // of a sheet there, leaves that fan's ring first.)
+    for (const d of cyclesToThread.flat()) {
+        const h = dartHalfEdge(fragToHe, d);
+        if (mixedVids?.has(d.from) || !isDetachedWire(h) || !h.rotationNext) continue;
+        const fan = collectVertexRing(h.twin!.vertex, ringBound, 'arrangementFaceSync/reconcile', h).filter((x) => !isDetachedWire(x));
+        if (fan.length === 0 || fan.some((x) => ctx.heToFrag.has(x.id))) continue;
+        // (Only where the plane has a fan there that the other is linked to.)
+        const all = collectVertexFans(h.twin!.vertex, ringBound, 'arrangementFaceSync/reconcile').flat();
+        if (all.some((x) => !isDetachedWire(x) && ctx.heToFrag.has(x.id))) removeFromRing(h);
+    }
     for (const cyc of cyclesToThread) {
         for (let i = 0; i < cyc.length; i++) {
             const d = cyc[i];
@@ -643,10 +661,18 @@ function reconcile(
         const detached = new Set(order.filter((x): x is HalfEdge => !('frag' in x) && isDetachedWire(x)));
         writeFanOrder(hs.slice().reverse(), detached);
     }
+    const planeHalves = new Set([...fragToHe.values()].flatMap((h) => [h, h.twin!]));
     for (const f of liveFrags) {
         const he = fragToHe.get(f.id)!;
-        setOutgoing(vidToVertex.get(f.a)!, he);
-        setOutgoing(vidToVertex.get(f.b)!, he.twin!);
+        for (const [v, out] of [[vidToVertex.get(f.a)!, he], [vidToVertex.get(f.b)!, he.twin!]] as const) {
+            // (Where the corner's first edge is another sheet's, on another
+            // use of an edge there, it stays: a loose line drawn from the
+            // corner next goes in that edge's fan.)
+            const first = v.halfEdge;
+            if (first && mesh.halfEdges.get(first.id) === first && first.twin!.vertex === v && !planeHalves.has(first)
+                && !isDetachedWire(first) && collectVertexFans(v, ringBound, 'arrangementFaceSync/reconcile').flat().includes(out)) continue;
+            setOutgoing(v, out);
+        }
     }
 
     // 4. Faces — clear the plane's face state, then assign from the
@@ -816,6 +842,15 @@ function reconcile(
     // cycle ran out along a slit is not until the slit is detached and
     // its region rebuilt above (the loop walk throws on a broken loop).
     for (const face of toIndex) if (mesh.faces.get(face.id) === face) mesh.reindexFace(face);
+
+    for (const [v, wires] of leftAlone) {
+        const [first, out] = [wires.find((w) => mesh.halfEdges.get(w.id) === w && w.rotationNext), v.halfEdge];
+        if (!first || !out?.rotationNext) continue;
+        if (!collectVertexFans(v, ringBound, 'arrangementFaceSync/reconcile').flat().includes(first)) spliceRings(first, out);
+    }
+
+    // An edge other uses share takes the new face into its ring.
+    for (const he of fragToHe.values()) if (edgeStoresRadialRing(he)) requireRadialEdgeOps('reconcile').resortAndPair(mesh, he);
 
     // A solid's corner the plane's wires leave: the vertex sort places
     // them in the fan, now that they are detached.

@@ -104,7 +104,9 @@ export function isPointContact(fc: FaceFaceCurve, tol: number): boolean {
  */
 export function retracesItself(fc: FaceFaceCurve, tol: number): boolean {
     if (fc.closed || isPointContact(fc, tol)) return false;
-    for (let i = 0; i < CONTACT_SAMPLES / 2; i++) if (fc.point(i / CONTACT_SAMPLES).distanceTo(fc.point(1 - i / CONTACT_SAMPLES)) > tol) return false;
+    // (Halved by a product: a minifier may name the constant `of`, and Vite's
+    // import scan reads `of/2` as the start of a regular expression.)
+    for (let i = 0; i < 0.5 * CONTACT_SAMPLES; i++) if (fc.point(i / CONTACT_SAMPLES).distanceTo(fc.point(1 - i / CONTACT_SAMPLES)) > tol) return false;
     return true;
 }
 

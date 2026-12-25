@@ -204,6 +204,19 @@ export function removeFromRing(h: HalfEdge): HalfEdge | null {
 }
 
 /**
+ * Exchange the ring successors of `a` and `b` (Guibas and Stolfi's splice):
+ * two rings become one, each going on into the other, and one ring that
+ * holds both becomes two. O(1).
+ *
+ * @internal
+ */
+export function spliceRings(a: HalfEdge, b: HalfEdge): void {
+    const after = a.rotationNext;
+    a.rotationNext = b.rotationNext;
+    b.rotationNext = after;
+}
+
+/**
  * ADR-109 phase 4 — before an operation deletes `h` and writes the ring
  * from the threading it leaves: the ring entries that derivation does
  * not write. A detached `h` is in no `.next` chain, so it leaves its ring

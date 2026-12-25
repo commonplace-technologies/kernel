@@ -90,12 +90,17 @@ export function adoptSketchPlane(
     const planeEdges: HalfEdge[] = [];
     const planeEdgeIds = new Set<string>();
     const visited = new Set<string>();
-    for (const he of scanned ?? mesh.halfEdges.values()) {
-        if (visited.has(he.id)) continue;
+    // (Of an edge's uses, the one with the most faces of the plane.)
+    const facesHere = (h: HalfEdge): number => [h.face, h.twin!.face].filter((f) => f && mesh.getFaceVertices(f, 'outer').every(inPlane)).length;
+    for (const first of scanned ?? mesh.halfEdges.values()) {
+        if (visited.has(first.id)) continue;
         // ADR-110: each logical edge once, over every use (an edge with
         // more than one use carries a face off the plane, which the purity
         // test below meets at its ends).
-        for (const x of halfEdgesOfEdge(he)) visited.add(x.id);
+        const uses = halfEdgesOfEdge(first);
+        for (const x of uses) visited.add(x.id);
+        let he = first;
+        if (uses.length > 2) for (const x of uses) if (x.twin && facesHere(x) > facesHere(he)) he = x;
         if (!he.twin) {
             // Half-open edge: corrupt input. If it touches the plane the
             // plane is not adoptable (anywhere in it, a local adoption

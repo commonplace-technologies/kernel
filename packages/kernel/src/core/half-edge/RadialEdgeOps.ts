@@ -46,11 +46,12 @@ import { newEntityId } from './EntityId';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
+import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, halfEdgesOfEdge, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
+import { foldsAgain, pairUsesAgain, type UsePairing } from './RadialPairing';
 import { ccw, edgeFrame, firstCrossingAlongEdge, joinScale, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
 import { joinLineCopies } from './SlitCopies';
-import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
+import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, spliceRings, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { findSolidShells, meshUnionOfParts, sketchPartOf, solidPartOf } from './DisjointShells';
@@ -340,82 +341,6 @@ function mergeVertexInto(mesh: HalfEdgeMesh, from: Vertex, to: Vertex): void {
 }
 
 /**
- * A new pairing of the faces on one edge ({@link pairUsesAgain}): `pairs`
- * of face-bearing halves twinned with each other, `alone` faces each
- * twinned with a free half, and the free halves no use keeps (`drop`).
- */
-interface UsePairing {
-    pairs: Array<[HalfEdge, HalfEdge]>;
-    alone: Array<[HalfEdge, HalfEdge]>;
-    drop: HalfEdge[];
-}
-
-/** Rings longer than this are not paired again (2^n candidate pairings). */
-const MAX_REPAIR_RING = 16;
-
-/**
- * ADR-110 D3 (decision 2026-10-24) — pair the faces on one edge again:
- * `members` are its face-bearing halves in radial order, `free` the free
- * halves of its uses, `runsAB` which way each runs. A use pairs two faces
- * radially next to each other that run opposite ways; a face with no
- * partner keeps a free half that runs the other way (its own when it
- * has one). Of the pairings that free halves can carry, the one with the
- * most pairs wins, then the one keeping the most pairs as they were.
- * `null` when none can be carried. O(2^n · n) for a ring of `n`.
- */
-function pairUsesAgain(
-    members: readonly HalfEdge[], free: readonly HalfEdge[], runsAB: (h: HalfEdge) => boolean,
-): UsePairing | null {
-    const n = members.length;
-    if (n < 2 || n > MAX_REPAIR_RING) return null;
-    // Cycle edge i joins members i and i + 1; it can be a pair when they
-    // run opposite ways (a ring of two has one such edge).
-    const edges = n === 2 ? 1 : n;
-    const canPair: boolean[] = [];
-    for (let i = 0; i < edges; i++) canPair.push(runsAB(members[i]) !== runsAB(members[(i + 1) % n]));
-    let best: { score: [number, number]; result: UsePairing } | null = null;
-    for (let mask = 0; mask < 1 << edges; mask++) {
-        const used = new Array<boolean>(n).fill(false);
-        const pairs: Array<[HalfEdge, HalfEdge]> = [];
-        let ok = true;
-        for (let i = 0; i < edges && ok; i++) {
-            if (!(mask & (1 << i))) continue;
-            const j = (i + 1) % n;
-            if (!canPair[i] || used[i] || used[j]) { ok = false; break; }
-            used[i] = used[j] = true;
-            pairs.push([members[i], members[j]]);
-        }
-        if (!ok) continue;
-        if (best && pairs.length < best.score[0]) continue;
-        // Faces left alone: their own free half first, then any free half
-        // running the other way.
-        const left = new Set(free);
-        const alone: Array<[HalfEdge, HalfEdge]> = [];
-        const needs: HalfEdge[] = [];
-        for (let i = 0; i < n; i++) {
-            if (used[i]) continue;
-            const m = members[i];
-            if (m.twin && left.has(m.twin)) { left.delete(m.twin); alone.push([m, m.twin]); } else needs.push(m);
-        }
-        for (const m of needs) {
-            const f = [...left].find((x) => runsAB(x) !== runsAB(m));
-            if (!f) { ok = false; break; }
-            left.delete(f);
-            alone.push([m, f]);
-        }
-        if (!ok) continue;
-        let kept = 0;
-        for (const [x, y] of pairs) if (x.twin === y) kept++;
-        for (const [m, f] of alone) if (m.twin === f) kept++;
-        const score: [number, number] = [pairs.length, kept];
-        if (!best || score[0] > best.score[0] || (score[0] === best.score[0] && score[1] > best.score[1])) {
-            best = { score, result: { pairs, alone, drop: [...left] } };
-        }
-    }
-    return best?.result ?? null;
-}
-
-/**
  * Would `repair` part the two faces of a use of the edge (`ring`, its
  * members before the new use, and the new use when it has two faces)
  * that belong to a closed shell? A shell is
@@ -449,7 +374,7 @@ function opensAClosedShell(mesh: HalfEdgeMesh, ring: readonly HalfEdge[], repair
  * only geometry can order those. The anchor stays where it was when it
  * is still a threaded half-edge leaving `v`. O(H).
  */
-function refanByFaces(mesh: HalfEdgeMesh, v: Vertex): void {
+function refanByFaces(mesh: HalfEdgeMesh, v: Vertex, on?: readonly HalfEdge[]): void {
     if (mesh.vertices.get(v.id) !== v) return;
     const out = outgoingAt(mesh, v);
     if (out.length === 0) { v.halfEdge = null; return; }
@@ -474,7 +399,7 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex): void {
         if (!g) groups.set(r, (g = []));
         g.push(h);
     }
-    const all = [...groups.values()];
+    const all = partUnlinkedGroups(mesh, v, [...groups.values()], (g) => !!on?.some((m) => g.includes(m) || g.includes(m.twin!)));
     const hasFace = (g: HalfEdge[]) => g.some((h) => h.face || h.twin?.face);
     const anchor0 = v.halfEdge;
     // Each fan's open run: from the half-edge no face sector leads to, on
@@ -510,8 +435,66 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex): void {
     if (anchor0 && mesh.halfEdges.get(anchor0.id) === anchor0 && anchor0.twin?.vertex === v && !isDetachedWireOf(anchor0)) {
         v.halfEdge = anchor0;
     } else {
-        v.halfEdge = out.find((h) => !isDetachedWireOf(h)) ?? out[0];
+        const left = all.flat();
+        v.halfEdge = left.find((h) => !isDetachedWireOf(h)) ?? left[0];
     }
+}
+
+/**
+ * `groups`, the half-edges leaving `v` by the faces through it, less those
+ * with faces that no edge of several uses links to the group `keep` picks:
+ * each set of those gets a vertex of its own at the point, as in
+ * {@link reconcileFans}, for a walk from `v`'s first edge does not come to
+ * it (sheets that met there in one ring, or along an edge now one use).
+ * @internal
+ */
+export function partUnlinkedGroups(mesh: HalfEdgeMesh, v: Vertex, groups: HalfEdge[][], keep: (g: readonly HalfEdge[]) => boolean): HalfEdge[][] {
+    if (groups.length < 2) return groups;
+    const groupOf = new Map<HalfEdge, HalfEdge[]>(groups.flatMap((g) => g.map((h) => [h, g] as const)));
+    const linked = new UnionFind<HalfEdge[]>();
+    for (const [h, g] of groupOf) {
+        for (const x of halfEdgesOfEdge(h)) {
+            for (const y of [x, x.twin!]) if (groupOf.has(y)) linked.union(g, groupOf.get(y)!);
+        }
+    }
+    const faced = groups.filter((g) => g.some((h) => h.face || h.twin?.face));
+    if (faced.length < 2) return groups;
+    const home = linked.find(faced.find(keep) ?? faced[0]);
+    const apart = new Map<HalfEdge[], HalfEdge[][]>();
+    for (const g of faced) {
+        const root = linked.find(g);
+        if (root !== home) apart.set(root, [...(apart.get(root) ?? []), g]);
+    }
+    for (const part of apart.values()) {
+        const w = mesh.addVertex(v.position.clone());
+        if (v.tol !== undefined) w.tol = v.tol;
+        for (const h of part.flat()) h.twin!.vertex = w;
+        w.halfEdge = part[0].find((h) => !isDetachedWireOf(h)) ?? part[0][0];
+        for (const g of part) resortFan(mesh, w, g);
+    }
+    const gone = new Set([...apart.values()].flat());
+    return groups.filter((g) => !gone.has(g));
+}
+
+/** Whether the walk from `v`'s first edge comes to every edge leaving it. */
+function reachesAll(mesh: HalfEdgeMesh, v: Vertex): boolean {
+    return collectVertexFans(v, mesh.loopWalkBound(), 'pairAs').flat().length === outgoingAt(mesh, v).length;
+}
+
+/** Pair the faces on an edge as `repair` says: `members` its face-bearing halves in radial order, `ends` its vertices. */
+function pairAs(mesh: HalfEdgeMesh, members: readonly HalfEdge[], repair: UsePairing, ends: readonly Vertex[]): void {
+    for (const [x, y] of repair.pairs) { x.twin = y; y.twin = x; }
+    for (const [m, f] of repair.alone) { m.twin = f; f.twin = m; }
+    deleteHalves(mesh, repair.drop);
+    linkRing(members, repair.alone.map(([, f]) => f));
+    // The face loops are as they were; the ring at each end follows
+    // them across the new pairs (each fan now folds from one face onto
+    // the one it pairs with).
+    writeRingFromThreading(members);
+    // Free halves left or changed partner: the fans at each end are grouped
+    // again by their faces and sorted. So are fans only a use now gone linked.
+    const changed = repair.drop.length > 0 || repair.alone.length > 0;
+    for (const v of ends) if (changed || !reachesAll(mesh, v)) refanByFaces(mesh, v, members);
 }
 
 /**
@@ -536,11 +519,11 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex): void {
  * onto the ground face it runs against.
  *
  * Phase 4's face detection calls this on the loop a gesture closes along
- * an edge that already has a full use (the interim sheet, ADR-110 Q8).
+ * an edge with a full use (ADR-110 Q8). `fold`: free sides pair too.
  *
  * @internal
  */
-export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge): HalfEdge {
+export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, fold = false): HalfEdge {
     const tt = target.twin;
     const ut = use.twin;
     if (!tt || !ut) throw new EdgeUseRejection('not-coincident', /* internal */ 'a half-edge has no twin');
@@ -629,13 +612,19 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
         if (j >= 0 && (i + 1) % n !== j && (j + 1) % n !== i) broken = true;
     }
     let repair: UsePairing | null = null;
+    const free = [...allHalves, ...incoming].filter((h) => !h.face);
+    const shell = use.face && ut.face ? [...ring, use] : ring;
+    if (fold && !selfLoop && (broken || foldsAgain(mesh, members, runsAB))) {
+        // (Better, not needed: a closed shell stays as it is.)
+        repair = pairUsesAgain(members, free, runsAB, mesh);
+        if (repair && opensAClosedShell(mesh, shell, repair)) repair = null;
+    }
     if (broken) {
-        const free = [...allHalves, ...incoming].filter((h) => !h.face);
-        repair = selfLoop ? null : pairUsesAgain(members, free, runsAB);
+        repair ??= selfLoop ? null : pairUsesAgain(members, free, runsAB);
         // The use's own two faces count as much as the edge's: a solid
         // edge laid onto a sheet's (a sheet through a box, the crossing
         // joined from the sheet's side) is parted the same way.
-        if (repair && opensAClosedShell(mesh, use.face && ut.face ? [...ring, use] : ring, repair)) {
+        if (repair && opensAClosedShell(mesh, shell, repair)) {
             throw new EdgeUseRejection(
                 'overlapping-use',
                 /* internal */ 'pairing the faces again would open the closed shell on the edge',
@@ -673,23 +662,15 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge):
     }
     for (const h of incoming) invalidateFaceSimpleCache(mesh, h.face);
     if (repair) {
-        for (const [x, y] of repair.pairs) { x.twin = y; y.twin = x; }
-        for (const [m, f] of repair.alone) { m.twin = f; f.twin = m; }
-        deleteHalves(mesh, repair.drop);
-        linkRing(members, repair.alone.map(([, f]) => f));
-        // The face loops are as they were; the ring at each end follows
-        // them across the new pairs (each fan now folds from one face onto
-        // the one it pairs with).
-        writeRingFromThreading(members);
-        if (repair.drop.length > 0 || repair.alone.length > 0) {
-            // Free halves left or changed partner: the fans at each end are
-            // grouped again by their faces and sorted, which threads the
-            // free sides round them.
-            for (const v of [A, B]) refanByFaces(mesh, v);
-        }
+        pairAs(mesh, members, repair, [A, B]);
         return use;
     }
     linkRing(members, incoming);
+    if (!target.face && !tt.face) {
+        // (A line no face is on is no use of the edge: the sheet's edge takes its place.)
+        deleteHalves(mesh, [target, tt]);
+        for (const v of selfLoop ? [A] : [A, B]) refanByFaces(mesh, v, [use]);
+    }
     return use;
 }
 
@@ -781,6 +762,7 @@ function settle(mesh: HalfEdgeMesh, records: readonly RadialRecord[]): void {
     const touched = new Set<Vertex>();
     const done = new Set<HalfEdge>();
     const dirty: HalfEdge[] = [];
+    const regroup = new Set<Vertex>();
     const pairingToo = pairedTogether(mesh, records);
     for (const rec of records) {
         const live = (x: HalfEdge | null): x is HalfEdge => !!x && mesh.halfEdges.get(x.id) === x;
@@ -834,24 +816,22 @@ function settle(mesh: HalfEdgeMesh, records: readonly RadialRecord[]): void {
                 // is not flat can get wrong (the tool soak's erase of a
                 // box's bottom edge beside a tilted face: that face's
                 // loop no longer closed).
-                // An end where they were one fan already is re-sorted, as
-                // before.
+                // An end where they were one fan already may be two now
+                // (the pair closes part of it): grouped again by its faces.
                 const selfLoop = p.vertex === pf.vertex;
                 const atOrigin = !selfLoop && spliceFansAt(mesh, p, qf);
                 const atEnd = !selfLoop && spliceFansAt(mesh, q, pf);
-                const fromOrigin = selfLoop ? [] : deleteHalves(mesh, [qf]);
-                const fromEnd = selfLoop ? deleteHalves(mesh, [pf, qf]) : deleteHalves(mesh, [pf]);
+                const fromEnd = deleteHalves(mesh, [pf, qf]);
                 p.twin = q;
                 q.twin = p;
                 p.radialNext = null;
                 q.radialNext = null;
                 const bound = mesh.loopWalkBound();
                 if (atOrigin) threadVertexFromRing(pf.vertex, bound, 'settleRadialRings', p);
-                else dirty.push(...fromOrigin);
+                else if (!selfLoop) regroup.add(pf.vertex);
                 if (atEnd) threadVertexFromRing(p.vertex, bound, 'settleRadialRings', q);
+                else if (!selfLoop) regroup.add(p.vertex);
                 else dirty.push(...fromEnd);
-                // Each end's two fans are one now (the edge has one use):
-                // `reconcileFans` re-sorts them as one.
                 continue;
             }
         }
@@ -865,6 +845,7 @@ function settle(mesh: HalfEdgeMesh, records: readonly RadialRecord[]): void {
         linkRing(order, freeHalves);
     }
     resortFansOf(mesh, dirty);
+    for (const v of regroup) refanByFaces(mesh, v);
     for (const v of touched) reconcileFans(mesh, v);
 }
 
@@ -887,9 +868,7 @@ function spliceFansAt(mesh: HalfEdgeMesh, keep: HalfEdge, gone: HalfEdge): boole
         r = r.rotationNext ?? null;
     }
     if (!r || !gone.rotationNext) return false;
-    const after = keep.rotationNext!;
-    keep.rotationNext = gone.rotationNext;
-    gone.rotationNext = after;
+    spliceRings(keep, gone);
     return true;
 }
 
@@ -943,6 +922,27 @@ export function resortEdgeRing(mesh: HalfEdgeMesh, h: HalfEdge): void {
         ? members.map((m, i) => ({ m, a: angles[i] })).sort((x, y) => x.a - y.a).map((x) => x.m)
         : members;
     linkRing(order, halves);
+}
+
+/**
+ * {@link resortEdgeRing}, and where the faces of a use are then no longer
+ * next to each other (a face took the free half on the far side of a wall
+ * standing there), pair the faces again (D3). The faces' loops are whole.
+ *
+ * @internal
+ */
+export function resortAndPair(mesh: HalfEdgeMesh, h: HalfEdge): void {
+    resortEdgeRing(mesh, h);
+    if (!edgeStoresRadialRing(h)) return;
+    const ring = collectRadialRing(h, mesh.loopWalkBound(), 'resortAndPair');
+    const n = ring.length;
+    if (!ring.some((m, i) => m.twin!.face && ring[(i + 1) % n] !== m.twin && ring[(i + n - 1) % n] !== m.twin)) return;
+    const [to, from] = [h.vertex, h.twin!.vertex];
+    // (Not a ring whose angles cannot be read.)
+    if (to === from || radialSense(mesh, ring) === 0) return;
+    const free = ring.flatMap((m) => (m.twin!.face ? [] : [m.twin!]));
+    const repair = pairUsesAgain(ring, free, (x) => x.vertex === to, mesh);
+    if (repair) pairAs(mesh, ring, repair, [to, from]);
 }
 
 // ---------------------------------------------------------------------------
@@ -2205,7 +2205,7 @@ export function dropFreeCopy(mesh: HalfEdgeMesh, copy: HalfEdge): void {
  */
 export const RADIAL_EDGE_OPS = {
     joinRecordedUse, joinRecordedSheets, freeCopyOfEdge, dropFreeCopy, EdgeUseRejection,
-    addEdgeUse, linkRing, radialSense, reconcileFans, fanForDirection, settleRadialRings, resortEdgeRing,
+    addEdgeUse, partUnlinkedGroups, linkRing, radialSense, reconcileFans, fanForDirection, settleRadialRings, resortEdgeRing, resortAndPair,
     otherUsesRunningAs, splitOtherUses, otherUsesThrough, mergeOneUse,
     radialCounts, radialCells, checkRadialCounts, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
     closedWithAttachedSheets, closedShellFaces, closedShellsCopy, splitAttachedSheets, carryAttachedSheets,
