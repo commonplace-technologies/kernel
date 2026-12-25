@@ -98,8 +98,9 @@ export function imprintSeamsAcrossFaces(
             if (arc && imprint(mesh, [arc], [f]).faces.some((r) => r.edges.length > 0)) { n++; done = true; break; }
         }
         if (done) continue;
-        // A seam from one corner of a rail face to another, lying on it:
-        // the cut closes off a piece between edges the face already has.
+        // A seam from one corner of a rail face to another, or to the loose
+        // end of a wire on it, lying on it: the cut closes off a piece
+        // between edges the face already has, or carries the wire on.
         for (const f of onSurface) {
             if (!endsOnCorners(mesh, f, ic, band)) continue;
             if (imprint(mesh, [ic], [f]).faces.some((r) => r.edges.length > 0)) { n++; break; }
@@ -108,9 +109,14 @@ export function imprintSeamsAcrossFaces(
     return n;
 }
 
-/** Both ends of `ic` on vertices of `f`'s outer loop, to `band`. */
+/**
+ * Both ends of `ic` on vertices of `f`'s outer loop, or on ends of wires
+ * (a section curve that stopped where it hugs the other solid's rim within
+ * the band, fuzz hunt fb9ff3ce53), to `band`.
+ */
 function endsOnCorners(mesh: HalfEdgeMesh, f: Face, ic: ImprintCurve, band: number): boolean {
     const corners = mesh.getFaceHalfEdges(f, 'outer').map((h) => h.vertex.position);
+    for (const h of mesh.halfEdges.values()) if (!h.face && !h.twin?.face) corners.push(h.vertex.position);
     return [ic.start, ic.end].every((p) => corners.some((v) => v.distanceTo(p) <= band));
 }
 
