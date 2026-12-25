@@ -24,10 +24,13 @@
  * through the face, then at the two triangles found; a face whose surface
  * cannot be read is left out, so the rule never reports a crossing it
  * cannot measure.
- * Triangles at a corner of both faces (a vertex they share, or two of
- * theirs within the model's linear tolerance: a solid pinched at a
- * corner) are not read: there a curved face's chord can cross the other
- * face's plane where the surface does not (OCCT ZG4, B less A).
+ * Where either face's fill sags off its surface, triangles at a corner of both faces (a
+ * vertex they share, or two of theirs within the model's linear
+ * tolerance: a solid pinched at a corner) are not read: there a curved
+ * face's chord can cross the other face's plane where the surface does
+ * not (OCCT ZG4, B less A). Two faces whose fills lie on them (flat faces)
+ * are read there too: a crossing that starts at a corner they share is a
+ * crossing.
  *
  * Opt-in (`validateMesh`'s `checkFacesMeet`).
  * @internal
@@ -134,9 +137,10 @@ function nearCorner(P: Float64Array, at: number, corners: readonly Vertex[], rea
 /**
  * Whether a triangle of `f` passes through one of `g` deeper than `depth`
  * and the two triangles' sag,
- * leaving out triangles with a corner within `reach` of `corners` (OCCT
- * ZG4, B less A: a cylinder wall meeting a flat face at one corner, its
- * chord across the face's plane for 3e-3 where the wall rises off it).
+ * leaving out, where either face's fill sags off it, triangles with a corner within
+ * `reach` of `corners` (OCCT ZG4, B less A: a cylinder wall meeting a flat
+ * face at one corner, its chord across the face's plane for 3e-3 where the
+ * wall rises off it).
  */
 function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, corners: readonly Vertex[], reach: number): boolean {
     // Only the triangles of each inside the other face's box.
@@ -154,11 +158,16 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
     };
     const pad = depth + f.sag + g.sag;
     const P = new Float64Array(18);
-    // The triangles near a corner of both are not read: dropped once, not per pair.
-    const away = (r: FaceRead, at: number[], o: number): number[] => at.filter((i) => {
+    // The triangles near a corner of both are not read, where a face's fill
+    // sags off its surface: dropped once, not per pair. Two flat faces'
+    // triangles (planar, or ruled with straight sides) lie on their faces,
+    // so a crossing that starts at the corner is read (a touch there spans
+    // nothing along the line).
+    const curved = f.sag > depth || g.sag > depth;
+    const away = (r: FaceRead, at: number[], o: number): number[] => (!curved ? at : at.filter((i) => {
         P.set(r.tris.subarray(i, i + 9), o);
         return !nearCorner(P, o, corners, reach);
-    });
+    }));
     const fs = away(f, within(f, g), 0);
     // `g`'s triangles by their least x: a triangle of `f` reads only those
     // whose x span meets its own (two large fills would read every pair).
