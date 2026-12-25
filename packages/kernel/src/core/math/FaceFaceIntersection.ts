@@ -232,15 +232,9 @@ function nearBoundary(X: Side, tol: number): (P: Vector3) => boolean {
 function clipTracks(
     tracks: readonly Track[], closed: boolean, extraInside?: (s: number) => boolean,
 ): Array<{ a: number; b: number }> {
-    // Memoized: the stretch split reads it at dyadic parameters, and each
-    // finer resolution's bisections retrace the coarser one's (the halves of
-    // `[(i − 1)/n, i/n]` are the brackets at `2n`), as does the second split
-    // below; each read is a containment query in every track's region.
+    // Memoized: the stretch split reads it at dyadic parameters, and each finer resolution's bisections retrace the coarser one's (the halves of `[(i − 1)/n, i/n]` are the brackets at `2n`), as does the second split below; each read is a containment query in every track's region.
     const inside = memo((s: number) => {
-        // The extra test first: it is the cheaper (an overlap's distance
-        // to the other surface, read with the track's own point), and a
-        // point it rejects needs no containment query of a region whose
-        // pieces are intersection curves.
+        // The extra test first: it is the cheaper (an overlap's distance to the other surface, read with the track's own point), and a point it rejects needs no containment query of a region whose pieces are intersection curves.
         if (extraInside && !extraInside(s)) return false;
         for (const t of tracks) {
             const q = t.q(s);
@@ -486,10 +480,7 @@ function solveFlat(A: Side, B: Side, flatIsA: boolean, tol: number): Answer {
             form: (a, b) => ({ kind: 'plane-section', record: rec, s0: a, s1: b }),
             tangent: other.surf ? undefined : rec.tangent,
         };
-        // A piece within the tangent merge length of a point, lying along
-        // the flat face's boundary all the way, is where the section only
-        // grazes that boundary (tangent to an edge at a corner, known to
-        // `√tol`): a touch, not a curve.
+        // A piece within the tangent merge length of a point, lying along the flat face's boundary all the way, is where the section only grazes that boundary (tangent to an edge at a corner, known to `√tol`): a touch, not a curve.
         const merge = TOLERANCES.curveSurfaceTangentMergeRel * Math.max(flat.m.surf?.scale ?? 0, boxDiag(flat.m.bounds));
         curves.push(...emit(A, B, src, [track], tol, rec.kind === 'circle' ? circleCornerEnds(flat.m.region, f, rec, merge, tol) : undefined).filter((c) => !(pointLike(c.point, merge)
             && Array.from({ length: CHECK_SAMPLES + 1 }, (_, i) => c.point(i / CHECK_SAMPLES)).every(near))));
@@ -943,7 +934,15 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
             continue;
         }
         nodes.push(node(r.x, r.P));
-        if (!T1) return { nodes, end: 'tangent' };
+        if (!T1) { // Tangent short of a rim both faces hold (lofts on one base circle are tangent where their other curve meets it; fuzz hunt fb9ff3ce53): stepped on to that bound, within a longest step, a point both surfaces hold there ends it.
+            let k = Infinity;
+            for (let i = 0; i < 4; i++) { const b = bounds(cx, i), c0 = coord(x, i), c1 = coord(r.x, i); if (b && c1 !== c0) for (const q of b.map((bd) => (bd - c1) / (c1 - c0))) if (q > 0) k = Math.min(k, q); }
+            const y = k * r.P.distanceTo(P) <= hMax ? clampDomains(cx, { u: r.x.u + k * (r.x.u - x.u), v: r.x.v + k * (r.x.v - x.v), s: r.x.s + k * (r.x.s - x.s), t: r.x.t + k * (r.x.t - x.t) }) : null, ey = y && evAt(cx, y);
+            const onBoth = (y: X4) => [[0, 1], [2, 3]].every((is) => is.some((i) => bounds(cx, i)?.includes(coord(y, i)))); // a rim both faces hold
+            const ends = !!y && !!ey && ey.PA.distanceTo(ey.PB) <= cx.tol && onBoth(y);
+            if (ends) nodes.push(node(y, ey.PA.clone()));
+            return { nodes, end: ends ? 'boundary' : 'tangent' };
+        }
         x = r.x; e = e1; T = T1;
         h = Math.min(hCap, h * 1.6);
     }
