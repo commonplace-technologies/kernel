@@ -62,6 +62,7 @@ import { TOLERANCES } from '../math/KernelTolerances';
 import { patchPoleSide, pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
 import { patchMidNormal, reversePatchU } from './PatchNetOps';
 export { reversePatchU };
+import { roundedFacePlane } from './FaceFlatness';
 import { railIsPoint } from '../math/RailPairSurface';
 import type { CornerPath } from './PlaneResolvePaths';
 import { arcAnglesFrom } from './PlaneResolveLimits';
@@ -203,7 +204,10 @@ function planeFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
     if (!hasArc) {
         const outer = mesh.getFaceVertices(face, 'outer');
         if (outer.length < 3) return null;
-        if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) return null;
+        if (!mesh.isFaceOuterLoopPlanar(face, TOLERANCES.facePlanarity)) {
+            const own = roundedFacePlane(mesh, face); // corners off it by rounding only
+            return own && { kind: 'plane', normal: own.n };
+        }
         const n = mesh.computePathNormal(outer);
         return n.lengthSq() > 0 ? { kind: 'plane', normal: n.normalize() } : null;
     }
