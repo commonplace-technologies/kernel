@@ -492,8 +492,7 @@ function pairAs(mesh: HalfEdgeMesh, members: readonly HalfEdge[], repair: UsePai
     // the one it pairs with).
     writeRingFromThreading(members);
     // Free halves left or changed partner: the fans at each end are grouped
-    // again by their faces and sorted, which threads the free sides round
-    // them. So are fans that only a use now paired away linked.
+    // again by their faces and sorted. So are fans only a use now gone linked.
     const changed = repair.drop.length > 0 || repair.alone.length > 0;
     for (const v of ends) if (changed || !reachesAll(mesh, v)) refanByFaces(mesh, v, members);
 }
@@ -615,15 +614,13 @@ export function addEdgeUse(mesh: HalfEdgeMesh, target: HalfEdge, use: HalfEdge, 
     let repair: UsePairing | null = null;
     const free = [...allHalves, ...incoming].filter((h) => !h.face);
     const shell = use.face && ut.face ? [...ring, use] : ring;
-    if (!broken && fold && !selfLoop && foldsAgain(mesh, members, runsAB)) {
-        // (Not needed, only better: a closed shell stays as it is.)
+    if (fold && !selfLoop && (broken || foldsAgain(mesh, members, runsAB))) {
+        // (Better, not needed: a closed shell stays as it is.)
         repair = pairUsesAgain(members, free, runsAB, mesh);
         if (repair && opensAClosedShell(mesh, shell, repair)) repair = null;
     }
     if (broken) {
-        repair = selfLoop ? null : pairUsesAgain(members, free, runsAB, fold ? mesh : null);
-        // (Nor by the wish to go on flat.)
-        if (repair && fold && opensAClosedShell(mesh, shell, repair)) repair = pairUsesAgain(members, free, runsAB);
+        repair ??= selfLoop ? null : pairUsesAgain(members, free, runsAB);
         // The use's own two faces count as much as the edge's: a solid
         // edge laid onto a sheet's (a sheet through a box, the crossing
         // joined from the sheet's side) is parted the same way.
