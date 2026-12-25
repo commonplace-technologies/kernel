@@ -79,34 +79,49 @@ export function onSense(
 const TOUCH_DIRECTIONS = 8;
 
 /**
- * Where {@link onSense} read no sense: the side of `other` a flat piece is
- * on when its sample only touches `other` (lies on an edge or a corner of
- * it, not on a face). Points of the piece half its clearance around the
- * sample, in its plane, are asked: a piece lying on a face of `other` has
- * every such point on it, so one that `other` reads in or out, with none
- * read otherwise, is a piece wholly on that side (the imprint cut it
- * wherever it crosses `other`'s boundary). `null` for a curved piece, or
- * when no point reads, or two read apart. A disc cap whose center is a
- * box's corner (the box standing on the cap's plane, one corner edge lying
- * across the cap): the cap's best sample is that center, on the box's
- * corner, and the box lies beside the cap, not on it.
+ * The side of `other` a piece is on when its sample only touches `other`
+ * (lies on an edge or a corner of it, or on the line along which the
+ * piece's surface is tangent to a face of it), not on a face of it.
+ * Points of the piece half its clearance around the sample, on its
+ * surface, are asked: a piece lying on a face of `other` has every such
+ * point on it, so one that `other` reads in or out, with none read
+ * otherwise, is a piece wholly on that side (the imprint cut it wherever
+ * it crosses `other`'s boundary). `null` when no point reads, or two read
+ * apart. A disc cap whose center is a box's corner (the box standing on
+ * the cap's plane, one corner edge lying across the cap): the cap's best
+ * sample is that center, on the box's corner, and the box lies beside the
+ * cap, not on it. A cylinder's wall tangent to a box's side along a line
+ * through its sample (fuzz hunt fb9ff3ce53): the wall is beside the side.
  * @internal
  */
 export function touchSide(
     own: HalfEdgeMesh, other: HalfEdgeMesh, face: Face, point: Vector3, at: [number, number], clearance: number, classify: Classify,
 ): SolidSide | null {
     const m = faceModel(face, { faces: own.faces });
-    if (typeof m === 'string' || m.space !== 'plane') return null;
-    const n = surfaceNormal(own, face, at);
-    if (!n || !(clearance > 0)) return null;
-    const u = new Vector3(1, 0, 0).cross(n);
-    if (u.lengthSq() < 0.5) u.crossVectors(new Vector3(0, 1, 0), n);
-    u.normalize();
-    const v = new Vector3().crossVectors(n, u);
+    if (typeof m === 'string' || !(clearance > 0)) return null;
+    // The surface's own directions at the sample, each one unit of length long.
+    let du: Vector3, dv: Vector3, at2: ((a: number, b: number) => Vector3) | null = null;
+    if (m.space === 'plane') {
+        const n = surfaceNormal(own, face, at);
+        if (!n) return null;
+        du = new Vector3(1, 0, 0).cross(n);
+        if (du.lengthSq() < 0.5) du.crossVectors(new Vector3(0, 1, 0), n);
+        du.normalize();
+        dv = new Vector3().crossVectors(n, du);
+    } else {
+        const surf = m.surf;
+        if (!surf) return null;
+        const { su, sv } = surf.partials(at[0], at[1]);
+        const lu = su.length(), lv = sv.length();
+        if (!(lu > 0) || !(lv > 0)) return null;
+        du = su; dv = sv;
+        at2 = (a, b) => surf.point(at[0] + a / lu, at[1] + b / lv);
+    }
     let side: SolidSide | null = null;
     for (let k = 0; k < TOUCH_DIRECTIONS; k++) {
         const a = (2 * Math.PI * k) / TOUCH_DIRECTIONS;
-        const q = point.clone().addScaledVector(u, 0.5 * clearance * libm.cos(a)).addScaledVector(v, 0.5 * clearance * libm.sin(a));
+        const x = 0.5 * clearance * libm.cos(a), y = 0.5 * clearance * libm.sin(a);
+        const q = at2 ? at2(x, y) : point.clone().addScaledVector(du, x).addScaledVector(dv, y);
         const c = classify(other, q);
         if (c.kind !== 'classified' || c.side === 'on') continue;
         if (side && side !== c.side) return null;
