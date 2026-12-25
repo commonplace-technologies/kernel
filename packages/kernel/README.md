@@ -19,7 +19,7 @@ displaying voids while you drag, and pushing a face of an imported
 triangle mesh that intersects itself, which the Boolean refuses. Without
 it, that push is refused with the Boolean's reason.
 
-Everything in 0.1 is experimental: names and signatures can change between
+Everything in 0.2 is experimental: names and signatures can change between
 releases.
 
 ## What it is

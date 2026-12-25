@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-mcp",
-  "version": "0.2.0-pre.1",
+  "version": "0.2.0",
   "description": "An MCP server for @commonplace-technologies/kernel: lets an AI agent build, check, view and export architectural models made of paper surfaces.",
   "keywords": [
     "mcp",
@@ -44,9 +44,9 @@
   },
   "types": "./types/index.d.ts",
   "dependencies": {
-    "@commonplace-technologies/kernel": "0.2.0-pre.1",
-    "@commonplace-technologies/kernel-step": "0.2.0-pre.1",
-    "@commonplace-technologies/kernel-stl": "0.2.0-pre.1",
+    "@commonplace-technologies/kernel": "0.2.0",
+    "@commonplace-technologies/kernel-step": "0.2.0",
+    "@commonplace-technologies/kernel-stl": "0.2.0",
     "zod": "^4.6.7"
   }
 }

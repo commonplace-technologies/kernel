@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-ifc",
-  "version": "0.2.0-pre.1",
+  "version": "0.2.0",
   "description": "IFC import for @commonplace-technologies/kernel: bring a building model in as context.",
   "private": true,
   "license": "Apache-2.0",
@@ -32,7 +32,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.0-pre.1"
+    "@commonplace-technologies/kernel": "0.2.0"
   },
   "dependencies": {
     "earcut": "3.0.2"

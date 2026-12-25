@@ -1,6 +1,6 @@
 {
   "name": "@commonplace-technologies/kernel-dxf",
-  "version": "0.2.0-pre.1",
+  "version": "0.2.0",
   "description": "DXF import and export for @commonplace-technologies/kernel: flat patterns written with true arcs, ellipses and splines, and drawings read back.",
   "keywords": [
     "DXF",
@@ -38,7 +38,7 @@
   },
   "types": "./types/index.d.ts",
   "peerDependencies": {
-    "@commonplace-technologies/kernel": "0.2.0-pre.1"
+    "@commonplace-technologies/kernel": "0.2.0"
   },
   "dependencies": {}
 }

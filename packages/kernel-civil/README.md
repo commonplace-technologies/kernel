@@ -3,7 +3,7 @@
 An add-on for `@commonplace-technologies/kernel`, the modeling kernel for
 architecture based on paper surfaces: the alignments of roads, rails and
 paths, so a building or a landscape can be designed against the site it
-sits on. Experimental in 0.1: names and signatures can change between
+sits on. Experimental in 0.2: names and signatures can change between
 releases.
 
 An alignment is the line a road or rail follows, stated as IFC 4.3 states
