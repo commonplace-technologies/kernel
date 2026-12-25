@@ -151,7 +151,7 @@ const SEED_LEVELS = [8, 16, 32, 64];
 /** The largest trace step, as a fraction of the scale. */
 const STEP_FRACTION = 1 / 24;
 /** A trace step may turn the tangent by at most this (radians). */
-const MAX_TURN_COS = libm.cos(0.2);
+const MAX_TURN = 0.2, MAX_TURN_COS = libm.cos(MAX_TURN);
 /** Steps per traced half-branch. */
 const STEP_BUDGET = 20000;
 /** Samples of a piece for the tangent flag and the clip guard. */
@@ -917,7 +917,7 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
             T1 = tangentOf(e1);
             if (T1 && T1.dot(T) < 0) T1.negate();
             const dist = r.P.distanceTo(P);
-            ok = dist <= 2 * h && dist >= h / 4 && (!T1 || T1.dot(T) >= MAX_TURN_COS);
+            ok = dist <= 2 * h && dist >= h / 4 && (!T1 || (T1.dot(T) >= MAX_TURN_COS && r.P.clone().sub(P).angleTo(T) <= Math.max(T1.angleTo(T), MAX_TURN / 4))); // the chord leans off the tangent by half its turn on a smooth step, far more onto a branch beside (fuzz hunt fb9ff3ce53)
         }
         if (!ok || !r || !e1) {
             h /= 2;
