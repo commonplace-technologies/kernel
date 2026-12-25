@@ -56,6 +56,7 @@ import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids
 import { closedShell } from '../half-edge/HingeLine';
 import { pushThroughItself } from './OffsetThroughItself';
 import { partEmptiedByPush, pushedPastBack } from './PushToBackFace';
+import { withCappedSheet } from './OffsetCappedSheet';
 import { findSolidShells } from '../half-edge/DisjointShells';
 import { rodPushedToAxis, rodSweepToAxis, type RodWall } from './PushPastAxis';
 import { offsetSaid } from '../half-edge/OffsetSaid';
@@ -286,6 +287,20 @@ export interface FaceOffsetStepResult extends FaceOffsetApplied {
  * @internal
  */
 export function faceOffsetStep(
+    mesh: HalfEdgeMesh,
+    input: Omit<FaceOffsetInput, 'faceId' | 'startState'> & {
+        faceId: string | null;
+        startState: unknown;
+        metadata: OffsetGestureMetadata;
+    },
+    env: OffsetStepEnv,
+): FaceOffsetStepResult {
+    // A face of an open sheet refused where a solid's would build is tried on the sheet capped (`OffsetCappedSheet`).
+    return withCappedSheet(mesh, input, env, faceOffsetStepOnce);
+}
+
+/** {@link faceOffsetStep} on the mesh as it is. */
+function faceOffsetStepOnce(
     mesh: HalfEdgeMesh,
     input: Omit<FaceOffsetInput, 'faceId' | 'startState'> & {
         faceId: string | null;

@@ -228,8 +228,8 @@ function cutAsCapped(
         if (slab.topId !== input.faceId) giveFaceIds(solid, new Map([[top, input.faceId]]), faceIdsNamedInMesh(solid));
     }
     const pieces = capPieces(solid, caps, input.faceId);
-    if (pieces.size === 0) return false;
-    deleteFacesAndLeftovers(solid, pieces);
+    // No piece left: the push took the caps away whole, and the slab's walls close the part where they were.
+    if (pieces.size > 0) deleteFacesAndLeftovers(solid, pieces);
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
     return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
 }
