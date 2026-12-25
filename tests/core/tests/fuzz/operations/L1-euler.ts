@@ -316,8 +316,6 @@ const splitEdgeOp: FuzzOp<{ edgeIdx: number; pos: [number, number, number] }> = 
         // into a bow tie while it was `ruled` (which rule 8g does not
         // read) into a `planar` one. Skip the split.
         if (selfCrossingOuterLoops(mesh).length > crossingBefore) mesh.fromJSON(before);
-        // Moved off where the split put it: re-index it, as `moveVertex` does.
-        else if (onEdge) reindexMovedVertices(mesh, new Set([v.id]));
     },
 };
 
