@@ -87,7 +87,7 @@
   },
   "types": "./types/kernel/index.d.ts",
   "peerDependencies": {
-    "three": ">=0.181.2 <0.188.0"
+    "three": ">=0.181.2 <0.189.0"
   },
   "peerDependenciesMeta": {
     "three": {
