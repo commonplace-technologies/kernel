@@ -27,6 +27,7 @@ import { selfCrossingOuterLoops } from '../../../../../packages/kernel/src/core/
 import { COINCIDENT_VERTEX_TOL_SQ, wouldCreateCoincidentVertex } from './coincidentVertex';
 import { holedLoopCrossings } from './holedLoopCrossings';
 import { divideTurnedNotches } from '../../../../../packages/kernel/src/core/half-edge/TurnedNotch';
+import { reindexMovedVertices } from '../../../../../packages/kernel/src/core/half-edge/ReindexMovedVertices';
 
 
 /**
@@ -315,6 +316,8 @@ const splitEdgeOp: FuzzOp<{ edgeIdx: number; pos: [number, number, number] }> = 
         // into a bow tie while it was `ruled` (which rule 8g does not
         // read) into a `planar` one. Skip the split.
         if (selfCrossingOuterLoops(mesh).length > crossingBefore) mesh.fromJSON(before);
+        // Moved off where the split put it: re-index it, as `moveVertex` does.
+        else if (onEdge) reindexMovedVertices(mesh, new Set([v.id]));
     },
 };
 
@@ -414,6 +417,11 @@ export const moveVertexOp: FuzzOp<{ vertexIdx: number; pos: [number, number, num
         // The kernel's Move divides a face whose line-closed notch the drag
         // swung through the line (`TurnedNotch.ts`, hunt bucket fd76763fb5).
         divideTurnedNotches(mesh, [v.id]);
+        // The kernel's Move re-indexes what it moved (`placeVertices`); a raw
+        // position write left the spatial index holding the vertex and its
+        // edges where they were, so a local read beside them missed them
+        // (fuzz hunt buckets f6b1b87bc7, f136b6d41a, 308d81ef8c, 93cfbdc164).
+        reindexMovedVertices(mesh, new Set([v.id]));
     },
 };
 

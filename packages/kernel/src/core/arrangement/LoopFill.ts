@@ -519,8 +519,10 @@ function fillCellBeside(
             const onWalk = new Set(walk);
             return !!walk && loop.every((h) => onWalk.has(h)) && walk.every((h) => onLoop.has(h) || inFace.has(h));
         };
-        // (Beside a face of the plane at a corner it winds with that face.)
-        if (settle && !walks() && loop.some((h) => faceOfPlaneAt(mesh, h.vertex, ctx))) turnLooseRings(mesh, loop, inFace, settle);
+        // (Beside a face of the plane at a corner it winds with that face; so
+        // does a loop lying inside one, a hole of it, whose corner carries a
+        // line off the plane.)
+        if (settle && !walks() && (nest || loop.some((h) => faceOfPlaneAt(mesh, h.vertex, ctx)))) turnLooseRings(mesh, loop, inFace, settle);
         if (!walks()) {
             held?.corners.push({ frame, loop, planeTol: ctx.planeTol });
             return null;
