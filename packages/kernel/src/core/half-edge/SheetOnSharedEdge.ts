@@ -381,6 +381,8 @@ function crossesFromCornerToCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]
     });
     for (const [f, at] of corners) {
         if (!at.some((i) => at.some((j) => j - i > 1 && j - i < loop.length - 1))) continue;
+        // (A sheet of its own may pass through: neither is a section.)
+        if (mesh.getFaceHalfEdges(f).every((h) => isOneFaced(h) && !edgeStoresRadialRing(h))) continue;
         const off = mesh.getFaceVertices(f).map((v) => v.position.clone().sub(pl.p).dot(pl.n));
         if (Math.min(...off) < -band && Math.max(...off) > band) return true;
     }
