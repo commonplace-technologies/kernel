@@ -40,7 +40,7 @@ import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
-import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum } from './OffsetPastEvent';
+import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { fuseFrustum, pushHoledFacePast, slidePastEvent } from './SlidePastEvent';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -871,6 +871,17 @@ function slideFace(
         if (event) { past!.event = event; return 'carve-instead'; }
         return pastSlideReach(mesh, face, distance, said, env);
     }
+    // Past where a flat face's outline runs into itself beside a leaning wall: it goes on in parts, or no further.
+    const outlineParts = (): 'refused' | 'carve-instead' | null => {
+        const at = past && !wallsStandSquare(mesh, face) ? outlineMeetsItselfAt(mesh, face, plan, distance) : null;
+        if (at === null) return null;
+        const said = moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, at);
+        const event = slidePastEvent(mesh, face, plan, distance, env, said);
+        if (event === null) refuseSaid(env, 'too-far', said);
+        if (event === null || event === 'refused') return 'refused';
+        past!.event = event;
+        return 'carve-instead';
+    };
     let valid = false;
     // A face around already crossing itself under the band is the model's, not this slide's.
     const crossedBefore = finelyCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'));
@@ -884,6 +895,8 @@ function slideFace(
     if (!valid) {
         const holed = limit ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
         if (holed !== null) return holed ? 'done' : 'refused';
+        const parted = limit ? null : outlineParts();
+        if (parted) return parted;
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder, or the ring it shrinks by (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
         if (reach === 0) return 'unavailable';
@@ -904,7 +917,7 @@ function slideFace(
         || [...finelyCrossingAround(mesh, corners)].some((id) => !crossedBefore.has(id))
         || [...selfTouchingAround(mesh, corners)].some((id) => !touchedBefore.has(id))) {
         applyPlaneMove(plan, 0);
-        return 'carve-instead';
+        return outlineParts() ?? 'carve-instead';
     }
     reindexPlaneMove(mesh, plan);
     return 'done';

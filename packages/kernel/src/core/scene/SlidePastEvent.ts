@@ -59,8 +59,8 @@ const onClosedSolid = (mesh: HalfEdgeMesh, faceId: string): boolean => findSolid
  *
  * Pushed in, the frustum the face's outline sweeps is the cutter, the
  * holes' air in it, less a shaft under what stands in the face. Pulled out,
- * it is fused on less a shaft up through each hole. A face with something
- * standing in it pulled out, or a shaft with leaning walls, is not built:
+ * it is fused on less a shaft up through each hole, and whole round what
+ * stands in the face. A shaft with leaning walls is not built:
  * the straight prism would leave a wedge of the leaning wall, or an
  * overhang past it, so the push is refused.
  * @internal
@@ -71,7 +71,7 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut || limit?.curvedEdge || face.innerLoops.length === 0 || !flatFaceNormal(mesh, face)) return null;
     const standing = standingLoops(mesh, face);
-    const holesSquare = face.innerLoops.every((_, i) => edgesStandSquare(mesh, face, i));
+    const square = face.innerLoops.map((_, i) => edgesStandSquare(mesh, face, i)), holesSquare = square.every(Boolean);
     if (edgesStandSquare(mesh, face, 'outer') && (distance < 0 || holesSquare)) return null;
     if (distance < 0 && !limit && holesSquare && roundWallsCloseIn(mesh, face)) return null;
     const said = limit && moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t);
@@ -83,8 +83,8 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
     const past = slidePastEvent(mesh, face, plan, distance, env, said ?? { message: '', detail: '' });
     if (past === 'refused') return false;
     // Pulled out, every hole goes on up; pushed in, what stands in the face keeps its ground.
-    const kept = distance > 0 ? face.innerLoops : standing.map((i) => face.innerLoops[i]);
-    if (!past || (distance > 0 && standing.length > 0) || (kept.length > 0 && !holesSquare)) return refused();
+    const kept = face.innerLoops.filter((_, i) => standing.includes(i) === distance < 0);
+    if (!past || !kept.every((loop) => square[face.innerLoops.indexOf(loop)])) return refused();
     const event = { ...past, refuse: () => { refused(); }, solid: (travel: number) => frustumBeside(past.frustum, travel, kept) };
     if (distance < 0) return carvePocketIntoSolid(mesh, face, distance, new Vector3(), env, event);
     const before = mesh.toJSON();
@@ -110,6 +110,13 @@ function roundWallsCloseIn(mesh: HalfEdgeMesh, face: Face): boolean {
     });
 }
 
+/** The inner loops of a face that are holes, not the foot of something standing in it. */
+function holesOf(mesh: HalfEdgeMesh, faceId: string): HalfEdge[] {
+    const face = mesh.faces.get(faceId);
+    const standing = face ? standingLoops(mesh, face) : [];
+    return face?.innerLoops.filter((_, i) => !standing.includes(i)) ?? [];
+}
+
 /** The frustums `travel` on as one solid, less a shaft through each of `loops`, inner loops of the face; `null` where it cannot be built. */
 function frustumBeside(frustum: SlideFrustum, travel: number, loops: readonly HalfEdge[]): HalfEdgeMesh | null {
     const solid = frustumSolid(frustum, travel);
@@ -124,7 +131,7 @@ function frustumBeside(frustum: SlideFrustum, travel: number, loops: readonly Ha
 
 /**
  * The frustums fused whole onto the face `faceId` of `mesh`, less a shaft up
- * through each hole in it, where they end in a ridge or the face has holes:
+ * through each hole in it and whole round what stands in it, where they end in a ridge or the face has inner loops:
  * composed on a solid of flat faces, by the exact Boolean on one with a
  * curved face. `false` where neither builds it, or the face is on no
  * closed solid (an open sheet: the frustums would stand beside it).
@@ -134,6 +141,6 @@ export function fuseFrustum(mesh: HalfEdgeMesh, faceId: string, frustum: SlideFr
     if (!onClosedSolid(mesh, faceId)) return false;
     if (!hasCurvedFace(mesh)) return fuseGrownPrism(mesh, faceId, distance, () => frustumSolid(frustum, distance));
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
-    const solid = drill && frustumBeside(frustum, distance, mesh.faces.get(faceId)?.innerLoops ?? []);
+    const solid = drill && frustumBeside(frustum, distance, holesOf(mesh, faceId));
     return !!solid && drill.fuseSolidExactly(mesh, solid) === null;
 }

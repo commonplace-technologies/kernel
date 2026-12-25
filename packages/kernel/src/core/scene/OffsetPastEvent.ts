@@ -64,8 +64,9 @@ interface Side extends Plane { readonly face: string; readonly off?: number; rea
  * One frustum of the stack: the outline at signed distance `t0`, where its corners are at `t1`, and
  * whether an arm of it has narrowed to a line there (`ridge`: its far outline runs out along the line and back),
  * or a corner of it opened into edges at `t0` (`opened`: near corners coincide).
+ * Where the outline parts in two at `t1`, the frustums of each go on in `parts`, and no layer follows.
  */
-interface Layer { readonly t0: number; readonly t1: number; readonly near: readonly Vector3[]; readonly far: readonly Vector3[]; ridge?: boolean; readonly opened?: boolean }
+interface Layer { readonly t0: number; readonly t1: number; readonly near: readonly Vector3[]; readonly far: readonly Vector3[]; ridge?: boolean; readonly opened?: boolean; parts?: readonly (readonly Layer[])[] }
 
 /**
  * The solid a flat face sweeps on its slide carried on past its first
@@ -161,6 +162,22 @@ export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan
     if (base.slack === 0 && opened.length === 0) return frustum;
     for (let at of base.slack === 0 ? [] : sides) for (; at.next && passed.has(at.face); at = at.next.side) opened.push(...at.next.ends);
     return { ...frustum, passed: opened };
+}
+
+/**
+ * How far `face` slides (`plan`) toward `distance` before its outline runs into itself, a corner of it onto an edge
+ * not at it; `null` where it does not, or some edge of it is not straight.
+ * @internal
+ */
+export function outlineMeetsItselfAt(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number): number | null {
+    const normal = flatFaceNormal(mesh, face)?.normalize(), edges = mesh.getFaceHalfEdges(face, 'outer');
+    const moves = new Map(plan.vertices.map((m) => [m.vertex, m]));
+    if (!normal || edges.some((h) => (h.curve && h.curve.type !== 'line') || !moves.has(h.vertex))) return null;
+    const corners = edges.map((h) => h.vertex.position), dir = Math.sign(distance);
+    const tol = TOLERANCES.facePlanarity * Math.max(1, ...corners.map((p) => p.length()), Math.abs(distance));
+    const ring = corners.map((p, i) => ({ p, rate: moves.get(edges[i].vertex)!.rate }));
+    const first = Math.min(...ring.flatMap((_, i) => touchesAhead(ring, i, dir, { normal, tol })));
+    return first < Math.abs(distance) ? dir * first : null;
 }
 
 /**
@@ -273,12 +290,22 @@ type Wavefront = Pick<SlideFrustum, 'corners' | 'rates' | 'sides' | 'normal' | '
  * With `end`, an outline that shrinks to nothing ends the stack there, and `end.at` says where.
  */
 function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken?: Set<string>, end?: { at?: number }, opened?: Vector3[]): Layer[] | null {
-    let ring: Corner[] = w.corners.map((p, i, all) => ({
-        p: p.clone(), rate: w.rates[i].clone(), side: w.sides[i],
-        hand: Math.sign(p.clone().sub(all[(i - 1 + all.length) % all.length]).dot(w.normal.clone().cross(w.sides[i].n))),
-    }));
+    return followOutline(w, startingOutline(w), 0, travel, { passed, taken, end, opened });
+}
+
+const startingOutline = (w: Pick<Wavefront, 'corners' | 'rates' | 'sides' | 'normal'>): Corner[] => w.corners.map((p, i, all) => ({
+    p: p.clone(), rate: w.rates[i].clone(), side: w.sides[i],
+    hand: Math.sign(p.clone().sub(all[(i - 1 + all.length) % all.length]).dot(w.normal.clone().cross(w.sides[i].n))),
+}));
+
+/** What {@link frustumLayers} notes on the way. */
+interface Noted { readonly passed?: Set<string>; readonly taken?: Set<string>; readonly end?: { at?: number }; readonly opened?: Vector3[] }
+
+/** The frustums from the outline `ring` at signed distance `t` on ({@link frustumLayers}). */
+function followOutline(w: Wavefront, ring: Corner[], t: number, travel: number, noted: Noted): Layer[] | null {
+    const { passed, taken, end, opened } = noted;
     const layers: Layer[] = [];
-    let t = 0, justOpened = false;
+    let justOpened = false;
     const dir = Math.sign(travel);
     // Each turn but the last drops a corner or puts a side on its next plane: a round wall read from
     // triangles is many planes, one beyond the other. Twice over, for the turns that settle in two.
@@ -293,6 +320,7 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
             const rr = dr.lengthSq();
             const s = rr === 0 ? Infinity : -dp.dot(dr) / rr;
             if (!c.fresh && s * dir > -w.tol && dp.clone().addScaledVector(dr, s).length() <= w.tol) first = Math.min(first, Math.abs(s));
+            for (const s of touchesAhead(ring, i, dir, w)) first = Math.min(first, s);
             for (const e of endsAhead(ring, i, t, dir, w)) first = Math.min(first, (e.t - t) * dir);
             const { next } = c.side;
             if (!next || (next.t - t) * dir < -w.tol) continue;
@@ -318,6 +346,20 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
         }
         if (settled.ridge) last.ridge = true;
         ring = settled.ring;
+        const rings = partAll(ring, dir, w);
+        if (!rings) return null;
+        if (rings.length !== 1 && Math.abs(travel - t) > w.tol) {
+            // The face is gone at the end of its last part, or never within `travel`.
+            const ends = rings.map((): { at?: number } => ({}));
+            const parts = rings.map((part, k) => followOutline(w, part, t, travel, { ...noted, end: ends[k] }));
+            if (!parts.every((on) => on !== null) || !outlinesStayApart(parts, travel, w)) return null;
+            last.parts = parts;
+            last.ridge ||= parts.length === 0;
+            const gone = ends.every((e) => e.at !== undefined);
+            if (gone && !end) return null;
+            if (gone) end!.at = dir * Math.max(t * dir, ...ends.map((e) => e.at! * dir));
+            return layers;
+        }
         if (!outlineKeepsItsTurn(w.corners, dropCoincident(ring.map((c) => c.p), w.tol), w.normal, w.tol)) return null;
         if (Math.abs(travel - t) <= w.tol) return layers;
         if (first === Infinity) return null;
@@ -345,6 +387,84 @@ function frustumLayers(w: Wavefront, travel: number, passed?: Set<string>, taken
             opened?.push(e.at);
             events += e.between.length + 1;
             justOpened = true;
+        }
+    }
+    return null;
+}
+
+/** The outlines `ring` parts in at one level, those with less than a triangle left out: itself alone where no corner of it crosses an edge. `null` where one cannot go on. */
+function partAll(ring: Corner[], dir: number, w: Wavefront): Corner[][] | null {
+    const halves = partAt(ring, dir, w);
+    if (!halves) return [ring];
+    const out: Corner[][] = [];
+    for (const half of halves) {
+        const settled = settle(half, w.normal, w.tol);
+        if (settled === 'nothing') continue;
+        // Turned the other way round, it is a hole in what is left: not followed.
+        if (!settled || !turnsAlike(w.corners, settled.ring.map((c) => c.p), w)) return null;
+        const parts = partAll(settled.ring, dir, w);
+        if (!parts) return null;
+        out.push(...parts);
+    }
+    return out;
+}
+
+/** Whether the outlines of `parts`, apart but for the corner they parted at, stay so on the way to `travel`: none grows into another. */
+function outlinesStayApart(parts: readonly (readonly Layer[])[], travel: number, w: Wavefront): boolean {
+    const dir = Math.sign(travel), start = parts[0]?.[0]?.t0 ?? travel;
+    const ends = (on: readonly Layer[]): number[] => on.flatMap((l) => [l.t1, ...(l.parts ?? []).flatMap(ends)]);
+    const levels = [...new Set(parts.flatMap(ends))].filter((t) => (t - start) * dir > w.tol);
+    const [u, v] = planeFrame(w.normal);
+    return levels.every((t) => {
+        const at = parts.map((on) => outlinesAt(on, t, dir, w.tol).map((ring) => ring.map((p): P => [p.dot(u), p.dot(v)])));
+        return at.every((a, k) => at.slice(k + 1).every((b) => a.every((r) => b.every((q) =>
+            !r.some((p, i) => q.some((c, m) => segmentsMeet(p, r[(i + 1) % r.length], c, q[(m + 1) % q.length])))))));
+    });
+}
+
+/** How a corner of the outline stands to an edge j not at it: how far off its line, and how fast that grows on the way. */
+function offEdge(ring: readonly Pick<Corner, 'p' | 'rate'>[], i: number, j: number, dir: number, normal: Vector3): { off: number; rate: number } | null {
+    const n = ring.length, from = ring[(j - 1 + n) % n];
+    const along = ring[j].p.clone().sub(from.p);
+    if (i === j || i === (j - 1 + n) % n || along.lengthSq() === 0) return null;
+    const left = normal.clone().cross(along.normalize());
+    return { off: left.dot(ring[i].p.clone().sub(ring[j].p)), rate: left.dot(ring[i].rate.clone().sub(ring[j].rate)) * dir };
+}
+
+/** How much further on corner `i` of the outline comes to lie on an edge not at it, for each such edge. */
+function touchesAhead(ring: readonly Pick<Corner, 'p' | 'rate'>[], i: number, dir: number, w: Pick<Wavefront, 'normal' | 'tol'>): number[] {
+    const n = ring.length, out: number[] = [];
+    for (let j = 0; j < n; j++) {
+        const o = offEdge(ring, i, j, dir, w.normal);
+        if (!o || Math.abs(o.off) <= w.tol || o.off * o.rate >= 0) continue;
+        const s = -o.off / o.rate;
+        const [p, a, b] = [ring[i], ring[(j - 1 + n) % n], ring[j]].map((c) => c.p.clone().addScaledVector(c.rate, dir * s));
+        if (onSegment(p, a, b, w.tol)) out.push(s);
+    }
+    return out;
+}
+
+function onSegment(p: Vector3, a: Vector3, b: Vector3, tol: number): boolean {
+    const ab = b.clone().sub(a), long = ab.length();
+    const s = long > 0 ? p.clone().sub(a).dot(ab) / (long * long) : 0;
+    return p.distanceTo(a.clone().addScaledVector(ab, Math.min(1, Math.max(0, s)))) <= tol;
+}
+
+/** The two outlines the outline parts in where a corner of it has come to lie on an edge not at it and would cross it (a split event); `null` where none has. */
+function partAt(ring: readonly Corner[], dir: number, w: Wavefront): [Corner[], Corner[]] | null {
+    const n = ring.length;
+    for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+            const o = offEdge(ring, i, j, dir, w.normal), from = ring[(j - 1 + n) % n];
+            if (!o || Math.abs(o.off) > w.tol || Math.abs(o.rate) <= TOLERANCES.planeResolveMinDet || !onSegment(ring[i].p, from.p, ring[j].p, w.tol)) continue;
+            const run = (a: number, b: number): Corner[] => Array.from({ length: (b - a + n) % n + 1 }, (_, k) => ring[(a + k) % n]);
+            // Edge j ends at corner i on one side and starts there on the other. Where two sides run back along one another, `settle` takes them.
+            const turn = (c: Corner, next: Corner): Corner => ({ ...c, p: ring[i].p.clone(), rate: cornerRate(c.side, next.side, w.normal) ?? c.rate });
+            const after = ring[(i + 1) % n];
+            return [
+                [...((j - 1 - i + n) % n === 0 ? [] : run((i + 1) % n, (j - 1 + n) % n)), turn(ring[j], after)],
+                [...run(j, (i - 1 + n) % n), turn(ring[i], ring[j])],
+            ];
         }
     }
     return null;
@@ -472,29 +592,34 @@ function dropCoincident(ps: readonly Vector3[], tol: number): Vector3[] {
     return ps.filter((p, i) => p.distanceTo(ps[(i - 1 + ps.length) % ps.length]) > tol);
 }
 
-/** The outline at signed distance `t`. */
-function outlineAt(f: SlideFrustum, t: number): Vector3[] {
-    const layer = f.layers.find((l) => (t - l.t0) * Math.sign(f.reach) <= Math.abs(l.t1 - l.t0) + f.tol) ?? f.layers[f.layers.length - 1];
+/** The outlines at signed distance `t`: more than one where the outline has parted. */
+function outlinesAt(layers: readonly Layer[], t: number, dir: number, tol: number): Vector3[][] {
+    const layer = layers.find((l) => (t - l.t0) * dir <= Math.abs(l.t1 - l.t0) + tol);
+    const last = layers[layers.length - 1];
+    if (!layer) return last.parts ? last.parts.flatMap((on) => (on.length > 0 ? outlinesAt(on, t, dir, tol) : [])) : last.ridge ? [] : [last.far.map((p) => p.clone())];
     const span = layer.t1 - layer.t0;
     const s = span === 0 ? 0 : (t - layer.t0) / span;
-    return layer.near.map((p, i) => p.clone().lerp(layer.far[i], s));
+    return [layer.near.map((p, i) => p.clone().lerp(layer.far[i], s))];
 }
 
 /** Whether `p` is inside the frustums or on their boundary, to their tolerance and `slack` more. */
 function insideFrustum(f: SlideFrustum, p: Vector3, slack = 0): boolean {
     const t = p.clone().sub(f.corners[0]).dot(f.normal);
     if ((t * Math.sign(f.reach)) < -f.tol - slack || Math.abs(t) > Math.abs(f.reach) + f.tol + slack) return false;
-    const ring = outlineAt(f, Math.sign(f.reach) * Math.min(Math.abs(f.reach), Math.max(0, t * Math.sign(f.reach))));
+    const dir = Math.sign(f.reach);
+    const rings = outlinesAt(f.layers, dir * Math.min(Math.abs(f.reach), Math.max(0, t * dir)), dir, f.tol);
     const [u, w] = planeFrame(f.normal);
     const q = [p.dot(u), p.dot(w)] as const;
-    const pts = ring.map((r) => [r.dot(u), r.dot(w)] as const);
-    let inside = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        const [a, b] = [pts[i], pts[j]];
-        if (distanceToSegment(q, a, b) <= f.tol + slack) return true;
-        if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
-    }
-    return inside;
+    return rings.some((ring) => {
+        const pts = ring.map((r) => [r.dot(u), r.dot(w)] as const);
+        let inside = false;
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+            const [a, b] = [pts[i], pts[j]];
+            if (distanceToSegment(q, a, b) <= f.tol + slack) return true;
+            if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+        }
+        return inside;
+    });
 }
 
 /**
@@ -557,7 +682,7 @@ function surfaceArea(mesh: HalfEdgeMesh): number {
 export function frustumSolid(f: SlideFrustum, travel: number): HalfEdgeMesh | null {
     const layers = f.toLine ? f.layers : frustumLayers(f, travel);
     if (!layers) return null;
-    if (layers.some((l) => l.ridge || l.opened)) return ridgedSolid(f, layers);
+    if (layers.some(outlineChanges)) return ridgedSolid(f, layers);
     const mesh = new Mesh();
     try {
         addPolygonPrismShell(mesh, f.corners, layers[0].t1);
@@ -589,7 +714,10 @@ export function growFrustum(mesh: HalfEdgeMesh, face: Face, f: SlideFrustum): bo
  * {@link growFrustum} does not build: {@link frustumSolid} is fused on instead.
  * @internal
  */
-export const frustumHasRidge = (f: SlideFrustum): boolean => f.layers.some((l) => l.ridge || l.opened);
+export const frustumHasRidge = (f: SlideFrustum): boolean => f.layers.some(outlineChanges);
+
+/** Whether a layer is more than edges going away one by one, which an extrude and its contracted edges build. */
+const outlineChanges = (l: Layer): boolean => !!(l.ridge || l.opened || l.parts);
 
 /**
  * The stack built from its outlines: each side of each layer a flat polygon,
@@ -602,8 +730,6 @@ function ridgedSolid(f: SlideFrustum, layers: readonly Layer[]): HalfEdgeMesh | 
         const k = points.findIndex((q) => q.distanceTo(p) <= f.tol);
         return k >= 0 ? k : points.push(p) - 1;
     };
-    // The corners at each level: layer `l` goes from levels[l] to levels[l + 1].
-    const levels = [layers[0].near, ...layers.map((l, k) => [...l.far, ...(layers[k + 1]?.near ?? [])])].map((ps) => [...new Set(ps.map(index))]);
     const tris: number[] = [];
     const between = (a: number, b: number, level: readonly number[]): number[] => {
         const ab = points[b].clone().sub(points[a]);
@@ -626,19 +752,27 @@ function ridgedSolid(f: SlideFrustum, layers: readonly Layer[]): HalfEdgeMesh | 
     };
     const dir = Math.sign(f.reach);
     if (!fill(layers[0].near.map(index), f.normal.clone().multiplyScalar(-dir))) return null;
-    for (const [l, layer] of layers.entries()) {
-        const n = layer.near.length;
-        for (let i = 0; i < n; i++) {
-            const j = (i - 1 + n) % n;
-            const [a, b, c, d] = [layer.near[j], layer.near[i], layer.far[i], layer.far[j]].map(index);
-            // The outline turns left seen from in front, so a side faces right of its edge.
-            const edge = a !== b ? points[b].clone().sub(points[a]) : points[c].clone().sub(points[d]);
-            const up = points[c].clone().add(points[d]).sub(points[a]).sub(points[b]).multiplyScalar(dir);
-            if (!fill([a, ...between(a, b, levels[l]), b, c, ...between(c, d, levels[l + 1]), d], edge.cross(up).normalize())) return null;
+    // The sides of a stack and what closes it; `below`: the corners at its first level that are not its own.
+    const stack = (on: readonly Layer[], below: readonly Vector3[]): boolean => {
+        const last = on[on.length - 1], parts = last.parts ?? [];
+        const starts = parts.flatMap((part) => part[0]?.near ?? []);
+        // The corners at each level: layer `l` goes from levels[l] to levels[l + 1].
+        const levels = [[...below, ...on[0].near], ...on.map((l, k) => [...l.far, ...(on[k + 1]?.near ?? starts)])].map((ps) => [...new Set(ps.map(index))]);
+        for (const [l, layer] of on.entries()) {
+            const n = layer.near.length;
+            for (let i = 0; i < n; i++) {
+                const j = (i - 1 + n) % n;
+                const [a, b, c, d] = [layer.near[j], layer.near[i], layer.far[i], layer.far[j]].map(index);
+                // The outline turns left seen from in front, so a side faces right of its edge.
+                const edge = a !== b ? points[b].clone().sub(points[a]) : points[c].clone().sub(points[d]);
+                const up = points[c].clone().add(points[d]).sub(points[a]).sub(points[b]).multiplyScalar(dir);
+                if (!fill([a, ...between(a, b, levels[l]), b, c, ...between(c, d, levels[l + 1]), d], edge.cross(up).normalize())) return false;
+            }
         }
-    }
-    const last = settledRing(layers[layers.length - 1].far, f.tol);
-    if (!fill(last.map(index), f.normal.clone().multiplyScalar(dir))) return null;
+        if (parts.some((part) => part.length > 0)) return parts.every((part) => part.length === 0 || stack(part, [...last.far, ...starts]));
+        return fill(settledRing(last.far, f.tol).map(index), f.normal.clone().multiplyScalar(dir));
+    };
+    if (!stack(layers, [])) return null;
     try {
         const mesh = meshGLToHalfEdge({ numProp: 3, vertProperties: new Float64Array(points.flatMap((p) => p.toArray())), triVerts: new Uint32Array(tris) }, { mergeCoplanar: true });
         return validateMesh(mesh, '+1', { expectClosed: true }).length === 0 ? mesh : null;
@@ -708,6 +842,12 @@ function planeFrame(n: Vector3): [Vector3, Vector3] {
 }
 
 type P = readonly [number, number];
+
+/** Whether two outlines turn the same way. */
+function turnsAlike(a: readonly Vector3[], b: readonly Vector3[], w: Wavefront): boolean {
+    const turn = (ps: readonly Vector3[]) => ps.reduce((s, p, i) => s + p.clone().sub(ps[0]).cross(ps[(i + 1) % ps.length].clone().sub(ps[0])).dot(w.normal), 0);
+    return turn(a) * turn(b) > 0;
+}
 
 /** Whether `far`, seen along `n`, is a simple polygon turning the same way as `near`. */
 function outlineKeepsItsTurn(near: readonly Vector3[], far: readonly Vector3[], n: Vector3, tol: number): boolean {

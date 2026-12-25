@@ -25,7 +25,7 @@ import { flatFaceNormal } from './FaceRegion';
 import { grownWallOnCurvedFace } from './GrownWallOnCurvedFace';
 import { densifiedLoop } from './FaceRegionLoop';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
-import { extrudedWallPrism, flatFacePrism, innerLoopShaft, type CarverOrLoading, type ExactCarver } from './ExactCarve';
+import { extrudedWallPrism, flatFacePrism, innerLoopShaft, standingLoops, type CarverOrLoading, type ExactCarver } from './ExactCarve';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
@@ -113,7 +113,9 @@ export function fuseGrownPrism(mesh: HalfEdgeMesh, faceId: string, distance: num
         if (!prismOf) addPolygonPrismShell(prism, corners, distance);
         // A hole in the face goes on up through the prism: its shaft, from `distance` behind the
         // face to twice it in front (no cap shared with the prism), wound as the outline is.
-        const shafts = face.innerLoops.map((start) => {
+        // What stands in the face is joined whole to a solid of its own shape: a shaft would leave a gap over a low one.
+        const standing = prismOf ? standingLoops(mesh, face) : [];
+        const shafts = face.innerLoops.filter((_, i) => !standing.includes(i)).map((start) => {
             const shaft = new HalfEdgeMesh();
             const ring = loopVertices(start).map((p) => p.clone().addScaledVector(normal, -distance)).reverse();
             addPolygonPrismShell(shaft, ring, 3 * distance);
