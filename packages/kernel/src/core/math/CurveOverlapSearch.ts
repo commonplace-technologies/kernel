@@ -285,6 +285,38 @@ function partsAround(A: CurvePoints, B: CurvePoints, s: number, step: number, sp
     return true;
 }
 
+/** Bisections placing where the curves part on each side of a dip ({@link oneDip}). */
+const DIP_BISECTIONS = 32;
+
+/**
+ * Whether the curves' gap about `A`'s parameter `s` is one dip, as a touch
+ * makes it: on each side they part (more than `tol`) within
+ * {@link PART_DOUBLINGS} doublings of `step`, and halfway out to where they
+ * part the gap has risen to a sixteenth of `tol` (a quarter, where it rises
+ * as the square of the distance from the touch). A stretch the curves share
+ * stays together most of the way out and is no dip. A touch between curves
+ * bending nearly alike, one lying in the other's surface, stays within
+ * `tol` far past {@link touchReach} (a plane section of a cylinder face
+ * touching the face's rim circle, together over 0.016 at a tolerance of
+ * 4e-6: fuzz hunt fb9ff3ce53, seed-92 rerun).
+ */
+function oneDip(A: CurvePoints, B: CurvePoints, s: number, step: number, tol: number): boolean {
+    const gap = (t: number): number => projectOnto(B, A.at(t)).dist;
+    for (const dir of [-1, 1]) {
+        let out = -1;
+        for (let k = 0, h = step; k < PART_DOUBLINGS; k++, h *= 2) {
+            const t = s + dir * h;
+            if (t < 0 || t > 1) return false;
+            if (gap(t) > tol) { out = h; break; }
+        }
+        if (out < 0) return false;
+        let lo = out / 2, hi = out;
+        for (let k = 0; k < DIP_BISECTIONS; k++) { const m = (lo + hi) / 2; if (gap(s + dir * m) > tol) hi = m; else lo = m; }
+        if (!(gap(s + dir * hi / 2) >= tol / 16)) return false;
+    }
+    return true;
+}
+
 /**
  * A root of a run tangent, and each next one apart from the last along
  * both curves: neither curve stands still between them. A curve two
@@ -354,7 +386,9 @@ export function mergeContactRuns(
         for (let k = i; k <= j; k++) if (roots[k].gap < mid.gap) mid = roots[k];
         const touch = (j - i >= 2 && span <= CONTACT_RUN_TOLS * tol)
             || (j - i >= 1 && curves !== undefined && span <= curves.reach && apartAlong(atA, atB, roots.slice(i, j + 1), tol)
-                && partsAround(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION), Math.max(span, tol), curves.reach, tol));
+                && partsAround(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION), Math.max(span, tol), curves.reach, tol))
+            || (j - i >= 1 && curves !== undefined && span > curves.reach && apartAlong(atA, atB, roots.slice(i, j + 1), tol)
+                && oneDip(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION) / 2, tol));
         if (touch) out.push({ ...mid, tangent: true });
         else for (let k = i; k <= j; k++) out.push(roots[k]);
         i = j + 1;
