@@ -117,7 +117,7 @@ import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from '.
 import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
 import { failsOnlyOverCap } from './ImprintOverCap';
 import { adoptCoincidentOn } from './ImprintOnPairs';
-import { contractCrossedSeams, contractSeamStubs, snapTolerantCorners, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
+import { contractCrossedSeams, contractSeamStubs, snapTolerantCorners, dropPairedCopies, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { snapCornersBothWays } from './CornerOnFace';
@@ -705,8 +705,9 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         partners.push({ ...p, curve: p.a.curve });
         [lonelyA, lonelyB] = [lonelyA.filter((x) => x !== p.a), lonelyB.filter((x) => x !== p.b)];
     }
-    // Wires on one operand only, at a point the solids touch: not a cut (`dropTouchWires`).
-    if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
+    // Wires on one operand only, at a point the solids touch: not a cut (`dropTouchWires`); or copies of a paired cut (`dropPairedCopies`).
+    if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol)
+        + dropPairedCopies(a, lonelyA, b, partners.map((p) => p.b), tol) + dropPairedCopies(b, lonelyB, a, partners.map((p) => p.a), tol) > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
     const edgeTouches = edgeLineContacts(a, lonelyA, b, lonelyB, tol); // Edges of one solid the other only touches along (`edgeLineContacts`).
     if (edgeTouches.length === 0 && (lonelyA.length > 0 || lonelyB.length > 0)) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;
