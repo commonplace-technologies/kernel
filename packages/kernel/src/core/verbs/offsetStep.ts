@@ -372,12 +372,13 @@ function movesWords(n: OffsetNotice): OffsetNotice {
 }
 
 /** Push `face` by `distance`, slanted by `shear`. */
-function pushOne(mesh: HalfEdgeMesh, sign: '+1' | '-1', env: OffsetStepEnv, face: Face, distance: number, shear: Vector3): OffsetStepOutcome {
+function pushOne(mesh: HalfEdgeMesh, sign: '+1' | '-1', env: OffsetStepEnv, face: Face, distance: number, shear: Vector3, sides?: OffsetParams['sides']): OffsetStepOutcome {
     const faceId = face.id;
     const step = faceOffsetStep(mesh, {
         faceId,
         distance,
         shear,
+        sides,
         // Marked as a restore point (as the tool's is), so the step's
         // restores to it write back only what changed.
         startState: snapshotForRestore(mesh),
@@ -400,7 +401,7 @@ function dispatch(
     switch (checked.mode) {
         case 'push': {
             const { face, shear } = checked;
-            return pushOne(mesh, sign, env, face, need(params.distance, 'distance', checked.mode), shear);
+            return pushOne(mesh, sign, env, face, need(params.distance, 'distance', checked.mode), shear, params.sides);
         }
         case 'inset': {
             const distance = need(params.distance, 'distance', checked.mode);

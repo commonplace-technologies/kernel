@@ -350,14 +350,20 @@ export type TransformValue = TransformValueImpl;
  * planar chain of lines and arcs; `group` and `ladder` move loose edges or
  * vertices by a `vector`. The result is exact or refused with a coded error.
  *
+ * Where a face beside a pushed one leans, the push can go two ways, and the
+ * option `sides` picks one: `'follow'` keeps that face in its plane, and
+ * `'straight'` sweeps the pushed face straight along the push.
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
  */
-export const offset = namedVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>>('offset', (ctx, params, run) => {
+export const offset = publicVerb<OffsetParams, OffsetValue, RefusalCode<'offset'>, {
+    /** `push` only, beside a face that leans: `'follow'`, that face holds its plane; `'straight'`, the push goes straight. Left out, a whole face's sides follow and a part's go straight. */ readonly sides?: 'straight' | 'follow';
+}>('offset', (ctx, params, run) => {
     const parsed = offsetParams.safeParse(params);
     return parsed.success ? offsetVerb(ctx, parsed.data, run) : invalidOperands(parsed.error.issues);
-});
+}, [{ keys: ['sides'] }]);
 
 /**
  * Make a developable face. With `rail`, the face one rail and its ruling

@@ -23,7 +23,7 @@ import { say, sentences } from '../messages/say';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
-import { edgesStandSquare } from './OffsetFaceWalls';
+import { edgesStandSquare, facesAlike, facesStandSquare } from './OffsetFaceWalls';
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
 import { type OffsetNoticeEnv, type OffsetSaid, refuse, refuseSaid } from './OffsetStepEnv';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
@@ -35,7 +35,7 @@ import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
  * slide has no frustum.
  * @internal
  */
-export function slidePastEvent(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan, distance: number, env: OffsetNoticeEnv, said: OffsetSaid): PastEvent | 'refused' | null {
+export function slidePastEvent(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, env: OffsetNoticeEnv, said: OffsetSaid): PastEvent | 'refused' | null {
     // Looked for a hair past the push, so a push of the line's own distance, rounded, still finds it.
     const met = slideFrustum(mesh, face, plan, distance * (1 + 2 * APPROXIMATION_REL), true);
     // On an open sheet there is no solid for the sides to close.
@@ -70,7 +70,6 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
     // No limit: the slide was tried and is no valid solid, its outline run into a hole on the way.
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut || limit?.curvedEdge || face.innerLoops.length === 0 || !flatFaceNormal(mesh, face)) return null;
-    const standing = standingLoops(mesh, face);
     const square = face.innerLoops.map((_, i) => edgesStandSquare(mesh, face, i)), holesSquare = square.every(Boolean);
     if (edgesStandSquare(mesh, face, 'outer') && (distance < 0 || holesSquare)) return null;
     if (distance < 0 && !limit && holesSquare && roundWallsCloseIn(mesh, face)) return null;
@@ -80,7 +79,12 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
         else refuse(env, 'reaches-far-wall', sentences(say('reaches-far-wall')), /* internal */ '(the face\'s outline runs into a hole in it)');
         return false;
     };
-    const past = slidePastEvent(mesh, face, plan, distance, env, said ?? { message: '', detail: '' });
+    return moveByFrustum(mesh, face, plan, distance, env, said ?? { message: '', detail: '' }, square, refused);
+}
+
+/** `face` carved or grown by the frustums of its slide (`plan`), round its inner loops, those `square` with walls along the push. */
+function moveByFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, env: OffsetNoticeEnv, said: OffsetSaid, square: readonly boolean[], refused: () => false): boolean {
+    const standing = standingLoops(mesh, face), past = slidePastEvent(mesh, face, plan, distance, env, said);
     if (past === 'refused') return false;
     // Pulled out, every hole goes on up; pushed in, what stands in the face keeps its ground.
     const kept = face.innerLoops.filter((_, i) => standing.includes(i) === distance < 0);
@@ -91,6 +95,28 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
     if (fuseFrustum(mesh, face.id, event.frustum, distance) && frustumCarveKeepsGoneFacesGone(event.frustum, mesh)) return true;
     mesh.fromJSON(before);
     return refused();
+}
+
+/**
+ * The push of a part of a flat face by `distance`, the faces that lean beside it holding their planes as they do beside a
+ * whole face, and the part cut straight along the push where the flat face goes on past it: whether it was carved or
+ * grown, a refusal said with the mesh untouched, or `null` where it is no such part, or nothing leans beside it (the
+ * straight push is then the same solid).
+ * @internal
+ */
+export function pushPartFollowing(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): boolean | null {
+    const n = flatFaceNormal(mesh, face)?.normalize();
+    if (!n) return null;
+    const beside = mesh.getFaceHalfEdges(face, 'outer').map((h) => h.twin?.face).filter((f): f is Face => !!f);
+    const goesOn = beside.map((f) => facesAlike(mesh, f, n));
+    if (!goesOn.includes(true)) return null;
+    if (beside.every((f, i) => goesOn[i] || facesStandSquare(mesh, [f], n))) return null;
+    // Round a face drawn in the part, the part is cut straight too.
+    const square = face.innerLoops.map((_, i) => mesh.getFaceHalfEdges(face, i).every((h) => !!h.twin?.face && (facesAlike(mesh, h.twin.face, n) || facesStandSquare(mesh, [h.twin.face], n))));
+    return moveByFrustum(mesh, face, null, distance, env, { message: '', detail: '' }, square, () => {
+        refuse(env, 'cannot-build', sentences(say('cannot-build#sides-follow')), /* internal */ '(no frustum of the part, or it is no answer)');
+        return false;
+    });
 }
 
 /**

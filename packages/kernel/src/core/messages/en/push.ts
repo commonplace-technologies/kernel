@@ -30,6 +30,7 @@ export const PUSH_EN = {
     // The push could not be built.
     'cannot-build#sweep': { message: 'The offset volume could not be built.', detail: 'Try a different distance.' },
     'cannot-build#composer': { message: 'The offset could not be cut into the solid.', detail: 'Try again, or use a different distance.' },
+    'cannot-build#sides-follow': { message: 'The sides of that push cannot follow the faces beside it.', detail: 'Push straight instead, or try a different distance.' },
     'removes-solid': {
         message: 'That push is too small to make cleanly: it would bend a flat face beside this one out of its plane.',
         detail: 'Try a larger distance.',

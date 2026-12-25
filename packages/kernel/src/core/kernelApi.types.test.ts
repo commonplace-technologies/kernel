@@ -36,7 +36,7 @@ import type { SkinParams } from './verbs/skinVerb';
 
 describe('kernel API operand types', () => {
     it('OffsetParams is the offset schema\'s input', () => {
-        expectTypeOf<Mutable<Pub.OffsetParams>>().toEqualTypeOf<z.input<typeof offsetParams>>();
+        expectTypeOf<Mutable<Pub.OffsetParams>>().toEqualTypeOf<Omit<z.input<typeof offsetParams>, 'sides'>>();
     });
 
     it('each verb\'s public operands are its schema\'s, read-only', () => {
