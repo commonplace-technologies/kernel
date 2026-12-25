@@ -252,11 +252,12 @@ export function isSolidCorner(mesh: HalfEdgeMesh, v: Vertex): boolean {
 }
 
 /**
- * Called once the fill is done: two vertices made one are parted again
- * unless it `filled`; loose lines stay together.
+ * Called once the fill is done. `filled`: every line stays where it was
+ * gathered. `open`, not filled: two vertices made one are parted again,
+ * loose lines stay together. `undo`: every line goes back.
  * @internal
  */
-export type Settle = (filled: boolean) => void;
+export type Settle = (how: 'filled' | 'open' | 'undo') => void;
 
 /**
  * Gather the loose lines of a plane at each point two vertices stand at
@@ -292,14 +293,14 @@ export function gatherLines(mesh: HalfEdgeMesh, ctx: Adoption, loop: readonly Ha
         const joins = ranked[1].held === 1;
         for (const { v: from, held: runs } of ranked.slice(1)) {
             const one = moveLines(mesh, from, to, runs ? null : inPlane, bound);
-            if (one) settle.push((filled) => one(filled || !joins));
+            if (one) settle.push((how) => one(how === 'filled' || (how === 'open' && !joins)));
         }
     }
-    return settle.length > 0 ? (filled) => { for (const one of settle.reverse()) one(filled); } : null;
+    return settle.length > 0 ? (how) => { for (const one of settle.reverse()) one(how); } : null;
 }
 
 /** Move the loose lines `inPlane` at `from` to `to`, a vertex at the same point; `null` moves every edge, the two made one. */
-function moveLines(mesh: HalfEdgeMesh, from: Vertex, to: Vertex, inPlane: ((p: Vertex) => boolean) | null, bound: number): Settle | null {
+function moveLines(mesh: HalfEdgeMesh, from: Vertex, to: Vertex, inPlane: ((p: Vertex) => boolean) | null, bound: number): ((keep: boolean) => void) | null {
     const fans = collectVertexFans(from, bound, 'moveLines');
     const there = collectVertexFans(to, bound, 'moveLines');
     const has = new Set(there.flat().map((x) => x.vertex));

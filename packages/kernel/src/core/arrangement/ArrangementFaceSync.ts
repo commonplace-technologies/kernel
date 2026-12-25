@@ -205,11 +205,10 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // adopts that plane as a sketch plane.
     const planeRouted = tryWirePlaneDraw(mesh, v1, v2);
     if (planeRouted !== null) {
-        // A line another edge meets at each end, which the plane's sync left
+        // A piece another edge meets at each end, which the plane's sync left
         // open on both sides: another plane may hold a loop it closes.
-        if (planeRouted.every((h) => !h.face && !h.twin?.face && h.rotationNext !== h && h.twin?.rotationNext !== h.twin)) {
-            fillDrawnLoops(mesh, planeRouted);
-        }
+        const open = planeRouted.filter((h) => !h.face && !h.twin?.face && h.rotationNext !== h && h.twin?.rotationNext !== h.twin);
+        if (open.length > 0) fillDrawnLoops(mesh, open);
         return planeRouted;
     }
     // Last, the plane with no face where one would need a half that a

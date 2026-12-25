@@ -292,12 +292,12 @@ interface Held { frames: PlaneFrame[]; slits: PlaneFrame[]; corners: { frame: Pl
  * loop is read as if they were one, and its loose lines there gathered on
  * one of them ({@link gatherLines}); `settle` ends that when the fill is done.
  */
-function adoptForFill(mesh: HalfEdgeMesh, free: HalfEdge, frame: PlaneFrame, settle: Settle[]): Adoption | null {
+function adoptForFill(mesh: HalfEdgeMesh, free: HalfEdge, frame: PlaneFrame, settle: Settle[] | null): Adoption | null {
     const adopt = (split: SplitPoints) => adoptSketchPlane(
         mesh, [free.vertex.position, free.twin!.vertex.position], frame, true, true, true, [], split);
     const split = { read: false, found: false };
     const ctx = adopt(split);
-    if (!split.found) return ctx;
+    if (!split.found || !settle) return ctx;
     const asOne = adopt({ read: true, found: false });
     const rec = asOne && cellBeside(asOne, free);
     if (!asOne || !rec || asOne.cellFace.get(rec.cell.id)) return ctx;
@@ -337,15 +337,24 @@ function cellBeside(ctx: Adoption, free: HalfEdge) {
 /** {@link fillLoopInPlane} about one normal. A frame a sheet at a corner refuses goes in `held`; `null` parts sheets passing through. `parted`: the sheets at the loop's corners have corners of their own. */
 function fillLoopInFrame(mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: Held | null, parted = false): Face | null {
     const settle: Settle[] = [];
-    const face = fillCellBeside(mesh, he, frame, curved, wires, held, parted, settle);
-    for (const one of settle) one(face !== null);
+    let face = fillCellBeside(mesh, he, frame, curved, wires, held, parted, settle);
+    for (const one of settle.reverse()) one(face ? 'filled' : 'undo');
+    if (face || settle.length === 0) return face;
+    // (Refused with the lines gathered or a ring turned: as they stand, the
+    // loop may close. If not, the lines stay gathered for the next one.)
+    face = fillCellBeside(mesh, he, frame, curved, wires, held, parted, null);
+    if (!face) {
+        const again: Settle[] = [];
+        adoptForFill(mesh, he.face ? he.twin! : he, frame, again);
+        for (const one of again) one('open');
+    }
     return face;
 }
 
-/** {@link fillLoopInFrame}; the lines it gathered at a corner are settled by the caller (`settle`). */
+/** {@link fillLoopInFrame}; the lines it gathered at a corner and the rings it turned are settled by the caller (`settle`; `null`: it does neither). */
 function fillCellBeside(
     mesh: HalfEdgeMesh, he: HalfEdge, frame: PlaneFrame, curved: boolean, wires: boolean, held: Held | null, parted: boolean,
-    settle: Settle[],
+    settle: Settle[] | null,
 ): Face | null {
     const free = !he.face ? he : !he.twin!.face ? he.twin! : null;
     if (!free) return null;
@@ -420,13 +429,19 @@ function fillCellBeside(
     // goes in. A loop beside a face winds against that face.)
     const inFace = new Set(slits);
     if (loop.every((h) => !h.twin!.face)) {
-        const walk = walkCandidateLoop(mesh, free);
-        const onLoop = new Set(loop), onWalk = new Set(walk);
-        if (!walk || !loop.every((h) => onWalk.has(h)) || !walk.every((h) => onLoop.has(h) || inFace.has(h))) {
+        const onLoop = new Set(loop);
+        const walks = (): boolean => {
+            const walk = walkCandidateLoop(mesh, free);
+            const onWalk = new Set(walk);
+            return !!walk && loop.every((h) => onWalk.has(h)) && walk.every((h) => onLoop.has(h) || inFace.has(h));
+        };
+        // (Beside a face of the plane at a corner it winds with that face.)
+        if (settle && !walks() && loop.some((h) => faceOfPlaneAt(mesh, h.vertex, ctx))) turnLooseRings(mesh, loop, inFace, settle);
+        if (!walks()) {
             held?.corners.push({ frame, loop, planeTol: ctx.planeTol });
             return null;
         }
-    } else turnLooseRings(mesh, loop, inFace);
+    } else if (settle) turnLooseRings(mesh, loop, inFace, settle);
     // (A rulable quad is ruled, as the sync and face detection make it.)
     const quad = loop.length === 4 && mesh.canBeRuledQuad(loopFrom(loop, free));
     const face: Face = newFace({
@@ -549,9 +564,10 @@ function punchJoined(mesh: HalfEdgeMesh, host: Face, loop: readonly HalfEdge[]):
  * and the ring runs the other way about the plane than the loop does: a
  * line off the new face there would read as lying in it. `inFace` holds
  * the lines that do lie in it. (Such a ring has no side of its own; the
- * loop winds against the face beside it.)
+ * loop winds against the face beside it.) Refused, `settle`
+ * turns them back.
  */
-function turnLooseRings(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], inFace: ReadonlySet<HalfEdge>): void {
+function turnLooseRings(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], inFace: ReadonlySet<HalfEdge>, settle: Settle[]): void {
     const bound = mesh.loopWalkBound();
     loop.forEach((h, i) => {
         const ring = collectVertexRing(h.vertex, bound, 'fillLoopInPlane', h.twin!);
@@ -559,8 +575,15 @@ function turnLooseRings(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], inFace: R
         const next = ring.indexOf(loop[(i + 1) % loop.length]);
         if (next < 0 || ring.slice(1, next).every((r) => inFace.has(r))) return;
         if (!ring.slice(next + 1).every((r) => inFace.has(r))) return;
-        writeFanOrder(ring, new Set(ring.filter(isDetachedWire)));
+        const wires = new Set(ring.filter(isDetachedWire));
+        writeFanOrder(ring, wires);
+        settle.push((how) => { if (how !== 'filled') writeFanOrder([...ring].reverse(), wires); });
     });
+}
+
+/** Whether a face of the plane `ctx` read stands at `v`. */
+function faceOfPlaneAt(mesh: HalfEdgeMesh, v: Vertex, ctx: Adoption): boolean {
+    return collectVertexFans(v, mesh.loopWalkBound(), 'faceOfPlaneAt').some((fan) => fan.some((h) => h.face !== null && ctx.planeFaceIds.has(h.face.id)));
 }
 
 /** `loop` (a face loop in order) rotated to start at `first`. */

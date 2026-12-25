@@ -350,6 +350,61 @@ const FINDS: ({ name: string } & Drawing)[] = [
             { op: 'arc', start: [3, 3, 1], through: [4, 4, 1], end: [5, 3, 1] },
         ],
     },
+    {
+        name: "a square beside a triangle whose lines run the other way at a corner",
+        faces: 7,
+        steps: [
+            { op: 'lines', points: [[4, 0, 1], [8, 0, 1], [8, 4, 5], [4, 4, 5], [4, 0, 1]] },
+            { op: 'lines', points: [[3, -1, 1], [6, 2, 1], [6, 2, 2], [3, -1, 2], [3, -1, 1]] },
+            { op: 'lines', points: [[5, -1, 1], [5, 3, 1], [3, 3, 1], [3, -1, 1]] },
+            { op: 'lines', points: [[4, 3, 1], [6, 0, 1], [3, 3, 1]] },
+            { op: 'lines', points: [[1, 3, 1], [4, 3, 1], [4, 6, 1], [1, 6, 1], [1, 3, 1]] },
+        ],
+    },
+    {
+        name: "a line that closes a loop with one piece and ends open with the next",
+        faces: 5,
+        steps: [
+            { op: 'lines', points: [[3, 4, 0], [3, 5, 2]] },
+            { op: 'lines', points: [[3, 4, 0], [4, 4, 0], [4, 4, -1], [3, 4, -1], [3, 4, 0]] },
+            { op: 'lines', points: [[3, 2, 0], [3, 5, 0], [3, 5, -2], [3, 2, -2], [3, 2, 0]] },
+            { op: 'lines', points: [[1.2448348762192545, 1.041148922791594, 0], [5.632747685671118, 3.438276615812609, 0], [3.7150455312543063, 6.9486068633741, 0], [-0.6728672781975575, 4.551479170353085, 0], [1.2448348762192545, 1.041148922791594, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [5, 4, 0], [5, 8, 0], [3, 8, 0], [3, 4, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [6, 4, 0]] },
+        ],
+    },
+    {
+        name: "a loop two sheets cross at its corners",
+        faces: 6,
+        steps: [
+            { op: 'lines', points: [[7, 0, 0], [3, 0, 0]] },
+            { op: 'lines', points: [[4, 0, 0], [4, -4, 0], [3, -4, 0], [3, 0, 0]] },
+            { op: 'lines', points: [[3, -4, 0], [6, -1, 0], [5, -2, 3], [3, -4, 0]] },
+            { op: 'lines', points: [[5.2448348762192545, -0.958851077208406, 0], [8.755165123780746, 0.958851077208406, 0], [9.23459066238495, 0.08126851531803325, 0], [5.7242604148234575, -1.8364336390987788, 0], [5.2448348762192545, -0.958851077208406, 0]] },
+            { op: 'lines', points: [[4, -4, 0], [7, -1, 0], [4, -4, -3], [4, -4, 0]] },
+        ],
+    },
+    {
+        name: "the rest of an open sheet, cut off by a line across it",
+        faces: 5,
+        steps: [
+            { op: 'lines', points: [[1, 4, 0], [1, 5, 0], [1, 7, 3], [1, 4, 0]] },
+            { op: 'lines', points: [[2, 2, 0], [5, 5, 0], [5, 5, -3], [2, 2, -3], [2, 2, 0]] },
+            { op: 'lines', points: [[1, 3, 0], [5, 3, 0], [5, 4, 0], [1, 4, 0], [1, 3, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [7, 4, 0], [7, 1, -3], [3, 1, -3], [3, 4, 0]] },
+            { op: 'lines', points: [[3, 4, 0], [7, 3, -1]] },
+        ],
+    },
+    {
+        name: "the rest of a square that a standing sheet crosses",
+        faces: 5,
+        steps: [
+            { op: 'lines', points: [[1, 2, 0], [5, 2, 0], [5, 5, 0], [1, 5, 0], [1, 2, 0]] },
+            { op: 'lines', points: [[4, 3, 0], [4, 6, 0], [4, 3, 3], [4, 3, 0]] },
+            { op: 'lines', points: [[4, 2, 0], [4, 6, 0], [4, 6, -1], [4, 2, -1], [4, 2, 0]] },
+            { op: 'lines', points: [[3, 2, 0], [6, 2, 0], [6, 6, 0], [3, 6, 0], [3, 2, 0]] },
+        ],
+    },
 ];
 
 describe('drawings the draw fuzzer found', () => {
