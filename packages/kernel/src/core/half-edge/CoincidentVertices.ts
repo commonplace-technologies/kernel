@@ -31,8 +31,11 @@ function coincidenceTolerance(p: Vector3): number {
     return TOLERANCES.coincidentVertexRel * Math.max(1, Math.abs(p.x), Math.abs(p.y), Math.abs(p.z));
 }
 
-/** The vertices at the position `p` (`v` first when given). */
-function verticesAt(mesh: HalfEdgeMesh, p: Vector3, v?: Vertex): Vertex[] {
+/**
+ * The vertices at the position `p` (`v` first when given).
+ * @internal
+ */
+export function verticesAt(mesh: HalfEdgeMesh, p: Vector3, v?: Vertex): Vertex[] {
     const tol = coincidenceTolerance(p);
     const out: Vertex[] = v ? [v] : [];
     for (const c of mesh.spatialIndex.query(p, tol)) {

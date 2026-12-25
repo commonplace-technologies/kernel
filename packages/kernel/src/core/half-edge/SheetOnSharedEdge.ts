@@ -87,6 +87,7 @@ import { faceOnWireHalfEdges, faceOnWireLoop } from './WireLoopFace';
 import { seatSheetSidesAtCorners } from './SheetCornerRing';
 import type { ArcCurve } from './EdgeCurve';
 import { faceMeetsSheetInside, loopPolygon } from './SheetCrossesFace';
+import { verticesAt } from './CoincidentVertices';
 import { collectVertexFans, edgeStoresRadialRing, facesAroundEdge, radialEdgeOpsOrNull } from './RadialRingCore';
 import { calculateNewellVector } from './MeshNormals';
 import { fuseOntoFreeSide, weldOpenCorners } from './FaceWeld';
@@ -368,6 +369,25 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
 }
 
 /**
+ * Whether a face passes through the loop's plane along a line from one of
+ * its corners to another it has no edge to: a second section through a solid
+ * (the pentagons round two corners of an icosahedron) would cross the first.
+ */
+function crossesFromCornerToCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, band: number): boolean {
+    const corners = new Map<Face, number[]>();
+    loop.forEach((h, i) => {
+        const v = origin(h);
+        for (const f of new Set(verticesAt(mesh, v.position, v).flatMap((w) => [...facesAt(mesh, w)]))) corners.set(f, [...corners.get(f) ?? [], i]);
+    });
+    for (const [f, at] of corners) {
+        if (!at.some((i) => at.some((j) => j - i > 1 && j - i < loop.length - 1))) continue;
+        const off = mesh.getFaceVertices(f).map((v) => v.position.clone().sub(pl.p).dot(pl.n));
+        if (Math.min(...off) < -band && Math.max(...off) > band) return true;
+    }
+    return false;
+}
+
+/**
  * Whether a flat loop of loose lines and edges with faces may be a sheet of
  * its own, by {@link acceptLoop}'s rules when all its faced edges have two
  * faces; any other loop may.
@@ -376,11 +396,12 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
 export function takesSheet(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
     // (A line across an opening, the same face on both its sides, stays the opening's.)
     if (loop.some((h) => h.face !== null && h.face === h.twin!.face)) return false;
-    if (loop.every(isWire) || loop.some(isOneFaced)) return true;
+    if (loop.every(isWire)) return true;
     const pts = loop.map((h) => origin(h).position);
     const band = planeBand(pts);
     const plane = planeOf(pts, band);
-    return plane !== null && acceptLoop(mesh, loop, plane, band, { crossed: true });
+    if (!plane || crossesFromCornerToCorner(mesh, loop, plane, band)) return false;
+    return loop.some(isOneFaced) || acceptLoop(mesh, loop, plane, band, { crossed: true });
 }
 
 /**

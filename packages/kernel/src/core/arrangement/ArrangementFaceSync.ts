@@ -633,6 +633,7 @@ function closeWithOwnCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], opt
         const loop = loopNeedingCorners(mesh, drawn.filter((h) => mesh.halfEdges.get(h.id) === h));
         const sheet = loop && sheetOnLoop(mesh, loop, { ...opts, oneFaced: true });
         if (!sheet) break;
+        removeEnclosedFaces(mesh, sheet.face);
         first ??= sheet;
     }
     return first;

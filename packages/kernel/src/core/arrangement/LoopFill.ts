@@ -94,6 +94,7 @@ export function fillDrawnLoops(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[], c
  * @internal
  */
 export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[]): HalfEdge[] | null {
+    let best: HalfEdge[] | null = null;
     for (const he of drawn) {
         if ((he.face && he.twin!.face) || he.rotationNext === he || he.twin!.rotationNext === he.twin) continue;
         const a = he.twin!.vertex.position, b = he.vertex.position;
@@ -111,12 +112,12 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
                         if (!(e instanceof ArrangementRejection)) throw e;
                     }
                     const loop = held.apart![0];
-                    if (loop && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)) return loop;
+                    if (loop && (!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)) best = loop;
                 }
             }
         }
     }
-    return null;
+    return best;
 }
 
 /** Whether `loop` lies in an opening of a face of `frame`'s plane: it runs only through corners of the face, or in a hole of it. That stays open. */

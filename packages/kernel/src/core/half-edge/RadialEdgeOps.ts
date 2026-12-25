@@ -762,6 +762,7 @@ function settle(mesh: HalfEdgeMesh, records: readonly RadialRecord[]): void {
     const touched = new Set<Vertex>();
     const done = new Set<HalfEdge>();
     const dirty: HalfEdge[] = [];
+    const regroup = new Set<Vertex>();
     const pairingToo = pairedTogether(mesh, records);
     for (const rec of records) {
         const live = (x: HalfEdge | null): x is HalfEdge => !!x && mesh.halfEdges.get(x.id) === x;
@@ -815,24 +816,22 @@ function settle(mesh: HalfEdgeMesh, records: readonly RadialRecord[]): void {
                 // is not flat can get wrong (the tool soak's erase of a
                 // box's bottom edge beside a tilted face: that face's
                 // loop no longer closed).
-                // An end where they were one fan already is re-sorted, as
-                // before.
+                // An end where they were one fan already may be two now
+                // (the pair closes part of it): grouped again by its faces.
                 const selfLoop = p.vertex === pf.vertex;
                 const atOrigin = !selfLoop && spliceFansAt(mesh, p, qf);
                 const atEnd = !selfLoop && spliceFansAt(mesh, q, pf);
-                const fromOrigin = selfLoop ? [] : deleteHalves(mesh, [qf]);
-                const fromEnd = selfLoop ? deleteHalves(mesh, [pf, qf]) : deleteHalves(mesh, [pf]);
+                const fromEnd = deleteHalves(mesh, [pf, qf]);
                 p.twin = q;
                 q.twin = p;
                 p.radialNext = null;
                 q.radialNext = null;
                 const bound = mesh.loopWalkBound();
                 if (atOrigin) threadVertexFromRing(pf.vertex, bound, 'settleRadialRings', p);
-                else dirty.push(...fromOrigin);
+                else if (!selfLoop) regroup.add(pf.vertex);
                 if (atEnd) threadVertexFromRing(p.vertex, bound, 'settleRadialRings', q);
+                else if (!selfLoop) regroup.add(p.vertex);
                 else dirty.push(...fromEnd);
-                // Each end's two fans are one now (the edge has one use):
-                // `reconcileFans` re-sorts them as one.
                 continue;
             }
         }
@@ -846,6 +845,7 @@ function settle(mesh: HalfEdgeMesh, records: readonly RadialRecord[]): void {
         linkRing(order, freeHalves);
     }
     resortFansOf(mesh, dirty);
+    for (const v of regroup) refanByFaces(mesh, v);
     for (const v of touched) reconcileFans(mesh, v);
 }
 
