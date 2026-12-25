@@ -259,8 +259,8 @@ const SPLIT_END_INSET = 0.1;
  * flat face's edge is split in the face's plane (`inFlatFaces`), on the
  * edge where two flat faces meet, so no face is bent off its plane.
  * A point off the edge can also fold a flat face it bounds into a figure
- * eight (validator rule 8g), as a raw `moveVertex` can; the op then puts
- * the vertex on the edge instead, and skips the split when even that
+ * eight (validator rule 8g), as a raw `moveVertex` can; the op then splits
+ * at the point of the edge instead, and skips the split when even that
  * leaves a loop crossed, as `moveVertex` skips such a move.
  * An arc or an ellipse is split at the curve's point at the drawn
  * point's angle (`splitEdge` puts the vertex there); a drawn point whose
@@ -302,15 +302,20 @@ const splitEdgeOp: FuzzOp<{ edgeIdx: number; pos: [number, number, number] }> = 
         const onEdge = nearestOnEdge(edge, drawn);
         const crossingBefore = selfCrossingOuterLoops(mesh).length;
         const before = mesh.toJSON();
-        const v = mesh.splitEdge(edge, target);
+        mesh.splitEdge(edge, target);
         if (selfCrossingOuterLoops(mesh).length <= crossingBefore) return;
-        if (onEdge) v.position.copy(onEdge);
+        mesh.fromJSON(before);
+        // Split again at the point of the edge, not by moving the new
+        // vertex there: `splitEdge` ends a freeform curve's pieces on the
+        // vertex it was given, and a vertex moved after would leave them
+        // ending at the drawn point (validator rule 31).
+        const again = onEdge ? mesh.halfEdges.get(edge.id) : undefined;
+        if (!again || !onEdge || wouldCreateCoincidentVertex(mesh, onEdge, null)) return;
+        mesh.splitEdge(again, onEdge);
         // Still crossed: the split turned a face that a raw move had bent
         // into a bow tie while it was `ruled` (which rule 8g does not
         // read) into a `planar` one. Skip the split.
         if (selfCrossingOuterLoops(mesh).length > crossingBefore) mesh.fromJSON(before);
-        // Moved off where the split put it: re-index it, as `moveVertex` does.
-        else if (onEdge) reindexMovedVertices(mesh, new Set([v.id]));
     },
 };
 

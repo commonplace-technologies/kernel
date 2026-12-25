@@ -18,6 +18,8 @@
 import { edgeOf, edgeStoresRadialRing } from '../../../../../packages/kernel/src/core/half-edge/RadialRingCore';
 import { DegenerateFaceNormal } from '../../../../../packages/kernel/src/core/half-edge/DegeneracyErrors';
 import * as fc from 'fast-check';
+import { TOLERANCES } from '../../../../../packages/kernel/src/core/math/KernelTolerances';
+import { railPairScale } from '../../../../../packages/kernel/src/core/math/RailPairScale';
 import { Vector3 } from '../../../../../packages/kernel/src/core/math/linear';
 import type { FuzzOp } from '../FuzzOp';
 import { filletCorner } from '../../../../../packages/kernel/src/core/half-edge/FilletCorner';
@@ -80,6 +82,14 @@ export const extrudeFaceOp: FuzzOp<{ faceIdx: number; distance: number }> = {
         // step; the early return keeps the fuzzer focused on real
         // topological issues.
         if (Math.abs(distance) < 1e-12) return;
+        // A `trimmed-rail` face is offset along its surface, and its walls
+        // are rail pairs between each outline curve and its copy. Below the
+        // surface's resolution (`railSurfaceIncidenceRel` of its scale)
+        // every ruling of such a wall reads collapsed, a wall of no area:
+        // that is the Offset tool's drag seed, topology for the drag to
+        // move, not a result, the same posture as the floor above.
+        if (face.surface.kind === 'trimmed-rail'
+            && Math.abs(distance) <= TOLERANCES.railSurfaceIncidenceRel * railPairScale(face.surface.rails)) return;
         const counts = () => `${mesh.vertices.size}/${mesh.halfEdges.size}/${mesh.faces.size}`;
         const before = counts();
         const snapshot = mesh.toJSON();
