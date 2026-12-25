@@ -205,12 +205,10 @@ function drawSegmentOnRoute(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, session:
     // adopts that plane as a sketch plane.
     const planeRouted = tryWirePlaneDraw(mesh, v1, v2);
     if (planeRouted !== null) {
-        // A line across an opening, between corners of faces off the plane
-        // (an open box's top), that the plane's sync left open on both
-        // sides is filled as the kernel's own edge would be.
-        if (planeRouted.every((h) => !h.face && !h.twin?.face && touchesFace(mesh, h.vertex) && touchesFace(mesh, h.twin!.vertex))) {
-            fillDrawnLoops(mesh, planeRouted);
-        }
+        // A piece another edge meets at each end, which the plane's sync left
+        // open on both sides: another plane may hold a loop it closes.
+        const open = planeRouted.filter((h) => !h.face && !h.twin?.face && h.rotationNext !== h && h.twin?.rotationNext !== h.twin);
+        if (open.length > 0) fillDrawnLoops(mesh, open);
         return planeRouted;
     }
     // Last, the plane with no face where one would need a half that a
@@ -774,17 +772,6 @@ function tryWirePlaneDraw(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, voidForeig
         if (flipped !== null) return flipped;
     }
     return null;
-}
-
-/** Whether a face lies on either side of some edge at `v`. */
-function touchesFace(mesh: HalfEdgeMesh, v: Vertex): boolean {
-    let ring: HalfEdge[] = [];
-    try {
-        if (v.halfEdge) ring = collectVertexRing(v, mesh.loopWalkBound(), 'arrangementFaceSync/touchesFace');
-    } catch {
-        ring = [];
-    }
-    return ring.some((h) => h.face !== null || (h.twin?.face ?? null) !== null);
 }
 
 /** Whether some flat face has `v1` and `v2` on its boundary and the segment between them in it. */

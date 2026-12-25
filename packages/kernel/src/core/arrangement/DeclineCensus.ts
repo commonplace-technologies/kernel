@@ -163,7 +163,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'if (!entangled) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'if (!entangled) return null;', occurrence: 1 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C10', predicate: 'if (x.clone().sub(line[0]).cross(line[1]).length() > planeTol) return null;', occurrence: 0 },
-    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C6', predicate: 'if (existingV && existingV !== v) return false;', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C6', predicate: 'if (!split?.read) return false;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C6', predicate: 'if (existingId !== undefined && existingId !== vid) return false;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C14', predicate: 'if (!ingestCurvedEdge(arr, he, frame, planeTol, registerVid, fragToHe, heToFrag)) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/ClusterAdoption.ts', fn: 'adoptSketchPlane', code: 'C1', predicate: 'if (frags.length !== 1) return null; // insertion split → mesh not noded', occurrence: 0 },

@@ -910,7 +910,10 @@ export function rebuildFaceRegion(
     const outline = info[ordered[0].outline].loop;
     const railsStale = hasRails(face.surface)
         && (face.surface.railA.face !== face || face.surface.railB.face !== face
-            || !outline.includes(face.surface.railA) || !outline.includes(face.surface.railB));
+            || !outline.includes(face.surface.railA) || !outline.includes(face.surface.railB)
+            // (A curved edge drawn where a straight one ran is a rail or none.)
+            || (split && face.surface.kind === 'ruled' && outline.length === 4 && outline.some((h) =>
+                h.curve.type !== 'line' && !railsOf(face.surface).includes(h))));
     // A split re-derives the kept part's descriptor as `splitFace` always
     // did (a rulable quad becomes `ruled`); a re-derivation that only
     // turned edges into wires keeps the kind, and fixes stale rails.
@@ -946,6 +949,11 @@ export function rebuildFaceRegion(
     mesh.spatialIndex.remove(face.id);
     for (const f of result) mesh.indexFace(f);
     return { faces: result, split, chordInRegion };
+}
+
+/** The two rail edges of a surface on a rail pair, else none. */
+function railsOf(s: Face['surface']): HalfEdge[] {
+    return hasRails(s) ? [s.railA, s.railB] : [];
 }
 
 /**

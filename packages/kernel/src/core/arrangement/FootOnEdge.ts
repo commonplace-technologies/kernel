@@ -33,10 +33,19 @@ import { collectVertexFans, halfEdgesOfEdge } from '../half-edge/RadialRingCore'
 import { retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
 import { resortFan } from '../half-edge/VertexFanSort';
 import { activeWeldTolerance } from '../half-edge/Cutter';
+import { TOLERANCES } from '../math/KernelTolerances';
 import { curveTo2D } from './CurveFrame';
 import { projectToCurve } from './Curve2D';
 import { planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
-import { ptNear2, ptSegDistSq2D } from './ArrangementSync';
+import { ptNear2, ptSegDistSq2D, type Adoption } from './ArrangementSync';
+
+/**
+ * Points of a plane where two vertices with lines of it stand (sheets that
+ * only touch there). `found` is set when a read meets one; with `read` the
+ * vertices are read as one point.
+ * @internal
+ */
+export interface SplitPoints { read: boolean; found: boolean }
 
 /**
  * The plane edges (of `planeEdges`, one half each) to leave out of a fill's
@@ -52,6 +61,7 @@ export function feetEndingOnEdges(
     frame: PlaneFrame,
     planeTol: number,
     bound: number,
+    split?: SplitPoints,
 ): Set<HalfEdge> {
     const out = new Set<HalfEdge>();
     // The feet: plane edges with a face on some use and none of the plane.
@@ -80,7 +90,12 @@ export function feetEndingOnEdges(
             // Only feet, and edges that leave the plane, meet the vertex.
             const feet = ring.filter((x) => footHalf.has(x.id));
             if (feet.length === 0 || !ring.every((x) => footHalf.has(x.id) || Math.abs(planeDistance(frame, x.vertex.position)) > planeTol)) continue;
-            if (!others.some((e) => liesOn(e, v, frame, planeTol, tol))) {
+            const at = others.filter((e) => liesOn(e, v, frame, planeTol, tol));
+            if (split && at.some((e) => endsAt(e, v, tol))) {
+                split.found = true;
+                if (split.read) continue;
+            }
+            if (at.length === 0) {
                 only.push({ v, feet });
                 continue;
             }
@@ -92,9 +107,15 @@ export function feetEndingOnEdges(
     only.sort((a, b) => b.feet.length - a.feet.length);
     only.forEach(({ v, feet }, i) => {
         if (!only.slice(0, i).some((o) => o.v.position.distanceTo(v.position) <= tol)) return;
+        if (split) split.found = true;
+        if (split?.read) return;
         for (const x of feet) out.add(footHalf.get(x.id)!);
     });
     return out;
+}
+
+function endsAt(e: HalfEdge, v: Vertex, tol: number): boolean {
+    return e.vertex.position.distanceTo(v.position) <= tol || e.twin!.vertex.position.distanceTo(v.position) <= tol;
 }
 
 /** Whether `v`, not a vertex of the plane edge `e`, lies on it (within `tol`, in the plane), at an end or between. */
@@ -216,6 +237,97 @@ export function separateFeetAtCorners(
 export function endsFoot(mesh: HalfEdgeMesh, v: Vertex, frame: PlaneFrame, planeTol: number): boolean {
     return collectVertexFans(v, mesh.loopWalkBound(), 'endsFoot').flat().some((x) =>
         (x.face !== null || x.twin!.face !== null) && Math.abs(planeDistance(frame, x.vertex.position)) <= planeTol);
+}
+
+/**
+ * Whether `v` is a solid's corner: every edge there that has a face has
+ * one on each side, and they lie in no one plane.
+ * @internal
+ */
+export function isSolidCorner(mesh: HalfEdgeMesh, v: Vertex): boolean {
+    const bound = collectVertexFans(v, mesh.loopWalkBound(), 'isSolidCorner').flat().filter((h) => h.face || h.twin!.face);
+    if (bound.length < 3 || !bound.every((h) => h.face && h.twin!.face)) return false;
+    const dirs = bound.map((h) => h.vertex.position.clone().sub(v.position).normalize());
+    return dirs.some((a, i) => dirs.some((b, j) => j > i && dirs.some((c) => Math.abs(a.clone().cross(b).dot(c)) > TOLERANCES.sinThetaDegeneracy)));
+}
+
+/**
+ * Called once the fill is done. `filled`: every line stays where it was
+ * gathered. `open`, not filled: two vertices made one are parted again,
+ * loose lines stay together. `undo`: every line goes back.
+ * @internal
+ */
+export type Settle = (how: 'filled' | 'open' | 'undo') => void;
+
+/**
+ * Gather the loose lines of a plane at each point two vertices stand at
+ * (`ctx`, read with {@link SplitPoints} as one point) on one of them: a
+ * line drawn from the point may have started from the corner of a sheet
+ * standing on the plane, and a loop through the point is closed only when
+ * its lines meet at one vertex. Two sheets whose edges the loop runs along
+ * become one vertex there: the new face joins them. The lines go to the
+ * vertex an edge of `loop` that has a face ends at, else to the one with
+ * the most faces of the plane, else the fewest off it. `null` if none moved.
+ * @internal
+ */
+export function gatherLines(mesh: HalfEdgeMesh, ctx: Adoption, loop: readonly HalfEdge[], frame: PlaneFrame): Settle | null {
+    const bound = mesh.loopWalkBound();
+    const inPlane = (p: Vertex): boolean => Math.abs(planeDistance(frame, p.position)) <= ctx.planeTol;
+    const held = new Set(loop.filter((h) => h.twin!.face !== null).flatMap((h) => [h.vertex, h.twin!.vertex]));
+    const at = new Map<number, Vertex[]>();
+    for (const [id, vid] of ctx.vertexToVid) at.set(vid, [...(at.get(vid) ?? []), mesh.vertices.get(id)!]);
+    const onLoop = new Set(loop.flatMap((h) => [h.vertex, h.twin!.vertex]));
+    const settle: Settle[] = [];
+    for (const all of at.values()) {
+        // (Not a solid's corner the loop only stands beside.)
+        const vs = all.filter((v) => onLoop.has(v) || !isSolidCorner(mesh, v));
+        if (vs.length < 2) continue;
+        const ranked = vs.map((v) => {
+            const faces = [...new Set(collectVertexFans(v, bound, 'gatherLines').flat().flatMap((x) => (x.face ? [x.face] : [])))];
+            const own = faces.filter((f) => ctx.planeFaceIds.has(f.id)).length;
+            return { v, held: Number(held.has(v)), own, off: faces.length - own };
+        }).sort((a, b) => b.held - a.held || b.own - a.own || a.off - b.off);
+        const to = ranked[0].v;
+        // (The new face runs along an edge of each: it joins the sheets there.
+        // Then no line of the point stays moved if the fill is refused.)
+        const joins = ranked[1].held === 1;
+        for (const { v: from, held: runs } of ranked.slice(1)) {
+            const one = moveLines(mesh, from, to, runs ? null : inPlane, bound);
+            if (one) settle.push((how) => one(how === 'filled' || (how === 'open' && !joins)));
+        }
+    }
+    return settle.length > 0 ? (how) => { for (const one of settle.reverse()) one(how); } : null;
+}
+
+/** Move the loose lines `inPlane` at `from` to `to`, a vertex at the same point; `null` moves every edge, the two made one. */
+function moveLines(mesh: HalfEdgeMesh, from: Vertex, to: Vertex, inPlane: ((p: Vertex) => boolean) | null, bound: number): ((keep: boolean) => void) | null {
+    const fans = collectVertexFans(from, bound, 'moveLines');
+    const there = collectVertexFans(to, bound, 'moveLines');
+    const has = new Set(there.flat().map((x) => x.vertex));
+    const moved = new Set(fans.flat().filter((x) => (!inPlane || (isDetachedWire(x) && inPlane(x.vertex))) && !has.has(x.vertex) && x.vertex !== to));
+    if (moved.size === 0 || (!inPlane && moved.size < fans.flat().length)) return null;
+    const was = [from.halfEdge, to.halfEdge];
+    for (const x of moved) retargetEnd(x.twin!, to);
+    const left = fans.map((fan) => fan.filter((x) => !moved.has(x))).filter((fan) => fan.length > 0);
+    for (const fan of left) writeRing(fan);
+    if (from.halfEdge && moved.has(from.halfEdge)) setOutgoing(from, left[0]?.[0] ?? null);
+    const fan = [...(there[0] ?? []), ...moved];
+    writeRing(fan);
+    if (!to.halfEdge) setOutgoing(to, fan[0]);
+    resortFan(mesh, to, fan);
+    return (keep) => {
+        if (keep) {
+            if (left.length === 0) {
+                mesh.spatialIndex.remove(from.id);
+                mesh.vertices.delete(from.id);
+            }
+            return;
+        }
+        for (const x of moved) retargetEnd(x.twin!, from);
+        for (const ring of [...fans, ...there]) writeRing(ring);
+        setOutgoing(from, was[0]);
+        setOutgoing(to, was[1]);
+    };
 }
 
 /**

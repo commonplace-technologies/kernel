@@ -22,7 +22,7 @@ import { atFace, makeDigonArcEdge } from './MeshSurfaceTrimEdges';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { arcLeavesFacePlane, arcLeavesFlatFace } from './HoleBridge';
 import { splitFaceAlong } from './FlatFaceSplit';
-import { chordEndOffRailSurface } from './FlatFaceChord';
+import { chordEndOffRailSurface, pointsOffRailSurface } from './FlatFaceChord';
 import { curveEndTolerance } from './CurveEndChecks';
 
 // --- F5b-kernel curve validators ---
@@ -627,10 +627,11 @@ export function makeArcEdge(
         // closes outside the face).
         // Nor a curved face an end of the arc is off (an arc drawn in a
         // ring cap's plane, across the cap's edge, held both ends with the
-        // wall below the cap: nightly soak seed 6, 2026-11-30).
+        // wall below the cap: nightly soak seed 6, 2026-11-30), nor one the
+        // arc itself runs off, both ends on its outline.
         const offCurved = (f: Face): boolean => f.surface.kind !== 'planar'
             && (f.surface.kind === 'trimmed-rail' || hasRails(f.surface))
-            && chordEndOffRailSurface(mesh, f, v1, v2);
+            && (chordEndOffRailSurface(mesh, f, v1, v2) || (isArc(curve) && pointsOffRailSurface(mesh, f, [pointOnArc(curve, 0.5)])));
         const leaves = (f: Face): boolean => isArc(curve)
             && (offCurved(f) || arcLeavesFacePlane(mesh, f, curve) || arcLeavesFlatFace(mesh, f, v1, v2, curve));
         const first = mesh.findCommonFace(v1, v2);

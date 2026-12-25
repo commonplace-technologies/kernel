@@ -60,6 +60,8 @@ import { halfEdgeDebug } from './HalfEdgeDebug';
 import { faceMayContainPoint } from './FacePrefilter';
 import { enclosingFaceCandidates } from './FaceBoxIndex';
 import { inscribedLoopRunsWithHost } from './InscribedLoopOrientation';
+import { flatFaceNormal } from './FaceRegion';
+import { arcLeavesPlane } from './FaceRegionLoop';
 import { getPlanarityRel } from './useExactTopology';
 import { FACE_PLANARITY_REL, planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { degenerateLoopAreaFloorSq } from './DegenerateLoopFloor';
@@ -1044,22 +1046,19 @@ function findHoleRoutingHost(
 
         let enclosing: Face | null = null;
         holeRoutingScanStats.scans++;
-        // The faces whose box may hold the point, kept between scans
-        // (`FaceBoxIndex.ts`), in the map's order; or every face. Then a
-        // cheap conservative box reject: it only drops faces the
-        // containment test provably cannot accept, so the order and the
-        // first match are unchanged. Without the two this scan is O(F)
-        // loop walks per closed loop: O(N²) to author N separate faces.
+        // The faces whose box may hold the point, in the map's order (kept
+        // between scans, `FaceBoxIndex.ts`), or every face; then a box test
+        // that drops only faces the containment test cannot accept. Without
+        // the two, N separate faces take O(N²) loop walks to author.
         for (const f of enclosingFaceCandidates(mesh, samplePoint) ?? mesh.faces.values()) {
             if (!f.outerLoop) continue;
             holeRoutingScanStats.boxTests++;
             if (!faceMayContainPoint(samplePoint, f)) continue;
             holeRoutingScanStats.containmentTests++;
-            // pointInFaceTrimmed handles both planar faces
-            // (including arc edges in the 2D ray cast) and
-            // ruled non-planar faces via UV-space inversion —
-            // see ADR-008.
-            if (mesh.pointInFaceTrimmed(samplePoint, f)) {
+            // pointInFaceTrimmed handles planar faces (arc edges too) and
+            // ruled non-planar ones via UV-space inversion (ADR-008). Not a
+            // flat face an arc of the loop leaves: the loop crosses its plane.
+            if (mesh.pointInFaceTrimmed(samplePoint, f) && !path.some((e) => arcLeavesPlane(e, f, () => flatFaceNormal(mesh, f)))) {
                 enclosing = f;
                 break;
             }
