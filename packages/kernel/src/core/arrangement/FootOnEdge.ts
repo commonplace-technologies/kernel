@@ -28,7 +28,7 @@
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
-import { collectVertexRing, isDetachedWire, threadedSuccessor, writeFanOrder } from '../half-edge/VertexRing';
+import { isDetachedWire, threadedSuccessor, writeFanOrder } from '../half-edge/VertexRing';
 import { collectVertexFans, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { retargetEnd, setOutgoing } from '../half-edge/LinkSplice';
 import { resortFan } from '../half-edge/VertexFanSort';
@@ -83,7 +83,7 @@ export function feetEndingOnEdges(
             seen.add(v);
             let ring: HalfEdge[];
             try {
-                ring = collectVertexRing(v, bound, 'feetEndingOnEdges');
+                ring = collectVertexFans(v, bound, 'feetEndingOnEdges').flat();
             } catch {
                 continue;
             }
