@@ -611,11 +611,25 @@ export function closeSheetOnSharedEdges(
             if (!loopable(h, opts.oneFaced === true)) continue;
             const found = findLoop(mesh, h, opts);
             // (A loop that runs out along an edge and back bounds no sheet.)
-            if (found && !candidateLoopFoldsBack(found) && (!loop || found.length < loop.length)) loop = found;
+            // (Nor one that comes back to a point it passed, at another
+            // corner there: two loops pinched at a parted corner.)
+            if (found && !candidateLoopFoldsBack(found) && !revisitsPoint(found) && (!loop || found.length < loop.length)) loop = found;
         }
         if (loop) break;
     }
     return loop && sheetOnLoop(mesh, loop, opts);
+}
+
+/** Whether `loop` leaves one point twice (from two corners there). */
+function revisitsPoint(loop: readonly HalfEdge[]): boolean {
+    const seen = new Set<string>();
+    for (const h of loop) {
+        const p = origin(h).position;
+        const key = `${p.x},${p.y},${p.z}`;
+        if (seen.has(key)) return true;
+        seen.add(key);
+    }
+    return false;
 }
 
 /**

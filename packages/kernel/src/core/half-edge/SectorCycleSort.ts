@@ -13,7 +13,7 @@ import { fanProjector } from './FanAngularOrder';
 import { chainThenWires, openFanChain, openFanChains, orderKeepsChain, orderKeepsChains } from './OpenFanChain';
 import { compareByAtan2, compareCcwFrom } from '../math/ExactAngularOrder';
 import type { HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
-import { computeTangentBasis, incidentFaceCornerArea, incidentPlanarFaceNormal, isFanCoplanar, orientFanNormalByIncidentLoops, outgoingEdgeDirection, outwardConeAxis } from './FanGeometry';
+import { computeTangentBasis, flatFaceNormalOfFan, incidentFaceCornerArea, incidentPlanarFaceNormal, isFanCoplanar, orientFanNormalByIncidentLoops, outgoingEdgeDirection, outwardConeAxis } from './FanGeometry';
 import { sortNonCoplanarOpenFan, tryOpenBoundaryFanSort, type AddedEdge } from './OpenFanSort';
 import { flatFaceNormal } from './FaceRegion';
 import { faceSectorsOfFan, placeWiresAtSolidCorner, wireFaceSector } from './SolidCornerWires';
@@ -92,9 +92,11 @@ function legacyTangentPlaneSortAndRelink(mesh: HalfEdgeMesh, v: Vertex, edges: H
     }
 
     if (!refSet) {
-        // Every pair within ~6° of one line: a plane through the line,
-        // not +Z, where edges near vertical tie at angle 0.
-        normal.copy(lineFanNormal(edges.map((e) => outgoingEdgeDirection(mesh, v, e))));
+        // Every pair within ~6° of one line: the plane of a flat face
+        // there (an arc leaving along a straight side, chord on chord),
+        // else a plane through the line, not +Z, where edges near
+        // vertical tie at angle 0.
+        normal.copy(flatFaceNormalOfFan(mesh, v, edges) ?? lineFanNormal(edges.map((e) => outgoingEdgeDirection(mesh, v, e))));
     } else {
         normal.normalize();
         // an edge-pair normal gives the fan's PLANE,

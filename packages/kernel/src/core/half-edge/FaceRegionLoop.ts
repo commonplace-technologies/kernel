@@ -105,7 +105,10 @@ export function arcLeavesPlane(w: HalfEdge, face: Face, normalOf: () => Vector3 
     const n = normalOf();
     if (!n) return false;
     const origin = face.outerLoop.vertex.position;
-    const band = planarityBand(Math.max(2 * w.curve.radius, scaleFor([origin, w.vertex.position])), getPlanarityRel());
+    // (Scaled by the arc's own length, not its circle: a short piece of a
+    // wide arc can leave the plane by much less than the circle's band.)
+    const length = Math.min(2 * w.curve.radius, Math.abs(w.curve.sweepAngle) * w.curve.radius);
+    const band = planarityBand(Math.max(length, scaleFor([origin, w.vertex.position])), getPlanarityRel());
     return Math.abs(pointOnArc(w.curve, 0.5).sub(origin).dot(n)) > band;
 }
 
