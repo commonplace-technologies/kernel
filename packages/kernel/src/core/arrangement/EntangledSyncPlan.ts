@@ -702,12 +702,10 @@ function planMixedRing(
         }
     }
     // No sheet stands inside one block whose faces join both edges, in any
-    // sector of the opening they close (loose lines can divide it): a face
-    // of the block would thread through the sheet.
-    for (const [first, last] of closedUnder) {
-        for (let k = first; ; k = (k + 1) % iRing.length) {
+    // sector of the opening they close (loose lines can divide it).
+    for (const [at, last] of closedUnder) {
+        for (let k = at, done = false; !done; done = k === last, k = (k + 1) % iRing.length) {
             if (inGap[k].free.some((b) => b.some((h) => h.face || h.twin!.face))) return null;
-            if (k === last) break;
         }
     }
     // More than one free block in one sector: they keep the order they
