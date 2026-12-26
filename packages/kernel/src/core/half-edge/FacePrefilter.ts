@@ -130,6 +130,16 @@ export function faceMayContainPoint(
 }
 
 /**
+ * Whether {@link faceMayContainPoint} answers `true` for one of `points`,
+ * the face's box read once.
+ * @internal
+ */
+export function faceMayContainAny(points: readonly Vector3[], face: Face): boolean {
+    const box = PREFILTER_BOX;
+    return !faceContainmentBox(face, box) || points.some((p) => pointInBox(p, box));
+}
+
+/**
  * Whether `point` lies in `box`, a `[minX, minY, minZ, maxX, maxY, maxZ]`
  * box {@link faceContainmentBox} wrote.
  * @internal
