@@ -38,6 +38,7 @@
  * disagrees, to check the key is complete.
  * @internal
  */
+import { holdingFaceModels } from '../math/FaceModelHold';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
@@ -123,7 +124,7 @@ export function cachedFaceMoments(
         FACE_MOMENT_CACHE_STATS.misses++;
         const c = face.outerLoop?.vertex.position;
         const at: [number, number, number] = c ? [c.x, c.y, c.z] : [0, 0, 0];
-        e = { at, m: measure(mesh, face, new Vector3(...at)) };
+        e = { at, m: holdingFaceModels(() => measure(mesh, face, new Vector3(...at))) };
         ENTRIES.set(key, e);
         if (ENTRIES.size > MAX_ENTRIES) ENTRIES.delete(ENTRIES.keys().next().value as string);
     }

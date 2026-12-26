@@ -75,7 +75,7 @@ import { hasRails } from './FaceSurface';
 import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';
 import { normalAt, resolveRailBFlip } from './RuledSurface';
 import { projectPointToRuledUV } from './PointLocation';
-import { faceFillTriangles } from './FaceFillTriangles';
+import { faceFillTriangles, fillMeasure } from './FaceFillTriangles';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { gridPatchImplOrNull, type RegionMeasure } from './TrimmedPatchCore';
 import { developedArcImplOrNull } from './DevelopedArcCore';
@@ -273,6 +273,8 @@ function orientedFlux(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure | null, o
 /** `+1` when a region measured on its surface's `S_u × S_v` side faces the
  * face's front, `−1` when it faces its back (see {@link orientedFlux}). */
 function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vector3): 1 | -1 | null {
+    const byLoops = loopSign(mesh, face, m, true);
+    if (byLoops !== null) return byLoops;
     let tris: number[] | null = null;
     try {
         tris = faceFillTriangles(mesh, face);
@@ -280,17 +282,7 @@ function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vec
         return null;
     }
     if (!tris || tris.length < 9) return loopSign(mesh, face, m);
-    const a = new Vector3(), b = new Vector3(), c = new Vector3();
-    const vec = new Vector3();
-    let flux = 0;
-    for (let i = 0; i + 8 < tris.length; i += 9) {
-        a.fromArray(tris, i).sub(origin);
-        b.fromArray(tris, i + 3).sub(origin).sub(a);
-        c.fromArray(tris, i + 6).sub(origin).sub(a);
-        const n = b.cross(c);
-        vec.addScaledVector(n, 0.5);
-        flux += a.dot(n) / 2;
-    }
+    const { vec, flux } = fillMeasure(tris, origin);
     const L = Math.sqrt(Math.max(m.area, 0));
     const miss = (sign: number) =>
         Math.abs(sign * m.flux - flux) + L * vec.clone().addScaledVector(m.vectorArea, -sign).length();
@@ -302,13 +294,19 @@ function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vec
  * fill's grid, as a plane grazing a cylinder cuts from its wall): the
  * region's vector area against its loops' own, `½ ∮ p × dp` in their walk
  * direction, which is the front-facing vector area of any surface they
- * bound. `null` when either is too small a share of the area to tell the
+ * bound. `agree`: only where the two are one vector or its opposite to a
+ * tenth (Stokes' theorem says they are), so no fill need be made: a thread
+ * flank's was two thirds of its measure (ABC 00069097). Else `null` when either is too small a share of the area to tell the
  * sides apart (a closed band's is zero).
  */
-function loopSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure): 1 | -1 | null {
+function loopSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, agree = false): 1 | -1 | null {
     const loops = loopVectorArea(mesh.getFaceEdges(face, 'outer'));
     for (let i = 0; i < face.innerLoops.length; i++) loops.add(loopVectorArea(innerLoopEdges(mesh, face, i, 'FaceArea.loopSign')));
     const dot = loops.dot(m.vectorArea);
+    if (agree) {
+        const sign = dot > 0 ? 1 : -1, len = loops.length();
+        return len > 0.05 * m.area && loops.addScaledVector(m.vectorArea, -sign).length() < 0.1 * len ? sign : null;
+    }
     // Both at least half the area, and pointing within 60° of each other or of their opposites.
     const half = 0.5 * m.area;
     if (!(m.area > 0) || loops.length() < half || m.vectorArea.length() < half) return null;

@@ -29,7 +29,9 @@ import { reverseParamTrim, vertexTubes } from './ParametricTrim';
 import { faceFillTriangles } from './FaceFillTriangles';
 import { setEdgeTolerance, setVertexTolerance } from './ToleranceOps';
 import { flatFaceNormal } from './FaceRegion';
+import { densifiedLoop } from './FaceRegionLoop';
 import { newellNormal } from './ShortCurvedLoop';
+import { sweepsOverItself } from './SweptOverItself';
 import { toleranceContext } from '../ToleranceContext';
 import { collectVertexRing } from './VertexRing';
 import { vertexTolerableOnFlatFaces } from './FlatFaceTolerance';
@@ -401,12 +403,13 @@ export function freeformSweepFolds(host: HalfEdgeMesh, face: Face, by: Vector3):
  * The solid `face` sweeps when shifted by `by` into its solid (the pocket
  * an inward push carves): the face, its copy moved by `by`, and a wall
  * along each edge, as a closed shell of its own, faces outward; `null`
- * when the face cannot be shifted.
+ * when the face cannot be shifted, or runs into itself on the way.
  * @internal
  */
 export function freeformSweep(host: HalfEdgeMesh, face: Face, by: Vector3): HalfEdgeMesh | null {
     if (!sweepable(face) || !(by.lengthSq() > 0)) return null;
     by = shiftDirection(host, face, by).multiplyScalar(by.length());
+    if (sweepsOverItself(host, face, by)) return null;
     const sheet = loneFace(host, face);
     const copy = sheet?.faces.get(face.id);
     if (!sheet || !copy) return null;
@@ -443,7 +446,22 @@ export function freeformSweep(host: HalfEdgeMesh, face: Face, by: Vector3): Half
     } catch {
         return null;
     }
-    return computeSignedVolume(sheet) > 0 ? sheet : null;
+    return sweptVolumeIsPositive(sheet, host, face, by) ? sheet : null;
+}
+
+/**
+ * Whether `sweep`, the solid `host`'s `face` swept by `by`, is wound outward.
+ * A face carried along a straight shift sweeps the volume `-by · A`, `A` its vector area
+ * (each point's side is outward, against the shift into the solid), and `A`
+ * is its outline's alone (Stokes' theorem): read off the outline, no
+ * surface is measured (37 s on ABC 00069097's thread face). Near zero, where
+ * the outline's chords could tell it wrong, the shell's volume is measured.
+ */
+function sweptVolumeIsPositive(sweep: HalfEdgeMesh, host: HalfEdgeMesh, face: Face, by: Vector3): boolean {
+    if (face.innerLoops.length > 0) return computeSignedVolume(sweep) > 0;
+    const area = newellNormal(densifiedLoop(host, host.getFaceHalfEdges(face, 'outer')));
+    const along = -area.dot(by);
+    return Math.abs(along) > SHIFT_WALL_PLANE_ANGLE * area.length() * by.length() ? along > 0 : computeSignedVolume(sweep) > 0;
 }
 
 /**

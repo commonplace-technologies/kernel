@@ -28,6 +28,7 @@ import { closedBandAxisLimit } from '../half-edge/ClosedBandPastReach';
 import { pushCylinderWallPastReach, seamedFace } from '../half-edge/ExactCarve';
 import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
 import { cylinderWallSweep } from '../half-edge/CylinderWallSweep';
+import { sweepsOverItself } from '../half-edge/SweptOverItself';
 import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { FreeformShiftRejection, freeformSheetSlab, isShiftableFreeform } from '../half-edge/FreeformShift';
@@ -703,6 +704,11 @@ export function executeOffsetPlan(
             }
             // A sphere or torus piece pushed on
             // its own: the same piece of the offset surface, walled.
+            const runsThrough = (beside: 'through' | 'face', why: string): FaceOffsetExecution => {
+                refuse(env, 'meets-wall', sentences(say('meets-wall#fuse', { beside })), `(${why})`);
+                return { committed: false, validated: false };
+            };
+            if (plan.by && opts.startState && sweepsOverItself(mesh, face, plan.by)) return runsThrough('through', /* internal */ `face ${face.id} runs into itself along the shift`);
             try {
                 const before = new Set(mesh.faces.keys());
                 const { face: moved } = pushPatch(mesh, face, plan.distance, plan.by);
@@ -729,12 +735,7 @@ export function executeOffsetPlan(
                         mesh.fromJSON(shifted.json);
                         return { committed: true, validated: false, top: mesh.faces.get(shifted.top) ?? null };
                     }
-                    refuse(
-                        env,
-                        'meets-wall', sentences(say('meets-wall#fuse', { beside: crossing ? 'through' : 'face' })),
-                        `(${laid ?? crossing}; ${declined.detail ?? 'the exact Boolean has not loaded'})`,
-                    );
-                    return { committed: false, validated: false };
+                    return runsThrough(crossing ? 'through' : 'face', `${laid ?? crossing}; ${declined.detail ?? 'the exact Boolean has not loaded'}`);
                 }
                 return { committed: true, validated: false, top: moved };
             } catch (err) {

@@ -116,7 +116,7 @@ describe('cylinderWallSweep', () => {
         expect(patchOnCylinder(mesh, wall)?.outward).toBe(true);
         const nn = pushDirection(mesh, wall);
         expect(freeformSweepFolds(mesh, wall, nn)).toBe(true);
-        expect(refusedFoldedCarve(mesh, wall, nn, () => { throw new Error('refused'); })).toBe(false);
+        expect(refusedFoldedCarve(mesh, wall, nn, -1, () => { throw new Error('refused'); })).toBe(false);
     });
 
     it('sweeps the annular sector between the wall and the pushed radius', () => {

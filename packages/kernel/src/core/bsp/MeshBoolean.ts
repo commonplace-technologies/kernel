@@ -91,6 +91,7 @@ import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
 import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { forgetRefusedPair } from '../half-edge/ImprintPairOrder';
 import { joinCoincidentShells } from '../half-edge/JoinCoincidentShells';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import { resultThinnerThanWeld } from './WeldThinShells';
@@ -900,6 +901,7 @@ function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, o
     const b = ruledChainStrips(b0) ?? b0;
     const inverted = insideOutOperand(a, b);
     if (inverted) return { ok: false, reason: 'inverted-operand', detail: inverted };
+    forgetRefusedPair();
     // Both engines weld at the operands' size when no weld is set (`withOperandWeld`).
     const welds = operandWelds([a, b]);
     const callerLinear = toleranceContext.linear;
