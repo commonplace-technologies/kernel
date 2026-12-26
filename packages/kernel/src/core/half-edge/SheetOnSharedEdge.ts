@@ -80,6 +80,7 @@ import { activeWeldTolerance } from './Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { flatFaceNormal } from './FaceRegion';
 import { densifiedLoop, vectorArea2 } from './FaceRegionLoop';
+import { editLane } from './EditLane';
 import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { pointInLoopDropAxis } from './PointInLoop2D';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
@@ -544,6 +545,7 @@ export function healPassThrough(mesh: HalfEdgeMesh, v: Vertex): boolean {
         if (!mesh.faces.has(f.id)) continue;
         const loop = mesh.getFaceHalfEdges(f);
         if (restoreSplitDowngrade(f, loop)) continue;
+        if (f.surface.kind === 'ruled-chain') editLane().reconcileRuledChain(mesh, f);
         // (A triangle with the point on one side has four edges and was
         // described as a quad: it is a flat triangle again.)
         if (loop.length < 4 && f.surface.kind === 'ruled') f.surface = { kind: 'planar' };
