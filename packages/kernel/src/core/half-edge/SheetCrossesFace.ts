@@ -84,7 +84,9 @@ function planeMeets(outline: readonly Vector3[], p: Vector3, n: Vector3, band: n
 /**
  * Does a face of `mesh` meet the open inside of the loop `poly` (in the
  * plane through `p` with unit normal `n`, held to it by `band`)? A point
- * within `margin` of the loop's outline is on it, not inside.
+ * within `margin` of the loop's outline is on it, not inside. With `only`,
+ * those faces alone are read, each stretch of a line between the outline's
+ * crossings by itself.
  * @internal
  */
 export function faceMeetsSheetInside(
@@ -94,13 +96,14 @@ export function faceMeetsSheetInside(
     n: Vector3,
     band: number,
     margin: number,
+    only?: Iterable<Face>,
 ): boolean {
     const lo = new Vector3(Infinity, Infinity, Infinity);
     const hi = new Vector3(-Infinity, -Infinity, -Infinity);
     for (const q of poly) { lo.min(q); hi.max(q); }
     lo.addScalar(-band);
     hi.addScalar(band);
-    for (const f of mesh.faces.values()) {
+    for (const f of only ?? mesh.faces.values()) {
         if (!nearBox(mesh, f, lo, hi)) continue;
         const outline = loopPolygon(mesh.getFaceHalfEdges(f, 'outer'));
         if (outline.length < 3) continue;
@@ -108,12 +111,29 @@ export function faceMeetsSheetInside(
         if (meets.some((q) => strictlyInside(poly, n, q, margin))) return true;
         for (let i = 0; i < meets.length; i++) {
             for (let j = i + 1; j < meets.length; j++) {
-                const mid = meets[i].clone().add(meets[j]).multiplyScalar(0.5);
-                if (strictlyInside(poly, n, mid, margin) && mesh.pointInFaceTrimmed(mid, f)) return true;
+                const mids = only ? stretchMiddles(meets[i], meets[j], poly, n) : [meets[i].clone().add(meets[j]).multiplyScalar(0.5)];
+                for (const mid of mids) {
+                    if (strictlyInside(poly, n, mid, margin) && mesh.pointInFaceTrimmed(mid, f)) return true;
+                }
             }
         }
     }
     return false;
+}
+
+/** The middle of each stretch the outline `poly` (plane normal `n`) divides the line `a`–`b` into. */
+function stretchMiddles(a: Vector3, b: Vector3, poly: readonly Vector3[], n: Vector3): Vector3[] {
+    const side = n.clone().cross(b.clone().sub(a));
+    const along = b.clone().sub(a);
+    const len2 = along.lengthSq();
+    if (len2 === 0) return [];
+    const ts = [0, 1];
+    for (const q of planeMeets(poly, a, side.normalize(), 0)) {
+        const t = q.sub(a).dot(along) / len2;
+        if (t > 0 && t < 1) ts.push(t);
+    }
+    ts.sort((x, y) => x - y);
+    return ts.slice(1).map((t, i) => a.clone().addScaledVector(along, (t + ts[i]) / 2));
 }
 
 /** Does the box of `f`'s corners overlap the box `lo`–`hi`? */

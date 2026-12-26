@@ -274,6 +274,25 @@ export function sphereAwayFromPoles(s: RevolvedSurface, points: readonly Vec3[],
 }
 
 /**
+ * A zone of a sphere (the belt between two parallel circles) whose circles
+ * are not round the file's axis (ABC 0007 75830: a ball's foot between a
+ * great circle through both poles and a smaller one beside it): the sphere
+ * taken about the circles' own axis, where each is a circle of latitude.
+ * `loops` holds each loop's arcs, `null` for a trim that is not one; `tol`
+ * is how far off the axis a circle may lie. Left as it is when the face is
+ * not such a zone or its circles are round the file's axis already.
+ * @internal
+ */
+export function sphereAboutZone(s: RevolvedSurface, loops: readonly (readonly (ImportShellArc | null | undefined)[])[], tol: number): RevolvedSurface {
+    const arcs = loops.flat();
+    if (loops.length !== 2 || !arcs.length || !arcs.every((a): a is ImportShellArc => !!a && a.minor === undefined)) return s;
+    const o = s.frame.o, r = s.meridianScale, z = vec.unit(arcs[0].normal), x = vec.unit(arcs[0].refAxis);
+    const round = (w: Vec3) => arcs.every((a) => Math.hypot(...vec.cross(vec.unit(a.normal), w)) * r <= tol && Math.hypot(...vec.cross(vec.sub(a.center, o), w)) <= tol);
+    if (round(s.frame.z) || !round(z)) return s;
+    return new RevolvedSurface(s.type, { o, x, y: vec.cross(z, x), z }, s.meridian);
+}
+
+/**
  * A sphere's face one of whose trims runs through a pole of the file's
  * frame partway along (ABC 00068847: a quarter sphere beside a fillet,
  * its axis square to the edge both great circles end on): `θ` jumps half

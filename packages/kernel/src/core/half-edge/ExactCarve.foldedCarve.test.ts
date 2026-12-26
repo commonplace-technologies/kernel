@@ -34,7 +34,7 @@ describe('refusedFoldedCarve', () => {
         for (const dir of [across, across.clone().negate()]) {
             expect(freeformSweepFolds(host, face, dir)).toBe(true);
             const early: string[] = [];
-            expect(refusedFoldedCarve(host, face, dir, (code) => early.push(code))).toBe(true);
+            expect(refusedFoldedCarve(host, face, dir, -1, (code) => early.push(code))).toBe(true);
             expect(early).toEqual(['removes-solid']);
             for (const sweep of [-0.01, -1, 0.5]) {
                 const late: string[] = [];
@@ -48,7 +48,7 @@ describe('refusedFoldedCarve', () => {
         const { host, face, normal } = lens();
         for (const dir of [normal, normal.clone().negate()]) {
             expect(freeformSweepFolds(host, face, dir)).toBe(false);
-            expect(refusedFoldedCarve(host, face, dir, () => { throw new Error('refused'); })).toBe(false);
+            expect(refusedFoldedCarve(host, face, dir, -1, () => { throw new Error('refused'); })).toBe(false);
         }
     });
 });

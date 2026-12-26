@@ -25,7 +25,7 @@ import { arcOntoVertices } from './ArcOntoEnds';
 import { pointOnArc } from '../math/ArcMath';
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
 import { spliceOutEdge } from './BendEdits';
-import { tubeOf } from './ImprintTubes';
+import { edgeHolds, tubeOf } from './ImprintTubes';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { vertexBand, vertexTolerance } from './TouchBand';
 import { setVertexTolerance } from './ToleranceOps';
@@ -332,6 +332,33 @@ export function dropTouchWires(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], 
     }
     return lonely.length;
 }
+
+/**
+ * Drop the loose wires among `lonely` (seams of `mesh` with no partner)
+ * that lie end to end along a seam of the other solid (`other`) that has
+ * a partner already (`paired`): a second copy of a cut the sew has (ABC
+ * 00066670: a thread edge laid on a pushed slab's wall both as the edge's
+ * copy and as the flank's crossing with the wall, the two only partly
+ * overlapping, so neither covered the other when the pieces were sorted).
+ * A wire bounds no face, so the cut loses nothing. Returns how many went.
+ * @internal
+ */
+export function dropPairedCopies(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], other: HalfEdgeMesh, paired: readonly HalfEdge[], tol: number): number {
+    let n = 0;
+    for (const h of lonely) {
+        if (mesh.halfEdges.get(h.id) !== h || !h.twin || !isDetachedWire(h)) continue;
+        const pts = sampleHalfEdgeUniform(h, COPY_SAMPLES, mesh);
+        if (!paired.some((o) => pts.every((p) => edgeHolds(other, o, p, tol + tubeOf(h) + tubeOf(o))))) continue;
+        const ends = [h.vertex, h.twin.vertex];
+        mesh.deleteEntities(new Set([h.id, h.twin.id]));
+        for (const v of ends) if (mesh.vertices.get(v.id) === v && !v.halfEdge) mesh.killVertex(v);
+        n++;
+    }
+    return n;
+}
+
+/** Samples along a loose wire read against a paired seam by {@link dropPairedCopies}. */
+const COPY_SAMPLES = 9;
 
 /**
  * Move a tolerant corner of one operand onto the crossing the other

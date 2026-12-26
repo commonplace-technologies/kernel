@@ -613,9 +613,14 @@ export function makeArcEdge(
         if (existing.face || (existing.twin && existing.twin.face)) {
             return existing;
         }
-        // Two curves in different planes bound no flat face.
-        if ((isArc(curve) && !edgeInArcPlane(existing, curve)) || [v1, v2].some((v) => atFace(mesh, v))) return arcBesideWire(mesh, v1, v2, curve);
-        return makeDigonArcEdge(mesh, v1, v2, existing, curve);
+        // A wire lying in a face (a line drawn into it, ADR-109): the arc
+        // divides that face, as below (fuzz hunt bucket 8c3d4ee269). A
+        // face of its own on the digon would lie over the face.
+        if (skipFaceDetection || !mesh.findCommonFace(v1, v2)) {
+            // Two curves in different planes bound no flat face.
+            if ((isArc(curve) && !edgeInArcPlane(existing, curve)) || [v1, v2].some((v) => atFace(mesh, v))) return arcBesideWire(mesh, v1, v2, curve);
+            return makeDigonArcEdge(mesh, v1, v2, existing, curve);
+        }
     }
 
     // 2. Check if v1 and v2 share a common face — if so, do a proper DCEL face split

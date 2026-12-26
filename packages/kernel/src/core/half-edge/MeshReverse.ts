@@ -10,7 +10,7 @@ import { collectVertexFans, edgeStoresRadialRing, requireRadialEdgeOps } from '.
 import { collectVertexRing, isDetachedWire, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
-import { flatFaceNormal } from './FaceRegion';
+import { flatFaceNormal, wireInFaceAt } from './FaceRegion';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
 
@@ -173,7 +173,7 @@ export function reverseFreeSheet(mesh: HalfEdgeMesh, face: Face, acrossCorners =
         seen.add(v);
         const fans = collectVertexFans(v, bound, 'reverseFreeSheet');
         if (fans.length !== 1) return false;
-        if (fans[0].some((out) => touchesFaceOutside(out, sheet)) && !(acrossCorners && sheetRunAt(fans[0], sheet))) return false;
+        if (fans[0].some((out) => touchesFaceOutside(out, sheet)) && !(acrossCorners && sheetRunAt(mesh, fans[0], sheet))) return false;
     }
     reverseSheetFrom(mesh, face);
     // A surface carried by value faces the way its own parameters say, not
@@ -211,18 +211,22 @@ function touchesSheet(out: HalfEdge, sheet: ReadonlySet<Face>): boolean {
  * ring, or the edge at either end of it bounds a face outside the sheet
  * on the side away from it (the sheet is then joined there by more than
  * a point). Turning the sheet over reverses the run in place: the rest of
- * the ring, and the gaps either side of the run, stay where they are.
+ * the ring, and the gaps either side of the run, stay where they are. A
+ * loose line drawn into a face of the sheet from the corner, to a point of
+ * its own, is in the run.
  */
-function sheetRunAt(ring: readonly HalfEdge[], sheet: ReadonlySet<Face>): { run: HalfEdge[]; rest: HalfEdge[] } | null {
+function sheetRunAt(mesh: HalfEdgeMesh, ring: readonly HalfEdge[], sheet: ReadonlySet<Face>): { run: HalfEdge[]; rest: HalfEdge[] } | null {
     const n = ring.length;
-    const ins = ring.map((e) => touchesSheet(e, sheet));
+    const lineIn = (e: HalfEdge): boolean => isDetachedWire(e) && e.twin!.rotationNext === e.twin && [...sheet].some((f) => wireInFaceAt(mesh, e, f));
+    const inRun = new Set(ring.filter((e) => touchesSheet(e, sheet) || lineIn(e)));
+    const ins = ring.map((e) => inRun.has(e));
     const start = ins.findIndex((x, i) => x && !ins[(i - 1 + n) % n]);
     if (start < 0) return null;
     const rotated = [...ring.slice(start), ...ring.slice(0, start)];
-    const k = rotated.findIndex((e) => !touchesSheet(e, sheet));
+    const k = rotated.findIndex((e) => !inRun.has(e));
     if (k < 0) return null;
     const run = rotated.slice(0, k), rest = rotated.slice(k);
-    if (rest.some((e) => touchesSheet(e, sheet))) return null;
+    if (rest.some((e) => inRun.has(e))) return null;
     if (run.some((e) => touchesFaceOutside(e, sheet))) return null;
     return { run, rest };
 }
@@ -408,7 +412,7 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
         if (reversedRings.has(v)) continue;
         const ring = collectVertexRing(v, maxSteps, 'reverseFaceWinding', sheetFanFrom.get(v));
         if (!ring.some((e) => touchesFaceOutside(e, component))) continue;
-        const split = sheetRunAt(ring, component);
+        const split = sheetRunAt(mesh, ring, component);
         if (split) pinchedRings.set(v, [...split.run.slice().reverse(), ...split.rest]);
     }
 

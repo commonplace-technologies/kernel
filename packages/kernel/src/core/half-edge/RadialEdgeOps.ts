@@ -49,8 +49,10 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, halfEdgesOfEdge, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
 import { foldsAgain, pairUsesAgain, type UsePairing } from './RadialPairing';
-import { ccw, edgeFrame, firstCrossingAlongEdge, joinScale, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
+import { ccw, edgeFrame, firstCrossingAlongEdge, joinScale, joinSidesAt, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
 import { joinLineCopies } from './SlitCopies';
+import { partsToCount } from './ComplexParts';
+import { meshEffectiveHoleCount } from './FaceRegion';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, spliceRings, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -172,7 +174,7 @@ export function fanForDirection(mesh: HalfEdgeMesh, v: Vertex, fans: readonly Ha
     for (let i = 0; i < fans.length; i++) {
         for (const h of fans[i]) {
             const face = h.twin?.face;
-            const y = h.rotationNext;
+            const y = h.twin?.next;
             if (!face || !y || y === h) continue;
             const n = frontNormalNear(mesh, face, v.position);
             if (!n) continue;
@@ -217,8 +219,7 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     if (mesh.vertices.get(v.id) !== v) return;
     const out = outgoingAt(mesh, v);
     if (out.length === 0) { v.halfEdge = null; return; }
-    const outSet = new Set(out);
-    const bound = mesh.loopWalkBound();
+    const outSet = new Set(out), bound = mesh.loopWalkBound();
     const anchor0 = v.halfEdge && outSet.has(v.halfEdge) ? v.halfEdge : null;
     if (!anchor0) v.halfEdge = out.find((h) => !isDetachedWireOf(h)) ?? out[0];
     let fans: HalfEdge[][];
@@ -232,8 +233,7 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     const reached = new Set<HalfEdge>();
     for (const f of fans) for (const h of f) reached.add(h);
     // Group: within a reached fan, and across a face's loop at `v`.
-    const uf = new UnionFind<HalfEdge>();
-    for (const h of out) uf.find(h);
+    const uf = new UnionFind<HalfEdge>(); for (const h of out) uf.find(h);
     for (const f of fans) for (let i = 1; i < f.length; i++) uf.union(f[0], f[i]);
     for (const h of out) {
         const x = h.twin;
@@ -252,12 +252,14 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     const anchorGroup = all.find((g) => g.includes(v.halfEdge!)) ?? all[0];
     const homes = all.filter((g) => isReached(g) || g === anchorGroup);
     const changed = new Set<HalfEdge[]>();
-    // Groups with faces nothing at `v` reaches: a vertex of their own.
-    for (const g of all) {
-        if (homes.includes(g) || !hasFace(g)) continue;
-        const w = mesh.addVertex(v.position.clone());
+    // Groups with faces nothing at `v` reaches: a vertex of their own, one for the groups an edge's stored uses join (each use runs between its ends; fuzz hunt 2f572970a6).
+    const away = all.filter((g) => !homes.includes(g) && hasFace(g)), joined = new UnionFind<HalfEdge[]>(), groupOf = new Map<HalfEdge, HalfEdge[]>(), vertexOf = new Map<HalfEdge[], Vertex>();
+    for (const g of away) for (const h of g) groupOf.set(h, g);
+    for (const g of away) for (const h of g) if (edgeStoresRadialRing(h)) for (const m of collectRadialRing(h, bound, 'reconcileFans')) { const o = groupOf.get(m) ?? groupOf.get(m.twin!); if (o) joined.union(g, o); }
+    for (const g of away) {
+        const w = vertexOf.get(joined.find(g)) ?? mesh.addVertex(v.position.clone());
+        if (!vertexOf.has(joined.find(g))) { vertexOf.set(joined.find(g), w); w.halfEdge = g.find((h) => !isDetachedWireOf(h)) ?? g[0]; if (v.tol !== undefined) w.tol = v.tol; }
         for (const h of g) h.twin!.vertex = w;
-        w.halfEdge = g.find((h) => !isDetachedWireOf(h)) ?? g[0];
         resortFan(mesh, w, g);
     }
     // Wires alone: into the group whose sector they leave through.
@@ -405,7 +407,7 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex, on?: readonly HalfEdge[]): 
     // Each fan's open run: from the half-edge no face sector leads to, on
     // through face sectors to one whose sector after it is free.
     const gaps: Array<[HalfEdge, HalfEdge]> = [];
-    let sort = all.some((g) => !hasFace(g));
+    let sort = all.length < groups.size || all.some((g) => !hasFace(g));
     for (const g of all) {
         if (sort) break;
         const starts = g.filter((h) => !before.has(h));
@@ -449,22 +451,22 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex, on?: readonly HalfEdge[]): 
  * @internal
  */
 export function partUnlinkedGroups(mesh: HalfEdgeMesh, v: Vertex, groups: HalfEdge[][], keep: (g: readonly HalfEdge[]) => boolean): HalfEdge[][] {
-    if (groups.length < 2) return groups;
-    const groupOf = new Map<HalfEdge, HalfEdge[]>(groups.flatMap((g) => g.map((h) => [h, g] as const)));
-    const linked = new UnionFind<HalfEdge[]>();
-    for (const [h, g] of groupOf) {
-        for (const x of halfEdgesOfEdge(h)) {
-            for (const y of [x, x.twin!]) if (groupOf.has(y)) linked.union(g, groupOf.get(y)!);
-        }
-    }
+    // (Checked before any radial ring is read: one being rebuilt round `v` may not close yet.)
     const faced = groups.filter((g) => g.some((h) => h.face || h.twin?.face));
     if (faced.length < 2) return groups;
+    const groupOf = new Map<HalfEdge, HalfEdge[]>(groups.flatMap((g) => g.map((h) => [h, g] as const)));
+    const linked = new UnionFind<HalfEdge[]>();
+    for (const [h, g] of groupOf) for (const x of halfEdgesOfEdge(h)) if (groupOf.has(x)) linked.union(g, groupOf.get(x)!);
     const home = linked.find(faced.find(keep) ?? faced[0]);
     const apart = new Map<HalfEdge[], HalfEdge[][]>();
-    for (const g of faced) {
-        const root = linked.find(g);
-        if (root !== home) apart.set(root, [...(apart.get(root) ?? []), g]);
+    for (const g of faced.filter((f) => linked.find(f) !== home)) {
+        apart.set(linked.find(g), [...(apart.get(linked.find(g)) ?? []), g]);
     }
+    // (A loose line goes with the sheet it lies in.)
+    const lines = apart.size === 0 ? [] : groups.filter((g) => {
+        const i = faced.includes(g) ? -1 : fanForDirection(mesh, v, faced, g[0]);
+        return i >= 0 && linked.find(faced[i]) !== home && faced[i].push(...g) > 0;
+    });
     for (const part of apart.values()) {
         const w = mesh.addVertex(v.position.clone());
         if (v.tol !== undefined) w.tol = v.tol;
@@ -472,8 +474,7 @@ export function partUnlinkedGroups(mesh: HalfEdgeMesh, v: Vertex, groups: HalfEd
         w.halfEdge = part[0].find((h) => !isDetachedWireOf(h)) ?? part[0][0];
         for (const g of part) resortFan(mesh, w, g);
     }
-    const gone = new Set([...apart.values()].flat());
-    return groups.filter((g) => !gone.has(g));
+    return groups.filter((g) => !lines.includes(g) && !apart.has(linked.find(g)));
 }
 
 /** Whether the walk from `v`'s first edge comes to every edge leaving it. */
@@ -1335,27 +1336,7 @@ function faceSideWalk(
             sides.union(sideKey(f, true), sideKey(f, false));
             continue;
         }
-        let sense: 1 | -1 | 0 = 1;
-        let signs: number[] = members.map(() => 1);
-        if (members.length === 2 && members[1] === members[0].twin) {
-            signs = [1, -1]; // one use: its halves run opposite ways
-        } else {
-            const frame = edgeFrame(mesh, members[0]);
-            if (frame) signs = members.map((m) => memberSign(mesh, m, members[0], frame));
-            if (members.length > 2) sense = radialSense(mesh, members);
-            if (sense === 0) sense = 1;
-        }
-        // The side of member i facing increasing angle about members[0]'s
-        // direction: its front when it runs that way, else its back.
-        const facing = (i: number, dir: 1 | -1): string => {
-            const front = (signs[i] === 1) === (dir === 1);
-            return sideKey(members[i].face!, front);
-        };
-        const k = members.length;
-        for (let i = 0; i < k; i++) {
-            const j = (i + 1) % k;
-            sides.union(facing(i, sense), facing(j, sense === 1 ? -1 : 1));
-        }
+        joinSidesAt(mesh, members, (f, front, g, gFront) => sides.union(sideKey(f, front), sideKey(g, gFront)));
     }
     return { sides, sidesOf };
 }
@@ -1526,6 +1507,10 @@ export function radialCellSoup(mesh: HalfEdgeMesh): RadialCellSoup | null {
  * anchor (a fan cut off, D4: two fans meeting only at a vertex).
  * `validateMesh` asks for the D4 half only with `checkVertexFans`.
  *
+ * b₁ of the mesh is the sum of its parts', so one closed loop of loose
+ * lines would hide another part's −1: when the whole count passes, each
+ * connected part with a stored ring is read too ({@link partCountViolations}).
+ *
  * @internal
  */
 export function checkRadialCounts(mesh: HalfEdgeMesh, effectiveHoles?: number, opts?: { fans?: boolean }): string[] {
@@ -1538,7 +1523,7 @@ export function checkRadialCounts(mesh: HalfEdgeMesh, effectiveHoles?: number, o
         return [`Complex: the counts could not be read (${err instanceof Error ? err.message : String(err)})`];
     }
     const errors: string[] = [];
-    const tag = `Complex (V=${c.V}, E=${c.E}, F=${c.F}, H=${c.H}, χ=${c.chi}, b0=${c.b0}, b1=${c.b1}, b2=${c.b2})`;
+    const tag = countsTag(c);
     if ((opts?.fans ?? true) && c.orphanHalfEdges !== 0) {
         errors.push(`${tag}: ${c.orphanHalfEdges} half-edge(s) are in no fan reached from their vertex`);
     }
@@ -1547,7 +1532,21 @@ export function checkRadialCounts(mesh: HalfEdgeMesh, effectiveHoles?: number, o
     if (c.chi !== coverChi - c.extraFans + c.extraUses) {
         errors.push(`${tag}: the cover's χ=${coverChi} does not relate to the complex's (fans ${c.extraFans}, uses ${c.extraUses})`);
     }
-    return errors;
+    return errors.length > 0 ? errors : partCountViolations(mesh, mesh.halfEdges.values());
+}
+
+const countsTag = (c: RadialCounts): string => `Complex (V=${c.V}, E=${c.E}, F=${c.F}, H=${c.H}, χ=${c.chi}, b0=${c.b0}, b1=${c.b1}, b2=${c.b2})`;
+
+/**
+ * Rule 30's b₁ on each connected part of `mesh` that `seeds` reach and
+ * that has an edge of more than one use (`ComplexParts.ts`).
+ * @internal
+ */
+export function partCountViolations(mesh: HalfEdgeMesh, seeds: Iterable<HalfEdge>): string[] {
+    return partsToCount(mesh, seeds)
+        .map((part) => radialCounts(part, meshEffectiveHoleCount(part)))
+        .filter((c) => c.b1 < 0)
+        .map((c) => `${countsTag(c)}: b1 is negative`);
 }
 
 // ---------------------------------------------------------------------------
@@ -2207,9 +2206,9 @@ export const RADIAL_EDGE_OPS = {
     joinRecordedUse, joinRecordedSheets, freeCopyOfEdge, dropFreeCopy, EdgeUseRejection,
     addEdgeUse, partUnlinkedGroups, linkRing, radialSense, reconcileFans, fanForDirection, settleRadialRings, resortEdgeRing, resortAndPair,
     otherUsesRunningAs, splitOtherUses, otherUsesThrough, mergeOneUse,
-    radialCounts, radialCells, checkRadialCounts, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
+    radialCounts, radialCells, checkRadialCounts, partCountViolations, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
     closedWithAttachedSheets, closedShellFaces, closedShellsCopy, splitAttachedSheets, carryAttachedSheets,
-    joinOverlap,
+    joinOverlap, pairAs,
 };
 
 registerRadialEdgeOps(RADIAL_EDGE_OPS);

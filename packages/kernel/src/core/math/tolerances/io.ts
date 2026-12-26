@@ -171,6 +171,12 @@ export const STEP_INVERT_STEPS = 40;
 export const STEP_SEAM_BISECTIONS = 48;
 
 /**
+ * How many fit tolerances of a trim's run beside a surface's seam are taken straight onto it where the surface's two sides do not quite meet there (`stepSeamCrossing`): a surface is taken as closed when they meet within one, so a few stand clear of the gap. A count. Fit.
+ * @internal
+ */
+export const STEP_SEAM_BRIDGE = 8;
+
+/**
  * Points between each two samples of a curved trim at which its `θ` is read again for its face's extent (`stepBrep`): a trim that turns back between samples (ABC 00062121: a B-spline dipping 1.2e-3 rad past its samples' least `θ` on a cylinder nearly all the way round) reaches past them. Format precision.
  * @internal
  */

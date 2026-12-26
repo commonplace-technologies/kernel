@@ -7,7 +7,11 @@
  */
 import { Vector3 } from '../math/linear';
 import { projectToRailPair } from '../math/RailPairEval';
+import { railPairScale } from '../math/RailPairScale';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { vertexTolerance } from './TouchBand';
 import { bandScale, planarityBand } from '../math/ScaleRelativeTolerance';
+import { flatFaceNormal } from './FaceRegion';
 import { hasRails } from './FaceSurface';
 import type { Face, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { pointInFaceTrimmedTriState } from './PointLocation';
@@ -27,6 +31,13 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
  */
 export function chordEndOffRailSurface(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
+    // (An end goes on the face's outline: on a trimmed piece it is held to the
+    // band that outline is, validator rule 21.)
+    const s = face.surface;
+    if (s.kind === 'trimmed-rail') {
+        const on = TOLERANCES.railSurfaceIncidenceRel * railPairScale(s.rails);
+        return [v1, v2].some((v) => !onLoops.has(v) && projectToRailPair(s.rails, v.position).dist > on + vertexTolerance(v));
+    }
     return pointsOffRailSurface(mesh, face, [v1, v2].filter((v) => !onLoops.has(v)).map((v) => v.position));
 }
 
@@ -110,11 +121,11 @@ export function chordLeavesFlatFace(mesh: HalfEdgeMesh, face: Face, v1: Vertex, 
         }
     }
     const verts = mesh.getFaceVertices(face, 'outer');
-    if (verts.length < 3) return false;
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
     if (onLoops.has(v1) && onLoops.has(v2)) return false;
-    const normal = mesh.computePathNormal(verts);
-    if (normal.lengthSq() === 0) return false;
+    // (A face between two arcs has two corners: its plane is read off the arcs.)
+    const normal = verts.length < 3 ? flatFaceNormal(mesh, face) : mesh.computePathNormal(verts);
+    if (!normal || normal.lengthSq() === 0) return false;
     normal.normalize();
     const extent = scaleFor([...verts, v1, v2].map((v) => v.position));
     const band = planarityBand(extent, getPlanarityRel());
@@ -157,12 +168,20 @@ export function chordEndOnStraightSide(mesh: HalfEdgeMesh, face: Face, v1: Verte
  * coincidence, read at the kernel's linear tolerance, not at the
  * planarity band: that band is 1% of the extent, so with it a wire's tip
  * well inside the face, a hundredth of the sheet from a side, read as on
- * that side and its closing line was refused.
+ * that side and its closing line was refused. On a flat face it is read in
+ * the face's plane for an end in that plane within the planarity band: a
+ * tip on a side's line in the plane but a hair off the plane is on the
+ * side (fuzz hunt bucket 2f372b6604: a tip 1e-4 off a
+ * 32-long sheet's plane, on its side, read as inside, and the split's
+ * outline ran through its own edge). An end farther off the plane stands
+ * above the side, not on it, and is a loose line's tip.
  */
 function onStraightSide(mesh: HalfEdgeMesh, face: Face, v: Vertex, extent: number): boolean {
     const onSide = getLinearRel() * bandScale(extent);
+    const normal = flatFaceNormal(mesh, face);
+    const inPlane = normal && { normal, band: planarityBand(extent, getPlanarityRel()) };
     return mesh.getFaceHalfEdges(face, 'all').some((h) => h.curve.type === 'line'
-        && onSegment(v.position, h.twin!.vertex.position, h.vertex.position, onSide));
+        && onSegment(v.position, h.twin!.vertex.position, h.vertex.position, onSide, inPlane));
 }
 
 /**
@@ -191,14 +210,24 @@ export function chordLeavesTwistedRailFace(mesh: HalfEdgeMesh, face: Face, v1: V
     return !flat && chordEndOffRailSurface(mesh, face, v1, v2);
 }
 
-/** `p` lies on the segment `a`–`b`, within `band` of it. */
-function onSegment(p: Vector3, a: Vector3, b: Vector3, band: number): boolean {
+/**
+ * `p` lies on the segment `a`–`b`, within `band` of it. With `inPlane`,
+ * a height over the segment along its `normal` of up to its `band` is
+ * left out of the distance.
+ */
+function onSegment(p: Vector3, a: Vector3, b: Vector3, band: number, inPlane: { normal: Vector3; band: number } | null = null): boolean {
     const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
     const len2 = abx * abx + aby * aby + abz * abz;
     if (len2 === 0) return false;
     const t = ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / len2;
     if (t < 0 || t > 1) return false;
-    const dx = a.x + t * abx - p.x, dy = a.y + t * aby - p.y, dz = a.z + t * abz - p.z;
+    let dx = a.x + t * abx - p.x, dy = a.y + t * aby - p.y, dz = a.z + t * abz - p.z;
+    if (inPlane) {
+        const { normal } = inPlane;
+        const k = dx * normal.x + dy * normal.y + dz * normal.z;
+        if (Math.abs(k) > inPlane.band) return false;
+        dx -= k * normal.x; dy -= k * normal.y; dz -= k * normal.z;
+    }
     return dx * dx + dy * dy + dz * dz <= band * band;
 }
 

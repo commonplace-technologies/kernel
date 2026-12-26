@@ -318,8 +318,10 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
     };
     let checked = await build(compose(new Set()));
     // A fitted body the model checker refuses comes in as its triangles, and the rest are built again beside them; so
-    // does one with a face laid as facets, or that came in open from a closed piece (a face of its fit the STEP reader could lay as nothing).
-    const refusedFits = new Set((checked.built ?? []).filter((b) => owner.has(b.id) && (b.status !== 'built' || b.facetedFaces || (b.open === true && mesh.closed[owner.get(b.id)!]))).map((b) => owner.get(b.id)!));
+    // does one with a face laid as facets, or that came in open from a closed piece (a face of its fit the STEP reader could lay as nothing),
+    // or that lost a face: its shell failed its checks and a face of the fit gave no facets (too small for the checker's grid), where
+    // the file's own triangles hold every face.
+    const refusedFits = new Set((checked.built ?? []).filter((b) => owner.has(b.id) && (b.status !== 'built' || b.facetedFaces || b.lostFaces || (b.open === true && mesh.closed[owner.get(b.id)!]))).map((b) => owner.get(b.id)!));
     if (refusedFits.size) {
         for (const c of refusedFits) report.unfitted.push({ component: c, reason: sentences(say('stl-fit.checker-refused')) });
         checked = await build(compose(refusedFits));

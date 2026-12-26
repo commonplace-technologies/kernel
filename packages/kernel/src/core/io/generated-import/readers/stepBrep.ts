@@ -53,7 +53,7 @@ import { poleSides } from './brepShellTrims';
 import type { TrimChain } from './rhino3dmTrims';
 import { pointsDiagonal, StepUnsupported, vec, type StepGeometry } from './stepGeometry';
 import { facetShell } from './shellFacets';
-import { fitUvChain } from './stepUvFit';
+import { fitUvChain } from './stepUvFit'; import { acrossSeam } from './stepSeamCrossing';
 import { CONIC_EDGE_TYPES, conicEdge, reverseCurve } from './stepEdgeConics';
 import { bandSeamPair, meridianClear } from './stepBandSeam';
 import { canSplitRingAt, ringAngleAt, ringFrom, ringPoint, splitRingAt, splitRingTrims } from './stepRingSplit';
@@ -62,12 +62,12 @@ import { area2, flatOuterLoop } from './stepFlatLoops';
 import { isoOf, loopTurn, orderElbowBand, seamRuns, thetaBulge, thetaRange, unwrapTheta } from './stepThetaSpan';
 import { keptOffsetNurbs, netSize, offsetBase } from './stepOffsetSurface'; import { bendTurn, revolutionNet } from './stepRevolution'; import { NO_HAIRS, type StepHairs } from './stepHairEdges';
 import { chainEnd, chainOffEdge, chainStart, flatNormal, invertOn, offSurface, paramNearest, reverseChain, reverseLoop, seamOtherSide, spanPoints, straight, trimSteps, wrapInto } from './stepTrimChains';
-import { arcAngle, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAroundPoint, sphereAwayFromPoles, sphereOffThroughPoles } from './stepSurface';
+import { arcAngle, arcOf, arcParam, conicArc, revolvedSurface, RevolvedSurface, sphereAboutZone, sphereAroundPoint, sphereAwayFromPoles, sphereOffThroughPoles } from './stepSurface';
 import { ANGULAR_RESOLUTION, PARAM_RESOLUTION, RESOLUTION_REL, UNIT_ZERO } from '../../../math/tolerances/basis';
 import { TOLERANCE_CAP_REL } from '../../../math/tolerances/halfEdge';
 import { tallyCylinderCone } from './stepCylinderCensus'; import { analyticOf, railsOf } from './stepTrimmedRail'; import { developableRailsOf } from './stepDevelopableRail';
 import {
-    STEP_CAP_POLE_REL, STEP_FIT_REL, STEP_OFFSET_AIM_REL, STEP_OFFSET_FIT_REL, STEP_TRIM_AIM_REL, STEP_SEAM_BISECTIONS, STEP_CLOSURE_NET_REL, STEP_TRIM_SAMPLES,
+    STEP_CAP_POLE_REL, STEP_FIT_REL, STEP_OFFSET_AIM_REL, STEP_OFFSET_FIT_REL, STEP_TRIM_AIM_REL, STEP_CLOSURE_NET_REL, STEP_TRIM_SAMPLES,
     STEP_UV_GAP_REL, STEP_VERTEX_ON_CURVE_FLOOR, STEP_VERTEX_ON_CURVE_UNCERTAINTIES, STEP_OFF_SURFACE_FIT,
     STEP_FACETED_CAP_REL,
 } from '../../../math/tolerances/io';
@@ -452,8 +452,6 @@ export class StepBrep {
         let revolved = surface.type === 'PLANE' ? null : revolvedSurface(this.g, surface, this.radiansPer);
         // A B-spline surface (S3), bare or as a RECTANGULAR_TRIMMED_SURFACE of one (the face's loops bound it).
         const basis = surface.type === 'RECTANGULAR_TRIMMED_SURFACE' ? this.g.entity(surface.args[1], 'surface') : surface;
-        const swept = revolved ? null : this.sweptSurface(basis, bounds, bool(f.args[3]));
-        const raw = revolved ? null : swept?.raw ?? this.g.splineSurface(basis);
         const splineType = basis.parts ? 'B_SPLINE_SURFACE' : basis.type;
         // A cone's point or a sphere's cap: its rim's loop, and its apex or pole as a VERTEX_LOOP or not given at all.
         const tip = (revolved?.type === 'CONICAL_SURFACE' || revolved?.type === 'SPHERICAL_SURFACE') && bounds.length - vertexLoops.length === 1 && vertexLoops.length <= 1;
@@ -465,6 +463,8 @@ export class StepBrep {
             bounds.splice(0, bounds.length, ...bounds.filter((b) => !kept.has(b)));
             vertexLoops = [];
         }
+        const swept = revolved ? null : this.sweptSurface(basis, bounds, bool(f.args[3]));
+        const raw = revolved ? null : swept?.raw ?? this.g.splineSurface(basis);
         if (vertexLoops.length && !tip) {
             if (revolved?.type === 'SPHERICAL_SURFACE' && bounds.length === 1) { this.wholeSphere(revolved, !sense); return; }
             const md = revolved?.meridian;
@@ -544,6 +544,7 @@ export class StepBrep {
             const named = types.find((t) => t.endsWith('SURFACE_WITH_KNOTS')) ?? types.find((t) => t === 'B_SPLINE_SURFACE') ?? surface.type;
             throw new StepUnsupported(named);
         }
+        if (revolved.type === 'SPHERICAL_SURFACE' && !cap) revolved = sphereAboutZone(revolved, loops.map((l) => l.trims.map((t) => this.edges[t.edge].arc)), this.fitTol());
         // A trim through a pole partway along first: the sphere taken about an axis its trims are clear of, or end on.
         if (revolved.type === 'SPHERICAL_SURFACE' && !cap) {
             const runs = loops.flatMap((l) => l.trims).map((t) => ({ points: this.samples(t, revolved!).map((q) => q.p), arc: this.edges[t.edge].arc }));
@@ -1606,7 +1607,7 @@ export class StepBrep {
      * point (each inversion started from the last), fitted as cubic pieces.
      * On a surface that closes, the walk is unwrapped across the seam, and
      * each copy of it that lies in the domain is a candidate (a seam's two
-     * sides); one that crosses the seam is cut there ({@link acrossSeam}).
+     * sides); one that crosses the seam is cut there (`stepSeamCrossing.ts`).
      */
     private inverseChain(t: ShellTrim, type: string, nurbs: ImportNurbsSurface, closedU: boolean, closedV: boolean, fitTol: number, steps?: number): TrimChain[] {
         const c = this.edges[t.edge], [d0, d1] = c.domain;
@@ -1641,7 +1642,7 @@ export class StepBrep {
         const fits = shifts.filter(([su, sv]) => walk.every(([u, v]) => u + su >= u0 - gapU && u + su <= u1 + gapU && v + sv >= v0 - gapV && v + sv <= v1 + gapV));
         const knots = c.nurbs ? [...new Set(c.nurbs.knots)].filter((k) => k > d0 && k < d1).map((k) => (k - d0) / (d1 - d0)) : [];
         const breaks = [0, ...(t.rev ? knots.map((k) => 1 - k).reverse() : knots), 1];
-        if (!fits.length) return [this.acrossSeam(walk, breaks, edgeAt, nurbs, closedU, closedV, type, fitTol)];
+        if (!fits.length) return [acrossSeam({ walk, breaks, edgeAt, nurbs, closedU, closedV, type, fitTol, aim: this.fitAim(), cap: this.capTol() })];
         return fits.map(([su, sv]) => {
             // The walk read between its samples: a line's walk has only its ends and middle, and the
             // nearest of those may be a pole (a cone's apex), where an inversion started can run anywhere.
@@ -1660,65 +1661,6 @@ export class StepBrep {
             if (!out) throw new StepUnsupported(type, sentences(say('step-why.trim-not-fit', { tolerance: fitTol })));
             return out;
         });
-    }
-
-    /**
-     * A trim with no pcurve that crosses the seam of a surface closed one
-     * way (a ring round a band, or a run over the seam): its walk (from
-     * {@link inverseChain}) cut where it crosses, each run fitted in the
-     * copy of the domain it lies in, so the chain jumps across the domain
-     * at the seam, as a pcurve's run round a closed surface does
-     * ({@link pcurveChain}); the shell's seam cut parts the face there.
-     */
-    private acrossSeam(
-        walk: readonly [number, number][], breaks: readonly number[], edgeAt: (f: number) => Vec3,
-        nurbs: ImportNurbsSurface, closedU: boolean, closedV: boolean, type: string, fitTol: number,
-    ): TrimChain {
-        if (closedU === closedV) throw new StepUnsupported(type, sentences(say('step-why.trim-across-seam-closed-surface')));
-        const [u0, u1, v0, v1] = nurbsDomain(nurbs);
-        const k = closedU ? 0 : 1, lo = closedU ? u0 : v0, per = closedU ? u1 - u0 : v1 - v0;
-        const n = walk.length - 1;
-        /** The trim's `(u, v)` at `f`, unwrapped: the copy nearest the walk there. */
-        const unwrapped = (f: number): [number, number] => {
-            const x = Math.min(n - UNIT_ZERO, Math.max(0, f * n)), i = Math.floor(x), a = walk[i], b = walk[i + 1], w = x - i;
-            const g: [number, number] = [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w];
-            const start: [number, number] = [Math.min(u1, Math.max(u0, closedU ? wrapInto(g[0], u0, u1) : g[0])), Math.min(v1, Math.max(v0, closedV ? wrapInto(g[1], v0, v1) : g[1]))];
-            const uv = invertOn(nurbs, edgeAt(f), start, [closedU, closedV]).uv;
-            uv[k] += per * Math.round((g[k] - uv[k]) / per);
-            return uv;
-        };
-        const cell = (x: number) => Math.floor((x - lo) / per);
-        // The crossings: each a fraction found by bisection between the samples either side.
-        const cuts: number[] = [0];
-        for (let i = 0; i < n; i++) {
-            const ca = cell(walk[i][k]), cb = cell(walk[i + 1][k]);
-            if (ca === cb) continue;
-            if (Math.abs(ca - cb) !== 1) throw new StepUnsupported(type, sentences(say('step-why.trim-across-seam-closed-surface')));
-            const seam = lo + per * Math.max(ca, cb), rising = cb > ca;
-            let a = i / n, b = (i + 1) / n;
-            for (let it = 0; it < STEP_SEAM_BISECTIONS; it++) {
-                const m = (a + b) / 2;
-                if ((unwrapped(m)[k] < seam) === rising) a = m; else b = m;
-            }
-            cuts.push((a + b) / 2);
-        }
-        cuts.push(1);
-        const chain: TrimChain = [];
-        for (let r = 0; r + 1 < cuts.length; r++) {
-            const fa = cuts[r], fb = cuts[r + 1];
-            if (fb - fa <= UNIT_ZERO) continue;
-            const shift = -per * cell(unwrapped((fa + fb) / 2)[k]);
-            const at = (g: number): [number, number] => {
-                const uv = unwrapped(fa + (fb - fa) * g);
-                uv[k] += shift;
-                return [Math.min(u1, Math.max(u0, uv[0])), Math.min(v1, Math.max(v0, uv[1]))];
-            };
-            const inner = breaks.filter((x) => x > fa && x < fb).map((x) => (x - fa) / (fb - fa));
-            const part = fitUvChain(at, (g) => { const q = at(g); return nurbsSurfacePoint(nurbs, q[0], q[1]); }, nurbs, [0, ...inner, 1], fitTol, this.fitAim());
-            if (!part) throw new StepUnsupported(type, sentences(say('step-why.trim-not-fit', { tolerance: fitTol })));
-            chain.push(...part);
-        }
-        return chain;
     }
 
     /**

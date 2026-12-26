@@ -5,6 +5,7 @@
  * over the mesh. The class keeps a delegating method for each one that
  * was public, for one release.
  */
+import { turnLooseRingsToLens } from './LooseRingTurn';
 import { editLane } from './EditLane';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
@@ -308,6 +309,7 @@ export function makeDigonArcEdge(
     existing: HalfEdge,
     curve: EdgeCurve,
 ): HalfEdge {
+    if (curve.type === 'arc' && v1 !== v2) turnLooseRingsToLens(mesh, existing, curve);
     const bound = mesh.loopWalkBound();
     const wires = attachWiresAt(v1 === v2 ? [v1] : [v1, v2], bound, 'makeDigonArcEdge');
     const out = makeDigonArcEdgeThreaded(mesh, v1, v2, existing, curve);

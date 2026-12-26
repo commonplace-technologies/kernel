@@ -16,6 +16,8 @@ import type { HalfEdgeMesh, Face } from './HalfEdgeMesh';
 import { hostPatchImplOrNull, loadHostPatchImpl } from './HostPatchCore';
 import { cornersEffectivelyPlanar } from '../math/NonDegenerateTriple';
 import { OWN_SIZE_DEVIATION, type ChordDeviation } from './RenderDeviation';
+import { holdingFaceModels } from '../math/FaceModelHold';
+import { Vector3 } from '../math/linear';
 import { flatFill, orientFillToLoops } from './FaceTessellator';
 
 /** A face the flat fill draws on its surface: a planar face, or one whose every edge is straight and whose corners lie in a plane. */
@@ -52,7 +54,7 @@ export function faceFillTriangles(
 ): number[] | null {
     // The tessellation core's triangles, once its lazy chunk has loaded:
     // the ones the viewport draws the face with.
-    const core = hostPatchImplOrNull()?.faceTriangles(mesh, face, deviation);
+    const core = holdingFaceModels(() => hostPatchImplOrNull()?.faceTriangles(mesh, face, deviation));
     // A holed strip whose holes would not trim keeps the viewport's path.
     if (core !== undefined && !core?.filled) {
         if (!core) return null;
@@ -74,4 +76,24 @@ export function faceFillTriangles(
         out.push(p.x, p.y, p.z);
     }
     return out;
+}
+
+/**
+ * The vector area of a fill's triangles, and their flux of the position
+ * field about `origin`.
+ * @internal
+ */
+export function fillMeasure(tris: readonly number[], origin: Vector3): { vec: Vector3; flux: number } {
+    const a = new Vector3(), b = new Vector3(), c = new Vector3();
+    const vec = new Vector3();
+    let flux = 0;
+    for (let i = 0; i + 8 < tris.length; i += 9) {
+        a.fromArray(tris, i).sub(origin);
+        b.fromArray(tris, i + 3).sub(origin).sub(a);
+        c.fromArray(tris, i + 6).sub(origin).sub(a);
+        const n = b.cross(c);
+        vec.addScaledVector(n, 0.5);
+        flux += a.dot(n) / 2;
+    }
+    return { vec, flux };
 }

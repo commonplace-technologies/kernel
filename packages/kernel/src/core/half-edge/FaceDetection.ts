@@ -54,6 +54,7 @@ import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
 import { pointInLoop2D, type Point2D } from './PointInLoop2D';
 import { makeQuadRuledSurface } from './FaceSurface';
+import { chordIsDrawn } from './ChordPath';
 import { pointOnArc } from '../math/ArcMath';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { halfEdgeDebug } from './HalfEdgeDebug';
@@ -66,7 +67,8 @@ import { getPlanarityRel } from './useExactTopology';
 import { FACE_PLANARITY_REL, planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { degenerateLoopAreaFloorSq } from './DegenerateLoopFloor';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
-import { isDetachedWire, threadVertexFromRing, threadedSuccessor } from './VertexRing';
+import { isDetachedWire, threadedSuccessor } from './VertexRing';
+import { loopThreadsIntoOtherFaces, threadLoopFromRing } from './LoopThreading';
 import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption, edgeStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
@@ -214,24 +216,6 @@ export function candidateLoopSuccessor(h: HalfEdge): HalfEdge | null {
     if (!r) return h.next;
     if (h.face !== null && isDetachedWire(r)) return threadedSuccessor(t);
     return r;
-}
-
-/**
- * ADR-109 phase 4 — write the threading through every vertex of `loop`
- * from the stored ring, leaving the ring as it is
- * (`threadVertexFromRing`). Called once a loop found through detached
- * wires has been given a face: its half-edges are no longer detached and
- * must be in `.next` chains (the face's loop, and the boundary on the
- * other side). O(Σ degree).
- */
-function threadLoopFromRing(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): void {
-    const bound = mesh.loopWalkBound();
-    const seen = new Set<Vertex>();
-    for (const e of loop) {
-        if (seen.has(e.vertex)) continue;
-        seen.add(e.vertex);
-        threadVertexFromRing(e.vertex, bound, 'detectFace');
-    }
 }
 
 /**
@@ -882,6 +866,14 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
             return;
         }
 
+        // A loop found through detached wires that sit in another face's
+        // sector at one of its corners (lines leaving a solid's corner):
+        // threading it would break that face's loop. The lines stay lines.
+        if (path.some(isDetachedWire) && loopThreadsIntoOtherFaces(path, mesh.loopWalkBound())) {
+            halfEdgeDebug(`Ignored loop (${path.length} edges) — it would thread into another face's corner`);
+            return;
+        }
+
         // ADR-006 H2: decide hole routing BEFORE minting, because it
         // decides which side of the loop the new face goes on (see
         // `findHoleRoutingHost`).
@@ -898,11 +890,10 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // validator rule 24 sees: the closing edge stays a
         // wire, as a corner-only contact does. A loop routed as a hole lies
         // on its host and is judged by the host's surface (an inner loop on
-        // a ruled patch follows its twist). The arcs count too, not only
-        // the corners: a closed arc at one corner of a flat loop (a circle
-        // standing up from the corner of a rectangle drawn from it) is off
-        // the loop's plane though every corner is on it.
-        if (!holeHost && !(path.length === 4 && mesh.canBeRuledQuad(path))
+        // a ruled patch follows its twist). The arcs count too: a circle standing
+        // up from a rectangle's corner is off its plane. Nor is a skew quad with
+        // a curve whose chord is drawn: the curve closed the flat region there.
+        if (!holeHost && !(path.length === 4 && mesh.canBeRuledQuad(path) && (boundaryIsFlat(path) || !path.some((e) => e.curve.type !== 'line' && chordIsDrawn(e, mesh.loopWalkBound()))))
             && ((path.length >= 4 && !candidateLoopIsPlanar(mesh, path)) || !boundaryIsFlat(path))) {
             halfEdgeDebug(`Ignored non-coplanar loop (${path.length} edges)`);
             return;

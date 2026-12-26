@@ -287,6 +287,20 @@ export function stillCachedFaceModel(face: Face, model: FaceModel): boolean {
 }
 
 /**
+ * `face`'s model built apart from the cache, for a caller that keeps it
+ * while the face stands still and reads only its surface and region: its
+ * loop pieces keep their points, and no subdivision tree grows on it.
+ * @internal
+ */
+export function regionFaceModel(
+    face: Face, opts: IntersectCurveFaceOptions, build: (face: Face, opts: IntersectCurveFaceOptions) => FaceModel | string,
+): FaceModel | string {
+    FACE_MODEL_CACHE_STATS.builds++;
+    const built = build(face, opts);
+    return typeof built === 'string' ? built : { ...built, region: memoRegion(built.region) };
+}
+
+/**
  * `build(face, opts)`, or the model built for this face before when the
  * face still reads the same (see the module doc). A refusal (a string) is
  * cached like a model. The model is shared: callers read it, never write.

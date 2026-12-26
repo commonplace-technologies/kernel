@@ -1,5 +1,5 @@
 import { Vector3 } from '../math/linear';
-import { isArcBasisOrthonormal, normalizeArcBasis } from './ArcBasis';
+import { arcBasisAsLoaded } from './ArcBasis';
 import type { Face } from './HalfEdgeMesh';
 import type { RailCurveValue, RailPairValue, RailTrimRim } from '../math/RailPairSurface';
 import { gridSurfaceFromJSON, gridSurfaceToJSON, isGridSurfaceJSON, nurbsSurfaceFromJSON, nurbsSurfaceToJSON, readNested } from './GridSurfaceJSON';
@@ -1256,14 +1256,15 @@ export function edgeCurveToJSON(curve: EdgeCurve): EdgeCurveJSON {
             ...(curve.offset !== undefined ? { offset: curve.offset } : {}),
         };
     }
+    const arc = arcBasisAsLoaded(curve, TOLERANCES.arcOrthonormality);
     return {
         type: 'arc',
-        center: curve.center.toArray() as [number, number, number],
-        normal: curve.normal.toArray() as [number, number, number],
-        radius: curve.radius,
-        startAngle: curve.startAngle,
-        sweepAngle: curve.sweepAngle,
-        refAxis: curve.refAxis.toArray() as [number, number, number],
+        center: arc.center.toArray() as [number, number, number],
+        normal: arc.normal.toArray() as [number, number, number],
+        radius: arc.radius,
+        startAngle: arc.startAngle,
+        sweepAngle: arc.sweepAngle,
+        refAxis: arc.refAxis.toArray() as [number, number, number],
     };
 }
 
@@ -1376,9 +1377,9 @@ export function edgeCurveFromJSON(data: EdgeCurveJSON): EdgeCurve {
         );
     }
     // Arc. JSON number round-trips are exact (shortest-repr doubles), so
-    // a basis this kernel wrote comes back bit-for-bit, and
-    // `normalizeArcBasis` — idempotent at ulp scale —
-    // returns it unchanged: `toJSON(fromJSON(j))` is `j`. A basis off
+    // a basis this kernel wrote (saved as it loads) comes back
+    // bit-for-bit, and `arcBasisAsLoaded` returns it unchanged:
+    // `toJSON(fromJSON(j))` is `j`. A basis off
     // unit by more than an ulp but within `TOLERANCES.arcOrthonormality`
     // (a truncated-precision or foreign writer) is repaired here as
     // before. A basis beyond that band was not written by this kernel:
@@ -1394,7 +1395,5 @@ export function edgeCurveFromJSON(data: EdgeCurveJSON): EdgeCurve {
         sweepAngle: data.sweepAngle,
         refAxis: new Vector3().fromArray(data.refAxis),
     };
-    return isArcBasisOrthonormal(arc, TOLERANCES.arcOrthonormality)
-        ? normalizeArcBasis(arc)
-        : arc;
+    return arcBasisAsLoaded(arc, TOLERANCES.arcOrthonormality);
 }

@@ -38,10 +38,11 @@
  * disagrees, to check the key is complete.
  * @internal
  */
+import { holdingFaceModels } from '../math/FaceModelHold';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
-import { KeyWriter } from '../math/FaceContentKey';
+import { DigestWriter } from '../math/FaceContentKey';
 import { hasRails } from './FaceSurface';
 import { surfaceTrimHostCache } from './EdgeCurve';
 import { developedArcImplOrNull, selfLoopTrimForward } from './DevelopedArcCore';
@@ -123,7 +124,7 @@ export function cachedFaceMoments(
         FACE_MOMENT_CACHE_STATS.misses++;
         const c = face.outerLoop?.vertex.position;
         const at: [number, number, number] = c ? [c.x, c.y, c.z] : [0, 0, 0];
-        e = { at, m: measure(mesh, face, new Vector3(...at)) };
+        e = { at, m: holdingFaceModels(() => measure(mesh, face, new Vector3(...at))) };
         ENTRIES.set(key, e);
         if (ENTRIES.size > MAX_ENTRIES) ENTRIES.delete(ENTRIES.keys().next().value as string);
     }
@@ -178,20 +179,7 @@ function faceMomentKey(mesh: HalfEdgeMesh, face: Face): string | null {
  * The face-content writer without object identity and ids, folded into
  * two 32-bit digests as it is written.
  */
-class ValueDigest extends KeyWriter {
-    private a = 0;
-    private b = 0;
-
-    begin(): this {
-        this.ok = true;
-        this.count = 0;
-        this.hostDepth = 0;
-        this.seen.clear();
-        this.a = 0x811c9dc5;
-        this.b = 0x3c6ef372;
-        return this;
-    }
-
+class ValueDigest extends DigestWriter {
     /**
      * Every value, however many: a digest keeps none of them, so the
      * list writer's length cap (which bounds a kept key's memory) does
@@ -202,11 +190,6 @@ class ValueDigest extends KeyWriter {
     override push(x: unknown): void {
         this.count++;
         this.take(x);
-    }
-
-    private mix(x: number): void {
-        this.a = Math.imul(this.a ^ x, 0x01000193);
-        this.b = Math.imul((this.b + x) ^ (this.b >>> 15), 0x2c1b3c6d);
     }
 
     protected override take(x: unknown): void {

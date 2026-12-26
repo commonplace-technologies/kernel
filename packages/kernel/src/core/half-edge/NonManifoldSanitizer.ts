@@ -414,7 +414,9 @@ function bridgeWouldSplitUmbrella(
  * face loop, like the corner-to-corner line of K9 row 1. A line lying in
  * a flat face's plane across its opening is drawn through the plane's
  * arrangement (`OpeningsTakenIn`), before this; one that comes here
- * directly keeps the refusal.
+ * directly keeps the refusal. From an open corner, a line that leaves on
+ * no face at either end is loose too (between two sheets that meet in one
+ * plane at corners of their own).
  */
 function detachedAcrossOpening(
     mesh: HalfEdgeMesh,
@@ -424,7 +426,8 @@ function detachedAcrossOpening(
     faces1: Set<unknown>,
     faces2: Set<unknown>,
 ): { verdict: 'detach' } | null {
-    if (!bothClosed || faces1.size === 0 || faces2.size === 0) return null;
+    if (faces1.size === 0 || faces2.size === 0) return null;
+    if (!bothClosed) return leavesOnNoFace(mesh, v1, v2, faces1, true) && leavesOnNoFace(mesh, v2, v1, faces2, true) ? { verdict: 'detach' } : null;
     return leavesEveryFaceAt(mesh, v1, v2, faces1) && leavesEveryFaceAt(mesh, v2, v1, faces2)
         ? { verdict: 'detach' }
         : null;
@@ -496,7 +499,7 @@ export function leavesEveryFaceAt(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, fac
  * there).
  * @internal
  */
-export function leavesOnNoFace(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, faces: Set<unknown>): boolean {
+export function leavesOnNoFace(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, faces: Set<unknown>, endsOnRim = false): boolean {
     const d = to.position.clone().sub(v.position);
     const len = d.length();
     if (!(len > 0)) return false;
@@ -524,7 +527,8 @@ export function leavesOnNoFace(mesh: HalfEdgeMesh, v: Vertex, to: Vertex, faces:
         if (at < turn(b) + tie || at > 2 * Math.PI - tie) return false; // on the face
     }
     // The far end must be off the surface too: a point on one of these
-    // faces (a raw end on a hole's rim) keeps the old answer.
+    // faces (a raw end on a hole's rim) keeps the old answer. (`endsOnRim`: known to be there, by the caller.)
+    if (endsOnRim) return true;
     for (const f of faces as Set<Face>) {
         if (pointInFaceTrimmedTriState(mesh, to.position, f) !== 'outside') return false;
     }

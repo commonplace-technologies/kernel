@@ -16,13 +16,14 @@ import { threadCornerOfFace } from '../half-edge/PartedCorner';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { noteClosingFace } from '../half-edge/ShellClosure';
 import { newEntityId } from '../half-edge/EntityId';
-import { Box3, Vector3 } from '../math/linear';
+import { Box3, Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { candidateLoopIsPlanar, holeRoutingHostOf, isUnitLengthNormal, loopIsDegenerate, walkCandidateLoop } from '../half-edge/FaceDetection';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
+import { raycastFace } from '../half-edge/RuledSurface';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { cellContains } from './Arrangement2D';
-import { relativeCoincidenceTolerance, scaleFor, magnitudeFor } from '../math/ScaleRelativeTolerance';
+import { facePlanarityBand, relativeCoincidenceTolerance, scaleFor, magnitudeFor } from '../math/ScaleRelativeTolerance';
 import { SKETCH_FRAME } from './CurveFrame';
 import { buildPlaneFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { ArrangementRejection } from './ArrangementRejection';
@@ -38,10 +39,12 @@ import { endsFoot, gatherLines, isSolidCorner, partSheetsAtCorners, separateFeet
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops, setOuterLoop } from '../half-edge/LinkSplice';
 import { collectRadialRing, collectVertexFans, edgeStoresRadialRing, halfEdgesOfEdge, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { densifiedLoop, outlineIsFlat, vectorArea2 } from '../half-edge/FaceRegionLoop';
 import { pointInLoop2D } from '../half-edge/PointInLoop2D';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
+import { faceMeetsSheetInside, loopPolygon } from '../half-edge/SheetCrossesFace';
 import { takesSheet } from '../half-edge/SheetOnSharedEdge';
 
 /**
@@ -101,7 +104,9 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
         const tol = planeTolerance(mesh, [a, b]);
         const frames = wirePlaneCandidates(mesh, he.twin!.vertex, he.vertex, tol);
         if (Math.abs(a.z) <= tol && Math.abs(b.z) <= tol) frames.push(SKETCH_FRAME);
-        else if (he.curve.type === 'arc') frames.push(buildPlaneFrame(canonicalizePlaneNormal(he.curve.normal.clone().normalize()), a));
+        // (Its own plane, for an arc; for a line, that of an arc it is the chord of.)
+        const arc = [he, ...collectVertexRing(he.vertex, mesh.loopWalkBound(), 'loopNeedingCorners').filter((h) => h.vertex === he.twin!.vertex)].find((h) => h.curve.type === 'arc')?.curve;
+        if (arc?.type === 'arc') frames.push(buildPlaneFrame(canonicalizePlaneNormal(arc.normal.clone().normalize()), a));
         for (const frame of frames) {
             for (const side of [he, he.twin!].filter((h) => !h.face)) {
                 for (const f of [frame, buildPlaneFrame(frame.normal.clone().negate(), frame.origin)]) {
@@ -112,7 +117,8 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
                         if (!(e instanceof ArrangementRejection)) throw e;
                     }
                     const loop = held.apart![0];
-                    if (loop && (!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)) best = loop;
+                    if (loop && (!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)
+                        && !closesCrossedPocket(mesh, he, loop)) best = loop;
                 }
             }
         }
@@ -120,31 +126,84 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
     return best;
 }
 
-/** Whether `loop` lies in an opening of a face of `frame`'s plane: it runs only through corners of the face, or in a hole of it. That stays open. */
+/**
+ * Whether a face on `loop`, which `he` lies on, would close a pocket with a
+ * bent face on `he` that another face of the loop runs through: the pocket
+ * would have no inside. The loop stays open.
+ */
+function closesCrossedPocket(mesh: HalfEdgeMesh, he: HalfEdge, loop: readonly HalfEdge[]): boolean {
+    const bent = he.face ?? he.twin!.face;
+    if (!bent || flatFaceNormal(mesh, bent) || !loop.every((h) => h.face || h.twin!.face)) return false;
+    const corners = mesh.getFaceVertices(bent), tol = planeTolerance(mesh, corners.map((v) => v.position));
+    const beside = new Set(loop.flatMap((h) => halfEdgesOfEdge(h).map((x) => x.face)));
+    const hit = new Vector3();
+    return [...beside].some((f) => !!f && f !== bent && mesh.getFaceHalfEdges(f).some((h) => {
+        const from = h.twin!.vertex.position, d = h.vertex.position.clone().sub(from), length = d.length();
+        if (h.curve.type !== 'line' || !(length > 0)) return false;
+        if (!raycastFace(bent, corners, new Ray(from.clone(), d.divideScalar(length)), hit)) return false;
+        const at = hit.distanceTo(from);
+        return at > tol && at < length - tol && corners.every((v) => v.position.distanceTo(hit) > tol);
+    }));
+}
+
+/**
+ * Whether `loop` has a face across every edge, and another face on an edge of
+ * those runs through the inside of `loop`: a face there would close a pocket
+ * whose inside that face joins to its outside.
+ */
+function closesPiercedPocket(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
+    const across = new Set(loop.map((h) => h.twin!.face));
+    if (across.has(null)) return false;
+    const hanging = new Set<Face>();
+    for (const f of across) for (const h of mesh.getFaceHalfEdges(f!)) for (const { face } of halfEdgesOfEdge(h)) if (face && !across.has(face)) hanging.add(face);
+    // (One that only stands on the plane does not run through it.)
+    const origin = loop[0].vertex.position;
+    for (const f of [...hanging]) {
+        const off = loopPolygon(mesh.getFaceHalfEdges(f, 'outer')).map((p) => frame.normal.dot(p.sub(origin)));
+        if (Math.min(...off) >= -tol || Math.max(...off) <= tol) hanging.delete(f);
+    }
+    if (hanging.size === 0) return false;
+    const poly = densifiedLoop(mesh, loop);
+    return faceMeetsSheetInside(mesh, poly, origin, frame.normal, tol, TOLERANCES.sheetInsideProbeRel * scaleFor(poly), hanging);
+}
+
+/** Whether `loop` lies in an opening of a face of `frame`'s plane: it runs only through corners of the face, whose outline comes back to one (a joint; a notch is no opening), or in a hole of it. That stays open. */
 function opensAFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
     const inPlane = (f: Face): boolean => mesh.getFaceVertices(f).every((v) => Math.abs(planeDistance(frame, v.position)) <= tol);
     const beside = new Set(loop.flatMap((h) => halfEdgesOfEdge(h).map((x) => x.face)));
     for (const f of beside) {
         if (!f || !inPlane(f)) continue;
         const at = mesh.getFaceVertices(f, 'all');
-        if (loop.every((h) => at.includes(h.vertex))) return true;
+        if (new Set(at).size < at.length && loop.every((h) => at.includes(h.vertex))) return true;
     }
     const probe = projectToPlane(frame, loop[0].vertex.position.clone().lerp(loop[0].twin!.vertex.position, 0.5));
     return [...mesh.faces.values()].some((f) => f.innerLoops.length > 0 && inPlane(f) && f.innerLoops.some((root) =>
         pointInLoop2D(probe.x, probe.y, densifiedLoop(mesh, loopOf(root)).map((p) => { const q = projectToPlane(frame, p); return [q.x, q.y] as const; }))));
 }
 
-/** Whether a face lying in `frame`'s plane covers the inside of `loop` beside one of its edges (a sheet on corners of its own, which the plane round the loop does not read). */
+/**
+ * Whether a face lying in `frame`'s plane covers the inside of `loop` beside one of its edges (a sheet on corners of its own, which the plane round the loop does not read).
+ * A flat face lies in the plane within its own planarity band: a face flat
+ * to 1e-6 of its size whose corner sits 4e-5 off the loop's plane still
+ * covers it (fuzz hunt bucket 8f2232579e).
+ */
 function coveredByFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
     const n = vectorArea2(densifiedLoop(mesh, loop)).normalize();
-    const inPlane = (p: Vector3): boolean => Math.abs(planeDistance(frame, p)) <= tol;
+    const bandOf = (f: Face): number => {
+        if (!flatFaceNormal(mesh, f)) return tol;
+        const at = mesh.getFaceVertices(f).map((v) => v.position);
+        return Math.max(tol, 2 * facePlanarityBand(scaleFor(at), TOLERANCES.facePlanarity, TOLERANCES.facePlanarity));
+    };
     const probes = loop.map((h) => {
-        const a = h.twin!.vertex.position, d = h.vertex.position.clone().sub(a);
-        return a.clone().addScaledVector(d, 0.5).addScaledVector(n.clone().cross(d), TOLERANCES.sheetInsideProbeRel);
+        // (Beside an arc, not beside its chord.)
+        const [a, mid, b] = sampleHalfEdgeUniform(h, 3, mesh), d = b.clone().sub(a);
+        return mid.addScaledVector(n.clone().cross(d), TOLERANCES.sheetInsideProbeRel);
     });
     for (const f of mesh.faces.values()) {
         const near = probes.filter((p) => faceMayContainPoint(p, f));
-        if (near.length === 0 || !mesh.getFaceVertices(f).every((v) => inPlane(v.position))) continue;
+        if (near.length === 0) continue;
+        const band = bandOf(f);
+        if (!mesh.getFaceVertices(f).every((v) => Math.abs(planeDistance(frame, v.position)) <= band)) continue;
         if (near.some((p) => mesh.pointInFaceTrimmed(p, f))) return true;
     }
     return false;
@@ -483,6 +542,8 @@ function fillCellBeside(
     // (Not a sliver face detection refuses. A curved edge's cell has the
     // area its curve encloses, which the corners do not show.)
     if (loop.every((h) => h.curve.type === 'line') && loopIsDegenerate(mesh, loopFrom(loop, free))) return null;
+    // (Nor the last side of a pocket that a face on the pocket's edge runs out of there.)
+    if (closesPiercedPocket(mesh, loop, frame, ctx.planeTol)) return null;
     // (Not a loop through a solid's middle, which no face of it is.)
     if (cellCutsThroughSolid(mesh, frame, rec.cell, corners, ctx.planeTol)) return null;
     // (A free loop inside a face is a hole of it, and its pane winds with
@@ -495,7 +556,7 @@ function fillCellBeside(
     // (Loose lines and straight edges with a face across: such a loop can
     // have corners of its own.)
     if (holes.length === 0 && !nest
-        && (loop.every(isDetachedWire) || loop.length > 2 && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line'))) {
+        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line')) {
         // (One cycle through each of its corners once: not an outline and an island a foot joins.)
         const at = loop.map((h) => ctx.vertexToVid.get(h.vertex.id));
         const from = loop.map((h) => ctx.vertexToVid.get(h.twin!.vertex.id));

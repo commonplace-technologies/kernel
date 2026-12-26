@@ -9,6 +9,7 @@ import type { ArcCurve } from './EdgeCurve';
 import type { ImprintCurve } from './Imprint';
 import { overlapLoopOn } from './CoaxialOverlap';
 import { pointOnArc } from '../math/ArcMath';
+import { addHelicalStrip } from './HelicalStrip.testutil';
 import { cylinder } from './RevolvedSolids.testutil';
 
 const V = (x: number, y: number, z = 0) => new Vector3(x, y, z);
@@ -89,5 +90,31 @@ describe('overlapLoopOn: an edge a hair off a curved wall, within its tube', () 
     it('leaves out an exact edge as far off', () => {
         const mesh = cylinder(k, k);
         expect(length(overlapLoopOn(mesh, wallOf(mesh), [up()]))).toBeLessThan(0.5 * k);
+    });
+});
+
+describe("overlapLoopOn: a curved face's own edges, laid on it", () => {
+    // The copy of a thread's flank that starts the solid its push sweeps (ABC 0007 00076995): each
+    // edge would be clipped point by point, and then dropped for lying along the edge already there.
+    const flank = () => {
+        const mesh = new HalfEdgeMesh();
+        return { mesh, face: addHelicalStrip(mesh, { turns: 1, pitch: 0.25, z0: 0, r0: 1, r1: 1.2, phase: 0 }) };
+    };
+    const copies = (off: number): ImprintCurve[] => {
+        const { mesh, face } = flank();
+        const by = V(0, 0, off);
+        return mesh.getFaceHalfEdges(face, 'outer').map((h) => ({
+            curve: h.curve.type === 'bezier-cubic' ? { ...h.curve, controls: h.curve.controls.map((c) => c.clone().add(by)) } : h.curve,
+            start: h.vertex.position.clone().add(by), end: h.twin!.vertex.position.clone().add(by),
+        }) as ImprintCurve);
+    };
+
+    it('lays none of them, a rounding off or not, walked either way', () => {
+        const { mesh, face } = flank();
+        for (const off of [0, 1e-15]) {
+            const curved = copies(off).filter((c) => c.curve.type === 'bezier-cubic');
+            expect(curved.length).toBe(16);
+            expect(overlapLoopOn(mesh, face, curved, new Map(), 1e-9)).toEqual([]);
+        }
     });
 });

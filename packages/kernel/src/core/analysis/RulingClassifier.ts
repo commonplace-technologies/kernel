@@ -18,7 +18,7 @@ import { Vector3 } from '../math/linear';
 import { hasRails } from '../half-edge/FaceSurface';
 import type { Face, HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { sampleHalfEdgeUniform, sampleHalfEdgeAtParameters } from '../half-edge/EdgeTessellation';
-import { scaleFor } from '../math/ScaleRelativeTolerance';
+import { coordinateFloor, magnitudeFor, scaleFor } from '../math/ScaleRelativeTolerance';
 import { RULING_CLASSIFY_TOL } from '../math/tolerances/other';
 import { UNIT_ZERO } from '../math/tolerances/basis';
 import { RULED_SCALE_RATIO_TOLERANCE } from '../math/tolerances/halfEdge';
@@ -44,13 +44,21 @@ const CLASSIFY_LENGTH_REL = CLASSIFY_TOL;
 /**
  * The length band the ruled-face invariants are judged in:
  * {@link CLASSIFY_LENGTH_REL} × the AABB diagonal of the rail samples, or
- * the unit-extent value when the rails have no extent. Validator rule 7c
- * reads it, so the classifier and the rule agree at every scale.
+ * the unit-extent value when the rails have no extent, and never under
+ * what coordinates of the samples' size resolve (`coordinateFloor`): a
+ * wall 1e-9 across at x = 62 has a band of 1e-15, while one ulp there is
+ * 7e-15, so its offsets drifted past the band by rounding alone (fuzz hunt
+ * bucket df5e64190a). Validator rule 7c reads it, so the classifier and
+ * the rule agree at every scale.
  * @internal
  */
 export function rulingLengthTolerance(samples: Iterable<Vector3>): number {
-    const scale = scaleFor(samples);
-    return CLASSIFY_LENGTH_REL * (scale > 0 && Number.isFinite(scale) ? scale : 1);
+    const points = [...samples];
+    const scale = scaleFor(points);
+    return Math.max(
+        CLASSIFY_LENGTH_REL * (scale > 0 && Number.isFinite(scale) ? scale : 1),
+        coordinateFloor(magnitudeFor(points)),
+    );
 }
 
 /**

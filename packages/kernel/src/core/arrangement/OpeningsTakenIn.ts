@@ -11,6 +11,7 @@ import type { HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { isDetachedWire } from '../half-edge/VertexRing';
 import type { ArrangementStructure, DartRec, FragmentRec } from './Arrangement2D';
 import type { Pt } from './predicates';
+import { segmentArea2, type Curve2D } from './Curve2D';
 
 /**
  * A face of the plane that takes in the openings beside it: its loops,
@@ -389,16 +390,24 @@ export function threadTakenIn(
  * The outline and holes of a face that takes openings in: the loop that
  * encloses the most area is the outline; each hole starts where the
  * half-edge points off the outline when it can (the validator reads a
- * hole's root as inside the outline).
+ * hole's root as inside the outline). A curved fragment adds the area
+ * between it and its chord: an outline that is mostly an arc encloses
+ * almost nothing by its corners alone.
  * @internal
  */
-export function takenInLoops(taken: AbsorbedFace, at: (vid: number) => Pt | null): { outline: DartRec[]; holes: DartRec[][] } {
+export function takenInLoops(
+    taken: AbsorbedFace,
+    at: (vid: number) => Pt | null,
+    curveOf: (frag: number) => Curve2D | null = () => null,
+): { outline: DartRec[]; holes: DartRec[][] } {
     const area = (cyc: readonly DartRec[]) => {
         let a = 0;
         for (const d of cyc) {
             const p = at(d.from)!;
             const q = at(d.to)!;
             a += p.x * q.y - q.x * p.y;
+            const c = curveOf(d.frag);
+            if (c) a += d.forward ? segmentArea2(c) : -segmentArea2(c);
         }
         return Math.abs(a);
     };

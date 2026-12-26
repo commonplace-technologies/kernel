@@ -65,8 +65,12 @@ export function exactRefusalAnswer(
     callerLinear: number | null = null,
 ): BooleanResult {
     const code = engine.exactRefusal;
-    // A crossing the exact engine has no curve for, on an operand with a face the re-fit cannot take in good time: the BSP engine is not asked (`RefitReach.ts`).
-    const fallback = asked && !(code === 'imprint:surface-kind-unsupported' && (beyondRefit(a) || beyondRefit(b))) ? asked : null;
+    // The exact engine did not find where the solids cross, on an operand with a face the re-fit cannot take in good
+    // time: the BSP engine is not asked (`RefitReach.ts`). A crossing with no curve, and seams with no partner on the
+    // other operand: ABC 00068663's box cut had the first until its thread's crossings were found, then the second, and
+    // ran the BSP engine for ten minutes.
+    const unfound = asked !== null && (code === 'imprint:surface-kind-unsupported' || code === 'imprint:unpartnered') && (beyondRefit(a) || beyondRefit(b));
+    const fallback = unfound ? null : asked;
     const policy = exactPolicyRefusal(code);
     if (policy) return policy;
     if (subToleranceEdgeOn(a, b) || subToleranceEdgeOn(b, a)) return { ok: false, reason: 'unsupported-input', detail: SUB_TOLERANCE_DETAIL };
@@ -127,6 +131,8 @@ export function exactRefusalAnswer(
         if (said) return said;
         return { ok: false, reason: 'exact-refused', detail: sentences(say('boolean.exact-refused')), engine: unfaithful ? { ...engine, fallbackRefusal: unfaithful } : engine };
     };
+    // Seams were found and do not close: neither operand lies whole in the other.
+    if (unfound && code === 'imprint:unpartnered') return refused();
     if (!fallback) {
         const whole = contained();
         return whole.ok || whole.reason === 'empty-result' ? whole : refused();

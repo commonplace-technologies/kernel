@@ -70,6 +70,7 @@
     "^scripts/check-public-text\\.mjs$"
   ],
   "missingFileAllow": [
+    "(^|/)not-run-set-aside\\.json$",
     "^house/tokens/commonplace\\.css$",
     "(^|/)highlight(-roles)?\\.css$",
     "(^|/)KnownLimitations\\.test\\.ts$",

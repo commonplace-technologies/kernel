@@ -190,7 +190,7 @@ function vertexRingSound(mesh: HalfEdgeMesh): boolean {
  *   2026-11-25 on a mesh with an edge of more than one use (a stored
  *   radial ring); elsewhere the complex is the cover, which rule 14
  *   counts. Pass `true` to read it on every mesh, `false` to skip it. A
- *   whole-mesh count, so a scoped check leaves it out
+ *   whole-mesh count; a scoped check reads the touched parts
  *   (`ScopedValidation.ts`).
  * @param opts.checkVertexFans - Optional. Rule 30's D4 half: every
  *   half-edge is in a fan reached from its vertex's anchor, so no two fans
@@ -624,7 +624,7 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
     //         checks the two agree.
     //
     //     Default ON, in a shipped build too since 2026-11-25 (the W13
-    //     gate's whole-mesh check; a scoped check leaves it out,
+    //     gate's whole-mesh check; a scoped check reads the touched rings,
     //     `ScopedValidation.ts`); `opts.checkRotationRing: false` skips it.
     if (opts?.checkRotationRing ?? true) {
         // (b) first: a disagreement here is the more specific report.

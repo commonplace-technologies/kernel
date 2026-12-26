@@ -3,7 +3,8 @@
  * sync's reconcile (`ArrangementSync`, ADR-080 Phase 2).
  * @internal
  */
-import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { Vector3 } from '../math/linear';
 import type { Adoption, ConstraintSplit } from './ArrangementSync';
 import { planePointToWorld } from './PlanarClusters';
@@ -60,9 +61,14 @@ export function applyConstraintSplit(mesh: HalfEdgeMesh, ctx: Adoption, split: C
     const parentForward = foreignHalfIds.has(heP.id);
     const A = heP.twin.vertex;
     const B = heP.vertex;
+    const left = heP.face, right = heP.twin.face;
     const M = mesh.splitEdge(heP, world);
-    const childAM = mesh.findHalfEdge(A, M)!;
-    const childMB = mesh.findHalfEdge(M, B)!;
+    // (Of an edge's several uses, the parent's own: the one with its faces.)
+    const child = (from: Vertex, to: Vertex): HalfEdge => {
+        const h = mesh.findHalfEdge(from, to)!;
+        return halfEdgesOfEdge(h).find((x) => x.vertex === to && x.face === left && x.twin!.face === right) ?? h;
+    };
+    const childAM = child(A, M), childMB = child(M, B);
     foreignHalfIds.delete(heP.id);
     foreignHalfIds.delete(heP.twin!.id);
     for (const h of parentForward ? [childAM, childMB] : [childAM.twin!, childMB.twin!]) foreignHalfIds.add(h.id);

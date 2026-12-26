@@ -17,6 +17,7 @@ import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/Cuboid
 import { isSurfaceTrim } from '../half-edge/EdgeCurve';
 import type { Face } from '../half-edge/HalfEdgeMesh';
 import { validateMesh } from '../half-edge/MeshValidator';
+import { drawArc } from './arcVerb';
 import { drawPolyline } from './lineVerb';
 import { activeMesh } from './VerbCore';
 
@@ -146,5 +147,19 @@ describe('drawPolyline', () => {
         expect(mesh.halfEdges.size).toBe(8);
         expect(mesh.faces.size).toBe(1);
         expect(validateMesh(mesh)).toEqual([]);
+    });
+
+    it('draws lines beside an arc that runs through a corner of the region they close', async () => {
+        const { ctx } = doc();
+        const steps = [
+            () => drawPolyline(ctx, { points: [[0, 0, 0], [0, 2, 0]] }),
+            () => drawPolyline(ctx, { points: [[0, 0, 0], [2, 2, 2], [0, 2, 0]] }),
+            () => drawArc(ctx, { start: [3, 2, 0], through: [1, 2, 1], end: [0, 2, 0] }),
+            () => drawPolyline(ctx, { points: [[0, 0, 0], [0, 2, 2], [4, 2, 0], [1, 2, 0], [0, 2, 1]] }),
+        ];
+        for (const step of steps) {
+            expect((await step()).ok).toBe(true);
+            expect(validateMesh(activeMesh(ctx))).toEqual([]);
+        }
     });
 });

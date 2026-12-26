@@ -45,6 +45,7 @@ import type { RailCurveValue, RailPairValue } from './RailPairEval';
 import { TINY } from './tolerances/basis';
 import { gridSurfaceTwin } from '../half-edge/GridSurfaceTwins';
 import { cachedNurbsPieces } from './NurbsPieceCache';
+import { heldChecked, holdChecked } from './FaceModelHold';
 
 
 /** A grid-kind surface, by value: the face descriptor itself (or, for
@@ -220,7 +221,10 @@ function knotBreaks(knots: readonly number[], count: number, degree = 3): number
  */
 export function gridSurfaceEval(g: GridSurfaceValue): SurfaceEval {
     const hit = evalCache.get(g);
-    if (hit && holdsSignature(g, hit.sig)) return hit.surf;
+    if (hit && (heldChecked(g) || holdsSignature(g, hit.sig))) {
+        holdChecked(g);
+        return hit.surf;
+    }
     // A copy of a surface another descriptor of the same mesh carries (a
     // `patch-intersection` edge's copy of its face's): that one's evaluator,
     // and its entry, while the two hold the same numbers

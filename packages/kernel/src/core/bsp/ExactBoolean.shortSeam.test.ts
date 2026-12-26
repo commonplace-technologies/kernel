@@ -19,6 +19,8 @@
  * 3. Points (`dropPointPieces`): a straight piece no longer than two bands
  *    cannot be found along a boundary or paired, and is dropped, unless
  *    it links the cut (each end on another piece's end or the face's loop).
+ *    A curved piece whose every point lies within the band of its start
+ *    is a point too, and is dropped.
  * 4. Runs in a tube (`trimTubeRuns`, NIST FTC 10 AP242-e2): one face's
  *    curve runs on along the imported edge, inside its tube, past the
  *    neighboring face's curve's end; it is cut back to that end.
@@ -36,6 +38,7 @@ import { LINE_CURVE, type EdgeCurve } from '../half-edge/EdgeCurve';
 import { imprint, type ImprintCurve } from '../half-edge/Imprint';
 import { dropPointPieces, trimTubeRuns, weldEndsInTubes } from '../half-edge/ImprintTubes';
 import { exactBoolean } from './ExactBoolean';
+import { pointOnArc } from '../math/ArcMath';
 import { withOperandWeld } from './BooleanScale';
 
 beforeAll(async () => {
@@ -202,6 +205,21 @@ describe('dropPointPieces', () => {
         const lists = [new Map([[face, [arc]]])];
         expect(dropPointPieces(lists, new Set([arc]), tol)).toBe(1);
         expect(lists[0].has(face)).toBe(false);
+    });
+
+    it('drops a curved piece that stays at one point, keeps a closed or nearly closed curve', () => {
+        // ABC 00066670: a thread flank's crossing with a pushed slab's wall,
+        // clipped to 7e-16 at the wall's corner, one copy on each solid.
+        const tol = 1e-6;
+        const face = {} as Face;
+        const arc = (sweep: number): ImprintCurve => {
+            const curve = { type: 'arc', center: new Vector3(0, 0, 0), normal: new Vector3(0, 0, 1), radius: 1, startAngle: 0, sweepAngle: sweep, refAxis: new Vector3(1, 0, 0) } as const;
+            return { curve, start: pointOnArc(curve, 0), end: pointOnArc(curve, 1) };
+        };
+        const point = arc(1e-15), circle = arc(2 * Math.PI), almost = arc(2 * Math.PI - 1e-7);
+        const lists = [new Map([[face, [point, circle, almost]]])];
+        expect(dropPointPieces(lists, new Set(), tol, [new HalfEdgeMesh()])).toBe(1);
+        expect(lists[0].get(face)).toEqual([circle, almost]);
     });
 });
 

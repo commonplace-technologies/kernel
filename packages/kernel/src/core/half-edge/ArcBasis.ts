@@ -137,3 +137,18 @@ export function isArcBasisOrthonormal(
         && Math.abs(r.lengthSq() - 1) <= 2 * tol
         && Math.abs(n.dot(r)) <= tol;
 }
+
+/**
+ * The arc a load reads for `arc`: unchanged when its basis is orthonormal
+ * at ulp scale ({@link ARC_BASIS_FIXED_POINT_EPS}) or off by more than
+ * `band` (a basis no kernel wrote, left for validator rule 19); else
+ * repaired by {@link normalizeArcBasis}. A save writes this too, so a
+ * basis a few ulps past the fixed point (a writer that composed a basis
+ * without normalizing it) is saved as it loads, and the state a step
+ * leaves reads as its own load (fuzz hunt bucket a9311b0f60).
+ * @internal
+ */
+export function arcBasisAsLoaded(arc: ArcCurve, band: number): ArcCurve {
+    if (isArcBasisOrthonormal(arc, ARC_BASIS_FIXED_POINT_EPS) || !isArcBasisOrthonormal(arc, band)) return arc;
+    return normalizeArcBasis(arc);
+}

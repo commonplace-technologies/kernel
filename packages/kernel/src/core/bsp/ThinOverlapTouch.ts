@@ -102,12 +102,15 @@ export function thinOverlapTouch(
     a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp,
     intersect: (a: HalfEdgeMesh, b: HalfEdgeMesh) => HalfEdgeMesh | 'empty' | null,
 ): HalfEdgeMesh | 'empty' | null {
-    if (!(computeSignedVolume(a) > 0) || !(computeSignedVolume(b) > 0)) return null;
     const band = TOUCH_DEPTH_WELDS * toleranceContext.linear;
     const pa = surfacePoints(a), pb = surfacePoints(b);
     const inA = against(a, band), inB = against(b, band);
-    const va = inB(pa.vertices), vb = inA(pb.vertices);
-    if (!shallow(va) || !shallow(vb)) return null;
+    const va = inB(pa.vertices);
+    if (!shallow(va)) return null;
+    const vb = inA(pb.vertices);
+    if (!shallow(vb)) return null;
+    // Measured once no corner lies deep, which settles most pairs: a freeform part's volume can take a minute (ABC 00069097).
+    if (!(computeSignedVolume(a) > 0) || !(computeSignedVolume(b) > 0)) return null;
     const ca = inB(pa.corners());
     if (!shallow(ca)) return null;
     const cb = inA(pb.corners());

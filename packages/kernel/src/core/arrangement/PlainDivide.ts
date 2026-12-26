@@ -40,13 +40,13 @@ export function checkPlainDivide(mesh: HalfEdgeMesh, he: HalfEdge, before: Share
     if (a === null || b === null || a === b || flatFaceNormal(mesh, a) === null || flatFaceNormal(mesh, b) === null) return;
     tallyEngine('divide:plain');
     // (A line drawn along an edge between two faces is that edge: it divides neither.)
-    if (before.areas.has(a.id) && before.areas.has(b.id)) return;
+    // (So neither is new: every face made since is one of the map's last.)
+    const made = [...mesh.faces.values()].slice(before.faces);
+    if (!made.includes(a) && !made.includes(b)) return;
     const was = before.areas.get(a.id) ?? before.areas.get(b.id);
     if (was === undefined) return;
     // (Loose lines of the face can close more than two parts with the new
-    // one: the face that kept its id, and every face made since, which are
-    // the map's last.)
-    const made = [...mesh.faces.values()].slice(before.faces);
+    // one: the face that kept its id, and every face made since.)
     const now = [...new Set([a, b, ...made])].reduce((sum, f) => sum + flatArea(mesh, f), 0);
     if (Math.abs(now - was) > TOLERANCES.facePlanarity * Math.max(was, now)) {
         throw new Error(`drawPlainLine: the line divided a flat face of area ${was} into parts of area ${now}`);

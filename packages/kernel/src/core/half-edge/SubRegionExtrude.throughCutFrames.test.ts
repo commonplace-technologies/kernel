@@ -20,10 +20,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
+import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
+import { EXACT_PICK_STATS } from './ExactFacePick';
 import { validateMesh, computeSignedVolume } from './MeshValidator';
 import { loadRailSweep } from '../scene/railSweepLoader';
 import { healInscribedFace, subRegionOffset } from './SubRegionExtrude';
-import { cutterSpanInAir, offsetFaceNormal } from './OffsetPlan';
+import { cutterDepthInAir, cutterSpanInAir, offsetFaceNormal } from './OffsetPlan';
 import { FRAMES, U_FOOTPRINT, buildPrism } from './ConcavePrismFixtures.testutil';
 import {
     TUNNELED_BOX,
@@ -121,6 +123,8 @@ describe('cutterSpanInAir — both cutter caps are placed in open air', () => {
             // the air behind the wall are where they were asked to be.
             expect(cutterSpanInAir(mesh, pane, n, -0.4 * s).depth).toBe(0.4 * s);
             expect(cutterSpanInAir(mesh, pane, n, -1.2 * s).depth).toBe(1.2 * s);
+            // The far cap asked for alone is the same one.
+            for (const d of [-0.4, -1, -1.2]) expect(cutterDepthInAir(mesh, pane, n, d * s)).toBe(cutterSpanInAir(mesh, pane, n, d * s).depth);
         });
 
         /** The face of `mesh` whose outward normal is `dir` (in the footprint's frame) nearest the footprint point (x, y). */
@@ -178,4 +182,26 @@ describe('cutterSpanInAir — both cutter caps are placed in open air', () => {
             expect(across.lift).toBeGreaterThan(0);
         });
     }
+});
+
+describe('cutterDepthInAir: a ray that settles the cap is the last one cast', () => {
+    it('casts one ray at the curved underside of a bar, not one per sample', () => {
+        // ABC 00069097: 70 rays at a thread's freeform faces took minutes, where the first said the cap stays.
+        const mesh = new HalfEdgeMesh();
+        const at = (x: number, z: number) => new Vector3(x, 0, z);
+        const a = mesh.addVertex(at(-2, 3));
+        const { vertex: b } = mesh.makeEdgeVertex(a, at(-2, 1));
+        const c = mesh.addVertex(at(2, 1));
+        mesh.makeBezierEdge(b, c, { type: 'bezier-cubic', controls: [at(-2, 1), at(-1, 0), at(1, 0), at(2, 1)] });
+        const { vertex: d } = mesh.makeEdgeVertex(c, at(2, 3));
+        mesh.makeFaceEdge(d, a);
+        const section = [...mesh.faces.values()][0];
+        const base = section.outerLoop!.twin!;
+        mesh.extrudeFace(section, 5);
+        closeBottomFromNullFaceLoop(mesh, base);
+        const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z === 3))!;
+        const before = EXACT_PICK_STATS.calls;
+        expect(cutterDepthInAir(mesh, top, new Vector3(0, 0, 1), -2.5)).toBe(2.5);
+        expect(EXACT_PICK_STATS.calls - before).toBe(1);
+    });
 });

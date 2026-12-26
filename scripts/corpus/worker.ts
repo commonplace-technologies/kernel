@@ -97,7 +97,7 @@ async function readModel(entry: Entry): Promise<Model | StepOutcome> {
     if (entry.kind === 'stl') {
         const c = await readStlCase(new Uint8Array(readFileSync(join(cache, entry.file))));
         if (!('read' in c)) return c;
-        const model: Model = { solids: [], sheets: [], lost: 0, stl: c };
+        const model: Model = { solids: [], sheets: [], lost: c.read.ledger.filter((l) => l.effect === 'lost').length, stl: c };
         for (const b of c.read.bodies) (b.open ? model.sheets : model.solids).push(meshOf(b.model));
         return model;
     }

@@ -106,12 +106,13 @@ import type { Face, HalfEdgeMesh } from './HalfEdgeMesh';
 import {
     faceModel, intersectCurveFace, toFrame, type CurveSolveMemo, type FaceModel, type IntersectCurveFaceOptions,
 } from '../math/CurveSurfaceIntersection';
-import { cachedFaceModel, stillCachedFaceModel } from '../math/FaceModelCache';
+import { cachedFaceModel, regionFaceModel, stillCachedFaceModel } from '../math/FaceModelCache';
 import { boxDiag, projectToSurface, type Box3, type SurfaceEval } from '../math/CurveSurfaceSolve';
 import {
     piecePoint, preparedRegionContains, regionContains, type Loop2, type P2, type Piece2, type Region,
 } from '../math/FaceTrimRegion';
 import { MAX_BOUNDARY_WALK_STEPS } from './FaceBounds';
+import { surfaceBoxesHold } from '../math/RegionBounds';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { FLOAT64_EPSILON, TINY } from '../math/tolerances/basis';
 import {
@@ -230,6 +231,14 @@ interface ReadFace {
      * trees on ABC 00060833's patches filled 7 GB).
      */
     model: () => FaceModel;
+    /**
+     * The model for the on test, which reads the surface and the region
+     * and never the subdivision tree: `model` while the cache holds it,
+     * then one of the shell's own, kept. Read again through the cache, a
+     * shell whose keys alone pass the budget (a threaded part's: ABC 0007
+     * 00071608) dropped and rebuilt a face for nearly every point.
+     */
+    onModel: () => FaceModel;
     /** The face's vertices (outer and inner loops). */
     vertices: Vector3[];
     /**
@@ -306,7 +315,7 @@ function rayHitsBox(b: Box3, o: Vector3, d: Vector3, pad: number): boolean {
     return true;
 }
 
-function readFace(face: Face, model: FaceModel, again: (() => FaceModel) | null = null): ReadFace {
+function readFace(face: Face, model: FaceModel, again: { model: () => FaceModel; onModel: () => FaceModel } | null = null): ReadFace {
     const vertices: Vector3[] = [];
     const loops: Vector3[][] = [];
     let edgeTol = 0;
@@ -327,7 +336,7 @@ function readFace(face: Face, model: FaceModel, again: (() => FaceModel) | null 
         loops.push(loop);
     }
     const polygon = straight && loops.length > 0 ? straightPolygon(loops) : null;
-    return { face, bounds: model.bounds, model: again ?? (() => model), vertices, edgeTol, polygon };
+    return { face, bounds: model.bounds, ...(again ?? { model: () => model, onModel: () => model }), vertices, edgeTol, polygon };
 }
 
 
@@ -351,13 +360,14 @@ function readShell(faces: readonly Face[], iopts: IntersectCurveFaceOptions, kee
         const how = { keyed: false };
         const model = readModel(face, iopts, keepUncached, how);
         if (typeof model === 'string') return `Face ${face.id}: ${model}`;
-        let now = model;
-        const again = keepUncached && how.keyed ? () => {
-            if (stillCachedFaceModel(face, now)) return now;
-            const m = readModel(face, iopts);
+        let now = model, own: FaceModel | null = null;
+        const read1 = (m: FaceModel | string): FaceModel => {
             if (typeof m === 'string') throw new Error(`Face ${face.id}: ${m}`);
-            now = m;
             return m;
+        };
+        const again = keepUncached && how.keyed ? {
+            model: () => (stillCachedFaceModel(face, now) ? now : (now = read1(readModel(face, iopts)))),
+            onModel: () => own ?? (stillCachedFaceModel(face, now) ? now : (own = read1(regionFaceModel(face, iopts, faceModel)))),
         } : null;
         read.push(readFace(face, model, again));
     }
@@ -429,7 +439,7 @@ function onFace(rf: ReadFace, p: Vector3, tol: number, feet?: Feet): boolean {
     if (nearVertex(rf, p, tube)) return true;
     const poly = polygonAt(rf, tol);
     if (poly) return onPolygon(poly, p, tol);
-    const m = rf.model();
+    const m = rf.onModel();
     let w: [number, number], d: number;
     if (m.space === 'plane') {
         const pl = m.plane!;
@@ -439,6 +449,7 @@ function onFace(rf: ReadFace, p: Vector3, tol: number, feet?: Feet): boolean {
     } else {
         // The pieces an imprint cut from one patch carry its whole surface: `p` projected once (`feet`).
         const key = m.gridSurf ?? m.surf!;
+        if (m.gridSurf && !surfaceBoxesHold(m.gridSurf, p, tube)) return false;
         let pr = feet?.get(key);
         if (!pr) { pr = projectToSurface(m.surf!, p, undefined); feet?.set(key, pr); }
         d = pr.dist;
