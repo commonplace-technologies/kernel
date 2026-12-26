@@ -70,6 +70,7 @@ import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
 import { deviationOf } from './RenderDeviation';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
+import { UNIT_ZERO } from '../math/tolerances/basis';
 import { hypot2 } from '../math/hypot';
 import { newellVector } from '../math/PlanarPolygon';
 
@@ -291,7 +292,8 @@ function coneFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
     if (between.addScaledVector(axis, -height).length() > ON_SURFACE * size) return null;
     // Two arcs in one plane bound a flat ring, not a cylinder or cone.
     if (!(Math.abs(height) > ON_SURFACE * size)) return null;
-    const slope = (b.radius - a.radius) / height;
+    // Radii apart by rounding alone (an imported cylinder's rims, each built from its own numbers) are one radius.
+    const slope = Math.abs(b.radius - a.radius) <= UNIT_ZERO * size ? 0 : (b.radius - a.radius) / height;
 
     const radial = (p: Vector3, center: Vector3): Vector3 | null => {
         const d = p.clone().sub(center);
