@@ -33,7 +33,7 @@ import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessell
 import { normalAt } from './RuledSurface';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
 import type { ArcCurve } from './EdgeCurve';
-import type { PlaneMoveLimit } from './PlaneResolveLimits';
+import { quadraticRoots, type PlaneMoveLimit } from './PlaneResolveLimits';
 
 /**
  * How the wall's planner reads the twisted faces it re-fits: a mean
@@ -50,6 +50,8 @@ export interface WallTwist {
     readonly arcEdges: ReadonlySet<HalfEdge>;
     /** The copy of the arc `he` at `t`, its ends at `from` and `to`; `null` when `he` is not one of these. */
     arcAt(he: HalfEdge, from: Vector3, to: Vector3, t: number): ArcCurve | null;
+    /** The midpoint of the arc `he` and its rate, as the plane solve moves it. */
+    midOf(he: HalfEdge): { at: Vector3; rate: Vector3 } | undefined;
 }
 
 /** The point at `u` (0 at `from`, 1 at `to`) along `he`'s copy at `t`: its arc's, or the chord's. */
@@ -191,6 +193,7 @@ export function wallTwistOf(mesh: HalfEdgeMesh, faces: readonly Face[]): WallTwi
         },
         normalAt: (face, v) => corners.get(face)?.get(v),
         arcEdges: new Set(mids.keys()),
+        midOf: (he) => mids.get(he),
         arcAt: (he, from, to, t) => {
             const mid = mids.get(he);
             if (!mid) return null;
@@ -478,34 +481,45 @@ export class FlushTwists {
 }
 
 /**
- * `min` and `max` narrowed to where an edge of a re-fitted face's copy
- * turns square to the edge it copies: its chord `Δo + t·Δw` (`Δo` the
- * edge's, `Δw` its ends' rates apart) is square to `Δo` at
- * `t = −|Δo|² / (Δo·Δw)`. A re-fitted copy's corners move at rates that
- * differ in direction, so an edge can turn over without shrinking to
- * nothing, which the edge limits read, and past that the copy is inside
- * out (fuzz hunt a039bd23a4).
+ * `min` and `max` narrowed to where a re-fitted face's copy turns over.
+ * Its corners move at rates that differ in direction, so an edge can turn
+ * over without shrinking to nothing, which the edge limits read: its chord
+ * `Δo + t·Δw` (`Δo` the edge's, `Δw` its ends' rates apart) is square to
+ * `Δo` at `t = −|Δo|² / (Δo·Δw)`. And an arc's copy, through the copies of
+ * its ends and of its midpoint, runs the long way round once the midpoint's
+ * copy leaves the stretch between the ends' (`(M − P)·(Q − P)` reaches zero
+ * at either end `P`). Past either the copy is inside out (fuzz hunt
+ * a039bd23a4).
  * @internal
  */
 export function withRefitTurnLimits(
     mesh: HalfEdgeMesh,
-    faces: readonly Face[],
+    twist: WallTwist,
     rateOf: (v: Vertex) => Vector3 | undefined,
     limits: { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null },
 ): { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null } {
     let { min, max } = limits;
-    for (const face of faces) {
+    const consider = (t: number, face: Face, a: Vertex, b: Vertex): void => {
+        if (!Number.isFinite(t) || t === 0) return;
+        const limit: PlaneMoveLimit = { t, reason: 'face-inverts', faceIds: [face.id], vertexIds: [a.id, b.id] };
+        if (t > 0 && (!max || t < max.t)) max = limit;
+        if (t < 0 && (!min || t > min.t)) min = limit;
+    };
+    for (const face of twist.faces) {
         for (const he of mesh.getFaceHalfEdges(face, 'outer')) {
             const a = he.twin!.vertex, b = he.vertex;
             const ra = rateOf(a), rb = rateOf(b);
             if (!ra || !rb) continue;
             const dO = b.position.clone().sub(a.position);
             const along = dO.dot(rb.clone().sub(ra));
-            if (along === 0) continue;
-            const t = -dO.lengthSq() / along;
-            const limit: PlaneMoveLimit = { t, reason: 'face-inverts', faceIds: [face.id], vertexIds: [a.id, b.id] };
-            if (t > 0 && (!max || t < max.t)) max = limit;
-            if (t < 0 && (!min || t > min.t)) min = limit;
+            if (along !== 0) consider(-dO.lengthSq() / along, face, a, b);
+            const mid = he.curve.type === 'arc' ? twist.midOf(he) : undefined;
+            if (!mid) continue;
+            for (const [p, rp, q, rq] of [[a, ra, b, rb], [b, rb, a, ra]] as const) {
+                const u0 = mid.at.clone().sub(p.position), ur = mid.rate.clone().sub(rp);
+                const v0 = q.position.clone().sub(p.position), vr = rq.clone().sub(rp);
+                for (const t of quadraticRoots(ur.dot(vr), u0.dot(vr) + ur.dot(v0), u0.dot(v0))) consider(t, face, a, b);
+            }
         }
     }
     return { min, max };
