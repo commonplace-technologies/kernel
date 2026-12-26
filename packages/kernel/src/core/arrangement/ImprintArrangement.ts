@@ -13,6 +13,7 @@
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
+import { collectVertexRing, spliceRings } from '../half-edge/VertexRing';
 import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from '../half-edge/EdgeCurve';
 import { setOuterLoop, setOutgoing } from '../half-edge/LinkSplice';
@@ -112,6 +113,12 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     }
     const ctx = orRefused(() => adoptFaceCluster(mesh, cluster));
     if (!ctx) return null;
+    // An end on loose lines the plane did not take in: the reconcile writes
+    // the end's ring from the plane's threading alone, so they go back into
+    // it after. The tip of one line drawn into the face is left to the split
+    // by region, which reads the line (fuzz hunt bucket 5b0101e8c1).
+    const loose = (split ?? []).filter((v) => v.halfEdge && !ctx.vertexToVid.has(v.id)).map((v) => [v, v.halfEdge!] as const);
+    if (loose.some(([, h]) => h.rotationNext === h)) return null;
     ctx.adoptVertex = faceless;
     ctx.splitEnds = split;
     ctx.keepLargestPiece = true;
@@ -144,6 +151,7 @@ export function imprintFlatFace(mesh: HalfEdgeMesh, face: Face, curves: readonly
     // Each vertex starts its ring where it did, as the split by region
     // leaves it: later cuts read a ring from its start.
     for (const [v, h] of starts ?? []) if (h && mesh.halfEdges.get(h.id) === h && h.twin?.vertex === v) setOutgoing(v, h);
+    for (const [v, line] of loose) rejoinRing(mesh, v, line);
     const edges: HalfEdge[] = [];
     const seen = new Set<string>();
     for (const [k, id] of segIds.entries()) {
@@ -238,6 +246,19 @@ function splitAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve:
     return h;
 }
 registerFlatFaceSplit(splitAlong);
+
+/**
+ * Put the ring of loose lines at `v` that `line` is in back into `v`'s
+ * ring, where the reconcile left them out: the edges the split added at `v`
+ * are a ring of their own, which does not hold them.
+ */
+function rejoinRing(mesh: HalfEdgeMesh, v: Vertex, line: HalfEdge): void {
+    const now = v.halfEdge;
+    if (!now || now === line || mesh.halfEdges.get(line.id) !== line || line.twin?.vertex !== v) return;
+    const bound = mesh.loopWalkBound();
+    if (collectVertexRing(v, bound, 'imprintFlatFace').includes(line)) return;
+    spliceRings(line, now);
+}
 
 /** A vertex no face uses: the only kind a free end of a curve is welded to. */
 function faceless(v: Vertex): boolean {
