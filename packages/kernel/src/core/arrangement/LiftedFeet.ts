@@ -64,7 +64,7 @@ export function drawWithLiftedFeet(
             const faces = m.faces.size;
             const out = draw(m, a, b);
             if (m.faces.size <= faces) return null;
-            setDown();
+            if (!setDown()) return null;
             for (const { h, ends: [p, q] } of seats) ops.addEdgeUse(m, m.findHalfEdge(p, q)!, h, true);
             // (By its edge: plane faces only the sheet linked have corners of their own now.)
             for (const [h, on] of joined) ops.addEdgeUse(m, on, h, true);
@@ -175,9 +175,11 @@ function partUse(mesh: HalfEdgeMesh, h: HalfEdge, ops: RadialEdgeOpsImpl): void 
 /**
  * Give the edges of each corner of `plan` a vertex of their own, a little
  * off the plane on the side their sheet is, so nothing drawn in the plane
- * meets them. Returns what sets the new vertices down at the corners again.
+ * meets them. Returns what sets the new vertices down at the corners again:
+ * `false`, nothing moved, where what was drawn cut the sheet (one that runs
+ * through the plane, lifted to one side, meets it with its part on the other).
  */
-function lift(mesh: HalfEdgeMesh, plan: LiftPlan, ops: RadialEdgeOpsImpl): () => void {
+function lift(mesh: HalfEdgeMesh, plan: LiftPlan, ops: RadialEdgeOpsImpl): () => boolean {
     // (Read before the uses go: a joined edge may be all that links two fans.)
     const fansAt = new Map([...plan.corners.keys()].map((v) => [v, collectVertexFans(v, mesh.loopWalkBound(), 'lift')]));
     const off = new Set(plan.joined.flatMap(([x]) => [x, x.twin!]));
@@ -232,7 +234,16 @@ function lift(mesh: HalfEdgeMesh, plan: LiftPlan, ops: RadialEdgeOpsImpl): () =>
         return far * LIFT;
     });
     raised.forEach(([w, at], i) => moveTo(mesh, w, at.clone().addScaledVector(plan.n, heights[i])));
-    return () => { for (const [w, at] of raised) moveTo(mesh, w, at); };
+    const cornersOf = (f: Face): string => mesh.getFaceVertices(f).map((p) => p.id).join();
+    const sheets = new Map<Face, string>();
+    for (const [w] of raised) {
+        for (const x of collectVertexFans(w, mesh.loopWalkBound(), 'lift').flat()) if (x.face) sheets.set(x.face, cornersOf(x.face));
+    }
+    return () => {
+        for (const [f, was] of sheets) if (mesh.faces.get(f.id) !== f || cornersOf(f) !== was) return false;
+        for (const [w, at] of raised) moveTo(mesh, w, at);
+        return true;
+    };
 }
 
 /** The edges `up` at one corner, by the sheets they belong to: those of one face, or uses of one edge, together. */
