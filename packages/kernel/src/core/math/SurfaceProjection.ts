@@ -246,6 +246,16 @@ export function turnGrid(surf: SurfaceEval): Array<{ u: number; v: number; p: Ve
 }
 
 /**
+ * Nodes of {@link turnGrid} refined at most. Its cells bound how far the
+ * surface turns, not how long they are: a cell of a thread's flank a
+ * sixteenth of a turn long can be several pitches long, so the nodes
+ * nearest a point lie on the turns beside its own. On a flank winding 28
+ * turns (ABC 00068663), 47 of 200 points on it found no foot from the 8
+ * nearest nodes, and every one from the 31 nearest.
+ */
+const TURN_FALLBACK_NODES = 64;
+
+/**
  * The last search, on a surface that turns far more than the coarse grid
  * follows (a thread's flank, one patch winding many turns, ABC 00066670):
  * every coarse node near a point can lie on another turn, a pitch away, and
@@ -259,8 +269,8 @@ function fromTurnGrid(surf: SurfaceEval, p: Vector3, foot: { u: number; v: numbe
     const idx: number[] = [], dist: number[] = [];
     for (let i = 0; i < grid.length; i++) {
         const d = grid[i].p.distanceToSquared(p);
-        if (idx.length === FALLBACK_NODES && d >= dist[FALLBACK_NODES - 1]) continue;
-        let j = Math.min(idx.length, FALLBACK_NODES - 1);
+        if (idx.length === TURN_FALLBACK_NODES && d >= dist[TURN_FALLBACK_NODES - 1]) continue;
+        let j = Math.min(idx.length, TURN_FALLBACK_NODES - 1);
         while (j > 0 && dist[j - 1] > d) { idx[j] = idx[j - 1]; dist[j] = dist[j - 1]; j--; }
         idx[j] = i; dist[j] = d;
     }
