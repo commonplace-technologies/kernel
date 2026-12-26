@@ -4,7 +4,8 @@
  * other solid that has a partner already: a second copy of a cut the sew
  * has (ABC 00066670, a thread edge laid on a pushed slab's wall twice). A
  * wire that lies along an unpaired seam, lies off it, or bounds a face
- * stays.
+ * stays. Each copy lies within its band of the true cut, so the two may lie
+ * two bands apart (ABC 0007 00075507: a copy's end 1.01 bands off).
  */
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -27,6 +28,11 @@ describe('dropPairedCopies', () => {
         expect(dropPairedCopies(copy.mesh, [copy.h], host.mesh, [host.h], tol)).toBe(1);
         expect(copy.mesh.halfEdges.size).toBe(0);
         expect(copy.mesh.vertices.size).toBe(0);
+    });
+
+    it('drops a copy that leaves the seam by more than one band but less than two', () => {
+        const copy = wire(new Vector3(0, 0, 0), new Vector3(1, 1.5e-6, 0));
+        expect(dropPairedCopies(copy.mesh, [copy.h], host.mesh, [host.h], tol)).toBe(1);
     });
 
     it('keeps one along an unpaired seam, one off the seam, and an edge of a face', () => {

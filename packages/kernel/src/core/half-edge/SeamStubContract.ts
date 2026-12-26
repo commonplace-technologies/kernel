@@ -30,15 +30,19 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { vertexBand, vertexTolerance } from './TouchBand';
 import { setVertexTolerance } from './ToleranceOps';
 import { rigidSpan } from './BooleanScale';
-import { isDetachedWire } from './VertexRing';
+import { isDetachedWire, removeFromRing, spliceRings } from './VertexRing';
+import { collectVertexRing } from './VertexRingWalk';
+import { retargetEnd, setOutgoing } from './LinkSplice';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
 /**
  * Contract each of `lonely` (seam edges of `mesh` left without a partner)
  * whose ends both lie within the band of one end of an edge of `others`
- * (the other operand's seam). `seams` are `mesh`'s own seam edges. Returns
- * how many were contracted.
+ * (the other operand's seam). `seams` are `mesh`'s own seam edges. A
+ * stub between flat faces, or a loose one, reads that end's `vertexBand`,
+ * the band the imprint read; a stub on a curved face reads its tolerance.
+ * Returns how many were contracted.
  * @internal
  */
 export function contractSeamStubs(
@@ -53,12 +57,26 @@ export function contractSeamStubs(
         if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
         const a = originOf(h), b = h.vertex;
         const band = tol + tubeOf(h);
-        const near = [...ends].some((v) => a.position.distanceTo(v.position) <= band + vertexTolerance(v)
-            && b.position.distanceTo(v.position) <= band + vertexTolerance(v));
-        if (!near) continue;
-        const keep = keptEnd(mesh, h, seam, others, tol);
+        // The band the imprint read when it put cuts' ends on the vertex (`vertexBand`): a tolerant edge's two faces cut at two
+        // points that far apart are one vertex there (ABC 00068663: a box across a thread's patch seam, 1.02e-5 at a vertex
+        // tolerance of 7.2e-6). Only between flat faces, or on a loose cut: a curved face's stub is a trimmed rim whose corner
+        // `snapTolerantCorners` moves onto the crossing instead (ABC 0007 00070288).
+        const flat = [h.face, h.twin.face].every((f) => !f || f.surface.kind === 'planar');
+        const reachOf = (v: Vertex) => (flat ? vertexBand(v) : vertexTolerance(v));
+        const near = [...ends].filter((v) => a.position.distanceTo(v.position) <= band + reachOf(v)
+            && b.position.distanceTo(v.position) <= band + reachOf(v));
+        if (near.length === 0) continue;
+        const reach = Math.max(...near.map((v) => reachOf(v)));
+        // A stub no longer than two bands is the whole of what its neighbor seams miss their partners by (ABC 0007 00075507:
+        // 3.88e-8 at a band of 3.84e-8): failing both ways at the band, either end is read to the band and the stub.
+        const short = a.position.distanceTo(b.position);
+        const keep = keptEnd(mesh, h, seam, others, tol) ?? (short <= 2 * band ? keptEnd(mesh, h, seam, others, tol + short) : null);
         if (!keep) continue;
-        if (contractEdge(mesh, h, keep, keep === a ? b : a, 2 * band)) n++;
+        const drop = keep === a ? b : a, cap = 2 * band + reach, moved = keep.position.distanceTo(drop.position);
+        if (!contractEdge(mesh, h, keep, drop, cap) && !contractWire(mesh, h, keep, drop, cap)) continue;
+        // Curves that ended at `drop` and were not moved hold `keep` only to that far.
+        if (moved > 2 * band) setVertexTolerance(keep, Math.max(vertexTolerance(keep), moved));
+        n++;
     }
     return n;
 }
@@ -218,11 +236,10 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     if (!keepOut.includes(out) || !dropOut.includes(back)) return false;
     const moved: HalfEdge[] = [];
     for (const o of dropOut) if (o !== back && o.twin) moved.push(o, o.twin);
-    const tol = drop.tol;
     const outgoing = spliceOutEdge(mesh, out, keepOut, dropOut);
     if (!outgoing) return false;
     for (const face of [h.face, t.face]) face.isSimpleCache = null;
-    if (tol !== undefined) keep.tol = Math.max(keep.tol ?? 0, tol);
+    absorbTolerance(keep, drop);
     curveEndsOntoVertices(moved, cap);
     // A trim is read only while its ends map onto the half-edge's vertices
     // and meet its neighbors': at the kept corner they no longer do.
@@ -238,6 +255,44 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     }
     for (const f of faces) mesh.reindexFace(f);
     return true;
+}
+
+/**
+ * {@link contractEdge} for a loose wire between two vertices holding only
+ * loose wires (a cut not yet dividing its face): the wire goes, the wires
+ * at `drop` end at `keep` and join its ring, and `drop` goes. Declines,
+ * changing nothing, for anything else.
+ * @internal
+ */
+export function contractWire(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number): boolean {
+    const t = h.twin;
+    if (!t || !isDetachedWire(h)) return false;
+    const bound = mesh.halfEdges.size + 1;
+    const keepRing = collectVertexRing(keep, bound, 'contractWire'), dropRing = collectVertexRing(drop, bound, 'contractWire');
+    if (![...keepRing, ...dropRing].every((o) => isDetachedWire(o))) return false;
+    const out = originOf(h) === keep ? h : t, back = out === h ? t : h;
+    if (!keepRing.includes(out) || !dropRing.includes(back)) return false;
+    removeFromRing(out); removeFromRing(back);
+    const stay = keepRing.filter((o) => o !== out), moved = dropRing.filter((o) => o !== back);
+    for (const o of moved) retargetEnd(o.twin!, keep);
+    if (stay.length > 0 && moved.length > 0) spliceRings(stay[0], moved[0]);
+    setOutgoing(keep, stay[0] ?? moved[0] ?? null);
+    for (const x of [h, t]) { mesh.spatialIndex.remove(x.id); mesh.halfEdges.delete(x.id); }
+    mesh.spatialIndex.remove(drop.id);
+    mesh.vertices.delete(drop.id);
+    absorbTolerance(keep, drop);
+    curveEndsOntoVertices(moved.flatMap((o) => [o, o.twin!]), cap);
+    for (const o of moved) {
+        o.paramTrim = undefined; o.twin!.paramTrim = undefined;
+        mesh.spatialIndex.update({ id: o.id, position: keep.position, type: 'edge', start: keep.position, end: o.vertex.position });
+        mesh.spatialIndex.update({ id: o.twin!.id, position: o.vertex.position, type: 'edge', start: o.vertex.position, end: keep.position });
+    }
+    return true;
+}
+
+/** The kept corner holds the dropped one's tolerance too. */
+function absorbTolerance(keep: Vertex, drop: Vertex): void {
+    if (drop.tol !== undefined) keep.tol = Math.max(keep.tol ?? 0, drop.tol);
 }
 
 /**
@@ -348,7 +403,8 @@ export function dropPairedCopies(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[]
     for (const h of lonely) {
         if (mesh.halfEdges.get(h.id) !== h || !h.twin || !isDetachedWire(h)) continue;
         const pts = sampleHalfEdgeUniform(h, COPY_SAMPLES, mesh);
-        if (!paired.some((o) => pts.every((p) => edgeHolds(other, o, p, tol + tubeOf(h) + tubeOf(o))))) continue;
+        // Two copies of one cut, each within its band of the true curve, lie within both bands of each other.
+        if (!paired.some((o) => pts.every((p) => edgeHolds(other, o, p, 2 * tol + tubeOf(h) + tubeOf(o))))) continue;
         const ends = [h.vertex, h.twin.vertex];
         mesh.deleteEntities(new Set([h.id, h.twin.id]));
         for (const v of ends) if (mesh.vertices.get(v.id) === v && !v.halfEdge) mesh.killVertex(v);
