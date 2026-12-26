@@ -101,7 +101,7 @@ const MARCH_CELLS_PER_PIECE = 16;
 export function marchGrids(surf: SurfaceEval, base: readonly number[], over: SurfaceEval = surf): Array<[number, number]> {
     const nodes = surf.nodes();
     const { u, v } = piecesAcross(nodes, over);
-    const times = (pieces: number) => 2 ** Math.max(0, Math.ceil(Math.log2(pieces / base[0])));
+    const times = (pieces: number) => { let k = 1; while (base[0] * k < pieces) k *= 2; return k; };
     const ku = times(u), kv = times(v);
     const levels = [...base];
     const want = MARCH_CELLS_PER_PIECE * Math.sqrt(nodes.length) / Math.max(ku, kv);
