@@ -535,18 +535,18 @@ function clusterStrayInterference(mesh: HalfEdgeMesh, ctx: Adoption, probe: Stra
     // index, and the half-open edges (refused wherever they are) from the
     // set the mesh keeps.
     const near = probe.box ? halfEdgesNearBox(mesh, probe.box.min.clone().subScalar(2 * tol), probe.box.max.clone().addScalar(2 * tol)) : null;
-    if (!near) return strayAmong(mesh.halfEdges.values(), ctx, probe, frame, tol);
-    let found = strayAmong(near, ctx, probe, frame, tol);
+    if (!near) return strayAmong(mesh, mesh.halfEdges.values(), ctx, probe, frame, tol);
+    let found = strayAmong(mesh, near, ctx, probe, frame, tol);
     if (!found) {
         for (const he of mesh.openHalfEdges()) if (!ctx.heToFrag.has(he.id)) { found = true; break; }
     }
-    if (CHECK_LOCAL_READS && strayAmong(mesh.halfEdges.values(), ctx, probe, frame, tol) !== found) {
+    if (CHECK_LOCAL_READS && strayAmong(mesh, mesh.halfEdges.values(), ctx, probe, frame, tol) !== found) {
         throw new Error(`clusterStrayInterference: the local read answered ${found}, the whole mesh ${!found}`);
     }
     return found;
 }
 
-function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe, frame: PlaneFrame, tol: number): boolean {
+function strayAmong(mesh: HalfEdgeMesh, edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe, frame: PlaneFrame, tol: number): boolean {
     const seen = new Set<string>();
     // Another shell's edge at a drawn end that has a vertex of the cluster
     // (two boxes stacked corner on corner, a sheet along a solid's edge):
@@ -575,8 +575,12 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
         // The boundary of a face off the cluster, where the line's ends share
         // a face of the cluster: the line passes over it (another shell lying
         // against this one) and does not cut it, as `crossingsOnSharedFace`
-        // has it.
-        if (probe.onOneFace && halves.some((x) => x.face) && !(ctx.vertexToVid.has(he.vertex.id) && ctx.vertexToVid.has(he.twin.vertex.id))) continue;
+        // has it. Not the foot of a face joined to the cluster along an edge,
+        // lying along the line from a vertex of the cluster (a face hinged on
+        // the plane at the line's end): the line runs on it.
+        const mappedEnds = [he.vertex, he.twin.vertex].filter((v) => ctx.vertexToVid.has(v.id)).length;
+        if (probe.onOneFace && halves.some((x) => x.face) && mappedEnds < 2
+            && !(mappedEnds === 1 && liesAlong(he, probe, frame, tol) && hingedOnCluster(mesh, ctx, halves))) continue;
         const p = he.twin.vertex.position;
         const q = he.vertex.position;
         const dp = planeDistance(frame, p);
@@ -611,6 +615,17 @@ function strayAmong(edges: Iterable<HalfEdge>, ctx: Adoption, probe: StrayProbe,
         }
     }
     return false;
+}
+
+/** Whether a face on one of `halves` shares an edge with the cluster. */
+function hingedOnCluster(mesh: HalfEdgeMesh, ctx: Adoption, halves: readonly HalfEdge[]): boolean {
+    return halves.some((x) => x.face && mesh.getFaceHalfEdges(x.face).some((h) => ctx.heToFrag.has(h.id) || (!!h.twin && ctx.heToFrag.has(h.twin.id))));
+}
+
+/** Whether the edge of `he` lies in the plane on the drawn geometry, end to end. */
+function liesAlong(he: HalfEdge, probe: StrayProbe, frame: PlaneFrame, tol: number): boolean {
+    const ends = [he.twin!.vertex.position, he.vertex.position];
+    return ends.every((p) => Math.abs(planeDistance(frame, p)) <= tol && probe.near(projectToPlane(frame, p)));
 }
 
 /**
