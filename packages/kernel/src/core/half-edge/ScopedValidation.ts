@@ -20,7 +20,9 @@
  * What a scoped run cannot see is a rule over the whole mesh: the
  * Euler–Poincaré count, the signed volume, the component count. The
  * gate's scoped check ({@link checkWrites}) adds the first two as its
- * whole check runs them (rules 10 and 14, `solidViolations`).
+ * whole check runs them (rules 10 and 14, `solidViolations`), and reads
+ * the vertex ring (rule 25) and the complex's counts (rule 30) of what the
+ * edit touched (`ringViolations`, `countViolations`).
  * @internal
  */
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -28,6 +30,9 @@ import { JournalMap, JournaledFace, JournaledHalfEdge, JournaledVertex, type Jou
 import { eulerPoincareViolation, signedVolumeViolation, validateMesh } from './MeshValidator';
 import { everyHalfEdgeTwoFaced, markScopedView } from './ValidatorRuleScope';
 import { keptSolidChecks } from './KeptSolidChecks';
+import { byId, partView } from './PartView';
+import { meshStoresRadialRing, radialEdgeOpsOrNull } from './RadialRingCore';
+import { isDetachedWire, threadedSuccessor } from './VertexRing';
 
 /**
  * The entities a scoped run validates.
@@ -170,12 +175,6 @@ class ScopedMap<V> extends Map<string, V> {
     }
 }
 
-function byId<E extends { id: string }>(entities: ReadonlySet<E>): Map<string, E> {
-    const m = new Map<string, E>();
-    for (const e of entities) m.set(e.id, e);
-    return m;
-}
-
 /**
  * `validateMesh`'s violations about `scope`: the same rules, the same
  * words, run over the scope's entities only (see the module doc).
@@ -196,7 +195,8 @@ export function validateScope(mesh: HalfEdgeMesh, scope: ValidationScope): strin
  * runs it, in a shipped build too since 2026-11-25). Rule 30
  * (the complex's counts) is a count of the whole mesh too: on a scope its
  * χ and Betti numbers are of a piece cut out of the mesh, which no rule
- * holds, so a scoped run leaves it out as well.
+ * holds, so a scoped run leaves it out as well. The gate reads both of
+ * what an edit touched ({@link ringViolations}, {@link countViolations}).
  */
 const SCOPED_OPTIONS = { checkRotationRing: false, checkComplexCounts: false } as const;
 
@@ -259,8 +259,8 @@ export function scopeOfIds(
  */
 function violationsIn(mesh: HalfEdgeMesh, scope: ValidationScope): string[] {
     try {
-        const errors = validateScope(mesh, scope);
-        return errors.length > 0 ? errors : solidViolations(mesh, scope);
+        const errors = [...validateScope(mesh, scope), ...ringViolations(mesh, scope)];
+        return errors.length > 0 ? errors : [...solidViolations(mesh, scope), ...countViolations(mesh, scope)];
     } catch (e) {
         return [`validateMesh itself threw — topology too corrupt to walk: ${e instanceof Error ? e.message : String(e)}`];
     }
@@ -295,14 +295,50 @@ function solidViolations(mesh: HalfEdgeMesh, scope: ValidationScope): string[] {
     return out;
 }
 
-/** `mesh` seen as `part` only (its lookups the whole mesh's). */
-function partView(mesh: HalfEdgeMesh, part: ValidationScope): HalfEdgeMesh {
-    const view = Object.create(mesh) as HalfEdgeMesh;
-    Object.defineProperty(view, 'vertices', { value: new PartMap(mesh.vertices, byId(part.vertices)) });
-    Object.defineProperty(view, 'halfEdges', { value: new PartMap(mesh.halfEdges, byId(part.halfEdges)) });
-    Object.defineProperty(view, 'faces', { value: new PartMap(mesh.faces, byId(part.faces)) });
-    markScopedView(view, mesh);
-    return view;
+/**
+ * Rule 25 at the half-edges of `scope`: the stored successors lead round
+ * the half-edge's own vertex and back to it, and the face loops follow
+ * them. A successor written wrong is in the scope, and so is the ring it
+ * leaves or enters, so the rings of the scope closing is the whole rule's
+ * "each half-edge is the successor of one".
+ */
+function ringViolations(mesh: HalfEdgeMesh, scope: ValidationScope): string[] {
+    const out: string[] = [];
+    const bound = mesh.loopWalkBound();
+    const closed = new Set<HalfEdge>();
+    for (const h of scope.halfEdges) {
+        const twin = h.twin;
+        if (!twin) continue; // rule 1 reports
+        if (!closed.has(h)) {
+            const ring: HalfEdge[] = [];
+            let r: HalfEdge | null | undefined = h;
+            do {
+                ring.push(r);
+                r = r.rotationNext;
+            } while (r && r !== h && r.twin?.vertex === twin.vertex && mesh.halfEdges.get(r.id) === r && ring.length <= bound);
+            if (r !== h) {
+                out.push(`Vertex ring: half-edge ${h.id} is not in a ring of its vertex`);
+                continue;
+            }
+            for (const x of ring) closed.add(x);
+        }
+        if (!isDetachedWire(h) && threadedSuccessor(h) !== twin.next) {
+            out.push(`Vertex ring: half-edge ${h.id} stores a rotationNext that differs from twin.next (the face loops do not follow the ring)`);
+        }
+    }
+    return out;
+}
+
+/**
+ * Rule 30 on the connected parts `scope` reaches, as the whole check reads
+ * it (`ComplexParts.ts`). As there, only when the mesh has an edge with
+ * more than one use, and only a part that has one is counted.
+ */
+function countViolations(mesh: HalfEdgeMesh, scope: ValidationScope): string[] {
+    const stores = keptSolidChecks(mesh)?.storesRadialRing ?? meshStoresRadialRing(mesh);
+    if (!stores) return [];
+    const ops = radialEdgeOpsOrNull();
+    return ops ? ops.partCountViolations(mesh, scope.halfEdges) : ['Complex counts: rule 30 is not loaded yet'];
 }
 
 /**
@@ -327,8 +363,10 @@ export function checkWrites(
         const before = violationsIn(mesh, scopeOfIds(mesh, ids));
         const brokenBefore = new Set<string>();
         for (const v of before) for (const id of namedIds(v, all)) brokenBefore.add(id);
+        // (A part's counts change with every edit: one that was wrong before stays its own.)
+        const countsBefore = before.some(isCount);
         const isNew = (v: string): boolean => {
-            if (before.includes(v)) return false;
+            if (before.includes(v) || (countsBefore && isCount(v))) return false;
             const named = namedIds(v, all);
             return named.length === 0 || named.some((id) => !brokenBefore.has(id));
         };
@@ -396,7 +434,7 @@ export function checkWhole(mesh: HalfEdgeMesh, known: Set<string>): { fresh: str
     const whole = (): string[] => {
         try {
             // As the gate's whole check runs it ('+1': rules 10 and 14 too).
-            return validateMesh(mesh, '+1', SCOPED_OPTIONS);
+            return validateMesh(mesh, '+1');
         } catch (e) {
             return [`validateMesh itself threw — topology too corrupt to walk: ${e instanceof Error ? e.message : String(e)}`];
         }
@@ -404,12 +442,16 @@ export function checkWhole(mesh: HalfEdgeMesh, known: Set<string>): { fresh: str
     const fresh = whole().filter((v) => !known.has(v));
     const confirmFresh = (): boolean => {
         const before = new Set(whole());
-        const still = fresh.filter((v) => !before.has(v));
-        for (const v of fresh) if (before.has(v)) known.add(v);
+        const countsBefore = [...before].some(isCount);
+        const still = fresh.filter((v) => !before.has(v) && !(countsBefore && isCount(v)));
+        for (const v of fresh) if (!still.includes(v)) known.add(v);
         return still.length > 0;
     };
     return { fresh, confirmFresh };
 }
+
+/** Whether `v` is a violation of rule 30, which names no entity. */
+const isCount = (v: string): boolean => v.startsWith('Complex');
 
 /** The ids among `ids` that the violation message `v` names (as whole words). */
 function namedIds(v: string, ids: readonly string[]): string[] {
@@ -533,29 +575,4 @@ function componentsOf(scope: ValidationScope): ValidationScope {
         for (const n of [h.twin, h.next, h.prev, h.rotationNext]) if (n && !halfEdges.has(n)) stack.push(n);
     }
     return { vertices, halfEdges, faces };
-}
-
-/**
- * A map that is `part` as far as iterating and counting go, and answers
- * lookups from `all` (a trim's host on another solid still resolves).
- */
-class PartMap<V> extends Map<string, V> {
-    private readonly all: ReadonlyMap<string, V>;
-    private readonly part: ReadonlyMap<string, V>;
-
-    constructor(all: ReadonlyMap<string, V>, part: ReadonlyMap<string, V>) {
-        super();
-        this.all = all;
-        this.part = part;
-    }
-    override get size(): number { return this.part.size; }
-    override get(key: string): V | undefined { return this.all.get(key); }
-    override has(key: string): boolean { return this.all.has(key); }
-    override keys(): MapIterator<string> { return this.part.keys(); }
-    override values(): MapIterator<V> { return this.part.values(); }
-    override entries(): MapIterator<[string, V]> { return this.part.entries(); }
-    override [Symbol.iterator](): MapIterator<[string, V]> { return this.part.entries(); }
-    override forEach(fn: (value: V, key: string, map: Map<string, V>) => void, self?: unknown): void {
-        for (const [k, v] of this.part) fn.call(self, v, k, this);
-    }
 }
