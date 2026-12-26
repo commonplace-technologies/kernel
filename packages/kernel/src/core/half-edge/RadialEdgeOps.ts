@@ -451,13 +451,12 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex, on?: readonly HalfEdge[]): 
  * @internal
  */
 export function partUnlinkedGroups(mesh: HalfEdgeMesh, v: Vertex, groups: HalfEdge[][], keep: (g: readonly HalfEdge[]) => boolean): HalfEdge[][] {
-    const groupOf = new Map<HalfEdge, HalfEdge[]>(groups.flatMap((g) => g.map((h) => [h, g] as const)));
-    const linked = new UnionFind<HalfEdge[]>();
-    for (const [h, g] of groupOf) {
-        for (const x of halfEdgesOfEdge(h)) if (groupOf.has(x)) linked.union(g, groupOf.get(x)!);
-    }
+    // (Checked before any radial ring is read: one being rebuilt round `v` may not close yet.)
     const faced = groups.filter((g) => g.some((h) => h.face || h.twin?.face));
     if (faced.length < 2) return groups;
+    const groupOf = new Map<HalfEdge, HalfEdge[]>(groups.flatMap((g) => g.map((h) => [h, g] as const)));
+    const linked = new UnionFind<HalfEdge[]>();
+    for (const [h, g] of groupOf) for (const x of halfEdgesOfEdge(h)) if (groupOf.has(x)) linked.union(g, groupOf.get(x)!);
     const home = linked.find(faced.find(keep) ?? faced[0]);
     const apart = new Map<HalfEdge[], HalfEdge[][]>();
     for (const g of faced.filter((f) => linked.find(f) !== home)) {
