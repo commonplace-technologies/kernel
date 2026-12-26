@@ -19,8 +19,11 @@
 //
 // A suite's record (test-models/corpus/<suite>/record.json) holds each
 // case's step outcomes on the last run that wrote it. The run fails when a
-// step the record holds as `ok` comes out otherwise, or when a Boolean's
-// exact result comes from the fallback engine or faceted; a step that does
+// step the record holds as `ok` comes out otherwise, when a Boolean's
+// exact result comes from the fallback engine or faceted, or when a step the
+// record holds, whatever its outcome, is not run at all (an earlier step
+// threw or timed out) and the suite's not-run-set-aside.json does not list
+// the case ("<id>") or the step ("<id> <step>") with why; a step that does
 // better is listed as improved. CORPUS_SUMMARY=<file> writes every outcome
 // as JSON; with GITHUB_STEP_SUMMARY set, a report goes into the job's summary.
 import { spawn } from 'node:child_process';
@@ -145,7 +148,7 @@ const better = (now, was) => {
 };
 
 /** Each step against the record: what regressed, what improved, and what does not pass as recorded. */
-function compare(run, record) {
+function compare(run, record, notRun = {}) {
     const regressed = [], improved = [], held = [];
     for (const c of run.outcomes.values()) {
         const was = record[c.id];
@@ -163,16 +166,19 @@ function compare(run, record) {
             else if (better(o, w)) improved.push([at, `was ${w.status}, now ${describe(o)}`]);
             else if (o.status !== 'ok') held.push([at, describe(o)]);
         }
-        // A step the record has and this run did not reach (an earlier step threw or timed out).
+        // A step the record has and this run did not reach: an earlier step threw or timed out, or the
+        // worker stopped. It fails the run whatever the record held, unless the suite's
+        // not-run-set-aside.json lists the case or the step with why.
+        const stopped = Object.values(c.steps).find((o) => o.status === 'timeout' || o.status === 'threw');
+        const cause = stopped ? describe(stopped) : 'not reached';
         for (const key of Object.keys(was ?? {})) {
-            if (!(key in c.steps) && was[key].status === 'ok' && !Object.values(c.steps).some((o) => o.status === 'timeout' || o.status === 'threw')) {
-                regressed.push([`${c.id} ${key}`, 'was ok, now not run']);
-            }
-        }
-        for (const [key, o] of Object.entries(c.steps)) {
-            if ((o.status === 'timeout' || o.status === 'threw') && Object.values(was ?? {}).every((w) => w.status === 'ok') && was && !(key in was)) {
-                regressed.push([`${c.id} ${key}`, `was ok, now ${describe(o)}`]);
-            }
+            // `run` (a whole case that timed out or threw) and `read` (a model that did not read) stand
+            // for a case that stopped before its steps: gone, the case got further.
+            if (key in c.steps || key === 'run' || key === 'read') continue;
+            const at = `${c.id} ${key}`;
+            const why = notRun[at] ?? notRun[c.id];
+            if (why) held.push([at, `was ${was[key].status}, now not run (${cause}); set aside: ${why}`]);
+            else regressed.push([at, `was ${was[key].status}, now not run (${cause})`]);
         }
     }
     return { regressed, improved, held };
@@ -220,7 +226,9 @@ for (const suite of suites) {
     const run = await runSuite(suite);
     const recordPath = join(SUITES, suite, 'record.json');
     const record = existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, 'utf8')).cases : {};
-    const { regressed, improved, held } = compare(run, record);
+    const notRunPath = join(SUITES, suite, 'not-run-set-aside.json');
+    const notRun = existsSync(notRunPath) ? JSON.parse(readFileSync(notRunPath, 'utf8')) : {};
+    const { regressed, improved, held } = compare(run, record, notRun);
     const cases = run.outcomes.size;
     const passing = [...run.outcomes.values()].filter((c) => Object.values(c.steps).every((o) => o.status === 'ok')).length;
     const steps = [...run.outcomes.values()].flatMap((c) => Object.values(c.steps));

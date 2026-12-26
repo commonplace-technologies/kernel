@@ -256,7 +256,7 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     for (const g of away) for (const h of g) if (edgeStoresRadialRing(h)) for (const m of collectRadialRing(h, bound, 'reconcileFans')) { const o = groupOf.get(m) ?? groupOf.get(m.twin!); if (o) joined.union(g, o); }
     for (const g of away) {
         const w = vertexOf.get(joined.find(g)) ?? mesh.addVertex(v.position.clone());
-        if (!vertexOf.has(joined.find(g))) { vertexOf.set(joined.find(g), w); w.halfEdge = g.find((h) => !isDetachedWireOf(h)) ?? g[0]; }
+        if (!vertexOf.has(joined.find(g))) { vertexOf.set(joined.find(g), w); w.halfEdge = g.find((h) => !isDetachedWireOf(h)) ?? g[0]; if (v.tol !== undefined) w.tol = v.tol; }
         for (const h of g) h.twin!.vertex = w;
         resortFan(mesh, w, g);
     }

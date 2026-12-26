@@ -54,8 +54,8 @@ describe('an arc over its chord', () => {
         lines([3, 4, 0], [7, 4, 0]);
         const before = new Set(corners(mesh));
         arc([7, 4, 0], [5, 3, 0], [3, 4, 0]);
-        // (The chord's edges bound several faces already: the region gets its face when the next line divides it.)
-        expect(corners(mesh).filter((c) => !before.has(c))).toEqual([]);
+        // (The flat region is a face, though its chord's edges bound several already.)
+        expect(corners(mesh).filter((c) => !before.has(c))).toEqual(['3,4,0 4,4,0 5,4,0 5.51,4,0 7,4,0']);
         lines([6, 4, 0], [6, 0, 0]);
         expect(corners(mesh).filter((c) => !before.has(c))).toEqual([
             '3,4,0 4,4,0 5,4,0 5.51,4,0 6,3.21,0 6,4,0', '6,3.21,0 6,4,0 7,4,0',
