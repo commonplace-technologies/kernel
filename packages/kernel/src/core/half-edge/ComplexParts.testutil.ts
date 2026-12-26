@@ -1,4 +1,7 @@
-/** The drawing of `ComplexParts.test.ts`, as saved: 11 vertices, 6 faces, an edge three faces share, b₁ −1. */
+/**
+ * The drawing of `ComplexParts.test.ts`, as saved: 11 vertices, 6 faces, an edge three faces share, b₁ −1.
+ * @internal
+ */
 export const NEGATIVE_PART = {
     vertices: [
         {"id": "a0", "position": [1, 3, 1], "halfEdge": "a2"},
