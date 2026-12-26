@@ -64,13 +64,17 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
     const band = distance !== 0 ? closedBand(host, face) : null;
     if (!band) return null;
     const { loop, rims, frame, axis } = band;
+    if (frame.slope !== 0) {
+        const swept = endedSweep(host, readingOf(band), frame.front * distance);
+        return swept && 'whole' in swept ? { cylinder: swept.whole, trims: [...swept.less], carve: distance < 0 } : null;
+    }
     // `front` is +1 where the wall faces away from its axis (a boss), −1 toward it (a hole).
     const radius = frame.radius + frame.front * distance;
     const near = APPROXIMATION_REL * frame.radius;
     const grows = radius > frame.radius + near;
     const fills = frame.front < 0 && Math.abs(radius) <= near;
     if (!grows && !fills && !(radius > near && radius < frame.radius - near)) return null;
-    const ended = endedSweep(host, readingOf(band), fills ? 0 : radius);
+    const ended = endedSweep(host, readingOf(band), fills ? -frame.radius : frame.front * distance);
     if (ended !== undefined) return ended && 'whole' in ended ? { cylinder: ended.whole, trims: [...ended.less], carve: distance < 0 } : null;
     const planes = rims.map((h) => rimPlane(host, h, axis));
     if (!planes.every((plane) => plane)) return null;
@@ -111,8 +115,8 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
  */
 export function closedBandAxisLimit(host: HalfEdgeMesh, face: Face, distance: number): number | null {
     const band = closedBand(host, face);
-    if (!band || band.frame.front * distance >= -band.frame.radius * (1 + APPROXIMATION_REL)) return null;
-    const ended = endedSweep(host, readingOf(band), 0);
+    if (!band || band.frame.slope !== 0 || band.frame.front * distance >= -band.frame.radius * (1 + APPROXIMATION_REL)) return null;
+    const ended = endedSweep(host, readingOf(band), -band.frame.radius);
     return (ended ? 'whole' in ended : ended === undefined && band.rims.every((h) => rimPlane(host, h, band.axis))) ? Math.sign(distance) * band.frame.radius : null;
 }
 
@@ -125,8 +129,8 @@ export function closedBandAxisLimit(host: HalfEdgeMesh, face: Face, distance: nu
 export function closedBandLineLimit(host: HalfEdgeMesh, face: Face, distance: number): number | null {
     const band = closedBand(host, face);
     if (!band) return null;
-    const ended = endedSweep(host, readingOf(band), Math.max(0, band.frame.radius + band.frame.front * distance));
-    return ended && 'meetAt' in ended ? band.frame.front * (ended.meetAt - band.frame.radius) : null;
+    const ended = endedSweep(host, readingOf(band), band.frame.slope === 0 ? Math.max(-band.frame.radius, band.frame.front * distance) : band.frame.front * distance);
+    return ended && 'meetAt' in ended ? Math.sign(distance) * ended.meetAt : null;
 }
 
 /**
@@ -137,17 +141,17 @@ export function closedBandLineLimit(host: HalfEdgeMesh, face: Face, distance: nu
  */
 export function closedBandToAxis(host: HalfEdgeMesh, face: Face): { whole: HalfEdgeMesh; less: readonly HalfEdgeMesh[] } | null | undefined {
     const band = closedBand(host, face);
-    const ended = band ? endedSweep(host, readingOf(band), 0) : undefined;
+    const ended = band?.frame.slope === 0 ? endedSweep(host, readingOf(band), -band.frame.radius) : undefined;
     return ended && !('whole' in ended) ? null : ended;
 }
 
 /** What `endedSweep` reads of a band. */
 function readingOf(band: NonNullable<ReturnType<typeof closedBand>>): BandReading {
     const seam = band.loop[0].vertex.position.clone().sub(band.frame.base);
-    return { axis: band.axis, base: band.frame.base, radius: band.frame.radius, rims: band.rims, seam: seam.addScaledVector(band.axis, -seam.dot(band.axis)) };
+    return { axis: band.axis, base: band.frame.base, radius: band.frame.radius, slope: band.frame.slope * Math.sign(band.frame.axis.dot(band.axis)), rims: band.rims, seam: seam.addScaledVector(band.axis, -seam.dot(band.axis)) };
 }
 
-/** `face` read as one closed cylinder band: its outline, the two whole circles (or, across a slanted face, ellipses) of it that are its rims, its frame and unit axis; `null` when it is none. */
+/** `face` read as one closed band of a cylinder or a cone: its outline, the two whole circles (or, across a slanted face, ellipses) of it that are its rims, its frame and unit axis; `null` when it is none. */
 function closedBand(host: HalfEdgeMesh, face: Face) {
     if (face.innerLoops.length > 0) return null;
     const loop = host.getFaceHalfEdges(face, 'outer');
@@ -156,7 +160,7 @@ function closedBand(host: HalfEdgeMesh, face: Face) {
     const rims = loop.filter((h) => h.twin?.face !== face);
     if (rims.length !== 2 || !rims.every((h) => (h.curve.type === 'arc' || h.curve.type === 'ellipse') && Math.abs(h.curve.sweepAngle) >= 2 * Math.PI - ANGULAR_RESOLUTION)) return null;
     const frame = faceFrame(host, face);
-    if (frame?.kind !== 'cone' || frame.slope !== 0) return null;
+    if (frame?.kind !== 'cone') return null;
     return { loop, rims, frame, axis: frame.axis.clone().normalize() };
 }
 
