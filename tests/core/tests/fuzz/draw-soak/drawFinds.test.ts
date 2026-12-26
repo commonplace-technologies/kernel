@@ -631,6 +631,23 @@ const FINDS: ({ name: string } & Drawing)[] = [
             { op: 'lines', points: [[-1, 2, 0], [3, 2, 0], [3, -2, 0], [-1, -2, 0], [-1, 2, 0]] },
         ],
     },
+    {
+        name: "a line through the tip of a foot that a face beside it lies over",
+        faces: 21,
+        steps: [
+            { op: 'lines', points: [[1, 0, 0], [1, 4, 0]] },
+            { op: 'arc', start: [1, 4, 0], through: [1, 2, -2], end: [1, 0, 0] },
+            { op: 'lines', points: [[1, 0, 0], [5, 1, 0]] },
+            { op: 'lines', points: [[2, -2, 0], [2, 1, 0], [0, 1, -1], [0, -2, -1], [2, -2, 0]] },
+            { op: 'lines', points: [[1.5, -1.25, -0.25], [1.5, 0.25, -0.25], [0.5, 0.25, -0.75], [0.5, -1.25, -0.75], [1.5, -1.25, -0.25]] },
+            { op: 'lines', points: [[2, -2, 0], [1.5, -1.25, -0.25]] },
+            { op: 'lines', points: [[-1, 0, 0], [4, 0, 0], [4, 2, 0], [-1, 2, 0], [-1, 0, 0]] },
+            { op: 'lines', points: [[1, 0, 0], [4, 0, 0], [1, 4, 0], [1, 0, 0]] },
+            { op: 'lines', points: [[1, 0, 0], [3, 2, 0], [3, 2, 3], [1, 0, 3], [1, 0, 0]] },
+            { op: 'lines', points: [[1, 0, 0], [5, 0, 0], [5, -4, 0], [1, -4, 0], [1, 0, 0]] },
+            { op: 'lines', points: [[0, 1, 0], [5, 1, 0], [5, 4, 0], [0, 4, 0], [0, 1, 0]] },
+        ],
+    },
 ];
 
 /** The half-edges that no walk round their corner reaches: a fan the corner lost. */

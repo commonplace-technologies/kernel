@@ -22,7 +22,7 @@ import { candidateLoopIsPlanar, holeRoutingHostOf, isUnitLengthNormal, loopIsDeg
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { raycastFace } from '../half-edge/RuledSurface';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
-import { cellContains } from './Arrangement2D';
+import { cellContains, interiorPoint } from './Arrangement2D';
 import { facePlanarityBand, relativeCoincidenceTolerance, scaleFor, magnitudeFor } from '../math/ScaleRelativeTolerance';
 import { SKETCH_FRAME } from './CurveFrame';
 import { buildPlaneFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
@@ -443,6 +443,18 @@ function adoptForFill(mesh: HalfEdgeMesh, free: HalfEdge, frame: PlaneFrame, set
     return adopt({ read: false, found: false });
 }
 
+/** Whether a flat face of `frame`'s plane on an edge of `loop` (any use of it) holds the point `at` of the plane; for straight edges only. */
+function coveredAcross(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, at: { x: number; y: number } | null): boolean {
+    // (Straight edges only: a point between an arc and its chord reads as in either face.)
+    if (!at || loop.some((h) => h.curve.type !== 'line')) return false;
+    const p = frame.origin.clone().addScaledVector(frame.u, at.x).addScaledVector(frame.v, at.y);
+    return loop.some((h) => halfEdgesOfEdge(h).some((u) => {
+        const n = u.face && flatFaceNormal(mesh, u.face);
+        return !!n && Math.abs(n.dot(frame.normal)) >= -AGAINST_IN_PLANE_COS
+            && mesh.getFaceHalfEdges(u.face!).every((x) => x.curve.type === 'line') && mesh.pointInFaceTrimmed(p, u.face!);
+    }));
+}
+
 /** Whether two faces of different planes meet at `h`'s edge. */
 function isFold(mesh: HalfEdgeMesh, h: HalfEdge): boolean {
     if (!h.face || !h.twin!.face) return false;
@@ -523,6 +535,9 @@ function fillCellBeside(
     }
     const loop = cycles[ci].filter((d) => !keys.has(reverseDartKey(d))).map((d) => dartHalfEdge(ctx.fragToHe, d));
     if (!loop.includes(free) || loop.length < 1) return null;
+    // (Not a cell that a face of the plane on one of its edges already
+    // covers, lying over a foot it does not hold: a second face there.)
+    if (coveredAcross(mesh, loop, frame, interiorPoint(rec.cell))) return null;
     // (Corners of its own: along an edge with faces the new one is another use.)
     if (!held?.apart && loop.some((h) => h.face !== null)) return null;
     // (Nor against a face of the plane across one of its edges: that face lies
