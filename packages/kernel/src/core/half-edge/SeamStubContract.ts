@@ -66,7 +66,10 @@ export function contractSeamStubs(
             && b.position.distanceTo(v.position) <= band + reachOf(v));
         if (near.length === 0) continue;
         const reach = Math.max(...near.map((v) => reachOf(v)));
-        const keep = keptEnd(mesh, h, seam, others, tol);
+        // A stub no longer than two bands is the whole of what its neighbor seams miss their partners by (ABC 0007 00075507:
+        // 3.88e-8 at a band of 3.84e-8): failing both ways at the band, either end is read to the band and the stub.
+        const short = a.position.distanceTo(b.position);
+        const keep = keptEnd(mesh, h, seam, others, tol) ?? (short <= 2 * band ? keptEnd(mesh, h, seam, others, tol + short) : null);
         if (!keep) continue;
         const drop = keep === a ? b : a, cap = 2 * band + reach, moved = keep.position.distanceTo(drop.position);
         if (!contractEdge(mesh, h, keep, drop, cap) && !contractWire(mesh, h, keep, drop, cap)) continue;
@@ -399,7 +402,8 @@ export function dropPairedCopies(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[]
     for (const h of lonely) {
         if (mesh.halfEdges.get(h.id) !== h || !h.twin || !isDetachedWire(h)) continue;
         const pts = sampleHalfEdgeUniform(h, COPY_SAMPLES, mesh);
-        if (!paired.some((o) => pts.every((p) => edgeHolds(other, o, p, tol + tubeOf(h) + tubeOf(o))))) continue;
+        // Two copies of one cut, each within its band of the true curve, lie within both bands of each other.
+        if (!paired.some((o) => pts.every((p) => edgeHolds(other, o, p, 2 * tol + tubeOf(h) + tubeOf(o))))) continue;
         const ends = [h.vertex, h.twin.vertex];
         mesh.deleteEntities(new Set([h.id, h.twin.id]));
         for (const v of ends) if (mesh.vertices.get(v.id) === v && !v.halfEdge) mesh.killVertex(v);

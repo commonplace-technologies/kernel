@@ -63,6 +63,16 @@ describe('contractSeamStubs at a tolerant corner', () => {
         expect(vertexTolerance(side.p)).toBeCloseTo(8e-6, 12);
     });
 
+    it('contracts a stub no longer than two bands that its neighbors miss their partners by', () => {
+        // ABC 0007 00075507: each seam beside the stub misses its partner's far end by the stub's length, 1.01 bands, so
+        // neither end can be kept at the band alone.
+        const t = 1e-7, s = 1.5e-7;
+        const other = curvedSide(at, far0, far1);
+        other.v.tol = t;
+        const side = flatSide(at.clone(), new Vector3(s, 0, 0), far0.clone().add(new Vector3(0, s, 0)), far1.clone().add(new Vector3(0, s, 0)));
+        expect(contractSeamStubs(side.mesh, [side.stub], side.seams, other.seams, t)).toBe(1);
+    });
+
     it('keeps a stub at an exact vertex: a real short seam', () => {
         const other = curvedSide(at, far0, far1);
         const side = flatSide(at.clone(), new Vector3(2e-6, 0, 0), far0, far1);
