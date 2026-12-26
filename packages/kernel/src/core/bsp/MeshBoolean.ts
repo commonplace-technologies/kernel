@@ -79,7 +79,6 @@
 import { say, sentences } from '../messages/say';
 import { sentencesAtLoad } from '../messages/sayAtLoad';
 import { Box3, Vector3 } from '../math/linear';
-import { TOLERANCES } from '../math/KernelTolerances';
 import { ruledChainStrips } from '../half-edge/RuledChainStrips';
 import '../half-edge/registerEditLane';
 import { loadRadialRing, meshStoresRadialRing, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
@@ -88,12 +87,12 @@ import { loadFaceArea } from '../half-edge/FaceAreaCore';
 import { loadPinchedLoops } from '../half-edge/PinchedLoopsCore';
 import { loadCurveIntersectionSolver } from '../math/CurveIntersection';
 import { loadFaceIntersectionSolver } from '../math/FaceIntersection';
-import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
-import { computeFaceBoundingSphere, type FaceBoundingSphere } from '../half-edge/FaceBounds';
+import { findSolidShells } from '../half-edge/DisjointShells';
 import type { HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { forgetRefusedPair } from '../half-edge/ImprintPairOrder';
 import { joinCoincidentShells } from '../half-edge/JoinCoincidentShells';
 import { validateMesh, computeEulerPoincareCounts, computeSignedVolume, type EulerPoincareCounts } from '../half-edge/MeshValidator';
+import { insideOutOperand, plainlyFacesOut } from './InsideOutOperand';
 import { resultThinnerThanWeld } from './WeldThinShells';
 import { foldedBackLoop } from '../half-edge/FoldedBackLoop';
 import {
@@ -789,62 +788,6 @@ function booleanOnShells(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, option
         : { ok: true, mesh, sheets: { attached, loose } };
 }
 
-/**
- * Why the Boolean of `a` and `b` is refused for an operand turned inside
- * out, or `null`: a closed operand (closed shells only) whose faces face
- * in bounds a negative volume, which neither engine can cut (clean
- * refusals). A void shell inside a solid is not one: the
- * operand's whole volume is what counts.
- */
-function insideOutOperand(a: HalfEdgeMesh, b: HalfEdgeMesh): string | null {
-    const inverted = (m: HalfEdgeMesh) => {
-        const { solids, hasSketch } = findSolidShells(m);
-        if (hasSketch || solids.length === 0) return false;
-        return computeSignedVolume(m) < 0 || (solids.length > 1 && hasLooseInvertedShell(m, solids));
-    };
-    const which = inverted(a) ? (inverted(b) ? 'both' : 'first') : inverted(b) ? 'second' : null;
-    return which && sentences(say('boolean.inside-out', { which }));
-}
-
-/**
- * Whether one closed shell of `mesh` is inside out and lies in no other:
- * not a void (a void is wound inward inside the shell it hollows), but a
- * solid of its own turned over, which the operand's total signed volume
- * hides when its other shells outweigh it. Lenient both ways, so a void is
- * never refused: the inverted shell's box is its corners' (no larger than
- * it), and each other shell's is conservative (`computeFaceBoundingSphere`;
- * a face with no bound makes it hold everything).
- */
-function hasLooseInvertedShell(mesh: HalfEdgeMesh, solids: readonly Set<string>[]): boolean {
-    const shells = solidShellsKeepingIds(mesh, solids);
-    const volumes = shells.map((s) => computeSignedVolume(s));
-    if (!volumes.some((v) => v < -TOLERANCES.signedVolume)) return false;
-    const sphere: FaceBoundingSphere = { cx: 0, cy: 0, cz: 0, maxRsq: 0 };
-    const outer = (shell: HalfEdgeMesh): Box3 | null => {
-        const box = new Box3();
-        for (const f of shell.faces.values()) {
-            if (!computeFaceBoundingSphere(f, null, sphere)) {
-                if (!(sphere.maxRsq < Infinity)) return null;
-                const r = Math.sqrt(sphere.maxRsq);
-                box.expandByPoint(new Vector3(sphere.cx - r, sphere.cy - r, sphere.cz - r));
-                box.expandByPoint(new Vector3(sphere.cx + r, sphere.cy + r, sphere.cz + r));
-            }
-        }
-        for (const v of shell.vertices.values()) box.expandByPoint(v.position);
-        return box;
-    };
-    return shells.some((shell, i) => {
-        if (!(volumes[i] < -TOLERANCES.signedVolume)) return false;
-        const own = new Box3();
-        for (const v of shell.vertices.values()) own.expandByPoint(v.position);
-        return !shells.some((other, j) => {
-            if (j === i || !(volumes[j] > 0)) return false;
-            const box = outer(other);
-            return box === null || box.containsBox(own);
-        });
-    });
-}
-
 /** A face of `mesh` on no closed shell, beside one that is: open geometry a Boolean carries. Wires alone do not count. */
 function hasSheetBesideSolid(mesh: HalfEdgeMesh): boolean {
     const { solids, hasSketch } = findSolidShells(mesh);
@@ -899,8 +842,18 @@ function shellsBooleanApart(a0: HalfEdgeMesh, b0: HalfEdgeMesh, op: BooleanOp, o
     // ADR-100 A5 — a twisted `ruled-chain` face is cut into its bilinear strips first.
     const a = ruledChainStrips(a0) ?? a0;
     const b = ruledChainStrips(b0) ?? b0;
-    const inverted = insideOutOperand(a, b);
+    // An operand turned inside out is refused before it is cut. Asked of the exact engine alone, operands that plainly
+    // face out are measured after it, and only for an answer: a refusal needs no volume (ABC 00069097: 45 of 65 s).
+    const late = !!options?.exactFirst && !!options.exactOnly && plainlyFacesOut(a) && plainlyFacesOut(b);
+    const inverted = late ? null : insideOutOperand(a, b);
     if (inverted) return { ok: false, reason: 'inverted-operand', detail: inverted };
+    const answer = shellsBooleanFacingOut(a, b, op, options);
+    const unmeasured = late && (answer.ok || answer.reason === 'empty-result') ? insideOutOperand(a, b) : null;
+    return unmeasured ? { ok: false, reason: 'inverted-operand', detail: unmeasured } : answer;
+}
+
+/** {@link shellsBooleanApart} of two operands not known to be inside out. */
+function shellsBooleanFacingOut(a: HalfEdgeMesh, b: HalfEdgeMesh, op: BooleanOp, options?: BooleanOptions): BooleanResult {
     forgetRefusedPair();
     // Both engines weld at the operands' size when no weld is set (`withOperandWeld`).
     const welds = operandWelds([a, b]);

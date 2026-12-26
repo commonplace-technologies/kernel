@@ -531,10 +531,19 @@ export interface CutterSpan {
  */
 export function cutterSpanInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: number): CutterSpan {
     // Every ray reads faces that stand still: each face's model is read once.
-    return holdingFaceModels(() => spanInAir(mesh, face, normal, distance));
+    return holdingFaceModels(() => spanInAir(mesh, face, normal, distance, true));
 }
 
-function spanInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: number): CutterSpan {
+/**
+ * The far cap of {@link cutterSpanInAir} alone, for a cutter that starts
+ * flush with its face: the rays in front of the face are not cast.
+ * @internal
+ */
+export function cutterDepthInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: number): number {
+    return holdingFaceModels(() => spanInAir(mesh, face, normal, distance, false).depth);
+}
+
+function spanInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: number, lifted: boolean): CutterSpan {
     const reach = Math.abs(distance);
     const samples = wallSamples(mesh, face);
     if (samples.length === 0) return { lift: 0, depth: reach };
@@ -565,7 +574,7 @@ function spanInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: nu
     // span (each is used as `min(margin, gap / 2)`), so no face past them
     // is picked (ABC 0007 00076995: a thread's exact picks, 29 minutes).
     const walls = wallCandidates(mesh, face);
-    const lift = Math.min(margin, 0.5 * maxInwardOffset(mesh, face, normal.clone().negate(), 2 * margin, walls));
+    const lift = lifted ? Math.min(margin, 0.5 * maxInwardOffset(mesh, face, normal.clone().negate(), 2 * margin, walls)) : 0;
     const far = reach + 2 * margin + band;
 
     const inward = normal.clone().negate();
@@ -602,6 +611,8 @@ function spanInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: nu
             return true;
         });
         [leaving, touching] = [leaving + Number(leaves), touching + Number(touches)];
+        // The cap moves only where every sample says so, all the same way: one that does not settles it (ABC 00069097: 70 rays, minutes).
+        if (leaves === touches || (leaving > 0 && touching > 0)) return { lift, depth: reach };
     }
     // In air under EVERY sample: one seeing neither wall ends in material, which a move cuts or leaves as a slab.
     const n = samples.length;

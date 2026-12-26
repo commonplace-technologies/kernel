@@ -56,7 +56,8 @@ import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
 import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
 import { developableRailsOf, tangentDevelopablesByValue } from '../half-edge/DevelopableSheetOffset';
-import { computeEulerPoincareCounts, computeSignedVolume, validateMesh, type EulerPoincareCounts } from '../half-edge/MeshValidator';
+import { plainlyFacesOut } from './InsideOutOperand';
+import { computeEulerPoincareCounts, computeSignedVolume, signedVolumeViolation, validateMesh, type EulerPoincareCounts } from '../half-edge/MeshValidator';
 import {
     classifyImprintedPieces, imprintSolids,
     type PieceClassifyRefusal, type SolidImprintRefusal, type SolidImprintStats,
@@ -317,11 +318,14 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
             return refused({ stage: 'input', reason: 'radial-edges' }, /* internal */ 'An operand has an edge with more than one use.');
         }
         const volumes: Array<number | undefined> = [];
-        for (const [name, m] of [['A', a], ['B', b]] as const) {
-            let volume: number | undefined;
-            const errs = validateMesh(m, '+1', { expectClosed: true, signedVolume: (v) => { volume = v; } });
-            if (errs.length > 0) return refused({ stage: 'input', reason: 'not-closed' }, `Operand ${name}: ${errs.slice(0, 2).join('; ')}`);
-            volumes.push(volume);
+        // The volume (rule 10) of an operand that plainly faces out is measured once the imprint and the classification
+        // stand: most refusals come from those, and need none (ABC 00069097: 45 s). An imprint in place cuts the operand it would measure.
+        const late: (() => string | null)[] = [];
+        for (const [i, m] of [a, b].entries()) {
+            const wait = opts.consume !== true && plainlyFacesOut(m);
+            const errs = validateMesh(m, wait ? undefined : '+1', { expectClosed: true, signedVolume: (v) => { volumes[i] = v; } });
+            if (errs.length > 0) return refused({ stage: 'input', reason: 'not-closed' }, `Operand ${'AB'[i]}: ${errs.slice(0, 2).join('; ')}`);
+            if (wait) late.push(() => { const e = signedVolumeViolation(m, '+1', (v) => { volumes[i] = v; }); return e && `Operand ${'AB'[i]}: ${e}`; });
         }
         const t0 = now();
         // Read before the imprint: one that consumes the operands cuts them in place.
@@ -338,6 +342,10 @@ export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: Prep
         const t2 = now();
         const timings = { imprint: t1 - t0, classify: t2 - t1 };
         if (cls.kind === 'refused') return refused({ stage: 'classify', reason: cls.reason }, `Face ${cls.face.id}: ${cls.message}`, timings);
+        for (const measure of late) {
+            const inverted = measure();
+            if (inverted) return refused({ stage: 'input', reason: 'not-closed' }, inverted);
+        }
         const sides = (xs: typeof cls.a) => new Map(xs.map((c) => [c.face.id, { side: c.side, sense: c.sense }] as const));
         return {
             a: imp.a,
