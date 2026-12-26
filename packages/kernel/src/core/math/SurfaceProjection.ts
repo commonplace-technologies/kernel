@@ -4,7 +4,7 @@
  * Moved out of `CurveSurfaceSolve` (which re-exports it) for its size.
  * @module
  */
-import type { Vector3 } from './linear';
+import { Box3, type Vector3 } from './linear';
 import type { SurfaceEval } from './CurveSurfaceSolve';
 import { TOLERANCES } from './KernelTolerances';
 import { PARAM_RESOLUTION } from './tolerances/basis';
@@ -199,7 +199,46 @@ const TURN_SAMPLES = 256;
 /** The most cells {@link turnGrid} has along either parameter. */
 const TURN_GRID_MAX = 1024;
 
-const TURNS = new WeakMap<SurfaceEval, { grid: Array<{ u: number; v: number; p: Vector3 }> } | null>();
+const TURNS = new WeakMap<SurfaceEval, TurnGrid | null>();
+
+/**
+ * The nodes of {@link turnGrid}, and the sides of its cells in blocks of
+ * neighbors: a side joins nodes `ends[2k]` and `ends[2k + 1]`; block `b`
+ * holds sides `from[b]` to `from[b + 1]`, inside the box at `boxes[6b]`
+ * (its low corner, then its high one).
+ */
+interface TurnGrid {
+    grid: Array<{ u: number; v: number; p: Vector3 }>;
+    ends: Uint32Array;
+    from: Uint32Array;
+    boxes: Float64Array;
+}
+
+/** Nodes along each side of a block of {@link TurnGrid}. */
+const TURN_BLOCK = 4;
+
+/** The sides of a grid's cells, `row` nodes to a row, in blocks with their boxes. */
+function sidesInBlocks(grid: TurnGrid['grid'], row: number): TurnGrid {
+    const rows = grid.length / row;
+    const ends: number[] = [], from = [0], boxes: number[] = [];
+    for (let i0 = 0; i0 < rows; i0 += TURN_BLOCK) {
+        for (let j0 = 0; j0 < row; j0 += TURN_BLOCK) {
+            const box = new Box3(), first = ends.length;
+            for (let i = i0; i < Math.min(rows, i0 + TURN_BLOCK); i++) {
+                for (let j = j0; j < Math.min(row, j0 + TURN_BLOCK); j++) {
+                    const a = i * row + j;
+                    if (j + 1 < row) ends.push(a, a + 1);
+                    if (i + 1 < rows) ends.push(a, a + row);
+                }
+            }
+            if (ends.length === first) continue;
+            for (let k = first; k < ends.length; k++) box.expandByPoint(grid[ends[k]].p);
+            from.push(ends.length / 2);
+            boxes.push(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z);
+        }
+    }
+    return { grid, ends: Uint32Array.from(ends), from: Uint32Array.from(from), boxes: Float64Array.from(boxes) };
+}
 
 /**
  * A grid whose cells each turn through at most {@link CELL_TURN} along
@@ -241,44 +280,76 @@ export function turnGrid(surf: SurfaceEval): Array<{ u: number; v: number; p: Ve
             grid.push({ u, v, p: surf.point(u, v).clone() });
         }
     }
-    TURNS.set(surf, { grid });
+    TURNS.set(surf, sidesInBlocks(grid, nv + 1));
     return grid;
 }
-
-/**
- * Nodes of {@link turnGrid} refined at most. Its cells bound how far the
- * surface turns, not how long they are: a cell of a thread's flank a
- * sixteenth of a turn long can be several pitches long, so the nodes
- * nearest a point lie on the turns beside its own. On a flank winding 28
- * turns (ABC 00068663), 47 of 200 points on it found no foot from the 8
- * nearest nodes, and every one from the 31 nearest.
- */
-const TURN_FALLBACK_NODES = 64;
 
 /**
  * The last search, on a surface that turns far more than the coarse grid
  * follows (a thread's flank, one patch winding many turns, ABC 00066670):
  * every coarse node near a point can lie on another turn, a pitch away, and
  * the cells' boxes, grown from a middle sample, hold too little of a cell
- * that spans half a turn. The nodes of {@link turnGrid} nearest `p` are
- * refined, nearest first, until one lands.
+ * that spans half a turn. The sides of {@link turnGrid}'s cells nearest `p`
+ * are refined, nearest first, each from its own point nearest `p`, until
+ * one lands.
+ *
+ * The sides, not the nodes: a cell bounds how far the surface turns, not
+ * how long it is, so a cell a sixteenth of a turn long can be several
+ * pitches long, and the nodes nearest a point then lie on the turns beside
+ * its own. On a flank winding 28 turns (ABC 00068663), 47 of 200 points on
+ * it found no foot from the 8 nearest nodes, and some needed 31. A point
+ * off the surface never lands, and pays for every start: at 64 nodes that
+ * was most of a thread's import and cuts.
  */
 function fromTurnGrid(surf: SurfaceEval, p: Vector3, foot: { u: number; v: number; dist: number }): { u: number; v: number; dist: number } {
-    const grid = turnGrid(surf);
-    if (!grid) return foot;
-    const idx: number[] = [], dist: number[] = [];
-    for (let i = 0; i < grid.length; i++) {
-        const d = grid[i].p.distanceToSquared(p);
-        if (idx.length === TURN_FALLBACK_NODES && d >= dist[TURN_FALLBACK_NODES - 1]) continue;
-        let j = Math.min(idx.length, TURN_FALLBACK_NODES - 1);
-        while (j > 0 && dist[j - 1] > d) { idx[j] = idx[j - 1]; dist[j] = dist[j - 1]; j--; }
-        idx[j] = i; dist[j] = d;
-    }
+    if (!turnGrid(surf)) return foot;
     let out = foot;
-    for (const i of idx) {
-        const r = refineProjection(surf, p, grid[i].u, grid[i].v);
+    for (const s of nearestSides(TURNS.get(surf)!, p)) {
+        const r = refineProjection(surf, p, s.u, s.v);
         if (r.dist < out.dist) out = r;
         if (out.dist <= TOLERANCES.curveSurfaceAgreementRel * surfaceExtent(surf)) break;
     }
     return out;
+}
+
+/**
+ * The point nearest `p` on each of the {@link FALLBACK_NODES} sides nearest
+ * it, nearest first. The block nearest `p` is read first, and a block whose
+ * box is farther than the last side kept is passed over.
+ */
+function nearestSides({ grid, ends, from, boxes }: TurnGrid, p: Vector3): { u: number; v: number; d: number }[] {
+    const seeds: { u: number; v: number; d: number }[] = [];
+    const boxDistance = (b: number): number => {
+        const o = 6 * b;
+        const x = Math.max(boxes[o] - p.x, 0, p.x - boxes[o + 3]);
+        const y = Math.max(boxes[o + 1] - p.y, 0, p.y - boxes[o + 4]);
+        const z = Math.max(boxes[o + 2] - p.z, 0, p.z - boxes[o + 5]);
+        return x * x + y * y + z * z;
+    };
+    const readBlock = (b: number): void => {
+        for (let k = from[b]; k < from[b + 1]; k++) {
+            const a = grid[ends[2 * k]], c = grid[ends[2 * k + 1]];
+            const ex = c.p.x - a.p.x, ey = c.p.y - a.p.y, ez = c.p.z - a.p.z;
+            const px = p.x - a.p.x, py = p.y - a.p.y, pz = p.z - a.p.z;
+            const e2 = ex * ex + ey * ey + ez * ez;
+            const t = e2 > 0 ? Math.min(1, Math.max(0, (px * ex + py * ey + pz * ez) / e2)) : 0;
+            const dx = px - t * ex, dy = py - t * ey, dz = pz - t * ez, d = dx * dx + dy * dy + dz * dz;
+            if (seeds.length === FALLBACK_NODES && d >= seeds[FALLBACK_NODES - 1].d) continue;
+            let j = Math.min(seeds.length, FALLBACK_NODES - 1);
+            while (j > 0 && seeds[j - 1].d > d) { seeds[j] = seeds[j - 1]; j--; }
+            seeds[j] = { u: a.u + t * (c.u - a.u), v: a.v + t * (c.v - a.v), d };
+        }
+    };
+    const blocks = from.length - 1;
+    let first = 0, least = Infinity;
+    for (let b = 0; b < blocks; b++) {
+        const d = boxDistance(b);
+        if (d < least) { least = d; first = b; }
+    }
+    readBlock(first);
+    for (let b = 0; b < blocks; b++) {
+        if (b === first || (seeds.length === FALLBACK_NODES && boxDistance(b) >= seeds[FALLBACK_NODES - 1].d)) continue;
+        readBlock(b);
+    }
+    return seeds;
 }
