@@ -13,13 +13,13 @@ import { partCountViolations } from './RadialEdgeOps';
 import { loadRadialRing } from './RadialRingCore';
 import { checkWhole, checkWrites, trackWrites } from './ScopedValidation';
 import { validateMesh } from './MeshValidator';
-import meshJson from './ComplexParts.fixture.json' with { type: 'json' };
+import { NEGATIVE_PART } from './ComplexParts.testutil';
 
 const NEGATIVE = 'Complex (V=11, E=15, F=6, H=0, χ=2, b0=1, b1=-1, b2=0): b1 is negative';
 
 function drawing(): HalfEdgeMesh {
     const mesh = new HalfEdgeMesh();
-    mesh.fromJSON(meshJson);
+    mesh.fromJSON(NEGATIVE_PART as unknown as Parameters<HalfEdgeMesh['fromJSON']>[0]);
     return mesh;
 }
 
