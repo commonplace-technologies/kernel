@@ -76,6 +76,7 @@ import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessell
 import { normalAt, resolveRailBFlip } from './RuledSurface';
 import { projectPointToRuledUV } from './PointLocation';
 import { faceFillTriangles, fillMeasure } from './FaceFillTriangles';
+import { loopChordVectorArea } from './LoopChordArea';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { gridPatchImplOrNull, type RegionMeasure } from './TrimmedPatchCore';
 import { developedArcImplOrNull } from './DevelopedArcCore';
@@ -300,7 +301,7 @@ function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vec
  * sides apart (a closed band's is zero).
  */
 function loopSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, agree = false): 1 | -1 | null {
-    const area = agree ? loopChordVectorArea : loopVectorArea;
+    const area = agree ? (edges: readonly HalfEdge[]) => loopChordVectorArea(edges, EDGE_PANELS) : loopVectorArea;
     const loops = area(mesh.getFaceEdges(face, 'outer'));
     for (let i = 0; i < face.innerLoops.length; i++) loops.add(area(innerLoopEdges(mesh, face, i, 'FaceArea.loopSign')));
     const dot = loops.dot(m.vectorArea);
@@ -406,38 +407,6 @@ function loopVectorArea(edges: readonly HalfEdge[], o?: Vector3): Vector3 {
     const out = new Vector3();
     const origin = o ?? edges[0]?.vertex.position ?? new Vector3();
     for (const he of edges) edgeVectorArea(he, origin, out);
-    return out;
-}
-
-/**
- * A closed loop's vector area read off the polygon through points on its
- * edges: each curved edge at `EDGE_PANELS` points, or at its chart's
- * nodes where it has more spans. Enough for {@link loopSign}'s test of
- * agreement to a tenth, and without the derivative samples of
- * {@link loopVectorArea}: on an intersection curve each of those is a
- * Newton–Raphson solve, and NIST CTC 04's check of its faces' sides took
- * 4 minutes in them.
- */
-function loopChordVectorArea(edges: readonly HalfEdge[]): Vector3 {
-    const out = new Vector3();
-    const o = edges[0]?.vertex.position ?? new Vector3();
-    const a = new Vector3(), b = new Vector3();
-    const add = (p: Vector3, q: Vector3) => {
-        a.copy(p).sub(o); b.copy(q).sub(o);
-        out.x += (a.y * b.z - a.z * b.y) / 2;
-        out.y += (a.z * b.x - a.x * b.z) / 2;
-        out.z += (a.x * b.y - a.y * b.x) / 2;
-    };
-    for (const he of edges) {
-        const start = he.twin?.vertex.position;
-        if (!start) continue;
-        if (he.curve.type === 'line') { add(start, he.vertex.position); continue; }
-        const n = Math.max(EDGE_PANELS, isIntersection(he.curve) ? he.curve.nodes.length - 1 : 0);
-        const pts = sampleHalfEdgeAtParameters(he, Array.from({ length: n - 1 }, (_, k) => (k + 1) / n));
-        let prev = start;
-        for (const p of pts) { add(prev, p); prev = p; }
-        add(prev, he.vertex.position);
-    }
     return out;
 }
 
