@@ -96,7 +96,7 @@ import {
     type Box3, type CurveEval, type QuadricOfRevolution, type SurfaceEval,
 } from './CurveSurfaceSolve';
 import { faceModel, splitStretch, toFrame, type FaceModel } from './CurveSurfaceIntersection';
-import { marchLevels, marchWindow } from './PlaneMarchWindow';
+import { marchGrids, marchWindow, piecesAcross } from './PlaneMarchWindow';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type Region } from './FaceTrimRegion';
 import { projectiveSectionEllipse } from './PlaneRailSection';
@@ -821,14 +821,14 @@ export interface Chain {
 }
 
 /** Marching squares on `f` over the surface's domain at `N` per side. */
-function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number): { chains: Chain[]; F: number[][] } {
+function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number, Nv: number = N): { chains: Chain[]; F: number[][] } {
     const { u0, u1, v0, v1 } = surf;
     const closed = surf.closedU;
-    const uAt = (i: number) => u0 + ((u1 - u0) * i) / N, vAt = (j: number) => v0 + ((v1 - v0) * j) / N;
+    const uAt = (i: number) => u0 + ((u1 - u0) * i) / N, vAt = (j: number) => v0 + ((v1 - v0) * j) / Nv;
     const F: number[][] = [];
     for (let i = 0; i <= N; i++) {
         const row: number[] = [];
-        for (let j = 0; j <= N; j++) row.push(closed && i === N ? F[0][j] : f(uAt(i), vAt(j)));
+        for (let j = 0; j <= Nv; j++) row.push(closed && i === N ? F[0][j] : f(uAt(i), vAt(j)));
         F.push(row);
     }
     const pos = (i: number, j: number) => F[i][j] > 0;
@@ -854,7 +854,7 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
         adj.get(a)!.push(b); adj.get(b)!.push(a);
     };
     for (let i = 0; i < N; i++) {
-        for (let j = 0; j < N; j++) {
+        for (let j = 0; j < Nv; j++) {
             const c0 = pos(i, j), c1 = pos(i + 1, j), c2 = pos(i + 1, j + 1), c3 = pos(i, j + 1);
             const edges: string[] = [];
             const bottom = c0 !== c1 ? cross(hId(i, j), i, j, i + 1, j) : null;
@@ -901,7 +901,10 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
 
 function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
     const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region) : null, surf = window ?? region;
-    const closed = surf.closedU, levels = marchLevels(m.surf!, MARCH_LEVELS); // finer on a face of many pieces (`PlaneMarchWindow.ts`)
+    const closed = surf.closedU, grids = marchGrids(m.surf!, MARCH_LEVELS, surf); // finer on a face of many pieces, shared out as they are (`PlaneMarchWindow.ts`)
+    const pieces = piecesAcross(m.surf!.nodes(), surf);
+    // A grid coarser than the pieces steps over what a piece holds: two such grids agree on what both missed.
+    const sees = ([nu, nv]: [number, number]) => nu >= pieces.u && nv >= pieces.v;
     const W = (u: number) => (closed ? surf.u0 + wrap01((u - surf.u0) / (surf.u1 - surf.u0)) * (surf.u1 - surf.u0) : u);
     const f = (u: number, v: number) => cx.n.dot(surf.point(W(u), v)) - cx.d;
     const grad = (u: number, v: number): [number, number] => { const { su, sv } = surf.partials(W(u), v); return [cx.n.dot(su), cx.n.dot(sv)]; };
@@ -937,14 +940,14 @@ function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
         return oa.every((c) => ob.some((o) => (near(c.ends[0], o.ends[0]) && near(c.ends[1], o.ends[1])) || (near(c.ends[0], o.ends[1]) && near(c.ends[1], o.ends[0]))));
     };
 
-    let prev = march(surf, f, levels[0]);
-    let prevContacts = criticalContacts(surf, f, grad, prev.F, levels[0], cx, W);
+    let prev = march(surf, f, ...grids[0]);
+    let prevContacts = criticalContacts(surf, f, grad, prev.F, ...grids[0], cx, W);
     let certified = false;
-    let cur = prev, curContacts = prevContacts;
-    for (let k = 1; k < levels.length; k++) {
-        cur = march(surf, f, levels[k]);
-        curContacts = criticalContacts(surf, f, grad, cur.F, levels[k], cx, W);
-        if (agree(signature(prev.chains), signature(cur.chains)) && curContacts.length === prevContacts.length) {
+    let cur = prev, curContacts = prevContacts, at = grids[0];
+    for (let k = 1; k < grids.length; k++) {
+        cur = march(surf, f, ...grids[k]); at = grids[k];
+        curContacts = criticalContacts(surf, f, grad, cur.F, ...grids[k], cx, W);
+        if (sees(grids[k - 1]) && agree(signature(prev.chains), signature(cur.chains)) && curContacts.length === prevContacts.length) {
             certified = true;
             break;
         }
@@ -954,7 +957,7 @@ function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
     const contacts: PlaneFaceContact[] = [];
     const curves: PlaneFaceCurve[] = [];
     let crossings: Vector3[] | undefined;
-    const chains = cur.chains.flatMap((c) => splitAtCrossing(c, surf, f, grad, cx.tol, W, cur.F.length - 1));
+    const chains = cur.chains.flatMap((c) => splitAtCrossing(c, surf, f, grad, cx.tol, W, ...at));
     // A loop too small to separate from a point is a touch.
     for (const c of chains) {
         const span = spanOf(c.nodes.map((nd) => pointOf(...nd)));
@@ -979,12 +982,12 @@ function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
 /** Isolated contacts: grid nodes where `f` keeps its sign around a local minimum of `|f|`, refined to `∇f = 0`. */
 function criticalContacts(
     surf: SurfaceEval, f: (u: number, v: number) => number, grad: (u: number, v: number) => [number, number],
-    F: number[][], N: number, cx: Ctx, W: (u: number) => number,
+    F: number[][], N: number, Nv: number, cx: Ctx, W: (u: number) => number,
 ): Array<[number, number]> {
     const out: Array<[number, number]> = [];
-    const uAt = (i: number) => surf.u0 + ((surf.u1 - surf.u0) * i) / N, vAt = (j: number) => surf.v0 + ((surf.v1 - surf.v0) * j) / N;
+    const uAt = (i: number) => surf.u0 + ((surf.u1 - surf.u0) * i) / N, vAt = (j: number) => surf.v0 + ((surf.v1 - surf.v0) * j) / Nv;
     for (let i = 1; i < N; i++) {
-        for (let j = 1; j < N; j++) {
+        for (let j = 1; j < Nv; j++) {
             const m = Math.abs(F[i][j]), sg = F[i][j] > 0;
             let ok = true;
             for (let di = -1; di <= 1 && ok; di++) {

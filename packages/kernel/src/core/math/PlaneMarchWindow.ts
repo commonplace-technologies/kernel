@@ -87,13 +87,35 @@ export function withMarchWindows<T>(fn: () => T): T {
 const MARCH_CELLS_PER_PIECE = 16;
 
 /**
- * The marching resolutions for `surf`: `base`, doubled on until a piece of
- * it gets {@link MARCH_CELLS_PER_PIECE} cells a side.
+ * The marching grids for `surf` over `over` (a window of it, or all of
+ * it): `[cells along u, cells along v]` for each of `base`, doubled on
+ * until a piece of it gets {@link MARCH_CELLS_PER_PIECE} cells a side.
+ * The cells of a level are shared out between `u` and `v` as its pieces
+ * are: a thread's flank is one row of 321 pieces along its turns, and a
+ * square grid of 32 cells a side read a turn per cell, stepped over most
+ * turns a plane crossed, and two such levels agreed (ABC 00068663). A
+ * surface of as many pieces each way is marched as before.
  * @internal
  */
-export function marchLevels(surf: SurfaceEval, base: readonly number[]): number[] {
+export function marchGrids(surf: SurfaceEval, base: readonly number[], over: SurfaceEval = surf): Array<[number, number]> {
+    const nodes = surf.nodes();
     const levels = [...base];
-    const want = MARCH_CELLS_PER_PIECE * Math.sqrt(surf.nodes().length);
+    const want = MARCH_CELLS_PER_PIECE * Math.sqrt(nodes.length);
     while (levels[levels.length - 1] < want) levels.push(2 * levels[levels.length - 1]);
-    return levels;
+    const { u, v } = piecesAcross(nodes, over);
+    const r = Math.sqrt(u / v);
+    return levels.map((n) => [Math.max(MIN_CELLS, Math.round(n * r)), Math.max(MIN_CELLS, Math.round(n / r))]);
 }
+
+/**
+ * How many pieces of `nodes` the window `over` holds along `u` and along
+ * `v`: the distinct starts of the pieces it meets, at least one each way.
+ * @internal
+ */
+export function piecesAcross(nodes: readonly SurfNode[], over: SurfaceEval): { u: number; v: number } {
+    const inU = nodes.filter((n) => n.u1 > over.u0 && n.u0 < over.u1 && n.v1 > over.v0 && n.v0 < over.v1);
+    return { u: Math.max(1, new Set(inU.map((n) => n.u0)).size), v: Math.max(1, new Set(inU.map((n) => n.v0)).size) };
+}
+
+/** The fewest cells a march takes along a side of a surface's domain, however few pieces it has that way. */
+const MIN_CELLS = 4;

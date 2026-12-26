@@ -36,7 +36,7 @@ const CROSSING_CELLS = 12;
  */
 export function splitAtCrossing(
     chain: Chain, surf: SurfaceEval, f: (u: number, v: number) => number, grad: (u: number, v: number) => [number, number],
-    tol: number, W: (u: number) => number, N: number,
+    tol: number, W: (u: number) => number, Nu: number, Nv: number = Nu,
 ): Chain[] {
     if (chain.closed || chain.nodes.length < 3) return [chain];
     const ps = chain.nodes.map(([u, v]) => surf.point(W(u), v));
@@ -53,11 +53,11 @@ export function splitAtCrossing(
     if (!c || !(Math.abs(f(c[0], c[1])) <= tol)) return [chain];
     const per = surf.u1 - surf.u0;
     const cu = surf.closedU ? c[0] + per * Math.round((u - c[0]) / per) : c[0];
-    if (Math.abs(cu - u) > (CROSSING_CELLS * per) / N || Math.abs(c[1] - v) > (CROSSING_CELLS * (surf.v1 - surf.v0)) / N) return [chain];
+    if (Math.abs(cu - u) > (CROSSING_CELLS * per) / Nu || Math.abs(c[1] - v) > (CROSSING_CELLS * (surf.v1 - surf.v0)) / Nv) return [chain];
     const x: [number, number] = [cu, c[1]];
     const head: Chain = { nodes: [...chain.nodes.slice(0, at), x], closed: false };
     const tail: Chain = { nodes: [x, ...chain.nodes.slice(at + 1)], closed: false };
-    return [...splitAtCrossing(head, surf, f, grad, tol, W, N), ...splitAtCrossing(tail, surf, f, grad, tol, W, N)];
+    return [...splitAtCrossing(head, surf, f, grad, tol, W, Nu, Nv), ...splitAtCrossing(tail, surf, f, grad, tol, W, Nu, Nv)];
 }
 
 /**
