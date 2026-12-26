@@ -172,7 +172,7 @@ export function fanForDirection(mesh: HalfEdgeMesh, v: Vertex, fans: readonly Ha
     for (let i = 0; i < fans.length; i++) {
         for (const h of fans[i]) {
             const face = h.twin?.face;
-            const y = h.rotationNext;
+            const y = h.twin?.next;
             if (!face || !y || y === h) continue;
             const n = frontNormalNear(mesh, face, v.position);
             if (!n) continue;
@@ -405,7 +405,7 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex, on?: readonly HalfEdge[]): 
     // Each fan's open run: from the half-edge no face sector leads to, on
     // through face sectors to one whose sector after it is free.
     const gaps: Array<[HalfEdge, HalfEdge]> = [];
-    let sort = all.some((g) => !hasFace(g));
+    let sort = all.length < groups.size || all.some((g) => !hasFace(g));
     for (const g of all) {
         if (sort) break;
         const starts = g.filter((h) => !before.has(h));
@@ -449,22 +449,23 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex, on?: readonly HalfEdge[]): 
  * @internal
  */
 export function partUnlinkedGroups(mesh: HalfEdgeMesh, v: Vertex, groups: HalfEdge[][], keep: (g: readonly HalfEdge[]) => boolean): HalfEdge[][] {
-    if (groups.length < 2) return groups;
     const groupOf = new Map<HalfEdge, HalfEdge[]>(groups.flatMap((g) => g.map((h) => [h, g] as const)));
     const linked = new UnionFind<HalfEdge[]>();
     for (const [h, g] of groupOf) {
-        for (const x of halfEdgesOfEdge(h)) {
-            for (const y of [x, x.twin!]) if (groupOf.has(y)) linked.union(g, groupOf.get(y)!);
-        }
+        for (const x of halfEdgesOfEdge(h)) if (groupOf.has(x)) linked.union(g, groupOf.get(x)!);
     }
     const faced = groups.filter((g) => g.some((h) => h.face || h.twin?.face));
     if (faced.length < 2) return groups;
     const home = linked.find(faced.find(keep) ?? faced[0]);
     const apart = new Map<HalfEdge[], HalfEdge[][]>();
-    for (const g of faced) {
-        const root = linked.find(g);
-        if (root !== home) apart.set(root, [...(apart.get(root) ?? []), g]);
+    for (const g of faced.filter((f) => linked.find(f) !== home)) {
+        apart.set(linked.find(g), [...(apart.get(linked.find(g)) ?? []), g]);
     }
+    // (A loose line goes with the sheet it lies in.)
+    const lines = apart.size === 0 ? [] : groups.filter((g) => {
+        const i = faced.includes(g) ? -1 : fanForDirection(mesh, v, faced, g[0]);
+        return i >= 0 && linked.find(faced[i]) !== home && faced[i].push(...g) > 0;
+    });
     for (const part of apart.values()) {
         const w = mesh.addVertex(v.position.clone());
         if (v.tol !== undefined) w.tol = v.tol;
@@ -472,8 +473,7 @@ export function partUnlinkedGroups(mesh: HalfEdgeMesh, v: Vertex, groups: HalfEd
         w.halfEdge = part[0].find((h) => !isDetachedWireOf(h)) ?? part[0][0];
         for (const g of part) resortFan(mesh, w, g);
     }
-    const gone = new Set([...apart.values()].flat());
-    return groups.filter((g) => !gone.has(g));
+    return groups.filter((g) => !lines.includes(g) && !apart.has(linked.find(g)));
 }
 
 /** Whether the walk from `v`'s first edge comes to every edge leaving it. */

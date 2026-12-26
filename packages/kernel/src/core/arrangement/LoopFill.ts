@@ -16,10 +16,11 @@ import { threadCornerOfFace } from '../half-edge/PartedCorner';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { noteClosingFace } from '../half-edge/ShellClosure';
 import { newEntityId } from '../half-edge/EntityId';
-import { Box3, Vector3 } from '../math/linear';
+import { Box3, Ray, Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { candidateLoopIsPlanar, holeRoutingHostOf, isUnitLengthNormal, loopIsDegenerate, walkCandidateLoop } from '../half-edge/FaceDetection';
 import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
+import { raycastFace } from '../half-edge/RuledSurface';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { cellContains } from './Arrangement2D';
 import { relativeCoincidenceTolerance, scaleFor, magnitudeFor } from '../math/ScaleRelativeTolerance';
@@ -112,12 +113,33 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
                         if (!(e instanceof ArrangementRejection)) throw e;
                     }
                     const loop = held.apart![0];
-                    if (loop && (!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)) best = loop;
+                    if (loop && (!best || loop.length < best.length) && takesSheet(mesh, loop) && !coveredByFace(mesh, loop, f, tol) && !opensAFace(mesh, loop, f, tol)
+                        && !closesCrossedPocket(mesh, he, loop)) best = loop;
                 }
             }
         }
     }
     return best;
+}
+
+/**
+ * Whether a face on `loop`, which `he` lies on, would close a pocket with a
+ * bent face on `he` that another face of the loop runs through: the pocket
+ * would have no inside. The loop stays open.
+ */
+function closesCrossedPocket(mesh: HalfEdgeMesh, he: HalfEdge, loop: readonly HalfEdge[]): boolean {
+    const bent = he.face ?? he.twin!.face;
+    if (!bent || flatFaceNormal(mesh, bent) || !loop.every((h) => h.face || h.twin!.face)) return false;
+    const corners = mesh.getFaceVertices(bent), tol = planeTolerance(mesh, corners.map((v) => v.position));
+    const beside = new Set(loop.flatMap((h) => halfEdgesOfEdge(h).map((x) => x.face)));
+    const hit = new Vector3();
+    return [...beside].some((f) => !!f && f !== bent && mesh.getFaceHalfEdges(f).some((h) => {
+        const from = h.twin!.vertex.position, d = h.vertex.position.clone().sub(from), length = d.length();
+        if (h.curve.type !== 'line' || !(length > 0)) return false;
+        if (!raycastFace(bent, corners, new Ray(from.clone(), d.divideScalar(length)), hit)) return false;
+        const at = hit.distanceTo(from);
+        return at > tol && at < length - tol && corners.every((v) => v.position.distanceTo(hit) > tol);
+    }));
 }
 
 /** Whether `loop` lies in an opening of a face of `frame`'s plane: it runs only through corners of the face, or in a hole of it. That stays open. */

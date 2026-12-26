@@ -22,6 +22,7 @@
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
+import { densifiedLoop, vectorArea2 } from './FaceRegionLoop';
 import { makeQuadRuledSurface } from './FaceSurface';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire, threadVertexFromRing, writeFanOrder } from './VertexRing';
@@ -123,14 +124,8 @@ export function faceOnWireHalfEdges(mesh: HalfEdgeMesh, loop: HalfEdge[], site: 
  */
 function turnFreeCornersToFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], site: string): void {
     const points = loop.map((h) => h.twin!.vertex.position);
-    const normal = new Vector3();
-    for (let i = 0; i < points.length; i++) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        normal.x += (a.y - b.y) * (a.z + b.z);
-        normal.y += (a.z - b.z) * (a.x + b.x);
-        normal.z += (a.x - b.x) * (a.y + b.y);
-    }
+    // (Along the curves: an arc can swing round the far side of its chord.)
+    const normal = vectorArea2(densifiedLoop(mesh, loop));
     if (normal.lengthSq() < degenerateLoopAreaFloorSq(points)) return;
     normal.normalize();
     const bound = mesh.loopWalkBound();

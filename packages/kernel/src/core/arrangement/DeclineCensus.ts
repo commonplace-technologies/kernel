@@ -130,7 +130,7 @@ export const ROUTED_FUNCTIONS: Readonly<Record<string, readonly string[]>> = {
 export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 A4: ArrangementFaceSync.ts's 204, split by job.
     'packages/kernel/src/core/arrangement/ArrangementFaceSync.ts': 19, // A2: 8 fewer, the copies' own declines (tried on the mesh, LiveSpeculation); one more since straight wires floating in a cluster's faces join it
-    'packages/kernel/src/core/arrangement/LoopFill.ts': 27,
+    'packages/kernel/src/core/arrangement/LoopFill.ts': 30,
     // Plan 080 P4c: an edge off the sketch plane tries its own plane's cluster (A5 gone).
     'packages/kernel/src/core/arrangement/ArrangementErase.ts': 14,
     'packages/kernel/src/core/arrangement/ArrangementSync.ts': 13,
@@ -143,7 +143,7 @@ export const DECLINE_SOURCES: Readonly<Record<string, number>> = {
     // Plan 080 P4c: `onChord`'s two (the heal's on-the-line test, a pure predicate).
     'packages/kernel/src/core/arrangement/ClusterSync.ts': 31,
     // `facesShareClusterPlane`'s three (an erase heal's plane test, a pure predicate, not routed).
-    'packages/kernel/src/core/arrangement/PlanarClusters.ts': 33,
+    'packages/kernel/src/core/arrangement/PlanarClusters.ts': 34,
     'packages/kernel/src/core/arrangement/Arrangement2D.ts': 15,
     // `intersectLines`' parallel decline, moved out of Arrangement2D.ts.
     'packages/kernel/src/core/arrangement/SegmentMeasure.ts': 1,
@@ -212,7 +212,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 1 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'return null;', occurrence: 2 },
-    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (ring.filter((h) => ctx.heToFrag.has(h.id)).length !== before) return null; // more than one fan', occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: "if (!ring) return null; // the plane's members in more than one fan", occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (theta === null) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (!convex || inside) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/EntangledSyncPlan.ts', fn: 'planMixedRing', code: 'C10', predicate: 'if (order.length !== iRing.length + offPlane.length) return null;', occurrence: 0 },
@@ -333,6 +333,7 @@ export const DECLINE_CENSUS: readonly DeclineSite[] = [
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (!twin) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (!h || steps >= maxSteps) return null; // broken loop', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B3', predicate: "if (w.curve.type !== 'line' && w.curve.type !== 'arc' && w.curve.type !== 'ellipse' && !isPlanarBezierKind(w.curve.type)) return null;", occurrence: 0 },
+    { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B3', predicate: '|| Math.abs(planeDistance(frame, w.twin!.vertex.position)) > planeTol) return null;', occurrence: 0 },
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'B6', predicate: 'if (edges.length === 0) return null;', occurrence: 0 },
     // A constraint edge with both sides in the cluster and a third face (a wall) standing on it.
     { file: 'packages/kernel/src/core/arrangement/PlanarClusters.ts', fn: 'collectCluster', code: 'C10', predicate: "if (rec.kind === 'constraint' && rec.he.twin?.face && faceIds.has(rec.he.twin.face.id)) return null;", occurrence: 0 },
