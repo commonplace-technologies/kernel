@@ -30,7 +30,8 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { vertexBand, vertexTolerance } from './TouchBand';
 import { setVertexTolerance } from './ToleranceOps';
 import { rigidSpan } from './BooleanScale';
-import { isDetachedWire } from './VertexRing';
+import { isDetachedWire, removeFromRing, spliceRings } from './VertexRing';
+import { collectVertexRing } from './VertexRingWalk';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -53,12 +54,19 @@ export function contractSeamStubs(
         if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
         const a = originOf(h), b = h.vertex;
         const band = tol + tubeOf(h);
-        const near = [...ends].some((v) => a.position.distanceTo(v.position) <= band + vertexTolerance(v)
-            && b.position.distanceTo(v.position) <= band + vertexTolerance(v));
-        if (!near) continue;
+        // The band the imprint read when it put cuts' ends on the vertex (`vertexBand`): a tolerant edge's two faces cut
+        // at two points that far apart are one vertex there (ABC 00068663: a box across a thread's patch seam, 1.04e-5 at a tube of 7.4e-6).
+        const near = [...ends].filter((v) => a.position.distanceTo(v.position) <= band + vertexBand(v)
+            && b.position.distanceTo(v.position) <= band + vertexBand(v));
+        if (near.length === 0) continue;
+        const reach = Math.max(...near.map((v) => vertexBand(v)));
         const keep = keptEnd(mesh, h, seam, others, tol);
         if (!keep) continue;
-        if (contractEdge(mesh, h, keep, keep === a ? b : a, 2 * band)) n++;
+        const drop = keep === a ? b : a, cap = 2 * band + reach, moved = keep.position.distanceTo(drop.position);
+        if (!contractEdge(mesh, h, keep, drop, cap) && !contractWire(mesh, h, keep, drop, cap)) continue;
+        // Curves that ended at `drop` and were not moved hold `keep` only to that far.
+        if (moved > 2 * band) setVertexTolerance(keep, Math.max(vertexTolerance(keep), moved));
+        n++;
     }
     return n;
 }
@@ -237,6 +245,39 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
         }
     }
     for (const f of faces) mesh.reindexFace(f);
+    return true;
+}
+
+/**
+ * {@link contractEdge} for a loose wire between two vertices holding only
+ * loose wires (a cut not yet dividing its face): the wire goes, the wires
+ * at `drop` end at `keep` and join its ring, and `drop` goes. Declines,
+ * changing nothing, for anything else.
+ * @internal
+ */
+export function contractWire(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number): boolean {
+    const t = h.twin;
+    if (!t || !isDetachedWire(h)) return false;
+    const bound = mesh.halfEdges.size + 1;
+    const keepRing = collectVertexRing(keep, bound, 'contractWire'), dropRing = collectVertexRing(drop, bound, 'contractWire');
+    if (![...keepRing, ...dropRing].every((o) => isDetachedWire(o))) return false;
+    const out = originOf(h) === keep ? h : t, back = out === h ? t : h;
+    if (!keepRing.includes(out) || !dropRing.includes(back)) return false;
+    removeFromRing(out); removeFromRing(back);
+    const stay = keepRing.filter((o) => o !== out), moved = dropRing.filter((o) => o !== back);
+    for (const o of moved) o.twin!.vertex = keep;
+    if (stay.length > 0 && moved.length > 0) spliceRings(stay[0], moved[0]);
+    keep.halfEdge = stay[0] ?? moved[0] ?? null;
+    for (const x of [h, t]) { mesh.spatialIndex.remove(x.id); mesh.halfEdges.delete(x.id); }
+    mesh.spatialIndex.remove(drop.id);
+    mesh.vertices.delete(drop.id);
+    if (drop.tol !== undefined) keep.tol = Math.max(keep.tol ?? 0, drop.tol);
+    curveEndsOntoVertices(moved.flatMap((o) => [o, o.twin!]), cap);
+    for (const o of moved) {
+        o.paramTrim = undefined; o.twin!.paramTrim = undefined;
+        mesh.spatialIndex.update({ id: o.id, position: keep.position, type: 'edge', start: keep.position, end: o.vertex.position });
+        mesh.spatialIndex.update({ id: o.twin!.id, position: o.vertex.position, type: 'edge', start: o.vertex.position, end: keep.position });
+    }
     return true;
 }
 
