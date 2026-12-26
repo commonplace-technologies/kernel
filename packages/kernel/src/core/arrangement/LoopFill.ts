@@ -23,7 +23,7 @@ import type { Face, HalfEdge, Vertex } from '../half-edge/HalfEdgeMesh';
 import { raycastFace } from '../half-edge/RuledSurface';
 import { makeQuadRuledSurface } from '../half-edge/FaceSurface';
 import { cellContains } from './Arrangement2D';
-import { relativeCoincidenceTolerance, scaleFor, magnitudeFor } from '../math/ScaleRelativeTolerance';
+import { facePlanarityBand, relativeCoincidenceTolerance, scaleFor, magnitudeFor } from '../math/ScaleRelativeTolerance';
 import { SKETCH_FRAME } from './CurveFrame';
 import { buildPlaneFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { ArrangementRejection } from './ArrangementRejection';
@@ -159,10 +159,19 @@ function opensAFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneF
         pointInLoop2D(probe.x, probe.y, densifiedLoop(mesh, loopOf(root)).map((p) => { const q = projectToPlane(frame, p); return [q.x, q.y] as const; }))));
 }
 
-/** Whether a face lying in `frame`'s plane covers the inside of `loop` beside one of its edges (a sheet on corners of its own, which the plane round the loop does not read). */
+/**
+ * Whether a face lying in `frame`'s plane covers the inside of `loop` beside one of its edges (a sheet on corners of its own, which the plane round the loop does not read).
+ * A flat face lies in the plane within its own planarity band: a face flat
+ * to 1e-6 of its size whose corner sits 4e-5 off the loop's plane still
+ * covers it (fuzz hunt bucket 8f2232579e).
+ */
 function coveredByFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
     const n = vectorArea2(densifiedLoop(mesh, loop)).normalize();
-    const inPlane = (p: Vector3): boolean => Math.abs(planeDistance(frame, p)) <= tol;
+    const bandOf = (f: Face): number => {
+        if (!flatFaceNormal(mesh, f)) return tol;
+        const at = mesh.getFaceVertices(f).map((v) => v.position);
+        return Math.max(tol, 2 * facePlanarityBand(scaleFor(at), TOLERANCES.facePlanarity, TOLERANCES.facePlanarity));
+    };
     const probes = loop.map((h) => {
         // (Beside an arc, not beside its chord.)
         const [a, mid, b] = sampleHalfEdgeUniform(h, 3, mesh), d = b.clone().sub(a);
@@ -170,7 +179,9 @@ function coveredByFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: Pla
     });
     for (const f of mesh.faces.values()) {
         const near = probes.filter((p) => faceMayContainPoint(p, f));
-        if (near.length === 0 || !mesh.getFaceVertices(f).every((v) => inPlane(v.position))) continue;
+        if (near.length === 0) continue;
+        const band = bandOf(f);
+        if (!mesh.getFaceVertices(f).every((v) => Math.abs(planeDistance(frame, v.position)) <= band)) continue;
         if (near.some((p) => mesh.pointInFaceTrimmed(p, f))) return true;
     }
     return false;
