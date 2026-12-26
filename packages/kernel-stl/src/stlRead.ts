@@ -259,7 +259,7 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
         if (brep.shells.length) {
             const text = writeStlBrepStep(brep, stepUnit, tol, name);
             report.step = text;
-            const read = readStep(new TextEncoder().encode(text));
+            const read = readStep(new TextEncoder().encode(text), { wholeBodies: true });
             // The shells in the order written: each falls back to its component's own triangles, and each is a
             // definition of its own, so that one the checker refuses goes back to its triangles alone.
             const shells = read.ir.definitions.flatMap((d) => d.shells ?? []);
@@ -267,11 +267,20 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
                 let k = 0;
                 for (const d of read.ir.definitions) {
                     const instances = read.ir.instances.filter((i) => i.definition === d.id);
+                    let looseFaces = d.faces;
                     (d.shells ?? []).forEach((sh: ImportShell, j) => {
                         const component = brep.shellComponent[k++];
+                        // A shell the reader stopped on comes back empty: its component keeps its triangles.
+                        if (!sh.faces.length) {
+                            leftOver.push(component);
+                            report.unfitted.push({ component, reason: sentences(say('stl-fit.not-read-back')) });
+                            return;
+                        }
                         const id = `${d.id}.${j}`;
+                        const faces = looseFaces;
+                        looseFaces = [];
                         fitted.push({
-                            def: { ...d, id, faces: j === 0 ? d.faces : [], shells: [{ ...sh, fallback: componentTriangles(mesh, component) }] },
+                            def: { ...d, id, faces, shells: [{ ...sh, fallback: componentTriangles(mesh, component) }] },
                             instances: instances.map((i) => ({ ...i, definition: id })), component,
                         });
                     });

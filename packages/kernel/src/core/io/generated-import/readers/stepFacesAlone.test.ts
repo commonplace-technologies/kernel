@@ -6,7 +6,8 @@
  * refused whole or laid all as facets (ABC 66202, 69140: one bad face sent
  * bodies of thousands of faces to facets). Most of a body's faces failing
  * still lays it all as facets (`facesAlone`), and most of them lost
- * refuses it.
+ * refuses it. A caller that keeps only whole bodies (`wholeBodies`) gets an
+ * empty shell in the body's place instead.
  */
 import { describe, expect, it } from 'vitest';
 import { readStep } from './stepReader';
@@ -83,5 +84,25 @@ describe('a face the STEP reader cannot read even alone', () => {
         const r = readStep(cube(4));
         expect(Object.values(r.stats.refused).reduce((n, k) => n + k, 0)).toBe(1);
         expect(r.ir.definitions[0]?.faces.length ?? 0).toBe(0);
+    });
+});
+
+describe('a body read whole or not at all (`wholeBodies`, the STL fit\'s read-back)', () => {
+    it('comes back as an empty shell in its place when a face stops it, not read again face by face', () => {
+        for (const broken of [1, 4]) {
+            const r = readStep(cube(broken), { wholeBodies: true });
+            expect(r.stats.refused).toEqual({});
+            expect(r.stats.facetedBodies).toEqual({});
+            const def = r.ir.definitions[0];
+            expect(def.faces).toEqual([]);
+            expect(def.shells?.map((h) => h.faces.length)).toEqual([0]);
+            expect(def.fallbackLostFaces).toBeUndefined();
+        }
+    });
+
+    it('reads a body that reads whole as it would without', () => {
+        const whole = readStep(cube(0), { wholeBodies: true });
+        expect(whole.ir.definitions[0].shells?.map((h) => h.faces.length)).toEqual([6]);
+        expect(whole.ir).toEqual(readStep(cube(0)).ir);
     });
 });
