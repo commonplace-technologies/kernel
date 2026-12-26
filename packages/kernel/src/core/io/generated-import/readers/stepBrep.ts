@@ -452,8 +452,6 @@ export class StepBrep {
         let revolved = surface.type === 'PLANE' ? null : revolvedSurface(this.g, surface, this.radiansPer);
         // A B-spline surface (S3), bare or as a RECTANGULAR_TRIMMED_SURFACE of one (the face's loops bound it).
         const basis = surface.type === 'RECTANGULAR_TRIMMED_SURFACE' ? this.g.entity(surface.args[1], 'surface') : surface;
-        const swept = revolved ? null : this.sweptSurface(basis, bounds, bool(f.args[3]));
-        const raw = revolved ? null : swept?.raw ?? this.g.splineSurface(basis);
         const splineType = basis.parts ? 'B_SPLINE_SURFACE' : basis.type;
         // A cone's point or a sphere's cap: its rim's loop, and its apex or pole as a VERTEX_LOOP or not given at all.
         const tip = (revolved?.type === 'CONICAL_SURFACE' || revolved?.type === 'SPHERICAL_SURFACE') && bounds.length - vertexLoops.length === 1 && vertexLoops.length <= 1;
@@ -465,6 +463,8 @@ export class StepBrep {
             bounds.splice(0, bounds.length, ...bounds.filter((b) => !kept.has(b)));
             vertexLoops = [];
         }
+        const swept = revolved ? null : this.sweptSurface(basis, bounds, bool(f.args[3]));
+        const raw = revolved ? null : swept?.raw ?? this.g.splineSurface(basis);
         if (vertexLoops.length && !tip) {
             if (revolved?.type === 'SPHERICAL_SURFACE' && bounds.length === 1) { this.wholeSphere(revolved, !sense); return; }
             const md = revolved?.meridian;

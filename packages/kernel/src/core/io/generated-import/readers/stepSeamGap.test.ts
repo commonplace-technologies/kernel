@@ -9,6 +9,12 @@
  * - ABC 00067825: a corner patch with a side that is a point. The first step
  *   of a trim leaving that point stayed at it, 45 µm off, inside the loose
  *   file's fit tolerance, and the patch was laid as facets.
+ *
+ * And two faces lost for smaller reasons, on the same round wall:
+ * - ABC 00061859: a swept face with a `VERTEX_LOOP` beside its edge loops,
+ *   a point that bounds nothing, was refused where the point is read.
+ * - ABC 00063715: an edge farther off its B-spline face at a joint between
+ *   its pieces than anywhere it was measured, by less than a trim may be.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { validateMesh } from '../../../half-edge/MeshValidator';
@@ -136,7 +142,8 @@ describe('inverting beside a side of a surface that is a point', () => {
         for (let i = 0; i < 200; i++) {
             const o = [-8.713547817134 + i * 0.137, -89.402546187122 + i * 0.311, 6.35 + i * 0.0713];
             const at = (x: number, y: number, z: number) => [(o[0] + x) / 1000, (o[1] + y) / 1000, (o[2] + z) / 1000] as [number, number, number];
-            const patch = {
+            /** The wall as a B-spline surface that runs on past both rims, so that they trim it. */
+const patch = {
                 degreeU: 2, degreeV: 2, countU: 3, countV: 3, knotsU: [0, 0, 0, 1, 1, 1], knotsV: [0, 0, 0, 1, 1, 1],
                 controls: R.flatMap((x) => [at(0, 0, 1), at(x[0] / 2, x[1] / 2, 1), at(x[0], x[1], 0)]), weights: Array<number>(9).fill(1),
             };
@@ -144,4 +151,44 @@ describe('inverting beside a side of a surface that is a point', () => {
         }
         expect(worst).toBeLessThan(1e-12);
     });
+});
+
+/** A drum whose wall is `wall`'s surface, its rims the profile moved off it by `stray` of the way through each piece's controls, `marked` with a point that bounds nothing. */
+const plainDrum = (wall: (b: StepTestFile, net: P2[]) => number, stray: (i: number) => number, marked: boolean) => StepTestFile.solid((b) => {
+    const net = hermite(Array.from({ length: PIECES + 1 }, (_, i) => profile(i / PIECES)));
+    const rim = net.map((p, i): P2 => { const r = Math.hypot(...p), k = (r + stray(i)) / r; return [p[0] * k, p[1] * k]; });
+    const ring = (z: number) => {
+        const v = b.vertex([...rim[0], z]);
+        return b.add(`EDGE_CURVE('',#${v},#${v},#${spline(b, rim, z)},.T.)`);
+    };
+    const foot = ring(0), top = ring(H);
+    const plane = (z: number, up: number) => b.add(`PLANE('',#${b.frame([0, 0, z], [0, 0, up], [1, 0, 0])})`);
+    const mark = marked ? [b.bound(b.add(`VERTEX_LOOP('',#${b.vertex([...net[PIECES], H / 2])})`))] : [];
+    return [
+        b.face([b.bound(b.loop([[foot, false]]), true)], plane(0, -1), true),
+        b.face([b.bound(b.loop([[top, true]]), true)], plane(H, 1), true),
+        b.face([...mark, b.bound(b.loop([[foot, true]]), true), b.bound(b.loop([[top, false]]))], wall(b, net), true),
+    ];
+}, { uncertainty: '1.E-05' });
+const spline = (b: StepTestFile, c: P2[], z: number) => b.add(`B_SPLINE_CURVE_WITH_KNOTS('',3,(${c.map((p) => `#${b.point([...p, z])}`).join(',')}),.UNSPECIFIED.,.T.,.F.,${mults},${knots},.UNSPECIFIED.)`);
+const swept = (b: StepTestFile, net: P2[]) => b.add(`SURFACE_OF_LINEAR_EXTRUSION('',#${spline(b, net, 0)},#${b.add(`VECTOR('',#${b.add("DIRECTION('',(0.,0.,1.))")},1.)`)})`);
+const patch = (b: StepTestFile, net: P2[]) => b.add(`B_SPLINE_SURFACE_WITH_KNOTS('',3,1,(${net.map((p) => `(#${b.point([...p, -1])},#${b.point([...p, H + 1])})`).join(',')}),.UNSPECIFIED.,.T.,.F.,.F.,${mults},(2,2),${knots},(0.,1.),.UNSPECIFIED.)`);
+
+describe('a face lost to a point or a hair', () => {
+    // Off the wall by 1.5 µm at every other joint and by 45% of that midway between, where it is measured.
+    const joint = (i: number) => { const k = i % 6; return 1.5e-3 * (k === 3 ? 1 : k === 2 || k === 4 ? 0.8667 : 0); };
+    const cases: [string, Uint8Array][] = [
+        ['a swept face with a VERTEX_LOOP beside its rims', plainDrum(swept, () => 0, true)],
+        ['an edge farthest off its face at the joints of its pieces', plainDrum(patch, joint, false)],
+    ];
+    for (const [name, file] of cases) it(`${name}: read exact and closed`, async () => {
+        const r = await readStepBodies(file);
+        if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
+        expect(r.ledger.filter((e) => e.effect === 'lost' || e.subject === 'faceted faces' || e.subject === 'faceted bodies')).toEqual([]);
+        expect(r.bodies).toHaveLength(1);
+        const mesh = meshOf(r.bodies[0].model);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        const volume = (kernelQuery(mesh)!.massProperties() as { volume: number }).volume * 1e9;
+        expect(Math.abs(volume / drumVolume(0) - 1)).toBeLessThan(1e-3);
+    }, 60_000);
 });

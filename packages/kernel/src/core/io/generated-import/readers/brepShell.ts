@@ -881,7 +881,8 @@ function trimmedFace(
             if (t.uses.length === 0) { pole = true; continue; }
             const kernel = t.uses.flatMap(([g, rev]) => (rev ? [...chains[g]].reverse().map((e) => -(e + 1)) : chains[g]));
             const inner = kernel.slice(0, -1).map((x) => out.vertices[ends(x)[1]]);
-            let parts = cutChain(t.chain, s, inner, fitTol);
+            // A joint of its edge may lie a hair past `fitTol`, measured between its joints: as far as the trim may (ABC 00063715).
+            let parts = cutChain(t.chain, s, inner, fitTol) ?? cutChain(t.chain, s, inner, SHELL_TRIM_EDGE_GAP_REL * fitTol);
             if (!parts) { hairs = true; parts = cutChain(t.chain, s, inner, fitTol, kernel.map((x) => { const [a, b] = ends(x); return dist(out.vertices[a], out.vertices[b]); })); }
             if (!parts || parts.length !== kernel.length) return null;
             for (let k = 0; k < kernel.length; k++) {
