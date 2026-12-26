@@ -291,7 +291,9 @@ function newtonOn(s: ImportNurbsSurface, p: Vec3, u: number, v: number, closed: 
         const det = a * c - b * b;
         const ru = dot3(su, r), rv = dot3(sv, r);
         // At a pole one direction has no speed: a step along the other alone moves off it.
-        const singular = !(Math.abs(det) > UNIT_ZERO * a * c);
+        // On a `v`-side that is a point, `u`'s speed is rounding: a step by it goes to either end of `u`, and from the
+        // wrong one the step off the pole is into the side, where it stays (ABC 00067825).
+        const singular = !(Math.abs(det) > UNIT_ZERO * a * c) || ((v <= v0 || v >= v1) && !(a > UNIT_ZERO * c));
         if (singular && !(a > 0) && !(c > 0)) break;
         // On a pole (`u` has no speed) a step along `v` alone leaves `u` where it started, any of the
         // meridians: once, `u` is turned to the meridian a grid step inside that runs nearest `p`.
