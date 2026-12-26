@@ -73,6 +73,8 @@ const EPS = FLOAT64_EPSILON;
 export interface KeptSolidChecks {
     /** `everyHalfEdgeTwoFaced(mesh)`. */
     readonly everyHalfEdgeTwoFaced: boolean;
+    /** `meshStoresRadialRing(mesh)`. */
+    readonly storesRadialRing: boolean;
     /** `signedVolumeViolation(mesh, '+1')`. */
     signedVolumeViolation(): string | null;
 }
@@ -141,6 +143,7 @@ export function keptSolidChecks(mesh: HalfEdgeMesh): KeptSolidChecks | null {
     const clean = keptVolumeClean(mesh, l, dirty);
     return {
         everyHalfEdgeTwoFaced: everyTwoFaced,
+        storesRadialRing: l.radial.size > 0,
         signedVolumeViolation(): string | null {
             if (!clean) return signedVolumeViolation(mesh, '+1');
             if (CHECK_LOCAL_READS) {

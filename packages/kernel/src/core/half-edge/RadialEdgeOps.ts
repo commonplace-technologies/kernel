@@ -51,6 +51,7 @@ import { pairingPinchesAnEnd } from './RadialPairPinch';
 import { foldsAgain, pairUsesAgain, type UsePairing } from './RadialPairing';
 import { ccw, edgeFrame, firstCrossingAlongEdge, joinScale, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
 import { joinLineCopies } from './SlitCopies';
+import { checkRadialCounts, partCountViolations } from './ComplexParts';
 import { collectVertexRing, isDetachedWire as isDetachedWireOf, removeFromRing, spliceRings, threadVertexFromRing, writeRingFromThreading } from './VertexRing';
 import { tessellateHalfEdge } from './EdgeTessellation';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -1335,29 +1336,36 @@ function faceSideWalk(
             sides.union(sideKey(f, true), sideKey(f, false));
             continue;
         }
-        let sense: 1 | -1 | 0 = 1;
-        let signs: number[] = members.map(() => 1);
-        if (members.length === 2 && members[1] === members[0].twin) {
-            signs = [1, -1]; // one use: its halves run opposite ways
-        } else {
-            const frame = edgeFrame(mesh, members[0]);
-            if (frame) signs = members.map((m) => memberSign(mesh, m, members[0], frame));
-            if (members.length > 2) sense = radialSense(mesh, members);
-            if (sense === 0) sense = 1;
-        }
-        // The side of member i facing increasing angle about members[0]'s
-        // direction: its front when it runs that way, else its back.
-        const facing = (i: number, dir: 1 | -1): string => {
-            const front = (signs[i] === 1) === (dir === 1);
-            return sideKey(members[i].face!, front);
-        };
-        const k = members.length;
-        for (let i = 0; i < k; i++) {
-            const j = (i + 1) % k;
-            sides.union(facing(i, sense), facing(j, sense === 1 ? -1 : 1));
-        }
+        joinSidesAt(mesh, members, (f, front, g, gFront) => sides.union(sideKey(f, front), sideKey(g, gFront)));
     }
     return { sides, sidesOf };
+}
+
+/**
+ * The joins of {@link faceSideWalk} at one edge with two or more faces:
+ * each region between two of `members` (in radial order) met one after the
+ * other touches one side of each.
+ * @internal
+ */
+export function joinSidesAt(mesh: HalfEdgeMesh, members: readonly HalfEdge[], join: (f: Face, front: boolean, g: Face, gFront: boolean) => void): void {
+    let sense: 1 | -1 | 0 = 1;
+    let signs: number[] = members.map(() => 1);
+    if (members.length === 2 && members[1] === members[0].twin) {
+        signs = [1, -1]; // one use: its halves run opposite ways
+    } else {
+        const frame = edgeFrame(mesh, members[0]);
+        if (frame) signs = members.map((m) => memberSign(mesh, m, members[0], frame));
+        if (members.length > 2) sense = radialSense(mesh, members);
+        if (sense === 0) sense = 1;
+    }
+    // Whether the side of member i facing increasing angle about
+    // members[0]'s direction is its front: when it runs that way.
+    const front = (i: number, dir: 1 | -1): boolean => (signs[i] === 1) === (dir === 1);
+    const k = members.length;
+    for (let i = 0; i < k; i++) {
+        const j = (i + 1) % k;
+        join(members[i].face!, front(i, sense), members[j].face!, front(j, sense === 1 ? -1 : 1));
+    }
 }
 
 /**
@@ -1516,38 +1524,6 @@ export function radialCellSoup(mesh: HalfEdgeMesh): RadialCellSoup | null {
     cells.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const faceOf = Array.from(ids, (i) => faces[i]);
     return { cells, positions: P, triangles: T, faceOf, components };
-}
-
-/**
- * Validator rule 30 (ADR-110 D5): the complex's counts are consistent.
- * Reports a negative `b₁`, a cover that does not relate to the complex as
- * `χ(complex) = χ(cover) − Σ(fans − 1) + Σ(uses − 1)`, and, unless
- * `opts.fans` is `false`, a half-edge in no fan reached from its vertex's
- * anchor (a fan cut off, D4: two fans meeting only at a vertex).
- * `validateMesh` asks for the D4 half only with `checkVertexFans`.
- *
- * @internal
- */
-export function checkRadialCounts(mesh: HalfEdgeMesh, effectiveHoles?: number, opts?: { fans?: boolean }): string[] {
-    if (mesh.halfEdges.size === 0) return [];
-    let c: ReturnType<typeof radialCounts>;
-    try {
-        c = radialCounts(mesh, effectiveHoles);
-    } catch (err) {
-        // A validator reports; it never throws (the tool soak, 2026-11-25).
-        return [`Complex: the counts could not be read (${err instanceof Error ? err.message : String(err)})`];
-    }
-    const errors: string[] = [];
-    const tag = `Complex (V=${c.V}, E=${c.E}, F=${c.F}, H=${c.H}, χ=${c.chi}, b0=${c.b0}, b1=${c.b1}, b2=${c.b2})`;
-    if ((opts?.fans ?? true) && c.orphanHalfEdges !== 0) {
-        errors.push(`${tag}: ${c.orphanHalfEdges} half-edge(s) are in no fan reached from their vertex`);
-    }
-    if (c.b1 < 0) errors.push(`${tag}: b1 is negative`);
-    const coverChi = c.coverV - c.coverE + c.F - c.H;
-    if (c.chi !== coverChi - c.extraFans + c.extraUses) {
-        errors.push(`${tag}: the cover's χ=${coverChi} does not relate to the complex's (fans ${c.extraFans}, uses ${c.extraUses})`);
-    }
-    return errors;
 }
 
 // ---------------------------------------------------------------------------
@@ -2207,7 +2183,7 @@ export const RADIAL_EDGE_OPS = {
     joinRecordedUse, joinRecordedSheets, freeCopyOfEdge, dropFreeCopy, EdgeUseRejection,
     addEdgeUse, partUnlinkedGroups, linkRing, radialSense, reconcileFans, fanForDirection, settleRadialRings, resortEdgeRing, resortAndPair,
     otherUsesRunningAs, splitOtherUses, otherUsesThrough, mergeOneUse,
-    radialCounts, radialCells, checkRadialCounts, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
+    radialCounts, radialCells, checkRadialCounts, partCountViolations, coverComponents, coverShellCounts, edgeTouchingShellsWithoutRing, shellPinchedAtVertex,
     closedWithAttachedSheets, closedShellFaces, closedShellsCopy, splitAttachedSheets, carryAttachedSheets,
     joinOverlap, pairAs,
 };
