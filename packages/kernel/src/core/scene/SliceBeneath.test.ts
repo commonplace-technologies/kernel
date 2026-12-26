@@ -11,7 +11,7 @@ import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeMassProperties } from '../half-edge/MassProperties';
 import { validateMesh } from '../half-edge/MeshValidator';
-import { meshVerbContext } from '../kernelApi';
+import { draw, meshVerbContext } from '../kernelApi';
 import { Vector3 } from '../math/linear';
 import { subtract } from '../verbs/combineVerb';
 
@@ -66,6 +66,16 @@ describe('past a chamfer and a riser', () => {
         expect((await subtract(meshVerbContext(mesh), { other: window })).ok).toBe(true);
         const h = 0.2, cove = 6 * h - (h * Math.sqrt(1 - h * h) + Math.asin(h)) / 2;
         expect(await taken(mesh, 1.2)).toBeCloseTo(CHAMFER + 5 * 0.5 + cove - 0.45, 9);
+    });
+
+    it('past a hole under the face: the hole goes with the piece', async () => {
+        const mesh = bar([[0, 0], [8, 0], [8, 1], [7, 1], [5, 3], [5, 3.5], [4, 4], [0, 4]], { after: 3, center: [7, 3], turn: -1 });
+        const drill = new HalfEdgeMesh();
+        expect((await draw.cuboid(meshVerbContext(drill), { base: { kind: 'sector', center: [2, -LENGTH - 1, 3.2], rim: [2.2, -LENGTH - 1, 3.2], normal: [0, 1, 0], sweepDegrees: 360 }, height: LENGTH + 2 })).ok).toBe(true);
+        expect((await subtract(meshVerbContext(mesh), { other: drill })).ok).toBe(true);
+        // The hole ends at z = 3; the cut at 2.8 is below it, on the cove x = 7 - sqrt(4 - (z - 3)^2).
+        const h = 0.2, cove = 7 * h - (h * Math.sqrt(4 - h * h) + 4 * Math.asin(h / 2)) / 2;
+        expect(await taken(mesh, 1.2)).toBeCloseTo(CHAMFER + 5 * 0.5 + cove - Math.PI * 0.04, 9);
     });
 
     it('past the ledge the cove runs into: refused, the ledge holds its plane', async () => {

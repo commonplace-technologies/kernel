@@ -5,8 +5,8 @@
  * facet beside it and on to a slot's wall). What the push removes is then
  * the piece of the part above that cut that the face stands on, taken whole.
  *
- * It is that piece only where nothing else in it comes to a top of its own: a
- * ledge or the crown of a round wall lower down holds its own surface, and a
+ * It is that piece only where nothing else in it comes to a top of its own but
+ * under the pushed face, which sweeps the floor of a hole there away: a ledge or the crown of a round wall lower down holds its own surface, and a
  * post standing in a slot is not swept, but the cut would take them too. Nor
  * where the piece goes on above the face, as a wall beside it does.
  * @internal
@@ -18,8 +18,10 @@ import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
 import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { densifiedLoop } from '../half-edge/FaceRegionLoop';
+import { pointInFaceTrimmedTriState } from '../half-edge/PointLocation';
 import * as libm from '../math/fdlibm';
 import { Vector3 } from '../math/linear';
+import { TOLERANCES } from '../math/KernelTolerances';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
@@ -36,22 +38,34 @@ function railCircles(face: Face): readonly EdgeCurve[] | null {
 }
 
 /**
- * Whether the curved `face` turns to face `n` nowhere. Read of a cylinder or
+ * Whether the curved `face` turns to face `n` nowhere but level with the
+ * pushed face (`height` 0), which a rounding runs on from. Read of a cylinder or
  * a cone only, whose normal is the same all along a ruling, so its outline
  * shows every one: over its crown the normal swings through `n`.
  */
-function staysOffCrown(mesh: HalfEdgeMesh, face: Face, n: Vector3): boolean {
+function staysOffCrown(mesh: HalfEdgeMesh, face: Face, n: Vector3, height: (p: Vector3) => number, near: number): boolean {
     const [a, b] = railCircles(face) ?? [];
     if (a?.type !== 'arc' || b?.type !== 'arc') return false;
     const between = b.center.clone().sub(a.center), axis = a.normal;
     if (new Vector3().crossVectors(axis, b.normal).length() > ANGULAR_RESOLUTION) return false;
     if (new Vector3().crossVectors(axis, between).length() > APPROXIMATION_REL * Math.max(a.radius, b.radius, between.length())) return false;
-    const normals = pointsOf(mesh, face).map((p) => curvedFaceNormalAt(mesh, face, p));
+    const points = pointsOf(mesh, face), normals = points.map((p) => curvedFaceNormalAt(mesh, face, p)?.normalize());
+    const atCrown = normals.map((m) => !!m && m.dot(n) > 0 && new Vector3().crossVectors(m, n).length() <= TOLERANCES.planeResolveAgreement);
+    if (points.some((p, i) => atCrown[i] && height(p) < -near)) return false;
     return normals.every((m, i) => {
-        const next = normals[(i + 1) % normals.length];
+        const j = (i + 1) % normals.length, next = normals[j];
+        if (atCrown[i] || atCrown[j]) return !!m && !!next;
         if (!m || !next || m.dot(n) <= 0 || next.dot(n) <= 0) return !!m && !!next;
         return m.angleTo(n) + n.angleTo(next) - m.angleTo(next) > ANGULAR_RESOLUTION;
     });
+}
+
+/** Whether `face` of the piece lies whole under the pushed one, seen along `n`. */
+function liesUnder(mesh: HalfEdgeMesh, face: Face, pushed: Face, height: (p: Vector3) => number, n: Vector3, near: number): boolean {
+    const shadow = pointsOf(mesh, face).map((p) => p.clone().addScaledVector(n, -height(p)));
+    const middle = shadow.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(shadow.length);
+    // Read a hair inside its own outline: a hole through the part ends on the outline of the pushed face.
+    return shadow.every((p) => pointInFaceTrimmedTriState(mesh, p.addScaledVector(middle.clone().sub(p).normalize(), 2 * near), pushed) === 'inside');
 }
 
 /** The angle from `a` round to `b`, both square to the unit `about`, counterclockwise: 0 to a full turn. */
@@ -123,8 +137,10 @@ export function sliceBeneath(mesh: HalfEdgeMesh, face: Face, distance: number): 
     };
     for (const piece of solidShellsKeepingIds(above, findSolidShells(above).solids)) {
         const faces = [...piece.faces.values()], facing = faces.filter((f) => level(piece, f));
-        if (!facing.some((f) => isPushed(piece, f))) continue;
-        if (facing.length !== 1 || !faces.every((f) => flatFaceNormal(piece, f) || staysOffCrown(piece, f, n))) return false;
+        const pushed = facing.find((f) => isPushed(piece, f));
+        if (!pushed) continue;
+        const tops = faces.filter((f) => f !== pushed && (flatFaceNormal(piece, f) ? facing.includes(f) : !staysOffCrown(piece, f, n, height, near)));
+        if (!tops.every((f) => liesUnder(piece, f, pushed, height, n, near))) return false;
         if (faces.some((f) => pointsOf(piece, f).some((p) => height(p) > near)) || !allRiseToFace(piece, n, height, near)) return false;
         return drill.carveCutterExactly(mesh, piece) === null;
     }
