@@ -100,15 +100,8 @@ describe('push the flat side of a round bar\'s segment, with a pin standing in i
     }, 60_000);
 });
 
-// Both were built before, wrong: the straight prism or shaft let go of the wall that leans.
+// A straight prism or shaft would let go of the wall that leans.
 describe('push a face with a hole past where the wall that leans beside it runs out', () => {
-    const refused = async (mesh: HalfEdgeMesh, faceId: string, distance: number): Promise<string | undefined> => {
-        const before = JSON.stringify(mesh.toJSON());
-        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId, distance });
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
-        return r.error?.code;
-    };
-
     // A tube's end, its outer rim chamfered 1 × 1 (ABC-0007 00071409): the prism left the chamfer standing round the cut.
     it('a tube\'s end in past the chamfer round it: the chamfer goes (`RoundEndPast`)', async () => {
         const mesh = new HalfEdgeMesh();
@@ -129,20 +122,46 @@ describe('push a face with a hole past where the wall that leans beside it runs 
         expect(computeMassProperties(mesh).volume!).toBeCloseTo(Math.PI * (16 - 4) * 4, 6);
     }, 60_000);
 
-    // A frame whose opening is beveled (ABC-0007 00075056): pulled out by 2 the bevels run past the frame's edge, 1 away.
-    it('a frame out past where its beveled opening takes the whole face: refused', async () => {
+    // A frame whose opening is beveled, half a unit out for each unit up (ABC-0007 00075056): pulled out by 2 the bevels
+    // reach the frame's edge, 1 away on the three sides it is centered on. `width` 9 leaves the fourth side 2 away.
+    const frame = async (width: number): Promise<{ mesh: HalfEdgeMesh; front: string }> => {
         const mesh = new HalfEdgeMesh(), opening = new HalfEdgeMesh();
-        addPolygonPrismShell(mesh, [[0, 0], [8, 0], [8, 2], [0, 2]].map(([x, z]) => new Vector3(x, 0, z)), -8);
-        // Square through the frame, 45 degrees at the front.
+        addPolygonPrismShell(mesh, [[0, 0], [width, 0], [width, 2], [0, 2]].map(([x, z]) => new Vector3(x, 0, z)), -8);
         addPolygonPrismShell(opening, [[2, 2], [6, 2], [6, 6], [2, 6]].map(([x, y]) => new Vector3(x, y, -1)), 5);
         expect((await subtract(meshVerbContext(mesh), { other: opening })).ok).toBe(true);
         for (const v of mesh.vertices.values()) {
             const { x, y, z } = v.position;
-            if (z === 2 && x > 0 && x < 8 && y > 0 && y < 8) v.position.set(4 + (x - 4) * 1.5, 4 + (y - 4) * 1.5, z);
+            if (z === 2 && x > 0 && x < width && y > 0 && y < 8) v.position.set(4 + (x - 4) * 1.5, 4 + (y - 4) * 1.5, z);
         }
         const front = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => v.position.z === 2))!;
         expect(front.innerLoops).toHaveLength(1);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        expect(await refused(mesh, front.id, 4)).toBe('reaches-far-wall');
+        return { mesh, front: front.id };
+    };
+
+    /** What a frame `width` wide grows by when pulled out by `d`: its outline's prism less the opening's frustum, and past 2 the strip left beside it. */
+    const growth = (width: number, d: number): number => {
+        const half = (t: number): number => 3 + t / 2, first = Math.min(d, 2);
+        const square = (8 / 3) * (half(first) ** 3 - 27);
+        return width * 8 * first - square + (d > 2 ? 8 * ((width - 8) * (d - 2) - (d - 2) ** 2 / 4) : 0);
+    };
+
+    it.each([[8, 1.5], [8, 2], [9, 1.5], [9, 2], [9, 3], [9, 4]])('a frame %d wide out by %d, its beveled opening opening on in its planes', async (width, d) => {
+        const { mesh, front } = await frame(width);
+        const before = computeMassProperties(mesh).volume!;
+        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: front, distance: d });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeMassProperties(mesh).volume! - before).toBeCloseTo(growth(width, d), 6);
+    }, 60_000);
+
+    it.each([[8, 2], [9, 4]])('a frame %d wide out past where its opening has taken the whole face, at %d: refused, that its stop', async (width, last) => {
+        const { mesh, front } = await frame(width);
+        const before = JSON.stringify(mesh.toJSON());
+        const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: front, distance: last + 0.5 });
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.stops).toHaveLength(1);
+        expect(r.error!.stops![0]).toBeCloseTo(last, 9);
     }, 60_000);
 });

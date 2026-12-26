@@ -94,10 +94,11 @@ export function laidRefusal(mesh: HalfEdgeMesh, faceId: string): { code: string;
  * straight-edged only (the composer would facet a curved one); `false`
  * (the mesh untouched) for any other, or a composer that is not ready or
  * fails. `prismOf` builds the solid fused instead of the prism (a face
- * grown past the first event of its slide: the frustums the slide sweeps).
+ * grown past the first event of its slide: the frustums the slide sweeps),
+ * already less its holes where `drilled`.
  * @internal
  */
-export function fuseGrownPrism(mesh: HalfEdgeMesh, faceId: string, distance: number, prismOf?: () => HalfEdgeMesh | null): boolean {
+export function fuseGrownPrism(mesh: HalfEdgeMesh, faceId: string, distance: number, prismOf?: () => HalfEdgeMesh | null, drilled = false): boolean {
     const face = mesh.faces.get(faceId);
     if (!face || !isStraightFlat(mesh, face)) return false;
     const corners = mesh.getFaceVertices(face, 'outer').map((v) => v.position.clone());
@@ -115,7 +116,7 @@ export function fuseGrownPrism(mesh: HalfEdgeMesh, faceId: string, distance: num
         // face to twice it in front (no cap shared with the prism), wound as the outline is.
         // What stands in the face is joined whole to a solid of its own shape: a shaft would leave a gap over a low one.
         const standing = prismOf ? standingLoops(mesh, face) : [];
-        const shafts = face.innerLoops.filter((_, i) => !standing.includes(i)).map((start) => {
+        const shafts = (drilled ? [] : face.innerLoops.filter((_, i) => !standing.includes(i))).map((start) => {
             const shaft = new HalfEdgeMesh();
             const ring = loopVertices(start).map((p) => p.clone().addScaledVector(normal, -distance)).reverse();
             addPolygonPrismShell(shaft, ring, 3 * distance);

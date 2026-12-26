@@ -25,6 +25,7 @@ import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
 import { edgesStandSquare, facesAlike, facesStandSquare } from './OffsetFaceWalls';
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
+import { growWithHoles } from './HoledGrowth';
 import { type OffsetNoticeEnv, type OffsetSaid, refuse, refuseSaid } from './OffsetStepEnv';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
@@ -60,9 +61,10 @@ const onClosedSolid = (mesh: HalfEdgeMesh, faceId: string): boolean => findSolid
  * Pushed in, the frustum the face's outline sweeps is the cutter, the
  * holes' air in it, less a shaft under what stands in the face. Pulled out,
  * it is fused on less a shaft up through each hole, and whole round what
- * stands in the face. A shaft with leaning walls is not built:
- * the straight prism would leave a wedge of the leaning wall, or an
- * overhang past it, so the push is refused.
+ * stands in the face. A hole whose walls lean goes on up in their planes
+ * where the solid is all flat (`growWithHoles`); elsewhere such a shaft is
+ * not built: the straight prism would leave a wedge of the leaning wall, or
+ * an overhang past it, so the push is refused.
  * @internal
  */
 export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, env: OffsetNoticeEnv): boolean | null {
@@ -84,6 +86,8 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
 
 /** `face` carved or grown by the frustums of its slide (`plan`), round its inner loops, those `square` with walls along the push. */
 function moveByFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, env: OffsetNoticeEnv, said: OffsetSaid, square: readonly boolean[], refused: () => false): boolean {
+    const holed = square.every(Boolean) ? null : growWithHoles(mesh, face, plan, distance, env);
+    if (holed !== null) return holed;
     const standing = standingLoops(mesh, face), past = slidePastEvent(mesh, face, plan, distance, env, said);
     if (past === 'refused') return false;
     // Pulled out, every hole goes on up; pushed in, what stands in the face keeps its ground.
