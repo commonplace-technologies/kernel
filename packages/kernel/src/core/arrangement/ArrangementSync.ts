@@ -11,6 +11,7 @@
  * is described there.
  * @internal
  */
+import { turnLooseRingsToFace } from '../half-edge/LooseRingTurn';
 import { tallyEngine } from './EngineTally';
 import { CHECK_LOCAL_READS } from '../half-edge/LocalReach';
 import {
@@ -826,6 +827,8 @@ function reconcile(
     for (const face of facesWithSlits) {
         if (!mesh.faces.has(face.id)) continue;
         rootIslandLoops(face, fragToHe.values(), mesh.loopWalkBound());
+        // (A loose line of the plane the arrangement left out stands in its corner's ring where it did.)
+        turnLooseRingsToFace(mesh, face);
         rebuildFaceRegion(mesh, face);
     }
 
