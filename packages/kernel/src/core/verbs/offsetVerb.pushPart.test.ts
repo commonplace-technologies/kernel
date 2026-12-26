@@ -114,13 +114,6 @@ describe('a push of other parts', () => {
         const mesh = await drawn(await drawn(block(), [[0, 3], [3, 3]]), [[1, 1], [2, 1], [2, 2], [1, 2], [1, 1]]);
         expect((await push(mesh, topFace(mesh, [0, 3], [0, 3]), 0.8, 'follow')).change).toBeCloseTo(3 * 0.8 * 2.6 - 0.8, 9);
     });
-
-    it('with an arc in its outline, following, is refused and nothing changes', async () => {
-        const mesh = block();
-        expect((await draw.arc(meshVerbContext(mesh), { start: [3, 2, 3], through: [2, 3, 3], end: [3, 4, 3] })).ok).toBe(true);
-        const id = [...mesh.faces.values()].find((f) => mesh.getFaceHalfEdges(f, 'outer').some((h) => h.curve.type !== 'line') && mesh.getFaceVertices(f, 'outer').every((v) => v.position.y > 1))!.id;
-        expect(await push(mesh, id, -0.6, 'follow')).toEqual({ change: 0, code: 'cannot-build' });
-    });
 });
 
 describe('a push of the whole top', () => {

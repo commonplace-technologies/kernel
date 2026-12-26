@@ -23,6 +23,7 @@ import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { sweepDirection, sweptFaceCutter } from '../half-edge/SweptFaceCutter';
 import { carveCurvedFaceExactly, carveFlatFaceExactly, refusedFoldedCarve, hasCurvedFace, hasCurvedOutline } from '../half-edge/ExactCarve';
 import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/IslandMoat';
+import { partBehind } from './PushToBackFace';
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
 import { offsetSaid } from '../half-edge/OffsetSaid';
 import { getPlanarityRel } from '../half-edge/useExactTopology';
@@ -322,8 +323,14 @@ export function carvePocketIntoSolid(
         const trial = plain ? composePolyhedralSyncIfReady(solid.shells, plain, undefined, cutterFrame(start))?.mesh : result?.mesh;
         if (distance < 0 && trial && nothingBehind(trial, corners[0], nn, otherSolids)) { // plan 101 Q8: nothing, or only what stands on the face, left
             if (beforeHeal) host.fromJSON(beforeHeal);
+            // Exactly to the part's far end the push takes the part away, beside leaning walls too; past it, that is as far as it goes (decision 2026-12-21).
+            const part = plain || shear.lengthSq() > 0 ? null : partBehind(host, host.faces.get(face.id)!);
+            if (part && Math.abs(part.far + distance) <= part.tol) {
+                host.deleteEntities(part.ids);
+                return true;
+            }
             const said = offsetSaid('offset/too-far', { what: plain ? 'through' : 'emptied' }, env.formatDistance);
-            refuse(env, 'too-far', said.message, said.detail);
+            refuse(env, 'too-far', said.message, said.detail, part ? [-part.far] : undefined);
             return false;
         }
     } catch (err) {

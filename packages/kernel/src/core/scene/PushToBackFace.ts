@@ -32,6 +32,25 @@ import { shellClassifier } from '../half-edge/ExactSolidClassify';
  */
 export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3, solids: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): Set<string> | null {
     if (!(distance < 0) || (shear && shear.lengthSq() > 0) || !isFlatFace(mesh, face)) return null;
+    const part = partBehind(mesh, face, solids);
+    if (!part || Math.abs(part.far + distance) > part.tol) return null;
+
+    // Seen along the push, every point lies in the face: in its outline, and in no hole of it (a cup's floor
+    // lies under its rim's hole, and the rim's sweep leaves it).
+    const seen = footprint(mesh, face, part.n, part.origin, part.tol);
+    return part.points.every((p) => seen.covers(p)) ? part.ids : null;
+}
+
+/** The part a flat face bounds: its ids, its points (corners, curved edges sampled) and how deep behind the face its far end lies. */
+interface PartBehind { ids: Set<string>; points: Vector3[]; far: number; tol: number; n: Vector3; origin: Vector3 }
+
+/**
+ * The part flat `face` bounds, when it is a closed shell standing alone (no
+ * edge or corner shared with anything else) with nothing of it in front of
+ * the face's plane. Else `null`.
+ * @internal
+ */
+export function partBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): PartBehind | null {
     const shell = solids().find((s) => s.has(face.id));
     if (!shell) return null;
 
@@ -67,12 +86,7 @@ export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: numb
         if (s > tol) return null;
         deepest = Math.min(deepest, s);
     }
-    if (Math.abs(deepest - distance) > tol) return null;
-
-    // Seen along the push, every point lies in the face: in its outline, and in no hole of it (a cup's floor
-    // lies under its rim's hole, and the rim's sweep leaves it).
-    const seen = footprint(mesh, face, n, origin, tol);
-    return points.every((p) => seen.covers(p)) ? ids : null;
+    return { ids, points, far: -deepest, tol, n, origin };
 }
 
 /** `face` seen along its normal `n`: its plane's axes, and whether a point's shadow lies in the face (or within `tol` of its edges). */

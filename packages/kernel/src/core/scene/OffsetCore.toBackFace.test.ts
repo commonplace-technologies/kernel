@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { meshVerbContext, type MeshHostContext } from '../commands/MeshHistory';
 import { _resetMeshPostconditionGate, setMeshPostconditionGate, setMeshPostconditionRefusalHandler } from '../commands/MeshPostconditionGate';
-import { addCuboidShell } from '../half-edge/CuboidBuilder';
+import { addCuboidShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { loadCommitImprint } from '../half-edge/CommitImprintCore';
@@ -74,5 +74,27 @@ describe('Offset (push) — to the part\'s back face', () => {
         const r = await pushFaceVerb(ctx, { faceId: side.id, distance: -10 });
         expect(r.ok ? 'ok' : r.error.code).toBe('ok');
         expect(activeMesh(ctx).faces.size).toBe(0);
+    }, 60_000);
+
+    // The walls lean out under the pushed face, so its outline covers less than the part's back; they hold their planes, and the slide reaches it all.
+    it.each([
+        ['drafted sides', 6, [[-5, 0], [5, 0], [4.5, 2], [-4.5, 2]]],
+        ['its edges chamfered', 8, [[-5, 0], [5, 0], [5, 1.5], [4.5, 2], [-4.5, 2], [-5, 1.5]]],
+    ])('a plate with %s: to its back it is deleted, past it refused with the back as the stop', async (_name, faces, outline) => {
+        const build = (): { ctx: MeshHostContext; top: string } => {
+            const ctx = meshVerbContext(new HalfEdgeMesh());
+            const mesh = activeMesh(ctx);
+            addPolygonPrismShell(mesh, outline.map(([x, z]) => new Vector3(x, 0, z)), -6);
+            return { ctx, top: [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => v.position.z === 2))!.id };
+        };
+        const gone = build();
+        expect((await pushFaceVerb(gone.ctx, { faceId: gone.top, distance: -2 })).ok).toBe(true);
+        expect(activeMesh(gone.ctx).faces.size).toBe(0);
+
+        const past = build();
+        const r = await pushFaceVerb(past.ctx, { faceId: past.top, distance: -2.5 });
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.stops).toEqual([-2]);
+        expect(activeMesh(past.ctx).faces.size).toBe(faces);
     }, 60_000);
 });
