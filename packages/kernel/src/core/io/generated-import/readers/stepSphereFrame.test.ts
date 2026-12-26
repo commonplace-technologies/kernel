@@ -10,6 +10,8 @@
  * - ABC 00067825: an eighth of a sphere, two of its arcs through the poles.
  * - ABC 00066202, 00077131: a dome cut by a wall, its foot more than half a
  *   great circle and its top marked by a `VERTEX_LOOP`.
+ * - ABC 0007 00075830: a zone between a great circle through both poles and
+ *   a smaller circle beside it.
  * - ABC 00066202: two whole tori among a body's faces.
  * - ABC 00069758: an edge's knots 8.7e-19 four times, then 0 three times.
  */
@@ -129,6 +131,27 @@ describe('a sphere face with an edge through a pole of the file\'s axis', () => 
         for (const p of [s.frame.z, s.frame.z.map((c) => -c)]) expect(p[2] < 0 || p[1] < -Math.sin(0.4)).toBe(true);
         for (const p of [...foot, ...wall]) expect(s.local(p).rho).toBeGreaterThan(0.2);
     });
+});
+
+describe('a zone of a sphere between two parallel circles', () => {
+    // The foot is the great circle about y, which runs through both poles of the file's axis z.
+    const c = 2, r = Math.sqrt(R * R - c * c), volume = Math.PI * c * (R * R - (c * c) / 3);
+    const slab = (z: number[], x: number[]) => StepTestFile.solid((b) => {
+        const p = b.vertex([R, 0, 0]), q = b.vertex([0, c, r]);
+        const foot = arc(b, p, p, [0, 0, 0], [0, -1, 0], [1, 0, 0], R);
+        const top = b.add(`EDGE_CURVE('',#${q},#${q},#${b.add(`CIRCLE('',#${b.frame([0, c, 0], [0, 1, 0], [0, 0, 1])},${r})`)},.T.)`);
+        return [
+            b.face([b.bound(b.loop([[foot, true]]), true)], plane(b, [0, 0, 0], [0, -1, 0], [1, 0, 0]), true),
+            b.face([b.bound(b.loop([[top, true]]), true)], plane(b, [0, c, 0], [0, 1, 0], [1, 0, 0]), true),
+            b.face([b.bound(b.loop([[foot, false]]), true), b.bound(b.loop([[top, false]]))], sphere(b, z, x), true),
+        ];
+    });
+    for (const [name, z, x] of [['square to the file\'s axis', [0, 0, 1], [1, 0, 0]], ['at a slant to it', [0, 0.6, 0.8], [1, 0, 0]], ['round it', [0, 1, 0], [1, 0, 0]]] as const) {
+        it(`is read about the circles' own axis, ${name}`, async () => {
+            const got = await built(slab([...z], [...x]));
+            expect(Math.abs(got.volume / volume - 1)).toBeLessThan(1e-6);
+        }, 60_000);
+    }
 });
 
 describe('a dome cut by a wall, its top marked by a VERTEX_LOOP', () => {

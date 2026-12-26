@@ -21,7 +21,7 @@
     "packages/kernel/src/core/half-edge/TrimmedPatch.ts": 1313,
     "packages/kernel/src/core/half-edge/TrimmedRail.ts": 1312,
     "packages/kernel/src/core/half-edge/TrimmedRailOffset.ts": 1761,
-    "packages/kernel/src/core/io/generated-import/readers/stepBrep.ts": 1784,
+    "packages/kernel/src/core/io/generated-import/readers/stepBrep.ts": 1726,
     "packages/kernel/src/core/math/CurveIntersectionSolver.ts": 1598,
     "packages/kernel/src/core/math/CurveSurfaceIntersection.ts": 1219,
     "packages/kernel/src/core/math/CurveSurfaceSolve.ts": 1387,
