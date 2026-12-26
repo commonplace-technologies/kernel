@@ -21,7 +21,7 @@ import { curveBBox, isClosedCurve, projectToCurve, type Curve2D } from './Curve2
 import { Vector3 } from '../math/linear';
 import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
-import { faceMayContainPoint } from '../half-edge/FacePrefilter';
+import { faceMayContainAny } from '../half-edge/FacePrefilter';
 import { intersectCurveFace } from '../math/CurveSurfaceIntersection';
 import { CURVE_END_PARAM } from '../math/tolerances/other';
 import { curvedStructureOk, planeTolerance, pointSegDistSq2D, ptNear2, ptSegDistSq2D, runSync, sketchValidate, SKETCH_PLAN, type Adoption } from './ArrangementSync';
@@ -124,10 +124,11 @@ function segmentMeetsOffPlaneGeometry(
         const face = mesh.halfEdges.get(id)?.face;
         if (face) sharing.add(face);
     }
+    const along = [0, 0.25, 0.5, 0.75, 1].map((k) => p.clone().lerp(q, k));
     for (const f of mesh.faces.values()) {
         if (!f.outerLoop || ctx.planeFaceIds.has(f.id) || sharing.has(f)) continue;
-        if (flatFaceNormal(mesh, f)) continue;
-        if (![0, 0.25, 0.5, 0.75, 1].some((k) => faceMayContainPoint(p.clone().lerp(q, k), f))) continue;
+        // (The box first: whether a face is flat is asked of the few it leaves.)
+        if (!faceMayContainAny(along, f) || flatFaceNormal(mesh, f)) continue;
         // A face bounded by straight edges alone that is not flat (a quad
         // bent out of its plane) is taken as met wherever its box is
         // reached; a curved wall, only where the segment meets it.
