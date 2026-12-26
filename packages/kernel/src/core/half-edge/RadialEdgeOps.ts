@@ -46,7 +46,7 @@ import { newEntityId } from './EntityId';
 import type { ArcCurve, EdgeCurve } from './EdgeCurve';
 import { pointOnArc, pointToArcAngle } from '../math/ArcMath';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
-import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, halfEdgesOfEdge, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
+import { captureStoredRing, collectRadialRing, collectVertexFans, edgeStoresRadialRing, isRingCorruption, meshStoresRadialRing, registerRadialEdgeOps } from './RadialRingCore';
 import { pairingPinchesAnEnd } from './RadialPairPinch';
 import { foldsAgain, pairUsesAgain, type UsePairing } from './RadialPairing';
 import { ccw, edgeFrame, firstCrossingAlongEdge, joinScale, joinSidesAt, frontNormalNear, memberAngles, memberSign, radialSense } from './RadialAngles';
@@ -451,12 +451,13 @@ function refanByFaces(mesh: HalfEdgeMesh, v: Vertex, on?: readonly HalfEdge[]): 
  * @internal
  */
 export function partUnlinkedGroups(mesh: HalfEdgeMesh, v: Vertex, groups: HalfEdge[][], keep: (g: readonly HalfEdge[]) => boolean): HalfEdge[][] {
-    // (Checked before any radial ring is read: one being rebuilt round `v` may not close yet.)
+    // (Checked before any radial ring is read, and rings read as stored: one being rebuilt round `v` may not close
+    // yet, a half the plane's sync just gave a face not in it, and a walk from that half would not return.)
     const faced = groups.filter((g) => g.some((h) => h.face || h.twin?.face));
     if (faced.length < 2) return groups;
     const groupOf = new Map<HalfEdge, HalfEdge[]>(groups.flatMap((g) => g.map((h) => [h, g] as const)));
     const linked = new UnionFind<HalfEdge[]>();
-    for (const [h, g] of groupOf) for (const x of halfEdgesOfEdge(h)) if (groupOf.has(x)) linked.union(g, groupOf.get(x)!);
+    for (const [h, g] of groupOf) for (const x of captureStoredRing(h)?.members.flatMap((m) => [m, m.twin!]) ?? [h, h.twin!]) if (groupOf.has(x)) linked.union(g, groupOf.get(x)!);
     const home = linked.find(faced.find(keep) ?? faced[0]);
     const apart = new Map<HalfEdge[], HalfEdge[][]>();
     for (const g of faced.filter((f) => linked.find(f) !== home)) {
