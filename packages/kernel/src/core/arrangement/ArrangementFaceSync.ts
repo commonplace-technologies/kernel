@@ -112,7 +112,7 @@ import { SKETCH_FRAME } from './CurveFrame';
 import { curvedArrangementReady } from './Curve2D';
 import { makeBezierEdgeWithCrossings } from '../half-edge/BezierCrossings';
 import type { BezierKindCurve } from '../half-edge/CurvedEdgeGeometry';
-import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
+import { edgeStoresRadialRing, facesAroundEdge, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { buildPlaneFrame, faceContainsInFrame, planeDistance, projectToPlane, type PlaneFrame } from './PlanarClusters';
 import { canonicalizePlaneNormal } from '../math/CanonicalPlaneOrientation';
 import { faceMayContainPoint } from '../half-edge/FacePrefilter';
@@ -165,6 +165,15 @@ export function sketchDrawSegmentReport(
     const out = closingSheet(mesh, drawSegmentRouted(mesh, v1, v2), opts);
     if (!again && opts.join !== false) out.sheet = closeWithOwnCorners(mesh, out.drawn, opts) ?? out.sheet;
     fillDividedOpenings(mesh, out.drawn, opts);
+    // (A face the draw closed on an edge of several uses can enclose one
+    // drawn before, a section through a solid: it goes, as it does beside a
+    // closing sheet.)
+    const faces = new Set(out.drawn.filter((h) => mesh.halfEdges.get(h.id) === h).flatMap((h) => facesAroundEdge(h)));
+    let removed = 0;
+    for (const f of faces) {
+        if (mesh.faces.get(f.id) === f && mesh.getFaceHalfEdges(f).some(edgeStoresRadialRing)) removed += removeEnclosedFaces(mesh, f).length;
+    }
+    if (removed > 0) out.drawn = out.drawn.filter((h) => mesh.halfEdges.get(h.id) === h);
     return out;
 }
 
