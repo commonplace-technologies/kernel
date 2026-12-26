@@ -44,6 +44,7 @@ import { densifiedLoop, outlineIsFlat, vectorArea2 } from '../half-edge/FaceRegi
 import { pointInLoop2D } from '../half-edge/PointInLoop2D';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
 import { candidateLoopFoldsBack } from '../half-edge/FoldedBackLoop';
+import { faceMeetsSheetInside, loopPolygon } from '../half-edge/SheetCrossesFace';
 import { takesSheet } from '../half-edge/SheetOnSharedEdge';
 
 /**
@@ -143,6 +144,27 @@ function closesCrossedPocket(mesh: HalfEdgeMesh, he: HalfEdge, loop: readonly Ha
         const at = hit.distanceTo(from);
         return at > tol && at < length - tol && corners.every((v) => v.position.distanceTo(hit) > tol);
     }));
+}
+
+/**
+ * Whether `loop` has a face across every edge, and another face on an edge of
+ * those runs through the inside of `loop`: a face there would close a pocket
+ * whose inside that face joins to its outside.
+ */
+function closesPiercedPocket(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: PlaneFrame, tol: number): boolean {
+    const across = new Set(loop.map((h) => h.twin!.face));
+    if (across.has(null)) return false;
+    const hanging = new Set<Face>();
+    for (const f of across) for (const h of mesh.getFaceHalfEdges(f!)) for (const { face } of halfEdgesOfEdge(h)) if (face && !across.has(face)) hanging.add(face);
+    // (One that only stands on the plane does not run through it.)
+    const origin = loop[0].vertex.position;
+    for (const f of [...hanging]) {
+        const off = loopPolygon(mesh.getFaceHalfEdges(f, 'outer')).map((p) => frame.normal.dot(p.sub(origin)));
+        if (Math.min(...off) >= -tol || Math.max(...off) <= tol) hanging.delete(f);
+    }
+    if (hanging.size === 0) return false;
+    const poly = densifiedLoop(mesh, loop);
+    return faceMeetsSheetInside(mesh, poly, origin, frame.normal, tol, TOLERANCES.sheetInsideProbeRel * scaleFor(poly), hanging);
 }
 
 /** Whether `loop` lies in an opening of a face of `frame`'s plane: it runs only through corners of the face, whose outline comes back to one (a joint; a notch is no opening), or in a hole of it. That stays open. */
@@ -520,6 +542,8 @@ function fillCellBeside(
     // (Not a sliver face detection refuses. A curved edge's cell has the
     // area its curve encloses, which the corners do not show.)
     if (loop.every((h) => h.curve.type === 'line') && loopIsDegenerate(mesh, loopFrom(loop, free))) return null;
+    // (Nor the last side of a pocket that a face on the pocket's edge runs out of there.)
+    if (closesPiercedPocket(mesh, loop, frame, ctx.planeTol)) return null;
     // (Not a loop through a solid's middle, which no face of it is.)
     if (cellCutsThroughSolid(mesh, frame, rec.cell, corners, ctx.planeTol)) return null;
     // (A free loop inside a face is a hole of it, and its pane winds with
