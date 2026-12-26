@@ -5,7 +5,8 @@
  * region's outline reaches.
  */
 import type { Box3, SurfaceEval, SurfNode } from './CurveSurfaceSolve';
-import { type Loop2, type Region, regionContains } from './FaceTrimRegion';
+import { isKeptPiece, keepPieceTransitions, type Loop2, type Region, regionContains } from './FaceTrimRegion';
+import { memo } from './paramMemo';
 
 /**
  * The box of every node of `surf`'s subdivision.
@@ -44,6 +45,27 @@ function pieceRects(loop: Loop2): Rect[] | null {
     return out;
 }
 
+/**
+ * `region` with each piece read by evaluation (a hole's edge lying where
+ * two patches cross, projected onto the surface at every read) keeping its
+ * points and its crossings by row: the same answers, each point solved
+ * once. A cached face model keeps them on its own region, but its bounds
+ * are read off the region it was built with, and one hole of such edges
+ * was solved again for every node boxed (ABC 00069286: over 6 minutes).
+ */
+function keepingPieces(region: Region): Region {
+    const loop = (l: Loop2): Loop2 => l.kind !== 'path' ? l : {
+        kind: 'path',
+        pieces: l.pieces.map((p) => {
+            if (p.kind !== 'fn' || isKeptPiece(p)) return p;
+            const kept = { ...p, at: memo(p.at) };
+            keepPieceTransitions(kept);
+            return kept;
+        }),
+    };
+    return { ...region, holes: region.holes.map(loop) };
+}
+
 const meets = (r: Rect, s: Rect): boolean => r.x0 <= s.x1 && s.x0 <= r.x1 && r.y0 <= s.y1 && s.y0 <= r.y1;
 
 /**
@@ -58,12 +80,12 @@ const meets = (r: Rect, s: Rect): boolean => r.x0 <= s.x1 && s.x0 <= r.x1 && r.y
 function regionNodeBoxes(surf: SurfaceEval, region: Region): Box3[] | null {
     const rects = region.outer ? pieceRects(region.outer) : null;
     if (!rects) return null;
-    const out: Box3[] = [];
+    const out: Box3[] = [], kept = keepingPieces(region);
     const visit = (nd: SurfNode, depth: number, near: Rect[]): void => {
         const r = { x0: nd.u0, x1: nd.u1, y0: nd.v0, y1: nd.v1 };
         const met = near.filter((p) => meets(p, r));
         if (met.length === 0) {
-            if (regionContains(region, (nd.u0 + nd.u1) / 2, (nd.v0 + nd.v1) / 2)) out.push(nd.box);
+            if (regionContains(kept, (nd.u0 + nd.u1) / 2, (nd.v0 + nd.v1) / 2)) out.push(nd.box);
             return;
         }
         if (depth >= REGION_BOX_DEPTH) { out.push(nd.box); return; }
