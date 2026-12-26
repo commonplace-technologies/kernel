@@ -33,6 +33,7 @@ import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessell
 import { normalAt } from './RuledSurface';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
 import type { ArcCurve } from './EdgeCurve';
+import type { PlaneMoveLimit } from './PlaneResolveLimits';
 
 /**
  * How the wall's planner reads the twisted faces it re-fits: a mean
@@ -474,4 +475,38 @@ export class FlushTwists {
         });
         return stated ? { endGap: worst } : {};
     }
+}
+
+/**
+ * `min` and `max` narrowed to where an edge of a re-fitted face's copy
+ * turns square to the edge it copies: its chord `Δo + t·Δw` (`Δo` the
+ * edge's, `Δw` its ends' rates apart) is square to `Δo` at
+ * `t = −|Δo|² / (Δo·Δw)`. A re-fitted copy's corners move at rates that
+ * differ in direction, so an edge can turn over without shrinking to
+ * nothing, which the edge limits read, and past that the copy is inside
+ * out (fuzz hunt a039bd23a4).
+ * @internal
+ */
+export function withRefitTurnLimits(
+    mesh: HalfEdgeMesh,
+    faces: readonly Face[],
+    rateOf: (v: Vertex) => Vector3 | undefined,
+    limits: { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null },
+): { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null } {
+    let { min, max } = limits;
+    for (const face of faces) {
+        for (const he of mesh.getFaceHalfEdges(face, 'outer')) {
+            const a = he.twin!.vertex, b = he.vertex;
+            const ra = rateOf(a), rb = rateOf(b);
+            if (!ra || !rb) continue;
+            const dO = b.position.clone().sub(a.position);
+            const along = dO.dot(rb.clone().sub(ra));
+            if (along === 0) continue;
+            const t = -dO.lengthSq() / along;
+            const limit: PlaneMoveLimit = { t, reason: 'face-inverts', faceIds: [face.id], vertexIds: [a.id, b.id] };
+            if (t > 0 && (!max || t < max.t)) max = limit;
+            if (t < 0 && (!min || t > min.t)) min = limit;
+        }
+    }
+    return { min, max };
 }

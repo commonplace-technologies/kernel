@@ -217,8 +217,7 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     if (mesh.vertices.get(v.id) !== v) return;
     const out = outgoingAt(mesh, v);
     if (out.length === 0) { v.halfEdge = null; return; }
-    const outSet = new Set(out);
-    const bound = mesh.loopWalkBound();
+    const outSet = new Set(out), bound = mesh.loopWalkBound();
     const anchor0 = v.halfEdge && outSet.has(v.halfEdge) ? v.halfEdge : null;
     if (!anchor0) v.halfEdge = out.find((h) => !isDetachedWireOf(h)) ?? out[0];
     let fans: HalfEdge[][];
@@ -232,8 +231,7 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     const reached = new Set<HalfEdge>();
     for (const f of fans) for (const h of f) reached.add(h);
     // Group: within a reached fan, and across a face's loop at `v`.
-    const uf = new UnionFind<HalfEdge>();
-    for (const h of out) uf.find(h);
+    const uf = new UnionFind<HalfEdge>(); for (const h of out) uf.find(h);
     for (const f of fans) for (let i = 1; i < f.length; i++) uf.union(f[0], f[i]);
     for (const h of out) {
         const x = h.twin;
@@ -252,12 +250,14 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     const anchorGroup = all.find((g) => g.includes(v.halfEdge!)) ?? all[0];
     const homes = all.filter((g) => isReached(g) || g === anchorGroup);
     const changed = new Set<HalfEdge[]>();
-    // Groups with faces nothing at `v` reaches: a vertex of their own.
-    for (const g of all) {
-        if (homes.includes(g) || !hasFace(g)) continue;
-        const w = mesh.addVertex(v.position.clone());
+    // Groups with faces nothing at `v` reaches: a vertex of their own, one for the groups an edge's stored uses join (each use runs between its ends; fuzz hunt 2f572970a6).
+    const away = all.filter((g) => !homes.includes(g) && hasFace(g)), joined = new UnionFind<HalfEdge[]>(), groupOf = new Map<HalfEdge, HalfEdge[]>(), vertexOf = new Map<HalfEdge[], Vertex>();
+    for (const g of away) for (const h of g) groupOf.set(h, g);
+    for (const g of away) for (const h of g) if (edgeStoresRadialRing(h)) for (const m of collectRadialRing(h, bound, 'reconcileFans')) { const o = groupOf.get(m) ?? groupOf.get(m.twin!); if (o) joined.union(g, o); }
+    for (const g of away) {
+        const w = vertexOf.get(joined.find(g)) ?? mesh.addVertex(v.position.clone());
+        if (!vertexOf.has(joined.find(g))) { vertexOf.set(joined.find(g), w); w.halfEdge = g.find((h) => !isDetachedWireOf(h)) ?? g[0]; }
         for (const h of g) h.twin!.vertex = w;
-        w.halfEdge = g.find((h) => !isDetachedWireOf(h)) ?? g[0];
         resortFan(mesh, w, g);
     }
     // Wires alone: into the group whose sector they leave through.
