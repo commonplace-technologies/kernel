@@ -489,7 +489,7 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
     const curvedCorners = new Set(pathOf.keys());
     const straight = planeMoveLimitsWithSplits(mesh, selected, (v) => rateOf.get(v), splits, normalOf, curvedCorners);
     const curvedLimits = withRingLimits(mesh, withArcLimits(withPathLimits(straight, pathOf), arcs), selected, arcs);
-    let { min, max } = twist ? withRefitTurnLimits(mesh, twist.faces, (v) => rateOf.get(v), curvedLimits) : curvedLimits;
+    let { min, max } = twist ? withRefitTurnLimits(mesh, twist, (v) => rateOf.get(v), curvedLimits) : curvedLimits;
     // Faces that face each other with no short edge between them (a
     // pocket's floor over the solid's bottom) meet without any edge of
     // the copy collapsing: the gap between them is its own limit.
