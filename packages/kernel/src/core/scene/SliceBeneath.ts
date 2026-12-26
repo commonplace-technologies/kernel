@@ -1,0 +1,132 @@
+/**
+ * The push of a flat face into its part past where a face beside it runs
+ * out, where the part only curves or leans away beneath it: the face goes on
+ * as one flat cut across the part (a side flat of a disc, past the short
+ * facet beside it and on to a slot's wall). What the push removes is then
+ * the piece of the part above that cut that the face stands on, taken whole.
+ *
+ * It is that piece only where nothing else in it comes to a top of its own: a
+ * ledge or the crown of a round wall lower down holds its own surface, and a
+ * post standing in a slot is not swept, but the cut would take them too. Nor
+ * where the piece goes on above the face, as a wall beside it does.
+ * @internal
+ */
+import type { EdgeCurve } from '../half-edge/EdgeCurve';
+import { HalfEdgeMesh, type Face, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
+import { findSolidShells, solidShellsKeepingIds } from '../half-edge/DisjointShells';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { densifiedLoop } from '../half-edge/FaceRegionLoop';
+import * as libm from '../math/fdlibm';
+import { Vector3 } from '../math/linear';
+import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
+import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
+
+/** The corners of a face's loops, those of its curved edges filled in. */
+const pointsOf = (mesh: HalfEdgeMesh, face: Face): Vector3[] =>
+    [face.outerLoop, ...face.innerLoops].flatMap((loop, i) => (loop ? densifiedLoop(mesh, mesh.getFaceHalfEdges(face, i === 0 ? 'outer' : i - 1)) : []));
+
+/** The two circles a round wall runs between, whole or trimmed; `null` for any other curved face. */
+function railCircles(face: Face): readonly EdgeCurve[] | null {
+    if (face.surface.kind === 'ruled') return [face.surface.railA.curve, face.surface.railB.curve];
+    if (face.surface.kind !== 'trimmed-rail') return null;
+    const { railA, railB } = face.surface.rails;
+    return railA.type === 'arc' && railB.type === 'arc' ? [railA, railB] : null;
+}
+
+/**
+ * Whether the curved `face` turns to face `n` nowhere. Read of a cylinder or
+ * a cone only, whose normal is the same all along a ruling, so its outline
+ * shows every one: over its crown the normal swings through `n`.
+ */
+function staysOffCrown(mesh: HalfEdgeMesh, face: Face, n: Vector3): boolean {
+    const [a, b] = railCircles(face) ?? [];
+    if (a?.type !== 'arc' || b?.type !== 'arc') return false;
+    const between = b.center.clone().sub(a.center), axis = a.normal;
+    if (new Vector3().crossVectors(axis, b.normal).length() > ANGULAR_RESOLUTION) return false;
+    if (new Vector3().crossVectors(axis, between).length() > APPROXIMATION_REL * Math.max(a.radius, b.radius, between.length())) return false;
+    const normals = pointsOf(mesh, face).map((p) => curvedFaceNormalAt(mesh, face, p));
+    return normals.every((m, i) => {
+        const next = normals[(i + 1) % normals.length];
+        if (!m || !next || m.dot(n) <= 0 || next.dot(n) <= 0) return !!m && !!next;
+        return m.angleTo(n) + n.angleTo(next) - m.angleTo(next) > ANGULAR_RESOLUTION;
+    });
+}
+
+/** The angle from `a` round to `b`, both square to the unit `about`, counterclockwise: 0 to a full turn. */
+function turnFrom(a: Vector3, b: Vector3, about: Vector3): number {
+    const angle = libm.atan2(new Vector3().crossVectors(a, b).dot(about), a.dot(b));
+    return angle < 0 ? angle + 2 * Math.PI : angle;
+}
+
+/**
+ * Whether every corner of `mesh` has a way up it to one of the pushed
+ * face's (`height` 0, up along `n`): along an edge, or across a face that
+ * goes on above the corner (over the head of a window). One with none is the
+ * top of something that stands on its own (a post in a slot), which the face
+ * does not sweep.
+ */
+function allRiseToFace(mesh: HalfEdgeMesh, n: Vector3, height: (p: Vector3) => number, near: number): boolean {
+    const level = new Map<Vertex, Vertex[]>(), rises = new Set<Vertex>();
+    for (const face of mesh.faces.values()) {
+        const flat = flatFaceNormal(mesh, face)?.normalize();
+        for (const loop of [face.outerLoop, ...face.innerLoops].map((_, i) => mesh.getFaceHalfEdges(face, i === 0 ? 'outer' : i - 1))) {
+            loop.forEach((he, i) => {
+                const before = loop[(i + loop.length - 1) % loop.length], from = before.vertex, at = height(from.position);
+                const [out, back] = [densifiedLoop(mesh, [he])[0], densifiedLoop(mesh, [before]).at(-2) ?? before.twin?.vertex.position];
+                if (at > -near || height(out) > at + near) { rises.add(from); return; }
+                if (Math.abs(height(he.vertex.position) - at) <= near) level.set(from, [...level.get(from) ?? [], he.vertex]);
+                const front = flat ?? curvedFaceNormalAt(mesh, face, from.position);
+                if (!front || !back) return;
+                const up = n.clone().addScaledVector(front, -n.dot(front)), inFace = (p: Vector3): Vector3 => p.clone().sub(from.position).projectOnPlane(front);
+                if (up.length() > ANGULAR_RESOLUTION && turnFrom(inFace(out), up, front) < turnFrom(inFace(out), inFace(back), front)) rises.add(from);
+            });
+        }
+    }
+    for (let more = true; more;) {
+        more = false;
+        for (const [v, beside] of level) if (!rises.has(v) && beside.some((w) => rises.has(w))) { rises.add(v); more = true; }
+    }
+    return [...mesh.vertices.values()].every((v) => rises.has(v));
+}
+
+/**
+ * The push of the flat `face` into its part by `distance` (negative), as one
+ * cut across the part that takes the piece the face stands on; whether it was
+ * made. `false`, the mesh untouched, where that is not the push of the face
+ * (see the file's own note) or is not cut exactly.
+ * @internal
+ */
+export function sliceBeneath(mesh: HalfEdgeMesh, face: Face, distance: number): boolean {
+    const drill = distance < 0 && !RAIL_SWEEP_HELD ? railSweepOrNull() : null;
+    if (!drill) return false;
+    const n = flatFaceNormal(mesh, face)?.normalize(), rim = mesh.getFaceVertices(face, 'outer').map((v) => v.position);
+    if (!n || rim.length === 0) return false;
+    const at = rim[0], height = (p: Vector3): number => p.clone().sub(at).dot(n);
+    let size = 0;
+    for (const v of mesh.vertices.values()) size = Math.max(size, v.position.distanceTo(at));
+    const near = APPROXIMATION_REL * size;
+    const u = new Vector3(Math.abs(n.x) < Math.SQRT1_2 ? 1 : 0, Math.abs(n.x) < Math.SQRT1_2 ? 0 : 1, 0).cross(n).normalize().multiplyScalar(4 * size);
+    const v = new Vector3().crossVectors(n, u);
+    const middle = at.clone().addScaledVector(n, distance), beneath = new HalfEdgeMesh();
+    addPolygonPrismShell(beneath, [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => middle.clone().addScaledVector(u, a).addScaledVector(v, b)), 4 * size);
+    const above = mesh.clone();
+    if (drill.carveCutterExactly(above, beneath) !== null) return false;
+    const level = (m: HalfEdgeMesh, f: Face): boolean => {
+        const normal = flatFaceNormal(m, f)?.normalize();
+        return !!normal && normal.dot(n) > 0 && new Vector3().crossVectors(normal, n).length() <= ANGULAR_RESOLUTION;
+    };
+    const isPushed = (m: HalfEdgeMesh, f: Face): boolean => {
+        const own = m.getFaceVertices(f, 'outer');
+        return own.length === rim.length && f.innerLoops.length === face.innerLoops.length && own.every((w) => rim.some((p) => p.distanceTo(w.position) <= near));
+    };
+    for (const piece of solidShellsKeepingIds(above, findSolidShells(above).solids)) {
+        const faces = [...piece.faces.values()], facing = faces.filter((f) => level(piece, f));
+        if (!facing.some((f) => isPushed(piece, f))) continue;
+        if (facing.length !== 1 || !faces.every((f) => flatFaceNormal(piece, f) || staysOffCrown(piece, f, n))) return false;
+        if (faces.some((f) => pointsOf(piece, f).some((p) => height(p) > near)) || !allRiseToFace(piece, n, height, near)) return false;
+        return drill.carveCutterExactly(mesh, piece) === null;
+    }
+    return false;
+}

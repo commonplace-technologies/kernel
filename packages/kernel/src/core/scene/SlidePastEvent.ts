@@ -27,6 +27,7 @@ import { edgesStandSquare, facesAlike, facesStandSquare } from './OffsetFaceWall
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
 import { growWithHoles } from './HoledGrowth';
 import { roundPartSolid } from './RoundPart';
+import { sliceBeneath } from './SliceBeneath';
 import { type OffsetNoticeEnv, type OffsetSaid, refuse, refuseSaid } from './OffsetStepEnv';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
@@ -47,7 +48,16 @@ export function slidePastEvent(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePl
         return 'refused';
     }
     const frustum = line ?? slideFrustum(mesh, face, plan, distance);
-    return frustum && { frustum, refuse: () => refuseSaid(env, 'too-far', said) };
+    if (!frustum) return null;
+    const event: PastEvent = {
+        frustum,
+        refuse: () => {
+            const still = mesh.faces.get(face.id); // a declined carve may have read the mesh back
+            if (still && sliceBeneath(mesh, still, distance)) event.sliced = true;
+            else refuseSaid(env, 'too-far', said);
+        },
+    };
+    return event;
 }
 
 const onClosedSolid = (mesh: HalfEdgeMesh, faceId: string): boolean => findSolidShells(mesh).solids.some((s) => s.has(faceId));
