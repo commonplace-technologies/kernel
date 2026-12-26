@@ -807,15 +807,14 @@ export function splitLoopRim<T>(
             // each row: at the `u` where that row meets the plane.
             const rowHits = new Set<UvPoint>();
             const dense = frame.vGrid ? splitAtCells(onCurve, frame, rowHits) : onCurve;
-            const samples: T[] = [s[0]];
+            const us: number[] = [];
             for (let i = 1; i + 1 < dense.length; i++) {
                 const p = dense[i];
-                const u = rowHits.has(p) ? rowMeetsPlane(frame, p, plane, dense[i - 1][0], dense[i + 1][0]) : p[0];
-                samples.push(mintAt(u, p[1]));
+                us.push(rowHits.has(p) ? rowMeetsPlane(frame, p, plane, dense[i - 1][0], dense[i + 1][0]) ?? NaN : p[0]);
             }
-            samples.push(s[n - 1]);
-            out.set(he, samples);
-            return;
+            // A row that does not meet the plane between its neighbors: the curve leaves the chord there (it runs
+            // along a ruling lying in the plane, bucket d51db0e2ea), so its own samples are split instead.
+            if (us.every(Number.isFinite)) return void out.set(he, [s[0], ...us.map((u, i) => mintAt(u, dense[i + 1][1])), s[n - 1]]);
         }
         const rowHits = new Set<UvPoint>();
         const dense = splitAtCells(edgeUV, frame, rowHits);
@@ -826,7 +825,7 @@ export function splitLoopRim<T>(
             const p = dense[i];
             if (k < n && p === edgeUV[k]) samples.push(s[k++]);
             else if (plane && rowHits.has(p)) {
-                samples.push(mintAt(rowMeetsPlane(frame, p, plane, dense[i - 1][0], dense[i + 1][0]), p[1]));
+                samples.push(mintAt(rowMeetsPlane(frame, p, plane, dense[i - 1][0], dense[i + 1][0]) ?? p[0], p[1]));
             } else samples.push(mintAt(p[0], plane ? rulingMeetsPlane(frame, p, plane) : rowHits.has(p) ? p[1] : rulingMeetsLine(frame, p, he)));
         }
         out.set(he, samples);
@@ -890,20 +889,20 @@ function rulingMeetsPlane(frame: RailFrame, p: UvPoint, plane: { c: Vector3; n: 
 /**
  * `u` where the row through `p` (`v = p[1]`, a row of the frame) meets
  * `plane`, between `uLo` and `uHi` (the rim points either side of `p`);
- * `p`'s own `u` (its `(u, v)` chord's) when the row does not meet the
- * plane there. The row counterpart of {@link rulingMeetsPlane}: a plane
+ * `null` when the row does not meet the plane there (`p`'s own `u` when the
+ * neighbors share one). The row counterpart of {@link rulingMeetsPlane}: a plane
  * curve split at a row is split ON the curve.
  */
 function rowMeetsPlane(
     frame: RailFrame, p: UvPoint, plane: { c: Vector3; n: Vector3 }, uLo: number, uHi: number,
-): number {
+): number | null {
     const v = p[1];
     const g = (u: number) => plane.n.dot(new Vector3().subVectors(frame.at(u, v), plane.c));
     let a = Math.min(uLo, uHi);
     let b = Math.max(uLo, uHi);
     let ga = g(a);
     const gb = g(b);
-    if (!(ga * gb <= 0) || !(b > a)) return p[0];
+    if (!(ga * gb <= 0) || !(b > a)) return b > a ? null : p[0];
     // Bisection: the bracket is a column or less, and the row is a smooth
     // curve that crosses the plane once in it.
     for (let i = 0; i < 64 && b - a > 4 * FLOAT64_EPSILON; i++) {
