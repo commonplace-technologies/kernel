@@ -38,6 +38,7 @@ const MAX_OPEN_SIDES = 4_000;
  * @internal
  */
 export function closeSeams(soup: SeamSoup, tol: number): number {
+    const doubled = doubledTriangles(soup);
     let changed = 0;
     for (let round = 0; round < ROUNDS; round++) {
         const open = openSides(soup.tris);
@@ -48,7 +49,43 @@ export function closeSeams(soup: SeamSoup, tol: number): number {
         if (split === 0) break;
         changed += split;
     }
+    if (changed > 0) dropDoubled(soup, doubled);
     return changed;
+}
+
+/** A triangle's corners as a key, the same whichever way round it is wound. */
+const cornerKey = (tris: readonly number[], t: number): string => [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]].sort((x, y) => x - y).join(',');
+
+/** The corner keys of the triangles stated twice, once each way round, each with whether one face states it both times. */
+function doubledTriangles(soup: SeamSoup): Map<string, boolean> {
+    const tris = soup.tris;
+    const wound = new Map<string, { ways: Set<boolean>; faces: Set<number> }>();
+    for (let t = 0; t < tris.length / 3; t++) {
+        const key = cornerKey(tris, t);
+        const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
+        // Which way round, read off the corners in order from the smallest.
+        const m = Math.min(a, b, c);
+        const next = m === a ? b : m === b ? c : a, prev = m === a ? c : m === b ? a : b;
+        const w = wound.get(key) ?? wound.set(key, { ways: new Set(), faces: new Set() }).get(key)!;
+        w.ways.add(next < prev);
+        w.faces.add(soup.triFace[t]);
+    }
+    return new Map([...wound].filter(([, w]) => w.ways.size === 2).map(([k, w]) => [k, w.faces.size === 1]));
+}
+
+/**
+ * Drop each triangle stated twice, once each way round, both times, where closing the seams made it so
+ * or one face states it so. An outline that runs out along a line and back over itself (a spike:
+ * `0,0 → 3,0 → 2,0 → …`) is triangulated with a sliver over another triangle, or with one triangle
+ * both ways round; its seam closed, either is one triangle doubled back on itself, which encloses
+ * nothing and bounds nothing. A triangle two faces of the source state so (a sheet written on both
+ * sides) is kept: the build reads it once.
+ */
+function dropDoubled(soup: SeamSoup, before: ReadonlyMap<string, boolean>): void {
+    const drop = new Set([...doubledTriangles(soup)].filter(([k, oneFace]) => oneFace || !before.has(k)).map(([k]) => k));
+    if (drop.size === 0) return;
+    for (let t = 0; t < soup.tris.length / 3; t++) if (drop.has(cornerKey(soup.tris, t))) soup.tris[t * 3 + 1] = soup.tris[t * 3];
+    dropEmpty(soup);
 }
 
 /** Each open side as [triangle, a, b]: a triangle's side from `a` to `b` that no triangle runs back along. */
