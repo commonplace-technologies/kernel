@@ -12,7 +12,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edg
 import { giveHalfEdgeIds } from '../half-edge/FaceIdKeep';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { validateMesh } from '../half-edge/MeshValidator';
-import { cutterSpanInAir, densifiedOuterBoundary, isRefittableRailWall } from '../half-edge/OffsetPlan';
+import { cutterDepthInAir, cutterSpanInAir, densifiedOuterBoundary, isRefittableRailWall } from '../half-edge/OffsetPlan';
 import { composePolyhedralSyncIfReady, liveComposerReady } from '../half-edge/LiveComposer';
 import { closedShellsBeside, onOpenSheet } from '../half-edge/ShellParts';
 import { findSolidShells } from '../half-edge/DisjointShells';
@@ -136,19 +136,19 @@ export function carvePocketIntoSolid(
     // R1 (`ExactCarve.ts`): curved faces kept; a curved outline on a flat solid carved flush, else composed; rail-wall windows re-fit (E2).
     const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
     const flatOutline = flat && !exactFlat && distance < 0 && nn.lengthSq() > 0 && hasCurvedOutline(host, face)
-        ? carveFlatFaceExactly(host, face, -cutterSpanInAir(host, face, nn, distance).depth, shear.lengthSq() > 0, carver, said)
+        ? carveFlatFaceExactly(host, face, -cutterDepthInAir(host, face, nn, distance), shear.lengthSq() > 0, carver, said)
         : 'unused';
     if (flatOutline !== 'unused') return flatOutline;
     // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps, or the slide's refusal.
     if (past && !(flat && shear.lengthSq() === 0 && islands.length === 0 && distance < 0)) { past.refuse(); return false; }
-    if (past && exactFlat) return carveFrustumExactly(host, past, -cutterSpanInAir(host, face, nn, distance).depth, carver);
+    if (past && exactFlat) return carveFrustumExactly(host, past, -cutterDepthInAir(host, face, nn, distance), carver);
     let outline = corners;
     let beforeHeal: ReturnType<HalfEdgeMesh['toJSON']> | null = null;
     let rim: readonly RimHalf[] = []; // the healed face's edges, whose ids the cut's rim takes back
     if (distance < 0 && nn.lengthSq() > 0) {
-        const inAir = cutterSpanInAir(host, face, nn, distance);
-        span.depth = inAir.depth;
         const window = !exactFlat && liveComposerReady() ? detectSubRegionDispatch(host, face) : null;
+        const inAir = window ? cutterSpanInAir(host, face, nn, distance) : { lift: 0, depth: cutterDepthInAir(host, face, nn, distance) };
+        span.depth = inAir.depth;
         if (window) {
             const snapshot = host.toJSON();
             const rimBefore = rimHalves(host, face);
