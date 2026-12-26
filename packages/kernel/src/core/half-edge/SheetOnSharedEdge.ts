@@ -247,6 +247,27 @@ function dropAxisOf(n: Vector3): 0 | 1 | 2 {
     return ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
 }
 
+/** Move each loose line from a copied corner (of `corners`, the loop's) that lies inside the loop `poly` onto that corner's copy. */
+function carryLooseLinesInside(
+    mesh: HalfEdgeMesh, corners: readonly Vertex[], poly: readonly Vector3[], n: Vector3, band: number,
+    copies: ReadonlyMap<Vertex, Vertex>, stranded: Set<Vertex>,
+): void {
+    const plane = { p: poly[0], n };
+    for (const o of new Set(corners)) {
+        const c = copies.get(o);
+        if (!c || c === o || mesh.vertices.get(o.id) !== o) continue;
+        const inside = collectVertexFans(o, mesh.loopWalkBound(), 'SheetOnSharedEdge').flat().filter((w) => isDetachedWire(w)
+            && inPlane(plane, w.vertex.position, band) && insideLoop(poly, n, wireMidpoint(mesh, w)));
+        for (const w of inside) { moveWireOrigin(mesh, w, c); stranded.add(o); }
+    }
+}
+
+/** The point halfway along a wire: on its curve, for an arc (whose chord can lie inside a loop the arc runs outside). */
+function wireMidpoint(mesh: HalfEdgeMesh, w: HalfEdge): Vector3 {
+    const along = densifiedLoop(mesh, [w]).slice(0, -1);
+    return along.length ? along[Math.floor(along.length / 2)] : w.twin!.vertex.position.clone().lerp(w.vertex.position, 0.5);
+}
+
 function insideLoop(poly: readonly Vector3[], n: Vector3, q: Vector3): boolean {
     const d = dropAxisOf(n);
     const a = d === 0 ? q.y : d === 1 ? q.z : q.x;
@@ -687,6 +708,12 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
         if (copies.has(o)) { moveWireOrigin(mesh, h, copies.get(o)!); stranded.add(o); }
         if (copies.has(d)) { moveWireOrigin(mesh, h.twin!, copies.get(d)!); stranded.add(d); }
     }
+    // A loose line lying in the loop, from a corner given a copy (another
+    // sheet's corner the loop runs through), goes with the copy: the face
+    // holds it in its region, as it holds a line drawn into it. Left at the
+    // corner, the face would lie over the line, and a line or arc drawn on
+    // it later would lay faces over the face (fuzz hunt bucket 8c3d4ee269).
+    carryLooseLinesInside(mesh, verts, loopPolygon(loop), normal, band, copies, stranded);
     const face = faceOnWireHalfEdges(mesh, loop.map((h) => again.get(h) ?? h), 'closeSheetOnSharedEdges');
     orientSheet(mesh, face, shared, band);
     // (Along edges with one face, it faces the way that takes the most free
