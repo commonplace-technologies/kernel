@@ -20,6 +20,8 @@ import { DegenerateFaceNormal } from '../../../../../packages/kernel/src/core/ha
 import * as fc from 'fast-check';
 import { TOLERANCES } from '../../../../../packages/kernel/src/core/math/KernelTolerances';
 import { railPairScale } from '../../../../../packages/kernel/src/core/math/RailPairScale';
+import { scaleFor } from '../../../../../packages/kernel/src/core/math/ScaleRelativeTolerance';
+import { ZERO_AREA_REL } from '../../../../../packages/kernel/src/core/half-edge/DegeneracyRules';
 import { Vector3 } from '../../../../../packages/kernel/src/core/math/linear';
 import type { FuzzOp } from '../FuzzOp';
 import { filletCorner } from '../../../../../packages/kernel/src/core/half-edge/FilletCorner';
@@ -90,6 +92,13 @@ export const extrudeFaceOp: FuzzOp<{ faceIdx: number; distance: number }> = {
         // move, not a result, the same posture as the floor above.
         if (face.surface.kind === 'trimmed-rail'
             && Math.abs(distance) <= TOLERANCES.railSurfaceIncidenceRel * railPairScale(face.surface.rails)) return;
+        // The same posture for any face: a wall along an edge of length L
+        // moved by d has a Newell vector 2·L·|d| long, zero area once that is
+        // within `ZERO_AREA_REL` of its extent squared (validator rule 34).
+        // A distance that leaves even the face's widest wall so thin is a
+        // drag seed, not a result (fuzz hunt bucket 9288e9a557: a triangle
+        // 141 long moved 1e-12).
+        if (Math.abs(distance) <= ZERO_AREA_REL * scaleFor(mesh.getFaceVertices(face, 'outer').map((v) => v.position))) return;
         const counts = () => `${mesh.vertices.size}/${mesh.halfEdges.size}/${mesh.faces.size}`;
         const before = counts();
         const snapshot = mesh.toJSON();
