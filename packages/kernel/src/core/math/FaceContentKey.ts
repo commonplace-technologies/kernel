@@ -196,6 +196,64 @@ function fmix(h: number): number {
     return (h ^ (h >>> 16)) >>> 0;
 }
 
+/** An array at least this long is folded in by a digest of its own ({@link DigestWriter}): shorter, the look-up costs what the values do. */
+const LONG_ARRAY = 16;
+
+/**
+ * A key folded into 64 bits of state as it is written, none of it kept.
+ *
+ * A long array (a patch's control points, its knots) folds in as its own
+ * digest, taken once per write however often the key comes to it. The
+ * edges round a face share the arrays of the surfaces they carry
+ * (`GridSurfaceTwins.ts`), and written out at every mention, the outline
+ * of a thread's flank was 20 million values for 5 surfaces, 0.3 s each
+ * time its rings were asked for (ABC 00068663). An array holds still
+ * while one key is written. Shared or copied, equal arrays fold in alike.
+ * @internal
+ */
+export abstract class DigestWriter extends KeyWriter {
+    protected a = 0x811c9dc5;
+    protected b = 0x3c6ef372;
+    private readonly arrays = new Map<readonly unknown[], { a: number; b: number; count: number }>();
+
+    /** Start a new digest (one writer serves a whole pass: no allocation per entity). */
+    begin(): this {
+        this.ok = true;
+        this.count = 0;
+        this.hostDepth = 0;
+        this.seen.clear();
+        this.arrays.clear();
+        this.a = 0x811c9dc5;
+        this.b = 0x3c6ef372;
+        return this;
+    }
+
+    protected mix(x: number): void {
+        this.a = Math.imul(this.a ^ x, 0x01000193);
+        this.b = Math.imul((this.b + x) ^ (this.b >>> 15), 0x2c1b3c6d);
+    }
+
+    override value(x: unknown, depth = 0): void {
+        if (!Array.isArray(x) || x.length < LONG_ARRAY) { super.value(x, depth); return; }
+        if (!this.ok) return;
+        let own = this.arrays.get(x);
+        if (own) this.count += own.count;
+        else {
+            const { a, b, count } = this;
+            this.a = 0x811c9dc5;
+            this.b = 0x3c6ef372;
+            super.value(x, depth);
+            own = { a: this.a, b: this.b, count: this.count - count };
+            this.arrays.set(x, own);
+            this.a = a;
+            this.b = b;
+        }
+        this.mix(0x0c);
+        this.mix(own.a);
+        this.mix(own.b);
+    }
+}
+
 /**
  * The same list a face's key is, folded into a number as it is written
  * instead of kept: what a reader that keeps one entry per face of a
@@ -207,26 +265,7 @@ function fmix(h: number): number {
  * comparison; a reader that must never be wrong (the pick) keeps the list.
  * @internal
  */
-export class ContentDigest extends KeyWriter {
-    private a = 0x811c9dc5;
-    private b = 0x3c6ef372;
-
-    /** Start a new digest (one writer serves a whole pass: no allocation per entity). */
-    begin(): this {
-        this.ok = true;
-        this.count = 0;
-        this.hostDepth = 0;
-        this.seen.clear();
-        this.a = 0x811c9dc5;
-        this.b = 0x3c6ef372;
-        return this;
-    }
-
-    private mix(x: number): void {
-        this.a = Math.imul(this.a ^ x, 0x01000193);
-        this.b = Math.imul((this.b + x) ^ (this.b >>> 15), 0x2c1b3c6d);
-    }
-
+export class ContentDigest extends DigestWriter {
     protected override take(x: unknown): void {
         switch (typeof x) {
             case 'number':

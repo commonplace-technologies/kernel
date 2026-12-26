@@ -9,7 +9,7 @@
 import type { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceFaceCurve } from '../math/FaceIntersection';
-import { loopCurves, onImprintEdgeInterior, type ImprintCurve } from './Imprint';
+import { loopCurve, onImprintEdgeInterior, type ImprintCurve } from './Imprint';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
 import { projectToSurface } from '../math/CurveSurfaceSolve';
@@ -43,7 +43,7 @@ export const CONTACT_RUN_SAMPLES = 64;
 export type SolidImprintFace = { mesh: HalfEdgeMesh; face: Face };
 
 /**
- * A face's loops' half-edges, outer first, in the order `loopCurves` reads them.
+ * A face's loops' half-edges, outer first, in the order `loopCurves` (`Imprint.ts`) reads them.
  * @internal
  */
 export function loopEdges(side: SolidImprintFace): HalfEdge[] {
@@ -139,14 +139,12 @@ export function tangentContactAlongEdges(
     if (onA && onB) return [];
     const [from, onto, edges] = onA ? [A, B, onA] : onB ? [B, A, onB] : [null, null, null];
     if (!from || !onto || !edges) return null;
-    // Each edge as its own curve, a copy (`loopCurves`, in `loopEdges` order).
     const loop = loopEdges(from);
-    const curves = loopCurves(from.mesh, from.face);
-    if (!curves) return null;
+    if (loop.some((h) => h.curve.type === 'surface-trim')) return null;
     const out: Array<{ curve: ImprintCurve; onto: SolidImprintFace }> = [];
     for (const k of edges) {
         if (!edgeOnSurfaceOf(from.mesh, loop[k], onto, faces, tol)) return null;
-        out.push({ curve: curves[k], onto });
+        out.push({ curve: loopCurve(from.mesh, loop[k]), onto });
     }
     return out;
 }
@@ -220,8 +218,9 @@ export function contactNearSurfaceEdges(
     if (carrierEdges(fc, A, tol, cache) || carrierEdges(fc, B, tol, cache)) return null;
     const [from, onto, edges] = onA ? [A, B, onA] : onB ? [B, A, onB] : [null, null, null];
     if (!from || !onto || !edges) return null;
-    const curves = loopCurves(from.mesh, from.face);
-    return curves ? edges.map((k) => ({ curve: curves[k], onto })) : null;
+    const loop = loopEdges(from);
+    if (loop.some((h) => h.curve.type === 'surface-trim')) return null;
+    return edges.map((k) => ({ curve: loopCurve(from.mesh, loop[k]), onto }));
 }
 
 /**
