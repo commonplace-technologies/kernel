@@ -1,7 +1,6 @@
 /**
- * The Push of one face, executed (split out of `OffsetCore.ts`): {@link executeOffsetPlan} runs the plan `planOffset` chose —
- * extrude, slide, slant, carve a pocket — and the face-move helpers the
- * tool's preview also reads.
+ * The Push of one face, executed (split out of `OffsetCore.ts`): {@link executeOffsetPlan} runs the plan `planOffset` chose
+ * (extrude, slide, slant, carve a pocket), and the face-move helpers the tool's preview also reads.
  */
 import { Vector3 } from '../math/linear';
 import { closeBottomFromNullFaceLoop, reverseFaceWindingByComponent } from '../half-edge/CuboidBuilder';
@@ -25,7 +24,7 @@ import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
-import { closedBandAxisLimit } from '../half-edge/ClosedBandPastReach';
+import { closedBandAxisLimit, closedBandLineLimit } from '../half-edge/ClosedBandPastReach';
 import { pushCylinderWallPastReach, seamedFace } from '../half-edge/ExactCarve';
 import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
 import { cylinderWallSweep } from '../half-edge/CylinderWallSweep';
@@ -819,8 +818,10 @@ export function executeOffsetPlan(
 /** Past its slide's reach a cylinder wall is cut or fused by its offset ring (`pushCylinderWallPastReach`), as a flat face is carved or grown; else `said`. */
 function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: OffsetSaid, env: OffsetNoticeEnv): 'done' | 'refused' {
     const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
-    const axis = pushed === 'unused' ? closedBandAxisLimit(mesh, face, distance) : null;
-    if (pushed === 'unused') refuseSaid(env, 'too-far', axis === null ? said : offsetSaid('offset/hole-past-axis', { limit: axis }, env.formatDistance), axis === null ? undefined : [axis]);
+    if (pushed === 'unused') {
+        const line = closedBandLineLimit(mesh, face, distance), limit = line ?? closedBandAxisLimit(mesh, face, distance);
+        refuseSaid(env, 'too-far', limit === null ? said : offsetSaid(line === null ? 'offset/hole-past-axis' : 'offset/past-line', { limit: Math.abs(limit) }, env.formatDistance), limit === null ? undefined : [limit]);
+    }
     return pushed === true ? 'done' : 'refused';
 }
 
@@ -868,8 +869,7 @@ function slideFace(
     } else if (limit) {
         const holed = pushHoledFacePast(mesh, face, plan, distance, env);
         if (holed !== null) return holed ? 'done' : 'refused';
-        // Walls square to a flat face: the slide is the prism the face sweeps, so past its first event the carve or the grown prism goes on with the same solid.
-        if (flatFaceNormal(mesh, face) && wallsStandSquare(mesh, face)) return 'carve-instead';
+        if (flatFaceNormal(mesh, face) && wallsStandSquare(mesh, face)) return 'carve-instead'; // the prism the slide sweeps goes on
         const said = moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t);
         // Beside a leaning wall: the frustum the slide sweeps on past the event is carved or grown (`OffsetPastEvent`).
         const event = past && flatFaceNormal(mesh, face) ? slidePastEvent(mesh, face, plan, distance, env, said) : null;
