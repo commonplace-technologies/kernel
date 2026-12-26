@@ -47,10 +47,11 @@ describe('two leaning slots that close on each other as the top is pushed out', 
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 
-    it.each([4.5, 5])('never passes one through the other: %f is refused, and leaves the block as it was', async (distance) => {
+    // Where they run through one another, z = 2 to 4, the overlap of their two bands is counted once: 2 in all.
+    it.each([4.5, 5])('runs one through the other: %f past both', async (distance) => {
         const mesh = await slotted();
-        const pushed = await push(mesh, distance);
-        expect(pushed.ok ? 'built' : pushed.error.code).toBe('too-far');
-        expect(computeSignedVolume(mesh)).toBeCloseTo(28 * DEPTH, 9);
+        expect((await push(mesh, distance)).ok).toBe(true);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(28 * (DEPTH + distance) + 2, 9);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 });
