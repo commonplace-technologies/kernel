@@ -14,7 +14,7 @@ import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { PlaneResolveRejection, planeMoveLimitAt, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
 import { findSolidShells } from '../half-edge/DisjointShells';
-import { hasCurvedFace, innerLoopShaft, standingLoops } from '../half-edge/ExactCarve';
+import { hasCurvedFace, hasCurvedOutline, innerLoopShaft, standingLoops } from '../half-edge/ExactCarve';
 import { fuseGrownPrism } from '../half-edge/GrownFaceOverlap';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
 import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
@@ -26,6 +26,7 @@ import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
 import { edgesStandSquare, facesAlike, facesStandSquare } from './OffsetFaceWalls';
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
 import { growWithHoles } from './HoledGrowth';
+import { roundPartSolid } from './RoundPart';
 import { type OffsetNoticeEnv, type OffsetSaid, refuse, refuseSaid } from './OffsetStepEnv';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
@@ -115,6 +116,10 @@ export function pushPartFollowing(mesh: HalfEdgeMesh, face: Face, distance: numb
     const goesOn = beside.map((f) => facesAlike(mesh, f, n));
     if (!goesOn.includes(true)) return null;
     if (beside.every((f, i) => goesOn[i] || facesStandSquare(mesh, [f], n))) return null;
+    if (hasCurvedOutline(mesh, face) || beside.some((f) => !flatFaceNormal(mesh, f))) {
+        const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull(), solid = drill && roundPartSolid(mesh, face, distance, drill);
+        if (solid && (distance < 0 ? drill.carveCutterExactly(mesh, solid) : drill.fuseSolidExactly(mesh, solid)) === null) return true;
+    }
     // Round a face drawn in the part, the part is cut straight too.
     const square = face.innerLoops.map((_, i) => mesh.getFaceHalfEdges(face, i).every((h) => !!h.twin?.face && (facesAlike(mesh, h.twin.face, n) || facesStandSquare(mesh, [h.twin.face], n))));
     return moveByFrustum(mesh, face, null, distance, env, { message: '', detail: '' }, square, () => {
