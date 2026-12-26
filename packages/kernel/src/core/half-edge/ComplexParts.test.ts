@@ -9,7 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
-import { partCountViolations } from './ComplexParts';
+import { partCountViolations } from './RadialEdgeOps';
 import { loadRadialRing } from './RadialRingCore';
 import { checkWhole, checkWrites, trackWrites } from './ScopedValidation';
 import { validateMesh } from './MeshValidator';

@@ -382,3 +382,30 @@ export function ccw(a: Vector3, b: Vector3, n: Vector3): number {
     const t = libm.atan2(y, x);
     return t < 0 ? t + 2 * Math.PI : t;
 }
+
+/**
+ * The joins of `RadialEdgeOps`' face-side walk at one edge with two or more faces:
+ * each region between two of `members` (in radial order) met one after the
+ * other touches one side of each.
+ * @internal
+ */
+export function joinSidesAt(mesh: HalfEdgeMesh, members: readonly HalfEdge[], join: (f: Face, front: boolean, g: Face, gFront: boolean) => void): void {
+    let sense: 1 | -1 | 0 = 1;
+    let signs: number[] = members.map(() => 1);
+    if (members.length === 2 && members[1] === members[0].twin) {
+        signs = [1, -1]; // one use: its halves run opposite ways
+    } else {
+        const frame = edgeFrame(mesh, members[0]);
+        if (frame) signs = members.map((m) => memberSign(mesh, m, members[0], frame));
+        if (members.length > 2) sense = radialSense(mesh, members);
+        if (sense === 0) sense = 1;
+    }
+    // Whether the side of member i facing increasing angle about
+    // members[0]'s direction is its front: when it runs that way.
+    const front = (i: number, dir: 1 | -1): boolean => (signs[i] === 1) === (dir === 1);
+    const k = members.length;
+    for (let i = 0; i < k; i++) {
+        const j = (i + 1) % k;
+        join(members[i].face!, front(i, sense), members[j].face!, front(j, sense === 1 ? -1 : 1));
+    }
+}
