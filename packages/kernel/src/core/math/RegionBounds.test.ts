@@ -56,6 +56,28 @@ describe('regionBounds', () => {
         expect(regionBounds(surf, fine)).toEqual(regionBounds(surf, coarse));
     });
 
+    it('reads each point of a hole given by evaluation once, however many boxes ask, for the same box', () => {
+        // As wide as long, so its boxes are split both ways and some lie inside the outline.
+        const net = Array.from({ length: 16 }, (_, k) => new Vector3(Math.floor(k / 4) / 3, (k % 4) / 3, k === 5 ? 0.5 : 0));
+        const square = patchSurface([{ controls: net, weights: net.map(() => 1), u0: 0, u1: 1, v0: 0, v1: 1 }]);
+        const quad: Array<readonly [number, number]> = [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]];
+        const reads = new Map<string, number>();
+        const evaluated: Region = {
+            ...strip(0, 1),
+            holes: [{ kind: 'path', pieces: quad.map((a, i) => {
+                const b = quad[(i + 1) % 4];
+                return { kind: 'fn' as const, a, b, at: (t: number) => {
+                    reads.set(`${i}:${t}`, (reads.get(`${i}:${t}`) ?? 0) + 1);
+                    return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] as const;
+                } };
+            }) }],
+        };
+        const segments: Region = { ...strip(0, 1), holes: [{ kind: 'path', pieces: quad.map((a, i) => ({ kind: 'seg' as const, a, b: quad[(i + 1) % 4] })) }] };
+        expect(regionBounds(square, evaluated)).toEqual(regionBounds(square, segments));
+        expect(reads.size).toBeGreaterThan(0);
+        expect(Math.max(...reads.values())).toBe(1);
+    });
+
     it('declines a region whose outline is given only as a function', () => {
         const fn: Region = { outer: { kind: 'path', pieces: [{ kind: 'fn', at: () => [0, 0], a: [0, 0], b: [0, 0] }] }, holes: [], domain: null, period: null };
         expect(regionBounds(surf, fn)).toBeNull();
