@@ -19,7 +19,7 @@ import { cellContains, interiorPoint, type ArrangementStructure, type CellDiff, 
 import { planeRing } from './DartCycle';
 import { type Pt } from './predicates';
 import { SKETCH_FRAME } from './CurveFrame';
-import { halfEdgesOfEdge } from '../half-edge/RadialRingCore';
+import { collectVertexFans, halfEdgesOfEdge } from '../half-edge/RadialRingCore';
 import { type PlaneFrame } from './PlanarClusters';
 import { PARAM_RESOLUTION } from '../math/tolerances/basis';
 import { FAN_DIRECTION_IN_PLANE, RING_DIRECTION_IN_PLANE_REL } from '../math/tolerances/other';
@@ -452,15 +452,15 @@ function planMixedRing(
         iRing = perm.order.map((k) => iRing[k]);
     };
 
-    // The other side, in the vertex's ring order.
-    let ring: HalfEdge[];
+    // The other side, in the order of the fan that holds the plane's members (ADR-110 D4: one of several on an edge with more uses).
+    const before = ctx.beforeStructure.cycles.flat().filter((d) => d.from === vid).length;
+    let ring: HalfEdge[] | undefined;
     try {
-        ring = collectVertexRing(w, 4 * ctx.arr.fragmentCount + 4096, 'arrangementFaceSync/mixed-ring');
+        ring = collectVertexFans(w, 4 * ctx.arr.fragmentCount + 4096, 'arrangementFaceSync/mixed-ring').find((fan) => fan.filter((h) => ctx.heToFrag.has(h.id)).length === before);
     } catch {
         return null;
     }
-    const before = ctx.beforeStructure.cycles.flat().filter((d) => d.from === vid).length;
-    if (ring.filter((h) => ctx.heToFrag.has(h.id)).length !== before) return null; // more than one fan
+    if (!ring) return null; // the plane's members in more than one fan
     const offPlane = ring.filter((h) => {
         const f = ctx.heToFrag.get(h.id);
         return f === undefined || hanging(f);
