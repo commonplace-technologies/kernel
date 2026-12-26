@@ -6,7 +6,21 @@ const face = (kind: string, id = kind): Face => ({ id, surface: { kind } }) as u
 
 afterEach(forgetRefusedPair);
 
+/** A face with corners at the given places along x. */
+const cornered = (kind: string, id: string, xs: number[]): Face => {
+    const loop = xs.map((x) => ({ vertex: { position: { x, y: 0, z: 0 } }, next: null as unknown }));
+    loop.forEach((h, i) => { h.next = loop[(i + 1) % loop.length]; });
+    return { id, surface: { kind }, outerLoop: loop[0] } as unknown as Face;
+};
+
 describe('freeformPairsFirst', () => {
+    it('puts a freeform face and a wall that starts on its edge right after the freeform pairs', () => {
+        // ABC 0007 00071608: a push's side wall runs along the face beside it, and that pair refuses.
+        const facesA = [cornered('planar', 'flat', [0, 1, 2]), cornered('trimmed-patch', 'patch', [0, 1, 2])];
+        const facesB = [cornered('ruled', 'apart', [2, 7, 8]), cornered('ruled', 'wall', [1, 2, 9]), cornered('trimmed-patch', 'moved', [20, 21])];
+        const order = freeformPairsFirst([[0, 1, 2], [0, 1, 2]], facesA, facesB, { pruned: 0 }).map(([, i, j]) => `${facesA[i].id} ${facesB[j].id}`);
+        expect(order).toEqual(['patch moved', 'patch wall', 'flat apart', 'flat wall', 'flat moved', 'patch apart']);
+    });
     it('puts the pairs of two freeform faces first, each part in the all-pairs order, and counts the pruned pairs', () => {
         const facesA = [face('planar'), face('trimmed-patch'), face('nurbs-surface')];
         const facesB = [face('trimmed-patch'), face('ruled'), face('nurbs-surface-bicubic')];

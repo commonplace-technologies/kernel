@@ -85,6 +85,7 @@ import { pointInLoopDropAxis } from './PointInLoop2D';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
 import { candidateLoopFoldsBack } from './FoldedBackLoop';
 import { loopSelfCrossing } from './SelfCrossingLoop';
+import { distanceToEdgeCurve } from './SplitPiece';
 import { faceOnWireHalfEdges, faceOnWireLoop } from './WireLoopFace';
 import { seatSheetSidesAtCorners } from './SheetCornerRing';
 import type { ArcCurve } from './EdgeCurve';
@@ -383,6 +384,8 @@ function crossesFromCornerToCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]
     });
     for (const [f, at] of corners) {
         if (!at.some((i) => at.some((j) => j - i > 1 && j - i < loop.length - 1))) continue;
+        // (A sheet of its own may pass through: neither is a section.)
+        if (mesh.getFaceHalfEdges(f).every((h) => isOneFaced(h) && !edgeStoresRadialRing(h))) continue;
         const off = mesh.getFaceVertices(f).map((v) => v.position.clone().sub(pl.p).dot(pl.n));
         if (Math.min(...off) < -band && Math.max(...off) > band) return true;
     }
@@ -625,14 +628,18 @@ export function closeSheetOnSharedEdges(
 
 /** Whether `loop` leaves one point twice (from two corners there). */
 function revisitsPoint(loop: readonly HalfEdge[]): boolean {
-    const seen = new Set<string>();
-    for (const h of loop) {
-        const p = origin(h).position;
-        const key = `${p.x},${p.y},${p.z}`;
-        if (seen.has(key)) return true;
-        seen.add(key);
-    }
-    return false;
+    const tol = activeWeldTolerance();
+    const at = loop.map((h) => origin(h).position);
+    return at.some((p, i) => at.some((q, j) => j > i && p.distanceTo(q) <= tol));
+}
+
+/** Whether an arc of `loop` runs through a corner of it other than its ends. */
+function arcMeetsCorner(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boolean {
+    const tol = activeWeldTolerance();
+    return loop.some((h) => h.curve.type !== 'line' && loop.some((o) => {
+        const p = o.vertex.position;
+        return origin(h).position.distanceTo(p) > tol && h.vertex.position.distanceTo(p) > tol && distanceToEdgeCurve(mesh, h, p) <= tol;
+    }));
 }
 
 /**
@@ -644,6 +651,8 @@ function revisitsPoint(loop: readonly HalfEdge[]): boolean {
 export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
     // (An arc of the loop can swing across one of its straight sides: that bounds no face.)
     if (loopSelfCrossing(mesh, loop) || loop.some((h) => isWire(h) && !isDetachedWire(h))) return null;
+    // (Nor one that comes back to a point it passed, at a corner or along an arc: two loops that touch there.)
+    if (revisitsPoint(loop) || arcMeetsCorner(mesh, loop)) return null;
     const verts = loop.map(origin);
     const normal = newellOf(loopPolygon(loop)).normalize();
     const band = planeBand(verts.map((v) => v.position));

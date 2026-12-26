@@ -35,6 +35,6 @@ export function splitFlatFace(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vert
 export function splitFaceAlong(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex, curve: EdgeCurve = LINE_CURVE): HalfEdge {
     const split = splitFlatFace(mesh, face, a, b, curve);
     if (split) return split;
-    turnLooseRingsToFace(mesh, face, a, b);
+    turnLooseRingsToFace(mesh, face, [a, b]);
     return mesh.splitFace(face, a, b, curve);
 }

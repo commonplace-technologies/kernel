@@ -88,7 +88,6 @@ function copyOf(mesh: HalfEdgeMesh): HalfEdgeMesh {
 
 /** Does `inner` lie within `outer`, up to the BSP's sag of `outer`'s walls? */
 function liesWithin(inner: HalfEdgeMesh, outer: HalfEdgeMesh): boolean {
-    if (!(computeSignedVolume(inner) > 0) || !(computeSignedVolume(outer) > 0)) return false;
     const cap = MAX_BAND_REL * rigidSpan([outer]);
     if (!(cap > 0)) return false;
     // Cheap first: the inner solid's corners in or on the outer one at the cap.
@@ -100,6 +99,8 @@ function liesWithin(inner: HalfEdgeMesh, outer: HalfEdgeMesh): boolean {
     });
     const offCorners = outside(corners);
     if (offCorners.length > 0 && !allOn(outer, offCorners, cap)) return false;
+    // Then the volumes, which a freeform part can take a minute to measure (ABC 00069097).
+    if (!(computeSignedVolume(inner) > 0) || !(computeSignedVolume(outer) > 0)) return false;
     const band = bspSag(outer, cap);
     if (band === null) return false;
     const reach = 2 * band; // the sag is read to within a factor of two
