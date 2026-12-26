@@ -41,6 +41,7 @@ import { seamedFace, seamedSweep } from './SeamedSweep';
 export { seamedFace };
 import { faceFrame } from './PlaneResolveFrames';
 import { freeformSweep, freeformSweepFolds } from './FreeformShift';
+import { sweepsOverItself } from './SweptOverItself';
 import { splitBezierKindAt, type BezierKind } from '../math/BezierKindSplit';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { densifiedLoop } from './FaceRegionLoop';
@@ -463,16 +464,18 @@ export function refusedFoldedCarve(
     host: HalfEdgeMesh,
     face: Face,
     nn: Vector3,
+    sweep: number,
     refuse: (code: string, message: string, detail: string) => void,
 ): boolean {
     const kind = face.surface.kind;
     if (kind === 'ruled' || kind === 'trimmed-rail' || kind === 'planar') return false;
     const cone = faceFrame(host, face);
     if (cone?.kind === 'cone' && cone.slope !== 0) return false;
-    if (!freeformSweepFolds(host, face, nn)) return false;
+    const over = sweepsOverItself(host, face, nn.clone().setLength(Math.abs(sweep)).multiplyScalar(Math.sign(sweep)));
+    if (!over && !freeformSweepFolds(host, face, nn)) return false;
     // A patch on a cylinder is carved along its normals (`cylinderWallSweep`), which no fold stops.
     if (patchOnCylinder(host, face)) return false;
-    refuse('removes-solid', FACETS, /* internal */ `the ${kind} wall is not an extrusion square to the push, and it folds back over itself along the push, so its sweep has no exact cutter`);
+    refuse('removes-solid', FACETS, /* internal */ `the ${kind} wall is not an extrusion square to the push, and it ${over ? 'runs into itself' : 'folds back over itself'} along the push, so its sweep has no exact cutter`);
     return true;
 }
 

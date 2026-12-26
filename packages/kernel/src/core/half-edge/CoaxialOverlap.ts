@@ -25,6 +25,7 @@ import { Vector3 } from '../math/linear';
 import type { HalfEdgeMesh, Face, HalfEdge } from './HalfEdgeMesh';
 import type { ArcCurve } from './EdgeCurve';
 import { clipToFacesOf, type ImprintCurve } from './Imprint';
+import { imprintCurvePoint } from './ImprintCurvePoint';
 import { railPairOfFace } from './RailPairOfFace';
 import { pointOnArc } from '../math/ArcMath';
 import { flatFaceNormal } from './FaceRegion';
@@ -69,7 +70,8 @@ function arcOntoPlaneOf(mesh: HalfEdgeMesh, face: Face, ic: ImprintCurve): Impri
  * plane, or a ruled face whose rails lie in one: NIST FTC 08's annular
  * floors), as they are, an arc a hair off the face's plane put on it
  * ({@link arcOntoPlaneOf}). On a curved face, each clipped to it, ends on its boundary; a
- * stretch lying along an edge the face already has is dropped. A curve within
+ * stretch lying along an edge the face already has is dropped, and a curve that is
+ * one of the face's own edges is not clipped at all ({@link runsAlongOwn}). A curve within
  * `band` (the Boolean's) plus its tube of the face is read on it (ABC 66670).
  * @internal
  */
@@ -81,13 +83,55 @@ export function overlapLoopOn(
     let inFace = inFaces.get(face);
     if (!inFace) { inFace = preparedContainment(mesh, face); inFaces.set(face, inFace); }
     const inFace1 = [inFace];
+    const own = ownCurvedEdges(mesh, face, curves.length);
     // Each clipped stretch keeps the tube of the edge it was read from (`ImprintCurve.tube`).
     return curves.flatMap((c) => {
-        if (box && missesFace(c, box)) return [];
+        if ((box && missesFace(c, box)) || runsAlongOwn(mesh, own, c, band)) return [];
         const reach = band + (c.tube ?? 0);
         const inside = reach > 0 ? [withinTubeOf(mesh, face, inFace1[0], reach)] : inFace1;
         return clipToFacesOf(mesh, c, [{ mesh, face }], { sharpEnds: true, inFace: inside })
             .map((x) => (c.tube === undefined ? x : { ...x, tube: c.tube }));
+    });
+}
+
+/** Points of a curve compared with an edge's in {@link runsAlongOwn}. */
+const OWN_EDGE_SAMPLES = 8;
+
+/**
+ * The face's own edges {@link runsAlongOwn} reads a curve against: all but
+ * its lines and arcs (arcs may be joined into a ring,
+ * {@link joinOverlapRings}, and clip fast) and a closed band's seam (the
+ * face on both sides), along which a piece is cut. None for a single curve
+ * to clip.
+ */
+function ownCurvedEdges(mesh: HalfEdgeMesh, face: Face, curves: number): HalfEdge[] {
+    if (curves < 2) return [];
+    return mesh.getFaceHalfEdges(face, 'all').filter((h) => h.twin && h.twin.face !== face && h.curve.type !== 'line' && h.curve.type !== 'arc');
+}
+
+/**
+ * Is `c` one of the face's own edges (`own`): the same ends, and the same
+ * curve, within `band` at every sample? The imprint would drop every
+ * stretch of it (`dropPiecesAlongBoundary`), so it is not clipped. The
+ * solid a pushed face sweeps starts with a copy of that face, its corners
+ * a rounding off (shifted out and back), and clipping each of its edges
+ * against it, point by point, was nearly all of the union's time (ABC 0007
+ * 00076995: 865 edges, 192 s; ABC 00069097: 53 s).
+ */
+function runsAlongOwn(mesh: HalfEdgeMesh, own: readonly HalfEdge[], c: ImprintCurve, band: number): boolean {
+    let at: ((t: number) => Vector3) | null | undefined;
+    return own.some((h) => {
+        if (h.curve.type !== c.curve.type) return false;
+        const p = h.vertex.position, q = h.twin!.vertex.position;
+        const near = (x: Vector3, y: Vector3): boolean => x.distanceTo(y) <= band;
+        if (!(near(p, c.start) && near(q, c.end)) && !(near(q, c.start) && near(p, c.end))) return false;
+        if (at === undefined) at = imprintCurvePoint(c, mesh);
+        const edge = imprintCurvePoint({ curve: h.curve, start: c.start, end: c.end }, mesh);
+        if (!at || !edge) return false;
+        for (let i = 0; i <= OWN_EDGE_SAMPLES; i++) {
+            if (!near(at(i / OWN_EDGE_SAMPLES), edge(i / OWN_EDGE_SAMPLES))) return false;
+        }
+        return true;
     });
 }
 

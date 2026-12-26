@@ -93,3 +93,47 @@ export function regionBounds(surf: SurfaceEval, region: Region): Box3 | null {
     for (const box of boxes) for (let k = 0; k < 3; k++) { b.lo[k] = Math.min(b.lo[k], box.lo[k]); b.hi[k] = Math.max(b.hi[k], box.hi[k]); }
     return b;
 }
+
+/** How many boxes a surface's {@link surfaceBoxesHold} test may split it into. */
+const COVER_BOXES = 256;
+
+/** Points asked of a surface before its boxes are built: a few projections cost less than the boxes do. */
+const COVER_AFTER = 8;
+
+/** Per surface: the points asked, and its boxes (`lo`, `hi` in turn) once built. */
+const covers = new WeakMap<object, { asked: number; boxes: Float64Array | null }>();
+
+function coverOf(surf: SurfaceEval): Float64Array {
+    let level: readonly SurfNode[] = surf.nodes();
+    while (level.length > 0 && level.length < COVER_BOXES) {
+        const next = level.flatMap((n) => n.split());
+        if (next.length <= level.length) break;
+        level = next;
+    }
+    return Float64Array.from(level.flatMap((n) => [...n.box.lo, ...n.box.hi]));
+}
+
+/**
+ * Could `p` lie within `pad` of `surf`? `false` where none of the boxes
+ * of its subdivision, widened by `pad`, holds it: then it does not, and
+ * its projection need not be solved. A thread's flank fills little of its
+ * own box, and most points in that box lie between its turns (ABC 0007
+ * 00071608: an edge of the part sampled against every flank, each sample
+ * a global projection). The boxes are kept with `surf`, which the pieces
+ * cut from one patch share.
+ * @internal
+ */
+export function surfaceBoxesHold(surf: SurfaceEval, p: { x: number; y: number; z: number }, pad: number): boolean {
+    let c = covers.get(surf);
+    if (!c) covers.set(surf, c = { asked: 0, boxes: null });
+    if (!c.boxes) {
+        if (++c.asked <= COVER_AFTER) return true;
+        c.boxes = coverOf(surf);
+    }
+    const b = c.boxes;
+    for (let i = 0; i < b.length; i += 6) {
+        if (p.x >= b[i] - pad && p.y >= b[i + 1] - pad && p.z >= b[i + 2] - pad
+            && p.x <= b[i + 3] + pad && p.y <= b[i + 4] + pad && p.z <= b[i + 5] + pad) return true;
+    }
+    return b.length === 0;
+}

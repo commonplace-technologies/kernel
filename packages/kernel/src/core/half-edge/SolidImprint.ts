@@ -80,7 +80,7 @@ import { validateMesh } from './MeshValidator';
 import { activeWeldTolerance } from './Cutter';
 import { snapCoincidentCylinders } from './CoincidentCylinderSnap';
 import { joinOverlapRings, overlapLoopOn, type InFace } from './CoaxialOverlap';
-import { freeformPairsFirst } from './ImprintPairOrder';
+import { freeformPairsFirst, noteRefusedPair } from './ImprintPairOrder';
 import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
@@ -547,7 +547,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
                 // both faces only along boundary both hold: nothing to cut.
                 if (!ic && !split?.every((l) => l) && (fc.tangent || !fc.certified)
                     && meetsBothOnlyOnLoops((t) => fc.point(t), [{ mesh: a, face: fa }, { mesh: b, face: fb }], tol, CONTACT_RUN_SAMPLES)) continue;
-                if (!ic && !split?.every((l) => l)) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id}: a curve has no exact form to imprint.`);
+                if (!ic && !split?.every((l) => l)) { noteRefusedPair(fa, fb); return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id}: a curve has no exact form to imprint.`); }
                 const loops = ic ? splitSelfTouching(ic, a, tol) ?? [ic] : split as ImprintCurve[];
                 const pair = [{ mesh: a, face: fa }, { mesh: b, face: fb }];
                 // Each stretch split where it touches a corner of either face (`ImprintTouchSplit`).

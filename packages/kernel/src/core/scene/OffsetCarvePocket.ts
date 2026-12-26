@@ -129,8 +129,8 @@ export function carvePocketIntoSolid(
         return false;
     }
     const said = (c: string, m: string, d: string) => refuse(env, c, m, d);
-    // A curved wall whose only cutter folds is refused before the cutter's span is measured.
-    if (!flat && nn.lengthSq() > 0 && refusedFoldedCarve(host, face, nn, said)) return false;
+    // A curved wall whose only cutter folds, or runs into itself, is refused before the cutter's span is measured.
+    if (!flat && nn.lengthSq() > 0 && refusedFoldedCarve(host, face, nn, distance, said)) return false;
     const exactFlat = flat && hasCurvedFace(host); // R1: carved exactly or refused, flush (no heal)
     const islands = flat && !exactFlat && distance < 0 && !past?.solid ? islandOutlines(host, face) : []; // a pin in the face keeps its ground
     // R1 (`ExactCarve.ts`): curved faces kept; a curved outline on a flat solid carved flush, else composed; rail-wall windows re-fit (E2).

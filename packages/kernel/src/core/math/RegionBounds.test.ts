@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
 import { patchSurface } from './CurveSurfaceSolve';
 import type { Region } from './FaceTrimRegion';
-import { boundsOfNodes, regionBounds } from './RegionBounds';
+import { boundsOfNodes, regionBounds, surfaceBoxesHold } from './RegionBounds';
 
 // A long bowed band: a cubic arc about 20 across in x, 1 tall in z.
 const arc = [new Vector3(-10, 0, 0), new Vector3(-10, 13, 0), new Vector3(10, 13, 0), new Vector3(10, 0, 0)];
@@ -59,5 +59,19 @@ describe('regionBounds', () => {
     it('declines a region whose outline is given only as a function', () => {
         const fn: Region = { outer: { kind: 'path', pieces: [{ kind: 'fn', at: () => [0, 0], a: [0, 0], b: [0, 0] }] }, holes: [], domain: null, period: null };
         expect(regionBounds(surf, fn)).toBeNull();
+    });
+});
+
+describe('surfaceBoxesHold', () => {
+    it('holds every point within the pad of the surface, and leaves out one in the bow of the band', () => {
+        const pad = 1e-3;
+        for (let i = 0; i <= 40; i++) for (let j = 0; j <= 4; j++) {
+            const p = surf.point(i / 40, j / 4);
+            for (const [dx, dy, dz] of [[1, 0, 0], [0, -1, 0], [0, 0, 1]]) {
+                expect(surfaceBoxesHold(surf, { x: p.x + 0.99 * pad * dx, y: p.y + 0.99 * pad * dy, z: p.z + 0.99 * pad * dz }, pad)).toBe(true);
+            }
+        }
+        // Within the whole surface's box, far from the surface.
+        expect(surfaceBoxesHold(surf, new Vector3(0, 3, 0.5), pad)).toBe(false);
     });
 });
