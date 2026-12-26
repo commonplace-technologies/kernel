@@ -694,6 +694,13 @@ export function paperPdf(model: PaperModelImpl, title?: string): string {
  * Round a corner. With `edgeId`, the edge between two flat faces of a solid;
  * with `firstEdgeId` and `secondEdgeId`, the corner two straight edges make.
  *
+ * Where rounded edges of a solid meet at a corner, each round's surface runs
+ * on until it meets the others', and they meet in creases along their exact
+ * intersection curves; there is no smooth corner patch. Rounding all twelve
+ * edges of a box to one radius gives each corner the shape of a corner of the
+ * Steinmetz tricylinder, not the eighth of a sphere a rolling ball would
+ * leave (ADR-125 D7).
+ *
  * @since 2026-Q4
  * @stability experimental
  * @experimental — stable-by target: 2027-Q2
