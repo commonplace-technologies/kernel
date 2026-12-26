@@ -19,6 +19,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type FaceLoopSelector, type Vertex } from './HalfEdgeMesh';
 import type { ArcCurve, BezierCurve, SurfaceTrim } from './EdgeCurve';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
+import { FACE_MOMENT_CACHE_STATS } from './FaceMomentCache';
 import { validateMesh } from './MeshValidator';
 import {
     offsetSurface,
@@ -389,5 +390,25 @@ describe('offsetSurface — expectClosed option (ADR-078 fast-follow)', () => {
         offsetSurface(mesh, top, -0.5);
         expect(mesh.faces.size).toBe(6);
         expect(validateMesh(mesh)).toEqual([]);
+    });
+});
+
+describe('offsetSurface: the volume is measured last', () => {
+    const measured = () => FACE_MOMENT_CACHE_STATS.hits + FACE_MOMENT_CACHE_STATS.misses + FACE_MOMENT_CACHE_STATS.uncacheable;
+
+    it('is not measured on a mesh another rule refused, and is on one they passed', () => {
+        // ABC 0007 00071608: 370 s of a 390 s push measured a mesh already found broken.
+        const { mesh: broken, top } = makeBezierPrism();
+        const [a, b] = [...broken.vertices.values()].filter((v) => v.position.z === 0 && v.position.y < 0);
+        a.position.copy(b.position); // an edge of the bottom with no length
+        expect(validateMesh(broken).length).toBeGreaterThan(0);
+        let before = measured();
+        expect(() => offsetSurface(broken, top, 0.5, { expectClosed: true, componentSign: '+1' })).toThrow(/post-translation/);
+        expect(measured()).toBe(before);
+
+        const sound = makeBezierPrism();
+        before = measured();
+        offsetSurface(sound.mesh, sound.top, 0.5, { expectClosed: true, componentSign: '+1' });
+        expect(measured()).toBeGreaterThan(before);
     });
 });

@@ -36,7 +36,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import { collectFaceWires } from './FaceWires';
 import { collectVertexRing } from './VertexRing';
-import { validateMesh } from './MeshValidator';
+import { signedVolumeViolation, validateMesh } from './MeshValidator';
 import { hasCurvedEdges, offsetFaceNormal, planarCurvedBoundary, tangentDevelopableStandsOnWalls, wallsAlongNormal } from './OffsetPlan';
 import { cloneTangentDevelopableDirectrixTranslated } from './CurvedSurfaceBuilders';
 import { isUnitLengthNormal } from './FaceDetection';
@@ -247,12 +247,20 @@ export function offsetSurface(
     // descriptors, non-manifold topology if the input was already
     // borderline-degenerate, etc.). With `expectClosed` it additionally
     // asserts the Euler–Poincaré invariant (rule 14) so a closed-solid
-    // caller can treat this as the sole postcondition.
+    // caller can treat this as the sole postcondition. The volume (rule
+    // 10) is measured last, and only on a mesh the other rules passed: a
+    // freeform face whose corners were moved off it can take minutes to
+    // measure (ABC 0007 00071608: 370 s, on a mesh with 24 errors).
+    const sign = opts?.componentSign;
     const errors = validateMesh(
         mesh,
-        opts?.componentSign,
+        sign === '+1' ? undefined : sign,
         opts?.expectClosed ? { expectClosed: true } : undefined,
     );
+    if (sign === '+1' && errors.length === 0) {
+        const inverted = signedVolumeViolation(mesh, sign);
+        if (inverted) errors.push(inverted);
+    }
     if (errors.length > 0) {
         // Position-only rollback. Mesh topology was never mutated, so
         // restoring the boundary returns the mesh exactly to its
