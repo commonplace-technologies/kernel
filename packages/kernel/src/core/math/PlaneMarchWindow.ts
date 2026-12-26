@@ -90,21 +90,23 @@ const MARCH_CELLS_PER_PIECE = 16;
  * The marching grids for `surf` over `over` (a window of it, or all of
  * it): `[cells along u, cells along v]` for each of `base`, doubled on
  * until a piece of it gets {@link MARCH_CELLS_PER_PIECE} cells a side.
- * The cells of a level are shared out between `u` and `v` as its pieces
- * are: a thread's flank is one row of 321 pieces along its turns, and a
- * square grid of 32 cells a side read a turn per cell, stepped over most
- * turns a plane crossed, and two such levels agreed (ABC 00068663). A
- * surface of as many pieces each way is marched as before.
+ * A side holding more pieces than the first level has cells is marched
+ * at that level times the power of two that gives every piece a cell: a
+ * thread's flank is one row of 321 pieces along its turns, and a square
+ * grid of 32 cells a side stepped over most turns a plane crossed, and two
+ * such levels agreed (ABC 00068663). A surface of no more pieces a side
+ * than the first level's cells is marched on square grids, as before.
  * @internal
  */
 export function marchGrids(surf: SurfaceEval, base: readonly number[], over: SurfaceEval = surf): Array<[number, number]> {
     const nodes = surf.nodes();
-    const levels = [...base];
-    const want = MARCH_CELLS_PER_PIECE * Math.sqrt(nodes.length);
-    while (levels[levels.length - 1] < want) levels.push(2 * levels[levels.length - 1]);
     const { u, v } = piecesAcross(nodes, over);
-    const r = Math.sqrt(u / v);
-    return levels.map((n) => [Math.max(MIN_CELLS, Math.round(n * r)), Math.max(MIN_CELLS, Math.round(n / r))]);
+    const times = (pieces: number) => 2 ** Math.max(0, Math.ceil(Math.log2(pieces / base[0])));
+    const ku = times(u), kv = times(v);
+    const levels = [...base];
+    const want = MARCH_CELLS_PER_PIECE * Math.sqrt(nodes.length) / Math.max(ku, kv);
+    while (levels[levels.length - 1] < want) levels.push(2 * levels[levels.length - 1]);
+    return levels.map((n) => [n * ku, n * kv]);
 }
 
 /**
@@ -117,5 +119,3 @@ export function piecesAcross(nodes: readonly SurfNode[], over: SurfaceEval): { u
     return { u: Math.max(1, new Set(inU.map((n) => n.u0)).size), v: Math.max(1, new Set(inU.map((n) => n.v0)).size) };
 }
 
-/** The fewest cells a march takes along a side of a surface's domain, however few pieces it has that way. */
-const MIN_CELLS = 4;

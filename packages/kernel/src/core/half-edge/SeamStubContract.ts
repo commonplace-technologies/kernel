@@ -38,8 +38,10 @@ const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 /**
  * Contract each of `lonely` (seam edges of `mesh` left without a partner)
  * whose ends both lie within the band of one end of an edge of `others`
- * (the other operand's seam). `seams` are `mesh`'s own seam edges. Returns
- * how many were contracted.
+ * (the other operand's seam). `seams` are `mesh`'s own seam edges. A
+ * stub between flat faces, or a loose one, reads that end's `vertexBand`,
+ * the band the imprint read; a stub on a curved face reads its tolerance.
+ * Returns how many were contracted.
  * @internal
  */
 export function contractSeamStubs(
@@ -54,12 +56,16 @@ export function contractSeamStubs(
         if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
         const a = originOf(h), b = h.vertex;
         const band = tol + tubeOf(h);
-        // The band the imprint read when it put cuts' ends on the vertex (`vertexBand`): a tolerant edge's two faces cut
-        // at two points that far apart are one vertex there (ABC 00068663: a box across a thread's patch seam, 1.04e-5 at a tube of 7.4e-6).
-        const near = [...ends].filter((v) => a.position.distanceTo(v.position) <= band + vertexBand(v)
-            && b.position.distanceTo(v.position) <= band + vertexBand(v));
+        // The band the imprint read when it put cuts' ends on the vertex (`vertexBand`): a tolerant edge's two faces cut at two
+        // points that far apart are one vertex there (ABC 00068663: a box across a thread's patch seam, 1.02e-5 at a vertex
+        // tolerance of 7.2e-6). Only between flat faces, or on a loose cut: a curved face's stub is a trimmed rim whose corner
+        // `snapTolerantCorners` moves onto the crossing instead (ABC 0007 00070288).
+        const flat = [h.face, h.twin.face].every((f) => !f || f.surface.kind === 'planar');
+        const reachOf = (v: Vertex) => (flat ? vertexBand(v) : vertexTolerance(v));
+        const near = [...ends].filter((v) => a.position.distanceTo(v.position) <= band + reachOf(v)
+            && b.position.distanceTo(v.position) <= band + reachOf(v));
         if (near.length === 0) continue;
-        const reach = Math.max(...near.map((v) => vertexBand(v)));
+        const reach = Math.max(...near.map((v) => reachOf(v)));
         const keep = keptEnd(mesh, h, seam, others, tol);
         if (!keep) continue;
         const drop = keep === a ? b : a, cap = 2 * band + reach, moved = keep.position.distanceTo(drop.position);
@@ -226,11 +232,10 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     if (!keepOut.includes(out) || !dropOut.includes(back)) return false;
     const moved: HalfEdge[] = [];
     for (const o of dropOut) if (o !== back && o.twin) moved.push(o, o.twin);
-    const tol = drop.tol;
     const outgoing = spliceOutEdge(mesh, out, keepOut, dropOut);
     if (!outgoing) return false;
     for (const face of [h.face, t.face]) face.isSimpleCache = null;
-    if (tol !== undefined) keep.tol = Math.max(keep.tol ?? 0, tol);
+    absorbTolerance(keep, drop);
     curveEndsOntoVertices(moved, cap);
     // A trim is read only while its ends map onto the half-edge's vertices
     // and meet its neighbors': at the kept corner they no longer do.
@@ -271,7 +276,7 @@ export function contractWire(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     for (const x of [h, t]) { mesh.spatialIndex.remove(x.id); mesh.halfEdges.delete(x.id); }
     mesh.spatialIndex.remove(drop.id);
     mesh.vertices.delete(drop.id);
-    if (drop.tol !== undefined) keep.tol = Math.max(keep.tol ?? 0, drop.tol);
+    absorbTolerance(keep, drop);
     curveEndsOntoVertices(moved.flatMap((o) => [o, o.twin!]), cap);
     for (const o of moved) {
         o.paramTrim = undefined; o.twin!.paramTrim = undefined;
@@ -279,6 +284,11 @@ export function contractWire(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
         mesh.spatialIndex.update({ id: o.twin!.id, position: o.vertex.position, type: 'edge', start: o.vertex.position, end: keep.position });
     }
     return true;
+}
+
+/** The kept corner holds the dropped one's tolerance too. */
+function absorbTolerance(keep: Vertex, drop: Vertex): void {
+    if (drop.tol !== undefined) keep.tol = Math.max(keep.tol ?? 0, drop.tol);
 }
 
 /**
