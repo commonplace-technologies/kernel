@@ -76,6 +76,7 @@ import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessell
 import { normalAt, resolveRailBFlip } from './RuledSurface';
 import { projectPointToRuledUV } from './PointLocation';
 import { faceFillTriangles, fillMeasure } from './FaceFillTriangles';
+import { loopChordVectorArea } from './LoopChordArea';
 import { trimmedRailImplOrNull } from './TrimmedRailCore';
 import { gridPatchImplOrNull, type RegionMeasure } from './TrimmedPatchCore';
 import { developedArcImplOrNull } from './DevelopedArcCore';
@@ -300,8 +301,9 @@ function frontSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, origin: Vec
  * sides apart (a closed band's is zero).
  */
 function loopSign(mesh: HalfEdgeMesh, face: Face, m: RegionMeasure, agree = false): 1 | -1 | null {
-    const loops = loopVectorArea(mesh.getFaceEdges(face, 'outer'));
-    for (let i = 0; i < face.innerLoops.length; i++) loops.add(loopVectorArea(innerLoopEdges(mesh, face, i, 'FaceArea.loopSign')));
+    const area = agree ? (edges: readonly HalfEdge[]) => loopChordVectorArea(edges, EDGE_PANELS) : loopVectorArea;
+    const loops = area(mesh.getFaceEdges(face, 'outer'));
+    for (let i = 0; i < face.innerLoops.length; i++) loops.add(area(innerLoopEdges(mesh, face, i, 'FaceArea.loopSign')));
     const dot = loops.dot(m.vectorArea);
     if (agree) {
         const sign = dot > 0 ? 1 : -1, len = loops.length();
