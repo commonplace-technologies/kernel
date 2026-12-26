@@ -23,6 +23,7 @@ import { collectShellFaces } from '../half-edge/ShellParts';
 import { carveDevelopedDiscThroughHost, extrudeFaceSubRegionBump } from '../half-edge/SubRegionExtrude';
 import { trimmedRailImplOrNull } from '../half-edge/TrimmedRailCore';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { closedBandAxisLimit } from '../half-edge/ClosedBandPastReach';
 import { pushCylinderWallPastReach, seamedFace } from '../half-edge/ExactCarve';
@@ -838,12 +839,10 @@ function pastSlideReach(mesh: HalfEdgeMesh, face: Face, distance: number, said: 
  *    is untouched and the caller takes the rigid move.
  *  - `'carve-instead'`: past where a corner sliding round a curved wall
  *    reaches the far end of the arc it bounds (`withArcSweepLimits`),
- *    where sliding on would fold the faces on that arc over themselves;
- *    or past the first event of a flat face whose walls stand square to
- *    it (`wallsStandSquare`), where the slide is the prism it sweeps, or
- *    whose walls lean, where `past.event` is then the frustum
- *    the slide sweeps on past it.
- *    Untouched, nothing said: the caller carves or extrudes instead.
+ *    where sliding on would fold the faces on that arc over themselves; or past
+ *    the first event of a flat face whose walls stand square to it (`wallsStandSquare`),
+ *    where the slide is the prism it sweeps, or lean, where `past.event` is then the frustum
+ *    it sweeps on past it. Untouched, nothing said: the caller carves or extrudes instead.
  */
 function slideFace(
     mesh: HalfEdgeMesh,
@@ -879,8 +878,8 @@ function slideFace(
         return pastSlideReach(mesh, face, distance, said, env);
     }
     // Past where a flat face's outline runs into itself beside a leaning wall: it goes on in parts, or no further.
+    const at = past && !wallsStandSquare(mesh, face) ? outlineMeetsItselfAt(mesh, face, plan, distance) : null;
     const outlineParts = (): 'refused' | 'carve-instead' | null => {
-        const at = past && !wallsStandSquare(mesh, face) ? outlineMeetsItselfAt(mesh, face, plan, distance) : null;
         if (at === null) return null;
         const said = moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, at);
         const event = slidePastEvent(mesh, face, plan, distance, env, said);
@@ -893,7 +892,8 @@ function slideFace(
     // A face around already crossing itself under the band is the model's, not this slide's.
     const crossedBefore = finelyCrossingAround(mesh, mesh.getFaceVertices(face, 'outer'));
     const touchedBefore = selfTouchingAround(mesh, mesh.getFaceVertices(face, 'outer'));
-    if (!limit) {
+    // Its two ends may both be sound where the outline ran through itself in between: two slots that pass one another.
+    if (!limit && (at === null || Math.abs(at) >= Math.abs(distance) * (1 - APPROXIMATION_REL))) {
         const check = openEditCheck(mesh);
         applyPlaneMove(plan, distance);
         valid = check.validate('+1', expectClosed ? { expectClosed: true } : undefined).length === 0;
