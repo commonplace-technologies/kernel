@@ -39,6 +39,7 @@ import { endsFoot, gatherLines, isSolidCorner, partSheetsAtCorners, separateFeet
 import { cellCutsThroughSolid } from './CrossSection';
 import { clearThreading, setHalfEdgeFace, setInnerLoops, setOuterLoop } from '../half-edge/LinkSplice';
 import { collectRadialRing, collectVertexFans, edgeStoresRadialRing, halfEdgesOfEdge, requireRadialEdgeOps } from '../half-edge/RadialRingCore';
+import { sampleHalfEdgeUniform } from '../half-edge/EdgeTessellation';
 import { densifiedLoop, outlineIsFlat, vectorArea2 } from '../half-edge/FaceRegionLoop';
 import { pointInLoop2D } from '../half-edge/PointInLoop2D';
 import { loopSelfCrossing } from '../half-edge/SelfCrossingLoop';
@@ -102,7 +103,9 @@ export function loopNeedingCorners(mesh: HalfEdgeMesh, drawn: readonly HalfEdge[
         const tol = planeTolerance(mesh, [a, b]);
         const frames = wirePlaneCandidates(mesh, he.twin!.vertex, he.vertex, tol);
         if (Math.abs(a.z) <= tol && Math.abs(b.z) <= tol) frames.push(SKETCH_FRAME);
-        else if (he.curve.type === 'arc') frames.push(buildPlaneFrame(canonicalizePlaneNormal(he.curve.normal.clone().normalize()), a));
+        // (Its own plane, for an arc; for a line, that of an arc it is the chord of.)
+        const arc = [he, ...collectVertexRing(he.vertex, mesh.loopWalkBound(), 'loopNeedingCorners').filter((h) => h.vertex === he.twin!.vertex)].find((h) => h.curve.type === 'arc')?.curve;
+        if (arc?.type === 'arc') frames.push(buildPlaneFrame(canonicalizePlaneNormal(arc.normal.clone().normalize()), a));
         for (const frame of frames) {
             for (const side of [he, he.twin!].filter((h) => !h.face)) {
                 for (const f of [frame, buildPlaneFrame(frame.normal.clone().negate(), frame.origin)]) {
@@ -161,8 +164,9 @@ function coveredByFace(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], frame: Pla
     const n = vectorArea2(densifiedLoop(mesh, loop)).normalize();
     const inPlane = (p: Vector3): boolean => Math.abs(planeDistance(frame, p)) <= tol;
     const probes = loop.map((h) => {
-        const a = h.twin!.vertex.position, d = h.vertex.position.clone().sub(a);
-        return a.clone().addScaledVector(d, 0.5).addScaledVector(n.clone().cross(d), TOLERANCES.sheetInsideProbeRel);
+        // (Beside an arc, not beside its chord.)
+        const [a, mid, b] = sampleHalfEdgeUniform(h, 3, mesh), d = b.clone().sub(a);
+        return mid.addScaledVector(n.clone().cross(d), TOLERANCES.sheetInsideProbeRel);
     });
     for (const f of mesh.faces.values()) {
         const near = probes.filter((p) => faceMayContainPoint(p, f));
@@ -517,7 +521,7 @@ function fillCellBeside(
     // (Loose lines and straight edges with a face across: such a loop can
     // have corners of its own.)
     if (holes.length === 0 && !nest
-        && (loop.every(isDetachedWire) || loop.length > 2 && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line'))) {
+        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line')) {
         // (One cycle through each of its corners once: not an outline and an island a foot joins.)
         const at = loop.map((h) => ctx.vertexToVid.get(h.vertex.id));
         const from = loop.map((h) => ctx.vertexToVid.get(h.twin!.vertex.id));

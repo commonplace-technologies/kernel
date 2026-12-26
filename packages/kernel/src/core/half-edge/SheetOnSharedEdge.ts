@@ -399,7 +399,8 @@ export function takesSheet(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): boole
     // (A line across an opening, the same face on both its sides, stays the opening's.)
     if (loop.some((h) => h.face !== null && h.face === h.twin!.face)) return false;
     if (loop.every(isWire)) return true;
-    const pts = loop.map((h) => origin(h).position);
+    // (The arcs too: one over a drawn edge has two corners and no plane by them.)
+    const pts = loopPolygon(loop);
     const band = planeBand(pts);
     const plane = planeOf(pts, band);
     if (!plane || crossesFromCornerToCorner(mesh, loop, plane, band)) return false;
@@ -642,8 +643,9 @@ function revisitsPoint(loop: readonly HalfEdge[]): boolean {
  */
 export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
     // (An arc of the loop can swing across one of its straight sides: that bounds no face.)
-    if (loopSelfCrossing(mesh, loop)) return null;
+    if (loopSelfCrossing(mesh, loop) || loop.some((h) => isWire(h) && !isDetachedWire(h))) return null;
     const verts = loop.map(origin);
+    const normal = newellOf(loopPolygon(loop)).normalize();
     const band = planeBand(verts.map((v) => v.position));
     const copies = new Map<Vertex, Vertex>();
     loop.forEach((h, i) => {
@@ -653,15 +655,6 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
         const c = mesh.addVertex(v.position.clone());
         copies.set(into, c).set(v, c);
     });
-    const stranded = new Set<Vertex>();
-    for (const h of loop) {
-        if (!isWire(h)) continue;
-        if (!isDetachedWire(h)) return null;
-        const o = origin(h);
-        const d = h.vertex;
-        if (copies.has(o)) { moveWireOrigin(mesh, h, copies.get(o)!); stranded.add(o); }
-        if (copies.has(d)) { moveWireOrigin(mesh, h.twin!, copies.get(d)!); stranded.add(d); }
-    }
     // The shared stretch drawn again between the copies, as wires, and the
     // face put on the loop directly (ADR-080 W19a): the loop is known, and
     // a face detection at a corner where other wires meet (a polyline the
@@ -671,10 +664,18 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     const readOneFaced = opts.oneFaced === true || loop.some((h) => isOneFaced(h) && !isFreeSide(h));
     const oneFaced = readOneFaced ? loop.filter(isOneFaced) : [];
     const freeSides = readOneFaced ? [] : loop.filter(isFreeSide);
-    for (const e of [...shared, ...freeSides, ...oneFaced]) mesh.makeFaceEdge(copies.get(origin(e))!, copies.get(e.vertex)!, true);
-    // (All wires: the loop itself, which its corners do not name when an arc closes on a chord.)
-    const face = loop.every(isWire) ? faceOnWireHalfEdges(mesh, [...loop], 'closeSheetOnSharedEdges')
-        : faceOnWireLoop(mesh, verts.map((v) => copies.get(v) ?? v), 'closeSheetOnSharedEdges');
+    // (Drawn before the loose lines come: an arc of the loop may join the same two corners.)
+    const again = new Map<HalfEdge, HalfEdge>();
+    for (const e of [...shared, ...freeSides, ...oneFaced]) again.set(e, mesh.makeFaceEdge(copies.get(origin(e))!, copies.get(e.vertex)!, true));
+    const stranded = new Set<Vertex>();
+    for (const h of loop) {
+        if (!isWire(h)) continue;
+        const o = origin(h);
+        const d = h.vertex;
+        if (copies.has(o)) { moveWireOrigin(mesh, h, copies.get(o)!); stranded.add(o); }
+        if (copies.has(d)) { moveWireOrigin(mesh, h.twin!, copies.get(d)!); stranded.add(d); }
+    }
+    const face = faceOnWireHalfEdges(mesh, loop.map((h) => again.get(h) ?? h), 'closeSheetOnSharedEdges');
     orientSheet(mesh, face, shared, band);
     // (Along edges with one face, it faces the way that takes the most free
     // sides: those of faces in its own plane, when there are any. Two faces
@@ -695,7 +696,7 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     const uses = new Map<HalfEdge, HalfEdge>();
     const ops = opts.join === false ? null : radialEdgeOpsOrNull();
     if (ops) {
-        const pairs = [...shared, ...oneFaced].map((e) => ({ e, c: mesh.findHalfEdge(copies.get(origin(e))!, copies.get(e.vertex)!) }));
+        const pairs = [...shared, ...oneFaced].map((e) => ({ e, c: again.get(e) }));
         for (const { e, c } of pairs) {
             if (!c || !c.twin) continue;
             try {
@@ -735,7 +736,6 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     for (const e of uses.keys()) { joinedEnds.add(e.vertex); joinedEnds.add(origin(e)); }
     // (Kept where the edge crosses the loop in the loop's plane: healed, two
     // edges of the plane would cross with no point there.)
-    const normal = newellOf(verts.map((v) => v.position)).normalize();
     const edgeCrossesLoop = (v: Vertex): boolean => {
         const at = copies.get(v);
         const runsAlong = (p: Vector3, q: Vector3): boolean => Math.abs(p.dot(q)) > 1 - PAR;
