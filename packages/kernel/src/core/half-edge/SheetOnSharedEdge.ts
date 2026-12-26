@@ -663,8 +663,10 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     // a face detection at a corner where other wires meet (a polyline the
     // loop crosses, in another plane) could trace another cycle.
     const shared = loop.filter(isShared);
-    const oneFaced = opts.oneFaced ? loop.filter(isOneFaced) : [];
-    const freeSides = opts.oneFaced ? [] : loop.filter(isFreeSide);
+    // (A part of a divided opening may run along the open side of a face that is no joined sheet: read as the last look reads it.)
+    const readOneFaced = opts.oneFaced === true || loop.some((h) => isOneFaced(h) && !isFreeSide(h));
+    const oneFaced = readOneFaced ? loop.filter(isOneFaced) : [];
+    const freeSides = readOneFaced ? [] : loop.filter(isFreeSide);
     for (const e of [...shared, ...freeSides, ...oneFaced]) mesh.makeFaceEdge(copies.get(origin(e))!, copies.get(e.vertex)!, true);
     // (All wires: the loop itself, which its corners do not name when an arc closes on a chord.)
     const face = loop.every(isWire) ? faceOnWireHalfEdges(mesh, [...loop], 'closeSheetOnSharedEdges')
@@ -685,7 +687,7 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
         for (const { e, c } of pairs) {
             if (!c || !c.twin) continue;
             try {
-                ops.addEdgeUse(mesh, e, c.face ? c : c.twin, opts.oneFaced);
+                ops.addEdgeUse(mesh, e, c.face ? c : c.twin, readOneFaced);
             } catch (err) {
                 if (!(err instanceof ops.EdgeUseRejection)) throw err;
                 continue;
