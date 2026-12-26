@@ -1,5 +1,5 @@
 /**
- * A countersink, or the chamfer round a rod's end, pushed past where the
+ * A countersink, the flat end of a rod or a tube with a chamfer round it, or the chamfer round a rod's end, pushed past where the
  * faces at its ends run out: each holds its surface, so the cone goes on over
  * the hole's wall or the rod's and off its far end, over the face it stands on
  * down to the axis, or, pushed the other way, until it narrows to the circle
@@ -33,9 +33,10 @@ const coneOf = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()].find((f) =
 })!;
 
 /** The volume after the cone goes `along` the axis (it leans 45 degrees), or the code and stops it is refused with, the mesh unchanged. */
-async function pushed(mesh: HalfEdgeMesh, along: number): Promise<number | [string, readonly number[] | undefined]> {
+const pushed = (mesh: HalfEdgeMesh, along: number) => pushedFace(mesh, coneOf(mesh), along / Math.SQRT2);
+async function pushedFace(mesh: HalfEdgeMesh, face: Face, distance: number): Promise<number | [string, readonly number[] | undefined]> {
     const before = computeMassProperties(mesh).volume;
-    const done = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [coneOf(mesh).id], distance: along / Math.SQRT2 });
+    const done = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [face.id], distance });
     expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     if (done.ok) return computeMassProperties(mesh).volume!;
     expect(computeMassProperties(mesh).volume).toBe(before);
@@ -89,5 +90,30 @@ describe('the chamfer round a rod\'s end', () => {
         // A flange of radius 4 below z = 0: the cone, r = 1 at z = 0, does not go on into it.
         const flanged = combined(rod(), frustum(-1, 4, 4, 1), 'union');
         expect(await pushed(flanged, -4)).toBeCloseTo(16 * Math.PI + frustumVolume(1, 0, 1), 6);
+    });
+});
+
+describe('the flat end inside a chamfer', () => {
+    /** A rod of radius 2 up to z = 3, chamfered at 45 degrees to radius 1.5 at its top, z = 3.5. */
+    const rod = (): HalfEdgeMesh => combined(frustum(0, 2, 2, 3), frustum(3, 2, 1.5, 0.5), 'union');
+    const tube = (): HalfEdgeMesh => combined(rod(), frustum(0, 1, 1, 3.5), 'difference');
+    const topOf = (mesh: HalfEdgeMesh): Face => [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z - 3.5) < 1e-9))!;
+    const rodVolume = 12 * Math.PI;
+
+    it('a rod\'s, out until the chamfer comes to a point', async () => {
+        const mesh = rod();
+        expect(await pushedFace(mesh, topOf(mesh), 1.5)).toBeCloseTo(rodVolume + frustumVolume(2, 0, 2), 6);
+    });
+    it('a rod\'s, past the point: refused, the point its stop', async () => {
+        const mesh = rod();
+        expect(await pushedFace(mesh, topOf(mesh), 2)).toEqual(['too-far', [expect.closeTo(1.5, 9)]]);
+    });
+    it('a tube\'s, out until the chamfer meets the bore', async () => {
+        const mesh = tube();
+        expect(await pushedFace(mesh, topOf(mesh), 0.5)).toBeCloseTo(rodVolume + frustumVolume(2, 1, 1) - 4 * Math.PI, 6);
+    });
+    it('a tube\'s, past the bore\'s rim: refused, the way to it the stop', async () => {
+        const mesh = tube();
+        expect(await pushedFace(mesh, topOf(mesh), 0.8)).toEqual(['too-far', [expect.closeTo(0.5, 9)]]);
     });
 });

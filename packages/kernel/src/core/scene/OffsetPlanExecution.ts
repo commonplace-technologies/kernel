@@ -43,7 +43,7 @@ import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWo
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { pushRoundEndPast } from './RoundEndPast';
-import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent } from './SlidePastEvent';
+import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
 import { sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -858,7 +858,7 @@ function slideFace(
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return 'carve-instead';
-    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) : null;
+    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) : null;
     if (round) return round;
     // Past a straight edge collapsing beside a curved path the slide is no valid solid. A cylinder wall is still cut or fused by its
     // offset ring there (ABC 00060586 push#0.0+); any other face takes the way out of a slide that fails validation below (ABC 00067494 push#0.1+).

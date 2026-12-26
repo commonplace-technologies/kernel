@@ -1,8 +1,8 @@
 /**
- * What a closed band of a cylinder or a cone sweeps as it moves square to
+ * What a face that runs whole round an axis sweeps as it moves square to
  * itself, its ends holding their surfaces (decision 2026-12-23): a hole's
  * wall or a rod's with a cone at its end, a countersink, the chamfer round
- * a rod's end. Each rim runs along the face at its end, off that face's far
+ * a rod's end, the flat end of a rod or a tube. Each rim runs along the face at its end, off that face's far
  * rim onto the face beyond, or back along the face's own surface where the
  * band draws away from it. So a countersunk hole widened past its countersink
  * takes the countersink with it, and a rod thinned past its chamfer ends
@@ -23,16 +23,30 @@ import { flatFaceNormal } from './FaceRegion';
 import { faceFrame } from './PlaneResolveFrames';
 import './CurvedSurfaceBuilders';
 
-/** A point of the half plane beside the axis: its height along it, and its distance from it. */
-interface At { readonly z: number; readonly r: number }
-
 /**
- * A closed band's own numbers: its axis (unit), a point on it, a radius of
- * its own (its size), the change of radius along the axis (0 for a
- * cylinder), its two rims, the way to its seam.
+ * A point of the half plane beside the axis: its height along it, and its distance from it.
  * @internal
  */
-export interface BandReading { readonly axis: Vector3; readonly base: Vector3; readonly radius: number; readonly slope: number; readonly rims: readonly HalfEdge[]; readonly seam: Vector3 }
+export interface At { readonly z: number; readonly r: number }
+
+/**
+ * A band's own numbers: its axis (unit), a point on it, a size of its own,
+ * its two ends (the whole circle there, `null` where a disc comes to the
+ * axis), the way its front faces (unit, in the half plane), the way to its
+ * seam.
+ * @internal
+ */
+export interface BandReading {
+    readonly axis: Vector3;
+    readonly base: Vector3;
+    readonly size: number;
+    readonly ends: readonly [BandEnd, BandEnd];
+    readonly front: At;
+    readonly seam: Vector3;
+}
+
+/** @internal */
+export interface BandEnd { readonly rim: HalfEdge | null; readonly at: At }
 
 /**
  * What the band sweeps: `whole` less each of `less`; or, where its two ends
@@ -48,13 +62,13 @@ function acrossBand(mesh: HalfEdgeMesh, face: Face, rim: HalfEdge, band: BandRea
     const far = rims.find((h) => h !== rim.twin);
     if (face.innerLoops.length > 0 || rims.length !== 2 || !far || !rims.includes(rim.twin!) || far.curve.type !== 'arc') return null;
     const off = far.curve.center.clone().sub(band.base), z = off.dot(band.axis);
-    const near = APPROXIMATION_REL * Math.max(band.radius, far.curve.radius);
+    const near = APPROXIMATION_REL * Math.max(band.size, far.curve.radius);
     if (off.addScaledVector(band.axis, -z).length() > near || 1 - Math.abs(far.curve.normal.dot(band.axis)) > APPROXIMATION_REL) return null;
     return { rim: far, at: { z, r: far.curve.radius } };
 }
 
 /**
- * The way `rim` runs until the band has gone `by` its own way (`gone` reads
+ * The way an end runs until the band has gone `by` its own way (`gone` reads
  * how far a point is on it): from corner to corner, the last on the pushed
  * band. A flat face square to the axis goes on in its plane. A face that is
  * neither flat nor a cone or cylinder about the axis is run past only whole,
@@ -62,21 +76,20 @@ function acrossBand(mesh: HalfEdgeMesh, face: Face, rim: HalfEdge, band: BandRea
  * already (a hole) or solid already (a boss). `null` where the end does not
  * go on.
  */
-function runOf(mesh: HalfEdgeMesh, rim: HalfEdge, band: BandReading, gone: (p: At) => number, by: number, grows: boolean): At[] | null {
-    const near = APPROXIMATION_REL * band.radius;
-    const foot = rim.vertex.position.clone().sub(band.base), z = foot.dot(band.axis);
-    const run: At[] = [{ z, r: band.radius + band.slope * z }];
+function runOf(mesh: HalfEdgeMesh, end: BandEnd, band: BandReading, gone: (p: At) => number, by: number, grows: boolean): At[] | null {
+    const near = APPROXIMATION_REL * band.size, run: At[] = [end.at];
     // On from the last corner along the line through it and `p`, to the pushed band.
     const onto = (p: At): At[] | null => {
         const last = run[run.length - 1], rate = gone(p) - gone(last), k = (by - gone(last)) / rate;
         if (Math.abs(rate) <= APPROXIMATION_REL * hypot2(p.z - last.z, p.r - last.r)) return null;
         return [...run, { z: last.z + k * (p.z - last.z), r: last.r + k * (p.r - last.r) }];
     };
-    for (let at = rim; run.length <= mesh.faces.size;) {
+    if (!end.rim) return onto({ z: end.at.z + band.size, r: 0 });
+    for (let at = end.rim; run.length <= mesh.faces.size;) {
         const face = at.twin?.face, last = run[run.length - 1];
         if (!face) return null;
         const n = flatFaceNormal(mesh, face)?.normalize();
-        if (n) return 1 - Math.abs(n.dot(band.axis)) <= APPROXIMATION_REL ? onto({ z: last.z, r: last.r + band.radius }) : null;
+        if (n) return 1 - Math.abs(n.dot(band.axis)) <= APPROXIMATION_REL ? onto({ z: last.z, r: last.r + band.size }) : null;
         const frame = faceFrame(mesh, face), across = acrossBand(mesh, face, at, band);
         const straight = frame?.kind === 'cone' && 1 - Math.abs(frame.axis.dot(band.axis)) <= APPROXIMATION_REL;
         if (!across) return null;
@@ -131,7 +144,7 @@ function sidesOf(polygon: readonly At[], near: number): { outer: At[]; inner: At
 
 /** The solid of revolution about the band's axis under a profile that rises along it, tapering to a point where a radius is nought; `null` when it has no thickness or is not built. */
 function revolved(band: BandReading, profile: readonly At[]): HalfEdgeMesh | null {
-    const near = APPROXIMATION_REL * band.radius;
+    const near = APPROXIMATION_REL * band.size;
     let points = profile.filter((p, i) => i === 0 || Math.abs(p.z - profile[i - 1].z) > near || Math.abs(p.r - profile[i - 1].r) > near);
     // Built up from a circle: from the other end where the first is a point.
     let axis = band.axis;
@@ -166,35 +179,32 @@ function revolved(band: BandReading, profile: readonly At[]): HalfEdgeMesh | nul
 }
 
 /**
- * What the band sweeps as it goes `by` square to itself, away from its axis
- * where that is positive, its ends holding their surfaces; `undefined` for a
- * cylinder with a flat face at both ends (`closedBandPastReach` builds that
- * ring), `null` when a face at an end does not go on.
+ * What the band sweeps as it goes `by` square to itself, the way its front
+ * faces where that is positive, its ends holding their surfaces; `null` when a
+ * face at an end does not go on.
  * @internal
  */
-export function endedSweep(mesh: HalfEdgeMesh, band: BandReading, by: number): EndedSweep | null | undefined {
-    if (band.slope === 0 && band.rims.every((h) => h.twin?.face && flatFaceNormal(mesh, h.twin.face))) return undefined;
-    const heights = band.rims.map((h) => h.vertex.position.clone().sub(band.base).dot(band.axis));
-    const [low, high] = heights[0] < heights[1] ? [band.rims[0], band.rims[1]] : [band.rims[1], band.rims[0]];
-    const near = APPROXIMATION_REL * band.radius, lean = hypot2(1, band.slope), way = Math.sign(by) / lean;
-    const gone = (p: At): number => way * (p.r - band.radius - band.slope * p.z);
-    const [lo, hi] = [low, high].map((rim) => runOf(mesh, rim, band, gone, Math.abs(by), by > 0));
+export function endedSweep(mesh: HalfEdgeMesh, band: BandReading, by: number): EndedSweep | null {
+    const [a, b] = band.ends.map((end) => end.at), near = APPROXIMATION_REL * band.size, length = hypot2(b.z - a.z, b.r - a.r);
+    const far = Math.abs(by), way = Math.sign(by), grows = way * band.front.r > APPROXIMATION_REL;
+    const gone = (p: At): number => way * ((p.z - a.z) * band.front.z + (p.r - a.r) * band.front.r);
+    const [lo, hi] = band.ends.map((end) => runOf(mesh, end, band, gone, far, grows));
     if (!lo || !hi) return null;
-    // How long the band is when it has gone `far`: where that comes to nothing the two ends have met.
-    const along = (run: readonly At[], far: number): number => {
-        const i = Math.max(1, run.findIndex((p) => gone(p) >= far - near)), [a, b] = [run[i - 1], run[i]];
-        const k = (far - gone(a)) / (gone(b) - gone(a));
-        return (a.z + k * (b.z - a.z) + band.slope * (a.r + k * (b.r - a.r))) / lean;
+    // How long the band is when it has gone so far: where that comes to nothing the two ends have met.
+    const along = (run: readonly At[], at: number): number => {
+        const i = Math.max(1, run.findIndex((p) => gone(p) >= at - near)), [p, q] = [run[i - 1], run[i]];
+        const k = (at - gone(p)) / (gone(q) - gone(p));
+        return ((p.z + k * (q.z - p.z)) * (b.z - a.z) + (p.r + k * (q.r - p.r)) * (b.r - a.r)) / length;
     };
-    const corners = [...lo, ...hi].map((p) => Math.min(Math.abs(by), gone(p))).sort((a, b) => a - b);
+    const corners = [...lo, ...hi].map((p) => Math.min(far, gone(p))).sort((p, q) => p - q);
     for (let i = 1; i < corners.length; i++) {
-        const [before, after] = [corners[i - 1], corners[i]].map((far) => along(hi, far) - along(lo, far));
+        const [before, after] = [corners[i - 1], corners[i]].map((at) => along(hi, at) - along(lo, at));
         if (after < -near) return { meetAt: corners[i - 1] + (corners[i] - corners[i - 1]) * before / (before - after) };
     }
     const sides = sidesOf(besideAxis([...lo].reverse().concat(hi)), near);
     const whole = sides && revolved(band, sides.outer);
     if (!whole) return null;
     // Grown, the band's own inside is empty already (a hole) or solid already (a boss).
-    const less = by > 0 ? [] : sides.inner.map((part) => revolved(band, part));
+    const less = grows ? [] : sides.inner.map((part) => revolved(band, part));
     return less.every((part) => part !== null) ? { whole, less } : null;
 }
