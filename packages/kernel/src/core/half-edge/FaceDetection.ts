@@ -54,6 +54,7 @@ import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
 import { pointInLoop2D, type Point2D } from './PointInLoop2D';
 import { makeQuadRuledSurface } from './FaceSurface';
+import { chordIsDrawn } from './ChordPath';
 import { pointOnArc } from '../math/ArcMath';
 import { sampleHalfEdgeAtParameters } from './EdgeTessellation';
 import { halfEdgeDebug } from './HalfEdgeDebug';
@@ -898,11 +899,10 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
         // validator rule 24 sees: the closing edge stays a
         // wire, as a corner-only contact does. A loop routed as a hole lies
         // on its host and is judged by the host's surface (an inner loop on
-        // a ruled patch follows its twist). The arcs count too, not only
-        // the corners: a closed arc at one corner of a flat loop (a circle
-        // standing up from the corner of a rectangle drawn from it) is off
-        // the loop's plane though every corner is on it.
-        if (!holeHost && !(path.length === 4 && mesh.canBeRuledQuad(path))
+        // a ruled patch follows its twist). The arcs count too: a circle standing
+        // up from a rectangle's corner is off its plane. Nor is a skew quad with
+        // a curve whose chord is drawn: the curve closed the flat region there.
+        if (!holeHost && !(path.length === 4 && mesh.canBeRuledQuad(path) && (boundaryIsFlat(path) || !path.some((e) => e.curve.type !== 'line' && chordIsDrawn(e, mesh.loopWalkBound()))))
             && ((path.length >= 4 && !candidateLoopIsPlanar(mesh, path)) || !boundaryIsFlat(path))) {
             halfEdgeDebug(`Ignored non-coplanar loop (${path.length} edges)`);
             return;
