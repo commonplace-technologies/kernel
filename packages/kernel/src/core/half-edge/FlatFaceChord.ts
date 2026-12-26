@@ -7,6 +7,9 @@
  */
 import { Vector3 } from '../math/linear';
 import { projectToRailPair } from '../math/RailPairEval';
+import { railPairScale } from '../math/RailPairScale';
+import { TOLERANCES } from '../math/KernelTolerances';
+import { vertexTolerance } from './TouchBand';
 import { bandScale, planarityBand } from '../math/ScaleRelativeTolerance';
 import { flatFaceNormal } from './FaceRegion';
 import { hasRails } from './FaceSurface';
@@ -28,6 +31,13 @@ import { scaleFor } from '../math/ScaleRelativeTolerance';
  */
 export function chordEndOffRailSurface(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
+    // (An end goes on the face's outline: on a trimmed piece it is held to the
+    // band that outline is, validator rule 21.)
+    const s = face.surface;
+    if (s.kind === 'trimmed-rail') {
+        const on = TOLERANCES.railSurfaceIncidenceRel * railPairScale(s.rails);
+        return [v1, v2].some((v) => !onLoops.has(v) && projectToRailPair(s.rails, v.position).dist > on + vertexTolerance(v));
+    }
     return pointsOffRailSurface(mesh, face, [v1, v2].filter((v) => !onLoops.has(v)).map((v) => v.position));
 }
 

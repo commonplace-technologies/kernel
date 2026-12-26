@@ -255,7 +255,7 @@ export function reconcileFans(mesh: HalfEdgeMesh, v: Vertex): void {
     // Groups with faces nothing at `v` reaches: a vertex of their own.
     for (const g of all) {
         if (homes.includes(g) || !hasFace(g)) continue;
-        const w = mesh.addVertex(v.position.clone());
+        const w = mesh.addVertex(v.position.clone()); if (v.tol !== undefined) w.tol = v.tol;
         for (const h of g) h.twin!.vertex = w;
         w.halfEdge = g.find((h) => !isDetachedWireOf(h)) ?? g[0];
         resortFan(mesh, w, g);

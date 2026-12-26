@@ -660,6 +660,7 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
         const v = origin(h), into = loop[(i + loop.length - 1) % loop.length].vertex;
         if (v === into && !onAFace(mesh, v)) return;
         const c = mesh.addVertex(v.position.clone());
+        if (v.tol !== undefined) c.tol = v.tol; // (A curve of the loop can end within it.)
         copies.set(into, c).set(v, c);
     });
     const stranded = new Set<Vertex>();
