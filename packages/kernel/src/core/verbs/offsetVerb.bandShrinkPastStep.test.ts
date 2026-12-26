@@ -6,8 +6,8 @@
  * past the radius of the hole below it (DeepCAD 0080-00801107). The push
  * keeps going, as a flat face's does past its first event: the faces beside the wall hold their planes, the
  * one that shrank to nothing goes away, and the ring the wall sweeps is
- * cut out of the solid or joined onto it. A rim held by a slanted face (a
- * countersink) has no such ring, and stays refused.
+ * cut out of the solid or joined onto it. A cone at a rim holds its surface
+ * too (`offsetVerb.bandConeEnd.test.ts`).
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
@@ -135,7 +135,7 @@ describe('a round wall pushed so its circle shrinks past a step beside it', () =
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 
-    it('a wall whose rim a countersink holds is still refused, the model unchanged', async () => {
+    it('a cone at its other rim goes on along its own rulings, up to the wall', async () => {
         const { ctx, mesh } = await steppedShaft();
         // A cone under the shaft's foot, from radius 3 at z −1 to radius 2 at z 0: it, not a flat face, holds the wall's lower rim.
         const cone = new HalfEdgeMesh();
@@ -145,9 +145,11 @@ describe('a round wall pushed so its circle shrinks past a step beside it', () =
         closeBottomFromNullFaceLoop(cone, base);
         expect((await unite(ctx, { other: cone })).ok).toBe(true);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
-        const before = JSON.stringify(mesh.toJSON());
         const r = await pushFaceVerb(ctx, { faceId: band(mesh, 2).id, distance: -1.5 });
-        expect(r.ok).toBe(false);
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(refusals).toBe(0);
+        // The cone runs from radius 3 to 0.5 at z 1.5, a neck of radius 0.5 from there to the step at z 2.
+        expect(computeMassProperties(mesh).volume).toBeCloseTo(Math.PI * (2.5 * (9 + 1.5 + 0.25) / 3 + 0.5 * 0.25 + 2), 6);
     });
 });

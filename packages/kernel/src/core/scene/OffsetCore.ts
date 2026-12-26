@@ -33,6 +33,7 @@
  */
 import { Vector3 } from '../math/linear';
 import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
+import { closedBandToAxis } from '../half-edge/ClosedBandPastReach';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
@@ -538,11 +539,13 @@ function commitFrameInset(mesh: HalfEdgeMesh, startState: unknown, env: OffsetSt
 
 /** Carve out what a rod's wall sweeps on its way to the axis; a part it empties is deleted. Why not, `mesh` untouched. */
 function removeToAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): 'removed' | 'loading' | 'past' {
-    const sweep = rodSweepToAxis(mesh, face, rod);
+    const ended = closedBandToAxis(mesh, face);
+    const sweep = ended === undefined ? rodSweepToAxis(mesh, face, rod) : ended?.whole;
     if (!sweep) return 'past';
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading';
     if (drill === 'loading') return 'loading';
     if (!drill) return 'past';
+    for (const tip of ended?.less ?? []) if (drill.carveCutterExactly(sweep, tip) !== null) return 'past';
     const why = drill.carveCutterExactly(mesh, sweep);
     if (why === null) return 'removed';
     if (!why.emptied) return 'past';

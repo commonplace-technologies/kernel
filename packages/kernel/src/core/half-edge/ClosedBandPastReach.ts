@@ -28,7 +28,8 @@
  * pushed radius and its own, between its rims, cut out of the solid or
  * joined onto it. That is the slide carried on only where both rims are
  * held by flat faces, whose planes the ring keeps; a cone at a rim (a
- * countersink) would lean the ring's end, and the slide's refusal stands.
+ * countersink, a chamfer) leans the ring's end, whichever way the push goes
+ * (`ClosedBandEnds`).
  *
  * A rim on a flat face that slants across the axis is an ellipse. The
  * cylinder is then built longer than the wall and trimmed by that face's
@@ -45,6 +46,7 @@ import { Vector3 } from '../math/linear';
 import { addPolygonPrismShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { faceFrame } from './PlaneResolveFrames';
 import { flatFaceNormal } from './FaceRegion';
+import { endedSweep, type BandReading } from './ClosedBandEnds';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
 import './CurvedSurfaceBuilders';
 
@@ -54,8 +56,8 @@ import './CurvedSurfaceBuilders';
  * its axis where the push shrinks the circle (the ring the wall sweeps),
  * and less each of `trims` (what lies beyond a slanted rim's plane),
  * or `null` when `face` is no closed cylinder band, or a shrinking push
- * has no ring that carries the slide on (a rim not held by a flat face,
- * a boss taken to its axis, a hole past it).
+ * has no ring that carries the slide on (a rim held by neither a flat face
+ * nor a cone, a boss taken to its axis, a hole past it).
  * @internal
  */
 export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: number): { cylinder: HalfEdgeMesh; hollow?: HalfEdgeMesh; trims: HalfEdgeMesh[]; carve: boolean } | null {
@@ -68,8 +70,10 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
     const grows = radius > frame.radius + near;
     const fills = frame.front < 0 && Math.abs(radius) <= near;
     if (!grows && !fills && !(radius > near && radius < frame.radius - near)) return null;
+    const ended = endedSweep(host, readingOf(band), fills ? 0 : radius);
+    if (ended !== undefined) return ended && 'whole' in ended ? { cylinder: ended.whole, trims: [...ended.less], carve: distance < 0 } : null;
     const planes = rims.map((h) => rimPlane(host, h, axis));
-    if (!planes.every((plane, k) => plane || (grows && rims[k].curve.type === 'arc'))) return null;
+    if (!planes.every((plane) => plane)) return null;
     // Where each rim's plane crosses the axis (an arc's circle is square to it), and how far a slanted one runs along the pushed cylinder either side of that.
     const outer = Math.max(radius, frame.radius);
     const ends = rims.map((h, k) => {
@@ -108,7 +112,39 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
 export function closedBandAxisLimit(host: HalfEdgeMesh, face: Face, distance: number): number | null {
     const band = closedBand(host, face);
     if (!band || band.frame.front * distance >= -band.frame.radius * (1 + APPROXIMATION_REL)) return null;
-    return band.rims.every((h) => rimPlane(host, h, band.axis)) ? Math.sign(distance) * band.frame.radius : null;
+    const ended = endedSweep(host, readingOf(band), 0);
+    return (ended ? 'whole' in ended : ended === undefined && band.rims.every((h) => rimPlane(host, h, band.axis))) ? Math.sign(distance) * band.frame.radius : null;
+}
+
+/**
+ * The farthest a push of a closed band can go whose two ends, a cone at
+ * one of them, meet on the way (`ClosedBandEnds`), signed as `distance`:
+ * the wall narrows to a circle there. `null` for any other push.
+ * @internal
+ */
+export function closedBandLineLimit(host: HalfEdgeMesh, face: Face, distance: number): number | null {
+    const band = closedBand(host, face);
+    if (!band) return null;
+    const ended = endedSweep(host, readingOf(band), Math.max(0, band.frame.radius + band.frame.front * distance));
+    return ended && 'meetAt' in ended ? band.frame.front * (ended.meetAt - band.frame.radius) : null;
+}
+
+/**
+ * What a closed band sweeps on its way to its axis where a cone stands at an
+ * end of it, as one solid less others; `undefined` where none does, `null`
+ * where the ends do not go on.
+ * @internal
+ */
+export function closedBandToAxis(host: HalfEdgeMesh, face: Face): { whole: HalfEdgeMesh; less: readonly HalfEdgeMesh[] } | null | undefined {
+    const band = closedBand(host, face);
+    const ended = band ? endedSweep(host, readingOf(band), 0) : undefined;
+    return ended && !('whole' in ended) ? null : ended;
+}
+
+/** What `endedSweep` reads of a band. */
+function readingOf(band: NonNullable<ReturnType<typeof closedBand>>): BandReading {
+    const seam = band.loop[0].vertex.position.clone().sub(band.frame.base);
+    return { axis: band.axis, base: band.frame.base, radius: band.frame.radius, rims: band.rims, seam: seam.addScaledVector(band.axis, -seam.dot(band.axis)) };
 }
 
 /** `face` read as one closed cylinder band: its outline, the two whole circles (or, across a slanted face, ellipses) of it that are its rims, its frame and unit axis; `null` when it is none. */

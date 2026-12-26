@@ -24,7 +24,9 @@ import {
 } from '../commands/MeshPostconditionGate';
 import { closedBandReach } from '../half-edge/ClosedBandReach';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
+import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
+import { setEdgeCurve } from '../half-edge/RadialRingCore';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { computeMassProperties } from '../half-edge/MassProperties';
 import { applyPlaneMove } from '../half-edge/PlaneResolve';
@@ -126,6 +128,16 @@ describe('a hole wall pushed past the plate around it (DeepCAD 0092-00926715)', 
         const mesh = cut.mesh;
         const wall = [...mesh.faces.values()].find((f) => mesh.getFaceHalfEdges(f).some((h) => h.twin?.face === f))!;
         const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: wall.id, distance: -2 * GAP });
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeMassProperties(mesh).volume).toBeCloseTo(computeMassProperties(await taller(R + 2 * GAP)).volume ?? Number.NaN, 6);
+    });
+
+    it('its two rims a rounding apart in radius, as an imported hole has them, it breaks out the same (ABC 00062379)', async () => {
+        const { ctx, mesh, wall } = await plateWithHole();
+        const rim = mesh.getFaceHalfEdges(wall).find((h) => h.curve.type === 'arc')!;
+        setEdgeCurve(rim, { ...rim.curve as ArcCurve, radius: R * (1 + 2 * Number.EPSILON) });
+        const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: -2 * GAP });
         expect(r.error).toBeUndefined();
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(computeMassProperties(mesh).volume).toBeCloseTo(computeMassProperties(await taller(R + 2 * GAP)).volume ?? Number.NaN, 6);
