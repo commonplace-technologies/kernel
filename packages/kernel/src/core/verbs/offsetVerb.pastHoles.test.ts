@@ -101,7 +101,7 @@ describe('push the flat side of a round bar\'s segment, with a pin standing in i
 });
 
 // Both were built before, wrong: the straight prism or shaft let go of the wall that leans.
-describe('push a face with a hole where a wall that leans cannot be held', () => {
+describe('push a face with a hole past where the wall that leans beside it runs out', () => {
     const refused = async (mesh: HalfEdgeMesh, faceId: string, distance: number): Promise<string | undefined> => {
         const before = JSON.stringify(mesh.toJSON());
         const r = await pushFaceVerb(meshVerbContext(mesh), { faceId, distance });
@@ -110,7 +110,7 @@ describe('push a face with a hole where a wall that leans cannot be held', () =>
     };
 
     // A tube's end, its outer rim chamfered 1 × 1 (ABC-0007 00071409): the prism left the chamfer standing round the cut.
-    it('a tube\'s end in past the chamfer round it: refused', async () => {
+    it('a tube\'s end in past the chamfer round it: the chamfer goes (`RoundEndPast`)', async () => {
         const mesh = new HalfEdgeMesh();
         const tip = new HalfEdgeMesh(), bore = new HalfEdgeMesh();
         for (const [m, radius, z, height] of [[mesh, 4, 0, 5], [tip, 4, 5, 1], [bore, 2, -1, 9]] as const) {
@@ -124,7 +124,9 @@ describe('push a face with a hole where a wall that leans cannot be held', () =>
         expect((await subtract(meshVerbContext(mesh), { other: bore })).ok).toBe(true);
         expect(computeMassProperties(mesh).volume!).toBeCloseTo(Math.PI * (16 * 5 + 37 / 3 - 4 * 6), 6);
         const end = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z - 6) < 1e-9))!;
-        expect(await refused(mesh, end.id, -2)).toBe('too-far');
+        expect((await pushFaceVerb(meshVerbContext(mesh), { faceId: end.id, distance: -2 })).ok).toBe(true);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeMassProperties(mesh).volume!).toBeCloseTo(Math.PI * (16 - 4) * 4, 6);
     }, 60_000);
 
     // A frame whose opening is beveled (ABC-0007 00075056): pulled out by 2 the bevels run past the frame's edge, 1 away.
