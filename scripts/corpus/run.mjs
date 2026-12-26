@@ -172,8 +172,9 @@ function compare(run, record, notRun = {}) {
         const stopped = Object.values(c.steps).find((o) => o.status === 'timeout' || o.status === 'threw');
         const cause = stopped ? describe(stopped) : 'not reached';
         for (const key of Object.keys(was ?? {})) {
-            // `run` stands for a whole case that timed out or threw: gone, the case got further.
-            if (key in c.steps || key === 'run') continue;
+            // `run` (a whole case that timed out or threw) and `read` (a model that did not read) stand
+            // for a case that stopped before its steps: gone, the case got further.
+            if (key in c.steps || key === 'run' || key === 'read') continue;
             const at = `${c.id} ${key}`;
             const why = notRun[at] ?? notRun[c.id];
             if (why) held.push([at, `was ${was[key].status}, now not run (${cause}); set aside: ${why}`]);
