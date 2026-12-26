@@ -95,7 +95,7 @@ import { collectVertexFans, facesAroundEdge, isRingCorruption, setEdgeCurve, edg
 import { newFace } from './KernelJournal';
 import { developableOrShifted } from './OffsetWallShift';
 import { halveCircles } from './OffsetWallHalves';
-import { FlushTwists, refitThickness, wallTwistOf, type WallTwist } from './OffsetWallTwist';
+import { FlushTwists, refitThickness, wallTwistOf, withRefitTurnLimits, type WallTwist } from './OffsetWallTwist';
 import { buildDevelopableSheetWall } from './OffsetWallDevelopable';
 import { RimPlanes } from './OffsetWallRims';
 import { buildPartSheetWall, isPartOfOpenSheet, planPartSheetWall, type BesideFrames } from './OffsetWallPartSheet';
@@ -488,7 +488,8 @@ function planFaceWall(mesh: HalfEdgeMesh, faces: readonly Face[], twist?: WallTw
     const { rings, halved } = planRings(mesh, selected, boundary, frameOf, (v) => rateOf.get(v));
     const curvedCorners = new Set(pathOf.keys());
     const straight = planeMoveLimitsWithSplits(mesh, selected, (v) => rateOf.get(v), splits, normalOf, curvedCorners);
-    let { min, max } = withRingLimits(mesh, withArcLimits(withPathLimits(straight, pathOf), arcs), selected, arcs);
+    const curvedLimits = withRingLimits(mesh, withArcLimits(withPathLimits(straight, pathOf), arcs), selected, arcs);
+    let { min, max } = twist ? withRefitTurnLimits(mesh, twist.faces, (v) => rateOf.get(v), curvedLimits) : curvedLimits;
     // Faces that face each other with no short edge between them (a
     // pocket's floor over the solid's bottom) meet without any edge of
     // the copy collapsing: the gap between them is its own limit.
