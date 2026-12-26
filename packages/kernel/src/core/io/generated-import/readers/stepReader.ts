@@ -500,11 +500,27 @@ function tessellatedTriangles(g: StepGeometry, e: StepEntity): Vec3[][] {
  * Read a STEP file's B-reps into the import IR (ADR-131 S1 to S4).
  * @internal
  */
-export function readStep(bytes: Uint8Array): StepRead {
-    return withInversions(() => readStepFrom(bytes));
+export function readStep(bytes: Uint8Array, options: StepReadOptions = {}): StepRead {
+    return withInversions(() => readStepFrom(bytes, options));
 }
 
-function readStepFrom(bytes: Uint8Array): StepRead {
+/**
+ * How `readStep` reads.
+ * @internal
+ */
+export interface StepReadOptions {
+    /**
+     * A body whose strict read stops comes back as a shell with no faces, in
+     * its place among the shells, and is not read again face by face
+     * (`readBrepLeavingOut`, `facesAlone`). For a caller that keeps only a
+     * whole shell and has the body's own triangles to put in its place
+     * (`readStl`): a body read with faces left out or laid as facets is no
+     * use to it, and reading each face alone costs most of the read.
+     */
+    readonly wholeBodies?: boolean;
+}
+
+function readStepFrom(bytes: Uint8Array, options: StepReadOptions): StepRead {
     const file = readStepFile(new TextDecoder().decode(bytes));
     const { meters, radians, uncertainty, basis } = unitsOf(file);
     // Keep the file's unit when the IR has it; otherwise write meters.
@@ -640,6 +656,10 @@ function readStepFrom(bytes: Uint8Array): StepRead {
                             // A body the caps refuse comes in as its own facets, with the reason, unless the
                             // file's triangles stand in for it. Anything else that stops it (or stops this) refuses it.
                             if (!(err instanceof StepUnsupported) || body.some((b) => linkedFromTessellation.has(b))) throw err;
+                            if (options.wholeBodies) {
+                                shells.push({ vertices: [], edges: [], faces: [], fallback: [] });
+                                continue;
+                            }
                             // Exact without the few faces that stop it, when that is all: the rest stays exact.
                             const lost = { n: 0, of: 0 };
                             const kept = readBrepLeavingOut(g, e, shapeTol, radians, lost, err.face);
