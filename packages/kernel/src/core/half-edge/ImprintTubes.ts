@@ -451,6 +451,7 @@ export function dropPointPieces(
                 if (ic.curve.type === 'line' && chord <= tol && linksChain(ic, list, tol)) { ic.link = true; continue; }
                 if (moved.has(ic) && chord <= tol) gone.add(ic);
                 else if (ic.curve.type === 'line' && chord <= 2 * tol && !linksCut(ic, list, face, meshes?.[side], tol)) gone.add(ic);
+                else if (ic.curve.type !== 'line' && chord <= tol && meshes && staysAtPoint(ic, meshes[side], tol)) gone.add(ic);
             }
         }
     });
@@ -463,6 +464,21 @@ export function dropPointPieces(
     }
     return gone.size;
 }
+
+/**
+ * Does the curved piece `ic` stay within `tol` of its start all along: a
+ * point, not a stretch of curve? A closed curve whose ends meet runs away
+ * from them and is kept. (ABC 00066670: a thread flank's crossing with a
+ * pushed slab's wall clipped to 7e-16 at a wall's corner, one copy on each
+ * solid, which the sew could not pair.)
+ */
+function staysAtPoint(ic: ImprintCurve, mesh: HalfEdgeMesh, tol: number): boolean {
+    const pts = imprintCurveSamples(ic, mesh, POINT_PIECE_SAMPLES);
+    return !!pts && pts.every((p) => p.distanceTo(ic.start) <= tol);
+}
+
+/** Samples along a curved piece read as a point by {@link staysAtPoint}. */
+const POINT_PIECE_SAMPLES = 5;
 
 /**
  * Is the short line `ic` a link of a cut on `face`: each end within `tol`
