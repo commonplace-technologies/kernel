@@ -96,7 +96,7 @@ import {
     type Box3, type CurveEval, type QuadricOfRevolution, type SurfaceEval,
 } from './CurveSurfaceSolve';
 import { faceModel, splitStretch, toFrame, type FaceModel } from './CurveSurfaceIntersection';
-import { marchGrids, marchWindow, piecesAcross } from './PlaneMarchWindow';
+import { marchGrids, marchWindow } from './PlaneMarchWindow';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type Region } from './FaceTrimRegion';
 import { projectiveSectionEllipse } from './PlaneRailSection';
@@ -901,10 +901,7 @@ function march(surf: SurfaceEval, f: (u: number, v: number) => number, N: number
 
 function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
     const region = regionWindow(m), window = cx.within ? marchWindow(m.surf!, cx.within, cx.tol, MARCH_LEVELS[MARCH_LEVELS.length - 1], region) : null, surf = window ?? region;
-    const closed = surf.closedU, grids = marchGrids(m.surf!, MARCH_LEVELS, surf); // finer on a face of many pieces, shared out as they are (`PlaneMarchWindow.ts`)
-    const pieces = piecesAcross(m.surf!.nodes(), surf);
-    // A grid coarser than the pieces steps over what a piece holds: two such grids agree on what both missed.
-    const sees = ([nu, nv]: [number, number]) => nu >= pieces.u && nv >= pieces.v;
+    const closed = surf.closedU, grids = marchGrids(m.surf!, MARCH_LEVELS, surf); // finer on a face of many pieces, a cell for each piece at least (`PlaneMarchWindow.ts`)
     const W = (u: number) => (closed ? surf.u0 + wrap01((u - surf.u0) / (surf.u1 - surf.u0)) * (surf.u1 - surf.u0) : u);
     const f = (u: number, v: number) => cx.n.dot(surf.point(W(u), v)) - cx.d;
     const grad = (u: number, v: number): [number, number] => { const { su, sv } = surf.partials(W(u), v); return [cx.n.dot(su), cx.n.dot(sv)]; };
@@ -947,7 +944,7 @@ function solveMarch(m: FaceModel, cx: Ctx): PlaneFaceIntersection {
     for (let k = 1; k < grids.length; k++) {
         cur = march(surf, f, ...grids[k]); at = grids[k];
         curContacts = criticalContacts(surf, f, grad, cur.F, ...grids[k], cx, W);
-        if (sees(grids[k - 1]) && agree(signature(prev.chains), signature(cur.chains)) && curContacts.length === prevContacts.length) {
+        if (agree(signature(prev.chains), signature(cur.chains)) && curContacts.length === prevContacts.length) {
             certified = true;
             break;
         }
