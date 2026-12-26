@@ -98,6 +98,7 @@ import { activeWeldTolerance } from './Cutter';
 import { crossingWithinEnds, intersectCurves, type CurveIntersectionUnsupportedReason, type CurveRef } from '../math/CurveIntersection';
 import { curveInputOfHalfEdge, faceModel, intersectCurveFace, type FaceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
+import { holdingFaceModels } from '../math/FaceModelHold';
 import {
     type RailPairValue, cloneRailPair, flipRailPair, projectToRailPair, railPairPoint, railPairScale,
 } from '../math/RailPairSurface';
@@ -1578,10 +1579,10 @@ export function imprint(
         if (typeof host === 'string') { out.skipped.push(skip(host)); continue; }
         const tol = opts.tol ?? Math.max(activeWeldTolerance(), TOLERANCES.railSurfaceIncidenceRel * host.scale);
         const plan: FacePlan = { stretches: [], islands: [], bands: [], skipped: [] };
-        // Nothing is changed until every face is planned: the face's containment is read once for its plan.
+        // Nothing is changed until every face is planned: its containment is read, and its edges' records checked, once.
         let prepared: ((p: Vector3) => 'inside' | 'outside' | 'indeterminate') | null = null;
         const inFace = (p: Vector3): 'inside' | 'outside' | 'indeterminate' => (prepared ??= preparedContainment(mesh, face))(p);
-        for (const ic of curves) if (conicSpan(ic.curve) > tol) planCurve(mesh, face, host, ic, tol, plan, inFace);
+        holdingFaceModels(() => { for (const ic of curves) if (conicSpan(ic.curve) > tol) planCurve(mesh, face, host, ic, tol, plan, inFace); });
         out.skipped.push(...plan.skipped.map(skip));
         // ADR-108 K7 (1): a cut through a decal or window on the wall cuts it too, or neither.
         if (plan.stretches.some((x) => x.ends.includes('hole')) && featuresLeftOut(featuresMet(mesh, host.rails, plan.stretches, bandFeatures(mesh, face)), [...faces, ...featuresCut], opts.decal)) { out.skipped.push(skip('band-hosts-features')); continue; }
@@ -2040,32 +2041,31 @@ export function clipToFacesOf(
 }
 
 /**
- * A face's loops as curves to imprint, each edge its own curve (a copy, so
- * the new edges never share a curve object with the face's). `null` when a
- * loop holds a surface trim (a decal's or window's rim), which lies on its
- * host and nowhere else.
+ * A face's loops as curves to imprint, each edge its own curve ({@link loopCurve}), in the loops' order. `null` when
+ * a loop holds a surface trim (a decal's or window's rim), which lies on its host and nowhere else.
  * @internal
  */
 export function loopCurves(mesh: HalfEdgeMesh, face: Face): ImprintCurve[] | null {
-    const out: ImprintCurve[] = [];
-    for (const loop of loopsOf(mesh, face)) {
-        for (const h of loop.edges) {
-            if (h.curve.type === 'surface-trim') return null;
-            const curve = h.curve.type === 'line' ? LINE_CURVE : edgeCurveFromJSON(edgeCurveToJSON(h.curve));
-            const start = originOf(h).position.clone();
-            const end = h.vertex.position.clone();
-            // An edge's curve is shared by its two halves and runs one way:
-            // `h` may walk it from `t = 1` to `t = 0`. The imprint reads
-            // `start` as the curve's `t = 0` (a stretch is sliced by
-            // parameter), so the ends follow the curve, not the loop (tool
-            // fuzzer: a stretch of a loop's arc laid between the wrong ends).
-            const at = pointOf({ curve, start, end }, mesh)?.(0);
-            const forward = !at || at.distanceToSquared(start) <= at.distanceToSquared(end);
-            const tube = edgeTolerance(h) || undefined;
-            out.push(forward ? { curve, start, end, tube } : { curve, start: end, end: start, tube });
-        }
-    }
-    return out;
+    const edges = loopsOf(mesh, face).flatMap((loop) => loop.edges);
+    return edges.some((h) => h.curve.type === 'surface-trim') ? null : edges.map((h) => loopCurve(mesh, h));
+}
+
+/**
+ * The edge of `h` as a curve to imprint: a copy, so the new edges never share a curve object with the face's. A caller
+ * that wants a few of a face's edges asks for those alone: a thread's flank has thousands (ABC 00068663).
+ * @internal
+ */
+export function loopCurve(mesh: HalfEdgeMesh, h: HalfEdge): ImprintCurve {
+    const curve = h.curve.type === 'line' ? LINE_CURVE : edgeCurveFromJSON(edgeCurveToJSON(h.curve));
+    const start = originOf(h).position.clone();
+    const end = h.vertex.position.clone();
+    // An edge's curve is shared by its two halves and runs one way: `h` may walk it from `t = 1` to `t = 0`. The
+    // imprint reads `start` as the curve's `t = 0` (a stretch is sliced by parameter), so the ends follow the curve, not
+    // the loop (tool fuzzer: an arc's stretch laid between the wrong ends). Read on the edge's own, already prepared.
+    const at = pointOf({ curve: h.curve, start, end }, mesh)?.(0);
+    const forward = !at || at.distanceToSquared(start) <= at.distanceToSquared(end);
+    const tube = edgeTolerance(h) || undefined;
+    return forward ? { curve, start, end, tube } : { curve, start: end, end: start, tube };
 }
 
 /**

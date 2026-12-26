@@ -29,7 +29,7 @@
 import { tubeOf } from './ImprintTubes';
 import { loopTolerance } from './TouchBand';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { imprint, loopCurves } from './Imprint';
+import { imprint, loopCurve } from './Imprint';
 import { edgeOnSurfaceOf, loopEdges } from './TangentContact';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { cachedFaceModel } from '../math/FaceModelCache';
@@ -78,9 +78,9 @@ export function imprintSeamsAcrossFaces(
     for (const h of lonely) {
         const from = h.face ?? h.twin?.face;
         if (!from) continue;
-        const k = loopEdges({ mesh: other, face: from }).findIndex((e) => e === h || e === h.twin);
-        const ic = k < 0 ? undefined : loopCurves(other, from)?.[k];
-        if (!ic) continue;
+        const loop = loopEdges({ mesh: other, face: from }), edge = loop.find((e) => e === h || e === h.twin);
+        if (!edge || loop.some((e) => e.curve.type === 'surface-trim')) continue;
+        const ic = loopCurve(other, edge);
         // ADR-309 D2: the seam finder held `h` on the other solid within the band plus its tube;
         // a face is its host within that plus the face's own tolerance (the sum), as a tolerant
         // face's corners the imprint moved onto `h`'s ends tilt its plane by up to that
