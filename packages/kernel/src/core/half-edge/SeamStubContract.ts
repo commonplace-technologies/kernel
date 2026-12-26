@@ -32,6 +32,7 @@ import { setVertexTolerance } from './ToleranceOps';
 import { rigidSpan } from './BooleanScale';
 import { isDetachedWire, removeFromRing, spliceRings } from './VertexRing';
 import { collectVertexRing } from './VertexRingWalk';
+import { retargetEnd, setOutgoing } from './LinkSplice';
 
 const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
 
@@ -273,9 +274,9 @@ export function contractWire(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
     if (!keepRing.includes(out) || !dropRing.includes(back)) return false;
     removeFromRing(out); removeFromRing(back);
     const stay = keepRing.filter((o) => o !== out), moved = dropRing.filter((o) => o !== back);
-    for (const o of moved) o.twin!.vertex = keep;
+    for (const o of moved) retargetEnd(o.twin!, keep);
     if (stay.length > 0 && moved.length > 0) spliceRings(stay[0], moved[0]);
-    keep.halfEdge = stay[0] ?? moved[0] ?? null;
+    setOutgoing(keep, stay[0] ?? moved[0] ?? null);
     for (const x of [h, t]) { mesh.spatialIndex.remove(x.id); mesh.halfEdges.delete(x.id); }
     mesh.spatialIndex.remove(drop.id);
     mesh.vertices.delete(drop.id);
