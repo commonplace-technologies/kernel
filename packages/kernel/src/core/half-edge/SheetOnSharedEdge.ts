@@ -672,8 +672,16 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     const face = loop.every(isWire) ? faceOnWireHalfEdges(mesh, [...loop], 'closeSheetOnSharedEdges')
         : faceOnWireLoop(mesh, verts.map((v) => copies.get(v) ?? v), 'closeSheetOnSharedEdges');
     orientSheet(mesh, face, shared, band);
-    // (Along edges with one face, it faces the way that takes the most free sides.)
-    const free = oneFaced.map((e) => (e.face ? e.twin! : e));
+    // (Along edges with one face, it faces the way that takes the most free
+    // sides: those of faces in its own plane, when there are any. Two faces
+    // of one plane wound against each other cannot be read as one plane.)
+    const own = flatFaceNormal(mesh, face);
+    const beside = oneFaced.map((e) => (e.face ? e.twin! : e));
+    const level = beside.filter((e) => {
+        const n = own && flatFaceNormal(mesh, e.twin!.face!);
+        return !!n && Math.abs(n.dot(own)) > 1 - PAR;
+    });
+    const free = level.length > 0 ? level : beside;
     const runs = new Set(mesh.getFaceHalfEdges(face).map((h) => `${origin(h).id}>${h.vertex.id}`));
     if (free.filter((e) => runs.has(`${copies.get(origin(e))!.id}>${copies.get(e.vertex)!.id}`)).length * 2 < free.length) mesh.reverseFaceWinding(face);
     // ADR-110 phase 4 — each sheet edge along a shared edge becomes a use

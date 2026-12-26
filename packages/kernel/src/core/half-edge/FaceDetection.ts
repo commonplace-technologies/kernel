@@ -220,7 +220,7 @@ export function candidateLoopSuccessor(h: HalfEdge): HalfEdge | null {
 /**
  * ADR-109 phase 4 — write the threading through every vertex of `loop`
  * from the stored ring, leaving the ring as it is
- * (`threadVertexFromRing`). Called once a loop found through detached
+ * (`threadVertexFromRing`; of a corner's fans, the loop's). Called once a loop found through detached
  * wires has been given a face: its half-edges are no longer detached and
  * must be in `.next` chains (the face's loop, and the boundary on the
  * other side). O(Σ degree).
@@ -231,7 +231,7 @@ function threadLoopFromRing(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): void
     for (const e of loop) {
         if (seen.has(e.vertex)) continue;
         seen.add(e.vertex);
-        threadVertexFromRing(e.vertex, bound, 'detectFace');
+        threadVertexFromRing(e.vertex, bound, 'detectFace', e.twin);
     }
 }
 
