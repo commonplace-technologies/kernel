@@ -3,7 +3,7 @@
  *
  * Splitting an edge of an ADR-003 quad (or any rail-bearing face) gives the
  * face a fifth edge, and `splitEdge` replaces its descriptor (with `planar`,
- * or with the surface by value for a curved face) because the rails no
+ * with a `ruled-chain`, or with the surface by value for a curved face) because the rails no
  * longer bound four sides. Healing the split vertex
  * (`killVertex` on the pass-through) gives the face back exactly the loop
  * it had, half-edge for half-edge: `splitEdge` keeps the two original
@@ -53,9 +53,10 @@ export function restoreSplitDowngrade(face: Face, loop: readonly HalfEdge[]): bo
     if (loop.length !== memo.loop.size || !loop.every((h) => memo.loop.has(h.id))) return false;
     memos.delete(face);
     const s = memo.surface;
-    // `splitEdge` leaves a flat face `planar` and a curved one a
-    // `trimmed-rail` on its own surface (`RailPairOfFace.railPairToKeep`).
-    if (face.surface.kind !== 'planar' && face.surface.kind !== 'trimmed-rail') return false;
+    // `splitEdge` leaves a flat face `planar`, a curved one a
+    // `trimmed-rail` on its own surface (`RailPairOfFace.railPairToKeep`),
+    // and a twisted quad a `ruled-chain` (`RuledChain.surfaceAfterSplit`).
+    if (face.surface.kind !== 'planar' && face.surface.kind !== 'trimmed-rail' && face.surface.kind !== 'ruled-chain') return false;
     if (hasRails(s) && !(loop.includes(s.railA) && loop.includes(s.railB))) return false;
     face.surface = s;
     return true;
