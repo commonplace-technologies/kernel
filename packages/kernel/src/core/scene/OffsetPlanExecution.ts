@@ -42,6 +42,7 @@ import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
+import { pushRoundEndPast } from './RoundEndPast';
 import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent } from './SlidePastEvent';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -61,8 +62,6 @@ export function canMoveFaceInPlace(face: Face): boolean {
 
 /** The previews {@link curvedSlidePreview} made. */
 const CURVED_SLIDES = new WeakSet<FaceTranslation>();
-
-/** The refusal of a push no result of which keeps a flat face beside it paper (see `keptPaper`). */
 
 /**
  * The in-place preview of a face no translate can carry but the slide
@@ -545,6 +544,8 @@ export function executeOffsetPlan(
                 refuse(env, 'curved-pull-unsupported', sentences(say('curved-pull-unsupported#cone-tip')));
                 return { committed: false, validated: false };
             }
+            const round = sheared || !canMoveFaceInPlace(face) ? null : pushRoundEndPast(mesh, face, plan.distance, expectClosed, env, planFaceExtend);
+            if (round) return { committed: round === 'done', validated: false };
             // A holed flat face past the first event of its slide beside a leaning wall: the straight prism is not what the slide sweeps.
             const holed = sheared || !canMoveFaceInPlace(face) || face.innerLoops.length === 0 ? null : pushHoledFacePast(mesh, face, planFaceExtend(mesh, face), plan.distance, env);
             if (holed !== null) return { committed: holed, validated: false, top: null };
@@ -856,6 +857,8 @@ function slideFace(
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return 'carve-instead';
+    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) : null;
+    if (round) return round;
     // Past a straight edge collapsing beside a curved path the slide is
     // no valid solid. A cylinder wall is still cut or fused by its offset
     // ring there (ABC 00060586 push#0.0+); any other face takes the way
@@ -866,9 +869,7 @@ function slideFace(
     } else if (limit) {
         const holed = pushHoledFacePast(mesh, face, plan, distance, env);
         if (holed !== null) return holed ? 'done' : 'refused';
-        // Walls square to a flat face: the slide is the prism the face sweeps, so past
-        // the first face or edge it would close up, the carve or the grown prism goes on
-        // with the same solid.
+        // Walls square to a flat face: the slide is the prism the face sweeps, so past its first event the carve or the grown prism goes on with the same solid.
         if (flatFaceNormal(mesh, face) && wallsStandSquare(mesh, face)) return 'carve-instead';
         const said = moveRefusal(new PlaneResolveRejection(limit.reason, OUT_OF_RANGE), env.formatDistance, limit.t);
         // Beside a leaning wall: the frustum the slide sweeps on past the event is carved or grown (`OffsetPastEvent`).
