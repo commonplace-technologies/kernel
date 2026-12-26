@@ -79,10 +79,12 @@ import { collectVertexRing, isDetachedWire, removeFromRing, spliceRings } from '
 import { activeWeldTolerance } from './Cutter';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { flatFaceNormal } from './FaceRegion';
+import { densifiedLoop, vectorArea2 } from './FaceRegionLoop';
 import { restoreSplitDowngrade } from './SplitDescriptorMemo';
 import { pointInLoopDropAxis } from './PointInLoop2D';
 import { degenerateLoopAreaFloorSq } from './FaceDetection';
 import { candidateLoopFoldsBack } from './FoldedBackLoop';
+import { loopSelfCrossing } from './SelfCrossingLoop';
 import { faceOnWireHalfEdges, faceOnWireLoop } from './WireLoopFace';
 import { seatSheetSidesAtCorners } from './SheetCornerRing';
 import type { ArcCurve } from './EdgeCurve';
@@ -484,7 +486,7 @@ function moveWireOrigin(mesh: HalfEdgeMesh, h: HalfEdge, to: Vertex): void {
  */
 function orientSheet(mesh: HalfEdgeMesh, face: Face, shared: readonly HalfEdge[], band: number): void {
     const verts = mesh.getFaceVertices(face);
-    const n = calculateNewellVector(mesh, verts);
+    const n = vectorArea2(densifiedLoop(mesh, mesh.getFaceHalfEdges(face)));
     if (n.lengthSq() === 0) return;
     n.normalize();
     let want: Vector3 | null = null;
@@ -639,6 +641,8 @@ function revisitsPoint(loop: readonly HalfEdge[]): boolean {
  * @internal
  */
 export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts: SheetOptions = {}): SheetOnSharedEdge | null {
+    // (An arc of the loop can swing across one of its straight sides: that bounds no face.)
+    if (loopSelfCrossing(mesh, loop)) return null;
     const verts = loop.map(origin);
     const band = planeBand(verts.map((v) => v.position));
     const copies = new Map<Vertex, Vertex>();
