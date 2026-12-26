@@ -38,6 +38,7 @@ const MAX_OPEN_SIDES = 4_000;
  * @internal
  */
 export function closeSeams(soup: SeamSoup, tol: number): number {
+    const doubled = doubledTriangles(soup.tris);
     let changed = 0;
     for (let round = 0; round < ROUNDS; round++) {
         const open = openSides(soup.tris);
@@ -48,7 +49,41 @@ export function closeSeams(soup: SeamSoup, tol: number): number {
         if (split === 0) break;
         changed += split;
     }
+    if (changed > 0) dropNewlyDoubled(soup, doubled);
     return changed;
+}
+
+/** A triangle's corners as a key, the same whichever way round it is wound. */
+const cornerKey = (tris: readonly number[], t: number): string => [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]].sort((x, y) => x - y).join(',');
+
+/** The corner keys of the triangles that are stated twice, once each way round. */
+function doubledTriangles(tris: readonly number[]): Set<string> {
+    const wound = new Map<string, Set<boolean>>();
+    for (let t = 0; t < tris.length / 3; t++) {
+        const key = cornerKey(tris, t);
+        const [a, b, c] = [tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2]];
+        // Which way round, read off the corners in order from the smallest.
+        const m = Math.min(a, b, c);
+        const next = m === a ? b : m === b ? c : a, prev = m === a ? c : m === b ? a : b;
+        (wound.get(key) ?? wound.set(key, new Set()).get(key)!).add(next < prev);
+    }
+    return new Set([...wound].filter(([, w]) => w.size === 2).map(([k]) => k));
+}
+
+/**
+ * Drop each triangle that closing the seams left stated twice, once each way round, both times. An
+ * outline that runs out along a line and back over itself (a spike: `0,0 → 3,0 → 2,0 → …`) is
+ * triangulated with a sliver over another triangle; its seam closed, the two are one triangle doubled
+ * back on itself, which encloses nothing and bounds nothing. A triangle stated so in the source (a sheet
+ * written on both sides) is kept: the build reads it once.
+ */
+function dropNewlyDoubled(soup: SeamSoup, before: ReadonlySet<string>): void {
+    const now = doubledTriangles(soup.tris);
+    const fresh = [...now].filter((k) => !before.has(k));
+    if (fresh.length === 0) return;
+    const drop = new Set(fresh);
+    for (let t = 0; t < soup.tris.length / 3; t++) if (drop.has(cornerKey(soup.tris, t))) soup.tris[t * 3 + 1] = soup.tris[t * 3];
+    dropEmpty(soup);
 }
 
 /** Each open side as [triangle, a, b]: a triangle's side from `a` to `b` that no triangle runs back along. */

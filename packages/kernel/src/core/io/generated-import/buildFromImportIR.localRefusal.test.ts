@@ -66,11 +66,12 @@ describe('buildDefinitions — open pieces are refused locally', () => {
         // before is left out. Counting every rebuild, not every leave-out,
         // ran out of rounds and refused the whole part. With its seams
         // closed (two corners within the linear tolerance joined), the face
-        // that ran back along itself is read as a second statement too.
+        // that ran back along itself is a sliver (7.6e-12 of 3.8e-7) doubled
+        // back on itself, and is left out with the seams (`closeSeams`).
         const faces = JSON.parse(readFileSync(new URL('./buildFromImportIR.leaveOuts.fixture.json', import.meta.url), 'utf-8')) as ImportFace[];
         const [b] = buildDefinitions(ir(faces), { allowOpen: true });
         expect(b.status).toBe('built');
-        expect(b).toMatchObject({ twiceStated: 2, refusedPieces: [], closedSeams: 2 });
+        expect(b).toMatchObject({ twiceStated: 1, refusedPieces: [], closedSeams: 2 });
         expect(validateMesh(b.mesh!, '+1')).toEqual([]);
     });
 });

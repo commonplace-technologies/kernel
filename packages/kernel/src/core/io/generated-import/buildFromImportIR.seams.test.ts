@@ -58,4 +58,15 @@ describe('buildDefinitions — seams within the linear tolerance', () => {
         expect(b.closedSeams).toBeUndefined();
         expect(openSides(b)).toBeGreaterThan(0);
     });
+
+    // An outline that runs out along a line and back over itself (IFC validation brp001
+    // fail-rect-colinear-cross-faceouterbound: 0,0 → 3,0 → 2,0 → 2,2 → 0,2) is triangulated with a
+    // sliver over another triangle. Its seam closed, the two were one triangle doubled back on itself,
+    // and the build threw. That triangle encloses nothing: left out, the face is the 2 × 2 square.
+    it('reads a spike that runs back over its own outline as nothing', () => {
+        const [b] = buildDefinitions(ir([quad([0, 0, 0], [3, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0])]), { allowOpen: true });
+        expect(b).toMatchObject({ status: 'built', open: true, builtFaces: 1 });
+        expect(validateMesh(b.mesh!, '+1')).toEqual([]);
+        expect([...b.mesh!.vertices.values()].map((v) => v.position.toArray()).sort()).toEqual([[0, 0, 0], [0, 2, 0], [2, 0, 0], [2, 2, 0]]);
+    });
 });
