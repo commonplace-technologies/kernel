@@ -29,7 +29,7 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { Face } from './HalfEdgeMesh';
-import { clipToFacesOf, loopCurves, onImprintEdgeInterior, sliceImprintCurve, type ImprintCurve } from './Imprint';
+import { clipToFacesOf, loopCurve, onImprintEdgeInterior, sliceImprintCurve, type ImprintCurve } from './Imprint';
 import { imprintCurvePoint } from './ImprintCurvePoint';
 import { loopEdges, type SolidImprintFace } from './TangentContact';
 import { faceModel } from '../math/CurveSurfaceIntersection';
@@ -99,7 +99,8 @@ export function bridgesOnto(
     const band = Math.sqrt(tol * boxDiag(model.bounds));
     const edges = loopEdges(from);
     const outline = loopEdges(onto);
-    let curves: ImprintCurve[] | null | undefined;
+    if (edges.some((h) => h.curve.type === 'surface-trim')) return []; // lies on its host alone
+    const curves = new Map<number, ImprintCurve>(); // the edges the ends lie on, each read once
     const out: ImprintCurve[] = [];
     for (const c of pieces) {
         if (c.start.distanceTo(c.end) <= tol) continue; // closed: no end
@@ -108,10 +109,10 @@ export function bridgesOnto(
             if (outline.some((h) => h.vertex.position.distanceTo(e) <= tol || onImprintEdgeInterior(onto.mesh, h, e, tol))) continue;
             const k = edges.findIndex((h) => onImprintEdgeInterior(from.mesh, h, e, tol));
             if (k < 0) continue;
-            curves ??= loopCurves(from.mesh, from.face);
-            const lc = curves?.[k];
-            const at = lc ? imprintCurvePoint(lc, from.mesh) : null;
-            if (!lc || !at) continue;
+            const lc = curves.get(k) ?? loopCurve(from.mesh, edges[k]);
+            curves.set(k, lc);
+            const at = imprintCurvePoint(lc, from.mesh);
+            if (!at) continue;
             const pe = nearestParam(at, e);
             if (pe.d > tol) continue;
             // The edge within `band` of the end either way, clipped to `onto`.
