@@ -753,7 +753,11 @@ function reconcile(
         const own = (cyc: DartRec[]) => (skip ? cyc.filter((d) => !skip.has(dartKeyOf(d.frag, d.forward))) : cyc);
         const takesIn = plan.absorbed?.find((a) => a.cell === rec.cell.id);
         if (takesIn) {
-            const { outline, holes } = takenInLoops(takesIn, (vid) => ctx.arr.vertexPosition(vid));
+            const { outline, holes } = takenInLoops(
+                takesIn,
+                (vid) => ctx.arr.vertexPosition(vid),
+                (frag) => ctx.arr.fragmentCurve(frag),
+            );
             setOuterLoop(face, assignCycle(outline, true).anchor);
             for (const cyc of holes) {
                 const hole = assignCycle(cyc);

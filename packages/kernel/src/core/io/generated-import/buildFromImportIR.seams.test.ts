@@ -58,4 +58,30 @@ describe('buildDefinitions — seams within the linear tolerance', () => {
         expect(b.closedSeams).toBeUndefined();
         expect(openSides(b)).toBeGreaterThan(0);
     });
+
+    // An outline that runs out along a line and back over itself (IFC validation brp001
+    // fail-rect-colinear-cross-faceouterbound: 0,0 → 3,0 → 2,0 → 2,2 → 0,2) is triangulated with a
+    // sliver over another triangle. Its seam closed, the two were one triangle doubled back on itself,
+    // and the build threw. That triangle encloses nothing: left out, the face is the 2 × 2 square.
+    it('reads a spike that runs back over its own outline as nothing', () => {
+        const [b] = buildDefinitions(ir([quad([0, 0, 0], [3, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0])]), { allowOpen: true });
+        expect(b).toMatchObject({ status: 'built', open: true, builtFaces: 1 });
+        expect(validateMesh(b.mesh!, '+1')).toEqual([]);
+        expect([...b.mesh!.vertices.values()].map((v) => v.position.toArray()).sort()).toEqual([[0, 0, 0], [0, 2, 0], [2, 0, 0], [2, 2, 0]]);
+    });
+
+    // The same spike on every face of a 2 × 2 × 1 box, and on the hole in its top (IFC validation tas001
+    // fail-polygonalfaceset-w-voids-rect-collinear-cross). The top's triangulation states one triangle both
+    // ways round; with the seams closed, that one threw the same way.
+    it('builds a box whose faces and a hole in its top each have such a spike', () => {
+        const p: Vec3[] = [[0, 0, 0], [3, 0, 0], [2, 0, 0], [2, 2, 0], [0, 2, 0], [0, 0, 1], [3, 0, 1], [2, 0, 1], [2, 2, 1], [0, 2, 1],
+            [0.1, 0.1, 1], [0.4, 0.1, 1], [0.3, 0.1, 1], [0.3, 0.3, 1], [0.1, 0.3, 1]];
+        const at = (...i: number[]): Vec3[] => i.map((k) => p[k - 1]);
+        const [b] = buildDefinitions(ir([
+            { outer: at(6, 7, 8, 3, 2, 1) }, { outer: at(8, 9, 4, 3) }, { outer: at(5, 4, 9, 10) }, { outer: at(1, 5, 10, 6) },
+            { outer: at(5, 4, 3, 2, 1) }, { outer: at(6, 7, 8, 9, 10), holes: [at(15, 14, 13, 12, 11)] },
+        ]), { allowOpen: true });
+        expect(b.status).toBe('built');
+        expect(validateMesh(b.mesh!, '+1')).toEqual([]);
+    });
 });

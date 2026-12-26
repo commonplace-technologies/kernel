@@ -67,7 +67,8 @@ import { getPlanarityRel } from './useExactTopology';
 import { FACE_PLANARITY_REL, planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { degenerateLoopAreaFloorSq } from './DegenerateLoopFloor';
 import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
-import { isDetachedWire, threadVertexFromRing, threadedSuccessor } from './VertexRing';
+import { isDetachedWire, threadedSuccessor } from './VertexRing';
+import { loopThreadsIntoOtherFaces, threadLoopFromRing } from './LoopThreading';
 import { collectVertexFans, edgeOf, halfEdgesOfEdge, isRingCorruption, edgeStoresRadialRing, requireRadialEdgeOps } from './RadialRingCore';
 import { pinchedLoopsImplOrNull } from './PinchedLoopsCore';
 import { UNIT_ZERO, UNIT_ZERO_SQ } from '../math/tolerances/basis';
@@ -215,24 +216,6 @@ export function candidateLoopSuccessor(h: HalfEdge): HalfEdge | null {
     if (!r) return h.next;
     if (h.face !== null && isDetachedWire(r)) return threadedSuccessor(t);
     return r;
-}
-
-/**
- * ADR-109 phase 4 — write the threading through every vertex of `loop`
- * from the stored ring, leaving the ring as it is
- * (`threadVertexFromRing`; of a corner's fans, the loop's). Called once a loop found through detached
- * wires has been given a face: its half-edges are no longer detached and
- * must be in `.next` chains (the face's loop, and the boundary on the
- * other side). O(Σ degree).
- */
-function threadLoopFromRing(mesh: HalfEdgeMesh, loop: readonly HalfEdge[]): void {
-    const bound = mesh.loopWalkBound();
-    const seen = new Set<Vertex>();
-    for (const e of loop) {
-        if (seen.has(e.vertex)) continue;
-        seen.add(e.vertex);
-        threadVertexFromRing(e.vertex, bound, 'detectFace', e.twin);
-    }
 }
 
 /**
@@ -880,6 +863,14 @@ export function detectFace(mesh: HalfEdgeMesh, startEdge: HalfEdge, notFlat = fa
             halfEdgeDebug(
                 `Ignored supergraph cycle (${path.length} edges) — interior contains an unrelated chord`,
             );
+            return;
+        }
+
+        // A loop found through detached wires that sit in another face's
+        // sector at one of its corners (lines leaving a solid's corner):
+        // threading it would break that face's loop. The lines stay lines.
+        if (path.some(isDetachedWire) && loopThreadsIntoOtherFaces(path, mesh.loopWalkBound())) {
+            halfEdgeDebug(`Ignored loop (${path.length} edges) — it would thread into another face's corner`);
             return;
         }
 

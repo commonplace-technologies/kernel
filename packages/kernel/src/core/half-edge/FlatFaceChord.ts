@@ -168,12 +168,18 @@ export function chordEndOnStraightSide(mesh: HalfEdgeMesh, face: Face, v1: Verte
  * coincidence, read at the kernel's linear tolerance, not at the
  * planarity band: that band is 1% of the extent, so with it a wire's tip
  * well inside the face, a hundredth of the sheet from a side, read as on
- * that side and its closing line was refused.
+ * that side and its closing line was refused. On a flat face it is read in
+ * the face's plane: the end is already taken as in the plane within the
+ * planarity band, so a tip on a side's line in the plane but a hair off
+ * the plane is on the side (fuzz hunt bucket 2f372b6604: a tip 1e-4 off a
+ * 32-long sheet's plane, on its side, read as inside, and the split's
+ * outline ran through its own edge).
  */
 function onStraightSide(mesh: HalfEdgeMesh, face: Face, v: Vertex, extent: number): boolean {
     const onSide = getLinearRel() * bandScale(extent);
+    const normal = flatFaceNormal(mesh, face);
     return mesh.getFaceHalfEdges(face, 'all').some((h) => h.curve.type === 'line'
-        && onSegment(v.position, h.twin!.vertex.position, h.vertex.position, onSide));
+        && onSegment(v.position, h.twin!.vertex.position, h.vertex.position, onSide, normal));
 }
 
 /**
@@ -202,14 +208,18 @@ export function chordLeavesTwistedRailFace(mesh: HalfEdgeMesh, face: Face, v1: V
     return !flat && chordEndOffRailSurface(mesh, face, v1, v2);
 }
 
-/** `p` lies on the segment `a`–`b`, within `band` of it. */
-function onSegment(p: Vector3, a: Vector3, b: Vector3, band: number): boolean {
+/** `p` lies on the segment `a`–`b`, within `band` of it (measured across `normal` only, when given). */
+function onSegment(p: Vector3, a: Vector3, b: Vector3, band: number, normal: Vector3 | null = null): boolean {
     const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
     const len2 = abx * abx + aby * aby + abz * abz;
     if (len2 === 0) return false;
     const t = ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / len2;
     if (t < 0 || t > 1) return false;
-    const dx = a.x + t * abx - p.x, dy = a.y + t * aby - p.y, dz = a.z + t * abz - p.z;
+    let dx = a.x + t * abx - p.x, dy = a.y + t * aby - p.y, dz = a.z + t * abz - p.z;
+    if (normal) {
+        const k = dx * normal.x + dy * normal.y + dz * normal.z;
+        dx -= k * normal.x; dy -= k * normal.y; dz -= k * normal.z;
+    }
     return dx * dx + dy * dy + dz * dz <= band * band;
 }
 
