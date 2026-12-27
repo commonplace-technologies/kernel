@@ -33,7 +33,9 @@
  * A region is the intersection of its faces' half-spaces (the void side
  * for a void, the solid side for a boss), so it must be CONVEX: every
  * face of the group lies in the closed half-space of every other. A group
- * that is not (an L-shaped cutter's void) is not planned. A group that
+ * that is not, at one pair of its planes only (an L-shaped cutter's void),
+ * is two convex pieces, each leaving out one plane of that pair; a group
+ * not convex at more pairs is not planned. A group that
  * opens into a curved neighbor's inside (a slot whose floor is a bore)
  * is joined through it to the far side's faces, and its region is the
  * union of two convex pieces: the group cut off at the plane of its edges
@@ -59,7 +61,7 @@ import {
     railPairScale,
     railPoint,
 } from '../math/RailPairSurface';
-import type { RailCurveValue } from '../math/RailPairEval';
+import { railPairPoint, type RailCurveValue } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { hypot2 } from '../math/hypot';
 import { deviationOf } from './RenderDeviation';
@@ -680,17 +682,20 @@ export function planTrimmedRailSweep(
         const floorOf = pick === plain ? new Map<Face, HalfEdge[]>() : pick.floorOf;
         const planes = pick === plain ? plainPlanes : joinedPlanes;
         // Convex: every vertex of every face of the group is in (or on) every plane's region,
-        // and inside the curved seed's surface.
-        for (const f of group) {
-            for (const v of mesh.getFaceVertices(f, 'outer')) {
-                for (const q of planes) {
-                    if (q.normal.dot(new Vector3().subVectors(v.position, q.point)) < -band) {
-                        return { ok: false, reason: 'non-convex-neighbors' };
-                    }
-                }
-                if (revolve && !insideRevolve(revolve, v.position, band)) return { ok: false, reason: 'non-convex-neighbors' };
+        // and inside the curved seed's surface. A flat group that is not
+        // (an L-shaped notch) is a union of convex pieces, split at the
+        // edges where the solid is convex between two of its faces.
+        const inside = (v: Vector3, of: Plane[]): boolean =>
+            of.every((q) => q.normal.dot(new Vector3().subVectors(v, q.point)) >= -band);
+        const vertices = group.flatMap((f) => mesh.getFaceVertices(f, 'outer').map((v) => v.position));
+        let split: Plane[][] | null = null;
+        if (!vertices.every((v) => inside(v, planes))) {
+            split = revolve || floorOf.size > 0 ? null : convexPieces(mesh, group, planes, flat, turn, wanted, into, band);
+            if (!split || !vertices.every((v) => split!.some((piece) => inside(v, piece)))) {
+                return { ok: false, reason: 'non-convex-neighbors' };
             }
         }
+        if (revolve && !vertices.every((v) => insideRevolve(revolve, v, band))) return { ok: false, reason: 'non-convex-neighbors' };
         // A union of convex pieces: the flat group, capped where it meets
         // each curved face, and each curved face's inside.
         const pieces: SweepRegion[] = [];
@@ -705,14 +710,95 @@ export function planTrimmedRailSweep(
         }
         if (distance < 0) {
             // A boss's region runs on through the solid; stop it just past
-            // the shell, so it does not shield the wall's far side.
+            // the shell, so it does not shield the wall's far side, or past
+            // the boss's own deepest corner (a boss over the rim has faces
+            // the shell, run on past the rim, would cut).
+            // The shell's inner skin under each corner counts too (on a
+            // tilted wall it falls away beneath the boss), and the region's
+            // own corners (a boss with a face inside the solid is bounded).
+            const under = vertices.map((v) => {
+                const uv = projectToRailPair(rails, v);
+                return railPairPoint(rails, uv.u, uv.v).addScaledVector(railPairNormal(rails, uv.u, uv.v), distance);
+            });
+            const corners = (split ?? [planes]).flatMap((piece) => cornersOf(piece, band));
+            const deepest = Math.min(0, ...[...vertices, ...under, ...corners].map((v) => beside.normal.dot(new Vector3().subVectors(v, beside.at))));
             planes.push({
                 normal: beside.normal.clone(),
-                point: beside.at.clone().addScaledVector(beside.normal, distance - near),
+                point: beside.at.clone().addScaledVector(beside.normal, Math.min(deepest, distance) - near),
             });
+        }
+        if (split) {
+            // The boss's stop (above) is the last plane.
+            const stop = distance < 0 ? planes.slice(-1) : [];
+            for (const piece of split) regions.push({ planes: [...piece, ...stop] });
+            continue;
         }
         regions.push(revolve ? { planes, revolve } : { planes });
         regions.push(...pieces);
     }
     return { ok: true, plan: { distance, rails, scale, tLo, tHi, frame, skin, zMin, zMax, regions } };
+}
+
+/**
+ * A flat group that is not convex (an L-shaped notch) as convex pieces: at
+ * the edges where the solid is convex between two of its faces (the corner
+ * of the L), each piece leaves out one of the two planes there. Only one
+ * such pair of planes is split; more is `null`.
+ */
+function convexPieces(
+    mesh: HalfEdgeMesh,
+    group: Face[],
+    planes: Plane[],
+    flat: (f: Face) => Plane | null,
+    turn: (h: HalfEdge, normal: Vector3) => number,
+    wanted: number,
+    into: number,
+    band: number,
+): Plane[][] | null {
+    const indexOf = (f: Face): number => {
+        const p = flat(f);
+        if (!p) return -1;
+        const normal = p.normal.clone().multiplyScalar(into);
+        return planes.findIndex((q) => q.normal.dot(normal) > 1 - SAME_PLANE
+            && Math.abs(q.normal.dot(new Vector3().subVectors(p.point, q.point))) < band);
+    };
+    let pair: [number, number] | null = null;
+    for (const f of group) {
+        const p = flat(f);
+        if (!p) return null;
+        for (const h of edgesOf(mesh, f)) {
+            const g = h.twin?.face;
+            if (!g || !group.includes(g) || turn(h, p.normal) !== wanted) continue;
+            const a = indexOf(f), b = indexOf(g);
+            if (a < 0 || b < 0 || a === b) return null;
+            const key: [number, number] = a < b ? [a, b] : [b, a];
+            if (pair && (pair[0] !== key[0] || pair[1] !== key[1])) return null;
+            pair = key;
+        }
+    }
+    if (!pair) return null;
+    return pair.map((drop) => planes.filter((_, i) => i !== drop));
+}
+
+/** The corners of a region of planes: each point where three of them meet
+ * that lies in every one's half-space. */
+function cornersOf(planes: Plane[], band: number): Vector3[] {
+    const out: Vector3[] = [];
+    for (let i = 0; i < planes.length; i++) {
+        for (let j = i + 1; j < planes.length; j++) {
+            for (let k = j + 1; k < planes.length; k++) {
+                const [a, b, c] = [planes[i], planes[j], planes[k]];
+                const bc = new Vector3().crossVectors(b.normal, c.normal);
+                const det = a.normal.dot(bc);
+                if (Math.abs(det) < SAME_PLANE) continue;
+                // Cramer's rule: p = (dA (b×c) + dB (c×a) + dC (a×b)) / det.
+                const p = bc.multiplyScalar(a.normal.dot(a.point))
+                    .addScaledVector(new Vector3().crossVectors(c.normal, a.normal), b.normal.dot(b.point))
+                    .addScaledVector(new Vector3().crossVectors(a.normal, b.normal), c.normal.dot(c.point))
+                    .divideScalar(det);
+                if (planes.every((q) => q.normal.dot(new Vector3().subVectors(p, q.point)) >= -band)) out.push(p);
+            }
+        }
+    }
+    return out;
 }
