@@ -58,12 +58,13 @@ export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number
 /**
  * A hole's wall pushed past its axis (decision 2026-12-24, the hole's
  * sentence): `face` is a right circular cylinder's wall facing its axis that
- * runs part of a turn, its sides on flat faces through the axis or on walls
- * of the same cylinder, or past half a turn (a groove round a pin, a
- * keyhole); and the push, square to it, goes farther toward the axis than
- * the radius. Toward its axis the wall's offset closes up at the radius and
- * goes no farther, so the radius is the push's stop: the radius (positive,
- * as such a push is), else `null`. A wall all the way round is read by
+ * runs more than half a turn but not all the way round (a groove round a
+ * pin, a keyhole), and the push, square to it, goes farther toward the axis
+ * than the radius. No shift moves such a wall: it is pushed by its
+ * concentric offset, which closes up at the radius and goes no farther, so
+ * the radius is the push's stop: the radius (positive, as such a push is),
+ * else `null`. A wall of half a turn or less is shifted whole, and its push
+ * has no end at the axis. A wall all the way round is read by
  * `closedBandAxisLimit`, and a push of the radius or less is left to the plan.
  * @internal
  */
@@ -72,7 +73,7 @@ export function holePushedPastAxis(mesh: HalfEdgeMesh, face: Face, distance: num
     const hole = holeWall(mesh, face);
     if (!hole) return null;
     if (!mesh.getFaceHalfEdges(face, 'outer').some((h) => h.curve.type === 'line')) return null;
-    if (!(endsOnItsAxis(mesh, face, hole, holeWall) || pastHalfTurn(mesh, face, hole))) return null;
+    if (!pastHalfTurn(mesh, face, hole)) return null;
     return distance > hole.radius * (1 + APPROXIMATION_REL) ? hole.radius : null;
 }
 
@@ -84,7 +85,7 @@ export function holePushedPastAxis(mesh: HalfEdgeMesh, face: Face, distance: num
  * meets flat faces tangent to it instead: its axis runs inside the part,
  * and it is no rod.
  */
-function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall, wallOf: (mesh: HalfEdgeMesh, face: Face) => RodWall | null = rodWall): boolean {
+function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
     const near = APPROXIMATION_REL * rod.radius;
     for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
         if (h.curve.type !== 'line') continue;
@@ -98,7 +99,7 @@ function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall, wallOf: (me
             if (Math.abs(n.clone().normalize().dot(rod.origin.clone().sub(h.vertex.position))) > near) return false;
             continue;
         }
-        const wall = wallOf(mesh, other);
+        const wall = rodWall(mesh, other);
         if (!wall || Math.abs(wall.radius - rod.radius) > near || Math.abs(Math.abs(wall.axis.dot(rod.axis)) - 1) > ANGULAR_RESOLUTION) return false;
         const off = wall.origin.clone().sub(rod.origin);
         if (off.addScaledVector(rod.axis, -off.dot(rod.axis)).length() > near) return false;

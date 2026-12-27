@@ -1,5 +1,5 @@
 /**
- * A hole's wall that runs part of a turn pushed toward its axis, past it
+ * A hole's wall of more than half a turn (not all the way round) pushed toward its axis, past it
  * (decision 2026-12-24, the hole's sentence; ABC 00069011, a groove of
  * 331 degrees round a pin): refused `too-far` with the radius as its one
  * stop, as a hole's wall all the way round is (`offsetVerb.bandShrinkPastStep`).

@@ -9,7 +9,7 @@
  *
  * - a rod's round side pushed in to its axis (`PushPastAxis`): the stop is
  *   the radius, and the push removes the wedge between the wall and the axis;
- * - a hole's wall that runs part of a turn pushed past its axis: the stop is
+ * - a hole's wall of more than half a turn (not all the way round) pushed past its axis: the stop is
  *   the radius (a push to it is left to the plan, which fills the hole);
  * - the whole lone part behind a flat face (`PushToBackFace`): the stop is
  *   the part's far end, and the push removes the part.
