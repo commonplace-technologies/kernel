@@ -21,6 +21,7 @@
 import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
 import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import { foldTwoSided, hairSides, keptSide, twoSidedAcross } from './HairFaceFold';
 import { arcOntoVertices } from './ArcOntoEnds';
 import { pointOnArc } from '../math/ArcMath';
 import { collectVertexFans, edgeStoresRadialRing } from './RadialRingCore';
@@ -52,6 +53,7 @@ export function contractSeamStubs(
     for (const o of others) { ends.add(o.vertex); if (o.twin) ends.add(o.twin.vertex); }
     const seam = new Set<HalfEdge>();
     for (const x of seams) { seam.add(x); if (x.twin) seam.add(x.twin); }
+    const lone = new Set<HalfEdge>(lonely);
     let n = 0;
     for (const h of lonely) {
         if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
@@ -70,10 +72,10 @@ export function contractSeamStubs(
         // A stub no longer than two bands is the whole of what its neighbor seams miss their partners by (ABC 0007 00075507:
         // 3.88e-8 at a band of 3.84e-8): failing both ways at the band, either end is read to the band and the stub.
         const short = a.position.distanceTo(b.position);
-        const keep = keptEnd(mesh, h, seam, others, tol) ?? (short <= 2 * band ? keptEnd(mesh, h, seam, others, tol + short) : null);
+        const keep = keptEnd(mesh, h, seam, others, near, lone, tol) ?? (short <= 2 * band ? keptEnd(mesh, h, seam, others, near, lone, tol + short) : null);
         if (!keep) continue;
         const drop = keep === a ? b : a, cap = 2 * band + reach, moved = keep.position.distanceTo(drop.position);
-        if (!contractEdge(mesh, h, keep, drop, cap) && !contractWire(mesh, h, keep, drop, cap)) continue;
+        if (!contractEdge(mesh, h, keep, drop, cap, lone) && !contractWire(mesh, h, keep, drop, cap)) continue;
         // Curves that ended at `drop` and were not moved hold `keep` only to that far.
         if (moved > 2 * band) setVertexTolerance(keep, Math.max(vertexTolerance(keep), moved));
         n++;
@@ -148,12 +150,13 @@ export function contractCrossedSeams(
             if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
             const v0 = originOf(h), v1 = h.vertex;
             if (v0 === v1) continue;
-            if (v0.position.distanceTo(v1.position) > 2 * (tol + tubeOf(h) + Math.max(vertexTolerance(v0), vertexTolerance(v1)))) continue;
+            const cap = 2 * (tol + tubeOf(h) + Math.max(vertexTolerance(v0), vertexTolerance(v1)));
+            if (v0.position.distanceTo(v1.position) > cap) continue;
             const one = mapped.has(v0) && mapped.has(v1) && find(v0) === find(v1);
             const keep = one ? (bent(mesh, v1, find) > bent(mesh, v0, find) ? v1 : v0)
                 : mapped.has(v0) && !mapped.has(v1) ? v0 : mapped.has(v1) && !mapped.has(v0) ? v1 : null;
             if (!keep) continue;
-            if (contractEdge(mesh, h, keep, keep === v0 ? v1 : v0, 2 * (tol + tubeOf(h)))) made++;
+            if (contractEdge(mesh, h, keep, keep === v0 ? v1 : v0, cap)) made++;
         }
         n += made;
         if (made === 0) break;
@@ -182,14 +185,14 @@ function bent(mesh: HalfEdgeMesh, v: Vertex, find: (v: Vertex) => Vertex): numbe
  * 0007-00070489: kept the wrong way, the stub's neighbor seam lands two
  * bands from its partner's end). `null` when neither end does.
  */
-function keptEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, others: readonly HalfEdge[], tol: number): Vertex | null {
+function keptEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, others: readonly HalfEdge[], near: readonly Vertex[], lone: ReadonlySet<HalfEdge>, tol: number): Vertex | null {
     const a = originOf(h), b = h.vertex;
     const bound = mesh.halfEdges.size + 1;
     const fails = (keep: Vertex, drop: Vertex): number => {
         let n = 0;
         for (const fan of collectVertexFans(drop, bound, 'contractSeamStub')) {
             for (const o of fan) {
-                if (o === h || o === h.twin || !o.twin || (!seam.has(o) && !seam.has(o.twin))) continue;
+                if (o === h || o === h.twin || !o.twin || (!seam.has(o) && !seam.has(o.twin)) || lone.has(o) || lone.has(o.twin)) continue;
                 const far = o.vertex.position;
                 const found = others.some((x) => {
                     const band = tol + Math.max(tubeOf(o), tubeOf(x));
@@ -204,7 +207,9 @@ function keptEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, o
     };
     const fa = fails(a, b), fb = fails(b, a);
     if (fa > 0 && fb > 0) return null;
-    return fa <= fb ? a : b;
+    if (fa !== fb) return fa < fb ? a : b;
+    const off = (v: Vertex) => near.reduce((d, n) => Math.min(d, n.position.distanceTo(v.position)), Infinity);
+    return off(a) <= off(b) ? a : b;
 }
 
 /**
@@ -214,14 +219,22 @@ function keptEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, o
  * ended at `drop` is put on `keep` (an end control moved, an arc through
  * both ends) when it is within `cap`. Declines (changing nothing) for a
  * wire, an edge with other uses, an edge whose two sides are one face, or
- * a face left with fewer than three edges.
+ * a face left with fewer than three edges, unless that face is a hair one:
+ * it is folded away (`HairFaceFold.ts`), a side among `lone` (seams with no
+ * partner) into one that is not.
  * @internal
  */
-export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number): boolean {
+export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop: Vertex, cap: number, lone?: ReadonlySet<HalfEdge>): boolean {
     const t = h.twin;
     if (!t || !h.face || !t.face || h.face === t.face || edgeStoresRadialRing(h)) return false;
     if (!h.prev || !h.next || !t.prev || !t.next) return false;
-    for (const f of [h.face, t.face]) if (mesh.getFaceHalfEdges(f).length < 4) return false;
+    const hairs: Array<[HalfEdge, HalfEdge]> = [];
+    for (const x of [h, t]) {
+        if (mesh.getFaceHalfEdges(x.face!).length >= 4) continue;
+        const sides = hairSides(mesh, x, cap);
+        if (!sides) return false;
+        hairs.push(sides);
+    }
     const bound = mesh.halfEdges.size + 1;
     const keepFans = collectVertexFans(keep, bound, 'contractSeamStub');
     const dropFans = collectVertexFans(drop, bound, 'contractSeamStub');
@@ -254,7 +267,32 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
         }
     }
     for (const f of faces) mesh.reindexFace(f);
+    for (const sides of hairs) foldTwoSided(mesh, ...keptSide(sides, lone));
     return true;
+}
+
+/**
+ * Fold away every wall of `mesh` no wider than `tol`: a face of four edges
+ * whose two short sides are across from each other, as a cutter raises on
+ * an edge that short. Returns how many went.
+ * @internal
+ */
+export function foldHairWalls(mesh: HalfEdgeMesh, tol: number): number {
+    const isShort = (h: HalfEdge) => originOf(h).position.distanceTo(h.vertex.position) <= tol
+        && sampleHalfEdgeUniform(h, 3, mesh).every((p) => p.distanceTo(h.vertex.position) <= tol);
+    let n = 0;
+    for (const f of [...mesh.faces.values()]) {
+        const loop = mesh.getFaceHalfEdges(f, 'all');
+        if (loop.length !== 4 || loop.some((h) => !h.twin?.face)) continue;
+        const [x, y] = isShort(loop[0]) ? [loop[0], loop[2]] : [loop[1], loop[3]];
+        if (!isShort(x) || !isShort(y)) continue;
+        // The short sides' far sides lose an edge each, and must keep three.
+        if ([x, y].some((h) => mesh.getFaceHalfEdges(h.twin!.face!, 'all').length < 4)) continue;
+        if (isShort(x.next!) || isShort(y.next!)) continue;
+        // The same long side kept at both ends.
+        if (contractEdge(mesh, x, originOf(x), x.vertex, 2 * tol) && contractEdge(mesh, y, y.vertex, originOf(y), 2 * tol)) n++;
+    }
+    return n;
 }
 
 /**
@@ -401,10 +439,19 @@ export function dropTouchWires(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], 
 export function dropPairedCopies(mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], other: HalfEdgeMesh, paired: readonly HalfEdge[], tol: number): number {
     let n = 0;
     for (const h of lonely) {
-        if (mesh.halfEdges.get(h.id) !== h || !h.twin || !isDetachedWire(h)) continue;
-        const pts = sampleHalfEdgeUniform(h, COPY_SAMPLES, mesh);
+        if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
         // Two copies of one cut, each within its band of the true curve, lie within both bands of each other.
-        if (!paired.some((o) => pts.every((p) => edgeHolds(other, o, p, 2 * tol + tubeOf(h) + tubeOf(o))))) continue;
+        const isPaired = (x: HalfEdge): boolean => {
+            const pts = sampleHalfEdgeUniform(x, COPY_SAMPLES, mesh);
+            return paired.some((o) => pts.every((p) => edgeHolds(other, o, p, 2 * tol + tubeOf(x) + tubeOf(o))));
+        };
+        if (!isDetachedWire(h)) {
+            // A face between the copy and the paired cut, as wide as the two are apart, is no face (`HairFaceFold.ts`).
+            const hair = twoSidedAcross(mesh, h, 2 * tol + tubeOf(h) + Math.max(vertexTolerance(originOf(h)), vertexTolerance(h.vertex)));
+            if (hair && isPaired(hair.across)) { foldTwoSided(mesh, hair.across, hair.side); n++; }
+            continue;
+        }
+        if (!isPaired(h)) continue;
         const ends = [h.vertex, h.twin.vertex];
         mesh.deleteEntities(new Set([h.id, h.twin.id]));
         for (const v of ends) if (mesh.vertices.get(v.id) === v && !v.halfEdge) mesh.killVertex(v);

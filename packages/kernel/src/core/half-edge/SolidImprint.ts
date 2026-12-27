@@ -84,7 +84,9 @@ import { freeformPairsFirst, noteRefusedPair } from './ImprintPairOrder';
 import { preparedContainmentOnSurface } from './FaceContainment';
 import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
-import { alongOwnPartnered, pairAcrossTwoBands, pairSeams, splitAtLonelyChords } from './SeamPairing';
+import { foldTwinHairs } from './TwinHairFaces';
+import { pairEvenly } from './SeamParity';
+import { alongOwnPartnered, pairAcrossTwoBands, splitAtLonelyChords } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, retracesItself, tangentContactAlongEdges, type LoopBoxes,
 } from './TangentContact';
@@ -667,24 +669,22 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     removeEdgeCopies(a, tol); removeEdgeCopies(b, tol);
     if (zipLoopSpikes(a, tol) + zipLoopSpikes(b, tol) > 0 && (memoA.clear(), memoB.clear(), true)) [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; // a cut beside an edge in the band, as one (`ImprintSpikes.ts`)
 
-    // ADR-309 D1: each seam's partner decided once, in no order (`pairSeams`).
+    // ADR-309 D1: each seam's partner decided once, in no order (`pairSeams`); one that can divide nothing left out (`SeamParity.ts`).
     const pair = () => {
-        seamA = seamA.filter((h) => a.halfEdges.get(h.id) === h);
-        seamB = seamB.filter((h) => b.halfEdges.get(h.id) === h);
-        const { pairs, lonelyA, lonelyB } = pairSeams(a, seamA, b, seamB, tol);
-        const partners: SeamPartner[] = pairs.map((x) => ({ a: x.a, b: x.b, curve: x.a.curve, ends: x.ends }));
-        return { partners, lonelyA, lonelyB };
+        [seamA, seamB] = [seamA.filter((h) => a.halfEdges.get(h.id) === h), seamB.filter((h) => b.halfEdges.get(h.id) === h)];
+        return pairEvenly(a, seamA, b, seamB, tol);
     };
     let { partners, lonelyA, lonelyB } = pair();
-    // A seam edge one operand has only a vertex for (two cuts' ends a band
-    // or two apart at one corner) is contracted, and the seams paired again;
-    // then partnered seams whose ends are one corner solved twice (the
-    // partners map one vertex onto two), on both operands.
+    // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is
+    // contracted, and the seams paired again; then partnered seams whose ends are one corner solved twice
+    // (the partners map one vertex onto two), on both operands.
     if ((lonelyA.length > 0 || lonelyB.length > 0)
         && contractSeamStubs(a, lonelyA, seamA, seamB, tol) + contractSeamStubs(b, lonelyB, seamB, seamA, tol) > 0) {
         ({ partners, lonelyA, lonelyB } = pair());
     }
     if (contractCrossedSeams(a, b, partners, { a: lonelyA, b: lonelyB }, tol) > 0) ({ partners, lonelyA, lonelyB } = pair());
+    const dropCopies = () => dropPairedCopies(a, lonelyA, b, partners.map((p) => p.b), tol) + dropPairedCopies(b, lonelyB, a, partners.map((p) => p.a), tol);
+    if (dropCopies() > 0) ({ partners, lonelyA, lonelyB } = pair()); // before a copy is laid on the other solid
     // A seam lying across a face of the other with no edge under it (a partial overlap the solve missed): imprinted there.
     if ((lonelyA.length > 0 || lonelyB.length > 0) && imprintSeamsAcrossFaces(a, b, lonelyB, merged, tol) + imprintSeamsAcrossFaces(b, a, lonelyA, merged, tol) > 0) {
         [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
@@ -706,8 +706,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         [lonelyA, lonelyB] = [lonelyA.filter((x) => x !== p.a), lonelyB.filter((x) => x !== p.b)];
     }
     // Wires on one operand only, at a point the solids touch: not a cut (`dropTouchWires`); or copies of a paired cut (`dropPairedCopies`).
-    if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol)
-        + dropPairedCopies(a, lonelyA, b, partners.map((p) => p.b), tol) + dropPairedCopies(b, lonelyB, a, partners.map((p) => p.a), tol) > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
+    if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) + dropCopies() > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
+    if (lonelyA.length + lonelyB.length === 0 && foldTwinHairs(a, b, partners, tol) > 0) ({ partners, lonelyA, lonelyB } = pair()); // a cut beside a tolerant edge, on both (`TwinHairFaces.ts`)
     const edgeTouches = edgeLineContacts(a, lonelyA, b, lonelyB, tol); // Edges of one solid the other only touches along (`edgeLineContacts`).
     if (edgeTouches.length === 0 && (lonelyA.length > 0 || lonelyB.length > 0)) {
         const at = (h: HalfEdge) => `${h.curve.type} ${originOf(h).position.toArray().map((x) => x.toFixed(4))} → ${h.vertex.position.toArray().map((x) => x.toFixed(4))}`;

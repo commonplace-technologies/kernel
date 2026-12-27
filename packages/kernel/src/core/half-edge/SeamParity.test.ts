@@ -1,0 +1,51 @@
+/**
+ * `withoutUnevenSeams`: where the partnered seams already meet evenly at
+ * every corner, tolerant edges that close no loop are no seams.
+ */
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from '../math/linear';
+import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
+import { addCuboidShell } from './CuboidBuilder';
+import { withoutUnevenSeams } from './SeamParity';
+
+const TOL = 1e-8;
+
+/** A unit cube, the loops of its foot and its top, and the upright edges, tolerant to `tol`. */
+function cube(tol?: number) {
+    const mesh = new HalfEdgeMesh();
+    addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+    if (tol !== undefined) for (const h of mesh.halfEdges.values()) h.tol = tol;
+    const one = [...mesh.halfEdges.values()].filter((h) => h.id < h.twin!.id);
+    const level = (h: HalfEdge, z: number) => h.vertex.position.z === z && h.twin!.vertex.position.z === z;
+    return {
+        mesh, foot: one.filter((h) => level(h, 0)), top: one.filter((h) => level(h, 1)),
+        uprights: one.filter((h) => h.vertex.position.z !== h.twin!.vertex.position.z),
+    };
+}
+
+describe('withoutUnevenSeams', () => {
+    const left = (lonely: HalfEdge[], paired: HalfEdge[], other = cube(), otherLonely: HalfEdge[] = []) =>
+        withoutUnevenSeams(lonely, [...paired, ...lonely], other.mesh, otherLonely, TOL);
+
+    it('drops a tolerant edge that runs from a closed cut to nowhere, or to another closed cut', () => {
+        const c = cube(1e-6);
+        expect(left([c.uprights[0]], c.foot)).toEqual([]);
+        expect(left([c.uprights[0]], [...c.foot, ...c.top])).toEqual([]);
+    });
+
+    it('keeps an edge known exactly', () => {
+        const c = cube();
+        expect(left([c.uprights[0]], c.foot)).toHaveLength(1);
+    });
+
+    it('keeps the edge that closes a cut, and a closed loop with no partner at all', () => {
+        const c = cube(1e-6);
+        expect(left([c.foot[0]], c.foot.slice(1))).toHaveLength(1);
+        expect(left(c.top, c.foot)).toHaveLength(4);
+    });
+
+    it('keeps an edge at whose end the other operand has a cut still to be made', () => {
+        const c = cube(1e-6), other = cube();
+        expect(left([c.uprights[0]], c.foot, other, other.foot)).toHaveLength(1);
+    });
+});

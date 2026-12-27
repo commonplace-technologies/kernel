@@ -54,12 +54,14 @@ function sameSurface(a: Face, b: Face, tol: number): boolean {
 
 /** Each edge of loop `a` with the edge of loop `b` it runs along, their ends and middles within `tol`; `null` unless each has one of its own. */
 function matchLoops(a: readonly HalfEdge[], b: readonly HalfEdge[], tol: number): Array<[HalfEdge, HalfEdge]> | null {
-    if (a.length !== b.length) return null;
     const ends = (h: HalfEdge): [Vector3, Vector3] => [h.twin!.vertex.position, h.vertex.position];
     const middle = (h: HalfEdge): Vector3 => sampleHalfEdgeAtParameters(h, [0.5])[0];
     const near = (p: Vector3, q: Vector3): boolean => p.distanceTo(q) <= tol;
-    const left = [...b], pairs: Array<[HalfEdge, HalfEdge]> = [];
-    for (const h of a) {
+    // An edge no longer than the tolerance is a corner: the cutter does not raise a wall on it (`foldHairWalls`).
+    const seen = (h: HalfEdge): boolean => { const [p, q] = ends(h); return !near(p, q) || !near(middle(h), q); };
+    const left = b.filter(seen), pairs: Array<[HalfEdge, HalfEdge]> = [], own = a.filter(seen);
+    if (own.length !== left.length || own.length === 0) return null;
+    for (const h of own) {
         const [p, q] = ends(h);
         const k = left.findIndex((g) => {
             const [r, s] = ends(g);

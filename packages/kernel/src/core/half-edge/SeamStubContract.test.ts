@@ -15,6 +15,7 @@ const TOL = 1e-8;
 const P = new Vector3(0, 0, 0);
 const Q = new Vector3(1, 0, 0);
 const R = new Vector3(0, 1, 0);
+const UP = new Vector3(0, 0, 1);
 
 function cube(): HalfEdgeMesh {
     const m = new HalfEdgeMesh();
@@ -51,6 +52,29 @@ describe('contractSeamStubs', () => {
         expect(a.vertices.size).toBe(8);
         expect(a.halfEdges.size).toBe(24);
         expect(at(a, P)).toBeDefined();
+        expect(valid(a)).toEqual([]);
+    });
+
+    it('keeps the end the other operand has its vertex at, whichever way the stub runs', () => {
+        for (const back of [false, true]) {
+            const a = cube(), b = cube();
+            const p1 = splitNear(a, Q, 0.8 * TOL);
+            const stub = back ? edge(a, p1, P) : edge(a, P, p1);
+            expect(contractSeamStubs(a, [stub], [stub, edge(a, p1, Q), edge(a, P, R)], [edge(b, P, Q), edge(b, P, R)], TOL)).toBe(1);
+            expect(at(a, P)).toBeDefined();
+            expect(valid(a)).toEqual([]);
+        }
+    });
+
+    it('does not keep an end for the sake of an edge that has no partner either', () => {
+        // B's corner is at A's p1; A's upright edge at P was read as a seam, and B has none there.
+        const a = cube(), b = new HalfEdgeMesh();
+        const p1 = splitNear(a, Q, 0.8 * TOL), r1 = new Vector3(p1.x, 1, 0);
+        addCuboidShell(b, { min: p1, max: new Vector3(1, 1, 1) });
+        const stub = edge(a, P, p1), upright = edge(a, P, UP);
+        expect(contractSeamStubs(a, [stub, upright], [stub, upright, edge(a, p1, Q), edge(a, P, R)], [edge(b, p1, Q), edge(b, p1, r1)], TOL)).toBe(1);
+        expect(at(a, p1)).toBeDefined();
+        expect(at(a, P)).toBeUndefined();
         expect(valid(a)).toEqual([]);
     });
 
