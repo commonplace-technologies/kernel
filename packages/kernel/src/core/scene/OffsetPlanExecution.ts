@@ -30,7 +30,7 @@ import { carveOnOpenSheetGrows, onOpenSheet } from '../half-edge/ShellParts';
 import { cylinderWallSweep } from '../half-edge/CylinderWallSweep';
 import { sweepsOverItself } from '../half-edge/SweptOverItself';
 import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
-import { fuseGrownPrism, fuseGrownPrismExactly, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
+import { fuseGrownPrism, fuseGrownPrismExactly, fuseRingOfRoundWall, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { FreeformShiftRejection, freeformSheetSlab, isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
 import { loopsInOnePlane, unevenFaceLeansBeside, wallsStandSquare } from './OffsetFaceWalls';
@@ -376,6 +376,7 @@ export function executeOffsetPlan(
                     refuse(env, 'curved-pull-unsupported', sentences(say('curved-pull-unsupported#ends-not-square')));
                     return { committed: false, validated: false };
                 }
+                if (!sheared && fuseRingOfRoundWall(mesh, target, plan.distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'))) return { committed: true, validated: false };
                 const made: { topFace?: Face } = {}, before = new Set(mesh.faces.keys());
                 const base = mesh.getFaceVertices(target, 'outer')[0]?.position.clone();
                 // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps (`OffsetPastEvent`), fused on whole where an arm ends in a ridge.

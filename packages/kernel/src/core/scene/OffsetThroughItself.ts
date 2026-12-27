@@ -31,7 +31,7 @@ import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
-import type { CarverOrLoading, ExactCarver } from '../half-edge/ExactCarve';
+import { pushCylinderWallPastReach, type CarverOrLoading, type ExactCarver } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
 import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
 import { wallsStandSquare } from './OffsetFaceWalls';
@@ -114,6 +114,15 @@ export function pushThroughItself(
     const split = findSolidShells(mesh);
     const shell = split.solids.find((s) => s.has(input.faceId));
     const face = mesh.faces.get(input.faceId);
+    // A round wall slid about its axis (a hole widened into a step's floor, ABC 00069162): cut or joined as past its slide's reach.
+    if (drill && shell && face) {
+        const solid = solidPartOf(mesh, [shell]);
+        const wall = solid.faces.get(input.faceId);
+        if (wall && pushCylinderWallPastReach(solid, wall, input.distance, () => drill, () => undefined) === true && meet.checkFacesMeet(solid).length === 0) {
+            putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
+            return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
+        }
+    }
     // Slid, no wall of its own beside it: what it swept runs between the faces beside it, which may lean.
     const slid = !!face && beside.every((id) => mesh.faces.has(id)) && !wallsStandSquare(mesh, face, true);
     const slab = !drill || !face ? null : slid ? leaningSlab(mesh, face, input.distance, drill) : slabOf(mesh, input, apply);
