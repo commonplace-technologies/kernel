@@ -33,7 +33,6 @@
  */
 import { Vector3 } from '../math/linear';
 import { ExtrudeStateChangeCommand, StateChangeCommand, type OffsetGestureMetadata } from '../commands/MeshCommands';
-import { closedBandToAxis } from '../half-edge/ClosedBandPastReach';
 import { computeFrameInsetPositions, frameInsetIsInvalid, maxSafeFrameInset } from '../half-edge/CurvedSurfaceBuilders';
 import { edgeCurveToJSON } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
@@ -56,11 +55,8 @@ import { loneSheetLean } from '../half-edge/OffsetWallShift';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
 import { closedShell } from '../half-edge/HingeLine';
 import { pushThroughItself } from './OffsetThroughItself';
-import { partEmptiedByPush, pushedPastBack } from './PushToBackFace';
 import { withCappedSheet } from './OffsetCappedSheet';
-import { findSolidShells } from '../half-edge/DisjointShells';
-import { rodPushedToAxis, rodSweepToAxis, type RodWall } from './PushPastAxis';
-import { offsetSaid } from '../half-edge/OffsetSaid';
+import { pushStop } from './PushStop';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
@@ -318,43 +314,20 @@ function faceOffsetStepOnce(
     // A face of a sheet has no inside: pushed either way, it grows a solid.
     const onSolid = !!pushed && closedShell(mesh, pushed);
     const lean = pushed && input.startState ? loneSheetLean(mesh, pushed) : null;
-    // A rod's wall pushed in to its axis removes what it sweeps; past the axis, too far (decisions 2026-12-23, 2026-12-24).
-    const rod = pushed && input.startState ? rodPushedToAxis(mesh, pushed, input.distance, input.shear) : null;
-    if (rod) {
-        const removed = rod.atAxis ? removeToAxis(mesh, pushed!, rod) : 'past';
-        if (removed === 'removed') {
-            env.stampSince?.(input.startState);
-            const cut = snapshotForRestore(mesh);
-            restoreStart(mesh, input.startState);
-            const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, cut, input.metadata));
-            return { applied: true, executed: true, top: null, committed };
-        }
-        if (removed === 'loading') refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
-        else refuseSaid(env, 'too-far', offsetSaid('offset/past-axis', { limit: rod.radius }, env.formatDistance), [-rod.radius]);
-        return { applied: false, executed: false, committed: false };
-    }
-    // Pushed exactly onto the part's back: the part is deleted (decision 2026-12-21).
-    // The model's closed shells, read at most once for both checks below (the mesh does not change between them).
-    let shells: Set<string>[] | undefined;
-    const solids = (): readonly ReadonlySet<string>[] => (shells ??= findSolidShells(mesh).solids);
-    const emptied = pushed && input.startState ? partEmptiedByPush(mesh, pushed, input.distance, input.shear, solids) : null;
-    if (emptied) {
-        mesh.deleteEntities(emptied);
+    // Where the part the push sweeps runs out (a rod's axis, the lone part's back): exactly there what it
+    // swept is removed, past it the push is too far (`PushStop`).
+    const stop = pushed && input.startState ? pushStop(mesh, pushed, input, env.formatDistance) : null;
+    if (stop?.kind === 'removed') {
         env.stampSince?.(input.startState);
         const gone = snapshotForRestore(mesh);
         restoreStart(mesh, input.startState);
         const committed = env.execute(new ExtrudeStateChangeCommand(mesh, input.startState, gone, input.metadata));
         return { applied: true, executed: true, top: null, committed };
     }
-    // Pushed past the far end of the whole part behind the face (a lone plate): too far; the refusal says where the far
-    // end is, and a host stops the push there (decision 2026-12-21). Past any other back the push keeps going (2026-12-24).
-    // A `−1` void is left to the plan, which refuses a push through its far wall in its own words (ADR-014 Q2).
-    const past = pushed && input.startState && input.operandSign() !== '-1' ? pushedPastBack(mesh, pushed, input.distance, input.shear, solids) : null;
-    if (past) {
-        const said = offsetSaid('offset/too-far', { what: past.what }, env.formatDistance);
-        refuse(env, 'too-far', said.message, /* internal */ `(pushed ${-input.distance}, past the back: ${past.what} at ${past.back})`, past.stops.map((d) => -d));
-        return { applied: false, executed: false, committed: false };
-    }
+    if (stop?.kind === 'loading') refuse(env, 'loading', sentences(say('loading#rail-sweep')), /* internal */ '(the Boolean has not loaded)');
+    else if (stop?.internal !== undefined) refuse(env, 'too-far', stop.said.message, stop.internal, stop.stops);
+    else if (stop) refuseSaid(env, 'too-far', stop.said, stop.stops);
+    if (stop) return { applied: false, executed: false, committed: false };
     const applied: FaceOffsetApplied = input.faceId && input.startState
         ? applyFaceOffset(mesh, { ...input, faceId: input.faceId }, env) : { applied: true, executed: false };
     if (!applied.applied) return { ...applied, committed: false };
@@ -535,20 +508,4 @@ function commitFrameInset(mesh: HalfEdgeMesh, startState: unknown, env: OffsetSt
     const committed = env.execute(new StateChangeCommand(mesh, startState, after, sentences(say('step.frame-inset'))));
     const face = faceId === undefined ? undefined : mesh.faces.get(faceId);
     return { applied: true, committed, ...(face ? { face } : {}) };
-}
-
-/** Carve out what a rod's wall sweeps on its way to the axis; a part it empties is deleted. Why not, `mesh` untouched. */
-function removeToAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): 'removed' | 'loading' | 'past' {
-    const ended = closedBandToAxis(mesh, face);
-    const sweep = ended === undefined ? rodSweepToAxis(mesh, face, rod) : ended?.whole;
-    if (!sweep) return 'past';
-    const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading';
-    if (drill === 'loading') return 'loading';
-    if (!drill) return 'past';
-    for (const tip of ended?.less ?? []) if (drill.carveCutterExactly(sweep, tip) !== null) return 'past';
-    const why = drill.carveCutterExactly(mesh, sweep);
-    if (why === null) return 'removed';
-    if (!why.emptied) return 'past';
-    mesh.deleteEntities(new Set([...mesh.faces.keys(), ...mesh.halfEdges.keys(), ...mesh.vertices.keys()]));
-    return 'removed';
 }
