@@ -702,11 +702,14 @@ function extrusionSweep(rail: HalfEdge, top: HalfEdge, nn: Vector3, sweep: numbe
  * The cutter of a cylinder wall pushed in along its own normals: the
  * region between the wall and the coaxial wall `|sweep|` nearer its back,
  * across the wall's arc, along its rulings (an annular sector extruded
- * along the axis). Where the wall's shift has no cutter (its arc past a
- * half turn across the push: ABC 00065397, 00068336, 0007-00070238, a
- * slot's or a keyhole's round end), its offset does: the circle shrinks
- * (a boss) or grows (a hole) by the push, concentric, and the cut is
- * exact (two cylinders, two flat ends square to the arc, two flat caps).
+ * along the axis): the circle shrinks (a boss) or grows (a hole) by the
+ * push, concentric, and the cut is exact (two cylinders, two flat ends
+ * square to the arc, two flat caps). A round wall offsets about its axis
+ * (ADR-028), and a piece of one as the whole wall does (decision
+ * 2026-12-27: a rigid shift of the piece kept its radius about a moved
+ * center, and pushing it back out was refused). Before that this cutter
+ * served only where the shift had none (an arc past a half turn: ABC
+ * 00065397, 00068336, 0007-00070238, a slot's or a keyhole's round end).
  * `null` unless the face is a 4-sided `ruled` wall whose rails are
  * coaxial arcs of one radius short of a whole turn with straight rulings
  * along the axis, `nn` (its outline's Newell normal) tells which side it
@@ -894,8 +897,9 @@ export function pushCylinderWallPastReach(
  * facets (NIST FTC 10 AP242-e2's ruled wall: 264 faces → 140,890 flat
  * ones). A wall that is an extrusion is carved by the exact Boolean (with
  * the BSP re-fit after it) with {@link extrudedWallPrism}, a freeform or
- * ruled face by its shift's sweep, a cylinder wall whose shift folds (past
- * a half turn) by its offset ({@link concentricWallPrism}, or
+ * ruled face by its shift's sweep, a cylinder wall pushed in by its offset
+ * about its own axis ({@link concentricWallPrism}, tried first: a piece of
+ * a round wall moves as the whole wall does, decision 2026-12-27; or
  * `cylinderWallSweep` for one held as a NURBS patch), and a `planar`
  * face its outline does not hold flat (an imported Bézier rim, ABC 0007
  * 00070489) by its prism; any
@@ -924,7 +928,7 @@ export function carveCurvedFaceExactly(
     const seamed = cone?.kind === 'cone' && cone.slope !== 0
         ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * hypot2(1, cone.slope) / Math.abs(cone.slope)))
         : null;
-    const prism = seamed ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (sweep < 0 ? cylinderWallSweep(host, face, sweep) : null) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
+    const prism = seamed ?? concentricWallPrism(host, face, nn, sweep) ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? (sweep < 0 ? cylinderWallSweep(host, face, sweep) : null) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
     if (!prism) {
         refuse('removes-solid', message, /* internal */ `the ${face.surface.kind} wall is not an extrusion square to the push, so its sweep has no exact cutter`);
         return false;
