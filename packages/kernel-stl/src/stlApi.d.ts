@@ -12,6 +12,9 @@ import type { PlacedModel } from '@commonplace-technologies/kernel/step-support'
  * a long read as `readStep`'s options do (stages `'parse'`, `'fit'`,
  * `'build'`), and `workers` runs it on a worker; the bodies come to `onBody` once all are built, since a
  * fitted body the model checker refuses is built again from its triangles.
+ * `repair: true` mends a file that contradicts itself (refused as
+ * `damaged`) when no corner moves farther than a thousandth of the part's
+ * size; the ledger says what moved.
  *
  * @since 2026-Q4
  * @stability experimental
@@ -34,7 +37,10 @@ export type StlFitReport = StlFitReportImpl;
  * What `readStl` read (`ok`, with the bodies in meters, their placements,
  * the unit and tolerance it read at, and the fitter's report), or why
  * nothing was built (`code`, `message`). `ledger` says in sentences what
- * was kept, changed and left out.
+ * was kept, changed and left out. A file that contradicts itself is
+ * refused as `damaged`, with `defects`: each `crack` (a seam whose sides
+ * miss each other) and `fold` (triangles folded back flat onto their
+ * neighbors), where it is (`at`, in the file's unit) and how big (`size`).
  *
  * @since 2026-Q4
  * @stability experimental

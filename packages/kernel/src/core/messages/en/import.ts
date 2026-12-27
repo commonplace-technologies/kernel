@@ -188,6 +188,26 @@ export const IMPORT_EN = {
     'unreadable#binary-dxf-truncated': { message: 'The binary DXF file ends inside a value.' },
     'unreadable#no-entities': { message: 'The file has no ENTITIES section, so it is not a DXF drawing.' },
 
+    // Mesh files that contradict themselves.
+    'damaged#mesh': { message: 'The file contradicts itself.' },
+    'damaged#mesh-folds': {
+        message: '.input {$places :integer} .match $places one {{In 1 place, triangles fold back flat onto their neighbors.}} * {{In {$places :integer} places, triangles fold back flat onto their neighbors.}}',
+        params: { places: 'number' },
+    },
+    'damaged#mesh-cracks': {
+        message: '.input {$cracks :integer} .match $cracks one {{It has 1 crack, {$width :distance} wide.}} * {{It has {$cracks :integer} cracks, up to {$width :distance} wide.}}',
+        params: { cracks: 'number', width: 'distance' },
+    },
+    'damaged#mesh-repair': { message: 'A repair would move corners at most {$move :distance}.', params: { move: 'distance' } },
+    'damaged#mesh-too-far': {
+        message: "A repair would move corners up to {$move :distance}, which changes the part's shape: fix it in the program that made the file, and export it again.",
+        params: { move: 'distance' },
+    },
+    'ledger.read.mesh-repaired': {
+        message: 'Repaired where the file contradicts itself ({$places :integer} places), moving corners at most {$move :distance}.',
+        params: { places: 'number', move: 'distance' },
+    },
+
     // STL files: why a component was not fitted with surfaces.
     'stl-fit.off': { message: 'Fitting was turned off.' },
     'stl-fit.not-read-back': { message: 'The STEP reader did not read the fitted shell back.' },
