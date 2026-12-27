@@ -179,6 +179,32 @@ describe('developableBrush', () => {
         undoesInOneStep(ctx, mesh, before, 'Developable Brush');
     });
 
+    it('a twisted pair, creased: paper cones on both rails exactly, folded along shared rulings, one undo step', async () => {
+        const { ctx, mesh } = doc();
+        const { railA, railB } = chainFixtures.twisted();
+        const before = json(mesh);
+        const r = await developableBrush(ctx, developableBrushParams.parse({ railA: controls(railA), railB: controls(railB), creased: true }));
+        expect(r.ok).toBe(true);
+        expect(r.value?.kind).toBe('creased');
+        expect(r.value!.faceIds.length).toBeGreaterThanOrEqual(2);
+        expect(r.notices).toEqual([expect.objectContaining({ level: 'status', code: 'developableBrush.creased' })]);
+        expect(r.notices[0].message).toMatch(/cone faces were made that meet both rails exactly, folded along/);
+        const { developabilityCertificate, isPaperCertificate } = await import('../analysis/DevelopabilityCertificate');
+        for (const id of r.value!.faceIds) expect(isPaperCertificate(developabilityCertificate(mesh, mesh.faces.get(id)!))).toBe(true);
+        // Both rails are kept exactly: their four corners are vertices of the result.
+        const corners = [railA.controls[0], railA.controls[3], railB.controls[0], railB.controls[3]];
+        for (const c of corners) expect([...mesh.vertices.values()].some((v) => v.position.distanceTo(c) < 1e-12)).toBe(true);
+        expect(validateMesh(mesh)).toEqual([]);
+        undoesInOneStep(ctx, mesh, before, 'Developable Brush');
+    });
+
+    it('creased asks nothing of a pair an exact chain spans', async () => {
+        const { ctx } = doc();
+        const { railA, railB } = chainFixtures.cylinderThenCone();
+        const r = await developableBrush(ctx, developableBrushParams.parse({ railA: controls(railA), railB: controls(railB), creased: true }));
+        expect(r.value?.kind).toBe('chain');
+    });
+
     it('the same rails at the model tolerance: the ruled fallback says how far a fit would move rail B', async () => {
         const { ctx } = doc();
         const { railA, railB } = chainFixtures.curvedCone();
