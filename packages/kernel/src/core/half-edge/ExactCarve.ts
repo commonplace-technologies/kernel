@@ -49,7 +49,7 @@ import { splitBezierKindAt, type BezierKind } from '../math/BezierKindSplit';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { densifiedLoop } from './FaceRegionLoop';
 import { newellNormal } from './ShortCurvedLoop';
-import { closedBandPastReach } from './ClosedBandPastReach';
+import { closedBandPastReach, endsOffFlat } from './ClosedBandPastReach';
 import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
 import { offsetSaid } from './OffsetSaid';
@@ -873,6 +873,7 @@ export function pushCylinderWallPastReach(
         refuse('too-far', ...tooFar('emptied', why.detail));
         return false;
     }
+    if (endsOffFlat(host, face)) return 'unused';
     const nn = newellNormal(densifiedLoop(host, host.getFaceHalfEdges(face, 'outer')));
     if (nn.lengthSq() === 0) return 'unused';
     nn.normalize();

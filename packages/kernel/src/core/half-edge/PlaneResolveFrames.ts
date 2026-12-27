@@ -66,7 +66,8 @@ import { roundedFacePlane } from './FaceFlatness';
 import { railIsPoint } from '../math/RailPairSurface';
 import type { CornerPath } from './PlaneResolvePaths';
 import { arcAnglesFrom } from './PlaneResolveLimits';
-import type { RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
+import type { FaceSurface, RationalBezierBicubicPatchFaceSurface } from './FaceSurface';
+import { poleFaceSurface } from './RevolvePoleFaces';
 import { deviationOf } from './RenderDeviation';
 import { planarityBand, scaleFor } from '../math/ScaleRelativeTolerance';
 import { getPlanarityRel } from './useExactTopology';
@@ -265,13 +266,52 @@ function travelAtStart(he: HalfEdge, a: ArcCurve): Vector3 {
     return forward ? ellipseTangentAt(e, 0) : ellipseTangentAt(e, 1).negate();
 }
 
+/**
+ * The two edges `face` is ruled between: its own rails; or, of a wall a
+ * Boolean cut out of a turn (`trimmed-rail`), the two arcs of its outline,
+ * where they and the circles it lies on are of one cylinder or cone and
+ * two straight sides join them. `null` for any other face.
+ * @internal
+ */
+export function railsOf(mesh: HalfEdgeMesh, face: Face): { railA: HalfEdge; railB: HalfEdge } | null {
+    const s = face.surface;
+    if (s.kind === 'ruled') return s;
+    if (s.kind !== 'trimmed-rail') return null;
+    const { railA: from, railB: to } = s.rails;
+    if (from.type !== 'arc' || to.type !== 'arc') return null;
+    const loop = mesh.getFaceHalfEdges(face, 'outer'), rims = loop.filter((h) => isArc(h.curve));
+    if (loop.length !== 4 || rims.length !== 2 || rims[0].next === rims[1] || rims[1].next === rims[0]) return null;
+    const axis = from.normal.clone().normalize();
+    const height = to.center.clone().sub(from.center).dot(axis), size = Math.max(from.radius, to.radius, Math.abs(height));
+    if (!(Math.abs(height) > ON_SURFACE * size)) return null;
+    const onIt = (c: ArcCurve): boolean => {
+        const off = c.center.clone().sub(from.center), z = off.dot(axis);
+        return 1 - Math.abs(c.normal.dot(axis)) <= SAME_DIRECTION && off.addScaledVector(axis, -z).length() <= ON_SURFACE * size
+            && Math.abs(from.radius + (to.radius - from.radius) * z / height - c.radius) <= ON_SURFACE * size;
+    };
+    return [to, ...rims.map((h) => h.curve as ArcCurve)].every(onIt) ? { railA: rims[0], railB: rims[1] } : null;
+}
+
+/**
+ * The surface a cone or cylinder wall held by value (`trimmed-rail`) has
+ * once its boundary is moved to `t`: ruled between its two arcs, or a cone's
+ * tip; its own at `t = 0`. Asked before the move, while the boundary is on
+ * that surface.
+ * @internal
+ */
+export function movedWallSurface(mesh: HalfEdgeMesh, face: Face): (t: number) => FaceSurface {
+    const original = face.surface, rails = railsOf(mesh, face);
+    return (t) => (t === 0 ? original : rails ? { kind: 'ruled', railA: rails.railA, railB: rails.railB } : poleFaceSurface(mesh, face) ?? original);
+}
+
 /** The right cylinder / cone reading: a ruled quad between two coaxial arcs. */
 function coneFrame(mesh: HalfEdgeMesh, face: Face): FaceFrame | null {
-    if (face.surface.kind !== 'ruled' || face.innerLoops.length > 0) return null;
+    if (face.innerLoops.length > 0) return null;
+    const rails = railsOf(mesh, face);
+    if (!rails) return null;
     // A cylinder cut slant at one end has an ellipse for that rail (ABC
     // 00067046): read the arc as rail A, the ellipse checked on its cylinder.
-    const [railA, railB] = face.surface.railA.curve.type === 'ellipse'
-        ? [face.surface.railB, face.surface.railA] : [face.surface.railA, face.surface.railB];
+    const [railA, railB] = rails.railA.curve.type === 'ellipse' ? [rails.railB, rails.railA] : [rails.railA, rails.railB];
     if (railA.face !== face || railB.face !== face || !railA.twin || !railB.twin) return null;
     // Both rails ellipses (a hole square through a tilted plate): rail A
     // stands in as the circle of the cylinder its rulings run along.

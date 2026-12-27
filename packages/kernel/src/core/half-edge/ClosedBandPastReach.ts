@@ -18,7 +18,8 @@
  * boss pulled out of it), the wall's whole inside lies within the pushed
  * circle, so the cut (or the join) is the whole cylinder of the pushed
  * radius between the wall's two rims: the old hole is empty already, the
- * old boss is solid already.
+ * old boss is solid already. Where something stands in it (a tube's bore, a
+ * pin in the hole) it is the ring between the two circles.
  *
  * Where the push shrinks the circle (a boss pushed in, a hole pulled out)
  * past an edge beside it that shrinks to nothing (the floor of a
@@ -46,7 +47,8 @@ import { Vector3 } from '../math/linear';
 import { addPolygonPrismShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { faceFrame } from './PlaneResolveFrames';
 import { flatFaceNormal } from './FaceRegion';
-import { endedSweep, type BandEnd, type BandReading, type EndedSweep } from './ClosedBandEnds';
+import { endedSweep, sidesInPlane, standsInside, type BandEnd, type BandReading, type EndedSweep, type Sector } from './ClosedBandEnds';
+import { pointOnArc } from '../math/ArcMath';
 import { hypot2 } from '../math/hypot';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
 import './CurvedSurfaceBuilders';
@@ -96,8 +98,10 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
     if (seam.lengthSq() === 0) return null;
     const at = frame.base.clone().addScaledVector(axis, lo);
     const cylinder = solidCylinder(at, outer, axis, seam, length);
-    const whole = grows || fills;
-    const hollow = whole ? null : solidCylinder(at, radius, axis, seam, length);
+    // Something in the band's own inside (a tube's bore, a pin in a hole) stays: the ring alone.
+    const kept = grows && standsInside(host, { axis, base: frame.base, size: frame.radius }, [[{ z: ends[0].at - ends[0].reach, r: frame.radius }, { z: ends[1].at + ends[1].reach, r: frame.radius }]]);
+    const whole = (grows && !kept) || fills;
+    const hollow = whole ? null : solidCylinder(at, Math.min(radius, frame.radius), axis, seam, length);
     if (!cylinder || (!whole && !hollow)) return null;
     const trims: HalfEdgeMesh[] = [];
     for (const [k, end] of ends.entries()) {
@@ -105,6 +109,16 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
     }
     // A hole grows when pushed in (against its front), a boss when pulled out; a boss shrinks pushed in, a hole pulled out.
     return { cylinder, ...(hollow ? { hollow } : {}), trims, carve: distance < 0 };
+}
+
+/**
+ * Is `face` part of a turn with a face at an end that is not flat? The
+ * annular sector between its circle and the pushed one
+ * (`concentricWallSector`) ends square and would leave a lip of that face.
+ * @internal
+ */
+export function endsOffFlat(host: HalfEdgeMesh, face: Face): boolean {
+    return closedBand(host, face)?.sector !== undefined;
 }
 
 /**
@@ -154,13 +168,14 @@ const endsFlat = (host: HalfEdgeMesh, band: NonNullable<ReturnType<typeof closed
 
 /** What `endedSweep` reads of a band. */
 function readingOf(band: NonNullable<ReturnType<typeof closedBand>>): BandReading {
-    const { axis, frame, rims } = band, slope = frame.slope * Math.sign(frame.axis.dot(axis)), lean = hypot2(1, slope);
-    const seam = band.loop[0].vertex.position.clone().sub(frame.base);
+    const { axis, frame, rims, sector } = band, slope = frame.slope * Math.sign(frame.axis.dot(axis)), lean = hypot2(1, slope);
+    // Of a part of a turn, the seam stands in the rest of it, which is cut off.
+    const seam = sector ? sector.from.clone().applyAxisAngle(axis, sector.way * (sector.angle / 2 + Math.PI)) : band.loop[0].vertex.position.clone().sub(frame.base);
     const ends = rims.map((rim) => {
         const z = rim.vertex.position.clone().sub(frame.base).dot(axis);
         return { rim, at: { z, r: frame.radius + slope * z } };
     }).sort((a, b) => a.at.z - b.at.z);
-    return { axis, base: frame.base, size: frame.radius, ends: [ends[0], ends[1]], front: { z: -frame.front * slope / lean, r: frame.front / lean }, seam: seam.addScaledVector(axis, -seam.dot(axis)) };
+    return { axis, base: frame.base, size: frame.radius, ends: [ends[0], ends[1]], front: { z: -frame.front * slope / lean, r: frame.front / lean }, seam: seam.addScaledVector(axis, -seam.dot(axis)), ...(sector ? { sector } : {}) };
 }
 
 /**
@@ -183,17 +198,48 @@ export function turnedEndSweep(host: HalfEdgeMesh, face: Face, distance: number)
     return endedSweep(host, { axis: normal, base, size, ends: [inner, outer], front: { z: 1, r: 0 }, seam: rims[0].rim.vertex.position.clone().sub(base) }, distance);
 }
 
-/** `face` read as one closed band of a cylinder or a cone: its outline, the two whole circles (or, across a slanted face, ellipses) of it that are its rims, its frame and unit axis; `null` when it is none. */
-function closedBand(host: HalfEdgeMesh, face: Face) {
+/**
+ * `face` read as one band of a cylinder or a cone: its outline, the two
+ * whole circles (or, across a slanted face, ellipses) of it that are its
+ * rims, its frame and unit axis. Or a part of a turn (`sector`), between two
+ * arcs and two flat faces through the axis, where it is a cone or a
+ * cylinder with one at an end (a cylinder between flat faces has its own
+ * sector, `concentricWallSector`). `null` when it is none.
+ */
+function closedBand(host: HalfEdgeMesh, face: Face): { loop: HalfEdge[]; rims: HalfEdge[]; frame: Extract<NonNullable<ReturnType<typeof faceFrame>>, { kind: 'cone' }>; axis: Vector3; sector?: Sector } | null {
     if (face.innerLoops.length > 0) return null;
     const loop = host.getFaceHalfEdges(face, 'outer');
     // Its seam: one edge walked both ways in its own outline.
-    if (!loop.some((h) => h.twin?.face === face)) return null;
-    const rims = loop.filter((h) => h.twin?.face !== face);
-    if (rims.length !== 2 || !rims.every((h) => (h.curve.type === 'arc' || h.curve.type === 'ellipse') && Math.abs(h.curve.sweepAngle) >= 2 * Math.PI - ANGULAR_RESOLUTION)) return null;
+    const closed = loop.some((h) => h.twin?.face === face);
+    const rims = loop.filter((h) => h.twin?.face !== face && (closed || h.curve.type === 'arc'));
+    if (rims.length !== 2 || (!closed && loop.length !== 4)) return null;
+    if (closed && !rims.every((h) => (h.curve.type === 'arc' || h.curve.type === 'ellipse') && Math.abs(h.curve.sweepAngle) >= 2 * Math.PI - ANGULAR_RESOLUTION)) return null;
     const frame = faceFrame(host, face);
     if (frame?.kind !== 'cone') return null;
-    return { loop, rims, frame, axis: frame.axis.clone().normalize() };
+    const axis = frame.axis.clone().normalize();
+    if (closed) return { loop, rims, frame, axis };
+    if (!sidesInPlane(host, face, { axis, base: frame.base, size: frame.radius }) || (frame.slope === 0 && rims.every((h) => h.twin?.face && flatFaceNormal(host, h.twin.face)))) return null;
+    const sector = sectorOf(rims, axis, frame.base, frame.radius);
+    return sector && { loop, rims, frame, axis, sector };
+}
+
+/** The part of a turn both of `rims`, arcs about `axis`, cover; `null` when they are not that. */
+function sectorOf(rims: readonly HalfEdge[], axis: Vector3, base: Vector3, size: number): Sector | null {
+    const near = APPROXIMATION_REL * size;
+    const read = rims.map((h) => {
+        if (h.curve.type !== 'arc') return null;
+        const { center, radius, normal, sweepAngle } = h.curve, off = center.clone().sub(base);
+        if (off.addScaledVector(axis, -off.dot(axis)).length() > near || 1 - Math.abs(normal.dot(axis)) > APPROXIMATION_REL) return null;
+        const mid = pointOnArc(h.curve, 0.5).sub(center), from = h.twin!.vertex.position.clone().sub(center).divideScalar(radius), angle = Math.abs(sweepAngle);
+        const turned = (way: 1 | -1) => from.clone().applyAxisAngle(axis, way * angle / 2).multiplyScalar(radius).distanceTo(mid);
+        return { from, angle, way: turned(1) < turned(-1) ? 1 as const : -1 as const };
+    });
+    const [a, b] = read;
+    if (!a || !b || Math.abs(a.angle - b.angle) > ANGULAR_RESOLUTION) return null;
+    // The same start, or the other's end.
+    const end = b.from.clone().applyAxisAngle(axis, b.way * b.angle);
+    const same = a.way === b.way ? b.from : end;
+    return a.from.distanceTo(same) <= APPROXIMATION_REL ? a : null;
 }
 
 /** The closed cylinder of `radius` on `axis` from `at`, `length` long, its seam toward `seam`; `null` when it cannot be built. */

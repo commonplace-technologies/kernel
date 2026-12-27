@@ -48,7 +48,6 @@
  *
  * Pure kernel: no tool wiring. Topology is never changed.
  */
-import { poleFaceSurface } from './RevolvePoleFaces';
 import { writeRingFromThreading } from './VertexRing';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -62,6 +61,7 @@ import {
     arcMoveRates,
     arcSegmentsAt,
     faceFrame,
+    movedWallSurface,
     framePlanesAt,
     isFreePlaneCurve,
     setArcAt,
@@ -832,7 +832,7 @@ export function planPlaneMove(
 /**
  * ADR-028 R4 slice 6 — the surfaces a move carries: each moved sphere or
  * torus piece's net at `t` ({@link tubeSurfaceAt}), and each cone's tip
- * with a moved corner, re-read off its boundary (`poleFaceSurface`). At
+ * with a moved corner, re-read off its boundary (`movedWallSurface`). At
  * `t = 0` each is the surface it had.
  * @internal
  */
@@ -854,7 +854,7 @@ export function movedSurfaces(
         }
         if (original.kind !== 'trimmed-rail' || frame?.kind !== 'cone') continue;
         const moves = mesh.getFaceHalfEdges(face, 'outer').some((he) => (rateOf(he.vertex)?.lengthSq() ?? 0) > 0);
-        if (moves) out.push({ face, at: (t) => (t === 0 ? original : poleFaceSurface(mesh, face) ?? original) });
+        if (moves) out.push({ face, at: movedWallSurface(mesh, face) });
     }
     return out;
 }
