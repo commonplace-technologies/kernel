@@ -45,7 +45,9 @@ describe('moveVertex fuzz op: a corner dragged across its holed face (hunt bucke
         const { mesh, corner } = notched();
         expect(holedLoopCrossings(mesh)).toBe(0);
         corner.position.x = -1;
-        expect(holedLoopCrossings(mesh)).toBe(1);
+        // The hole's edge crossing the outline, and the hole's corner, now
+        // outside the outline (rule 8d).
+        expect(holedLoopCrossings(mesh)).toBe(2);
         expect(validateMesh(mesh).some((e) => e.includes('crosses innerLoops[0]'))).toBe(true);
     });
 

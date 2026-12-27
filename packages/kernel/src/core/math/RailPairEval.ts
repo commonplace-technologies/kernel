@@ -260,6 +260,8 @@ export interface RailPairProjection {
 /** Coarse `u` samples for the projection's basin search. */
 const COARSE_SAMPLES = 96;
 const NEWTON_ITERATIONS = 24;
+/** How many basins of the coarse sweep besides the deepest {@link distanceToRailPair} refines. */
+const OTHER_BASINS = 2;
 
 /**
  * Closest point of the surface patch (`u, v` both clamped to `[0, 1]`) to
@@ -280,6 +282,24 @@ export function projectToRailPair(
     const circular = circularRailPair(s, 'resolution');
     if (circular) return projectToCircularRailPair(circular, p, () => TOLERANCES.railSurfaceIncidenceRel * railPairScale(s), near);
     return nearOnCollapsedRuling(s, p, projectToRailPairBySearch(s, p, near), near);
+}
+
+/**
+ * How far `p` lies from the surface patch: the least distance of the
+ * foot {@link projectToRailPair} finds and of the next deepest basins of
+ * its sweep, each refined. The sweep reads each sampled ruling's nearest
+ * point, so where the rulings cross, a ruling of the other sheet can pass
+ * nearer a point than the sample beside the point's own ruling does: a
+ * chord's midpoint on rail A of such a face read 0.022 off its surface,
+ * the true distance 2.8e-4 (fuzz hunt bucket 34aea218c1). The foot itself
+ * is left as the sweep finds it, for the callers that read the surface
+ * there (a Skin folding over its rail reads its normal at that foot,
+ * `RadialAngles`).
+ * @internal
+ */
+export function distanceToRailPair(s: RailPairValue, p: Vector3): number {
+    if (circularRailPair(s, 'resolution')) return projectToRailPair(s, p).dist;
+    return Math.min(projectToRailPair(s, p).dist, projectToRailPairBySearch(s, p, undefined, OTHER_BASINS).dist);
 }
 
 /**
@@ -314,6 +334,7 @@ export function projectToRailPairBySearch(
     s: RailPairValue,
     p: Vector3,
     near?: { u: number; v: number },
+    otherBasins = 0,
 ): RailPairProjection {
     const scale = railPairScale(s);
     const tieBand = TOLERANCES.railSurfaceIncidenceRel * scale;
@@ -336,6 +357,17 @@ export function projectToRailPairBySearch(
     const starts = [coarse[best]];
     if (best <= 1) starts.push(coarse[COARSE_SAMPLES]);
     if (best >= COARSE_SAMPLES - 1) starts.push(coarse[0]);
+    // And, asked for, the next deepest basins of the sweep
+    // ({@link distanceToRailPair}).
+    if (otherBasins > 0) {
+        const basins: number[] = [];
+        for (let i = 0; i <= COARSE_SAMPLES; i++) {
+            if (i === best || (i > 0 && coarse[i].d > coarse[i - 1].d) || (i < COARSE_SAMPLES && coarse[i].d > coarse[i + 1].d)) continue;
+            basins.push(i);
+        }
+        basins.sort((a, b) => coarse[a].d - coarse[b].d);
+        for (const i of basins.slice(0, otherBasins)) starts.push(coarse[i]);
+    }
     let out: RailPairProjection | null = null;
     let outTie = Infinity;
     for (const st of starts) {
