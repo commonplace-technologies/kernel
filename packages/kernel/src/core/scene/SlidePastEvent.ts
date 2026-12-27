@@ -10,6 +10,7 @@
  * (`PushPastAxis`).
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { turnedEndSweep } from '../half-edge/ClosedBandPastReach';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { PlaneResolveRejection, planeMoveLimitAt, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
@@ -27,6 +28,7 @@ import { edgesStandSquare, facesAlike, facesStandSquare } from './OffsetFaceWall
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
 import { growWithHoles } from './HoledGrowth';
 import { roundPartSolid } from './RoundPart';
+import { sliceBeneath } from './SliceBeneath';
 import { type OffsetNoticeEnv, type OffsetSaid, refuse, refuseSaid } from './OffsetStepEnv';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 
@@ -47,7 +49,36 @@ export function slidePastEvent(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePl
         return 'refused';
     }
     const frustum = line ?? slideFrustum(mesh, face, plan, distance);
-    return frustum && { frustum, refuse: () => refuseSaid(env, 'too-far', said) };
+    if (!frustum) return null;
+    const event: PastEvent = {
+        frustum,
+        refuse: () => {
+            const still = mesh.faces.get(face.id); // a declined carve may have read the mesh back
+            if (still && sliceBeneath(mesh, still, distance)) event.sliced = true;
+            else refuseSaid(env, 'too-far', said);
+        },
+    };
+    return event;
+}
+
+/**
+ * The push of a flat face whole round an axis (a rod's end, a tube's) by
+ * `distance`, past the first event of its slide: what it sweeps between the
+ * cones and cylinders beside it is cut away or joined on, to the circle or the
+ * point it narrows to and no farther. `null`, the mesh untouched, where it is
+ * no such face, or that is not built exactly.
+ * @internal
+ */
+export function pushTurnedEndPast(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): 'done' | 'refused' | null {
+    const swept = onClosedSolid(mesh, face.id) ? turnedEndSweep(mesh, face, distance) : null;
+    if (!swept) return null;
+    if ('meetAt' in swept) {
+        refuseSaid(env, 'too-far', offsetSaid('offset/past-line', { limit: swept.meetAt }, env.formatDistance), [Math.sign(distance) * swept.meetAt]);
+        return 'refused';
+    }
+    const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
+    if (!drill || !swept.less.every((part) => drill.carveCutterExactly(swept.whole, part) === null)) return null;
+    return (distance < 0 ? drill.carveCutterExactly(mesh, swept.whole) : drill.fuseSolidExactly(mesh, swept.whole)) === null ? 'done' : null;
 }
 
 const onClosedSolid = (mesh: HalfEdgeMesh, faceId: string): boolean => findSolidShells(mesh).solids.some((s) => s.has(faceId));

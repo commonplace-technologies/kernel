@@ -47,6 +47,16 @@ describe('prepared containment with holes indexed by strip', () => {
         });
     }
 
+    it('a closed band whose outline was walked the other way round, asked past its seam', () => {
+        // A piece of a round wall: its outline runs over [-1, 0], a foot found past the seam reads 1.03.
+        const r: Region = { outer: square(-1, 0.7, 0, 1), holes: [], domain: { x0: 0, x1: 1, y0: 0, y1: 1 }, period: 1 };
+        const contains = preparedRegionContains(r);
+        for (const x of [-0.97, 0.03, 1.03, 2.03]) {
+            expect(contains(x, 0.85)).toBe(true);
+            expect(contains(x, 0.5)).toBe(false);
+        }
+    });
+
     it('an outline of thousands of short pieces (a comb): same answers as loopContains', () => {
         // Teeth along the bottom and top: many short pieces on a few rows.
         const pts: P2[] = [];

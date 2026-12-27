@@ -43,7 +43,8 @@ import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWo
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { pushRoundEndPast } from './RoundEndPast';
-import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent } from './SlidePastEvent';
+import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
+import { sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -472,7 +473,7 @@ export function executeOffsetPlan(
                 const past: { event?: PastEvent } = {};
                 const slid = slideFace(mesh, face, plan.distance, expectClosed, env, past);
                 // Past where a corner runs round a curved edge, or past the slide's first event: the face is carved.
-                if (slid === 'carve-instead') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event), validated: false, top: null };
+                if (slid === 'carve-instead') return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event) || past.event?.sliced === true, validated: false, top: null };
                 if (slid !== 'unavailable') return keptPaper({ committed: slid === 'done', validated: false });
             }
             // A flat face meeting this one at a corner only is no wall: the move must not tilt it.
@@ -591,7 +592,7 @@ export function executeOffsetPlan(
             const leans = !straight && !sheared && canMoveFaceInPlace(face) && flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
             const slid = leans ? slideFace(mesh, face, plan.distance, expectClosed, env, past) : null;
             if (slid === 'done' || slid === 'refused') return { committed: slid === 'done', validated: false };
-            return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event), validated: false, top: null };
+            return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event) || past.event?.sliced === true, validated: false, top: null };
         }
 
         case 'disc-through-cut': {
@@ -857,12 +858,10 @@ function slideFace(
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return 'carve-instead';
-    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) : null;
+    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) : null;
     if (round) return round;
-    // Past a straight edge collapsing beside a curved path the slide is
-    // no valid solid. A cylinder wall is still cut or fused by its offset
-    // ring there (ABC 00060586 push#0.0+); any other face takes the way
-    // out of a slide that fails validation below (ABC 00067494 push#0.1+).
+    // Past a straight edge collapsing beside a curved path the slide is no valid solid. A cylinder wall is still cut or fused by its
+    // offset ring there (ABC 00060586 push#0.0+); any other face takes the way out of a slide that fails validation below (ABC 00067494 push#0.1+).
     if (limit?.curvedEdge) {
         const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
         if (pushed !== 'unused') return pushed ? 'done' : 'refused';
@@ -875,6 +874,7 @@ function slideFace(
         const event = past && flatFaceNormal(mesh, face) ? slidePastEvent(mesh, face, plan, distance, env, said) : null;
         if (event === 'refused') return 'refused';
         if (event) { past!.event = event; return 'carve-instead'; }
+        if (sliceBeneath(mesh, face, distance)) return 'done';
         return pastSlideReach(mesh, face, distance, said, env);
     }
     // Past where a flat face's outline runs into itself beside a leaning wall: it goes on in parts, or no further.

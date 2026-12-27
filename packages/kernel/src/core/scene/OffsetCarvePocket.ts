@@ -43,7 +43,9 @@ import { frustumCarveKeepsGoneFacesGone, frustumNotchesEmpty, frustumSolid, type
  */
 export interface PastEvent {
     readonly frustum: SlideFrustum;
+    /** Said where the frustum is no answer, `sliced` then set where the push was made as one cut across the part instead (`sliceBeneath`). */
     readonly refuse: () => void;
+    sliced?: boolean;
     /** The cutter `travel` deep where it is not the whole frustum: less what stands in the face, which keeps its ground. */
     readonly solid?: (travel: number) => HalfEdgeMesh | null;
 }

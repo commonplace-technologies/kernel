@@ -824,8 +824,11 @@ export function preparedRegionContains(r: Region): (x: number, y: number) => boo
     const inLoop = (loop: PreparedLoop, x: number, y: number): boolean => r.period === null
         ? preparedLoopContains(loop, x, y)
         : preparedLoopContains(loop, x, y) || preparedLoopContains(loop, x - r.period, y) || preparedLoopContains(loop, x + r.period, y);
-    return (x, y) => {
-        if (!regionInDomain(r, x, y, PARAM_EPS)) return false;
+    return (x0, y) => {
+        if (!regionInDomain(r, x0, y, PARAM_EPS)) return false;
+        // A loop walked round a closed band may run a period to either side of the domain, so a foot
+        // found past the seam is brought into the domain first: one period either way then reaches every loop.
+        const x = r.period !== null && r.domain && (x0 < r.domain.x0 || x0 > r.domain.x1) ? x0 - r.period * Math.floor((x0 - r.domain.x0) / r.period) : x0;
         if (outer && !inLoop(outer, x, y)) return false;
         const near = holeRows && Number.isFinite(y)
             ? holeRows.strips[Math.min(holeRows.strips.length - 1, Math.max(0, Math.floor((y - holeRows.y0) / holeRows.h)))]

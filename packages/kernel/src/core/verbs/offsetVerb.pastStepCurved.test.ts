@@ -75,15 +75,18 @@ describe('push past a chamfer on a solid with a round face', () => {
         expect(JSON.stringify(mesh.toJSON())).toBe(before);
     }, 60_000);
 
-    it('past the floor of a slot through the chamfer is still refused, the model unchanged', async () => {
+    it('past the floor of a slot through the chamfer, the notch it makes closes into a window', async () => {
         const mesh = await drilled(CHAMFERED, [1, 1]);
         const slot = new HalfEdgeMesh();
         addPolygonPrismShell(slot, [new Vector3(3, 1, 1.5), new Vector3(5, 1, 1.5), new Vector3(5, 2, 1.5), new Vector3(3, 2, 1.5)], 4);
         expect((await subtract(meshVerbContext(mesh), { other: slot })).ok).toBe(true);
         const chamfer = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.x + v.position.z - 6) < 1e-9))!;
-        const before = JSON.stringify(mesh.toJSON());
+        const before = volume(mesh);
         const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: chamfer.id, distance: -Math.SQRT1_2 });
-        expect(r.error?.code).toBe('too-far');
-        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        expect(r.error).toBeUndefined();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The wedge between x + z = 6 and 5, 3 deep, less what the slot (x past 3, z past 1.5, 1 wide) had taken of it.
+        expect(before - volume(mesh)).toBeCloseTo(2.5 * 3 - 0.875, 9);
+        expect(curved(mesh)).toBe(1);
     }, 60_000);
 });
