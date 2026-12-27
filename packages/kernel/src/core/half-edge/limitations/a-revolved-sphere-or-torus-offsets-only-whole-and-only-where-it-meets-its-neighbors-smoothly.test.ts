@@ -18,7 +18,7 @@ import { activeMesh } from '../../verbs/VerbCore';
 import { drawEllipse } from '../../verbs/circleVerb';
 import { revolveVerb } from '../../verbs/revolveVerb';
 import { offsetWall } from '../OffsetWall';
-import { offsetParams, offsetVerb } from '../../verbs/offsetVerb';
+import { offsetParams, offsetVerb, pushFaceVerb } from '../../verbs/offsetVerb';
 import { planOffset } from '../OffsetPlan';
 
 beforeAll(async () => {
@@ -54,7 +54,7 @@ const reasonOf = (fn: () => unknown): string | null => {
 };
 
 describe('regression: a revolved sphere or torus offsets only as a whole, and only where it meets its neighbors smoothly (ADR-028 R4 slice 6)', () => {
-    it('today: a swept Bézier refuses a wall and a push of one piece; nothing changes', () => {
+    it('today: a swept Bézier refuses a wall; nothing changes', () => {
         const mesh = dome();
         const before = JSON.stringify(mesh.toJSON());
         // Since the exactness work one sphere piece is pushed on its own, walled (`PatchPush`).
@@ -67,10 +67,34 @@ describe('regression: a revolved sphere or torus offsets only as a whole, and on
             [null, { type: 'bezier-cubic', controls: [new Vector3(1, 0, 0), new Vector3(2, 0, 0.5), new Vector3(0.2, 0, 1.4), new Vector3(0.8, 0, 2)] }, null],
         );
         expect(reasonOf(() => offsetWall(vase, [...vase.faces.values()], -0.1))).toBe('unsupported-face');
-        const swept = [...vase.faces.values()].find((f) => f.surface.kind === 'rational-bezier-bicubic-patch')!;
-        const plan = planOffset(vase, swept, 0.1);
-        expect(plan.kind === 'reject' && plan.code).toBe('patch-unsupported');
     });
+
+    // One piece of a swept Bézier is pushed as a freeform face is:
+    // shifted rigidly along its normal, walled, or carved under. The
+    // volume a shift adds is the distance times the piece's area seen
+    // along the shift: linear in the distance, the same either way.
+    it('one piece of a swept Bézier is shifted rigidly out or carved under in', async () => {
+        const vase = revolve(
+            [new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0.8, 0, 2), new Vector3(0, 0, 2)],
+            [null, { type: 'bezier-cubic', controls: [new Vector3(1, 0, 0), new Vector3(2, 0, 0.5), new Vector3(0.2, 0, 1.4), new Vector3(0.8, 0, 2)] }, null],
+        );
+        const v0 = computeSignedVolume(vase);
+        const swept = [...vase.faces.values()].find((f) => f.surface.kind === 'rational-bezier-bicubic-patch')!;
+        const added = async (d: number) => {
+            expect(planOffset(vase, swept, d).kind).toBe(d > 0 ? 'patch-push' : 'composer-carve');
+            const ctx = meshVerbContext(new HalfEdgeMesh());
+            activeMesh(ctx).fromJSON(vase.toJSON());
+            expect((await pushFaceVerb(ctx, { faceId: swept.id, distance: d })).error).toBeUndefined();
+            const after = activeMesh(ctx);
+            expect(validateMesh(after, '+1', { expectClosed: true })).toEqual([]);
+            expect(computeEulerPoincareCounts(after).C).toBe(1);
+            return computeSignedVolume(after) - v0;
+        };
+        const out = await added(0.1);
+        expect(out).toBeGreaterThan(0);
+        expect(await added(0.3)).toBeCloseTo(3 * out, 6);
+        expect(await added(-0.1)).toBeCloseTo(-out, 6);
+    }, 120_000);
 
     it('a dome takes a wall (the corner at its base solved on both surfaces) — closed by the exactness work', () => {
         const mesh = dome();

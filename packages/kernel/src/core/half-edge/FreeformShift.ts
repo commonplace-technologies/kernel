@@ -149,12 +149,14 @@ export function shiftDirection(mesh: HalfEdgeMesh, face: Face, dir: Vector3): Ve
 }
 
 /**
- * Whether `face` is one a shift sweeps: a freeform face, or a ruled quad
+ * Whether `face` is one a shift sweeps: a freeform face, a ruled quad
  * (a curved wall that is no extrusion along the push: carved under by the
- * solid its shift sweeps, as a freeform face is).
+ * solid its shift sweeps, as a freeform face is), or a rational patch (a
+ * piece of a swept Bézier; the planner sends a sphere or torus piece to
+ * `PatchPush` first).
  */
 function sweepable(face: Face): boolean {
-    return isShiftableFreeform(face) || face.surface.kind === 'ruled';
+    return isShiftableFreeform(face) || face.surface.kind === 'ruled' || face.surface.kind === 'rational-bezier-bicubic-patch';
 }
 
 /**
