@@ -161,9 +161,8 @@ export function sketchDrawSegment(mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex): H
 export function sketchDrawSegmentReport(
     mesh: HalfEdgeMesh, v1: Vertex, v2: Vertex, opts: SheetOptions = {},
 ): { drawn: HalfEdge[]; sheet: SheetOnSharedEdge | null } {
-    const again = mesh.findHalfEdge(v1, v2) !== null;
     const out = closingSheet(mesh, drawSegmentRouted(mesh, v1, v2), opts);
-    if (!again && opts.join !== false) out.sheet = closeWithOwnCorners(mesh, out.drawn, opts) ?? out.sheet;
+    if (opts.join !== false) out.sheet = closeWithOwnCorners(mesh, out.drawn, opts) ?? out.sheet;
     fillDividedOpenings(mesh, out.drawn, opts);
     // (A face the draw closed on an edge of several uses can enclose one
     // drawn before, a section through a solid: it goes, as it does beside a
