@@ -48,7 +48,7 @@ import { torsalResidual, type ChainDecomposition } from '../math/DevelopableChai
 import { coneChain } from './courses/CourseDevelopable';
 import { solveLinear } from '../math/FaceFaceRoots';
 import { hypot3 } from '../math/hypot';
-import { CENTRAL_DIFFERENCE_STEP } from '../math/tolerances/basis';
+import { APPROXIMATION_REL, CENTRAL_DIFFERENCE_STEP, decades } from '../math/tolerances/basis';
 
 /** Fewest pieces a fit starts with. */
 const FIT_MIN_PIECES = 4;
@@ -81,13 +81,13 @@ const TWIST_CLOSEST_SEEDS = 32;
 /** The most Levenberg–Marquardt steps a twisted fit takes; it settles in well under this. */
 const TWIST_FIT_ITERATIONS = 40;
 /** The first damping of a step, relative to the normal equations' diagonal. */
-const TWIST_FIT_DAMPING = 1e-3;
+const TWIST_FIT_DAMPING = decades(APPROXIMATION_REL, 3); // 1e-3
 /** The factor the damping grows by on a refused step, and shrinks by on a taken one. */
 const TWIST_FIT_DAMPING_RATIO = 10;
 /** Dampings tried for one step before the fit stops. */
 const TWIST_FIT_DAMPING_TRIES = 8;
 /** The share of its cost a step must take off for the fit to go on. */
-const TWIST_FIT_PROGRESS = 1e-6;
+const TWIST_FIT_PROGRESS = APPROXIMATION_REL;
 
 /**
  * A fitted chain, how many pieces it took, and how far its far rail lies
