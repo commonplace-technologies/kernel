@@ -113,7 +113,7 @@ import { CURVE_SURFACE_TANGENT_SIN, boxDiag, projectFromCoarseSeed, projectToSur
 import { faceModel, splitStretch, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2 } from './FaceTrimRegion';
-import { pointLike, segDistance, segDistance2 } from './CurveExtent';
+import { pointLike, segDistance2 } from './CurveExtent';
 import { intersectPlaneFaceModel } from './PlaneFaceIntersection';
 import { circleCornerEnds } from './SphereTorusSection';
 import { coaxialParallels, offSection, offSurfaceTracks, oneSphereOrTorus, revolutionCoords } from './CoaxialRevolution';
@@ -124,7 +124,7 @@ import { keepsClearOf } from './OverlapCurveReach';
 import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
 import { offSharedEdge } from './SharedEdgeRun';
-import { FINE_CROSSING_SIN, FINE_MEETING_FRACTION, boxCenter, meetingDiagonal, seedLeaves } from './MarchSeeds';
+import { FINE_CROSSING_SIN, SHORT_BRANCH_NODES, boxCenter, coincidentAt, distanceToBranches, finerSeedSize, readsAlong, seedLeaves } from './MarchSeeds';
 import { absorbAlong, keptBoundaryNear, wholeAlong } from './BoundaryAlong';
 import { prepareRuledPair, traceRuledIntersection, type RuledIntersectionBranch, type RuledPair } from './RuledRuledIntersection';
 import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
@@ -137,7 +137,7 @@ import {
     type FaceFaceIntersection, type FaceFaceMethod, type FaceFaceOverlap, type FaceIntersectionSolver,
     type FaceFaceCurvesOptions,
 } from './FaceIntersection';
-import { FLOAT64_EPSILON, PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis'; import * as libm from './fdlibm';
+import { FLOAT64_EPSILON, TINY, UNIT_ZERO } from './tolerances/basis'; import * as libm from './fdlibm';
 
 // ─── Constants ───────────────────────────────────────────────────────
 
@@ -879,7 +879,7 @@ function boundaryEnd(cx: MarchCtx, x: X4, x1: X4, nearer = false): Node4 | 'near
     return node(y, evAt(cx, y).PA);
 }
 
-function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
+function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1, hMax = STEP_FRACTION * cx.scale): Walk {
     const nodes: Node4[] = [seed];
     let x: X4 = seed;
     let e = evAt(cx, x);
@@ -887,7 +887,7 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
     if (!T0) return { nodes, end: 'tangent' };
     let T = T0.multiplyScalar(dir);
     const Tstart = T.clone();
-    const hMax = STEP_FRACTION * cx.scale, hMin = 64 * cx.tol;
+    const hMin = 64 * cx.tol;
     let h = hMax, hCap = hMax;
     for (let step = 0; step < STEP_BUDGET; step++) {
         const P = nodes[nodes.length - 1].P;
@@ -951,21 +951,33 @@ function walk(cx: MarchCtx, seed: Node4, dir: 1 | -1): Walk {
 
 interface Branch { nodes: Node4[]; closed: boolean; ends: [EndKind, EndKind] | null }
 
-function traceBranch(cx: MarchCtx, seed: Node4): Branch {
-    const fwd = walk(cx, seed, 1);
+/**
+ * The branch through `seed`, walked both ways. One traced in fewer nodes
+ * than {@link SHORT_BRANCH_NODES} is short for the pair's scale, and its
+ * points between nodes, solved from the chord, can lie on another curve
+ * beside it (ABC-0007 00072680: a cutter wall 0.13 wide on a bore's rim, the
+ * rim crossed in one step, read back in the middle as the curve that leaves
+ * it): walked again in steps of that fraction of its reach, and that walk
+ * taken where the two read apart ({@link readsAlong}).
+ */
+function traceBranch(cx: MarchCtx, seed: Node4, hMax?: number): Branch {
+    const fwd = walk(cx, seed, 1, hMax);
     if (fwd.end === 'closed') return { nodes: fwd.nodes, closed: true, ends: null };
-    const bwd = walk(cx, seed, -1);
-    return { nodes: [...bwd.nodes.slice(1).reverse(), ...fwd.nodes], closed: false, ends: [bwd.end, fwd.end] };
+    const bwd = walk(cx, seed, -1, hMax);
+    const nodes = [...bwd.nodes.slice(1).reverse(), ...fwd.nodes];
+    if (hMax === undefined && nodes.length > 1 && nodes.length < SHORT_BRANCH_NODES) {
+        const step = nodes[0].P.distanceTo(nodes[nodes.length - 1].P) / SHORT_BRANCH_NODES;
+        const finer = step > 64 * cx.tol ? traceBranch(cx, seed, step) : null;
+        if (finer && !readsAlong((a, c, lam, P0) => betweenNodes(cx, a, c, lam, P0)?.P ?? null, nodes, finer.nodes, 64 * cx.tol)) return finer;
+    }
+    return { nodes, closed: false, ends: [bwd.end, fwd.end] };
 }
 
-function distanceToBranches(p: Vector3, branches: readonly Branch[]): number {
-    let d = Infinity;
-    for (const b of branches) {
-        const n = b.nodes;
-        if (n.length === 1) d = Math.min(d, p.distanceTo(n[0].P));
-        for (let i = 0; i + 1 < n.length; i++) d = Math.min(d, segDistance(p, n[i].P, n[i + 1].P));
-    }
-    return d;
+/** The point of the two surfaces near `lam` of the way from node `a` to `c`, in the plane across that chord through `P0` (its own point there); `null` where none is found. */
+function betweenNodes(cx: MarchCtx, a: Node4, c: Node4, lam: number, P0?: Vector3): Node4 | null {
+    const xi = { u: a.u + lam * (c.u - a.u), v: a.v + lam * (c.v - a.v), s: a.s + lam * (c.s - a.s), t: a.t + lam * (c.t - a.t) };
+    const r = newton(cx, xi, { T: c.P.clone().sub(a.P).normalize(), P0: P0 ?? a.P.clone().lerp(c.P, lam) });
+    return r && r.res <= cx.tol ? node(r.x, r.P) : null;
 }
 
 /** The marched branch as a source: `s` by chord length, Newton back onto both surfaces between nodes. */
@@ -983,10 +995,7 @@ function marchedSource(cx: MarchCtx, b: Branch, certified: boolean): Source {
         if (lam <= 0 || !(seg > cx.tol)) return lam < 0.5 ? n[i - 1] : n[i]; // a span within tol: its chord's direction is rounding (ABC 00068453)
         if (lam >= 1) return n[i];
         const a = n[i - 1], c = n[i];
-        const xi = { u: a.u + lam * (c.u - a.u), v: a.v + lam * (c.v - a.v), s: a.s + lam * (c.s - a.s), t: a.t + lam * (c.t - a.t) };
-        const T = c.P.clone().sub(a.P).normalize();
-        const r = newton(cx, xi, { T, P0: a.P.clone().lerp(c.P, lam) });
-        return r && r.res <= cx.tol ? node(r.x, r.P) : (lam < 0.5 ? a : c);
+        return betweenNodes(cx, a, c, lam) ?? (lam < 0.5 ? a : c);
     });
     const nodes = n.map((p): [number, number, number, number] => [p.u, p.v, p.s, p.t]);
     return {
@@ -1018,6 +1027,7 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
     const branches: Branch[] = [];
     const knownBranches: Branch[] = known.map((pts) => ({ nodes: pts.map((P) => ({ u: 0, v: 0, s: 0, t: 0, P })), closed: false, ends: null }));
     const contacts: Node4[] = [];
+    const dropped: Branch[] = []; // traced from a fine seed and no crossing: not traced again from the next seed on it
     const merge = MERGE_REL * cx.scale;
     let certified = false;
     for (let level = 0; level < SEED_LEVELS.length; level++) {
@@ -1049,11 +1059,11 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
                 continue;
             }
             if (!traceBranches) continue;
-            if (distanceToBranches(P, all) <= L / 4) continue;
+            if (distanceToBranches(P, all) <= L / 4 || distanceToBranches(P, dropped) <= L / 4) continue;
             const br = traceBranch(cx, node(x, P));
             const far = br.nodes.length >= 2 && br.nodes[0].P.distanceTo(br.nodes[br.nodes.length - 1].P) > L;
             const crossing = br.closed || (far && br.ends?.every((k) => k === 'boundary'));
-            if (fine && !(crossing && br.nodes.every((n) => sinAt(evAt(cx, n)) >= FINE_CROSSING_SIN))) continue;
+            if (fine && !(crossing && br.nodes.every((n) => sinAt(evAt(cx, n)) >= FINE_CROSSING_SIN))) { dropped.push(br); continue; }
             if (br.nodes.length < 2) {
                 if (!contacts.some((c) => c.P.distanceTo(P) <= merge)) { contacts.push(node(x, P)); added = true; }
                 continue;
@@ -1067,33 +1077,6 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
     const kept = contacts.filter((c) => distanceToBranches(c.P, branches) > MERGE_REL * cx.scale);
     const stalled = branches.some((b) => b.ends?.includes('stalled'));
     return { branches, contacts: kept, coincident: false, certified: certified && !stalled };
-}
-
-/**
- * Does a neighborhood of `x` lie on both surfaces? Points a 64th of A's domain away, projected onto B; one
- * falling off B's domain says nothing (a wall narrower than that step on a patch it lies on: ABC 00069438).
- * With fewer than two said, the same from B onto A.
- */
-function coincidentAt(cx: MarchCtx, x: X4): boolean {
-    const probe = (S: SurfaceEval, T: SurfaceEval, wrapS: (u: number) => number, at: [number, number], seed: [number, number]): number => {
-        const du = (S.u1 - S.u0) / 64, dv = (S.v1 - S.v0) / 64;
-        const eu = PARAM_RESOLUTION * (T.u1 - T.u0), ev = PARAM_RESOLUTION * (T.v1 - T.v0);
-        const inT = (u: number, v: number) => (T.closedU || (u > T.u0 + eu && u < T.u1 - eu)) && v > T.v0 + ev && v < T.v1 - ev;
-        let checked = 0;
-        for (const [a, b] of [[du, 0], [-du, 0], [0, dv], [0, -dv]]) {
-            const u = at[0] + a, v = at[1] + b;
-            if ((!S.closedU && (u < S.u0 || u > S.u1)) || v < S.v0 || v > S.v1) continue;
-            const q = projectToSurface(T, S.point(wrapS(u), v), { u: seed[0], v: seed[1] });
-            if (!inT(q.u, q.v)) continue;
-            if (q.dist > cx.tol) return -1;
-            checked++;
-        }
-        return checked;
-    };
-    const fromA = probe(cx.SA, cx.SB, cx.A.wrapU, [x.u, x.v], [x.s, x.t]);
-    if (fromA === -1) return false;
-    if (fromA >= 2) return true;
-    return probe(cx.SB, cx.SA, cx.B.wrapU, [x.s, x.t], [x.u, x.v]) >= 2;
 }
 
 function contactRecords(cx: MarchCtx, nodes: readonly Node4[]): FaceFaceContact[] {
@@ -1125,13 +1108,11 @@ function solveMarch(cx: MarchCtx): Answer {
         }
     };
     emitAll(r.branches);
-    // Where the surfaces meet over a box much smaller than the pair's scale, the levels can step over a crossing
-    // that size (ABC 00079111: a push cutter's rounded floor dips below a 15 cm rod in loops 2 mm long, one found),
-    // or over a face lying on the other (ABC 00062180: a wall band 1.5e-5 wide on a cutter wall). Seeded again at the
-    // meeting's size: crossings, and one surface, but no touch (near one the seeds trace hairpins: ABC 00067529).
-    const meet = meetingDiagonal(cx.SA, cx.SB, cx.tol);
-    if (meet > 0 && meet < FINE_MEETING_FRACTION * cx.scale && r.contacts.length === 0 && !curves.some((c) => c.tangent)) {
-        const fine = seededMarch(cx, true, r.branches.map((b) => b.nodes.map((n) => n.P)), meet);
+    // The levels can step over a small crossing, or a face lying on the other: seeded again at the size `finerSeedSize`
+    // gives. Crossings, and one surface, but no touch (near one the seeds trace hairpins: ABC 00067529).
+    const finer = finerSeedSize(cx.SA, cx.SB, cx.tol, cx.scale, r.branches.length > 0);
+    if (finer !== null && r.contacts.length === 0 && !curves.some((c) => c.tangent)) {
+        const fine = seededMarch(cx, true, r.branches.map((b) => b.nodes.map((n) => n.P)), finer);
         if (fine.coincident) return oneSurface();
         emitAll(fine.branches);
     }
@@ -1178,7 +1159,7 @@ function faceFaceCurvesCounted(f: Face, g: Face, opts: FaceFaceCurvesOptions, co
     else if (oneSphereOrTorus(A.m, B.m, tol)) out = { curves: [], contacts: [], overlap: buildOverlap(A, B, tol), method: 'march', certified: true }; // one surface: the overlap
     else {
         const cx: MarchCtx = { A, B, SA: A.surf!, SB: B.surf!, tol, scale };
-        out = solveSections(A, B, coaxialParallels(A.m, B.m, tol), tol, !!A.m.grid) ?? solveRails(A, B, tol, stats, cx) ?? solveMarch(cx);
+        out = solveSections(A, B, coaxialParallels(A.m, B.m, tol), tol, !!A.m.grid) ?? solveRails(A, B, tol, stats, cx) ?? solveSections(A, B, coaxialParallels(A.m, B.m, tol, true), tol) ?? solveMarch(cx);
     }
     return {
         kind: 'intersection', ...out,

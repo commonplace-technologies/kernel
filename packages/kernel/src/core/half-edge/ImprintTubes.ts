@@ -715,7 +715,12 @@ const BRIDGE_SAMPLES = 9;
  * are joined by a line when every point of the line is in the edge's
  * tube and the edge's run beside it lies on the face within the band.
  * The line is the face's side of the seam; the seam keeps the edge's own
- * curve when the operands are joined. Returns how many lines were added.
+ * curve when the operands are joined. A free end with no such other is
+ * joined to the corner where an edge of the face itself runs into the
+ * other solid at that tolerant edge: the curve that ends there runs along
+ * the face's own edge, and is not one of the face's (ABC-0007 00079111: a
+ * cutter's round end across the rim of a bored pocket, 5.2e-7 apart in a
+ * tube of 1.3e-7, at a band of 3.0e-7). Returns how many lines were added.
  * @internal
  */
 export function bridgeTubeGaps(
@@ -728,7 +733,7 @@ export function bridgeTubeGaps(
         const own = lists[side], other = lists[1 - side];
         const otherMesh = mesh === a ? b : a;
         for (const [face, list] of own) {
-            if (list.length < 2) continue;
+            if (list.length === 0) continue;
             const offFace = offFaceOf(mesh, face);
             if (!offFace) continue;
             type End = { ic: ImprintCurve; p: Vector3 };
@@ -748,22 +753,48 @@ export function bridgeTubeGaps(
                     for (let j = i + 1; j < held.length; j++) {
                         const [x, y] = [held[i], held[j]];
                         if (used.has(x) || used.has(y) || x.ic === y.ic) continue;
-                        let fits = true;
-                        for (let k = 1; k < BRIDGE_SAMPLES - 1 && fits; k++) {
-                            const q = x.p.clone().lerp(y.p, k / (BRIDGE_SAMPLES - 1));
-                            const on = nearestOnEdge(e.mesh, e.h, q);
-                            fits = !!on && on.distanceTo(q) <= e.reach && (offFace(on) ?? Infinity) <= e.reach;
-                        }
-                        if (!fits) continue;
+                        if (!runFits(e, x.p, y.p, offFace)) continue;
                         list.push({ curve: LINE_CURVE, start: x.p.clone(), end: y.p.clone() });
                         used.add(x); used.add(y);
                         added++;
                     }
                 }
+                for (const x of held) {
+                    if (used.has(x)) continue;
+                    const corner = nearestCorner(x.p, sides.flat().filter((ic) => !list.includes(ic)), mesh, face, tol, (q) => inBox(e, q) && edgeHolds(e.mesh, e.h, q, e.reach) && runFits(e, x.p, q, offFace));
+                    if (!corner) continue;
+                    list.push({ curve: LINE_CURVE, start: x.p.clone(), end: corner.clone() });
+                    used.add(x);
+                    added++;
+                }
             }
         }
     }
     return added;
+}
+
+/** Does the tolerant edge's run beside the line from `p` to `q` lie on the face within its tube, and the line in the tube? */
+function runFits(e: Tubed, p: Vector3, q: Vector3, offFace: (p: Vector3) => number | null): boolean {
+    for (let k = 1; k < BRIDGE_SAMPLES - 1; k++) {
+        const at = p.clone().lerp(q, k / (BRIDGE_SAMPLES - 1)), on = nearestOnEdge(e.mesh, e.h, at);
+        if (!on || on.distanceTo(at) > e.reach || (offFace(on) ?? Infinity) > e.reach) return false;
+    }
+    return true;
+}
+
+/**
+ * The end nearest `p` of the pieces `others`, past the band from it and
+ * passing `fits`, that lies on the outline of `face`: where the face's own
+ * edge runs into the other solid at the tolerant edge.
+ */
+function nearestCorner(p: Vector3, others: readonly ImprintCurve[], mesh: HalfEdgeMesh, face: Face, tol: number, fits: (q: Vector3) => boolean): Vector3 | null {
+    let best: Vector3 | null = null;
+    for (const ic of others) for (const q of [ic.start, ic.end]) {
+        const d = q.distanceTo(p);
+        if (d <= tol || (best && d >= best.distanceTo(p)) || !fits(q)) continue;
+        if (mesh.getFaceHalfEdges(face, 'all').some((h) => edgeHolds(mesh, h, q, tol))) best = q;
+    }
+    return best;
 }
 
 /**

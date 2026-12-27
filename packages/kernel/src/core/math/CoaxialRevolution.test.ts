@@ -5,13 +5,14 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
-import type { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import type { Face, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { cylinder, placed, sphere, torus } from '../half-edge/RevolvedSolids.testutil';
 import { loadDevelopedArcEvaluator } from '../half-edge/DevelopedArcCore';
 import { loadHostPatchImpl } from '../half-edge/HostPatchCore';
 import { loadFaceArea } from '../half-edge/FaceAreaCore';
 import { loadCurveIntersectionSolver } from './CurveIntersection';
 import { faceFaceCurves, loadFaceIntersectionSolver } from './FaceIntersection';
+import { buildMonogonSolid } from '../half-edge/DevelopedArcTrim.testutil';
 import { exactBoolean } from '../bsp/ExactBoolean';
 import { withOperandWeld } from '../bsp/BooleanScale';
 import { validateMesh } from '../half-edge/MeshValidator';
@@ -54,6 +55,23 @@ describe('coaxial surfaces of revolution meet in parallels', () => {
             }
         }
         expect(n).toBeGreaterThan(0);
+    });
+
+    it('a rod and the cone that stands on its end, their rims started a quarter turn apart: one circle, not marched', () => {
+        const wall = (r0: number, r1: number, z: number, h: number, seamAxis: Vector3): Face => buildMonogonSolid({ center: new Vector3(0, 0, z), radius: r0, height: h, scale: r1 / r0, seamAxis }).wall;
+        const rod = wall(2, 2, 0, 3, new Vector3(1, 0, 0)), cone = wall(2, 1.5, 3, 0.5, new Vector3(0, -1, 0));
+        for (const [a, b] of [[rod, cone], [cone, rod]]) {
+            const r = faceFaceCurves(a, b);
+            if (r.kind !== 'intersection') throw new Error(r.reason);
+            expect(r.method).toBe('plane-section');
+            expect(r.certified).toBe(true);
+            expect(r.curves.length).toBeGreaterThan(0);
+            for (const c of r.curves) for (let i = 0; i <= 8; i++) {
+                const p = c.point(i / 8);
+                expect(Math.abs(Math.hypot(p.x, p.y) - 2)).toBeLessThan(1e-12);
+                expect(Math.abs(p.z - 3)).toBeLessThan(1e-12);
+            }
+        }
     });
 
     it('two spheres meet in one circle, read in closed form, not marched', () => {

@@ -65,7 +65,9 @@ export function facesStandSquare(mesh: HalfEdgeMesh, walls: readonly Face[], n: 
     return walls.every((wall) => {
         const square = standsSquare(mesh, wall, n);
         if (typeof square === 'boolean') return square;
-        const c = flatFaceNormal(mesh, wall) ? null : cylinderOf(mesh, wall);
+        if (flatFaceNormal(mesh, wall)) return false;
+        const cut = faceFrame(mesh, wall); // a wall a Boolean left, on its rails
+        const c = cylinderOf(mesh, wall) ?? (cut?.kind === 'cone' && cut.slope === 0 ? cut : null);
         return !!c && c.axis.clone().normalize().cross(n).length() <= TOLERANCES.planeResolveAgreement;
     });
 }
@@ -83,15 +85,16 @@ export function edgesStandSquare(mesh: HalfEdgeMesh, face: Face, loop: 'outer' |
 /**
  * Whether every face around `face`'s corners (its holes' too) is flat and
  * square to its normal: then sliding the face is translating its outline,
- * so the slide and the prism it sweeps are one solid.
+ * so the slide and the prism it sweeps are one solid. With `round`, a
+ * cylinder that runs along the normal counts as well.
  * @internal
  */
-export function wallsStandSquare(mesh: HalfEdgeMesh, face: Face): boolean {
+export function wallsStandSquare(mesh: HalfEdgeMesh, face: Face, round = false): boolean {
     const n = offsetFaceNormal(mesh, face);
     const corners = [...mesh.getFaceVertices(face, 'outer'), ...face.innerLoops.flatMap((_, i) => mesh.getFaceVertices(face, i))];
     for (const f of facesAround(corners)) {
         if (f === face) continue;
-        if (!standsSquare(mesh, f, n)) return false;
+        if (!(round ? facesStandSquare(mesh, [f], n) : standsSquare(mesh, f, n))) return false;
     }
     return true;
 }

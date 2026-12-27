@@ -18,10 +18,14 @@ import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
 import { Vector3 } from '../math/linear';
 import { hypot2 } from '../math/hypot';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
-import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
+import { addPolygonPrismShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { flatFaceNormal } from './FaceRegion';
 import { faceFrame } from './PlaneResolveFrames';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import './CurvedSurfaceBuilders';
+
+/** Points of each edge read for whether it runs inside a band. */
+const INSIDE_SAMPLES = 9;
 
 /**
  * A point of the half plane beside the axis: its height along it, and its distance from it.
@@ -43,6 +47,26 @@ export interface BandReading {
     readonly ends: readonly [BandEnd, BandEnd];
     readonly front: At;
     readonly seam: Vector3;
+    readonly sector?: Sector;
+}
+
+/**
+ * The part of a turn a band covers whose two sides stand in planes through
+ * its axis: from the unit direction `from`, `angle` round the axis, the way
+ * `way` says (1 as a right hand turns about it).
+ * @internal
+ */
+export interface Sector { readonly from: Vector3; readonly way: 1 | -1; readonly angle: number }
+
+/** The direction `angle` on from the start of `sector`. */
+const rayAt = (band: Pick<BandReading, 'axis'>, sector: Sector, angle: number): Vector3 =>
+    sector.from.clone().applyAxisAngle(band.axis, sector.way * angle);
+
+/** Is `off` (square to the axis) in the sector, or within `near` of a side of it? */
+function inSector(band: Pick<BandReading, 'axis'>, sector: Sector, off: Vector3, near: number): boolean {
+    const side = (angle: number) => off.dot(rayAt(band, sector, angle).cross(band.axis)) * -sector.way;
+    const past = side(0) >= -near, short = side(sector.angle) <= near;
+    return sector.angle <= Math.PI ? past && short : past || short;
 }
 
 /** @internal */
@@ -55,11 +79,26 @@ export interface BandEnd { readonly rim: HalfEdge | null; readonly at: At }
  */
 export type EndedSweep = { readonly whole: HalfEdgeMesh; readonly less: readonly HalfEdgeMesh[] } | { readonly meetAt: number };
 
+/**
+ * Are the two straight sides of `face` on flat faces through the band's axis?
+ * @internal
+ */
+export function sidesInPlane(mesh: HalfEdgeMesh, face: Face, band: Pick<BandReading, 'axis' | 'base' | 'size'>): boolean {
+    const near = APPROXIMATION_REL * band.size;
+    const sides = mesh.getFaceHalfEdges(face, 'outer').filter((h) => h.curve.type === 'line');
+    return sides.length === 2 && sides.every((h) => {
+        const n = h.twin?.face && h.twin.face !== face ? flatFaceNormal(mesh, h.twin.face)?.normalize() : null;
+        return !!n && Math.abs(n.dot(band.axis)) <= APPROXIMATION_REL && Math.abs(h.vertex.position.clone().sub(band.base).dot(n)) <= near;
+    });
+}
+
 /** The far rim of `face`, a closed band round `axis` that starts at the whole circle `rim`; `null` when it is none. */
 function acrossBand(mesh: HalfEdgeMesh, face: Face, rim: HalfEdge, band: BandReading): { rim: HalfEdge; at: At } | null {
     const loop = mesh.getFaceHalfEdges(face, 'outer');
-    const rims = loop.filter((h) => h.twin?.face !== face);
+    const rims = band.sector ? loop.filter((h) => h.curve.type === 'arc') : loop.filter((h) => h.twin?.face !== face);
     const far = rims.find((h) => h !== rim.twin);
+    // Of a part of a turn, the same part.
+    if (band.sector && (loop.length !== 4 || !sidesInPlane(mesh, face, band))) return null;
     if (face.innerLoops.length > 0 || rims.length !== 2 || !far || !rims.includes(rim.twin!) || far.curve.type !== 'arc') return null;
     const off = far.curve.center.clone().sub(band.base), z = off.dot(band.axis);
     const near = APPROXIMATION_REL * Math.max(band.size, far.curve.radius);
@@ -75,6 +114,7 @@ function acrossBand(mesh: HalfEdgeMesh, face: Face, rim: HalfEdge, band: BandRea
  * the way).
  */
 function tipOf(mesh: HalfEdgeMesh, face: Face, rim: HalfEdge, last: At, band: BandReading, gone: (p: At) => number): At | null {
+    if (band.sector) return null;
     const frame = faceFrame(mesh, face), slope = frame?.kind === 'cone' ? frame.slope * Math.sign(frame.axis.dot(band.axis)) : 0;
     if (Math.abs(slope) <= APPROXIMATION_REL) return null;
     const tip: At = { z: last.z - last.r / slope, r: 0 }, near = APPROXIMATION_REL * band.size;
@@ -197,6 +237,27 @@ function revolved(band: BandReading, profile: readonly At[]): HalfEdgeMesh | nul
 }
 
 /**
+ * Whether an edge of `mesh` runs inside one of `parts`, profiles that rise
+ * along the band's axis: a tube's bore, a pin standing in a hole. A solid
+ * grown over the band's whole inside would fill the one and cut away the
+ * other.
+ * @internal
+ */
+export function standsInside(mesh: HalfEdgeMesh, band: Pick<BandReading, 'axis' | 'base' | 'size' | 'sector'>, parts: readonly (readonly At[])[]): boolean {
+    const near = APPROXIMATION_REL * band.size;
+    const inside = (p: Vector3): boolean => {
+        const off = p.clone().sub(band.base), z = off.dot(band.axis), r = off.addScaledVector(band.axis, -z).length();
+        if (band.sector && !inSector(band, band.sector, off, near)) return false;
+        return parts.some((part) => part.some((q, i) => {
+            const o = part[i - 1];
+            return o && z > o.z + near && z < q.z - near && r < o.r + (q.r - o.r) * (z - o.z) / (q.z - o.z) - near;
+        }));
+    };
+    for (const h of mesh.halfEdges.values()) if (h.twin && h.id < h.twin.id && sampleHalfEdgeUniform(h, INSIDE_SAMPLES, mesh).some(inside)) return true;
+    return false;
+}
+
+/**
  * What the band sweeps as it goes `by` square to itself, the way its front
  * faces where that is positive, its ends holding their surfaces; `null` when a
  * face at an end does not go on.
@@ -222,7 +283,25 @@ export function endedSweep(mesh: HalfEdgeMesh, band: BandReading, by: number): E
     const sides = sidesOf(besideAxis([...lo].reverse().concat(hi)), near);
     const whole = sides && revolved(band, sides.outer);
     if (!whole) return null;
-    // Grown, the band's own inside is empty already (a hole) or solid already (a boss).
-    const less = grows ? [] : sides.inner.map((part) => revolved(band, part));
-    return less.every((part) => part !== null) ? { whole, less } : null;
+    // Grown, the band's own inside is empty already (a hole) or solid already (a boss), unless something stands in it.
+    const less = grows && !standsInside(mesh, band, sides.inner) ? [] : sides.inner.map((part) => revolved(band, part));
+    const beside = band.sector ? [besideSector(band, band.sector, sides.outer)] : [];
+    return [...less, ...beside].every((part) => part !== null) ? { whole, less: [...less, ...beside] as HalfEdgeMesh[] } : null;
+}
+
+/** What of a turn lies beside `sector`, as a prism round all of `profile`; `null` when it is not built. */
+function besideSector(band: BandReading, sector: Sector, profile: readonly At[]): HalfEdgeMesh | null {
+    const zs = profile.map((p) => p.z), size = band.size + Math.max(...profile.map((p) => p.r));
+    const low = band.base.clone().addScaledVector(band.axis, Math.min(...zs) - size);
+    const rest = 2 * Math.PI - sector.angle, steps = Math.ceil(rest / (Math.PI / 2) - APPROXIMATION_REL);
+    // Its sides reach past the circle of the widest point between two rays a quarter turn apart.
+    const rim = Array.from({ length: steps + 1 }, (_, i) => low.clone().addScaledVector(rayAt(band, sector, sector.angle + rest * i / steps), 2 * size));
+    const outline = Math.abs(rest - Math.PI) <= APPROXIMATION_REL ? rim : [low, ...rim];
+    const prism = new HalfEdgeMesh();
+    try {
+        addPolygonPrismShell(prism, sector.way > 0 ? outline : outline.reverse(), Math.max(...zs) - Math.min(...zs) + 2 * size);
+    } catch {
+        return null;
+    }
+    return prism;
 }

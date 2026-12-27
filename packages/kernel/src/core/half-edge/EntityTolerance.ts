@@ -81,8 +81,31 @@ export function clampLoadedTolerances(mesh: HalfEdgeMesh): number {
     return clamped;
 }
 
-/** {@link TOLERANCE_CAP_REL} of the diagonal of the box around `mesh`'s vertices; 0 when it has none. */
-function toleranceCap(mesh: HalfEdgeMesh): number {
+/** The cap of the bodies {@link withToleranceCapOf} runs for; 0 outside one. */
+let bodyCap = 0;
+
+/**
+ * Run `fn` with the tolerance cap of every mesh at least that of the
+ * largest of `meshes`: the operands of one Boolean. A cutter made from a
+ * face of a part carries the tolerances of the part's own edges, which
+ * the part's size allows and the cutter's, a few times smaller, may not
+ * (ABC 00065233: a cutter 8 mm across, cut from a part twice that). The
+ * result is judged outside, at its own size.
+ * @internal
+ */
+export function withToleranceCapOf<T>(meshes: readonly HalfEdgeMesh[], fn: () => T): T {
+    const outer = bodyCap;
+    bodyCap = Math.max(outer, ...meshes.map(toleranceCap));
+    try { return fn(); } finally { bodyCap = outer; }
+}
+
+/**
+ * {@link TOLERANCE_CAP_REL} of the diagonal of the box around `mesh`'s
+ * vertices, 0 when it has none; inside {@link withToleranceCapOf}, no
+ * less than its bodies'.
+ * @internal
+ */
+export function toleranceCap(mesh: HalfEdgeMesh): number {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (const v of mesh.vertices.values()) {
         const p = v.position;
@@ -90,7 +113,7 @@ function toleranceCap(mesh: HalfEdgeMesh): number {
         if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
         if (p.z < z0) z0 = p.z; if (p.z > z1) z1 = p.z;
     }
-    return x0 <= x1 ? TOLERANCE_CAP_REL * hypot3(x1 - x0, y1 - y0, z1 - z0) : 0;
+    return Math.max(bodyCap, x0 <= x1 ? TOLERANCE_CAP_REL * hypot3(x1 - x0, y1 - y0, z1 - z0) : 0);
 }
 
 /**

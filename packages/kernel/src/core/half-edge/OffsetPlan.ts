@@ -57,6 +57,8 @@ import { faceOuterScale } from './PointLocation';
 import { RESOLUTION_REL } from '../math/tolerances/basis';
 import { RAY_ORIGIN_NUDGE_REL } from '../math/tolerances/halfEdge';
 import { deviationOf, deviationOfSurface } from './RenderDeviation';
+import { isPlaneResolveRejection, planPlaneMove } from './PlaneResolve';
+import { railsOf } from './PlaneResolveFrames';
 import { ellipticWallOf, isRoundWall } from './PlaneResolveEllipse';
 import { holdingFaceModels } from '../math/FaceModelHold';
 import { hasCurvedEdges, offsetFaceNormal, planarCurvedBoundary, usableNormal } from './OffsetFaceBoundary';
@@ -816,6 +818,8 @@ export function planOffset(
     if ((face.surface.kind === 'developable-bezier' || face.surface.kind === 'tangent-developable')
         && trimmedRailImplOrNull()?.offset.plan(mesh, face, distance).kind === 'offset') return { kind: 'rail-offset', distance };
     if (face.surface.kind === 'trimmed-rail') {
+        // Part of a turn a Boolean left goes as the wall it came from does, the faces beside it holding their surfaces.
+        if (railsOf(mesh, face) && !mesh.getFaceHalfEdges(face, 'outer').some((h) => h.twin?.face === face) && !isSketchFace(mesh, face) && slides(mesh, face)) return { kind: distance < 0 ? 'composer-carve' : 'grow', distance };
         const rail = trimmedRailImplOrNull()?.offset.plan(mesh, face, distance);
         if (!rail) {
             return {
@@ -957,6 +961,16 @@ export function planOffset(
         return { kind: 'through-cut', distance, depth };
     }
     return { kind: 'translate', distance };
+}
+
+/** Has the slide a plan for `face`, every face beside it holding its surface? */
+function slides(mesh: HalfEdgeMesh, face: Face): boolean {
+    try {
+        return planPlaneMove(mesh, new Map([[face.id, 1]])).splits.length === 0;
+    } catch (err) {
+        if (isPlaneResolveRejection(err)) return false;
+        throw err;
+    }
 }
 
 /**

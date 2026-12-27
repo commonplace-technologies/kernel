@@ -21,6 +21,9 @@
  * carve that could not be made exactly (DeepCAD 0021, 0051, 0067, 0079).
  * @internal
  */
+import { outlinePlane } from './FaceFlatness';
+import { toleranceContext } from '../ToleranceContext';
+import { TOLERANCES } from '../math/KernelTolerances';
 import { say, sentences } from '../messages/say';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from './HalfEdgeMesh';
@@ -46,7 +49,7 @@ import { splitBezierKindAt, type BezierKind } from '../math/BezierKindSplit';
 import type { RailCurveValue } from '../math/RailPairEval';
 import { densifiedLoop } from './FaceRegionLoop';
 import { newellNormal } from './ShortCurvedLoop';
-import { closedBandPastReach } from './ClosedBandPastReach';
+import { closedBandPastReach, endsOffFlat } from './ClosedBandPastReach';
 import { hypot2 } from '../math/hypot';
 import type { WritableRecord } from '../math/Writable';
 import { offsetSaid } from './OffsetSaid';
@@ -141,7 +144,7 @@ function curveStart(c: EdgeCurve): Vector3 | null {
 export function flatFacePrism(host: HalfEdgeMesh, face: Face, distance: number): HalfEdgeMesh | null {
     const loop = host.getFaceEdges(face, 'outer');
     const prism = (loop.length === 1 ? discCylinder(loop[0], distance) : null) ?? loopPrism(loop, distance);
-    const normal = face.surface.kind === 'planar' ? flatFaceNormal(host, face) : null;
+    const normal = face.surface.kind === 'planar' ? flatFaceNormal(host, face) ?? outlinePlane(host, face, toleranceContext.linear)?.n ?? null : null;
     if (prism && normal) capsKeepPlanar(prism, normal, distance);
     return prism;
 }
@@ -160,12 +163,21 @@ export function flatFacePrism(host: HalfEdgeMesh, face: Face, distance: number):
  * the outline's: a disc's cylinder puts its seam on the circle, a hair
  * from the disc's own corner, so its wall has no outline corner either,
  * and is curved (ABC 00067752).
+ *
+ * An imported face can stand further off flat than the kernel's own test
+ * allows, its edges' tolerance the record of it. The prism is built without
+ * those: a cap off flat has each corner's distance off its plane put on
+ * record as the corner's tolerance, or no point would read as inside the
+ * cap, and what it cuts stayed uncut (ABC-0007 00070634).
  */
 function capsKeepPlanar(prism: HalfEdgeMesh, normal: Vector3, distance: number): void {
     const half = Math.abs(distance) / 2;
     for (const f of prism.faces.values()) {
         const heights = prism.getFaceVertices(f).map((v) => v.position.dot(normal));
-        if (Math.max(...heights) - Math.min(...heights) < half) f.surface = { kind: 'planar' };
+        if (Math.max(...heights) - Math.min(...heights) >= half) continue;
+        f.surface = { kind: 'planar' };
+        const plane = prism.isFaceOuterLoopPlanar(f, TOLERANCES.facePlanarity) ? null : outlinePlane(prism, f, toleranceContext.linear);
+        for (const v of plane ? prism.getFaceVertices(f) : []) v.tol = Math.abs(v.position.dot(plane!.n) - plane!.d);
     }
 }
 
@@ -861,6 +873,7 @@ export function pushCylinderWallPastReach(
         refuse('too-far', ...tooFar('emptied', why.detail));
         return false;
     }
+    if (endsOffFlat(host, face)) return 'unused';
     const nn = newellNormal(densifiedLoop(host, host.getFaceHalfEdges(face, 'outer')));
     if (nn.lengthSq() === 0) return 'unused';
     nn.normalize();

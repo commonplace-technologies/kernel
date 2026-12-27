@@ -21,13 +21,13 @@ const TUBE = 1e-6;
 
 const at = (h: HalfEdge, p: Vector3) => h.vertex.position.equals(p);
 
-function setUp(e1: Vector3, e2: Vector3) {
+function setUp(e1: Vector3, e2: Vector3, minY = -1) {
     const a = new HalfEdgeMesh();
     addCuboidShell(a, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
     const h = [...a.halfEdges.values()].find((x) => at(x, new Vector3(1, 0, 0)) && at(x.twin!, new Vector3(0, 0, 0)))!;
     h.tol = h.twin!.tol = TUBE;
     const b = new HalfEdgeMesh();
-    addCuboidShell(b, { min: new Vector3(0.5, -1, -1), max: new Vector3(2, 2, 2) });
+    addCuboidShell(b, { min: new Vector3(0.5, minY, -1), max: new Vector3(2, 2, 2) });
     const side = [...b.faces.values()].find((f) => b.getFaceHalfEdges(f, 'outer').every((x) => x.vertex.position.x === 0.5))!;
     // The side's lines with the cube's faces y = 0 (h's one side) and z = 0 (the other).
     const c1: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(0.5, 0, 1), end: e1 };
@@ -61,5 +61,19 @@ describe('bridgeTubeGaps (ADR-126 D4)', () => {
         const { a, b, onA, onB } = setUp(new Vector3(0.5, 0, 6e-7), new Vector3(0.5, 6e-7, 0));
         for (const h of a.halfEdges.values()) h.tol = undefined;
         expect(bridgeTubeGaps(a, b, [onA, onB], TOL)).toBe(0);
+    });
+
+    it('joins an end to the corner where the face\'s own edge runs in at the tolerant edge (ABC-0007 00079111)', () => {
+        // The box starts at y = 6e-7: its upright edge at x = 0.5 meets the cube at (0.5, 6e-7, 0), where the line
+        // of the box's front with z = 0 ends. That line is not one of the side's, whose own cut ends 8e-7 away.
+        const corner = new Vector3(0.5, 6e-7, 0), end = new Vector3(0.5, 0, 6e-7);
+        const { a, b, onA, onB, side } = setUp(end, corner, 6e-7);
+        const front: ImprintCurve = { curve: LINE_CURVE, start: new Vector3(1, 6e-7, 0), end: corner };
+        const [cut] = onB.get(side)!;
+        onB.set(side, [cut]);
+        for (const [f, l] of onA) if (!l.includes(cut)) onA.set(f, [front]);
+        expect(bridgeTubeGaps(a, b, [onA, onB], TOL)).toBe(1);
+        const added = onB.get(side)![1];
+        expect([added.start, added.end]).toEqual([end, corner]);
     });
 });

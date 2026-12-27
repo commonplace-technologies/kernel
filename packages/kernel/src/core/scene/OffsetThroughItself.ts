@@ -8,7 +8,8 @@
  * Such a push is read again as what it means: the solid at the start
  * joined with the slab the face sweeps (an outward push), or cut by it
  * (an inward one), by the exact Boolean. The slab is the face's own copy
- * pushed alone, the same verb on a face that bounds nothing. A Boolean
+ * pushed alone, the same verb on a face that bounds nothing; of a face
+ * that slid between faces that lean, what it swept between them. A Boolean
  * that declines leaves the push refused, as an invalid result is: a
  * shell through itself is never committed.
  *
@@ -21,16 +22,22 @@
  * @module
  */
 import type { Box3 } from '../math/linear';
-import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
+import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
+import { turnedEndSweep } from '../half-edge/ClosedBandPastReach';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
 import { facesThePushSwept, putSolidsBack, sheetFacesThePushSwept } from '../half-edge/PushJoinsSolids';
 import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
-import type { CarverOrLoading } from '../half-edge/ExactCarve';
+import type { CarverOrLoading, ExactCarver } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
 import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
+import { wallsStandSquare } from './OffsetFaceWalls';
+import { frustumSolid, slideFrustum } from './OffsetPastEvent';
+import { planFaceExtend } from './OffsetPlanExecution';
+import { TOLERANCES } from '../math/KernelTolerances';
 import { say, sentences } from '../messages/say';
 import { commitImprintImplOrNull } from '../half-edge/CommitImprintCore';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
@@ -76,6 +83,7 @@ export function pushThroughItself(
     const met = new Map<string, number>();
     const crossings = meet.checkFacesMeet(mesh, { faces: swept, met });
     if (crossings.length === 0) return { kind: 'clear' };
+    const beside = facesBeside(mesh, topId);
     const after = snapshotForRestore(mesh);
     restoreStart(mesh, input.startState);
     // Faces that crossed before the push: not this push's doing.
@@ -106,7 +114,9 @@ export function pushThroughItself(
     const split = findSolidShells(mesh);
     const shell = split.solids.find((s) => s.has(input.faceId));
     const face = mesh.faces.get(input.faceId);
-    const slab = face && slabOf(mesh, input, apply);
+    // Slid, no wall of its own beside it: what it swept runs between the faces beside it, which may lean.
+    const slid = !!face && beside.every((id) => mesh.faces.has(id)) && !wallsStandSquare(mesh, face, true);
+    const slab = !drill || !face ? null : slid ? leaningSlab(mesh, face, input.distance, drill) : slabOf(mesh, input, apply);
     if (!drill || !shell || !face || !slab) return refused();
     const solid = solidPartOf(mesh, [shell]);
     const refusal = input.distance > 0 ? drill.fuseSolidExactly(solid, slab.mesh) : drill.carveCutterExactly(solid, slab.mesh);
@@ -232,6 +242,36 @@ function cutAsCapped(
     if (pieces.size > 0) deleteFacesAndLeftovers(solid, pieces);
     putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
     return meet.checkFacesMeet(mesh).length === 0 && validateMesh(mesh).length === 0;
+}
+
+/** The faces across the edges of `faceId`, holes' edges too. */
+function facesBeside(mesh: HalfEdgeMesh, faceId: string): string[] {
+    const face = mesh.faces.get(faceId);
+    return face ? mesh.getFaceHalfEdges(face, 'all').flatMap((h) => (h.twin?.face && h.twin.face !== face ? [h.twin.face.id] : [])) : [];
+}
+
+/**
+ * What the slide of flat `face` by `distance` sweeps between faces that lean:
+ * round an axis, between the cones beside it (`turnedEndSweep`); with straight
+ * edges, the frustum of its outline (`slideFrustum`). `null` where neither is
+ * built, or the face has a hole the frustum does not answer for.
+ */
+function leaningSlab(mesh: HalfEdgeMesh, face: Face, distance: number, drill: ExactCarver): { mesh: HalfEdgeMesh; topId: string } | null {
+    const normal = flatFaceNormal(mesh, face)?.normalize(), at = mesh.getFaceVertices(face, 'outer')[0]?.position.clone();
+    if (!normal || !at) return null;
+    const turned = turnedEndSweep(mesh, face, distance);
+    let solid: HalfEdgeMesh | null = null;
+    if (turned) {
+        if ('meetAt' in turned || !turned.less.every((part) => drill.carveCutterExactly(turned.whole, part) === null)) return null;
+        solid = turned.whole;
+    } else if (face.innerLoops.length === 0) {
+        const frustum = slideFrustum(mesh, face, planFaceExtend(mesh, face), distance);
+        solid = frustum && frustumSolid(frustum, distance);
+    }
+    if (!solid) return null;
+    const far = at.dot(normal) + distance, near = TOLERANCES.facePlanarity * Math.max(1, Math.abs(far));
+    const top = [...solid.faces.values()].find((f) => flatFaceNormal(solid, f) && solid.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.dot(normal) - far) <= near));
+    return top ? { mesh: solid, topId: top.id } : null;
 }
 
 /**

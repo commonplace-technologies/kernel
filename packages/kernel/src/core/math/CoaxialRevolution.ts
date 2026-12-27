@@ -158,6 +158,24 @@ function revolutionOf(m: FaceModel, tol: number): Revolution | null {
     };
 }
 
+/**
+ * Where the line of `q` crosses the one through `a` along the unit `t`,
+ * `len` long: two coaxial cones or cylinders. None when they run apart side
+ * by side; null when they run within `tol` of each other for as long as
+ * either is (one surface, or a crossing with no place of its own).
+ */
+function linesCross(a: P2, t: P2, len: number, q: Extract<Profile, { kind: 'line' }>, tol: number): Array<{ x: P2; tangent: boolean }> | null {
+    const e: P2 = [q.b[0] - q.a[0], q.b[1] - q.a[1]], long = hypot2(e[0], e[1]);
+    if (!(long > tol)) return null;
+    const sin = (t[0] * e[1] - t[1] * e[0]) / long, w: P2 = [q.a[0] - a[0], q.a[1] - a[1]];
+    if (Math.abs(sin) * Math.min(len, long) <= 2 * tol) {
+        const apart = (p: P2) => Math.abs((p[0] - a[0]) * t[1] - (p[1] - a[1]) * t[0]);
+        return Math.min(apart(q.a), apart(q.b)) > 2 * tol ? [] : null;
+    }
+    const k = (w[0] * e[1] - w[1] * e[0]) / (long * sin);
+    return [{ x: [a[0] + k * t[0], a[1] + k * t[1]], tangent: false }];
+}
+
 /** Where two profiles cross (`tangent` where they touch), or null when they coincide. */
 function crossings(p: Profile, q: Profile, tol: number): Array<{ x: P2; tangent: boolean }> | null {
     if (p.kind === 'circle' && q.kind === 'line') return crossings(q, p, tol);
@@ -166,7 +184,7 @@ function crossings(p: Profile, q: Profile, tol: number): Array<{ x: P2; tangent:
         const len = hypot2(d[0], d[1]);
         if (!(len > tol)) return null;
         const t: P2 = [d[0] / len, d[1] / len], n: P2 = [-t[1], t[0]];
-        if (q.kind === 'line') return null; // two rail pairs: not this solve's
+        if (q.kind === 'line') return linesCross(p.a, t, len, q, tol);
         // Line and circle: the foot of the center, and half chords either side.
         const w: P2 = [q.c[0] - p.a[0], q.c[1] - p.a[1]];
         const along = w[0] * t[0] + w[1] * t[1], dist = w[0] * n[0] + w[1] * n[1];
@@ -214,12 +232,14 @@ export function oneSphereOrTorus(A: FaceModel, B: FaceModel, tol: number): boole
 /**
  * The planes of the parallels where faces `A` and `B` meet when both are
  * on surfaces of revolution about one axis and at least one is a sphere or
- * torus piece; `null` when they are not, or the solve is not closed form
+ * torus piece (or, with `rails`, both are cones or cylinders, for what the ruled
+ * trace leaves to the march: rails that start at different angles, two
+ * halves of a turn that share a rim); `null` when they are not, or the solve is not closed form
  * (see the module doc). `tol` is the solve's distance tolerance.
  * @internal
  */
-export function coaxialParallels(A: FaceModel, B: FaceModel, tol: number): ParallelPlane[] | null {
-    if (!A.grid && !B.grid) return null;
+export function coaxialParallels(A: FaceModel, B: FaceModel, tol: number, rails = false): ParallelPlane[] | null {
+    if (!rails && !A.grid && !B.grid) return null;
     const ra = revolutionOf(A, tol), rb = revolutionOf(B, tol);
     if (!ra || !rb) return null;
     let O: Vector3, a: Vector3;

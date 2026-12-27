@@ -4,18 +4,16 @@
  * @internal
  */
 import type { HalfEdgeMesh } from './HalfEdgeMesh';
-import { TOLERANCE_CAP_REL } from '../math/tolerances/halfEdge';
-import { registerToleranceRule, usable } from './EntityTolerance';
+import { registerToleranceRule, toleranceCap, usable } from './EntityTolerance';
 import { beginOverCapRun, overCapError } from './ImprintOverCap';
 import { wholeMeshOf } from './ValidatorRuleScope';
 import { largestEdgeTolerance, mayBorderTolerantEdge, meshHasTolerance } from './ToleranceOps';
 import { checkFlatFacesWithinTolerance } from './FlatFaceTolerance';
-import { hypot3 } from '../math/hypot';
 
 /**
  * Validator rule 35 (ADR-126 D8), its structural half: every stored
  * tolerance is a finite number above zero and no larger than the cap
- * ({@link TOLERANCE_CAP_REL} of the mesh's bounding-box diagonal); the
+ * ({@link toleranceCap}, of the mesh's bounding-box diagonal); the
  * two halves of an edge store the same one; a vertex's own is above every
  * edge's at it (D2, monotone); and a tolerant edge borders only flat and
  * `trimmed-patch` faces (D3), or a wall an Offset (push) built on it as
@@ -33,18 +31,10 @@ export function checkTolerances(mesh: HalfEdgeMesh): string[] {
     beginOverCapRun(mesh);
     if (!meshHasTolerance(mesh)) return [];
     const errors: string[] = [];
-    let lo: [number, number, number] | null = null;
-    let hi: [number, number, number] = [0, 0, 0];
     // The cap is of the model's size: on a scoped view, the whole mesh's
     // (`wholeMeshOf`), not the edited piece's, so a scoped run reports
     // what a whole run reports.
-    for (const v of wholeMeshOf(mesh).vertices.values()) {
-        const p = v.position;
-        if (!lo) { lo = [p.x, p.y, p.z]; hi = [p.x, p.y, p.z]; continue; }
-        lo[0] = Math.min(lo[0], p.x); lo[1] = Math.min(lo[1], p.y); lo[2] = Math.min(lo[2], p.z);
-        hi[0] = Math.max(hi[0], p.x); hi[1] = Math.max(hi[1], p.y); hi[2] = Math.max(hi[2], p.z);
-    }
-    const cap = lo ? TOLERANCE_CAP_REL * hypot3(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
+    const cap = toleranceCap(wholeMeshOf(mesh));
     // An entity's tolerance problem, or null; over the cap is recorded (`overCapError`).
     const problem = (what: string, tol: number) => (!usable(tol)
         ? `${what}: [rule35] tolerance is not a finite number above zero`
