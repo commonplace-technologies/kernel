@@ -36,8 +36,8 @@ const BISECTIONS = 64;
  * turn and the crossing go back to the plane by a Newton step that, so
  * near two branches, lands on either.
  *
- * Where the line of the plane is an edge of the patch, the other branch
- * leaves it at {@link edgeCrossing} instead: `∇f` may be zero all along it.
+ * Where the line of the plane is an edge of the patch and `∇f` is zero all
+ * along it, the other branch leaves it at {@link edgeCrossing} instead.
  */
 export function splitAtCrossing(
     chain: Chain, surf: SurfaceEval, f: (u: number, v: number) => number, grad: (u: number, v: number) => [number, number],
@@ -54,7 +54,7 @@ export function splitAtCrossing(
     }
     if (at < 0) return [chain];
     const [u, v] = chain.nodes[at];
-    const e = edgeCrossing(surf, f, u, v, tol, Nu, Nv);
+    const e = edgeCrossing(surf, f, grad, u, v, tol, Nu, Nv);
     if (e) {
         const sides = [chain.nodes.slice(0, at), chain.nodes.slice(at + 1).reverse()].map((side) => endedAt(side, e));
         return [{ nodes: sides[0], closed: false }, { nodes: sides[1].reverse(), closed: false }]
@@ -82,12 +82,14 @@ interface EdgeCrossing { k: 0 | 1; at: number; x: [number, number] }
  * On the edge `f` is zero, and where the patch stands square to the plane's
  * own wall all along it (a twisted side meeting a flat top squarely, and
  * the push's wall on the rim: ABC 00063470) so is `∇f`, so the crossing is
- * no isolated critical point. A row in from the edge the branch is a plain
+ * no isolated critical point. Elsewhere it is one, and `null` here: Newton's
+ * method on `∇f` gives it to the last digits (the top of a pipe bent round a
+ * tight turn, `SweepTightTurn.test.ts`). A row in from the edge the branch is a plain
  * change of sign. It is found by bisection one cell in, a half and a
  * quarter, and taken to the edge by Richardson extrapolation.
  */
 function edgeCrossing(
-    surf: SurfaceEval, f: (u: number, v: number) => number, u: number, v: number, tol: number, Nu: number, Nv: number,
+    surf: SurfaceEval, f: (u: number, v: number) => number, grad: (u: number, v: number) => [number, number], u: number, v: number, tol: number, Nu: number, Nv: number,
 ): EdgeCrossing | null {
     const cell = [(surf.u1 - surf.u0) / Nu, (surf.v1 - surf.v0) / Nv], lo = [surf.u0, surf.v0], hi = [surf.u1, surf.v1];
     for (const k of [1, 0] as const) {
@@ -98,7 +100,8 @@ function edgeCrossing(
             const g = (w: number, depth: number): number => { const n = at + into * depth * cell[k]; return k === 1 ? f(w, n) : f(n, w); };
             const inDomain = (w: number): boolean => wraps || (w >= lo[j] && w <= hi[j]);
             const reach = Array.from({ length: 2 * CROSSING_CELLS + 1 }, (_, i) => turn + (i - CROSSING_CELLS) * cell[j]).filter(inDomain);
-            if (!reach.every((w) => Math.abs(g(w, 0)) <= tol)) continue;
+            const slope = (w: number): number => Math.abs((k === 1 ? grad(w, at) : grad(at, w))[k]) * cell[k];
+            if (!reach.every((w) => Math.abs(g(w, 0)) <= tol && slope(w) <= tol)) continue;
             // The change of sign nearest `near` along the row `depth` cells in.
             const root = (depth: number, near: number): number | null => {
                 let best: [number, number] | null = null;
