@@ -30,6 +30,7 @@ import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMes
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
 import type { ArcCurve } from '../half-edge/EdgeCurve';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
+import { hasRails } from '../half-edge/FaceSurface';
 import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';
 import {
     planTrimmedRailSweep,
@@ -37,6 +38,8 @@ import {
     type SweepRefusal,
     type SweepRegion,
     type SweepRevolve,
+    revolveCenterAt,
+    revolveRadiusAt,
 } from '../half-edge/TrimmedRailSweepPlan';
 import { bakeRigidTransform } from '../scene/bakeRigidTransform';
 import { newEntityId } from '../half-edge/EntityId';
@@ -183,14 +186,14 @@ export function buildRegionSolid(region: SweepRegion, size: number): HalfEdgeMes
 }
 
 /**
- * ADR-106 Phase 5 — the inside of a curved neighbor's surface of
- * revolution as a solid: a right cylinder or cone frustum about its axis,
- * running `size` either way past its origin (a cone stopped short of its
- * apex). `null` when it cannot be built.
+ * ADR-106 Phase 5 — the inside of a curved neighbor whose rails are two
+ * circles in parallel planes as a solid: a cylinder or cone frustum,
+ * right or oblique, running `size` either way past its origin (a cone
+ * stopped short of its apex). `null` when it cannot be built.
  * @internal
  */
 export function buildRevolveSolid(r: SweepRevolve, size: number): HalfEdgeMesh | null {
-    const radius = (z: number): number => r.r0 + (r.r1 - r.r0) * (z - r.z0) / (r.z1 - r.z0);
+    const radius = (z: number): number => revolveRadiusAt(r, z);
     let zA = -size, zB = size;
     // A cone: stop where its radius falls to a tenth of the smaller rail's.
     const floor = APEX_CLEARANCE * Math.min(r.r0, r.r1);
@@ -199,14 +202,31 @@ export function buildRevolveSolid(r: SweepRevolve, size: number): HalfEdgeMesh |
     if (!(radius(zA) >= floor && radius(zB) >= floor && zB > zA)) return null;
     try {
         const mesh = new HalfEdgeMesh();
-        const { face: disk } = mesh.makeCircleEdge(r.origin.clone().addScaledVector(r.axis, zA), radius(zA), r.axis);
+        const { face: disk } = mesh.makeCircleEdge(revolveCenterAt(r, zA), radius(zA), r.axis);
         const baseOuterTwin = disk.outerLoop!.twin!;
         mesh.extrudeFace(disk, zB - zA, undefined, radius(zB) / radius(zA));
+        // An oblique one: the far circle slides in its plane.
+        if (r.lean) leanFarRail(mesh, r.lean.clone().multiplyScalar(zB - zA), revolveCenterAt(r, zA));
         closeBottomFromNullFaceLoop(mesh, baseOuterTwin);
         return validateMesh(mesh, '+1', { expectClosed: true }).length === 0 ? mesh : null;
     } catch {
         return null;
     }
+}
+
+/** Slide the wall's rail circle farther from `base` (the far one) by `shift`. */
+function leanFarRail(mesh: HalfEdgeMesh, shift: Vector3, base: Vector3): void {
+    for (const f of mesh.faces.values()) {
+        if (!hasRails(f.surface)) continue;
+        const rails = [f.surface.railA, f.surface.railB].filter((h) => h.curve?.type === 'arc');
+        if (rails.length !== 2) continue;
+        const far = (rails[0].curve as ArcCurve).center.distanceTo(base) > (rails[1].curve as ArcCurve).center.distanceTo(base) ? rails[0] : rails[1];
+        const c = far.curve as ArcCurve;
+        setEdgeCurve(far, { ...c, center: c.center.clone().add(shift) });
+        far.vertex.position.add(shift);
+        return;
+    }
+    throw new Error('leanFarRail: no wall');
 }
 
 /** How close to its apex a cone's protected inside runs, as a fraction of its smaller rail's radius. */
