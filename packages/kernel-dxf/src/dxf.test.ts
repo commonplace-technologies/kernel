@@ -16,7 +16,7 @@ import { revolveOpenProfile } from '../../kernel/src/core/half-edge/Revolve';
 import { exactRevolutionWalls, revolveStations } from '../../kernel/src/core/half-edge/RevolveExact';
 import { Vector3 } from '@commonplace-technologies/kernel/step-support';
 import { loadKernel } from '@commonplace-technologies/kernel/step-support';
-import { draw, meshVerbContext, offset, paperModel } from '../../kernel/src/core/kernelApi';
+import { draw, meshVerbContext, offset, paperModel, validate } from '../../kernel/src/core/kernelApi';
 import { drawDxf, PAGE_DXF_TEXT_BY_KIND, paperPageDxf, readDxf, writeDxf, type DxfDrawing, type DxfEntity } from './dxfApi';
 import { viewDrawing } from '../../kernel/src/core/viewApi';
 import { bulgeArc } from './dxfRead';
@@ -455,6 +455,43 @@ describe('kernel-dxf: drawn into a model', () => {
         expect(r.refusals).toEqual([]);
         expect(mesh.faces.size).toBe(1);
     });
+
+    // Found by the corpus's dxf suite (librecad kinetics/kin45): lines and
+    // arcs drawn one by one, where a line is drawn across a half disc a
+    // circle and a line made, from a corner whose loose lines fork, one of
+    // them leaving the half disc across its arc to a drawing beside it.
+    // The chord was refused, and the arc that followed with it.
+    it('draws a joint symbol of crossing lines, a circle and arcs, entity by entity, refusing none', async () => {
+        const mesh = new HalfEdgeMesh();
+        const ctx = meshVerbContext(mesh);
+        const entities: DxfEntity[] = [
+            { kind: 'line', layer: '0', from: [-2, 5], to: [21, 5] },
+            { kind: 'line', layer: '0', from: [5, 12], to: [5, -2] },
+            { kind: 'line', layer: '0', from: [13, 13], to: [13, -3] },
+            { kind: 'line', layer: '0', from: [0, 10], to: [8, 2] },
+            { kind: 'line', layer: '0', from: [0, 0], to: [8, 8] },
+            { kind: 'circle', layer: '0', center: [13, 5], radius: 5.75 },
+            { kind: 'arc', layer: '0', center: [5, -3], radius: 4, startDegrees: 45, endDegrees: 90 },
+            { kind: 'arc', layer: '0', center: [9, 1], radius: 1.66, startDegrees: 45, endDegrees: 225 },
+            { kind: 'arc', layer: '0', center: [13, 5], radius: 4, startDegrees: 180, endDegrees: 225 },
+            { kind: 'arc', layer: '0', center: [5, 13], radius: 4, startDegrees: 270, endDegrees: 315 },
+            { kind: 'arc', layer: '0', center: [9, 9], radius: 1.66, startDegrees: 135, endDegrees: 315 },
+            { kind: 'arc', layer: '0', center: [13, 5], radius: 4, startDegrees: 135, endDegrees: 180 },
+            { kind: 'arc', layer: '0', center: [5, -3], radius: 4, startDegrees: 90, endDegrees: 135 },
+            { kind: 'arc', layer: '0', center: [1, 1], radius: 1.66, startDegrees: 315, endDegrees: 135 },
+            { kind: 'arc', layer: '0', center: [-3, 5], radius: 4, startDegrees: 315, endDegrees: 0 },
+            { kind: 'arc', layer: '0', center: [5, 13], radius: 4, startDegrees: 225, endDegrees: 270 },
+            { kind: 'arc', layer: '0', center: [1, 9], radius: 1.66, startDegrees: 225, endDegrees: 45 },
+            { kind: 'arc', layer: '0', center: [-3, 5], radius: 4, startDegrees: 0, endDegrees: 45 },
+        ];
+        const refusals: string[] = [];
+        for (const e of entities) {
+            const r = await drawDxf(ctx, { units: 'unitless', layers: [], entities: [e] });
+            refusals.push(...r.refusals.map((f) => f.message));
+        }
+        expect(refusals).toEqual([]);
+        expect(validate(mesh).problems).toEqual([]);
+    }, 60_000);
 
     it('counts what it cannot draw exactly', async () => {
         const mesh = new HalfEdgeMesh();

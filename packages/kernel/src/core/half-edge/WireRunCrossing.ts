@@ -45,6 +45,28 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
     const offPlane = (h: HalfEdge): boolean => sampleHalfEdgeUniform(h, OFF_PLANE_SAMPLES, mesh)
         .some((q) => Math.abs(q.clone().sub(plane.origin).dot(plane.normal)) > band);
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
+    const other = (v: Vertex): Vertex | null => (v === v1 ? v2 : v === v2 ? v1 : null);
+    // The run of loose lines from each end through vertices with exactly
+    // two (fuzz hunt bucket 2f372b6604), to a vertex of the loops, a tip
+    // or a fork.
+    for (const end of [v1, v2]) {
+        let prev: Vertex | null = null;
+        let v = end;
+        const walked = new Set<Vertex>();
+        while (!onLoops.has(v) && !walked.has(v)) {
+            walked.add(v);
+            const next = looseLinesFrom(mesh, v).map((h) => h.vertex).filter((w) => w !== prev && w !== other(v));
+            if (next.length !== 1) break;
+            if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;
+            prev = v;
+            v = next[0];
+        }
+    }
+    // Past a fork: every loose line joined to the ends, less the branches
+    // to tips (a post drawn on the face, a line out to a drawing beside
+    // it), so only the lines the new loops can take, on a way between the
+    // chord's ends and the face's loops. One of them that crosses the
+    // outline or leaves the plane refuses the chord.
     const seen = new Set<Vertex>();
     const lines: HalfEdge[] = [];
     const queue = [v1, v2].filter((v) => !onLoops.has(v));
@@ -54,16 +76,11 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
         seen.add(v);
         for (const h of looseLinesFrom(mesh, v)) {
             const w = h.vertex;
-            if ((v === v1 && w === v2) || (v === v2 && w === v1)) continue;
-            if (segmentCrossesFlatFaceLoop(mesh, face, v, w)) return true;
-            if (!seen.has(w)) lines.push(h);
-            if (!onLoops.has(w) && !seen.has(w)) queue.push(w);
+            if (w === other(v) || seen.has(w)) continue;
+            lines.push(h);
+            if (!onLoops.has(w)) queue.push(w);
         }
     }
-    // Off the plane: only the lines the new loops can take, on a way
-    // between the chord's ends and the face's loops. A line standing up
-    // from the chord's end to a tip (a post drawn on the face) stays a
-    // loose line: the branches to tips are pruned first.
     const anchor = (v: Vertex): boolean => v === v1 || v === v2 || onLoops.has(v);
     let kept = lines;
     for (;;) {
@@ -73,7 +90,7 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
         if (next.length === kept.length) break;
         kept = next;
     }
-    return kept.some(offPlane);
+    return kept.some((h) => segmentCrossesFlatFaceLoop(mesh, face, h.twin!.vertex, h.vertex) || offPlane(h));
 }
 
 /**
