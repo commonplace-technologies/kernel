@@ -24,6 +24,7 @@ import { arcLeavesFacePlane, arcLeavesFlatFace } from './HoleBridge';
 import { splitFaceAlong } from './FlatFaceSplit';
 import { chordEndOffRailSurface, pointsOffRailSurface } from './FlatFaceChord';
 import { curveEndTolerance } from './CurveEndChecks';
+import { pointInFaceTrimmedTriState } from './PointLocation';
 
 // --- F5b-kernel curve validators ---
 //
@@ -274,7 +275,8 @@ export function makeArcEdgeWithCrossings(
 /**
  * Whether `v` is a point of the foot of faces standing on `arc`'s plane,
  * and nothing else: every edge at `v` has a face, none of those faces lies
- * in the plane, and two of the edges run in it (the foot through `v`). A
+ * in the plane, two of the edges run in it (the foot through `v`), and a
+ * flat face of the plane covers `v` (the floor the foot lies on). A
  * crossing there splits the foot and the arc passes it, as a straight
  * draw passes a crossing on no face its ends share
  * (`crossingsOnSharedFace`). The faces of the plane the arc divides then
@@ -294,7 +296,16 @@ function onFootOnly(mesh: HalfEdgeMesh, v: Vertex, arc: ArcCurve): boolean {
         if (faces.some((f) => mesh.getFaceVertices(f).every((w) => inPlane(w.position)))) return false;
         if (h.curve.type === 'line' && inPlane(h.vertex.position)) alongFoot++;
     }
-    return alongFoot >= 2;
+    if (alongFoot < 2) return false;
+    // The foot lies on a face of the plane (the floor): where nothing of
+    // the plane covers the crossing, the arc bounds a region the plane's
+    // later lines close, and passing the crossing leaves that region open.
+    for (const f of mesh.faces.values()) {
+        if (f.surface.kind !== 'planar') continue;
+        if (!mesh.getFaceVertices(f).every((w) => inPlane(w.position))) continue;
+        if (pointInFaceTrimmedTriState(mesh, v.position, f) === 'inside') return true;
+    }
+    return false;
 }
 
 /**
