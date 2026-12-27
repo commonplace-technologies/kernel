@@ -568,10 +568,10 @@ function fillCellBeside(
     if (nest && !nest.runsWithHost) return null;
     // (A free loop meeting a solid only at a corner stays lines: ADR-110 ruling 5.)
     if (!nest && loop.every((h) => !h.twin!.face) && loop.some((h) => isSolidCorner(mesh, h.vertex))) return null;
-    // (Loose lines and straight edges with a face across: such a loop can
-    // have corners of its own.)
+    // (Loose lines, straight edges and arcs with a face across: such a loop
+    // can have corners of its own.)
     if (holes.length === 0 && !nest
-        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line')) {
+        && loop.every((h) => isDetachedWire(h) || h.curve.type === 'line' || (h.curve.type === 'arc' && h.twin!.face !== null))) {
         // (One cycle through each of its corners once: not an outline and an island a foot joins.)
         const at = loop.map((h) => ctx.vertexToVid.get(h.vertex.id));
         const from = loop.map((h) => ctx.vertexToVid.get(h.twin!.vertex.id));
