@@ -13,40 +13,67 @@ import type { Vector3 } from '../math/linear';
 import { flatPlane, segmentCrossesFlatFaceLoop } from './HoleBridge';
 import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { collectVertexRing } from './VertexRing';
+import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { TOLERANCES } from '../math/KernelTolerances';
 
-/** The far ends of the loose lines (no face on either side) at `v`. */
-function looseNeighbors(mesh: HalfEdgeMesh, v: Vertex): Vertex[] {
+/** The loose lines (no face on either side) out of `v`. */
+function looseLinesFrom(mesh: HalfEdgeMesh, v: Vertex): HalfEdge[] {
     if (!v.halfEdge) return [];
     return collectVertexRing(v, mesh.loopWalkBound(), 'wireRunCrossesFlatFaceLoop')
-        .filter((h) => !h.face && !h.twin?.face)
-        .map((h) => h.vertex);
+        .filter((h) => !h.face && !h.twin?.face);
 }
 
+/** Samples along a loose line, to read whether it leaves the plane. */
+const OFF_PLANE_SAMPLES = 9;
+
 /**
- * Does the run of loose lines from an end of the chord `v1 → v2` that is
- * not on `face`'s loops back to those loops cross a loop of the flat face
- * `face` ({@link segmentCrossesFlatFaceLoop}, segment by segment)? The run
- * is followed through vertices with exactly two loose lines; it stops at a
- * vertex of the face's loops, a tip, or a fork. `false` for a face that is
- * not flat.
+ * Does a loose line joined, through loose lines, to an end of the chord
+ * `v1 → v2` that is not on `face`'s loops cross a loop of the flat face
+ * `face` ({@link segmentCrossesFlatFaceLoop}, line by line), or leave its
+ * plane? The lines are followed through every fork (fuzz hunt bucket
+ * eadf787efa: a line and a Bézier from each end, one of them out across
+ * the face's side, closed into a loop by the chord); a vertex of the
+ * face's loops ends a branch. A line that leaves the plane (that Bézier,
+ * bulging out of it) would bend the flat face the split makes. `false`
+ * for a face that is not flat.
  * @internal
  */
 export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
+    const plane = flatPlane(mesh, face);
+    if (!plane) return false;
+    const band = TOLERANCES.facePlanarity * plane.extent;
+    const offPlane = (h: HalfEdge): boolean => sampleHalfEdgeUniform(h, OFF_PLANE_SAMPLES, mesh)
+        .some((q) => Math.abs(q.clone().sub(plane.origin).dot(plane.normal)) > band);
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
-    for (const end of [v1, v2]) {
-        let prev: Vertex | null = null;
-        let v = end;
-        const seen = new Set<Vertex>();
-        while (!onLoops.has(v) && !seen.has(v)) {
-            seen.add(v);
-            const next = looseNeighbors(mesh, v).filter((w) => w !== prev && w !== (v === v1 ? v2 : v === v2 ? v1 : null));
-            if (next.length !== 1) break;
-            if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;
-            prev = v;
-            v = next[0];
+    const seen = new Set<Vertex>();
+    const lines: HalfEdge[] = [];
+    const queue = [v1, v2].filter((v) => !onLoops.has(v));
+    while (queue.length > 0) {
+        const v = queue.pop()!;
+        if (seen.has(v)) continue;
+        seen.add(v);
+        for (const h of looseLinesFrom(mesh, v)) {
+            const w = h.vertex;
+            if ((v === v1 && w === v2) || (v === v2 && w === v1)) continue;
+            if (segmentCrossesFlatFaceLoop(mesh, face, v, w)) return true;
+            if (!seen.has(w)) lines.push(h);
+            if (!onLoops.has(w) && !seen.has(w)) queue.push(w);
         }
     }
-    return false;
+    // Off the plane: only the lines the new loops can take, on a way
+    // between the chord's ends and the face's loops. A line standing up
+    // from the chord's end to a tip (a post drawn on the face) stays a
+    // loose line: the branches to tips are pruned first.
+    const anchor = (v: Vertex): boolean => v === v1 || v === v2 || onLoops.has(v);
+    let kept = lines;
+    for (;;) {
+        const degree = new Map<Vertex, number>();
+        for (const h of kept) for (const x of [h.vertex, h.twin!.vertex]) degree.set(x, (degree.get(x) ?? 0) + 1);
+        const next = kept.filter((h) => [h.vertex, h.twin!.vertex].every((x) => anchor(x) || degree.get(x)! > 1));
+        if (next.length === kept.length) break;
+        kept = next;
+    }
+    return kept.some(offPlane);
 }
 
 /**

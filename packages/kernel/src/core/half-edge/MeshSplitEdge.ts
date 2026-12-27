@@ -27,6 +27,7 @@ import type { HalfEdgeMesh, Vertex, HalfEdge, Face } from './HalfEdgeMesh';
 import { invalidateFaceSimpleCache } from './MeshFaceSimple';
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { bezierKindWithEnds } from '../math/BezierKindSplit';
+import { tolerateSplitOffRails } from './SplitVertexOffPatch';
 
 /** A ruled face whose rails are trims: the side wall of an Offset bump. */
 const isTrimWall = (f: Face): boolean =>
@@ -366,6 +367,9 @@ export function splitEdge(mesh: HalfEdgeMesh, edge: HalfEdge, position: Vector3)
     // ADR-100 amendment — an n-sided ruled face keeps its rulings, or
     // takes new ones if a ruling was the edge split.
     for (const f of [edge.face, twin.face, ...otherFaces]) if (f) editLane().reconcileRuledChain(mesh, f);
+    // A vertex split into a straight edge of a `trimmed-rail` face stands
+    // off its surface as the chord does there.
+    if (originalCurve?.type === 'line') for (const h of [edge, ...otherUses]) tolerateSplitOffRails(h, M);
 
     // Spatial-index hygiene (closes the limitation regression
     // "regression: splitEdge leaves spatial index stale"). After the topology
