@@ -3,7 +3,7 @@
  * corner's five triangles close a pentagon early (a small solid through the
  * corner) before a triangle beside it is drawn. The pentagon must go, and
  * the triangle drawn on its rim must get its face once its edges are drawn
- * again (issue 1404).
+ * again (https://github.com/commonplace-technologies/kernel/issues/1404).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadKernel } from '../kernelLoad';
