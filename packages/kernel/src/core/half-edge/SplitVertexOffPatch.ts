@@ -23,7 +23,8 @@ import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { gridScale, projectToGrid } from '../math/GridSurface';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
-import { setVertexTolerance } from './ToleranceOps';
+import { setEdgeTolerance, setVertexTolerance } from './ToleranceOps';
+import { distanceToNearestRail, liesOnRail } from './TrimmedRailOnRail';
 import { hasRails } from './FaceSurface';
 import { railEndBand } from './RailPairOfFace';
 import { FLATNESS_CAP_WELDS, outlinePlane } from './FaceFlatness';
@@ -59,6 +60,31 @@ export function tolerateSplitOffPatch(mesh: HalfEdgeMesh, h: HalfEdge, v: Vertex
         if (d > TOLERANCES.railSurfaceIncidenceRel * scale && d <= TRIM_EDGE_SAG_REL * scale) gap = Math.max(gap, d);
     }
     if (gap > (v.tol ?? 0)) setVertexTolerance(v, gap);
+    tolerateSplitOffRail(h, v);
+}
+
+/**
+ * After an imprint split the tolerant edge of `h` at `v`: a wall built on
+ * the edge as its rail borders the pieces as long as they run along that
+ * rail (`liesOnRail`, validator rule 35). A cut's end is on the patch
+ * across the edge, whose own boundary the edge may leave by more than its
+ * tolerance (ABC 00064677: 1.3e-7 against 3.3e-8), and the pieces run to
+ * it. Within the edge's sagitta band both pieces take that distance as
+ * their tolerance.
+ */
+function tolerateSplitOffRail(h: HalfEdge, v: Vertex): void {
+    if (h.tol === undefined) return;
+    for (const x of [h, h.twin]) {
+        const face = x?.face, s = face?.surface;
+        if (!x || !face || s?.kind !== 'trimmed-rail') continue;
+        const pieces = [x, x.vertex === v ? x.next : x.prev].filter((p): p is HalfEdge => !!p && (p.vertex === v || p.twin?.vertex === v));
+        if (pieces.every((p) => liesOnRail(face, p))) continue;
+        const gap = distanceToNearestRail(s.rails, v.position);
+        if (!(gap > h.tol && gap <= TRIM_EDGE_SAG_REL * railPairScale(s.rails))) continue;
+        const was = pieces.map((p) => p.tol);
+        pieces.forEach((p) => setEdgeTolerance(p, gap));
+        if (!pieces.every((p) => liesOnRail(face, p))) pieces.forEach((p, i) => setEdgeTolerance(p, was[i]));
+    }
 }
 
 /**
