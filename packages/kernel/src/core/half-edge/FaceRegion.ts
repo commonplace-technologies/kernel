@@ -39,6 +39,7 @@
  *
  * @module
  */
+import { vertexTolerance } from './TouchBand';
 import { tallyEngine } from '../arrangement/EngineTally';
 import { newEntityId } from './EntityId';
 import { Vector3 } from '../math/linear';
@@ -169,7 +170,8 @@ function wireLiesInWedge(mesh: HalfEdgeMesh, w: HalfEdge, s: HalfEdge, ring: Rin
         if (s.curve.type === 'line' && p.curve.type === 'line') return true;
         const off = wireRunOffRailSurface(mesh, face, w);
         if (off === null) return true;
-        return off <= planarityBand(scaleFor([u.position, w.vertex.position]), getPlanarityRel());
+        // One that ends at a tolerant corner is off the surface by as much as the corner is (ABC 00065233).
+        return off <= Math.max(planarityBand(scaleFor([u.position, w.vertex.position]), getPlanarityRel()), vertexTolerance(u), vertexTolerance(w.vertex));
     }
     const chord = new Vector3().subVectors(w.vertex.position, u.position);
     const band = planarityBand(

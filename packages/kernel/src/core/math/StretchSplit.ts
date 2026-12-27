@@ -8,6 +8,8 @@
  * @module
  */
 
+import { APPROXIMATION_REL } from './tolerances/basis';
+
 /**
  * Cut `[s0, s1]` at `cuts` (plus sampled changes of `inside` when the cut
  * set is not exact), and classify each piece by its midpoint.
@@ -89,3 +91,33 @@ export function splitStretch(
     return out;
 }
 
+/** How near a known cut the inside test is read, as a part of the stretch: what a curve is approximated to, far under any sampling's step. */
+const BESIDE_CUT = APPROXIMATION_REL;
+/** The sampling whose points the reads beside a cut are compared with (`splitStretch`'s first two, which it always reads). */
+const SAMPLED_STEPS = 64;
+
+/**
+ * The changes of `inside` between a known cut and the sample points on
+ * either side of it, which the sampling steps over where the curve goes in
+ * at the cut and out again before the next sample: a circle across the
+ * corner of a face between a straight edge and a freeform one, 1/90 of it
+ * inside (ABC 00067825). Each is found by bisection.
+ * @internal
+ */
+export function changesBesideCuts(cuts: readonly number[], insideOf: (s: number) => boolean): number[] {
+    const out: number[] = [];
+    for (const c of cuts) {
+        for (const way of [-1, 1]) {
+            let near = c + way * BESIDE_CUT;
+            let far = (way < 0 ? Math.ceil(c * SAMPLED_STEPS) - 1 : Math.floor(c * SAMPLED_STEPS) + 1) / SAMPLED_STEPS;
+            if (!(near > 0 && near < 1) || way * (far - near) <= 0) continue;
+            const at = insideOf(near);
+            if (insideOf(far) === at) continue;
+            for (let mid = (near + far) / 2; mid !== near && mid !== far; mid = (near + far) / 2) {
+                if (insideOf(mid) === at) near = mid; else far = mid;
+            }
+            out.push(far);
+        }
+    }
+    return out;
+}

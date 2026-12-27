@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
-import { withoutUnevenSeams, type SeamReach } from './SeamParity';
+import { pairEvenly, withoutUnevenSeams, type SeamReach } from './SeamParity';
 
 const TOL = 1e-8;
 
@@ -54,5 +54,24 @@ describe('withoutUnevenSeams', () => {
     it('keeps an edge at whose end the other operand has a cut still to be made', () => {
         const c = cube(1e-6), other = cube();
         expect(left([c.uprights[0]], c.foot, other, other.foot)).toHaveLength(1);
+    });
+});
+
+describe('pairEvenly, of two solids with the same edges', () => {
+    const paired = (grazing: boolean, shared: SeamReach['shared'] = []) => {
+        const seams = ({ foot, top, uprights }: ReturnType<typeof cube>) => [...foot, ...top, uprights[0]];
+        const a = cube(1e-6), b = cube(1e-6), reach: SeamReach = { on: () => true, shared };
+        return { a, partners: pairEvenly(a.mesh, seams(a), b.mesh, seams(b), reach, reach, TOL, grazing).partners };
+    };
+
+    it('leaves out the edge between two closed cuts, where three meet at either end', () => {
+        const { a, partners } = paired(true);
+        expect(partners).toHaveLength(8);
+        expect(partners.some((p) => p.a === a.uprights[0])).toBe(false);
+    });
+
+    it('keeps it until asked, and where it ends on a shared face', () => {
+        expect(paired(false).partners).toHaveLength(9);
+        expect(paired(true, [(p) => Math.abs(p.z)]).partners).toHaveLength(9);
     });
 });

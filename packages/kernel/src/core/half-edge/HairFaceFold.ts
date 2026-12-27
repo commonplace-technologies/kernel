@@ -18,6 +18,7 @@ import { edgeHolds } from './ImprintTubes';
 import { linkNext, rerootLoops, setHalfEdgeFace, setOutgoing } from './LinkSplice';
 import { edgeStoresRadialRing } from './RadialRingCore';
 import { writeRingFromThreading } from './VertexRing';
+import { collectVertexRing } from './VertexRingWalk';
 
 /** Points read on each long side against the other. */
 const SIDE_SAMPLES = 7;
@@ -93,6 +94,7 @@ export function foldTwoSided(mesh: HalfEdgeMesh, keep: HalfEdge, drop: HalfEdge)
     setHalfEdgeFace([keep], other);
     const tol = Math.max(keep.tol ?? 0, drop.tol ?? 0) || undefined;
     for (const x of [keep, keep.twin!]) { x.paramTrim = undefined; x.tol = tol; }
+    for (const v of [keep.vertex, drop.vertex]) if (v.tol !== undefined && v.tol <= (tol ?? 0)) v.tol = undefined; // its edge's covers it
     const s = other.surface;
     const moved = (r: HalfEdge): HalfEdge => (r === far || r === drop ? keep : r);
     if (hasRails(s) && (moved(s.railA) !== s.railA || moved(s.railB) !== s.railB)) other.surface = { ...s, railA: moved(s.railA), railB: moved(s.railB) };
@@ -104,4 +106,36 @@ export function foldTwoSided(mesh: HalfEdgeMesh, keep: HalfEdge, drop: HalfEdge)
     writeRingFromThreading([pre, keep, post, keep.twin!.prev]);
     for (const f of [other, keep.twin!.face!]) { f.isSimpleCache = null; mesh.reindexFace(f); }
     mesh.reindexEdgePair(keep);
+}
+
+/**
+ * Take out a triangle standing in one face: `h` and `side`, two of its
+ * sides, have that face across them and meet at a corner with no other
+ * edge. The face takes the triangle in, and the triangle's third side,
+ * `base`, bounds it there. Returns whether it went.
+ * @internal
+ */
+export function dropTipFace(mesh: HalfEdgeMesh, base: HalfEdge): boolean {
+    const h = base.next, side = h?.next, tip = base.face;
+    if (!tip || !h?.twin || !side?.twin || side.next !== base || tip.innerLoops.length > 0) return false;
+    const point = h.vertex, first = side.twin, last = h.twin, around = first.face;
+    if (!around || around === tip || last.face !== around || first.next !== last) return false;
+    if ([h, side].some(edgeStoresRadialRing) || collectVertexRing(point, mesh.loopWalkBound(), 'dropTipFace').length !== 2) return false;
+    const s = around.surface;
+    if (hasRails(s) && [first, last].some((x) => s.railA === x || s.railB === x)) return false;
+    const pre = first.prev!, post = last.next!;
+    linkNext(pre, base);
+    linkNext(base, post);
+    rerootLoops(around, new Set([first, last]), base);
+    setHalfEdgeFace([base], around);
+    setOutgoing(base.vertex, base.twin!);
+    setOutgoing(base.twin!.vertex, base);
+    for (const x of [h, side, first, last]) { mesh.spatialIndex.remove(x.id); mesh.halfEdges.delete(x.id); }
+    for (const x of [tip, point]) mesh.spatialIndex.remove(x.id);
+    mesh.faces.delete(tip.id);
+    mesh.vertices.delete(point.id);
+    writeRingFromThreading([pre, base, post, base.twin!.prev]);
+    for (const f of [around, base.twin!.face]) if (f) { f.isSimpleCache = null; mesh.reindexFace(f); }
+    mesh.reindexEdgePair(base);
+    return true;
 }

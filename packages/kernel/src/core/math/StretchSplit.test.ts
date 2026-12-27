@@ -5,7 +5,7 @@
  * calls rounding is cut where it is seen, not bisected.
  */
 import { describe, expect, it } from 'vitest';
-import { splitStretch } from './StretchSplit';
+import { changesBesideCuts, splitStretch } from './StretchSplit';
 import { absorbAlong, settledAlong } from './BoundaryAlong';
 
 describe('splitStretch with settled changes', () => {
@@ -64,5 +64,22 @@ describe('settledAlong', () => {
         const settled = settledAlong(() => { reads++; return true; });
         for (let i = 0; i <= 32; i++) settled(i, 32);
         expect(reads).toBe(33);
+    });
+});
+
+/** A curve that goes into a face at a known cut and out again before the next sample point: the way out is found. */
+describe('changesBesideCuts', () => {
+    const [from, to] = [0.345766, 0.35715]; // between two of the 32, and of the 64, sample points
+    const inside = (s: number) => s > from && s < to;
+
+    it('finds the end the sampling steps over, on either side of the cut', () => {
+        expect(splitStretch(0, 1, null, inside)).toEqual([{ s0: 0, s1: 1, inside: false }]);
+        expect(changesBesideCuts([to], inside)).toEqual([expect.closeTo(from, 12)]);
+        expect(changesBesideCuts([from], inside)).toEqual([expect.closeTo(to, 12)]);
+    });
+
+    it('adds nothing at a cut where the curve stays on one side past the next sample', () => {
+        expect(changesBesideCuts([0.3], (s) => s > 0.3)).toEqual([]);
+        expect(changesBesideCuts([0.3], () => false)).toEqual([]);
     });
 });
