@@ -30,7 +30,7 @@ export const FINE_MEETING_FRACTION = 1 / 8;
  */
 export const SHORT_BRANCH_NODES = 8;
 
-/** {@link finerSeedSize} over a narrow surface's width: the march's first leaf is an eighth of the size, a quarter of the width. */
+/** {@link finerSeeding} over a narrow surface's width: the march's first leaf is an eighth of the size, a quarter of the width. */
 const NARROW_LEAVES = 2;
 
 /**
@@ -56,13 +56,21 @@ function boxesMeet(a: Box3, b: Box3, pad: number): boolean {
     return true;
 }
 
+function reachesOne(a: Box3, b: Box3, pad: number, { axis, at }: Sections): boolean {
+    return at.some((x) => [a, b].every((c) => c.lo[axis] - pad <= x && c.hi[axis] + pad >= x));
+}
+
+/** Planes across a coordinate axis (0, 1, 2 for x, y, z), at these places on it. */
+interface Sections { readonly axis: number; readonly at: readonly number[] }
+
 /**
  * The node pairs of `SA` and `SB` under `L` whose boxes meet (padded by
  * `tol`), the larger node split first, and whether the budgets stopped the
- * subdivision before it was done.
+ * subdivision before it was done. With `sections`, only the pairs whose
+ * boxes both reach one of its planes.
  * @internal
  */
-export function seedLeaves(SA: SurfaceEval, SB: SurfaceEval, tol: number, L: number): { leaves: Array<[SurfNode, SurfNode]>; exhausted: boolean } {
+export function seedLeaves(SA: SurfaceEval, SB: SurfaceEval, tol: number, L: number, sections: Sections | null = null): { leaves: Array<[SurfNode, SurfNode]>; exhausted: boolean } {
     const stack: Array<[SurfNode, SurfNode]> = [];
     for (const a of SA.nodes()) for (const b of SB.nodes()) stack.push([a, b]);
     const leaves: Array<[SurfNode, SurfNode]> = [];
@@ -70,7 +78,7 @@ export function seedLeaves(SA: SurfaceEval, SB: SurfaceEval, tol: number, L: num
     while (stack.length > 0 && tests < PAIR_BUDGET && leaves.length < LEAF_BUDGET) {
         const [a, b] = stack.pop()!;
         tests++;
-        if (!boxesMeet(a.box, b.box, tol)) continue;
+        if (!boxesMeet(a.box, b.box, tol) || (sections && !reachesOne(a.box, b.box, tol, sections))) continue;
         const da = boxDiag(a.box), db = boxDiag(b.box);
         if (da <= L && db <= L) { leaves.push([a, b]); continue; }
         if (da >= db) for (const c of a.split()) stack.push([c, b]);
@@ -79,12 +87,8 @@ export function seedLeaves(SA: SurfaceEval, SB: SurfaceEval, tol: number, L: num
     return { leaves, exhausted: stack.length > 0 };
 }
 
-/**
- * The diagonal of the box where the boxes of `SA`'s and `SB`'s root nodes
- * meet, each padded by `tol`; 0 where they do not meet.
- * @internal
- */
-function meetingDiagonal(SA: SurfaceEval, SB: SurfaceEval, tol: number): number {
+/** The box where the boxes of `SA`'s and `SB`'s root nodes meet, each padded by `tol`; `null` where they do not meet. */
+function meetingBox(SA: SurfaceEval, SB: SurfaceEval, tol: number): Box3 | null {
     const lo = [-Infinity, -Infinity, -Infinity], hi = [Infinity, Infinity, Infinity];
     for (const S of [SA, SB]) {
         for (let i = 0; i < 3; i++) {
@@ -94,13 +98,23 @@ function meetingDiagonal(SA: SurfaceEval, SB: SurfaceEval, tol: number): number 
             hi[i] = Math.min(hi[i], h + tol);
         }
     }
-    let d2 = 0;
-    for (let i = 0; i < 3; i++) {
-        if (!(hi[i] >= lo[i])) return 0;
-        d2 += (hi[i] - lo[i]) ** 2;
-    }
-    return Math.sqrt(d2);
+    return lo.every((l, i) => hi[i] >= l) ? { lo, hi } as Box3 : null;
 }
+
+/** Where a second curve along a narrow surface is looked for: this many planes, evenly spaced across the length the surfaces meet over. */
+const LENGTH_SECTIONS = 3;
+
+/** The planes across the longest side of `box`. */
+function sectionsAcross(box: Box3): Sections {
+    const side = [0, 1, 2].map((i) => box.hi[i] - box.lo[i]), axis = side.indexOf(Math.max(...side));
+    return { axis, at: Array.from({ length: LENGTH_SECTIONS }, (_, k) => box.lo[axis] + side[axis] * (k + 1) / (LENGTH_SECTIONS + 1)) };
+}
+
+/**
+ * A second, finer seeding of the march: the size its levels divide, and the planes it is held to, if any.
+ * @internal
+ */
+export interface FineSeeding { readonly size: number; readonly sections: Sections | null }
 
 /** Segments of the polyline {@link acrossLength} measures a surface's middle curves by. */
 const ACROSS_SEGMENTS = 8;
@@ -122,7 +136,7 @@ function acrossLength(S: SurfaceEval): number {
 }
 
 /**
- * The size a second, finer seeding of the march is sized to, or null where
+ * What a second, finer seeding of the march is sized to, or null where
  * the first's levels are fine enough already: the box where the surfaces
  * meet, where it is much smaller than the pair's `scale`
  * ({@link FINE_MEETING_FRACTION}; ABC 00079111: a push cutter's rounded
@@ -133,16 +147,19 @@ function acrossLength(S: SurfaceEval): number {
  * is solved from, so a second curve along a narrow surface was passed over
  * (ABC 00067184: a push cutter's round wall beside a bore, 2.5 mm between
  * the two rulings they meet in, on a part 55 mm long), but for a sliver
- * ({@link NARROWEST_FRACTION}).
+ * ({@link NARROWEST_FRACTION}). Such a curve runs along the surface beside
+ * the first, so it is looked for at a few sections of its length and not
+ * all along it (NIST CTC 02: 72 pairs of a cutter's walls and a fillet,
+ * 59,000 seeds solved, 45 s, and no curve).
  * @internal
  */
-export function finerSeedSize(SA: SurfaceEval, SB: SurfaceEval, tol: number, scale: number, found: boolean): number | null {
-    const meet = meetingDiagonal(SA, SB, tol);
-    if (!(meet > 0)) return null;
-    if (meet < FINE_MEETING_FRACTION * scale) return meet;
+export function finerSeeding(SA: SurfaceEval, SB: SurfaceEval, tol: number, scale: number, found: boolean): FineSeeding | null {
+    const box = meetingBox(SA, SB, tol), meet = box ? boxDiag(box) : 0;
+    if (!box || !(meet > 0)) return null;
+    if (meet < FINE_MEETING_FRACTION * scale) return { size: meet, sections: null };
     if (!found) return null;
     const width = Math.min(acrossLength(SA), acrossLength(SB)), across = NARROW_LEAVES * width;
-    return width > Math.max(tol, NARROWEST_FRACTION * scale) && across < scale / 2 ? across : null;
+    return width > Math.max(tol, NARROWEST_FRACTION * scale) && across < scale / 2 ? { size: across, sections: sectionsAcross(box) } : null;
 }
 
 /** The middle of a box.

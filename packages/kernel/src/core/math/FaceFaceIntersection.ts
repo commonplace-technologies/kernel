@@ -124,7 +124,7 @@ import { keepsClearOf } from './OverlapCurveReach';
 import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
 import { offSharedEdge } from './SharedEdgeRun';
-import { FINE_CROSSING_SIN, boxCenter, coincidentAt, distanceToBranches, finerSeedSize, seedLeaves } from './MarchSeeds';
+import { FINE_CROSSING_SIN, boxCenter, coincidentAt, distanceToBranches, finerSeeding, seedLeaves, type FineSeeding } from './MarchSeeds';
 import { absorbAlong, keptBoundaryNear, wholeAlong } from './BoundaryAlong';
 import { prepareRuledPair, traceRuledIntersection, type RuledIntersectionBranch, type RuledPair } from './RuledRuledIntersection';
 import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
@@ -728,7 +728,7 @@ interface SeedResult {
  * scale and keeps only crossings: branches that close or end on a
  * boundary at both ends (`solveMarch`).
  */
-function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vector3[][] = [], fine?: number): SeedResult {
+function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vector3[][] = [], fine: FineSeeding | null = null): SeedResult {
     const branches: Branch[] = [];
     const knownBranches: Branch[] = known.map((pts) => ({ nodes: pts.map((P) => ({ u: 0, v: 0, s: 0, t: 0, P })), closed: false, ends: null }));
     const contacts: Node4[] = [];
@@ -736,9 +736,9 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
     const merge = MERGE_REL * cx.scale;
     let certified = false;
     for (let level = 0; level < SEED_LEVELS.length; level++) {
-        const L = (fine ?? cx.scale) / SEED_LEVELS[level];
+        const L = (fine?.size ?? cx.scale) / SEED_LEVELS[level];
         let added = false;
-        const { leaves, exhausted } = seedLeaves(cx.SA, cx.SB, cx.tol, L);
+        const { leaves, exhausted } = seedLeaves(cx.SA, cx.SB, cx.tol, L, fine?.sections);
         for (const [a, b] of leaves) {
             const center = boxCenter(a.box).add(boxCenter(b.box)).multiplyScalar(0.5);
             const all = [...branches, ...knownBranches];
@@ -813,9 +813,9 @@ function solveMarch(cx: MarchCtx): Answer {
         }
     };
     emitAll(r.branches);
-    // The levels can step over a small crossing, or a face lying on the other: seeded again at the size `finerSeedSize`
+    // The levels can step over a small crossing, or a face lying on the other: seeded again at the size `finerSeeding`
     // gives. Crossings, and one surface, but no touch (near one the seeds trace hairpins: ABC 00067529).
-    const finer = finerSeedSize(cx.SA, cx.SB, cx.tol, cx.scale, r.branches.length > 0);
+    const finer = finerSeeding(cx.SA, cx.SB, cx.tol, cx.scale, r.branches.length > 0);
     if (finer !== null && r.contacts.length === 0 && !curves.some((c) => c.tangent)) {
         const fine = seededMarch(cx, true, r.branches.map((b) => b.nodes.map((n) => n.P)), finer);
         if (fine.coincident) return oneSurface();

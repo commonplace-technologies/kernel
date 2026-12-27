@@ -1,6 +1,6 @@
 /**
  * The march on a pair whose surfaces meet over a box much smaller than the
- * larger face (`finerSeedSize`, MarchSeeds.ts). ABC 00079111: a
+ * larger face (`finerSeeding`, MarchSeeds.ts). ABC 00079111: a
  * push's cutter with a rounded floor sits across a 15 cm rod; the floor
  * dips below the rod near both ends of the cutter, two loops 2 mm long,
  * and the march seeded at the rod's 64th found one of them. The push
@@ -9,6 +9,9 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
+import type { SurfaceEval } from './CurveSurfaceSolve';
+import { faceModel } from './CurveSurfaceIntersection';
+import { finerSeeding, seedLeaves } from './MarchSeeds';
 import { faceFaceCurvesNow } from './FaceFaceIntersection';
 
 /** The cubic Bézier controls of a quadratic `f` over `[t0, t1]` (degree-elevated). */
@@ -30,6 +33,12 @@ function patch(x0: number, x1: number, y0: number, y1: number, f: (x: number) =>
     const face = new HalfEdgeMesh().makeRationalBezierBicubicPatchFace(controls, weights);
     if (!face) throw new Error('patch: no face');
     return face;
+}
+
+function surfOf(face: Face): SurfaceEval {
+    const model = faceModel(face, {});
+    if (typeof model === 'string' || !model.surf) throw new Error('surfOf: no surface');
+    return model.surf;
 }
 
 describe('the march where two surfaces meet over a small box', () => {
@@ -78,6 +87,17 @@ describe('the march where two surfaces meet over a small box', () => {
                 }
             }
         }
+    });
+
+    it('looks for the second ruling at three sections of the narrow surface, not all along it', () => {
+        // NIST CTC 02: 59,000 pairs of boxes solved along a cutter's walls and a fillet, and no second curve.
+        const wall = surfOf(patch(-4, 4, -80, 0, (x) => -0.125 * x * x, () => 0));
+        const bore = surfOf(patch(-1, 1, -80, 0, (x) => 2 * x * x - 0.3, () => 0));
+        const fine = finerSeeding(wall, bore, 1e-6, 80, true)!;
+        expect(fine.sections).toEqual({ axis: 1, at: [expect.closeTo(-60, 4), expect.closeTo(-40, 4), expect.closeTo(-20, 4)] });
+        const held = seedLeaves(wall, bore, 1e-6, fine.size / 32, fine.sections).leaves, all = seedLeaves(wall, bore, 1e-6, fine.size / 32).leaves;
+        expect(held.length).toBeGreaterThan(0);
+        expect(held.length).toBeLessThan(all.length / 10);
     });
 
     it('follows a short curve along, not on to the one it leaves', () => {
