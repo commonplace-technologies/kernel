@@ -17,7 +17,7 @@ import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import type { Vector3 } from '../math/linear';
 import type { TrimmedPatchFaceSurface, TrimmedRailFaceSurface } from './FaceSurface';
-import { projectToRailPair } from '../math/RailPairEval';
+import { distanceToRailPair, projectToRailPair } from '../math/RailPairEval';
 import { railPairScale } from '../math/RailPairScale';
 import { surfaceIntersectionImplOrNull } from './SurfaceIntersectionCore';
 import { gridScale, projectToGrid } from '../math/GridSurface';
@@ -56,6 +56,30 @@ export function tolerateSplitOffPatch(mesh: HalfEdgeMesh, h: HalfEdge, v: Vertex
         try { scale = gridScale(s.patch); } catch { continue; }
         if (!(scale > 0)) continue;
         const d = projectToGrid(s.patch, v.position).dist;
+        if (d > TOLERANCES.railSurfaceIncidenceRel * scale && d <= TRIM_EDGE_SAG_REL * scale) gap = Math.max(gap, d);
+    }
+    if (gap > (v.tol ?? 0)) setVertexTolerance(v, gap);
+}
+
+/**
+ * After `splitEdge` put `v` on a straight edge of a `trimmed-rail` face:
+ * rule 21 lets the edge stand off the face's surface by a chord's
+ * sagitta between its corners, and a vertex split into the chord stands
+ * off as the chord does there (fuzz hunt bucket 0cd1dc38f7: a line drawn
+ * across a nearly flat cone strip, 4.6e-9 off it at the split, against a
+ * band of 3.1e-9). The standoff, more than the on-surface band and within
+ * the sagitta band, becomes `v`'s tolerance, as
+ * {@link tolerateSplitOffPatch} does on a `trimmed-patch` face.
+ * @internal
+ */
+export function tolerateSplitOffRails(h: HalfEdge, v: Vertex): void {
+    let gap = 0;
+    for (const f of [h.face, h.twin?.face]) {
+        const s = f?.surface;
+        if (s?.kind !== 'trimmed-rail') continue;
+        const scale = railPairScale(s.rails);
+        if (!(scale > 0)) continue;
+        const d = distanceToRailPair(s.rails, v.position);
         if (d > TOLERANCES.railSurfaceIncidenceRel * scale && d <= TRIM_EDGE_SAG_REL * scale) gap = Math.max(gap, d);
     }
     if (gap > (v.tol ?? 0)) setVertexTolerance(v, gap);

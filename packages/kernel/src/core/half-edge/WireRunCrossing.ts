@@ -23,27 +23,27 @@ function looseNeighbors(mesh: HalfEdgeMesh, v: Vertex): Vertex[] {
 }
 
 /**
- * Does the run of loose lines from an end of the chord `v1 → v2` that is
- * not on `face`'s loops back to those loops cross a loop of the flat face
- * `face` ({@link segmentCrossesFlatFaceLoop}, segment by segment)? The run
- * is followed through vertices with exactly two loose lines; it stops at a
- * vertex of the face's loops, a tip, or a fork. `false` for a face that is
- * not flat.
+ * Does a loose line joined, through loose lines, to an end of the chord
+ * `v1 → v2` that is not on `face`'s loops cross a loop of the flat face
+ * `face` ({@link segmentCrossesFlatFaceLoop}, line by line)? The lines are
+ * followed through every fork (fuzz hunt bucket eadf787efa: a line and a
+ * Bézier from each end, one of them out across the face's side, closed
+ * into a loop by the chord); a vertex of the face's loops ends a branch.
+ * `false` for a face that is not flat.
  * @internal
  */
 export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
-    for (const end of [v1, v2]) {
-        let prev: Vertex | null = null;
-        let v = end;
-        const seen = new Set<Vertex>();
-        while (!onLoops.has(v) && !seen.has(v)) {
-            seen.add(v);
-            const next = looseNeighbors(mesh, v).filter((w) => w !== prev && w !== (v === v1 ? v2 : v === v2 ? v1 : null));
-            if (next.length !== 1) break;
-            if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;
-            prev = v;
-            v = next[0];
+    const seen = new Set<Vertex>();
+    const queue = [v1, v2].filter((v) => !onLoops.has(v));
+    while (queue.length > 0) {
+        const v = queue.pop()!;
+        if (seen.has(v)) continue;
+        seen.add(v);
+        for (const w of looseNeighbors(mesh, v)) {
+            if ((v === v1 && w === v2) || (v === v2 && w === v1)) continue;
+            if (segmentCrossesFlatFaceLoop(mesh, face, v, w)) return true;
+            if (!onLoops.has(w) && !seen.has(w)) queue.push(w);
         }
     }
     return false;

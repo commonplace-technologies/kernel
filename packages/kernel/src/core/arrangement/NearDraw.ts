@@ -6,7 +6,7 @@
  * Split out of `ClusterAdoption.ts` (the file-size cap).
  * @internal
  */
-import { CHECK_LOCAL_READS, boxAround, halfEdgesAt, inMeshOrder, verticesNearBox } from '../half-edge/LocalReach';
+import { CHECK_LOCAL_READS, boxAround, halfEdgesAt, halfEdgesNearBox, inMeshOrder, verticesNearBox } from '../half-edge/LocalReach';
 import { JournalMap, type JournalReader } from '../half-edge/KernelJournal';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
@@ -107,6 +107,45 @@ function alongAxis(a: Vector3): boolean {
     return Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(a.z)) >= 1 - UNIT_ZERO;
 }
 
+/** The box `[min, max]` swept along `normal` (a world axis) across `bounds`. */
+function slabOf(min: Vector3, max: Vector3, normal: Vector3, bounds: { min: Vector3; max: Vector3 }): [Vector3, Vector3] {
+    const lo = min.clone(), hi = max.clone();
+    for (const a of ['x', 'y', 'z'] as const) {
+        if (Math.abs(normal[a]) < 1 - UNIT_ZERO) continue;
+        lo[a] = Math.min(lo[a], bounds.min[a]);
+        hi[a] = Math.max(hi[a], bounds.max[a]);
+    }
+    return [lo, hi];
+}
+
+/** The faces of the half-edges near the box (`halfEdgesNearBox`), in the mesh's order; `null` when the index cannot serve. */
+function facesNearBox(mesh: HalfEdgeMesh, min: Vector3, max: Vector3): Face[] | null {
+    const hs = halfEdgesNearBox(mesh, min, max);
+    if (!hs) return null;
+    const out: Face[] = [];
+    const seen = new Set<Face>();
+    for (const h of hs) if (h.face && !seen.has(h.face)) { seen.add(h.face); out.push(h.face); }
+    return out;
+}
+
+/** The vertices of every loop of `face`, in loop order. */
+function loopVertices(face: Face): Vertex[] {
+    const out: Vertex[] = [];
+    for (const loop of [face.outerLoop, ...face.innerLoops]) {
+        let g: HalfEdge | null = loop;
+        let steps = 0;
+        while (g) {
+            out.push(g.vertex);
+            g = g.next;
+            if (g === loop || ++steps > LOOP_WALK_BOUND) break;
+        }
+    }
+    return out;
+}
+
+/** The most steps {@link loopVertices} walks a loop that does not close. */
+const LOOP_WALK_BOUND = 1 << 20;
+
 /** The world box of the plane region `b` (in `frame`'s coordinates), `pad` thick. */
 function worldBoxOf(frame: PlaneFrame, b: readonly [number, number, number, number], pad: number): { min: Vector3; max: Vector3 } {
     const pts: Vector3[] = [];
@@ -130,6 +169,7 @@ function worldBoxOf(frame: PlaneFrame, b: readonly [number, number, number, numb
 function verticesNearDrawLocal(
     mesh: HalfEdgeMesh, frame: PlaneFrame, onPlane: (v: Vertex) => boolean, near: readonly Vector3[], tol: number,
     readBox: (min: Vector3, max: Vector3) => readonly Vertex[] | null = (min, max) => verticesNearBox(mesh, min, max),
+    readFaces: ((min: Vector3, max: Vector3) => readonly Face[] | null) | null = (min, max) => facesNearBox(mesh, min, max),
 ): NearDraw | undefined {
     if (!alongAxis(frame.normal) || !alongAxis(frame.u) || !alongAxis(frame.v)) return undefined;
     const bounds = mesh.spatialIndex.occupiedBounds();
@@ -228,11 +268,24 @@ function verticesNearDrawLocal(
             : [Math.min(ext[0], box[0]) - tol, lo, Math.max(ext[2], box[2]) + tol, hi];
         const { min, max } = worldBoxOf(frame, band, tol);
         const vs = readBox(min, max);
-        if (vs) {
+        // A face off the plane joins the corners it has in the plane into
+        // one piece, which crosses the band along the face's chord with
+        // no vertex or edge of the plane in the band (a prism's base
+        // through a plane its corners lie in: fuzz hunt bucket
+        // 93cfbdc164). The face's loop runs from one side of the band to
+        // the other, so it has an edge in the slab the band sweeps along
+        // the plane's normal: those faces are read too.
+        const slab = readFaces ? readFaces(...slabOf(min, max, frame.normal, bounds)) : [];
+        if (vs && slab) {
             read[across] = [Math.min(done[0], lo), Math.max(done[1], hi)];
             for (const v of vs) if (!pieceOf.has(v) && v.halfEdge && onPlane(v)) build(v);
+            for (const face of slab) {
+                if (walked.has(face)) continue;
+                const seed = loopVertices(face).find((v) => !pieceOf.has(v) && v.halfEdge && onPlane(v));
+                if (seed) build(seed);
+            }
         }
-        return vs !== null;
+        return vs !== null && slab !== null;
     };
     const taken = new Set<Piece>();
     let changed = true;
