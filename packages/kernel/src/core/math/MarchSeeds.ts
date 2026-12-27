@@ -34,6 +34,14 @@ export const SHORT_BRANCH_NODES = 8;
 const NARROW_LEAVES = 2;
 
 /**
+ * The narrowest surface, over the pair's scale, that is seeded finely along
+ * its whole length: the leaves grow as the length over the width, and a
+ * sliver takes seconds (1.3e-6 of the scale wide: 15 s a pair, fuzz hunt
+ * hang-verbs-revolve-push).
+ */
+const NARROWEST_FRACTION = 1 / 256;
+
+/**
  * The least sine of the angle between the surfaces' normals at every node
  * of a crossing the finer seeding adds. Two faces that nearly lie on each
  * other (a few hundredths of a radian apart, ABC 00067529) give the finer
@@ -124,7 +132,8 @@ function acrossLength(S: SurfaceEval): number {
  * is a quarter as wide as it: no leaf within half its own size of a curve found
  * is solved from, so a second curve along a narrow surface was passed over
  * (ABC 00067184: a push cutter's round wall beside a bore, 2.5 mm between
- * the two rulings they meet in, on a part 55 mm long).
+ * the two rulings they meet in, on a part 55 mm long), but for a sliver
+ * ({@link NARROWEST_FRACTION}).
  * @internal
  */
 export function finerSeedSize(SA: SurfaceEval, SB: SurfaceEval, tol: number, scale: number, found: boolean): number | null {
@@ -132,8 +141,8 @@ export function finerSeedSize(SA: SurfaceEval, SB: SurfaceEval, tol: number, sca
     if (!(meet > 0)) return null;
     if (meet < FINE_MEETING_FRACTION * scale) return meet;
     if (!found) return null;
-    const across = NARROW_LEAVES * Math.min(acrossLength(SA), acrossLength(SB));
-    return across > tol && across < scale / 2 ? across : null;
+    const width = Math.min(acrossLength(SA), acrossLength(SB)), across = NARROW_LEAVES * width;
+    return width > Math.max(tol, NARROWEST_FRACTION * scale) && across < scale / 2 ? across : null;
 }
 
 /** The middle of a box.
