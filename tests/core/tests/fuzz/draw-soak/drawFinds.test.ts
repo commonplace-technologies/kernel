@@ -666,6 +666,37 @@ const FINDS: ({ name: string } & Drawing)[] = [
             { op: 'lines', points: [[0, 0, -4], [3, 0, 0], [1.5, 2.598076, 0], [0, 0, -4]] },
         ],
     },
+    {
+        // Filled-area drawing 1129: the triangle's last side leaves the
+        // plane of the half disc it ends on, beside a loose line leaving it too.
+        name: "a triangle closed beside a half disc standing on its plane",
+        steps: [
+            { op: 'lines', points: [[1, 1, 0], [5, 5, 0]] },
+            { op: 'arc', start: [5, 5, 0], through: [3, 3, 1], end: [1, 1, 0] },
+            { op: 'lines', points: [[1, 1, 0], [3, 1, 0], [1, -1, 0], [1, 1, 0]] },
+            { op: 'lines', points: [[1, 1, 0], [5, 3, 0]] },
+            { op: 'arc', start: [5, 3, 0], through: [2.7, 1.6, -1], end: [1, 1, 0] },
+            { op: 'lines', points: [[-1, 1, 0], [3, 1, 0], [3, 1, 1], [-1, 1, 1], [-1, 1, 0]] },
+            { op: 'lines', points: [[1, 1, 0], [2, 1, 0], [1, 5, 0], [1, 1, 0]] },
+        ],
+    },
+    {
+        // Filled-area drawing 50: a triangle closed over rectangles and a
+        // standing arc. Its last side was drawn as a line only, the region
+        // left unfilled (10 faces).
+        name: "a triangle closed over rectangles beside a standing arc",
+        steps: [
+            { op: 'lines', points: [[0, 2, 0], [2, 2, 0], [2, 5, 0], [0, 5, 0], [0, 2, 0]] },
+            { op: 'lines', points: [[0, 2, 0], [2.7952, -1.031, 0]] },
+            { op: 'lines', points: [[1, 4, 0], [5, 4, 0], [3, 7, 0], [1, 4, 0]] },
+            { op: 'arc', start: [1, 1, 0], through: [1, 2.5, 0.75], end: [1, 4, 0] },
+            { op: 'lines', points: [[1, 2, 0], [4, 2, 0], [4, 0, 0], [1, 0, 0], [1, 2, 0]] },
+            { op: 'lines', points: [[1.75, 1.5, 0], [3.25, 1.5, 0], [3.25, 0.5, 0], [1.75, 0.5, 0], [1.75, 1.5, 0]] },
+            { op: 'lines', points: [[1, 2, 0], [1.75, 1.5, 0]] },
+            { op: 'lines', points: [[0, 2, 0], [1, 2, 0], [1, 6, 0], [0, 2, 0]] },
+        ],
+        faces: 11,
+    },
 ];
 
 /** The half-edges that no walk round their corner reaches: a fan the corner lost. */
