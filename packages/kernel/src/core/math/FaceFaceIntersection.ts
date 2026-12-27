@@ -1163,7 +1163,7 @@ function faceFaceCurvesCounted(f: Face, g: Face, opts: FaceFaceCurvesOptions, co
     else if (oneSphereOrTorus(A.m, B.m, tol)) out = { curves: [], contacts: [], overlap: buildOverlap(A, B, tol), method: 'march', certified: true }; // one surface: the overlap
     else {
         const cx: MarchCtx = { A, B, SA: A.surf!, SB: B.surf!, tol, scale };
-        out = solveSections(A, B, coaxialParallels(A.m, B.m, tol), tol, !!A.m.grid) ?? solveRails(A, B, tol, stats, cx) ?? solveMarch(cx);
+        out = solveSections(A, B, coaxialParallels(A.m, B.m, tol), tol, !!A.m.grid) ?? solveRails(A, B, tol, stats, cx) ?? solveSections(A, B, coaxialParallels(A.m, B.m, tol, true), tol) ?? solveMarch(cx);
     }
     return {
         kind: 'intersection', ...out,
