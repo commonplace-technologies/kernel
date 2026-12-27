@@ -755,6 +755,24 @@ function coaxialArcs(a: RailCurveValue, b: RailCurveValue): { center: Vector3; a
     return { center: a.center, axis: a.normal, radius: a.radius };
 }
 
+/**
+ * Whether `face` is a piece of a round wall: across each of its straight
+ * edges lies another piece of the same cylinder. Such a piece moves about
+ * the wall's axis as the whole wall does (decision 2026-12-27); a round
+ * wall between faces of other shapes keeps its swept carve.
+ */
+function betweenCoaxialPieces(host: HalfEdgeMesh, face: Face): boolean {
+    const loop = host.getFaceEdges(face, 'outer');
+    const arc = loop.find((h) => h.curve.type === 'arc')?.curve;
+    if (!arc || arc.type !== 'arc') return false;
+    const cylinder = { center: arc.center, axis: arc.normal, radius: arc.radius };
+    const sides = loop.filter((h) => h.curve.type === 'line');
+    return sides.length > 0 && sides.every((h) => {
+        const other = h.twin?.face;
+        return !!other && other !== face && host.getFaceEdges(other, 'outer').some((g) => onCylinder(g.curve, cylinder));
+    });
+}
+
 /** An arc on the cylinder: its radius, its center on the axis, its plane square to it. */
 function onCylinder(c: EdgeCurve, cyl: { center: Vector3; axis: Vector3; radius: number }): boolean {
     if (c.type !== 'arc' || Math.abs(c.radius - cyl.radius) > APPROXIMATION_REL * cyl.radius) return false;
@@ -898,8 +916,9 @@ export function pushCylinderWallPastReach(
  * ones). A wall that is an extrusion is carved by the exact Boolean (with
  * the BSP re-fit after it) with {@link extrudedWallPrism}, a freeform or
  * ruled face by its shift's sweep, a cylinder wall pushed in by its offset
- * about its own axis ({@link concentricWallPrism}, tried first: a piece of
- * a round wall moves as the whole wall does, decision 2026-12-27; or
+ * about its own axis ({@link concentricWallPrism}, tried first for a piece
+ * of a round wall between pieces of the same cylinder, which moves as the
+ * whole wall does, decision 2026-12-27; or
  * `cylinderWallSweep` for one held as a NURBS patch), and a `planar`
  * face its outline does not hold flat (an imported Bézier rim, ABC 0007
  * 00070489) by its prism; any
@@ -928,7 +947,8 @@ export function carveCurvedFaceExactly(
     const seamed = cone?.kind === 'cone' && cone.slope !== 0
         ? seamedSweep(host, face, cone.axis.clone().multiplyScalar(Math.sign(cone.axis.dot(nn)) * sweep * hypot2(1, cone.slope) / Math.abs(cone.slope)))
         : null;
-    const prism = seamed ?? concentricWallPrism(host, face, nn, sweep) ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? (sweep < 0 ? cylinderWallSweep(host, face, sweep) : null) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
+    const piece = betweenCoaxialPieces(host, face) ? concentricWallPrism(host, face, nn, sweep) : null;
+    const prism = seamed ?? piece ?? extrudedWallPrism(host, face, nn, sweep) ?? freeformSweep(host, face, nn.clone().multiplyScalar(sweep)) ?? concentricWallPrism(host, face, nn, sweep) ?? (sweep < 0 ? cylinderWallSweep(host, face, sweep) : null) ?? (face.surface.kind === 'planar' ? flatFacePrism(host, face, sweep) : null);
     if (!prism) {
         refuse('removes-solid', message, /* internal */ `the ${face.surface.kind} wall is not an extrusion square to the push, so its sweep has no exact cutter`);
         return false;

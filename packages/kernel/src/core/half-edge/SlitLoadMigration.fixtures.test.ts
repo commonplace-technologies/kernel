@@ -129,7 +129,7 @@ const EVERY_OPT_IN = {
  * because of it. Everything else in the report must be what the default
  * rules already say (nothing, for every document today).
  */
-const CARRIED_DEFECTS = new Map<string, { why: string; extra: RegExp[] }>([
+const CARRIED_DEFECTS = new Map<string, { why: string; extra: RegExp[]; base?: RegExp[] }>([
     [join('packages', 'kernel', 'src', 'core', 'half-edge', 'PathYSlitsLoad.fixture.json'), {
         // The original case: face 2d6362e0's boundary (the
         // half-edges naming it whose twins name other faces) runs clockwise
@@ -152,6 +152,16 @@ const CARRIED_DEFECTS = new Map<string, { why: string; extra: RegExp[] }>([
         // under. Rule 20 reports each of the four creases.
         why: 'the earlier frame outset: a face folded back over its four flange quads',
         extra: ['1p', '1q', '1r', '1o'].map((q) => new RegExp(`^Faces xnk4rqao_17 and xnk4rqao_${q}: coplanar across half-edge \\S+ but wound in opposite directions`)),
+    }],
+    [join('packages', 'kernel', 'src', 'core', 'half-edge', 'MeshValidator.pinchedLobe.fixture.json'), {
+        // The mesh a rigid carve of a round-wall piece left (before the
+        // piece moved about its axis): the top face's pinched loop runs out
+        // past its outline and back. MeshValidator.pinchedLobe.test.ts
+        // loads it to show the default rules report that lobe, so the load
+        // here reports it too, once.
+        why: 'a pinched loop with a lobe out past its outline',
+        extra: [],
+        base: [/: outer loop runs out past its outline to \(/],
     }],
 ]);
 
@@ -235,6 +245,7 @@ describe('ADR-109 phase 4 — every fixture document loads with its slits detach
 
     for (const { path, payloads: ps } of docs) {
         it(path, () => {
+            const baseReports: string[] = [];
             for (const p of ps) {
                 const slits = savedSlits(p);
                 const mesh = new HalfEdgeMesh();
@@ -253,7 +264,10 @@ describe('ADR-109 phase 4 — every fixture document loads with its slits detach
                 // The default rules with rule 20 (on by default since
                 // 2026-11-26) read apart, so a carried fold is counted below.
                 const base = validateMesh(mesh, undefined, { checkCoplanarFold: false });
-                expect(base).toEqual([]);
+                // A carried default report is one payload's, said once in the document.
+                const carriedBase = CARRIED_DEFECTS.get(path)?.base ?? [];
+                for (const e of base) expect(carriedBase.some((re) => re.test(e)), e).toBe(true);
+                baseReports.push(...base);
                 const extra = validateMesh(mesh, undefined, EVERY_OPT_IN).filter((e) => !base.includes(e));
                 const carried = CARRIED_DEFECTS.get(path)?.extra ?? [];
                 expect(extra).toHaveLength(carried.length);
@@ -273,6 +287,7 @@ describe('ADR-109 phase 4 — every fixture document loads with its slits detach
                 again.fromJSON(JSON.parse(text));
                 expect(JSON.stringify(again.toJSON())).toBe(text);
             }
+            for (const re of CARRIED_DEFECTS.get(path)?.base ?? []) expect(baseReports.filter((e) => re.test(e))).toHaveLength(1);
         });
     }
 });
