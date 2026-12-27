@@ -294,14 +294,22 @@ export function railsOf(mesh: HalfEdgeMesh, face: Face): { railA: HalfEdge; rail
 
 /**
  * The surface a cone or cylinder wall held by value (`trimmed-rail`) has
- * once its boundary is moved to `t`: ruled between its two arcs, or a cone's
- * tip; its own at `t = 0`. Asked before the move, while the boundary is on
+ * once its boundary is moved to `t`: its own at `t = 0`, and where it holds
+ * its surface and the arcs stay within the rails; else ruled between the two
+ * arcs, or a cone's tip. Asked before the move, while the boundary is on
  * that surface.
  * @internal
  */
-export function movedWallSurface(mesh: HalfEdgeMesh, face: Face): (t: number) => FaceSurface {
+export function movedWallSurface(mesh: HalfEdgeMesh, face: Face, held: boolean): (t: number) => FaceSurface {
     const original = face.surface, rails = railsOf(mesh, face);
-    return (t) => (t === 0 ? original : rails ? { kind: 'ruled', railA: rails.railA, railB: rails.railB } : poleFaceSurface(mesh, face) ?? original);
+    if (!rails) return (t) => (t === 0 ? original : poleFaceSurface(mesh, face) ?? original);
+    const within = (h: HalfEdge): boolean => {
+        if (original.kind !== 'trimmed-rail' || h.curve.type !== 'arc') return false;
+        const from = (original.rails.railA as ArcCurve).center, along = (original.rails.railB as ArcCurve).center.clone().sub(from);
+        const at = h.curve.center.clone().sub(from).dot(along) / along.lengthSq();
+        return at >= 0 && at <= 1;
+    };
+    return (t) => (t === 0 || (held && within(rails.railA) && within(rails.railB)) ? original : { kind: 'ruled', railA: rails.railA, railB: rails.railB });
 }
 
 /** The right cylinder / cone reading: a ruled quad between two coaxial arcs. */

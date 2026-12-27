@@ -100,3 +100,16 @@ describe('what stands inside a band stays when the band grows past its foot', ()
         expect(await pushed(partOf(combined(block(3, -1, 0), tube, 'union'), 0.5), [2, 2], 1.5)).toBeCloseTo(whole / 2, 6);
     });
 });
+
+describe('the floor of a hole pushed on past the floor of the hole across from it', () => {
+    const floorAt = (mesh: HalfEdgeMesh, z: number): string => [...mesh.faces.values()].find((f) => f.surface.kind === 'planar' && mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.z - z) < 1e-9))!.id;
+
+    it.each([['straight', 1], ['drafted', 0.9]])('%s: one hole through the block', async (_, end) => {
+        // From below, radius 1 at z = 0 and `end` at z = 1; from above, radius 0.5 down to z = 2. The floor at 1 goes to 3.
+        const mesh = combined(combined(block(2, 0, 4), frustum(0, 1, end, 1), 'difference'), frustum(2, 0.5, 0.5, 2), 'difference');
+        const done = await offset(meshVerbContext(mesh), { mode: 'push', faceIds: [floorAt(mesh, 1)], distance: -2 });
+        expect(done.ok ? null : done.error.message).toBeNull();
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeMassProperties(mesh).volume).toBeCloseTo(64 - frustumVolume(1, 1 - 3 * (1 - end), 3) - Math.PI / 4, 6);
+    });
+});

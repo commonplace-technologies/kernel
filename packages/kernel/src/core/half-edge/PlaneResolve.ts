@@ -854,7 +854,7 @@ export function movedSurfaces(
         }
         if (original.kind !== 'trimmed-rail' || frame?.kind !== 'cone') continue;
         const moves = mesh.getFaceHalfEdges(face, 'outer').some((he) => (rateOf(he.vertex)?.lengthSq() ?? 0) > 0);
-        if (moves) out.push({ face, at: movedWallSurface(mesh, face) });
+        if (moves) out.push({ face, at: movedWallSurface(mesh, face, !rates.get(face.id)) });
     }
     return out;
 }

@@ -588,7 +588,7 @@ export function executeOffsetPlan(
             }
             // Beside a leaning wall the prism would leave spikes of it: the slide, or the frustum it sweeps on past its first event.
             const past: { event?: PastEvent } = {};
-            const leans = !straight && !sheared && canMoveFaceInPlace(face) && flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
+            const leans = !straight && !sheared && canMoveFaceInPlace(face) && flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face, true);
             const slid = leans ? slideFace(mesh, face, plan.distance, expectClosed, env, past) : null;
             if (slid === 'done' || slid === 'refused') return { committed: slid === 'done', validated: false };
             return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env, past.event) || past.event?.sliced === true, validated: false, top: null };
