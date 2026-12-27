@@ -8,6 +8,8 @@
  * @module
  */
 
+import { APPROXIMATION_REL } from './tolerances/basis';
+
 /**
  * Cut `[s0, s1]` at `cuts` (plus sampled changes of `inside` when the cut
  * set is not exact), and classify each piece by its midpoint.
@@ -89,8 +91,8 @@ export function splitStretch(
     return out;
 }
 
-/** How near a known cut the inside test is read, as a part of the stretch: a power of two, far under any sampling's step. */
-const BESIDE_CUT = 2 ** -20;
+/** How near a known cut the inside test is read, as a part of the stretch: what a curve is approximated to, far under any sampling's step. */
+const BESIDE_CUT = APPROXIMATION_REL;
 /** The sampling whose points the reads beside a cut are compared with (`splitStretch`'s first two, which it always reads). */
 const SAMPLED_STEPS = 64;
 
