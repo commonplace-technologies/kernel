@@ -108,7 +108,8 @@ function zip(mesh: HalfEdgeMesh, face: Face, p: HalfEdge, q: HalfEdge, tol: numb
     // An open base: the vertex only its split edge meets goes, its edges ending at the other.
     if (base) {
         for (const h of mesh.halfEdges.values()) if (h.vertex === base.drop) retargetEnd(h, base.keep);
-        base.keep.tol = Math.max(base.keep.tol ?? 0, base.drop.tol ?? 0, base.keep.position.distanceTo(base.drop.position));
+        const baseTol = Math.max(base.keep.tol ?? 0, base.drop.tol ?? 0, base.keep.position.distanceTo(base.drop.position));
+        base.keep.tol = baseTol > 0 ? baseTol : undefined;
         mesh.spatialIndex.remove(base.drop.id);
         mesh.vertices.delete(base.drop.id);
         if (base.keep.halfEdge === p || base.keep.halfEdge === null) setOutgoing(base.keep, post);
