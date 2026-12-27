@@ -631,15 +631,19 @@ function spanInAir(mesh: HalfEdgeMesh, face: Face, normal: Vector3, distance: nu
     return { lift, depth };
 }
 
+/** A piece of a swept Bézier: a solid's patch, no sphere or torus piece. */
+function sweptPiece(mesh: HalfEdgeMesh, face: Face): boolean {
+    return face.surface.kind === 'rational-bezier-bicubic-patch' && !pushablePatchFrame(mesh, face) && !isSketchFace(mesh, face);
+}
+
 /**
  * ADR-028 R4 slice 6 — why one face cannot be pushed or pulled on its own,
  * or `null`: a `rational-bezier-bicubic-patch` that is no piece of a
- * sphere or torus (a swept Bézier; a sphere or torus piece is pushed with
- * walls since the exactness work, `PatchPush`). Its offset along its
- * normals is no face of that kind beside its unmoved neighbors. A cone's
- * tip (a `trimmed-rail` face with a point rail) pushed in is carved under
- * by the solid its shift sweeps, as a freeform face is (`FreeformShift`);
- * pulled out it is refused by the planner.
+ * sphere or torus and no piece of a solid (a sphere or torus piece is
+ * pushed with walls since the exactness work, `PatchPush`). A cone's tip
+ * (a `trimmed-rail` face with a point rail) and a piece of a swept Bézier
+ * (a patch of a solid, no sphere or torus) are pushed as a freeform face
+ * is (`FreeformShift`): shifted rigidly out, carved under in.
  *
  * A `trimmed-patch` (a region of a Bézier, NURBS or developable surface
  * bounded by its loops: a Boolean's re-fit, ADR-108 K4, or a trimmed
@@ -655,7 +659,7 @@ export function curvedPushRefusal(mesh: HalfEdgeMesh, face: Face): string | null
     if (s.kind === 'trimmed-patch' && !isShiftableFreeform(face)) {
         return 'This trimmed curved face cannot be pushed or pulled in this build.';
     }
-    if (s.kind === 'rational-bezier-bicubic-patch' && !pushablePatchFrame(mesh, face)) {
+    if (s.kind === 'rational-bezier-bicubic-patch' && !pushablePatchFrame(mesh, face) && !sweptPiece(mesh, face)) {
         return 'This curved face cannot be pushed or pulled on its own. Select the whole solid to offset all of it.';
     }
     const elliptic = ellipticWallOf(mesh, face);
@@ -795,9 +799,9 @@ export function planOffset(
     }
     const curvedRefusal = curvedPushRefusal(mesh, face);
     if (curvedRefusal) return { kind: 'reject', code: 'patch-unsupported', reason: curvedRefusal };
-    // A cone's tip pushed in is carved under by the solid its shift sweeps; pulled out it is shifted rigidly,
+    // A cone's tip, or a piece of a swept Bézier, pushed in is carved under by the solid its shift sweeps; pulled out it is shifted rigidly,
     // walled as a freeform face is, or, seamed round its whole axis (no wall can stand there), slid along its own cone.
-    const tip = face.surface.kind === 'trimmed-rail' && isShiftableFreeform(face) && !isSketchFace(mesh, face);
+    const tip = (face.surface.kind === 'trimmed-rail' && isShiftableFreeform(face) || sweptPiece(mesh, face)) && !isSketchFace(mesh, face);
     if (tip && (distance < 0 || mesh.getFaceHalfEdges(face, 'outer').some((h) => h.twin?.face === face))) return { kind: 'composer-carve', distance };
     if (tip) return { kind: 'patch-push', distance, by: offsetFaceNormal(mesh, face).normalize().multiplyScalar(distance) };
     // A sphere or torus piece moves along its own
