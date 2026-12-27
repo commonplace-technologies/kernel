@@ -88,6 +88,20 @@ const MAX_CHAIN_SEEDS = 6;
 
 /** @internal */
 export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentation {
+    const steps = segmentStlSteps(m, tol, size);
+    for (;;) {
+        const next = steps.next();
+        if (next.done) return next.value;
+    }
+}
+
+/**
+ * {@link segmentStl} a step at a time: it yields how many of its flat
+ * groups it has tried as seeds of curved regions, of how many, so that a
+ * reader can report where the fit stands and stop it between seeds.
+ * @internal
+ */
+export function* segmentStlSteps(m: StlMesh, tol: number, size: number): Generator<{ done: number; total: number }, StlSegmentation, void> {
     const groups = flatGroups(m, tol);
     const nG = groups.list.length;
     const chordal = chordalVertices(m, tol);
@@ -169,6 +183,7 @@ export function segmentStl(m: StlMesh, tol: number, size: number): StlSegmentati
     };
 
     for (let seed = 0; seed < nG; seed++) {
+        yield { done: seed, total: nG };
         if (claimed[seed] >= 0 || smooth[seed].size === 0) continue;
         type Reading = { groups: number[]; surface: FitSurface; tris: number; sag: number; rms: number };
         let best: Reading | null = null;
