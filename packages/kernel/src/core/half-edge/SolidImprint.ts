@@ -124,7 +124,7 @@ import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { snapCornersBothWays } from './CornerOnFace';
 import { CoincidenceRecord } from '../bsp/CoincidenceRecord';
-import { bridgesOnto } from './ImprintEndBridge';
+import { bridgesOnto } from './ImprintEndBridge'; import { continueLooseEnds } from './ImprintLooseEnds';
 import { shapeSpan } from './BooleanScale';
 import { missedOverlap } from './ImprintMissedOverlap';
 import { clearOfEnds, edgeTolerance, vertexBand, vertexTolerance } from './TouchBand';
@@ -578,9 +578,9 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         for (const f of ringed) if (on.has(f)) on.set(f, joinOverlapRings(f, on.get(f)!, fromOverlap, tol));
     }
 
-    dropRimSlivers(a, b, onA, onB, tol); // 2b. Crossings that are the edge a cutter's wall stands on (`ImprintRimSlivers.ts`).
-    // Runs along a tolerant edge inside its tube cut off; curve ends such an edge cannot tell apart made one point.
-    stats.tubeRuns = trimTubeRuns(a, b, [onA, onB], tol);
+    const onward = continueLooseEnds(a, b, onA, onB, merged, tol); // A cut stopping in the middle of a face, continued on the face next door.
+    dropRimSlivers(a, b, onA, onB, tol, onward); // 2b. Crossings that are the edge a cutter's wall stands on (`ImprintRimSlivers.ts`).
+    stats.tubeRuns = trimTubeRuns(a, b, [onA, onB], tol); // Runs along a tolerant edge inside its tube cut off; curve ends such an edge cannot tell apart made one point.
     const welded = weldEndsInTubes(a, b, [onA, onB], tol);
     stats.welded = welded.size;
     stats.dropped = dropPointPieces([onA, onB], welded, tol, [a, b]);

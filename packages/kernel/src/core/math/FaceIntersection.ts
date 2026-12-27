@@ -151,6 +151,15 @@ export interface FaceFaceCurvesOptions {
      * each outline lies on the other's, and read to the end it took 150 s).
      */
     overlap?: 'whole' | 'exists';
+    /**
+     * A point both surfaces hold: only the curve through it is traced, as
+     * far as it stays on both faces, and nothing else is looked for. For a
+     * curve too short for the marching method's seeds, of which another cut
+     * tells an end (`ImprintLooseEnds`). A curve that runs up to a rim of
+     * one surface lying on the other to `band` ends where it meets the rim,
+     * its last hair a straight link. No curve where the pair is not marched.
+     */
+    through?: { readonly point: Vector3; readonly band: number };
 }
 
 // ─── The lazy solver ─────────────────────────────────────────────────

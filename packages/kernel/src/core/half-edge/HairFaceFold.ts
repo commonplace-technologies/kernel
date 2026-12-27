@@ -15,7 +15,7 @@ import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { hasRails } from './FaceSurface';
 import { edgeHolds } from './ImprintTubes';
-import { linkNext, rerootLoops, setOutgoing } from './LinkSplice';
+import { linkNext, rerootLoops, setHalfEdgeFace, setOutgoing } from './LinkSplice';
 import { edgeStoresRadialRing } from './RadialRingCore';
 import { writeRingFromThreading } from './VertexRing';
 
@@ -90,7 +90,7 @@ export function foldTwoSided(mesh: HalfEdgeMesh, keep: HalfEdge, drop: HalfEdge)
     linkNext(pre, keep);
     linkNext(keep, post);
     rerootLoops(other, new Set([far]), keep);
-    keep.face = other;
+    setHalfEdgeFace([keep], other);
     const tol = Math.max(keep.tol ?? 0, drop.tol ?? 0) || undefined;
     for (const x of [keep, keep.twin!]) { x.paramTrim = undefined; x.tol = tol; }
     const s = other.surface;

@@ -33,11 +33,13 @@ const CURVE_SAMPLES = 9, STRIP_SAMPLES = 4;
 /**
  * Drop from `onA` and `onB` (the curves each face is to be cut by) the
  * crossings of a wall of one operand with a face of the other that are the
- * edge both stand on. Pieces are shared between the two. Returns how many.
+ * edge both stand on. Pieces are shared between the two. Not one of
+ * `kept`: a cut's way to the edge, laid from its loose end
+ * (`ImprintLooseEnds`). Returns how many.
  * @internal
  */
 export function dropRimSlivers(
-    a: HalfEdgeMesh, b: HalfEdgeMesh, onA: ReadonlyMap<Face, ImprintCurve[]>, onB: ReadonlyMap<Face, ImprintCurve[]>, tol: number,
+    a: HalfEdgeMesh, b: HalfEdgeMesh, onA: ReadonlyMap<Face, ImprintCurve[]>, onB: ReadonlyMap<Face, ImprintCurve[]>, tol: number, kept: ReadonlySet<ImprintCurve> = new Set(),
 ): number {
     let dropped = 0;
     for (const [ha, hb] of twinEdges(a, b, tol)) {
@@ -57,7 +59,7 @@ export function dropRimSlivers(
                 return true;
             });
         };
-        for (const ic of la.filter((c) => lb.includes(c) && isEdge(c))) {
+        for (const ic of la.filter((c) => lb.includes(c) && !kept.has(c) && isEdge(c))) {
             la.splice(la.indexOf(ic), 1);
             lb.splice(lb.indexOf(ic), 1);
             dropped++;
