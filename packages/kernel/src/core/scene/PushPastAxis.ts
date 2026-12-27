@@ -56,6 +56,27 @@ export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number
 }
 
 /**
+ * A hole's wall pushed past its axis (decision 2026-12-24, the hole's
+ * sentence): `face` is a right circular cylinder's wall facing its axis that
+ * runs part of a turn, its sides on flat faces through the axis or on walls
+ * of the same cylinder, or past half a turn (a groove round a pin, a
+ * keyhole); and the push, square to it, goes farther toward the axis than
+ * the radius. Toward its axis the wall's offset closes up at the radius and
+ * goes no farther, so the radius is the push's stop: the radius (positive,
+ * as such a push is), else `null`. A wall all the way round is read by
+ * `closedBandAxisLimit`, and a push of the radius or less is left to the plan.
+ * @internal
+ */
+export function holePushedPastAxis(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): number | null {
+    if (!(distance > 0) || (shear && shear.lengthSq() > 0)) return null;
+    const hole = holeWall(mesh, face);
+    if (!hole) return null;
+    if (!mesh.getFaceHalfEdges(face, 'outer').some((h) => h.curve.type === 'line')) return null;
+    if (!(endsOnItsAxis(mesh, face, hole, holeWall) || pastHalfTurn(mesh, face, hole))) return null;
+    return distance > hole.radius * (1 + APPROXIMATION_REL) ? hole.radius : null;
+}
+
+/**
  * Is `face` a rod's round side: its sides (straight edges along the axis)
  * lie on flat faces through the axis (a boss cut along its axis) or on
  * walls of the same cylinder (a rod's wall in several pieces), or it has
@@ -63,7 +84,7 @@ export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number
  * meets flat faces tangent to it instead: its axis runs inside the part,
  * and it is no rod.
  */
-function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
+function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall, wallOf: (mesh: HalfEdgeMesh, face: Face) => RodWall | null = rodWall): boolean {
     const near = APPROXIMATION_REL * rod.radius;
     for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
         if (h.curve.type !== 'line') continue;
@@ -77,7 +98,7 @@ function endsOnItsAxis(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
             if (Math.abs(n.clone().normalize().dot(rod.origin.clone().sub(h.vertex.position))) > near) return false;
             continue;
         }
-        const wall = rodWall(mesh, other);
+        const wall = wallOf(mesh, other);
         if (!wall || Math.abs(wall.radius - rod.radius) > near || Math.abs(Math.abs(wall.axis.dot(rod.axis)) - 1) > ANGULAR_RESOLUTION) return false;
         const off = wall.origin.clone().sub(rod.origin);
         if (off.addScaledVector(rod.axis, -off.dot(rod.axis)).length() > near) return false;
@@ -98,6 +119,13 @@ function pastHalfTurn(mesh: HalfEdgeMesh, face: Face, rod: RodWall): boolean {
     }
     // Both rims were counted.
     return turned / 2 > Math.PI + ANGULAR_RESOLUTION;
+}
+
+/** The cylinder `face` lies on when it faces its axis (a hole's wall), else `null`. */
+function holeWall(mesh: HalfEdgeMesh, face: Face): RodWall | null {
+    const frame = faceFrame(mesh, face);
+    if (!frame || frame.kind !== 'cone' || Math.abs(frame.slope) > APPROXIMATION_REL || frame.front !== -1 || !(frame.radius > 0)) return null;
+    return { axis: frame.axis.clone().normalize(), origin: frame.base.clone(), radius: frame.radius };
 }
 
 /** The cylinder `face` lies on when it faces away from its axis, else `null`. */
