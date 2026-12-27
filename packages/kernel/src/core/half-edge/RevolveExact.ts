@@ -26,6 +26,8 @@ import {
     type ProfileSegment,
 } from './RevolvePatch';
 import { hypot2 } from '../math/hypot';
+import { RESOLUTION_REL } from '../math/tolerances/basis';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 import * as libm from '../math/fdlibm';
 
 /**
@@ -639,6 +641,22 @@ export function profileArcMeetsAxis(
 }
 
 /**
+ * Whether the corners of a loop enclose next to nothing by themselves (Newell's
+ * method over them, under `RESOLUTION_REL · L²`): its area is all in its
+ * curves, which {@link splitFaceProfile} turns to chords (fuzz hunt 5ec1b3e312).
+ */
+function cornersOnOneLine(hes: readonly HalfEdge[]): boolean {
+    const pts = hes.map((h) => h.vertex.position);
+    const n = new Vector3();
+    for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        n.x += (a.y - b.y) * (a.z + b.z); n.y += (a.z - b.z) * (a.x + b.x); n.z += (a.x - b.x) * (a.y + b.y);
+    }
+    const l = scaleFor(pts);
+    return !(n.length() > RESOLUTION_REL * l * l);
+}
+
+/**
  * ADR-028 R4 slice 3 — make a profile face ready for the closed-face
  * revolve: every arc and ellipse edge is split (`splitEdge`, on its own
  * circle) into pieces of at most `maxTurn`, and into enough that the face
@@ -673,7 +691,9 @@ export function splitFaceProfile(mesh: HalfEdgeMesh, face: Face, maxTurn: number
     }
     for (let guard = 0; guard < 4096; guard++) {
         const hes = mesh.getFaceHalfEdges(face, 'outer');
-        const few = hes.length < 3;
+        // Under three corners, or corners on one line (a disc cut by a line
+        // through it, the line in pieces): the chords would enclose nothing.
+        const few = hes.length < 3 || cornersOnOneLine(hes);
         // The widest piece first, so a circle is cut evenly (four quarters,
         // not a quarter cut again to make up the corners).
         let target: HalfEdge | undefined;
