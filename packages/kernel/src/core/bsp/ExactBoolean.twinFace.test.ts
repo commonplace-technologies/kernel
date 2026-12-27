@@ -11,6 +11,7 @@ import { HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { loadToleranceRule } from '../half-edge/EntityTolerance';
+import { checkTolerances } from '../half-edge/ToleranceRule';
 import { flatFacePrism } from '../half-edge/ExactCarve';
 import { carryHostTolerances } from '../half-edge/CutterTolerances';
 import { withoutTwins } from '../half-edge/ImprintTwinFaces';
@@ -63,6 +64,17 @@ describe('carryHostTolerances', () => {
         const exact = frustum(0), other = flatFacePrism(exact.mesh, exact.top, -DEEP)!;
         carryHostTolerances(exact.mesh, other);
         expect([...other.halfEdges.values()].every((h) => h.tol === undefined && h.vertex.tol === undefined)).toBe(true);
+    });
+
+    it('leaves an edge exact beside a curved wall that may not border a tolerant one', () => {
+        const { mesh, top } = frustum(0, 1e-5), prism = flatFacePrism(mesh, top, -DEEP)!;
+        for (const h of mesh.halfEdges.values()) if (h.face === top || h.twin!.face === top) h.tol = 1e-5;
+        const wall = [...prism.faces.values()].find((f) => prism.getFaceVertices(f).length === 4)!;
+        wall.surface = { kind: 'cylinder', axisOrigin: new Vector3(), axisDir: new Vector3(0, 0, 1), radius: 1 } as unknown as Face['surface'];
+        carryHostTolerances(mesh, prism);
+        expect(checkTolerances(prism)).toEqual([]);
+        expect([...prism.halfEdges.values()].filter((h) => h.tol !== undefined)).toHaveLength(2 * (SIDES - 1));
+        expect(prism.getFaceHalfEdges(wall).every((h) => h.tol === undefined)).toBe(true);
     });
 });
 

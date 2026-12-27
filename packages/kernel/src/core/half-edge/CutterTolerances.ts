@@ -13,6 +13,7 @@ import { toleranceContext } from '../ToleranceContext';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { outlinePlane } from './FaceFlatness';
 import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
+import { mayBorderTolerantEdge } from './ToleranceOps';
 
 const place = (p: Vector3): string => `${p.x},${p.y},${p.z}`;
 
@@ -26,7 +27,9 @@ const endsKey = (h: HalfEdge): string => [place(h.vertex.position), place(h.twin
  * pushed to) how far off its plane its outline stands. That is one number
  * for the face, not each corner's own distance: the plane is the mean of
  * the outline, and moves as the imprint puts corners in it. Nothing
- * changes where `host` holds no tolerance.
+ * changes where `host` holds no tolerance. An edge beside a curved wall
+ * that may not border a tolerant edge (rule 35) stays exact: with the
+ * tolerance the cutter would not be a valid solid (ABC 00062894).
  * @internal
  */
 export function carryHostTolerances(host: HalfEdgeMesh, cutter: HalfEdgeMesh): void {
@@ -40,7 +43,7 @@ export function carryHostTolerances(host: HalfEdgeMesh, cutter: HalfEdgeMesh): v
     const widen = (x: { tol?: number }, tol: number): void => { x.tol = Math.max(x.tol ?? 0, tol); };
     for (const h of cutter.halfEdges.values()) {
         const tol = h.twin ? tols.get(endsKey(h)) : undefined;
-        if (tol === undefined) continue;
+        if (tol === undefined || !mayBorderTolerantEdge(cutter, h) || !mayBorderTolerantEdge(cutter, h.twin!)) continue;
         widen(h, tol);
         widen(h.vertex, tol);
     }
