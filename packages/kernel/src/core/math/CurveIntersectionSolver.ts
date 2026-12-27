@@ -13,7 +13,7 @@ import { Vector3 } from './linear';
 import type {
     ArcCurve, DevelopedArcTrim, EdgeCurve, EllipseCurve, SurfaceIntersectionCurve, PatchIntersectionCurve, RowEdgeCurve, SurfaceTrim, UVArc, UVLine,
 } from '../half-edge/EdgeCurve';
-import { SAMPLED_MEMO_POINTS, curveMemo, curvePieces } from './SampledCurveMemo';
+import { SAMPLED_MEMO_POINTS, STRETCH_LEVEL_POINTS, countedEvaluator, curveMemo, curvePieces, withinSampledBudget } from './SampledCurveMemo';
 import { SurfaceTrimUnresolved, isDevelopedArcTrim, isGeodesicCircleTrim, isIntrinsicCircleTrim, isIntrinsicCircleUV, surfaceTrimHostCache, type GeodesicCircleTrim } from '../half-edge/EdgeCurve';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { relativeCoincidenceTolerance } from './ScaleRelativeTolerance';
@@ -845,10 +845,10 @@ function bezierEvaluable(controls: readonly Vector3[], weights: readonly number[
  * coarse enclosure missed would make two resolutions disagree.
  */
 function sampledEvaluable(evalAt: (t: number) => Vector3, curve?: EdgeCurve): Evaluable {
-    const memo = curve ? curveMemo(curve) : new Map<number, Vector3>();
+    const memo = curve ? curveMemo(curve) : new Map<number, Vector3>(), counted = countedEvaluator(evalAt);
     const at = (t: number): Vector3 => {
         let p = memo.get(t);
-        if (!p) { p = evalAt(t); if (memo.size < SAMPLED_MEMO_POINTS) memo.set(t, p); }
+        if (!p) { p = counted(t); if (memo.size < SAMPLED_MEMO_POINTS) memo.set(t, p); }
         return p.clone();
     };
     const piece = (t0: number, t1: number): Piece => {
@@ -1351,15 +1351,13 @@ const BESIDE_PAIRS = MAX_PAIRS / 20;
 
 function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectionResult {
     const none: CurveIntersectionResult = { kind: 'ok', method: 'subdivision', crossings: [], overlaps: [] };
-    const coarseA = A.coarse?.() ?? null;
-    const coarseB = B.coarse?.() ?? null;
+    const coarseA = A.coarse?.() ?? null, coarseB = B.coarse?.() ?? null;
     if (coarseA || coarseB) {
         const boxA = coarseA ?? unionBox(A.pieces());
         const boxB = coarseB ?? unionBox(B.pieces());
         if (!boxesMeet(boxA, boxB, tol)) return none;
     }
-    const piecesA = A.pieces();
-    const piecesB = B.pieces();
+    const piecesA = A.pieces(), piecesB = B.pieces();
     const boxA = unionBox(piecesA);
     const boxB = unionBox(piecesB);
     if (!boxesMeet(boxA, boxB, tol)) return none;
@@ -1370,7 +1368,9 @@ function solveGeneric(A: Evaluable, B: Evaluable, tol: number): CurveIntersectio
         let eps = Math.max(FIRST_FLATNESS_REL * extent, tol);
         let previous: CurveCrossing[] | null = null;
         for (let level = 0; level < MAX_LEVELS; level++) {
-            const roots = solveAtResolution(A, B, eps, tol, overlaps, contacts, maxPairs, contactReach);
+            const solve = () => solveAtResolution(A, B, eps, tol, overlaps, contacts, maxPairs, contactReach);
+            const roots = overlaps.length === 0 ? solve() : withinSampledBudget(STRETCH_LEVEL_POINTS * 4 ** level, solve);
+            if (roots === null && overlaps.length > 0) return unsupported('unresolved-topology'); // together past the stretch
             // A curve read off its chords that often has no crossings to settle at a finer resolution.
             if (roots === 'misses') return unsupported('unresolved-topology');
             if (!roots) break;
