@@ -116,7 +116,7 @@ import { paddedCurveBox } from './FaceBounds';
 import { PieceReach, reachOf } from './ImprintReach';
 import { seatBezierEnds } from './ImprintSeatEnds';
 import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from './SelfTouchSplit';
-import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
+import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, offFaceOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
 import { failsOnlyOverCap } from './ImprintOverCap'; import { dropStaleTrims } from './ParametricTrimEval';
 import { adoptCoincidentOn } from './ImprintOnPairs';
 import { contractCrossedSeams, contractSeamStubs, snapTolerantCorners, dropPairedCopies, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
@@ -457,7 +457,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const onB = new Map<Face, ImprintCurve[]>();
     // A curved face's coincident overlap curves (`CoaxialOverlap`), whose
     // arcs round one circle are joined once every pair is solved.
-    const fromOverlap = new Set<ImprintCurve>();
+    const fromOverlap = new Set<ImprintCurve>(), sharedFaces = new Map<Face, (p: Vector3) => number | null>();
     const ringed = new Set<Face>();
     // Each face's containment read once for the pass: no face is cut before step 3.
     const inFaces = new Map<Face, InFace>();
@@ -561,7 +561,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
             if (r.overlap || inBand) {
                 const la = loopCurves(a, fa), lb = loopCurves(b, fb);
                 if (!la || !lb) return refuse('surface-kind-unsupported', /* internal */ `Faces ${fa.id} × ${fb.id} overlap, and a loop holds a surface trim.`);
-                stats.overlaps++;
+                stats.overlaps++; for (const [m, f] of [[a, fa], [b, fb]] as const) if (!sharedFaces.has(f)) sharedFaces.set(f, offFaceOf(m, f) ?? (() => null));
                 for (const [m, onX, f, l] of [[a, onA, fa, lb], [b, onB, fb, la]] as const) {
                     const cs = overlapLoopOn(m, f, l, inFaces, tol);
                     if (f.surface.kind !== 'planar') { for (const c of cs) fromOverlap.add(c); ringed.add(f); }
@@ -672,7 +672,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     // ADR-309 D1: each seam's partner decided once, in no order (`pairSeams`); one that can divide nothing left out (`SeamParity.ts`).
     const pair = () => {
         [seamA, seamB] = [seamA.filter((h) => a.halfEdges.get(h.id) === h), seamB.filter((h) => b.halfEdges.get(h.id) === h)];
-        return pairEvenly(a, seamA, b, seamB, testA.on, testB.on, tol);
+        return pairEvenly(a, seamA, b, seamB, { on: testA.on, shared: [...sharedFaces.values()] }, { on: testB.on, shared: [...sharedFaces.values()] }, tol);
     };
     let { partners, lonelyA, lonelyB } = pair();
     // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is

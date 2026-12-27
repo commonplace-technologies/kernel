@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell } from './CuboidBuilder';
-import { withoutUnevenSeams } from './SeamParity';
+import { withoutUnevenSeams, type SeamReach } from './SeamParity';
 
 const TOL = 1e-8;
 
@@ -24,8 +24,8 @@ function cube(tol?: number) {
 }
 
 describe('withoutUnevenSeams', () => {
-    const left = (lonely: HalfEdge[], paired: HalfEdge[], other = cube(), otherLonely: HalfEdge[] = [], on = (_p: Vector3, tube: number) => tube > 0) =>
-        withoutUnevenSeams(lonely, [...paired, ...lonely], other.mesh, otherLonely, on, TOL);
+    const left = (lonely: HalfEdge[], paired: HalfEdge[], other = cube(), otherLonely: HalfEdge[] = [], reach: SeamReach = { on: (_p, tube) => tube > 0, shared: [] }) =>
+        withoutUnevenSeams(lonely, [...paired, ...lonely], other.mesh, otherLonely, reach, TOL);
 
     it('drops a tolerant edge that runs from a closed cut to nowhere, or to another closed cut', () => {
         const c = cube(1e-6);
@@ -38,9 +38,11 @@ describe('withoutUnevenSeams', () => {
         expect(left([c.uprights[0]], c.foot)).toHaveLength(1);
     });
 
-    it('keeps an edge that lies on the other solid without its tolerance', () => {
-        const c = cube(1e-6);
-        expect(left([c.uprights[0]], [...c.foot, ...c.top], cube(), [], () => true)).toHaveLength(1);
+    it('keeps an edge that lies on the other solid from one shared face to another, and no other', () => {
+        const c = cube(1e-6), [h] = c.uprights, foot = (p: Vector3) => Math.abs(p.z), top = (p: Vector3) => Math.abs(p.z - 1);
+        const kept = (shared: SeamReach['shared']) => left([h], [...c.foot, ...c.top], cube(), [], { on: () => true, shared });
+        expect(kept([foot, top])).toEqual([h]);
+        expect(kept([foot])).toEqual([]);
     });
 
     it('keeps the edge that closes a cut, and a closed loop with no partner at all', () => {
