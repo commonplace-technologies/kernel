@@ -11,6 +11,7 @@
  * @internal
  */
 import { CHECK_LOCAL_READS, halfEdgesAt, inMeshOrder } from '../half-edge/LocalReach';
+import { joinLoopFans } from './LooseLineFans';
 import { collectVertexRing, isDetachedWire, threadVertexFromRing, writeFanOrder } from '../half-edge/VertexRing';
 import { threadCornerOfFace } from '../half-edge/PartedCorner';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
@@ -615,8 +616,12 @@ function fillCellBeside(
     // (A foot of a face standing on the plane, between two of the loop's
     // edges at a corner, leaves that corner: `FootOnEdge.ts`.)
     const rejoinFeet = separateFeetAtCorners(mesh, loop, frame, ctx.planeTol, mesh.loopWalkBound(), held === null);
+    // (A loose line of the loop at a corner, in another fan there than the
+    // loop's other edge, moves to that edge's fan.)
+    const loose = new Set(loop.filter(isDetachedWire));
     setHalfEdgeFace([...loop, ...holes.flat()], face);
     resortRings(mesh, [...loop, ...holes.flat()]);
+    const rejoinFans = joinLoopFans(mesh, loop, loose, (f) => Math.abs(flatFaceNormal(mesh, f)?.dot(frame.normal) ?? 0) >= -AGAINST_IN_PLANE_COS);
     const bound = mesh.loopWalkBound();
     const all = [...new Set(loop.map((h) => h.vertex)), ...holes.flatMap((hl) => hl.map((h) => h.vertex))];
     // (Tried again: a sheet that only touches the loop's corner, standing in
@@ -669,6 +674,7 @@ function fillCellBeside(
             clearThreading([h, t]);
         }
         for (const back of rejoinSheets.reverse()) back();
+        rejoinFans();
         for (const v of all) threadVertexFromRing(v, bound, 'fillLoopInPlane');
         rejoinFeet();
         // (Once the loops are whole again: a face's angle is read off its loop.)
