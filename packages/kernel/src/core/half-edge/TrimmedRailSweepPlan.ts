@@ -64,6 +64,7 @@ import {
 import { railPairPoint, type RailCurveValue } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { hypot2 } from '../math/hypot';
+import * as libm from '../math/fdlibm';
 import { deviationOf } from './RenderDeviation';
 
 /** A plane: a point on it and its unit normal.
@@ -340,6 +341,96 @@ function curvedTurn(mesh: HalfEdgeMesh, h: HalfEdge, normal: Vector3): number | 
     return Math.abs(s) <= SAME_PLANE ? null : Math.sign(s);
 }
 
+/**
+ * Does the surface of `face` (two circles' rail pair) run on into another
+ * face across a ruling of its outline (a cylinder drawn as two arcs)? Its outline then changes at
+ * any distance, and only the sweep carries it.
+ * @internal
+ */
+export function wallRunsOnPastOutline(mesh: HalfEdgeMesh, face: Face): boolean {
+    const pair = railPairOfFace(face)?.rails;
+    if (!pair || pair.railA.type !== 'arc' || pair.railB.type !== 'arc') return false;
+    const tol = TOLERANCES.railSurfaceIncidenceRel * railPairScale(pair);
+    // Across a ruling: an island the surface surrounds slides instead.
+    return edgesOf(mesh, face).some((h) => {
+        const g = h.twin?.face;
+        return h.curve.type === 'line' && !!g && g !== face && !flatPlane(mesh, g) && onSurface(mesh, g, pair, tol);
+    });
+}
+
+/**
+ * Does face `g` lie on the surface of the rail pair `rails` (within `tol`)?
+ * Two circles' rail pairs are one surface when they have the same circles
+ * (each arc read whole, wherever it starts and ends); any other pair is
+ * read at `g`'s outline.
+ */
+function onSurface(mesh: HalfEdgeMesh, g: Face, rails: RailPairValue, tol: number): boolean {
+    const other = railPairOfFace(g)?.rails;
+    if (!other) return false;
+    const circle = (a: RailCurveValue, b: RailCurveValue): boolean => a.type === 'arc' && b.type === 'arc'
+        && a.center.distanceTo(b.center) <= tol && Math.abs(a.radius - b.radius) <= tol
+        && Math.abs(Math.abs(a.normal.clone().normalize().dot(b.normal.clone().normalize())) - 1) <= SAME_PLANE;
+    if (rails.railA.type === 'arc' && rails.railB.type === 'arc') {
+        return (circle(rails.railA, other.railA) && circle(rails.railB, other.railB))
+            || (circle(rails.railA, other.railB) && circle(rails.railB, other.railA));
+    }
+    return edgesOf(mesh, g).flatMap((h) => tessellateHalfEdge(h, deviationOf(h), mesh)).every((p) => {
+        const q = projectToRailPair(rails, p);
+        return railPairPoint(rails, q.u, q.v).distanceTo(p) <= tol;
+    });
+}
+
+/** The angles about `frame`'s axis that `face`'s outline covers: from `from`, counterclockwise through `span`. */
+function angularRange(mesh: HalfEdgeMesh, face: Face, frame: SweepAxis): { from: number; span: number } {
+    const side = new Vector3().crossVectors(frame.axis, frame.ref);
+    const angles = edgesOf(mesh, face).flatMap((h) => tessellateHalfEdge(h, deviationOf(h), mesh))
+        .map((p) => angleAbout(frame, side, p)).sort((x, y) => x - y);
+    // The range is the turn less the widest gap between its angles.
+    let from = angles[0], gap = angles[0] + 2 * Math.PI - angles[angles.length - 1];
+    for (let i = 1; i < angles.length; i++) {
+        if (angles[i] - angles[i - 1] > gap) { gap = angles[i] - angles[i - 1]; from = angles[i]; }
+    }
+    return { from, span: 2 * Math.PI - gap };
+}
+
+function angleAbout(frame: SweepAxis, side: Vector3, p: Vector3): number {
+    const q = new Vector3().subVectors(p, frame.origin);
+    const t = libm.atan2(q.dot(side), q.dot(frame.ref));
+    return t < 0 ? t + 2 * Math.PI : t;
+}
+
+/**
+ * What stays beside the wall where its own surface runs on into another
+ * face across edge `h` (a line along the axis): the wedge about the axis
+ * from that edge away from the wall, through half the turn the wall leaves
+ * open, as convex pieces (each less than a half turn) bounded by planes
+ * through the axis. The push steps there, as beside a flat neighbor in the
+ * wall's own plane.
+ */
+function wedgesBeyond(mesh: HalfEdgeMesh, face: Face, h: HalfEdge, frame: SweepAxis): SweepRegion[] {
+    const side = new Vector3().crossVectors(frame.axis, frame.ref);
+    const at = (t: number): Vector3 => frame.ref.clone().multiplyScalar(libm.cos(t)).addScaledVector(side, libm.sin(t));
+    const own = angularRange(mesh, face, frame);
+    const open = 2 * Math.PI - own.span;
+    const mid = midOf(mesh, h);
+    if (!mid || open <= 0) return [];
+    // Which end of the wall's range the edge is at: the far one, or the near one.
+    const t = angleAbout(frame, side, mid.at);
+    const past = (t - own.from + 2 * Math.PI) % (2 * Math.PI);
+    const start = Math.abs(past - own.span) < Math.abs(past) && Math.abs(past - own.span) < Math.abs(past - 2 * Math.PI)
+        ? own.from + own.span : own.from - open / 2;
+    const n = Math.max(1, Math.ceil(open / 2 / (0.9 * Math.PI)));
+    const out: SweepRegion[] = [];
+    for (let k = 0; k < n; k++) {
+        const a = start + (open / 2) * k / n, b = start + (open / 2) * (k + 1) / n;
+        out.push({ planes: [
+            { normal: at(a + Math.PI / 2), point: frame.origin.clone() },
+            { normal: at(b + Math.PI / 2).negate(), point: frame.origin.clone() },
+        ] });
+    }
+    return out;
+}
+
 /** Do `a` and `b` describe one surface (within `band`)? */
 function sameRevolve(a: SweepRevolve, b: SweepRevolve, band: number): boolean {
     if (Math.abs(Math.abs(a.axis.dot(b.axis)) - 1) > SAME_PLANE) return false;
@@ -504,6 +595,8 @@ export function planTrimmedRailSweep(
     const seeds = new Map<Face, { at: Vector3; normal: Vector3 }>();
     /** Every flat face across the wall's boundary (a floor candidate). */
     const across = new Set<Face>();
+    /** What stays where the wall's own surface runs on into another face. */
+    const stays: SweepRegion[] = [];
     for (const h of edgesOf(mesh, face)) {
         const z = new Vector3().subVectors(h.vertex.position, frame.origin).dot(axis);
         zMin = Math.min(zMin, z);
@@ -516,6 +609,13 @@ export function planTrimmedRailSweep(
         const uv = projectToRailPair(rails, mid);
         const n = railPairNormal(rails, uv.u, uv.v);
         if (!flat(g)) {
+            // The wall's own surface, carried on by another face (a cylinder
+            // drawn as two arcs): that face stays, and the push steps away
+            // from it, as from a flat neighbor in the face's own plane.
+            if (h.curve.type === 'line' && onSurface(mesh, g, rails, tol)) {
+                stays.push(...wedgesBeyond(mesh, face, h, frame));
+                continue;
+            }
             // ADR-106 Phase 5 — a curved neighbor across the curve the two
             // share. One the push need not protect (a bore through a wall
             // pushed in, a boss on it pushed out) is simply cut by the
@@ -534,7 +634,7 @@ export function planTrimmedRailSweep(
     const band = TOLERANCES.refitNeighborPlaneRel * scale;
     // The wall's boundary, densely: what a cap must lie beyond.
     const wallRing = edgesOf(mesh, face).flatMap((h) => tessellateHalfEdge(h, deviationOf(h), mesh));
-    const regions: SweepRegion[] = [];
+    const regions: SweepRegion[] = [...stays];
     const grouped = new Set<Face>();
     // A FLOOR: a neighbor the whole wall stands in front of (a boss's
     // plate, a blind hole's floor). The wall's offset stays in front of
