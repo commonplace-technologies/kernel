@@ -231,7 +231,7 @@ export function checkOffset(ctx: MeshVerbContext, params: OffsetParams): Checked
             const faces = distinctFaces(mesh, params.faceIds);
             if (faces.length === 0) throw new VerbOperandError(say('offset/invalid-operands', { mode, want: 'faces' }));
             const plans = planFaceSetOffset(mesh, faces, formatDistance);
-            if (!(mode === 'move' ? plans.move : plans.wall)) {
+            if (!(mode === 'move' ? plans.move ?? plans.revolved : plans.wall)) {
                 const why = plans.unavailable[mode];
                 throw new VerbOperandError(why?.detail ?? say('cannot-build#wall'), 'cannot-build');
             }
@@ -426,7 +426,7 @@ function dispatch(
             }
             const step = faceSetOffsetStep(mesh, input, env);
             // The faces stay selected: the wall keeps them, the move carries them.
-            return { committed: step.committed, ids: step.committed ? faces.map((f) => f.id) : [] };
+            return { committed: step.committed, ids: step.committed ? step.faceIds ?? faces.map((f) => f.id) : [] };
         }
         case 'chain': {
             const { chain, plan } = checked;

@@ -24,7 +24,8 @@
  * the copy's edge is the plane's section of it (a circle, or a torus's
  * spiric section), which the kernel's exact Boolean cuts. The hollow is
  * then the solid less its copy (or the copy less the solid), by the same
- * Boolean.
+ * Boolean. Moved in place rather than given a wall, the solid becomes
+ * its copy (`moveRevolvedInPlace`).
  *
  * Scope: one closed shell, every face selected, every face flat and
  * square to the axis, an end cap through it, or a coaxial cylinder,
@@ -467,6 +468,63 @@ export function revolvedHollowSegments(plan: RevolvedHollowPlan, d: number): Vec
  * @internal
  */
 export function buildRevolvedHollow(mesh: HalfEdgeMesh, plan: RevolvedHollowPlan, faces: readonly Face[], d: number): Face[] {
+    const shell = fullTurnCopy(plan, d);
+    // A part of a turn: the full turn's copy cut by its end caps' planes,
+    // each moved by `d` along its normal; the hollow between it and the
+    // solid by the same Boolean.
+    if (plan.ends) {
+        if (computeSignedVolume(shell) < 0) turnInward(shell, [...shell.faces.values()]);
+        return hollowByBoolean(mesh, faces, cutToEnds(shell, plan.ends, d, reachOf(mesh, plan.origin) + Math.abs(d)), d);
+    }
+    const copy = shell;
+    // The hollow lies between the shells: the copy faces out when it is
+    // the outer one, in (at the hollow) when it is the inner one.
+    if (computeSignedVolume(copy) > 0 !== d > 0) turnInward(copy, [...copy.faces.values()]);
+
+    const merged = meshToJSON(mesh);
+    const extra = meshToJSON(copy);
+    merged.vertices = [...merged.vertices, ...extra.vertices];
+    merged.halfEdges = [...merged.halfEdges, ...extra.halfEdges];
+    merged.faces = [...merged.faces, ...extra.faces];
+    mesh.fromJSON(merged);
+    if (d > 0) turnInward(mesh, faces.map((f) => mesh.faces.get(f.id)!).filter(Boolean));
+    return extra.faces.map((f: { id: string }) => mesh.faces.get(f.id)!).filter(Boolean);
+}
+
+/**
+ * Move the solid of `faces` (every face of its shell) in place by `d`:
+ * the solid becomes its copy at `d` (a part of a turn's cut to its moved
+ * end caps), the rest of `mesh` untouched. Returns the copy's faces.
+ * @throws {Error} when the offset profile breaks at `d`; `mesh` is then untouched.
+ * @throws {PlaneResolveRejection} (`curved-neighbor`) when a part of a
+ *   turn's cut cannot be made; `mesh` is then untouched.
+ * @internal
+ */
+export function moveRevolvedInPlace(mesh: HalfEdgeMesh, plan: RevolvedHollowPlan, faces: readonly Face[], d: number): Face[] {
+    let copy = fullTurnCopy(plan, d);
+    if (computeSignedVolume(copy) < 0) turnInward(copy, [...copy.faces.values()]);
+    if (plan.ends) copy = cutToEnds(copy, plan.ends, d, reachOf(mesh, plan.origin) + Math.abs(d));
+    // The solid's shell out, the copy in.
+    const gone = new Set(faces.map((f) => f.id));
+    const json = meshToJSON(mesh);
+        const kept = new Set<string>();
+    json.halfEdges = json.halfEdges.filter((h: { id: string; face?: string; vertex: string }) => {
+        if (h.face !== undefined && gone.has(h.face)) return false;
+        kept.add(h.vertex);
+        return true;
+    });
+    json.faces = json.faces.filter((f: { id: string }) => !gone.has(f.id));
+    json.vertices = json.vertices.filter((v: { id: string }) => kept.has(v.id));
+    const extra = meshToJSON(copy);
+    json.vertices = [...json.vertices, ...extra.vertices];
+    json.halfEdges = [...json.halfEdges, ...extra.halfEdges];
+    json.faces = [...json.faces, ...extra.faces];
+    mesh.fromJSON(json);
+    return extra.faces.map((f: { id: string }) => mesh.faces.get(f.id)!).filter(Boolean);
+}
+
+/** The full turn of the profile's offset at `d`, as a mesh of its own. */
+function fullTurnCopy(plan: RevolvedHollowPlan, d: number): HalfEdgeMesh {
     const prof = offsetProfile(plan, d);
     if (!prof) throw new Error('buildRevolvedHollow: the profile does not offset that far');
     const shell = new HalfEdgeMesh();
@@ -500,26 +558,7 @@ export function buildRevolvedHollow(mesh: HalfEdgeMesh, plan: RevolvedHollowPlan
         const { sideFaces } = revolveOpenProfile(shell, verts, axis, stations, 2 * Math.PI);
         exactRevolutionWalls(shell, sideFaces, axis, step, sp.curves.map((curve, k) => ({ a: sp.points[k], b: sp.points[k + 1], curve })));
     }
-    // A part of a turn: the full turn's copy cut by its end caps' planes,
-    // each moved by `d` along its normal; the hollow between it and the
-    // solid by the same Boolean.
-    if (plan.ends) {
-        if (computeSignedVolume(shell) < 0) turnInward(shell, [...shell.faces.values()]);
-        return hollowByBoolean(mesh, faces, cutToEnds(shell, plan.ends, d, reachOf(mesh, plan.origin) + Math.abs(d)), d);
-    }
-    const copy = shell;
-    // The hollow lies between the shells: the copy faces out when it is
-    // the outer one, in (at the hollow) when it is the inner one.
-    if (computeSignedVolume(copy) > 0 !== d > 0) turnInward(copy, [...copy.faces.values()]);
-
-    const merged = meshToJSON(mesh);
-    const extra = meshToJSON(copy);
-    merged.vertices = [...merged.vertices, ...extra.vertices];
-    merged.halfEdges = [...merged.halfEdges, ...extra.halfEdges];
-    merged.faces = [...merged.faces, ...extra.faces];
-    mesh.fromJSON(merged);
-    if (d > 0) turnInward(mesh, faces.map((f) => mesh.faces.get(f.id)!).filter(Boolean));
-    return extra.faces.map((f: { id: string }) => mesh.faces.get(f.id)!).filter(Boolean);
+    return shell;
 }
 
 /** The farthest a vertex of `mesh` lies from `p`. */
