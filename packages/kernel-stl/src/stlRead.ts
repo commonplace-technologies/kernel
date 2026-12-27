@@ -201,6 +201,34 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     } catch (e) {
         return { ok: false, ...refusalFields('unreadable', e instanceof Error ? e.message : String(e)), ledger: [] };
     }
+    const damage = findMeshDamage(mesh);
+    const meters = METERS_PER_UNIT[STEP_UNIT[unit] ?? 'mm'], toUnits = (STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit]);
+    /** The file read repaired, when asked and the repair keeps to its bound; else refused as `damaged`, with the ledger so far. */
+    const repairedOrRefused = async (ledger: readonly LedgerEntry[]): Promise<StlReadResult> => {
+        // A repair that had to move a corner farther than it said it would is not taken.
+        const tried = options.repair && repairable(damage) ? repairMeshDamage(mesh, damage) : undefined;
+        const fix = tried && tried.moved <= MESH_REPAIR_REL * damage.size ? tried : undefined;
+        const fixed = fix ? await readMesh(indexStl(fix.corners, read.name ?? options.name, read.roundoff), unit, options, control, ticker) : undefined;
+        if (fix && fixed?.ok) {
+            const entry: LedgerEntry = { stage: 'build', effect: 'changed', subject: 'corners', count: damage.defects.length, reversible: 'from-source',
+                detail: sentences(say('ledger.read.mesh-repaired', { places: damage.defects.length, move: fix.moved * meters })) };
+            return { ...fixed, ledger: [...fixed.ledger, entry] };
+        }
+        const folds = damage.defects.filter((d) => d.kind === 'fold'), cracks = damage.defects.filter((d) => d.kind === 'crack');
+        const why = [say('damaged#mesh')];
+        if (folds.length) why.push(say('damaged#mesh-folds', { places: folds.length }));
+        if (cracks.length) why.push(say('damaged#mesh-cracks', { cracks: cracks.length, width: Math.max(...cracks.map((c) => c.size)) * meters }));
+        why.push(say(repairable(damage) ? 'damaged#mesh-repair' : 'damaged#mesh-too-far', { move: damage.farthestMove * meters }));
+        const defects = damage.defects.map((d) => ({ kind: d.kind, at: [d.at[0] * toUnits, d.at[1] * toUnits, d.at[2] * toUnits] as const, size: d.size * toUnits }));
+        return { ok: false, ...refusalFields('damaged', why.map((w) => sentences(w)).join(' ')), defects, ledger: [...ledger] };
+    };
+    // A crack is damage whatever the read makes of it: the file is repaired or refused before it is fitted, so a
+    // repaired read is the only fit.
+    if (damage.defects.some((d) => d.kind === 'crack')) {
+        const answer = await repairedOrRefused([]);
+        if (answer.ok) for (const b of answer.bodies) control?.onBody?.(b, answer.placements.filter((p) => p.bodyId === b.id));
+        return answer;
+    }
     // A file printed to six digits or more was rounded there, past float32 (a wall of an OpenSCAD part stands off its
     // plane by up to half a unit in the sixth digit): it is fitted at the rounding its digits state, which at
     // float32's would split each surface into pieces or leave it as triangles. That reading is given up as soon as
@@ -218,34 +246,11 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         const tight = await readMesh(mesh, unit, options, control, ticker, memo);
         if (tight.ok && (!result.ok || tight.report.unfitted.length <= result.report.unfitted.length)) result = tight;
     }
-    // A file that contradicts itself is refused, or read repaired when asked: a crack anywhere, or a fold that left
-    // faces out of what was built or an opening where it is (a fold the build resolves without moving a corner is
-    // read as the file states it).
-    if (result.ok) {
-        const damage = findMeshDamage(mesh);
-        const meters = METERS_PER_UNIT[STEP_UNIT[unit] ?? 'mm'], toUnits = (STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit]);
-        // A fold the read left unresolved: faces left out, or an opening where the fold is.
-        const unresolved = result.ledger.some((e) => e.effect === 'lost')
-            || foldOnOpening(damage, result.bodies.filter((b) => b.open).map((b) => meshOf(b.model)), meters);
-        if (damage.defects.some((d) => d.kind === 'crack') || unresolved) {
-            // A repair that had to move a corner farther than it said it would is not taken.
-            const tried = options.repair && repairable(damage) ? repairMeshDamage(mesh, damage) : undefined;
-            const fix = tried && tried.moved <= MESH_REPAIR_REL * damage.size ? tried : undefined;
-            const fixed = fix ? await readMesh(indexStl(fix.corners, read.name ?? options.name, read.roundoff), unit, options, control, ticker) : undefined;
-            if (fix && fixed?.ok) {
-                const entry: LedgerEntry = { stage: 'build', effect: 'changed', subject: 'corners', count: damage.defects.length, reversible: 'from-source',
-                    detail: sentences(say('ledger.read.mesh-repaired', { places: damage.defects.length, move: fix.moved * meters })) };
-                result = { ...fixed, ledger: [...fixed.ledger, entry] };
-            } else {
-                const folds = damage.defects.filter((d) => d.kind === 'fold'), cracks = damage.defects.filter((d) => d.kind === 'crack');
-                const why = [say('damaged#mesh')];
-                if (folds.length) why.push(say('damaged#mesh-folds', { places: folds.length }));
-                if (cracks.length) why.push(say('damaged#mesh-cracks', { cracks: cracks.length, width: Math.max(...cracks.map((c) => c.size)) * meters }));
-                why.push(say(repairable(damage) ? 'damaged#mesh-repair' : 'damaged#mesh-too-far', { move: damage.farthestMove * meters }));
-                const defects = damage.defects.map((d) => ({ kind: d.kind, at: [d.at[0] * toUnits, d.at[1] * toUnits, d.at[2] * toUnits] as const, size: d.size * toUnits }));
-                return { ok: false, ...refusalFields('damaged', why.map((w) => sentences(w)).join(' ')), defects, ledger: [...result.ledger] };
-            }
-        }
+    // A fold the read left unresolved (faces left out, or an opening where the fold is) is damage: the file is read
+    // repaired when asked, else refused. A fold the build resolves without moving a corner is read as the file states it.
+    if (result.ok && (result.ledger.some((e) => e.effect === 'lost') || foldOnOpening(damage, result.bodies.filter((b) => b.open).map((b) => meshOf(b.model)), meters))) {
+        result = await repairedOrRefused(result.ledger);
+        if (!result.ok) return result;
     }
     if (result.ok) for (const b of result.bodies) control?.onBody?.(b, result.placements.filter((p) => p.bodyId === b.id));
     return result;

@@ -114,4 +114,14 @@ describe('readStl', () => {
         expect(mended.bodies.every((b) => !b.open)).toBe(true);
         expect(mended.ledger.some((e) => e.subject === 'corners' && /^Repaired where the file contradicts itself/.test(e.detail))).toBe(true);
     });
+
+    it('decides on a crack before fitting: refused without a fit, and repaired with one fit only', async () => {
+        const fits = async (repair: boolean) => {
+            let n = 0;
+            const read = await readStl(ascii(cracked), { repair, onProgress: (p) => { if (p.stage === 'fit' && p.done === p.total) n++; } });
+            return { ok: read.ok, n };
+        };
+        expect(await fits(false)).toEqual({ ok: false, n: 0 });
+        expect(await fits(true)).toEqual({ ok: true, n: 1 });
+    });
 });
