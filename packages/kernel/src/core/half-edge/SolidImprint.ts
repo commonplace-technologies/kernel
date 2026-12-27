@@ -86,6 +86,8 @@ import { onSense, touchSide, type Classify } from './SolidImprintSense';
 import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { foldTwinHairs } from './TwinHairFaces';
 import { pairEvenly } from './SeamParity';
+import { cutTongueTips } from './TongueTips';
+import { laySeamsOverWalls } from './SeamOverWalls';
 import { alongOwnPartnered, pairAcrossTwoBands, splitAtLonelyChords } from './SeamPairing';
 import {
     CONTACT_RUN_SAMPLES, contactNearSurfaceEdges, inBox, isPointContact, retracesItself, tangentContactAlongEdges, type LoopBoxes,
@@ -674,32 +676,30 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         [seamA, seamB] = [seamA.filter((h) => a.halfEdges.get(h.id) === h), seamB.filter((h) => b.halfEdges.get(h.id) === h)];
         return pairEvenly(a, seamA, b, seamB, { on: testA.on, shared: [...sharedFaces.values()] }, { on: testB.on, shared: [...sharedFaces.values()] }, tol);
     };
+    const reseam = () => { [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)]; return pair(); };
     let { partners, lonelyA, lonelyB } = pair();
-    // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is
-    // contracted, and the seams paired again; then partnered seams whose ends are one corner solved twice
-    // (the partners map one vertex onto two), on both operands.
-    if ((lonelyA.length > 0 || lonelyB.length > 0)
-        && contractSeamStubs(a, lonelyA, seamA, seamB, tol) + contractSeamStubs(b, lonelyB, seamB, seamA, tol) > 0) {
-        ({ partners, lonelyA, lonelyB } = pair());
-    }
+    // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is contracted, and the
+    // seams paired again; then partnered seams whose ends are one corner solved twice (the partners map one vertex onto two), on both operands.
+    const stubs = () => contractSeamStubs(a, lonelyA, seamA, seamB, tol) + contractSeamStubs(b, lonelyB, seamB, seamA, tol);
+    if ((lonelyA.length > 0 || lonelyB.length > 0) && stubs() > 0) ({ partners, lonelyA, lonelyB } = pair());
     if (contractCrossedSeams(a, b, partners, { a: lonelyA, b: lonelyB }, tol) > 0) ({ partners, lonelyA, lonelyB } = pair());
     const dropCopies = () => dropPairedCopies(a, lonelyA, b, partners.map((p) => p.b), tol) + dropPairedCopies(b, lonelyB, a, partners.map((p) => p.a), tol);
     if (dropCopies() > 0) ({ partners, lonelyA, lonelyB } = pair()); // before a copy is laid on the other solid
+    // A tolerant seam over walls narrower than it is long, laid across each (`SeamOverWalls.ts`); then a tongue one operand has two sides of and the other one edge (`TongueTips.ts`).
+    const overWalls = laySeamsOverWalls(a, b, lonelyB, tol) + laySeamsOverWalls(b, a, lonelyA, tol);
+    if (overWalls > 0) ({ partners, lonelyA, lonelyB } = reseam());
+    const own = { a: partners.map((p) => p.a), b: partners.map((p) => p.b) };
+    const tips = cutTongueTips(a, lonelyA, own.a, own.b, tol) + cutTongueTips(b, lonelyB, own.b, own.a, tol);
+    if (tips > 0) ({ partners, lonelyA, lonelyB } = pair());
+    if (overWalls + tips > 0 && stubs() > 0) ({ partners, lonelyA, lonelyB } = pair());
     // A seam lying across a face of the other with no edge under it (a partial overlap the solve missed): imprinted there.
-    if ((lonelyA.length > 0 || lonelyB.length > 0) && imprintSeamsAcrossFaces(a, b, lonelyB, merged, tol) + imprintSeamsAcrossFaces(b, a, lonelyA, merged, tol) > 0) {
-        [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
-        ({ partners, lonelyA, lonelyB } = pair());
-    }
+    if ((lonelyA.length > 0 || lonelyB.length > 0) && imprintSeamsAcrossFaces(a, b, lonelyB, merged, tol) + imprintSeamsAcrossFaces(b, a, lonelyA, merged, tol) > 0) ({ partners, lonelyA, lonelyB } = reseam());
     // A sliver's end the other operand cut along and this one read as its own boundary: split there (`SeamPairing.ts`).
-    if (lonelyA.length + lonelyB.length > 0 && splitAtLonelyChords(b, lonelyA, tol) + splitAtLonelyChords(a, lonelyB, tol) + splitAlongSeams(a, b, lonelyB, tol, cutsA) + splitAlongSeams(b, a, lonelyA, tol, cutsB) + snapTolerantCorners(a, lonelyA, b, lonelyB, tol) + snapTolerantCorners(b, lonelyB, a, lonelyA, tol) > 0) {
-        [seamA, seamB] = [seamEdges(a, onBoundaryOf(b, testB.on, tol), memoA), seamEdges(b, onBoundaryOf(a, testA.on, tol), memoB)];
-        ({ partners, lonelyA, lonelyB } = pair());
-    }
+    if (lonelyA.length + lonelyB.length > 0 && splitAtLonelyChords(b, lonelyA, tol) + splitAtLonelyChords(a, lonelyB, tol) + splitAlongSeams(a, b, lonelyB, tol, cutsA) + splitAlongSeams(b, a, lonelyA, tol, cutsB) + snapTolerantCorners(a, lonelyA, b, lonelyB, tol) + snapTolerantCorners(b, lonelyB, a, lonelyA, tol) > 0) ({ partners, lonelyA, lonelyB } = reseam());
     // Two of one operand's shells touching along a line the other has one seam on (`SeamPairing.ts`).
     const drop = { a: alongOwnPartnered(a, lonelyA, partners.map((p) => p.a), testB.on, tol), b: alongOwnPartnered(b, lonelyB, partners.map((p) => p.b), testA.on, tol) };
     if (drop.a.size + drop.b.size > 0) {
-        [seamA, seamB] = [seamA.filter((h) => !drop.a.has(h)), seamB.filter((h) => !drop.b.has(h))];
-        ({ partners, lonelyA, lonelyB } = pair());
+        [seamA, seamB] = [seamA.filter((h) => !drop.a.has(h)), seamB.filter((h) => !drop.b.has(h))]; ({ partners, lonelyA, lonelyB } = pair());
     }
     for (const p of lonelyA.length > 0 && lonelyB.length > 0 ? pairAcrossTwoBands(a, lonelyA, b, lonelyB, tol) : []) {
         partners.push({ ...p, curve: p.a.curve });

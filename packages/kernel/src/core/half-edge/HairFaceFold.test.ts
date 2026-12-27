@@ -8,6 +8,7 @@ import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import type { EdgeCurve } from './EdgeCurve';
+import { dropTipFace } from './HairFaceFold';
 import { validateMesh } from './MeshValidator';
 import { dropPairedCopies, foldHairWalls } from './SeamStubContract';
 import { foldTwinHairs } from './TwinHairFaces';
@@ -88,5 +89,31 @@ describe('foldTwinHairs', () => {
         const { a, n } = both(undefined);
         expect(n).toBe(0);
         expect(a.mesh.faces.size).toBe(7);
+    });
+});
+
+describe('dropTipFace', () => {
+    /** A unit cube whose top holds a face on its front edge, between that edge and a bow split in the middle. */
+    const tip = () => {
+        const { mesh, edge, cut } = cutBesideEdge(0.25);
+        const middle = mesh.splitEdge(cut, new Vector3(0.5, 0.25, 1));
+        return { mesh, middle, base: [edge, edge.twin!].find((h) => mesh.getFaceHalfEdges(h.face!).length === 3)! };
+    };
+
+    it('gives a triangle standing in one face back to it', () => {
+        const { mesh, middle, base } = tip();
+        expect([mesh.faces.size, mesh.vertices.size]).toEqual([7, 9]);
+        expect(dropTipFace(mesh, base)).toBe(true);
+        expect([mesh.faces.size, mesh.vertices.size, mesh.halfEdges.size]).toEqual([6, 8, 24]);
+        expect(mesh.vertices.has(middle.id)).toBe(false);
+        expect(valid(mesh)).toEqual([]);
+    });
+
+    it('leaves one with another edge at its point', () => {
+        const { mesh, middle, base } = tip();
+        const top = base.next!.twin!.face!, back = mesh.getFaceVertices(top).find((v) => v.position.y === 1)!;
+        mesh.splitFace(top, middle, back);
+        expect(dropTipFace(mesh, base)).toBe(false);
+        expect(mesh.faces.size).toBe(8);
     });
 });

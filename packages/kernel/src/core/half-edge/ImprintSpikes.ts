@@ -20,6 +20,7 @@ import { linkNext, linkTwins, rerootLoops, retargetEnd, setOutgoing } from './Li
 import { edgeStoresRadialRing } from './RadialRingCore';
 import { collectVertexRing, writeRingFromThreading } from './VertexRing';
 import { vertexTolerance } from './TouchBand';
+import { setVertexTolerance } from './ToleranceOps';
 
 /** Samples of each edge read against the other. */
 const SPIKE_SAMPLES = 7;
@@ -108,8 +109,6 @@ function zip(mesh: HalfEdgeMesh, face: Face, p: HalfEdge, q: HalfEdge, tol: numb
     // An open base: the vertex only its split edge meets goes, its edges ending at the other.
     if (base) {
         for (const h of mesh.halfEdges.values()) if (h.vertex === base.drop) retargetEnd(h, base.keep);
-        // `|| undefined`: zipped at no distance, the corner is as exact as it was.
-        base.keep.tol = Math.max(base.keep.tol ?? 0, base.drop.tol ?? 0, base.keep.position.distanceTo(base.drop.position)) || undefined;
         mesh.spatialIndex.remove(base.drop.id);
         mesh.vertices.delete(base.drop.id);
         if (base.keep.halfEdge === p || base.keep.halfEdge === null) setOutgoing(base.keep, post);
@@ -138,4 +137,6 @@ function zip(mesh: HalfEdgeMesh, face: Face, p: HalfEdge, q: HalfEdge, tol: numb
         mesh.reindexFace(f);
     }
     mesh.reindexEdgePair(pt);
+    // Zipped at no distance, or within its edge's tolerance, the corner stores none of its own.
+    if (base) setVertexTolerance(base.keep, Math.max(base.keep.tol ?? 0, base.drop.tol ?? 0, base.keep.position.distanceTo(base.drop.position)));
 }
