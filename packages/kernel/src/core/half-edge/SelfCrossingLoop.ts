@@ -46,6 +46,7 @@ import { LOOP_BOX_PAD_REL } from '../math/tolerances/halfEdge';
 import { newellNormal } from './ShortCurvedLoop';
 import { hypot3 } from '../math/hypot';
 import { collectVertexRing } from './VertexRing';
+import { pinchedLoopLobe } from './PinchedLoopLobe';
 
 /** Whether every point of `pts` lies within `band` of their (Newell) plane. */
 function inOnePlane(pts: readonly Vector3[], band: number): boolean {
@@ -258,7 +259,10 @@ export function selfCrossingOuterLoops(mesh: HalfEdgeMesh, options: { flatRuled?
         const kind = face.surface.kind;
         // A curved face's straight edges are rulings and seams, not its outline in a plane.
         if (kind !== 'planar' && !(kind === 'ruled' && options.flatRuled)) continue;
-        const crossing = loopSelfCrossing(mesh, mesh.getFaceHalfEdges(face, 'outer'), kind === 'ruled');
+        const outer = mesh.getFaceHalfEdges(face, 'outer');
+        const crossing = loopSelfCrossing(mesh, outer, kind === 'ruled');
+        const lobe = crossing || kind !== 'planar' ? null : pinchedLoopLobe(mesh, outer, LOOP_BOX_PAD_REL * scaleFor(outer.map((e) => e.vertex.position)));
+        if (lobe) errors.push(`Face ${faceId}: outer loop runs out past its outline to (${lobe.x.toFixed(3)}, ${lobe.y.toFixed(3)}, ${lobe.z.toFixed(3)}) and back`);
         if (!crossing) continue;
         const { first, second, at } = crossing;
         errors.push(
