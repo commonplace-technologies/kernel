@@ -23,6 +23,7 @@ import { Vector3 } from '../math/linear';
 import { say, sentences } from '../messages/say';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
+import { sweptBesideRoundWall } from './BesideRoundWall';
 import { carvePocketIntoSolid, type PastEvent } from './OffsetCarvePocket';
 import { edgesStandSquare, facesAlike, facesStandSquare } from './OffsetFaceWalls';
 import { frustumCarveKeepsGoneFacesGone, frustumSolid, slideFrustum, type SlideFrustum } from './OffsetPastEvent';
@@ -79,6 +80,22 @@ export function pushTurnedEndPast(mesh: HalfEdgeMesh, face: Face, distance: numb
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
     if (!drill || !swept.less.every((part) => drill.carveCutterExactly(swept.whole, part) === null)) return null;
     return (distance < 0 ? drill.carveCutterExactly(mesh, swept.whole) : drill.fuseSolidExactly(mesh, swept.whole)) === null ? 'done' : null;
+}
+
+/**
+ * The push of a flat face out by `distance`, past the first event of its slide, beside a round wall that runs along
+ * one of its edges ({@link sweptBesideRoundWall}), to the line it narrows to and no farther. `null`, the mesh untouched, where it is no such face, or that is not built exactly.
+ * @internal
+ */
+export function pushBesideRoundWallPast(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): 'done' | 'refused' | null {
+    const swept = sweptBesideRoundWall(mesh, face, distance);
+    if (!swept || !onClosedSolid(mesh, face.id)) return null;
+    if ('meetAt' in swept) {
+        refuseSaid(env, 'too-far', offsetSaid('offset/past-line', { limit: swept.meetAt }, env.formatDistance), [swept.meetAt]);
+        return 'refused';
+    }
+    const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
+    return drill && drill.fuseSolidExactly(mesh, swept.solid) === null ? 'done' : null;
 }
 
 const onClosedSolid = (mesh: HalfEdgeMesh, faceId: string): boolean => findSolidShells(mesh).solids.some((s) => s.has(faceId));

@@ -109,8 +109,11 @@ function cornerMoved(a: PartSide, byA: number, b: PartSide, byB: number, n: Vect
     return under < 0 ? null : nearest([-1, 1].map((s) => chord.p.clone().addScaledVector(chord.d, mid + s * Math.sqrt(under))));
 }
 
-/** The arc about `c` from `from` to `to`, turning `turn` about `n`. */
-function arcJSON(c: Vector3, n: Vector3, from: Vector3, to: Vector3, turn: 1 | -1): EdgeCurveJSON {
+/**
+ * The arc about `c` from `from` to `to`, turning `turn` about `n`.
+ * @internal
+ */
+export function arcJSON(c: Vector3, n: Vector3, from: Vector3, to: Vector3, turn: 1 | -1): EdgeCurveJSON {
     const angle = angleAbout(c, n, from, to), sweepAngle = angle * turn > 0 ? angle : angle + turn * TURN;
     const ref = from.clone().sub(c), radius = ref.length();
     return { type: 'arc', center: c.toArray(), normal: n.toArray(), radius, startAngle: 0, sweepAngle, refAxis: ref.divideScalar(radius).toArray() };
