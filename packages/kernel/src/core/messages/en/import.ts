@@ -188,7 +188,7 @@ export const IMPORT_EN = {
     'unreadable#binary-dxf-truncated': { message: 'The binary DXF file ends inside a value.' },
     'unreadable#no-entities': { message: 'The file has no ENTITIES section, so it is not a DXF drawing.' },
 
-    // Mesh files that contradict themselves (owner ruling 2026-12-27).
+    // Mesh files that contradict themselves.
     'damaged#mesh': { message: 'The file contradicts itself.' },
     'damaged#mesh-folds': {
         message: '.input {$places :integer} .match $places one {{In 1 place, triangles fold back flat onto their neighbors.}} * {{In {$places :integer} places, triangles fold back flat onto their neighbors.}}',

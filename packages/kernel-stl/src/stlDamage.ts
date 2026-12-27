@@ -2,7 +2,7 @@
  * Damage in a mesh file: where it contradicts itself, and its repair.
  *
  * A file is damaged where it states two things that can't both be true
- * (owner ruling 2026-12-25, wording 2026-12-27). Two kinds are found:
+ * (#1329). Two kinds are found:
  *
  * - a crack: a seam whose two sides miss each other by more than the
  *   part's linear tolerance (the build closes anything narrower) and no
