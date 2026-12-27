@@ -588,6 +588,20 @@ function makeFreeformEdge(
     return h1;
 }
 
+/**
+ * Is `face` bent (not `planar`, not on a rail pair) with a corner of its
+ * outline off the plane of `arc` by more than the planarity band? Such a
+ * face has straight sides and no circle on it, so the arc is no chord of it.
+ */
+function arcOffBentFace(mesh: HalfEdgeMesh, face: Face, arc: ArcCurve): boolean {
+    const s = face.surface;
+    if (s.kind === 'planar' || s.kind === 'trimmed-rail' || hasRails(s)) return false;
+    const pts = mesh.getFaceVertices(face, 'outer').map((v) => v.position);
+    if (pts.length < 3) return false;
+    const band = planarityBand(scaleFor([...pts, arc.center]), getPlanarityRel());
+    return pts.some((p) => Math.abs(p.clone().sub(arc.center).dot(arc.normal)) > band);
+}
+
 /** @internal */
 export function makeArcEdge(
     mesh: HalfEdgeMesh,
@@ -637,8 +651,11 @@ export function makeArcEdge(
         const offCurved = (f: Face): boolean => f.surface.kind !== 'planar'
             && (f.surface.kind === 'trimmed-rail' || hasRails(f.surface))
             && (chordEndOffRailSurface(mesh, f, v1, v2) || (isArc(curve) && pointsOffRailSurface(mesh, f, [pointOnArc(curve, 0.5)])));
+        // Nor a bent face of straight sides (a ruled quad or chain) whose
+        // outline is off the arc's plane: no circle lies on it (fuzz hunt
+        // bucket 8c3d4ee269, an arc along two edges of a bent face).
         const leaves = (f: Face): boolean => isArc(curve)
-            && (offCurved(f) || arcLeavesFacePlane(mesh, f, curve) || arcLeavesFlatFace(mesh, f, v1, v2, curve));
+            && (offCurved(f) || arcOffBentFace(mesh, f, curve) || arcLeavesFacePlane(mesh, f, curve) || arcLeavesFlatFace(mesh, f, v1, v2, curve));
         const first = mesh.findCommonFace(v1, v2);
         const commonFace = first && leaves(first)
             ? mesh.facesContainingBoth(v1, v2).find((f) => !leaves(f)) ?? null
