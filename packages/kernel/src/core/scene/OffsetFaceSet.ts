@@ -6,6 +6,7 @@ import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { moveRefusal, wallRefusal } from '../half-edge/OffsetRefusalText';
 import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
 import { offsetWall, planOffsetWall, type OffsetWallPlan } from '../half-edge/OffsetWall';
+import { moveRevolvedInPlace, planRevolvedHollow, type RevolvedHollowPlan } from '../half-edge/RevolvedHollow';
 import { PlaneResolveRejection, offsetFaceSet, planPlaneMove, planeMoveLimitAt, type PlaneMoveLimit, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { type OffsetNoticeEnv, type OffsetSaid, type OffsetStepEnv, ladderMinDistance, refuse, refuseSaid, stateLoss, FACE_SET_CODE, wrapped, run } from './OffsetStepEnv';
 import { joinSolidsThePushMet, pushStartBox } from '../half-edge/PushJoinsSolids';
@@ -29,6 +30,9 @@ export type FaceSetMode = 'wall' | 'move';
 export interface FaceSetPlans {
     wall: OffsetWallPlan | null;
     move: PlaneMovePlan | null;
+    /** A whole solid of revolution the plane solve cannot move (a dome on
+     * its base): moved in place as its offset copy instead. */
+    revolved?: RevolvedHollowPlan;
     unavailable: { wall?: OffsetSaid; move?: OffsetSaid };
 }
 
@@ -50,12 +54,14 @@ export function planFaceSetOffset(
     } catch (err) {
         unavailable.wall = wallRefusal(err, format);
     }
+    let revolved: RevolvedHollowPlan | undefined;
     try {
         move = planPlaneMove(mesh, new Map(faces.map((f) => [f.id, 1])));
     } catch (err) {
-        unavailable.move = moveRefusal(err, format);
+        revolved = revolvedMove(mesh, faces, err);
+        if (!revolved) unavailable.move = moveRefusal(err, format);
     }
-    return { wall, move, unavailable };
+    return { wall, move, unavailable, ...(revolved ? { revolved } : {}) };
 }
 
 /**
@@ -63,10 +69,10 @@ export function planFaceSetOffset(
  * @internal
  */
 export function faceSetRange(
-    plans: Pick<FaceSetPlans, 'wall' | 'move'>,
+    plans: Pick<FaceSetPlans, 'wall' | 'move' | 'revolved'>,
     mode: FaceSetMode,
 ): { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null } {
-    const plan = mode === 'move' ? plans.move : plans.wall;
+    const plan = mode === 'move' ? plans.move ?? plans.revolved : plans.wall;
     return { min: plan?.min ?? null, max: plan?.max ?? null };
 }
 
@@ -88,7 +94,7 @@ export function faceSetOffsetStep(
         range: { min: PlaneMoveLimit | null; max: PlaneMoveLimit | null };
     },
     env: OffsetStepEnv,
-): { committed: boolean } {
+): { committed: boolean; faceIds?: string[] } {
     const { faces, distance } = input;
     const moving = input.mode === 'move';
     if (!(Math.abs(distance) >= ladderMinDistance())) {
@@ -108,11 +114,18 @@ export function faceSetOffsetStep(
     let thickness: { thinnest: number; thickest: number; refit?: boolean } | undefined;
     let endGap: number | undefined;
     let joinLoading = false;
+    let replaced: string[] | undefined;
     const command = new SnapshotCommand(mesh, wrapped(env, () => {
         try {
             if (moving) {
                 const starts = faces.map((f) => [f.id, pushStartBox(mesh, f.id)] as const);
-                offsetFaceSet(mesh, faces, distance);
+                try {
+                    offsetFaceSet(mesh, faces, distance);
+                } catch (err) {
+                    const revolved = revolvedMove(mesh, faces, err);
+                    if (!revolved) throw err;
+                    replaced = moveRevolvedInPlace(mesh, revolved, faces, distance).map((f) => f.id);
+                }
                 joinLoading = joinSolidsTheMoveMet(mesh, starts);
             } else {
                 const ids = faces.map((f) => f.id);
@@ -132,7 +145,17 @@ export function faceSetOffsetStep(
     }
     if (thickness) stateThicknessLoss(env, distance, thickness);
     if (endGap) stateLoss(env, END_REFIT, offsetSaid('offset.end-refit', { gap: endGap }, env.formatDistance));
-    return { committed: true };
+    // A solid of revolution moved as its copy: the copy's faces are the moved ones.
+    return replaced ? { committed: true, faceIds: replaced } : { committed: true };
+}
+
+/**
+ * The plan of a whole solid of revolution the plane solve refused to move
+ * (`curved-neighbor`: a corner that moves nonlinearly), or `undefined`.
+ */
+function revolvedMove(mesh: HalfEdgeMesh, faces: readonly Face[], err: unknown): RevolvedHollowPlan | undefined {
+    if (!(err instanceof PlaneResolveRejection) || err.reason !== 'curved-neighbor') return undefined;
+    return planRevolvedHollow(mesh, faces) ?? undefined;
 }
 
 /**

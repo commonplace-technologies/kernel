@@ -18,6 +18,7 @@ import { activeMesh } from '../../verbs/VerbCore';
 import { drawEllipse } from '../../verbs/circleVerb';
 import { revolveVerb } from '../../verbs/revolveVerb';
 import { offsetWall } from '../OffsetWall';
+import { offsetParams, offsetVerb } from '../../verbs/offsetVerb';
 import { planOffset } from '../OffsetPlan';
 
 beforeAll(async () => {
@@ -110,7 +111,41 @@ describe('regression: a revolved sphere or torus offsets only as a whole, and on
         expect(computeSignedVolume(mesh)).toBeCloseTo(wall, 4);
     }, 60_000);
 
-    it('LIMITATION: the whole solid moved in place (no wall) is refused, even a full turn, mesh untouched', () => {
+    // The whole solid moved in place: its copy at the distance, put in
+    // its place. Volumes checked independently: a ball of radius 2 + d
+    // above the plane z = -d (in closed form), a half of one beyond the
+    // moved end plane y = -d, a torus of tube radius 1 + d (in closed
+    // form), and a half of one beyond its moved end plane (Simpson's rule).
+    const moveAll = async (mesh: HalfEdgeMesh, d: number) => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        activeMesh(ctx).fromJSON(mesh.toJSON());
+        const r = await offsetVerb(ctx, offsetParams.parse({ mode: 'move', faceIds: [...activeMesh(ctx).faces.keys()], distance: d }));
+        expect(r.error).toBeUndefined();
+        const after = activeMesh(ctx);
+        expect(validateMesh(after, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(after).C).toBe(1);
+        return computeSignedVolume(after);
+    };
+    it.each([
+        [360, -0.2, 10.187138], [360, 0.2, 25.333803],
+        [180, -0.2, 4.223287], [180, 0.2, 14.358758],
+    ])('a dome turned %i° moved in place by %f', async (degrees, d, volume) => {
+        const mesh = revolve(
+            [new Vector3(0, 0, 2), new Vector3(2, 0, 0), new Vector3(0, 0, 0)],
+            [normalizeArcBasis({ type: 'arc', center: new Vector3(), normal: new Vector3(0, -1, 0), radius: 2, startAngle: Math.PI / 2, sweepAngle: -Math.PI / 2, refAxis: new Vector3(1, 0, 0) }), null],
+            (degrees * Math.PI) / 180,
+        );
+        expect(await moveAll(mesh, d)).toBeCloseTo(volume, 5);
+    }, 60_000);
+    it.each([[360, -0.2, 37.899281], [180, 0.2, 44.447779]])('a torus turned %i° moved in place by %f', async (degrees, d, volume) => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        expect((await drawEllipse(ctx, { center: [3, 0, 0], axis: [1, 0, 0], secondRadius: 1, normal: [0, 1, 0] })).error).toBeUndefined();
+        const disc = [...activeMesh(ctx).faces.values()][0];
+        expect((await revolveVerb(ctx, { profile: { kind: 'face', faceId: disc.id }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees })).error).toBeUndefined();
+        expect(await moveAll(activeMesh(ctx), d)).toBeCloseTo(volume, 5);
+    }, 60_000);
+
+    it('the plane solve alone still refuses it (the Offset step moves it as its copy), mesh untouched', () => {
         const mesh = dome();
         const before = JSON.stringify(mesh.toJSON());
         expect(reasonOf(() => offsetFaceSet(mesh, [...mesh.faces.values()], -0.2))).toBe('curved-neighbor');
