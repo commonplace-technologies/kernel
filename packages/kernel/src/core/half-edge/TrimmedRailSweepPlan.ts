@@ -48,6 +48,7 @@
  */
 import { faceHasSharedEdge } from './RadialRingCore';
 import { railPairOfFace } from './RailPairOfFace';
+import { railPairAsCircles } from './RailPairCircles';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -360,24 +361,46 @@ export function wallRunsOnPastOutline(mesh: HalfEdgeMesh, face: Face): boolean {
 
 /**
  * Does face `g` lie on the surface of the rail pair `rails` (within `tol`)?
- * Two circles' rail pairs are one surface when they have the same circles
- * (each arc read whole, wherever it starts and ends); any other pair is
- * read at `g`'s outline.
+ * Two surfaces of revolution (circles square to one axis) are one when
+ * each of `g`'s circles, read whole, is a section of this one; any other
+ * pair is read at `g`'s outline.
  */
 function onSurface(mesh: HalfEdgeMesh, g: Face, rails: RailPairValue, tol: number): boolean {
     const other = railPairOfFace(g)?.rails;
     if (!other) return false;
-    const circle = (a: RailCurveValue, b: RailCurveValue): boolean => a.type === 'arc' && b.type === 'arc'
-        && a.center.distanceTo(b.center) <= tol && Math.abs(a.radius - b.radius) <= tol
-        && Math.abs(Math.abs(a.normal.clone().normalize().dot(b.normal.clone().normalize())) - 1) <= SAME_PLANE;
-    if (rails.railA.type === 'arc' && rails.railB.type === 'arc') {
-        return (circle(rails.railA, other.railA) && circle(rails.railB, other.railB))
-            || (circle(rails.railA, other.railB) && circle(rails.railB, other.railA));
+    const mine = revolutionOf(railPairAsCircles(rails, tol) ?? rails, tol);
+    const theirs = revolutionOf(railPairAsCircles(other, tol) ?? other, tol);
+    if (mine && theirs) {
+        if (Math.abs(Math.abs(mine.axis.dot(theirs.axis)) - 1) > SAME_PLANE) return false;
+        // Each of the other's circles is a section of this surface.
+        return theirs.circles.every(({ center, radius }) => {
+            const q = new Vector3().subVectors(center, mine.origin);
+            const z = q.dot(mine.axis);
+            return q.addScaledVector(mine.axis, -z).length() <= tol && Math.abs(mine.radiusAt(z) - radius) <= tol;
+        });
     }
     return edgesOf(mesh, g).flatMap((h) => tessellateHalfEdge(h, deviationOf(h), mesh)).every((p) => {
         const q = projectToRailPair(rails, p);
         return railPairPoint(rails, q.u, q.v).distanceTo(p) <= tol;
     });
+}
+
+/** A rail pair of two circles square to one axis through their centers: its axis, and its radius along it. */
+function revolutionOf(rails: RailPairValue, tol: number): {
+    origin: Vector3; axis: Vector3; radiusAt: (z: number) => number; circles: { center: Vector3; radius: number }[];
+} | null {
+    const a = rails.railA, b = rails.railB;
+    if (a.type !== 'arc' || b.type !== 'arc') return null;
+    const axis = a.normal.clone().normalize();
+    if (Math.abs(Math.abs(axis.dot(b.normal.clone().normalize())) - 1) > SAME_PLANE) return null;
+    const q = new Vector3().subVectors(b.center, a.center);
+    const z1 = q.dot(axis);
+    if (q.addScaledVector(axis, -z1).length() > tol || Math.abs(z1) <= tol) return null;
+    return {
+        origin: a.center.clone(), axis,
+        radiusAt: (z) => a.radius + ((b.radius - a.radius) * z) / z1,
+        circles: [{ center: a.center, radius: a.radius }, { center: b.center, radius: b.radius }],
+    };
 }
 
 /** The angles about `frame`'s axis that `face`'s outline covers: from `from`, counterclockwise through `span`. */
@@ -539,11 +562,12 @@ export function planTrimmedRailSweep(
     // across it is not one neighbor. Guarded until the sweep carries a
     // second use.
     if (faceHasSharedEdge(face)) return { ok: false, reason: 'curved-neighbor' };
-    const rails = face.surface.rails;
+    const scale = railPairScale(face.surface.rails);
+    const tol = TOLERANCES.railSurfaceIncidenceRel * scale;
+    // A cylinder cut aslant at one end is read between two circles.
+    const rails = railPairAsCircles(face.surface.rails, tol) ?? face.surface.rails;
     const a = rails.railA, b = rails.railB;
     if (a.type !== 'arc' || b.type !== 'arc') return { ok: false, reason: 'not-a-surface-of-revolution' };
-    const scale = railPairScale(rails);
-    const tol = TOLERANCES.railSurfaceIncidenceRel * scale;
     // One axis: parallel rail planes, centers on the common normal.
     const axis = a.normal.clone().normalize();
     const between = new Vector3().subVectors(b.center, a.center);
