@@ -48,6 +48,11 @@ export function cutTongues(
     return [cutTongueTips, foldStripsBeside].reduce((n, cut) => n + cut(a, lonelyA, ofA, ofB, tol) + cut(b, lonelyB, ofB, ofA, tol), 0);
 }
 
+/** The corners `seams` end at that carry a tolerance: where all is exact, a tip is a real one, and two solids that graze each other are paired by other steps (fuzz hunt 4293349a53). */
+function tolerantEnds(seams: readonly HalfEdge[]): Vertex[] {
+    return [...new Set(seams.flatMap((h) => (h.twin ? [h.vertex, h.twin.vertex] : [h.vertex])))].filter((v) => vertexBand(v) > 0);
+}
+
 /**
  * How far an edge may stand off `face`: a wall a push builds holds its edges
  * to its own size, not to a tolerance they carry (`checkTrimmedRailFaces`), so
@@ -74,7 +79,7 @@ export function cutTongueTips(
 ): number {
     if (lonely.length === 0) return 0;
     const partnered = new Set<HalfEdge>(paired.flatMap((h) => (h.twin ? [h, h.twin] : [h])));
-    const corners = [...new Set<Vertex>(others.flatMap((h) => (h.twin ? [h.vertex, h.twin.vertex] : [h.vertex])))];
+    const corners = tolerantEnds(others);
     const lone = new Set<HalfEdge>(lonely);
     let n = 0;
     for (const l of lonely) {
@@ -121,7 +126,7 @@ export function foldStripsBeside(
 ): number {
     if (lonely.length === 0) return 0;
     const partnered = new Set<HalfEdge>(paired.flatMap((h) => (h.twin ? [h, h.twin] : [h])));
-    const corners = [...new Set<Vertex>(others.flatMap((h) => (h.twin ? [h.vertex, h.twin.vertex] : [h.vertex])))];
+    const corners = tolerantEnds(others);
     /** The band of a corner both points are at, or -1. */
     const bandAt = (u: Vertex, v: Vertex): number => corners.reduce((b, c) => {
         const band = tol + vertexBand(c);

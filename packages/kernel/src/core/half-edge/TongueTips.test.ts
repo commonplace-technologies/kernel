@@ -7,6 +7,7 @@ import { Vector3 } from '../math/linear';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
+import { setVertexTolerance } from './ToleranceOps';
 import { cutTongueTips, foldStripsBeside } from './TongueTips';
 
 const TOL = 1e-6;
@@ -22,10 +23,12 @@ function tongue(width: number, length: number): { mesh: HalfEdgeMesh; lonely: Ha
 }
 
 /** A partnered seam of the other solid, ending at the one corner it has where the tip starts. */
-function seamToCorner(): HalfEdge {
+function seamToCorner(tolerance = TOL): HalfEdge {
     const mesh = new HalfEdgeMesh();
     addCuboidShell(mesh, { min: new Vector3(0, 0.8, 1), max: new Vector3(1, 1.8, 2) });
-    return [...mesh.halfEdges.values()].find((h) => h.vertex.position.distanceTo(new Vector3(0, 0.8, 1)) === 0)!;
+    const seam = [...mesh.halfEdges.values()].find((h) => h.vertex.position.distanceTo(new Vector3(0, 0.8, 1)) === 0)!;
+    setVertexTolerance(seam.vertex, tolerance);
+    return seam;
 }
 
 describe('cutTongueTips', () => {
@@ -42,6 +45,14 @@ describe('cutTongueTips', () => {
     it.each([['a tip wider than the band', 10 * TOL, 100 * TOL], ['one no longer than it is wide', TOL, TOL / 2]])('leaves %s', (_, width, length) => {
         const { mesh, lonely, paired } = tongue(width, length);
         expect(cutTongueTips(mesh, [lonely], [paired], [seamToCorner()], TOL)).toBe(0);
+        expect(mesh.faces.size).toBe(7);
+    });
+});
+
+describe('cutTongueTips at an exact corner', () => {
+    it('leaves the tip', () => {
+        const { mesh, lonely, paired } = tongue(TOL, 3 * TOL);
+        expect(cutTongueTips(mesh, [lonely], [paired], [seamToCorner(0)], TOL)).toBe(0);
         expect(mesh.faces.size).toBe(7);
     });
 });
@@ -70,6 +81,7 @@ describe('foldStripsBeside', () => {
         };
         const paired = side(0.5 - width / 2, [0.3, 0.5, 0.7]), lonely = side(0.5 + width / 2, [0.3, 0.7]);
         const seam = [...other.halfEdges.values()].find((h) => [h.vertex, h.twin!.vertex].every((v) => v.position.y === 0.5 && v.position.z === 1))!;
+        for (const v of [seam.vertex, seam.twin!.vertex]) setVertexTolerance(v, TOL);
         return { mesh, paired, lonely, seam };
     };
 
@@ -92,7 +104,7 @@ describe('foldStripsBeside', () => {
         const wide = 1e-2, folded = strip(wide), kept = strip(wide);
         expect(foldStripsBeside(folded.mesh, folded.lonely, folded.paired, [folded.seam], wide)).toBe(1);
         const beyond = [kept.lonely[0], kept.lonely[0].twin!].map((h) => h.face!).find((f) => !kept.mesh.getFaceHalfEdges(f).includes(kept.paired[0]) && !kept.mesh.getFaceHalfEdges(f).includes(kept.paired[0].twin!))!;
-        beyond.surface = { kind: 'trimmed-rail', rails: {
+        beyond.surface = { kind: 'trimmed-rail', sourceKind: 'ruled', rails: {
             railA: { type: 'segment', a: new Vector3(0, 0.505, 1), b: new Vector3(1, 0.505, 1) }, railB: { type: 'segment', a: new Vector3(0, 1, 1), b: new Vector3(1, 1, 1) },
         } };
         expect(foldStripsBeside(kept.mesh, kept.lonely, kept.paired, [kept.seam], wide)).toBe(0);
