@@ -700,7 +700,8 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     // face put on the loop directly (ADR-080 W19a): the loop is known, and
     // a face detection at a corner where other wires meet (a polyline the
     // loop crosses, in another plane) could trace another cycle.
-    const shared = loop.filter(isShared);
+    // (An arc with faces on both sides too: drawn again, the new face is one more use of it.)
+    const shared = loop.filter((h) => isShared(h) || (h.curve.type === 'arc' && !!h.face && !!h.twin!.face && h.face !== h.twin!.face));
     // (A part of a divided opening may run along the open side of a face that is no joined sheet: read as the last look reads it.)
     const readOneFaced = opts.oneFaced === true || loop.some((h) => isOneFaced(h) && !isFreeSide(h));
     const oneFaced = readOneFaced ? loop.filter(isOneFaced) : [];
