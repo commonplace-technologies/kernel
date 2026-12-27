@@ -4,16 +4,21 @@
  * the crown of the round wall below faces the way it does (`sliceBeneath`).
  * Every shape is a profile in x and z drawn out 6 in y.
  */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { readStep } from '../../../../kernel-step/src/stepApi';
 import { loadKernel, offset } from '../../kernel/index';
 import { addCuboidShell, addCurvedPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { computeMassProperties } from '../half-edge/MassProperties';
+import { meshOf } from '../half-edge/ModelTable';
 import { validateMesh } from '../half-edge/MeshValidator';
 import { draw, meshVerbContext } from '../kernelApi';
 import { Vector3 } from '../math/linear';
 import { subtract } from '../verbs/combineVerb';
+import { runsIntoRounding, sliceBeneath } from './SliceBeneath';
 
 beforeAll(async () => { await loadKernel(); }, 60_000);
 
@@ -90,5 +95,15 @@ describe('past a chamfer and a riser', () => {
 
     it('past the foot of the riser: refused, the crown of the round wall is not cut off', async () => {
         expect(await taken(crowned(), 1.7)).toBe('too-far');
+    });
+
+    it('beside a ball corner: not cut to find out (OCCT box-filleted)', async () => {
+        const read = await readStep(new Uint8Array(readFileSync(join(process.cwd(), 'test-models/import/step/occt/box-filleted.step'))));
+        const mesh = meshOf(read.bodies[0].model), carve = vi.spyOn(HalfEdgeMesh.prototype, 'clone');
+        const top = [...mesh.faces.values()].find((f) => runsIntoRounding(mesh, f))!;
+        expect(sliceBeneath(mesh, top, -1)).toBe(false);
+        // The cut is tried on a copy of the part.
+        expect(carve).not.toHaveBeenCalled();
+        carve.mockRestore();
     });
 });

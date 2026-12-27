@@ -68,6 +68,25 @@ function liesUnder(mesh: HalfEdgeMesh, face: Face, pushed: Face, height: (p: Vec
     return shadow.every((p) => pointInFaceTrimmedTriState(mesh, p.addScaledVector(middle.clone().sub(p).normalize(), 2 * near), pushed) === 'inside');
 }
 
+/**
+ * Whether a face at a corner of the `pushed` one shows, before anything is
+ * cut, that the piece above `depth` (negative) is not the push of the face:
+ * curved, neither cylinder nor cone (the ball corner between three rounded
+ * edges), and reaching out from under the pushed face above that depth. The
+ * piece would hold that part of it and {@link sliceBeneath} give it up.
+ */
+function cornerStandsOut(mesh: HalfEdgeMesh, pushed: Face, height: (p: Vector3) => number, depth: number, n: Vector3, near: number): boolean {
+    const corners = new Set(mesh.getFaceVertices(pushed, 'all'));
+    return [...mesh.faces.values()].some((face) => {
+        if (face === pushed || flatFaceNormal(mesh, face) || railCircles(face) || !mesh.getFaceVertices(face, 'all').some((v) => corners.has(v))) return false;
+        const shadow = pointsOf(mesh, face).filter((p) => height(p) > depth + near).map((p) => p.clone().addScaledVector(n, -height(p)));
+        // A point is out only where it is out by more than the hair `liesUnder` allows, whichever way that is taken.
+        const middle = shadow.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(Math.max(shadow.length, 1));
+        return shadow.some((p) => pointInFaceTrimmedTriState(mesh, p, pushed) === 'outside'
+            && pointInFaceTrimmedTriState(mesh, p.clone().addScaledVector(middle.clone().sub(p).normalize(), 4 * near), pushed) === 'outside');
+    });
+}
+
 /** The angle from `a` round to `b`, both square to the unit `about`, counterclockwise: 0 to a full turn. */
 function turnFrom(a: Vector3, b: Vector3, about: Vector3): number {
     const angle = libm.atan2(new Vector3().crossVectors(a, b).dot(about), a.dot(b));
@@ -137,6 +156,7 @@ export function sliceBeneath(mesh: HalfEdgeMesh, face: Face, distance: number): 
     let size = 0;
     for (const v of mesh.vertices.values()) size = Math.max(size, v.position.distanceTo(at));
     const near = APPROXIMATION_REL * size;
+    if (cornerStandsOut(mesh, face, height, distance, n, near)) return false;
     const u = new Vector3(Math.abs(n.x) < Math.SQRT1_2 ? 1 : 0, Math.abs(n.x) < Math.SQRT1_2 ? 0 : 1, 0).cross(n).normalize().multiplyScalar(4 * size);
     const v = new Vector3().crossVectors(n, u);
     const middle = at.clone().addScaledVector(n, distance), beneath = new HalfEdgeMesh();
