@@ -113,7 +113,7 @@ import { CURVE_SURFACE_TANGENT_SIN, boxDiag, projectFromCoarseSeed, projectToSur
 import { faceModel, splitStretch, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2 } from './FaceTrimRegion';
-import { pointLike, segDistance, segDistance2 } from './CurveExtent';
+import { pointLike, segDistance2 } from './CurveExtent';
 import { intersectPlaneFaceModel } from './PlaneFaceIntersection';
 import { circleCornerEnds } from './SphereTorusSection';
 import { coaxialParallels, offSection, offSurfaceTracks, oneSphereOrTorus, revolutionCoords } from './CoaxialRevolution';
@@ -124,7 +124,7 @@ import { keepsClearOf } from './OverlapCurveReach';
 import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
 import { offSharedEdge } from './SharedEdgeRun';
-import { FINE_CROSSING_SIN, SHORT_BRANCH_NODES, boxCenter, coincidentAt, finerSeedSize, seedLeaves } from './MarchSeeds';
+import { FINE_CROSSING_SIN, SHORT_BRANCH_NODES, boxCenter, coincidentAt, distanceToBranches, finerSeedSize, readsAlong, seedLeaves } from './MarchSeeds';
 import { absorbAlong, keptBoundaryNear, wholeAlong } from './BoundaryAlong';
 import { prepareRuledPair, traceRuledIntersection, type RuledIntersectionBranch, type RuledPair } from './RuledRuledIntersection';
 import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
@@ -957,7 +957,8 @@ interface Branch { nodes: Node4[]; closed: boolean; ends: [EndKind, EndKind] | n
  * points between nodes, solved from the chord, can lie on another curve
  * beside it (ABC-0007 00072680: a cutter wall 0.13 wide on a bore's rim, the
  * rim crossed in one step, read back in the middle as the curve that leaves
- * it): walked again in steps of that fraction of its reach.
+ * it): walked again in steps of that fraction of its reach, and that walk
+ * taken where the two read apart ({@link readsAlong}).
  */
 function traceBranch(cx: MarchCtx, seed: Node4, hMax?: number): Branch {
     const fwd = walk(cx, seed, 1, hMax);
@@ -966,19 +967,17 @@ function traceBranch(cx: MarchCtx, seed: Node4, hMax?: number): Branch {
     const nodes = [...bwd.nodes.slice(1).reverse(), ...fwd.nodes];
     if (hMax === undefined && nodes.length > 1 && nodes.length < SHORT_BRANCH_NODES) {
         const step = nodes[0].P.distanceTo(nodes[nodes.length - 1].P) / SHORT_BRANCH_NODES;
-        if (step > 64 * cx.tol) return traceBranch(cx, seed, step);
+        const finer = step > 64 * cx.tol ? traceBranch(cx, seed, step) : null;
+        if (finer && !readsAlong((a, c, lam, P0) => betweenNodes(cx, a, c, lam, P0)?.P ?? null, nodes, finer.nodes, 64 * cx.tol)) return finer;
     }
     return { nodes, closed: false, ends: [bwd.end, fwd.end] };
 }
 
-function distanceToBranches(p: Vector3, branches: readonly Branch[]): number {
-    let d = Infinity;
-    for (const b of branches) {
-        const n = b.nodes;
-        if (n.length === 1) d = Math.min(d, p.distanceTo(n[0].P));
-        for (let i = 0; i + 1 < n.length; i++) d = Math.min(d, segDistance(p, n[i].P, n[i + 1].P));
-    }
-    return d;
+/** The point of the two surfaces near `lam` of the way from node `a` to `c`, in the plane across that chord through `P0` (its own point there); `null` where none is found. */
+function betweenNodes(cx: MarchCtx, a: Node4, c: Node4, lam: number, P0?: Vector3): Node4 | null {
+    const xi = { u: a.u + lam * (c.u - a.u), v: a.v + lam * (c.v - a.v), s: a.s + lam * (c.s - a.s), t: a.t + lam * (c.t - a.t) };
+    const r = newton(cx, xi, { T: c.P.clone().sub(a.P).normalize(), P0: P0 ?? a.P.clone().lerp(c.P, lam) });
+    return r && r.res <= cx.tol ? node(r.x, r.P) : null;
 }
 
 /** The marched branch as a source: `s` by chord length, Newton back onto both surfaces between nodes. */
@@ -996,10 +995,7 @@ function marchedSource(cx: MarchCtx, b: Branch, certified: boolean): Source {
         if (lam <= 0 || !(seg > cx.tol)) return lam < 0.5 ? n[i - 1] : n[i]; // a span within tol: its chord's direction is rounding (ABC 00068453)
         if (lam >= 1) return n[i];
         const a = n[i - 1], c = n[i];
-        const xi = { u: a.u + lam * (c.u - a.u), v: a.v + lam * (c.v - a.v), s: a.s + lam * (c.s - a.s), t: a.t + lam * (c.t - a.t) };
-        const T = c.P.clone().sub(a.P).normalize();
-        const r = newton(cx, xi, { T, P0: a.P.clone().lerp(c.P, lam) });
-        return r && r.res <= cx.tol ? node(r.x, r.P) : (lam < 0.5 ? a : c);
+        return betweenNodes(cx, a, c, lam) ?? (lam < 0.5 ? a : c);
     });
     const nodes = n.map((p): [number, number, number, number] => [p.u, p.v, p.s, p.t]);
     return {

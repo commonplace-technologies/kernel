@@ -6,6 +6,7 @@
  * @internal
  */
 import { Vector3 } from './linear';
+import { segDistance } from './CurveExtent';
 import { projectToSurface } from './SurfaceProjection';
 import { PARAM_RESOLUTION } from './tolerances/basis';
 import { boxDiag, type Box3, type SurfaceEval, type SurfNode } from './CurveSurfaceSolve';
@@ -171,4 +172,39 @@ export function coincidentAt(cx: MarchPair, x: { u: number; v: number; s: number
     if (fromA === -1) return false;
     if (fromA >= 2) return true;
     return probe(cx.SB, cx.SA, cx.B.wrapU, [x.s, x.t], [x.u, x.v]) >= 2;
+}
+
+/** The distance from `p` to the nearest of `branches`, each read as the polyline of its nodes.
+ * @internal
+ */
+export function distanceToBranches(p: Vector3, branches: readonly { readonly nodes: readonly { readonly P: Vector3 }[] }[]): number {
+    let d = Infinity;
+    for (const { nodes: n } of branches) {
+        if (n.length === 1) d = Math.min(d, p.distanceTo(n[0].P));
+        for (let i = 0; i + 1 < n.length; i++) d = Math.min(d, segDistance(p, n[i].P, n[i + 1].P));
+    }
+    return d;
+}
+
+/**
+ * Is the middle of each span of the branch `coarse`, solved from its chord,
+ * a point of the branch `fine` walked in short steps, to `near`? `between`
+ * gives the curve's point some of the way from one node to the next, in the
+ * plane across that chord (through a point, when given).
+ * @internal
+ */
+export function readsAlong<N extends { readonly P: Vector3 }>(
+    between: (a: N, c: N, lam: number, through?: Vector3) => Vector3 | null, coarse: readonly N[], fine: readonly N[], near: number,
+): boolean {
+    if (fine.length < 2) return false;
+    for (let i = 0; i + 1 < coarse.length; i++) {
+        const m = between(coarse[i], coarse[i + 1], 0.5);
+        if (!m) return false;
+        let k = 0;
+        for (let j = 1; j + 1 < fine.length; j++) if (segDistance(m, fine[j].P, fine[j + 1].P) < segDistance(m, fine[k].P, fine[k + 1].P)) k = j;
+        const a = fine[k], d = fine[k + 1].P.clone().sub(a.P);
+        const on = between(a, fine[k + 1], Math.min(1, Math.max(0, m.clone().sub(a.P).dot(d) / d.lengthSq())), m);
+        if (!on || !(on.distanceTo(m) <= near)) return false;
+    }
+    return true;
 }
