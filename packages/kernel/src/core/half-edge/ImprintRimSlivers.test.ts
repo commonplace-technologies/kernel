@@ -51,6 +51,12 @@ describe('dropRimSlivers', () => {
         expect(left()).toBe(2);
     });
 
+    it("keeps a cut's way to the edge, laid from its loose end", () => {
+        const { a, b, onA, onB, left } = setUp(50 * TUBE, TUBE);
+        expect(dropRimSlivers(a, b, onA, onB, TOL, new Set([...onA.values()].flat()))).toBe(0);
+        expect(left()).toBe(2);
+    });
+
     it('keeps every crossing at an exact edge', () => {
         const { a, b, onA, onB } = setUp(50 * TUBE, undefined);
         expect(dropRimSlivers(a, b, onA, onB, TOL)).toBe(0);

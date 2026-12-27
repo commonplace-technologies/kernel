@@ -118,6 +118,19 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
     // ADR-126 D7: a tolerance scales with the placement.
     scaleTolerances(clone, matrix);
 
+    // ADR-108 K4 — a grid surface (a grid-kind face's own, a
+    // `trimmed-patch` face's, a `patch-intersection` edge's) maps by its
+    // control points; the weights and knots are unchanged. The edges on one
+    // surface can hold one array of points (`GridSurfaceTwins.ts`), and their
+    // copies here do too: each array moves once.
+    const movedPoints = new Set<unknown>();
+    const moveGridSurface = (g: object): void => {
+        const points = gridControlPoints(g, true);
+        if (movedPoints.has(points)) return;
+        movedPoints.add(points);
+        for (const cp of points) cp.applyMatrix4(matrix);
+    };
+
     // A rail carried by value (a `trimmed-rail` face's, a
     // `surface-intersection` edge's) takes the same map as an edge curve.
     const moveRailValue = (value: RailCurveValue): void => {
@@ -149,23 +162,13 @@ export function cloneHalfEdgeWithMatrix(mesh: HalfEdgeMesh, matrix: Matrix4): Ha
             // A shift's wall swept from a `patch-intersection` edge: its
             // surfaces and its chart's points.
             for (const sf of rail.surfaces) {
-                if ('grid' in sf) for (const cp of gridControlPoints(sf.grid, true)) cp.applyMatrix4(matrix);
+                if ('grid' in sf) moveGridSurface(sf.grid);
                 else { moveRailValue(sf.rails.railA); moveRailValue(sf.rails.railB); }
             }
             for (const p of rail.points) p.applyMatrix4(matrix);
         } else {
             for (const cp of rail.controls) cp.applyMatrix4(matrix);
         }
-    };
-
-    // ADR-108 K4 — a grid surface (a grid-kind face's own, a
-    // `trimmed-patch` face's, a `patch-intersection` edge's) maps by its
-    // control points; the weights and knots are unchanged.
-    const movedGrids = new Set<unknown>();
-    const moveGridSurface = (g: object): void => {
-        if (movedGrids.has(g)) return;
-        movedGrids.add(g);
-        for (const cp of gridControlPoints(g, true)) cp.applyMatrix4(matrix);
     };
 
     // Edge curves — arcs need the rotation/scale split; Bézier control

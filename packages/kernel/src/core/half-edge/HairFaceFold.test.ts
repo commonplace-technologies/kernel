@@ -1,0 +1,92 @@
+/**
+ * Hair faces: a face no wider than the tolerance is folded away, on one
+ * operand (a wall raised on an edge that short, a second copy of a cut) or
+ * on both (a cut beside a tolerant edge).
+ */
+import { describe, expect, it } from 'vitest';
+import { Vector3 } from '../math/linear';
+import { HalfEdgeMesh, type HalfEdge } from './HalfEdgeMesh';
+import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
+import type { EdgeCurve } from './EdgeCurve';
+import { validateMesh } from './MeshValidator';
+import { dropPairedCopies, foldHairWalls } from './SeamStubContract';
+import { foldTwinHairs } from './TwinHairFaces';
+
+const TOL = 1e-6;
+const valid = (m: HalfEdgeMesh) => validateMesh(m, undefined, { expectClosed: true });
+
+/** A unit cube whose top is cut by a curve bowing `bow` in from its front edge: the edge, and the cut beside it. */
+function cutBesideEdge(bow: number): { mesh: HalfEdgeMesh; edge: HalfEdge; cut: HalfEdge } {
+    const mesh = new HalfEdgeMesh();
+    addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+    const top = [...mesh.faces.values()].find((f) => mesh.getFaceVertices(f).every((v) => v.position.z === 1))!;
+    const edge = mesh.getFaceHalfEdges(top).find((h) => h.vertex.position.y === 0 && h.twin!.vertex.position.y === 0)!;
+    const from = edge.twin!.vertex, to = edge.vertex;
+    const control = (t: number) => from.position.clone().lerp(to.position, t).add(new Vector3(0, (4 / 3) * bow, 0));
+    const curve: EdgeCurve = { type: 'bezier-cubic', controls: [from.position.clone(), control(1 / 3), control(2 / 3), to.position.clone()] };
+    mesh.splitFace(top, from, to, curve);
+    const cut = [...mesh.halfEdges.values()].find((h) => h.curve.type === 'bezier-cubic' && h.twin)!;
+    return { mesh, edge, cut };
+}
+
+describe('foldHairWalls', () => {
+    const prism = (short: number) => {
+        const mesh = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, [[0, 0], [2, 0], [2, 1], [1, 2], [1 - short, 2], [0, 1]].map(([x, y]) => new Vector3(x, y, 0)), 1);
+        return mesh;
+    };
+
+    it('takes out the wall raised on an edge shorter than the tolerance', () => {
+        const mesh = prism(0.1 * TOL);
+        expect(foldHairWalls(mesh, TOL)).toBe(1);
+        expect([mesh.faces.size, mesh.vertices.size, mesh.halfEdges.size]).toEqual([7, 10, 30]);
+        expect(valid(mesh)).toEqual([]);
+    });
+
+    it('leaves a wall wider than the tolerance', () => {
+        const mesh = prism(3 * TOL);
+        expect(foldHairWalls(mesh, TOL)).toBe(0);
+        expect(mesh.faces.size).toBe(8);
+    });
+});
+
+describe('foldHairWalls, on a solid no thicker than the tolerance', () => {
+    it('leaves it: every wall is a hair, and none is one between two others', () => {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, TOL / 2) });
+        expect(foldHairWalls(mesh, TOL)).toBe(0);
+        expect(mesh.faces.size).toBe(6);
+    });
+});
+
+describe('dropPairedCopies', () => {
+    it('folds away the face between a paired cut and its copy', () => {
+        const { mesh, edge, cut } = cutBesideEdge(0.5 * TOL), other = cutBesideEdge(0.5 * TOL);
+        expect(mesh.faces.size).toBe(7);
+        expect(dropPairedCopies(mesh, [cut], other.mesh, [other.edge], TOL)).toBe(1);
+        expect(mesh.faces.size).toBe(6);
+        expect(mesh.halfEdges.get(edge.id)).toBe(edge);
+        expect(valid(mesh)).toEqual([]);
+    });
+});
+
+describe('foldTwinHairs', () => {
+    const both = (tol: number | undefined) => {
+        // Wider than the tolerance: both faces lie in one plane all the way across.
+        const a = cutBesideEdge(5 * TOL), b = cutBesideEdge(5 * TOL);
+        a.edge.tol = a.edge.twin!.tol = tol;
+        return { a, b, n: foldTwinHairs(a.mesh, b.mesh, [{ a: a.edge, b: b.edge }, { a: a.cut, b: b.cut }], 0.1 * TOL) };
+    };
+
+    it('folds the face both have between a tolerant edge and the cut beside it, and keeps the seam', () => {
+        const { a, b, n } = both(TOL);
+        expect(n).toBe(1);
+        for (const m of [a.mesh, b.mesh]) { expect([m.faces.size, m.halfEdges.size]).toEqual([6, 24]); expect(valid(m)).toEqual([]); }
+    });
+
+    it('leaves the face beside an exact edge: it is a real one', () => {
+        const { a, n } = both(undefined);
+        expect(n).toBe(0);
+        expect(a.mesh.faces.size).toBe(7);
+    });
+});

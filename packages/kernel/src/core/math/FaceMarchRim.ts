@@ -1,0 +1,57 @@
+/**
+ * Where a marched branch meets a rim of one surface that lies on the other
+ * (`FaceFaceIntersection.ts`, `solveThrough`).
+ * @internal
+ */
+import { projectToSurface } from './CurveSurfaceSolve';
+import { betweenNodes, bounds, coord, evAt, node, withCoord, type MarchPair, type Node4 } from './FaceMarch';
+
+/** Samples along a rim searched for the point where the two surfaces are tangent, and halvings that refine it. */
+const RIM_SAMPLES = 64, RIM_HALVINGS = 60;
+/** How much nearer or farther than on its chord, as a part of it, a point of the branch may be from the rim before the turn. */
+const TURN_REL = 1 / 128;
+
+/**
+ * Where a branch ends whose last node is `y` and the one before it `x`,
+ * `y` on a domain bound lying on the other surface to `band` (a push's wall
+ * raised on an edge of the face it cuts). The branch runs up to that rim,
+ * turns a hair short of it and follows it, so the walk's own end is
+ * anywhere along the rim. It meets the rim where the surfaces are tangent,
+ * the cross product of their normals changing sense along it: `to`, found
+ * by bisection. `from` is the last point of the branch before its turn; the
+ * straight link between the two lies on both surfaces to `band`.
+ * `'free'` where the bound is no such rim; `null` where no tangent point
+ * is found on it near `x`, or the link leaves a surface.
+ * @internal
+ */
+export function endOnRim(cx: MarchPair, x: Node4, y: Node4, band: number): { from: Node4; to: Node4 } | 'free' | null {
+    const i = [0, 1, 2, 3].find((k) => bounds(cx, k)?.includes(coord(y, k)));
+    if (i === undefined) return 'free';
+    const free = i ^ 1, onA = i < 2, cy = coord(y, free), reach = coord(x, free) - cy, lim = bounds(cx, free);
+    const read = (c: number): { n: Node4; res: number; turn: number } => {
+        const at = withCoord(y, free, c);
+        const P = onA ? cx.SA.point(cx.A.wrapU(at.u), at.v) : cx.SB.point(cx.B.wrapU(at.s), at.t);
+        const q = projectToSurface(onA ? cx.SB : cx.SA, P, onA ? { u: x.s, v: x.t } : { u: x.u, v: x.v });
+        const n = node(onA ? { ...at, s: q.u, t: q.v } : { ...at, u: q.u, v: q.v }, P), e = evAt(cx, n);
+        const along = onA ? (free === 0 ? e.su : e.sv) : (free === 2 ? e.ss : e.st);
+        return { n, res: q.dist, turn: e.su.clone().cross(e.sv).cross(e.ss.clone().cross(e.st)).dot(along) };
+    };
+    if (reach === 0 || read(cy + reach / 2).res > band) return 'free';
+    // From one reach short of `y` to one past `x`: the change of sense nearest `x`.
+    const c = (k: number) => { const w = cy + reach * (3 * k / RIM_SAMPLES - 1); return lim ? Math.min(lim[1], Math.max(lim[0], w)) : w; };
+    const turns = Array.from({ length: RIM_SAMPLES + 1 }, (_, k) => read(c(k)).turn), off = (k: number) => Math.abs(c(k) - coord(x, free));
+    let best: number | null = null;
+    for (let k = 0; k < RIM_SAMPLES; k++) if (turns[k] * turns[k + 1] < 0 && (best === null || off(k) < off(best))) best = k;
+    if (best === null) return null;
+    let lo = c(best), hi = c(best + 1);
+    for (let h = 0; h < RIM_HALVINGS; h++) { const m = (lo + hi) / 2; if (read(m).turn * turns[best] > 0) lo = m; else hi = m; }
+    const to = read((lo + hi) / 2), chord = x.P.distanceTo(to.n.P);
+    let from: Node4 = x;
+    for (let part = 1 / 2; part * chord > band; part /= 2) {
+        const n = betweenNodes(cx, x, to.n, 1 - part);
+        if (!n || Math.abs(n.P.distanceTo(to.n.P) - part * chord) > TURN_REL * part * chord) break;
+        from = n;
+    }
+    const mid = from.P.clone().lerp(to.n.P, 0.5);
+    return [to.res, projectToSurface(cx.SA, mid, from).dist, projectToSurface(cx.SB, mid, { u: from.s, v: from.t }).dist].every((d) => d <= band) ? { from, to: to.n } : null;
+}
