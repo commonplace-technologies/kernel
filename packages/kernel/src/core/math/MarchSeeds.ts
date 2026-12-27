@@ -6,6 +6,8 @@
  * @internal
  */
 import { Vector3 } from './linear';
+import { projectToSurface } from './SurfaceProjection';
+import { PARAM_RESOLUTION } from './tolerances/basis';
 import { boxDiag, type Box3, type SurfaceEval, type SurfNode } from './CurveSurfaceSolve';
 
 /** Box-pair tests and leaves per seeding level. */
@@ -19,6 +21,13 @@ const LEAF_BUDGET = 20000;
  * @internal
  */
 export const FINE_MEETING_FRACTION = 1 / 8;
+
+/**
+ * A branch traced in fewer nodes than this is walked again in steps of this
+ * fraction of the distance between its ends (`traceBranch`).
+ * @internal
+ */
+export const SHORT_BRANCH_NODES = 8;
 
 /** {@link finerSeedSize} over a narrow surface's width: the march's first leaf is an eighth of the size, a quarter of the width. */
 const NARROW_LEAVES = 2;
@@ -107,7 +116,9 @@ function acrossLength(S: SurfaceEval): number {
  * The size a second, finer seeding of the march is sized to, or null where
  * the first's levels are fine enough already: the box where the surfaces
  * meet, where it is much smaller than the pair's `scale`
- * ({@link FINE_MEETING_FRACTION}); else, where one surface is narrow for
+ * ({@link FINE_MEETING_FRACTION}; ABC 00079111: a push cutter's rounded
+ * floor dips below a 15 cm rod in loops 2 mm long, one found; ABC 00062180:
+ * a wall band 1.5e-5 wide on a cutter wall); else, where one surface is narrow for
  * that scale and the first seeding `found` a curve, a size whose first leaf
  * is a quarter as wide as it: no leaf within half its own size of a curve found
  * is solved from, so a second curve along a narrow surface was passed over
@@ -129,4 +140,35 @@ export function finerSeedSize(SA: SurfaceEval, SB: SurfaceEval, tol: number, sca
  */
 export function boxCenter(b: Box3): Vector3 {
     return new Vector3((b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, (b.lo[2] + b.hi[2]) / 2);
+}
+
+/** The two surfaces of a march, each one's `u` brought into its domain by `wrapU`. */
+interface MarchPair { SA: SurfaceEval; SB: SurfaceEval; A: { wrapU(u: number): number }; B: { wrapU(u: number): number }; tol: number }
+
+/**
+ * Does a neighborhood of `x` lie on both surfaces? Points a 64th of A's domain away, projected onto B; one
+ * falling off B's domain says nothing (a wall narrower than that step on a patch it lies on: ABC 00069438).
+ * With fewer than two said, the same from B onto A.
+ * @internal
+ */
+export function coincidentAt(cx: MarchPair, x: { u: number; v: number; s: number; t: number }): boolean {
+    const probe = (S: SurfaceEval, T: SurfaceEval, wrapS: (u: number) => number, at: [number, number], seed: [number, number]): number => {
+        const du = (S.u1 - S.u0) / 64, dv = (S.v1 - S.v0) / 64;
+        const eu = PARAM_RESOLUTION * (T.u1 - T.u0), ev = PARAM_RESOLUTION * (T.v1 - T.v0);
+        const inT = (u: number, v: number) => (T.closedU || (u > T.u0 + eu && u < T.u1 - eu)) && v > T.v0 + ev && v < T.v1 - ev;
+        let checked = 0;
+        for (const [a, b] of [[du, 0], [-du, 0], [0, dv], [0, -dv]]) {
+            const u = at[0] + a, v = at[1] + b;
+            if ((!S.closedU && (u < S.u0 || u > S.u1)) || v < S.v0 || v > S.v1) continue;
+            const q = projectToSurface(T, S.point(wrapS(u), v), { u: seed[0], v: seed[1] });
+            if (!inT(q.u, q.v)) continue;
+            if (q.dist > cx.tol) return -1;
+            checked++;
+        }
+        return checked;
+    };
+    const fromA = probe(cx.SA, cx.SB, cx.A.wrapU, [x.u, x.v], [x.s, x.t]);
+    if (fromA === -1) return false;
+    if (fromA >= 2) return true;
+    return probe(cx.SB, cx.SA, cx.B.wrapU, [x.s, x.t], [x.u, x.v]) >= 2;
 }

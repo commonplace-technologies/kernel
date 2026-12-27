@@ -17,13 +17,13 @@ function cubicOfQuadratic(f: (t: number) => number, t0: number, t1: number): num
     return [q0, (q0 + 2 * q1) / 3, (2 * q1 + q2) / 3, q2];
 }
 
-/** A non-rational bicubic patch `z = f(x) + g(y)` over `[x0, x1] × [y0, y1]`, `f` and `g` quadratics (exact in Bézier form). */
-function patch(x0: number, x1: number, y0: number, y1: number, f: (x: number) => number, g: (y: number) => number): Face {
+/** A non-rational bicubic patch `z = f(x) + g(y) + twist·x·y` over `[x0, x1] × [y0, y1]`, `f` and `g` quadratics (exact in Bézier form). */
+function patch(x0: number, x1: number, y0: number, y1: number, f: (x: number) => number, g: (y: number) => number, twist = 0): Face {
     const F = cubicOfQuadratic(f, x0, x1), G = cubicOfQuadratic(g, y0, y1);
     const controls: Vector3[] = [], weights: number[] = [];
     for (let i = 0; i < 4; i++) {
         for (let j = 0; j < 4; j++) {
-            controls.push(new Vector3(x0 + ((x1 - x0) * i) / 3, y0 + ((y1 - y0) * j) / 3, F[i] + G[j]));
+            controls.push(new Vector3(x0 + ((x1 - x0) * i) / 3, y0 + ((y1 - y0) * j) / 3, F[i] + G[j] + twist * (x0 + ((x1 - x0) * i) / 3) * (y0 + ((y1 - y0) * j) / 3)));
             weights.push(1);
         }
     }
@@ -76,6 +76,27 @@ describe('the march where two surfaces meet over a small box', () => {
                     expect(Math.abs(p.z + 0.125 * p.x * p.x)).toBeLessThan(1e-9);
                     expect(Math.abs(p.z - ((p.x - shift) ** 2 / r - 0.6 * r))).toBeLessThan(1e-9);
                 }
+            }
+        }
+    });
+
+    it('follows a short curve along, not on to the one it leaves', () => {
+        // A narrow wall standing on a line of a round one: they meet along that line (y = 0) and along
+        // y = slope · x, which leaves it at the wall's corner or near it (ABC-0007 00072680). The line, traced in one step from
+        // side to side of the wall, was read back in the middle as the other curve.
+        const curl = (x: number) => -0.02 * x * x;
+        const round = patch(-10, 10, -10, 10, curl, () => 0);
+        for (const [k, w, slope, length, off] of [[0.1, 0.13, 0.1, 3, 0.2], [0.3, 0.03, 0.1, 1, 0], [0.9, 0.13, 0.1, 3, 0], [0.1, 0.3, 0.2, 1, 0.2]]) {
+            const wall = patch(-off * w, (1 - off) * w, 0, length, curl, (y) => -k * y * y, k * slope);
+            for (const [f, g] of [[round, wall], [wall, round]] as const) {
+                const res = faceFaceCurvesNow(f, g);
+                if (res.kind !== 'intersection') throw new Error(res.message);
+                expect(res.method).toBe('march');
+                const middle = (c: (typeof res.curves)[number]) => [1, 2, 3, 4, 5, 6, 7].map((i) => c.point(i / 8));
+                const leaving = res.curves.filter((c) => middle(c).every((p) => Math.abs(p.y - slope * p.x) < 1e-6));
+                const line = res.curves.filter((c) => middle(c).every((p) => Math.abs(p.y) < 1e-6));
+                expect(leaving).toHaveLength(1);
+                expect(line.length + 1).toBe(res.curves.length);
             }
         }
     });
