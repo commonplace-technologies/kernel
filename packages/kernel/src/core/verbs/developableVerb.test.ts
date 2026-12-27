@@ -142,8 +142,25 @@ describe('developableBrush', () => {
         expect(r.ok).toBe(true);
         expect(r.value?.kind).toBe('ruled');
         expect(r.notices).toEqual([expect.objectContaining({ level: 'warning', code: 'developableBrush.ruled-fallback' })]);
-        expect(r.notices[0].message).toMatch(/no chain of plane, cylinder, cone and tangent-developable pieces spans them/);
+        expect(r.notices[0].message).toMatch(/a fitted chain would move the second rail by .*more than the tolerance/);
         expect(validateMesh(mesh)).toEqual([]);
+    });
+
+    it('a slightly twisted pair, with a fit tolerance: paper faces on rail A, the second rail moved within it, said so', async () => {
+        const { ctx, mesh } = doc();
+        const { railA, railB } = chainFixtures.twisted();
+        const [b0, b1, b2, b3] = railB.controls;
+        const slight = { ...railB, controls: [b0, b1.clone().setZ(0.001), b2.clone().setZ(-0.001), b3] as typeof railB.controls };
+        const before = json(mesh);
+        const r = await developableBrush(ctx, developableBrushParams.parse({ railA: controls(railA), railB: controls(slight), fitTolerance: 1e-3 }));
+        expect(r.ok).toBe(true);
+        expect(r.value?.kind).toBe('fitted');
+        expect(r.notices).toEqual([expect.objectContaining({ level: 'status', code: 'developableBrush.fitted' })]);
+        expect(r.notices[0].message).toMatch(/No developable surface passes through both rails, so the second rail moved by at most/);
+        const { developabilityCertificate, isPaperCertificate } = await import('../analysis/DevelopabilityCertificate');
+        for (const id of r.value!.faceIds) expect(isPaperCertificate(developabilityCertificate(mesh, mesh.faces.get(id)!))).toBe(true);
+        expect(validateMesh(mesh)).toEqual([]);
+        undoesInOneStep(ctx, mesh, before, 'Developable Brush');
     });
 
     it('rails meeting along a curved correspondence, with a fit tolerance: a fitted chain of paper faces, one undo step', async () => {
@@ -160,6 +177,32 @@ describe('developableBrush', () => {
         for (const id of r.value!.faceIds) expect(isPaperCertificate(developabilityCertificate(mesh, mesh.faces.get(id)!))).toBe(true);
         expect(validateMesh(mesh)).toEqual([]);
         undoesInOneStep(ctx, mesh, before, 'Developable Brush');
+    });
+
+    it('a twisted pair, creased: paper cones on both rails exactly, folded along shared rulings, one undo step', async () => {
+        const { ctx, mesh } = doc();
+        const { railA, railB } = chainFixtures.twisted();
+        const before = json(mesh);
+        const r = await developableBrush(ctx, developableBrushParams.parse({ railA: controls(railA), railB: controls(railB), creased: true }));
+        expect(r.ok).toBe(true);
+        expect(r.value?.kind).toBe('creased');
+        expect(r.value!.faceIds.length).toBeGreaterThanOrEqual(2);
+        expect(r.notices).toEqual([expect.objectContaining({ level: 'status', code: 'developableBrush.creased' })]);
+        expect(r.notices[0].message).toMatch(/cone faces were made that meet both rails exactly, folded along/);
+        const { developabilityCertificate, isPaperCertificate } = await import('../analysis/DevelopabilityCertificate');
+        for (const id of r.value!.faceIds) expect(isPaperCertificate(developabilityCertificate(mesh, mesh.faces.get(id)!))).toBe(true);
+        // Both rails are kept exactly: their four corners are vertices of the result.
+        const corners = [railA.controls[0], railA.controls[3], railB.controls[0], railB.controls[3]];
+        for (const c of corners) expect([...mesh.vertices.values()].some((v) => v.position.distanceTo(c) < 1e-12)).toBe(true);
+        expect(validateMesh(mesh)).toEqual([]);
+        undoesInOneStep(ctx, mesh, before, 'Developable Brush');
+    });
+
+    it('creased asks nothing of a pair an exact chain spans', async () => {
+        const { ctx } = doc();
+        const { railA, railB } = chainFixtures.cylinderThenCone();
+        const r = await developableBrush(ctx, developableBrushParams.parse({ railA: controls(railA), railB: controls(railB), creased: true }));
+        expect(r.value?.kind).toBe('chain');
     });
 
     it('the same rails at the model tolerance: the ruled fallback says how far a fit would move rail B', async () => {

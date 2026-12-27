@@ -40,9 +40,10 @@
  *
  * Adjacent pieces share a ruling, and every shared ruling lies on `T`, so
  * the tangent plane is continuous across it: the chain is a G1
- * developable, not a fold. (Two fans alone would span ANY pair, with a
+ * developable, not a fold. (Two fans alone span ANY pair, with a
  * crease along their shared diagonal; that is folded paper, not the
- * developable through the rails, and is not offered.)
+ * developable through the rails: {@link creasedRailPair} makes it only
+ * when asked.)
  *
  * ## Which paths are found
  *
@@ -85,6 +86,8 @@ import type { BezierCurve } from '../half-edge/EdgeCurve';
 import { LANG_ROSCHEL_MIN_RULING, LANG_ROSCHEL_TOLERANCE, pointOnBezier, splitBezierAtParameter } from './BezierMath';
 import { isDevelopableRailPair } from './DevelopabilityResidual';
 import { TOLERANCES } from './KernelTolerances';
+import { ANGULAR_RESOLUTION } from './tolerances/basis';
+import { acos } from './fdlibm';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -645,4 +648,136 @@ export function decomposeRailPair(railA: BezierCurve, railB: BezierCurve): Chain
         }
     }
     return { ok: true, pieces, whole: whole && pieces.length === 1, worstResidual: worst };
+}
+
+/**
+ * A creased pair: fans that span the rails exactly, folded along the
+ * rulings they share. The rails are cut at `n` equal parameter steps and
+ * the fans alternate along the staircase of the `(u, w)` square: from
+ * `B(wₖ)` over `A[uₖ, uₖ₊₁]`, then from `A(uₖ₊₁)` over `B[wₖ, wₖ₊₁]`
+ * (or the same with the rails' roles swapped). Both rails are kept
+ * exactly (their de Casteljau pieces, end to end) and every piece is a
+ * cone or flat, so the pair is paper, folded at the shared rulings. With
+ * one step this is two fans and one fold along a diagonal; a rail that
+ * turns back as seen from the far corner (an arch) needs more steps for
+ * every fan to be regular (each ruling turning one way along its base,
+ * so no cone folds over itself).
+ *
+ * Every shared ruling folds unless it is torsal (`F = 0` there), and a
+ * pair with no torsal path has none, so a creased pair folds at each of
+ * its `2n − 1` shared rulings; the fold there is the angle between the
+ * planes of the ruling with each rail's tangent, which `F` measures. More
+ * steps bring the fold rulings nearer the pair's least-folding ones, down
+ * to a floor set by the twist. `n` starts at the fewest steps with a
+ * regular staircase and doubles, up to {@link CREASE_MAX_STEPS}, while
+ * each doubling takes at least a quarter off the largest fold; of the two
+ * staircases the one with the smaller largest fold is taken. `fold` is
+ * that largest fold in radians, `folds` how many shared rulings fold by
+ * more than {@link ANGULAR_RESOLUTION}. `null` when no staircase is regular.
+ * @internal
+ */
+export function creasedRailPair(railA: BezierCurve, railB: BezierCurve): { chain: ChainDecomposition; fold: number; folds: number } | null {
+    let best: { chain: ChainDecomposition; fold: number; folds: number } | null = null;
+    for (let n = 1; n <= CREASE_MAX_STEPS; n *= 2) {
+        const tries = [staircase(railA, railB, n, 'B'), staircase(railA, railB, n, 'A')].filter((c) => c !== null);
+        if (tries.length === 0) {
+            if (best) break;
+            continue;
+        }
+        const here = tries.reduce((b, c) => (c.fold < b.fold ? c : b));
+        // Halving the steps moves each fold's ruling nearer the pair's own
+        // least-folding rulings; once a halving no longer takes a quarter
+        // off the largest fold, the folds are the twist's, and more steps
+        // would only add folds.
+        if (best && here.fold > best.fold * CREASE_PROGRESS) break;
+        best = here;
+    }
+    return best;
+}
+
+/** A halving of the steps is kept when the largest fold falls to this share of the last, or below. */
+const CREASE_PROGRESS = 0.75;
+
+/** The most steps a creased pair may take (each step two fans). */
+const CREASE_MAX_STEPS = 64;
+
+/**
+ * The staircase of `n` steps whose first fan has its apex on rail `first`
+ * (`'B'`: from `B(0)` over `A[0, 1/n]`), or `null` when a fan is not
+ * regular or a ruling has no length.
+ */
+function staircase(railA: BezierCurve, railB: BezierCurve, n: number, first: 'A' | 'B'): { chain: ChainDecomposition; fold: number; folds: number } | null {
+    const u = Array.from({ length: n + 1 }, (_, k) => k / n);
+    const cut = (c: BezierCurve, ts: readonly number[]): BezierCurve[] => {
+        const pts = ts.map((t, k) => (k === 0 ? c.controls[0].clone() : k === ts.length - 1 ? c.controls[3].clone() : pointOnBezier(c, t)));
+        const out: BezierCurve[] = [];
+        for (let k = 0; k + 1 < ts.length; k++) {
+            out.push(subCurve(c, ts[k], ts[k + 1], pts[k], pts[k + 1]));
+        }
+        return out;
+    };
+    const piecesOf = { A: cut(railA, u), B: cut(railB, u) };
+    const second: 'A' | 'B' = first === 'B' ? 'A' : 'B';
+    const pieces: ChainFan[] = [];
+    for (let k = 0; k < n; k++) {
+        // Apex on `first` at its k-th node over the other rail's k-th
+        // piece, then apex on `second` at its (k+1)-th node over the
+        // `first` rail's k-th piece.
+        for (const [apexOn, apexIdx, baseRail] of [[first, k, second], [second, k + 1, first]] as const) {
+            const apexPieces = piecesOf[apexOn];
+            const apexPoint = apexIdx < n ? apexPieces[apexIdx].controls[0] : apexPieces[n - 1].controls[3];
+            const base = piecesOf[baseRail][k];
+            if (!fanRegular(apexPoint, base)) return null;
+            pieces.push({
+                type: 'fan', apexOn, apex: apexIdx / n, from: k / n, to: (k + 1) / n, base,
+                apexPoint: apexPoint.clone(),
+                pieceClass: coplanar([apexPoint, ...base.controls]) ? 'plane' : 'cone',
+            });
+        }
+    }
+    let fold = 0;
+    let folds = 0;
+    for (let i = 0; i + 1 < pieces.length; i++) {
+        const p = pieces[i], q = pieces[i + 1];
+        const d = p.base.controls[3].clone().sub(p.apexPoint);
+        const f = foldAngle(d, derivative(p.base, 1), derivative(q.base, 0));
+        fold = Math.max(fold, f);
+        if (f > ANGULAR_RESOLUTION) folds++;
+    }
+    return { chain: { ok: true, pieces, whole: false, worstResidual: 0 }, fold, folds };
+}
+
+/**
+ * The cone from `apex` over `base` does not fold over itself: the normal
+ * `(base(t) − apex) × base′(t)` keeps one side along the base and never
+ * vanishes (a ruling tangent to the base, or the apex on it).
+ */
+function fanRegular(apex: Vector3, base: BezierCurve): boolean {
+    let first: Vector3 | null = null;
+    const scale = curveScale(base);
+    for (let i = 0; i <= LINE_SAMPLES; i++) {
+        const t = i / LINE_SAMPLES;
+        const r = new Vector3().subVectors(pointOnBezier(base, t), apex);
+        if (r.length() < LANG_ROSCHEL_MIN_RULING) return false;
+        const n = r.clone().cross(derivative(base, t));
+        if (n.length() <= TOLERANCES.minRulingMagnitude * scale * r.length()) return false;
+        if (!first) first = n;
+        else if (n.dot(first) <= 0) return false;
+    }
+    return true;
+}
+
+/**
+ * The fold between the two fans along the diagonal ruling `d`, in radians
+ * (0 when they lie flat, π when one folds back onto the other): the
+ * first fan lies on the side of `d` its base came from (`−ta`, its base
+ * tangent at its end), the second on the side its base goes to (`tb`, at
+ * its start).
+ */
+function foldAngle(d: Vector3, ta: Vector3, tb: Vector3): number {
+    const u = d.clone().normalize();
+    const side = (t: Vector3) => t.clone().addScaledVector(u, -t.dot(u)).normalize();
+    const p1 = side(ta.clone().negate());
+    const p2 = side(tb);
+    return Math.PI - acos(Math.max(-1, Math.min(1, p1.dot(p2))));
 }

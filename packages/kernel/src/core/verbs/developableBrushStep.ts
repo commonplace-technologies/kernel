@@ -5,7 +5,9 @@
  * along shared rulings when one spans them
  * (`half-edge/DevelopableChainBuild.ts`), a chain FITTED along the rails'
  * curved torsal path when its far rail lands within a tolerance of rail B
- * (`analysis/RailPairChainFit.ts`), and a `ruled` face otherwise.
+ * (`analysis/RailPairChainFit.ts`), cones on both rails folded along
+ * the rulings they share when asked (`creased`, `math/DevelopableChain.creasedRailPair`), and a
+ * `ruled` face otherwise.
  *
  * The Developable Brush tool's commit and the `tool.developableBrush` verb
  * both run {@link developableBrushStep}, so the gesture and a headless call
@@ -20,7 +22,7 @@ import type { BezierCurve } from '../half-edge/EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from '../half-edge/HalfEdgeMesh';
 import { buildDevelopableChain } from '../half-edge/DevelopableChainBuild';
 import { isLangRoschelDevelopable } from '../math/BezierMath';
-import { decomposeRailPair, type ChainDecomposition, type ChainRefusal } from '../math/DevelopableChain';
+import { creasedRailPair, decomposeRailPair, type ChainDecomposition, type ChainRefusal } from '../math/DevelopableChain';
 import { isDevelopableRailPair } from '../math/DevelopabilityResidual';
 import { fitRailPairChain, type RailPairFit, type RailPairFitRefusal } from '../analysis/RailPairChainFit';
 import { toleranceContext } from '../ToleranceContext';
@@ -33,10 +35,10 @@ import { say, sentences } from '../messages/say';
 export { DEVELOPABLE_BRUSH_NAME, DEVELOPABLE_BRUSH_SELF_CROSSING_HINT } from './developableVerb';
 
 /**
- * Which of the three outcomes a Brush commit made.
+ * Which outcome a Brush commit made.
  * @internal
  */
-export type DevelopableBrushKind = 'developable-bezier' | 'chain' | 'fitted' | 'ruled';
+export type DevelopableBrushKind = 'developable-bezier' | 'chain' | 'fitted' | 'creased' | 'ruled';
 
 /**
  * What {@link developableBrushStep} did.
@@ -58,6 +60,9 @@ export interface DevelopableBrushStepResult {
     fit: RailPairFit | RailPairFitRefusal | null;
     /** How far the fitted chain's far rail may stand from rail B. */
     fitTolerance: number;
+    /** For `kind: 'creased'`: the largest fold, in radians, and how many rulings fold. */
+    fold?: number;
+    folds?: number;
 }
 
 /**
@@ -71,6 +76,12 @@ export interface DevelopableBrushOptions {
      * where they were drawn to within it.
      */
     fitTolerance?: number;
+    /**
+     * Where no exact chain spans the rails, make cones that meet both
+     * rails exactly, folded along the rulings they share, instead of
+     * fitting a chain or making a ruled face.
+     */
+    creased?: boolean;
 }
 
 /**
@@ -90,7 +101,7 @@ export function developableBrushStep(
     chain: ChainDecomposition | ChainRefusal = decomposeRailPair(railACurve, railBCurve),
     options: DevelopableBrushOptions = {},
 ): DevelopableBrushStepResult {
-    const capture: { faces: Face[]; kind: DevelopableBrushKind | null; worstRatio: number } = {
+    const capture: { faces: Face[]; kind: DevelopableBrushKind | null; worstRatio: number; fold?: number; folds?: number } = {
         faces: [],
         kind: null,
         worstRatio: 0,
@@ -113,6 +124,18 @@ export function developableBrushStep(
                 if (!built) throw new Error('developableBrush: the chain built no faces');
                 capture.faces = built.faces;
                 capture.kind = 'chain';
+                return;
+            }
+            // No exact chain, and folds asked for: cones meeting both
+            // rails exactly, folded along the rulings they share.
+            const creased = !ladderOk && !chain.ok && chain.reason === 'no-chain' && options.creased ? creasedRailPair(railACurve, railBCurve) : null;
+            if (creased) {
+                const built = buildDevelopableChain(mesh, creased.chain);
+                if (!built) throw new Error('developableBrush: the creased pair built no faces');
+                capture.faces = built.faces;
+                capture.kind = 'creased';
+                capture.fold = creased.fold;
+                capture.folds = creased.folds;
                 return;
             }
             // No exact chain: one fitted along the rails' curved torsal
@@ -206,6 +229,7 @@ export function developableBrushStep(
         worstRatio: capture.worstRatio,
         fit,
         fitTolerance,
+        ...(committed && capture.fold !== undefined ? { fold: capture.fold, folds: capture.folds } : {}),
     };
 }
 
@@ -236,7 +260,14 @@ export function developableBrushNotice(step: DevelopableBrushStepResult): VerbNo
         return {
             level: 'status',
             code: 'developableBrush.fitted',
-            message: sentences(say('developableBrush.fitted', { count: step.fit.pieces, deviation: step.fit.deviation, tolerance: step.fitTolerance })),
+            message: sentences(say('developableBrush.fitted', { count: step.fit.pieces, twisted: step.fit.twisted ? 'yes' : 'no', deviation: step.fit.deviation, tolerance: step.fitTolerance })),
+        };
+    }
+    if (step.kind === 'creased' && step.fold !== undefined) {
+        return {
+            level: 'status',
+            code: 'developableBrush.creased',
+            message: sentences(say('developableBrush.creased', { count: step.faces.length, folds: step.folds ?? 0, angle: step.fold * 180 / Math.PI })),
         };
     }
     if (step.kind === 'chain' && chain.ok) {

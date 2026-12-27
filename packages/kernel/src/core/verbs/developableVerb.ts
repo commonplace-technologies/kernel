@@ -227,6 +227,13 @@ export const developableBrushParams = z.object({
             + 'No one value suits every design: set it from the material and the fabrication tolerance (a user '
             + 'preference); the ruled-face warning says how far a fit would have moved rail B.',
         ),
+    creased: z
+        .boolean()
+        .optional()
+        .describe(
+            'Where no exact chain spans the rails, make cone faces that meet both rails exactly, folded along the '
+            + 'rulings they share, instead of a fitted chain or a ruled face (default false).',
+        ),
 });
 
 /**
@@ -240,7 +247,7 @@ export type DevelopableBrushParams = z.infer<typeof developableBrushParams>;
  * @internal
  */
 export interface DevelopableBrushValue {
-    /** `developable-bezier` (whole), `chain`, `fitted`, or the `ruled` fallback. */
+    /** `developable-bezier` (whole), `chain`, `fitted`, `creased`, or the `ruled` fallback. */
     kind: DevelopableBrushKind;
     /** The faces made, in chain order. */
     faceIds: string[];
@@ -276,7 +283,7 @@ export function developableBrush(
             const railB = cubicOf(params.railB);
             requireSpan(railA, 'first');
             requireSpan(railB, 'second');
-            const step = loaded.developableBrushStep(ctx.commandManager, m, railA, railB, undefined, { fitTolerance: params.fitTolerance });
+            const step = loaded.developableBrushStep(ctx.commandManager, m, railA, railB, undefined, { fitTolerance: params.fitTolerance, creased: params.creased });
             if (!step.committed || !step.kind) return { committed: false };
             const notice = loaded.developableBrushNotice(step);
             if (notice) notify(notice);

@@ -123,9 +123,15 @@ export const SOLIDS_EN = {
     },
     'developableBrush.fitted': {
         message: '.input {$count :number} .match $count 1 {{One cone or cylinder face was fitted along the rails.}} * {{{$count} cone and cylinder faces were fitted along the rails.}}',
-        detail: 'The second rail moved by at most {$deviation :distance}, within the tolerance of {$tolerance :distance}.',
-        note: 'A notice. count: how many faces. deviation, tolerance: lengths.',
-        params: { count: 'number', deviation: 'distance', tolerance: 'distance' },
+        detail: '.input {$twisted :string} .match $twisted yes {{No developable surface passes through both rails, so the second rail moved by at most {$deviation :distance}, within the tolerance of {$tolerance :distance}.}} * {{The second rail moved by at most {$deviation :distance}, within the tolerance of {$tolerance :distance}.}}',
+        note: 'A notice. count: how many faces. twisted: yes when the rails twist (no developable surface passes through both), else no. deviation, tolerance: lengths.',
+        params: { count: 'number', twisted: 'text', deviation: 'distance', tolerance: 'distance' },
+    },
+    'developableBrush.creased': {
+        message: '.input {$folds :number} .match $folds 1 {{{$count} cone faces were made that meet both rails exactly, folded along one ruling by {$angle :number maximumFractionDigits=1}°.}} * {{{$count} cone faces were made that meet both rails exactly, folded along {$folds} rulings by at most {$angle :number maximumFractionDigits=1}°.}}',
+        detail: 'No developable surface passes through both rails, so the sheet is folded instead of bent.',
+        note: 'A notice. count: how many faces. folds: how many rulings between them fold. angle: the largest fold, in degrees (0 is flat).',
+        params: { count: 'number', folds: 'number', angle: 'number' },
     },
     'developableBrush.chain': {
         message: '.input {$count :number} .match $count 1 {{One {$pieces :term} face was made.}} * {{{$count} developable faces were made along shared rulings: {$pieces :term}.}}',
