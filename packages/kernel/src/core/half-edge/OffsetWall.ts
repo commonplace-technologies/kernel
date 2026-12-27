@@ -865,7 +865,10 @@ export function buildOffsetWall(mesh: HalfEdgeMesh, plan: OffsetWallPlan, distan
                 face.surface = reversePatchU(face.surface);
             }
         } else if (frame?.kind === 'cone' && face.surface.kind === 'trimmed-rail') {
-            copy.surface = poleFaceSurface(mesh, copy) ?? { kind: 'planar' };
+            // A cone's tip re-read off its copy; a quad between two arcs (part
+            // of a turn a Boolean left, read by its rails) is ruled between
+            // the copied arcs (fuzz hunt e0f20209cb: it was left planar).
+            copy.surface = poleFaceSurface(mesh, copy) ?? makeQuadRuledSurface(mesh.getFaceEdges(copy, 'outer'));
             if (distance > 0) face.surface = poleFaceSurface(mesh, face) ?? face.surface;
         }
     });
