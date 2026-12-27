@@ -73,6 +73,7 @@
  * ({@link resolveCoincidentEdgeEndpoints}).
  * @internal
  */
+import { makeArcEdge } from './MeshCurvedEdges';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { collectVertexRing, isDetachedWire, removeFromRing, spliceRings } from './VertexRing';
@@ -179,9 +180,9 @@ function joinedSheet(h: HalfEdge): boolean {
     }
     return false;
 }
-/** A straight edge with a face on one side, whichever side the loop runs along. */
+/** A straight edge or an arc with a face on one side, whichever side the loop runs along. */
 const isOneFaced = (h: HalfEdge): boolean =>
-    !!h.twin && (h.face === null) !== (h.twin.face === null) && h.curve.type === 'line';
+    !!h.twin && (h.face === null) !== (h.twin.face === null) && (h.curve.type === 'line' || h.curve.type === 'arc');
 const loopable = (h: HalfEdge, oneFaced: boolean): boolean =>
     isShared(h) || (oneFaced ? isOneFaced(h) : isFreeSide(h)) || (isWire(h) && (h.curve.type === 'line' || h.curve.type === 'arc'));
 
@@ -676,6 +677,9 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     if (loopSelfCrossing(mesh, loop) || loop.some((h) => isWire(h) && !isDetachedWire(h))) return null;
     // (Nor one that comes back to a point it passed, at a corner or along an arc: two loops that touch there.)
     if (revisitsPoint(loop) || arcMeetsCorner(mesh, loop)) return null;
+    // (Nor an arc with a face across beside another edge of the loop between
+    // its two corners: a digon, which no copy of the arc drawn again bounds.)
+    if (loop.some((h) => h.curve.type === 'arc' && isOneFaced(h) && loop.some((o) => o !== h && origin(o) === h.vertex && o.vertex === origin(h)))) return null;
     const verts = loop.map(origin);
     const normal = newellOf(loopPolygon(loop)).normalize();
     const band = planeBand(verts.map((v) => v.position));
@@ -699,7 +703,10 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
     const freeSides = readOneFaced ? [] : loop.filter(isFreeSide);
     // (Drawn before the loose lines come: an arc of the loop may join the same two corners.)
     const again = new Map<HalfEdge, HalfEdge>();
-    for (const e of [...shared, ...freeSides, ...oneFaced]) again.set(e, mesh.makeFaceEdge(copies.get(origin(e))!, copies.get(e.vertex)!, true));
+    for (const e of [...shared, ...freeSides, ...oneFaced]) {
+        const from = copies.get(origin(e))!, to = copies.get(e.vertex)!;
+        again.set(e, e.curve.type === 'arc' ? makeArcEdge(mesh, from, to, e.curve, true, true) : mesh.makeFaceEdge(from, to, true));
+    }
     const stranded = new Set<Vertex>();
     for (const h of loop) {
         if (!isWire(h)) continue;
