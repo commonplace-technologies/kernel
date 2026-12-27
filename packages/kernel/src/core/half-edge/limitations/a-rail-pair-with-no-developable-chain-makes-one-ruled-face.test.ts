@@ -31,4 +31,16 @@ describe('regression: a rail pair with no developable chain makes one ruled face
         const twisted = chainFixtures.twisted();
         expect(fitRailPairChain(twisted.railA, twisted.railB, 1e-2).ok).toBe(false);
     });
+
+    it('since 2026-12-27: a slightly twisted pair (no torsal path) is fitted within a tolerance, rail B moved; the arch twists past it', () => {
+        const { railA, railB } = chainFixtures.twisted();
+        const [b0, b1, b2, b3] = railB.controls;
+        const slight = { ...railB, controls: [b0, b1.clone().setZ(0.001), b2.clone().setZ(-0.001), b3] as typeof railB.controls };
+        expect(decomposeRailPair(railA, slight).ok).toBe(false);
+        const fit = fitRailPairChain(railA, slight, 1e-3);
+        expect(fit.ok && fit.twisted).toBe(true);
+        const arch = fitRailPairChain(railA, railB, 1e-2);
+        expect(arch.ok).toBe(false);
+        if (!arch.ok) expect(arch.reason).toBe('bound');
+    });
 });

@@ -236,7 +236,7 @@ export function developableBrushNotice(step: DevelopableBrushStepResult): VerbNo
         return {
             level: 'status',
             code: 'developableBrush.fitted',
-            message: sentences(say('developableBrush.fitted', { count: step.fit.pieces, deviation: step.fit.deviation, tolerance: step.fitTolerance })),
+            message: sentences(say('developableBrush.fitted', { count: step.fit.pieces, twisted: step.fit.twisted ? 'yes' : 'no', deviation: step.fit.deviation, tolerance: step.fitTolerance })),
         };
     }
     if (step.kind === 'chain' && chain.ok) {
