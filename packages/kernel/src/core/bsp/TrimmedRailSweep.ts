@@ -28,7 +28,8 @@
 import { Matrix4, Vector3 } from '../math/linear';
 import { HalfEdgeMesh, type Face, type HalfEdge } from '../half-edge/HalfEdgeMesh';
 import { addCuboidShell, closeBottomFromNullFaceLoop } from '../half-edge/CuboidBuilder';
-import type { ArcCurve } from '../half-edge/EdgeCurve';
+import type { ArcCurve, EllipseCurve } from '../half-edge/EdgeCurve';
+import { makeEllipseMonogon } from '../half-edge/EllipseDraw';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
 import { hasRails } from '../half-edge/FaceSurface';
 import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';
@@ -187,8 +188,8 @@ export function buildRegionSolid(region: SweepRegion, size: number): HalfEdgeMes
 
 /**
  * ADR-106 Phase 5 — the inside of a curved neighbor whose rails are two
- * circles in parallel planes as a solid: a cylinder or cone frustum,
- * right or oblique, running `size` either way past its origin (a cone
+ * circles or ellipses in parallel planes as a solid: a cylinder or cone
+ * frustum over a circle or an ellipse, right or oblique, running `size` either way past its origin (a cone
  * stopped short of its apex). `null` when it cannot be built.
  * @internal
  */
@@ -202,7 +203,17 @@ export function buildRevolveSolid(r: SweepRevolve, size: number): HalfEdgeMesh |
     if (!(radius(zA) >= floor && radius(zB) >= floor && zB > zA)) return null;
     try {
         const mesh = new HalfEdgeMesh();
-        const { face: disk } = mesh.makeCircleEdge(revolveCenterAt(r, zA), radius(zA), r.axis);
+        const center = revolveCenterAt(r, zA);
+        let disk: Face;
+        if (r.section) {
+            // An ellipse, its disc facing along the axis.
+            const u = r.section.u.clone().multiplyScalar(radius(zA));
+            const v = r.section.v.clone().multiplyScalar(radius(zA));
+            if (new Vector3().crossVectors(u, v).dot(r.axis) < 0) v.negate();
+            disk = makeEllipseMonogon(mesh, { type: 'ellipse', center, axisU: u, axisV: v, startAngle: 0, sweepAngle: 2 * Math.PI }).face;
+        } else {
+            disk = mesh.makeCircleEdge(center, radius(zA), r.axis).face;
+        }
         const baseOuterTwin = disk.outerLoop!.twin!;
         mesh.extrudeFace(disk, zB - zA, undefined, radius(zB) / radius(zA));
         // An oblique one: the far circle slides in its plane.
@@ -214,14 +225,15 @@ export function buildRevolveSolid(r: SweepRevolve, size: number): HalfEdgeMesh |
     }
 }
 
-/** Slide the wall's rail circle farther from `base` (the far one) by `shift`. */
+/** Slide the wall's rail circle or ellipse farther from `base` (the far one) by `shift`. */
 function leanFarRail(mesh: HalfEdgeMesh, shift: Vector3, base: Vector3): void {
     for (const f of mesh.faces.values()) {
         if (!hasRails(f.surface)) continue;
-        const rails = [f.surface.railA, f.surface.railB].filter((h) => h.curve?.type === 'arc');
-        if (rails.length !== 2) continue;
-        const far = (rails[0].curve as ArcCurve).center.distanceTo(base) > (rails[1].curve as ArcCurve).center.distanceTo(base) ? rails[0] : rails[1];
-        const c = far.curve as ArcCurve;
+        const rails = [f.surface.railA, f.surface.railB];
+        const centers = rails.map((h) => (h.curve?.type === 'arc' || h.curve?.type === 'ellipse' ? h.curve.center : null));
+        if (!centers[0] || !centers[1]) continue;
+        const far = centers[0].distanceTo(base) > centers[1].distanceTo(base) ? rails[0] : rails[1];
+        const c = far.curve as ArcCurve | EllipseCurve;
         setEdgeCurve(far, { ...c, center: c.center.clone().add(shift) });
         far.vertex.position.add(shift);
         return;

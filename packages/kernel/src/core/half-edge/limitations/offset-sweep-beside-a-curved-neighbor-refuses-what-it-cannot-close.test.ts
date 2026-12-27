@@ -13,7 +13,8 @@ import { meshVerbContext } from '../../commands/MeshHistory';
 import { activeMesh } from '../../verbs/VerbCore';
 import { pushFaceVerb } from '../../verbs/offsetVerb';
 import { validateMesh, computeSignedVolume, computeEulerPoincareCounts } from '../MeshValidator';
-import { closeBottomFromNullFaceLoop } from '../CuboidBuilder';
+import { addCuboidShell, closeBottomFromNullFaceLoop } from '../CuboidBuilder';
+import { drawCurve } from '../../verbs/curveVerb';
 import { drawEllipse } from '../../verbs/circleVerb';
 import { computeFaceSurfaceArea } from '../FaceArea';
 
@@ -99,19 +100,51 @@ describe('regression: the Offset sweep beside a curved neighbor refuses what it 
         expectBuiltAt(after, bored(0.4, 4.2, undefined, { radius: R + 0.3, shear: LEAN }));
     }, 240_000);
 
-    it('LIMITATION (1): an elliptic bore (rails two ellipses), pushed out: no sweep is planned, mesh untouched', async () => {
+    /** An elliptic rod along x through `(0.4, 4.2)`, 2 by 1.2, scaled by `taper` along its length. */
+    const ellipticRod = async (taper?: number): Promise<HalfEdgeMesh> => {
         const ctx = meshVerbContext(new HalfEdgeMesh());
-        expect((await drawEllipse(ctx, { center: [-8, 0.4, 4.2], axis: [0, 0, 2], secondRadius: 1.2, normal: [1, 0, 0] })).error).toBeUndefined();
+        expect((await drawEllipse(ctx, { center: [-8, 0.4, 4.2], axis: [0, 0.6, 2], secondRadius: 1.2, normal: [1, 0, 0] })).error).toBeUndefined();
         const rod = activeMesh(ctx);
         const disc = [...rod.faces.values()][0];
         const base = disc.outerLoop!.twin!;
-        rod.extrudeFace(disc, 16);
+        rod.extrudeFace(disc, 16, undefined, taper);
         closeBottomFromNullFaceLoop(rod, base);
+        return rod;
+    };
+
+    // Was LIMITATION (1) until 2026-12-27 for a curved neighbor whose rails
+    // are ellipses: its inside is a cylinder or cone over the ellipse
+    // (`SweepRevolve.section`).
+    it('an elliptic bore, and a tapered one, pushed out: swept, the solid built at the new radius', async () => {
+        for (const taper of [undefined, 0.7]) {
+            const mesh = diff(monogonHost('big', { radius: R, height: 8 }).mesh, await ellipticRod(taper));
+            const { out, after } = await push(mesh, 0.3);
+            expect(out.error).toBeUndefined();
+            expectBuiltAt(after, diff(monogonHost('big', { radius: R + 0.3, height: 8 }).mesh, await ellipticRod(taper)));
+        }
+    }, 240_000);
+
+    it('LIMITATION (1): a bore whose section is a Bézier lens: the wall stays ruled and both pushes are refused, mesh untouched', async () => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        addCuboidShell(activeMesh(ctx), { min: new Vector3(-8.5, -3, 1), max: new Vector3(-8, 3, 7) });
+        const a: [number, number, number] = [-8, -1, 4.2], b: [number, number, number] = [-8, 1.4, 4.2];
+        expect((await drawCurve(ctx, { controls: [a, [-8, -0.5, 5.8], [-8, 1, 5.5], b] })).error).toBeUndefined();
+        expect((await drawCurve(ctx, { controls: [b, [-8, 1, 3], [-8, -0.5, 2.6], a] })).error).toBeUndefined();
+        const rod = activeMesh(ctx);
+        const lens = [...rod.faces.values()].find((f) => rod.getFaceHalfEdges(f, 'outer').every((h) => h.curve.type !== 'line'))!;
+        rod.extrudeFace(lens, 16);
         const mesh = diff(monogonHost('big', { radius: R, height: 8 }).mesh, rod);
-        expect(planTrimmedRailSweep(mesh, wallOf(mesh), 1)).toEqual({ ok: false, reason: 'curved-neighbor' });
-        const { out, after, before } = await push(mesh, 1);
-        expect(out.error).toBeDefined();
-        expect(JSON.stringify(after.toJSON())).toBe(before);
+        for (const d of [0.3, -0.3]) {
+            const live = meshVerbContext(new HalfEdgeMesh());
+            const m = activeMesh(live);
+            m.fromJSON(mesh.toJSON());
+            const before = JSON.stringify(m.toJSON());
+            const wall = [...m.faces.values()].find((f) => f.surface.kind === 'ruled')!;
+            expect(wall.innerLoops.length).toBe(2);
+            const out = await pushFaceVerb(live, { faceId: wall.id, distance: d });
+            expect(out.error).toBeDefined();
+            expect(JSON.stringify(activeMesh(live).toJSON())).toBe(before);
+        }
     }, 240_000);
 
     it('LIMITATION (2): a slot over an oblique bore whose edges on the bore are not in one plane: no sweep is planned', () => {
