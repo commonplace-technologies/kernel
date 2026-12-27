@@ -402,6 +402,25 @@ function filletLoopBand(loop: readonly HalfEdge[], corner: Vertex | undefined, g
     return LOOP_BOX_PAD_REL * scaleFor(pts);
 }
 
+/**
+ * Whether a tangent point lands, within `tol`, on a vertex that is not an
+ * end of either operand edge: a corner of another part lying in the
+ * sketch's plane, not joined to it (fuzz nightly seed 23: a sketch
+ * triangle 5e-9 off a hexagonal prism's bottom, a tangent point 1e-8 from
+ * the prism's corner). The edge would be split beside that vertex and the
+ * arc drawn from there would meet it at once, a piece 1e-8 long that
+ * threads the sketch's face loop through the other part's corner.
+ */
+function tangentOnForeignVertex(
+    mesh: HalfEdgeMesh, edgeA: HalfEdge, edgeB: HalfEdge, geometry: FilletCornerGeometry, tol: number,
+): boolean {
+    const own = new Set([edgeA.vertex, edgeA.twin?.vertex, edgeB.vertex, edgeB.twin?.vertex]);
+    return [geometry.firstTangent, geometry.secondTangent].some((p) => {
+        const hit = mesh.findVertexAt(p, tol);
+        return hit !== null && !own.has(hit);
+    });
+}
+
 /** The face both edges bound (either half of each), or `null`. */
 function commonFace(edgeA: HalfEdge, edgeB: HalfEdge): Face | null {
     const bFaces = [edgeB.face, edgeB.twin?.face];
@@ -624,7 +643,11 @@ export function planFilletCorner(
     // edges above; the arc is not in it yet): a crossing farther than the
     // band from the arc's ends.
     const face = commonFace(edgeA, edgeB);
-    const placed = face && placeFilletArc(edgeA, edgeB, geometry, FILLET_VERTEX_MATCH_REL * filletExtent(edgeA, edgeB));
+    const matchTol = FILLET_VERTEX_MATCH_REL * filletExtent(edgeA, edgeB);
+    if (tangentOnForeignVertex(mesh, edgeA, edgeB, geometry, matchTol)) {
+        return { ok: false, reason: 'invalid-geometry', message: sentences(say('invalid-geometry#fillet-geometry-invalid')) };
+    }
+    const placed = face && placeFilletArc(edgeA, edgeB, geometry, matchTol);
     const corner = sharedCorner(edgeA, edgeB) ?? undefined;
     if (face && face.outerLoop && placed
         && filletArcMeetsOutline(mesh, face, [edgeA, edgeB], placed.arc, filletLoopBand(mesh.getFaceHalfEdges(face, 'outer'), corner, geometry))) {
