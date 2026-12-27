@@ -68,6 +68,24 @@ function acrossBand(mesh: HalfEdgeMesh, face: Face, rim: HalfEdge, band: BandRea
 }
 
 /**
+ * The point `face`, a cone about the band's axis with no far rim of its own,
+ * comes to: a drilled hole's end, or one cut into beyond the rim at `last`.
+ * `null` where it does not come to one on that side of the rim, or is cut
+ * into and the band is pushed over it (`gone` reads how far a point is on
+ * the way).
+ */
+function tipOf(mesh: HalfEdgeMesh, face: Face, rim: HalfEdge, last: At, band: BandReading, gone: (p: At) => number): At | null {
+    const frame = faceFrame(mesh, face), slope = frame?.kind === 'cone' ? frame.slope * Math.sign(frame.axis.dot(band.axis)) : 0;
+    if (Math.abs(slope) <= APPROXIMATION_REL) return null;
+    const tip: At = { z: last.z - last.r / slope, r: 0 }, near = APPROXIMATION_REL * band.size;
+    const outline = [-1, ...face.innerLoops.keys()].flatMap((i) => mesh.getFaceHalfEdges(face, i < 0 ? 'outer' : i));
+    // Its other corners stand on the tip's side of the rim.
+    if (!outline.every((h) => (h.vertex.position.clone().sub(band.base).dot(band.axis) - last.z) * (tip.z - last.z) > -near * Math.abs(tip.z - last.z))) return null;
+    const pointed = outline.every((h) => h === rim.twin || h.twin?.face === face);
+    return pointed || gone(tip) <= gone(last) ? tip : null;
+}
+
+/**
  * The way an end runs until the band has gone `by` its own way (`gone` reads
  * how far a point is on it): from corner to corner, the last on the pushed
  * band. A flat face square to the axis goes on in its plane. A face that is
@@ -91,8 +109,8 @@ function runOf(mesh: HalfEdgeMesh, end: BandEnd, band: BandReading, gone: (p: At
         const n = flatFaceNormal(mesh, face)?.normalize();
         if (n) return 1 - Math.abs(n.dot(band.axis)) <= APPROXIMATION_REL ? onto({ z: last.z, r: last.r + band.size }) : null;
         const frame = faceFrame(mesh, face), across = acrossBand(mesh, face, at, band);
+        if (!across) { const tip = tipOf(mesh, face, at, last, band, gone); return tip && (gone(tip) <= gone(last) || gone(tip) >= by - near) ? onto(tip) : null; }
         const straight = frame?.kind === 'cone' && 1 - Math.abs(frame.axis.dot(band.axis)) <= APPROXIMATION_REL;
-        if (!across) return null;
         if (gone(across.at) <= gone(last)) return straight ? onto(across.at) : null; // away from the pushed band: back along its own line
         if (gone(across.at) < by - near) {
             if (!straight && !grows) return null;

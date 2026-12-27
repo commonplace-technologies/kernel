@@ -89,3 +89,30 @@ describe('a rod with a chamfer round its end (ABC 00068576)', () => {
         expect(await pushed(both, 2, -1)).toBeCloseTo(4 * Math.PI, 6);
     });
 });
+
+describe('a drilled hole, its end a cone to a point (ABC 00066202)', () => {
+    /** A block 10 x 10 x 6, the hole's axis 3.5 along x, drilled 1 round to z = 3 and to a point at z = 2: r = z - 2 on the point. */
+    const block = (): HalfEdgeMesh => {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: new Vector3(-8.5, -5, 0), max: new Vector3(1.5, 5, 6) });
+        const point = new HalfEdgeMesh(); // a cone drawn to its point closes its base itself
+        point.extrudeFace(point.makeCircleEdge(new Vector3(0, 0, 3), 1, new Vector3(0, 0, -1), new Vector3(1, 0, 0)).face, 1, {}, 0);
+        return combined(combined(mesh, frustum(3, 1, 1, 3), 'difference'), point, 'difference');
+    };
+    const hole = (r: number): number => frustumVolume(0, r, r) + Math.PI * r * r * (4 - r);
+
+    it.each([['wider', -0.4], ['narrower', 0.5], ['to its axis', 1]])('%s, inside the block', async (_, d) => {
+        expect(await pushed(block(), 1, d)).toBeCloseTo(600 - hole(1 - d), 6);
+    });
+
+    it('wider than the block\'s side is near: out through it, the point as deep as it was', async () => {
+        // What lies past x = 1.5 of the hole 2 round is out in the air already: the segment of each disc, summed up the hole.
+        const [r, steps] = [2, 20_000];
+        let past = 0;
+        for (let i = 0; i < steps; i++) {
+            const at = Math.min(r, ((i + 0.5) * 4) / steps);
+            if (at > 1.5) past += (at * at * Math.acos(1.5 / at) - 1.5 * Math.sqrt(at * at - 2.25)) * (4 / steps);
+        }
+        expect(await pushed(block(), 1, -1)).toBeCloseTo(600 - (hole(r) - past), 5);
+    });
+});
