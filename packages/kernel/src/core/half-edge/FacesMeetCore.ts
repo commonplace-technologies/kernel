@@ -14,12 +14,20 @@ import type { HalfEdgeMesh } from './HalfEdgeMesh';
 import { kernelPart } from '../kernelPart';
 
 /**
+ * The faces that pass through another, by id: the triangles each one's
+ * fill was `read` in, and the most of them that stand inside the box of a
+ * face it crosses (`reached`).
+ * @internal
+ */
+export type FacesMet = Map<string, { read: number; reached: number }>;
+
+/**
  * What `FacesMeet.ts` provides.
  * @internal
  */
 export interface FacesMeetImpl {
     /** Rule 45's messages, one per pair of faces that share no edge and pass through each other. */
-    checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string>; met?: Map<string, number> }): string[];
+    checkFacesMeet(mesh: HalfEdgeMesh, opts?: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet }): string[];
 }
 
 let registered: FacesMeetImpl | null = null;

@@ -42,7 +42,7 @@ import { distanceToRailSurface } from './RailSurfaceDistance';
 import { trianglesCross } from './SurfaceSelfCrossing';
 import { vertexTolerance } from './TouchBand';
 import { LINEAR_REL, relativeCoincidenceTolerance, scaleFor } from '../math/ScaleRelativeTolerance';
-import { registerFacesMeetImpl, type FacesMeetImpl } from './FacesMeetCore';
+import { registerFacesMeetImpl, type FacesMeetImpl, type FacesMet } from './FacesMeetCore';
 
 /** Where a triangle's sag is read: its centroid and its sides' midpoints, as barycentric weights. */
 const SAG_SAMPLES = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]] as const;
@@ -134,6 +134,20 @@ function nearCorner(P: Float64Array, at: number, corners: readonly Vertex[], rea
     return false;
 }
 
+/** The triangles of `r` (offsets into its fill) inside the box of `box`, widened by `depth`. */
+function trianglesWithin(r: FaceRead, box: FaceRead, depth: number): number[] {
+    const out: number[] = [];
+    for (let i = 0; i + 9 <= r.tris.length; i += 9) {
+        let ok = true;
+        for (let k = 0; k < 3 && ok; k++) {
+            const lo = Math.min(r.tris[i + k], r.tris[i + 3 + k], r.tris[i + 6 + k]), hi = Math.max(r.tris[i + k], r.tris[i + 3 + k], r.tris[i + 6 + k]);
+            ok = hi >= box.lo.getComponent(k) - depth && lo <= box.hi.getComponent(k) + depth;
+        }
+        if (ok) out.push(i);
+    }
+    return out;
+}
+
 /**
  * Whether a triangle of `f` passes through one of `g` deeper than `depth`
  * and the two triangles' sag,
@@ -143,19 +157,6 @@ function nearCorner(P: Float64Array, at: number, corners: readonly Vertex[], rea
  * wall rises off it).
  */
 function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, corners: readonly Vertex[], reach: number): boolean {
-    // Only the triangles of each inside the other face's box.
-    const within = (r: FaceRead, box: FaceRead): number[] => {
-        const out: number[] = [];
-        for (let i = 0; i + 9 <= r.tris.length; i += 9) {
-            let ok = true;
-            for (let k = 0; k < 3 && ok; k++) {
-                const lo = Math.min(r.tris[i + k], r.tris[i + 3 + k], r.tris[i + 6 + k]), hi = Math.max(r.tris[i + k], r.tris[i + 3 + k], r.tris[i + 6 + k]);
-                ok = hi >= box.lo.getComponent(k) - depth && lo <= box.hi.getComponent(k) + depth;
-            }
-            if (ok) out.push(i);
-        }
-        return out;
-    };
     const pad = depth + f.sag + g.sag;
     const P = new Float64Array(18);
     // The triangles near a corner of both are not read, where a face's fill
@@ -168,10 +169,10 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
         P.set(r.tris.subarray(i, i + 9), o);
         return !nearCorner(P, o, corners, reach);
     }));
-    const fs = away(f, within(f, g), 0);
+    const fs = away(f, trianglesWithin(f, g, depth), 0);
     // `g`'s triangles by their least x: a triangle of `f` reads only those
     // whose x span meets its own (two large fills would read every pair).
-    const gs = away(g, within(g, f), 9);
+    const gs = away(g, trianglesWithin(g, f, depth), 9);
     const gLo = new Float64Array(gs.length), gHi = new Float64Array(gs.length);
     const span = (tris: Float64Array, i: number, k: number): [number, number] => {
         const a = tris[i + k], b = tris[i + 3 + k], c = tris[i + 6 + k];
@@ -216,11 +217,10 @@ function crosses(mesh: HalfEdgeMesh, f: FaceRead, g: FaceRead, depth: number, co
  * Rule 45: every pair of faces of one shell of `mesh` that share no edge
  * and pass through each other, one message each. `faces`: only pairs of
  * these faces are read (a push reads the faces near what it swept).
- * `met`, when given, gets each face of a crossing with the number of
- * triangles its fill was read in.
+ * `met`, when given, gets each face of a crossing ({@link FacesMet}).
  * @internal
  */
-export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: Map<string, number> } = {}): string[] {
+export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?: ReadonlySet<string>; met?: FacesMet } = {}): string[] {
     const positions = [...mesh.vertices.values()].map((v) => v.position);
     if (positions.length === 0) return [];
     // A loop, not a spread: a spread over every vertex overflows the call stack on a large model.
@@ -284,7 +284,10 @@ export function checkFacesMeet(mesh: HalfEdgeMesh, opts: { band?: number; faces?
                 || [...g.vertices].some((w) => w.position.distanceTo(v.position) <= corner + vertexTolerance(v) + vertexTolerance(w)));
             if (!crosses(mesh, f, g, corner, shared, corner)) continue;
             errors.push(`Faces ${f.face.id} and ${g.face.id}: share no edge and pass through each other (rule 45)`);
-            for (const r of [f, g]) opts.met?.set(r.face.id, r.tris.length / 9);
+            if (opts.met) for (const [r, o] of [[f, g], [g, f]]) {
+                const reached = Math.max(opts.met.get(r.face.id)?.reached ?? 0, trianglesWithin(r, o, corner).length);
+                opts.met.set(r.face.id, { read: r.tris.length / 9, reached });
+            }
         }
     }
     return errors;
