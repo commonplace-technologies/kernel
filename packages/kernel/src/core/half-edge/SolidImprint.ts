@@ -672,7 +672,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     // ADR-309 D1: each seam's partner decided once, in no order (`pairSeams`); one that can divide nothing left out (`SeamParity.ts`).
     const pair = () => {
         [seamA, seamB] = [seamA.filter((h) => a.halfEdges.get(h.id) === h), seamB.filter((h) => b.halfEdges.get(h.id) === h)];
-        return pairEvenly(a, seamA, b, seamB, tol);
+        return pairEvenly(a, seamA, b, seamB, testA.on, testB.on, tol);
     };
     let { partners, lonelyA, lonelyB } = pair();
     // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is

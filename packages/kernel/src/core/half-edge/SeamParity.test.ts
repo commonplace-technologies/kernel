@@ -24,8 +24,8 @@ function cube(tol?: number) {
 }
 
 describe('withoutUnevenSeams', () => {
-    const left = (lonely: HalfEdge[], paired: HalfEdge[], other = cube(), otherLonely: HalfEdge[] = []) =>
-        withoutUnevenSeams(lonely, [...paired, ...lonely], other.mesh, otherLonely, TOL);
+    const left = (lonely: HalfEdge[], paired: HalfEdge[], other = cube(), otherLonely: HalfEdge[] = [], on = (_p: Vector3, tube: number) => tube > 0) =>
+        withoutUnevenSeams(lonely, [...paired, ...lonely], other.mesh, otherLonely, on, TOL);
 
     it('drops a tolerant edge that runs from a closed cut to nowhere, or to another closed cut', () => {
         const c = cube(1e-6);
@@ -36,6 +36,11 @@ describe('withoutUnevenSeams', () => {
     it('keeps an edge known exactly', () => {
         const c = cube();
         expect(left([c.uprights[0]], c.foot)).toHaveLength(1);
+    });
+
+    it('keeps an edge that lies on the other solid without its tolerance', () => {
+        const c = cube(1e-6);
+        expect(left([c.uprights[0]], [...c.foot, ...c.top], cube(), [], () => true)).toHaveLength(1);
     });
 
     it('keeps the edge that closes a cut, and a closed loop with no partner at all', () => {

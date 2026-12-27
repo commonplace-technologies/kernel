@@ -46,8 +46,11 @@ const PARAM_SAMPLES = 64;
 /** Rounds of golden-section refinement of that parameter. */
 const REFINE_ROUNDS = 48;
 
-/** The parameter of `at`'s point nearest `p`, and how far that point is from `p`. */
-function nearestParam(at: (t: number) => Vector3, p: Vector3): { t: number; d: number } {
+/**
+ * The parameter of `at`'s point nearest `p`, and how far that point is from `p`.
+ * @internal
+ */
+export function nearestParam(at: (t: number) => Vector3, p: Vector3): { t: number; d: number } {
     let k = 0, best = Infinity;
     for (let i = 0; i <= PARAM_SAMPLES; i++) {
         const d = at(i / PARAM_SAMPLES).distanceToSquared(p);

@@ -17,12 +17,21 @@
  * again through that point alone (`FaceFaceCurvesOptions.through`), and the
  * curve that starts there is laid on both.
  *
+ * Only where the edge passes through the cutting face: it leaves the face by
+ * more than the tolerance on either side of the point. An edge that stays
+ * within it to its end only touches the face (a box tilted 1e-7 against the
+ * corner edge of a round wall), and a cut from there would join two solids
+ * that touch.
+ *
  * @internal
  */
 import type { Vector3 } from '../math/linear';
 import { faceFaceCurves } from '../math/FaceIntersection';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
-import { clipToFacesOf, imprintCurveOfFaceCurve, onImprintEdgeInterior, type ImprintCurve } from './Imprint';
+import { clipToFacesOf, imprintCurveOfFaceCurve, loopCurve, onImprintEdgeInterior, type ImprintCurve } from './Imprint';
+import { imprintCurvePoint } from './ImprintCurvePoint';
+import { nearestParam } from './ImprintEndBridge';
+import { offFaceOf } from './ImprintTubes';
 import { splitAtTouchedCorners } from './ImprintTouchSplit';
 import { loopEdges } from './TangentContact';
 
@@ -34,6 +43,17 @@ type Curves = Map<Face, ImprintCurve[]>;
 /** Is `p` a corner of `face` or on one of its edges? */
 function onOutline(mesh: HalfEdgeMesh, edges: readonly HalfEdge[], p: Vector3, tol: number): boolean {
     return edges.some((h) => h.vertex.position.distanceTo(p) <= tol || onImprintEdgeInterior(mesh, h, p, tol));
+}
+
+/** Points read along an edge to either side of a loose end. */
+const EDGE_SAMPLES = 8;
+
+/** Does the edge `h` pass through `face` at `p`: farther than `tol` from it somewhere to either side? */
+function passesThrough(on: HalfEdgeMesh, h: HalfEdge, mesh: HalfEdgeMesh, face: Face, p: Vector3, tol: number): boolean {
+    const at = imprintCurvePoint(loopCurve(on, h), on), off = offFaceOf(mesh, face);
+    if (!at || !off) return false;
+    const { t } = nearestParam(at, p);
+    return [0, 1].every((end) => Array.from({ length: EDGE_SAMPLES }, (_, i) => at(t + (end - t) * (i + 1) / EDGE_SAMPLES)).some((q) => (off(q) ?? 0) > tol));
 }
 
 /**
@@ -57,8 +77,9 @@ export function continueLooseEnds(a: HalfEdgeMesh, b: HalfEdgeMesh, onA: Curves,
                 for (const p of [c.start, c.end]) {
                     if (list.some((x) => x !== c && (x.start.distanceTo(p) <= near || x.end.distanceTo(p) <= near))) continue;
                     if (onOutline(mesh, outline, p, tol)) continue;
-                    const next: Face | null | undefined = loopEdges({ mesh: other, face: from }).find((h) => onImprintEdgeInterior(other, h, p, tol))?.twin?.face;
-                    if (!next || next === from) continue;
+                    const edge: HalfEdge | undefined = loopEdges({ mesh: other, face: from }).find((h) => onImprintEdgeInterior(other, h, p, tol));
+                    const next: Face | null | undefined = edge?.twin?.face;
+                    if (!edge || !next || next === from || !passesThrough(other, edge, mesh, face, p, tol)) continue;
                     const r = faceFaceCurves(next, face, { faces, through: { point: p, band: tol } });
                     if (r.kind !== 'intersection') continue;
                     const pair = [{ mesh: other, face: next }, { mesh, face }];
