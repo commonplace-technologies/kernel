@@ -50,6 +50,15 @@ describe('foldHairWalls', () => {
     });
 });
 
+describe('foldHairWalls, on a solid no thicker than the tolerance', () => {
+    it('leaves it: every wall is a hair, and none is one between two others', () => {
+        const mesh = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, TOL / 2) });
+        expect(foldHairWalls(mesh, TOL)).toBe(0);
+        expect(mesh.faces.size).toBe(6);
+    });
+});
+
 describe('dropPairedCopies', () => {
     it('folds away the face between a paired cut and its copy', () => {
         const { mesh, edge, cut } = cutBesideEdge(0.5 * TOL), other = cutBesideEdge(0.5 * TOL);

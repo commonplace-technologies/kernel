@@ -20,7 +20,7 @@
  */
 import type { Vector3 } from '../math/linear';
 import type { EdgeCurve } from './EdgeCurve';
-import type { HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import { foldTwoSided, hairSides, keptSide, twoSidedAcross } from './HairFaceFold';
 import { arcOntoVertices } from './ArcOntoEnds';
 import { pointOnArc } from '../math/ArcMath';
@@ -274,18 +274,27 @@ export function contractEdge(mesh: HalfEdgeMesh, h: HalfEdge, keep: Vertex, drop
 /**
  * Fold away every wall of `mesh` no wider than `tol`: a face of four edges
  * whose two short sides are across from each other, as a cutter raises on
- * an edge that short. Returns how many went.
+ * an edge that short. None of a solid that is as thin itself (a push a hair
+ * long). Returns how many went.
  * @internal
  */
 export function foldHairWalls(mesh: HalfEdgeMesh, tol: number): number {
     const isShort = (h: HalfEdge) => originOf(h).position.distanceTo(h.vertex.position) <= tol
         && sampleHalfEdgeUniform(h, 3, mesh).every((p) => p.distanceTo(h.vertex.position) <= tol);
+    /** A hair wall's two short sides, or `null`. */
+    const shortSides = (f: Face): [HalfEdge, HalfEdge] | null => {
+        const loop = mesh.getFaceHalfEdges(f, 'all');
+        if (loop.length !== 4 || loop.some((h) => !h.twin?.face)) return null;
+        const [x, y] = isShort(loop[0]) ? [loop[0], loop[2]] : [loop[1], loop[3]];
+        return isShort(x) && isShort(y) ? [x, y] : null;
+    };
     let n = 0;
     for (const f of [...mesh.faces.values()]) {
-        const loop = mesh.getFaceHalfEdges(f, 'all');
-        if (loop.length !== 4 || loop.some((h) => !h.twin?.face)) continue;
-        const [x, y] = isShort(loop[0]) ? [loop[0], loop[2]] : [loop[1], loop[3]];
-        if (!isShort(x) || !isShort(y)) continue;
+        const sides = shortSides(f);
+        if (!sides) continue;
+        const [x, y] = sides;
+        // Beside another hair wall across a short side: the solid itself is that thin (a push a hair long).
+        if (sides.some((h) => shortSides(h.twin!.face!))) continue;
         // The short sides' far sides lose an edge each, and must keep three.
         if ([x, y].some((h) => mesh.getFaceHalfEdges(h.twin!.face!, 'all').length < 4)) continue;
         if (isShort(x.next!) || isShort(y.next!)) continue;
