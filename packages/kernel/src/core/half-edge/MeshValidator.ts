@@ -34,7 +34,7 @@ import { collectVertexFans, loadRadialRing, meshStoresRadialRing, radialEdgeOpsO
 import { classifyRuling, RULE7C_PARAMS, rulingLengthTolerance, spanRatioRounding, spanRatiosAgree } from '../analysis/RulingClassifier';
 import { Vector3 } from '../math/linear';
 import { getCollinearOverlap, getSegmentIntersection, segmentPairWeld } from '../math/MathUtils';
-import { selfCrossingOuterLoops } from './SelfCrossingLoop';
+import { curvesStandApart, selfCrossingOuterLoops } from './SelfCrossingLoop';
 import { foldedBackFaces } from './FoldedBackLoop';
 import { checkEllipseEdges, curveEndTolerance } from './CurveEndChecks';
 import { vertexCheckBand } from './TouchBand';
@@ -1849,11 +1849,11 @@ function validateMeshInto(errors: string[], mesh: HalfEdgeMesh, componentSign: '
                         } else {
                             hit = getSegmentIntersection(aStart, aEnd, bStart, bEnd, segmentPairWeld(aStart, aEnd, bStart, bEnd, Math.min(loopScale[lA], loopScale[lB])));
                         }
-                        // Two straight edges along each other cross nowhere,
-                        // but the loop overlaps itself there all the same. (A
-                        // curved edge is tested by its chord above, which may
-                        // lie along a side it never touches.)
                         const straight = (e: HalfEdge) => !e.curve || e.curve.type === 'line';
+                        // Chords that meet where the curves themselves stay apart cross nothing.
+                        if (hit && !(straight(eA) && straight(eB)) && curvesStandApart(mesh, eA, eB)) hit = null;
+                        // Two straight edges along each other cross nowhere,
+                        // but the loop overlaps itself there all the same.
                         const along = hit || !straight(eA) || !straight(eB) ? null : getCollinearOverlap(aStart, aEnd, bStart, bEnd, segmentPairWeld(aStart, aEnd, bStart, bEnd, Math.min(loopScale[lA], loopScale[lB])));
                         const at = hit ?? along;
                         if (at) {
