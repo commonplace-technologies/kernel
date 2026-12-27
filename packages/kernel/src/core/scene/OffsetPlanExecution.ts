@@ -44,7 +44,7 @@ import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent }
 import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { pushRoundEndPast } from './RoundEndPast';
 import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
-import { sliceBeneath } from './SliceBeneath';
+import { runsIntoRounding, sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
 import { checkRadialRings } from '../half-edge/RadialRing';
@@ -306,6 +306,7 @@ export function executeOffsetPlan(
     // Asked for straight beside a wall that leans: the prism the face sweeps, not its slide.
     const straight = pushes && !sheared && opts.sides === 'straight' && !!flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
     if (straight && (plan.kind === 'translate' || plan.kind === 'composer-carve')) return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
+    if (pushes && !sheared && opts.sides !== 'straight' && opts.operandSign() === '+1' && runsIntoRounding(mesh, face) && sliceBeneath(mesh, face, plan.distance)) return { committed: true, validated: false, top: null };
     switch (plan.kind) {
         case 'reject':
             refuse(env, 'zero-distance', plan.reason);
@@ -326,10 +327,8 @@ export function executeOffsetPlan(
         case 'grow': {
             // Outward push on a solid — `extrudeFace` re-walls into a
             // closed shell (no open bottom loop on a solid source).
-            // ADR-095 amendment 2026-09-26 (rulings, same day): an
-            // outward push moves the face in place — square, the walls
-            // stretch; slanted, they lean — as the inward push does. No
-            // new segment, no crease.
+            // ADR-095 amendment 2026-09-26 (rulings, same day): an outward push moves the face in place, as the
+            // inward push does: square, the walls stretch; slanted, they lean. No new segment, no crease.
             // `offsetSurface` moves the face along its normal (the walls stretch), then the loop takes
             // the shear. A face it cannot move (holes, a sub-region, …) or a neighbor that would bend
             // falls back to the segment below, fused into the solid where it lays a wall on one beside it (rule 36c).

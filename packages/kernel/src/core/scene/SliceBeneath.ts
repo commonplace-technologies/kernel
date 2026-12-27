@@ -106,6 +106,22 @@ function allRiseToFace(mesh: HalfEdgeMesh, n: Vector3, height: (p: Vector3) => n
 }
 
 /**
+ * Whether a round face beside the flat `face` carries it on without a crease
+ * (a rounded edge, a slab's round end): it holds its surface as a chamfer does,
+ * yet has no line in the face's plane for the edge between them to slide along.
+ * @internal
+ */
+export function runsIntoRounding(mesh: HalfEdgeMesh, face: Face): boolean {
+    const n = flatFaceNormal(mesh, face)?.normalize();
+    return !!n && mesh.getFaceHalfEdges(face, 'outer').some((h) => {
+        const beside = h.twin?.face;
+        if (!beside || flatFaceNormal(mesh, beside)) return false;
+        const m = curvedFaceNormalAt(mesh, beside, h.vertex.position)?.normalize();
+        return !!m && m.dot(n) > 0 && new Vector3().crossVectors(m, n).length() <= TOLERANCES.planeResolveAgreement;
+    });
+}
+
+/**
  * The push of the flat `face` into its part by `distance` (negative), as one
  * cut across the part that takes the piece the face stands on; whether it was
  * made. `false`, the mesh untouched, where that is not the push of the face
