@@ -23,6 +23,7 @@ import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
 import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
 import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
 import type { CarveRefusal } from '../half-edge/ExactCarve';
+import { carryHostTolerances } from '../half-edge/CutterTolerances';
 import { DevelopedTrimRejection, developedArcImplOrNull } from '../half-edge/DevelopedArcCore';
 import { loadExactBooleanEngine, meshDifference, meshUnion } from './MeshBoolean';
 import { emptyRefitReport } from './RefitReportStart';
@@ -77,6 +78,7 @@ export function fuseSolidExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh): CarveR
 /** `op(mesh, tool)` exact first, the re-fitted BSP after; written into `mesh`, or why not. */
 function booleanExactly(mesh: HalfEdgeMesh, tool: HalfEdgeMesh, op: typeof meshDifference, sheetJoinWithin?: number): CarveRefusal | null {
     const report = emptyRefitReport();
+    carryHostTolerances(mesh, tool);
     // Past a face the re-fit cannot take in good time only the exact engine runs (`RefitReach.ts`).
     const exactOnly = beyondRefit(mesh) || beyondRefit(tool);
     const cut = op(mesh, tool, { refitCurvedFaces: true, refitReport: report, exactFirst: true, exactOnly, sheetJoinWithin });

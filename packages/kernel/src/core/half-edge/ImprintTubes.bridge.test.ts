@@ -51,6 +51,18 @@ describe('bridgeTubeGaps (ADR-126 D4)', () => {
         expect([...onA.values()].map((l) => l.length)).toEqual([1, 1]);
     });
 
+    it('joins them on a freeform face too (ABC 0007 00072680)', () => {
+        const e1 = new Vector3(0.5, 0, 6e-7), e2 = new Vector3(0.5, 6e-7, 0);
+        const { a, b, onA, onB, side } = setUp(e1, e2);
+        // The side as a bicubic patch over [-1, 2] in y and z.
+        const controls = [-1, 0, 1, 2].flatMap((y) => [-1, 0, 1, 2].map((z) => new Vector3(0.5, y, z)));
+        const knots = [0, 0, 0, 0, 1, 1, 1, 1];
+        const surface = { degreeU: 3 as const, degreeV: 3 as const, uCount: 4, vCount: 4, controls, weights: controls.map(() => 1), knotsU: knots, knotsV: knots };
+        side.surface = { kind: 'trimmed-patch', patch: { kind: 'nurbs-surface-bicubic', surface }, reversed: false };
+        expect(bridgeTubeGaps(a, b, [onA, onB], TOL)).toBe(1);
+        expect([onB.get(side)![2].start, onB.get(side)![2].end]).toEqual([e1, e2]);
+    });
+
     it('leaves ends alone where one is outside the edge\'s tube', () => {
         const { a, b, onA, onB, side } = setUp(new Vector3(0.5, 0, 6e-7), new Vector3(0.5, 3e-6, 0));
         expect(bridgeTubeGaps(a, b, [onA, onB], TOL)).toBe(0);

@@ -7,6 +7,7 @@
  */
 import type { Vector3 } from '../math/linear';
 import { projectToRailPair, railPairPoint, type RailPairValue } from '../math/RailPairSurface';
+import { gridSurfaceEval, projectToGrid, type GridSurfaceValue } from '../math/GridSurface';
 import type { ImprintCurve } from './Imprint';
 
 /**
@@ -30,14 +31,21 @@ export function chordIfEdgeOn(ic: ImprintCurve, n: Vector3, at: (t: number) => V
 }
 
 /**
- * The foot of `p` on the surface between `rails`: where the loop test of a
- * curved face reads a point the plan's on-surface test placed on it, as
- * that test reads any point off the surface past `RESIDUAL_REL` as outside
- * (fuzz hunt d51db0e2ea: a box's corner edge 1.2e-6 inside a cylinder's
- * wall, the weld 2e-6).
+ * The foot of `p` on a curved face's surface, between rails or a patch
+ * (`p` itself on any other): where the loop test of the face reads a point
+ * the plan's on-surface test placed on it, as that test reads any point
+ * off the surface past `RESIDUAL_REL` as outside (fuzz hunt d51db0e2ea: a
+ * box's corner edge 1.2e-6 inside a cylinder's wall, the weld 2e-6; ABC
+ * 0007 00072680: a chord of a flat wall's section 2.3e-8 off the patch
+ * beside it, the weld 6.8e-8).
  * @internal
  */
-export function footOnRails(rails: RailPairValue, p: Vector3): Vector3 {
-    const q = projectToRailPair(rails, p);
-    return railPairPoint(rails, q.u, q.v);
+export function footOnHost(host: { rails: RailPairValue | null; grid?: { patch: GridSurfaceValue } }, p: Vector3): Vector3 {
+    if (host.rails) {
+        const q = projectToRailPair(host.rails, p);
+        return railPairPoint(host.rails, q.u, q.v);
+    }
+    if (!host.grid) return p;
+    const q = projectToGrid(host.grid.patch, p);
+    return gridSurfaceEval(host.grid.patch).point(q.u, q.v);
 }

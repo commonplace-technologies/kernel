@@ -91,12 +91,12 @@ import {
 import { clipToFacesOf, imprintCurveOfFaceCurve, loopCurves, onImprintEdgeInterior, splitEdgeForImprint, type ImprintCurve, type ImprintSkipReason } from './Imprint';
 import { meetsBothOnlyOnLoops } from './ContactAlongLoops';
 import { featureAwareImprint } from './SolidImprintFeatures';
-import {
-    interiorSamplePoint, shellBoundaryTest, shellClassifier, type SolidClassification, type SolidSide,
-} from './ExactSolidClassify';
+import { interiorSamplePoint, shellBoundaryTest, shellClassifier, type SolidClassification, type SolidSide } from './ExactSolidClassify';
 import { faceModel } from '../math/CurveSurfaceIntersection';
 import { isFlatFace } from './FlatFace';
 import { cachedFaceModel } from '../math/FaceModelCache';
+import { dropRimSlivers } from './ImprintRimSlivers';
+import { withoutTwins } from './ImprintTwinFaces';
 import { faceFaceCurves } from '../math/FaceIntersection';
 import { holdingFaceModels } from '../math/FaceModelHold';
 import type { Box3 } from '../math/CurveSurfaceSolve';
@@ -474,7 +474,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         // The pairs whose boxes overlap, in the all-pairs order (a sweep, not every pair).
         const near = overlappingBoxPairs(facesA.map((f) => boxes.get(f)!), facesB.map((f) => boxes.get(f)!), tol);
         // Freeform pairs first, their curves laid in the all-pairs order (`ImprintPairOrder`).
-        for (const [k, i, j] of freeformPairsFirst(near, facesA, facesB, stats)) {
+        for (const [k, i, j] of freeformPairsFirst(withoutTwins(near, facesA, facesB, boxes, tol), facesA, facesB, stats)) {
             const fa = facesA[i], fb = facesB[j], put = (...p: Parameters<typeof push>): number => (laid[k] ??= []).push(p);
             stats.pairs++;
             let r = faceFaceCurves(fa, fb, { faces: merged, overlap: 'exists' }), inBand = false;
@@ -576,8 +576,8 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         for (const f of ringed) if (on.has(f)) on.set(f, joinOverlapRings(f, on.get(f)!, fromOverlap, tol));
     }
 
-    // 2b. Runs along a tolerant edge inside its tube cut off; curve ends
-    // such an edge cannot tell apart made one point.
+    dropRimSlivers(a, b, onA, onB, tol); // 2b. Crossings that are the edge a cutter's wall stands on (`ImprintRimSlivers.ts`).
+    // Runs along a tolerant edge inside its tube cut off; curve ends such an edge cannot tell apart made one point.
     stats.tubeRuns = trimTubeRuns(a, b, [onA, onB], tol);
     const welded = weldEndsInTubes(a, b, [onA, onB], tol);
     stats.welded = welded.size;

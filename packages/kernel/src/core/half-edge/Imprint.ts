@@ -80,7 +80,7 @@ import {
 } from './EdgeCurve';
 import { developedSubArc } from './DevelopedArcSplit';
 import { imprintCurvePoint as pointOf } from './ImprintCurvePoint';
-import { chordIfEdgeOn, footOnRails } from './ImprintHostRead';
+import { chordIfEdgeOn, footOnHost } from './ImprintHostRead';
 import { reseatSurfaceIntersection } from './SelfTouchSplit';
 import { nearestPointOnEllipse, pointOnEllipse, principalIfSkewed } from '../math/EllipseMath';
 import { conicSpan } from './ConicSpan';
@@ -725,7 +725,7 @@ function planCurve(
     const pl = host.kind === 'flat' ? host.model?.plane : null;
     const onPlane = (p: Vector3): Vector3 => (pl ? p.clone().addScaledVector(pl.n, pl.d - pl.n.dot(p)) : p);
     if (pl) ic = chordIfEdgeOn(ic, pl.n, at0, tol);
-    const inside = (p: Vector3): boolean => inFace(pl ? ontoLoopPlane(mesh, face, onPlane(p)) : host.kind === 'rails' ? footOnRails(host.rails!, p) : p) === 'inside';
+    const inside = (p: Vector3): boolean => inFace(pl ? ontoLoopPlane(mesh, face, onPlane(p)) : footOnHost(host, p)) === 'inside';
     const closed = ic.curve.type !== 'line' && ic.start.distanceTo(ic.end) <= tol;
 
     // 2. Crossings.
