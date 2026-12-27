@@ -540,6 +540,12 @@ export const IMPORT_FILL_SIGN_SHARE = decades(APPROXIMATION_REL, 4); // 1e-2
 // ── STL fitting (`io/stl/`) ─────────────────────────────────────────────
 
 /**
+ * The farthest a mesh file's repair may move a corner, as a fraction of the part's diagonal (`stlDamage`, owner ruling 2026-12-27): past it the repair would reshape the part, not mend the file, and the read stays refused. It is also the widest gap read as a crack rather than an opening. Basis: `decades(APPROXIMATION_REL, 3)`.
+ * @internal
+ */
+export const MESH_REPAIR_REL = decades(APPROXIMATION_REL, 3); // 1e-3
+
+/**
  * How far an STL vertex may lie from the surface fitted to its region, as a fraction of the mesh's diagonal, when the caller gives no tolerance (`stlRead`). A CAD exporter places every vertex on the face it tessellates and rounds it to single precision, so a vertex of a real cylinder lies on it to a few units of float32 rounding; a scan's or a sculpt's does not, and fits nothing. Basis: `APPROXIMATION_REL`, the kernel's linear tolerance.
  * @internal
  */

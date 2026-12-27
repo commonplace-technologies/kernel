@@ -43,6 +43,8 @@ import type { Refusal } from '@commonplace-technologies/kernel/step-support';
 import { refusalFields } from '@commonplace-technologies/kernel/step-support';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
+import { MESH_REPAIR_REL } from '@commonplace-technologies/kernel/step-support';
+import { findMeshDamage, repairable, repairMeshDamage } from './stlDamage';
 import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
@@ -55,6 +57,13 @@ export interface StlReadOptions {
     readonly fit?: boolean;
     /** The body's name when the file gives none. */
     readonly name?: string;
+    /**
+     * True to read a damaged file repaired: its folded triangles removed and
+     * its cracks closed, every corner moved at most a thousandth of the
+     * part's size, and the repair recorded in the ledger. Left out, a
+     * damaged file is refused (`damaged`), with its `defects`.
+     */
+    readonly repair?: boolean;
     /** Stops the read between steps; see `ReadControl`. */
     readonly signal?: ReadControl['signal'];
     /** Where the read stands; see `ReadControl`. */
@@ -157,7 +166,16 @@ export type StlReadResult =
     | {
           ok: false;
           /** Why: its code and the sentence a host may show. */
-          readonly error: Refusal<'unreadable' | 'rejected'>;
+          readonly error: Refusal<'unreadable' | 'rejected' | 'damaged'>;
+          /** Where a `damaged` file contradicts itself: each place. */
+          readonly defects?: readonly {
+              /** A `crack` (a seam whose sides miss each other) or a `fold` (triangles folded back flat onto their neighbors). */
+              readonly kind: 'crack' | 'fold';
+              /** A point near it, in the file's unit. */
+              readonly at: readonly [number, number, number];
+              /** How big, in the file's unit: a crack's width; for a fold, the farthest its repair moves a corner. */
+              readonly size: number;
+          }[];
           /** The import ledger up to where reading stopped. */
           ledger: LedgerEntry[];
       };
@@ -196,6 +214,33 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     else if (!result.ok || result.report.unfitted.length) {
         const tight = await readMesh(mesh, unit, options, control, ticker);
         if (tight.ok && (!result.ok || tight.report.unfitted.length <= result.report.unfitted.length)) result = tight;
+    }
+    // A file that contradicts itself is refused, or read repaired when asked: a crack anywhere, or a fold that left
+    // faces out of what was built (a fold the build resolves without moving a corner is read as the file states it).
+    if (result.ok) {
+        const damage = findMeshDamage(mesh);
+        // A fold left unresolved: faces left out, or a file closed as written that came in open.
+        const unresolved = result.ledger.some((e) => e.effect === 'lost') || (damage.closed && result.bodies.some((b) => b.open));
+        if (damage.defects.some((d) => d.kind === 'crack' || (d.kind === 'fold' && unresolved))) {
+            const meters = METERS_PER_UNIT[STEP_UNIT[unit] ?? 'mm'], toUnits = (STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit]);
+            // A repair that had to move a corner farther than it said it would is not taken.
+            const tried = options.repair && repairable(damage) ? repairMeshDamage(mesh, damage) : undefined;
+            const fix = tried && tried.moved <= MESH_REPAIR_REL * damage.size ? tried : undefined;
+            const fixed = fix ? await readMesh(indexStl(fix.corners, read.name ?? options.name, read.roundoff), unit, options, control, ticker) : undefined;
+            if (fix && fixed?.ok) {
+                const entry: LedgerEntry = { stage: 'build', effect: 'changed', subject: 'corners', count: damage.defects.length, reversible: 'from-source',
+                    detail: sentences(say('ledger.read.mesh-repaired', { places: damage.defects.length, move: fix.moved * meters })) };
+                result = { ...fixed, ledger: [...fixed.ledger, entry] };
+            } else {
+                const folds = damage.defects.filter((d) => d.kind === 'fold'), cracks = damage.defects.filter((d) => d.kind === 'crack');
+                const why = [say('damaged#mesh')];
+                if (folds.length) why.push(say('damaged#mesh-folds', { places: folds.length }));
+                if (cracks.length) why.push(say('damaged#mesh-cracks', { cracks: cracks.length, width: Math.max(...cracks.map((c) => c.size)) * meters }));
+                why.push(say(repairable(damage) ? 'damaged#mesh-repair' : 'damaged#mesh-too-far', { move: damage.farthestMove * meters }));
+                const defects = damage.defects.map((d) => ({ kind: d.kind, at: [d.at[0] * toUnits, d.at[1] * toUnits, d.at[2] * toUnits] as const, size: d.size * toUnits }));
+                return { ok: false, ...refusalFields('damaged', why.map((w) => sentences(w)).join(' ')), defects, ledger: [...result.ledger] };
+            }
+        }
     }
     if (result.ok) for (const b of result.bodies) control?.onBody?.(b, result.placements.filter((p) => p.bodyId === b.id));
     return result;
