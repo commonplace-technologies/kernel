@@ -65,7 +65,11 @@ import './CurvedSurfaceBuilders';
  */
 export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: number): { cylinder: HalfEdgeMesh; hollow?: HalfEdgeMesh; trims: HalfEdgeMesh[]; carve: boolean } | null {
     const band = distance !== 0 ? closedBand(host, face) : null;
-    if (!band) return null;
+    if (!band) {
+        const tip = distance !== 0 ? coneTip(host, face) : null;
+        const swept = tip && endedSweep(host, tip, distance);
+        return swept && 'whole' in swept ? { cylinder: swept.whole, trims: [...swept.less], carve: distance < 0 } : null;
+    }
     const { loop, rims, frame, axis } = band;
     if (frame.slope !== 0) {
         const swept = endedSweep(host, readingOf(band), distance);
@@ -221,6 +225,22 @@ function closedBand(host: HalfEdgeMesh, face: Face): { loop: HalfEdge[]; rims: H
     if (!sidesInPlane(host, face, { axis, base: frame.base, size: frame.radius }) || (frame.slope === 0 && rims.every((h) => h.twin?.face && flatFaceNormal(host, h.twin.face)))) return null;
     const sector = sectorOf(rims, axis, frame.base, frame.radius);
     return sector && { loop, rims, frame, axis, sector };
+}
+
+/** A whole cone down to its tip (the end of a drilled hole), read as a band that ends on its axis; `null` for any other face. */
+function coneTip(host: HalfEdgeMesh, face: Face): BandReading | null {
+    if (face.innerLoops.length > 0) return null;
+    const loop = host.getFaceHalfEdges(face, 'outer');
+    const rims = loop.filter((h) => h.twin?.face !== face);
+    // One circle, and a seam to the tip and back.
+    if (loop.length !== 3 || rims.length !== 1 || rims[0].curve.type !== 'arc' || Math.abs(rims[0].curve.sweepAngle) < 2 * Math.PI - ANGULAR_RESOLUTION) return null;
+    const frame = faceFrame(host, face);
+    if (frame?.kind !== 'cone' || frame.slope === 0) return null;
+    const axis = frame.axis.clone().normalize(), slope = frame.slope * Math.sign(frame.axis.dot(axis)), lean = hypot2(1, slope);
+    const from = rims[0].vertex.position.clone().sub(frame.base), z = from.dot(axis);
+    const ends: BandEnd[] = [{ rim: rims[0], at: { z, r: frame.radius + slope * z } }, { rim: null, at: { z: -frame.radius / slope, r: 0 } }];
+    ends.sort((a, b) => a.at.z - b.at.z);
+    return { axis, base: frame.base, size: frame.radius, ends: [ends[0], ends[1]], front: { z: -frame.front * slope / lean, r: frame.front / lean }, seam: from.addScaledVector(axis, -z) };
 }
 
 /** The part of a turn both of `rims`, arcs about `axis`, cover; `null` when they are not that. */

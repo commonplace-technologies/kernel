@@ -25,7 +25,7 @@ import { flatFaceNormal } from './FaceRegion';
 import { grownWallOnCurvedFace } from './GrownWallOnCurvedFace';
 import { densifiedLoop } from './FaceRegionLoop';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
-import { extrudedWallPrism, flatFacePrism, innerLoopShaft, standingLoops, type CarverOrLoading, type ExactCarver } from './ExactCarve';
+import { concentricWallSector, extrudedWallPrism, flatFacePrism, innerLoopShaft, standingLoops, type CarverOrLoading, type ExactCarver } from './ExactCarve';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
@@ -177,6 +177,24 @@ export function fuseGrownPrismExactly(
         if (declined) declined.detail = e instanceof Error ? e.message : String(e);
         return false;
     }
+}
+
+/**
+ * A round wall pushed out whose straight shift folds back over itself (it
+ * turns past a half turn: ABC 00068336, the inner side of an engraved
+ * arrow): the ring it grows by, about its own axis (`concentricWallSector`),
+ * unioned into the solid by the exact Boolean, as that ring is cut where
+ * the wall is pushed in. `false`, the mesh untouched, for any other face,
+ * and where the Boolean refuses or is not loaded.
+ * @internal
+ */
+export function fuseRingOfRoundWall(mesh: HalfEdgeMesh, face: Face, distance: number, carver: () => CarverOrLoading): boolean {
+    if (flatNormal(mesh, face)) return false;
+    const along = newellNormal(densifiedLoop(mesh, mesh.getFaceHalfEdges(face, 'outer')));
+    if (!along || extrudedWallPrism(mesh, face, along, distance)) return false;
+    const ring = concentricWallSector(mesh, face, along, distance);
+    const drill = ring ? carver() : null;
+    return !!ring && !!drill && drill !== 'loading' && drill.fuseSolidExactly(mesh, ring) === null;
 }
 
 /**

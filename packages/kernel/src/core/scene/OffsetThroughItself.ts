@@ -27,11 +27,11 @@ import { turnedEndSweep } from '../half-edge/ClosedBandPastReach';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { findSolidShells, solidPartOf } from '../half-edge/DisjointShells';
 import { facesThePushSwept, putSolidsBack, sheetFacesThePushSwept } from '../half-edge/PushJoinsSolids';
-import { facesMeetImplOrNull } from '../half-edge/FacesMeetCore';
+import { facesMeetImplOrNull, type FacesMet } from '../half-edge/FacesMeetCore';
 import { snapshotForRestore } from '../half-edge/RestoreInPlace';
 import { faceIdsNamedInMesh, giveFaceIds } from '../half-edge/FaceIdKeep';
 import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
-import type { CarverOrLoading, ExactCarver } from '../half-edge/ExactCarve';
+import { pushCylinderWallPastReach, type CarverOrLoading, type ExactCarver } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
 import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
 import { wallsStandSquare } from './OffsetFaceWalls';
@@ -44,10 +44,12 @@ import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
 import { capPieces, capSheetLoops, deleteFacesAndLeftovers } from '../half-edge/SheetCaps';
 
 /**
- * The most triangles the faces a push crossed may be read in for the push
- * to be rebuilt by a Boolean; past it the push is refused (#939).
+ * The most triangles the faces a push crossed may be read in, and of those
+ * the most in reach of the push, for the push to be rebuilt by a Boolean;
+ * past both the push is refused (#939).
  */
 const REBUILD_MAX_TRIANGLES = 20_000;
+const REBUILD_MAX_REACHED = 1000;
 
 /**
  * What {@link pushThroughItself} did.
@@ -80,7 +82,7 @@ export function pushThroughItself(
     if (!meet) return { kind: 'clear' };
     const swept = facesThePushSwept(mesh, topId, startBox);
     if (!swept) return sheetThroughItself(mesh, input, topId, startBox, meet, carver, apply);
-    const met = new Map<string, number>();
+    const met: FacesMet = new Map();
     const crossings = meet.checkFacesMeet(mesh, { faces: swept, met });
     if (crossings.length === 0) return { kind: 'clear' };
     const beside = facesBeside(mesh, topId);
@@ -107,13 +109,24 @@ export function pushThroughItself(
         : refused();
     // Faces read that finely (a thread's flanks) make a union the exact
     // Boolean works at for many minutes and then declines (#939): declined
-    // at once, as it would be.
-    if ([...met.values()].reduce((a, b) => a + b, 0) > REBUILD_MAX_TRIANGLES) return notJoined();
+    // at once, as it would be. Not a push that reaches a little of them: a thread's
+    // own end pushed on past its flanks (ABC 0007 00075830) is joined in seconds.
+    const sum = (of: 'read' | 'reached') => [...met.values()].reduce((a, m) => a + m[of], 0);
+    if (sum('read') > REBUILD_MAX_TRIANGLES && sum('reached') > REBUILD_MAX_REACHED) return notJoined();
     const drill = carver();
     if (drill === 'loading') return { kind: 'loading' };
     const split = findSolidShells(mesh);
     const shell = split.solids.find((s) => s.has(input.faceId));
     const face = mesh.faces.get(input.faceId);
+    // A round wall slid about its axis (a hole widened into a step's floor, ABC 00069162): cut or joined as past its slide's reach.
+    if (drill && shell && face) {
+        const solid = solidPartOf(mesh, [shell]);
+        const wall = solid.faces.get(input.faceId);
+        if (wall && pushCylinderWallPastReach(solid, wall, input.distance, () => drill, () => undefined) === true && meet.checkFacesMeet(solid).length === 0) {
+            putSolidsBack(mesh, split, split.solids.filter((s) => s !== shell), solid);
+            return { kind: 'rebuilt', top: mesh.faces.get(input.faceId) };
+        }
+    }
     // Slid, no wall of its own beside it: what it swept runs between the faces beside it, which may lean.
     const slid = !!face && beside.every((id) => mesh.faces.has(id)) && !wallsStandSquare(mesh, face, true);
     const slab = !drill || !face ? null : slid ? leaningSlab(mesh, face, input.distance, drill) : slabOf(mesh, input, apply);

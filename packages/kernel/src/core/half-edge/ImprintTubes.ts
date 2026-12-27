@@ -818,7 +818,7 @@ export function offFaceOf(mesh: HalfEdgeMesh, face: Face): ((p: Vector3) => numb
     const patch = gridSurfaceOfFace(face);
     if (patch) return (p) => projectToGrid(patch, p).dist;
     const k = face.surface.kind;
-    return k === 'ruled' || k === 'developable-bezier' || k === 'host-patch' ? (p) => distanceToRailSurface(mesh, face, p) : null;
+    return k === 'ruled' || k === 'trimmed-rail' || k === 'developable-bezier' || k === 'host-patch' ? (p) => distanceToRailSurface(mesh, face, p) : null;
 }
 
 /**

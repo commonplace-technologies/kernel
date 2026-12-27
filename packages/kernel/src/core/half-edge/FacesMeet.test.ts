@@ -5,9 +5,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Vector3 } from '../math/linear';
 import { HalfEdgeMesh } from './HalfEdgeMesh';
-import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
+import { addCuboidShell, addCurvedPolygonPrismShell, addPolygonPrismShell } from './CuboidBuilder';
 import { cylinder, placed, sphere } from './RevolvedSolids.testutil';
-import { loadFacesMeet } from './FacesMeetCore';
+import { loadFacesMeet, type FacesMet } from './FacesMeetCore';
+import type { EdgeCurveJSON } from './EdgeCurve';
 import { validateMesh } from './MeshValidator';
 import { checkFacesMeet } from './FacesMeet';
 import { RADIAL_FRAMES, boxWithFin } from './RadialFixtures.testutil';
@@ -69,6 +70,20 @@ describe('rule 45: faces that share no edge do not pass through each other', () 
             face && calculateNewellVector(mesh, mesh.getFaceVertices(face)).normalize().dot(f.u) > 0.99)!;
         mesh.extrudeFace(xFace, 0.5 * f.s);
         expect(checkFacesMeet(mesh)).toEqual([]);
+    });
+
+    it('counts the triangles of a crossed face in reach apart from all it is read in', () => {
+        // A half disc with a notch whose tip passes the round wall near its one end.
+        const m = new HalfEdgeMesh();
+        const corners = [[2, 0], [-2, 0], [-0.1, 0], [1.95, 0.7], [0.1, 0]].map(([x, y]) => new Vector3(x, y, 0));
+        const round: EdgeCurveJSON = { type: 'arc', center: [0, 0, 0], normal: [0, 0, 1], radius: 2, startAngle: 0, sweepAngle: Math.PI, refAxis: [1, 0, 0] };
+        addCurvedPolygonPrismShell(m, corners, [round, ...Array.from({ length: 4 }, () => ({ type: 'line' as const }))], 1);
+        const met: FacesMet = new Map();
+        expect(checkFacesMeet(m, { met }).length).toBeGreaterThan(0);
+        const wall = [...m.faces.values()].find((f) => m.getFaceHalfEdges(f).filter((h) => h.curve.type === 'arc').length === 2)!;
+        const { read, reached } = met.get(wall.id)!;
+        expect(reached).toBeGreaterThan(0);
+        expect(reached).toBeLessThan(read / 2);
     });
 
     it('reports walls that pass through each other', () => {
