@@ -36,7 +36,7 @@ import { segmentStl } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
-import { modelOf } from '@commonplace-technologies/kernel/step-support';
+import { meshOf, modelOf } from '@commonplace-technologies/kernel/step-support';
 import { STL_FIT_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
 import type { LengthUnit } from '@commonplace-technologies/kernel/step-support';
 import type { Refusal } from '@commonplace-technologies/kernel/step-support';
@@ -44,7 +44,7 @@ import { refusalFields } from '@commonplace-technologies/kernel/step-support';
 import type { Writable } from '@commonplace-technologies/kernel/step-support';
 import { say, sentences } from '@commonplace-technologies/kernel/step-support';
 import { MESH_REPAIR_REL } from '@commonplace-technologies/kernel/step-support';
-import { findMeshDamage, repairable, repairMeshDamage } from './stlDamage';
+import { findMeshDamage, foldOnOpening, repairable, repairMeshDamage } from './stlDamage';
 import { markFaceSources } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
@@ -216,13 +216,15 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
         if (tight.ok && (!result.ok || tight.report.unfitted.length <= result.report.unfitted.length)) result = tight;
     }
     // A file that contradicts itself is refused, or read repaired when asked: a crack anywhere, or a fold that left
-    // faces out of what was built (a fold the build resolves without moving a corner is read as the file states it).
+    // faces out of what was built or an opening where it is (a fold the build resolves without moving a corner is
+    // read as the file states it).
     if (result.ok) {
         const damage = findMeshDamage(mesh);
-        // A fold left unresolved: faces left out, or a file closed as written that came in open.
-        const unresolved = result.ledger.some((e) => e.effect === 'lost') || (damage.closed && result.bodies.some((b) => b.open));
-        if (damage.defects.some((d) => d.kind === 'crack' || (d.kind === 'fold' && unresolved))) {
-            const meters = METERS_PER_UNIT[STEP_UNIT[unit] ?? 'mm'], toUnits = (STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit]);
+        const meters = METERS_PER_UNIT[STEP_UNIT[unit] ?? 'mm'], toUnits = (STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit]);
+        // A fold the read left unresolved: faces left out, or an opening where the fold is.
+        const unresolved = result.ledger.some((e) => e.effect === 'lost')
+            || foldOnOpening(damage, result.bodies.filter((b) => b.open).map((b) => meshOf(b.model)), meters);
+        if (damage.defects.some((d) => d.kind === 'crack') || unresolved) {
             // A repair that had to move a corner farther than it said it would is not taken.
             const tried = options.repair && repairable(damage) ? repairMeshDamage(mesh, damage) : undefined;
             const fix = tried && tried.moved <= MESH_REPAIR_REL * damage.size ? tried : undefined;

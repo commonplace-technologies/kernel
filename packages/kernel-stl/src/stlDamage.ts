@@ -24,6 +24,7 @@
  * @internal
  */
 import { closeSeams, hypot3, IMPORT_SEAM_REL, libm, MESH_REPAIR_REL, PLANARITY_REL, stlRoundingFloor } from '@commonplace-technologies/kernel/step-support';
+import type { HalfEdgeMesh } from '@commonplace-technologies/kernel/step-support';
 import type { StlMesh } from './stlMesh';
 
 type V3 = [number, number, number];
@@ -38,6 +39,10 @@ export interface MeshDefect {
     readonly kind: 'crack' | 'fold';
     readonly at: readonly [number, number, number];
     readonly size: number;
+    /** How far the place reaches from `at`: its farthest corner. */
+    readonly reach: number;
+    /** Whether the place is in a piece of the file that is closed as written, each side between two triangles that run it opposite ways. */
+    readonly inClosedPiece: boolean;
 }
 
 /**
@@ -167,14 +172,17 @@ export function findMeshDamage(mesh: StlMesh): MeshDamage {
     const defects: MeshDefect[] = [];
     let farthestMove = 0;
     const center = (vs: number[]): V3 => { const s: V3 = [0, 0, 0]; for (const v of vs) for (let k = 0; k < 3; k++) s[k] += pos[v * 3 + k] / vs.length; return s; };
+    const reachOf = (c: V3, vs: number[]) => Math.max(...vs.map((v) => len(sub(at(pos, v), c))));
     for (const g of places(foldsOf(pos, tri, nV), (f) => [tri[f.thin * 3], tri[f.thin * 3 + 1], tri[f.thin * 3 + 2]])) {
         const move = Math.max(...g.map((f) => f.move));
-        defects.push({ kind: 'fold', at: center(g.flatMap((f) => [f.a, f.b])), size: move });
+        const c = center(g.flatMap((f) => [f.a, f.b]));
+        defects.push({ kind: 'fold', at: c, size: move, reach: reachOf(c, g.flatMap((f) => [f.a, f.b, f.apex])), inClosedPiece: g.every((f) => mesh.closed[mesh.component[f.thin]]) });
         farthestMove = Math.max(farthestMove, move);
     }
     for (const g of places(cracksOf(pos, tri, nV, size), (c) => [c.v, c.a, c.b])) {
         const gap = Math.max(...g.map((c) => c.gap));
-        defects.push({ kind: 'crack', at: center(g.map((c) => c.v)), size: gap });
+        const c = center(g.map((x) => x.v));
+        defects.push({ kind: 'crack', at: c, size: gap, reach: reachOf(c, g.flatMap((x) => [x.v, x.a, x.b])), inClosedPiece: false });
         farthestMove = Math.max(farthestMove, gap);
     }
     let closed = true;
@@ -306,4 +314,26 @@ export function repairMeshDamage(mesh: StlMesh, damage: MeshDamage): { corners: 
     const corners = new Float64Array(tris.length * 3);
     for (let i = 0; i < tris.length; i++) for (let k = 0; k < 3; k++) corners[i * 3 + k] = positions[tris[i] * 3 + k];
     return { corners, moved };
+}
+
+/**
+ * Whether a fold of `damage` in a piece closed as written lies on an opening of a body the read built from the file
+ * (in meters, `meters` to the meter from the file's unit): the read could not resolve that fold. A piece open as
+ * written, or with sides among three triangles or more, may come in open for its own reasons.
+ * @internal
+ */
+export function foldOnOpening(damage: MeshDamage, bodies: readonly HalfEdgeMesh[], meters: number): boolean {
+    const folds = damage.defects.filter((d) => d.kind === 'fold' && d.inClosedPiece);
+    if (!folds.length) return false;
+    const slack = IMPORT_SEAM_REL * damage.size * meters;
+    for (const mesh of bodies) for (const h of mesh.halfEdges.values()) {
+        if (!h.face || (h.twin && h.twin.face) || !h.prev) continue;
+        const a = h.prev.vertex.position, b = h.vertex.position;
+        const pa: V3 = [a.x, a.y, a.z], pb: V3 = [b.x, b.y, b.z];
+        for (const f of folds) {
+            const p: V3 = [f.at[0] * meters, f.at[1] * meters, f.at[2] * meters];
+            if (len(sub(nearestOnSegment(p, pa, pb).q, p)) <= f.reach * meters + slack) return true;
+        }
+    }
+    return false;
 }
