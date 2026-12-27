@@ -260,6 +260,8 @@ export interface RailPairProjection {
 /** Coarse `u` samples for the projection's basin search. */
 const COARSE_SAMPLES = 96;
 const NEWTON_ITERATIONS = 24;
+/** How many basins of the coarse sweep besides the deepest are refined. */
+const OTHER_BASINS = 2;
 
 /**
  * Closest point of the surface patch (`u, v` both clamped to `[0, 1]`) to
@@ -336,6 +338,19 @@ export function projectToRailPairBySearch(
     const starts = [coarse[best]];
     if (best <= 1) starts.push(coarse[COARSE_SAMPLES]);
     if (best >= COARSE_SAMPLES - 1) starts.push(coarse[0]);
+    // And the next deepest basins of the sweep: the sweep reads each
+    // sampled ruling's nearest point, so where the rulings cross, a ruling
+    // of the other sheet can pass nearer a point than the sample beside
+    // the point's own ruling does. A point on rail A of such a face read
+    // its foot 0.022 away on the other sheet, the true one 2.8e-4 away
+    // (fuzz hunt bucket 34aea218c1). The least distance of them wins.
+    const basins: number[] = [];
+    for (let i = 0; i <= COARSE_SAMPLES; i++) {
+        if (i === best || (i > 0 && coarse[i].d > coarse[i - 1].d) || (i < COARSE_SAMPLES && coarse[i].d > coarse[i + 1].d)) continue;
+        basins.push(i);
+    }
+    basins.sort((a, b) => coarse[a].d - coarse[b].d);
+    for (const i of basins.slice(0, OTHER_BASINS)) starts.push(coarse[i]);
     let out: RailPairProjection | null = null;
     let outTie = Infinity;
     for (const st of starts) {
