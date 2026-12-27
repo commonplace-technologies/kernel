@@ -15,6 +15,10 @@
  * A hole one twin has and the other has not is the exception: what goes
  * down the hole does cross the other twin, inside the hole. A face whose
  * box reaches no such hole is still answered.
+ *
+ * A twin speaks for the faces of its own shell only. An operand may be
+ * several solids that share volume, and another one's face can run through
+ * the twin with no edge there.
  * @internal
  */
 import { Box3, type Vector3 } from '../math/linear';
@@ -78,10 +82,29 @@ function ownHoles(f: Face, g: Face, tol: number): Box3[] | null {
     return out;
 }
 
+/** Each face's shell, by a face of it: what twins reach from it. */
+function shellsOf(faces: readonly Face[]): Map<Face, Face> {
+    const shell = new Map<Face, Face>();
+    for (const seed of faces) {
+        if (shell.has(seed)) continue;
+        shell.set(seed, seed);
+        const stack = [seed];
+        for (let f = stack.pop(); f; f = stack.pop()) {
+            for (const loop of [f.outerLoop, ...f.innerLoops]) {
+                for (const h of edgesOf(loop) ?? []) {
+                    const g = h.twin!.face;
+                    if (g && !shell.has(g)) { shell.set(g, seed); stack.push(g); }
+                }
+            }
+        }
+    }
+    return shell;
+}
+
 /**
  * `near` (the faces of B each face of A is to be solved against, by index)
  * without the pairs a twin answers: each twin with the faces of the other
- * operand that reach none of the holes only the other twin has, and two
+ * twin's shell that reach none of the holes only the other twin has, and two
  * twins with the same holes with each other. `boxes` holds every face's.
  * @internal
  */
@@ -108,8 +131,14 @@ export function withoutTwins(
     });
     if (twinOf.size === 0) return near;
     const apart = (h: Box3, { lo, hi }: FaceBox): boolean => [0, 1, 2].some((k) => h.max.getComponent(k) < lo[k] || h.min.getComponent(k) > hi[k]);
-    const answered = (holes: Box3[] | undefined, f: Face): boolean => !!holes && holes.every((h) => apart(h, boxes.get(f)!));
-    return near.map((js, i) => js.filter((j) => (twinOf.get(i) === j
-        ? throughA.get(i)!.length + throughB.get(j)!.length > 0
-        : !answered(throughA.get(i), facesB[j]) && !answered(throughB.get(j), facesA[i]))));
+    const shellA = shellsOf(facesA), shellB = shellsOf(facesB);
+    const clear = (holes: readonly Box3[], f: Face): boolean => holes.every((h) => apart(h, boxes.get(f)!));
+    const answeredFor = new Map<number, number>([...twinOf].map(([i, j]) => [j, i]));
+    return near.map((js, i) => js.filter((j) => {
+        const twinB = twinOf.get(i), twinA = answeredFor.get(j);
+        if (twinB === j) return throughA.get(i)!.length + throughB.get(j)!.length > 0;
+        const byB = twinB !== undefined && shellB.get(facesB[twinB]) === shellB.get(facesB[j]) && clear(throughA.get(i)!, facesB[j]);
+        const byA = twinA !== undefined && shellA.get(facesA[twinA]) === shellA.get(facesA[i]) && clear(throughB.get(j)!, facesA[i]);
+        return !byB && !byA;
+    }));
 }
