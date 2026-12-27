@@ -54,6 +54,7 @@ import { Vector3 } from '../math/linear';
 import { activeWeldTolerance } from '../half-edge/Cutter';
 import { newEntityId } from '../half-edge/EntityId';
 import { HalfEdgeMesh, type Face, type HalfEdge, type Vertex } from '../half-edge/HalfEdgeMesh';
+import { dropStaleTrims } from '../half-edge/ParametricTrimEval';
 import { meshFromJSON, meshToJSON } from '../half-edge/HalfEdgeMeshIO';
 import { developableRailsOf, tangentDevelopablesByValue } from '../half-edge/DevelopableSheetOffset';
 import { plainlyFacesOut } from './InsideOutOperand';
@@ -796,6 +797,7 @@ export function sewExactBoolean(p: PreparedExactBoolean, op: BooleanOp): ExactBo
         const healed = healSeams(mesh, s.seamHalves, s.seamVertices, s.rank);
         // ADR-126 D8: a seam vertex's own tolerance below the seam's it now joins is the seam's.
         for (const id of s.seamVertices) { const v = mesh.vertices.get(id); if (v?.tol !== undefined) setVertexTolerance(v, v.tol); }
+        dropStaleTrims(mesh, s.seamVertices);
         timings.heal = now() - t;
         // Pieces touching at one point they share, or along an edge, are
         // kept as separate solids, each with its own vertices there (ADR-034

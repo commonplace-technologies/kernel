@@ -13,7 +13,7 @@
  * to report.
  * @internal
  */
-import type { Face, HalfEdge, Vertex } from './HalfEdgeMesh';
+import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
 import type { EdgeCurve } from './EdgeCurve';
 import type { Vector3 } from '../math/linear';
 import type { TrimmedPatchFaceSurface, TrimmedRailFaceSurface } from './FaceSurface';
@@ -26,19 +26,31 @@ import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
 import { setVertexTolerance } from './ToleranceOps';
 import { hasRails } from './FaceSurface';
 import { railEndBand } from './RailPairOfFace';
-import { FLATNESS_CAP_WELDS } from './FaceFlatness';
+import { FLATNESS_CAP_WELDS, outlinePlane } from './FaceFlatness';
+import { scaleFor } from '../math/ScaleRelativeTolerance';
 
 /**
  * After `v` was split into the edge of `h`: on each `trimmed-patch` face
  * beside the edge that `v` stands off by more than the on-surface band
  * (and within the edge's sagitta band), the standoff becomes `v`'s
- * tolerance.
+ * tolerance. So does its standoff from a flat face beside the edge, more
+ * than that face's own band and within the welds' cap of `tol`, the band
+ * that put it on the edge: a face 7 mm across, its curved side cut at a
+ * corner solved 1.5e-7 off its plane on a part 130 mm across, held no
+ * point any more, and the cut's next curves were skipped on it as outside
+ * (ABC 00067966).
  * @internal
  */
-export function tolerateSplitOffPatch(h: HalfEdge, v: Vertex): void {
+export function tolerateSplitOffPatch(mesh: HalfEdgeMesh, h: HalfEdge, v: Vertex, tol: number): void {
     let gap = 0;
     for (const f of [h.face, h.twin?.face]) {
         const s = f?.surface;
+        if (f && s?.kind === 'planar') {
+            const pl = outlinePlane(mesh, f, tol);
+            const d = pl ? Math.abs(pl.n.dot(v.position) - pl.d) : 0;
+            if (d > TOLERANCES.facePlanarity * scaleFor(mesh.getFaceVertices(f, 'outer').map((c) => c.position))) gap = Math.max(gap, d);
+            continue;
+        }
         if (s?.kind !== 'trimmed-patch') continue;
         let scale = NaN;
         try { scale = gridScale(s.patch); } catch { continue; }

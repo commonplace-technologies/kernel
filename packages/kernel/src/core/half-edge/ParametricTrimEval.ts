@@ -13,7 +13,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
-import type { HalfEdge } from './HalfEdgeMesh';
+import type { HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { ParametricTrimCurve, ParametricTrimPiece } from './ParametricTrim';
 import type { GridSurfaceValue } from '../math/GridSurface';
 import { gridSurfaceEval } from '../math/GridSurface';
@@ -100,6 +100,24 @@ export function usableTrims(loop: readonly HalfEdge[], g: GridSurfaceValue): Arr
     let surf: SurfaceEval | undefined;
     const once = (x: GridSurfaceValue): SurfaceEval => (surf ??= gridSurfaceEval(x));
     return loop.map((he) => usableTrim(he, g, once));
+}
+
+/**
+ * Drop the trims, of the edges ending at a vertex of `at` or of every edge,
+ * that no longer end at the half-edge's vertices: a cut or a join moved a
+ * vertex onto the other solid's by more than the trim's own tolerance. Such a trim is not read
+ * ({@link usableTrim}); without it the edge is read by its curve, and rule
+ * 27 judges that. Returns how many were dropped.
+ * @internal
+ */
+export function dropStaleTrims(mesh: HalfEdgeMesh, at?: ReadonlySet<string>): number {
+    let n = 0;
+    for (const h of mesh.halfEdges.values()) {
+        const s = h.paramTrim ? h.face?.surface : undefined;
+        if (s?.kind !== 'trimmed-patch' || (at && !at.has(h.vertex.id) && !(h.twin && at.has(h.twin.vertex.id)))) continue;
+        if (!usableTrim(h, s.patch)) { h.paramTrim = undefined; n++; }
+    }
+    return n;
 }
 
 /**

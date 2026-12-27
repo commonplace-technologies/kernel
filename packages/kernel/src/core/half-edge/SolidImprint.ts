@@ -115,7 +115,7 @@ import { PieceReach, reachOf } from './ImprintReach';
 import { seatBezierEnds } from './ImprintSeatEnds';
 import { ontoBothFaces, splitFaceCurveAtDoublePoint, splitSelfTouching } from './SelfTouchSplit';
 import { bridgeTubeGaps, dropCoveredPieces, dropPointPieces, edgeHolds, edgesOf, trimTubeRuns, tubeOf, weldEndsInTubes } from './ImprintTubes';
-import { failsOnlyOverCap } from './ImprintOverCap';
+import { failsOnlyOverCap } from './ImprintOverCap'; import { dropStaleTrims } from './ParametricTrimEval';
 import { adoptCoincidentOn } from './ImprintOnPairs';
 import { contractCrossedSeams, contractSeamStubs, snapTolerantCorners, dropPairedCopies, dropTouchWires, seamsOnlyTouch } from './SeamStubContract';
 import { sharedEdgeUses, weldSharedEdgeSplits } from './SharedEdgeSplits';
@@ -729,6 +729,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     // 4d. Bézier ends onto their vertices; a seam keeps its own edge's curve.
     if (seatBezierEnds(a, tol) + seatBezierEnds(b, tol) > 0) for (const p of partners) p.curve = p.a.curve;
     for (const [name, mesh, lentVertexTubes] of [['A', a, lent.a], ['B', b, lent.b]] as const) {
+        dropStaleTrims(mesh); // the operands came in with none: a corner above was moved off one
         const errs = validateMesh(mesh, undefined, { expectClosed: true, lentVertexTubes });
         if (errs.length > 0) {
             const why = `Operand ${name} after the imprint: ${errs.slice(0, 3).map(String).join('; ')}`;

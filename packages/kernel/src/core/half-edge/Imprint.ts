@@ -544,7 +544,7 @@ function vertexOnBoundary(
                 if (!onEdgeInterior(mesh, h, p, tol, edgeTube(h)) && !(edgeTolerance(h) > 0 && onEdgeInterior(mesh, h, p, tol, Math.max(edgeTube(h), outlineFlatness(mesh, f, tol))))) continue;
                 protectNeighbor(mesh, h, own);
                 const v = mesh.splitEdge(h, splitPointOnEdgeCurve(h, originOf(h).position, h.vertex.position, p));
-                tolerateSplitOffPatch(h, v);
+                tolerateSplitOffPatch(mesh, h, v, tol);
                 return v;
             }
         }
@@ -599,7 +599,7 @@ function alongFreeEdge(mesh: HalfEdgeMesh, face: Face, curve: ImprintCurve, own:
 export function splitEdgeForImprint(mesh: HalfEdgeMesh, he: HalfEdge, p: Vector3): Vertex {
     protectNeighbor(mesh, he, new Set());
     const v = mesh.splitEdge(he, splitPointOnEdgeCurve(he, originOf(he).position, he.vertex.position, p));
-    tolerateSplitOffPatch(he, v);
+    tolerateSplitOffPatch(mesh, he, v, activeWeldTolerance());
     return v;
 }
 
@@ -1622,7 +1622,7 @@ function imprintPierces(
         else if (originOf(h).position.distanceTo(point) <= tol) done = originOf(h);
         else if (onEdgeInterior(mesh, h, point, tol)) {
             done = mesh.splitEdge(h, splitPointOnEdgeCurve(h, originOf(h).position, h.vertex.position, point));
-            tolerateSplitOffPatch(h, done);
+            tolerateSplitOffPatch(mesh, h, done, tol);
             made.add(done);
         }
         if (done) out.push(done);
