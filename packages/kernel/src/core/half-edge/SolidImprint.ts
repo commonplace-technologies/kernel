@@ -682,7 +682,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     let { partners, lonelyA, lonelyB } = pair();
     // A seam edge one operand has only a vertex for (two cuts' ends a band or two apart at one corner) is contracted, and the
     // seams paired again; then partnered seams whose ends are one corner solved twice (the partners map one vertex onto two), on both operands.
-    const stubs = () => contractSeamStubs(a, lonelyA, seamA, seamB, tol) + contractSeamStubs(b, lonelyB, seamB, seamA, tol);
+    const stubs = () => contractSeamStubs(a, lonelyA, seamA, seamB, tol, partners) + contractSeamStubs(b, lonelyB, seamB, seamA, tol, partners.map((p) => ({ a: p.b, b: p.a })));
     if ((lonelyA.length > 0 || lonelyB.length > 0) && stubs() > 0) ({ partners, lonelyA, lonelyB } = pair());
     if (contractCrossedSeams(a, b, partners, { a: lonelyA, b: lonelyB }, tol) > 0) ({ partners, lonelyA, lonelyB } = pair());
     const dropCopies = () => dropPairedCopies(a, lonelyA, b, partners.map((p) => p.b), tol) + dropPairedCopies(b, lonelyB, a, partners.map((p) => p.a), tol);

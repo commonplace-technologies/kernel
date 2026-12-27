@@ -85,6 +85,30 @@ describe('contractSeamStubs', () => {
         expect(contractSeamStubs(a, [stub], [stub, edge(a, p1, Q)], [edge(b, P, Q)], TOL)).toBe(0);
         expect(a.vertices.size).toBe(9);
     });
+
+    describe('beside a corner of tolerance 1e-6 on the other operand', () => {
+        /** A cut of `a` that ends `d` short of its corner, and `b`'s, which ends at the corner. */
+        const slanted = (d: number, paired: boolean) => {
+            const a = cube(), b = cube(), p1 = splitNear(a, Q, d), stub = edge(a, P, p1);
+            at(b, P).tol = 1e-6;
+            const partners = [{ a: edge(a, p1, Q), b: edge(b, P, Q) }, { a: edge(a, P, R), b: edge(b, P, R) }];
+            const n = contractSeamStubs(a, [stub], [stub, ...partners.map((p) => p.a)], partners.map((p) => p.b), TOL, paired ? partners : []);
+            return { a, n };
+        };
+
+        it('contracts a stub up to twice that long where the partners meet at the corner', () => {
+            const { a, n } = slanted(1.3e-6, true);
+            expect(n).toBe(1);
+            expect(a.vertices.size).toBe(8);
+            expect(at(a, P).tol).toBeGreaterThanOrEqual(1.3e-6);
+            expect(valid(a)).toEqual([]);
+        });
+
+        it('leaves it where the partners do not say so, or where it is longer', () => {
+            expect(slanted(1.3e-6, false).n).toBe(0);
+            expect(slanted(2.5e-6, true).n).toBe(0);
+        });
+    });
 });
 
 describe('contractCrossedSeams', () => {

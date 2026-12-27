@@ -43,17 +43,20 @@ const originOf = (h: HalfEdge): Vertex => h.twin!.vertex;
  * (the other operand's seam). `seams` are `mesh`'s own seam edges. A
  * stub between flat faces, or a loose one, reads that end's `vertexBand`,
  * the band the imprint read; a stub on a curved face reads its tolerance.
+ * A longer one goes where the `partners` say its ends are one corner.
  * Returns how many were contracted.
  * @internal
  */
 export function contractSeamStubs(
     mesh: HalfEdgeMesh, lonely: readonly HalfEdge[], seams: readonly HalfEdge[], others: readonly HalfEdge[], tol: number,
+    partners: ReadonlyArray<{ a: HalfEdge; b: HalfEdge }> = [],
 ): number {
     const ends = new Set<Vertex>();
     for (const o of others) { ends.add(o.vertex); if (o.twin) ends.add(o.twin.vertex); }
     const seam = new Set<HalfEdge>();
     for (const x of seams) { seam.add(x); if (x.twin) seam.add(x.twin); }
-    const lone = new Set<HalfEdge>(lonely);
+    const lone = new Set<HalfEdge>(lonely), partner = new Map<HalfEdge, HalfEdge>();
+    for (const p of partners) { partner.set(p.a, p.b); if (p.a.twin) partner.set(p.a.twin, p.b); }
     let n = 0;
     for (const h of lonely) {
         if (mesh.halfEdges.get(h.id) !== h || !h.twin) continue;
@@ -65,15 +68,15 @@ export function contractSeamStubs(
         // `snapTolerantCorners` moves onto the crossing instead (ABC 0007 00070288).
         const flat = [h.face, h.twin.face].every((f) => !f || f.surface.kind === 'planar');
         const reachOf = (v: Vertex) => (flat ? vertexBand(v) : vertexTolerance(v));
+        const short = a.position.distanceTo(b.position);
         const near = [...ends].filter((v) => a.position.distanceTo(v.position) <= band + reachOf(v)
             && b.position.distanceTo(v.position) <= band + reachOf(v));
-        if (near.length === 0) continue;
-        const reach = Math.max(...near.map((v) => reachOf(v)));
         // A stub no longer than two bands is the whole of what its neighbor seams miss their partners by (ABC 0007 00075507:
         // 3.88e-8 at a band of 3.84e-8): failing both ways at the band, either end is read to the band and the stub.
-        const short = a.position.distanceTo(b.position);
-        const keep = keptEnd(mesh, h, seam, others, near, lone, tol) ?? (short <= 2 * band ? keptEnd(mesh, h, seam, others, near, lone, tol + short) : null);
-        if (!keep) continue;
+        const read = near.length === 0 ? null : keptEnd(mesh, h, seam, others, near, lone, tol) ?? (short <= 2 * band ? keptEnd(mesh, h, seam, others, near, lone, tol + short) : null);
+        const end = read ? { keep: read, reach: Math.max(...near.map((v) => reachOf(v))) } : partnersEnd(mesh, h, seam, partner, tol);
+        if (!end) continue;
+        const { keep, reach } = end;
         const drop = keep === a ? b : a, cap = 2 * band + reach, moved = keep.position.distanceTo(drop.position);
         if (!contractEdge(mesh, h, keep, drop, cap, lone) && !contractWire(mesh, h, keep, drop, cap)) continue;
         // Curves that ended at `drop` and were not moved hold `keep` only to that far.
@@ -176,6 +179,36 @@ function bent(mesh: HalfEdgeMesh, v: Vertex, find: (v: Vertex) => Vertex): numbe
         for (const o of fan) if (o.curve.type !== 'line' && find(o.vertex) !== find(v)) n += o.curve.type === 'surface-intersection' ? 2 : 1;
     }
     return n;
+}
+
+/**
+ * The end of the stub `h` to keep where the seams beside it say so: every
+ * other seam edge at the end that goes has a partner, and those partners
+ * end at one vertex of the other operand, where a partner of a seam edge at
+ * the kept end ends too. A cut that enters a tolerant edge's band at a
+ * slant ends up to twice the band from the edge's corner, on one operand
+ * only (ABC 00069286; ABC 0007 00072291: 1.3e-6 at a tolerance of 1.1e-6).
+ * `reach` is twice that vertex's tolerance. `null` when the partners do not
+ * say.
+ */
+function partnersEnd(mesh: HalfEdgeMesh, h: HalfEdge, seam: ReadonlySet<HalfEdge>, partner: ReadonlyMap<HalfEdge, HalfEdge>, tol: number): { keep: Vertex; reach: number } | null {
+    /** The vertices the partners of the seam edges at `v` end at, `null` where one has none. */
+    const at = (v: Vertex): Array<Vertex | null> => collectVertexRing(v, mesh.halfEdges.size + 1, 'partnersEnd')
+        .filter((o) => o !== h && o !== h.twin && (seam.has(o) || (!!o.twin && seam.has(o.twin))))
+        .map((o) => {
+            const x = partner.get(o);
+            if (!x) return null;
+            const [x0, x1] = [originOf(x), x.vertex], d = (p: Vertex, q: Vertex) => p.position.distanceTo(q.position);
+            return d(v, x0) + d(o.vertex, x1) <= d(v, x1) + d(o.vertex, x0) ? x0 : x1;
+        });
+    const length = originOf(h).position.distanceTo(h.vertex.position);
+    for (const [keep, drop] of [[originOf(h), h.vertex], [h.vertex, originOf(h)]]) {
+        const [v, ...rest] = at(drop);
+        if (!v || rest.some((x) => x !== v) || !at(keep).includes(v)) continue;
+        const reach = 2 * vertexTolerance(v);
+        if (keep.position.distanceTo(v.position) <= 2 * tol && length <= 2 * tol + reach) return { keep, reach };
+    }
+    return null;
 }
 
 /**
