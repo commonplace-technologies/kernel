@@ -59,7 +59,9 @@ import {
     railPairScale,
     railPoint,
 } from '../math/RailPairSurface';
+import type { RailCurveValue } from '../math/RailPairEval';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { hypot2 } from '../math/hypot';
 import { deviationOf } from './RenderDeviation';
 
 /** A plane: a point on it and its unit normal.
@@ -130,6 +132,10 @@ export interface SweepRevolve {
     /** How far the centers move square to `axis` per unit along it (an
      * oblique cylinder or cone); absent for a right one. */
     lean?: Vector3;
+    /** An elliptic section: its conjugate semi-axes at `z0`, divided by
+     * `r0` (each section is this one scaled by its radius); absent for a
+     * circle. */
+    section?: { u: Vector3; v: Vector3 };
 }
 
 /** The center of `r`'s section at axial position `z`.
@@ -139,10 +145,32 @@ export function revolveCenterAt(r: SweepRevolve, z: number): Vector3 {
     return r.lean ? c.addScaledVector(r.lean, z) : c;
 }
 
-/** The radius of `r`'s section at axial position `z`.
+/** The radius of `r`'s section at axial position `z` (for an ellipse,
+ * the scale of its `section`).
  * @internal */
 export function revolveRadiusAt(r: SweepRevolve, z: number): number {
     return r.r0 + (r.r1 - r.r0) * (z - r.z0) / (r.z1 - r.z0);
+}
+
+/**
+ * Where `p` lies against `r`'s section through it: `1` on the surface,
+ * less inside, more outside (the section's own norm, the distance from
+ * the center line for a circle), and the section's smallest semi-axis
+ * there, to read a band against.
+ */
+function sectionNorm(r: SweepRevolve, p: Vector3): { norm: number; least: number } {
+    const z = new Vector3().subVectors(p, r.origin).dot(r.axis);
+    const q = new Vector3().subVectors(p, revolveCenterAt(r, z));
+    q.addScaledVector(r.axis, -q.dot(r.axis));
+    const radius = revolveRadiusAt(r, z);
+    if (!r.section) return { norm: q.length() / radius, least: radius };
+    // q = radius·(x·u + y·v): solve in the plane of u and v.
+    const { u, v } = r.section;
+    const uu = u.dot(u), uv = u.dot(v), vv = v.dot(v);
+    const qu = q.dot(u), qv = q.dot(v);
+    const det = uu * vv - uv * uv;
+    const x = (qu * vv - qv * uv) / det, y = (qv * uu - qu * uv) / det;
+    return { norm: hypot2(x, y) / radius, least: radius * Math.sqrt(Math.min(uu, vv)) };
 }
 
 /**
@@ -228,19 +256,29 @@ function curvedNormalAt(mesh: HalfEdgeMesh, h: HalfEdge): Vector3 | null {
 function revolutionInside(mesh: HalfEdgeMesh, f: Face, into: number, scale: number): SweepRevolve | null {
     const pair = railPairOfFace(f)?.rails;
     if (!pair) return null;
-    const a = pair.railA, b = pair.railB;
-    if (a.type !== 'arc' || b.type !== 'arc') return null;
-    const axis = a.normal.clone().normalize();
-    if (Math.abs(Math.abs(axis.dot(b.normal.clone().normalize())) - 1) > SAME_PLANE) return null;
+    const a = conicOf(pair.railA), b = conicOf(pair.railB);
+    if (!a || !b) return null;
+    const axis = a.normal;
+    if (Math.abs(Math.abs(axis.dot(b.normal)) - 1) > SAME_PLANE) return null;
     const between = new Vector3().subVectors(b.center, a.center);
     const tol = TOLERANCES.railSurfaceIncidenceRel * scale;
     const z1 = between.dot(axis);
     if (Math.abs(z1) <= tol) return null;
+    if (a.ellipse !== b.ellipse) return null;
+    // The far rail the near one scaled about its center (two ellipses: a
+    // cylinder or cone over an ellipse), checked below.
+    const k = Math.sqrt(sectionArea(b) / sectionArea(a));
     // Centers off the common normal: an oblique cylinder or cone, whose
-    // sections in the rails' planes are still circles.
+    // sections in the rails' planes are still circles (or ellipses).
     const off = between.clone().addScaledVector(axis, -z1);
-    const rev: SweepRevolve = { origin: a.center.clone(), axis, z0: 0, r0: a.radius, z1, r1: b.radius };
+    const r0 = a.u.length();
+    const rev: SweepRevolve = { origin: a.center.clone(), axis, z0: 0, r0, z1, r1: r0 * k };
     if (off.length() > 10 * tol) rev.lean = off.divideScalar(z1);
+    if (a.ellipse) rev.section = { u: a.u.clone().divideScalar(r0), v: a.v.clone().divideScalar(r0) };
+    for (const p of [b.u, b.v, b.u.clone().negate(), b.v.clone().negate()]) {
+        const { norm, least } = sectionNorm(rev, p.clone().add(b.center));
+        if (Math.abs(norm - 1) * least > 10 * tol) return null;
+    }
     // The region's side at a point of the face: toward the center line?
     const h = mesh.getFaceHalfEdges(f, 'outer')[0];
     const n = h ? curvedNormalAt(mesh, h) : null;
@@ -255,9 +293,30 @@ function revolutionInside(mesh: HalfEdgeMesh, f: Face, into: number, scale: numb
 
 /** Is `p` inside (or within `band` of) `r`'s surface? */
 function insideRevolve(r: SweepRevolve, p: Vector3, band: number): boolean {
-    const z = new Vector3().subVectors(p, r.origin).dot(r.axis);
-    const q = new Vector3().subVectors(p, revolveCenterAt(r, z));
-    return q.addScaledVector(r.axis, -q.dot(r.axis)).length() <= revolveRadiusAt(r, z) + band;
+    const { norm, least } = sectionNorm(r, p);
+    return norm <= 1 + band / least;
+}
+
+/** A circle or whole ellipse rail: its center, unit normal and two
+ * conjugate semi-axes (any two square radii of a circle). */
+function conicOf(c: RailCurveValue): { center: Vector3; normal: Vector3; u: Vector3; v: Vector3; ellipse: boolean } | null {
+    if (c.type === 'arc') {
+        const normal = c.normal.clone().normalize();
+        const seed = Math.abs(normal.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0);
+        const u = new Vector3().crossVectors(seed, normal).normalize().multiplyScalar(c.radius);
+        return { center: c.center, normal, u, v: new Vector3().crossVectors(normal, u), ellipse: false };
+    }
+    if (c.type === 'ellipse') {
+        const normal = new Vector3().crossVectors(c.axisU, c.axisV);
+        if (normal.lengthSq() === 0) return null;
+        return { center: c.center, normal: normal.normalize(), u: c.axisU, v: c.axisV, ellipse: true };
+    }
+    return null;
+}
+
+/** The area of a conic's section over π (`|u × v|`). */
+function sectionArea(c: { u: Vector3; v: Vector3 }): number {
+    return new Vector3().crossVectors(c.u, c.v).length();
 }
 
 /**
@@ -282,11 +341,16 @@ function curvedTurn(mesh: HalfEdgeMesh, h: HalfEdge, normal: Vector3): number | 
 /** Do `a` and `b` describe one surface (within `band`)? */
 function sameRevolve(a: SweepRevolve, b: SweepRevolve, band: number): boolean {
     if (Math.abs(Math.abs(a.axis.dot(b.axis)) - 1) > SAME_PLANE) return false;
-    // Both of `b`'s rail circles are sections of `a`.
-    for (const [z, radius] of [[b.z0, b.r0], [b.z1, b.r1]] as const) {
-        const c = revolveCenterAt(b, z);
-        const za = new Vector3().subVectors(c, a.origin).dot(a.axis);
-        if (c.distanceTo(revolveCenterAt(a, za)) > band || Math.abs(revolveRadiusAt(a, za) - radius) > band) return false;
+    // Four points of each of `b`'s rail sections lie on `a`.
+    const u = b.section?.u ?? new Vector3().crossVectors(Math.abs(b.axis.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0), b.axis).normalize();
+    const v = b.section?.v ?? new Vector3().crossVectors(b.axis, u);
+    for (const z of [b.z0, b.z1]) {
+        const c = revolveCenterAt(b, z), radius = revolveRadiusAt(b, z);
+        for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+            const p = c.clone().addScaledVector(u, x * radius).addScaledVector(v, y * radius);
+            const { norm, least } = sectionNorm(a, p);
+            if (Math.abs(norm - 1) * least > band) return false;
+        }
     }
     return true;
 }
