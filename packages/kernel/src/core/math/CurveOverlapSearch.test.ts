@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from './linear';
 import type { CurveCrossing } from './CurveIntersection';
-import { findOverlaps, mergeContactRuns, pilesUpInside, projectOnto, togetherBeside } from './CurveOverlapSearch';
+import { besideOverlapEnd, findOverlaps, mergeContactRuns, pilesUpInside, projectOnto, togetherBeside } from './CurveOverlapSearch';
 
 /**
  * A curve along x that stands still at x = 1 for t in [0.556, 0.59], as a
@@ -29,6 +29,15 @@ describe('projectOnto', () => {
         const r = projectOnto(standsStill, new Vector3(1.2, 0, 0));
         expect(r.dist).toBeLessThan(1e-9);
         expect(r.t).toBeCloseTo(0.79, 9);
+    });
+
+    it('finds the nearest point just past a span the curve stands still over from its start', () => {
+        // A curve on a closed surface starting across its seam: still for t in [0, 0.25]. The 17 scan samples on
+        // the span read the same distance, and only the last of them brackets the nearest point.
+        const seamFirst = { at: (t: number): Vector3 => new Vector3(t < 0.25 ? 0 : (t - 0.25) / 0.75, 0, 0) };
+        const r = projectOnto(seamFirst, new Vector3(0.004, 0, 0));
+        expect(r.dist).toBeLessThan(1e-9);
+        expect(r.t).toBeCloseTo(0.253, 9);
     });
 });
 
@@ -62,6 +71,14 @@ describe('mergeContactRuns', () => {
     it('keeps a run with no root flagged tangent as it is', () => {
         const pair = [{ ...root(-5e-4, 1.3e-7), tangent: false }, { ...root(6e-4, 1.8e-7), tangent: false }];
         expect(mergeContactRuns(line.at, circle.at, pair, tol, { A: line, B: circle, reach })).toHaveLength(2);
+    });
+
+    it('reads a pair of roots in a touch the curves stay together past the reach of as one dip', () => {
+        // Together over |x| < 2.8e-3, past a reach of 1e-3: the curves do not part within it, but the gap is one dip.
+        const pair = [root(-2e-4, 2e-8), root(3e-4, 4.5e-8)];
+        const out = mergeContactRuns(line.at, circle.at, pair, tol, { A: line, B: circle, reach: 1e-3 });
+        expect(out).toHaveLength(1);
+        expect(out[0].point.x).toBe(-2e-4);
     });
 
     it('keeps a pair as two without the curves to read', () => {
@@ -131,5 +148,27 @@ describe('pilesUpInside', () => {
     it('counts only the crossings inside, not at its ends or outside it', () => {
         const ends = [at(0), at(0.08), ...Array.from({ length: 12 }, (_, k) => at(0.5 + k / 100))];
         expect(pilesUpInside(stretch, ends, [])).toBe(false);
+    });
+});
+
+describe('besideOverlapEnd', () => {
+    // A line leaving the circle of radius 1 about (0, 1, 0) tangentially at the origin, where both start.
+    const line = { at: (t: number) => new Vector3(t, 0, 0) };
+    const circle = { at: (t: number) => new Vector3(Math.sin(t), 1 - Math.cos(t), 0) };
+    const tol = 4e-6;
+    const start = { a: [0, 1e-6] as [number, number], b: [0, 1e-6] as [number, number], points: [line.at(0), line.at(1e-6)] as [Vector3, Vector3] };
+
+    it('takes a root where the curves are still together beside the stretch they share', () => {
+        // The gap at x is x^2 / 2: 5e-9 at 1e-4.
+        expect(besideOverlapEnd(line, circle, start, 1e-4, tol, 3e-3)).toBe(true);
+    });
+
+    it('leaves a root the curves part before', () => {
+        // Apart past x = 2.8e-3.
+        expect(besideOverlapEnd(line, circle, start, 5e-3, tol, 1e-2)).toBe(false);
+    });
+
+    it('leaves a root past the reach', () => {
+        expect(besideOverlapEnd(line, circle, start, 2e-3, tol, 1e-3)).toBe(false);
     });
 });
