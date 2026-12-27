@@ -7,7 +7,7 @@ import { Vector3 } from '../math/linear';
 import { addCuboidShell, addPolygonPrismShell } from './CuboidBuilder';
 import { HalfEdgeMesh, type HalfEdge, type Vertex } from './HalfEdgeMesh';
 import { validateMesh } from './MeshValidator';
-import { cutTongueTips } from './TongueTips';
+import { cutTongueTips, foldStripsBeside } from './TongueTips';
 
 const TOL = 1e-6;
 
@@ -43,5 +43,48 @@ describe('cutTongueTips', () => {
         const { mesh, lonely, paired } = tongue(width, length);
         expect(cutTongueTips(mesh, [lonely], [paired], [seamToCorner()], TOL)).toBe(0);
         expect(mesh.faces.size).toBe(7);
+    });
+});
+
+describe('foldStripsBeside', () => {
+    /**
+     * A unit cube with a strip `width` wide across its top, both of its sides
+     * split at x = 0.3 and 0.7 and the paired one in the middle too; and the
+     * other solid's seam, one edge from x = 0.3 to 0.7.
+     */
+    const strip = (width: number) => {
+        const mesh = new HalfEdgeMesh(), other = new HalfEdgeMesh();
+        addCuboidShell(mesh, { min: new Vector3(0, 0, 0), max: new Vector3(1, 1, 1) });
+        addCuboidShell(other, { min: new Vector3(0.3, 0.5, 1), max: new Vector3(0.7, 1, 2) });
+        const edges = () => [...mesh.halfEdges.values()].filter((h) => h.twin);
+        const splitAt = (p: Vector3): Vertex => mesh.splitEdge(edges().find((h) => {
+            const from = h.twin!.vertex.position, along = h.vertex.position.clone().sub(from), t = p.clone().sub(from).dot(along) / along.lengthSq();
+            return t > 0 && t < 1 && from.clone().addScaledVector(along, t).distanceTo(p) < TOL / 100;
+        })!, p);
+        const side = (y: number, at: number[]): HalfEdge[] => {
+            const [from, to] = [0, 1].map((x) => splitAt(new Vector3(x, y, 1)));
+            const top = [...mesh.faces.values()].find((f) => [from, to].every((v) => mesh.getFaceVertices(f).includes(v)))!;
+            mesh.splitFace(top, from, to);
+            const v = at.map((x) => splitAt(new Vector3(x, y, 1)));
+            return v.slice(1).map((end, i) => edges().find((h) => h.vertex === end && h.twin!.vertex === v[i])!);
+        };
+        const paired = side(0.5 - width / 2, [0.3, 0.5, 0.7]), lonely = side(0.5 + width / 2, [0.3, 0.7]);
+        const seam = [...other.halfEdges.values()].find((h) => [h.vertex, h.twin!.vertex].every((v) => v.position.y === 0.5 && v.position.z === 1))!;
+        return { mesh, paired, lonely, seam };
+    };
+
+    it('makes the stretch the other solid has one edge for one edge, and leaves the strip on either side of it', () => {
+        const { mesh, paired, lonely, seam } = strip(TOL), before = [mesh.faces.size, mesh.vertices.size];
+        expect(foldStripsBeside(mesh, lonely, paired, [seam], TOL)).toBe(1);
+        // The strip is two; the lonely side's two corners are the paired side's.
+        expect([mesh.faces.size, mesh.vertices.size]).toEqual([before[0] + 1, before[1] - 2]);
+        expect(paired.every((h) => mesh.halfEdges.get(h.id) === h && Math.abs(h.tol! - TOL) < TOL / 100)).toBe(true);
+        expect(validateMesh(mesh, undefined, { expectClosed: true })).toEqual([]);
+    });
+
+    it('leaves a strip wider than the band', () => {
+        const { mesh, paired, lonely, seam } = strip(10 * TOL), faces = mesh.faces.size;
+        expect(foldStripsBeside(mesh, lonely, paired, [seam], TOL)).toBe(0);
+        expect(mesh.faces.size).toBe(faces);
     });
 });

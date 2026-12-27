@@ -85,15 +85,58 @@ export function withoutUnevenSeams(
 }
 
 /**
+ * The pairs that divide nothing though both operands have the edge: a run of
+ * them, end to end, from one corner an odd number of pairs meet at to
+ * another, neither on a shared face. Without it both counts are even, and no
+ * other run between the two is as good: it is where an edge of one solid only
+ * grazes the other between two cuts that end at it (ABC 0007 00072399: an
+ * upright edge of the cutter 2.3e-5 long, a tip of the cut at either end).
+ */
+function grazingPairs(pairs: readonly SeamPair[], toA: SeamReach, toB: SeamReach, tol: number): Set<SeamPair> {
+    const ends = (h: HalfEdge): [Vertex, Vertex] => [h.vertex, h.twin!.vertex];
+    const at = new Map<Vertex, SeamPair[]>();
+    for (const p of pairs) for (const h of [p.a, p.b]) for (const v of ends(h)) at.set(v, [...(at.get(v) ?? []), p]);
+    const isShared = (v: Vertex): boolean => [...toA.shared, ...toB.shared].some((off) => (off(v.position) ?? Infinity) <= tol + vertexBand(v));
+    const isOdd = (v: Vertex): boolean => at.get(v)!.length % 2 !== 0;
+    /** The run of pairs from `v`, first `p`, through corners two pairs meet at, as far as one of another count. */
+    const runFrom = (v: Vertex, p: SeamPair): { run: SeamPair[]; end: Vertex } => {
+        const run: SeamPair[] = [];
+        let end = v;
+        for (let next: SeamPair | undefined = p; next; next = at.get(end)!.length === 2 ? at.get(end)!.find((x) => !run.includes(x)) : undefined) {
+            run.push(next);
+            end = ends(next.a).find((x) => x !== end) ?? end;
+        }
+        return { run, end };
+    };
+    const graze = new Set<SeamPair>();
+    for (const v of new Set(pairs.flatMap((p) => ends(p.a)))) {
+        const meeting = at.get(v)!;
+        if (!isOdd(v) || meeting.length < 3 || isShared(v)) continue;
+        const runs = meeting.map((p) => runFrom(v, p)).filter(({ end }) => end !== v && isOdd(end) && at.get(end)!.length >= 3 && !isShared(end));
+        if (runs.length !== 1) continue;
+        // On B too the run ends at two such corners.
+        if ([runs[0].run[0], runs[0].run[runs[0].run.length - 1]].every((p) => ends(p.b).some(isOdd))) for (const p of runs[0].run) graze.add(p);
+    }
+    return graze;
+}
+
+/**
  * `pairSeams`, each pair with its curve (`a`'s), and the seams left without
  * a partner that could be seams ({@link withoutUnevenSeams}). `toA`, `toB`:
- * what a point is read against on each solid.
+ * what a point is read against on each solid. `grazing`: without those that
+ * divide nothing ({@link grazingPairs}), once no other way is left to match
+ * every seam.
  * @internal
  */
 export function pairEvenly(
-    a: HalfEdgeMesh, seamA: readonly HalfEdge[], b: HalfEdgeMesh, seamB: readonly HalfEdge[], toA: SeamReach, toB: SeamReach, tol: number,
+    a: HalfEdgeMesh, seamA: readonly HalfEdge[], b: HalfEdgeMesh, seamB: readonly HalfEdge[], toA: SeamReach, toB: SeamReach, tol: number, grazing = false,
 ): { partners: Array<SeamPair & { curve: EdgeCurve }>; lonelyA: HalfEdge[]; lonelyB: HalfEdge[] } {
-    const { pairs, lonelyA, lonelyB } = pairSeams(a, seamA, b, seamB, tol);
+    const { pairs: all, lonelyA, lonelyB } = pairSeams(a, seamA, b, seamB, tol);
+    const graze = grazing ? grazingPairs(all, toA, toB, tol) : new Set<SeamPair>(), pairs = all.filter((p) => !graze.has(p));
+    if (graze.size > 0) {
+        const none = new Set([...graze].flatMap((p) => [p.a, p.a.twin!, p.b, p.b.twin!]));
+        [seamA, seamB] = [seamA.filter((h) => !none.has(h)), seamB.filter((h) => !none.has(h))];
+    }
     return {
         partners: pairs.map((x) => ({ a: x.a, b: x.b, curve: x.a.curve, ends: x.ends })),
         lonelyA: withoutUnevenSeams(lonelyA, seamA, b, lonelyB, toB, tol),
