@@ -18,9 +18,17 @@
  * revolved by the same path the Revolve tool takes (`RevolveExact`), so
  * every face of the copy is exact.
  *
+ * A part of a turn (end caps: flat faces through the axis) has a copy
+ * that is that full turn cut by the end caps' planes, each moved by the
+ * distance along its normal: where a sphere or torus meets a moved cap
+ * the copy's edge is the plane's section of it (a circle, or a torus's
+ * spiric section), which the kernel's exact Boolean cuts. The hollow is
+ * then the solid less its copy (or the copy less the solid), by the same
+ * Boolean.
+ *
  * Scope: one closed shell, every face selected, every face flat and
- * square to the axis or a coaxial cylinder, cone, sphere or torus piece,
- * and a full turn (no end caps). Anything else is left to the plane
+ * square to the axis, an end cap through it, or a coaxial cylinder,
+ * cone, sphere or torus piece. Anything else is left to the plane
  * solve's refusal.
  */
 import { Vector3 } from '../math/linear';
@@ -32,10 +40,12 @@ import type { PlaneMoveLimit } from './PlaneResolve';
 import { revolveOpenProfile, revolveProfileFaceted } from './Revolve';
 import { exactRevolutionWalls, revolveStations, splitFaceProfile } from './RevolveExact';
 import { splitProfileSegments, type ProfileCurve } from './RevolvePatch';
-import { reverseFaceWindingByComponent } from './CuboidBuilder';
+import { addCuboidShell, reverseFaceWindingByComponent } from './CuboidBuilder';
 import { makeQuadRuledSurface } from './FaceSurface';
 import { poleFaceSurface } from './RevolvePoleFaces';
-import { computeSignedVolume } from './MeshValidator';
+import { computeSignedVolume, validateMesh } from './MeshValidator';
+import { kernelComposerOrNull } from './LiveComposer';
+import { PlaneResolveRejection } from './PlaneResolve';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { drawFilledFromArrangement } from './FaceDetection';
 import { hypot2 } from '../math/hypot';
@@ -72,6 +82,10 @@ export interface RevolvedHollowPlan {
     /** The nearest distances either side of zero at which the profile's offset breaks. */
     readonly min: PlaneMoveLimit | null;
     readonly max: PlaneMoveLimit | null;
+    /** A part of a turn: its end caps' planes (through the axis, outward
+     * normals, one per plane), and whether the solid lies in both of
+     * their half-spaces (a turn of at most a half) or in either. */
+    readonly ends?: { readonly planes: readonly { normal: Vector3; point: Vector3 }[]; readonly within: 'both' | 'either' };
 }
 
 /**
@@ -112,9 +126,20 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
         if (off.addScaledVector(axis, -off.dot(axis)).length() > tol * 1e3) return null;
     }
     if (!axis || !origin) return null;
-    for (const frame of frames) {
-        if (frame.kind === 'plane' && 1 - Math.abs(frame.normal.dot(axis)) > REL) return null; // an end cap, or a flat side
+    // Flat faces square to the axis, or end caps: planes through it.
+    const capPlanes: { normal: Vector3; point: Vector3 }[] = [];
+    const selectedList = [...selected];
+    for (let i = 0; i < frames.length; i++) {
+        const frame = frames[i];
+        if (frame.kind !== 'plane' || 1 - Math.abs(frame.normal.dot(axis)) <= REL) continue;
+        const point = mesh.getFaceVertices(selectedList[i])[0]?.position;
+        if (!point) return null;
+        const normal = frame.normal.clone().normalize();
+        // An end cap holds the axis; any other flat side is not revolved.
+        if (Math.abs(normal.dot(axis)) > REL || Math.abs(normal.dot(origin.clone().sub(point))) > tol * 1e3) return null;
+        if (!capPlanes.some((q) => q.normal.dot(normal) > 1 - REL)) capPlanes.push({ normal, point: point.clone() });
     }
+    if (capPlanes.length > 2) return null;
     const ax = axis;
     const o = origin;
     const rz = (p: Vector3, radial: Vector3): V2 => {
@@ -207,7 +232,16 @@ export function planRevolvedHollow(mesh: HalfEdgeMesh, faces: readonly Face[]): 
     }
     if (Math.abs(area) <= tol) return null;
     const inside: 1 | -1 = area > 0 ? 1 : -1;
-    const partial = { origin: o, axis: ax, radial: rad, elements, closed, inside, min: null, max: null };
+    // A part of a turn: in both caps' half-spaces (at most a half turn) or
+    // in either (more).
+    let capEnds: RevolvedHollowPlan['ends'];
+    if (capPlanes.length > 0) {
+        const behind = (p: Vector3) => capPlanes.every((q) => q.normal.dot(p.clone().sub(q.point)) <= tol * 1e3);
+        const within = [...selected].every((f) => mesh.getFaceVertices(f).every((v) => behind(v.position))) ? 'both' : 'either';
+        if (within === 'either' && capPlanes.length !== 2) return null;
+        capEnds = { planes: capPlanes, within };
+    }
+    const partial = { origin: o, axis: ax, radial: rad, elements, closed, inside, min: null, max: null, ends: capEnds };
     if (!offsetProfile(partial, 0)) return null;
     const scale = Math.max(...pts.map((p) => hypot2(p.r, p.z)), REL);
     const ids = faces.map((f) => f.id);
@@ -464,18 +498,146 @@ export function buildRevolvedHollow(mesh: HalfEdgeMesh, plan: RevolvedHollowPlan
         const { sideFaces } = revolveOpenProfile(shell, verts, axis, stations, 2 * Math.PI);
         exactRevolutionWalls(shell, sideFaces, axis, step, sp.curves.map((curve, k) => ({ a: sp.points[k], b: sp.points[k + 1], curve })));
     }
+    // A part of a turn: the full turn's copy cut by its end caps' planes,
+    // each moved by `d` along its normal; the hollow between it and the
+    // solid by the same Boolean.
+    if (plan.ends) {
+        if (computeSignedVolume(shell) < 0) turnInward(shell, [...shell.faces.values()]);
+        return hollowByBoolean(mesh, faces, cutToEnds(shell, plan.ends, d, reachOf(mesh, plan.origin) + Math.abs(d)), d);
+    }
+    const copy = shell;
     // The hollow lies between the shells: the copy faces out when it is
     // the outer one, in (at the hollow) when it is the inner one.
-    if (computeSignedVolume(shell) > 0 !== d > 0) turnInward(shell, [...shell.faces.values()]);
+    if (computeSignedVolume(copy) > 0 !== d > 0) turnInward(copy, [...copy.faces.values()]);
 
     const merged = meshToJSON(mesh);
-    const extra = meshToJSON(shell);
+    const extra = meshToJSON(copy);
     merged.vertices = [...merged.vertices, ...extra.vertices];
     merged.halfEdges = [...merged.halfEdges, ...extra.halfEdges];
     merged.faces = [...merged.faces, ...extra.faces];
     mesh.fromJSON(merged);
     if (d > 0) turnInward(mesh, faces.map((f) => mesh.faces.get(f.id)!).filter(Boolean));
     return extra.faces.map((f: { id: string }) => mesh.faces.get(f.id)!).filter(Boolean);
+}
+
+/** The farthest a vertex of `mesh` lies from `p`. */
+function reachOf(mesh: HalfEdgeMesh, p: Vector3): number {
+    let r = 0;
+    for (const v of mesh.vertices.values()) r = Math.max(r, v.position.distanceTo(p));
+    return r;
+}
+
+/**
+ * The full turn `shell` (facing out) cut to a part of a turn: kept in
+ * both of the end caps' half-spaces (a turn of at most a half) or in
+ * either, each plane moved by `d` along its outward normal. Runs the
+ * kernel's exact Boolean (`kernelComposerOrNull`); refused while it has
+ * not loaded, or when the cut does not leave one solid.
+ */
+function cutToEnds(shell: HalfEdgeMesh, ends: NonNullable<RevolvedHollowPlan['ends']>, d: number, reach: number): HalfEdgeMesh {
+    const composer = kernelComposerOrNull();
+    const refuse = (why: string): never => {
+        throw new PlaneResolveRejection('curved-neighbor', /* internal */ `a part of a turn: ${why}`);
+    };
+    if (!composer) return refuse(/* internal */ 'the Boolean that cuts its copy at its end caps has not loaded.');
+    const size = 4 * reach;
+    const planes = ends.planes.map((q) => ({ normal: q.normal, point: q.point.clone().addScaledVector(q.normal, d) }));
+    // What is cut away: beyond either plane (at most a half turn), or
+    // beyond both (more): the first's far side less the second's near one.
+    const beyond = (q: { normal: Vector3; point: Vector3 }, side: 1 | -1) => halfSpaceBox(q.point, q.normal.clone().multiplyScalar(side), size);
+    const negatives: HalfEdgeMesh[] = [];
+    if (ends.within === 'both') {
+        for (const q of planes) negatives.push(beyond(q, 1));
+    } else {
+        const wedge = composer.composeAssemblySyncIfReady([beyond(planes[0], 1)], [{ mesh: beyond(planes[1], -1) }]);
+        if (!wedge) return refuse(/* internal */ 'the wedge outside its ends could not be built.');
+        negatives.push(wedge.mesh);
+    }
+    let out: HalfEdgeMesh | null = null;
+    try {
+        out = composer.composeAssemblySyncIfReady([shell], negatives.map((mesh) => ({ mesh })))?.mesh ?? null;
+    } catch (e) {
+        return refuse(/* internal */ `the cut at its end caps failed (${(e as Error).message}).`);
+    }
+    if (!out || out.faces.size === 0 || validateMesh(out, '+1', { expectClosed: true }).length > 0) return refuse(/* internal */ 'the cut at its end caps does not leave one clean solid.');
+    return out;
+}
+
+/**
+ * The hollow between the solid of `faces` and its copy `copy` (facing
+ * out): the solid less the copy inside it (`d < 0`), or the copy less the
+ * solid (`d > 0`), written into `mesh`. Returns the copy's faces: the
+ * result's shell that is not the solid's outside (`d < 0`), or is (`d > 0`).
+ */
+function hollowByBoolean(mesh: HalfEdgeMesh, faces: readonly Face[], copy: HalfEdgeMesh, d: number): Face[] {
+    const composer = kernelComposerOrNull()!;
+    const solid = new HalfEdgeMesh();
+    solid.fromJSON(meshToJSON(mesh));
+    const [outer, inner] = d < 0 ? [solid, copy] : [copy, solid];
+    let result: HalfEdgeMesh | null = null;
+    try {
+        result = composer.composeAssemblySyncIfReady([outer], [{ mesh: inner }])?.mesh ?? null;
+    } catch (e) {
+        throw new PlaneResolveRejection('curved-neighbor', /* internal */ `a part of a turn: the hollow failed (${(e as Error).message}).`, faces.map((f) => f.id));
+    }
+    if (!result) throw new PlaneResolveRejection('curved-neighbor', /* internal */ 'a part of a turn: the hollow was not built.', faces.map((f) => f.id));
+    // The two shells: the copy's is the inner (`d < 0`) or the outer one.
+    const shells = shellsOf(result);
+    if (shells.length !== 2) throw new PlaneResolveRejection('curved-neighbor', /* internal */ 'a part of a turn: the hollow is not two shells.', faces.map((f) => f.id));
+    const vol = (fs: Face[]) => Math.abs(shellVolume(result!, fs));
+    const [small, large] = vol(shells[0]) < vol(shells[1]) ? [shells[0], shells[1]] : [shells[1], shells[0]];
+    const copyIds = new Set((d < 0 ? small : large).map((f) => f.id));
+    mesh.fromJSON(meshToJSON(result));
+    return [...mesh.faces.values()].filter((f) => copyIds.has(f.id));
+}
+
+/** The faces of `mesh` in groups joined across edges. */
+function shellsOf(mesh: HalfEdgeMesh): Face[][] {
+    const seen = new Set<Face>();
+    const out: Face[][] = [];
+    for (const start of mesh.faces.values()) {
+        if (seen.has(start)) continue;
+        const group: Face[] = [];
+        const queue = [start];
+        seen.add(start);
+        while (queue.length > 0) {
+            const f = queue.pop()!;
+            group.push(f);
+            for (const h of mesh.getFaceHalfEdges(f, 'all')) {
+                const g = h.twin?.face;
+                if (g && !seen.has(g)) { seen.add(g); queue.push(g); }
+            }
+        }
+        out.push(group);
+    }
+    return out;
+}
+
+/** The signed volume `faces` enclose, as a mesh of their own. */
+function shellVolume(mesh: HalfEdgeMesh, faces: Face[]): number {
+    const json = meshToJSON(mesh);
+    const ids = new Set(faces.map((f) => f.id));
+    json.faces = json.faces.filter((f: { id: string }) => ids.has(f.id));
+    const part = new HalfEdgeMesh();
+    part.fromJSON(json);
+    return computeSignedVolume(part);
+}
+
+/** A box standing on the plane through `point` square to `normal`, on its `normal` side, `size` across and deep. */
+function halfSpaceBox(point: Vector3, normal: Vector3, size: number): HalfEdgeMesh {
+    const z = normal.clone().normalize();
+    const x = new Vector3().crossVectors(Math.abs(z.x) < 0.9 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0), z).normalize();
+    const y = new Vector3().crossVectors(z, x);
+    const local = new HalfEdgeMesh();
+    addCuboidShell(local, { min: new Vector3(-size, -size, 0), max: new Vector3(size, size, size) });
+    const json = meshToJSON(local);
+    for (const v of json.vertices) {
+        const [a, b, c] = v.position;
+        v.position = point.clone().addScaledVector(x, a).addScaledVector(y, b).addScaledVector(z, c).toArray();
+    }
+    const box = new HalfEdgeMesh();
+    box.fromJSON(json);
+    return box;
 }
 
 /** Turn `faces` over, their surfaces with them. */

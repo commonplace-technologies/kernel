@@ -19,7 +19,6 @@ import { loadDevelopedArcEvaluator } from './DevelopedArcCore';
 import { loadHostPatchImpl } from './HostPatchCore';
 import { normalizeShellOrientation } from '../commands/ShellOrientationNormalizer';
 import { offsetWall, planOffsetWall } from './OffsetWall';
-import { isPlaneResolveRejection } from './PlaneResolve';
 // (Loads the arrangement: a loop the edge closes is filled from it, ADR-080 W23.)
 import '../arrangement/ArrangementFaceSync';
 
@@ -149,10 +148,13 @@ describe('the sealed hollow of a solid of revolution', () => {
         expect(relErr(volume(mesh), ring - area * 2 * Math.PI * (3 + centroid))).toBeLessThan(1e-2);
     });
 
-    it('a half turn keeps the refusal: its end caps hold no corner circle', () => {
+    // Until 2026-12-27 a half turn kept the refusal. Its end caps are
+    // read now, and its copy is the full turn cut at them (built and
+    // measured in the revolved sphere-or-torus limitation's regression).
+    it('a half turn plans with its end caps: one plane through the axis, the solid behind it', () => {
         const mesh = dome(Math.PI);
-        let reason: string | null = null;
-        try { planOffsetWall(mesh, [...mesh.faces.values()]); } catch (e) { if (isPlaneResolveRejection(e)) reason = e.reason; else throw e; }
-        expect(reason).toBe('curved-neighbor');
+        const plan = planOffsetWall(mesh, [...mesh.faces.values()]);
+        expect(plan.revolved?.ends?.within).toBe('both');
+        expect(plan.revolved?.ends?.planes.length).toBe(1);
     });
 });
