@@ -124,7 +124,7 @@ import { keepsClearOf } from './OverlapCurveReach';
 import { trackCuts, trigTrackOf, type Track } from './TrackCuts';
 import { countedFaceModel, withEvaluationCounter, type EvaluationCounter } from './CountedFaceModel';
 import { offSharedEdge } from './SharedEdgeRun';
-import { FINE_CROSSING_SIN, FINE_MEETING_FRACTION, boxCenter, meetingDiagonal, seedLeaves } from './MarchSeeds';
+import { FINE_CROSSING_SIN, boxCenter, finerSeedSize, seedLeaves } from './MarchSeeds';
 import { absorbAlong, keptBoundaryNear, wholeAlong } from './BoundaryAlong';
 import { prepareRuledPair, traceRuledIntersection, type RuledIntersectionBranch, type RuledPair } from './RuledRuledIntersection';
 import { evaluateRuledIntersectionSpan } from './RuledIntersectionSpan';
@@ -1018,6 +1018,7 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
     const branches: Branch[] = [];
     const knownBranches: Branch[] = known.map((pts) => ({ nodes: pts.map((P) => ({ u: 0, v: 0, s: 0, t: 0, P })), closed: false, ends: null }));
     const contacts: Node4[] = [];
+    const dropped: Branch[] = []; // traced from a fine seed and no crossing: not traced again from the next seed on it
     const merge = MERGE_REL * cx.scale;
     let certified = false;
     for (let level = 0; level < SEED_LEVELS.length; level++) {
@@ -1049,11 +1050,11 @@ function seededMarch(cx: MarchCtx, traceBranches: boolean, known: readonly Vecto
                 continue;
             }
             if (!traceBranches) continue;
-            if (distanceToBranches(P, all) <= L / 4) continue;
+            if (distanceToBranches(P, all) <= L / 4 || distanceToBranches(P, dropped) <= L / 4) continue;
             const br = traceBranch(cx, node(x, P));
             const far = br.nodes.length >= 2 && br.nodes[0].P.distanceTo(br.nodes[br.nodes.length - 1].P) > L;
             const crossing = br.closed || (far && br.ends?.every((k) => k === 'boundary'));
-            if (fine && !(crossing && br.nodes.every((n) => sinAt(evAt(cx, n)) >= FINE_CROSSING_SIN))) continue;
+            if (fine && !(crossing && br.nodes.every((n) => sinAt(evAt(cx, n)) >= FINE_CROSSING_SIN))) { dropped.push(br); continue; }
             if (br.nodes.length < 2) {
                 if (!contacts.some((c) => c.P.distanceTo(P) <= merge)) { contacts.push(node(x, P)); added = true; }
                 continue;
@@ -1129,9 +1130,9 @@ function solveMarch(cx: MarchCtx): Answer {
     // that size (ABC 00079111: a push cutter's rounded floor dips below a 15 cm rod in loops 2 mm long, one found),
     // or over a face lying on the other (ABC 00062180: a wall band 1.5e-5 wide on a cutter wall). Seeded again at the
     // meeting's size: crossings, and one surface, but no touch (near one the seeds trace hairpins: ABC 00067529).
-    const meet = meetingDiagonal(cx.SA, cx.SB, cx.tol);
-    if (meet > 0 && meet < FINE_MEETING_FRACTION * cx.scale && r.contacts.length === 0 && !curves.some((c) => c.tangent)) {
-        const fine = seededMarch(cx, true, r.branches.map((b) => b.nodes.map((n) => n.P)), meet);
+    const finer = finerSeedSize(cx.SA, cx.SB, cx.tol, cx.scale, r.branches.length > 0);
+    if (finer !== null && r.contacts.length === 0 && !curves.some((c) => c.tangent)) {
+        const fine = seededMarch(cx, true, r.branches.map((b) => b.nodes.map((n) => n.P)), finer);
         if (fine.coincident) return oneSurface();
         emitAll(fine.branches);
     }
