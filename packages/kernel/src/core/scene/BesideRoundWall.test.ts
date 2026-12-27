@@ -110,3 +110,29 @@ describe('the narrow crest between two round grooves pulled out', () => {
         expect(computeSignedVolume(mesh) - before).toBeCloseTo(2 * half * 0.5 * DEEP, 3);
     });
 });
+
+describe('a plate\'s side pulled out beside a round groove in its top', () => {
+    const DEEP = 3, R = 5;
+    /** A plate 4 thick, its top at y = 0, with a groove of radius 5 about (0, 3) in it that ends at its side, x = 4. */
+    const grooved = (): { mesh: HalfEdgeMesh; side: Face } => {
+        const ring = [[-9, -4], [4, -4], [4, 0], [-4, 0], [-9, 0]].map(([x, y]) => new Vector3(x, y, 0));
+        const mesh = new HalfEdgeMesh();
+        addCurvedPolygonPrismShell(mesh, ring, [LINE, LINE, arcJSON(new Vector3(0, 3, 0), new Vector3(0, 0, 1), ring[2], ring[3], -1), LINE, LINE], DEEP);
+        return { mesh, side: faceOn(mesh, new Vector3(4, 0, 0), new Vector3(1, 0, 0)) };
+    };
+    /** The area from y = −4 up to the groove, from x = 4 to `x`. */
+    const below = (x: number): number => {
+        const lower = (u: number): number => (u * Math.sqrt(R * R - u * u) + R * R * Math.asin(u / R)) / 2;
+        return 7 * (x - 4) - (lower(x) - lower(4));
+    };
+
+    it.each([
+        ['follows the groove', 0.5, below(4.5)],
+        ['to where the groove is upright', 1, below(5)],
+        ['and goes straight on from there', 4, below(5) + 7 * 3],
+    ])('%s', async (_name, distance, more) => {
+        const { mesh, side } = grooved(), before = computeSignedVolume(mesh);
+        expect((await pull(mesh, side, distance)).ok).toBe(true);
+        expect(computeSignedVolume(mesh) - before).toBeCloseTo(more * DEEP, 6);
+    });
+});
