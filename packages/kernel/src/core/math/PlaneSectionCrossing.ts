@@ -18,6 +18,8 @@ const FD_STEP = libm.cbrt(FLOAT64_EPSILON);
 const CROSSING_TURN = 0.5;
 /** How many march cells from the sharp turn the crossing may lie. */
 const CROSSING_CELLS = 12;
+/** Bisections: enough to take any bracket down to the double's resolution. */
+const BISECTIONS = 64;
 
 /**
  * @internal
@@ -33,6 +35,9 @@ const CROSSING_CELLS = 12;
  * side ends at the crossing, exactly. Without it the points between the
  * turn and the crossing go back to the plane by a Newton step that, so
  * near two branches, lands on either.
+ *
+ * Where the line of the plane is an edge of the patch, the other branch
+ * leaves it at {@link edgeCrossing} instead: `∇f` may be zero all along it.
  */
 export function splitAtCrossing(
     chain: Chain, surf: SurfaceEval, f: (u: number, v: number) => number, grad: (u: number, v: number) => [number, number],
@@ -49,6 +54,12 @@ export function splitAtCrossing(
     }
     if (at < 0) return [chain];
     const [u, v] = chain.nodes[at];
+    const e = edgeCrossing(surf, f, u, v, tol, Nu, Nv);
+    if (e) {
+        const sides = [chain.nodes.slice(0, at), chain.nodes.slice(at + 1).reverse()].map((side) => endedAt(side, e));
+        return [{ nodes: sides[0], closed: false }, { nodes: sides[1].reverse(), closed: false }]
+            .flatMap((c) => splitAtCrossing(c, surf, f, grad, tol, W, Nu, Nv));
+    }
     const c = criticalPoint(grad, u, v, surf, W);
     if (!c || !(Math.abs(f(c[0], c[1])) <= tol)) return [chain];
     const per = surf.u1 - surf.u0;
@@ -58,6 +69,69 @@ export function splitAtCrossing(
     const head: Chain = { nodes: [...chain.nodes.slice(0, at), x], closed: false };
     const tail: Chain = { nodes: [x, ...chain.nodes.slice(at + 1)], closed: false };
     return [...splitAtCrossing(head, surf, f, grad, tol, W, Nu, Nv), ...splitAtCrossing(tail, surf, f, grad, tol, W, Nu, Nv)];
+}
+
+/** Where a branch leaves an edge of the domain, (u, v)'s component `k` at `at`: the point `x`. */
+interface EdgeCrossing { k: 0 | 1; at: number; x: [number, number] }
+
+/**
+ * Where a branch of the section leaves an edge of the patch that lies in
+ * the plane, by a march's turn at `(u, v)`; `null` where no such edge is
+ * near, or no branch leaves it there.
+ *
+ * On the edge `f` is zero, and where the patch stands square to the plane's
+ * own wall all along it (a twisted side meeting a flat top squarely, and
+ * the push's wall on the rim: ABC 00063470) so is `∇f`, so the crossing is
+ * no isolated critical point. A row in from the edge the branch is a plain
+ * change of sign. It is found by bisection one cell in, a half and a
+ * quarter, and taken to the edge by Richardson extrapolation.
+ */
+function edgeCrossing(
+    surf: SurfaceEval, f: (u: number, v: number) => number, u: number, v: number, tol: number, Nu: number, Nv: number,
+): EdgeCrossing | null {
+    const cell = [(surf.u1 - surf.u0) / Nu, (surf.v1 - surf.v0) / Nv], lo = [surf.u0, surf.v0], hi = [surf.u1, surf.v1];
+    for (const k of [1, 0] as const) {
+        if (k === 0 && surf.closedU) continue;
+        const j = k === 1 ? 0 : 1, turn = [u, v][j], wraps = j === 0 && surf.closedU;
+        for (const [at, into] of [[lo[k], 1], [hi[k], -1]] as const) {
+            if (Math.abs([u, v][k] - at) > CROSSING_CELLS * cell[k]) continue;
+            const g = (w: number, depth: number): number => { const n = at + into * depth * cell[k]; return k === 1 ? f(w, n) : f(n, w); };
+            const inDomain = (w: number): boolean => wraps || (w >= lo[j] && w <= hi[j]);
+            const reach = Array.from({ length: 2 * CROSSING_CELLS + 1 }, (_, i) => turn + (i - CROSSING_CELLS) * cell[j]).filter(inDomain);
+            if (!reach.every((w) => Math.abs(g(w, 0)) <= tol)) continue;
+            // The change of sign nearest `near` along the row `depth` cells in.
+            const root = (depth: number, near: number): number | null => {
+                let best: [number, number] | null = null;
+                for (let i = 1; i < reach.length; i++) {
+                    if (g(reach[i - 1], depth) * g(reach[i], depth) > 0) continue;
+                    const off = Math.abs((reach[i - 1] + reach[i]) / 2 - near);
+                    if (!best || off < Math.abs((best[0] + best[1]) / 2 - near)) best = [reach[i - 1], reach[i]];
+                }
+                if (!best) return null;
+                let [a, b] = best;
+                const from = g(a, depth);
+                for (let i = 0; i < BISECTIONS; i++) { const m = (a + b) / 2; if (g(m, depth) * from > 0) a = m; else b = m; }
+                return (a + b) / 2;
+            };
+            const r1 = root(1, turn), r2 = r1 === null ? null : root(1 / 2, r1), r4 = r2 === null ? null : root(1 / 4, r2);
+            if (r1 === null || r2 === null || r4 === null) continue;
+            const w = (r1 - 6 * r2 + 8 * r4) / 3; // no first or second power of the depth left
+            if (!inDomain(w) || Math.abs(w - turn) > CROSSING_CELLS * cell[j]) continue;
+            return { k, at, x: k === 1 ? [w, at] : [at, w] };
+        }
+    }
+    return null;
+}
+
+/** One side of a cut chain, its nodes up to the crossing, ended there: a side along the edge without the nodes past it. */
+function endedAt(side: ReadonlyArray<[number, number]>, { k, at, x }: EdgeCrossing): Array<[number, number]> {
+    const nodes = [...side], j = k === 1 ? 0 : 1;
+    while (nodes.length > 1) {
+        const last = nodes[nodes.length - 1], before = nodes[nodes.length - 2];
+        if (last[k] !== at || before[k] !== at || (x[j] - last[j]) * (last[j] - before[j]) > 0) break;
+        nodes.pop();
+    }
+    return [...nodes, x];
 }
 
 /**

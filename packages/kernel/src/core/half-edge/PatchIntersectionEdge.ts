@@ -263,11 +263,15 @@ function solveSpanNodeWith(c: PatchIntersectionCurve, P: Prepared, k: number, la
     // rails, `RailPairEvalInto`; the patch evaluator's own): no allocation
     // in the loop, the same numbers.
     const { M, step, pa, pb, da, db } = buffers;
+    // Farther to the side of the chord than this, on another branch where the chord's own point does as well (`besideNode`).
+    const reach = Math.min(lam, 1 - lam) * len + tol;
     for (let it = 0; it < 40; it++) {
         surfacePointInto(P.A, x0, x1, pa); surfacePointInto(P.B, x2, x3, pb);
         const f0 = pa.x - pb.x, f1 = pa.y - pb.y, f2 = pa.z - pb.z;
         const f3 = T.x * (pa.x - P0.x) + T.y * (pa.y - P0.y) + T.z * (pa.z - P0.z);
-        if (Math.max(Math.abs(f0), Math.abs(f1), Math.abs(f2), Math.abs(f3)) <= tol) return { point: pa.clone(), x: [x0, x1, x2, x3] };
+        if (Math.max(Math.abs(f0), Math.abs(f1), Math.abs(f2), Math.abs(f3)) <= tol) {
+            return (pa.distanceTo(P0) > reach ? besideNode(c, P, k, lam) : null) ?? { point: pa.clone(), x: [x0, x1, x2, x3] };
+        }
         // The partials only for a step: a converged read (a third of them) needs none.
         surfacePartialsInto(P.A, x0, x1, da.su, da.sv); surfacePartialsInto(P.B, x2, x3, db.su, db.sv);
         M[0] = da.su.x; M[1] = da.sv.x; M[2] = -db.su.x; M[3] = -db.sv.x; M[4] = f0;
@@ -282,7 +286,27 @@ function solveSpanNodeWith(c: PatchIntersectionCurve, P: Prepared, k: number, la
         if (offDomain(P.A, P.closedA ? P.A.u0 : x0, x1) || offDomain(P.B, P.closedB ? P.B.u0 : x2, x3)) return null;
     }
     const qa = P.A.point(x0, x1), qb = P.B.point(x2, x3);
-    return qa.distanceTo(qb) <= TOLERANCES.railSurfaceIncidenceRel * P.scale ? { point: qa, x: [x0, x1, x2, x3] } : null;
+    if (!(qa.distanceTo(qb) <= TOLERANCES.railSurfaceIncidenceRel * P.scale)) return null;
+    return (qa.distanceTo(P0) > reach ? besideNode(c, P, k, lam) : null) ?? { point: qa, x: [x0, x1, x2, x3] };
+}
+
+/**
+ * The span's point at `lam` read off its two nodes alone, where the
+ * surfaces are so close to tangent that it lies on both; else `null`.
+ *
+ * A curve can start where the surfaces meet along a second curve (a wall
+ * on a patch's rim, crossed by the patch beyond it: ABC 00063470). Both
+ * surfaces are tangent there, and beside that node the plane across the
+ * chord meets the other curve too, a little farther off: the solve lands on
+ * either, and the curve ran off along the rim and back within its first
+ * microns. Points of the chord there are on both surfaces already.
+ */
+function besideNode(c: PatchIntersectionCurve, P: Prepared, k: number, lam: number): SpanNode | null {
+    if (P.closedA || P.closedB) return null; // `u` runs on by whole turns there
+    const a = c.nodes[k], b = c.nodes[k + 1];
+    const u = a[0] + lam * (b[0] - a[0]), v = a[1] + lam * (b[1] - a[1]), point = P.A.point(u, v);
+    const on = projectToSurface(P.B, point, { u: a[2] + lam * (b[2] - a[2]), v: a[3] + lam * (b[3] - a[3]) });
+    return on.dist <= TOLERANCES.railSurfaceIncidenceRel * P.scale ? { point, x: [u, v, on.u, on.v] } : null;
 }
 
 /**
