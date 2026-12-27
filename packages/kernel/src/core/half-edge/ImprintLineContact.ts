@@ -146,6 +146,25 @@ function tangentAlong(a: HalfEdgeMesh, ha: HalfEdge, b: HalfEdgeMesh, fb: Face, 
     return sampleHalfEdgeUniform(hb, 4, b).slice(1, -1).every((p) => facesTangentAt(a, facesA as Face[], b, fb, p));
 }
 
+/**
+ * Whether both faces of `a` at its edge `ha` go off to one side of `fb`
+ * along `hb`: a sharp edge of `a` that ends on that face and does not pass
+ * through it, whether the result keeps the face or not (the tip of a thin
+ * hollow up against a pocket's wall, ABC-0007 00077020).
+ */
+function standsOneSide(a: HalfEdgeMesh, ha: HalfEdge, b: HalfEdgeMesh, fb: Face, hb: HalfEdge): boolean {
+    if (ha.curve.type !== 'line' || !ha.face || !ha.twin?.face) return false;
+    const along = ha.vertex.position.clone().sub(ha.twin.vertex.position).normalize();
+    return sampleHalfEdgeUniform(hb, 4, b).slice(1, -1).every((p) => {
+        const nb = normalNear(b, fb, p);
+        const sides = [ha, ha.twin!].map((h, i) => {
+            const n = normalNear(a, h.face!, p);
+            return n && nb ? n.cross(along).multiplyScalar(i === 0 ? 1 : -1).dot(nb) : 0;
+        });
+        return Math.min(...sides.map(Math.abs)) > TOLERANCES.ruledIntersectionNearTangentSin && sides[0] * sides[1] > 0;
+    });
+}
+
 /** The normal of `face` at `p`, near it, either way round: a grid patch's own (its outline's Newell normal is not), else `frontNormalNear`. */
 function normalNear(mesh: HalfEdgeMesh, face: Face, p: Vector3): Vector3 | null {
     if (!isGridSurface(face.surface)) return frontNormalNear(mesh, face, p);
@@ -230,7 +249,7 @@ export function takeTouchingStubs(
         const hb = b.halfEdges.get(pr.b), ha = a.halfEdges.get(pr.a);
         if (!hb || !ha || !hasLooseEnd(hb)) continue;
         const fb = faceUnder(b, hb, tol);
-        if (!fb || keptB(fb) || !tangentAlong(a, ha, b, fb, hb, tol)) continue;
+        if (!fb || !((!keptB(fb) && tangentAlong(a, ha, b, fb, hb, tol)) || standsOneSide(a, ha, b, fb, hb))) continue;
         out.add(pr.b);
         wires.push(hb);
     }
