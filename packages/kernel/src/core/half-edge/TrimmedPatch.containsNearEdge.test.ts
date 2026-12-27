@@ -16,6 +16,8 @@ import { HalfEdgeMesh, type Face } from './HalfEdgeMesh';
 import { buildBrepShell, isBrepShellRefusal } from './BrepShellBuilder';
 import type { NurbsSurfaceBicubic } from '../math/NurbsSurfaceMath';
 import { preparedContainment } from './FaceContainment';
+import { imprint } from './Imprint';
+import { toleranceContext } from '../ToleranceContext';
 import './TrimmedPatch';
 
 function bowedPatch(): NurbsSurfaceBicubic {
@@ -62,6 +64,18 @@ describe('trimmed-patch containment beside an edge bowed in (u, v)', () => {
                 }
             }
             expect(wrong).toEqual([]);
+        });
+    }
+});
+
+describe('a cut lying on a patch to within the weld band', () => {
+    // ABC 0007 00072680: a chord 2.3e-8 off the patch it lies on, at a band of 6.8e-8, was read as outside the face and left out.
+    for (const off of [0, 4e-6]) {
+        it(`${off} off the surface: divides the face`, () => {
+            const { mesh, face } = triangle(), lift = new Vector3(0, 0, off);
+            const line = { curve: { type: 'line' as const }, start: VERTS[2].clone().add(lift), end: beside(0, 0.5, 0).add(lift) };
+            const cut = toleranceContext.withLinear(1e-5, () => imprint(mesh, [line], [face]));
+            expect(cut.faces.map((f) => [f.edges.length, f.pieces.length])).toEqual([[1, 2]]);
         });
     }
 });

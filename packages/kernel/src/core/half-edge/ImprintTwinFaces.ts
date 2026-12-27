@@ -24,9 +24,7 @@
 import { Box3, type Vector3 } from '../math/linear';
 import { sampleHalfEdgeAtParameters, sampleHalfEdgeUniform } from './EdgeTessellation';
 import type { Box3 as FaceBox } from '../math/CurveSurfaceSolve';
-import type { Face, HalfEdge } from './HalfEdgeMesh';
-
-const place = (p: Vector3): string => `${p.x},${p.y},${p.z}`;
+import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 
 /** The edges of one loop; `null` for one that does not close. */
 function edgesOf(start: HalfEdge | null): HalfEdge[] | null {
@@ -40,30 +38,40 @@ function edgesOf(start: HalfEdge | null): HalfEdge[] | null {
     return out;
 }
 
-/** An edge's two ends, whichever way it runs. */
-const endsKey = (h: HalfEdge): string => [place(h.vertex.position), place(h.twin!.vertex.position)].sort().join(' ');
-
-/** The same surface, by value: two planes round one outline are one plane. */
-function sameSurface(a: Face, b: Face): boolean {
-    if (a.surface.kind !== b.surface.kind) return false;
-    if (a.surface.kind === 'planar') return true;
-    return a.surface.kind === 'trimmed-patch' && JSON.stringify(a.surface) === JSON.stringify(b.surface);
+/** Do two records hold the same numbers to `tol`, and otherwise the same? A sweep's cap is its face to the last bit only. */
+function sameTo(a: unknown, b: unknown, tol: number): boolean {
+    if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= tol;
+    if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return a === b;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => k in b && sameTo(a[k as never], b[k as never], tol));
 }
 
-/** Does every edge of loop `a` run along an edge of loop `b` with the same ends, within `tol` at its middle, and `b` have no other? */
-function sameLoop(a: readonly HalfEdge[], b: readonly HalfEdge[], tol: number): boolean {
-    if (a.length !== b.length) return false;
-    const left = new Map<string, HalfEdge[]>();
-    for (const h of b) left.set(endsKey(h), [...left.get(endsKey(h)) ?? [], h]);
+/** The same surface, by value, whichever way it faces: two planes round one outline are one plane. */
+function sameSurface(a: Face, b: Face, tol: number): boolean {
+    if (a.surface.kind === 'planar') return b.surface.kind === 'planar';
+    return a.surface.kind === 'trimmed-patch' && b.surface.kind === 'trimmed-patch' && sameTo(a.surface.patch, b.surface.patch, tol);
+}
+
+/** Each edge of loop `a` with the edge of loop `b` it runs along, their ends and middles within `tol`; `null` unless each has one of its own. */
+function matchLoops(a: readonly HalfEdge[], b: readonly HalfEdge[], tol: number): Array<[HalfEdge, HalfEdge]> | null {
+    if (a.length !== b.length) return null;
+    const ends = (h: HalfEdge): [Vector3, Vector3] => [h.twin!.vertex.position, h.vertex.position];
     const middle = (h: HalfEdge): Vector3 => sampleHalfEdgeAtParameters(h, [0.5])[0];
-    return a.every((h) => {
-        const of = left.get(endsKey(h)), m = middle(h);
-        const k = of?.findIndex((g) => middle(g).distanceTo(m) <= tol) ?? -1;
-        if (k < 0) return false;
-        of!.splice(k, 1);
-        return true;
-    });
+    const near = (p: Vector3, q: Vector3): boolean => p.distanceTo(q) <= tol;
+    const left = [...b], pairs: Array<[HalfEdge, HalfEdge]> = [];
+    for (const h of a) {
+        const [p, q] = ends(h);
+        const k = left.findIndex((g) => {
+            const [r, s] = ends(g);
+            return ((near(p, r) && near(q, s)) || (near(p, s) && near(q, r))) && near(middle(h), middle(g));
+        });
+        if (k < 0) return null;
+        pairs.push([h, left.splice(k, 1)[0]]);
+    }
+    return pairs;
 }
+
+const sameLoop = (a: readonly HalfEdge[], b: readonly HalfEdge[], tol: number): boolean => matchLoops(a, b, tol) !== null;
 
 /** Points of each edge of a hole its box is read from. */
 const HOLE_SAMPLES = 8;
@@ -101,6 +109,38 @@ function shellsOf(faces: readonly Face[]): Map<Face, Face> {
     return shell;
 }
 
+/** The twins among `facesA` and `facesB`, by index, each with its outer edges and the other's that run along them. */
+function twinsOf(facesA: readonly Face[], facesB: readonly Face[], tol: number): Array<{ i: number; j: number; edges: Array<[HalfEdge, HalfEdge]> }> {
+    const loopsB = facesB.map((f) => (f.surface.kind === 'planar' || f.surface.kind === 'trimmed-patch' ? edgesOf(f.outerLoop) : null));
+    // Every corner of B's faces along x: the faces with a corner where a face of A has its first.
+    const corners = loopsB.flatMap((es, j) => (es ?? []).map((h) => ({ p: h.vertex.position, j }))).sort((u, v) => u.p.x - v.p.x);
+    const at = (p: Vector3): Set<number> => {
+        let lo = 0, hi = corners.length;
+        while (lo < hi) { const m = (lo + hi) >> 1; if (corners[m].p.x < p.x - tol) lo = m + 1; else hi = m; }
+        const js = new Set<number>();
+        for (; lo < corners.length && corners[lo].p.x <= p.x + tol; lo++) if (corners[lo].p.distanceTo(p) <= tol) js.add(corners[lo].j);
+        return js;
+    };
+    const out: Array<{ i: number; j: number; edges: Array<[HalfEdge, HalfEdge]> }> = [];
+    facesA.forEach((fa, i) => {
+        const es = edgesOf(fa.outerLoop);
+        for (const j of es ? at(es[0].vertex.position) : []) {
+            if (es!.length !== loopsB[j]!.length || !sameSurface(fa, facesB[j], tol)) continue;
+            const edges = matchLoops(es!, loopsB[j]!, tol);
+            if (edges) out.push({ i, j, edges });
+        }
+    });
+    return out;
+}
+
+/**
+ * The outer edges of twins of `a` and `b`, each edge of `a` with the edge of `b` it runs along.
+ * @internal
+ */
+export function twinEdges(a: HalfEdgeMesh, b: HalfEdgeMesh, tol: number): Array<[HalfEdge, HalfEdge]> {
+    return twinsOf([...a.faces.values()], [...b.faces.values()], tol).flatMap((t) => t.edges);
+}
+
 /**
  * `near` (the faces of B each face of A is to be solved against, by index)
  * without the pairs a twin answers: each twin with the faces of the other
@@ -111,24 +151,15 @@ function shellsOf(faces: readonly Face[]): Map<Face, Face> {
 export function withoutTwins(
     near: readonly (readonly number[])[], facesA: readonly Face[], facesB: readonly Face[], boxes: ReadonlyMap<Face, FaceBox>, tol: number,
 ): readonly (readonly number[])[] {
-    const cornersKey = (es: readonly HalfEdge[]): string => es.map((h) => place(h.vertex.position)).sort().join(' ');
-    const loopsB = facesB.map((f) => edgesOf(f.outerLoop));
-    const byCorners = new Map<string, number[]>();
-    loopsB.forEach((es, j) => { if (es) { const k = cornersKey(es); byCorners.set(k, [...byCorners.get(k) ?? [], j]); } });
     // By a face's index: the holes its twin has and it has not, which a face of the twin's operand can reach it through.
     const throughA = new Map<number, Box3[]>(), throughB = new Map<number, Box3[]>(), twinOf = new Map<number, number>();
-    facesA.forEach((fa, i) => {
-        const es = edgesOf(fa.outerLoop);
-        for (const j of es ? byCorners.get(cornersKey(es)) ?? [] : []) {
-            const fb = facesB[j];
-            if (!sameSurface(fa, fb) || !sameLoop(es!, loopsB[j]!, tol)) continue;
-            const onlyA = ownHoles(fa, fb, tol), onlyB = ownHoles(fb, fa, tol);
-            if (!onlyA || !onlyB) continue;
-            throughA.set(i, onlyB);
-            throughB.set(j, onlyA);
-            twinOf.set(i, j);
-        }
-    });
+    for (const { i, j } of twinsOf(facesA, facesB, tol)) {
+        const onlyA = ownHoles(facesA[i], facesB[j], tol), onlyB = ownHoles(facesB[j], facesA[i], tol);
+        if (!onlyA || !onlyB) continue;
+        throughA.set(i, onlyB);
+        throughB.set(j, onlyA);
+        twinOf.set(i, j);
+    }
     if (twinOf.size === 0) return near;
     const apart = (h: Box3, { lo, hi }: FaceBox): boolean => [0, 1, 2].some((k) => h.max.getComponent(k) < lo[k] || h.min.getComponent(k) > hi[k]);
     const shellA = shellsOf(facesA), shellB = shellsOf(facesB);

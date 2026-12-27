@@ -88,7 +88,11 @@ export function imprintSeamsAcrossFaces(
         const band = tol + tubeOf(h);
         const onSurface = [...mesh.faces.values()].filter((f) => edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, band + loopTolerance(mesh.getFaceHalfEdges(f, 'all'))));
         const hosts = onSurface.filter((f) => !curvedRails(f, faces, h));
-        if (hosts.length > 0) { if (imprint(mesh, [ic], hosts).faces.some((r) => r.edges.length > 0)) n++; continue; }
+        // The faces it lies on without their own tolerance first: beside a tolerant edge the face across it
+        // is that near too, and the seam cut into both (ABC 0007 00072680: 2.3e-8 off one, 8.4e-7 off the other).
+        const nearer = hosts.filter((f) => edgeOnSurfaceOf(other, h, { mesh, face: f }, faces, band));
+        const cutInto = (fs: Face[]): boolean => fs.length > 0 && imprint(mesh, [ic], fs).faces.some((r) => r.edges.length > 0);
+        if (hosts.length > 0) { if (cutInto(nearer) || cutInto(hosts.filter((f) => !nearer.includes(f)))) n++; continue; }
         // A straight seam across a cylinder's rulings, within the band of
         // its wall (a chord of a section whose sag the band hides): the
         // wall's own circle through its ends, parallel to its rails.

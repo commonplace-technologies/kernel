@@ -22,6 +22,8 @@ import { LINE_CURVE } from './EdgeCurve';
 import { FLATNESS_CAP_WELDS, outlineFlatness } from './FaceFlatness';
 import { flatFacePlane } from './ToleranceTighten';
 import { isEffectivelyPlanar } from './RuledSurface';
+import { gridSurfaceOfFace } from './TrimmedPatch';
+import { projectToGrid } from '../math/GridSurface';
 import { distanceToRailSurface } from './RailSurfaceDistance';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { edgeTube } from './TouchBand';
@@ -60,8 +62,11 @@ export function edgeHolds(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3, r: number
     return originOf(h).position.distanceTo(p) <= r || h.vertex.position.distanceTo(p) <= r || onImprintEdgeInterior(mesh, h, p, r);
 }
 
-/** The point of the edge of `h` nearest `p` (its ends included), or `null` where its curve cannot be evaluated. */
-function nearestOnEdge(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3): Vector3 | null {
+/**
+ * The point of the edge of `h` nearest `p` (its ends included), or `null` where its curve cannot be evaluated.
+ * @internal
+ */
+export function nearestOnEdge(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3): Vector3 | null {
     const a = originOf(h).position, b = h.vertex.position;
     let best = a.distanceTo(p) <= b.distanceTo(p) ? a : b;
     const take = (q: Vector3) => { if (q.distanceTo(p) < best.distanceTo(p)) best = q; };
@@ -709,7 +714,7 @@ const BRIDGE_SAMPLES = 9;
  * the two section curves ending 2.0e-6 apart along it, at a band of
  * 1.9e-7).
  *
- * On a flat or ruled face of either operand, two free ends (no other end of the
+ * On a flat, ruled or patch face of either operand, two free ends (no other end of the
  * face's curves within the band) of different curves, held by one
  * tolerant edge of the other operand whose two faces carry those curves,
  * are joined by a line when every point of the line is in the edge's
@@ -799,14 +804,19 @@ function nearestCorner(p: Vector3, others: readonly ImprintCurve[], mesh: HalfEd
 
 /**
  * How far a point lies off a face's surface: its plane for a flat face,
- * its rails' surface for a ruled or developable one (ABC 0007 00070288: a
- * ruled cutter wall across a patch-to-floor edge); `null` for any other.
+ * its patch for a freeform one (ABC 0007 00072680: two cuts of a patch
+ * 8.1e-8 apart at a tolerant corner), its rails' surface for a ruled or
+ * developable one (ABC 0007 00070288: a ruled cutter wall across a
+ * patch-to-floor edge); `null` for any other.
+ * @internal
  */
-function offFaceOf(mesh: HalfEdgeMesh, face: Face): ((p: Vector3) => number | null) | null {
+export function offFaceOf(mesh: HalfEdgeMesh, face: Face): ((p: Vector3) => number | null) | null {
     if (face.surface.kind === 'planar' || isEffectivelyPlanar(mesh, face)) {
         const plane = flatFacePlane(mesh, face);
         return plane ? (p) => Math.abs(p.clone().sub(plane.c).dot(plane.n)) : null;
     }
+    const patch = gridSurfaceOfFace(face);
+    if (patch) return (p) => projectToGrid(patch, p).dist;
     const k = face.surface.kind;
     return k === 'ruled' || k === 'developable-bezier' || k === 'host-patch' ? (p) => distanceToRailSurface(mesh, face, p) : null;
 }
