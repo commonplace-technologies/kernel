@@ -85,6 +85,7 @@ import { healSeams, loopHalves } from './FlatFaceHeal';
 import { pairUsesBySide } from '../half-edge/PinchedEdgePairing';
 import { keepsPiece, type BooleanOp } from './Recombine';
 import { rigidSpan, withOperandWeld } from './BooleanScale';
+import { withToleranceCapOf } from '../half-edge/EntityTolerance';
 import { seamVerticesOntoBothSides } from './SeamVertexPoint';
 import { CoincidenceRecord } from './CoincidenceRecord';
 import { exactBooleanByGroups, separateGroups } from './BooleanGroups';
@@ -312,6 +313,10 @@ export interface PrepareExactOptions {
  * @internal
  */
 export function prepareExactBoolean(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions = {}): PreparedExactBoolean | Refused {
+    return withToleranceCapOf([a, b], () => prepare(a, b, opts));
+}
+
+function prepare(a: HalfEdgeMesh, b: HalfEdgeMesh, opts: PrepareExactOptions): PreparedExactBoolean | Refused {
     try {
         if (a.faces.size === 0 || b.faces.size === 0) return refused({ stage: 'input', reason: 'empty-operand' }, /* internal */ 'An operand has no faces.');
         if (meshStoresRadialRing(a) || meshStoresRadialRing(b)) {
@@ -408,8 +413,7 @@ function facesTurnedOver(mesh: HalfEdgeMesh): string | null {
 }
 
 function sew(p: PreparedExactBoolean, op: BooleanOp): Sewn | Refused {
-    const ca = copyOf(p.a);
-    const cb = copyOf(p.b);
+    const [ca, cb] = withToleranceCapOf([p.a, p.b], () => [copyOf(p.a), copyOf(p.b)]);
     // A whole circle's walk is its stored sense (curve-sense plan), which a copy keeps and B's turn
     // turns over: no walk is re-read once the pieces are sewn.
     const keep = (side: 'A' | 'B', c: PieceSide | undefined): boolean =>
