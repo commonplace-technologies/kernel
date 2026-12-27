@@ -351,8 +351,8 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
         if (!coplanar(f)) continue;
         for (const h of loop) {
             if (!isWire(h)) continue;
-            const mid = origin(h).position.clone().add(h.vertex.position).multiplyScalar(0.5);
-            if (mesh.pointInFaceTrimmed(mid, f)) return false;
+            // (An arc's own midpoint: its chord can run along an edge of the face.)
+            if (mesh.pointInFaceTrimmed(wireMidpoint(mesh, h), f)) return false;
         }
     }
     // A loop made only of points of a face lying in its plane closes an
@@ -362,6 +362,10 @@ function acceptLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], pl: Plane, ba
         if (!isShared(h) && !(oneFaced && isOneFaced(h))) continue;
         for (const f of [h.face, h.twin!.face]) {
             if (!f || !coplanar(f)) continue;
+            // (Not a digon of an arc and an edge of the face's outline: the
+            // region between them lies beside the face, no opening of it.)
+            if (loop.length === 2 && loop.some((e) => isWire(e) && e.curve.type === 'arc')
+                && mesh.getFaceHalfEdges(f, 'outer').some((e) => e === h || e === h.twin)) continue;
             const on = new Set<Vertex>(mesh.getFaceVertices(f, 'all'));
             if (loop.every((e) => on.has(origin(e)))) return false;
         }

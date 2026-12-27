@@ -4,7 +4,9 @@
  * straight edge does: a rectangle drawn last round half of a disc, the disc
  * meeting a triangle standing at its corner, fills the rectangle less the
  * half disc (https://github.com/commonplace-technologies/kernel/issues/1410,
- * drawing 4029 of the random drawings).
+ * drawing 4029 of the random drawings). So does the region between an arc
+ * and the edge of a face its two ends lie on: it lies beside the face, and
+ * is no opening of it (drawing 13132 of the random drawings).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadKernel } from '../kernelLoad';
@@ -41,5 +43,17 @@ describe('a region along an arc with a face across', () => {
             return corners.some(at([6, 3, 0])) && corners.some(at([4, 3, 0]));
         });
         expect(rectangle).toHaveLength(1);
+    });
+
+    it('gets its face between an arc and the edge of a face it bulges away from', async () => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        await drawPolyline(ctx, { points: [[0, 2, 0], [4, 2, 0], [4, 1.5, 0], [1.5, 1.5, 0], [1.5, 1, 0], [0, 1, 0]], closed: true });
+        // A triangle standing on the floor's edge, then an arc between its feet, beside the floor.
+        await drawPolyline(ctx, { points: [[0, 2, 0], [2, 2, 0], [0, 5, 3]], closed: true });
+        expect((await drawArc(ctx, { start: [0, 2, 0], through: [1, 2.5, 0], end: [2, 2, 0] })).ok).toBe(true);
+        const mesh = activeMesh(ctx);
+        expect(validateMesh(mesh)).toEqual([]);
+        const onFloor = [...mesh.faces.values()].filter((f) => mesh.getFaceVertices(f).every((v) => Math.abs(v.position.z) < 1e-9));
+        expect(onFloor).toHaveLength(2);
     });
 });
