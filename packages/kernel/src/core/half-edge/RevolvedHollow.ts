@@ -41,6 +41,8 @@ import { revolveOpenProfile, revolveProfileFaceted } from './Revolve';
 import { exactRevolutionWalls, revolveStations, splitFaceProfile } from './RevolveExact';
 import { splitProfileSegments, type ProfileCurve } from './RevolvePatch';
 import { addCuboidShell, reverseFaceWindingByComponent } from './CuboidBuilder';
+// `addCuboidShell` extrudes: the builders must be registered.
+import './CurvedSurfaceBuilders';
 import { makeQuadRuledSurface } from './FaceSurface';
 import { poleFaceSurface } from './RevolvePoleFaces';
 import { computeSignedVolume, validateMesh } from './MeshValidator';
