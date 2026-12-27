@@ -6,7 +6,7 @@
  *
  * @module
  */
-import type { Vector3 } from '../math/linear';
+import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import type { FaceFaceCurve } from '../math/FaceIntersection';
 import { loopCurve, onImprintEdgeInterior, type ImprintCurve } from './Imprint';
@@ -193,6 +193,13 @@ export function contactNearSurfaceEdges(
         }
         const onSurface = new Set([...new Set(holders.flat())].filter((k) => edgeOnSurfaceOf(from.mesh, loop[k], onto, faces, tol)));
         if (!holders.every((ks) => ks.some((k) => onSurface.has(k)))) return null;
+        // The band is a tangency's: where the faces cross at an angle, the curve lies to an edge's side, not past its end.
+        const crossing = flatBand === Infinity ? crossingBandOf(A.face, B.face, faces, tol) : null;
+        if (crossing && !pts.every((p, i) => {
+            const ks = holders[i].filter((k) => onSurface.has(k));
+            if (ks.some((k) => edgeHolds(from.mesh, loop[k], p, tol))) return true;
+            return crossing(p) >= band || ks.some((k) => !pastEnd(from.mesh, loop[k], p, tol));
+        })) return null;
         // Taken: an edge holding a sample between the curve's ends, or whose
         // middle is near the curve. An edge the curve runs along for only
         // part of its length (a torus's bottom circle, 30° to 60°, on a flat
@@ -240,6 +247,41 @@ function flatCrossingBand(a: Face, b: Face, faces: ReadonlyMap<string, Face>, to
     if (!p || !q) return Infinity;
     const sin = p.n.clone().cross(q.n).length() / (p.n.length() * q.n.length());
     return sin > 0 ? (2 * tol) / sin : Infinity;
+}
+
+/**
+ * {@link flatCrossingBand} at a point of the curve, for any two faces: `2·tol / sin θ`, θ the angle of
+ * their normals there. Read with a tangency's band, a crossing whose last
+ * stretch runs along an edge of one face was taken for that edge alone and
+ * its first 1.3e-4 left uncut (ABC-0007 00075934: a wall's plane from inside
+ * a cutter's freeform end to the end's rim, and on along it, a band of
+ * 1.8e-4). `null` where a face has no normal to read.
+ */
+function crossingBandOf(a: Face, b: Face, faces: ReadonlyMap<string, Face>, tol: number): ((p: Vector3) => number) | null {
+    const [na, nb] = [a, b].map((f) => {
+        const m = cachedFaceModel(f, { faces }, faceModel);
+        if (typeof m === 'string') return null;
+        const { plane, surf } = m;
+        if (plane) return () => plane.n;
+        if (!surf) return null;
+        return (p: Vector3) => {
+            const at = projectToSurface(surf, p), d = surf.partials(at.u, at.v);
+            return new Vector3().crossVectors(d.su, d.sv);
+        };
+    });
+    return na && nb && ((p) => {
+        const [m, n] = [na(p), nb(p)], sin = m.clone().cross(n).length() / (m.length() * n.length());
+        return sin > 0 ? (2 * tol) / sin : Infinity;
+    });
+}
+
+/** Does `p` lie more than `tol` past an end of the edge of `h`, the way the edge runs there? */
+function pastEnd(mesh: HalfEdgeMesh, h: HalfEdge, p: Vector3, tol: number): boolean {
+    const pts = sampleHalfEdgeUniform(h, APART_EDGE_SAMPLES, mesh), n = pts.length;
+    return ([[0, 1], [n - 1, n - 2]] as const).some(([end, next]) => {
+        const out = pts[end].clone().sub(pts[next]).normalize(), off = p.clone().sub(pts[end]);
+        return off.dot(out) > tol && off.length() < pts[end].distanceTo(pts[(n - 1) - end]) / 2;
+    });
 }
 
 /** Is `p` within `band` of the straight edge of `h` to its side, and no more than `tol` past either of its ends? */
