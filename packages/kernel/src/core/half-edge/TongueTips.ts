@@ -22,10 +22,13 @@ import { writeRingFromThreading } from './VertexRing';
 import { dropTipFace } from './HairFaceFold';
 import { splitEdgeForImprint } from './Imprint';
 import { edgeHolds, nearestOnEdge, tubeOf } from './ImprintTubes';
-import { sampleHalfEdgeUniform } from './EdgeTessellation';
+import { sampleHalfEdgeUniform, tessellateHalfEdge } from './EdgeTessellation';
+import { deviationOf } from './RenderDeviation';
 import { contractEdge } from './SeamStubContract';
 import { setEdgeTolerance, setVertexTolerance } from './ToleranceOps';
 import { vertexBand, vertexTolerance } from './TouchBand';
+import { TRIM_EDGE_SAG_REL } from '../math/tolerances/halfEdge';
+import { railPairScale } from '../math/RailPairEval';
 
 /** Surfaces that are the same on either side of a cut: they do not hold the face's own edges. */
 const KEPT_KINDS: ReadonlySet<string> = new Set(['planar', 'trimmed-patch', 'trimmed-rail']);
@@ -43,6 +46,20 @@ export function cutTongues(
 ): number {
     const ofA = partners.map((p) => p.a), ofB = partners.map((p) => p.b);
     return [cutTongueTips, foldStripsBeside].reduce((n, cut) => n + cut(a, lonelyA, ofA, ofB, tol) + cut(b, lonelyB, ofB, ofA, tol), 0);
+}
+
+/**
+ * How far an edge may stand off `face`: a wall a push builds holds its edges
+ * to its own size, not to a tolerance they carry (`checkTrimmedRailFaces`), so
+ * a tip or strip wider than that, between two faces, stays (ABC 00065233: 9.2e-6, the wall's 3.6e-6).
+ */
+function edgeSag(face: Face | null): number {
+    return face?.surface.kind === 'trimmed-rail' ? TRIM_EDGE_SAG_REL * railPairScale(face.surface.rails) : Infinity;
+}
+
+/** How far the edge `side` stands from `h` between its ends, whose corners hold what they miss by. */
+function standsBy(mesh: HalfEdgeMesh, side: HalfEdge, h: HalfEdge): number {
+    return tessellateHalfEdge(side, deviationOf(side), mesh).slice(1, -1).reduce((d, p) => Math.max(d, nearestOnEdge(mesh, h, p)?.distanceTo(p) ?? 0), 0);
 }
 
 /**
@@ -67,9 +84,10 @@ export function cutTongueTips(
             const tip = [h.prev, h.next].flatMap((side) => {
                 if (!side?.twin || !partnered.has(side)) return [];
                 const [drop, keep] = side === h.prev ? [h.vertex, side.twin.vertex] : [h.twin!.vertex, side.vertex];
+                const width = keep.position.distanceTo(drop.position);
                 const at = drop === keep ? undefined : corners.find((v) => [keep, drop].every((x) => x.position.distanceTo(v.position) <= tol + vertexBand(v)));
                 // No tip where it is no longer than it is wide.
-                return at && lengthOf(h) > keep.position.distanceTo(drop.position) ? [{ keep, drop, at }] : [];
+                return at && lengthOf(h) > width && (side.twin.face === h.twin!.face || standsBy(mesh, side, h) <= edgeSag(h.twin!.face)) ? [{ keep, drop, at }] : [];
             })[0];
             if (!tip) continue;
             const face = h.face, surface = face.surface, chord = mesh.splitFace(face, tip.keep, tip.drop);
@@ -141,6 +159,7 @@ function pairedSide(
 function foldStretch(mesh: HalfEdgeMesh, h: HalfEdge, chain: readonly HalfEdge[], band: number, lone: Set<HalfEdge>): boolean {
     // How far the kept side is from the one folded onto it: from now on it borders that one's face too.
     const apart = chain.reduce((d, c) => sampleHalfEdgeUniform(c, STRIP_SAMPLES, mesh).reduce((e, p) => Math.max(e, nearestOnEdge(mesh, h, p)?.distanceTo(p) ?? band), d), 0);
+    if (apart > edgeSag(h.twin!.face)) return false;
     const hold = (): void => {
         for (const c of chain) setEdgeTolerance(c, Math.max(tubeOf(c), apart));
         for (const v of new Set(chain.flatMap((c) => [c.vertex, c.twin!.vertex]))) setVertexTolerance(v, Math.max(vertexTolerance(v), apart));

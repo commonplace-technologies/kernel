@@ -26,4 +26,11 @@ describe('endsMatchedApart', () => {
         expect(apart(a.free, near)).toBe(false);
         expect(apart(a.from, b.free)).toBe(false);
     });
+
+    it('takes a cut at a corner no pair ends at for another point, past both bands', () => {
+        const a = cube(), b = cube(), pairs: SeamPair[] = [{ a: a.h, b: b.h, ends: 'straight' }];
+        expect(endsMatchedApart(pairs, 1e-6)(a.from, b.free)).toBe(true);
+        expect(endsMatchedApart(pairs, 10)(a.from, b.free)).toBe(false);
+        expect(endsMatchedApart(pairs, 1e-6)(a.free, b.free)).toBe(false);
+    });
 });

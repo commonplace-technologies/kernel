@@ -87,4 +87,14 @@ describe('foldStripsBeside', () => {
         expect(foldStripsBeside(mesh, lonely, paired, [seam], TOL)).toBe(0);
         expect(mesh.faces.size).toBe(faces);
     });
+
+    it('leaves a strip wider than the wall beyond it lets an edge stand off', () => {
+        const wide = 1e-2, folded = strip(wide), kept = strip(wide);
+        expect(foldStripsBeside(folded.mesh, folded.lonely, folded.paired, [folded.seam], wide)).toBe(1);
+        const beyond = [kept.lonely[0], kept.lonely[0].twin!].map((h) => h.face!).find((f) => !kept.mesh.getFaceHalfEdges(f).includes(kept.paired[0]) && !kept.mesh.getFaceHalfEdges(f).includes(kept.paired[0].twin!))!;
+        beyond.surface = { kind: 'trimmed-rail', rails: {
+            railA: { type: 'segment', a: new Vector3(0, 0.505, 1), b: new Vector3(1, 0.505, 1) }, railB: { type: 'segment', a: new Vector3(0, 1, 1), b: new Vector3(1, 1, 1) },
+        } };
+        expect(foldStripsBeside(kept.mesh, kept.lonely, kept.paired, [kept.seam], wide)).toBe(0);
+    });
 });

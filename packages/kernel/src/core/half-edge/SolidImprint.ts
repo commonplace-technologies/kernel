@@ -87,6 +87,7 @@ import { sampleHalfEdgeUniform } from './EdgeTessellation';
 import { foldTwinHairs } from './TwinHairFaces';
 import { pairEvenly } from './SeamParity';
 import { cutTongues } from './TongueTips';
+import { wireEndsOntoCorners } from './WireEndsOntoCorners';
 import { laySeamsOverWalls } from './SeamOverWalls';
 import { alongOwnPartnered, endsMatchedApart, pairAcrossTwoBands, splitAtLonelyChords } from './SeamPairing';
 import {
@@ -692,7 +693,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const tips = cutTongues(a, lonelyA, b, lonelyB, partners, tol);
     if (tips > 0) ({ partners, lonelyA, lonelyB } = pair());
     if (overWalls + tips > 0 && stubs() > 0) ({ partners, lonelyA, lonelyB } = pair());
-    if (lonelyA.length + lonelyB.length > 0) { grazing = true; ({ partners, lonelyA, lonelyB } = pair()); } // `grazingPairs`
+    if (tips > 0 && lonelyA.length + lonelyB.length > 0) { grazing = true; ({ partners, lonelyA, lonelyB } = pair()); } // `grazingPairs`
     // A seam lying across a face of the other with no edge under it (a partial overlap the solve missed): imprinted there.
     if ((lonelyA.length > 0 || lonelyB.length > 0) && imprintSeamsAcrossFaces(a, b, lonelyB, merged, tol) + imprintSeamsAcrossFaces(b, a, lonelyA, merged, tol) > 0) ({ partners, lonelyA, lonelyB } = reseam());
     // A sliver's end the other operand cut along and this one read as its own boundary: split there (`SeamPairing.ts`).
@@ -708,6 +709,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     }
     // Wires on one operand only, at a point the solids touch: not a cut (`dropTouchWires`); or copies of a paired cut (`dropPairedCopies`).
     if (dropTouchWires(a, lonelyA, lonelyB, testB.on, tol) + dropTouchWires(b, lonelyB, lonelyA, testA.on, tol) + dropCopies() > 0) [lonelyA, lonelyB] = [lonelyA.filter((h) => a.halfEdges.get(h.id) === h), lonelyB.filter((h) => b.halfEdges.get(h.id) === h)];
+    if (lonelyA.length + lonelyB.length === 0 && wireEndsOntoCorners(a, b, partners, tol) > 0) ({ partners, lonelyA, lonelyB } = reseam()); // a cut that stops short of a corner on one operand only
     if (lonelyA.length + lonelyB.length === 0 && foldTwinHairs(a, b, partners, tol) > 0) ({ partners, lonelyA, lonelyB } = pair()); // a cut beside a tolerant edge, on both (`TwinHairFaces.ts`)
     const edgeTouches = edgeLineContacts(a, lonelyA, b, lonelyB, tol); // Edges of one solid the other only touches along (`edgeLineContacts`).
     if (edgeTouches.length === 0 && (lonelyA.length > 0 || lonelyB.length > 0)) {
@@ -718,12 +720,9 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
     const lines = takeLineContacts(a, b, partners, tol); if (typeof lines !== 'string') partners = lines.partners;
 
     // 5. Both operands still valid closed shells. Without the sign, so
-    // rule 10 (the volume's sign, measured on a tessellation for a curved
-    // shell) is not run: cutting faces along curves does not turn a shell
-    // over, the caller has checked each operand's sign on the way in
-    // (`prepareExactBoolean`), and the Boolean's result is measured again
-    // after the sew. A seam vertex is judged with its partner's tube as
-    // well as its own (`lendSeamTubes`).
+    // rule 10 (the volume's sign, measured on a tessellation for a curved shell) is not run: cutting faces along curves does not
+    // turn a shell over, the caller has checked each operand's sign on the way in (`prepareExactBoolean`), and the result is
+    // measured again after the sew. A seam vertex is judged with its partner's tube as well as its own (`lendSeamTubes`).
     const lent = lendSeamTubes(a, b, partners);
     seamEndsOntoBands(partners, lent.a, lent.b); // 4b. Charted seams onto their vertices, in the bands just lent.
     conicSeamEndsOntoVertices(a, b, partners, tol); // 4c. Vertices onto their conic seams' ends.
@@ -743,7 +742,7 @@ export function imprintSolids(meshA: HalfEdgeMesh, meshB: HalfEdgeMesh, opts: So
         for (const [x, y] of [[p.a, p.b], [p.a.twin!, p.b], [p.b, p.a], [p.b.twin!, p.a]] as const) across.set(x, y);
     }
     // ADR-309 D1: each cut's vertex and the other operand's point it was made at, where both are still there.
-    const live = (m: HalfEdgeMesh, v: Vertex) => m.vertices.get(v.id) === v, apart = endsMatchedApart(partners);
+    const live = (m: HalfEdgeMesh, v: Vertex) => m.vertices.get(v.id) === v, apart = endsMatchedApart(partners, tol);
     const cuts = [...cutsA, ...cutsB.map(([x, y]): [Vertex, Vertex] => [y, x])].filter(([x, y]) => live(a, x) && live(b, y) && !apart(x, y)).map(([x, y]) => ({ a: x.id, b: y.id }));
     return { kind: 'imprinted', a, b, partners, partnerOf: (h) => across.get(h) ?? null, lineContacts: [...edgeTouches, ...(typeof lines === 'string' ? [] : lines.contacts)], tol, stats, cuts, record };
 }

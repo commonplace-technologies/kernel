@@ -110,7 +110,8 @@ import type { Face } from '../half-edge/HalfEdgeMesh';
 import { TOLERANCES } from './KernelTolerances';
 import { memo } from './paramMemo';
 import { boxDiag, projectFromCoarseSeed, projectToSurface, type SurfaceEval } from './CurveSurfaceSolve';
-import { faceModel, splitStretch, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
+import { faceModel, toFrame, type FaceModel, type PlaneModel } from './CurveSurfaceIntersection';
+import { changesBesideCuts, splitStretch } from './StretchSplit';
 import { cachedFaceModel } from './FaceModelCache';
 import { piecePoint, regionContains, regionLineClip, regionLineCrossings, type P2 } from './FaceTrimRegion';
 import { pointLike, segDistance2 } from './CurveExtent';
@@ -247,7 +248,7 @@ function clipTracks(
         cuts.push(...r.cuts.filter((c) => c > END_CUT && c < 1 - END_CUT));
         sampled ||= r.sampled;
     }
-    if (sampled) for (const p of splitStretch(0, 1, null, inside).slice(1)) cuts.push(p.s0);
+    if (sampled) cuts.push(...changesBesideCuts(cuts, inside), ...splitStretch(0, 1, null, inside).slice(1).map((p) => p.s0));
     let pieces = splitStretch(0, 1, cuts, inside);
     const consistent = pieces.every((pc) => {
         for (let i = 1; i < CHECK_SAMPLES; i++) if (inside(pc.s0 + ((pc.s1 - pc.s0) * i) / CHECK_SAMPLES) !== pc.inside) return false;

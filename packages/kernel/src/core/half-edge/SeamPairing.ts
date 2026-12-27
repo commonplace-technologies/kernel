@@ -339,10 +339,12 @@ export function splitAtLonelyChords(mesh: HalfEdgeMesh, lonely: readonly HalfEdg
  * Whether the pairs hold a corner of A and one of B as two points: each is an
  * end the pairs match with other corners only. A cut made at a point near
  * that corner (the wall of a cutter 1.6e-6 wide beside its tip: ABC 0007
- * 00072399) is no word against that.
+ * 00072399) is no word against that; nor is one made on an edge that turned
+ * out to be no seam, past `tol` and both points' bands from every end the
+ * corner is matched with (ABC 00065233).
  * @internal
  */
-export function endsMatchedApart(pairs: readonly SeamPair[]): (va: Vertex, vb: Vertex) => boolean {
+export function endsMatchedApart(pairs: readonly SeamPair[], tol = Infinity): (va: Vertex, vb: Vertex) => boolean {
     const withB = new Map<Vertex, Set<Vertex>>(), taken = new Set<Vertex>();
     for (const { a, b, ends } of pairs) {
         const [b0, b1] = ends === 'straight' ? [originOf(b), b.vertex] : [b.vertex, originOf(b)];
@@ -351,5 +353,9 @@ export function endsMatchedApart(pairs: readonly SeamPair[]): (va: Vertex, vb: V
             taken.add(vb);
         }
     }
-    return (va, vb) => taken.has(vb) && withB.get(va)?.has(vb) === false;
+    const past = (x: Vertex, y: Vertex): boolean => x.position.distanceTo(y.position) > tol + vertexBand(x) + vertexBand(y);
+    return (va, vb) => {
+        const ends = withB.get(va);
+        return ends !== undefined && !ends.has(vb) && (taken.has(vb) || [...ends].every((w) => past(w, vb)));
+    };
 }
