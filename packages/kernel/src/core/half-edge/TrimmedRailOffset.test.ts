@@ -243,7 +243,7 @@ describe('ADR-026 §G slice 2 — Offset on a trimmed-rail face', () => {
             } while (h !== wall.outerLoop);
         }, T);
 
-        it('an outward push into another face', () => {
+        it('an outward push into another solid plans the direct op', () => {
             const host = monogonHost('cylinder', { radius: 5, height: 8 });
             const { mesh, wall } = notched(host);
             // A slab standing 1 off the wall, in the same mesh.
@@ -255,8 +255,8 @@ describe('ADR-026 §G slice 2 — Offset on a trimmed-rail face', () => {
             for (const k of ['vertices', 'halfEdges', 'faces'] as const) (all[k] as unknown[]).push(...(other[k] as unknown[]));
             merged.fromJSON(all);
             const w = merged.faces.get(wall.id)!;
-            const plan = planOffset(merged, w, 2);
-            expect(plan.kind === 'reject' && plan.code).toBe('reaches-far-wall');
+            // Another solid is joined after the push, not run into (decision 2026-11-25).
+            expect(planOffset(merged, w, 2).kind).toBe('rail-offset');
             expect(planOffset(merged, w, 0.5).kind).toBe('rail-offset');
         }, T);
     });
