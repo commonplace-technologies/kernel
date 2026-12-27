@@ -59,7 +59,7 @@ import {
 import { PARAM_RESOLUTION, TINY, UNIT_ZERO } from './tolerances/basis';
 import { DISTINCT_ROOT_PARAM, FIRST_FLATNESS_REL, NEWTON_FD_STEP, PARAM_STEP_STALL, ROUNDING_ZERO } from './tolerances/math';
 import { CENTRAL_DIFF_STEP } from './tolerances/shared';
-import { findOverlaps, mergeContactRuns, oneTouch, pilesUpInside, projectOnto, sameCrossings, togetherBeside, touchReach } from './CurveOverlapSearch';
+import { besideOverlapEnd, findOverlaps, mergeContactRuns, oneTouch, pilesUpInside, projectOnto, sameCrossings, togetherBeside, touchReach } from './CurveOverlapSearch';
 import { type Box, boxOf, maxDistanceFromChord } from './CurvePieceBounds';
 import { withArcEndContacts } from './ArcEndContacts';
 import { isSurfaceBorne, uvCurveAt } from '../half-edge/CurveCarrier';
@@ -1335,7 +1335,7 @@ function solveAtResolution(
         // A root inside, or at an end of, a shared stretch belongs to the overlap.
         const inOverlap = overlaps.some((o) =>
             (r.s >= o.a[0] - slack && r.s <= o.a[1] + slack)
-            || point.distanceTo(o.points[0]) <= tol || point.distanceTo(o.points[1]) <= tol);
+            || point.distanceTo(o.points[0]) <= tol || point.distanceTo(o.points[1]) <= tol || besideOverlapEnd(A, B, o, r.s, tol, reach));
         if (inOverlap) continue;
         roots.push({
             point, tA: r.s, tB: r.t,

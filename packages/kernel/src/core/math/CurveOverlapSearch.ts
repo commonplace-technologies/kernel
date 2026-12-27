@@ -41,9 +41,14 @@ export function projectOnto(E: CurvePoints, p: Vector3): { t: number; dist: numb
     const d = new Array<number>(PROJECT_SCAN + 1);
     for (let i = 0; i <= PROJECT_SCAN; i++) d[i] = E.at(i / PROJECT_SCAN).distanceToSquared(p);
     const minima: number[] = [];
+    // A sample inside a stretch the curve stands still on reads the same as both neighbors: only the stretch's last
+    // sample before the curve moves on brackets anything, and a tie must not crowd it out of the three searched
+    // (fuzz hunt fb9ff3ce53, run 101: a cut along an edge, both standing still on their seams' spans).
+    const flat = (i: number): boolean => (i === 0 || d[i - 1] === d[i]) && (i === PROJECT_SCAN || d[i + 1] === d[i]);
     for (let i = 0; i <= PROJECT_SCAN; i++) {
-        if ((i === 0 || d[i] <= d[i - 1]) && (i === PROJECT_SCAN || d[i] <= d[i + 1])) minima.push(i);
+        if ((i === 0 || d[i] <= d[i - 1]) && (i === PROJECT_SCAN || d[i] <= d[i + 1]) && !flat(i)) minima.push(i);
     }
+    if (minima.length === 0) minima.push(0);
     minima.sort((x, y) => d[x] - d[y]);
     let best = { t: 0, dist: Infinity };
     const g = (Math.sqrt(5) - 1) / 2;
@@ -90,6 +95,27 @@ export function togetherBeside(A: CurvePoints, B: CurvePoints, s: number, tol: n
         if (projectOnto(B, A.at(t)).dist <= tol) return true;
     }
     return false;
+}
+
+/** Points between an overlap's end and a root that {@link besideOverlapEnd} reads. */
+const BESIDE_END_SAMPLES = 8;
+
+/**
+ * Whether a root at `A`'s parameter `s` lies within `reach` of an end of
+ * the stretch `o`, with `A` on `B` all the way between: the curves leaving
+ * that end tangentially, a touch the overlap search read as a stretch a
+ * hair long. The roots beside it are that touch read again, not crossings
+ * (fuzz hunt fb9ff3ce53, run 101: a section of a ruled wall leaving the
+ * wall's rim circle at a corner the two share, within the tolerance for
+ * 6e-4, read as 3 to 28 roots that never settled).
+ * @internal
+ */
+export function besideOverlapEnd(A: CurvePoints, B: CurvePoints, o: CurveOverlap, s: number, tol: number, reach: number): boolean {
+    return o.a.some((end) => {
+        if (A.at(end).distanceTo(A.at(s)) > reach) return false;
+        for (let i = 1; i < BESIDE_END_SAMPLES; i++) if (projectOnto(B, A.at(end + (i / BESIDE_END_SAMPLES) * (s - end))).dist > tol) return false;
+        return true;
+    });
 }
 
 /**
@@ -385,10 +411,9 @@ export function mergeContactRuns(
         let mid = roots[(i + j) >> 1];
         for (let k = i; k <= j; k++) if (roots[k].gap < mid.gap) mid = roots[k];
         const touch = (j - i >= 2 && span <= CONTACT_RUN_TOLS * tol)
-            || (j - i >= 1 && curves !== undefined && span <= curves.reach && apartAlong(atA, atB, roots.slice(i, j + 1), tol)
-                && partsAround(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION), Math.max(span, tol), curves.reach, tol))
-            || (j - i >= 1 && curves !== undefined && span > curves.reach && apartAlong(atA, atB, roots.slice(i, j + 1), tol)
-                && oneDip(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION) / 2, tol));
+            || (j - i >= 1 && curves !== undefined && apartAlong(atA, atB, roots.slice(i, j + 1), tol)
+                && ((span <= curves.reach && partsAround(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION), Math.max(span, tol), curves.reach, tol))
+                    || oneDip(curves.A, curves.B, mid.tA, Math.max(roots[j].tA - roots[i].tA, PARAM_RESOLUTION) / 2, tol)));
         if (touch) out.push({ ...mid, tangent: true });
         else for (let k = i; k <= j; k++) out.push(roots[k]);
         i = j + 1;
