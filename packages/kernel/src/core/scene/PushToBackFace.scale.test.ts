@@ -1,7 +1,7 @@
 /**
- * The two checks a push of a flat face makes before it builds (does it
- * land on the part's back, `partEmptiedByPush`; does it go past it,
- * `pushedPastBack`) read the model's closed shells once between them, and
+ * The check a push of a flat face makes before it builds (does it land on
+ * the part's back, or go past it: `pushAtLonePartBack`) reads the model's
+ * closed shells once, and
  * read the outline of a face parallel to the pushed one only when a point
  * of the push's sweep is tested against it, and not at all when the point
  * lies outside the outline's box. On a 10,000-face façade the two checks

@@ -1,13 +1,11 @@
 /**
- * A push that lands exactly on the back of the part (decision 2026-12-21,
- * kernel issue (#911)): the flat face pushed in by the part's whole depth,
- * its sweep taking every bit of the part, deletes the part, as stopping at
- * the back face does in other push tools. A push past the back is still
- * refused `too-far`: it would leave nothing, or turn the part
- * inside out. A push past the back of a thin part of a solid (a flange, a
- * tab, the floor under a hole) is refused the same way (decision
- * 2026-12-23): pushed exactly to its back it cuts through, past it it is
- * {@link pushedPastBack}.
+ * The back of the whole lone part behind a pushed flat face (decision
+ * 2026-12-21, kernel issue (#911)): pushed in by the part's whole depth,
+ * the face's sweep takes every bit of the part and deletes it, as stopping
+ * at the back face does in other push tools; pushed past it, the push is
+ * refused `too-far`, its stop the part's far end. Past the back of a thin
+ * part of a solid (a flange, a tab, the floor under a hole) the push keeps
+ * going (decision 2026-12-24). {@link pushAtLonePartBack} reads both.
  * @module
  */
 import { Box3, Vector3 } from '../math/linear';
@@ -21,24 +19,40 @@ import { offsetFaceNormal } from '../half-edge/OffsetFaceBoundary';
 import { shellClassifier } from '../half-edge/ExactSolidClassify';
 
 /**
- * The ids of the part `face` bounds (its faces, half-edges and corners),
- * when pushing `face` in by `distance` lands it exactly on the part's back:
- * `face` is flat and the push square to it, the part is a closed shell
- * standing alone (no edge or corner shared with anything else), nothing of
- * it lies in front of the face's plane or outside the face's outline seen
- * along the push, and its deepest point lies `distance` behind the face.
- * Else `null`. Within the approximation tolerance of the part's size.
+ * What pushing flat `face` in by `distance` (negative) does at the back of
+ * the whole part behind it, read once for both answers:
+ * - `emptied`: the push lands exactly on the part's back (within the
+ *   approximation tolerance of the part's size), and the part, standing
+ *   alone (no edge or corner shared with anything else), is deleted (its
+ *   ids);
+ * - `past`: the push carries the whole part out past its far end, and is
+ *   refused `too-far` ({@link PastBack}); not asked of a `−1` void's face
+ *   (`pastToo` false), which the plan refuses in its own words.
+ *
+ * Either needs the push square to the face, and every point of the part
+ * behind the face's plane and inside its outline seen along the push. Else
+ * `null`: the push stays in the part, or keeps going past a back that is
+ * not the whole part's (decision 2026-12-24), and the plan builds it.
  * @internal
  */
-export function partEmptiedByPush(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3, solids: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): Set<string> | null {
+export function pushAtLonePartBack(
+    mesh: HalfEdgeMesh,
+    face: Face,
+    distance: number,
+    shear: Vector3 | undefined,
+    solids: () => readonly ReadonlySet<string>[],
+    pastToo: boolean,
+): { kind: 'emptied'; ids: Set<string> } | ({ kind: 'past' } & PastBack) | null {
     if (!(distance < 0) || (shear && shear.lengthSq() > 0) || !isFlatFace(mesh, face)) return null;
-    const part = partBehind(mesh, face, solids);
-    if (!part || Math.abs(part.far + distance) > part.tol) return null;
-
+    const part = readPartBehind(mesh, face, solids);
+    if (!part) return null;
     // Seen along the push, every point lies in the face: in its outline, and in no hole of it (a cup's floor
     // lies under its rim's hole, and the rim's sweep leaves it).
     const seen = footprint(mesh, face, part.n, part.origin, part.tol);
-    return part.points.every((p) => seen.covers(p)) ? part.ids : null;
+    if (!part.points.every((p) => seen.covers(p))) return null;
+    if (part.alone && Math.abs(part.far + distance) <= part.tol) return { kind: 'emptied', ids: part.ids };
+    const past = pastToo ? pastWholePart(mesh, face, distance, part, seen, solids()) : null;
+    return past && { kind: 'past', ...past };
 }
 
 /** The part a flat face bounds: its ids, its points (corners, curved edges sampled) and how deep behind the face its far end lies. */
@@ -51,20 +65,32 @@ interface PartBehind { ids: Set<string>; points: Vector3[]; far: number; tol: nu
  * @internal
  */
 export function partBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): PartBehind | null {
+    const part = readPartBehind(mesh, face, solids);
+    return part?.alone ? part : null;
+}
+
+/**
+ * The closed shell flat `face` bounds, when nothing of it lies in front of the face's plane: as
+ * {@link PartBehind}, with the shell, and whether it stands alone (every half-edge at its corners runs
+ * between two of its faces). Else `null`.
+ */
+function readPartBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonly ReadonlySet<string>[]): (PartBehind & { shell: ReadonlySet<string>; alone: boolean }) | null {
     const shell = solids().find((s) => s.has(face.id));
     if (!shell) return null;
 
-    // Standing alone: every half-edge at the shell's corners runs between two of its faces.
     const ids = new Set<string>(shell);
     const corners = new Set<string>();
+    let alone = true;
     for (const h of mesh.halfEdges.values()) {
         if (!h.face || !shell.has(h.face.id)) continue;
-        if (!h.twin?.face || !shell.has(h.twin.face.id) || h.radialNext) return null;
+        if (!h.twin?.face || !shell.has(h.twin.face.id) || h.radialNext) alone = false;
         ids.add(h.id);
         corners.add(h.vertex.id);
     }
-    for (const h of mesh.halfEdges.values()) {
-        if (corners.has(h.vertex.id) && !ids.has(h.id)) return null;
+    if (alone) {
+        for (const h of mesh.halfEdges.values()) {
+            if (corners.has(h.vertex.id) && !ids.has(h.id)) { alone = false; break; }
+        }
     }
     for (const id of corners) ids.add(id);
 
@@ -86,7 +112,7 @@ export function partBehind(mesh: HalfEdgeMesh, face: Face, solids: () => readonl
         if (s > tol) return null;
         deepest = Math.min(deepest, s);
     }
-    return { ids, points, far: -deepest, tol, n, origin };
+    return { ids, points, far: -deepest, tol, n, origin, shell, alone };
 }
 
 /** `face` seen along its normal `n`: its plane's axes, and whether a point's shadow lies in the face (or within `tol` of its edges). */
@@ -153,40 +179,25 @@ const PAST_BACK_GRID = 12;
 
 
 /**
- * Does pushing flat `face` in by `distance` (negative), slanted by
- * `shear`, carry the whole part behind it out past its far end? Such a
- * push is refused `too-far` (decision 2026-12-21: exactly to the back
- * removes the part, past it is refused). A push past any other back keeps
- * going and cuts through, removing what it sweeps (decision 2026-12-24:
- * a window typed deeper than its wall, a flange pushed past its top, a
- * block's side past a slot): `null`. `null` too when the push stays in
- * material, lands on the back within the approximation tolerance, is
- * slanted, or cannot be read (a point the classifier refuses: the carve
- * answers as before).
+ * Does pushing flat `face` in by `distance` (negative) carry the whole part behind it (`part`, every point
+ * of it behind the face and inside its outline `seen`) out past its far end? Such a push is refused
+ * `too-far` (decision 2026-12-21: exactly to the back removes the part, past it is refused). `null` when
+ * the push stays in material, lands on a back within the tolerance, or cannot be read (a point the
+ * classifier refuses: the plan answers as before).
  *
- * The push breaks out through the back when a point of a grid over the
- * face, carried to the push's far end (a hair short of it), lies in no
- * closed solid (outside each one's box, or classified outside it by ray
- * parity, `shellClassifier`), and on its way there crosses a back face: a
- * flat face square to the push and facing along it. It takes the whole
- * part when every point of the part lies behind the face and within its
- * outline, and the push reaches the part's far end.
- * @internal
+ * The push breaks out through the back when a point of a grid over the face, carried to the push's far
+ * end (a hair short of it), lies in no closed solid (outside each one's box, or classified outside it by
+ * ray parity, `shellClassifier`), and on its way there crosses a back face: a flat face square to the
+ * push and facing along it. Another solid in the push's way (walls standing through a plate's edges)
+ * leaves the plan to answer: it cuts them and leaves them, as before the decision of 2026-12-23.
  */
-export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3, shells: () => readonly ReadonlySet<string>[] = () => findSolidShells(mesh).solids): PastBack | null {
-    if (!(distance < 0) || !isFlatFace(mesh, face)) return null;
-    const solids = shells();
-    const shell = solids.find((s) => s.has(face.id));
-    if (!shell) return null;
-    const n = offsetFaceNormal(mesh, face).clone().normalize();
-    const origin = mesh.getFaceVertices(face, 'outer')[0].position;
-    const box = mesh.boundingBox();
-    const tol = APPROXIMATION_REL * (box ? box.max.clone().sub(box.min).length() : 1);
+function pastWholePart(mesh: HalfEdgeMesh, face: Face, distance: number, part: PartBehind & { shell: ReadonlySet<string> }, seen: ReturnType<typeof footprint>, solids: readonly ReadonlySet<string>[]): PastBack | null {
+    const { n, origin, tol, far, shell } = part;
     // A hair short of the far end: a push that lands on the back cuts through.
     const reach = -distance - 4 * tol;
-    if (!(reach > tol)) return null;
-    const seen = footprint(mesh, face, n, origin, tol);
-    const carry = n.clone().multiplyScalar(-reach).add(shear ?? new Vector3());
+    if (!(reach > tol) || reach < far - 4 * tol) return null;
+    const carry = n.clone().multiplyScalar(-reach);
+    if (otherSolidInSweep(mesh, solids, shell, face, carry, tol)) return null;
     const ends = seen.grid(PAST_BACK_GRID).map((p) => p.add(carry));
     if (ends.length === 0) return null;
     const depth = (p: Vector3) => -p.clone().sub(origin).dot(n);
@@ -195,7 +206,6 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
         const f = mesh.faces.get(id);
         return f ? mesh.getFaceHalfEdges(f, 'outer').flatMap((h) => (h.curve.type === 'line' ? [h.vertex.position] : edgeDrawPolyline(h, mesh))) : [];
     });
-    const inMaterial = new Set<Vector3>();
     for (const ids of solids) {
         const faces = [...ids].map((id) => mesh.faces.get(id)).filter((f): f is Face => !!f);
         // A curved face may bulge past its edges: its solid's box is read from the mesh's own measure.
@@ -205,17 +215,17 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
         const hi = new Vector3(-Infinity, -Infinity, -Infinity);
         for (const p of pts) { lo.min(p); hi.max(p); }
         const inBox = (p: Vector3) => curved || (p.x >= lo.x - tol && p.y >= lo.y - tol && p.z >= lo.z - tol && p.x <= hi.x + tol && p.y <= hi.y + tol && p.z <= hi.z + tol);
-        const near = ends.filter((p) => !inMaterial.has(p) && inBox(p));
+        const near = ends.filter(inBox);
         if (near.length === 0) continue;
         const side = shellClassifier(mesh, { faces });
         for (const p of near) {
             const c = side(p);
-            if (c.kind !== 'classified') return null;
-            if (c.side !== 'out') inMaterial.add(p);
+            // An end in material: the push stays in a solid there.
+            if (c.kind !== 'classified' || c.side !== 'out') return null;
         }
     }
-    // The push breaks out through the back where an end lies in no solid and its way there crosses a
-    // back face: a flat face square to the push, facing along it, between the face and the far end.
+    // The push breaks out through the back where an end's way there crosses a back face: a flat face
+    // square to the push, facing along it, between the face and the far end.
     const backs = solids.flatMap((ids) => [...ids]).map((id) => mesh.faces.get(id))
         .filter((f): f is Face => !!f && f !== face && isFlatFace(mesh, f))
         .flatMap((f) => {
@@ -233,21 +243,7 @@ export function pushedPastBack(mesh: HalfEdgeMesh, face: Face, distance: number,
     const met = backs.filter((b) => ends.some((p) => b.covers(start(p).addScaledVector(carry, b.d / reach)))).map((b) => b.d).sort((x, y) => x - y);
     const stops = met.filter((d, i) => i === 0 || d - met[i - 1] > 4 * tol);
     if (stops.some((d) => Math.abs(d + distance) <= 4 * tol)) return null;
-    let back = Infinity;
-    for (const p of ends) {
-        if (inMaterial.has(p)) continue;
-        for (const b of backs) if (b.d < back && b.d < reach && b.covers(start(p).addScaledVector(carry, b.d / reach))) back = b.d;
-    }
-    if (back === Infinity) return null;
-    // Only a push that would take the whole part past its far end is refused (the lone plate: decision
-    // 2026-12-21). Anything else past a back keeps going: it cuts through and removes what it sweeps
-    // (decision 2026-12-24: a window typed deeper than its wall, a flange pushed past its top).
-    const part = pointsOf(shell);
-    const far = Math.max(...part.map(depth));
-    const whole = !(shear && shear.lengthSq() > 0) && reach >= far - 4 * tol && part.every((p) => depth(p) >= -tol && seen.covers(p));
-    // Another solid in the push's way (walls standing through a plate's edges) leaves the carve to answer: it cuts
-    // them and leaves them, as before the decision of 2026-12-23.
-    if (!whole || inMaterial.size > 0 || otherSolidInSweep(mesh, solids, shell, face, carry, tol)) return null;
+    if (!backs.some((b) => b.d < reach && ends.some((p) => b.covers(start(p).addScaledVector(carry, b.d / reach))))) return null;
     return { what: 'emptied', back: far, stops: stops.filter((d) => d >= far - 4 * tol) };
 }
 

@@ -45,7 +45,33 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
     const offPlane = (h: HalfEdge): boolean => sampleHalfEdgeUniform(h, OFF_PLANE_SAMPLES, mesh)
         .some((q) => Math.abs(q.clone().sub(plane.origin).dot(plane.normal)) > band);
     const onLoops = new Set(mesh.getFaceVertices(face, 'all'));
+    const other = (v: Vertex): Vertex | null => (v === v1 ? v2 : v === v2 ? v1 : null);
+    // The run of loose lines from each end through vertices with exactly
+    // two (fuzz hunt bucket 2f372b6604), to a vertex of the loops, a tip
+    // or a fork.
+    for (const end of [v1, v2]) {
+        let prev: Vertex | null = null;
+        let v = end;
+        const walked = new Set<Vertex>();
+        while (!onLoops.has(v) && !walked.has(v)) {
+            walked.add(v);
+            const next = looseLinesFrom(mesh, v).map((h) => h.vertex).filter((w) => w !== prev && w !== other(v));
+            if (next.length !== 1) break;
+            if (segmentCrossesFlatFaceLoop(mesh, face, v, next[0])) return true;
+            prev = v;
+            v = next[0];
+        }
+    }
+    // Past a fork: the loose lines the split's new loops can take, those
+    // on a way from one end of the chord to the other that the chord
+    // closes (the face's loops count as one place: a way may run along
+    // them). Those are the lines in the chord's biconnected block. Not a
+    // branch to a tip (a post drawn on the face, a line out to a drawing
+    // beside it: dxf corpus, librecad kinetics/kin45), nor a loop of lines
+    // that leaves one end and comes back to it. One of them that crosses
+    // the outline or leaves the plane refuses the chord.
     const seen = new Set<Vertex>();
+    const taken = new Set<HalfEdge>();
     const lines: HalfEdge[] = [];
     const queue = [v1, v2].filter((v) => !onLoops.has(v));
     while (queue.length > 0) {
@@ -54,26 +80,19 @@ export function wireRunCrossesFlatFaceLoop(mesh: HalfEdgeMesh, face: Face, v1: V
         seen.add(v);
         for (const h of looseLinesFrom(mesh, v)) {
             const w = h.vertex;
-            if ((v === v1 && w === v2) || (v === v2 && w === v1)) continue;
-            if (segmentCrossesFlatFaceLoop(mesh, face, v, w)) return true;
-            if (!seen.has(w)) lines.push(h);
+            if (w === other(v) || taken.has(h) || (h.twin && taken.has(h.twin))) continue;
+            taken.add(h);
+            lines.push(h);
             if (!onLoops.has(w) && !seen.has(w)) queue.push(w);
         }
     }
-    // Off the plane: only the lines the new loops can take, on a way
-    // between the chord's ends and the face's loops. A line standing up
-    // from the chord's end to a tip (a post drawn on the face) stays a
-    // loose line: the branches to tips are pruned first.
-    const anchor = (v: Vertex): boolean => v === v1 || v === v2 || onLoops.has(v);
-    let kept = lines;
-    for (;;) {
-        const degree = new Map<Vertex, number>();
-        for (const h of kept) for (const x of [h.vertex, h.twin!.vertex]) degree.set(x, (degree.get(x) ?? 0) + 1);
-        const next = kept.filter((h) => [h.vertex, h.twin!.vertex].every((x) => anchor(x) || degree.get(x)! > 1));
-        if (next.length === kept.length) break;
-        kept = next;
-    }
-    return kept.some(offPlane);
+    const kept = chordBlock(lines, v1, v2, onLoops);
+    // A chord that itself leaves the plane splits nothing there (it is
+    // drawn as a line: filled-area drawing 1129): only a chord in
+    // the plane is refused for a line that leaves it.
+    const inPlane = (v: Vertex): boolean => Math.abs(v.position.clone().sub(plane.origin).dot(plane.normal)) <= band;
+    const chordInPlane = inPlane(v1) && inPlane(v2);
+    return kept.some((h) => segmentCrossesFlatFaceLoop(mesh, face, h.twin!.vertex, h.vertex) || (chordInPlane && offPlane(h)));
 }
 
 /**
@@ -133,3 +152,69 @@ export function chordMeetsLooseLines(mesh: HalfEdgeMesh, face: Face, v1: Vertex,
     }
     return false;
 }
+
+/** A place of {@link chordBlock}'s graph: a vertex, or the face's loops as one. */
+type Place = Vertex | 'loops';
+
+/**
+ * The lines of `lines` that lie on a cycle through the chord `v1 → v2`:
+ * those in the chord's block of the graph of `lines` and the chord, every
+ * vertex of `onLoops` read as one place (Hopcroft–Tarjan biconnected
+ * components, by depth-first search with an edge stack).
+ */
+function chordBlock(lines: readonly HalfEdge[], v1: Vertex, v2: Vertex, onLoops: ReadonlySet<Vertex>): HalfEdge[] {
+    const place = (v: Vertex): Place => (onLoops.has(v) ? 'loops' : v);
+    const a = place(v1), b = place(v2);
+    if (a === b) return [];
+    interface Arc { to: Place; line: HalfEdge | null; id: number }
+    const adj = new Map<Place, Arc[]>();
+    const link = (p: Place, q: Place, line: HalfEdge | null, id: number): void => {
+        if (p === q) return;
+        for (const [x, y] of [[p, q], [q, p]] as const) {
+            const list = adj.get(x);
+            if (list) list.push({ to: y, line, id }); else adj.set(x, [{ to: y, line, id }]);
+        }
+    };
+    link(a, b, null, 0);
+    lines.forEach((h, i) => link(place(h.twin!.vertex), place(h.vertex), h, i + 1));
+    const depth = new Map<Place, number>(), low = new Map<Place, number>();
+    const stack: Arc[] = [];
+    let block: HalfEdge[] = [];
+    // Iterative depth-first search from the chord's end.
+    const frames: Array<{ at: Place; via: number; next: number }> = [{ at: a, via: -1, next: 0 }];
+    depth.set(a, 0); low.set(a, 0);
+    while (frames.length > 0) {
+        const f = frames[frames.length - 1];
+        const arcs = adj.get(f.at) ?? [];
+        if (f.next < arcs.length) {
+            const arc = arcs[f.next++];
+            if (arc.id === f.via) continue;
+            const d = depth.get(arc.to);
+            if (d === undefined) {
+                stack.push(arc);
+                depth.set(arc.to, depth.get(f.at)! + 1); low.set(arc.to, depth.get(f.at)! + 1);
+                frames.push({ at: arc.to, via: arc.id, next: 0 });
+            } else if (d < depth.get(f.at)!) {
+                stack.push(arc);
+                low.set(f.at, Math.min(low.get(f.at)!, d));
+            }
+            continue;
+        }
+        frames.pop();
+        const parent = frames[frames.length - 1];
+        if (!parent) break;
+        low.set(parent.at, Math.min(low.get(parent.at)!, low.get(f.at)!));
+        if (low.get(f.at)! >= depth.get(parent.at)!) {
+            // A block closes at `parent.at`: its arcs are on the stack down to the one into `f.at`.
+            const arcs: Arc[] = [];
+            for (;;) {
+                const top = stack.pop()!;
+                arcs.push(top);
+                if (top.id === f.via) break;
+            }
+            if (arcs.some((x) => x.id === 0)) block = arcs.flatMap((x) => (x.line ? [x.line] : []));
+        }
+    }
+    return block;
+}
+
