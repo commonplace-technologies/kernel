@@ -23,6 +23,7 @@ import { isDetachedWire } from './VertexRing';
 import { activeWeldTolerance } from './Cutter';
 import { edgeFrame, frontNormalNear, memberAngles, memberSign, memberTangent } from './RadialAngles';
 import { TOLERANCES } from '../math/KernelTolerances';
+import { collectRadialRing } from './RadialRingCore';
 
 /**
  * Every straight edge with one use (a face on each half, no stored radial
@@ -98,9 +99,11 @@ function joinAcrossSlit(
 }
 
 /**
- * The faced halves of straight edges with one use each (a face on each
- * half, no stored radial ring) that run between the same two points, in
- * groups of two edges or more (both halves of each).
+ * The face-bearing halves of straight edges that run between the same two
+ * points, in groups of two edges or more: both halves of an edge with one
+ * use (a face on each half, no stored radial ring), and every member of an
+ * edge's stored ring (a sheet joined to one copy of a line a solid touches
+ * itself along: fuzz hunt 2f572970a6).
  * @internal
  */
 function coincidentCopyGroups(mesh: HalfEdgeMesh): HalfEdge[][] {
@@ -111,16 +114,32 @@ function coincidentCopyGroups(mesh: HalfEdgeMesh): HalfEdge[][] {
         const ka = `${cell(a.x)},${cell(a.y)},${cell(a.z)}`, kb = `${cell(b.x)},${cell(b.y)},${cell(b.z)}`;
         return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
     };
-    const byKey = new Map<string, HalfEdge[]>();
+    const byKey = new Map<string, HalfEdge[][]>();
+    const seen = new Set<HalfEdge>();
+    const bound = mesh.loopWalkBound();
     for (const h of mesh.halfEdges.values()) {
         const t = h.twin;
-        if (!t || h.id > t.id || !h.face || !t.face || h.radialNext || t.radialNext || h.curve.type !== 'line') continue;
+        if (!t || seen.has(h) || h.curve.type !== 'line') continue;
+        let members: HalfEdge[];
+        if (h.radialNext || t.radialNext) {
+            try {
+                members = collectRadialRing(h, bound, 'coincidentCopyGroups').filter((m) => m.face);
+            } catch {
+                continue;
+            }
+            for (const m of members) { seen.add(m); if (m.twin) seen.add(m.twin); }
+        } else {
+            seen.add(h).add(t);
+            if (!h.face || !t.face) continue;
+            members = [h, t];
+        }
+        if (members.length === 0) continue;
         const k = key(h);
         const list = byKey.get(k);
-        if (list) list.push(h); else byKey.set(k, [h]);
+        if (list) list.push(members); else byKey.set(k, [members]);
     }
     const out: HalfEdge[][] = [];
-    for (const edges of byKey.values()) if (edges.length >= 2) out.push(edges.flatMap((h) => [h, h.twin!]));
+    for (const edges of byKey.values()) if (edges.length >= 2) out.push(edges.flat());
     return out;
 }
 
