@@ -738,8 +738,17 @@ export function sheetOnLoop(mesh: HalfEdgeMesh, loop: readonly HalfEdge[], opts:
         return !!n && Math.abs(n.dot(own)) > 1 - PAR;
     });
     const free = level.length > 0 ? level : beside;
-    const runs = new Set(mesh.getFaceHalfEdges(face).map((h) => `${origin(h).id}>${h.vertex.id}`));
-    if (free.filter((e) => runs.has(`${copies.get(origin(e))!.id}>${copies.get(e.vertex)!.id}`)).length * 2 < free.length) mesh.reverseFaceWinding(face);
+    // (Beside a face of its own plane, where it runs both ways between two
+    // corners, a digon, by the edge drawn again: both of its edges join the
+    // same two corners.)
+    const halves = new Set(mesh.getFaceHalfEdges(face));
+    const runs = new Set([...halves].map((h) => `${origin(h).id}>${h.vertex.id}`));
+    const runsAlong = (e: HalfEdge): boolean => {
+        const [a, b] = [copies.get(origin(e))!.id, copies.get(e.vertex)!.id];
+        const c = level.length > 0 && runs.has(`${b}>${a}`) ? again.get(e) ?? again.get(e.twin!)?.twin : undefined;
+        return c ? halves.has(c) : runs.has(`${a}>${b}`);
+    };
+    if (free.filter(runsAlong).length * 2 < free.length) mesh.reverseFaceWinding(face);
     // ADR-110 phase 4 — each sheet edge along a shared edge becomes a use
     // of that edge: its ends merge into the solid's (`addEdgeUse`), so the
     // sheet is attached there. The sheet halves are found before any join
