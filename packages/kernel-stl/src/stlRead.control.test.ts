@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '../../kernel/src/core/kernel';
 import { readStlBodies } from './stlRead';
-import { binaryStl, box, cylinder } from './stlShapes.testutil';
+import { binaryStl, box, cylinder, torus } from './stlShapes.testutil';
 import { meshOf } from '../../kernel/src/core/half-edge/ModelTable';
 
 describe('readStlBodies with a read control', () => {
@@ -24,5 +24,16 @@ describe('readStlBodies with a read control', () => {
         const abort = new AbortController();
         const read = readStlBodies(twoParts(), { signal: abort.signal, onProgress: (p) => { if (p.stage === 'fit' && p.done === p.total) abort.abort(); } });
         await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
+    it('reports the fit seed by seed, and stops in the middle of it when the signal fires there', async () => {
+        const abort = new AbortController();
+        let midway: { done: number; total: number } | undefined;
+        const read = readStlBodies(binaryStl(torus(40, 10, 64, 32)), {
+            signal: abort.signal,
+            onProgress: (p) => { if (p.stage === 'fit' && p.done > 0 && p.done < p.total && !midway) { midway = p; abort.abort(); } },
+        });
+        await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+        expect(midway!.total).toBeGreaterThan(1);
     });
 });

@@ -32,7 +32,7 @@ import { badLoop, oracleTolerance } from '@commonplace-technologies/kernel/step-
 import { triangleSoupDefinition } from './triangleSoup';
 import { placementsOf, type StepBody, type StepBodyPlacement, type StepReadControl } from '@commonplace-technologies/kernel/step-support';
 import { flipCaps, indexStl, readStlCorners, vertexAt, type StlMesh } from './stlMesh';
-import { segmentStl } from './stlSegment';
+import { segmentStl, segmentStlSteps, type StlSegmentation } from './stlSegment';
 import { buildStlBrep } from './stlBrep';
 import { writeStlBrepStep } from './stlStep';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
@@ -209,10 +209,13 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
     // triangles are joined into flat faces at a narrower band).
     const printed = read.printedRoundoff;
     const wide = printed !== undefined && printed > read.roundoff && options.fit !== false && options.tolerance === undefined;
-    let result = wide ? await readMesh(indexStl(read.corners, read.name ?? options.name, printed), unit, options, control, ticker, true) : undefined;
-    if (!result) result = await readMesh(mesh, unit, options, control, ticker);
+    // Where the two readings come to the same mesh, tolerance and caps (most files: the welds and the fit's tolerance
+    // are set by the part's size, not by its rounding), the second fits nothing again: it is the first.
+    const memo: FitMemo = {};
+    let result = wide ? await readMesh(indexStl(read.corners, read.name ?? options.name, printed), unit, options, control, ticker, memo, true) : undefined;
+    if (!result) result = await readMesh(mesh, unit, options, control, ticker, memo);
     else if (!result.ok || result.report.unfitted.length) {
-        const tight = await readMesh(mesh, unit, options, control, ticker);
+        const tight = await readMesh(mesh, unit, options, control, ticker, memo);
         if (tight.ok && (!result.ok || tight.report.unfitted.length <= result.report.unfitted.length)) result = tight;
     }
     // A file that contradicts itself is refused, or read repaired when asked: a crack anywhere, or a fold that left
@@ -252,9 +255,9 @@ export async function readStlBodies(bytes: Uint8Array, options: StlReadOptions =
  * {@link readStlBodies} past the parse: the indexed mesh fitted and built, its bodies not yet handed to `onBody`.
  * With `withinTolerance`, nothing is built when the fit moves a corner farther than its tolerance: `undefined`.
  */
-async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, withinTolerance: true): Promise<StlReadResult | undefined>;
-async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker): Promise<StlReadResult>;
-async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, withinTolerance = false): Promise<StlReadResult | undefined> {
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, memo: FitMemo, withinTolerance: true): Promise<StlReadResult | undefined>;
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, memo?: FitMemo): Promise<StlReadResult>;
+async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadOptions, control: StlReadOptions | undefined, ticker: ReadTicker, memo: FitMemo = {}, withinTolerance = false): Promise<StlReadResult | undefined> {
     if (!mesh.nT) return { ok: false, ...refusalFields('unreadable', sentences(say('unreadable#stl-no-area'))), ledger: [] };
     const stepUnit = STEP_UNIT[unit] ?? 'mm';
     const toFile = STEP_UNIT[unit] ? 1 : METERS_PER_UNIT.mm / METERS_PER_UNIT[unit];
@@ -294,8 +297,21 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
         if (control) await ticker.step('fit', 0, 1);
         // Fitted without the file's caps; a component the fit refuses keeps the file's own triangles.
         const fitMesh = flipCaps(mesh, stlRoundingFloor(big, mesh.roundoff));
-        const seg = segmentStl(fitMesh, tol, size || 1);
-        const brep = buildStlBrep(fitMesh, seg, tol);
+        const key: FitKey = { mesh, fitMesh, tol, keptTol, size };
+        const again = memo.key && sameFit(memo.key, key) ? memo : undefined;
+        if (again?.result) return again.result;
+        // With a read control, the seeds of curved regions tried one at a time: the read reports them and stops between them.
+        let seg: StlSegmentation;
+        if (again?.seg) seg = again.seg;
+        else if (control) {
+            const steps = segmentStlSteps(fitMesh, tol, size || 1);
+            for (let next = steps.next(); ; next = steps.next()) {
+                if (next.done) { seg = next.value; break; }
+                await ticker.step('fit', next.value.done, next.value.total);
+            }
+        } else seg = segmentStl(fitMesh, tol, size || 1);
+        const brep = again?.brep ?? buildStlBrep(fitMesh, seg, tol);
+        Object.assign(memo, { key, seg, brep, result: undefined });
         if (withinTolerance && brep.shellMoved.some((m) => m > tol)) return undefined;
         brep.shellComponent.forEach((c, i) => movedIn.set(c, brep.shellMoved[i]));
         for (const [c, reason] of brep.refused) { leftOver.push(c); report.unfitted.push({ component: c, reason }); }
@@ -407,7 +423,40 @@ async function readMesh(mesh: StlMesh, unit: ImportLengthUnit, options: StlReadO
     }
     const built = new Set(bodies.map((b) => b.id));
     const placements = placementsOf(checked.kept, (id) => built.has(id));
-    return { ok: true, bodies, placements, unit, tolerance: builtTol * toFile, report, ledger: checked.ledger };
+    const outcome: StlReadResult = { ok: true, bodies, placements, unit, tolerance: builtTol * toFile, report, ledger: checked.ledger };
+    if (memo.key) memo.result = outcome;
+    return outcome;
+}
+
+/** What a fit reads: the mesh (and the same with its caps turned), its tolerances and its size. */
+interface FitKey {
+    mesh: StlMesh;
+    fitMesh: StlMesh;
+    tol: number;
+    keptTol: number;
+    size: number;
+}
+
+/**
+ * A fit already made, and what it read, so that a second reading that reads the same takes it as it is: its
+ * regions and shells (the shells' build demotes regions in place, so the two go together), and the result
+ * built from them where one was.
+ */
+interface FitMemo {
+    key?: FitKey;
+    seg?: StlSegmentation;
+    brep?: ReturnType<typeof buildStlBrep>;
+    result?: StlReadResult;
+}
+
+function sameFit(a: FitKey, b: FitKey): boolean {
+    const same = (x: ArrayLike<number>, y: ArrayLike<number>) => {
+        if (x.length !== y.length) return false;
+        for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+        return true;
+    };
+    return a.tol === b.tol && a.keptTol === b.keptTol && a.size === b.size && a.mesh.degenerate === b.mesh.degenerate
+        && a.mesh.name === b.mesh.name && same(a.mesh.pos, b.mesh.pos) && same(a.mesh.tri, b.mesh.tri) && same(a.fitMesh.tri, b.fitMesh.tri);
 }
 
 /**
