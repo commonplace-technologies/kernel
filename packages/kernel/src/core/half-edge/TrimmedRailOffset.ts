@@ -75,8 +75,8 @@ import {
     solveRailPairOnPlanes,
 } from '../math/RailPairSurface';
 import { pointOnArc } from '../math/ArcMath';
-import { pointOnEllipse, pointToEllipseAngle } from '../math/EllipseMath';
-import { planeSectionEllipse } from '../math/PlaneRailSection';
+import { pointOnEllipse } from '../math/EllipseMath';
+import { sectionEllipseBetween } from './TrimmedRailOffsetSection';
 import type { UvPoint } from '../math/RuledStripTrim';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { loopUV, loopVertexUV, uvInRing, validateTrimmedRailFaces } from './TrimmedRail';
@@ -194,6 +194,14 @@ export interface TrimmedRailDragLimits {
     openBack: number;
     openFrontBy: TrimmedRailOffsetRejectionReason | null;
     openBackBy: TrimmedRailOffsetRejectionReason | null;
+    /** How far the direct op may go when another solid's faces are not
+     * walls (a push out into another solid joins it, decision
+     * 2026-11-25): its own far side, the focal distance and the outline
+     * only. `toFront` / `toBack` stop at the first face of any solid. */
+    ownFront: number;
+    ownBack: number;
+    ownFrontBy: TrimmedRailOffsetRejectionReason | null;
+    ownBackBy: TrimmedRailOffsetRejectionReason | null;
 }
 
 /** {@link dragLimits}'s, cleared by any write to the mesh: any face may be a wall in the way. */
@@ -219,6 +227,15 @@ function dragLimits(mesh: HalfEdgeMesh, face: Face): TrimmedRailDragLimits {
     const adjacent = new Set<Face>();
     for (const loop of p.loops) for (const h of loop) if (h.twin?.face) adjacent.add(h.twin.face);
     adjacent.delete(face);
+    // The face's own solid: the faces joined to it across edges. A face of
+    // another solid is run into only by the drag, not by the op.
+    const own = new Set<Face>([face]);
+    for (const queue = [face]; queue.length > 0;) {
+        for (const h of mesh.getFaceHalfEdges(queue.pop()!, 'all')) {
+            const g = h.twin?.face;
+            if (g && !own.has(g)) { own.add(g); queue.push(g); }
+        }
+    }
     const ring = p.uv[0];
     const onFace = (u: number, v: number): boolean =>
         uvInRing(u, v, ring) && !p.uv.slice(1).some((hole) => uvInRing(u, v, hole));
@@ -250,9 +267,11 @@ function dragLimits(mesh: HalfEdgeMesh, face: Face): TrimmedRailDragLimits {
     }
     const sound = (d: number): boolean => !!trial && setTrimmedRailOffset(trial.cap, d) && rigIsSound(trial.mesh, trial.cap);
     type Limit = { limit: number; by: TrimmedRailOffsetRejectionReason | null };
+    let other = Infinity;
     const ownDeviation = deviationOfSurface(face);
-    const reach = (sign: 1 | -1): Limit & { open: Limit } => {
+    const reach = (sign: 1 | -1): Limit & { open: Limit; others: number } => {
         let best = Infinity;
+        other = Infinity;
         let by: TrimmedRailOffsetRejectionReason | null = null;
         for (const [u, v] of samples) {
             const n = railPairNormal(p.rails, u, v);
@@ -268,7 +287,9 @@ function dragLimits(mesh: HalfEdgeMesh, face: Face): TrimmedRailDragLimits {
                 // lie up to the face's render deviation inside the true
                 // surface: its own facets under the ray's start are not a wall.
                 if (f === face && d <= 4 * ownDeviation) continue;
-                if (d > 2 * nudge && d < best) { best = d; by = 'reaches-far-wall'; }
+                if (!(d > 2 * nudge)) continue;
+                if (!own.has(f)) other = Math.min(other, d);
+                else if (d < best) { best = d; by = 'reaches-far-wall'; }
             }
         }
         // The focal distance, and the last distance at which the outline
@@ -304,13 +325,15 @@ function dragLimits(mesh: HalfEdgeMesh, face: Face): TrimmedRailDragLimits {
         bisect((d) => !!offsetRailPair(p.rails, d, tol), 'past-center');
         if (trial) bisect(sound, 'boundary-would-change');
         else if (outlineFixed) { best = 0; by = 'boundary-would-change'; }
-        return { limit: best, by, open: focal };
+        return { limit: best, by, open: focal, others: other };
     };
     const front = reach(1), back = reach(-1);
+    const first = (r: typeof front): Limit => (r.others < r.limit ? { limit: r.others, by: 'reaches-far-wall' } : r);
     const limits: TrimmedRailDragLimits = {
-        toFront: front.limit, toBack: back.limit, frontBy: front.by, backBy: back.by,
+        toFront: first(front).limit, toBack: first(back).limit, frontBy: first(front).by, backBy: first(back).by,
         openFront: front.open.limit, openBack: back.open.limit,
         openFrontBy: front.open.by, openBackBy: back.open.by,
+        ownFront: front.limit, ownBack: back.limit, ownFrontBy: front.by, ownBackBy: back.by,
     };
     memo.set(face, limits);
     return limits;
@@ -548,14 +571,15 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     }
     if (rowsOutlineUncarried(mesh, face, rails, probe, tol)) return sweepOr('boundary-unsupported'); // swept at any distance
     const limits = dragLimits(mesh, face);
-    const room = distance > 0 ? limits.toFront : limits.toBack;
+    // Another solid in the way is joined after the push (`joinSolidsThePushMet`), not run into.
+    const room = distance > 0 ? limits.ownFront : limits.ownBack;
     if (Math.abs(distance) < room * (1 - LIMIT_BACKOFF)) return { kind: 'offset' };
-    const by = (distance > 0 ? limits.frontBy : limits.backBy) ?? 'reaches-far-wall';
+    const by = (distance > 0 ? limits.ownFrontBy : limits.ownBackBy) ?? 'reaches-far-wall';
     // The outline is what binds the direct op, or (pushed IN) a face
     // behind this one. A Boolean sweep re-derives the outline, and a push
     // in cuts whatever it reaches, as far as the focal distance. A push
-    // OUT into another face stays refused: growing into it is a merge of
-    // two bodies, which is not an offset's to make.
+    // OUT into its own solid's far side stays refused (another solid is
+    // not a wall here: the push joins it, above).
     if (by !== 'boundary-would-change' && !(by === 'reaches-far-wall' && distance < 0)) return reject(by);
     const open = distance > 0 ? limits.openFront : limits.openBack;
     if (Math.abs(distance) >= open * (1 - LIMIT_BACKOFF)) {
@@ -1076,38 +1100,6 @@ function applyRig(rig: Rig, distance: number): boolean {
         });
     }
     return true;
-}
-
-/**
- * ADR-106 Q4 — the section of `rails` by `el`'s plane, from `start` to
- * `end`, walked the way `el.curve` walks now: its semi-diameters turned so
- * their plane normal `U × V` points as the old one did (which half of a
- * self-loop walks it forward is read off that normal), its sweep the same
- * sign. `null` when the section is not an ellipse or misses an end.
- */
-function sectionEllipseBetween(
-    rails: RailPairValue, el: RigEllipse, start: Vector3, end: Vector3, tol: number,
-): EllipseCurve | null {
-    const sec = planeSectionEllipse(rails, el.plane.point, el.plane.normal);
-    if (sec.kind !== 'ellipse') return null;
-    const { center, axisU } = sec.ellipse;
-    let axisV = sec.ellipse.axisV;
-    const was = new Vector3().crossVectors(el.curve.axisU, el.curve.axisV);
-    if (new Vector3().crossVectors(axisU, axisV).dot(was) < 0) axisV = axisV.clone().negate();
-    const full: EllipseCurve = { type: 'ellipse', center, axisU, axisV, startAngle: 0, sweepAngle: 2 * Math.PI };
-    const th0 = pointToEllipseAngle(full, start);
-    const sign = Math.sign(el.curve.sweepAngle) || 1;
-    let sweep: number;
-    if (el.closed) {
-        sweep = sign * 2 * Math.PI;
-    } else {
-        let d = pointToEllipseAngle(full, end) - th0;
-        d = ((d % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-        sweep = sign > 0 ? d : d - 2 * Math.PI;
-    }
-    const c: EllipseCurve = { ...full, startAngle: th0, sweepAngle: sweep };
-    if (pointOnEllipse(c, 0).distanceTo(start) > tol || pointOnEllipse(c, 1).distanceTo(end) > tol) return null;
-    return c;
 }
 
 /**
