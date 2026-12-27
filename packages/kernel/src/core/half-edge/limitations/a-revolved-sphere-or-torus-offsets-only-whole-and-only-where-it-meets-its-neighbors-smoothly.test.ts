@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Vector3 } from '../../math/linear';
 import { HalfEdgeMesh } from '../HalfEdgeMesh';
-import { validateMesh } from '../MeshValidator';
+import { validateMesh, computeSignedVolume, computeEulerPoincareCounts } from '../MeshValidator';
 import { revolveOpenProfile } from '../Revolve';
 import { exactRevolutionWalls, revolveStations } from '../RevolveExact';
 import { splitProfileSegments, type ProfileCurve } from '../RevolvePatch';
@@ -10,14 +10,23 @@ import { normalizeArcBasis } from '../EdgeCurve';
 import { loadDevelopedArcEvaluator } from '../DevelopedArcCore';
 import { loadHostPatchImpl } from '../HostPatchCore';
 import { normalizeShellOrientation } from '../../commands/ShellOrientationNormalizer';
-import { isPlaneResolveRejection } from '../PlaneResolve';
+import { isPlaneResolveRejection, offsetFaceSet } from '../PlaneResolve';
+import { loadRailSweep } from '../../scene/railSweepLoader';
+import { loadKernel } from '../../kernelLoad';
+import { meshVerbContext } from '../../commands/MeshHistory';
+import { activeMesh } from '../../verbs/VerbCore';
+import { drawEllipse } from '../../verbs/circleVerb';
+import { revolveVerb } from '../../verbs/revolveVerb';
 import { offsetWall } from '../OffsetWall';
 import { planOffset } from '../OffsetPlan';
 
 beforeAll(async () => {
     await loadDevelopedArcEvaluator();
     await loadHostPatchImpl();
-});
+    // The kernel's exact Boolean, which cuts a part of a turn at its ends.
+    await loadRailSweep();
+    await loadKernel();
+}, 60_000);
 
 /** An open profile in the xz-plane revolved about z (a full turn unless `sweep` says), as the tool does it. */
 function revolve(points: Vector3[], curves: (ProfileCurve | null)[], sweep = 2 * Math.PI): HalfEdgeMesh {
@@ -68,13 +77,43 @@ describe('regression: a revolved sphere or torus offsets only as a whole, and on
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 
-    it.fails('a half turn of a dome takes a wall (its end caps meet the sphere at an angle)', () => {
+    // Closed 2026-12-27: a part of a turn takes as its wall's far side the
+    // full turn of its offset profile, cut by its end caps' planes moved by
+    // the distance, with the exact Boolean (`RevolvedHollow.cutToEnds`).
+    // Each volume was checked against an independent integration of the
+    // ball of radius 2 ± 0.2 cut by its base and end planes moved by 0.2
+    // (by slices to 1e-6 for 180° and +0.2, on a grid to 1e-3 for the rest).
+    it.each([
+        [180, -0.2, 4.154293], [180, 0.2, 5.981178],
+        [90, -0.2, 2.448584], [270, -0.2, 5.860002],
+    ])('a dome turned %i° takes a wall of %f (its end caps meet the sphere at an angle)', (degrees, d, wall) => {
         const mesh = revolve(
             [new Vector3(0, 0, 2), new Vector3(2, 0, 0), new Vector3(0, 0, 0)],
             [normalizeArcBasis({ type: 'arc', center: new Vector3(), normal: new Vector3(0, -1, 0), radius: 2, startAngle: Math.PI / 2, sweepAngle: -Math.PI / 2, refAxis: new Vector3(1, 0, 0) }), null],
-            Math.PI,
+            (degrees * Math.PI) / 180,
         );
-        offsetWall(mesh, [...mesh.faces.values()], -0.2);
+        offsetWall(mesh, [...mesh.faces.values()], d);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(computeEulerPoincareCounts(mesh).C).toBe(2);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(wall, 4);
+    });
+
+    it.each([[180, -0.2, 11.464051], [270, 0.2, 21.352904]])('a torus turned %i° takes a wall of %f', async (degrees, d, wall) => {
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        expect((await drawEllipse(ctx, { center: [3, 0, 0], axis: [1, 0, 0], secondRadius: 1, normal: [0, 1, 0] })).error).toBeUndefined();
+        const disc = [...activeMesh(ctx).faces.values()][0];
+        expect((await revolveVerb(ctx, { profile: { kind: 'face', faceId: disc.id }, axis: { from: [0, 0, 0], to: [0, 0, 1] }, degrees })).error).toBeUndefined();
+        const mesh = activeMesh(ctx);
+        offsetWall(mesh, [...mesh.faces.values()], d);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // Checked on a grid to 1e-3 (a torus of radii 3 and 1 ± 0.2, cut by its end planes moved by 0.2).
+        expect(computeSignedVolume(mesh)).toBeCloseTo(wall, 4);
+    }, 60_000);
+
+    it('LIMITATION: the whole solid moved in place (no wall) is refused, even a full turn, mesh untouched', () => {
+        const mesh = dome();
+        const before = JSON.stringify(mesh.toJSON());
+        expect(reasonOf(() => offsetFaceSet(mesh, [...mesh.faces.values()], -0.2))).toBe('curved-neighbor');
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
     });
 });
