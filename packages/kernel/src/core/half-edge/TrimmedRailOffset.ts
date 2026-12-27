@@ -75,8 +75,8 @@ import {
     solveRailPairOnPlanes,
 } from '../math/RailPairSurface';
 import { pointOnArc } from '../math/ArcMath';
-import { pointOnEllipse, pointToEllipseAngle } from '../math/EllipseMath';
-import { planeSectionEllipse } from '../math/PlaneRailSection';
+import { pointOnEllipse } from '../math/EllipseMath';
+import { sectionEllipseBetween } from './TrimmedRailOffsetSection';
 import type { UvPoint } from '../math/RuledStripTrim';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { loopUV, loopVertexUV, uvInRing, validateTrimmedRailFaces } from './TrimmedRail';
@@ -1100,38 +1100,6 @@ function applyRig(rig: Rig, distance: number): boolean {
         });
     }
     return true;
-}
-
-/**
- * ADR-106 Q4 — the section of `rails` by `el`'s plane, from `start` to
- * `end`, walked the way `el.curve` walks now: its semi-diameters turned so
- * their plane normal `U × V` points as the old one did (which half of a
- * self-loop walks it forward is read off that normal), its sweep the same
- * sign. `null` when the section is not an ellipse or misses an end.
- */
-function sectionEllipseBetween(
-    rails: RailPairValue, el: RigEllipse, start: Vector3, end: Vector3, tol: number,
-): EllipseCurve | null {
-    const sec = planeSectionEllipse(rails, el.plane.point, el.plane.normal);
-    if (sec.kind !== 'ellipse') return null;
-    const { center, axisU } = sec.ellipse;
-    let axisV = sec.ellipse.axisV;
-    const was = new Vector3().crossVectors(el.curve.axisU, el.curve.axisV);
-    if (new Vector3().crossVectors(axisU, axisV).dot(was) < 0) axisV = axisV.clone().negate();
-    const full: EllipseCurve = { type: 'ellipse', center, axisU, axisV, startAngle: 0, sweepAngle: 2 * Math.PI };
-    const th0 = pointToEllipseAngle(full, start);
-    const sign = Math.sign(el.curve.sweepAngle) || 1;
-    let sweep: number;
-    if (el.closed) {
-        sweep = sign * 2 * Math.PI;
-    } else {
-        let d = pointToEllipseAngle(full, end) - th0;
-        d = ((d % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-        sweep = sign > 0 ? d : d - 2 * Math.PI;
-    }
-    const c: EllipseCurve = { ...full, startAngle: th0, sweepAngle: sweep };
-    if (pointOnEllipse(c, 0).distanceTo(start) > tol || pointOnEllipse(c, 1).distanceTo(end) > tol) return null;
-    return c;
 }
 
 /**
