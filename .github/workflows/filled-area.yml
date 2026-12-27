@@ -1,0 +1,109 @@
+# The nightly filled-area check: 8,000 fixed random drawings
+# (tests/core/tests/fuzz/draw-soak/filledArea.test.ts), drawn through the
+# public draw calls with the postcondition gate on, and the area each
+# one's faces cover compared with filledArea.record.json beside the test.
+#
+# It finds a closed outline that a change has left without a face: the
+# model stays valid and the call reports ok, so the validator, the soak
+# and the hunt all pass it. A drawing that covers less than its record
+# turns the run red and goes on the one open `filled-area` issue (opening
+# one if there is none), with the drawing, so the change that lost it can
+# be found the next morning. A drawing that covers more only shows in the
+# job summary; `FILLED_AREA=write npm run fuzz:filled-area` takes the
+# gain into the record.
+#
+# This is not the gate (fuzz-nightly.yml) and does not count toward its
+# green nights.
+#
+# Runners: GitHub-hosted, four shards of 2,000 drawings.
+name: Filled area (nightly)
+
+on:
+  schedule:
+    # Daily at 03:00 UTC, before the hunt (06:00) and the gate (12:00).
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: filled-area
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        range: ['0:2000', '2000:4000', '4000:6000', '6000:8000']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+
+      - name: Filled area, drawings ${{ matrix.range }}
+        env:
+          FILLED_AREA_RANGE: ${{ matrix.range }}
+        run: npm run fuzz:filled-area 2>&1 | tee filled-area.log; exit "${PIPESTATUS[0]}"
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "## Filled area, drawings ${{ matrix.range }}"
+            echo; echo '```'
+            grep -E '^FILLED_AREA' filled-area.log | cut -c1-400 || echo 'No summary line: see the log.'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the losses
+        if: always()
+        run: |
+          r='${{ matrix.range }}'
+          grep -E '^FILLED_AREA_LOSS' filled-area.log > "losses-${r/:/-}.txt" || true
+
+      - name: Upload the losses
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: filled-area-losses-${{ strategy.job-index }}
+          path: losses-*.txt
+          retention-days: 30
+          if-no-files-found: ignore
+
+  file:
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: filled-area-losses-*
+          merge-multiple: true
+
+      - name: File the losses on the filled-area issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          losses=$(cat losses-*.txt 2>/dev/null | cut -c1-1500 | head -40)
+          body="Filled-area run: $RUN_URL (commit ${GITHUB_SHA:0:7}). Each line is a drawing whose faces cover less than its record; the drawing is the JSON after the areas."
+          body+=$'\n\n```\n'"${losses:-No loss line was kept: see the run.}"$'\n```'
+          gh label create filled-area --repo "$GITHUB_REPOSITORY" --color D93F0B \
+            --description "A drawing's faces cover less than recorded" 2>/dev/null || true
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --label filled-area --state open --json number --jq '.[0].number // empty')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label filled-area \
+              --title "Nightly filled area: drawings left without a face" --body "$body"
+          fi
