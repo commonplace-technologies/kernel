@@ -227,6 +227,7 @@ function dragLimits(mesh: HalfEdgeMesh, face: Face): TrimmedRailDragLimits {
     // boundary); only the others are walls to run into.
     const adjacent = new Set<Face>();
     for (const loop of p.loops) for (const h of loop) if (h.twin?.face) adjacent.add(h.twin.face);
+    for (const f of hostedFeatures(mesh, face)?.patches ?? []) adjacent.add(f); // (they ride with it)
     adjacent.delete(face);
     // The face's own solid: the faces joined to it across edges. A face of
     // another solid is run into only by the drag, not by the op.
@@ -376,14 +377,18 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
         if (loop.every((h) => !h.twin?.face && (h.curve.type === 'line' || (isSurfaceTrim(h.curve) && h.curve.hostFaceId === face.id && (h.curve.uvCurve.type === 'uv-line' || h.curve.uvCurve.type === 'developed-arc'))))) loop.forEach((h) => openings.add(h));
     }
     for (const f of mesh.faces.values()) {
-        if (f.surface.kind !== 'host-patch' || f.surface.hostFaceId !== face.id) continue;
-        if (f.surface.offset !== 0) return null;
-        patches.add(f);
+        if (f.surface.kind === 'host-patch' && f.surface.hostFaceId === face.id) patches.add(f);
+    }
+    // A raised or recessed decal's side: a band between two of its rims.
+    for (const f of mesh.faces.values()) {
+        if (f.surface.kind !== 'ruled' || patches.has(f)) continue;
+        const hs = mesh.getFaceHalfEdges(f, 'all');
+        if (hs.some((h) => isSurfaceTrim(h.curve) && h.curve.hostFaceId === face.id) && hs.every((h) => h.curve.type === 'line' || (isDevelopedArcTrim(h.curve) && h.curve.hostFaceId === face.id))) patches.add(f);
     }
     // A patch's holes are decals on the face too (a decal on a decal: its
     // one vertex is re-read from its trim, as the wall's own decals are).
     for (const f of patches) {
-        for (const h of f.innerLoops) if (h.next !== h || !isDevelopedArcTrim(h.curve) || !h.twin?.face || !patches.has(h.twin.face)) return null;
+        if (f.surface.kind === 'host-patch') for (const h of f.innerLoops) if (h.next !== h || !isDevelopedArcTrim(h.curve) || !h.twin?.face || !patches.has(h.twin.face)) return null;
     }
     for (const h of mesh.halfEdges.values()) {
         const c = h.curve;
@@ -391,7 +396,7 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
         // (A geodesic circle is a circle of the face's own metric: the
         // offset surface's geodesic circle about the same center is another
         // curve, ADR-108 D7.)
-        if ((c.offset ?? 0) !== 0 || c.uvCurve.type === 'uv-arc' || c.uvCurve.type === 'geodesic-circle') return null;
+        if (((c.offset ?? 0) !== 0 && c.uvCurve.type !== 'developed-arc') || c.uvCurve.type === 'uv-arc' || c.uvCurve.type === 'geodesic-circle') return null;
         // On the face's own boundary, with a patch across it: nothing nested.
         const pair = [h.face, h.twin?.face];
         if (openings.has(h) || (h.twin && openings.has(h.twin))) { trims.set(c, [...(trims.get(c) ?? []), h]); continue; }
@@ -415,6 +420,7 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
     // Every patch is bounded by the face or one patch alone (a pane or a disc
     // IN the wall, or a disc in a disc).
     for (const f of patches) {
+        if (f.surface.kind !== 'host-patch') continue;
         const outline = mesh.getFaceHalfEdges(f, 'outer');
         const around = outline[0]?.twin?.face;
         if (!around || (around !== face && !patches.has(around)) || outline.some((h) => h.twin?.face !== around)) return null;

@@ -233,13 +233,12 @@ describe('ADR-026 §G slice 4b — a circle on a trimmed-rail face is raised and
         expect(JSON.stringify(f.mesh.toJSON())).toBe(before);
     }, T);
 
-    it('the wall under a raised circle is not offset (the op cannot carry the bump): refused, untouched', () => {
+    it('the wall under a raised circle is offset, the bump riding', () => {
         const f = decalFixture(monogonHost('cylinder', { radius: 5, height: 8 }));
         bump(f, 0.4);
-        const before = JSON.stringify(f.mesh.toJSON());
-        const plan = planOffset(f.mesh, f.wall, 0.3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
-        expect(JSON.stringify(f.mesh.toJSON())).toBe(before);
+        expect(planOffset(f.mesh, f.wall, 0.3).kind).toBe('rail-offset');
+        f.mesh.extrudeFace(f.wall, 0.3);
+        expect(validateMesh(f.mesh, '+1', { expectClosed: true })).toEqual([]);
     }, T);
 });
 

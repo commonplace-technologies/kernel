@@ -51,20 +51,16 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         expect(kinds).not.toContain('host-patch');
     }, 120_000);
 
-    it('the decal itself is raised (slice 4b); the WALL offsets and a flat decal rides; under a RAISED decal the wall is REFUSED', () => {
+    it('the decal itself is raised (slice 4b); the WALL offsets and a flat decal rides; under a RAISED decal the wall offsets too', () => {
         const { mesh, wall } = notchedWall();
         const { disc, discEdge } = decal(mesh, wall);
         expect(planOffset(mesh, disc, 0.4).kind).toBe('sub-region-bump');
         expect(planOffset(mesh, disc, -30).kind).toBe('disc-through-cut');
-        // A wall under a raised decal is not offset: the op cannot carry the bump.
+        // A wall under a raised decal is offset, the bump riding (slice 4b's regression).
         const raised = new HalfEdgeMesh();
         raised.fromJSON(mesh.toJSON());
         raised.extrudeFace(raised.faces.get(disc.id)!, 0.4);
-        expect(validateMesh(raised, '+1', { expectClosed: true })).toEqual([]);
-        const json = JSON.stringify(raised.toJSON());
-        const refused = planOffset(raised, raised.faces.get(wall.id)!, 0.5);
-        expect(refused.kind === 'reject' && refused.code).toBe('boundary-unsupported');
-        expect(JSON.stringify(raised.toJSON())).toBe(json);
+        expect(planOffset(raised, raised.faces.get(wall.id)!, 0.5).kind).toBe('rail-offset');
         // The wall that carries a FLAT decal is offset, and the decal goes with it.
         expect(planOffset(mesh, wall, 0.5).kind).toBe('rail-offset');
         trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.5);
@@ -199,5 +195,27 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         // their sagitta.
         const errs = validateMesh(mesh, '+1', { expectClosed: true });
         expect(errs.every((e) => /leaves the face's surface/.test(e))).toBe(true);
+    });
+
+    it('REFUSED: Offset of a wall carrying a pane that touches its outline (drawn from the jamb with the Line tool; boundary-unsupported), mesh untouched', () => {
+        const { mesh, wall } = notchedWall();
+        const t1 = Math.acos(0.3), t2 = 0.8;
+        const jamb = mesh.getFaceHalfEdges(wall, 'outer').find((h) =>
+            h.curve.type === 'line'
+            && Math.abs(h.vertex.position.x - 0.3 * R) < 1e-9 && Math.abs(h.twin!.vertex.position.x - 0.3 * R) < 1e-9)!;
+        const a = mesh.splitEdge(jamb, on(t1, 5.2));
+        const upper = mesh.getFaceHalfEdges(wall, 'outer').find((h) =>
+            h.curve.type === 'line' && Math.abs(h.vertex.position.x - 0.3 * R) < 1e-9
+            && Math.min(h.vertex.position.z, h.twin!.vertex.position.z) < 6.5
+            && Math.max(h.vertex.position.z, h.twin!.vertex.position.z) > 6.5)!;
+        const d = mesh.splitEdge(upper, on(t1, 6.5));
+        let at = drawLineSegment(mesh, { position: a.position, vertexId: a.id }, { position: on(t2, 5.2) }, { surfaceHostId: wall.id })!;
+        at = drawLineSegment(mesh, { position: at.vertex.position, vertexId: at.vertex.id }, { position: on(t2, 6.5) }, { surfaceHostId: wall.id })!;
+        drawLineSegment(mesh, { position: at.vertex.position, vertexId: at.vertex.id }, { position: d.position, vertexId: d.id }, { surfaceHostId: wall.id });
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        const json = JSON.stringify(mesh.toJSON());
+        const plan = planOffset(mesh, wall, 0.3);
+        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
+        expect(JSON.stringify(mesh.toJSON())).toBe(json);
     });
 });

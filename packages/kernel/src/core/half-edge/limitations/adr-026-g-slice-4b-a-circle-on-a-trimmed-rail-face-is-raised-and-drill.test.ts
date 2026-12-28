@@ -11,7 +11,7 @@ import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
 
 // The limitations list: the same entry, "A circle or a window on it is raised, recessed and drilled (slice 4b)".
-describe('regression: ADR-026 §G slice 4b — a circle on a trimmed-rail face is raised and drilled; the wall under a raised circle is not offset', () => {
+describe('regression: ADR-026 §G slice 4b — a circle on a trimmed-rail face is raised and drilled; the wall under a raised circle offsets, the bump riding', () => {
     beforeAll(async () => {
         await loadDevelopedArcEvaluator();
     });
@@ -52,12 +52,16 @@ describe('regression: ADR-026 §G slice 4b — a circle on a trimmed-rail face i
         expect(walls[0].innerLoops.length).toBe(2);
     }, 240_000);
 
-    it('REFUSED: Offset of the wall under a raised circle (boundary-unsupported), mesh untouched', () => {
+    it.each([0.4, -0.4])('the wall under a circle raised by %s offsets, the bump riding: its rim and cap the same height off the moved wall', (h) => {
         const { mesh, wall, disc } = decalWall();
-        mesh.extrudeFace(disc, 0.4);
-        const json = JSON.stringify(mesh.toJSON());
-        const plan = planOffset(mesh, wall, 0.3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
-        expect(JSON.stringify(mesh.toJSON())).toBe(json);
+        mesh.extrudeFace(disc, h);
+        expect(planOffset(mesh, wall, 0.3).kind).toBe('rail-offset');
+        mesh.extrudeFace(wall, 0.3);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The bump's corners (the rim on the wall, the cap's rim at the height) at the bump's center height.
+        const radii = [...mesh.vertices.values()].filter((v) => Math.abs(v.position.z - 0.4 * H) < 1e-9).map((v) => Math.hypot(v.position.x, v.position.y));
+        expect(radii.some((r) => Math.abs(r - (R + 0.3)) < 1e-9)).toBe(true);
+        expect(radii.some((r) => Math.abs(r - (R + 0.3 + h)) < 1e-9)).toBe(true);
+        expect([...mesh.faces.values()].filter((f) => f.surface.kind === 'host-patch').map((f) => f.surface)).toEqual([{ kind: 'host-patch', hostFaceId: wall.id, offset: h }]);
     });
 });
