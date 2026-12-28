@@ -8,6 +8,7 @@
  * components: light or dark as the system is.
  */
 import './testbed.css';
+import { convert, type Conversion } from './convert';
 import { monacoEditor, textareaEditor, type ScriptEditor } from './editor';
 import { EXAMPLES } from './examples';
 import { Inspector, type EntityKind } from './inspector';
@@ -33,7 +34,6 @@ const stageSwitch = byId<HTMLDivElement>('stage-switch');
 const showModelButton = byId<HTMLButtonElement>('show-model');
 const showFlatButton = byId<HTMLButtonElement>('show-flat');
 const flatPane = byId<HTMLDivElement>('flat');
-const viewTools = document.querySelector<HTMLDivElement>('.view-tools')!;
 
 const openFileButton = byId<HTMLButtonElement>('open-file');
 const fileInput = byId<HTMLInputElement>('file');
@@ -102,37 +102,27 @@ async function inspect(request: InspectRequest, reveal = true): Promise<void> {
 const inspector = new Inspector(inspectPane, kindOf, (mesh, kind, id) => void inspect({ kind, mesh, id }));
 inspector.clear('Click a face, edge or corner in the view to read it through query.');
 
-const view = new View(viewHost, (ray) => {
-    if (ray) void inspect({ kind: 'pick', ...ray });
-    else if (meshes.length > 0) void inspect({ kind: 'mesh', mesh: 0 });
+const view = new View(viewHost, {
+    label: 'Model',
+    helpId: 'view-help',
+    onPick: (ray) => {
+        if (ray) void inspect({ kind: 'pick', ...ray });
+        else if (meshes.length > 0) void inspect({ kind: 'mesh', mesh: 0 });
+    },
+    // The corner's menu switches the projection too.
+    onProjection: (parallel) => projectionButton.setAttribute('aria-pressed', String(parallel)),
 });
 
 const showView = (name: ViewName | 'fit'): void => {
     if (name === 'fit') view.fit(); else view.setView(name);
-    projectionButton.setAttribute('aria-pressed', String(view.isParallel));
 };
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
-    button.addEventListener('click', () => showView(button.dataset.view as ViewName | 'fit'));
-}
-const toggleProjection = (): void => {
-    view.setParallel(!view.isParallel);
-    projectionButton.setAttribute('aria-pressed', String(view.isParallel));
-};
+const toggleProjection = (): void => view.setParallel(!view.isParallel);
 projectionButton.addEventListener('click', toggleProjection);
 const toggleSoft = (): void => {
     view.setSoftVisible(!view.showSoft);
     softButton.setAttribute('aria-pressed', String(view.showSoft));
 };
 softButton.addEventListener('click', toggleSoft);
-
-// Keys on the focused view: arrows orbit, Shift+arrows pan, +/- zoom.
-viewHost.addEventListener('keydown', (event) => {
-    const steps: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
-    const step = steps[event.key];
-    if (step) { event.preventDefault(); view.nudge(step[0], step[1], event.shiftKey); }
-    else if (event.key === '+' || event.key === '=') { event.preventDefault(); view.zoom(0.85); }
-    else if (event.key === '-') { event.preventDefault(); view.zoom(1 / 0.85); }
-});
 
 // --- Model or Flat ---------------------------------------------------------------
 /** Blob URLs of the last run's flat drawings and files, revoked when the next run reports. */
@@ -146,7 +136,6 @@ function showStage(flat: boolean): void {
     if (flat && flatPane.childElementCount === 0) return;
     viewHost.hidden = flat;
     flatPane.hidden = !flat;
-    viewTools.hidden = flat;
     showModelButton.setAttribute('aria-checked', String(!flat));
     showFlatButton.setAttribute('aria-checked', String(flat));
 }
@@ -273,7 +262,7 @@ function report(end: RunEnd): void {
     // A run that drew only flat patterns opens on them; otherwise on the model.
     showStage(meshes.length === 0 && flats.length > 0);
     view.setMeshes(meshes);
-    viewHost.setAttribute('aria-label', meshes.length === 0 ? 'Model: nothing shown'
+    view.canvas.setAttribute('aria-label', meshes.length === 0 ? 'Model: nothing shown'
         : `Model: ${meshes.map((m) => `${m.label}, ${m.faceIds.length} faces`).join('; ')}`);
     if (meshes.length > 0) void inspect({ kind: 'mesh', mesh: 0 }, false);
     else inspector.clear('Nothing shown.');
@@ -302,6 +291,63 @@ stopButton.addEventListener('click', () => runner.stop());
 // The script box until Monaco has loaded (after the first run), and for good if it cannot.
 let script: ScriptEditor = textareaEditor(textarea, () => void run());
 
+// --- A script written for 0.1 ------------------------------------------------------
+const from01 = byId<HTMLDivElement>('from-01');
+const from01Title = byId<HTMLDivElement>('from-01-title');
+const from01Text = byId<HTMLDivElement>('from-01-text');
+const convertButton = byId<HTMLButtonElement>('convert');
+/** The script text the person said "Not now" to; the notice stays away until the text changes. */
+let declined: string | null = null;
+/** The conversion the notice offers, for the text it was made from. */
+let offered: { text: string; conversion: Conversion } | null = null;
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+/** Offer to convert when the script uses names from 0.1; say nothing otherwise. */
+function checkFrom01(): void {
+    const text = script.value;
+    const conversion = convert(text);
+    const found = conversion.changes.length + conversion.notes.length;
+    if (found === 0 || text === declined) { from01.hidden = true; offered = null; script.markNotes([]); return; }
+    offered = { text, conversion };
+    from01Title.textContent = conversion.changes.length === 0 ? 'Still written for kernel 0.1 in places' : 'Written for kernel 0.1';
+    from01Text.textContent = conversion.changes.length === 0
+        ? `${plural(conversion.notes.length, 'place uses', 'places use')} a 0.1 name with no one-word replacement. Each is marked in the script with what to write in 0.2.`
+        : `Its names and operands can be changed to 0.2 for you (${plural(conversion.changes.length, 'change', 'changes')}).`
+          + (conversion.notes.length > 0 ? ` ${plural(conversion.notes.length, 'other place needs', 'other places need')} you; each is marked in the script with what to write in 0.2.` : '');
+    convertButton.hidden = conversion.changes.length === 0;
+    from01.hidden = false;
+    script.markNotes(conversion.notes);
+}
+
+convertButton.addEventListener('click', () => {
+    if (!offered) return;
+    const { conversion } = offered;
+    script.replace(conversion.source);
+    // Notes are on the converted text's lines from here on.
+    const after = convert(conversion.source);
+    script.markNotes(after.notes);
+    output.textContent = '';
+    selectTab(tabs[0]);
+    line(`Converted from 0.1: ${plural(conversion.changes.length, 'change', 'changes')}. Ctrl+Z or Cmd+Z in the script puts the 0.1 text back.`, 'converted');
+    for (const change of conversion.changes) line(`  line ${change.line}: ${change.from.trim()} → ${change.to.trim()}`, 'converted');
+    if (after.notes.length > 0) {
+        line(`Still to do by hand (${after.notes.length}), marked in the script:`, 'by-hand');
+        for (const note of after.notes) line(`  line ${note.line}, ${note.name}: ${note.message}`);
+    }
+    script.focus();
+});
+byId<HTMLButtonElement>('convert-later').addEventListener('click', () => {
+    declined = script.value;
+    from01.hidden = true;
+    script.markNotes([]);
+});
+let checkTimer = 0;
+const watchScript = (editor: ScriptEditor): void => editor.onChange(() => {
+    clearTimeout(checkTimer);
+    checkTimer = window.setTimeout(checkFrom01, 300);
+});
+watchScript(script);
+
 // Page keys: Esc stops a run or clears the pick; view keys when not typing.
 document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -316,8 +362,6 @@ document.addEventListener('keydown', (event) => {
         f: () => showView('fit'), 1: () => showView('top'), 2: () => showView('front'), 3: () => showView('iso'),
         p: toggleProjection, s: toggleSoft, m: () => showStage(false), l: () => showStage(true),
     };
-    // Shift+Z zooms to the whole model, as in every house view.
-    if (event.shiftKey && event.key.toLowerCase() === 'z') { event.preventDefault(); showView('fit'); return; }
     const act = keys[event.key.toLowerCase()];
     if (act) { event.preventDefault(); act(); }
 });
@@ -326,5 +370,5 @@ load(new URLSearchParams(location.search).get('example') ?? EXAMPLES[0].id);
 runner.warm();
 void run().then(async () => {
     const monaco = await monacoEditor(textarea, () => void run());
-    if (monaco) script = monaco;
+    if (monaco) { script = monaco; watchScript(script); checkFrom01(); }
 });

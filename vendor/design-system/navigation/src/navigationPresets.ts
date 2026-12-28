@@ -112,6 +112,7 @@ export function describeNavigationPreset(preset: NavigationPreset, wheel: WheelD
 }
 export const NAVIGATION_STORAGE_KEY = 'commonplace.navigation';
 export const WHEEL_STORAGE_KEY = 'commonplace.wheel';
+export const POINTING_DEVICE_STORAGE_KEY = 'commonplace.pointingDevice';
 const PRESET_IDS: readonly string[] = NAVIGATION_PRESETS.map((p) => p.id);
 function readKey(key: string): string | null {
     try {
@@ -131,6 +132,7 @@ function writeKey(key: string, value: string): void {
 }
 let cachedPreset: NavigationPreset | null = null;
 let cachedWheel: WheelDirection | null = null;
+let cachedDevice: 'auto' | 'mouse' | 'trackpad' | null = null;
 let chosenThisSession = false;
 const listeners = new Set<() => void>();
 function publish(): void {
@@ -168,6 +170,21 @@ export function setWheelDirection(next: WheelDirection): void {
     cachedWheel = next;
     publish();
 }
+export function getPointingDevice(): 'auto' | 'mouse' | 'trackpad' {
+    if (cachedDevice === null) {
+        const v = readKey(POINTING_DEVICE_STORAGE_KEY);
+        cachedDevice = v === 'mouse' || v === 'trackpad' ? v : 'auto';
+    }
+    return cachedDevice;
+}
+export function setPointingDevice(next: 'auto' | 'mouse' | 'trackpad'): void {
+    const changed = getPointingDevice() !== next;
+    writeKey(POINTING_DEVICE_STORAGE_KEY, next);
+    if (!changed)
+        return;
+    cachedDevice = next;
+    publish();
+}
 export function hasChosenNavigation(): boolean {
     if (chosenThisSession)
         return true;
@@ -183,6 +200,7 @@ export function subscribeNavigation(cb: () => void): () => void {
 export function resetNavigationPresetsForTest(): void {
     cachedPreset = null;
     cachedWheel = null;
+    cachedDevice = null;
     chosenThisSession = false;
     listeners.clear();
 }
