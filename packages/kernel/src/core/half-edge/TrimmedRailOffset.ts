@@ -550,8 +550,8 @@ export type TrimmedRailOffsetPlan =
 function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailOffsetPlan {
     const reject = (code: TrimmedRailOffsetRejectionReason): TrimmedRailOffsetPlan =>
         ({ kind: 'reject', code, reason: MESSAGES[code] });
-    const sweepOr = (code: TrimmedRailOffsetRejectionReason): TrimmedRailOffsetPlan =>
-        (hostedFeatures(mesh, face)?.patches.size === 0 && planTrimmedRailSweep(mesh, face, distance).ok ? { kind: 'sweep' } : reject(code));
+    const sweepOr = (code: TrimmedRailOffsetRejectionReason, s = hostedFeatures(mesh, face)?.patches.size === 0 ? planTrimmedRailSweep(mesh, face, distance) : null): TrimmedRailOffsetPlan =>
+        (s?.ok ? { kind: 'sweep' } : reject(s?.reason === 'past-focal' ? 'past-center' : code)); // a sweep past the axis says so
     if (face.surface.kind !== 'trimmed-rail') {
         return asTrimmedRail(mesh, face, () => planOffset(mesh, face, distance)) ?? reject('boundary-unsupported');
     }
