@@ -48,6 +48,7 @@
  */
 import { faceHasSharedEdge } from './RadialRingCore';
 import { collectVertexRing } from './VertexRing';
+export { sweepableDecals } from './SweptDecals';
 import { railPairOfFace } from './RailPairOfFace';
 import { railPairAsCircles } from './RailPairCircles';
 import { Vector3 } from '../math/linear';
@@ -658,6 +659,7 @@ export function planTrimmedRailSweep(
         zMax = Math.max(zMax, z);
         const g = h.twin?.face;
         if (g === face) continue; // its own seam
+        if (g?.surface.kind === 'host-patch' && g.surface.hostFaceId === face.id) continue; // a decal, carried (`sweepableDecals`)
         if (!g || !h.twin) return { ok: false, reason: 'curved-neighbor' };
         const mid = midOf(mesh, h)?.at;
         if (!mid) return { ok: false, reason: 'curved-neighbor' };

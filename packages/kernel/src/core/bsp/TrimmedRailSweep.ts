@@ -33,6 +33,11 @@ import { makeEllipseMonogon } from '../half-edge/EllipseDraw';
 import { selfLoopArcForward } from '../half-edge/EdgeTessellation';
 import { hasRails } from '../half-edge/FaceSurface';
 import { validateMesh, computeEulerPoincareCounts } from '../half-edge/MeshValidator';
+import { imprintDevelopedCircle } from '../half-edge/DevelopedCircleImprint';
+import { railPairOfFace } from '../half-edge/RailPairOfFace';
+import { offsetRailPair, projectToRailPair, railPairScale } from '../math/RailPairSurface';
+import { railPairPoint } from '../math/RailPairEval';
+import { sweepableDecals } from '../half-edge/SweptDecals';
 import {
     planTrimmedRailSweep,
     type SweepPlan,
@@ -63,7 +68,9 @@ export type TrimmedRailSweepFailure =
     /** A Boolean refused, or its result was not a clean solid. */
     | 'boolean-failed'
     /** The result has no face on the offset surface (the push removed the wall). */
-    | 'wall-gone';
+    | 'wall-gone'
+    /** A decal on the wall could not be drawn again on the moved wall. */
+    | 'decal-lost';
 
 /** @internal */
 export type TrimmedRailSweepResult =
@@ -108,7 +115,7 @@ export function buildSweepShell(plan: SweepPlan): HalfEdgeMesh | null {
 
     try {
         const mesh = new HalfEdgeMesh();
-        const { face: disk } = mesh.makeCircleEdge(at(zA), rO0, axis);
+        const { face: disk } = mesh.makeCircleEdge(at(zA), rO0, axis, ref);
         const baseOuterTwin = disk.outerLoop!.twin!;
         mesh.extrudeFace(disk, zB - zA, undefined, rO1 / rO0);
         closeBottomFromNullFaceLoop(mesh, baseOuterTwin);
@@ -258,6 +265,59 @@ function reachOf(mesh: HalfEdgeMesh, about: Vector3): number {
  * @internal
  */
 export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailSweepResult {
+    // Decals ride: the wall is swept without them, and each is drawn again
+    // on the offset surface (`sweepableDecals`).
+    const decals = sweepableDecals(mesh, face);
+    if (!decals || decals.length === 0 || face.surface.kind !== 'trimmed-rail') return sweepBare(mesh, face, distance);
+    const rails = face.surface.rails;
+    const lifted = offsetRailPair(rails, distance, TOLERANCES.railSurfaceIncidenceRel * railPairScale(rails));
+    if (!lifted) return { ok: false, reason: 'decal-lost', detail: /* internal */ 'the offset surface could not be read' };
+    const bare = withoutDecals(mesh, decals.map((d) => d.disc));
+    const swept = sweepBare(bare, bare.faces.get(face.id)!, distance);
+    if (!swept.ok) return swept;
+    for (const { circle } of decals) {
+        const at = railPairPoint(lifted, circle.center[0], circle.center[1]);
+        // The wall the center lands on (a sweep may leave it in pieces).
+        let best: { face: Face; u: number; v: number; dist: number } | null = null;
+        for (const id of swept.wallFaceIds) {
+            const w = swept.mesh.faces.get(id);
+            const on = w ? railPairOfFace(w)?.rails : null;
+            if (!w || !on) continue;
+            const q = projectToRailPair(on, at);
+            if (!best || q.dist < best.dist) best = { face: w, u: q.u, v: q.v, dist: q.dist };
+        }
+        const tol = TOLERANCES.railSurfaceIncidenceRel * railPairScale(rails);
+        if (!best || best.dist > 100 * tol) return { ok: false, reason: 'decal-lost', detail: /* internal */ 'a decal\'s center left the wall' };
+        try {
+            imprintDevelopedCircle(swept.mesh, best.face, [best.u, best.v], circle.radius, { startAngle: circle.startAngle });
+        } catch (err) {
+            return { ok: false, reason: 'decal-lost', detail: /* internal */ `a decal could not be drawn again: ${String((err as { reason?: string }).reason ?? err)}` };
+        }
+    }
+    return swept;
+}
+
+/**
+ * A copy of `mesh` with each decal disc in `discs` gone: its rim, its one
+ * vertex, and the hole it left in its host.
+ */
+function withoutDecals(mesh: HalfEdgeMesh, discs: readonly Face[]): HalfEdgeMesh {
+    type Rec = { id: string };
+    const json = mesh.toJSON() as { vertices: Rec[]; halfEdges: Rec[]; faces: Array<Rec & { innerLoops: string[] }> };
+    const faces = new Set(discs.map((f) => f.id));
+    const edges = new Set(discs.flatMap((f) => [f.outerLoop!.id, f.outerLoop!.twin!.id]));
+    const vertices = new Set(discs.map((f) => f.outerLoop!.vertex.id));
+    const out = new HalfEdgeMesh();
+    out.fromJSON({
+        ...json,
+        vertices: json.vertices.filter((v) => !vertices.has(v.id)),
+        halfEdges: json.halfEdges.filter((h) => !edges.has(h.id)),
+        faces: json.faces.filter((f) => !faces.has(f.id)).map((f) => ({ ...f, innerLoops: f.innerLoops.filter((id) => !edges.has(id)) })),
+    });
+    return out;
+}
+
+function sweepBare(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRailSweepResult {
     // The near skin's offset is arbitrary (it only has to clear the face's
     // facets), and the Booleans are sensitive to near-coincidences it can
     // create with the solid's own edges. A failed attempt is tried again

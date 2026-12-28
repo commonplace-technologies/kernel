@@ -13,7 +13,7 @@ import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
 
 // The limitations list: the same entry, "Past the outline's limit a Boolean sweep takes over (slice 4)".
-describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; an L-shaped or stepped void or boss is swept; hosted features and outward collisions stay refused', () => {
+describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset is a Boolean sweep; an L-shaped or stepped void or boss is swept; a decal rides; windows and outward collisions stay refused', () => {
     beforeAll(async () => {
         await loadDevelopedArcEvaluator();
         await loadExactBooleanEngine();
@@ -47,16 +47,29 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         expect(plan.kind === 'reject' && plan.code).toBe('past-center');
     });
 
-    it('REFUSED: a wall carrying a decal, pushed past its outline (boundary-would-change): a sweep would heal the decal away', () => {
+    it('a wall carrying a decal, pushed past its outline: the decal is drawn again on the moved wall, its radius kept', () => {
         const { mesh, wall } = notchedWall();
+        const bare = sweepTrimmedRailFace(notchedWall().mesh, notchedWall().wall, -3);
+        if (!bare.ok) throw new Error(`${bare.reason}: ${bare.detail}`);
         if (wall.surface.kind !== 'trimmed-rail') throw new Error('not a trimmed-rail wall');
         const uv = projectToRailPair(wall.surface.rails, new Vector3(R, 0, 0.4 * H));
         imprintDevelopedCircle(mesh, wall, [uv.u, uv.v], 0.8);
-        const json = JSON.stringify(mesh.toJSON());
-        const plan = planOffset(mesh, wall, -3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-would-change');
-        expect(JSON.stringify(mesh.toJSON())).toBe(json);
-    });
+        expect(planOffset(mesh, wall, -3).kind).toBe('rail-sweep');
+        const r = sweepTrimmedRailFace(mesh, wall, -3);
+        if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        const discs = [...r.mesh.faces.values()].filter((f) => f.surface.kind === 'host-patch');
+        expect(discs).toHaveLength(1);
+        const disc = discs[0];
+        if (disc.surface.kind !== 'host-patch') throw new Error('not a decal');
+        expect(r.wallFaceIds).toContain(disc.surface.hostFaceId);
+        const rim = disc.outerLoop!;
+        expect(rim.curve.type === 'surface-trim' && rim.curve.uvCurve.type === 'developed-arc' && rim.curve.uvCurve.radius).toBe(0.8);
+        // Its rim vertex on the radius-2 wall, at the center's height (start angle 0: along the rulings' turn).
+        expect(Math.hypot(rim.vertex.position.x, rim.vertex.position.y)).toBeCloseTo(2, 9);
+        expect(rim.vertex.position.z).toBeCloseTo(0.4 * H, 9);
+        expect(Math.abs(computeSignedVolume(r.mesh) - computeSignedVolume(bare.mesh))).toBeLessThan(1e-9 * computeSignedVolume(bare.mesh));
+    }, 240_000);
 
     // A frustum (radius 5 at the foot, 3 at the top, 8 tall) with an
     // L-shaped notch or boss through its top rim: the void or boss is two
