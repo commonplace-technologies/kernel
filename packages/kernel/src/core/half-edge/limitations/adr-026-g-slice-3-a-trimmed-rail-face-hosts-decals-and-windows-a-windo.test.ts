@@ -84,22 +84,26 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         expect(JSON.stringify(mesh.toJSON())).toBe(json);
     });
 
-    it('REFUSED: a decal across the wall\'s seam ruling (crosses-edge) — the seam of a trimmed-rail band is a real edge and is not moved', () => {
+    it('a decal across the wall\'s seam ruling moves the seam clear of it (the decal imprints; the seam is a real edge and goes elsewhere)', () => {
         const { mesh, wall } = notchedWall();
         // The re-fit put the seam on the ruling farthest from the notch.
-        const seam = mesh.getFaceHalfEdges(wall, 'outer').find((h) => h.twin!.face === wall)!;
-        const theta = Math.atan2(seam.vertex.position.y, seam.vertex.position.x);
-        const json = JSON.stringify(mesh.toJSON());
-        let reason = '';
-        try {
-            decal(mesh, wall, theta);
-        } catch (err) {
-            reason = (err as { reason?: string }).reason ?? String(err);
-        }
-        expect(reason).toBe('crosses-edge');
-        expect(JSON.stringify(mesh.toJSON())).toBe(json);
-        // Control: a quarter-turn away it imprints.
-        expect(() => decal(mesh, wall, theta + Math.PI / 2)).not.toThrow();
+        const seamAt = () => mesh.getFaceHalfEdges(wall, 'outer').find((h) => h.twin!.face === wall)!;
+        const theta = Math.atan2(seamAt().vertex.position.y, seamAt().vertex.position.x);
+        const { discEdge } = decal(mesh, wall, theta);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        // The decal where it was asked for, the seam on another ruling,
+        // still on the wall's own surface and clear of the notch.
+        const ring = discEdge.vertex.position;
+        expect(Math.hypot(ring.x, ring.y)).toBeCloseTo(R, 9);
+        const seam = seamAt();
+        const moved = Math.atan2(seam.vertex.position.y, seam.vertex.position.x);
+        expect(Math.abs(Math.atan2(Math.sin(moved - theta), Math.cos(moved - theta)))).toBeGreaterThan(1 / R);
+        expect(Math.hypot(seam.vertex.position.x, seam.vertex.position.y)).toBeCloseTo(R, 9);
+        // The wall with the decal still offsets, the decal riding.
+        expect(planOffset(mesh, wall, 0.5).kind).toBe('rail-offset');
+        trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.5);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(Math.hypot(discEdge.vertex.position.x, discEdge.vertex.position.y)).toBeCloseTo(R + 0.5, 9);
     });
 
     // A window whose first and last corners sit ON the wall's own cut edge
