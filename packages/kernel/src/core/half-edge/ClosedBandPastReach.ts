@@ -47,7 +47,7 @@ import { Vector3 } from '../math/linear';
 import { addPolygonPrismShell, closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { faceFrame } from './PlaneResolveFrames';
 import { flatFaceNormal } from './FaceRegion';
-import { endedSweep, sidesInPlane, standsInside, type BandEnd, type BandReading, type EndedSweep, type Sector } from './ClosedBandEnds';
+import { endedSweep, sidesInPlane, type BandEnd, type BandReading, type EndedSweep, type Sector } from './ClosedBandEnds';
 import { pointOnArc } from '../math/ArcMath';
 import { hypot2 } from '../math/hypot';
 import { ANGULAR_RESOLUTION, APPROXIMATION_REL } from '../math/tolerances/basis';
@@ -67,22 +67,18 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
     const band = distance !== 0 ? closedBand(host, face) : null;
     if (!band) {
         const tip = distance !== 0 ? coneTip(host, face) : null;
-        const swept = tip && endedSweep(host, tip, distance);
-        return swept && 'whole' in swept ? { cylinder: swept.whole, trims: [...swept.less], carve: distance < 0 } : null;
+        return tip && cutOf(endedSweep(host, tip, distance), distance);
     }
-    const { loop, rims, frame, axis } = band;
-    if (frame.slope !== 0) {
-        const swept = endedSweep(host, readingOf(band), distance);
-        return swept && 'whole' in swept ? { cylinder: swept.whole, trims: [...swept.less], carve: distance < 0 } : null;
-    }
+    const { rims, frame, axis } = band;
+    if (frame.slope !== 0) return cutOf(endedSweep(host, readingOf(band), distance), distance);
     // `front` is +1 where the wall faces away from its axis (a boss), −1 toward it (a hole).
     const radius = frame.radius + frame.front * distance;
     const near = APPROXIMATION_REL * frame.radius;
     const grows = radius > frame.radius + near;
     const fills = frame.front < 0 && Math.abs(radius) <= near;
     if (!grows && !fills && !(radius > near && radius < frame.radius - near)) return null;
-    const ended = endsFlat(host, band) ? undefined : endedSweep(host, readingOf(band), fills ? -frame.front * frame.radius : distance);
-    if (ended !== undefined) return ended && 'whole' in ended ? { cylinder: ended.whole, trims: [...ended.less], carve: distance < 0 } : null;
+    const by = fills ? -frame.front * frame.radius : distance;
+    if (!endsFlat(host, band)) return cutOf(endedSweep(host, readingOf(band), by), distance);
     const planes = rims.map((h) => rimPlane(host, h, axis));
     if (!planes.every((plane) => plane)) return null;
     // Where each rim's plane crosses the axis (an arc's circle is square to it), and how far a slanted one runs along the pushed cylinder either side of that.
@@ -95,24 +91,17 @@ export function closedBandPastReach(host: HalfEdgeMesh, face: Face, distance: nu
         return { at, n, reach: n ? 2 * outer * Math.sqrt(Math.max(0, 1 - axis.dot(n) ** 2)) / Math.abs(axis.dot(n)) + outer : 0 };
     }).sort((a, b) => a.at - b.at);
     if (!(ends[1].at - ends[0].at > APPROXIMATION_REL * frame.radius)) return null;
-    const lo = ends[0].at - ends[0].reach;
-    const length = ends[1].at + ends[1].reach - lo;
-    const seam = loop[0].vertex.position.clone().sub(frame.base);
-    seam.addScaledVector(axis, -seam.dot(axis));
-    if (seam.lengthSq() === 0) return null;
-    const at = frame.base.clone().addScaledVector(axis, lo);
-    const cylinder = solidCylinder(at, outer, axis, seam, length);
-    // Something in the band's own inside (a tube's bore, a pin in a hole) stays: the ring alone.
-    const kept = grows && standsInside(host, { axis, base: frame.base, size: frame.radius }, [[{ z: ends[0].at - ends[0].reach, r: frame.radius }, { z: ends[1].at + ends[1].reach, r: frame.radius }]]);
-    const whole = (grows && !kept) || fills;
-    const hollow = whole ? null : solidCylinder(at, Math.min(radius, frame.radius), axis, seam, length);
-    if (!cylinder || (!whole && !hollow)) return null;
+    // The ring the wall sweeps, each end square to the axis and, at a slanted rim, run on past that rim's plane to be trimmed by it.
+    const square = (z: number) => ({ rim: null, at: { z, r: frame.radius }, square: true as const });
+    const swept = endedSweep(host, { ...readingOf(band), ends: [square(ends[0].at - ends[0].reach), square(ends[1].at + ends[1].reach)] }, by);
+    if (!swept || !('whole' in swept) || swept.less.length > 1) return null;
+    const length = ends[1].at + ends[1].reach - ends[0].at + ends[0].reach;
     const trims: HalfEdgeMesh[] = [];
     for (const [k, end] of ends.entries()) {
         if (end.n) trims.push(beyondPlane(frame.base.clone().addScaledVector(axis, end.at), end.n, k === 0 ? axis.clone().negate() : axis, 4 * (length + outer)));
     }
     // A hole grows when pushed in (against its front), a boss when pulled out; a boss shrinks pushed in, a hole pulled out.
-    return { cylinder, ...(hollow ? { hollow } : {}), trims, carve: distance < 0 };
+    return { cylinder: swept.whole, ...(swept.less.length > 0 ? { hollow: swept.less[0] } : {}), trims, carve: distance < 0 };
 }
 
 /**
@@ -166,9 +155,13 @@ export function closedBandToAxis(host: HalfEdgeMesh, face: Face): { whole: HalfE
     return ended && !('whole' in ended) ? null : ended;
 }
 
-/** Whether a cylinder band stands between two flat faces, whose ring {@link closedBandPastReach} builds itself. */
+/** Whether a cylinder band stands between two flat faces, whose ring {@link closedBandPastReach} builds with square ends, trimmed at a slanted one. */
 const endsFlat = (host: HalfEdgeMesh, band: NonNullable<ReturnType<typeof closedBand>>): boolean =>
     band.frame.slope === 0 && band.rims.every((h) => h.twin?.face && flatFaceNormal(host, h.twin.face));
+
+/** What `endedSweep` builds, as the cut (or the join) of {@link closedBandPastReach}. */
+const cutOf = (swept: EndedSweep | null, distance: number): { cylinder: HalfEdgeMesh; trims: HalfEdgeMesh[]; carve: boolean } | null =>
+    swept && 'whole' in swept ? { cylinder: swept.whole, trims: [...swept.less], carve: distance < 0 } : null;
 
 /** What `endedSweep` reads of a band. */
 function readingOf(band: NonNullable<ReturnType<typeof closedBand>>): BandReading {
