@@ -272,10 +272,7 @@ const FINDS: ({ name: string } & Drawing)[] = [
     },
     {
         name: "a sheet along the edges of two sheets that touch at a corner",
-        // (The last triangle, (3,4,0)-(6,4,0)-(6,7,3), stays lines: the
-        // first sheet passes through its inside, and a sheet there with
-        // corners of its own would cross it with no edge between them.)
-        faces: 10,
+        faces: 11,
         steps: [
             { op: 'lines', points: [[2, 3, 0], [5, 4.5, 0], [5.9, 5.7, 3], [2.9, 4.2, 3], [2, 3, 0]] },
             { op: 'lines', points: [[2, 3, 0], [3, 4, 0], [5, 6, 3], [2, 3, 0]] },
