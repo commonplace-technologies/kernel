@@ -521,7 +521,7 @@ function planOffset(mesh: HalfEdgeMesh, face: Face, distance: number): TrimmedRa
     if (face.surface.kind !== 'trimmed-rail') {
         return asTrimmedRail(mesh, face, () => planOffset(mesh, face, distance)) ?? reject('boundary-unsupported');
     }
-    if (!hostedFeatures(mesh, face)) return reject('boundary-unsupported');
+    if (!hostedFeatures(mesh, face)) return wallRunsOnPastOutline(mesh, face) ? sweepOr('boundary-unsupported') : reject('boundary-unsupported');
     // ADR-110 phase 3 — an outline edge another face stands on (a fin),
     // or a corner another fan meets: the neighbor across is not one
     // face, and a corner the offset re-seats would leave the other fan.

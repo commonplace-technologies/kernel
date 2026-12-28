@@ -58,6 +58,8 @@ export function sweepableHosted(mesh: HalfEdgeMesh, face: Face): {
     }
     for (const h of mesh.halfEdges.values()) {
         if (h.curve.type !== 'surface-trim' || h.curve.hostFaceId !== face.id) continue;
+        // (Between two pieces of the wall's surface: the sweep steps there.)
+        if (h.face?.surface.kind === 'trimmed-rail' && h.twin?.face?.surface.kind === 'trimmed-rail') continue;
         if (!sides.has(h) && !(h.twin && sides.has(h.twin))) return null;
     }
     // Only decals in a disc's holes; the wall's own decals drawn first.
