@@ -24,6 +24,7 @@
  * @internal
  */
 import { Vector3 } from '../math/linear';
+import { ANGULAR_RESOLUTION } from '../math/tolerances/basis';
 import type { ArcCurve, SurfaceTrim } from './EdgeCurve';
 import { isSurfaceTrim } from './EdgeCurve';
 import type { Face, HalfEdge, HalfEdgeMesh, Vertex } from './HalfEdgeMesh';
@@ -144,7 +145,7 @@ function rulingMet(mesh: HalfEdgeMesh, face: Face, rails: RailPairValue, skip: R
             .map((p) => projectToRailPair(rails, p).u);
         for (let i = 0; i < us.length; i++) {
             const a = wrapU(us[i]);
-            if (Math.abs(nearZero(2 * Math.PI * (a - to))) < 1e-9) return true;
+            if (Math.abs(nearZero(2 * Math.PI * (a - to))) < ANGULAR_RESOLUTION) return true;
             if (i + 1 >= us.length) break;
             let d = wrapU(us[i + 1]) - a;
             d -= Math.round(d);
@@ -188,7 +189,7 @@ export function moveRailBandSeam(mesh: HalfEdgeMesh, face: Face, to: number): ((
             const b = reEnded(out, end.vertex.position, at, 100 * tol);
             if (!a || !b) return null;
             // Together they still turn as far as they did.
-            if (Math.abs(Math.abs(a.sweepAngle) + Math.abs(b.sweepAngle) - Math.abs(into.sweepAngle) - Math.abs(out.sweepAngle)) > 1e-9) return null;
+            if (Math.abs(Math.abs(a.sweepAngle) + Math.abs(b.sweepAngle) - Math.abs(into.sweepAngle) - Math.abs(out.sweepAngle)) > ANGULAR_RESOLUTION) return null;
             writes.push({ h: end.into, curve: a }, { h: end.out, curve: b });
         }
         moves.push({ vertex: end.vertex, to: at });
