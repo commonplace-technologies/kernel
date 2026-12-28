@@ -302,6 +302,12 @@ function insideRevolve(r: SweepRevolve, p: Vector3, band: number): boolean {
     return norm <= 1 + band / least;
 }
 
+/** Is `p` inside the revolve, between its two ends? */
+function withinRevolve(r: SweepRevolve, p: Vector3, band: number): boolean {
+    const z = new Vector3().subVectors(p, r.origin).dot(r.axis);
+    return z >= Math.min(r.z0, r.z1) - band && z <= Math.max(r.z0, r.z1) + band && insideRevolve(r, p, band);
+}
+
 /** A circle or whole ellipse rail: its center, unit normal and two
  * conjugate semi-axes (any two square radii of a circle). */
 function conicOf(c: RailCurveValue): { center: Vector3; normal: Vector3; u: Vector3; v: Vector3; ellipse: boolean } | null {
@@ -705,7 +711,9 @@ export function planTrimmedRailSweep(
             regions.push({ planes: [{ normal: p.normal.clone().negate(), point: p.point.clone() }] });
         }
     }
-    for (const [seed, beside] of seeds) {
+    // Bores first: a flat seed may be a piece of a bore's floor (below).
+    const order = [...seeds].sort(([a], [b]) => Number(!!flat(a)) - Number(!!flat(b)));
+    for (const [seed, beside] of order) {
         if (grouped.has(seed)) continue;
         // A push out past a CAP: a convex neighbor the whole wall lies
         // behind. Nothing is added past its plane, so its half-space is
@@ -843,6 +851,16 @@ export function planTrimmedRailSweep(
         const inside = (v: Vector3, of: Plane[]): boolean =>
             of.every((q) => q.normal.dot(new Vector3().subVectors(v, q.point)) >= -band);
         const vertices = group.flatMap((f) => mesh.getFaceVertices(f, 'outer').map((v) => v.position));
+        // A flat group lying wholly in a bore whose inside is already a
+        // region (the floor of a blind cross-bore, cut in pieces by the
+        // wall, so not joined to it): it bounds that region.
+        const holder = curvedSeed ? undefined : regions.find((r) => r.revolve && vertices.every((v) => withinRevolve(r.revolve!, v, band)));
+        if (holder) {
+            for (const q of planes) {
+                if (!holder.planes.some((o) => o.normal.dot(q.normal) > 1 - SAME_PLANE && Math.abs(o.normal.dot(new Vector3().subVectors(q.point, o.point))) < band)) holder.planes.push(q);
+            }
+            continue;
+        }
         let split: Plane[][] | null = null;
         if (!vertices.every((v) => inside(v, planes))) {
             split = revolve || floorOf.size > 0 ? null : convexPieces(mesh, group, planes, flat, turn, wanted, into, band);
@@ -895,10 +913,13 @@ export function planTrimmedRailSweep(
 }
 
 /**
- * A flat group that is not convex (an L-shaped notch) as convex pieces: at
- * the edges where the solid is convex between two of its faces (the corner
- * of the L), each piece leaves out one of the two planes there. Only one
- * such pair of planes is split; more is `null`.
+ * A flat group that is not convex (an L-shaped or stepped notch) as convex
+ * pieces: at the edges where the solid is convex between two of its faces
+ * (each inner corner of the steps), a piece leaves out one of the two
+ * planes there, and there is a piece for every choice at every corner. A
+ * stepped profile is the union of those pieces when no plane meets at two
+ * corners; a plane that does (a T or a U) is `null`, as are more than
+ * {@link MAX_INNER_CORNERS} corners.
  */
 function convexPieces(
     mesh: HalfEdgeMesh,
@@ -917,7 +938,7 @@ function convexPieces(
         return planes.findIndex((q) => q.normal.dot(normal) > 1 - SAME_PLANE
             && Math.abs(q.normal.dot(new Vector3().subVectors(p.point, q.point))) < band);
     };
-    let pair: [number, number] | null = null;
+    const pairs: Array<[number, number]> = [];
     for (const f of group) {
         const p = flat(f);
         if (!p) return null;
@@ -927,13 +948,23 @@ function convexPieces(
             const a = indexOf(f), b = indexOf(g);
             if (a < 0 || b < 0 || a === b) return null;
             const key: [number, number] = a < b ? [a, b] : [b, a];
-            if (pair && (pair[0] !== key[0] || pair[1] !== key[1])) return null;
-            pair = key;
+            if (pairs.some((q) => q[0] === key[0] && q[1] === key[1])) continue;
+            // A plane at two inner corners: the choices would reach past the group.
+            if (pairs.some((q) => q.includes(key[0]) || q.includes(key[1]))) return null;
+            pairs.push(key);
         }
     }
-    if (!pair) return null;
-    return pair.map((drop) => planes.filter((_, i) => i !== drop));
+    if (pairs.length === 0 || pairs.length > MAX_INNER_CORNERS) return null;
+    const pieces: Plane[][] = [];
+    for (let choice = 0; choice < 1 << pairs.length; choice++) {
+        const drops = new Set(pairs.map((q, i) => q[(choice >> i) & 1]));
+        pieces.push(planes.filter((_, i) => !drops.has(i)));
+    }
+    return pieces;
 }
+
+/** At most this many inner corners split a group: `2^n` pieces. */
+const MAX_INNER_CORNERS = 3;
 
 /** The corners of a region of planes: each point where three of them meet
  * that lies in every one's half-space. */
