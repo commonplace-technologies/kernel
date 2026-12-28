@@ -202,8 +202,9 @@ function foldStretch(mesh: HalfEdgeMesh, h: HalfEdge, chain: readonly HalfEdge[]
  * strip is off a curved face by as much as the strip is wide, so not in it, and
  * a part that long and narrow has no area. `null` where the loop passes either
  * corner more than once, or a wire is in it there.
+ * @internal
  */
-function cutAcross(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex): HalfEdge | null {
+export function cutAcross(mesh: HalfEdgeMesh, face: Face, a: Vertex, b: Vertex): HalfEdge | null {
     const loop = mesh.getFaceHalfEdges(face);
     const into = (v: Vertex): HalfEdge | null => {
         const at = loop.filter((h) => h.vertex === v);

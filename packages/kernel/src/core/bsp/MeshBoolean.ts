@@ -119,6 +119,7 @@ import { faceLineageListening, holdFaceLineage } from '../half-edge/FaceLineage'
 import { exactShellByShell } from './ShellwiseBoolean';
 import { splitWarpedFlatFaces } from './WarpedFaceSplit';
 import { flipNeedleTriangles } from './NeedleFaceFlip';
+import { foldFlatTongues } from './FlatTongueFold';
 import { thinOverlapAnswer } from './ThinOverlapTouch';
 import { toleranceContext } from '../ToleranceContext';
 
@@ -383,12 +384,13 @@ function tryExact(
         const each = exactShellByShell(a, b, op, engine.exactBoolean);
         if (each) return { mesh: each, engine: { used: 'exact', exactMs: nowMs() - t0 } };
         // A flat face off flat past the containment band: its triangles (`WarpedFaceSplit.ts`);
-        // a needle triangle narrower than the tolerance: flipped out (`NeedleFaceFlip.ts`).
+        // a needle triangle narrower than the tolerance: flipped out (`NeedleFaceFlip.ts`);
+        // a tongue of a face with no width: folded (`FlatTongueFold.ts`).
         const box = (m: HalfEdgeMesh) => new Box3().setFromPoints([...m.vertices.values()].map((v) => v.position));
         const mended = (m: HalfEdgeMesh, near: Box3): HalfEdgeMesh | null => {
             const split = splitWarpedFlatFaces(m, near);
             const flipped = flipNeedleTriangles(split ?? m, near, toleranceContext.linear);
-            return flipped ?? split;
+            return foldFlatTongues(flipped ?? split ?? m, near, toleranceContext.linear) ?? flipped ?? split;
         };
         const again = () => { const sa = mended(a, box(b)), sb = mended(b, box(a)); return sa || sb ? engine.exactBoolean(sa ?? a, sb ?? b, op) : null; };
         const r2 = faceLineageListening() ? holdFaceLineage(again, (x) => x !== null && x.kind !== 'refused').value : again();
