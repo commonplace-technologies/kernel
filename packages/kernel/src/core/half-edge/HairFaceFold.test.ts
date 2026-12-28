@@ -72,9 +72,9 @@ describe('dropPairedCopies', () => {
 });
 
 describe('foldTwinHairs', () => {
-    const both = (tol: number | undefined) => {
-        // Wider than the tolerance: both faces lie in one plane all the way across.
-        const a = cutBesideEdge(5 * TOL), b = cutBesideEdge(5 * TOL);
+    // Both faces lie in one plane all the way across.
+    const both = (tol: number | undefined, width = 1.5 * TOL) => {
+        const a = cutBesideEdge(width), b = cutBesideEdge(width);
         a.edge.tol = a.edge.twin!.tol = tol;
         return { a, b, n: foldTwinHairs(a.mesh, b.mesh, [{ a: a.edge, b: b.edge }, { a: a.cut, b: b.cut }], 0.1 * TOL) };
     };
@@ -87,6 +87,12 @@ describe('foldTwinHairs', () => {
 
     it('leaves the face beside an exact edge: it is a real one', () => {
         const { a, n } = both(undefined);
+        expect(n).toBe(0);
+        expect(a.mesh.faces.size).toBe(7);
+    });
+
+    it('leaves the face where both solids have it in one plane, wider than the tolerance of its sides', () => {
+        const { a, n } = both(TOL, 5 * TOL);
         expect(n).toBe(0);
         expect(a.mesh.faces.size).toBe(7);
     });
