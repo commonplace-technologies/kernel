@@ -30,16 +30,29 @@ const apply = (op: typeof meshDifference, solid: HalfEdgeMesh, boxes: HalfEdgeMe
     return r.mesh;
 }, solid);
 
-/** A shape on the frustum offset by `d` (0: the part as drawn). @internal */
+/**
+ * A shape on the frustum offset by `d` (0: the part as drawn).
+ * @internal
+ */
 export type SweptShape = (d: number) => HalfEdgeMesh;
 
-/** An L: two boxes, one inner corner, two convex pieces. @internal */
+/**
+ * An L: two boxes, one inner corner, two convex pieces.
+ * @internal
+ */
 export const lNotch: SweptShape = (d) => apply(meshDifference, frustum(d), [box([-1.5, 3, 6.5], [1.5, 20, 9]), box([-1.5, 3, 5], [0, 20, 9])]);
-/** @internal */
+/**
+ * @internal
+ */
 export const lBoss: SweptShape = (d) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-1.5, 1.5, 5], [0, 7, 10])]);
-/** Stepped: a third box makes a second inner corner, so four convex pieces. @internal */
+/**
+ * Stepped: a third box makes a second inner corner, so four convex pieces.
+ * @internal
+ */
 export const steppedNotch: SweptShape = (d) => apply(meshDifference, lNotch(d), [box([-1.5, 3, 3.5], [-0.75, 20, 9])]);
-/** @internal */
+/**
+ * @internal
+ */
 export const steppedBoss: SweptShape = (d) => apply(meshUnion, lBoss(d), [box([-1.5, 1.5, 3.5], [-0.75, 7, 10])]);
 /**
  * One plane at two inner corners: a notch shaped as an upside-down T (a
@@ -49,11 +62,17 @@ export const steppedBoss: SweptShape = (d) => apply(meshUnion, lBoss(d), [box([-
  * @internal
  */
 export const tNotch: SweptShape = (d) => apply(meshDifference, frustum(d), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-0.5, 3, 5], [0.5, 20, 9])]);
-/** @internal */
+/**
+ * @internal
+ */
 export const uNotch: SweptShape = (d) => apply(meshDifference, frustum(d), [box([-1.5, 3, 5], [1.5, 20, 6]), box([-1.5, 3, 5], [-0.5, 20, 9]), box([0.5, 3, 5], [1.5, 20, 9])]);
-/** @internal */
+/**
+ * @internal
+ */
 export const tBoss: SweptShape = (d) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-0.5, 1.5, 5], [0.5, 7, 10])]);
-/** @internal */
+/**
+ * @internal
+ */
 export const uBoss: SweptShape = (d) => apply(meshUnion, frustum(d), [box([-1.5, 1.5, 6.5], [1.5, 7, 10]), box([-1.5, 1.5, 5], [-0.5, 7, 10]), box([0.5, 1.5, 5], [1.5, 7, 10])]);
 
 const drawn = new Map<SweptShape, HalfEdgeMesh>();
