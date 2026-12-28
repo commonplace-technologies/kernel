@@ -14,6 +14,7 @@ import { NonManifoldRejection } from './NonManifoldRejection';
 import type { Face, HalfEdgeMesh, Vertex, HalfEdge } from './HalfEdgeMesh';
 import { linkEdgePairAtVertex } from './VertexFanSort';
 import { splitFaceAlong } from './FlatFaceSplit';
+import { flatFaceNormal } from './FaceRegion';
 
 /**
  * The face the straight segment `v1 → v2` is a chord of, given one face
@@ -44,8 +45,23 @@ function chordHost(mesh: HalfEdgeMesh, common: Face, v1: Vertex, v2: Vertex): Fa
     // wall (`withLinesOnSurface`) is divided along and made the wall's
     // surface trim by its caller.
     return host && (editLane().chordLeavesTwistedRailFace(mesh, host, v1, v2)
-        || (!drawingLinesOnSurface() && (editLane().chordLeavesTrimmedRailSurface(host, v1, v2)
+        || (!drawingLinesOnSurface() && (chordOffRuledChain(mesh, host, v1, v2) || editLane().chordLeavesTrimmedRailSurface(host, v1, v2)
             || editLane().chordLeavesCurvedRailFace(mesh, host, v1, v2)))) ? null : host;
+}
+
+/**
+ * Whether a chord of the bent (not flat) `ruled-chain` face `face` has an end that is
+ * no corner of it: a wire's tip the face shares only through a wire lying in
+ * its region (`FaceRegion.ts` reads a wire at a corner of a face that is not
+ * flat as in it, having no plane to hold it to). The chord is not on the
+ * face, and a split along it would take the wire into the face and leave a
+ * piece that is neither a chain nor flat. As for a twisted quad
+ * (`chordLeavesTwistedRailFace`).
+ */
+function chordOffRuledChain(mesh: HalfEdgeMesh, face: Face, v1: Vertex, v2: Vertex): boolean {
+    if (face.surface.kind !== 'ruled-chain' || flatFaceNormal(mesh, face) !== null) return false;
+    const corners = new Set(mesh.getFaceHalfEdges(face, 'all').map((h) => h.vertex));
+    return !corners.has(v1) || !corners.has(v2);
 }
 
 /**

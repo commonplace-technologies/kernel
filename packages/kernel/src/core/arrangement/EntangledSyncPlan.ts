@@ -272,7 +272,8 @@ function planEntangledSyncOn(
                 }
             }
         }
-        if (vid !== undefined) mixed.set(vid, w);
+        // (Not at a constraint's split point: the split makes its vertex; `w`'s sheet keeps its own.)
+        if (vid !== undefined && !(end && splitVids.has(vid))) mixed.set(vid, w);
     }
     for (const fid of ctx.constraintFragIds) {
         const f = frags.get(fid)!;
