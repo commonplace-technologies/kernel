@@ -59,6 +59,56 @@ describe('ADR-126 D8: rule 35, on-surface half', () => {
     });
 });
 
+describe('a wall cut down to a strip, its points along one side a few tenths of a micron off', () => {
+    /** NIST CTC 02's leaning wall under a cut 58 mm down: each corner, and the tolerance of the edge that ends at it. */
+    const STRIP: ReadonlyArray<readonly [number, number, number, number]> = [
+        [0.248036506, 0.044473317, -0.056227108, 4.32e-07],
+        [0.248101582, 0.039780045, -0.054363577, 2.26e-07],
+        [0.248204566, 0.035751595, -0.051414501, 1.19e-07],
+        [0.248339148, 0.032608323, -0.047560578, 1.19e-07],
+        [0.248497228, 0.030535999, -0.043033762, 1.19e-07],
+        [0.248670274, 0.029663736, -0.038078919, 2.04e-07],
+        [0.250000000, 0.027871788, -0.000000000, 1.19e-07],
+        [0.250000000, 0.024984771, 0.000000000, 0],
+        [0.247962290, 0.027022481, -0.058352378, 1.19e-07],
+        [0.247962290, 0.392763989, -0.058352378, 0],
+        [0.250000000, 0.393309641, 0.000000000, 1.19e-07],
+        [0.250000000, 0.372128212, 0.000000000, 0],
+        [0.248670255, 0.370336264, -0.038078918, 1.19e-07],
+        [0.248497228, 0.369464001, -0.043033762, 2.02e-07],
+        [0.248339148, 0.367391677, -0.047560578, 1.19e-07],
+        [0.248204566, 0.364248405, -0.051414501, 1.19e-07],
+        [0.248101582, 0.360219955, -0.054363577, 1.19e-07],
+        [0.248036506, 0.355526683, -0.056227107, 2.26e-07],
+        [0.248014467, 0.350483560, -0.056862560, 4.31e-07],
+        [0.248014467, 0.049516440, -0.056862560, 2.27e-07],
+    ];
+    const strip = (lift = 0): HalfEdgeMesh => {
+        const mesh = new HalfEdgeMesh();
+        const vs = [mesh.addVertex(new Vector3(STRIP[0][0], STRIP[0][1], STRIP[0][2]))];
+        for (const [x, y, z] of STRIP.slice(1)) vs.push(mesh.makeEdgeVertex(vs[vs.length - 1], new Vector3(x, y, z)).vertex);
+        mesh.makeFaceEdge(vs[vs.length - 1], vs[0]);
+        vs[3].position.x += lift;
+        const face = [...mesh.faces.values()][0];
+        face.surface = { kind: 'planar' };
+        for (const h of mesh.getFaceHalfEdges(face, 'outer')) {
+            const to = STRIP[vs.indexOf(h.vertex)], from = STRIP[vs.indexOf(h.twin!.vertex)];
+            // Whichever way the face runs, an edge is the one that ends at the later corner.
+            const tol = (vs.indexOf(h.vertex) - vs.indexOf(h.twin!.vertex) + vs.length) % vs.length === 1 ? to[3] : from[3];
+            if (tol > 0) setEdgeTolerance(h, tol);
+        }
+        return mesh;
+    };
+
+    it('lies on its least-squares plane, though its Newell plane leans away from the far side', () => {
+        expect(checkFlatFacesWithinTolerance(strip())).toEqual([]);
+    });
+
+    it('is still reported where a corner stands off every plane near it', () => {
+        expect(checkFlatFacesWithinTolerance(strip(3e-6)).length).toBeGreaterThan(0);
+    });
+});
+
 /** A flat bicubic patch over the unit square, z = 0 (as `VertexTubes.test.ts`'s). */
 function flatPatch(): NurbsSurfaceBicubic {
     const controls: Vector3[] = [], weights: number[] = [];
