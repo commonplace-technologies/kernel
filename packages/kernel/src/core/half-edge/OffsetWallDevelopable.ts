@@ -207,6 +207,6 @@ function swapPlaces(mesh: HalfEdgeMesh, a: Face, b: Face): void {
 
 /** Point `face`'s loops at `roots` (the outer loop's first). */
 function setRoots(face: Face, roots: readonly (HalfEdge | null)[]): void {
-    face.innerLoops.length = Math.max(0, roots.length - 1);
+    face.innerLoops.splice(Math.max(0, roots.length - 1));
     roots.forEach((root, i) => { if (root) setLoopRoot(face, i, root); });
 }

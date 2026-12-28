@@ -264,7 +264,7 @@ export function killVertex(mesh: HalfEdgeMesh, v: Vertex): boolean {
         if (!face) return;
         if (face.outerLoop === dead) face.outerLoop = survivor;
         for (let i = 0; i < face.innerLoops.length; i++) {
-            if (face.innerLoops[i] === dead) face.innerLoops[i] = survivor;
+            if (face.innerLoops[i] === dead) face.innerLoops.splice(i, 1, survivor);
         }
     };
     repointLoopRoots(h_out, h_in);

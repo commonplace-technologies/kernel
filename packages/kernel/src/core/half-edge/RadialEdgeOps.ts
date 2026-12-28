@@ -1117,7 +1117,7 @@ export function mergeOneUse(mesh: HalfEdgeMesh, out: HalfEdge): { kept: HalfEdge
         const face = dead.face;
         if (!face) return;
         if (face.outerLoop === dead) face.outerLoop = survivor;
-        for (let i = 0; i < face.innerLoops.length; i++) if (face.innerLoops[i] === dead) face.innerLoops[i] = survivor;
+        for (let i = 0; i < face.innerLoops.length; i++) if (face.innerLoops[i] === dead) face.innerLoops.splice(i, 1, survivor);
     };
     repoint(out, hIn);
     repoint(inT, outT);

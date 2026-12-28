@@ -451,7 +451,7 @@ function reverseSheetFrom(mesh: HalfEdgeMesh, face: Face): void {
                 newInner[i].next = newInner[(i + 1) % newInner.length];
                 newInner[(i + 1) % newInner.length].prev = newInner[i];
             }
-            f.innerLoops[k] = newInner[0];
+            f.innerLoops.splice(k, 1, newInner[0]);
         }
     }
     // The old loops' half-edges that no new loop claimed are the

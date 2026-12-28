@@ -97,6 +97,20 @@ describe('the end of a round part pushed in past its chamfer', () => {
         }
     });
 
+    it('a tube\'s with only its hole chamfered, undone and done again', async () => {
+        // The hole's rim is another edge after the push (ABC 00067966): undo gives the face its first one back.
+        const mesh = less(turned([[4, 0], [4, 6]]), turned([[2, -1], [2, 5], [4, 7]]));
+        const ctx = meshVerbContext(mesh), before = JSON.stringify(mesh.toJSON());
+        expect((await pushFaceVerb(ctx, { faceId: topOf(mesh).id, distance: -3 })).ok).toBe(true);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(disc(4, 3) - disc(2, 3), 6);
+        const after = JSON.stringify(mesh.toJSON());
+        ctx.commandManager.undo();
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+        ctx.commandManager.redo();
+        expect(JSON.stringify(mesh.toJSON())).toBe(after);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+    });
+
     it('a rod\'s with a waist, on into the wall that leans the other way', async () => {
         const mesh = turned([[4, 0], [4, 2], [2, 4], [3, 6]]);
         expect((await pushTop(mesh, -3)).ok).toBe(true);

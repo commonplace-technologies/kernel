@@ -28,6 +28,12 @@ const LIBM = [{
   message: 'Use libm from packages/kernel/src/core/math/fdlibm.ts (the step-support entry\'s `libm` beside the kernel): the engine rounds Math.sin, cos, atan2 and the rest its own way, so another browser can decide differently.',
 }]
 
+// A face's hole list is journaled through its methods: a write by index, or of its length, is one undo does not put back.
+const HOLES = [{
+  selector: "AssignmentExpression[left.type='MemberExpression'][left.object.property.name='innerLoops']",
+  message: 'The journal does not see this write, so undo leaves it: use splice, push or a new array.',
+}];
+
 export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/testbed/generated', 'vendor']), {
   files: ['**/*.{ts,tsx}'],
   extends: [
@@ -65,13 +71,13 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
   files: ['packages/kernel/src/core/**/*.ts', 'packages/kernel-{step,ifc,fold,stl,dxf,civil}/src/**/*.ts', 'tests/core/**/*.ts'],
   ignores: ['**/*.test.ts', '**/*.testutil.ts', '**/*.bench.ts', '**/tests/**'],
   rules: {
-    'no-restricted-syntax': ['error', ...HYPOT],
+    'no-restricted-syntax': ['error', ...HOLES, ...HYPOT],
   },
 }, {
   files: ['packages/kernel/src/**/*.ts', 'packages/kernel-{step,ifc,fold,stl,dxf,civil}/src/**/*.ts'],
   ignores: ['**/*.test.ts', '**/*.testutil.ts', '**/*.bench.ts', '**/tests/**'],
   rules: {
-    'no-restricted-syntax': ['error', ...HYPOT, ...LIBM],
+    'no-restricted-syntax': ['error', ...HOLES, ...HYPOT, ...LIBM],
   },
 }, {
   files: [
@@ -88,6 +94,6 @@ export default defineConfig([globalIgnores(['dist', 'dist-*', 'examples/kernel/t
     'no-restricted-syntax': ['error', {
       selector: 'Program > VariableDeclaration[kind="let"], Program > ExportNamedDeclaration > VariableDeclaration[kind="let"]',
       message: 'No module-scope state in the draw router; pass it in a DrawSession.',
-    }, ...HYPOT, ...LIBM],
+    }, ...HOLES, ...HYPOT, ...LIBM],
   },
 }])
