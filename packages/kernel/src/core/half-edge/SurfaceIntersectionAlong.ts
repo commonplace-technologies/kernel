@@ -94,6 +94,8 @@ const SEAM_NODE_ROOM = 0.5;
 
 /** Halvings of the bracket round a closed band's seam, to place it on the seam ruling. */
 const SEAM_BISECTIONS = 64;
+/** Rounds of projection from one surface onto the other and back that put a sample's two feet together. */
+const ONTO_BOTH_ROUNDS = 8;
 
 /**
  * Initial chart nodes per curve.
@@ -148,7 +150,22 @@ export function surfaceIntersectionAlong(
         const a = projectToRailPair(s0, p, near?.a);
         const b = projectToRailPair(s1, p, near?.b);
         if (!(a.dist <= check) || !(b.dist <= check)) return null;
-        return { s, p, a: { u: a.u, v: a.v }, b: { u: b.u, v: b.v } };
+        // A point a hair past one surface's edge (a cut's end, solved on
+        // the far side of the rail it ends on) projects onto that edge, and
+        // the two feet are that hair apart: more than the band a node is
+        // held to (validator rule 37). Projected from one surface onto the
+        // other and back, the feet meet where the curve reaches the edge
+        // (fuzz hunt fb9ff3ce53, run 104: 1.4e-8 apart at a band of 2.4e-9).
+        let fa = { u: a.u, v: a.v }, fb = { u: b.u, v: b.v };
+        for (let k = 0; k < ONTO_BOTH_ROUNDS && railPairPoint(s0, fa.u, fa.v).distanceTo(railPairPoint(s1, fb.u, fb.v)) > tol; k++) {
+            const nb = projectToRailPair(s1, railPairPoint(s0, fa.u, fa.v), fb);
+            const na = projectToRailPair(s0, railPairPoint(s1, nb.u, nb.v), fa);
+            fa = { u: na.u, v: na.v }; fb = { u: nb.u, v: nb.v };
+        }
+        if (railPairPoint(s0, fa.u, fa.v).distanceTo(railPairPoint(s1, fb.u, fb.v)) > railPairPoint(s0, a.u, a.v).distanceTo(railPairPoint(s1, b.u, b.v))) {
+            fa = { u: a.u, v: a.v }; fb = { u: b.u, v: b.v };
+        }
+        return { s, p, a: fa, b: fb };
     };
     const samples: Sample[] = [];
     for (let i = 0; i <= CHART_SAMPLES; i++) {
