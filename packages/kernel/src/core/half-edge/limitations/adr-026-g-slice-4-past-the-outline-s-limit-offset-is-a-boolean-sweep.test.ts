@@ -73,6 +73,28 @@ describe('regression: ADR-026 §G slice 4 — past the outline\'s limit Offset i
         expect(Math.abs(computeSignedVolume(r.mesh) - computeSignedVolume(bare.mesh))).toBeLessThan(1e-9 * computeSignedVolume(bare.mesh));
     }, 240_000);
 
+    it('a decal on a decal, pushed past the outline: both drawn again, the small one on the large one\'s disc', () => {
+        const { mesh, wall } = notchedWall();
+        if (wall.surface.kind !== 'trimmed-rail') throw new Error('not a trimmed-rail wall');
+        const uv = projectToRailPair(wall.surface.rails, new Vector3(R, 0, 0.4 * H));
+        const outer = imprintDevelopedCircle(mesh, wall, [uv.u, uv.v], 0.8);
+        imprintDevelopedCircle(mesh, outer.disc, [uv.u, uv.v], 0.3);
+        expect(planOffset(mesh, wall, -3).kind).toBe('rail-sweep');
+        const r = sweepTrimmedRailFace(mesh, wall, -3);
+        if (!r.ok) throw new Error(`${r.reason}: ${r.detail}`);
+        expect(validateMesh(r.mesh, '+1', { expectClosed: true })).toEqual([]);
+        const discs = [...r.mesh.faces.values()].filter((f) => f.surface.kind === 'host-patch');
+        expect(discs).toHaveLength(2);
+        const big = discs.find((f) => f.innerLoops.length === 1)!;
+        const small = big.innerLoops[0].twin!.face!;
+        expect(discs).toContain(small);
+        for (const d of [big, small]) {
+            const rim = d.outerLoop!;
+            expect(Math.hypot(rim.vertex.position.x, rim.vertex.position.y)).toBeCloseTo(2, 9);
+            expect(rim.vertex.position.z).toBeCloseTo(0.4 * H, 9);
+        }
+    }, 240_000);
+
     it('a wall carrying a window, pushed past its outline: the window is drawn again on the moved wall, its corners at the same rulings and heights', () => {
         const { mesh, wall } = notchedWall();
         const bare = sweepTrimmedRailFace(notchedWall().mesh, notchedWall().wall, -3);
