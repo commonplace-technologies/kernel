@@ -57,9 +57,10 @@ import { TOLERANCES } from '../math/KernelTolerances';
 /**
  * The plane of a face beside, how far off it the face's corners stand along the pushed face (`off`, 0 where not given),
  * and at signed distance `t` the edge (`ends`) where the face ends and one across the pushed face goes on. `cut`: no
- * face's, the upright side where the pushed face goes on past its edge ({@link cutSide}).
+ * face's, the upright side where the pushed face goes on past its edge ({@link cutSide}); `into`, where
+ * the face ends instead in a face beside the pushed one already: that face, and the edge they share.
  */
-interface Side extends Plane { readonly face: string; readonly off?: number; readonly cut?: true; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side } }
+interface Side extends Plane { readonly face: string; readonly off?: number; readonly cut?: true; readonly next?: { readonly t: number; readonly ends: readonly [Vector3, Vector3]; readonly side: Side }; readonly into?: { readonly face: string; readonly ends: readonly [Vector3, Vector3] } }
 
 /**
  * One frustum of the stack: the outline at signed distance `t0`, where its corners are at `t1`, and
@@ -224,15 +225,17 @@ function sideOf(mesh: HalfEdgeMesh, f: Face, normal: Vector3, from: Vector3, dep
     const end = Math.max(...mesh.getFaceVertices(f, 'outer').map((v) => at(v) * dir));
     const near = TOLERANCES.facePlanarity * Math.max(1, from.length(), Math.abs(end));
     if (end <= depth * dir + near) return side;
+    let into: Side['into'];
     for (const h of mesh.getFaceHalfEdges(f, 'outer')) {
         const [a, b, g] = [h.vertex, h.twin?.vertex, h.twin?.face];
-        if (!b || !g || beside.has(g) || Math.min(at(a) * dir, at(b) * dir) < end - near - 2 * side.off) continue;
+        if (!b || !g || Math.min(at(a) * dir, at(b) * dir) < end - near - 2 * side.off) continue;
+        if (beside.has(g)) { into = { face: g.id, ends: [a.position.clone(), b.position.clone()] }; continue; }
         const m = besidePlane(mesh, g)?.n;
         if (!m || Math.abs(m.dot(normal)) >= TOLERANCES.coplanarNormalDot) continue;
         const beyond = sideOf(mesh, g, normal, from, end * dir, dir, beside);
         if (beyond) return { ...side, next: { t: end * dir, ends: [a.position.clone(), b.position.clone()], side: beyond } };
     }
-    return side;
+    return into ? { ...side, into } : side;
 }
 
 /** The side along the push from edge `h` of the pushed face, where the face across `h` goes on in its plane; `null` elsewhere. */
@@ -602,7 +605,7 @@ function settle(at: readonly Corner[], normal: Vector3, tol: number): { ring: Co
         const rate = cornerRate(ring[m].side, ring[(m + 1) % ring.length].side, normal);
         // Two sides back on one another with no line between them: the run between goes in a later turn, or no outline is left.
         if (rate) ring[m] = { ...ring[m], rate };
-        else if (dropLevelStep(ring, m, tol)) ridge = true; // the levels either side differ, as at a ridge
+        else if (dropLevelStep(ring, m, tol) || runInto(ring, m, normal, tol)) ridge = true; // the levels either side differ, as at a ridge
         else if (!doublesBack(ring, m, tol)) return null;
         i = 0;
     }
@@ -627,6 +630,25 @@ function dropLevelStep(ring: Corner[], i: number, tol: number): boolean {
         return true;
     }
     return false;
+}
+
+/**
+ * Two edges of the outline in line at corner `i`, the side of one having run out in the plane of the other's (a slope
+ * down to the end of an L, where the arm beside it ends): made one edge in `ring`, on the plane that goes on. `false`,
+ * `ring` as it was, elsewhere.
+ */
+function runInto(ring: Corner[], i: number, normal: Vector3, tol: number): boolean {
+    const n = ring.length, [h, k, l] = [(i - 1 + n) % n, (i + 1) % n, (i + 2) % n];
+    const ends = (at: number, on: number): boolean => ring[at].side.into?.face === ring[on].side.face
+        && sameEnds([ring[at].p, ring[(at - 1 + n) % n].p], ring[at].side.into!.ends, tol);
+    if (n < 4 || !(ends(i, k) || ends(k, i))) return false;
+    const on = ends(i, k) ? ring[k] : ring[i];
+    const before = cornerRate(ring[h].side, on.side, normal), after = cornerRate(on.side, ring[l].side, normal);
+    if (!before || !after) return false;
+    ring[h] = { ...ring[h], rate: before };
+    ring[k] = { ...ring[k], rate: after, side: on.side, hand: on.hand };
+    ring.splice(i, 1);
+    return true;
 }
 
 /** Whether the outline runs back along itself at corner `i`, or has no length there: `settle` takes that corner next. */

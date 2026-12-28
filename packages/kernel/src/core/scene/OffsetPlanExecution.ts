@@ -43,7 +43,7 @@ import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWo
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumFusedWhole, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { pushRoundEndPast } from './RoundEndPast';
-import { pushBesideRoundWallPast, fuseFrustum, pullRoundPast, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
+import { pushBandWithoutSlide, pushBesideRoundWallPast, fuseFrustum, pullRoundPast, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
 import { runsIntoRounding, sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -545,12 +545,12 @@ export function executeOffsetPlan(
                 refuse(env, 'curved-pull-unsupported', sentences(say('curved-pull-unsupported#cone-tip')));
                 return { committed: false, validated: false };
             }
-            const round = sheared || !canMoveFaceInPlace(face) ? null : pushRoundEndPast(mesh, face, plan.distance, expectClosed, env, planFaceExtend);
+            const round = sheared || !canMoveFaceInPlace(face) ? null : pushRoundEndPast(mesh, face, plan.distance, expectClosed, env, planFaceExtend)
+                ?? (face.innerLoops.length > 0 ? pushBesideRoundWallPast(mesh, face, plan.distance, env) : null);
             if (round) return { committed: round === 'done', validated: false };
             // A holed flat face past the first event of its slide beside a leaning wall: the straight prism is not what the slide sweeps.
             const holed = sheared || !canMoveFaceInPlace(face) || face.innerLoops.length === 0 ? null : pushHoledFacePast(mesh, face, planFaceExtend(mesh, face), plan.distance, env);
-            if (holed !== null) return { committed: holed, validated: false, top: null };
-            // Curved / holed / exotic inward: composer pocket, either sign. NOT the Q2-rejectable wall-cross.
+            if (holed !== null) return { committed: holed, validated: false, top: null }; // else curved / holed / exotic inward: composer pocket, either sign. NOT the Q2-rejectable wall-cross.
             return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
         }
         case 'disc-reoffset': {
@@ -855,7 +855,7 @@ function slideFace(
     past?: { event?: PastEvent },
 ): 'done' | 'refused' | 'unavailable' | 'carve-instead' {
     const plan = planFaceExtend(mesh, face);
-    if (!plan) return 'unavailable';
+    if (!plan) return pushBandWithoutSlide(mesh, face, distance, env);
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return sliceBeneath(mesh, face, distance) ? 'done' : 'carve-instead'; // a prism would leave the round wall standing past the face
     const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) ?? pushBesideRoundWallPast(mesh, face, distance, env) : null;
@@ -901,9 +901,9 @@ function slideFace(
         if (!valid) applyPlaneMove(plan, 0);
     }
     if (!valid) {
-        const holed = limit ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
+        const beside = limit ? null : pushBesideRoundWallPast(mesh, face, distance, env), holed = limit || beside ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
         if (holed !== null) return holed ? 'done' : 'refused';
-        const parted = limit ? null : pushBesideRoundWallPast(mesh, face, distance, env) ?? outlineParts(); // a cut wall holds its surface only as far as it goes, and cannot slide on
+        const parted = limit ? null : beside ?? outlineParts(); // a cut wall holds its surface only as far as it goes, and cannot slide on
         if (parted) return parted;
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder, or the ring it shrinks by (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
