@@ -40,6 +40,7 @@ import { toleranceContext } from '../ToleranceContext';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { loopSelfCrossing } from './SelfCrossingLoop';
 import { filletArcMeetsOutline } from './FilletArcMeetsOutline';
+import { filletTangentNearEdge } from './FilletTangentNearEdge';
 import { pointOnArc } from '../math/ArcMath';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { LOOP_BOX_PAD_REL, FILLET_LINES_MEET_REL, FILLET_MIN_ANGLE, FILLET_MIN_RADIUS_LINEAR, FILLET_SETBACK_SLACK_REL, FILLET_VERTEX_MATCH_REL, LINE_PARALLEL_DENOM } from '../math/tolerances/halfEdge';
@@ -644,7 +645,8 @@ export function planFilletCorner(
     // band from the arc's ends.
     const face = commonFace(edgeA, edgeB);
     const matchTol = FILLET_VERTEX_MATCH_REL * filletExtent(edgeA, edgeB);
-    if (tangentOnForeignVertex(mesh, edgeA, edgeB, geometry, matchTol)) {
+    if (tangentOnForeignVertex(mesh, edgeA, edgeB, geometry, matchTol)
+        || filletTangentNearEdge(mesh, [edgeA, edgeB], [geometry.firstTangent, geometry.secondTangent], matchTol)) {
         return { ok: false, reason: 'invalid-geometry', message: sentences(say('invalid-geometry#fillet-geometry-invalid')) };
     }
     const placed = face && placeFilletArc(edgeA, edgeB, geometry, matchTol);
