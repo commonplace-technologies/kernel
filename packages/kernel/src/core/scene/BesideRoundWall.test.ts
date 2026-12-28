@@ -192,17 +192,17 @@ describe('a flat side of a round hole pushed out', () => {
     });
 });
 
-describe('a face between a round wall and a flat one that leans, pulled out', () => {
-    const DEEP = 3, up = new Vector3(0, 0, 1);
-    const at = (x: number, y: number) => new Vector3(x, y, 0);
-    /** The area between two curves over 0 ≤ u ≤ d, by the midpoint rule. */
-    const between = (d: number, gap: (u: number) => number): number => {
-        const n = 200_000;
-        let sum = 0;
-        for (let i = 0; i < n; i++) sum += gap((i + 0.5) / n * d);
-        return sum * d / n;
-    };
+const DEEP = 3, up = new Vector3(0, 0, 1);
+const at = (x: number, y: number) => new Vector3(x, y, 0);
+/** The area between two curves over 0 ≤ u ≤ d, by the midpoint rule. */
+const between = (d: number, gap: (u: number) => number): number => {
+    const n = 200_000;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += gap((i + 0.5) / n * d);
+    return sum * d / n;
+};
 
+describe('a face between a round wall and a flat one that leans, pulled out', () => {
     /**
      * Three quarters of a ring round the axis (0.5, 1.5), 3.5 outside, its end at x = 0.5 beside a cut that leans 45 degrees
      * out (hunt case `verbs/revolve-push` 1790031518, 35). Pulled out, that end goes on round the outside, and up the cut until it
@@ -273,5 +273,42 @@ describe('a face between a round wall and a flat one that leans, pulled out', ()
         const { mesh, top } = topped([at(0, 3), at(-6, 3)]), start = computeSignedVolume(mesh);
         expect((await pull(mesh, top, -1.5)).ok).toBe(true);
         expect((start - computeSignedVolume(mesh)) / DEEP).toBeCloseTo(between(1.5, (u) => right(u) - 1 + u), 6);
+    });
+});
+
+describe('a foot of an arch with a blind hole in it, between the arch\'s two round sides', () => {
+    /** The outside round (6.5, -7.2) and the inside round (6.5, -32/11), both through the feet at y = 0; the hole is 1 deep (DeepCAD 0009-00097593). */
+    const OUT = { center: at(6.5, -7.2), radius: 9.7 }, IN = { center: at(6.5, -32 / 11), radius: Math.hypot(4.2, 32 / 11) };
+    const HOLE = { x: 1.7, radius: 0.1, deep: 1 };
+    const arch = (): { mesh: HalfEdgeMesh; foot: Face } => {
+        const whole = new HalfEdgeMesh(), rod = new HalfEdgeMesh();
+        const ps = [at(0, 0), at(2.3, 0), at(6.5, IN.center.y + IN.radius), at(10.7, 0), at(13, 0), at(6.5, 2.5)];
+        addCurvedPolygonPrismShell(whole, ps, [LINE, arcJSON(IN.center, up, ps[1], ps[2], -1), arcJSON(IN.center, up, ps[2], ps[3], -1), LINE, arcJSON(OUT.center, up, ps[4], ps[5], 1), arcJSON(OUT.center, up, ps[5], ps[0], 1)], DEEP);
+        const axis = new Vector3(HOLE.x, -1, DEEP / 2), y = new Vector3(0, 1, 0);
+        const ring = [[1, 0], [0, -1], [-1, 0], [0, 1]].map(([a, b]) => axis.clone().add(new Vector3(a * HOLE.radius, 0, b * HOLE.radius)));
+        addCurvedPolygonPrismShell(rod, ring, ring.map((p, i) => arcJSON(axis, y, p, ring[(i + 1) % 4], 1)), 1 + HOLE.deep);
+        const drilled = exactBoolean(whole, rod, 'difference');
+        if (drilled.kind !== 'exact') throw new Error(drilled.message);
+        return { mesh: drilled.mesh, foot: faceOn(drilled.mesh, new Vector3(), new Vector3(0, -1, 0)) };
+    };
+    const xOf = (c: typeof OUT, v: number) => c.center.x - Math.sqrt(c.radius * c.radius - (v - c.center.y) ** 2);
+    /** The hole's section left of the inside, at the height `v`. */
+    const holeAt = (v: number) => {
+        const t = Math.max(-1, Math.min(1, (xOf(IN, v) - HOLE.x) / HOLE.radius));
+        return HOLE.radius ** 2 * (t * Math.sqrt(1 - t * t) + Math.asin(t) + Math.PI / 2);
+    };
+
+    it.each([['short of the hole\'s floor', 0.9], ['past it, and the hole is gone', 1.185], ['far past it', 2]])('pushed in %s', async (_name, d) => {
+        const { mesh, foot } = arch(), start = computeSignedVolume(mesh);
+        expect((await pull(mesh, foot, -d)).ok).toBe(true);
+        const cut = DEEP * between(d, (u) => xOf(IN, u) - xOf(OUT, u)) - Math.PI * HOLE.radius ** 2 * Math.min(d, HOLE.deep);
+        expect(start - computeSignedVolume(mesh)).toBeCloseTo(cut, 6);
+        expect([...mesh.faces.values()].some((f) => f.innerLoops.length > 0)).toBe(d < HOLE.deep);
+    });
+    it.each([['where the inside comes near the hole', 0.2], ['on through the hole, which opens to the inside', 1.185]])('pulled out to %s', async (_name, d) => {
+        const { mesh, foot } = arch(), start = computeSignedVolume(mesh);
+        expect((await pull(mesh, foot, d)).ok).toBe(true);
+        const grown = DEEP * between(d, (u) => xOf(IN, -u) - xOf(OUT, -u)) - between(d, (u) => holeAt(-u));
+        expect(computeSignedVolume(mesh) - start).toBeCloseTo(grown, 5);
     });
 });

@@ -84,17 +84,21 @@ export function pushTurnedEndPast(mesh: HalfEdgeMesh, face: Face, distance: numb
 
 /**
  * The push of a flat face by `distance`, past the first event of its slide or where that is no valid solid, beside a round wall that runs along
- * one of its edges ({@link sweptBesideRoundWall}), to the line it narrows to and no farther. `null`, the mesh untouched, where it is no such face, or that is not built exactly.
+ * one of its edges ({@link sweptBesideRoundWall}), to the line it narrows to and no farther. A hole in the face goes on up through a pull
+ * and is cut away by a push past its floor (DeepCAD 0009-00097593). `null`, the mesh untouched, where it is no such face, or that is not built exactly.
  * @internal
  */
 export function pushBesideRoundWallPast(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): 'done' | 'refused' | null {
-    const swept = sweptBesideRoundWall(mesh, face, distance);
+    const kept = loopsKept(mesh, face, distance);
+    if (!kept.every((i) => edgesStandSquare(mesh, face, i))) return null;
+    const swept = sweptBesideRoundWall(mesh, face, distance, true);
     if (!swept || !onClosedSolid(mesh, face.id)) return null;
     if ('meetAt' in swept) {
         refuseSaid(env, 'too-far', offsetSaid('offset/past-line', { limit: swept.meetAt }, env.formatDistance), [Math.sign(distance) * swept.meetAt]);
         return 'refused';
     }
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
+    if (!clearOfLoops(mesh, swept.solid, flatFaceNormal(mesh, face)!.normalize(), distance, kept.map((i) => face.innerLoops[i]))) return null;
     return drill && (distance < 0 ? drill.carveCutterExactly(mesh, swept.solid) : drill.fuseSolidExactly(mesh, swept.solid)) === null ? 'done' : null;
 }
 
@@ -161,10 +165,9 @@ export function pushHoledFacePast(mesh: HalfEdgeMesh, face: Face, plan: PlaneMov
 function moveByFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, env: OffsetNoticeEnv, said: OffsetSaid, square: readonly boolean[], refused: () => false): boolean {
     const holed = square.every(Boolean) ? null : growWithHoles(mesh, face, plan, distance, env);
     if (holed !== null) return holed;
-    const standing = standingLoops(mesh, face), past = slidePastEvent(mesh, face, plan, distance, env, said);
+    const past = slidePastEvent(mesh, face, plan, distance, env, said);
     if (past === 'refused') return false;
-    // Pulled out, every hole goes on up, and a pit stays over what the pull passes; pushed in, what stands in the face keeps its ground.
-    const kept = (distance < 0 ? standing : loopsLeftOpen(mesh, face, distance)).map((i) => face.innerLoops[i]);
+    const kept = loopsKept(mesh, face, distance).map((i) => face.innerLoops[i]);
     const shaftFor = (loop: HalfEdge) => square[face.innerLoops.indexOf(loop)] || (distance > 0 && coneShaft(mesh, loop, flatFaceNormal(mesh, face)!.normalize(), distance));
     if (!past || !kept.every(shaftFor)) return refused();
     const event = { ...past, refuse: () => { refused(); }, solid: (travel: number) => frustumBeside(mesh, past.frustum, travel, kept) };
@@ -221,13 +224,20 @@ function roundWallsCloseIn(mesh: HalfEdgeMesh, face: Face): boolean {
 /** The frustums `travel` on as one solid, less a shaft through each of `loops`, inner loops of the face; `null` where it cannot be built. */
 function frustumBeside(mesh: HalfEdgeMesh, frustum: SlideFrustum, travel: number, loops: readonly HalfEdge[]): HalfEdgeMesh | null {
     const solid = frustumSolid(frustum, travel);
-    if (!solid || loops.length === 0) return solid;
+    return solid && clearOfLoops(mesh, solid, frustum.normal, travel, loops) ? solid : null;
+}
+
+/** The inner loops of flat `face` a push of `distance` leaves, by index: pulled out, every hole goes on up, and a pit stays over what the pull passes; pushed in, what stands in the face keeps its ground. */
+const loopsKept = (mesh: HalfEdgeMesh, face: Face, distance: number): number[] => (distance < 0 ? standingLoops(mesh, face) : loopsLeftOpen(mesh, face, distance));
+
+/** Take from `solid`, what a flat face (unit normal `normal`) sweeps on its way by `travel`, the shaft over each of its inner `loops`: whether each was built and cut. */
+function clearOfLoops(mesh: HalfEdgeMesh, solid: HalfEdgeMesh, normal: Vector3, travel: number, loops: readonly HalfEdge[]): boolean {
+    if (loops.length === 0) return true;
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
-    const clear = drill && loops.every((loop) => {
-        const shaft = (travel > 0 ? coneShaft(mesh, loop, frustum.normal, travel) : null) ?? innerLoopShaft(loop, frustum.normal, travel);
+    return !!drill && loops.every((loop) => {
+        const shaft = (travel > 0 ? coneShaft(mesh, loop, normal, travel) : null) ?? innerLoopShaft(loop, normal, travel);
         return !!shaft && drill.carveCutterExactly(solid, shaft) === null;
     });
-    return clear ? solid : null;
 }
 
 /**

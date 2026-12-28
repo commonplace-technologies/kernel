@@ -130,13 +130,14 @@ function stretch(from: Vector3, to: Vector3, center: Vector3 | null, normal: Vec
 /**
  * The solid `face` sweeps pushed by `distance` (out, or in where negative), a round wall beside it going on
  * round its axis, or `meetAt`, where before that it narrows to a line; `null`
- * where the face is no rectangle between two walls square to that axis, or no wall along it is round.
+ * where the face is no rectangle between two walls square to that axis, or no wall along it is round. A face with inner
+ * loops is `null` too, unless `holed`: the solid is then its outline's, and the caller answers for them.
  * @internal
  */
-export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: number): { readonly solid: HalfEdgeMesh } | { readonly meetAt: number } | null {
+export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: number, holed = false): { readonly solid: HalfEdgeMesh } | { readonly meetAt: number } | null {
     const n = flatFaceNormal(mesh, face)?.normalize().multiplyScalar(Math.sign(distance)), far = Math.abs(distance); // the way of the push
     const edges = mesh.getFaceHalfEdges(face, 'outer');
-    if (!n || far === 0 || face.innerLoops.length > 0 || edges.length !== 4 || edges.some((h) => h.curve.type !== 'line')) return null;
+    if (!n || far === 0 || (face.innerLoops.length > 0 && !holed) || edges.length !== 4 || edges.some((h) => h.curve.type !== 'line')) return null;
     const first = edges.findIndex((h) => h.twin?.face && !facesStandSquare(mesh, [h.twin.face], n));
     if (first < 0) return null;
     const [side, end, other, start] = [0, 1, 2, 3].map((k) => edges[(first + k) % 4]);
