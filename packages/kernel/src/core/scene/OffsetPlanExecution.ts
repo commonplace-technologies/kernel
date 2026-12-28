@@ -43,7 +43,7 @@ import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWo
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
 import { frustumCarveKeepsGoneFacesGone, frustumFusedWhole, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { pushRoundEndPast } from './RoundEndPast';
-import { pushBesideRoundWallPast, fuseFrustum, pullRoundPast, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
+import { pushBandWithoutSlide, pushBesideRoundWallPast, fuseFrustum, pullRoundPast, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
 import { runsIntoRounding, sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -855,7 +855,7 @@ function slideFace(
     past?: { event?: PastEvent },
 ): 'done' | 'refused' | 'unavailable' | 'carve-instead' {
     const plan = planFaceExtend(mesh, face);
-    if (!plan) return 'unavailable';
+    if (!plan) return pushBandWithoutSlide(mesh, face, distance, env);
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return sliceBeneath(mesh, face, distance) ? 'done' : 'carve-instead'; // a prism would leave the round wall standing past the face
     const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) ?? pushBesideRoundWallPast(mesh, face, distance, env) : null;

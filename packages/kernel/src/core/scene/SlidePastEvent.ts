@@ -11,11 +11,11 @@
  */
 import type { Face, HalfEdge, HalfEdgeMesh } from '../half-edge/HalfEdgeMesh';
 import { coneShaft, turnedEndSweep } from '../half-edge/ClosedBandPastReach';
-import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { flatFaceNormal, isClosedBandLoop } from '../half-edge/FaceRegion';
 import { PlaneResolveRejection, planeMoveLimitAt, type PlaneMovePlan } from '../half-edge/PlaneResolve';
 import { curvedFaceNormalAt } from '../half-edge/CurvedFanSort';
 import { findSolidShells } from '../half-edge/DisjointShells';
-import { hasCurvedFace, hasCurvedOutline, innerLoopShaft, loopsLeftOpen, standingLoops } from '../half-edge/ExactCarve';
+import { hasCurvedFace, hasCurvedOutline, innerLoopShaft, loopsLeftOpen, pushCylinderWallPastReach, standingLoops } from '../half-edge/ExactCarve';
 import { fuseGrownPrism, fuseGrownPrismExactly } from '../half-edge/GrownFaceOverlap';
 import { moveRefusal } from '../half-edge/OffsetRefusalText';
 import { OUT_OF_RANGE, offsetSaid } from '../half-edge/OffsetSaid';
@@ -96,6 +96,19 @@ export function pushBesideRoundWallPast(mesh: HalfEdgeMesh, face: Face, distance
     }
     const drill = RAIL_SWEEP_HELD ? null : railSweepOrNull();
     return drill && (distance < 0 ? drill.carveCutterExactly(mesh, swept.solid) : drill.fuseSolidExactly(mesh, swept.solid)) === null ? 'done' : null;
+}
+
+/**
+ * The push of a whole round wall whose slide has no plan (a rim of it touches another edge of the flat face it is on, ABC
+ * 00060671): cut out as the cylinder of the pushed radius, or the ring it shrinks by joined on. `'unavailable'`, the mesh
+ * untouched, for any other face, or where that is not built exactly.
+ * @internal
+ */
+export function pushBandWithoutSlide(mesh: HalfEdgeMesh, face: Face, distance: number, env: OffsetNoticeEnv): 'done' | 'refused' | 'unavailable' {
+    if (!isClosedBandLoop(mesh, face) || !onClosedSolid(mesh, face.id)) return 'unavailable';
+    const pushed = pushCylinderWallPastReach(mesh, face, distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'), (c, m, d) => refuse(env, c, m, d));
+    if (pushed === 'unused') return 'unavailable';
+    return pushed ? 'done' : 'refused';
 }
 
 /**
