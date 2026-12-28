@@ -34,6 +34,7 @@ import { invalidResultRefusal } from '../half-edge/OffsetSelfCrossing';
 import { pushCylinderWallPastReach, type CarverOrLoading, type ExactCarver } from '../half-edge/ExactCarve';
 import type { FaceOffsetApplied, FaceOffsetInput } from './OffsetCore';
 import { restoreStart, type OffsetNoticeEnv } from './OffsetStepEnv';
+import { sweptBesideRoundWall } from './BesideRoundWall';
 import { wallsStandSquare } from './OffsetFaceWalls';
 import { frustumSolid, slideFrustum } from './OffsetPastEvent';
 import { planFaceExtend } from './OffsetPlanExecution';
@@ -265,8 +266,9 @@ function facesBeside(mesh: HalfEdgeMesh, faceId: string): string[] {
 
 /**
  * What the slide of flat `face` by `distance` sweeps between faces that lean:
- * round an axis, between the cones beside it (`turnedEndSweep`); with straight
- * edges, the frustum of its outline (`slideFrustum`). `null` where neither is
+ * round an axis, between the cones beside it (`turnedEndSweep`); beside a round
+ * wall that runs along an edge of it, round that wall (`sweptBesideRoundWall`); with
+ * straight edges, the frustum of its outline (`slideFrustum`). `null` where neither is
  * built, or the face has a hole the frustum does not answer for.
  */
 function leaningSlab(mesh: HalfEdgeMesh, face: Face, distance: number, drill: ExactCarver): { mesh: HalfEdgeMesh; topId: string } | null {
@@ -278,8 +280,10 @@ function leaningSlab(mesh: HalfEdgeMesh, face: Face, distance: number, drill: Ex
         if ('meetAt' in turned || !turned.less.every((part) => drill.carveCutterExactly(turned.whole, part) === null)) return null;
         solid = turned.whole;
     } else if (face.innerLoops.length === 0) {
-        const frustum = slideFrustum(mesh, face, planFaceExtend(mesh, face), distance);
-        solid = frustum && frustumSolid(frustum, distance);
+        const round = sweptBesideRoundWall(mesh, face, distance);
+        if (round && 'meetAt' in round) return null;
+        const frustum = round ? null : slideFrustum(mesh, face, planFaceExtend(mesh, face), distance);
+        solid = round?.solid ?? (frustum && frustumSolid(frustum, distance));
     }
     if (!solid) return null;
     const far = at.dot(normal) + distance, near = TOLERANCES.facePlanarity * Math.max(1, Math.abs(far));

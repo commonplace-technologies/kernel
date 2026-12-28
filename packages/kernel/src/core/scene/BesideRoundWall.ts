@@ -1,7 +1,8 @@
 /**
  * A flat face pushed or pulled beside a round wall that runs along one of
  * its edges, past the first event of its slide: the solid it sweeps, the
- * round wall going on round its own axis, cut away or joined on whole. The frustums of
+ * round wall going on round its own axis, cut away or joined on whole. The other side
+ * may be round too, or flat, square to the face or leaning. The frustums of
  * `OffsetPastEvent` have flat sides only.
  *
  * The solid is a prism along that axis: its outline is a line or an arc for
@@ -24,11 +25,28 @@ import { arcJSON } from './RoundPart';
 /** The circle a corner of the face runs round, seen along its axis: `low` above the center along the push, `out` the way from the center to the corner across it. */
 interface Round { readonly center: Vector3; readonly radius: number; readonly low: number; readonly out: Vector3 }
 
-/** The circle the corner `at` of the side at `h` runs round as the face moves along `n`, `null` where the wall beside is square to it; `undefined` where it is neither that nor a cylinder about `axis`. */
-function roundBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, axis: Vector3): Round | null | undefined {
+/** A flat wall that leans: the corner on it goes `rate` for each unit of the push. */
+interface Lean { readonly rate: Vector3 }
+
+/** What a corner of the face runs along: round a circle, up a leaning wall, or straight along the push (`null`). */
+type Beside = Round | Lean | null;
+
+const roundOf = (b: Beside): Round | null => (b && 'radius' in b ? b : null);
+
+/** The way of a corner on a flat wall, for each unit of the push along `n`. */
+const rateOf = (b: Lean | null, n: Vector3): Vector3 => b?.rate ?? n;
+
+/** What the corner `at` of the side at `h` runs along as the face, `width` across, moves along `n`; `undefined` where the wall beside is neither flat nor a cylinder about `axis`. */
+function wallBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, axis: Vector3, width: Vector3): Beside | undefined {
     const wall = h.twin?.face;
     if (!wall) return undefined;
     if (facesStandSquare(mesh, [wall], n)) return null;
+    const flat = flatFaceNormal(mesh, wall)?.normalize();
+    if (flat) {
+        // Too near the face's own plane to run up.
+        const across = width.clone().normalize(), run = flat.dot(across);
+        return Math.abs(run) <= TOLERANCES.planeResolveAgreement ? undefined : { rate: across.multiplyScalar(-flat.dot(n) / run).add(n) };
+    }
     const cut = faceFrame(mesh, wall);
     if (cut?.kind !== 'cone' || cut.slope !== 0 || cut.axis.clone().cross(axis).length() > TOLERANCES.planeResolveAgreement) return undefined;
     // The axis where it meets the plane of the outline.
@@ -38,13 +56,13 @@ function roundBeside(mesh: HalfEdgeMesh, h: HalfEdge, at: Vector3, n: Vector3, a
 }
 
 /**
- * The way of a corner from `at` to `distance` further along `n`, round the circle `round` if there is one, and
+ * The way of a corner from `at` to `distance` further along `n`, up a flat wall, or round a circle and
  * straight on from where that is upright (its tangent across the push): the points it passes, each with the
  * center it is reached round. `null` where it would turn back into the face.
  */
-function wayOf(at: Vector3, round: Round | null, n: Vector3, distance: number, opens: boolean): Stop[] | null {
-    if (!round) return [{ to: at.clone().addScaledVector(n, distance), center: null }];
-    const { center, radius, low, out } = round, high = low + distance, under = radius * radius - high * high;
+function wayOf(at: Vector3, beside: Beside, n: Vector3, distance: number, opens: boolean): Stop[] | null {
+    if (!beside || !('radius' in beside)) return [{ to: at.clone().addScaledVector(rateOf(beside, n), distance), center: null }];
+    const { center, radius, low, out } = beside, high = low + distance, under = radius * radius - high * high;
     if (high < radius && under > 0) return [{ to: center.clone().addScaledVector(n, high).addScaledVector(out, Math.sqrt(under)), center }];
     if (!opens) return null;
     const upright = center.clone().addScaledVector(n, radius), past = high - radius;
@@ -54,12 +72,21 @@ function wayOf(at: Vector3, round: Round | null, n: Vector3, distance: number, o
 /** A point on the way of a corner, and the center it is reached round (`null` on a straight line). */
 interface Stop { readonly to: Vector3; readonly center: Vector3 | null }
 
-/** Where the corner `at`, run round `round`, comes to the line along `n` through `other`, and how far on; `null` where it moves away from it. */
-function meetsLine(round: Round, at: Vector3, n: Vector3, other: Vector3): Meeting | null {
-    const gone = other.clone().sub(round.center).dot(round.out);
-    if (gone < -TOLERANCES.planeResolveAgreement * round.radius || gone >= at.clone().sub(round.center).dot(round.out)) return null;
-    const distance = Math.sqrt(round.radius * round.radius - gone * gone) - round.low;
-    return { distance, at: other.clone().addScaledVector(n, distance) };
+/**
+ * Where a corner run round `round` comes to the line from `other` that goes `rate` for each unit of the push along `n`,
+ * and how far on; `null` where they do not meet. `opens`: the corner goes straight on from where the circle is upright.
+ */
+function meetsLine(round: Round, n: Vector3, other: Vector3, rate: Vector3, opens: boolean): Meeting | null {
+    const { center, radius, out } = round, slack = TOLERANCES.planeResolveAgreement * radius;
+    const from = other.clone().sub(center), across = from.dot(out), up = from.dot(n), lean = rate.dot(out);
+    // In the outline's plane the line is at (across + t lean, up + t): on the circle where a t² + 2 b t + c = 0.
+    const a = lean * lean + 1, b = across * lean + up, c = across * across + up * up - radius * radius, under = b * b - a * c;
+    const root = Math.sqrt(Math.max(0, under));
+    const met = (under < 0 ? [] : [(-b - root) / a, (-b + root) / a]).filter((t) => t > 0 && across + t * lean >= -slack);
+    if (opens && lean !== 0 && up - across / lean >= radius && across / lean < 0) met.push(-across / lean);
+    if (met.length === 0) return null;
+    const distance = Math.min(...met);
+    return { distance, at: other.clone().addScaledVector(rate, distance) };
 }
 
 /** Where two corners `width` apart, each run round its circle toward the other, meet (the circles' crossing further along `n`), and how far on; `null` where they do not close in on each other. */
@@ -88,7 +115,7 @@ function stretch(from: Vector3, to: Vector3, center: Vector3 | null, normal: Vec
 /**
  * The solid `face` sweeps pushed by `distance` (out, or in where negative), a round wall beside it going on
  * round its axis, or `meetAt`, where before that it narrows to a line; `null`
- * where the face is no rectangle between two walls square to that axis, or no wall beside it is round.
+ * where the face is no rectangle between two walls square to that axis, or no wall along it is round.
  * @internal
  */
 export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: number): { readonly solid: HalfEdgeMesh } | { readonly meetAt: number } | null {
@@ -104,23 +131,26 @@ export function sweptBesideRoundWall(mesh: HalfEdgeMesh, face: Face, distance: n
     axis.divideScalar(long);
     const ends = [start, end].map((h) => h.twin?.face && flatFaceNormal(mesh, h.twin.face)?.normalize());
     if (!ends.every((m) => m && Math.abs(m.dot(axis)) >= TOLERANCES.coplanarNormalDot)) return null;
-    const [ra, rb] = [roundBeside(mesh, side, a, n, axis), roundBeside(mesh, other, b, n, axis)];
-    if (!ra || rb === undefined) return null;
     const width = b.clone().sub(a);
-    const met = rb ? meetsRound(ra, rb, n, width) : meetsLine(ra, a, n, b);
+    const [ra, rb] = [wallBeside(mesh, side, a, n, axis, width), wallBeside(mesh, other, b, n, axis, width)];
+    if (ra === undefined || rb === undefined) return null;
+    const [ca, cb] = [roundOf(ra), roundOf(rb)];
+    const opens = (r: Round | null, across: Vector3): boolean => !!r && r.out.dot(across) > 0;
+    const [oa, ob] = [opens(ca, width), opens(cb, width.clone().negate())];
+    if (!ca && !cb) return null;
+    const met = ca && cb ? meetsRound(ca, cb, n, width) : ca ? meetsLine(ca, n, b, rateOf(rb as Lean | null, n), oa) : meetsLine(cb!, n, a, rateOf(ra as Lean | null, n), ob);
     // As far as the line, but for rounding, is onto it.
     const lands = met && Math.abs(far - met.distance) <= APPROXIMATION_REL * met.distance ? met : null;
     if (met && far > met.distance && !lands) return { meetAt: met.distance };
-    const opens = (r: Round | null, across: Vector3): boolean => !!r && r.out.dot(across) > 0;
-    const up = lands ? [] : wayOf(a, ra, n, far, opens(ra, width));
-    const down = lands ? [{ to: lands.at, center: rb?.center ?? null }] : wayOf(b, rb, n, far, opens(rb, width.clone().negate()));
+    const up = lands ? [] : wayOf(a, ra, n, far, oa);
+    const down = lands ? [{ to: lands.at, center: cb?.center ?? null }] : wayOf(b, rb, n, far, ob);
     if (!up || !down) return null;
     const last = down[down.length - 1].to, top = up.length > 0 ? up[up.length - 1].to : last;
     if (!lands && last.clone().sub(top).dot(width) <= TOLERANCES.planeResolveAgreement * width.lengthSq()) return null;
     const wound = width.cross(n).normalize();
     // Out along one side, over, and back along the other.
     const corners = [a, b, ...down.map((s) => s.to), ...up.map((s) => s.to).reverse()];
-    const centers = [null, ...down.map((s) => s.center), ...(lands ? [] : [null]), ...(lands ? [ra.center] : up.map((s) => s.center).reverse())];
+    const centers = [null, ...down.map((s) => s.center), ...(lands ? [] : [null]), ...(lands ? [ca?.center ?? null] : up.map((s) => s.center).reverse())];
     const curves = corners.map((p, i) => stretch(p, corners[(i + 1) % corners.length], centers[i], wound));
     const solid = new Mesh();
     addCurvedPolygonPrismShell(solid, corners, curves, wound.dot(axis) * long);
