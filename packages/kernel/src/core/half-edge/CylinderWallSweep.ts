@@ -32,15 +32,16 @@ import { closeBottomFromNullFaceLoop } from './CuboidBuilder';
 import { reverseParamTrim } from './ParametricTrim';
 import { computeSignedVolume } from './MeshValidator';
 import { carryGeometryWithVertices } from './CarryTransform';
-import { recognizedFits, type RecognizedSurface } from './RecognizedSurface';
-import { copyLoopUp, flippedSurface, loneFace } from './FreeformShift';
+import { recognizedDistance, recognizedFits, type RecognizedSurface } from './RecognizedSurface';
+import { gridSurfaceEval, projectToGrid } from '../math/GridSurface';
+import { carriedWall, copyLoopUp, flippedSurface, loneFace } from './FreeformShift';
 import { newellNormal } from './ShortCurvedLoop';
 import { APPROXIMATION_REL } from '../math/tolerances/basis';
 import { SHIFT_FOLD_AREA_REL } from '../math/tolerances/halfEdge';
 import { toleranceContext } from '../ToleranceContext';
 
-/** The edge kinds whose image under an affine map is the map of their control points. */
-const MAPPED = new Set(['line', 'arc', 'ellipse', 'bezier-cubic', 'rational-bezier-cubic', 'bezier-general', 'rational-bezier-general']);
+/** The edge kinds whose image under an affine map is the map of their control points, or of their two surfaces'. */
+const MAPPED = new Set(['line', 'arc', 'ellipse', 'bezier-cubic', 'rational-bezier-cubic', 'bezier-general', 'rational-bezier-general', 'patch-intersection']);
 
 /**
  * The cylinder a NURBS-held wall lies on, and whether its outward normals
@@ -62,7 +63,13 @@ export function patchOnCylinder(host: HalfEdgeMesh, face: Face): { cylinder: Rec
     for (let i = 0; i + 2 < fill.length; i += 3) points.push(new Vector3(fill[i], fill[i + 1], fill[i + 2]));
     let extent = 0;
     for (const p of points) extent = Math.max(extent, p.distanceTo(points[0]));
-    if (!recognizedFits(r, points, APPROXIMATION_REL * Math.max(extent, r.radius))) return null;
+    // An imported wall's edges may stand off its surface by their own tolerance (ABC 00066670: 1.3e-6 on a
+    // surface that is the cylinder to the last bit), and the fill's rim with them: a point off the cylinder is
+    // read where it lies on the surface.
+    const tol = APPROXIMATION_REL * Math.max(extent, r.radius);
+    const patch = face.surface.kind === 'trimmed-patch' ? face.surface.patch : face.surface;
+    const stray = points.filter((p) => recognizedDistance(r, p) > tol);
+    if (stray.length > 0 && !recognizedFits(r, stray.map((p) => { const { u, v } = projectToGrid(patch, p); return gridSurfaceEval(patch).point(u, v); }), tol)) return null;
     // The area facing away from the axis and toward it (each triangle's outward normal against its radial direction).
     let away = 0, toward = 0;
     const b = new Vector3(), c = new Vector3(), radial = new Vector3();
@@ -143,7 +150,7 @@ export function cylinderWallSweep(host: HalfEdgeMesh, face: Face, push: number):
         for (const wall of up.walls) {
             const hes = sheet.getFaceHalfEdges(wall, 'outer');
             for (const h of hes) h.paramTrim = undefined;
-            wall.surface = hes.every((x) => x.curve.type === 'line') && isFlat(hes.map((x) => x.vertex.position)) ? { kind: 'planar' } : makeQuadRuledSurface(hes);
+            wall.surface = hes.every((x) => x.curve.type === 'line') && isFlat(hes.map((x) => x.vertex.position)) ? { kind: 'planar' } : carriedWall(hes) ?? makeQuadRuledSurface(hes);
         }
         const open = [...sheet.halfEdges.values()].find((h) => !h.face);
         if (!open) return null;

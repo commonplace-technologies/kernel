@@ -20,6 +20,7 @@ import { makeQuadRuledSurface } from './FaceSurface';
 import { arcFromThreePoints, pointOnArc } from '../math/ArcMath';
 import { faceFrame, frameNormalAt, patchFacesLoop, reversePatchU, tubeSurfaceAt, type FaceFrame } from './PlaneResolveFrames';
 import { setEdgeCurve } from './RadialRingCore';
+import { pushForwardPart } from './FoldedPush';
 import { FreeformShiftRejection, shiftFreeformFace } from './FreeformShift';
 import { TOLERANCES } from '../math/KernelTolerances';
 import { pointOnRationalBezierBicubic } from '../math/RationalBezierSurfaceMath';
@@ -99,10 +100,12 @@ export function pushPatch(mesh: HalfEdgeMesh, face: Face, distance: number, by?:
     return { face: live.face, walls: live.walls };
 }
 
-/** {@link shiftFreeformFace}, its refusal a {@link PatchPushRejection}. */
+/** {@link shiftFreeformFace}, of the part that faces along `by` where the face folds back along it; its refusal a {@link PatchPushRejection}. */
 function shiftOrRefuse(mesh: HalfEdgeMesh, face: Face, by: Vector3): { face: Face; walls: readonly Face[] } {
     try {
-        return shiftFreeformFace(mesh, face, by);
+        const shift = (part: Face) => shiftFreeformFace(mesh, part, by);
+        const ahead = by.lengthSq() > 0 ? pushForwardPart(mesh, face, by.clone().normalize(), shift) : 'unused';
+        return ahead === 'unused' || ahead === false ? shift(mesh.faces.get(face.id)!) : ahead;
     } catch (err) {
         throw err instanceof FreeformShiftRejection ? new PatchPushRejection(err.said) : err;
     }
