@@ -76,6 +76,7 @@ import { admitGeodesicCircle } from './GeodesicCircleTrim';
 import { geodesicRingPolygon, pointInGeodesicRing } from '../math/GeodesicCircle';
 import { attachMonogon, type ImprintMonogonResult } from './ImprintMonogon';
 import { relocateSeamIfStraddled, type SeamRelocationOutcome } from './ClosedBandSeamRelocation';
+import { acrossRailBandSeam } from './RailBandSeam';
 import {
     canonicalU,
     checkDiscAdmissible,
@@ -442,7 +443,18 @@ export function imprintDevelopedCircle(
     radius: number,
     opts: { startAngle?: number; relocateSeam?: boolean } = {},
 ): ImprintDevelopedCircleResult {
-    const { railHost, c, kind } = admitDevelopedCircle(mesh, face, center, radius, opts.startAngle ?? 0);
+    let admitted: DevelopedCircleAdmission;
+    try {
+        admitted = admitDevelopedCircle(mesh, face, center, radius, opts.startAngle ?? 0);
+    } catch (err) {
+        // A `trimmed-rail` band's seam is an edge: a circle across it moves it (4c-S).
+        const moved = err instanceof DevelopedTrimRejection && err.reason === 'crosses-edge' && opts.relocateSeam !== false
+            ? acrossRailBandSeam(mesh, face, center[0], (u) => admitDevelopedCircle(mesh, face, [u, center[1]], radius, opts.startAngle ?? 0))
+            : null;
+        if (!moved) throw err;
+        admitted = moved.value;
+    }
+    const { railHost, c, kind } = admitted;
 
     // ── Build (shared with the planar imprint) ──────────────────────
     // +2π: the ring winds counter-clockwise about the host's front, so the
