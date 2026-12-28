@@ -41,9 +41,9 @@ import { faceFoldsBack } from '../half-edge/FoldedBackLoop';
 import { cornerOnlyFaceTilted, cornerOnlyPlanes } from './CornerOnlyNeighbors';
 import { finelyCrossingAround, finelyTangledAround, joinFoldedCorners, outlineWouldChange, selfTouchingAround } from './FineLoopCrossing';
 import { carvePocketIntoSolid, onCurvedRailWall, shearVertices, type PastEvent } from './OffsetCarvePocket';
-import { frustumCarveKeepsGoneFacesGone, frustumHasRidge, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
+import { frustumCarveKeepsGoneFacesGone, frustumFusedWhole, frustumSolid, growFrustum, outlineMeetsItselfAt } from './OffsetPastEvent';
 import { pushRoundEndPast } from './RoundEndPast';
-import { fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
+import { pushBesideRoundWallPast, fuseFrustum, pushPartFollowing, pushHoledFacePast, slidePastEvent, pushTurnedEndPast } from './SlidePastEvent';
 import { runsIntoRounding, sliceBeneath } from './SliceBeneath';
 import { separateSolids, solidsSharingCorners } from './TouchingSolids';
 import { detachSheetFace, sheetFaceJoined } from '../half-edge/SheetFaceDetach';
@@ -379,7 +379,7 @@ export function executeOffsetPlan(
                 if (!sheared && fuseRingOfRoundWall(mesh, target, plan.distance, () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading'))) return { committed: true, validated: false };
                 const made: { topFace?: Face } = {}, before = new Set(mesh.faces.keys());
                 const base = mesh.getFaceVertices(target, 'outer')[0]?.position.clone();
-                // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps (`OffsetPastEvent`), fused on whole where an arm ends in a ridge.
+                // Past the first event of its slide beside a leaning wall: the frustum the slide sweeps (`OffsetPastEvent`), fused on whole where an arm ends in a ridge or the solid has a curved face.
                 const frustum = past.event?.frustum, atStart = frustum ? joined ?? mesh.toJSON() : null;
                 const shape = frustum ? () => frustumSolid(frustum, plan.distance) : undefined;
                 const grew = (r: FaceOffsetExecution, declined = false): FaceOffsetExecution => {
@@ -388,7 +388,7 @@ export function executeOffsetPlan(
                     past.event!.refuse();
                     return { committed: false, validated: false };
                 };
-                if (frustum && frustumHasRidge(frustum)) return grew({ committed: true, validated: false }, !fuseFrustum(mesh, target.id, frustum, plan.distance));
+                if (frustum && frustumFusedWhole(mesh, frustum)) return grew({ committed: true, validated: false }, !fuseFrustum(mesh, target.id, frustum, plan.distance));
                 if (frustum && !growFrustum(mesh, target, frustum)) return grew({ committed: true, validated: false }, true);
                 const top = frustum ? [] : mesh.extrudeFace(target, extrudeDistanceAlongOutward(mesh, target, plan.distance), made);
                 if (sheared) shearVertices(top, shear);
@@ -858,7 +858,7 @@ function slideFace(
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
     if (limit?.arcRunsOut) return 'carve-instead';
-    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) : null;
+    const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) ?? pushBesideRoundWallPast(mesh, face, distance, env) : null;
     if (round) return round;
     // Past a straight edge collapsing beside a curved path the slide is no valid solid. A cylinder wall is still cut or fused by its
     // offset ring there (ABC 00060586 push#0.0+); any other face takes the way out of a slide that fails validation below (ABC 00067494 push#0.1+).
@@ -878,11 +878,12 @@ function slideFace(
         return pastSlideReach(mesh, face, distance, said, env);
     }
     // Past where a flat face's outline runs into itself beside a leaning wall: it goes on in parts, or no further.
-    const at = past && !wallsStandSquare(mesh, face) ? outlineMeetsItselfAt(mesh, face, plan, distance) : null;
-    const outlineParts = (): 'refused' | 'carve-instead' | null => {
-        if (at === null) return null;
+    const leans = !!past && !wallsStandSquare(mesh, face), at = leans ? outlineMeetsItselfAt(mesh, face, plan, distance) : null;
+    const outlineParts = (crosses = false): 'refused' | 'carve-instead' | null => {
+        if (at === null && !(crosses && leans && flatFaceNormal(mesh, face))) return null;
         const said = moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, at);
         const event = slidePastEvent(mesh, face, plan, distance, env, said);
+        if (event === null && at === null) return null;
         if (event === null) refuseSaid(env, 'too-far', said);
         if (event === null || event === 'refused') return 'refused';
         past!.event = event;
@@ -906,7 +907,7 @@ function slideFace(
         if (parted) return parted;
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder, or the ring it shrinks by (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
-        if (reach === 0) return 'unavailable';
+        if (reach === 0) return (limit ? null : outlineParts(true)) ?? 'unavailable';
         return pastSlideReach(mesh, face, distance, moveRefusal(new PlaneResolveRejection('walls-meet', OUT_OF_RANGE), env.formatDistance, reach), env);
     }
     // A corner slid round an arc can swing a flat cap's straight seam
@@ -916,15 +917,14 @@ function slideFace(
     // slid exactly onto a notch's wall: the side beside it then runs back
     // along itself, a bridge of no width no rule reads (fuzz hunt bucket
     // d288001ffe, run 45); carved, the solid parts in two there. So too
-    // where it stopped a micron short of a notch's far wall: the side
-    // beside it crosses itself under rule 8g's band (same bucket,
-    // seed-57 rerun), and the carve's Boolean welds the micron.
+    // a micron short of a notch's far wall (same bucket, seed-57 rerun):
+    // the carve's Boolean welds the micron.
     const corners = mesh.getFaceVertices(face, 'outer');
     if (flatFaceCrossingAround(mesh, corners) || [...facesAround(corners)].some((f) => faceFoldsBack(mesh, f) !== null)
         || [...finelyCrossingAround(mesh, corners)].some((id) => !crossedBefore.has(id))
         || [...selfTouchingAround(mesh, corners)].some((id) => !touchedBefore.has(id))) {
         applyPlaneMove(plan, 0);
-        return outlineParts() ?? 'carve-instead';
+        return outlineParts(true) ?? 'carve-instead'; // beside a leaning wall, what the slide sweeps: a prism would leave a ledge
     }
     reindexPlaneMove(mesh, plan);
     return 'done';

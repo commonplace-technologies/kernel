@@ -1,0 +1,112 @@
+/**
+ * A flat face pulled out past the first event of its slide on a part that
+ * has a round wall: the faces beside it hold their surfaces and it goes on
+ * (kernel decision 2026-12-23), to the line it narrows to and no farther.
+ */
+import { beforeAll, describe, expect, it } from 'vitest';
+import { exactBoolean } from '../bsp/ExactBoolean';
+import { loadExactCarve } from '../bsp/TrimmedRailDrill';
+import { meshVerbContext } from '../commands/MeshHistory';
+import { addCurvedPolygonPrismShell, addPolygonPrismShell } from '../half-edge/CuboidBuilder';
+import type { EdgeCurveJSON } from '../half-edge/EdgeCurve';
+import { flatFaceNormal } from '../half-edge/FaceRegion';
+import { HalfEdgeMesh, type Face } from '../half-edge/HalfEdgeMesh';
+import { computeSignedVolume, validateMesh } from '../half-edge/MeshValidator';
+import { loadKernel } from '../kernelLoad';
+import { Vector3 } from '../math/linear';
+import { pushFaceVerb } from '../verbs/offsetVerb';
+import { arcJSON } from './RoundPart';
+
+const LINE: EdgeCurveJSON = { type: 'line' };
+
+/** The flat face through `at` whose normal is `n`. */
+function faceOn(mesh: HalfEdgeMesh, at: Vector3, n: Vector3): Face {
+    const found = [...mesh.faces.values()].find((f) => flatFaceNormal(mesh, f)?.normalize().distanceTo(n) as number < 1e-6
+        && mesh.getFaceVertices(f, 'outer').every((v) => Math.abs(v.position.clone().sub(at).dot(n)) < 1e-6));
+    if (!found) throw new Error('no such face');
+    return found;
+}
+
+async function pull(mesh: HalfEdgeMesh, face: Face, distance: number) {
+    const r = await pushFaceVerb(meshVerbContext(mesh), { faceId: face.id, distance });
+    expect(validateMesh(mesh, '+1', { expectClosed: true, checkFacesMeet: true })).toEqual([]);
+    return r;
+}
+
+beforeAll(async () => { await loadKernel(); await loadExactCarve(); });
+
+describe('a slot\'s wall pulled out under the round outside of its part', () => {
+    const DEEP = 3, R = 5;
+    /** Half a disc of radius 5 with a slot from its round side, 1 wide and down to 4 above its axis; the slot's wall at x = 0 is pulled toward +x. */
+    const slotted = (): { mesh: HalfEdgeMesh; wall: Face } => {
+        const up = new Vector3(0, 0, 1), center = new Vector3();
+        const ring = [[-5, 0], [5, 0], [1, Math.sqrt(24)], [1, 4], [0, 4], [0, 5]].map(([x, y]) => new Vector3(x, y, 0));
+        const mesh = new HalfEdgeMesh();
+        addCurvedPolygonPrismShell(mesh, ring, [LINE, arcJSON(center, up, ring[1], ring[2], 1), LINE, LINE, LINE, arcJSON(center, up, ring[5], ring[0], 1)], DEEP);
+        return { mesh, wall: faceOn(mesh, new Vector3(), new Vector3(1, 0, 0)) };
+    };
+    /** The area under the circle and above y = 4, from x = 0 to `x`. */
+    const under = (x: number): number => (x * Math.sqrt(R * R - x * x) + R * R * Math.asin(x / R)) / 2 - 4 * x;
+    const start = (Math.PI * R * R / 2 - under(1)) * DEEP;
+
+    it.each([
+        ['short of the slot\'s other wall', 0.5, start + under(0.5) * DEEP],
+        ['past it: the slot is full, to the round outside', 2, Math.PI * R * R / 2 * DEEP],
+        ['to the line it narrows to', 3, Math.PI * R * R / 2 * DEEP],
+    ])('%s', async (_name, distance, volume) => {
+        const { mesh, wall } = slotted();
+        expect(computeSignedVolume(mesh)).toBeCloseTo(start, 6);
+        expect((await pull(mesh, wall, distance)).ok).toBe(true);
+        expect(computeSignedVolume(mesh)).toBeCloseTo(volume, 6);
+    });
+
+    it('is refused past that line, and says how far it can go', async () => {
+        const { mesh, wall } = slotted(), before = JSON.stringify(mesh.toJSON());
+        const r = await pull(mesh, wall, 4);
+        expect(r).toMatchObject({ ok: false, error: { code: 'too-far', stops: [expect.closeTo(3, 6)] } });
+        expect(JSON.stringify(mesh.toJSON())).toBe(before);
+    });
+});
+
+describe('a sloped face in a corner pulled out, a round hole in the floor before it', () => {
+    const WIDE = 10, out = new Vector3(0, -1, 1).normalize();
+    /** A floor at z = 0, a wall at y = 5 up to a shelf at z = 4, and the slope between them from y = 3 to z = 2. */
+    const corner = (): { mesh: HalfEdgeMesh; slope: Face } => {
+        const mesh = new HalfEdgeMesh(), drill = new HalfEdgeMesh();
+        addPolygonPrismShell(mesh, [[-10, -4], [8, -4], [8, 4], [5, 4], [5, 2], [3, 0], [-10, 0]].map(([y, z]) => new Vector3(0, y, z)), WIDE);
+        const up = new Vector3(0, 0, 1), center = new Vector3(5, 0.7, -5);
+        const ring = [0, 1, 2].map((k) => center.clone().add(new Vector3(Math.cos(0.3 + k * 2 * Math.PI / 3), Math.sin(0.3 + k * 2 * Math.PI / 3), 0)));
+        addCurvedPolygonPrismShell(drill, ring, ring.map((p, i) => arcJSON(center, up, p, ring[(i + 1) % 3], 1)), 6);
+        const cut = exactBoolean(mesh, drill, 'difference');
+        if (cut.kind !== 'exact') throw new Error('the hole is not cut');
+        return { mesh: cut.mesh, slope: faceOn(cut.mesh, new Vector3(0, 3, 0), out) };
+    };
+
+    // `u`: how far its foot has gone along the floor, and its head up the wall.
+    it.each([
+        ['short of the hole', 1],
+        ['over the hole\'s rim', 1.6],
+        ['past the shelf and over the whole hole', 3.5],
+    ])('%s: no ledge is left', async (_name, u) => {
+        const { mesh, slope } = corner(), before = computeSignedVolume(mesh);
+        expect((await pull(mesh, slope, u / Math.SQRT2)).ok).toBe(true);
+        const head = Math.max(0, u - 2);
+        expect(computeSignedVolume(mesh) - before).toBeCloseTo(WIDE * (((2 + u) ** 2 - 4 - head * head) / 2), 6);
+    });
+});
+
+describe('the narrow crest between two round grooves pulled out', () => {
+    it('goes on as a straight rib, where the grooves beside it would close it in at once', async () => {
+        // Grooves of radius 1.4 about (0, ±0.13), all but level with the crest between them, which is 0.16 wide (ABC-0007 00071830).
+        const R = 1.4, C = 0.13, half = 0.08, DEEP = 3, up = new Vector3(0, 0, 1);
+        const top = Math.sqrt(R * R - (C - half) ** 2), low = Math.sqrt(R * R - (1.2 - C) ** 2);
+        const [c, d] = [new Vector3(C, 0, 0), new Vector3(-C, 0, 0)];
+        const ring = [[-1.2, 2], [-1.2, low], [-half, top], [half, top], [1.2, low], [1.2, 2]].map(([x, y]) => new Vector3(x, y, 0));
+        const mesh = new HalfEdgeMesh();
+        addCurvedPolygonPrismShell(mesh, ring, [LINE, arcJSON(d, up, ring[1], ring[2], -1), LINE, arcJSON(c, up, ring[3], ring[4], -1), LINE, LINE], DEEP);
+        const before = computeSignedVolume(mesh);
+        const crest = faceOn(mesh, new Vector3(0, top, 0), new Vector3(0, -1, 0));
+        expect((await pull(mesh, crest, 0.5)).ok).toBe(true);
+        expect(computeSignedVolume(mesh) - before).toBeCloseTo(2 * half * 0.5 * DEEP, 3);
+    });
+});

@@ -108,23 +108,21 @@ export interface SlideFrustum {
 /**
  * The stack of frustums `face` sweeps on its slide (`plan`) carried
  * `distance` on, or `null` where it is no solid or not the slide's: a
- * solid with a curved face pulled out (its fuse is not built) or with a
- * notch that closes, a face with a curved outline, a side that is not flat, a corner that does not
+ * solid with a curved face and a notch that closes, a face with a curved outline, a side that is not flat, a corner that does not
  * slide on a straight line, a corner the plan splits, or an outline that
  * runs through itself or shrinks to nothing. The face's holes are not in
  * it: whoever cuts or grows it answers for them (`pushHoledFacePast`).
  *
  * With `toLine`, the stack up to where the outline narrows to a line or a
  * point within `distance` instead (`reach` is that distance), and `null`
- * where it does not; pulled out on a solid with a curved face too, since
- * it is fused on whole.
+ * where it does not.
  *
  * With no `plan`, `face` is a part of a flat face: its edges where the flat face goes on are cut straight along the push.
  * @internal
  */
 export function slideFrustum(mesh: HalfEdgeMesh, face: Face, plan: PlaneMovePlan | null, distance: number, toLine = false): SlideFrustum | null {
     const curved = hasCurvedFace(mesh);
-    if ((plan && plan.splits.length > 0) || (curved && distance > 0 && !toLine && face.innerLoops.length === 0)) return null;
+    if (plan && plan.splits.length > 0) return null;
     const normal = flatFaceNormal(mesh, face)?.normalize();
     if (!normal) return null;
     const edges = mesh.getFaceHalfEdges(face, 'outer');
@@ -831,11 +829,11 @@ export function growFrustum(mesh: HalfEdgeMesh, face: Face, f: SlideFrustum): bo
 }
 
 /**
- * Whether an arm of the face narrows to a ridge on the way, which
- * {@link growFrustum} does not build: {@link frustumSolid} is fused on instead.
+ * Whether {@link growFrustum} does not build the frustums on `mesh`, and {@link frustumSolid} is fused on whole
+ * instead: an arm of the face narrows to a ridge on the way, or the solid has a curved face, whose edges a step may meet.
  * @internal
  */
-export const frustumHasRidge = (f: SlideFrustum): boolean => !!f.slots || f.layers.some(outlineChanges);
+export const frustumFusedWhole = (mesh: HalfEdgeMesh, f: SlideFrustum): boolean => !!f.slots || f.layers.some(outlineChanges) || hasCurvedFace(mesh);
 
 /** Whether a layer is more than edges going away one by one, which an extrude and its contracted edges build. */
 const outlineChanges = (l: Layer): boolean => !!(l.ridge || l.opened || l.parts);

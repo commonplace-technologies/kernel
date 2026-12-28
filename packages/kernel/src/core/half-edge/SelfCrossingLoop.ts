@@ -157,6 +157,29 @@ function distanceToSegment(p: Vector3, a: Vector3, b: Vector3): number {
     return hypot3(apx - t * abx, apy - t * aby, apz - t * abz);
 }
 
+/** The least distance between the segments `a`–`b` and `c`–`d`. */
+function segmentsDistance(a: Vector3, b: Vector3, c: Vector3, d: Vector3): number {
+    const ends = Math.min(distanceToSegment(a, c, d), distanceToSegment(b, c, d), distanceToSegment(c, a, b), distanceToSegment(d, a, b));
+    const u = b.clone().sub(a), v = d.clone().sub(c), n = u.clone().cross(v), w = c.clone().sub(a), nn = n.lengthSq();
+    if (nn === 0) return ends;
+    // Where the two lines come closest, if that is inside both segments.
+    const s = w.clone().cross(v).dot(n) / nn, t = w.clone().cross(u).dot(n) / nn;
+    return s >= 0 && s <= 1 && t >= 0 && t <= 1 ? Math.min(ends, Math.abs(w.dot(n)) / Math.sqrt(nn)) : ends;
+}
+
+/**
+ * Whether two edges, one of them curved, stay apart although their chords
+ * meet: the polylines they are drawn with come nowhere closer than what each
+ * may stand off its curve. `false` where one cannot be read.
+ * @internal
+ */
+export function curvesStandApart(mesh: HalfEdgeMesh, eA: HalfEdge, eB: HalfEdge): boolean {
+    const [pa, pb] = [densified(mesh, eA), densified(mesh, eB)];
+    if (!pa || !pb) return false;
+    const gap = deviationOf(eA) + deviationOf(eB) + LOOP_BOX_PAD_REL * scaleFor([...pa, ...pb]);
+    return pa.every((p, i) => i === 0 || pb.every((q, j) => j === 0 || segmentsDistance(pa[i - 1], p, pb[j - 1], q) > gap));
+}
+
 /** Whether `p` lies within `pad` of the segment from `a` to `b`. */
 function nearSegment(p: Vector3, a: Vector3, b: Vector3, pad: number): boolean {
     return distanceToSegment(p, a, b) <= pad;
