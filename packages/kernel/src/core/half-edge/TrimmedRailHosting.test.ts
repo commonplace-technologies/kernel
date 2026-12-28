@@ -526,22 +526,20 @@ describe('ADR-026 §G slice 3 — Offset and hosted features', () => {
         clean(f.mesh);
     }, T);
 
-    it('refused, typed and untouched: a wall carrying a decal on a decal, or an opening', () => {
+    it('a wall carrying a decal on a decal is offset, both riding; one with an opening is refused, typed and untouched', () => {
         const f = notched(monogonHost('cylinder', { radius: 5, height: 8 }));
         const outer = decalOn(f);
         decalOn(f, outer.disc, DECAL.rRel / 2);
-        let before = JSON.stringify(f.mesh.toJSON());
-        let plan = planOffset(f.mesh, f.wall, 0.3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
-        expect(() => f.mesh.extrudeFace(f.wall, 0.3)).toThrow(/cannot carry/);
-        expect(JSON.stringify(f.mesh.toJSON())).toBe(before);
+        expect(planOffset(f.mesh, f.wall, 0.3).kind).toBe('rail-offset');
+        f.mesh.extrudeFace(f.wall, 0.3);
+        expect(validateMesh(f.mesh, '+1', { expectClosed: true })).toEqual([]);
 
         const g = notched(monogonHost('cylinder', { radius: 5, height: 8 }));
         const d = decalOn(g);
         g.mesh.deleteEntities(new Set([d.disc.id]));
         expect(g.wall.innerLoops.length).toBe(1);
-        before = JSON.stringify(g.mesh.toJSON());
-        plan = planOffset(g.mesh, g.wall, 0.3);
+        const before = JSON.stringify(g.mesh.toJSON());
+        const plan = planOffset(g.mesh, g.wall, 0.3);
         expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
         expect(JSON.stringify(g.mesh.toJSON())).toBe(before);
     }, T);

@@ -16,31 +16,35 @@ import { collectVertexRing } from './VertexRingWalk';
  * sweep re-derives the wall without them and draws each again on the
  * offset surface at the same `(u, v)`: a decal at its center with its
  * radius on the surface kept, as the direct op does, a window through its
- * corners. `null` when the face hosts anything else (a raised decal, a
- * decal on a decal, a pane touching the outline).
+ * corners; a decal on a decal is drawn on its disc's copy. `null` when
+ * the face hosts anything else (a raised decal, a pane touching the
+ * outline).
  *
  * @internal
  */
 export function sweepableHosted(mesh: HalfEdgeMesh, face: Face): {
-    decals: Array<{ disc: Face; rim: HalfEdge; circle: DevelopedArc }>;
+    decals: Array<{ disc: Face; rim: HalfEdge; circle: DevelopedArc; on: Face }>;
     windows: Array<{ pane: Face; corners: Vertex[] }>;
 } | null {
-    const decals: Array<{ disc: Face; rim: HalfEdge; circle: DevelopedArc }> = [];
+    const decals: Array<{ disc: Face; rim: HalfEdge; circle: DevelopedArc; on: Face }> = [];
     const windows: Array<{ pane: Face; corners: Vertex[] }> = [];
     const sides = new Set<HalfEdge>();
     for (const f of mesh.faces.values()) {
         if (f.surface.kind !== 'host-patch' || f.surface.hostFaceId !== face.id) continue;
         const rim = f.outerLoop;
-        if (f.surface.offset !== 0 || f.innerLoops.length > 0 || !rim) return null;
+        if (f.surface.offset !== 0 || !rim) return null;
         if (rim.next === rim) {
             const c = rim.curve;
-            if (rim.twin?.face !== face || c.type !== 'surface-trim' || c.uvCurve.type !== 'developed-arc' || (c.offset ?? 0) !== 0) return null;
-            decals.push({ disc: f, rim, circle: c.uvCurve });
+            const on = rim.twin?.face;
+            if (!on || c.type !== 'surface-trim' || c.uvCurve.type !== 'developed-arc' || (c.offset ?? 0) !== 0) return null;
+            // On the wall, or on another decal on it (a decal on a decal).
+            if (on !== face && (on.surface.kind !== 'host-patch' || on.surface.hostFaceId !== face.id || on.outerLoop?.next !== on.outerLoop)) return null;
+            decals.push({ disc: f, rim, circle: c.uvCurve, on });
             sides.add(rim);
             continue;
         }
         const loop = mesh.getFaceEdges(f, 'outer');
-        if (loop.length < 3) return null;
+        if (loop.length < 3 || f.innerLoops.length > 0) return null;
         for (const h of loop) {
             const c = h.curve;
             if (h.twin?.face !== face) return null;
@@ -56,6 +60,10 @@ export function sweepableHosted(mesh: HalfEdgeMesh, face: Face): {
         if (h.curve.type !== 'surface-trim' || h.curve.hostFaceId !== face.id) continue;
         if (!sides.has(h) && !(h.twin && sides.has(h.twin))) return null;
     }
+    // Only decals in a disc's holes; the wall's own decals drawn first.
+    for (const d of decals) for (const h of d.disc.innerLoops) if (!decals.some((e) => e.rim === h.twin)) return null;
+    const depth = (d: { on: Face }): number => (d.on === face ? 0 : 1 + depth(decals.find((e) => e.disc === d.on)!));
+    decals.sort((a, b) => depth(a) - depth(b));
     return { decals, windows };
 }
 

@@ -72,17 +72,25 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         expect(Math.hypot(discEdge.vertex.position.x, discEdge.vertex.position.y)).toBeCloseTo(R + 0.5, 9);
     });
 
-    it('REFUSED: Offset of a wall carrying a decal ON a decal (boundary-unsupported), mesh untouched', () => {
+    it('a wall carrying a decal ON a decal offsets, both decals riding (each a circle of its radius about its center, on the moved wall)', () => {
         const { mesh, wall } = notchedWall();
         const outer = decal(mesh, wall);
         if (wall.surface.kind !== 'trimmed-rail') throw new Error('not a trimmed-rail wall');
         const uv = projectToRailPair(wall.surface.rails, on(0, 0.4 * H));
-        imprintDevelopedCircle(mesh, outer.disc, [uv.u, uv.v], 0.4);
-        const json = JSON.stringify(mesh.toJSON());
-        const plan = planOffset(mesh, wall, 0.3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
-        expect(() => mesh.extrudeFace(wall, 0.3)).toThrow();
-        expect(JSON.stringify(mesh.toJSON())).toBe(json);
+        const inner = imprintDevelopedCircle(mesh, outer.disc, [uv.u, uv.v], 0.4);
+        expect(planOffset(mesh, wall, 0.3).kind).toBe('rail-offset');
+        trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.3);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        for (const e of [outer.discEdge, inner.discEdge]) {
+            expect(Math.hypot(e.vertex.position.x, e.vertex.position.y)).toBeCloseTo(R + 0.3, 9);
+            expect(e.vertex.position.z).toBeCloseTo(0.4 * H, 9);
+        }
+        expect(inner.disc.surface).toEqual({ kind: 'host-patch', hostFaceId: wall.id, offset: 0 });
+        expect(outer.disc.innerLoops[0].twin!.face).toBe(inner.disc);
+        // And back.
+        trimmedRailImplOrNull()!.offset.offset(mesh, wall, -0.3);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        expect(Math.hypot(inner.discEdge.vertex.position.x, inner.discEdge.vertex.position.y)).toBeCloseTo(R, 9);
     });
 
     it('a decal across the wall\'s seam ruling moves the seam clear of it (the decal imprints; the seam is a real edge and goes elsewhere)', () => {

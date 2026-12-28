@@ -293,11 +293,12 @@ export function sweepTrimmedRailFace(mesh: HalfEdgeMesh, face: Face, distance: n
         }
         return best && best.dist <= 100 * tol ? { ...best, point: railPairPoint(railPairOfFace(best.face)!.rails, best.u, best.v) } : null;
     };
-    for (const { circle } of hosted.decals) {
+    const discs = new Map<Face, Face>();
+    for (const { disc, circle, on } of hosted.decals) {
         const at = landing(circle.center[0], circle.center[1]);
         if (!at) return lost(/* internal */ 'a decal\'s center left the wall');
         try {
-            imprintDevelopedCircle(swept.mesh, at.face, [at.u, at.v], circle.radius, { startAngle: circle.startAngle });
+            discs.set(disc, imprintDevelopedCircle(swept.mesh, discs.get(on) ?? at.face, [at.u, at.v], circle.radius, { startAngle: circle.startAngle }).disc);
         } catch (err) {
             return lost(/* internal */ `a decal could not be drawn again: ${String((err as { reason?: string }).reason ?? err)}`);
         }
