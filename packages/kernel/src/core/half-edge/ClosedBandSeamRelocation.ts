@@ -78,6 +78,7 @@ import {
 import { developedArcImplOrNull } from './DevelopedArcCore';
 import { projectPointToRuledUV } from './PointLocation';
 import { resolvePillarSeam, wrapU } from '../math/ClosedBandSeam';
+import { clearRailBandSeam } from './RailBandSeam';
 import { scaleFor } from '../math/ScaleRelativeTolerance';
 import { pointToEllipseAngle } from '../math/EllipseMath';
 import { TOLERANCES } from '../math/KernelTolerances';
@@ -303,6 +304,11 @@ export function seamRelocationRefusal(mesh: HalfEdgeMesh, wall: Face, to: number
  * @internal
  */
 export function relocateSeamIfStraddled(mesh: HalfEdgeMesh, wall: Face): SeamRelocationOutcome {
+    // A `trimmed-rail` band's seam is a real edge, moved by `RailBandSeam`.
+    if (wall.surface.kind === 'trimmed-rail') {
+        const moved = clearRailBandSeam(mesh, wall);
+        return moved ? { status: 'relocated', deltaU: moved.to, trims: moved.trims, restore: moved.undo } : { status: 'not-applicable' };
+    }
     if (!isMonogonWallCandidate(wall)) return { status: 'not-applicable' };
     return relocateClosedBandSeam(mesh, wall);
 }

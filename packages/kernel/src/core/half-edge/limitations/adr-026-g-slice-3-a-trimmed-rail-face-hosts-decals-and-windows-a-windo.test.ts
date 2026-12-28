@@ -13,6 +13,7 @@ import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
 import { kernelLine } from '../KernelLine.testutil';
 import { withLinesOnSurface } from '../LinesOnSurface';
+import { drawLineSegment } from '../../controller/LineDraw';
 
 // The limitations list: the same entry, "It hosts decals and windows (slice 3)".
 describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals and windows; a window begun on the cut edge went to the wrong face — CLOSED 2026-10-04', () => {
@@ -104,6 +105,34 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.5);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
         expect(Math.hypot(discEdge.vertex.position.x, discEdge.vertex.position.y)).toBeCloseTo(R + 0.5, 9);
+    });
+
+    it('a window drawn across the wall\'s seam ruling with the Line tool moves the seam clear of it (one pane, the wall valid, and it still offsets)', () => {
+        const { mesh, wall } = notchedWall();
+        const seamAt = () => mesh.getFaceHalfEdges(wall, 'outer').find((h) => h.twin!.face === wall)!;
+        const theta = Math.atan2(seamAt().vertex.position.y, seamAt().vertex.position.x);
+        const corners = [on(theta - 0.3, 2), on(theta + 0.3, 2), on(theta + 0.3, 4), on(theta - 0.3, 4)];
+        let at = drawLineSegment(mesh, { position: corners[0] }, { position: corners[1] }, { surfaceHostId: wall.id })!;
+        const first = mesh.findVertexAt(corners[0], 1e-9)!;
+        for (const p of [corners[2], corners[3]]) {
+            at = drawLineSegment(mesh, { position: at.vertex.position, vertexId: at.vertex.id }, { position: p }, { surfaceHostId: wall.id })!;
+        }
+        drawLineSegment(mesh, { position: at.vertex.position, vertexId: at.vertex.id }, { position: corners[0], vertexId: first.id }, { surfaceHostId: wall.id });
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+        const panes = [...mesh.faces.values()].filter((f) => f.surface.kind === 'host-patch');
+        expect(panes).toHaveLength(1);
+        expect(wall.innerLoops).toHaveLength(1);
+        // The seam on another ruling, clear of the window, still on the wall.
+        const seam = seamAt();
+        const moved = Math.atan2(seam.vertex.position.y, seam.vertex.position.x);
+        expect(Math.abs(Math.atan2(Math.sin(moved - theta), Math.cos(moved - theta)))).toBeGreaterThan(0.3);
+        expect(Math.hypot(seam.vertex.position.x, seam.vertex.position.y)).toBeCloseTo(R, 9);
+        // The corners where they were drawn.
+        for (const c of corners) expect(mesh.findVertexAt(c, 1e-9)).toBeDefined();
+        // The wall with the window still offsets, the window riding.
+        expect(planOffset(mesh, wall, 0.5).kind).toBe('rail-offset');
+        trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.5);
+        expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
     });
 
     // A window whose first and last corners sit ON the wall's own cut edge

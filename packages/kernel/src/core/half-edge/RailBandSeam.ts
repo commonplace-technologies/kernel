@@ -293,3 +293,37 @@ export function acrossRailBandSeam<T>(mesh: HalfEdgeMesh, face: Face, u: number,
     }
     return null;
 }
+
+/** The `u` midway along a `uv-line` trim on `face` that runs across the seam (past a whole turn), else `null`. */
+function trimAcrossSeam(mesh: HalfEdgeMesh, face: Face): number | null {
+    for (const h of mesh.halfEdges.values()) {
+        const c = h.curve;
+        if (!isSurfaceTrim(c) || c.hostFaceId !== face.id || c.uvCurve.type !== 'uv-line') continue;
+        const [a, b] = [c.uvCurve.start[0], c.uvCurve.end[0]];
+        const lo = Math.min(a, b), hi = Math.max(a, b), n = Math.floor(hi);
+        if (n > lo && n < hi) return wrapU((a + b) / 2);
+    }
+    return null;
+}
+
+/**
+ * When a line drawn on `face` runs across its seam (a window drawn over
+ * it, stored with its `u` running on past a whole turn), move the seam to
+ * a ruling clear of everything on the face, from the one opposite the
+ * line outward, as a decal across it does: the ruling it moved to (in the
+ * old `u`), the trims rewritten, and the undo. `null`, the mesh unchanged,
+ * when nothing crosses the seam or no ruling tried is clear.
+ * @internal
+ */
+export function clearRailBandSeam(mesh: HalfEdgeMesh, face: Face): { to: number; trims: number; undo: () => void } | null {
+    const u = trimAcrossSeam(mesh, face);
+    if (u === null) return null;
+    const moved = acrossRailBandSeam(mesh, face, u, (now) => {
+        if (trimAcrossSeam(mesh, face) !== null) throw new Error('still across the seam');
+        return now;
+    });
+    if (!moved) return null;
+    const trims = new Set<SurfaceTrim>();
+    for (const h of mesh.halfEdges.values()) if (isSurfaceTrim(h.curve) && h.curve.hostFaceId === face.id) trims.add(h.curve);
+    return { to: wrapU(u - moved.value), trims: trims.size, undo: moved.undo };
+}
