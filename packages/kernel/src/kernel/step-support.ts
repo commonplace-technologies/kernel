@@ -87,6 +87,7 @@ export { triangulateRings } from '../core/io/generated-import/ringTriangulation'
 export { closeSeams } from '../core/io/generated-import/soupSeams';
 export { placementsOf, readStepBodies } from '../core/io/generated-import/stepBodies';
 export type { StepBodiesResult, StepBody, StepBodyPlacement, StepReadControl, StepSheet, StepValidationCheck } from '../core/io/generated-import/stepBodies';
+export { wedgePairs } from '../core/io/generated-import/wedgePairs';
 export { Part21Data, stepBool, stepList, stepReal, stepString } from '../core/io/Part21';
 export { SI_PREFIX, listOf, num, partArgs, readStepFile, refId, str } from '../core/io/StepFile';
 export type { StepEntity, StepFile, StepValue } from '../core/io/StepFile';

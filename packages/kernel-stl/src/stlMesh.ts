@@ -18,6 +18,7 @@ import { cross, len, scale, sub, type V3 } from './stlMath';
 import { hypot3 } from '@commonplace-technologies/kernel/step-support';
 import { FLOAT32_UNIT_ROUNDOFF } from '@commonplace-technologies/kernel/step-support';
 import { STL_PRINTED_DIGITS, stlDigitsRoundoff, stlPrintedRoundoff, stlWeld } from '@commonplace-technologies/kernel/step-support';
+import { wedgePairs } from '@commonplace-technologies/kernel/step-support';
 
 /** @internal */
 export interface StlMesh {
@@ -189,7 +190,19 @@ function meshOf(P: Float64Array, T: Uint32Array, degenerate: number, roundoff: n
     const twin = new Int32Array(3 * nT).fill(-1);
     let nonManifoldEdges = 0, misorientedEdges = 0;
     for (const list of uses.values()) {
-        if (list.length > 2) { nonManifoldEdges++; continue; }
+        if (list.length > 2) {
+            nonManifoldEdges++;
+            // Solids touching along the edge: each triangle twinned with the other side of the wedge of inside it
+            // bounds, so each solid closes and stays apart from the other (`wedgePairs`). Unpaired, the edge is cut.
+            const ts = list.map((h) => Math.floor(h / 3)), h0 = list[0];
+            const a = T[h0], b = T[3 * Math.floor(h0 / 3) + ((h0 % 3) + 1) % 3];
+            const pairs = wedgePairs(P, T, ts, Math.min(a, b), Math.max(a, b));
+            if (pairs) for (const g of list) {
+                const h = list.find((x) => Math.floor(x / 3) === pairs.get(Math.floor(g / 3)));
+                if (h !== undefined && T[g] !== T[h]) twin[g] = h;
+            }
+            continue;
+        }
         if (list.length < 2) continue;
         const [g, h] = list;
         if (T[g] === T[h]) { misorientedEdges++; continue; }
