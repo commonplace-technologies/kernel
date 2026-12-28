@@ -5,7 +5,7 @@
  * over the solid's foot are joined onto it at once, which puts the disc in
  * the solid's shell, and the pieces over the fins must then go too: two
  * coincident faces in one shell are refused (validator rule 36). Fuzz tool
- * soak seed 33 (Modeler nightly): the model before the circle is the
+ * soak seed 33 (a host application's nightly): the model before the circle is the
  * fixture, from the tools' gestures.
  */
 import fs from 'node:fs';
