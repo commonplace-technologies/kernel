@@ -108,7 +108,7 @@ an AI agent use them:
 
 ## Status
 
-Released as 0.1, and experimental: names and signatures can change
+Released as 0.2, and experimental: names and signatures can change
 between releases. On npm as
 [`@commonplace-technologies/kernel`](https://www.npmjs.com/package/@commonplace-technologies/kernel),
 with interop add-ons for STEP
