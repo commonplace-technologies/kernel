@@ -351,6 +351,8 @@ interface HostedFeatures {
     patches: Set<Face>;
     /** Every trim curve hosted on the face, and the half-edges holding it. */
     trims: Map<SurfaceTrim, HalfEdge[]>;
+    /** The face's half-edges around an opening drawn on it (a window whose pane was erased). */
+    openings: Set<HalfEdge>;
 }
 
 /**
@@ -368,6 +370,11 @@ interface HostedFeatures {
 function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
     const patches = new Set<Face>();
     const trims = new Map<SurfaceTrim, HalfEdge[]>();
+    const openings = new Set<HalfEdge>();
+    for (let i = 0; i < face.innerLoops.length; i++) {
+        const loop = mesh.getFaceHalfEdges(face, i);
+        if (loop.every((h) => !h.twin?.face && (h.curve.type === 'line' || (isSurfaceTrim(h.curve) && h.curve.hostFaceId === face.id && (h.curve.uvCurve.type === 'uv-line' || h.curve.uvCurve.type === 'developed-arc'))))) loop.forEach((h) => openings.add(h));
+    }
     for (const f of mesh.faces.values()) {
         if (f.surface.kind !== 'host-patch' || f.surface.hostFaceId !== face.id) continue;
         if (f.surface.offset !== 0) return null;
@@ -387,13 +394,14 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
         if ((c.offset ?? 0) !== 0 || c.uvCurve.type === 'uv-arc' || c.uvCurve.type === 'geodesic-circle') return null;
         // On the face's own boundary, with a patch across it: nothing nested.
         const pair = [h.face, h.twin?.face];
+        if (openings.has(h) || (h.twin && openings.has(h.twin))) { trims.set(c, [...(trims.get(c) ?? []), h]); continue; }
         if (!pair.some((f) => !!f && patches.has(f)) || !pair.every((f) => f === face || (!!f && patches.has(f)))) return null;
         trims.set(c, [...(trims.get(c) ?? []), h]);
     }
     for (const loop of loopsOf(mesh, face)) {
         for (const h of loop) {
             const across = h.twin?.face;
-            if (across && patches.has(across)) {
+            if ((across && patches.has(across)) || openings.has(h)) {
                 if (h.curve.type !== 'line' && !isSurfaceTrim(h.curve)) return null;
             } else if (h.curve.type !== 'arc' && h.curve.type !== 'line' && h.curve.type !== 'ellipse'
                 && !trackNeighbor(h, face) && !tubeCutter(h, face) && !(!across && face.surface.kind === 'trimmed-rail'
@@ -411,7 +419,7 @@ function hostedFeatures(mesh: HalfEdgeMesh, face: Face): HostedFeatures | null {
         const around = outline[0]?.twin?.face;
         if (!around || (around !== face && !patches.has(around)) || outline.some((h) => h.twin?.face !== around)) return null;
     }
-    return { patches, trims };
+    return { patches, trims, openings };
 }
 
 /**
@@ -1136,7 +1144,7 @@ function offsetCap(
     };
     const kindOf = (h: HalfEdge): EdgeKind =>
         h.twin?.face === face ? 'seam'
-            : h.twin?.face && hosted.patches.has(h.twin.face) ? 'carried'
+            : (h.twin?.face && hosted.patches.has(h.twin.face)) || hosted.openings.has(h) ? 'carried'
                 : trackNeighbor(h, face) ? 'track'
                     : tubeCutter(h, face) ? 'tube'
                         : flat(h.twin?.face) ? 'slide' : 'wall';

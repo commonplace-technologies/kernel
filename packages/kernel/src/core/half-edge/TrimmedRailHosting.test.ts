@@ -526,7 +526,7 @@ describe('ADR-026 §G slice 3 — Offset and hosted features', () => {
         clean(f.mesh);
     }, T);
 
-    it('a wall carrying a decal on a decal is offset, both riding; one with an opening is refused, typed and untouched', () => {
+    it('a wall carrying a decal on a decal is offset, both riding; one with an opening (its disc erased) too, the opening riding', () => {
         const f = notched(monogonHost('cylinder', { radius: 5, height: 8 }));
         const outer = decalOn(f);
         decalOn(f, outer.disc, DECAL.rRel / 2);
@@ -538,9 +538,9 @@ describe('ADR-026 §G slice 3 — Offset and hosted features', () => {
         const d = decalOn(g);
         g.mesh.deleteEntities(new Set([d.disc.id]));
         expect(g.wall.innerLoops.length).toBe(1);
-        const before = JSON.stringify(g.mesh.toJSON());
-        const plan = planOffset(g.mesh, g.wall, 0.3);
-        expect(plan.kind === 'reject' && plan.code).toBe('boundary-unsupported');
-        expect(JSON.stringify(g.mesh.toJSON())).toBe(before);
+        expect(planOffset(g.mesh, g.wall, 0.3).kind).toBe('rail-offset');
+        g.mesh.extrudeFace(g.wall, 0.3);
+        expect(validateMesh(g.mesh, '+1')).toEqual([]);
+        expect(g.wall.innerLoops.length).toBe(1);
     }, T);
 });

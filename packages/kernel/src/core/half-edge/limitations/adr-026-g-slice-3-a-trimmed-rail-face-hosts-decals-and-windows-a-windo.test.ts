@@ -11,6 +11,7 @@ import { projectToRailPair } from '../../math/RailPairSurface';
 import { monogonHost, localBox, refit } from '../../bsp/TrimmedRailRefit.testutil';
 import { imprintDevelopedCircle } from '../DevelopedCircleImprint';
 import { planOffset } from '../OffsetPlan';
+import { drawWindow } from '../HostedWallCopy';
 import { kernelLine } from '../KernelLine.testutil';
 import { withLinesOnSurface } from '../LinesOnSurface';
 import { drawLineSegment } from '../../controller/LineDraw';
@@ -141,6 +142,19 @@ describe('regression: ADR-026 §G slice 3 — a trimmed-rail face hosts decals a
         expect(planOffset(mesh, wall, 0.5).kind).toBe('rail-offset');
         trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.5);
         expect(validateMesh(mesh, '+1', { expectClosed: true })).toEqual([]);
+    });
+
+    it('a wall with an opening (a window whose pane was erased) offsets, the opening riding: its corners on the moved wall, at their heights', () => {
+        const { mesh, wall } = notchedWall();
+        const drawn = drawWindow(mesh, wall, [on(-0.3, 2), on(0.3, 2), on(0.3, 4), on(-0.3, 4)]);
+        if (typeof drawn === 'string') throw new Error(drawn);
+        mesh.deleteEntities(new Set([drawn.pane.id]));
+        expect(wall.innerLoops).toHaveLength(1);
+        expect(planOffset(mesh, wall, 0.5).kind).toBe('rail-offset');
+        trimmedRailImplOrNull()!.offset.offset(mesh, wall, 0.5);
+        expect(validateMesh(mesh, '+1')).toEqual([]);
+        for (const v of drawn.vertices) expect(Math.hypot(v.position.x, v.position.y)).toBeCloseTo(R + 0.5, 9);
+        expect(drawn.vertices.map((v) => v.position.z).sort((a, b) => a - b).map((z) => +z.toFixed(9))).toEqual([2, 2, 4, 4]);
     });
 
     // A window whose first and last corners sit ON the wall's own cut edge
