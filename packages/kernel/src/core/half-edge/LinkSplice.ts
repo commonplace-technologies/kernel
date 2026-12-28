@@ -54,7 +54,7 @@ export function threadLoops(loops: readonly (readonly HalfEdge[])[], face: Face)
  */
 export function setLoopRoot(face: Face, index: number, head: HalfEdge): void {
     if (index === 0) face.outerLoop = head;
-    else face.innerLoops[index - 1] = head;
+    else face.innerLoops.splice(index - 1, 1, head); // not by index: the journal would not see it
 }
 
 /**
