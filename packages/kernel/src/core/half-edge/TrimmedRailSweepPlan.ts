@@ -51,6 +51,7 @@ import { collectVertexRing } from './VertexRing';
 export { sweepableHosted, decalsLetSweep } from './SweptDecals';
 import { railPairOfFace } from './RailPairOfFace';
 import { railPairAsCircles } from './RailPairCircles';
+import { beyondTrim } from './TrimmedRailSweepStays';
 import { Vector3 } from '../math/linear';
 import type { Face, HalfEdge, HalfEdgeMesh } from './HalfEdgeMesh';
 import { isEffectivelyPlanar } from './RuledSurface';
@@ -362,7 +363,7 @@ export function wallRunsOnPastOutline(mesh: HalfEdgeMesh, face: Face): boolean {
     // Across a ruling: an island the surface surrounds slides instead.
     return edgesOf(mesh, face).some((h) => {
         const g = h.twin?.face;
-        return h.curve.type === 'line' && !!g && g !== face && !flatPlane(mesh, g) && onSurface(mesh, g, pair);
+        return (h.curve.type === 'line' || (h.curve.type === 'surface-trim' && g?.surface.kind === 'trimmed-rail')) && !!g && g !== face && !flatPlane(mesh, g) && onSurface(mesh, g, pair);
     });
 }
 
@@ -652,7 +653,7 @@ export function planTrimmedRailSweep(
     /** Every flat face across the wall's boundary (a floor candidate). */
     const across = new Set<Face>();
     /** What stays where the wall's own surface runs on into another face. */
-    const stays: SweepRegion[] = [];
+    const stays: SweepRegion[] = [], jambs: SweepRegion[] = [];
     for (const h of edgesOf(mesh, face)) {
         const z = new Vector3().subVectors(h.vertex.position, frame.origin).dot(axis);
         zMin = Math.min(zMin, z);
@@ -669,8 +670,11 @@ export function planTrimmedRailSweep(
             // The wall's own surface, carried on by another face (a cylinder
             // drawn as two arcs): that face stays, and the push steps away
             // from it, as from a flat neighbor in the face's own plane.
-            if (h.curve.type === 'line' && onSurface(mesh, g, rails)) {
-                stays.push(...wedgesBeyond(mesh, face, h, frame));
+            // (Across a drawn trim, a pane on it: what lies past the trim's plane.)
+            if ((h.curve.type === 'line' || h.curve.type === 'surface-trim') && onSurface(mesh, g, rails)) {
+                const r = h.curve.type === 'line' ? wedgesBeyond(mesh, face, h, frame) : [beyondTrim(mesh, face, h, TOLERANCES.refitNeighborPlaneRel * scale)];
+                if (r.some((x) => !x)) return { ok: false, reason: 'curved-neighbor' };
+                stays.push(...r as SweepRegion[]);
                 continue;
             }
             // ADR-106 Phase 5 — a curved neighbor across the curve the two
@@ -690,8 +694,11 @@ export function planTrimmedRailSweep(
             stays.push(...wedgesBeyond(mesh, face, h, frame));
         }
         if (turn(h, n) === wanted && !seeds.has(g)) seeds.set(g, { at: mid, normal: n });
+        // Pushed in, a piece of the surface (a pane drawn on it) leaves what lies past a convex side alone.
+        if (distance < 0 && h.curve.type === 'line' && turn(h, n) === -wanted) jambs.push(...wedgesBeyond(mesh, face, h, frame).map((w) => ({ planes: [...w.planes, { normal: flat(g)!.normal.clone(), point: flat(g)!.point.clone() }] })));
         across.add(g);
     }
+    if (stays.length > 0) stays.push(...jambs);
 
     // ── Protected regions ────────────────────────────────────────────
     const band = TOLERANCES.refitNeighborPlaneRel * scale;
