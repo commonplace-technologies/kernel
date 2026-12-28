@@ -4,17 +4,15 @@
    script, a footer bar and the result panel. The work sits on the gray
    field with its controls floating over it as flat islands, and carries
    the only color on the page: the axes, the canvas selection, and the
-   script's code colors by role. Dark follows the system (theme-auto on
-   <html>). view.ts and editor.ts read these names, so each resolves to a
-   token's value. */
+   script's code colors by role. Type is the house's scale (12/16 for
+   chrome, 14/20 for the body) and dark follows the system (theme-auto on
+   <html>). editor.ts reads these names, so each resolves to a token's
+   value. The view itself (grid, axes, scale bar, the view's name) is 3D
+   View's own. */
 @import "../../../vendor/design-system/tokens/commonplace.css";
-@import "../../../vendor/design-system/web/house.css";
+@import "../../../vendor/design-system/web/src/house.css";
 
 :root {
-    /* A face's back is a step down from the paper, so a sheet's orientation shows. */
-    --pg-face-back: var(--border-color);
-    /* What the view reports as picked or under the cursor, on the work only. */
-    --pg-pick: var(--canvas-selection);
     /* Code colors by role, the same palette as the API reference's
        (docs/reference-theme/house.css): house tokens only. */
     --syn-keyword: color-mix(in srgb, var(--axis-z) 72%, var(--text-color));
@@ -29,7 +27,7 @@ html, body { height: 100%; margin: 0; }
 [hidden] { display: none !important; }
 body {
     font-family: var(--font-sans); color: var(--text-color); background: var(--bg-color);
-    display: flex; flex-direction: column; font-size: 0.82rem; line-height: 1.45; font-weight: 400;
+    display: flex; flex-direction: column; font-size: 14px; line-height: 20px; font-weight: 400;
 }
 
 /* ---- The top nav ---------------------------------------------------------- */
@@ -54,41 +52,25 @@ textarea {
     flex: 1; min-height: 200px; resize: none; border: 0; outline: 0;
     padding: var(--space-md) var(--space-lg);
     background: var(--bg-color); color: var(--text-color);
-    font: inherit; font-family: var(--font-mono); line-height: 1.55; tab-size: 4; white-space: pre-wrap;
+    font: inherit; font-family: var(--font-mono); line-height: 20px; tab-size: 4; white-space: pre-wrap;
 }
 textarea:focus-visible { box-shadow: none; }
 .editor { flex: 1; min-height: 200px; min-width: 0; }
+/* The notice that offers to move a 0.1 script to 0.2: a rule under the title, no box. */
+.from-01 { border-width: 0 0 var(--rule-hair); }
+.from-01 .house-notice-actions { align-items: center; flex-wrap: wrap; }
+#output .converted { color: var(--text-light); }
+#output .by-hand { font-weight: 700; }
 
 /* ---- The work: the field, and the islands floating over it ---------------- */
 .stage { position: relative; flex: 1; min-height: 260px; overflow: hidden; background: var(--bg-canvas); }
 .view, .flat { position: absolute; inset: 0; }
-.view { outline: none; }
-.view:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
 .view canvas { display: block; width: 100%; height: 100%; }
+/* Inside the edge: the stage clips an outer ring. */
+.view canvas:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .float { position: absolute; top: var(--frame-float); display: flex; align-items: stretch; }
 .float-start { left: var(--frame-float); }
-.float-end { right: var(--frame-float); }
 .float > .house-segmented { border: 0; }
-.view-tools { gap: var(--space-xxs); padding: 0 var(--space-xxs); }
-.view-tools .house-status-toggle { color: var(--text-color); }
-
-/* The world axes' letters and the origin, laid over the canvas where the view puts them. */
-.axis-letter, .axis-origin { position: absolute; left: 0; top: 0; pointer-events: none; }
-.axis-letter {
-    font-size: 13px; font-weight: 700; line-height: 1; padding: 1px 2px;
-    background: var(--bg-canvas);
-}
-.axis-letter[data-axis="x"] { color: var(--axis-x); }
-.axis-letter[data-axis="y"] { color: var(--axis-y); }
-.axis-letter[data-axis="z"] { color: var(--axis-z); }
-.axis-origin { width: 7px; height: 7px; border-radius: 50%; background: var(--black); }
-
-/* The scale bar: ink and paper checkers, lettered in the house face. */
-.scale-bar { position: absolute; left: var(--space-lg); bottom: var(--space-md); overflow: visible; pointer-events: none; }
-.scale-bar .ink { fill: var(--black); }
-.scale-bar .paper { fill: var(--white); }
-.scale-bar .frame { fill: none; stroke: var(--black); stroke-width: 1; }
-.scale-bar text { fill: var(--text-color); font-family: var(--font-sans); font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* Flat patterns: each is paper on the field, an equal share of the pane; past three they scroll. */
 .flat {
@@ -99,7 +81,7 @@ textarea:focus-visible { box-shadow: none; }
 .flat figure { margin: 0; flex: 1 1 0; min-height: max(180px, 30%); display: flex; flex-direction: column; }
 /* A pattern is paper: drawn on white in either scheme. */
 .flat img { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #fff; }
-.flat figcaption { color: var(--text-color); font-size: 0.75rem; text-align: center; margin-top: var(--space-sm); }
+.flat figcaption { color: var(--text-color); font-size: 12px; line-height: 16px; text-align: center; margin-top: var(--space-sm); }
 
 /* ---- The footer bar and the result panel ---------------------------------- */
 .status { display: flex; align-items: center; padding: 0 var(--space-sm); color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -108,15 +90,16 @@ textarea:focus-visible { box-shadow: none; }
 .panel { border-top: var(--rule-hair) solid var(--border-color); height: 36%; min-height: 160px; display: flex; flex-direction: column; }
 .tabs { display: flex; gap: var(--space-lg); padding: 0 var(--space-lg); border-bottom: var(--rule-hair) solid var(--border-color); }
 .tabs button {
-    font: inherit; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking-chrome);
+    font: inherit; font-size: 12px; line-height: 16px; font-weight: 700; text-transform: uppercase; letter-spacing: var(--tracking-chrome);
     color: var(--text-light); background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--space-sm) 0; cursor: pointer;
 }
+.tabs button:hover { color: var(--text-color); }
 .tabs button[aria-selected="true"] { color: var(--text-color); border-bottom-color: var(--text-color); }
 .tabs button:focus-visible, .inspect-link:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg-color), 0 0 0 4px var(--ring); }
 #output, #inspect { flex: 1; min-height: 0; margin: 0; padding: var(--space-md) var(--space-lg); overflow: auto; }
 #output { white-space: pre-wrap; font: inherit; font-variant-numeric: tabular-nums; }
 #output a { color: inherit; text-underline-offset: 2px; }
-#output a:hover { opacity: 0.5; }
+#output a:hover { text-decoration-thickness: 2px; }
 #output .mesh { color: var(--text-light); }
 /* An error is said in words and weight; the danger color only beside them. */
 #output .error { font-weight: 700; color: var(--danger); }
@@ -126,17 +109,17 @@ textarea, #output, .inspect-call code, .inspect-props dd, .inspect-raw pre { fon
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .inspect-empty { color: var(--text-light); margin: 0; }
-.inspect-title { font-size: 0.82rem; margin: 0 0 var(--space-sm); }
+.inspect-title { font-size: 14px; line-height: 20px; margin: 0 0 var(--space-sm); }
 .inspect-block { border-top: var(--rule-hair) solid var(--border-color); padding: var(--space-sm) 0; }
 .inspect-call { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); color: var(--text-light); }
 .inspect-call code { overflow-wrap: anywhere; }
-.inspect-props { display: grid; grid-template-columns: minmax(8ch, max-content) 1fr; gap: 2px var(--space-md); margin: var(--space-sm) 0 0; }
+.inspect-props { display: grid; grid-template-columns: minmax(8ch, max-content) 1fr; gap: var(--offset-hair) var(--space-md); margin: var(--space-sm) 0 0; }
 .inspect-props dt { color: var(--text-light); }
 .inspect-props dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .inspect-items { margin: 0; padding-left: 2ch; }
 .inspect-null { color: var(--text-light); }
 .inspect-link { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.inspect-link:hover { opacity: 0.5; }
+.inspect-link:hover { text-decoration-thickness: 2px; }
 .inspect-raw summary { color: var(--text-light); cursor: pointer; margin-top: var(--space-sm); }
 .inspect-raw pre { margin: var(--space-sm) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-light); }
 

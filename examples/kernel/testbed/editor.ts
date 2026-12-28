@@ -64,6 +64,12 @@ export interface ScriptEditor {
     set value(text: string);
     /** Mark the line a run threw from, or clear the mark. */
     markError(line: number | undefined, message?: string): void;
+    /** Replace the text as one edit the person can undo (Ctrl+Z or Cmd+Z). */
+    replace(text: string): void;
+    /** Mark the lines a conversion from 0.1 left for the person, each with what to write in 0.2. */
+    markNotes(notes: readonly { line: number; message: string }[]): void;
+    /** Called after the text changes, by typing, pasting or `value`. */
+    onChange(listener: () => void): void;
     focus(): void;
 }
 
@@ -75,8 +81,15 @@ export function textareaEditor(textarea: HTMLTextAreaElement, run: () => void): 
     });
     return {
         get value() { return textarea.value; },
-        set value(text: string) { textarea.value = text; },
+        set value(text: string) { textarea.value = text; textarea.dispatchEvent(new Event('input')); },
         markError() {},
+        replace(text) {
+            textarea.select();
+            // insertText keeps the browser's undo; where it is refused, the text is set.
+            if (!document.execCommand('insertText', false, text)) { textarea.value = text; textarea.dispatchEvent(new Event('input')); }
+        },
+        markNotes() {},
+        onChange: (listener) => textarea.addEventListener('input', listener),
         focus: () => textarea.focus(),
     };
 }
@@ -172,7 +185,7 @@ export async function monacoEditor(textarea: HTMLTextAreaElement, run: () => voi
             hideCursorInOverviewRuler: true,
             guides: { indentation: true },
             bracketPairColorization: { enabled: false },
-            fontSize: 13,
+            fontSize: 14,
             lineHeight: 20,
             tabSize: 4,
             scrollBeyondLastLine: false,
@@ -189,7 +202,20 @@ export async function monacoEditor(textarea: HTMLTextAreaElement, run: () => voi
             set value(text: string) {
                 model.setValue(text);
                 monaco.editor.setModelMarkers(model, 'run', []);
+                monaco.editor.setModelMarkers(model, 'from-0.1', []);
             },
+            replace(text) {
+                editor.pushUndoStop();
+                editor.executeEdits('from-0.1', [{ range: model.getFullModelRange(), text }]);
+                editor.pushUndoStop();
+            },
+            markNotes(notes) {
+                monaco.editor.setModelMarkers(model, 'from-0.1', notes.map(({ line, message }) => ({
+                    severity: monaco.MarkerSeverity.Warning, message: `In 0.2: ${message}`, source: 'kernel 0.1 to 0.2',
+                    startLineNumber: line, endLineNumber: line, startColumn: model.getLineFirstNonWhitespaceColumn(line) || 1, endColumn: model.getLineMaxColumn(line),
+                })));
+            },
+            onChange: (listener) => { model.onDidChangeContent(() => listener()); },
             markError(line, message) {
                 monaco.editor.setModelMarkers(model, 'run', line === undefined ? [] : [{
                     severity: monaco.MarkerSeverity.Error, message: message ?? 'The script threw here.',

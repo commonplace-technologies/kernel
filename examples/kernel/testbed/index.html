@@ -26,12 +26,24 @@
 <main>
   <section class="pane script-pane">
     <div class="pane-title"><span class="house-panel-title">Script</span></div>
+    <div id="from-01" class="house-notice from-01" role="status" hidden>
+      <span class="house-notice-glyph" aria-hidden="true">i</span>
+      <div class="house-notice-body">
+        <div class="house-notice-title" id="from-01-title">Written for kernel 0.1</div>
+        <div id="from-01-text"></div>
+        <div class="house-notice-actions">
+          <button type="button" id="convert" class="house-button house-button--prominent house-button--compact">Convert to 0.2</button>
+          <button type="button" id="convert-later" class="house-button house-button--compact">Not now</button>
+          <a class="arrow-link" href="https://github.com/commonplace-technologies/kernel/blob/main/docs/kernel/MIGRATING_0.2.md" target="_blank" rel="noopener">Moving from 0.1 to 0.2</a>
+        </div>
+      </div>
+    </div>
     <textarea id="source" spellcheck="false" aria-label="Script"></textarea>
   </section>
   <section class="pane">
     <div class="stage">
-      <div id="view" class="view" tabindex="0" role="img" aria-label="Model" aria-describedby="view-help">
-        <span class="visually-hidden" id="view-help">Click a face, edge or corner to inspect it. Drag with the left or middle button to orbit, Shift and middle or the right button to pan, and use the wheel to zoom about the cursor; a middle double-click or Shift+Z fits the model. With the model focused: arrow keys orbit, Shift and arrows pan, plus and minus zoom.</span>
+      <div id="view" class="view">
+        <span class="visually-hidden" id="view-help">Click a face, edge or corner to inspect it. Drag with the left or middle button to orbit, Shift and middle or the right button to pan, and use the wheel to zoom about the cursor; a middle double-click or Shift+Z fits the model. With the model focused: arrow keys orbit, Shift and arrows pan, plus and minus zoom, F fits, and 1, 2 and 3 turn to the top, front and iso views. The view's name in the corner opens a menu of views.</span>
       </div>
       <div id="flat" class="flat" role="region" aria-label="Flat patterns" tabindex="0" hidden></div>
       <div class="float float-start house-editor-float" id="stage-switch" hidden>
@@ -39,12 +51,6 @@
           <button type="button" class="house-segmented-item" id="show-model" aria-checked="true" role="radio" title="The model in 3D (M)">Model</button>
           <button type="button" class="house-segmented-item" id="show-flat" aria-checked="false" role="radio" title="What the script drew flat with showFlat() (L)">Flat</button>
         </div>
-      </div>
-      <div class="float float-end house-editor-float view-tools" role="toolbar" aria-label="View">
-        <button type="button" class="house-status-toggle" data-view="fit" title="Fit (F, Shift+Z or a middle double-click)">Fit</button>
-        <button type="button" class="house-status-toggle" data-view="top" title="Top (1)">Top</button>
-        <button type="button" class="house-status-toggle" data-view="front" title="Front (2)">Front</button>
-        <button type="button" class="house-status-toggle" data-view="iso" title="Iso (3)">Iso</button>
       </div>
     </div>
     <footer class="house-status-bar">

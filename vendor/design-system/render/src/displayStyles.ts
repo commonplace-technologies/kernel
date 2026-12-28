@@ -39,7 +39,7 @@ export interface DisplayStyleTokens {
     readonly ink: '--black';
     readonly construction: '--construction';
     readonly selection: '--canvas-selection';
-    readonly gridMajor: '--gray-50';
+    readonly gridMajor: '--grid-major';
     readonly gridMinor: '--grid-minor';
     readonly axes: readonly [
         '--axis-x',
@@ -47,13 +47,13 @@ export interface DisplayStyleTokens {
         '--axis-z'
     ];
     readonly categorical: readonly [
-        '--cat-1',
         '--cat-2',
         '--cat-3',
         '--cat-4',
         '--cat-5',
         '--cat-6',
         '--cat-7',
+        '--cat-1',
         '--cat-8'
     ];
 }
@@ -63,17 +63,17 @@ export const DISPLAY_STYLE_TOKENS: DisplayStyleTokens = Object.freeze({
     ink: '--black',
     construction: '--construction',
     selection: '--canvas-selection',
-    gridMajor: '--gray-50',
+    gridMajor: '--grid-major',
     gridMinor: '--grid-minor',
     axes: Object.freeze(['--axis-x', '--axis-y', '--axis-z'] as const),
     categorical: Object.freeze([
-        '--cat-1',
         '--cat-2',
         '--cat-3',
         '--cat-4',
         '--cat-5',
         '--cat-6',
         '--cat-7',
+        '--cat-1',
         '--cat-8',
     ] as const),
 });
