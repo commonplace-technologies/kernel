@@ -857,7 +857,7 @@ function slideFace(
     const plan = planFaceExtend(mesh, face);
     if (!plan) return 'unavailable';
     const limit = planeMoveLimitAt(plan, distance);
-    if (limit?.arcRunsOut) return 'carve-instead';
+    if (limit?.arcRunsOut) return sliceBeneath(mesh, face, distance) ? 'done' : 'carve-instead'; // a prism would leave the round wall standing past the face
     const round = limit ? pushRoundEndPast(mesh, face, distance, expectClosed, env, planFaceExtend) ?? pushTurnedEndPast(mesh, face, distance, env) ?? pushBesideRoundWallPast(mesh, face, distance, env) : null;
     if (round) return round;
     // Past a straight edge collapsing beside a curved path the slide is no valid solid. A cylinder wall is still cut or fused by its
@@ -903,7 +903,7 @@ function slideFace(
     if (!valid) {
         const holed = limit ? null : pushHoledFacePast(mesh, face, plan, distance, env); // its outline run into a hole
         if (holed !== null) return holed ? 'done' : 'refused';
-        const parted = limit ? null : outlineParts();
+        const parted = limit ? null : pushBesideRoundWallPast(mesh, face, distance, env) ?? outlineParts(); // a cut wall holds its surface only as far as it goes, and cannot slide on
         if (parted) return parted;
         // A closed band has no carve to fall back on: past its reach it is cut or joined as a whole cylinder, or the ring it shrinks by (`closedBandPastReach`), else too far.
         const reach = closedBandReach(mesh, face, plan, distance, expectClosed);
