@@ -33,7 +33,7 @@ import { shiftedFaceCrossing } from '../half-edge/ShiftedFaceCrossing';
 import { fuseGrownPrism, fuseGrownPrismExactly, fuseRingOfRoundWall, fuseSweptFreeform, grownFaceLaidOnFace, sweptFreeform, laidRefusal } from '../half-edge/GrownFaceOverlap';
 import { FreeformShiftRejection, freeformSheetSlab, isShiftableFreeform } from '../half-edge/FreeformShift';
 import { facesAround, ruledStandingAround } from './RuledStanding';
-import { loopsInOnePlane, unevenFaceLeansBeside, wallsStandSquare } from './OffsetFaceWalls';
+import { loopsInOnePlane, nearlyLevelBeside, unevenFaceLeansBeside, wallsStandSquare } from './OffsetFaceWalls';
 import { type OffsetNoticeEnv, refuse, restoreStart, type OffsetSaid, refuseSaid } from './OffsetStepEnv';
 import { checkZeroLengthLines } from '../half-edge/DegeneracyRules';
 import { flatFaceCrossingAround } from '../half-edge/SelfCrossingLoop';
@@ -303,8 +303,8 @@ export function executeOffsetPlan(
     }
     const followed = pushes && !sheared && opts.sides === 'follow' && opts.operandSign() === '+1' ? pushPartFollowing(mesh, face, plan.distance, env) : null;
     if (followed !== null) return { committed: followed, validated: false, top: null };
-    // Asked for straight beside a wall that leans: the prism the face sweeps, not its slide.
-    const straight = pushes && !sheared && opts.sides === 'straight' && !!flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
+    // Asked for straight beside a wall that leans, or left to choose beside a face all but level: the prism the face sweeps, not its slide.
+    const straight = pushes && !sheared && (opts.sides === 'straight' || (!opts.sides && nearlyLevelBeside(mesh, face))) && !!flatFaceNormal(mesh, face) && !wallsStandSquare(mesh, face);
     if (straight && (plan.kind === 'translate' || plan.kind === 'composer-carve')) return { committed: carvePocketIntoSolid(mesh, face, plan.distance, shear, env), validated: false, top: null };
     if (pushes && !sheared && opts.sides !== 'straight' && opts.operandSign() === '+1' && runsIntoRounding(mesh, face) && sliceBeneath(mesh, face, plan.distance)) return { committed: true, validated: false, top: null };
     switch (plan.kind) {
@@ -978,7 +978,7 @@ export interface FaceOffsetPolicy {
     operandSign: () => '+1' | '-1';
     /** The mesh before the offset, put back when an executor fails part way. */
     startState?: unknown;
-    /** What a square push does beside a face that leans off it; left out, a whole face's sides follow and a part's go straight. */
+    /** What a square push does beside a face that leans off it; left out, a whole face's sides follow, but go straight beside one within a degree of level, as a part's do. */
     sides?: 'straight' | 'follow';
 }
 
