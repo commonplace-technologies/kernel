@@ -22,17 +22,26 @@ import type { EdgeCurve } from './EdgeCurve';
 import { hypot2 } from '../math/hypot';
 import * as libm from '../math/fdlibm';
 
-/** A point or vector in the profile's `(r, z)` half-plane. */
+/**
+ * A point or vector in the profile's `(r, z)` half-plane.
+ * @internal
+ */
 export type V2 = { r: number; z: number };
 
-/** A profile curve on `t ∈ [0, 1]`, with its first two derivatives. */
+/**
+ * A profile curve on `t ∈ [0, 1]`, with its first two derivatives.
+ * @internal
+ */
 export interface ProfileFn {
     at(t: number): V2;
     d1(t: number): V2;
     d2(t: number): V2;
 }
 
-/** A parametric curve in `(r, z)` and its derivative: a carrier a corner is solved on. */
+/**
+ * A parametric curve in `(r, z)` and its derivative: a carrier a corner is solved on.
+ * @internal
+ */
 export interface Param {
     at(s: number): V2;
     der(s: number): V2;
@@ -62,6 +71,7 @@ const MAX_PIECES = 512;
  * profile's half-plane, running from `t = 0` at the walk's start when
  * `reversed` is false, or `null` for any other curve.
  * @param point a model point to `(r, z)`; `vector` a model vector to `(r, z)`.
+ * @internal
  */
 export function profileFnOf(curve: EdgeCurve, point: (p: Vector3) => V2, vector: (v: Vector3) => V2, reversed: boolean): ProfileFn | null {
     let fn: ProfileFn | null = null;
@@ -108,6 +118,7 @@ export function profileFnOf(curve: EdgeCurve, point: (p: Vector3) => V2, vector:
 /**
  * The outward unit normal of `fn` at `t`: `side` is +1 when outward lies to
  * the right of the curve's direction, −1 to its left.
+ * @internal
  */
 export function normalAt(fn: ProfileFn, side: 1 | -1, t: number): V2 {
     const d = fn.d1(t);
@@ -115,7 +126,10 @@ export function normalAt(fn: ProfileFn, side: 1 | -1, t: number): V2 {
     return { r: (side * d.z) / l, z: (-side * d.r) / l };
 }
 
-/** The parallel of `fn` at `d` (outward positive), as a carrier. */
+/**
+ * The parallel of `fn` at `d` (outward positive), as a carrier.
+ * @internal
+ */
 export function parallelOf(fn: ProfileFn, side: 1 | -1, d: number): Param {
     return {
         at: (t) => add(fn.at(t), normalAt(fn, side, t), d),
@@ -136,6 +150,7 @@ export function parallelOf(fn: ProfileFn, side: 1 | -1, d: number): Param {
  * Does the parallel of `fn` at `d` fold back on itself on `[ta, tb]`:
  * somewhere the distance reaches the curve's radius of curvature on that
  * side? (Sampled.)
+ * @internal
  */
 export function foldsWithin(fn: ProfileFn, side: 1 | -1, d: number, ta: number, tb: number): boolean {
     for (let i = 0; i <= FOLD_SAMPLES; i++) {
@@ -152,6 +167,7 @@ export function foldsWithin(fn: ProfileFn, side: 1 | -1, d: number, ta: number, 
 /**
  * Where carriers `x` and `y` meet near `x(s0) ≈ y(u0)`, by Newton–Raphson
  * on both parameters; `null` when it does not settle.
+ * @internal
  */
 export function meetNear(x: Param, y: Param, s0: number, u0: number, tol: number): { s: number; u: number; p: V2 } | null {
     let s = s0;
@@ -174,7 +190,10 @@ export function meetNear(x: Param, y: Param, s0: number, u0: number, tol: number
     return len(f) <= tol ? { s, u, p: x.at(s) } : null;
 }
 
-/** The parameter of the point of `c` nearest `q`, from `t0`, by Gauss–Newton. */
+/**
+ * The parameter of the point of `c` nearest `q`, from `t0`, by Gauss–Newton.
+ * @internal
+ */
 export function nearestOn(c: Param, q: V2, t0: number): number {
     let t = t0;
     for (let k = 0; k < NEAREST_STEPS; k++) {
@@ -254,6 +273,7 @@ function strayOf(o: Param, a: number, b: number, ctrl: readonly V2[]): number {
  * walk order (each four control points, the pieces sharing their ends),
  * every piece within `tol` of the true parallel; `null` when it needs more
  * than `MAX_PIECES`.
+ * @internal
  */
 export function fitParallel(fn: ProfileFn, side: 1 | -1, d: number, ta: number, tb: number, tol: number): V2[][] | null {
     const o = parallelOf(fn, side, d);
