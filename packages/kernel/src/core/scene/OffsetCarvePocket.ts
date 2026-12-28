@@ -22,6 +22,7 @@ import { cutterFrame, healInscribedFace } from '../half-edge/SubRegionExtrude';
 import { RAIL_SWEEP_HELD, railSweepOrNull } from './railSweepLoader';
 import { sweepDirection, sweptFaceCutter } from '../half-edge/SweptFaceCutter';
 import { carveCurvedFaceExactly, carveFlatFaceExactly, refusedFoldedCarve, hasCurvedFace, hasCurvedOutline } from '../half-edge/ExactCarve';
+import { carveForwardPart } from '../half-edge/FoldedPush';
 import { islandOutlines, moatAroundIslands, nothingBehind } from '../half-edge/IslandMoat';
 import { partBehind } from './PushToBackFace';
 import { type OffsetNoticeEnv, refuse } from './OffsetStepEnv';
@@ -132,12 +133,17 @@ export function carvePocketIntoSolid(
         return false;
     }
     const said = (c: string, m: string, d: string) => refuse(env, c, m, d);
+    const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
+    // A freeform wall that folds back along the push: the part that faces along it is carved (`FoldedPush`).
+    const forward = flat || past || shear.lengthSq() > 0 ? 'unused' : carveForwardPart(host, face, nn, distance, (ahead, along) =>
+        carveCurvedFaceExactly(host, ahead, along, -cutterDepthInAir(host, ahead, along, distance), true, carver, said));
+    if (forward !== 'unused') return forward;
+    face = host.faces.get(face.id) ?? face; // a split tried and taken back makes the face anew
     // A curved wall whose only cutter folds, or runs into itself, is refused before the cutter's span is measured.
     if (!flat && nn.lengthSq() > 0 && refusedFoldedCarve(host, face, nn, distance, said)) return false;
     const exactFlat = flat && hasCurvedFace(host); // R1: carved exactly or refused, flush (no heal)
     const islands = flat && !exactFlat && distance < 0 && !past?.solid ? islandOutlines(host, face) : []; // a pin in the face keeps its ground
     // R1 (`ExactCarve.ts`): curved faces kept; a curved outline on a flat solid carved flush, else composed; rail-wall windows re-fit (E2).
-    const carver = () => (RAIL_SWEEP_HELD ? null : railSweepOrNull() ?? 'loading');
     const flatOutline = flat && !exactFlat && distance < 0 && nn.lengthSq() > 0 && hasCurvedOutline(host, face)
         ? carveFlatFaceExactly(host, face, -cutterDepthInAir(host, face, nn, distance), shear.lengthSq() > 0, carver, said)
         : 'unused';

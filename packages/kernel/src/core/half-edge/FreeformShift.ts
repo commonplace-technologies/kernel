@@ -368,8 +368,10 @@ export function copyLoopUp(mesh: HalfEdgeMesh, face: Face, seed: number): { top:
  * `makeQuadRuledSurface` keeps such a quad flat (the seam of a cut), which
  * a wall swept out of the curve's plane is not: read as a plane, its
  * volume and its mesh disagree (fuzz hunt bucket d288001ffe, sixth cause).
+ * `null` for any other quad, and for a flat one.
+ * @internal
  */
-function carriedWall(hes: readonly HalfEdge[]): FaceSurface | null {
+export function carriedWall(hes: readonly HalfEdge[]): FaceSurface | null {
     if (hes.length !== 4) return null;
     for (const k of [0, 1]) {
         if (!isCarriedCurve(hes[k].curve) || !isCarriedCurve(hes[k + 2].curve)) continue;

@@ -22,6 +22,8 @@ import { carveCurvedFaceExactly, refusedFoldedCarve } from './ExactCarve';
 import { freeformSweepFolds } from './FreeformShift';
 import { cylinderWallSweep, patchOnCylinder } from './CylinderWallSweep';
 import { newellNormal } from './ShortCurvedLoop';
+import { setEdgeCurve } from './RadialRingCore';
+import { arcFromThreePoints } from '../math/ArcMath';
 import { densifiedLoop } from './FaceRegionLoop';
 
 const R = 1;
@@ -186,5 +188,45 @@ describe('cylinderWallSweep', () => {
         const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: -R });
         expect(r.error).toBeUndefined();
         expect(activeMesh(ctx).faces.size).toBe(0);
+    });
+
+    it('an imported wall, whose rims stand off its cylinder by their own tolerance, is pushed about its axis both ways', async () => {
+        // ABC 00066670, 00063715 and 0007-00077131: the surface is the cylinder, the rims a micron off it.
+        const off = 2e-5 * R;
+        const { mesh, wall } = quarterRod();
+        for (const h of mesh.getFaceHalfEdges(wall, 'outer')) {
+            if (h.curve.type !== 'arc') continue;
+            const center = h.curve.center.clone().add(new Vector3(off, -off, 0)), from = h.twin!.vertex.position;
+            const far = new Vector3(-Math.SQRT1_2, Math.SQRT1_2, 0).multiplyScalar(from.distanceTo(center)).add(center);
+            setEdgeCurve(h, arcFromThreePoints(from, far, h.vertex.position)!);
+            h.paramTrim = { ...h.paramTrim!, tolerance: 1e-4 * R };
+        }
+        expect(validateMesh(mesh)).toEqual([]);
+        expect(patchOnCylinder(mesh, wall)?.outward).toBe(true);
+        const before = computeSignedVolume(mesh);
+        for (const d of [0.25, -0.25]) {
+            const ctx = meshVerbContext(new HalfEdgeMesh());
+            activeMesh(ctx).fromJSON(mesh.toJSON());
+            const r = await pushFaceVerb(ctx, { faceId: wall.id, distance: d });
+            expect(r.error).toBeUndefined();
+            expect(validateMesh(activeMesh(ctx))).toEqual([]);
+            expect(computeSignedVolume(activeMesh(ctx)) - before).toBeCloseTo((TURN / 2) * ((R + d) * (R + d) - R * R) * H, 3);
+        }
+    });
+
+    it('a bore pushed past its axis: refused too far, the radius its one stop', async () => {
+        const mesh = new HalfEdgeMesh();
+        addCurvedPolygonPrismShell(mesh, [new Vector3(-2, -2, H / 4), new Vector3(2, -2, H / 4), new Vector3(2, 2, H / 4), new Vector3(-2, 2, H / 4)], Array.from({ length: 4 }, () => ({ type: 'line' as const })), H / 2);
+        const { mesh: rod, wall } = quarterRod();
+        expect(carveCutterExactly(mesh, rod)).toBeNull();
+        const bore = [...mesh.faces.values()].find((f) => f.surface.kind === 'trimmed-patch')!;
+        bore.recognized = wall.recognized;
+        expect(patchOnCylinder(mesh, bore)?.outward).toBe(false);
+        const ctx = meshVerbContext(new HalfEdgeMesh());
+        activeMesh(ctx).fromJSON(mesh.toJSON());
+        const r = await pushFaceVerb(ctx, { faceId: bore.id, distance: 1.5 * R });
+        expect(r.error?.code).toBe('too-far');
+        expect(r.error?.stops).toHaveLength(1);
+        expect(r.error?.stops?.[0]).toBeCloseTo(R, 9);
     });
 });

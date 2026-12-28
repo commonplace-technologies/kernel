@@ -22,6 +22,9 @@ import { computeSignedVolume } from '../half-edge/MeshValidator';
 import { faceFrame } from '../half-edge/PlaneResolveFrames';
 import { flatFaceNormal } from '../half-edge/FaceRegion';
 import { patchOnCylinder } from '../half-edge/CylinderWallSweep';
+import { densifiedLoop } from '../half-edge/FaceRegionLoop';
+import { foldsAlong, shiftDirection } from '../half-edge/FreeformShift';
+import { newellNormal } from '../half-edge/ShortCurvedLoop';
 
 /**
  * A rod's wall: the axis of its cylinder (unit), a point on it, and the radius.
@@ -71,7 +74,13 @@ export function rodPushedToAxis(mesh: HalfEdgeMesh, face: Face, distance: number
 export function holePushedPastAxis(mesh: HalfEdgeMesh, face: Face, distance: number, shear?: Vector3): number | null {
     if (!(distance > 0) || (shear && shear.lengthSq() > 0)) return null;
     const hole = holeWall(mesh, face);
-    if (!hole) return null;
+    if (!hole) {
+        // A bore held as a NURBS patch (ABC 0007-00077131) runs more than half a turn where its shift folds back.
+        const patch = patchOnCylinder(mesh, face);
+        if (!patch || patch.outward || distance <= patch.cylinder.radius * (1 + APPROXIMATION_REL)) return null;
+        const out = newellNormal(densifiedLoop(mesh, mesh.getFaceHalfEdges(face, 'outer')));
+        return out.lengthSq() > 0 && foldsAlong(mesh, face, shiftDirection(mesh, face, out)) ? patch.cylinder.radius : null;
+    }
     if (!mesh.getFaceHalfEdges(face, 'outer').some((h) => h.curve.type === 'line')) return null;
     if (!pastHalfTurn(mesh, face, hole)) return null;
     return distance > hole.radius * (1 + APPROXIMATION_REL) ? hole.radius : null;
