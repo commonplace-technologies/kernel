@@ -788,69 +788,75 @@ function joinFacesLyingOnSolidFaces(
     const tol = activeWeldTolerance();
     const near = (a: Vertex, b: Vertex): boolean => cornersMeet(a, b, tol);
     let candidates: ((loop: readonly HalfEdge[]) => Face[]) | null = null;
-    const shells = shellLabels(mesh);
+    let shells = shellLabels(mesh);
     let coincident: Set<string> | null = null;
-    for (const p of faces) {
-        if (mesh.faces.get(p.id) !== p || p.innerLoops.length > 0 || closed(p)) continue;
-        const loop = mesh.getFaceHalfEdges(p, 'outer');
-        const v0 = loop[0]?.vertex;
-        if (!v0) continue;
-        for (const o of (candidates ??= copyCandidates(mesh, tol))(loop)) {
-            if (o === p || o.innerLoops.length > 0) continue;
-            const other = mesh.getFaceHalfEdges(o, 'outer');
-            if (other.length !== loop.length || !other.some((g) => near(g.vertex, v0))) continue;
-            const used = new Set<HalfEdge>();
-            const pairs: Array<{ h: HalfEdge; g: HalfEdge }> = [];
-            for (const h of loop) {
-                const g = other.find((x) => !used.has(x) && (
-                    (near(x.vertex, h.vertex) && near(x.twin!.vertex, h.twin!.vertex))
-                    || (near(x.vertex, h.twin!.vertex) && near(x.twin!.vertex, h.vertex))));
-                if (!g) break;
-                used.add(g);
-                pairs.push({ h, g });
-            }
-            if (pairs.length !== loop.length) continue;
-            // An open `o` with its copy `p` in one shell is rule 36 (tool
-            // soak 2026-11-25, class 3); in two it stays (ADR-108 D3). Two
-            // flat faces are a copy when their edge middles meet too (a
-            // pipe's two bands share rims); a curved pair, where rule 36
-            // reads one (the same boundary, area and centroid): a wall
-            // pushed down onto the strip of a curved wall beside it.
-            if (!closed(o)) {
-                const mid = (h: HalfEdge) => sampleHalfEdgeUniform(h, 3, mesh)[1];
-                const flatCopy = !!flatFaceNormal(mesh, p) && !!flatFaceNormal(mesh, o);
-                if (!(flatCopy ? pairs.every(({ h, g }) => { const a = mid(h), b = mid(g); return !!a && !!b && a.distanceTo(b) <= tol + edgeTube(h) + edgeTube(g); })
-                    : (coincident ??= coincidentPairKeys(mesh)).has(pairKey(p, o)))) continue;
-                if (!shells.sameShell(p, o)) continue;
-            }
-            // Only where a face of the result is around `p` (the flange):
-            // a loose sheet laid exactly over a solid's face is left as it
-            // was (the imprint's `faces-overlap` note).
-            if (!pairs.some(({ h }) => h.twin?.face && h.twin.face !== o)) continue;
-            // `p` lies on `o`: remove it, then join what is around it.
-            mesh.deleteEntities(new Set([p.id]));
-            const loose = new Set<string>();
-            for (const { h, g } of pairs) {
-                // An edge `p` shares with `o` itself (the copy folded onto
-                // it there) is `o`'s edge already.
-                if (h.twin?.face === o) continue;
-                const around = h.twin?.face ? h.twin : null;
-                if (!around) {
-                    loose.add(h.id);
-                    loose.add(h.twin!.id);
-                    continue;
+    // A join can put two shells in one, so the faces are read again with the shells as
+    // they are then until a pass joins nothing (a circle round fins: tool soak seed 33).
+    for (let joined = true; joined;) {
+        joined = false;
+        for (const p of faces) {
+            if (mesh.faces.get(p.id) !== p || p.innerLoops.length > 0 || closed(p)) continue;
+            const loop = mesh.getFaceHalfEdges(p, 'outer');
+            const v0 = loop[0]?.vertex;
+            if (!v0) continue;
+            for (const o of (candidates ??= copyCandidates(mesh, tol))(loop)) {
+                if (o === p || mesh.faces.get(o.id) !== o || o.innerLoops.length > 0) continue;
+                const other = mesh.getFaceHalfEdges(o, 'outer');
+                if (other.length !== loop.length || !other.some((g) => near(g.vertex, v0))) continue;
+                const used = new Set<HalfEdge>();
+                const pairs: Array<{ h: HalfEdge; g: HalfEdge }> = [];
+                for (const h of loop) {
+                    const g = other.find((x) => !used.has(x) && (
+                        (near(x.vertex, h.vertex) && near(x.twin!.vertex, h.twin!.vertex))
+                        || (near(x.vertex, h.twin!.vertex) && near(x.twin!.vertex, h.vertex))));
+                    if (!g) break;
+                    used.add(g);
+                    pairs.push({ h, g });
                 }
-                try {
-                    ops.addEdgeUse(mesh, g, around);
-                } catch (e) {
-                    if (!(e instanceof ops.EdgeUseRejection)) throw e;
+                if (pairs.length !== loop.length) continue;
+                // An open `o` with its copy `p` in one shell is rule 36 (tool
+                // soak 2026-11-25, class 3); in two it stays (ADR-108 D3). Two
+                // flat faces are a copy when their edge middles meet too (a
+                // pipe's two bands share rims); a curved pair, where rule 36
+                // reads one (the same boundary, area and centroid): a wall
+                // pushed down onto the strip of a curved wall beside it.
+                if (!closed(o)) {
+                    const mid = (h: HalfEdge) => sampleHalfEdgeUniform(h, 3, mesh)[1];
+                    const flatCopy = !!flatFaceNormal(mesh, p) && !!flatFaceNormal(mesh, o);
+                    if (!(flatCopy ? pairs.every(({ h, g }) => { const a = mid(h), b = mid(g); return !!a && !!b && a.distanceTo(b) <= tol + edgeTube(h) + edgeTube(g); })
+                        : (coincident ??= coincidentPairKeys(mesh)).has(pairKey(p, o)))) continue;
+                    if (!shells.sameShell(p, o)) continue;
                 }
+                // Only where a face of the result is around `p` (the flange):
+                // a loose sheet laid exactly over a solid's face is left as it
+                // was (the imprint's `faces-overlap` note).
+                if (!pairs.some(({ h }) => h.twin?.face && h.twin.face !== o)) continue;
+                // `p` lies on `o`: remove it, then join what is around it.
+                mesh.deleteEntities(new Set([p.id]));
+                const loose = new Set<string>();
+                for (const { h, g } of pairs) {
+                    // An edge `p` shares with `o` itself (the copy folded onto
+                    // it there) is `o`'s edge already.
+                    if (h.twin?.face === o) continue;
+                    const around = h.twin?.face ? h.twin : null;
+                    if (!around) {
+                        loose.add(h.id);
+                        loose.add(h.twin!.id);
+                        continue;
+                    }
+                    try {
+                        ops.addEdgeUse(mesh, g, around);
+                    } catch (e) {
+                        if (!(e instanceof ops.EdgeUseRejection)) throw e;
+                    }
+                }
+                if (loose.size > 0) mesh.deleteEntities(loose);
+                done.add(p.id);
+                done.add(o.id);
+                removed++;
+                [joined, shells, candidates, coincident] = [true, shellLabels(mesh), null, null];
+                break;
             }
-            if (loose.size > 0) mesh.deleteEntities(loose);
-            done.add(p.id);
-            done.add(o.id);
-            removed++;
-            break;
         }
     }
     return { removed, ids: done };
